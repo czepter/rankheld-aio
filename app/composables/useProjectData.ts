@@ -3,6 +3,7 @@ import { projects as prototypeProjects } from "~/data/projects";
 import { queries as prototypeQueries } from "~/data/queries";
 import { sitemaps as prototypeSitemaps } from "~/data/sitemaps";
 import type { MaybeRefOrGetter } from "vue";
+import type { SectionStatus } from "~/utils/section-state";
 import { toValue } from "vue";
 import type { KeywordTargetStatus } from "~~/shared/types/keyword-target-pages";
 import { projectKeywordQueryId } from "~~/shared/utils/project-keyword-query-paths";
@@ -351,6 +352,10 @@ export async function useProjectData(
         })),
       ),
       overview: computed(() => null as ProjectOverviewData | null),
+      projectsStatus: computed((): SectionStatus => "success"),
+      queriesStatus: computed((): SectionStatus => "success"),
+      pagesStatus: computed((): SectionStatus => "success"),
+      sitemapsStatus: computed((): SectionStatus => "success"),
     };
   }
 
@@ -358,7 +363,7 @@ export async function useProjectData(
     ? { headers: useRequestHeaders(["cookie"]) }
     : undefined;
 
-  const { data: projectsData } = await useAsyncData(
+  const projectsResult = await useAsyncData(
     "project-data:projects",
     () => $fetch<{ projects: ProjectSummary[] }>("/api/projects", fetchOptions),
     {
@@ -366,7 +371,12 @@ export async function useProjectData(
     },
   );
 
-  const projects = computed(() => projectsData.value.projects);
+  const projects = computed(() => projectsResult.data.value.projects);
+  /* The feeds default to empty lists; only the status tells a failed or
+     running request from an empty answer. */
+  const projectsStatus = computed(
+    (): SectionStatus => projectsResult.status.value,
+  );
 
   if (!projectId) {
     const performanceSummary = computed(() => ({
@@ -386,6 +396,11 @@ export async function useProjectData(
       pagesSummary: computed(emptyPagesSummary),
       sitemaps: computed(() => [] as SitemapRow[]),
       overview: computed(() => null as ProjectOverviewData | null),
+      projectsStatus,
+      /* Nothing is requested without a project. */
+      queriesStatus: computed((): SectionStatus => "idle"),
+      pagesStatus: computed((): SectionStatus => "idle"),
+      sitemapsStatus: computed((): SectionStatus => "idle"),
     };
   }
 
@@ -495,5 +510,9 @@ export async function useProjectData(
     ),
     sitemaps: computed(() => sitemapsResult.data.value.sitemaps),
     overview: computed(() => overviewResult.data.value),
+    projectsStatus,
+    queriesStatus: computed((): SectionStatus => queriesResult.status.value),
+    pagesStatus: computed((): SectionStatus => pagesResult.status.value),
+    sitemapsStatus: computed((): SectionStatus => sitemapsResult.status.value),
   };
 }

@@ -3,11 +3,21 @@ import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import {
   displayUrl,
   formatInt,
-  metricChangeTone,
   formatOptionalPosition,
   formatPct,
-  formatPosition,
 } from "~/utils/prototype-format";
+import {
+  barPercent,
+  emptyRowsText,
+  knownChange,
+  largest,
+  positionSortValue,
+  QUERY_LIST_CAP,
+  readyCount,
+  sumOf,
+} from "~/utils/rh-list";
+import { combineStates, sectionState } from "~/utils/section-state";
+import { rangeLabel } from "~/utils/search-console-section";
 import {
   projectKeywordQueryPath,
   type ProjectKeywordQueryPathRow,
@@ -35,6 +45,9 @@ import {
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
 import { targetStatusLabel } from "~/utils/project-keyword-target-pages";
+
+// Vue's ESLint template parser reads a bare `|` in a template as a filter.
+type NullableNumber = number | null;
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Suchanfragen" });
 
@@ -64,10 +77,15 @@ const visiblePerformanceFilterQuery = (
   };
 };
 const normalizedFilterQuery = computed(() => visiblePerformanceFilterQuery({}));
-const { queries, performanceSummary } = await useProjectData(
+const { queries, queriesStatus } = await useProjectData(
   projectId,
   normalizedFilterQuery,
 );
+const queriesState = computed(() =>
+  sectionState(queriesStatus.value, queries.value),
+);
+/* A list at the endpoint's cap is a part of the whole, never the whole. */
+const capped = computed(() => queries.value.length >= QUERY_LIST_CAP);
 
 const search = ref("");
 
@@ -79,10 +97,14 @@ const filtered = computed(() =>
     : queries.value,
 );
 
-const crumbs = computed(() => [
-  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
-  { label: "Suchanfragen" },
-]);
+const description = computed(() => {
+  const count = readyCount(queriesState.value, queries.value.length);
+  const subject =
+    queriesState.value === "ready" && capped.value
+      ? `Top ${QUERY_LIST_CAP} nach Klicks: die Suchanfragen`
+      : `${count} Suchanfragen`;
+  return `${subject}, über die deine Seiten ${rangeLabel(performanceFilters.value)} gefunden wurden.`;
+});
 
 const filterQueryString = computed(() =>
   new URLSearchParams(normalizedFilterQuery.value).toString(),
@@ -113,14 +135,24 @@ const keywordPath = (query: ProjectKeywordQueryPathRow) =>
     `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
   );
 
+const maxClicks = computed(() => largest(queries.value.map((q) => q.clicks)));
+
 const queryRows = computed(() =>
   filtered.value.map((q) => ({
     query: q.query,
+    clicksSort: q.clicks,
+    clicksShare: barPercent(q.clicks, maxClicks.value),
+    impressionsSort: q.impressions,
+    ctrSort: q.ctr,
+    positionSort: positionSortValue(q.position),
+    /* ISO days sort as text; a missing one sorts first. */
+    firstSeenSort: q.firstSeenDate ?? "",
+    lastSeenSort: q.lastSeenDate ?? "",
     clicks: formatInt(q.clicks),
     impressions: formatInt(q.impressions),
     ctr: formatPct(q.ctr),
     position: formatOptionalPosition(q.position),
-    trend: q.change,
+    trend: knownChange(q.change),
     targetPage: q.targetPage?.url
       ? displayUrl(q.targetPage.url)
       : "Nicht verfügbar",
@@ -137,7 +169,7 @@ const queryColumns = [
   { key: "impressions", label: "Impressionen", align: "right" as const },
   { key: "ctr", label: "CTR", align: "right" as const },
   { key: "position", label: "Ø Position", align: "right" as const },
-  { key: "trend", label: "Trend", align: "right" as const },
+  { key: "trend", label: "Veränderung (7 T)", align: "right" as const },
   { key: "targetPage", label: "Ziel-Seite" },
   { key: "targetStatus", label: "Zielstatus" },
   { key: "firstSeen", label: "Erste Daten", align: "right" as const },
@@ -146,6 +178,36 @@ const queryColumns = [
 
 const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
+
+/* The cells hold formatted text; the *Sort fields carry the values. */
+const sortValueFor = (row: Record<string, TableCellValue>, columnKey: string) =>
+  row[`${columnKey}Sort`];
+
+const emptyText = computed(() =>
+  emptyRowsText({
+    loaded: queries.value.length,
+    noData:
+      "Keine Suchanfragen gefunden. Verbinde die Google Search Console oder starte einen Sync.",
+  }),
+);
+
+const sumText = (rows: number, clicks: number) =>
+  capped.value
+    ? `Summe dieser ${formatInt(rows)} Zeilen: ${formatInt(clicks)} Klicks`
+    : `Summe ${formatInt(clicks)} Klicks`;
+
+const querySum = computed(() =>
+  sumText(filtered.value.length, sumOf(filtered.value.map((q) => q.clicks))),
+);
+
+const totalText = computed(() => {
+  if (!capped.value) return null;
+  return filtered.value.length === queries.value.length
+    ? `Top ${QUERY_LIST_CAP} nach Klicks`
+    : `${formatInt(filtered.value.length)} aus den Top ${QUERY_LIST_CAP} nach Klicks`;
+});
+
+const resetKey = computed(() => `${filterQueryString.value}|${search.value}`);
 
 const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
@@ -232,14 +294,19 @@ const groupByEnabled = ref(false);
 const groupsKey = computed(
   () => `project-queries-groups:${projectId}:${filterQueryString.value}`,
 );
-const { data: groupsData, execute: loadGroups } = useAsyncData(
+const fetchOptions = import.meta.server
+  ? { headers: useRequestHeaders(["cookie"]) }
+  : undefined;
+const {
+  data: groupsData,
+  status: groupsStatus,
+  execute: loadGroups,
+} = useAsyncData(
   groupsKey,
   () =>
     $fetch<KeywordGroupListResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/groups?${filterQueryString.value}`,
-      import.meta.server
-        ? { headers: useRequestHeaders(["cookie"]) }
-        : undefined,
+      fetchOptions,
     ),
   {
     default: () => ({ groups: [] }),
@@ -253,6 +320,15 @@ const toggleGroupBy = async () => {
   if (groupByEnabled.value) await loadGroups();
 };
 
+/* Without the groups every query would count as ungrouped, so the grouped
+   table waits for both requests. It starts "idle". */
+const groupedState = computed(() =>
+  combineStates(
+    queriesState.value,
+    sectionState(groupsStatus.value, groupsData.value),
+  ),
+);
+
 const allMatcherRules = computed(() =>
   groupsData.value.groups.flatMap((group) => toGroupMatcherRules(group)),
 );
@@ -263,6 +339,8 @@ const groupPath = (group: { id: string }) =>
   );
 
 const groupedRows = computed(() => {
+  if (groupedState.value !== "ready") return [];
+
   const rows = groupsData.value.groups.map((group) => ({
     name: group.name,
     keywords: group.capped
@@ -275,6 +353,11 @@ const groupedRows = computed(() => {
     trend: group.change,
     to: groupPath(group),
     sortClicks: group.clicks,
+    keywordsSort: group.matchedQueryCount,
+    clicksSort: group.clicks,
+    impressionsSort: group.impressions,
+    ctrSort: group.ctr,
+    positionSort: positionSortValue(group.position),
   }));
 
   const rules = allMatcherRules.value;
@@ -318,10 +401,20 @@ const groupedRows = computed(() => {
       trend: null,
       to: "",
       sortClicks: clicks,
+      keywordsSort: ungrouped.length,
+      clicksSort: clicks,
+      impressionsSort: impressions,
+      ctrSort: impressions > 0 ? (clicks / impressions) * 100 : 0,
+      positionSort: positionSortValue(
+        weight > 0 ? weightedPosition / weight : null,
+      ),
     });
   }
 
-  return rows.sort((a, b) => b.sortClicks - a.sortClicks);
+  const max = largest(rows.map((row) => row.sortClicks));
+  return rows
+    .map((row) => ({ ...row, clicksShare: barPercent(row.sortClicks, max) }))
+    .sort((a, b) => b.sortClicks - a.sortClicks);
 });
 
 const groupedColumns = [
@@ -331,7 +424,7 @@ const groupedColumns = [
   { key: "impressions", label: "Impressionen", align: "right" as const },
   { key: "ctr", label: "CTR", align: "right" as const },
   { key: "position", label: "Ø Position", align: "right" as const },
-  { key: "trend", label: "Trend", align: "right" as const },
+  { key: "trend", label: "Veränderung (7 T)", align: "right" as const },
 ];
 
 const groupRowDestination = (row: Record<string, TableCellValue>) =>
@@ -339,8 +432,8 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader title="Suchanfragen" :crumbs="crumbs">
+  <div class="px-[34px] pt-[30px] pb-14">
+    <RhPageHeader title="Suchanfragen" :description="description">
       <template #actions>
         <AppPrototypeDateRangeFilter
           label="Zeitraum"
@@ -352,107 +445,89 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
           @update:filters="updatePerformanceFilters"
         />
-        <AppPrototypeSelectFilter
-          label="Land"
-          :model-value="performanceFilters.country"
-          :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
-          @update:model-value="updatePerformanceFilter('country', $event)"
+        <RhButton variant="secondary" :href="queriesExportPath" download>
+          Export
+        </RhButton>
+      </template>
+    </RhPageHeader>
+
+    <RhFilterBar class="mt-[26px]">
+      <!-- The search filters queries; the grouped table lists groups. -->
+      <RhSearchField
+        v-model="search"
+        label="Suchanfrage filtern"
+        :disabled="groupByEnabled"
+      />
+      <AppPrototypeSelectFilter
+        label="Land"
+        :model-value="performanceFilters.country"
+        :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+        @update:model-value="updatePerformanceFilter('country', $event)"
+      />
+      <template #actions>
+        <RhButton
+          :variant="groupByEnabled ? 'primary' : 'secondary'"
+          :aria-pressed="groupByEnabled"
+          @click="toggleGroupBy"
+        >
+          Gruppieren
+        </RhButton>
+      </template>
+    </RhFilterBar>
+
+    <RhListTable
+      v-if="groupByEnabled"
+      key="grouped"
+      class="mt-3.5"
+      :columns="groupedColumns"
+      :rows="groupedRows"
+      :state="groupedState"
+      :reset-key="filterQueryString"
+      :row-to="groupRowDestination"
+      :sort-value-for="sortValueFor"
+      :initial-sort="{ columnKey: 'clicks', direction: 'desc' }"
+      empty-text="Keine Gruppen vorhanden. Lege im Tab „Gruppen“ Gruppen an, um Suchanfragen zu bündeln."
+    >
+      <template #cell-clicks="{ row }">
+        <RhBarCell
+          :value="String(row.clicks)"
+          :percent="Number(row.clicksShare)"
         />
       </template>
-    </AppPrototypePageHeader>
-    <section class="prototype-content space-y-4">
-      <div
-        class="grid grid-cols-4 gap-px overflow-hidden rounded-md border border-border bg-border"
-      >
-        <AppMetricCard
-          label="Klicks"
-          :value="formatInt(performanceSummary.clicks)"
-          :change="performanceSummary.clicksDelta"
-          :tone="metricChangeTone(performanceSummary.clicksDelta)"
+      <template #cell-trend="{ row }">
+        <AppRankDeltaCell :change="row.trend as number" />
+      </template>
+      <template v-if="capped && groupedState === 'ready'" #note>
+        <p class="border-t border-line px-3.5 py-2.5 text-[13px] text-fg-2">
+          „Ungruppiert“ rechnet nur mit den Top {{ QUERY_LIST_CAP }}
+          Suchanfragen nach Klicks.
+        </p>
+      </template>
+    </RhListTable>
+    <RhListTable
+      v-else
+      key="queries"
+      class="mt-3.5"
+      :columns="queryColumns"
+      :rows="queryRows"
+      :state="queriesState"
+      :reset-key="resetKey"
+      :sum-text="querySum"
+      :total-text="totalText"
+      :row-to="rowDestination"
+      :sort-value-for="sortValueFor"
+      :initial-sort="{ columnKey: 'clicks', direction: 'desc' }"
+      :empty-text="emptyText"
+    >
+      <template #cell-clicks="{ row }">
+        <RhBarCell
+          :value="String(row.clicks)"
+          :percent="Number(row.clicksShare)"
         />
-        <AppMetricCard
-          label="Impressionen"
-          :value="formatInt(performanceSummary.impressions)"
-          :change="performanceSummary.impressionsDelta"
-          :tone="metricChangeTone(performanceSummary.impressionsDelta)"
-        />
-        <AppMetricCard
-          label="CTR"
-          :value="formatPct(performanceSummary.ctr)"
-          :change="performanceSummary.ctrDelta"
-          :tone="metricChangeTone(performanceSummary.ctrDelta)"
-        />
-        <AppMetricCard
-          label="Ø Position"
-          :value="formatPosition(performanceSummary.position)"
-          :change="performanceSummary.positionDelta"
-          :tone="
-            metricChangeTone(performanceSummary.positionDelta, {
-              lowerIsBetter: true,
-            })
-          "
-        />
-      </div>
-
-      <AppPrototypeToolbar>
-        <template #filters>
-          <div class="relative">
-            <label for="query-search" class="sr-only">
-              Suchanfrage filtern
-            </label>
-            <Icon
-              name="lucide:search"
-              class="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <input
-              id="query-search"
-              v-model="search"
-              type="search"
-              placeholder="Suchanfrage filtern"
-              class="h-8 w-64 rounded-sm border border-border bg-secondary py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-            />
-          </div>
-        </template>
-
-        <template #actions>
-          <Button
-            :variant="groupByEnabled ? 'default' : 'outline'"
-            @click="toggleGroupBy"
-          >
-            Gruppieren
-          </Button>
-          <Button as="a" variant="outline" :href="queriesExportPath" download>
-            Export
-          </Button>
-          <Button variant="outline" disabled>Spalten</Button>
-        </template>
-      </AppPrototypeToolbar>
-
-      <div class="prototype-card overflow-hidden">
-        <AppPrototypeDataTable
-          v-if="groupByEnabled"
-          :columns="groupedColumns"
-          :rows="groupedRows"
-          :row-to="groupRowDestination"
-          empty-text="Keine Gruppen vorhanden. Lege im Tab „Gruppen“ Gruppen an, um Suchanfragen zu bündeln."
-        >
-          <template #cell-trend="{ row }">
-            <AppRankDeltaCell :change="row.trend as number" />
-          </template>
-        </AppPrototypeDataTable>
-        <AppPrototypeDataTable
-          v-else
-          :columns="queryColumns"
-          :rows="queryRows"
-          :row-to="rowDestination"
-          :empty-text="'Keine Suchanfragen gefunden. Verbinde die Google Search Console oder starte einen Sync.'"
-        >
-          <template #cell-trend="{ row }">
-            <AppRankDeltaCell :change="row.trend as number" />
-          </template>
-        </AppPrototypeDataTable>
-      </div>
-    </section>
+      </template>
+      <template #cell-trend="{ row }">
+        <AppRankDeltaCell :change="row.trend as NullableNumber" />
+      </template>
+    </RhListTable>
   </div>
 </template>

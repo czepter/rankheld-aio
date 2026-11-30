@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 // The Overall board is absent on purpose: its numbers are a plain grid inside a
 // card (RhKpiGrid), without separators.
 const pagePaths = [
-  "project/[project]/search-console/queries.vue",
   "project/[project]/onpage/pages/index.vue",
   "project/[project]/onpage/pages/[slug].vue",
   "project/[project]/search-console/keywords/[query].vue",

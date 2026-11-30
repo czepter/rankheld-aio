@@ -299,3 +299,54 @@ describe("useProjectData cache keys", () => {
     }
   });
 });
+
+describe("useProjectData request status", () => {
+  beforeEach(() => {
+    vi.stubGlobal("computed", computed);
+    vi.stubGlobal("isVisualPrototypeMode", () => false);
+    vi.stubGlobal("useRoute", () => ({ query: {} }));
+    /* Like Nuxt: a failed request leaves the default and the status "error". */
+    vi.stubGlobal(
+      "useAsyncData",
+      async (
+        _key: unknown,
+        handler: () => unknown,
+        options: { default: () => unknown },
+      ) => {
+        try {
+          return { data: ref(await handler()), status: ref("success") };
+        } catch {
+          return { data: ref(options.default()), status: ref("error") };
+        }
+      },
+    );
+    vi.stubGlobal("$fetch", async (url: string) => {
+      if (url === "/api/projects") return { projects: [] };
+      if (url.includes("/queries")) throw new Error("500");
+      if (url.includes("/overview")) return null;
+      if (url.includes("/pages")) return { pages: [], summary: undefined };
+      return { sitemaps: [] };
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("reports a failed feed as failed, not as an empty answer", async () => {
+    const result = await useProjectData("project-1");
+
+    expect(result.queries.value).toEqual([]);
+    expect(result.queriesStatus.value).toBe("error");
+    expect(result.pagesStatus.value).toBe("success");
+    expect(result.sitemapsStatus.value).toBe("success");
+    expect(result.projectsStatus.value).toBe("success");
+  });
+
+  it("requests no project feeds without a project", async () => {
+    const result = await useProjectData();
+
+    expect(result.projectsStatus.value).toBe("success");
+    expect(result.queriesStatus.value).toBe("idle");
+  });
+});
