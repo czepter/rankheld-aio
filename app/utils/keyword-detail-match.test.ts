@@ -3,6 +3,7 @@ import {
   competitorsAhead,
   findGscQuery,
   findTrackedVariants,
+  keywordNoteKey,
   ownedSerpFeatures,
   ownSerpResults,
   topHistoryCompetitors,
@@ -126,5 +127,15 @@ describe("SERP facts", () => {
         featureOwnership: { ai_overview: "owned" },
       }),
     ).toEqual([["ai_overview", 7]]);
+  });
+});
+
+describe("the key notes are matched by", () => {
+  it("ignores case, spacing and the Unicode form", () => {
+    expect(keywordNoteKey(" Hochzeitsfotograf  JENA ")).toBe(
+      "hochzeitsfotograf jena",
+    );
+    expect(keywordNoteKey("Fürth")).toBe(keywordNoteKey("fürth"));
+    expect(keywordNoteKey("jena")).not.toBe(keywordNoteKey("jéna"));
   });
 });

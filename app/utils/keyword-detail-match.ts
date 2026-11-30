@@ -11,6 +11,26 @@ import type {
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 
 /**
+ * What two spellings of a keyword share: case, spacing and the Unicode form
+ * make no difference. Only for comparing here. Stored `normalizedTerm` values
+ * come from `normalizeProjectKeywordQuery`, which has to stay as it is.
+ */
+export const keywordNoteKey = (text: string) =>
+  normalizeProjectKeywordQuery(text.normalize("NFC")).normalize("NFC");
+
+/** The notes with a linked keyword of the same key; none without a keyword. */
+export function notesForKeyword<T extends { keywords: readonly string[] }>(
+  notes: readonly T[],
+  keyword: string,
+): T[] {
+  const wanted = keywordNoteKey(keyword);
+  if (!wanted) return [];
+  return notes.filter((note) =>
+    note.keywords.some((linked) => keywordNoteKey(linked) === wanted),
+  );
+}
+
+/**
  * Every tracked variant of a keyword text, best default first: active before
  * paused, desktop before mobile, otherwise the order of the list.
  */

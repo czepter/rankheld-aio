@@ -1,10 +1,14 @@
 import type { MaybeRefOrGetter } from "vue";
+import { notesForKeyword } from "~/utils/keyword-detail-match";
 import { noteMarks, type OverviewNote } from "~/utils/overview-notes";
 
 export type DetailNotesSource = {
   startDate: string;
   endDate: string;
-  /** Only notes linked to this search query. */
+  /**
+   * Only notes linked to this search query. The API compares the exact
+   * spelling, so this is filtered here and never sent.
+   */
   keyword?: string;
   /** Only notes linked to this page URL. */
   page?: string;
@@ -29,7 +33,6 @@ export function useDetailNotes(
       startDate: value.startDate,
       endDate: value.endDate,
     });
-    if (value.keyword) params.set("keyword", value.keyword);
     if (value.page) params.set("page", value.page);
     return params.toString();
   });
@@ -45,7 +48,11 @@ export function useDetailNotes(
         : Promise.resolve({ annotations: [] as OverviewNote[] }),
   );
 
-  const notes = computed(() => request.data.value?.annotations ?? []);
+  const notes = computed(() => {
+    const loaded = request.data.value?.annotations ?? [];
+    const keyword = toValue(source)?.keyword;
+    return keyword === undefined ? loaded : notesForKeyword(loaded, keyword);
+  });
   const marks = computed(() => {
     const value = toValue(source);
     return value ? noteMarks(notes.value, [value]) : [];

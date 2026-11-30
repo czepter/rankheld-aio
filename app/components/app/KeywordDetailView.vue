@@ -317,7 +317,7 @@ const notes = useDetailNotes(projectId, () =>
     ? {
         startDate: filters.value.startDate,
         endDate: filters.value.endDate,
-        keyword: title.value,
+        keyword: page.keywordText.value,
       }
     : null,
 );
