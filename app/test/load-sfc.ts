@@ -61,6 +61,8 @@ export async function loadSfc(
         typeOnly ? "" : binding(clause.trim(), from),
     )
     .replace(/export default\s+/, "return ")
+    /* A function body has no `import.meta`; tests run the client side. */
+    .replaceAll("import.meta.server", "false")
     /* A script block may export types, which a function body cannot. */
     .replace(/^export\s+(?=type\s)/gm, "");
   const { code } = await transform(`async () => {\n${body}\n}`, {

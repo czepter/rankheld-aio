@@ -141,36 +141,28 @@ async function removeFromGroup(keywordId: string) {
   }
 }
 
-const drawerOpen = ref(false);
-const submitting = ref(false);
-const formError = ref<string | null>(null);
+const { drawerOpen, submitting, formError, openDrawer, saveRules } =
+  useRuleDrawer({
+    reload: refreshAll,
+    errorText: (error) => t(groupSaveErrorKey(error)),
+  });
 
 const openForm = () => {
-  if (!ruleTree.value) return;
-  formError.value = null;
-  drawerOpen.value = true;
+  if (ruleTree.value) openDrawer();
 };
 
-async function saveGroup(payload: {
+const saveGroup = (payload: {
   name: string;
   rules: KeywordGroupRuleInput[];
-}) {
-  submitting.value = true;
-  formError.value = null;
-  try {
-    const path: string = groupPath;
-    await $fetch(path, {
+}) => {
+  const path: string = groupPath;
+  return saveRules(() =>
+    $fetch(path, {
       method: "PATCH",
       body: { name: payload.name, rules: payload.rules },
-    });
-    drawerOpen.value = false;
-    await refreshAll();
-  } catch (error) {
-    formError.value = t(groupSaveErrorKey(error));
-  } finally {
-    submitting.value = false;
-  }
-}
+    }),
+  );
+};
 </script>
 
 <template>

@@ -424,7 +424,12 @@ const submit = () => {
       <Button type="submit" :disabled="!canSubmit">
         {{ $t("detail.ruleEditor.save") }}
       </Button>
-      <Button type="button" variant="outline" @click="emit('cancel')">
+      <Button
+        type="button"
+        variant="outline"
+        :disabled="submitting"
+        @click="emit('cancel')"
+      >
         {{ $t("detail.common.cancel") }}
       </Button>
     </div>

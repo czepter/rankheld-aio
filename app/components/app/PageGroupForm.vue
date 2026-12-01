@@ -366,7 +366,12 @@ const submit = () => {
               : $t("detail.ruleEditor.createPageGroup")
           }}
         </Button>
-        <Button type="button" variant="outline" @click="emit('cancel')">
+        <Button
+          type="button"
+          variant="outline"
+          :disabled="isDrawer && submitting"
+          @click="emit('cancel')"
+        >
           {{ $t("detail.common.cancel") }}
         </Button>
       </div>

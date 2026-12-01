@@ -251,31 +251,22 @@ const coverageFacts = computed<RhFact[]>(() => {
 
 /* ── Editing ─────────────────────────────────────────────────────────── */
 
-const drawerOpen = ref(false);
-const submitting = ref(false);
-const formError = ref<string | null>(null);
+const {
+  drawerOpen,
+  submitting,
+  formError,
+  openDrawer: openForm,
+  saveRules,
+} = useRuleDrawer({
+  reload: () => detailRequest.refresh(),
+  errorText: (error) => t(groupSaveErrorKey(error)),
+});
 
-const openForm = () => {
-  formError.value = null;
-  drawerOpen.value = true;
-};
-
-const saveGroup = async (payload: {
-  name: string;
-  rules: PageGroupRuleInput[];
-}) => {
-  submitting.value = true;
-  formError.value = null;
+const saveGroup = (payload: { name: string; rules: PageGroupRuleInput[] }) => {
   const groupApiPath: string = `${base}/page-groups/${encodeURIComponent(groupId)}`;
-  try {
-    await $fetch(groupApiPath, { method: "PUT", body: payload });
-    drawerOpen.value = false;
-    await detailRequest.refresh();
-  } catch (error) {
-    formError.value = t(groupSaveErrorKey(error));
-  } finally {
-    submitting.value = false;
-  }
+  return saveRules(() =>
+    $fetch(groupApiPath, { method: "PUT", body: payload }),
+  );
 };
 </script>
 
