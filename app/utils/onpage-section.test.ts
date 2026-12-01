@@ -4,6 +4,7 @@ import {
   cwvGoodLine,
   cwvVitals,
   exceedsRollupLookback,
+  hasProblem,
   knowsOnpagePages,
   LIVE_SNAPSHOT_BASIS,
   onpageBasisLine,
@@ -98,6 +99,20 @@ describe("problem pages", () => {
       ["cwvPoor", 1, (1 / 3) * 100],
       ["cwvNeedsImprovement", 1, (1 / 3) * 100],
     ]);
+  });
+
+  it("does not count a redirect whose target is listed as missing from a sitemap", () => {
+    const redirect = page({
+      statusCode: 301,
+      inSitemap: false,
+      sitemapState: "redirect-target-listed",
+    });
+    expect(hasProblem(redirect)).toBe(false);
+    expect(
+      problemTypes([redirect, page({ statusCode: 301, inSitemap: false })]).map(
+        (type) => [type.key, type.count],
+      ),
+    ).toEqual([["notInSitemap", 1]]);
   });
 
   it("says for HTTP types how many a sitemap lists", () => {

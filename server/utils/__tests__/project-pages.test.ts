@@ -4,9 +4,11 @@ import {
   aggregateProjectPages,
   canonicalProjectPageIdentities,
   classifyProjectPageLifecycle,
+  classifySitemapState,
   createProjectPageResolver,
   filterProjectPagesByHttpStatus,
   resolveEquivalentProjectPageIdentities,
+  sitemapIdentityKeys,
   summarizeProjectPages,
 } from "../project-pages";
 
@@ -751,5 +753,74 @@ describe("classifyProjectPageLifecycle", () => {
 
   it("classifies a never-crawled page with a live sitemap membership as existing", () => {
     expect(classifyProjectPageLifecycle(null, true)).toBe("existing");
+  });
+});
+
+describe("classifySitemapState", () => {
+  const classify = (
+    page: Parameters<typeof classifySitemapState>[0],
+    live: string[],
+  ) => classifySitemapState(page, new Set(live), sitemapIdentityKeys(live));
+
+  const url = "https://example.com/old";
+
+  it("is listed when the page itself is in a sitemap", () => {
+    expect(classify({ url, statusCode: 200 }, [url])).toBe("listed");
+  });
+
+  it("is listed for a redirect whose own URL is listed", () => {
+    expect(
+      classify({ url, statusCode: 301, finalUrl: "https://example.com/new" }, [
+        url,
+      ]),
+    ).toBe("listed");
+  });
+
+  it("credits a redirect whose target is listed", () => {
+    expect(
+      classify({ url, statusCode: 301, finalUrl: "https://example.com/new" }, [
+        "https://example.com/new",
+      ]),
+    ).toBe("redirect-target-listed");
+  });
+
+  it("matches the target across a trailing slash", () => {
+    expect(
+      classify({ url, statusCode: 308, finalUrl: "https://example.com/new" }, [
+        "https://example.com/new/",
+      ]),
+    ).toBe("redirect-target-listed");
+    expect(
+      classify({ url, statusCode: 302, finalUrl: "https://example.com/new/" }, [
+        "https://example.com/new",
+      ]),
+    ).toBe("redirect-target-listed");
+  });
+
+  it("is missing when the target is not listed", () => {
+    expect(
+      classify({ url, statusCode: 301, finalUrl: "https://example.com/new" }, [
+        "https://example.com/other",
+      ]),
+    ).toBe("missing");
+  });
+
+  it("is missing for a redirect without a final URL", () => {
+    expect(
+      classify({ url, statusCode: 301 }, ["https://example.com/new"]),
+    ).toBe("missing");
+    expect(
+      classify({ url, statusCode: 301, finalUrl: url }, [
+        "https://example.com/old/",
+      ]),
+    ).toBe("missing");
+  });
+
+  it("is missing for an unlisted page that does not redirect", () => {
+    expect(
+      classify({ url, statusCode: 200, finalUrl: "https://example.com/new" }, [
+        "https://example.com/new",
+      ]),
+    ).toBe("missing");
   });
 });

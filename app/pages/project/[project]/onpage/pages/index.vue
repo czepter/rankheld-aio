@@ -17,6 +17,7 @@ type TechnicalPageRow = {
   lifecycleState: LifecycleState;
   cwvStatus: CwvStatus | null;
   inSitemap: boolean;
+  sitemapState: "listed" | "redirect-target-listed" | "missing";
 };
 
 type TechnicalOverview = {
@@ -116,6 +117,13 @@ const lifecycleLabel = (state: LifecycleState) =>
 const lifecycleTone = (state: LifecycleState) =>
   state === "existing" ? "ok" : state === "pending" ? "neutral" : "warn";
 
+const sitemapLabel = (state: TechnicalPageRow["sitemapState"]) =>
+  state === "listed"
+    ? "Ja"
+    : state === "redirect-target-listed"
+      ? "Ziel gelistet"
+      : "Nein";
+
 const pageRows = computed(() =>
   filtered.value.map((p) => ({
     page: pageTitle(p.url, p.title),
@@ -123,7 +131,7 @@ const pageRows = computed(() =>
     statusCode: p.statusCode ?? "—",
     lifecycleState: p.lifecycleState,
     cwvStatus: p.cwvStatus,
-    inSitemap: p.inSitemap ? "Ja" : "Nein",
+    inSitemap: sitemapLabel(p.sitemapState),
     to: pagePath(p),
   })),
 );

@@ -13,6 +13,8 @@ import * as onpageDailyRepo from "#server/repositories/onpage-daily.repo";
 import {
   makeCwvRun,
   makePage,
+  makePageStateEvent,
+  makeSitemapUrlMembershipEvent,
   makeProject,
   makeUser,
   FIXED_NOW,
@@ -74,6 +76,58 @@ describeIntegration("onpage daily rollup", () => {
       expect(snapshot.pagesLive).toBe(2);
       expect(snapshot.pagesPending).toBe(1);
       expect(snapshot.pagesUnreachable).toBe(3);
+    });
+  });
+
+  it("judges a redirect's sitemap coverage by its target", async () => {
+    await withCleanDb(async () => {
+      const project = await seedProject("redirect-target");
+      const base = "https://rollup.example.com";
+
+      const target = await makePage({
+        projectId: project.id,
+        url: `${base}/target`,
+        firstSeenDate: "2026-01-01",
+        statusCode: 200,
+      });
+      const listedRedirect = await makePage({
+        projectId: project.id,
+        url: `${base}/moved`,
+        firstSeenDate: "2026-01-01",
+        statusCode: 301,
+      });
+      const unlistedRedirect = await makePage({
+        projectId: project.id,
+        url: `${base}/moved-nowhere`,
+        firstSeenDate: "2026-01-01",
+        statusCode: 301,
+      });
+      await makePageStateEvent({
+        pageId: listedRedirect.id,
+        projectId: project.id,
+        statusCode: 301,
+        finalUrl: `${base}/target/`,
+      });
+      await makePageStateEvent({
+        pageId: unlistedRedirect.id,
+        projectId: project.id,
+        statusCode: 301,
+        finalUrl: `${base}/elsewhere`,
+      });
+      await makeSitemapUrlMembershipEvent({
+        projectId: project.id,
+        sitemapId: `${base}/sitemap.xml`,
+        pageUrl: target.url,
+        event: "added",
+      });
+
+      const snapshot = await buildOnpageDailySnapshot(project.id, DATE);
+
+      // Target covered; the redirect to it is neither; the other redirect
+      // leads somewhere unlisted and stays missing.
+      expect(snapshot.sitemapCovered).toBe(1);
+      expect(snapshot.sitemapMissing).toBe(1);
+      expect(snapshot.sitemapOrphaned).toBe(0);
     });
   });
 
