@@ -340,12 +340,12 @@
 }
 
 /* Long text in a list table (queries, titles, URLs, rules): one line, cut off
-   after a set width. Keyboard focus on the row shows all of it. Outside the
-   layers on purpose: the rules below have to beat the `truncate` utility inside
-   a `.rh-clip-box`. */
+   after a set width, which `--rh-clip-max` can narrow. Keyboard focus on the row
+   shows all of it. Outside the layers on purpose: the rules below have to beat
+   the `truncate` utility inside a `.rh-clip-box`. */
 .rh-clip {
   display: block;
-  max-width: 22rem;
+  max-width: var(--rh-clip-max, 22rem);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

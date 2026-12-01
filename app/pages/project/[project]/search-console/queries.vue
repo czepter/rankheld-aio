@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import {
-  displayUrl,
+  displayProjectRelativeUrl,
   formatInt,
   formatOptionalPosition,
   formatPct,
@@ -84,9 +84,12 @@ const visiblePerformanceFilterQuery = (
   };
 };
 const normalizedFilterQuery = computed(() => visiblePerformanceFilterQuery({}));
-const { queries, queriesStatus } = await useProjectData(
+const { queries, queriesStatus, projects } = await useProjectData(
   projectId,
   normalizedFilterQuery,
+);
+const projectDomain = computed(
+  () => projects.value.find((item) => item.id === projectId)?.domain ?? null,
 );
 const queriesState = computed(() =>
   sectionState(queriesStatus.value, queries.value),
@@ -160,9 +163,12 @@ const queryRows = computed(() =>
     ctr: formatPct(q.ctr),
     position: formatOptionalPosition(q.position),
     trend: knownChange(q.change),
+    /* As a path: the domain is the same in every row and would fill the
+       column. The tooltip has the whole address. */
     targetPage: q.targetPage?.url
-      ? displayUrl(q.targetPage.url)
+      ? displayProjectRelativeUrl(q.targetPage.url, projectDomain.value)
       : "Nicht verfügbar",
+    targetPageUrl: q.targetPage?.url ?? "Nicht verfügbar",
     targetStatus: targetStatusLabel(q.targetStatus),
     firstSeen: formatOptionalDate(q.firstSeenDate),
     lastSeen: formatOptionalDate(q.lastSeenDate),
@@ -611,7 +617,7 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
     <RhListTable
       v-else
       key="queries"
-      class="mt-3.5"
+      class="mt-3.5 [--rh-clip-max:16rem]"
       :columns="queryColumns"
       :rows="queryRows"
       :state="queriesState"
@@ -628,6 +634,16 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
           :value="String(row.clicks)"
           :percent="Number(row.clicksShare)"
         />
+      </template>
+      <!-- Narrow, so the target page is readable without scrolling the table
+           sideways on a laptop. -->
+      <template #cell-targetPage="{ row }">
+        <span
+          class="rh-clip [--rh-clip-max:11rem]"
+          :title="String(row.targetPageUrl)"
+        >
+          {{ row.targetPage }}
+        </span>
       </template>
       <template #cell-trend="{ row }">
         <AppRankDeltaCell :change="row.trend as NullableNumber" />

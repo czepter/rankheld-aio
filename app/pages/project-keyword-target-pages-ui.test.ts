@@ -101,3 +101,28 @@ describe("keyword target page UI contract", () => {
     );
   });
 });
+
+describe("the target page column of the query list", () => {
+  const source = readFileSync(
+    "app/pages/project/[project]/search-console/queries.vue",
+    "utf8",
+  );
+
+  /* Cut off, the full address would show the domain only. The geometry itself
+     was checked in a browser at 1440 px. */
+  it("shows the path and keeps the whole address in the tooltip", () => {
+    expect(source).toContain(
+      "displayProjectRelativeUrl(q.targetPage.url, projectDomain.value)",
+    );
+    expect(source).toMatch(
+      /#cell-targetPage="\{ row \}"[\s\S]*?class="rh-clip \[--rh-clip-max:11rem\]"\s+:title="String\(row\.targetPageUrl\)"/,
+    );
+  });
+
+  it("narrows the cut-off columns of this table only", () => {
+    expect(source).toContain('class="mt-3.5 [--rh-clip-max:16rem]"');
+    expect(readFileSync("app/assets/css/tailwind.css", "utf8")).toContain(
+      "max-width: var(--rh-clip-max, 22rem);",
+    );
+  });
+});
