@@ -29,6 +29,11 @@ describe("CompetitorSuggestionsPanel", () => {
     expect(source).toContain("serp.competitors.suggestions.showMore");
   });
 
+  it("scrolls the sheet and pads the list, so expanded rows stay reachable", () => {
+    expect(source).toMatch(/<SheetContent[^>]*overflow-y-auto/);
+    expect(source).toContain('<div class="px-4 pb-4">');
+  });
+
   it("uses i18n for all copy", () => {
     expect(source).toMatch(/\$t\(|t\(/);
   });
