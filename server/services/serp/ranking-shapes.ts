@@ -369,6 +369,18 @@ export function buildRankHistoryPoints(
       new Map(),
     );
 
+    const ranked = competitors.flatMap((competitor) =>
+      competitor.rank === null
+        ? []
+        : [
+            {
+              domain: competitor.domain,
+              label: competitor.label,
+              rank: competitor.rank,
+            },
+          ],
+    );
+
     const window = rollingByDate.get(day.date) ?? EMPTY_WINDOW;
 
     return {
@@ -377,7 +389,7 @@ export function buildRankHistoryPoints(
       gscClicks: clicksByDate.has(day.date)
         ? clicksByDate.get(day.date)!
         : null,
-      competitorsPresent: competitors.filter((c) => c.rank !== null).length,
+      competitorsPresent: ranked.length,
       serpMovement: movement ? movement.entered + movement.left : null,
       featureCount: day.featureCount,
       searchVolume:
@@ -391,6 +403,8 @@ export function buildRankHistoryPoints(
       compareSitesOnPage: day.compareSites?.onPage ?? null,
       compareSitesBlockPosition: day.compareSites?.blockPosition ?? null,
       compareSitesOwnPosition: day.compareSites?.ownPosition ?? null,
+      /* No key at all without tracked competitors: there is nothing to say. */
+      ...(trackedCompetitors.length > 0 ? { competitorRanks: ranked } : {}),
     };
   });
 

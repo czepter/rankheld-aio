@@ -8,8 +8,10 @@ const source = readFileSync(
 );
 
 describe("CompetitorKeywordDuelTable", () => {
-  it("renders both ranking pages through AppRankingPageCell", () => {
-    expect((source.match(/<AppRankingPageCell/g) ?? []).length).toBe(2);
+  it("renders both ranking pages, the rival's as an outside link", () => {
+    expect(source).toContain("urlPath(row.own.url!)");
+    expect(source).toContain(':href="row.rival.url"');
+    expect(source).toContain('rel="noopener noreferrer"');
   });
 
   it("resolves the own page to an internal route the same way the keywords page does", () => {
@@ -30,8 +32,9 @@ describe("CompetitorKeywordDuelTable", () => {
   });
 
   it("shows the signed gap so colour is not the only carrier", () => {
-    expect(source).toContain("formatGap");
-    expect(source).toContain("formatTrendChange");
+    expect(source).toContain("formatCountDelta(places)");
+    expect(source).toContain('<span class="sr-only">{{ barText(row) }}</span>');
+    expect(source).toContain("detail.competitor.gapCaption");
   });
 
   it("uses i18n for all copy", () => {
@@ -40,5 +43,12 @@ describe("CompetitorKeywordDuelTable", () => {
 
   it("never hardcodes German copy", () => {
     expect(source).not.toMatch(/[äöüßÄÖÜ]/);
+  });
+
+  it("never squeezes the subtitle beside the sort control", () => {
+    const classes = /<span\s+class="(basis-full[^"]*)"/.exec(source)?.[1] ?? "";
+
+    expect(classes).toContain("sm:min-w-[180px]");
+    expect(classes).not.toMatch(/(^| )(min-w-0|flex-1)( |$)/);
   });
 });

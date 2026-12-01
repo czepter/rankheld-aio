@@ -41,7 +41,9 @@ defineProps<{
         <p v-if="eyebrow" class="mb-1 text-xs text-muted-foreground">
           {{ eyebrow }}
         </p>
-        <h1 class="truncate text-lg font-bold tracking-tight text-foreground">
+        <h1
+          class="truncate font-serif text-[26px] leading-tight font-normal tracking-tight text-foreground"
+        >
           {{ title }}
         </h1>
       </div>

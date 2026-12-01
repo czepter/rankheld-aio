@@ -216,7 +216,7 @@ describe("rankingAlert", () => {
 
     expect(html).toContain("3 Veränderungen bei meinshop.de");
     expect(html).toContain("Top 10 verlassen");
-    expect(html).toContain("Konkurrent überholt");
+    expect(html).toContain("Wettbewerber überholt");
     expect(html).toContain("konkurrent.de steht jetzt auf 4, du auf 6");
     expect(html).toContain("Neu in Top 3");
   });

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatIsoDay } from "~/utils/detail-format";
+
 export type AnnotationDetail = {
   id: string;
   date: string;
@@ -119,9 +121,13 @@ function saveDraft() {
     >
       <div class="mb-4 flex items-start justify-between gap-4">
         <div>
-          <h3 class="text-sm font-semibold">Annotation</h3>
+          <h3 class="text-sm font-semibold">
+            {{ $t("detail.noteModal.title") }}
+          </h3>
           <p class="mt-1 text-xs text-muted-foreground">
-            {{ selectedAnnotation?.date }}
+            {{
+              selectedAnnotation ? formatIsoDay(selectedAnnotation.date) : ""
+            }}
           </p>
         </div>
         <Button
@@ -129,7 +135,7 @@ function saveDraft() {
           variant="ghost"
           size="icon"
           class="size-8"
-          aria-label="Schließen"
+          :aria-label="$t('detail.noteModal.close')"
           @click="closeModal"
         >
           <Icon name="lucide:x" class="size-4" aria-hidden="true" />
@@ -138,7 +144,7 @@ function saveDraft() {
 
       <div v-if="annotations.length > 1" class="mb-4 grid gap-2">
         <span class="text-xs font-medium text-muted-foreground">
-          Annotationen an diesem Datum
+          {{ $t("detail.noteModal.sameDay") }}
         </span>
         <div class="grid gap-2 sm:grid-cols-2">
           <button
@@ -157,8 +163,21 @@ function saveDraft() {
               annotation.note
             }}</span>
             <span class="mt-1 block text-xs text-muted-foreground">
-              {{ annotation.keywords.length }} Keywords ·
-              {{ annotation.pages.length }} Pages
+              {{
+                $t(
+                  "detail.noteModal.keywordCount",
+                  { count: annotation.keywords.length },
+                  annotation.keywords.length,
+                )
+              }}
+              ·
+              {{
+                $t(
+                  "detail.noteModal.pageCount",
+                  { count: annotation.pages.length },
+                  annotation.pages.length,
+                )
+              }}
             </span>
           </button>
         </div>
@@ -170,19 +189,25 @@ function saveDraft() {
           class="grid gap-2 sm:grid-cols-3"
         >
           <div class="rounded-md border border-border p-3">
-            <p class="text-[11px] text-muted-foreground">Status</p>
+            <p class="text-[11px] text-muted-foreground">
+              {{ $t("detail.noteModal.status") }}
+            </p>
             <p class="mt-1 text-sm font-semibold">
               {{ selectedAnnotation.summary.status }}
             </p>
           </div>
           <div class="rounded-md border border-border p-3">
-            <p class="text-[11px] text-muted-foreground">Ø Position</p>
+            <p class="text-[11px] text-muted-foreground">
+              {{ $t("detail.noteModal.avgPosition") }}
+            </p>
             <p class="mt-1 text-sm font-semibold">
               {{ selectedAnnotation.summary.averagePosition ?? "—" }}
             </p>
           </div>
           <div class="rounded-md border border-border p-3">
-            <p class="text-[11px] text-muted-foreground">Wirkung</p>
+            <p class="text-[11px] text-muted-foreground">
+              {{ $t("detail.noteModal.effect") }}
+            </p>
             <p class="mt-1 text-sm font-semibold">
               <AppRankDeltaCell
                 :change="selectedAnnotation.summary.positionDelta"
@@ -197,7 +222,7 @@ function saveDraft() {
             <span
               class="mb-1.5 block text-xs font-medium text-muted-foreground"
             >
-              Datum
+              {{ $t("detail.noteModal.date") }}
             </span>
             <Input v-model="draftDate" type="date" required />
           </label>
@@ -206,7 +231,7 @@ function saveDraft() {
             <span
               class="mb-1.5 block text-xs font-medium text-muted-foreground"
             >
-              Notiz
+              {{ $t("detail.noteModal.note") }}
             </span>
             <textarea
               v-model="draftNote"
@@ -218,20 +243,22 @@ function saveDraft() {
           <div class="grid gap-4 sm:grid-cols-2">
             <AppAnnotationLinkEditor
               v-model="draftKeywords"
-              label="Keywords"
-              placeholder="Keyword hinzufügen"
+              :label="$t('detail.noteModal.keywords')"
+              :placeholder="$t('detail.noteModal.addKeyword')"
             />
             <AppAnnotationLinkEditor
               v-model="draftPages"
-              label="Pages"
-              placeholder="Page hinzufügen"
+              :label="$t('detail.noteModal.pages')"
+              :placeholder="$t('detail.noteModal.addPage')"
             />
           </div>
         </template>
 
         <template v-else>
           <div>
-            <p class="text-xs font-medium text-muted-foreground">Notiz</p>
+            <p class="text-xs font-medium text-muted-foreground">
+              {{ $t("detail.noteModal.note") }}
+            </p>
             <p class="mt-1 text-sm font-semibold">
               {{ selectedAnnotation.note }}
             </p>
@@ -240,7 +267,7 @@ function saveDraft() {
           <div class="grid gap-4 sm:grid-cols-2">
             <div>
               <p class="mb-2 text-xs font-medium text-muted-foreground">
-                Keywords
+                {{ $t("detail.noteModal.keywords") }}
               </p>
               <div class="flex flex-wrap gap-1.5">
                 <span
@@ -254,13 +281,13 @@ function saveDraft() {
                   v-if="linkedKeywords.length === 0"
                   class="text-xs text-muted-foreground"
                 >
-                  Keine Keywords verlinkt
+                  {{ $t("detail.noteModal.noKeywords") }}
                 </span>
               </div>
             </div>
             <div>
               <p class="mb-2 text-xs font-medium text-muted-foreground">
-                Pages
+                {{ $t("detail.noteModal.pages") }}
               </p>
               <div class="flex flex-wrap gap-1.5">
                 <span
@@ -274,7 +301,7 @@ function saveDraft() {
                   v-if="linkedPages.length === 0"
                   class="text-xs text-muted-foreground"
                 >
-                  Keine Pages verlinkt
+                  {{ $t("detail.noteModal.noPages") }}
                 </span>
               </div>
             </div>
@@ -282,9 +309,14 @@ function saveDraft() {
         </template>
       </div>
 
-      <p v-if="errorText" class="mt-4 text-sm text-destructive">
-        {{ errorText }}
-      </p>
+      <!-- Mounted as long as the modal is, so an error put into it is
+           announced. It empties while a save runs, so the same failure is
+           announced again. -->
+      <div aria-live="assertive">
+        <p v-if="errorText && !pending" class="mt-4 text-sm text-destructive">
+          {{ errorText }}
+        </p>
+      </div>
 
       <div class="mt-5 flex justify-end gap-2">
         <Button
@@ -293,15 +325,17 @@ function saveDraft() {
           variant="outline"
           @click="cancelEditing"
         >
-          Abbrechen
+          {{ $t("detail.common.cancel") }}
         </Button>
         <Button v-else type="button" variant="outline" @click="closeModal">
-          Schließen
+          {{ $t("detail.noteModal.close") }}
         </Button>
         <Button v-if="!isEditing" type="button" @click="startEditing">
-          Bearbeiten
+          {{ $t("detail.noteModal.edit") }}
         </Button>
-        <Button v-else type="submit" :disabled="pending"> Speichern </Button>
+        <Button v-else type="submit" :disabled="pending">
+          {{ $t("detail.noteModal.save") }}
+        </Button>
       </div>
     </form>
   </div>

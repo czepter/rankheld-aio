@@ -101,13 +101,23 @@ async function recoverTasks() {
   }
 }
 
+/* The server render needs the session cookie, or these answer 401. */
+const adminHeaders = import.meta.server
+  ? useRequestHeaders(["cookie"])
+  : undefined;
+
 const { data: spend } = await useAsyncData("admin-dataforseo-spend", () =>
-  $fetch<SpendSummary>("/api/admin/dataforseo/spend"),
+  $fetch<SpendSummary>("/api/admin/dataforseo/spend", {
+    headers: adminHeaders,
+  }),
 );
 
 const { data: keywordsData, refresh: refreshKeywords } = await useAsyncData(
   "admin-dataforseo-keywords",
-  () => $fetch<{ keywords: KeywordRow[] }>("/api/admin/dataforseo/keywords"),
+  () =>
+    $fetch<{ keywords: KeywordRow[] }>("/api/admin/dataforseo/keywords", {
+      headers: adminHeaders,
+    }),
 );
 
 const selectedUnitId = ref<number | null>(null);
@@ -118,7 +128,7 @@ const { data: trackedKeywords, refresh: refreshTracked } = await useAsyncData(
       return { trackedKeywords: [] as TrackedKeywordRow[] };
     return $fetch<{ trackedKeywords: TrackedKeywordRow[] }>(
       "/api/admin/dataforseo/tracked-keywords",
-      { query: { serpKeywordId: selectedUnitId.value } },
+      { query: { serpKeywordId: selectedUnitId.value }, headers: adminHeaders },
     );
   },
   { watch: [selectedUnitId] },
@@ -129,6 +139,7 @@ const { data: tasksData } = await useAsyncData(
     if (!selectedUnitId.value) return { rows: [] as TaskRow[] };
     return $fetch<{ rows: TaskRow[] }>(
       `/api/admin/dataforseo/keywords/${selectedUnitId.value}/tasks`,
+      { headers: adminHeaders },
     );
   },
   { watch: [selectedUnitId] },

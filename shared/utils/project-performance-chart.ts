@@ -270,8 +270,8 @@ export const PERFORMANCE_CHART_METRICS = [
   },
   {
     key: "competitorsPresent",
-    label: "Competitors auf SERP",
-    chartLabel: "Competitors",
+    label: "Wettbewerber auf SERP",
+    chartLabel: "Wettbewerber",
     color: "#f4511e",
     chartType: "line",
     aggregation: "avg",

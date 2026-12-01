@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatIsoDay } from "~/utils/detail-format";
+
 type KeywordPresence = {
   cuid: string;
   keyword: string;
@@ -85,7 +87,7 @@ function keywordHref(cuid: string) {
             }}
           </td>
           <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">
-            {{ entry.lastSeenDate }}
+            {{ formatIsoDay(entry.lastSeenDate) }}
           </td>
         </tr>
       </tbody>

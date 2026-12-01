@@ -64,8 +64,8 @@ describe("SerpSnapshotList", () => {
 
   it("counts organic results, not feature blocks, in the show-all label", () => {
     expect(source).toContain("organicCount");
-    expect(source).toContain(
-      '$t("serp.detail.snapshot.showAll", { count: organicCount })',
+    expect(source).toMatch(
+      /\$t\(\s*"serp\.detail\.snapshot\.showAll",\s*\{ count: organicCount \},\s*organicCount,?\s*\)/,
     );
   });
 

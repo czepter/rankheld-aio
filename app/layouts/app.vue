@@ -1,19 +1,15 @@
 <template>
-  <!-- The sidebar owns the full height; the header sits beside it in the
-       inset, the way shadcn's SidebarProvider lays it out. -->
+  <!-- Header and sidebar sit on the shell grey and stay put; the content is a
+       rounded panel that scrolls on its own. Below `md` the sidebar column is
+       gone and the header opens the navigation as a drawer. CSS alone decides,
+       so the server markup is right before hydration. -->
   <div
-    class="grid h-screen overflow-hidden"
-    style="
-      grid-template-columns: 256px minmax(0, 1fr);
-      grid-template-rows: 56px minmax(0, 1fr);
-      grid-template-areas: &quot;sidebar topbar&quot; &quot;sidebar main&quot;;
-    "
+    class="grid h-screen overflow-hidden bg-shell grid-cols-[minmax(0,1fr)] grid-rows-[58px_minmax(0,1fr)] md:grid-cols-[244px_minmax(0,1fr)]"
   >
-    <AppSidebar style="grid-area: sidebar" />
-    <AppTopbar style="grid-area: topbar" />
+    <AppTopbar class="col-span-full" />
+    <AppSidebar class="max-md:hidden" />
     <main
-      style="grid-area: main"
-      class="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto bg-background"
+      class="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto bg-surface md:rounded-tl-xl"
     >
       <slot />
     </main>

@@ -42,12 +42,12 @@ const TARGETS: AuditTarget[] = [
     label: "GET /api/projects/:cuid/overview",
   },
   {
-    file: "app/pages/project/[project]/index.vue",
-    type: "OnpageSummary",
-    label: "GET /api/projects/:cuid/onpage-trend (summary)",
+    file: "app/utils/onpage-section.ts",
+    type: "OnpageTrendResponse",
+    label: "GET /api/projects/:cuid/onpage-trend",
   },
   {
-    file: "app/pages/project/[project]/search-console/index.vue",
+    file: "app/utils/search-console-section.ts",
     type: "QueryInsights",
     label: "GET /api/projects/:cuid/query-insights",
   },
@@ -71,6 +71,17 @@ const TARGETS: AuditTarget[] = [
 const KNOWN_UNUSED: Record<string, string> = {
   // Read through a dynamic key, so the scan cannot see it.
   trend: "consumed as a whole array by the chart, not by field name",
+  // Read by the two trend tables the overview no longer has. The endpoint
+  // keeps sending them: the MCP tools read the same service.
+  queryClicks:
+    "denominator of the removed anonymized-queries note on the overview",
+  anonymizedQueryClicks:
+    "removed anonymized-queries note on the overview; also an MCP field",
+  unattributedPageClicks:
+    "removed unattributed-pages note on the overview; the pages list has its own",
+  topPages: "removed pages-with-trend table on the overview; also an MCP field",
+  topQueries:
+    "removed queries-with-trend table on the overview; only an unrelated local variable of the old page detail matched it",
   // The client is not the only consumer of these shapes.
   comparisonSummary:
     "previous-window SERP summary; nothing renders it yet — see the audit note in the branch",

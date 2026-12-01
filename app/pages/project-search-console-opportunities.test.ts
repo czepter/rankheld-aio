@@ -76,6 +76,22 @@ describe("Striking-Distance-Seite", () => {
     expect(source).toContain("performanceFilters.country !== 'all'");
   });
 
+  it("shows a failed request as failed, without a freshness line", () => {
+    const source = page();
+
+    expect(source).toContain("sectionState(status.value, data.value)");
+    expect(source).toContain(':state="listState"');
+    expect(
+      source.indexOf(`<template v-if="listState === 'ready'">`),
+    ).toBeLessThan(source.indexOf("freshnessParts.join"));
+  });
+
+  it("does not call a cut list the total", () => {
+    expect(page()).toContain(
+      "data.value.totalMatches > data.value.rows.length",
+    );
+  });
+
   it("takes every text from the locale files", () => {
     const source = page();
 

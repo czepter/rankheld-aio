@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import de from "../../i18n/locales/de";
 import en from "../../i18n/locales/en";
-import { useAppNav } from "./useAppNav";
+import { isNavGroupOpen, useAppNav } from "./useAppNav";
 
 type LocaleCode = "de" | "en";
 type Dictionary = Record<string, unknown>;
@@ -78,11 +78,10 @@ function setup(scenario: Scenario) {
 /** Reads every computed the composable exposes, so all keys get requested. */
 function readAll(nav: ReturnType<typeof useAppNav>) {
   return {
-    groups: nav.projectNavGroups.value,
+    entries: nav.projectNav.value,
     globalNav: nav.globalNav.value,
-    globalGroupLabel: nav.globalGroupLabel.value,
-    bottomNav: nav.bottomNav.value,
-    breadcrumb: nav.breadcrumb.value,
+    adminNav: nav.adminNav.value,
+    currentGroupKey: nav.currentGroupKey.value,
   };
 }
 
@@ -103,19 +102,18 @@ describe("useAppNav labels come from the locale", () => {
       const { nav } = setup({ ...context, mode: "keys" });
       const all = readAll(nav);
 
-      for (const group of all.groups) {
-        expect(group.title).toMatch(/^§nav\./);
-        expect(group.label).toBe(group.title.toLocaleUpperCase());
-        for (const item of group.items) expect(item.label).toMatch(/^§nav\./);
+      for (const entry of all.entries) {
+        if (entry.kind === "link") {
+          expect(entry.label).toMatch(/^§nav\./);
+          continue;
+        }
+        expect(entry.title).toMatch(/^§nav\./);
+        for (const item of entry.items) expect(item.label).toMatch(/^§nav\./);
       }
-      for (const item of [...all.globalNav, ...all.bottomNav]) {
+      for (const item of all.globalNav) {
         expect(item.label).toMatch(/^§nav\./);
       }
-      expect(all.globalGroupLabel).toMatch(/^§NAV\./);
-      expect(all.breadcrumb.leaf).toMatch(/^§nav\./);
-      if (all.breadcrumb.parent) {
-        expect(all.breadcrumb.parent).toMatch(/^§nav\./);
-      }
+      if (all.adminNav) expect(all.adminNav.label).toMatch(/^§nav\./);
     }
   });
 
@@ -154,7 +152,7 @@ describe("useAppNav labels come from the locale", () => {
       resolve(import.meta.dirname, "../components/app/AppSidebar.vue"),
       "utf8",
     );
-    for (const match of sidebar.matchAll(/t\("(nav\.[A-Za-z.]+)"\)/g)) {
+    for (const match of sidebar.matchAll(/t\("(nav\.[A-Za-z.]+)"[),]/g)) {
       used.add(match[1]!);
     }
 
@@ -179,55 +177,18 @@ describe("useAppNav labels come from the locale", () => {
   });
 });
 
-describe("useAppNav German output is unchanged", () => {
-  // The reference list is the nav as it read before the labels moved into
-  // the locale files. `to` is the localePath of the default locale.
-  const projectReference = [
-    {
-      label: "DASHBOARD",
-      title: "Dashboard",
-      items: [["Performance", "/project/p"]],
-    },
-    {
-      label: "SEARCH CONSOLE",
-      title: "Search Console",
-      items: [
-        ["Übersicht", "/project/p/search-console"],
-        ["Suchanfragen", "/project/p/search-console/queries"],
-        ["Seiten", "/project/p/search-console/pages"],
-        ["Keyword-Gruppen", "/project/p/search-console/groups"],
-        ["Striking Distance", "/project/p/search-console/opportunities"],
-      ],
-    },
-    {
-      label: "SERP TRACKING",
-      title: "SERP Tracking",
-      items: [
-        ["Übersicht", "/project/p/serp-tracking"],
-        ["Keywords", "/project/p/serp-tracking/keywords"],
-        ["Gruppen", "/project/p/serp-tracking/keywords/groups"],
-        ["Competitors", "/project/p/serp-tracking/competitors"],
-        ["Einstellungen", "/project/p/serp-tracking/settings"],
-      ],
-    },
-    {
-      label: "ONPAGE",
-      title: "OnPage",
-      items: [
-        ["Übersicht", "/project/p/onpage"],
-        ["Seiten", "/project/p/onpage/pages"],
-        ["Seitengruppen", "/project/p/onpage/pages/groups"],
-        ["Sitemaps", "/project/p/onpage/sitemaps"],
-      ],
-    },
-    {
-      label: "ANNOTATIONEN",
-      title: "Annotationen",
-      items: [["Annotationen", "/project/p/annotations"]],
-    },
-  ];
+/** The sidebar as a reader sees it: links by label, groups with their items. */
+const outline = (nav: ReturnType<typeof useAppNav>) =>
+  nav.projectNav.value.map((entry) =>
+    entry.kind === "link"
+      ? [entry.label, entry.to]
+      : {
+          [entry.title]: entry.items.map((item) => [item.label, item.to]),
+        },
+  );
 
-  it("shows the same sidebar groups, items and routes in German", () => {
+describe("useAppNav German output", () => {
+  it("lists links and groups in one level, in this order", () => {
     const { nav } = setup({
       path: "/project/p",
       project: "p",
@@ -235,38 +196,49 @@ describe("useAppNav German output is unchanged", () => {
       mode: "real",
     });
 
-    expect(
-      nav.projectNavGroups.value.map((group) => ({
-        label: group.label,
-        title: group.title,
-        items: group.items.map((item) => [item.label, item.to]),
-      })),
-    ).toEqual(projectReference);
+    expect(outline(nav)).toEqual([
+      ["Übersicht", "/project/p"],
+      {
+        "Search Console": [
+          ["Übersicht", "/project/p/search-console"],
+          ["Suchanfragen", "/project/p/search-console/queries"],
+          ["Seiten", "/project/p/search-console/pages"],
+          ["Keyword-Gruppen", "/project/p/search-console/groups"],
+          ["Striking Distance", "/project/p/search-console/opportunities"],
+        ],
+      },
+      {
+        "SERP Tracking": [
+          ["Übersicht", "/project/p/serp-tracking"],
+          ["Keywords", "/project/p/serp-tracking/keywords"],
+          ["Gruppen", "/project/p/serp-tracking/keywords/groups"],
+          ["Wettbewerber", "/project/p/serp-tracking/competitors"],
+          ["Einstellungen", "/project/p/serp-tracking/settings"],
+        ],
+      },
+      {
+        OnPage: [
+          ["Übersicht", "/project/p/onpage"],
+          ["Seiten", "/project/p/onpage/pages"],
+          ["Seitengruppen", "/project/p/onpage/pages/groups"],
+          ["Sitemaps", "/project/p/onpage/sitemaps"],
+        ],
+      },
+      ["Notizen", "/project/p/annotations"],
+      ["Einstellungen", "/project/p/settings"],
+    ]);
   });
 
-  it("shows the same global and bottom nav in German", () => {
-    const project = setup({
-      path: "/project/p",
-      project: "p",
-      admin: true,
-      mode: "real",
-    });
-    expect(project.nav.globalNav.value.map((item) => item.label)).toEqual([
-      "Properties",
+  it("shows the property list outside a project, admin only to admins", () => {
+    const admin = setup({ path: "/dashboard", admin: true, mode: "real" }).nav;
+    expect(admin.globalNav.value.map((item) => [item.label, item.to])).toEqual([
+      ["Properties", "/dashboard"],
     ]);
-    expect(project.nav.globalGroupLabel.value).toBe("PROPERTIES");
-    expect(
-      project.nav.bottomNav.value.map((item) => [item.label, item.to]),
-    ).toEqual([
-      ["Projekt-Einstellungen", "/project/p/settings"],
-      ["Settings", "/account"],
-      ["Admin", "/admin"],
-    ]);
+    expect(admin.adminNav.value).toEqual({ label: "Admin", to: "/admin" });
 
-    const global = setup({ path: "/dashboard", mode: "real" });
-    expect(
-      global.nav.bottomNav.value.map((item) => [item.label, item.to]),
-    ).toEqual([["Settings", "/account"]]);
+    const user = setup({ path: "/account", mode: "real" }).nav;
+    expect(user.adminNav.value).toBeNull();
+    expect(user.inProject.value).toBe(false);
   });
 });
 
@@ -275,109 +247,62 @@ describe("useAppNav follows the locale", () => {
     const { nav, locale } = setup({
       path: "/project/p",
       project: "p",
-      admin: true,
       mode: "real",
     });
+    const labels = () =>
+      nav.projectNav.value.map((entry) =>
+        entry.kind === "link" ? entry.label : entry.title,
+      );
 
-    expect(nav.projectNavGroups.value[1]!.items[1]!.label).toBe("Suchanfragen");
-    expect(nav.projectNavGroups.value[1]!.label).toBe("SEARCH CONSOLE");
-    expect(nav.projectNavGroups.value[4]!.label).toBe("ANNOTATIONEN");
+    expect(labels()[0]).toBe("Übersicht");
+    expect(labels()[4]).toBe("Notizen");
 
     locale.value = "en";
 
-    expect(nav.projectNavGroups.value[1]!.items[1]!.label).toBe("Queries");
-    expect(nav.projectNavGroups.value[4]!.label).toBe("ANNOTATIONS");
-    expect(nav.projectNavGroups.value[0]!.items[0]!.to).toBe("/en/project/p");
-    expect(nav.bottomNav.value.map((item) => item.label)).toEqual([
-      "Project settings",
+    expect(labels()).toEqual([
+      "Overview",
+      "Search Console",
+      "SERP Tracking",
+      "OnPage",
+      "Notes",
       "Settings",
-      "Admin",
     ]);
-    expect(nav.globalGroupLabel.value).toBe("PROPERTIES");
+    const overview = nav.projectNav.value[0]!;
+    expect(overview.kind === "link" && overview.to).toBe("/en/project/p");
   });
 });
 
-describe("useAppNav breadcrumb", () => {
-  const crumb = (scenario: Scenario) =>
-    setup({ ...scenario, mode: "real" }).nav.breadcrumb.value;
+describe("useAppNav active state", () => {
+  const at = (path: string) => setup({ path, project: "p", mode: "real" }).nav;
 
-  it("names the group and the item in German", () => {
+  it.each([
+    ["/project/p/search-console", "searchConsole"],
+    ["/project/p/search-console/queries", "searchConsole"],
+    ["/project/p/search-console/keywords/abc", "searchConsole"],
+    ["/project/p/serp-tracking/rankings/abc", "serpTracking"],
+    ["/project/p/onpage/pages/groups/abc", "onpage"],
+    ["/project/p", null],
+    ["/project/p/annotations", null],
+    ["/project/p/settings/syncs", null],
+  ])("opens the group holding %s", (path, key) => {
+    expect(at(path).currentGroupKey.value).toBe(key);
+  });
+
+  it("keeps project settings active on the sync sub-page only", () => {
+    const nav = at("/project/p/settings/syncs");
+    expect(nav.isActive("/project/p/settings")).toBe(true);
     expect(
-      crumb({ path: "/project/p/search-console/queries", project: "p" }),
-    ).toEqual({ parent: "Search Console", leaf: "Suchanfragen" });
-    expect(
-      crumb({ path: "/project/p/serp-tracking/settings", project: "p" }),
-    ).toEqual({ parent: "SERP Tracking", leaf: "Einstellungen" });
-    expect(crumb({ path: "/project/p/onpage/sitemaps", project: "p" })).toEqual(
-      { parent: "OnPage", leaf: "Sitemaps" },
+      at("/project/p/serp-tracking/settings").isActive("/project/p/settings"),
+    ).toBe(false);
+  });
+
+  it("opens the current group unless folded by hand", () => {
+    expect(isNavGroupOpen({}, "onpage", "onpage")).toBe(true);
+    expect(isNavGroupOpen({}, "onpage", "serpTracking")).toBe(false);
+    expect(isNavGroupOpen({}, "onpage", null)).toBe(false);
+    expect(isNavGroupOpen({ onpage: false }, "onpage", "onpage")).toBe(false);
+    expect(isNavGroupOpen({ onpage: true }, "onpage", "serpTracking")).toBe(
+      true,
     );
-  });
-
-  it("names the group and the item in English", () => {
-    expect(
-      crumb({
-        path: "/en/project/p/search-console/queries",
-        project: "p",
-        locale: "en",
-      }),
-    ).toEqual({ parent: "Search Console", leaf: "Queries" });
-    expect(
-      crumb({
-        path: "/en/project/p/onpage/pages/groups",
-        project: "p",
-        locale: "en",
-      }),
-    ).toEqual({ parent: "OnPage", leaf: "Page groups" });
-  });
-
-  it("shows only the leaf where the group repeats itself", () => {
-    expect(crumb({ path: "/project/p/annotations", project: "p" })).toEqual({
-      parent: null,
-      leaf: "Annotationen",
-    });
-    expect(
-      crumb({ path: "/en/project/p/annotations", project: "p", locale: "en" }),
-    ).toEqual({ parent: null, leaf: "Annotations" });
-  });
-
-  it("keeps the German parent of the inline groups in title case", () => {
-    // Regression guard: the parent must be "Einstellungen", never the
-    // upper-case sidebar form "EINSTELLUNGEN".
-    expect(crumb({ path: "/account" })).toEqual({
-      parent: "Einstellungen",
-      leaf: "Settings",
-    });
-    expect(crumb({ path: "/admin", admin: true })).toEqual({
-      parent: "Einstellungen",
-      leaf: "Admin",
-    });
-    expect(
-      crumb({ path: "/project/p/settings", project: "p", admin: true }),
-    ).toEqual({ parent: "Einstellungen", leaf: "Projekt-Einstellungen" });
-    expect(crumb({ path: "/dashboard" })).toEqual({
-      parent: null,
-      leaf: "Properties",
-    });
-  });
-
-  it("shows only the leaf for /en/account, where both names are Settings", () => {
-    expect(crumb({ path: "/en/account", locale: "en" })).toEqual({
-      parent: null,
-      leaf: "Settings",
-    });
-    expect(crumb({ path: "/en/admin", admin: true, locale: "en" })).toEqual({
-      parent: "Settings",
-      leaf: "Admin",
-    });
-    expect(crumb({ path: "/en/dashboard", locale: "en" })).toEqual({
-      parent: null,
-      leaf: "Properties",
-    });
-  });
-
-  it("stays empty on pages that match no nav item", () => {
-    expect(
-      crumb({ path: "/project/p/search-console/keywords/foo", project: "p" }),
-    ).toEqual({ parent: null, leaf: "" });
   });
 });

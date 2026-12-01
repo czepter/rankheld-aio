@@ -4,6 +4,7 @@ import {
   normalizeHttpStatusFilter,
   pageMatchesHttpStatus,
 } from "../project-page-status";
+import { germanT } from "../../test/locale-t";
 
 describe("project page http status filters", () => {
   it("accepts only known http status query values", () => {
@@ -27,7 +28,7 @@ describe("project page http status filters", () => {
 
 describe("project page status timeline", () => {
   it("collapses repeated website statuses into one visible row", () => {
-    const timeline = buildPageStatusTimeline([
+    const timeline = buildPageStatusTimeline(germanT, [
       {
         checkedAt: "2026-06-16T04:00:00.000Z",
         statusCode: 200,
@@ -49,13 +50,13 @@ describe("project page status timeline", () => {
         kind: "website-status",
         count: 2,
         hiddenCount: 1,
-        hiddenLabel: "1 gleiche Website-Checks ausgeblendet",
+        hiddenLabel: "1 gleicher Website-Check ausgeblendet",
       }),
     ]);
   });
 
   it("renders nullable browser errors as technical rendering errors", () => {
-    const timeline = buildPageStatusTimeline([
+    const timeline = buildPageStatusTimeline(germanT, [
       {
         checkedAt: "2026-06-16T04:00:00.000Z",
         statusCode: null,
@@ -75,12 +76,12 @@ describe("project page status timeline", () => {
       kind: "technical-error",
       count: 2,
       hiddenCount: 1,
-      hiddenLabel: "1 gleiche Fehler ausgeblendet",
+      hiddenLabel: "1 gleicher Fehler ausgeblendet",
     });
   });
 
   it("keeps adjacent technical failures with different messages visible", () => {
-    const timeline = buildPageStatusTimeline([
+    const timeline = buildPageStatusTimeline(germanT, [
       {
         checkedAt: "2026-06-16T04:00:00.000Z",
         statusCode: null,
@@ -111,7 +112,7 @@ describe("project page status timeline", () => {
   });
 
   it("keeps non-adjacent status changes visible", () => {
-    const timeline = buildPageStatusTimeline([
+    const timeline = buildPageStatusTimeline(germanT, [
       {
         checkedAt: "2026-06-16T04:00:00.000Z",
         statusCode: 200,
@@ -140,7 +141,7 @@ describe("project page status timeline", () => {
   });
 
   it("keeps real 5xx website responses separate from crawler errors", () => {
-    const timeline = buildPageStatusTimeline([
+    const timeline = buildPageStatusTimeline(germanT, [
       {
         checkedAt: "2026-06-16T04:00:00.000Z",
         statusCode: 502,
@@ -162,7 +163,7 @@ describe("project page status timeline", () => {
   });
 
   it("tracks visible rows and raw checks without exposing final urls", () => {
-    const timeline = buildPageStatusTimeline([
+    const timeline = buildPageStatusTimeline(germanT, [
       {
         checkedAt: "2026-06-16T04:00:00.000Z",
         statusCode: 404,

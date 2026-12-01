@@ -1,642 +1,437 @@
 <script setup lang="ts">
 import type { DateValue } from "@internationalized/date";
 import { parseDate } from "@internationalized/date";
-import {
-  displayUrl,
-  formatInt,
-  formatTrendChange,
-  formatOptionalPosition,
-  formatPct,
-} from "~/utils/prototype-format";
-import type { ProjectPerformanceFilterQuery } from "~/utils/project-performance-filters";
-import {
-  normalizeProjectPerformanceFilters,
-  projectPerformanceFiltersToQuery,
-} from "~/utils/project-performance-filters";
 import { Calendar } from "~/components/ui/calendar";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "~/components/ui/popover";
+import type {
+  ProjectOverviewData,
+  QueryRow,
+} from "~/composables/useProjectData";
+import type { RhFact, RhKpiItem } from "~/utils/rh-types";
+import {
+  clickExtremes,
+  isEmptyDay,
+  isIsoDay,
+  type DayDetails,
+} from "~/utils/day-detail-model";
+import {
+  DETAIL_SPLIT_CLASS,
+  formatAveragePosition,
+  formatCount,
+  formatFullDay,
+  formatIsoDay,
+  formatPercentNumber,
+} from "~/utils/detail-format";
+import { searchTrendMetrics } from "~/utils/detail-trend";
+import { shiftIsoDay } from "~/utils/iso-day";
+import {
+  normalizeProjectPerformanceFilters,
+  projectPerformanceFiltersToQuery,
+  type ProjectPerformanceFilterQuery,
+} from "~/utils/project-performance-filters";
+import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
+import { formatSignedNumber } from "~/utils/prototype-format";
+import { driverLabel } from "~/utils/query-label";
+import { deltaTone } from "~/utils/rh-delta";
+import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
+import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
 const localePath = useLocalePath();
+const { t } = useI18n();
 
 const projectId = route.params.project as string;
 const date = route.params.date as string;
+const base = `/api/projects/${encodeURIComponent(projectId)}`;
+const headers = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
+const validDate = isIsoDay(date);
+/* The chart shows the four weeks that end on the day. */
+const chartStart = validDate ? shiftIsoDay(date, -27) : "";
 
 const performanceFilters = computed(() =>
   normalizeProjectPerformanceFilters(
     route.query as ProjectPerformanceFilterQuery,
   ),
 );
-
-const dateFormatter = new Intl.DateTimeFormat("de-DE", {
-  dateStyle: "full",
-});
-const currentDate = computed(() => parseDate(date));
-
-const formattedDate = computed(() => {
-  const parsedDate = new Date(`${date}T00:00:00.000Z`);
-  return Number.isNaN(parsedDate.getTime())
-    ? date
-    : dateFormatter.format(parsedDate);
-});
-
-const canGoPrevDay = computed(() => {
-  if (!performanceFilters.value.startDate) return true;
-  return (
-    currentDate.value.compare(parseDate(performanceFilters.value.startDate)) > 0
-  );
-});
-
-const canGoNextDay = computed(() => {
-  if (!performanceFilters.value.endDate) return true;
-  return (
-    currentDate.value.compare(parseDate(performanceFilters.value.endDate)) < 0
-  );
-});
-
-const navigateToDate = (targetDate: DateValue) => {
-  const query = projectPerformanceFiltersToQuery(performanceFilters.value);
-  void navigateTo({
-    path: `/project/${projectId}/daily-performance/${targetDate.toString()}`,
-    query,
-  });
-};
-
-const goToPrevDay = () => {
-  if (!canGoPrevDay.value) return;
-  navigateToDate(currentDate.value.subtract({ days: 1 }));
-};
-
-const goToNextDay = () => {
-  if (!canGoNextDay.value) return;
-  navigateToDate(currentDate.value.add({ days: 1 }));
-};
-
-const selectedDate = ref<DateValue | null>(currentDate.value);
-
-const handleDateSelect = (newDate: DateValue | undefined) => {
-  if (newDate) {
-    selectedDate.value = newDate;
-    navigateToDate(newDate);
-  }
-};
-
-type DailyDetailsFilters = {
-  compare?: string;
-  country?: string;
-  endDate?: string;
-  startDate?: string;
-};
-
-type DailyDetailsSummary = {
-  clicks: number;
-  clicksDelta7d: number;
-  impressions: number;
-  impressionsDelta7d: number;
-  ctr: number;
-  position: number | null;
-};
-
-type DailyDetailsRow = {
-  query: string;
-  pageId: number | null;
-  pageUrl: string | null;
-  clicks: number;
-  clicksDelta7d: number;
-  impressions: number;
-  impressionsDelta7d: number;
-  ctr: number;
-  isAnonymized: boolean;
-};
-
-type DailyDetailsResponse = {
-  date: string;
-  rows: DailyDetailsRow[];
-  summary: DailyDetailsSummary;
-};
-
-const details = ref<DailyDetailsResponse | null>(null);
-const pending = ref(false);
-const errorText = ref("");
-
-const filters = computed<DailyDetailsFilters>(() => ({
-  country: performanceFilters.value.country,
-  startDate: performanceFilters.value.startDate,
-  endDate: performanceFilters.value.endDate,
-  compare: performanceFilters.value.compare,
-}));
-
-const detailsPath = computed(() => {
-  const query = new URLSearchParams({ date });
-
-  for (const [key, value] of Object.entries(filters.value)) {
-    if (value) query.set(key, value);
-  }
-
-  return `/api/projects/${encodeURIComponent(
-    projectId,
-  )}/performance/daily-details?${query.toString()}`;
-});
-
-const formatSignedNumber = formatTrendChange;
-
-const deltaClass = (value: number) => {
-  if (value > 0) return "text-success";
-  if (value < 0) return "text-destructive";
-  return "text-muted-foreground";
-};
-
-const formatCtr = (value: number) => formatPct(value * 100);
-
-async function loadDetails() {
-  if (!date) return;
-
-  pending.value = true;
-  errorText.value = "";
-  try {
-    details.value = await $fetch<DailyDetailsResponse>(detailsPath.value);
-  } catch (error) {
-    console.error("Failed to load daily performance details", error);
-    details.value = null;
-    errorText.value = "Daily Details konnten nicht geladen werden.";
-  } finally {
-    pending.value = false;
-  }
-}
-
-watch(
-  detailsPath,
-  () => {
-    void loadDetails();
-  },
-  { immediate: true },
-);
-
-const filterQueryString = computed(() =>
+const filterQuery = computed(() =>
   projectPerformanceFiltersToQuery(performanceFilters.value),
 );
+const filterQueryString = computed(() =>
+  new URLSearchParams(filterQuery.value).toString(),
+);
 
+const detailsQuery = computed(() =>
+  new URLSearchParams({
+    date,
+    country: performanceFilters.value.country,
+    startDate: performanceFilters.value.startDate,
+    endDate: performanceFilters.value.endDate,
+    compare: performanceFilters.value.compare,
+  }).toString(),
+);
+const detailsRequest = useAsyncData(
+  computed(() => `day-detail:${projectId}:${detailsQuery.value}`),
+  () =>
+    validDate
+      ? $fetch<DayDetails>(
+          `${base}/performance/daily-details?${detailsQuery.value}`,
+          { headers },
+        )
+      : Promise.resolve(null),
+);
+const trendQuery = computed(() =>
+  new URLSearchParams({
+    startDate: chartStart,
+    endDate: date,
+    country: performanceFilters.value.country,
+  }).toString(),
+);
+const trendRequest = useAsyncData(
+  computed(() => `day-detail-trend:${projectId}:${trendQuery.value}`),
+  () =>
+    validDate
+      ? $fetch<ProjectOverviewData>(`${base}/overview?${trendQuery.value}`, {
+          headers,
+        })
+      : Promise.resolve(null),
+);
+/* Only for the links from the drivers; without them the rows are plain text. */
+const pageOptions = useAsyncData(`project-pages-options:${projectId}`, () =>
+  $fetch<{ pages: { id: string; url: string }[] }>(`${base}/pages/options`, {
+    headers,
+  }),
+);
+const queryList = useAsyncData(
+  computed(() => `detail-gsc-queries:${projectId}:${filterQueryString.value}`),
+  () =>
+    $fetch<{ queries: QueryRow[] }>(
+      `${base}/queries?${filterQueryString.value}`,
+      { headers },
+    ),
+);
+
+const notes = useDetailNotes(projectId, () =>
+  validDate ? { startDate: chartStart, endDate: date } : null,
+);
+
+await Promise.all([detailsRequest, trendRequest, pageOptions, queryList]);
+
+const details = computed(() => detailsRequest.data.value ?? null);
+const state = computed(() => {
+  if (!validDate) return "notfound";
+  if (details.value) return "ready";
+  return detailsRequest.error.value ? "error" : "loading";
+});
+const busy = computed(
+  () =>
+    state.value === "ready" &&
+    [detailsRequest, trendRequest].some(
+      (request) => request.status.value === "pending",
+    ),
+);
+
+const title = computed(() =>
+  validDate ? formatFullDay(date) : t("detail.day.notFoundTitle"),
+);
+useHead({ title: () => title.value });
+
+const overviewPath = computed(() =>
+  localePath(`/project/${projectId}?${filterQueryString.value}`),
+);
 const crumbs = computed(() => [
-  {
-    label: "Performance",
-    to: localePath(`/project/${projectId}?${filterQueryString.value}`),
-  },
-  { label: "Tagesdrill" },
+  { label: t("detail.day.crumbOverview"), to: overviewPath.value },
+  { label: t("detail.day.crumbDay") },
 ]);
 
-const viewMode = ref<"grouped" | "split">("split");
+/* ── Day navigation ──────────────────────────────────────────────────── */
 
-const collapsedGroups = ref<Set<string>>(new Set());
+const currentDate = computed(() => (validDate ? parseDate(date) : null));
 
-const toggleGroup = (key: string) => {
-  if (collapsedGroups.value.has(key)) {
-    collapsedGroups.value.delete(key);
-  } else {
-    collapsedGroups.value.add(key);
-  }
+const boundary = (value: string | undefined) =>
+  value ? parseDate(value) : undefined;
+const minDate = computed(() => boundary(performanceFilters.value.startDate));
+const maxDate = computed(() => boundary(performanceFilters.value.endDate));
+
+const canGoPrevDay = computed(() => {
+  if (!currentDate.value) return false;
+  return !minDate.value || currentDate.value.compare(minDate.value) > 0;
+});
+const canGoNextDay = computed(() => {
+  if (!currentDate.value) return false;
+  return !maxDate.value || currentDate.value.compare(maxDate.value) < 0;
+});
+
+const navigateToDay = (day: string) =>
+  navigateTo({
+    path: localePath(`/project/${projectId}/daily-performance/${day}`),
+    query: filterQuery.value,
+  });
+
+const step = (days: number) => navigateToDay(shiftIsoDay(date, days));
+
+const calendarOpen = ref(false);
+const handleDateSelect = (day: DateValue | undefined) => {
+  if (!day) return;
+  calendarOpen.value = false;
+  void navigateToDay(day.toString());
+};
+const selectChartDay = (day: string) => {
+  if (day !== date) void navigateToDay(day);
 };
 
-type GroupedRow = {
-  pageUrl: string | null;
-  pageId: number | null;
-  isAnonymized: boolean;
-  queries: {
-    query: string;
-    clicks: number;
-    clicksDelta7d: number;
-    impressions: number;
-    impressionsDelta7d: number;
-  }[];
-  totalClicks: number;
-  totalClicksDelta7d: number;
-  totalImpressions: number;
-  totalImpressionsDelta7d: number;
-};
+/* ── Numbers and chart ───────────────────────────────────────────────── */
 
-const groupedRows = computed<GroupedRow[]>(() => {
-  if (!details.value?.rows) return [];
+const emptyDay = computed(() =>
+  details.value ? isEmptyDay(details.value) : false,
+);
 
-  const pageMap = new Map<string, GroupedRow>();
-
-  for (const row of details.value.rows) {
-    const key = row.pageUrl ?? "anonymous";
-
-    if (!pageMap.has(key)) {
-      pageMap.set(key, {
-        pageUrl: row.pageUrl,
-        pageId: row.pageId,
-        isAnonymized: row.isAnonymized,
-        queries: [],
-        totalClicks: 0,
-        totalClicksDelta7d: 0,
-        totalImpressions: 0,
-        totalImpressionsDelta7d: 0,
-      });
-    }
-
-    const group = pageMap.get(key)!;
-    group.queries.push({
-      query: row.query,
-      clicks: row.clicks,
-      clicksDelta7d: row.clicksDelta7d,
-      impressions: row.impressions,
-      impressionsDelta7d: row.impressionsDelta7d,
+const kpis = computed<RhKpiItem[]>(() => {
+  const value = details.value;
+  if (!value || emptyDay.value) return [];
+  const { summary } = value;
+  const againstWeek = (delta: number) => ({
+    change: t("detail.day.againstWeek", {
+      change: formatSignedNumber(delta),
+    }),
+    tone: deltaTone(delta),
+  });
+  const items: RhKpiItem[] = [
+    {
+      key: "clicks",
+      label: t("detail.metrics.clicks"),
+      value: formatCount(summary.clicks),
+      ...againstWeek(summary.clicksDelta7d),
+    },
+    {
+      key: "impressions",
+      label: t("detail.metrics.impressions"),
+      value: formatCount(summary.impressions),
+      ...againstWeek(summary.impressionsDelta7d),
+    },
+  ];
+  if (summary.impressions > 0) {
+    items.push({
+      key: "ctr",
+      label: t("detail.metrics.ctr"),
+      value: formatPercentNumber(summary.ctr * 100),
+      unit: "%",
     });
-    group.totalClicks += row.clicks;
-    group.totalClicksDelta7d += row.clicksDelta7d;
-    group.totalImpressions += row.impressions;
-    group.totalImpressionsDelta7d += row.impressionsDelta7d;
   }
+  if (summary.position !== null) {
+    items.push({
+      key: "position",
+      label: t("detail.metrics.avgPosition"),
+      value: formatAveragePosition(summary.position),
+    });
+  }
+  return items;
+});
 
-  return Array.from(pageMap.values());
+const chartMetric = ref("clicks");
+const chartMetrics = computed(() =>
+  searchTrendMetrics(
+    t,
+    trendRequest.data.value?.trend ?? [],
+    t("detail.day.chartSubtitle"),
+  ),
+);
+
+/* ── Links and rail ──────────────────────────────────────────────────── */
+
+const pageIdByUrl = computed(
+  () =>
+    new Map(
+      (pageOptions.data.value?.pages ?? []).map((page) => [
+        normalizePageUrl(page.url),
+        page.id,
+      ]),
+    ),
+);
+const pageLink = (url: string) => {
+  const id = pageIdByUrl.value.get(normalizePageUrl(url));
+  return id
+    ? localePath(
+        `${projectPagePath(projectId, { id, url })}?${filterQueryString.value}`,
+      )
+    : null;
+};
+
+const queryByText = computed(
+  () =>
+    new Map(
+      (queryList.data.value?.queries ?? []).map((row) => [
+        normalizeProjectKeywordQuery(row.query),
+        row,
+      ]),
+    ),
+);
+const queryLink = (query: string) => {
+  const row = queryByText.value.get(normalizeProjectKeywordQuery(query));
+  return row?.id
+    ? localePath(
+        `${projectKeywordQueryPath(projectId, row)}?${filterQueryString.value}`,
+      )
+    : null;
+};
+
+const facts = computed<RhFact[]>(() => {
+  const value = details.value;
+  if (!value) return [];
+  const list: RhFact[] = [
+    { key: "day", label: t("detail.day.facts.day"), value: formatIsoDay(date) },
+    {
+      key: "baseline",
+      label: t("detail.day.facts.baseline"),
+      value: `${formatIsoDay(shiftIsoDay(date, -7))} – ${formatIsoDay(shiftIsoDay(date, -1))}`,
+    },
+    {
+      key: "rows",
+      label: t("detail.day.facts.rows"),
+      value: formatCount(value.rows.length),
+    },
+  ];
+  const { gain, loss } = clickExtremes(value.rows);
+  for (const [key, row] of [
+    ["gain", gain],
+    ["loss", loss],
+  ] as const) {
+    if (!row) continue;
+    list.push({
+      key,
+      label: t(`detail.day.facts.${key}`),
+      value: `${driverLabel(t, row)} (${formatSignedNumber(row.clicksDelta7d)})`,
+    });
+  }
+  return list;
 });
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader title="Tagesdrill" :crumbs="crumbs">
-      <template #actions>
-        <div class="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            class="size-8"
+  <AppDetailPage :busy="busy">
+    <RhDetailHeader :crumbs="crumbs" :title="title">
+      <template v-if="validDate" #actions>
+        <div class="flex max-w-full items-center gap-1">
+          <RhButton
+            variant="secondary"
+            class="!px-2.5 disabled:cursor-default disabled:opacity-50"
             :disabled="!canGoPrevDay"
-            @click="goToPrevDay"
+            :aria-label="$t('detail.day.previous')"
+            @click="step(-1)"
           >
             <Icon
               name="lucide:chevron-left"
               class="size-4"
               aria-hidden="true"
             />
-          </Button>
-          <Popover>
+          </RhButton>
+          <Popover v-model:open="calendarOpen">
             <PopoverTrigger as-child>
-              <Button
+              <button
                 type="button"
-                variant="outline"
-                class="h-8 min-w-[120px] justify-center px-3 text-xs font-medium"
+                class="inline-flex h-[34px] cursor-pointer items-center gap-[7px] rounded-md bg-raised px-3.5 text-sm font-medium text-fg hover:bg-btn-hover"
+                :aria-label="
+                  $t('detail.day.pickDay', { day: formatIsoDay(date) })
+                "
               >
-                {{ formattedDate }}
-              </Button>
+                <Icon
+                  name="lucide:calendar"
+                  class="size-4"
+                  aria-hidden="true"
+                />
+                {{ formatIsoDay(date) }}
+              </button>
             </PopoverTrigger>
             <PopoverContent class="w-auto p-0" align="center">
               <Calendar
-                v-model="selectedDate"
-                :min-value="
-                  performanceFilters.startDate
-                    ? parseDate(performanceFilters.startDate)
-                    : undefined
-                "
-                :max-value="
-                  performanceFilters.endDate
-                    ? parseDate(performanceFilters.endDate)
-                    : undefined
-                "
-                @update:model-value="handleDateSelect"
+                :model-value="currentDate!"
+                :min-value="minDate"
+                :max-value="maxDate"
+                @update:model-value="handleDateSelect($event as DateValue)"
               />
             </PopoverContent>
           </Popover>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            class="size-8"
+          <RhButton
+            variant="secondary"
+            class="!px-2.5 disabled:cursor-default disabled:opacity-50"
             :disabled="!canGoNextDay"
-            @click="goToNextDay"
+            :aria-label="$t('detail.day.next')"
+            @click="step(1)"
           >
             <Icon
               name="lucide:chevron-right"
               class="size-4"
               aria-hidden="true"
             />
-          </Button>
+          </RhButton>
         </div>
+        <AppDetailNoteAction
+          :project-id="projectId"
+          :date="date"
+          @created="notes.refresh()"
+        />
       </template>
-    </AppPrototypePageHeader>
+    </RhDetailHeader>
 
-    <section class="prototype-content space-y-4">
-      <div v-if="pending" class="text-sm text-muted-foreground">
-        Daily Details werden geladen...
-      </div>
-      <div v-else-if="errorText" class="text-sm text-destructive">
-        {{ errorText }}
-      </div>
-      <template v-else-if="details">
-        <div
-          class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-4"
-        >
-          <div class="bg-card px-3 py-2.5">
-            <div class="text-xl font-semibold">
-              {{ formatInt(details.summary.clicks) }}
-            </div>
-            <div class="text-xs text-muted-foreground">Klicks</div>
-            <div
-              :class="[
-                'mt-1 text-xs font-medium',
-                deltaClass(details.summary.clicksDelta7d),
-              ]"
-            >
-              {{ formatSignedNumber(details.summary.clicksDelta7d) }} vs 7T
-            </div>
-          </div>
-          <div class="bg-card px-3 py-2.5">
-            <div class="text-xl font-semibold">
-              {{ formatInt(details.summary.impressions) }}
-            </div>
-            <div class="text-xs text-muted-foreground">Impressionen</div>
-            <div
-              :class="[
-                'mt-1 text-xs font-medium',
-                deltaClass(details.summary.impressionsDelta7d),
-              ]"
-            >
-              {{ formatSignedNumber(details.summary.impressionsDelta7d) }} vs 7T
-            </div>
-          </div>
-          <div class="bg-card px-3 py-2.5">
-            <div class="text-xl font-semibold">
-              {{ formatCtr(details.summary.ctr) }}
-            </div>
-            <div class="text-xs text-muted-foreground">CTR</div>
-          </div>
-          <div class="bg-card px-3 py-2.5">
-            <div class="text-xl font-semibold">
-              {{ formatOptionalPosition(details.summary.position) }}
-            </div>
-            <div class="text-xs text-muted-foreground">Position</div>
-          </div>
+    <AppDetailState v-if="state === 'loading'" kind="loading" />
+    <AppDetailState
+      v-else-if="state === 'error'"
+      kind="error"
+      @retry="detailsRequest.refresh()"
+    />
+    <AppDetailState
+      v-else-if="state === 'notfound'"
+      kind="notfound"
+      :message="$t('detail.day.notFound')"
+      :link-to="overviewPath"
+      :link-label="$t('detail.day.backToOverview')"
+    />
+    <template v-else-if="details">
+      <RhDetailKpiStrip :items="kpis" />
+      <AppDetailState
+        v-if="emptyDay"
+        kind="empty"
+        :message="$t('detail.day.noData')"
+      />
+
+      <AppDetailChartCard
+        v-model:metric="chartMetric"
+        class="mt-[22px]"
+        :metrics="chartMetrics"
+        :start-date="chartStart"
+        :end-date="date"
+        :marks="notes.marks.value"
+        :loading="trendRequest.status.value === 'pending'"
+        :error="trendRequest.error.value ? $t('detail.day.chartError') : null"
+        selectable-days
+        @select-day="selectChartDay"
+        @retry="trendRequest.refresh()"
+      />
+
+      <div :class="DETAIL_SPLIT_CLASS">
+        <AppDayDetailDrivers
+          :rows="details.rows"
+          :query-link="queryLink"
+          :page-link="pageLink"
+        />
+        <div class="min-w-0 space-y-[34px]">
+          <RhRowList :title="$t('detail.day.facts.title')">
+            <RhFacts :items="facts" />
+          </RhRowList>
+          <AppDetailNotes
+            :project-id="projectId"
+            :notes="notes.notes.value"
+            :marks="notes.marks.value"
+            :failed="notes.failed.value"
+            @changed="notes.refresh()"
+          />
         </div>
-
-        <div>
-          <div class="mb-2 flex items-center justify-between gap-3">
-            <h2 class="text-sm font-semibold">Treiber an diesem Tag</h2>
-            <div
-              class="flex items-center gap-1 rounded-md border border-border p-0.5"
-            >
-              <button
-                type="button"
-                :class="[
-                  'rounded px-2 py-1 text-xs font-medium transition-colors',
-                  viewMode === 'split'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:bg-secondary',
-                ]"
-                @click="viewMode = 'split'"
-              >
-                Getrennt
-              </button>
-              <button
-                type="button"
-                :class="[
-                  'rounded px-2 py-1 text-xs font-medium transition-colors',
-                  viewMode === 'grouped'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:bg-secondary',
-                ]"
-                @click="viewMode = 'grouped'"
-              >
-                Gruppiert
-              </button>
-            </div>
-          </div>
-
-          <div
-            v-if="viewMode === 'split'"
-            class="overflow-hidden rounded-md border border-border"
-          >
-            <table class="w-full text-sm">
-              <colgroup>
-                <col class="min-w-0" />
-                <col class="w-20" />
-                <col class="w-24" />
-                <col class="w-20" />
-                <col class="w-24" />
-              </colgroup>
-              <thead>
-                <tr
-                  class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground"
-                >
-                  <th class="px-3 py-2 text-left font-medium">Query / Seite</th>
-                  <th class="px-2 py-2 text-right font-medium">Klicks</th>
-                  <th class="px-2 py-2 text-right font-medium">Klicks Δ 7T</th>
-                  <th class="px-2 py-2 text-right font-medium">Impr.</th>
-                  <th class="px-2 py-2 text-right font-medium">Impr. Δ 7T</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="row in details.rows"
-                  :key="`${row.query}-${row.pageUrl ?? 'anonymous'}`"
-                  class="border-b border-border last:border-0"
-                >
-                  <td class="min-w-0 px-3 py-2">
-                    <div class="truncate text-[13px] font-medium">
-                      {{ row.query }}
-                    </div>
-                    <div
-                      v-if="row.pageUrl"
-                      class="truncate text-xs text-muted-foreground"
-                    >
-                      {{ displayUrl(row.pageUrl) }}
-                    </div>
-                    <div v-else class="text-xs text-muted-foreground">
-                      {{
-                        row.isAnonymized
-                          ? "keine Query von Google"
-                          : "alle Seiten"
-                      }}
-                    </div>
-                  </td>
-                  <td
-                    class="px-2 py-2 text-right tabular-nums text-[13px] font-semibold"
-                  >
-                    {{ formatInt(row.clicks) }}
-                  </td>
-                  <td
-                    :class="[
-                      'px-2 py-2 text-right tabular-nums text-[13px] font-semibold',
-                      deltaClass(row.clicksDelta7d),
-                    ]"
-                  >
-                    {{ formatSignedNumber(row.clicksDelta7d) }}
-                  </td>
-                  <td
-                    class="px-2 py-2 text-right tabular-nums text-[13px] font-semibold"
-                  >
-                    {{ formatInt(row.impressions) }}
-                  </td>
-                  <td
-                    :class="[
-                      'px-2 py-2 text-right tabular-nums text-[13px] font-semibold',
-                      deltaClass(row.impressionsDelta7d),
-                    ]"
-                  >
-                    {{ formatSignedNumber(row.impressionsDelta7d) }}
-                  </td>
-                </tr>
-                <tr v-if="details.rows.length === 0">
-                  <td
-                    colspan="5"
-                    class="px-3 py-6 text-center text-sm text-muted-foreground"
-                  >
-                    Keine Treiber für diesen Tag gefunden.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div v-else class="overflow-hidden rounded-md border border-border">
-            <table class="w-full text-sm">
-              <colgroup>
-                <col class="min-w-0" />
-                <col class="w-20" />
-                <col class="w-24" />
-                <col class="w-20" />
-                <col class="w-24" />
-              </colgroup>
-              <thead>
-                <tr
-                  class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground"
-                >
-                  <th class="px-3 py-2 text-left font-medium">Seite</th>
-                  <th class="px-2 py-2 text-right font-medium">Klicks</th>
-                  <th class="px-2 py-2 text-right font-medium">Klicks Δ 7T</th>
-                  <th class="px-2 py-2 text-right font-medium">Impr.</th>
-                  <th class="px-2 py-2 text-right font-medium">Impr. Δ 7T</th>
-                </tr>
-              </thead>
-              <tbody>
-                <template
-                  v-for="(group, idx) in groupedRows"
-                  :key="`group-${group.pageUrl ?? 'anonymous'}-${idx}`"
-                >
-                  <tr
-                    class="cursor-pointer bg-secondary/50 hover:bg-secondary/70"
-                    @click="
-                      toggleGroup(`${group.pageUrl ?? 'anonymous'}-${idx}`)
-                    "
-                  >
-                    <td class="min-w-0 px-3 py-2">
-                      <div class="flex items-center gap-2">
-                        <Icon
-                          :name="
-                            collapsedGroups.has(
-                              `${group.pageUrl ?? 'anonymous'}-${idx}`,
-                            )
-                              ? 'lucide:chevron-right'
-                              : 'lucide:chevron-down'
-                          "
-                          class="size-3.5 shrink-0 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                        <div
-                          v-if="group.pageUrl"
-                          class="truncate text-[13px] font-semibold"
-                        >
-                          {{ displayUrl(group.pageUrl) }}
-                        </div>
-                        <div
-                          v-else
-                          class="truncate text-[13px] font-semibold text-muted-foreground"
-                        >
-                          {{
-                            group.isAnonymized
-                              ? "keine Query von Google"
-                              : "alle Seiten"
-                          }}
-                        </div>
-                      </div>
-                    </td>
-                    <td
-                      class="px-2 py-2 text-right tabular-nums text-[13px] font-semibold"
-                    >
-                      {{ formatInt(group.totalClicks) }}
-                    </td>
-                    <td
-                      :class="[
-                        'px-2 py-2 text-right tabular-nums text-[13px] font-semibold',
-                        deltaClass(group.totalClicksDelta7d),
-                      ]"
-                    >
-                      {{ formatSignedNumber(group.totalClicksDelta7d) }}
-                    </td>
-                    <td
-                      class="px-2 py-2 text-right tabular-nums text-[13px] font-semibold"
-                    >
-                      {{ formatInt(group.totalImpressions) }}
-                    </td>
-                    <td
-                      :class="[
-                        'px-2 py-2 text-right tabular-nums text-[13px] font-semibold',
-                        deltaClass(group.totalImpressionsDelta7d),
-                      ]"
-                    >
-                      {{ formatSignedNumber(group.totalImpressionsDelta7d) }}
-                    </td>
-                  </tr>
-                  <tr
-                    v-for="q in group.queries"
-                    v-show="
-                      !collapsedGroups.has(
-                        `${group.pageUrl ?? 'anonymous'}-${idx}`,
-                      )
-                    "
-                    :key="q.query"
-                    class="border-b border-border last:border-0"
-                  >
-                    <td class="min-w-0 px-8 py-1.5">
-                      <span class="text-[13px]">{{ q.query }}</span>
-                    </td>
-                    <td
-                      class="px-2 py-1.5 text-right tabular-nums text-[13px] font-medium"
-                    >
-                      {{ formatInt(q.clicks) }}
-                    </td>
-                    <td
-                      :class="[
-                        'px-2 py-1.5 text-right tabular-nums text-[13px] font-medium',
-                        deltaClass(q.clicksDelta7d),
-                      ]"
-                    >
-                      {{ formatSignedNumber(q.clicksDelta7d) }}
-                    </td>
-                    <td
-                      class="px-2 py-1.5 text-right tabular-nums text-[13px] font-medium"
-                    >
-                      {{ formatInt(q.impressions) }}
-                    </td>
-                    <td
-                      :class="[
-                        'px-2 py-1.5 text-right tabular-nums text-[13px] font-medium',
-                        deltaClass(q.impressionsDelta7d),
-                      ]"
-                    >
-                      {{ formatSignedNumber(q.impressionsDelta7d) }}
-                    </td>
-                  </tr>
-                </template>
-                <tr v-if="groupedRows.length === 0">
-                  <td
-                    colspan="5"
-                    class="px-3 py-6 text-center text-sm text-muted-foreground"
-                  >
-                    Keine Treiber für diesen Tag gefunden.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </template>
-    </section>
-  </div>
+      </div>
+    </template>
+  </AppDetailPage>
 </template>

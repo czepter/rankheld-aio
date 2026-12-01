@@ -17,13 +17,14 @@ export function targetStatusClass(status: KeywordTargetStatus) {
 }
 
 export function targetStatusSummary(
+  t: (key: string) => string,
   status: KeywordTargetStatus,
   targetPageRanks: boolean,
 ) {
-  if (status === "ok") return "Zielseite ist beste rankende Seite";
+  if (status === "ok") return t("detail.targetSummary.ok");
   if (status === "mismatch" && targetPageRanks) {
-    return "Eine andere Seite rankt vor der Zielseite";
+    return t("detail.targetSummary.outranked");
   }
-  if (status === "mismatch") return "Zielseite rankt aktuell nicht";
-  return "Keine Zielseite festgelegt";
+  if (status === "mismatch") return t("detail.targetSummary.notRanking");
+  return t("detail.targetSummary.none");
 }

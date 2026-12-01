@@ -63,6 +63,7 @@ export function buildAnnotationResponse(
     note: row.note,
     keywords,
     pages,
+    kind: row.kind,
     createdAt: isoDate(row.createdAt),
   };
 }

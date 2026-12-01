@@ -10,8 +10,16 @@ import {
   type AddCostEstimate,
 } from "~~/shared/utils/serp-cost-estimate";
 
-const props = defineProps<{ projectId: string }>();
-const emit = defineEmits<{ tracked: [] }>();
+const props = defineProps<{
+  projectId: string;
+  /** Opens the dialog when it appears or turns true. Tracks nothing. */
+  defaultOpen?: boolean;
+  /** Prefills the list when the dialog opens. */
+  initialKeywords?: string[];
+  triggerLabel?: string;
+  triggerVariant?: "default" | "secondary";
+}>();
+const emit = defineEmits<{ tracked: []; defaultOpened: [] }>();
 
 const { t, locale } = useI18n();
 
@@ -20,17 +28,36 @@ const keywordsInput = ref("");
 const device = ref<SerpKeywordDevice>("desktop");
 const fetchFrequency = ref<SerpFetchFrequency>("medium");
 const submitting = ref(false);
+watch(open, (isOpen) => {
+  if (isOpen && props.initialKeywords?.length) {
+    keywordsInput.value = props.initialKeywords.join("\n");
+  }
+});
 const errorMessage = ref<string | null>(null);
+
+/* Registered before the await below. */
+function openByDefault() {
+  if (!props.defaultOpen) return;
+  open.value = true;
+  emit("defaultOpened");
+}
+onMounted(openByDefault);
+watch(() => props.defaultOpen, openByDefault);
 const locationCode = ref<number | null>(null);
 const languageCode = ref<string | null>(null);
 
+const serpDefaultsHeaders = import.meta.server
+  ? useRequestHeaders(["cookie"])
+  : undefined;
 const { data: serpDefaults } = await useAsyncData(
   `serp-defaults:${props.projectId}`,
   () =>
     $fetch<{
       defaultSerpLocationCode: number | null;
       defaultSerpLanguageCode: string | null;
-    }>(`/api/projects/${encodeURIComponent(props.projectId)}/serp-defaults`),
+    }>(`/api/projects/${encodeURIComponent(props.projectId)}/serp-defaults`, {
+      headers: serpDefaultsHeaders,
+    }),
 );
 watch(
   serpDefaults,
@@ -111,7 +138,9 @@ async function submit() {
 <template>
   <Dialog v-model:open="open">
     <DialogTrigger as-child>
-      <Button>{{ $t("serp.rankings.addKeyword") }}</Button>
+      <Button :variant="triggerVariant">{{
+        triggerLabel ?? $t("serp.rankings.addKeyword")
+      }}</Button>
     </DialogTrigger>
     <DialogContent class="max-w-sm">
       <DialogHeader>
@@ -121,13 +150,17 @@ async function submit() {
         v-model="keywordsInput"
         rows="5"
         :placeholder="$t('serp.trackDialog.keywordPlaceholder')"
+        :aria-label="$t('serp.trackDialog.keywordLabel')"
         class="w-full rounded-sm border border-border bg-secondary px-3 py-2 text-sm"
       />
       <Select
         :model-value="device"
         @update:model-value="(v) => (device = v as SerpKeywordDevice)"
       >
-        <SelectTrigger class="w-full">
+        <SelectTrigger
+          class="w-full"
+          :aria-label="$t('serp.trackDialog.deviceLabel')"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -141,7 +174,10 @@ async function submit() {
         :model-value="fetchFrequency"
         @update:model-value="(v) => (fetchFrequency = v as SerpFetchFrequency)"
       >
-        <SelectTrigger class="w-full">
+        <SelectTrigger
+          class="w-full"
+          :aria-label="$t('serp.trackDialog.frequencyLabel')"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -201,15 +237,17 @@ async function submit() {
               class="text-muted-foreground"
             >
               {{
-                $t("costEstimate.operatorNote", {
-                  count: estimate.operatorKeywords,
-                })
+                $t(
+                  "costEstimate.operatorNote",
+                  { count: estimate.operatorKeywords },
+                  estimate.operatorKeywords,
+                )
               }}
             </p>
           </template>
         </template>
       </div>
-      <p v-if="errorMessage" class="text-xs text-destructive">
+      <p v-if="errorMessage" role="alert" class="text-xs text-destructive">
         {{ errorMessage }}
       </p>
       <DialogFooter>

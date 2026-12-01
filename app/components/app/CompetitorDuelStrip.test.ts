@@ -13,9 +13,10 @@ describe("CompetitorDuelStrip", () => {
     expect(source).toContain("duel.visibility.rival");
   });
 
-  it("renders a two-colour ratio bar", () => {
-    expect(source).toContain("bar-me");
-    expect(source).toContain("ratioPercent");
+  it("tells the two sides apart by more than their colour", () => {
+    expect(source).toContain("text-orange");
+    expect(source).toContain('<span class="sr-only">{{ ownName }}:</span>');
+    expect(source).toContain('<span class="sr-only">{{ rivalName }}:</span>');
   });
 
   it("includes a plain-language note per tile", () => {

@@ -1,99 +1,64 @@
 <script setup lang="ts">
-import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import type { QueryRow } from "~/composables/useProjectData";
+import type { RhFact, RhKpiItem } from "~/utils/rh-types";
 import {
-  displayUrl,
-  formatInt,
-  formatOptionalPosition,
-  formatPct,
-  metricChangeTone,
-} from "~/utils/prototype-format";
+  DETAIL_SPLIT_CLASS,
+  formatAveragePosition,
+  formatCount,
+  formatDateTime,
+  formatPercentNumber,
+  formatTimestampDay,
+} from "~/utils/detail-format";
+import { knownPosition, searchTrendMetrics } from "~/utils/detail-trend";
 import {
-  projectKeywordQueryPath,
-  type ProjectKeywordQueryPathRow,
-} from "~~/shared/utils/project-keyword-query-paths";
-import type {
-  ProjectPerformanceFilterQuery,
-  ProjectPerformanceFilters,
-} from "~/utils/project-performance-filters";
+  percentChange,
+  pointChange,
+  positionChange,
+} from "~/utils/keyword-detail-model";
 import {
-  normalizeProjectPerformanceFilters,
-  PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
-  PROJECT_PERFORMANCE_PERIOD_OPTIONS,
-  projectPerformanceFiltersToQuery,
-} from "~/utils/project-performance-filters";
+  canonicalTarget,
+  pageIndexability,
+  redirectTargets,
+  statusCodeKind,
+  statusCodeTone,
+  type PageStatus,
+} from "~/utils/page-detail-model";
+import { deltaTone, formatCountDelta } from "~/utils/rh-delta";
+import { pageGroupsContaining } from "~/utils/page-group-membership";
+import type { PageStatusHistoryEvent } from "~/utils/project-page-status";
 import {
-  getPerformanceMetricDefinition,
-  normalizePerformanceMetrics,
-  PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
   summarizePerformanceTrendMetrics,
-  togglePerformanceMetric,
-  type PerformanceChartMetric,
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
-import { buildPageStatusTimeline } from "~/utils/project-page-status";
-
-type NullableNumber = number | null;
+import {
+  normalizeProjectPerformanceFilters,
+  translatedCountryOptions,
+  PROJECT_PERFORMANCE_PERIOD_OPTIONS,
+  projectPerformanceFiltersToQuery,
+  type ProjectPerformanceFilterQuery,
+  type ProjectPerformanceFilters,
+} from "~/utils/project-performance-filters";
+import {
+  displayProjectRelativeUrl,
+  displayUrl,
+} from "~/utils/prototype-format";
+import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
+import type { PageGroupListResponse } from "~~/shared/types/page-groups";
+import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
-const route = useRoute();
-const localePath = useLocalePath();
-const projectId = route.params.project as string;
-const pageCuid = route.params.slug as string;
-const performanceFilters = computed(() =>
-  normalizeProjectPerformanceFilters(
-    route.query as ProjectPerformanceFilterQuery,
-  ),
-);
-
-useHead({
-  link: [
-    {
-      rel: "canonical",
-      href: computed(() => {
-        const baseUrl =
-          process.env.BETTER_AUTH_URL ||
-          (typeof window !== "undefined" ? window.location.origin : "");
-        const path = `/project/${encodeURIComponent(projectId)}/onpage/pages/${encodeURIComponent(pageCuid)}`;
-        return `${baseUrl}${path}`;
-      }).value,
-    },
-  ],
-});
-const normalizedFilterQuery = computed(() =>
-  projectPerformanceFiltersToQuery(performanceFilters.value),
-);
-const filterQueryString = computed(() =>
-  new URLSearchParams(normalizedFilterQuery.value).toString(),
-);
-
-const { pages } = await useProjectData(projectId, normalizedFilterQuery);
-
 type PageDetailData = {
-  page: {
-    id: string;
-    url: string;
-    firstFoundAt: string | null;
-    discoveredVia: string | null;
-    statusCode: number | null;
-    redirectChain: string[];
-    finalUrl: string | null;
-    canonicalUrl: string | null;
-    metaRobots: string | null;
-    robotsBlocked: boolean | null;
-    lastStatusCheckAt: string | null;
-    statusHistory: Array<{
-      checkedAt: string;
-      statusCode: number | null;
-      redirectChain: string[];
-      finalUrl: string | null;
-      canonicalUrl: string | null;
-      metaRobots: string | null;
-      robotsBlocked: boolean | null;
-      errorMessage: string | null;
-    }>;
-  } | null;
+  page:
+    | (PageStatus & {
+        id: string;
+        url: string;
+        firstFoundAt: string | null;
+        discoveredVia: string | null;
+        lastStatusCheckAt: string | null;
+        statusHistory: PageStatusHistoryEvent[];
+      })
+    | null;
   queries: QueryRow[];
   trend: PerformanceTrendPoint[];
   deltas: {
@@ -116,9 +81,8 @@ type PageDetailData = {
   /**
    * Always "all". `gsc_daily_query_page` has no country column and GSC's
    * query x page x country cross-section is never synced, so the query
-   * attribution below covers every country no matter what the country filter
-   * says — while the page's own trend above IS filtered. Saying so is the
-   * difference between one honest screen and two contradictory numbers.
+   * attribution covers every country no matter what the country filter says,
+   * while the page's own trend is filtered. The page has to say so.
    */
   queryAttributionCountryScope: "all";
   requestedCountry: string;
@@ -149,191 +113,122 @@ type PageDetailData = {
   }>;
 };
 
-const emptyPageDetail = (): PageDetailData => ({
-  page: null,
-  queries: [],
-  trend: [],
-  deltas: {
-    clicks: null,
-    impressions: null,
-    ctr: 0,
-    position: 0,
-  },
-  coverage: {
-    queryCount: 0,
-    queryCountDelta: 0,
-    top1Count: 0,
-    top1CountDelta: 0,
-    top3Count: 0,
-    top3CountDelta: 0,
-    top10Count: 0,
-    top10CountDelta: 0,
-  },
-  topQuery: null,
-  queryAttributionCountryScope: "all",
-  requestedCountry: "all",
-  lastDate: null,
-  cwv: null,
-  serpKeywords: [],
+const route = useRoute();
+const localePath = useLocalePath();
+const { t } = useI18n();
+const projectId = route.params.project as string;
+const pageCuid = route.params.slug as string;
+const base = `/api/projects/${encodeURIComponent(projectId)}`;
+const headers = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
+
+const performanceFilters = computed(() =>
+  normalizeProjectPerformanceFilters(
+    route.query as ProjectPerformanceFilterQuery,
+  ),
+);
+const normalizedFilterQuery = computed(() =>
+  projectPerformanceFiltersToQuery(performanceFilters.value),
+);
+const filterQueryString = computed(() =>
+  new URLSearchParams(normalizedFilterQuery.value).toString(),
+);
+
+useHead({
+  link: [
+    {
+      rel: "canonical",
+      href: computed(() => {
+        const baseUrl =
+          process.env.BETTER_AUTH_URL ||
+          (typeof window !== "undefined" ? window.location.origin : "");
+        const path = `/project/${encodeURIComponent(projectId)}/onpage/pages/${encodeURIComponent(pageCuid)}`;
+        return `${baseUrl}${path}`;
+      }).value,
+    },
+  ],
 });
 
-const fetchOptions = import.meta.server
-  ? { headers: useRequestHeaders(["cookie"]) }
-  : undefined;
-
-type UserPropertyResponse = {
-  key: string;
-  value: unknown;
-};
-type UserPropertyFetchOptions = {
-  body?: unknown;
-  headers?: HeadersInit;
-  method?: string;
-};
-
-const userPropertyFetch = $fetch as <T>(
-  url: string,
-  options?: UserPropertyFetchOptions,
-) => Promise<T>;
-const selectedMetricsPropertyPath = `/api/user/properties/${encodeURIComponent(
-  PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
-)}`;
-const { data: selectedPageDetailMetricProperty } =
-  await useAsyncData<UserPropertyResponse>(
-    `user-property:${PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY}`,
+const detailRequest = useAsyncData(
+  computed(
     () =>
-      userPropertyFetch<UserPropertyResponse>(
-        selectedMetricsPropertyPath,
-        fetchOptions,
-      ),
-    {
-      default: () => ({
-        key: PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
-        value: null,
-      }),
-    },
-  );
-const selectedPageDetailMetrics = ref<PerformanceChartMetric[]>(
-  normalizePerformanceMetrics(selectedPageDetailMetricProperty.value?.value),
-);
-const selectedPageDetailMetricsPending = ref(false);
-
-const { data: pageDetail } = await useAsyncData(
-  `project-page-detail:${projectId}:${pageCuid}`,
+      `project-page-detail:${projectId}:${pageCuid}:${filterQueryString.value}`,
+  ),
   () =>
     $fetch<PageDetailData>(
-      `/api/projects/${encodeURIComponent(projectId)}/pages/${encodeURIComponent(pageCuid)}?${filterQueryString.value}`,
-      fetchOptions,
+      `${base}/pages/${encodeURIComponent(pageCuid)}?${filterQueryString.value}`,
+      { headers },
     ),
-  { default: emptyPageDetail, watch: [filterQueryString] },
+);
+const groupsRequest = useAsyncData(
+  computed(() => `page-detail-groups:${projectId}:${filterQueryString.value}`),
+  () =>
+    $fetch<PageGroupListResponse>(
+      `${base}/page-groups?${filterQueryString.value}`,
+      { headers },
+    ),
+);
+const trackedRequest = useAsyncData(`detail-tracked:${projectId}`, () =>
+  $fetch<{ keywords: TrackedKeywordDto[] }>(`${base}/tracked-keywords`, {
+    headers,
+  }),
 );
 
-const page = computed(() => {
-  const selectedPage = pages.value.find((p) => p.id === pageCuid);
+const { pages, projects } = await useProjectData(
+  projectId,
+  normalizedFilterQuery,
+);
+await Promise.all([detailRequest, groupsRequest, trackedRequest]);
 
-  if (selectedPage) return selectedPage;
+const data = computed(() => detailRequest.data.value ?? null);
+const page = computed(() => data.value?.page ?? null);
 
-  const canonicalPage = pageDetail.value.page;
+const state = computed(() => {
+  if (page.value) return "ready";
+  const error = detailRequest.error.value as { statusCode?: number } | null;
+  if (error) return error.statusCode === 404 ? "notfound" : "error";
+  return data.value ? "notfound" : "loading";
+});
+const busy = computed(
+  () => state.value === "ready" && detailRequest.status.value === "pending",
+);
 
-  if (!canonicalPage) return null;
-
+const projectDomain = computed(
+  () => projects.value.find((item) => item.id === projectId)?.domain ?? null,
+);
+const listedPage = computed(() =>
+  pages.value.find(
+    (item) => item.id === pageCuid || item.id === page.value?.id,
+  ),
+);
+const title = computed(() => {
+  /* A failed or running request must not read as a missing page. */
+  if (!page.value) {
+    return t(
+      state.value === "notfound"
+        ? "detail.page.notFoundTitle"
+        : "detail.page.title",
+    );
+  }
   return (
-    pages.value.find((p) => p.id === canonicalPage.id) ?? {
-      id: canonicalPage.id,
-      url: canonicalPage.url,
-      statusCode: canonicalPage.statusCode,
-      clicks: 0,
-      impressions: 0,
-      ctr: 0,
-      position: 0,
-    }
+    listedPage.value?.title?.trim() ||
+    displayProjectRelativeUrl(page.value.url, projectDomain.value)
   );
 });
+useHead({ title: () => title.value });
 
-const pageTitle = computed(() =>
-  page.value ? displayUrl(page.value.url) : pageCuid,
-);
-
-useHead({ title: () => pageTitle.value });
-
-const crumbs = computed(() => [
-  {
-    label: "Performance",
-    to: localePath(`/project/${projectId}?${filterQueryString.value}`),
-  },
-  {
-    label: "Seiten",
-    to: localePath(
-      `/project/${projectId}/onpage/pages?${filterQueryString.value}`,
-    ),
-  },
-  { label: pageTitle.value },
-]);
-
-const backPath = computed(() =>
+const listPath = computed(() =>
   localePath(`/project/${projectId}/onpage/pages?${filterQueryString.value}`),
 );
-
-const topQueries = computed(() => pageDetail.value.queries);
-
-const topQueryRows = computed(() =>
-  topQueries.value.map((queryRow) => ({
-    query: queryRow.query,
-    clicks: formatInt(queryRow.clicks),
-    impressions: formatInt(queryRow.impressions),
-    ctr: formatPct(queryRow.ctr),
-    position: formatOptionalPosition(queryRow.position),
-    trend: queryRow.change,
-    to: queryPath(queryRow),
-  })),
-);
-
-const topQueryColumns = [
-  { key: "query", label: "Suchanfrage" },
-  { key: "clicks", label: "Klicks", align: "right" as const },
-  { key: "impressions", label: "Impressions", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-  { key: "position", label: "Pos.", align: "right" as const },
-  { key: "trend", label: "Trend", align: "right" as const },
-];
-
-const rowDestination = (row: Record<string, TableCellValue>) =>
-  typeof row.to === "string" ? row.to : undefined;
-
-const queryCoverage = computed(() => ({
-  queries: formatInt(pageDetail.value.coverage.queryCount),
-  queriesDelta: pageDetail.value.coverage.queryCountDelta,
-  top1: formatInt(pageDetail.value.coverage.top1Count),
-  top1Delta: pageDetail.value.coverage.top1CountDelta,
-  top3: formatInt(pageDetail.value.coverage.top3Count),
-  top3Delta: pageDetail.value.coverage.top3CountDelta,
-  top10: formatInt(pageDetail.value.coverage.top10Count),
-  top10Delta: pageDetail.value.coverage.top10CountDelta,
-}));
-
-const pagePerformanceSummary = computed(() => {
-  if (pageDetail.value.trend.length > 0) {
-    return summarizePerformanceTrendMetrics(pageDetail.value.trend);
-  }
-
-  return {
-    clicks: page.value?.clicks ?? 0,
-    impressions: page.value?.impressions ?? 0,
-    ctr: page.value?.ctr ?? 0,
-    position: page.value?.position ?? null,
-  };
-});
-
-type PageMetricCard = {
-  key: PerformanceChartMetric;
-  label: string;
-  value: string;
-  change?: string | number;
-  tone?: "default" | "success" | "danger" | "warning";
-};
+const crumbs = computed(() => [
+  {
+    label: "OnPage",
+    to: localePath(`/project/${projectId}/onpage?${filterQueryString.value}`),
+  },
+  { label: t("detail.page.crumbPages"), to: listPath.value },
+]);
 
 const updatePerformanceFilters = async (
-  nextFilters: Partial<ProjectPerformanceFilters>,
+  next: Partial<ProjectPerformanceFilters>,
 ) => {
   await navigateTo({
     path: route.path,
@@ -342,398 +237,239 @@ const updatePerformanceFilters = async (
       period: undefined,
       ...projectPerformanceFiltersToQuery({
         ...performanceFilters.value,
-        ...nextFilters,
+        ...next,
       }),
     },
   });
 };
 
-const signedDeltaFormatter = new Intl.NumberFormat("de-DE", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
+/* ── Header ──────────────────────────────────────────────────────────── */
+
+const indexability = computed(() => pageIndexability(page.value));
+
+const sitemapLabel = computed(() => {
+  const via = page.value?.discoveredVia;
+  return via ? displayProjectRelativeUrl(via, projectDomain.value) : null;
 });
 
-const formatSignedDelta = (value: number | null | undefined) =>
-  typeof value === "number" && Number.isFinite(value)
-    ? `${value >= 0 ? "+" : ""}${signedDeltaFormatter.format(value)}`
-    : undefined;
+const groups = computed(() =>
+  page.value
+    ? pageGroupsContaining(groupsRequest.data.value?.groups ?? [], {
+        id: page.value.id,
+        url: page.value.url,
+        title: listedPage.value?.title ?? null,
+      })
+    : [],
+);
 
-const formatSignedPercentDelta = (value: number | null | undefined) => {
-  const formatted = formatSignedDelta(value);
+/* ── Numbers and chart ───────────────────────────────────────────────── */
 
-  return formatted ? `${formatted} %` : undefined;
-};
+const trend = computed(() => data.value?.trend ?? []);
 
-const formatSignedPointDelta = (value: number | null | undefined) => {
-  const formatted = formatSignedDelta(value);
-
-  return formatted ? `${formatted} pp` : undefined;
-};
-
-const nullableDelta = (value: number | null | undefined) =>
-  value === null ? undefined : value;
-
-const pagePerformanceMetricCards = computed<PageMetricCard[]>(() => [
-  {
-    key: "clicks",
-    label: "Klicks",
-    value: formatInt(pagePerformanceSummary.value.clicks),
-    change: formatSignedPercentDelta(pageDetail.value.deltas.clicks),
-    tone: metricChangeTone(nullableDelta(pageDetail.value.deltas.clicks)),
-  },
-  {
-    key: "impressions",
-    label: "Impressions",
-    value: formatInt(pagePerformanceSummary.value.impressions),
-    change: formatSignedPercentDelta(pageDetail.value.deltas.impressions),
-    tone: metricChangeTone(nullableDelta(pageDetail.value.deltas.impressions)),
-  },
-  {
-    key: "ctr",
-    label: "CTR",
-    value: formatPct(pagePerformanceSummary.value.ctr),
-    change: formatSignedPointDelta(pageDetail.value.deltas.ctr),
-    tone: metricChangeTone(pageDetail.value.deltas.ctr),
-  },
-  {
-    key: "position",
-    label: "Position",
-    value: formatOptionalPosition(pagePerformanceSummary.value.position),
-    change: formatSignedDelta(pageDetail.value.deltas.position),
-    tone: metricChangeTone(pageDetail.value.deltas.position, {
-      lowerIsBetter: true,
-    }),
-  },
-]);
-
-const pageQueryMetricCards = computed<PageMetricCard[]>(() => [
-  {
-    key: "queries",
-    label: "Queries",
-    value: queryCoverage.value.queries,
-    change: queryCoverage.value.queriesDelta,
-    tone: metricChangeTone(queryCoverage.value.queriesDelta),
-  },
-  {
-    key: "queriesTop1",
-    label: "Top 1",
-    value: queryCoverage.value.top1,
-    change: queryCoverage.value.top1Delta,
-    tone: metricChangeTone(queryCoverage.value.top1Delta),
-  },
-  {
-    key: "queriesTop3",
-    label: "Top 3",
-    value: queryCoverage.value.top3,
-    change: queryCoverage.value.top3Delta,
-    tone: metricChangeTone(queryCoverage.value.top3Delta),
-  },
-  {
-    key: "queriesTop10",
-    label: "Top 10",
-    value: queryCoverage.value.top10,
-    change: queryCoverage.value.top10Delta,
-    tone: metricChangeTone(queryCoverage.value.top10Delta),
-  },
-]);
-
-const pageMetricCards = computed<PageMetricCard[]>(() => [
-  ...pagePerformanceMetricCards.value,
-  ...pageQueryMetricCards.value,
-]);
-
-watch(selectedPageDetailMetricProperty, (property) => {
-  selectedPageDetailMetrics.value = normalizePerformanceMetrics(
-    property?.value,
-  );
-});
-
-const persistSelectedPageDetailMetrics = async (
-  metrics: readonly PerformanceChartMetric[],
-) => {
-  selectedPageDetailMetricsPending.value = true;
-  try {
-    const response = await userPropertyFetch<UserPropertyResponse>(
-      selectedMetricsPropertyPath,
+const kpis = computed<RhKpiItem[]>(() => {
+  const value = data.value;
+  if (!value || (value.trend.length === 0 && value.queries.length === 0)) {
+    return [];
+  }
+  const items: RhKpiItem[] = [];
+  if (value.trend.length > 0) {
+    const sum = summarizePerformanceTrendMetrics(
+      value.trend.map((point) => ({
+        ...point,
+        position: knownPosition(point.position) ?? undefined,
+      })),
+    );
+    items.push(
       {
-        method: "PUT",
-        body: { value: metrics },
+        key: "clicks",
+        label: t("detail.metrics.clicks"),
+        value: formatCount(sum.clicks),
+        ...percentChange(value.deltas.clicks),
+      },
+      {
+        key: "impressions",
+        label: t("detail.metrics.impressions"),
+        value: formatCount(sum.impressions),
+        ...percentChange(value.deltas.impressions),
+      },
+      {
+        key: "ctr",
+        label: t("detail.metrics.ctr"),
+        value: formatPercentNumber(sum.ctr),
+        unit: "%",
+        ...pointChange(t, value.deltas.ctr),
+      },
+      {
+        key: "position",
+        label: t("detail.metrics.avgPosition"),
+        value: formatAveragePosition(sum.position),
+        ...(sum.position === null
+          ? {}
+          : positionChange(t, value.deltas.position)),
       },
     );
-
-    selectedPageDetailMetrics.value = normalizePerformanceMetrics(
-      response.value,
-    );
-  } catch (error) {
-    console.error("Failed to save page detail metric selection", error);
-  } finally {
-    selectedPageDetailMetricsPending.value = false;
   }
-};
-
-const toggleSelectedPageDetailMetric = (metric: PerformanceChartMetric) => {
-  const nextMetrics = togglePerformanceMetric(
-    selectedPageDetailMetrics.value,
-    metric,
+  const coverage = value.coverage;
+  items.push(
+    {
+      key: "queries",
+      label: t("detail.metrics.queries"),
+      value: formatCount(coverage.queryCount),
+      change: formatCountDelta(coverage.queryCountDelta),
+      tone: deltaTone(coverage.queryCountDelta),
+    },
+    {
+      key: "top10",
+      label: t("detail.page.kpi.top10"),
+      value: formatCount(coverage.top10Count),
+      change: t("detail.page.kpi.topSplit", {
+        top3: formatCount(coverage.top3Count),
+        top1: formatCount(coverage.top1Count),
+      }),
+      tone: "neutral",
+    },
   );
-
-  if (nextMetrics.join("|") === selectedPageDetailMetrics.value.join("|")) {
-    return;
-  }
-
-  selectedPageDetailMetrics.value = nextMetrics;
-  void persistSelectedPageDetailMetrics(nextMetrics);
-};
-
-const metricColor = (metric: PerformanceChartMetric) =>
-  getPerformanceMetricDefinition(metric).color;
-
-const isPageDetailMetricSelected = (metric: PerformanceChartMetric) =>
-  selectedPageDetailMetrics.value.includes(metric);
-
-const normalizeUrl = (url: string) =>
-  decodeURIComponent(url)
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/+$/, "");
-
-const cwvCapturedAtLabel = computed(() => {
-  const cwv = pageDetail.value.cwv;
-  if (!cwv) return null;
-  return `${new Date(cwv.capturedAt).toLocaleDateString("de-DE")} · ${cwv.device}`;
+  return items;
 });
 
-const serpKeywordColumns = [
-  { key: "keyword", label: "Keyword" },
-  { key: "position", label: "Pos.", align: "right" as const },
-  { key: "change", label: "Trend", align: "right" as const },
-];
-
-const serpKeywordRows = computed(() =>
-  pageDetail.value.serpKeywords.map((keyword) => ({
-    id: keyword.id,
-    keyword: keyword.keyword,
-    position: formatOptionalPosition(keyword.position),
-    change: keyword.change,
-  })),
+const chartMetric = ref("clicks");
+const chartMetrics = computed(() =>
+  searchTrendMetrics(t, trend.value, t("detail.page.chartSubtitle")),
 );
 
-const queryPath = (query: ProjectKeywordQueryPathRow) =>
-  localePath(
-    `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
-  );
-
-const topQuery = computed(() => pageDetail.value.topQuery);
-
-// True when the user has narrowed to one country but the query attribution
-// cannot be narrowed with it (see PageDetailData.queryAttributionCountryScope).
-const queryAttributionIgnoresCountry = computed(
-  () =>
-    pageDetail.value.requestedCountry !== "all" &&
-    pageDetail.value.queryAttributionCountryScope === "all",
+const notes = useDetailNotes(projectId, () =>
+  page.value
+    ? {
+        startDate: performanceFilters.value.startDate,
+        endDate: performanceFilters.value.endDate,
+        page: page.value.url,
+      }
+    : null,
 );
 
-const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
+const volumes = computed(() => {
+  const list = trackedRequest.data.value?.keywords;
+  return list ? new Map(list.map((row) => [row.id, row.searchVolume])) : null;
 });
 
-const dateTimeFormatter = new Intl.DateTimeFormat("de-DE", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+/* ── Rail ────────────────────────────────────────────────────────────── */
 
-function formatDateRangeLabel(start: string, end: string) {
-  const startDate = new Date(`${start}T00:00:00.000Z`);
-  const endDate = new Date(`${end}T00:00:00.000Z`);
-
-  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
-    return "";
-  }
-
-  return `${dateLabelFormatter.format(startDate)} - ${dateLabelFormatter.format(endDate)}`;
-}
-
-const trendDateRangeLabel = computed(() => {
-  const trend = pageDetail.value.trend;
-
-  if (trend.length > 0) {
-    return formatDateRangeLabel(trend[0]!.date, trend[trend.length - 1]!.date);
-  }
-
-  return formatDateRangeLabel(
-    performanceFilters.value.startDate,
-    performanceFilters.value.endDate,
-  );
-});
-
-const performanceDateRange = computed(() => ({
-  start: performanceFilters.value.startDate,
-  end: performanceFilters.value.endDate,
-}));
-
-const pageStatus = computed(() => pageDetail.value.page);
-
-const statusLabel = (statusCode: number | null | undefined) =>
-  typeof statusCode === "number" && statusCode !== 0
-    ? `HTTP ${statusCode}`
-    : "Nicht verfügbar";
-
-const statusTimeline = computed(() =>
-  buildPageStatusTimeline(pageStatus.value?.statusHistory ?? []),
+const targets = computed(() =>
+  page.value ? redirectTargets(page.value, page.value.url) : [],
 );
 
-const statusTimelineSummary = computed(() => {
-  const firstEntry = statusTimeline.value[0];
-
-  if (!firstEntry) return "0 Änderungen";
-
-  return `${formatInt(firstEntry.visibleChanges)} Änderungen aus ${formatInt(firstEntry.totalChecks)} Checks`;
-});
-
-const hasNoindexMeta = (metaRobots: string | null | undefined) =>
-  metaRobots
-    ?.toLowerCase()
-    .split(",")
-    .map((directive) => directive.trim())
-    .includes("noindex") ?? false;
-
-const indexability = computed<"index" | "noindex" | "unknown">(() => {
-  const status = pageStatus.value;
-
-  if (!status || typeof status.statusCode !== "number") return "unknown";
-  if (status.statusCode < 200 || status.statusCode >= 300) return "noindex";
-  if (status.robotsBlocked === true) return "noindex";
-  if (hasNoindexMeta(status.metaRobots)) return "noindex";
-  if (status.robotsBlocked === false) return "index";
-
-  return "unknown";
-});
-
-const indexStatusLabel = computed(() => {
-  if (indexability.value === "index") return "Index";
-  if (indexability.value === "noindex") return "No index";
-  return "Unbekannt";
-});
-
-const indexBadgeClass = computed(() => {
-  if (indexability.value === "index") {
-    return "border-success/40 bg-success/10 text-success";
-  }
-  if (indexability.value === "noindex") {
-    return "border-destructive/40 bg-destructive/10 text-destructive";
-  }
-
-  return "border-border text-muted-foreground";
-});
-
-const statusBadgeClass = (statusCode: number | null | undefined) => {
-  if (typeof statusCode !== "number") {
-    return "border-border text-muted-foreground";
-  }
-  if (statusCode >= 200 && statusCode < 300) {
-    return "border-success/40 bg-success/10 text-success";
-  }
-  if (statusCode >= 300 && statusCode < 400) {
-    return "border-warning/40 bg-warning/10 text-warning";
-  }
-  if (statusCode >= 400) {
-    return "border-destructive/40 bg-destructive/10 text-destructive";
-  }
-
-  return "border-border text-muted-foreground";
-};
-
-const statusTimelineBadgeClass = (
-  entry: (typeof statusTimeline.value)[number],
-) => {
-  if (entry.kind === "technical-error") {
-    return "border-warning/40 bg-warning/10 text-warning";
-  }
-
-  return statusBadgeClass(entry.statusCode);
-};
-
-const formatDateTime = (value: string | null) => {
-  if (!value) return "Nicht verfügbar";
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-
-  return dateTimeFormatter.format(date);
-};
-
-const formatDate = (value: string | null) => {
-  if (!value) return "Nicht verfügbar";
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-
-  return dateLabelFormatter.format(date);
-};
-
-const canonicalLabel = computed(() => {
-  const status = pageStatus.value;
-  const pageUrl = page.value?.url;
-
-  if (!status?.canonicalUrl) return "Nicht verfügbar";
-  if (pageUrl && normalizeUrl(status.canonicalUrl) === normalizeUrl(pageUrl)) {
-    return "Selbst-kanonisch";
-  }
-
-  return displayUrl(status.canonicalUrl);
-});
-
-const sitemapDiscoveredLabel = computed(
-  () => pageStatus.value?.discoveredVia ?? "Nein",
-);
-
-const robotsLabel = computed(() => {
-  const blocked = pageStatus.value?.robotsBlocked;
-
-  if (blocked === true) return "Blockiert";
-  if (blocked === false) return "Nicht blockiert";
-  return "Nicht geprüft";
-});
-
-const metaRobotsLabel = computed(
-  () => pageStatus.value?.metaRobots ?? "Nicht gesetzt",
-);
-
-const finalUrlDiffers = computed(() => {
-  const status = pageStatus.value;
-  const pageUrl = page.value?.url;
-
-  if (!status?.finalUrl || !pageUrl) return false;
-
-  return normalizeUrl(status.finalUrl) !== normalizeUrl(pageUrl);
-});
-
-const hasRedirect = computed(
-  () =>
-    (pageStatus.value?.redirectChain.length ?? 0) > 0 || finalUrlDiffers.value,
-);
-
-const redirectTargets = computed(() => {
-  const status = pageStatus.value;
-
+const indexFacts = computed<RhFact[]>(() => {
+  const status = page.value;
   if (!status) return [];
+  const facts: RhFact[] = [];
+  const add = (key: string, value: string, extra: Partial<RhFact> = {}) =>
+    facts.push({
+      key,
+      label: t(`detail.page.index.${key}`),
+      value,
+      ...extra,
+    });
 
-  return [...status.redirectChain, status.finalUrl].filter(
-    (url): url is string => typeof url === "string" && url.length > 0,
+  if (status.statusCode) add("httpStatus", String(status.statusCode));
+  const canonical = canonicalTarget(status, status.url);
+  if (canonical) {
+    add(
+      "canonical",
+      canonical.self ? t("detail.page.index.selfCanonical") : canonical.url,
+    );
+  }
+  add(
+    "robotsTxt",
+    t(
+      status.robotsBlocked === null
+        ? "detail.page.index.notChecked"
+        : status.robotsBlocked
+          ? "detail.page.index.blocked"
+          : "detail.page.index.allowed",
+    ),
   );
+  if (status.lastStatusCheckAt) {
+    add("metaRobots", status.metaRobots ?? t("detail.page.index.notSet"));
+    add(
+      "redirects",
+      targets.value.length > 0
+        ? formatCount(targets.value.length)
+        : t("detail.page.index.none"),
+    );
+  }
+  if (status.firstFoundAt) {
+    add("firstFound", formatTimestampDay(status.firstFoundAt));
+  }
+  if (status.lastStatusCheckAt) {
+    add("lastCrawl", formatDateTime(status.lastStatusCheckAt));
+  }
+  const top = data.value?.topQuery;
+  if (top) {
+    add("topQuery", top.query, {
+      to: top.id
+        ? localePath(
+            `${projectKeywordQueryPath(projectId, top)}?${filterQueryString.value}`,
+          )
+        : undefined,
+    });
+  }
+  return facts;
 });
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader :title="pageTitle" :crumbs="crumbs">
+  <AppDetailPage :busy="busy">
+    <RhDetailHeader :crumbs="crumbs" :title="title" :url="page?.url">
+      <template v-if="page" #chips>
+        <RhChip :tone="statusCodeTone(page.statusCode)">
+          {{
+            $t(`detail.page.chips.status.${statusCodeKind(page.statusCode)}`, {
+              code: page.statusCode,
+            })
+          }}
+        </RhChip>
+        <RhChip
+          :tone="
+            indexability === 'index'
+              ? 'ok'
+              : indexability === 'noindex'
+                ? 'bad'
+                : 'neutral'
+          "
+        >
+          {{ $t(`detail.page.chips.index.${indexability}`) }}
+        </RhChip>
+        <RhChip
+          v-if="sitemapLabel"
+          class="max-w-full"
+          :title="page.discoveredVia ?? undefined"
+        >
+          {{ $t("detail.page.chips.inSitemap") }}
+          <b class="truncate font-medium text-fg">{{ sitemapLabel }}</b>
+        </RhChip>
+        <AppDetailLinkChip
+          v-for="group in groups"
+          :key="group.id"
+          :to="
+            localePath(
+              `/project/${projectId}/onpage/pages/groups/${group.id}?${filterQueryString}`,
+            )
+          "
+          :label="$t('detail.page.chips.group')"
+          :value="group.name"
+        />
+        <button
+          v-if="groupsRequest.error.value"
+          type="button"
+          class="rh-link cursor-pointer text-[12.5px]"
+          @click="groupsRequest.refresh()"
+        >
+          {{ $t("detail.page.chips.groupsError") }}
+        </button>
+      </template>
       <template #actions>
         <AppPrototypeDateRangeFilter
-          label="Zeitraum"
+          :label="$t('detail.common.period')"
           :compare="performanceFilters.compare"
           :date-range="{
             start: performanceFilters.startDate,
@@ -743,406 +479,112 @@ const redirectTargets = computed(() => {
           @update:filters="updatePerformanceFilters"
         />
         <AppPrototypeSelectFilter
-          label="Land"
+          :label="$t('detail.common.country')"
           :model-value="performanceFilters.country"
-          :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+          :options="translatedCountryOptions($t)"
           @update:model-value="updatePerformanceFilters({ country: $event })"
         />
+        <AppDetailNoteAction
+          v-if="page"
+          :project-id="projectId"
+          :pages="[page.url]"
+          @created="notes.refresh()"
+        />
       </template>
-    </AppPrototypePageHeader>
+    </RhDetailHeader>
 
-    <section class="prototype-content space-y-4">
-      <div class="flex items-center justify-between gap-3">
-        <NuxtLink
-          :to="backPath"
-          class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
-        >
-          <Icon name="lucide:arrow-left" class="size-3.5" aria-hidden="true" />
-          Zurück
-        </NuxtLink>
-        <span class="text-xs text-muted-foreground">
-          Zeitraum: {{ trendDateRangeLabel }}
-        </span>
-      </div>
+    <AppDetailState v-if="state === 'loading'" kind="loading" />
+    <AppDetailState
+      v-else-if="state === 'error'"
+      kind="error"
+      @retry="detailRequest.refresh()"
+    />
+    <AppDetailState
+      v-else-if="state === 'notfound'"
+      kind="notfound"
+      :message="$t('detail.page.notFound')"
+      :link-to="listPath"
+      :link-label="$t('detail.page.backToList')"
+    />
+    <template v-else-if="page && data">
+      <RhDetailKpiStrip :items="kpis" />
 
-      <template v-if="page">
-        <div
-          class="grid gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-2 xl:grid-cols-4"
-        >
-          <AppMetricCard
-            v-for="card in pageMetricCards"
-            :key="card.key"
-            :label="card.label"
-            :value="card.value"
-            :change="card.change"
-            :tone="card.tone"
-            selectable
-            :selected="isPageDetailMetricSelected(card.key)"
-            :accent-color="metricColor(card.key)"
-            :aria-busy="selectedPageDetailMetricsPending"
-            @toggle="toggleSelectedPageDetailMetric(card.key)"
+      <AppDetailChartCard
+        v-model:metric="chartMetric"
+        class="mt-[22px]"
+        :metrics="chartMetrics"
+        :start-date="performanceFilters.startDate"
+        :end-date="performanceFilters.endDate"
+        :marks="notes.marks.value"
+        :loading="busy"
+      />
+
+      <div :class="DETAIL_SPLIT_CLASS">
+        <div class="min-w-0">
+          <AppPageDetailQueries
+            :project-id="projectId"
+            :filter-query-string="filterQueryString"
+            :queries="data.queries"
+            :ignores-country="
+              data.requestedCountry !== 'all' &&
+              data.queryAttributionCountryScope === 'all'
+            "
+          />
+          <AppPageDetailTrackedKeywords
+            v-if="data.serpKeywords.length > 0"
+            :project-id="projectId"
+            :filter-query-string="filterQueryString"
+            :keywords="data.serpKeywords"
+            :volumes="volumes"
+            :volumes-failed="Boolean(trackedRequest.error.value)"
+            @retry="trackedRequest.refresh()"
           />
         </div>
 
-        <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-          <div class="space-y-4">
-            <AppPrototypeTrendChart
-              v-if="pageDetail.trend.length > 0"
-              :trend="pageDetail.trend"
-              :date-range="performanceDateRange"
-              :date-range-label="trendDateRangeLabel"
-              :selected-metrics="selectedPageDetailMetrics"
-              :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"
-              :annotation-filter="
-                pageDetail.page?.url ? { page: pageDetail.page.url } : undefined
-              "
-              :annotation-context="{
-                pages: pageDetail.page?.url ? [pageDetail.page.url] : [],
-                keywords: topQuery?.query ? [topQuery.query] : [],
-              }"
-              :annotation-default-links="{
-                pages: pageDetail.page?.url ? [pageDetail.page.url] : [],
-              }"
-            />
-
-            <div v-else class="prototype-card overflow-hidden">
-              <div
-                class="flex items-center justify-between border-b border-border px-4 py-3"
-              >
-                <h2 class="text-sm font-semibold">
-                  Klicks — {{ trendDateRangeLabel }}
-                </h2>
-                <span class="text-xs text-muted-foreground">Websuche</span>
-              </div>
-              <div class="p-6 text-sm text-muted-foreground">
-                Keine seitenspezifischen Verlaufsdaten verfügbar.
-              </div>
-            </div>
-
-            <div class="prototype-card overflow-hidden">
-              <div
-                class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
-              >
-                <h2 class="text-sm font-semibold">Core Web Vitals</h2>
-              </div>
-              <div class="grid gap-0 md:grid-cols-3">
-                <div
-                  class="border-b border-border p-4 md:border-b-0 md:border-r"
+        <div class="min-w-0 space-y-[34px]">
+          <div>
+            <AppPageDetailVitals :cwv="data.cwv" />
+          </div>
+          <div>
+            <RhRowList :title="$t('detail.page.index.title')">
+              <RhFacts :items="indexFacts" />
+            </RhRowList>
+            <div v-if="targets.length > 0" class="mt-2">
+              <h3 class="text-[13.5px] text-fg-2">
+                {{ $t("detail.page.index.redirectTargets") }}
+              </h3>
+              <ol class="mt-1 divide-y divide-line-soft">
+                <li
+                  v-for="(target, index) in targets"
+                  :key="target"
+                  class="flex gap-3 py-2 text-sm"
                 >
-                  <div
-                    class="flex items-center justify-between gap-3 text-[11px] font-semibold uppercase text-muted-foreground"
-                  >
-                    <span>LCP</span>
-                    <AppCwvBadge
-                      v-if="pageDetail.cwv?.lcp"
-                      :status="pageDetail.cwv.lcp.status"
-                    />
-                  </div>
-                  <p class="mt-3 text-2xl font-bold tabular-nums">
+                  <span class="shrink-0 text-fg-2">
                     {{
-                      pageDetail.cwv?.lcp ? `${pageDetail.cwv.lcp.value}s` : "—"
+                      index === targets.length - 1
+                        ? $t("detail.page.index.target")
+                        : $t("detail.page.index.hop", { number: index + 1 })
                     }}
-                  </p>
-                  <p class="mt-1 text-xs text-muted-foreground">
-                    Largest Contentful Paint
-                  </p>
-                </div>
-                <div
-                  class="border-b border-border p-4 md:border-b-0 md:border-r"
-                >
-                  <div
-                    class="flex items-center justify-between gap-3 text-[11px] font-semibold uppercase text-muted-foreground"
-                  >
-                    <span>INP</span>
-                    <AppCwvBadge
-                      v-if="pageDetail.cwv?.inp"
-                      :status="pageDetail.cwv.inp.status"
-                    />
-                  </div>
-                  <p class="mt-3 text-2xl font-bold tabular-nums">
-                    {{
-                      pageDetail.cwv?.inp
-                        ? `${pageDetail.cwv.inp.value}ms`
-                        : "—"
-                    }}
-                  </p>
-                  <p class="mt-1 text-xs text-muted-foreground">
-                    Interaction to Next Paint
-                  </p>
-                </div>
-                <div class="p-4">
-                  <div
-                    class="flex items-center justify-between gap-3 text-[11px] font-semibold uppercase text-muted-foreground"
-                  >
-                    <span>CLS</span>
-                    <AppCwvBadge
-                      v-if="pageDetail.cwv?.cls"
-                      :status="pageDetail.cwv.cls.status"
-                    />
-                  </div>
-                  <p class="mt-3 text-2xl font-bold tabular-nums">
-                    {{ pageDetail.cwv?.cls ? pageDetail.cwv.cls.value : "—" }}
-                  </p>
-                  <p class="mt-1 text-xs text-muted-foreground">
-                    Cumulative Layout Shift
-                  </p>
-                </div>
-              </div>
-              <div
-                class="border-t border-border px-4 py-3 text-xs text-muted-foreground"
-              >
-                {{
-                  cwvCapturedAtLabel
-                    ? `Gemessen: ${cwvCapturedAtLabel}`
-                    : "Keine Messung verfügbar"
-                }}
-              </div>
-            </div>
-
-            <div class="prototype-card overflow-hidden">
-              <div
-                class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
-              >
-                <h2 class="text-sm font-semibold">Suchanfragen</h2>
-                <div class="flex items-center gap-2">
+                  </span>
                   <span
-                    v-if="queryAttributionIgnoresCountry"
-                    class="inline-flex rounded-sm border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400"
-                    title="Google Search Console liefert keine Aufschlüsselung nach Suchanfrage, Seite und Land zugleich. Diese Tabelle umfasst daher alle Länder, während der Verlauf oben gefiltert ist."
+                    class="min-w-0 flex-1 text-right font-mono text-[13px] break-all"
                   >
-                    Alle Länder
+                    {{ displayUrl(target) }}
                   </span>
-                  <span class="text-xs text-muted-foreground">
-                    {{ formatInt(topQueries.length) }} Anfragen
-                  </span>
-                </div>
-              </div>
-              <div class="overflow-x-auto">
-                <AppPrototypeDataTable
-                  :columns="topQueryColumns"
-                  :rows="topQueryRows"
-                  :row-to="rowDestination"
-                  empty-text="Keine seitenspezifischen Suchanfragen verfügbar."
-                >
-                  <template #cell-trend="{ row }">
-                    <AppRankDeltaCell :change="row.trend as number" />
-                  </template>
-                </AppPrototypeDataTable>
-              </div>
-            </div>
-
-            <div class="prototype-card overflow-hidden">
-              <div
-                class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
-              >
-                <h2 class="text-sm font-semibold">SERP-Rankings</h2>
-                <span class="text-xs text-muted-foreground">
-                  {{ formatInt(serpKeywordRows.length) }} Keywords
-                </span>
-              </div>
-              <div class="overflow-x-auto">
-                <AppPrototypeDataTable
-                  :columns="serpKeywordColumns"
-                  :rows="serpKeywordRows"
-                  empty-text="Keine SERP-Trackings für diese Seite."
-                >
-                  <template #cell-change="{ row }">
-                    <AppRankDeltaCell :change="row.change as NullableNumber" />
-                  </template>
-                </AppPrototypeDataTable>
-              </div>
+                </li>
+              </ol>
             </div>
           </div>
-
-          <aside class="space-y-4">
-            <div class="prototype-card overflow-hidden">
-              <div
-                class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
-              >
-                <h2 class="text-sm font-semibold">Index-Status</h2>
-                <span
-                  :class="[
-                    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold',
-                    indexBadgeClass,
-                  ]"
-                >
-                  <span class="size-1.5 rounded-full bg-current" />
-                  {{ indexStatusLabel }}
-                </span>
-              </div>
-              <dl class="divide-y divide-border px-4 text-xs">
-                <div class="flex justify-between gap-4 py-2.5">
-                  <dt class="text-muted-foreground">Erstmals gefunden</dt>
-                  <dd class="text-right font-mono">
-                    {{ formatDate(pageStatus?.firstFoundAt ?? null) }}
-                  </dd>
-                </div>
-                <div class="flex justify-between gap-4 py-2.5">
-                  <dt class="text-muted-foreground">Sitemap discovered</dt>
-                  <dd class="max-w-[190px] truncate text-right font-mono">
-                    {{ sitemapDiscoveredLabel }}
-                  </dd>
-                </div>
-                <div class="flex justify-between gap-4 py-2.5">
-                  <dt class="text-muted-foreground">Letzter Crawl</dt>
-                  <dd class="text-right font-mono">
-                    {{ formatDateTime(pageStatus?.lastStatusCheckAt ?? null) }}
-                  </dd>
-                </div>
-                <div class="flex justify-between gap-4 py-2.5">
-                  <dt class="text-muted-foreground">Kanonisch</dt>
-                  <dd class="max-w-[190px] truncate text-right font-mono">
-                    {{ canonicalLabel }}
-                  </dd>
-                </div>
-                <div class="flex justify-between gap-4 py-2.5">
-                  <dt class="text-muted-foreground">robots.txt</dt>
-                  <dd class="text-right font-mono">{{ robotsLabel }}</dd>
-                </div>
-                <div class="flex justify-between gap-4 py-2.5">
-                  <dt class="text-muted-foreground">Meta robots</dt>
-                  <dd class="max-w-[190px] truncate text-right font-mono">
-                    {{ metaRobotsLabel }}
-                  </dd>
-                </div>
-                <div class="flex justify-between gap-4 py-2.5">
-                  <dt class="text-muted-foreground">HTTP-Status</dt>
-                  <dd
-                    :class="[
-                      'text-right font-mono',
-                      pageStatus?.statusCode && pageStatus.statusCode >= 400
-                        ? 'text-destructive'
-                        : 'text-foreground',
-                    ]"
-                  >
-                    {{ statusLabel(pageStatus?.statusCode) }}
-                  </dd>
-                </div>
-              </dl>
-            </div>
-
-            <div class="prototype-card overflow-hidden">
-              <div
-                class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
-              >
-                <h2 class="text-sm font-semibold">Weiterleitungen</h2>
-                <span
-                  :class="[
-                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold',
-                    hasRedirect
-                      ? 'border-warning/40 bg-warning/10 text-warning'
-                      : 'border-success/40 bg-success/10 text-success',
-                  ]"
-                >
-                  <span class="size-1.5 rounded-full bg-current" />
-                  {{ hasRedirect ? "Redirect" : "Kein Redirect" }}
-                </span>
-              </div>
-              <div v-if="hasRedirect" class="divide-y divide-border px-4">
-                <div
-                  v-for="(target, index) in redirectTargets"
-                  :key="`${index}-${target}`"
-                  class="py-3 text-sm"
-                >
-                  <p class="text-xs text-muted-foreground">
-                    {{ index === redirectTargets.length - 1 ? "Ziel" : "Hop" }}
-                  </p>
-                  <p class="mt-1 truncate font-mono">
-                    {{ displayUrl(target) }}
-                  </p>
-                </div>
-              </div>
-              <p v-else class="px-4 py-5 text-sm italic text-muted-foreground">
-                Diese URL leitet nicht weiter.
-              </p>
-            </div>
-
-            <div class="prototype-card overflow-hidden">
-              <div
-                class="flex items-center justify-between border-b border-border px-4 py-3"
-              >
-                <h2 class="text-sm font-semibold">Status-Verlauf</h2>
-                <span class="text-xs text-muted-foreground">
-                  {{ statusTimelineSummary }}
-                </span>
-              </div>
-              <div
-                v-if="statusTimeline.length"
-                class="divide-y divide-border px-4 text-xs"
-              >
-                <div
-                  v-for="(entry, index) in statusTimeline"
-                  :key="`${entry.checkedAt}-${entry.label}-${index}`"
-                  class="py-3"
-                >
-                  <div class="flex items-center justify-between gap-4">
-                    <span class="text-muted-foreground">
-                      {{ formatDateTime(entry.checkedAt) }}
-                    </span>
-                    <span
-                      :class="[
-                        'rounded-sm border px-2 py-0.5 font-mono font-medium',
-                        statusTimelineBadgeClass(entry),
-                      ]"
-                    >
-                      {{ entry.label }}
-                    </span>
-                  </div>
-                  <p
-                    v-if="entry.detail"
-                    class="mt-2 break-words text-muted-foreground"
-                  >
-                    {{ entry.detail }}
-                  </p>
-                  <p
-                    v-if="entry.hiddenLabel"
-                    class="mt-2 text-muted-foreground"
-                  >
-                    {{ entry.hiddenLabel }}
-                  </p>
-                </div>
-              </div>
-              <p v-else class="px-4 py-4 text-sm text-muted-foreground">
-                Keine Status-Check-Historie verfügbar.
-              </p>
-            </div>
-
-            <div class="prototype-card overflow-hidden">
-              <div class="border-b border-border px-4 py-3">
-                <h2 class="text-sm font-semibold">Ziel-Suchanfrage</h2>
-              </div>
-              <div class="px-4 py-4">
-                <NuxtLink
-                  v-if="topQuery"
-                  :to="queryPath(topQuery)"
-                  class="font-mono text-sm text-primary"
-                >
-                  {{ topQuery.query }}
-                </NuxtLink>
-                <p v-else class="text-sm text-muted-foreground">
-                  Keine Ziel-Suchanfrage verfügbar.
-                </p>
-              </div>
-            </div>
-          </aside>
-        </div>
-      </template>
-
-      <div v-else class="prototype-card p-6">
-        <div class="max-w-xl">
-          <h2 class="text-base font-semibold">Seite nicht gefunden</h2>
-          <p class="mt-2 text-sm text-muted-foreground">
-            Für "{{ pageCuid }}" liegen in diesem Projekt aktuell keine
-            Performance-Daten vor.
-          </p>
-          <NuxtLink
-            :to="backPath"
-            class="mt-4 inline-flex text-sm font-medium text-primary"
-          >
-            Zurück zu Seiten
-          </NuxtLink>
+          <AppPageDetailStatusHistory :events="page.statusHistory" />
+          <AppDetailNotes
+            :project-id="projectId"
+            :notes="notes.notes.value"
+            :marks="notes.marks.value"
+            :failed="notes.failed.value"
+            @changed="notes.refresh()"
+          />
         </div>
       </div>
-    </section>
-  </div>
+    </template>
+  </AppDetailPage>
 </template>

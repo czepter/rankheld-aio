@@ -12,6 +12,8 @@ const props = defineProps<{
    * is a redirect/404 has no detail route, so the live URL stays the target.
    */
   to?: string | null;
+  /** For a narrow column: the link's tooltip also names the full title. */
+  titleInTooltip?: boolean;
 }>();
 
 const { t } = useI18n();
@@ -21,6 +23,9 @@ const displayPath = computed(() => (props.url ? displayUrl(props.url) : null));
 const displayTitle = computed(
   () => props.title || t("serp.keywordsPage.rankingPage.untitled"),
 );
+
+const linkTooltip = (action: string) =>
+  props.titleInTooltip ? `${displayTitle.value} · ${action}` : action;
 </script>
 
 <template>
@@ -28,7 +33,7 @@ const displayTitle = computed(
     <NuxtLink
       v-if="to"
       :to="to"
-      :title="t('serp.keywordsPage.rankingPage.openPageDetail')"
+      :title="linkTooltip(t('serp.keywordsPage.rankingPage.openPageDetail'))"
       class="relative z-10 block truncate text-[13px] font-medium text-foreground hover:text-primary"
       @click.stop
     >
@@ -39,7 +44,7 @@ const displayTitle = computed(
       :href="url"
       target="_blank"
       rel="noopener noreferrer"
-      :title="t('serp.keywordsPage.rankingPage.openInNewTab')"
+      :title="linkTooltip(t('serp.keywordsPage.rankingPage.openInNewTab'))"
       class="relative z-10 block truncate text-[13px] font-medium text-foreground hover:text-primary"
       @click.stop
     >

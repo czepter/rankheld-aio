@@ -1,107 +1,87 @@
-import type {
-  KeywordGroupRuleDto,
-  KeywordGroupRuleNodeDto,
-} from "~~/shared/types/keyword-groups";
-import type {
-  KeywordGroupRuleMode,
-  KeywordGroupRuleTreeOperator,
-} from "~~/shared/utils/keyword-group-match";
+/* A keyword rule tree as one sentence, for places without room for rows. */
+import type { KeywordGroupRuleDto } from "~~/shared/types/keyword-groups";
+import type { RuleMode, RuleOperator, RuleTreeInput } from "./rule-rows";
+
+/** The app's translator; the rule words are the ones the rule rail uses. */
+export type RuleTextTranslate = (
+  key: string,
+  named?: Record<string, unknown>,
+) => string;
+
+type LeafRule = { mode: RuleMode; term: string; not?: boolean };
 
 type RuleTextExpression = {
   text: string;
-  operator: KeywordGroupRuleTreeOperator | null;
+  operator: RuleOperator | null;
   partCount: number;
 };
 
-const formatLeafRule = (rule: {
-  mode: KeywordGroupRuleMode;
-  term: string;
-  not?: boolean;
-}) => {
+const formatLeafRule = (t: RuleTextTranslate, rule: LeafRule) => {
   const term = rule.term.trim();
   if (!term) return null;
-
-  switch (rule.mode) {
-    case "contains":
-      return rule.not ? `enthält nicht ${term}` : `enthält ${term}`;
-    case "starts_with":
-      return rule.not ? `beginnt nicht mit ${term}` : `beginnt mit ${term}`;
-    case "ends_with":
-      return rule.not ? `endet nicht mit ${term}` : `endet mit ${term}`;
-    case "exact":
-      return rule.not ? `ist nicht exakt ${term}` : `ist exakt ${term}`;
-  }
+  const words = rule.not ? "notMode" : "mode";
+  return `${t(`detail.rules.${words}.${rule.mode}`)} ${term}`;
 };
 
-const joinerForOperator = (operator: KeywordGroupRuleTreeOperator) =>
-  operator === "and" ? " und " : " oder ";
+const joinerForOperator = (t: RuleTextTranslate, operator: RuleOperator) =>
+  ` ${t(`detail.rules.joiner.${operator}`)} `;
 
 const shouldWrapChild = (
   child: RuleTextExpression,
-  parentOperator: KeywordGroupRuleTreeOperator,
+  parentOperator: RuleOperator,
 ) =>
   child.partCount > 1 &&
   child.operator !== null &&
   child.operator !== parentOperator;
 
-const formatRuleNode = (
-  node: KeywordGroupRuleNodeDto,
+/* "not (…)" carries its own brackets, so a parent adds none. */
+const negated = (
+  t: RuleTextTranslate,
+  text: string,
+  partCount: number,
+): RuleTextExpression => ({
+  text: t("detail.rules.negatedText", { rules: text }),
+  operator: null,
+  partCount,
+});
+
+const leafExpression = (
+  t: RuleTextTranslate,
+  rule: LeafRule,
 ): RuleTextExpression | null => {
-  if (node.kind !== "group") {
-    const text = formatLeafRule(node);
-    return text
-      ? {
-          text,
-          operator: null,
-          partCount: 1,
-        }
-      : null;
-  }
+  const text = formatLeafRule(t, rule);
+  return text ? { text, operator: null, partCount: 1 } : null;
+};
+
+const formatRuleNode = (
+  t: RuleTextTranslate,
+  node: RuleTreeInput,
+): RuleTextExpression | null => {
+  if (node.kind !== "group") return leafExpression(t, node);
 
   const children = node.rules
-    .map((child) => formatRuleNode(child))
+    .map((child) => formatRuleNode(t, child))
     .filter((child): child is RuleTextExpression => child !== null);
 
   if (children.length === 0) return null;
 
   if (children.length === 1) {
     const child = children[0]!;
-    if (!node.not) return child;
-
-    return {
-      text: `nicht (${child.text})`,
-      operator: child.operator,
-      partCount: child.partCount,
-    };
+    return node.not ? negated(t, child.text, child.partCount) : child;
   }
 
   const text = children
     .map((child) =>
       shouldWrapChild(child, node.operator) ? `(${child.text})` : child.text,
     )
-    .join(joinerForOperator(node.operator));
+    .join(joinerForOperator(t, node.operator));
 
-  return {
-    text: node.not ? `nicht (${text})` : text,
-    operator: node.operator,
-    partCount: children.length,
-  };
+  return node.not
+    ? negated(t, text, children.length)
+    : { text, operator: node.operator, partCount: children.length };
 };
 
-const formatLegacyRule = (
-  rule: KeywordGroupRuleDto,
-): RuleTextExpression | null => {
-  const text = formatLeafRule(rule);
-  return text
-    ? {
-        text,
-        operator: null,
-        partCount: 1,
-      }
-    : null;
-};
-
-function joinTopLevel(expressions: RuleTextExpression[]) {
+function joinTopLevel(t: RuleTextTranslate, expressions: RuleTextExpression[]) {
   if (expressions.length === 0) return null;
   if (expressions.length === 1) return expressions[0]!.text;
 
@@ -111,22 +91,23 @@ function joinTopLevel(expressions: RuleTextExpression[]) {
         ? `(${expression.text})`
         : expression.text,
     )
-    .join(joinerForOperator("or"));
+    .join(joinerForOperator(t, "or"));
 }
 
 export function formatKeywordGroupRuleText(
-  ruleTree: readonly KeywordGroupRuleNodeDto[],
-  legacyRules: readonly KeywordGroupRuleDto[],
+  t: RuleTextTranslate,
+  ruleTree: readonly RuleTreeInput[],
+  legacyRules: readonly (LeafRule | KeywordGroupRuleDto)[],
 ) {
   const treeExpressions = ruleTree
-    .map((node) => formatRuleNode(node))
+    .map((node) => formatRuleNode(t, node))
     .filter((node): node is RuleTextExpression => node !== null);
 
-  if (treeExpressions.length > 0) return joinTopLevel(treeExpressions);
+  if (treeExpressions.length > 0) return joinTopLevel(t, treeExpressions);
 
   const legacyExpressions = legacyRules
-    .map((rule) => formatLegacyRule(rule))
+    .map((rule) => leafExpression(t, rule))
     .filter((rule): rule is RuleTextExpression => rule !== null);
 
-  return joinTopLevel(legacyExpressions);
+  return joinTopLevel(t, legacyExpressions);
 }

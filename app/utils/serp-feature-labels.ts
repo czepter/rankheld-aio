@@ -1,9 +1,7 @@
 import type { SerpFeatureFlag } from "~~/shared/types/serp-rankings";
 
-// Shared by SerpFeatureBadge and KeywordSerpFeatureCell. Neither of those
-// components routes these through i18n `t()` yet, so `images` stays
-// hardcoded to the German "Bilder" label even in the English locale — a
-// pre-existing bug, not something this shared map fixes.
+/* The short names every SERP feature view shares. Most are the same in both
+   languages; use `serpFeatureLabel` where a translator is at hand. */
 export const SERP_FEATURE_LABELS: Record<SerpFeatureFlag, string> = {
   featured_snippet: "Snippet",
   people_also_ask: "PAA",
@@ -19,3 +17,12 @@ export const SERP_FEATURE_LABELS: Record<SerpFeatureFlag, string> = {
   sitelinks: "Sitelinks",
   compare_sites: "Websites",
 };
+
+/** The label in the app's language. */
+export const serpFeatureLabel = (
+  t: (key: string) => string,
+  feature: SerpFeatureFlag,
+) =>
+  feature === "images"
+    ? t("detail.serpFeature.images")
+    : SERP_FEATURE_LABELS[feature];

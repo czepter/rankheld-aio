@@ -92,6 +92,13 @@ export const PROJECT_PERFORMANCE_COUNTRY_OPTIONS = [
   { value: "usa", label: "USA" },
 ] as const satisfies readonly ProjectPerformanceFilterOption[];
 
+/** The country options with their names in the app's language. */
+export const translatedCountryOptions = (t: (key: string) => string) =>
+  PROJECT_PERFORMANCE_COUNTRY_OPTIONS.map(({ value }) => ({
+    value,
+    label: t(`detail.filters.country.${value}`),
+  }));
+
 export const PROJECT_PERFORMANCE_DEVICE_OPTIONS = [
   { value: "all", label: "Alle Geräte" },
   { value: "desktop", label: "Desktop" },

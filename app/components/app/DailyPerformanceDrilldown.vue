@@ -200,7 +200,7 @@ watch(
             <table class="w-full text-sm">
               <thead>
                 <tr
-                  class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground"
+                  class="border-b border-border bg-secondary/30 text-[11px] text-muted-foreground"
                 >
                   <th class="px-3 py-2 text-left font-medium">Query / Seite</th>
                   <th class="px-2 py-2 text-right font-medium">Klicks</th>
@@ -284,7 +284,7 @@ watch(
         @click="emit('annotate', props.date)"
       >
         <Icon name="lucide:bookmark-plus" class="size-4" aria-hidden="true" />
-        Als Annotation merken
+        Als Notiz merken
       </Button>
     </div>
   </aside>

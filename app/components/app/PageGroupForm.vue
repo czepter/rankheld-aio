@@ -4,9 +4,11 @@ import { computed, ref, watch } from "vue";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { formatInt } from "~/utils/prototype-format";
+import type { SectionState } from "~/utils/section-state";
 import {
   PAGE_GROUP_MATCH_CAP,
   filterPagesByRuleNodes,
+  normalizePageGroupText,
   type PageGroupRuleField,
   type PageGroupRuleMode,
   type PageGroupRuleTreeNode,
@@ -14,23 +16,27 @@ import {
 import type {
   PageGroupDetail,
   PageGroupRuleInput,
-  PageGroupRuleInputLeaf,
   PageGroupRuleNodeDto,
 } from "~~/shared/types/page-groups";
 import type { ProjectPageListItem } from "~/composables/useProjectData";
-
-type DraftRule = {
-  id: string;
-  field: PageGroupRuleField;
-  mode: PageGroupRuleMode;
-  term: string;
-};
+import type { DraftKeywordGroupRuleActions } from "~/components/app/KeywordGroupRuleBuilderNode.types";
+import type {
+  DraftPageGroupRuleGroup,
+  DraftPageGroupRuleLeaf,
+  DraftPageGroupRuleNode,
+} from "~/components/app/PageGroupRuleBuilderNode.types";
+import AppKeywordGroupRuleBuilderNode from "./KeywordGroupRuleBuilderNode.vue";
+import { collapseRuleWrappers } from "~/utils/rule-rows";
 
 const props = defineProps<{
   pages: ProjectPageListItem[];
   initial?: PageGroupDetail | null;
   submitting?: boolean;
   errorMessage?: string | null;
+  /** How the list behind the match preview stands; ready without it. */
+  previewState?: SectionState;
+  /** In a drawer the form brings no card or heading of its own. */
+  variant?: "card" | "drawer";
 }>();
 
 const emit = defineEmits<{
@@ -38,87 +44,184 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
-const FIELD_LABELS: Record<PageGroupRuleField, string> = {
-  url: "URL",
-  title: "Titel",
-};
+const { t } = useI18n();
 
-const MODE_LABELS: Record<PageGroupRuleMode, string> = {
-  contains: "enthält",
-  starts_with: "beginnt mit",
-  ends_with: "endet mit",
-  exact: "exakt",
-};
+const isDrawer = computed(() => props.variant === "drawer");
 
+/* The editor is always the tree: a flat list could not hold every stored
+   group, so there is no mode that would flatten one. */
 const name = ref("");
 const idSeed = ref(0);
-const rules = ref<DraftRule[]>([]);
 
-const nextRule = (): DraftRule => ({
-  id: `rule-${++idSeed.value}`,
+const nextNodeId = (prefix: "group" | "rule") => `${prefix}-${++idSeed.value}`;
+
+const createLeaf = (): DraftPageGroupRuleLeaf => ({
+  kind: "rule",
+  id: nextNodeId("rule"),
   field: "url",
   mode: "contains",
   term: "",
+  not: false,
 });
 
-const collectLeaves = (nodes: PageGroupRuleNodeDto[]): DraftRule[] => {
-  const leaves: DraftRule[] = [];
+const createGroup = (
+  operator: DraftPageGroupRuleGroup["operator"],
+  rules: DraftPageGroupRuleNode[] = [createLeaf()],
+): DraftPageGroupRuleGroup => ({
+  kind: "group",
+  id: nextNodeId("group"),
+  operator,
+  not: false,
+  rules,
+});
 
-  const visit = (node: PageGroupRuleNodeDto) => {
-    if (node.kind === "group") {
-      node.rules.forEach(visit);
-      return;
-    }
+const draftNode = (node: PageGroupRuleNodeDto): DraftPageGroupRuleNode =>
+  node.kind === "group"
+    ? {
+        ...createGroup(node.operator, node.rules.map(draftNode)),
+        not: node.not === true,
+      }
+    : {
+        kind: "rule",
+        id: nextNodeId("rule"),
+        field: node.field,
+        mode: node.mode,
+        term: node.term,
+        not: node.not === true,
+      };
 
-    leaves.push({
-      id: `rule-${++idSeed.value}`,
+/* One stored group is the root. Anything else stands for alternatives, as the
+   matcher reads them. */
+const buildDraft = (
+  initial?: PageGroupDetail | null,
+): DraftPageGroupRuleGroup => {
+  const nodes = (initial?.ruleTree ?? []).map((node) =>
+    draftNode(collapseRuleWrappers(node)),
+  );
+  const [first] = nodes;
+  if (nodes.length === 1 && first?.kind === "group") return first;
+  return createGroup("or", nodes.length > 0 ? nodes : undefined);
+};
+
+const draft = ref<DraftPageGroupRuleGroup>(createGroup("or"));
+
+watch(
+  () => props.initial,
+  (initial) => {
+    idSeed.value = 0;
+    name.value = initial?.name ?? "";
+    draft.value = buildDraft(initial);
+  },
+  { immediate: true },
+);
+
+const getNode = (path: number[]): DraftPageGroupRuleNode | null => {
+  let current: DraftPageGroupRuleNode = draft.value;
+  for (const index of path) {
+    if (current.kind !== "group") return null;
+    const next: DraftPageGroupRuleNode | undefined = current.rules[index];
+    if (!next) return null;
+    current = next;
+  }
+  return current;
+};
+
+const groupAt = (path: number[]) => {
+  const node = getNode(path);
+  return node?.kind === "group" ? node : null;
+};
+const ruleAt = (path: number[]) => {
+  const node = getNode(path);
+  return node?.kind === "rule" ? node : null;
+};
+
+const toggleNot = (node: DraftPageGroupRuleNode | null) => {
+  if (node) node.not = !node.not;
+};
+
+const treeActions: DraftKeywordGroupRuleActions = {
+  addRule: (path) => {
+    groupAt(path)?.rules.push(createLeaf());
+  },
+  /* New subgroups hang below the root only. */
+  addGroup: (path, operator = "and") => {
+    if (path.length >= 1) return;
+    groupAt(path)?.rules.push(createGroup(operator));
+  },
+  removeNode: (path) => {
+    if (path.length === 0) return;
+    const parent = groupAt(path.slice(0, -1));
+    if (!parent) return;
+    parent.rules.splice(path[path.length - 1]!, 1);
+    if (parent.rules.length === 0) parent.rules.push(createLeaf());
+  },
+  setGroupOperator: (path, operator) => {
+    const group = groupAt(path);
+    if (group) group.operator = operator;
+  },
+  toggleGroupNot: (path) => toggleNot(groupAt(path)),
+  setRuleMode: (path, mode: PageGroupRuleMode) => {
+    const rule = ruleAt(path);
+    if (rule) rule.mode = mode;
+  },
+  setRuleField: (path, field: PageGroupRuleField) => {
+    const rule = ruleAt(path);
+    if (rule) rule.field = field;
+  },
+  setRuleTerm: (path, term) => {
+    const rule = ruleAt(path);
+    if (rule) rule.term = term;
+  },
+  toggleRuleNot: (path) => toggleNot(ruleAt(path)),
+};
+
+/** Without empty terms and empty groups; null when nothing is left. */
+const toPayloadNode = (
+  node: DraftPageGroupRuleNode,
+): PageGroupRuleInput | null => {
+  if (node.kind === "rule") {
+    const term = node.term.trim();
+    if (!term) return null;
+    return {
       field: node.field,
       mode: node.mode,
-      term: node.term,
-    });
+      term,
+      ...(node.not ? { not: true } : {}),
+    };
+  }
+
+  const rules = node.rules
+    .map(toPayloadNode)
+    .filter((rule): rule is PageGroupRuleInput => rule !== null);
+  if (rules.length === 0) return null;
+  return {
+    kind: "group",
+    operator: node.operator,
+    rules,
+    ...(node.not ? { not: true } : {}),
   };
-
-  nodes.forEach(visit);
-  return leaves;
 };
 
-const setInitial = (initial?: PageGroupDetail | null) => {
-  idSeed.value = 0;
-  name.value = initial?.name ?? "";
-  const initialRules = initial ? collectLeaves(initial.ruleTree) : [];
-  rules.value = initialRules.length > 0 ? initialRules : [nextRule()];
-};
+/* The server wraps what it gets in an "or" group, so a plain "or" root sends
+   its rules and every other root sends itself. */
+const payloadRules = computed<PageGroupRuleInput[]>(() => {
+  const root = toPayloadNode(draft.value);
+  if (!root) return [];
+  return root.kind === "group" && root.operator === "or" && !root.not
+    ? root.rules
+    : [root];
+});
 
-watch(() => props.initial, setInitial, { immediate: true });
+const toMatcherNode = (node: PageGroupRuleInput): PageGroupRuleTreeNode =>
+  node.kind === "group"
+    ? { ...node, rules: node.rules.map(toMatcherNode) }
+    : {
+        ...node,
+        kind: "rule",
+        normalizedTerm: normalizePageGroupText(node.term),
+      };
 
-const addRule = () => {
-  rules.value.push(nextRule());
-};
-
-const removeRule = (id: string) => {
-  if (rules.value.length <= 1) return;
-  rules.value = rules.value.filter((rule) => rule.id !== id);
-};
-
-const payloadRules = computed<PageGroupRuleInputLeaf[]>(() =>
-  rules.value
-    .filter((rule) => rule.term.trim().length > 0)
-    .map((rule) => ({
-      field: rule.field,
-      mode: rule.mode,
-      term: rule.term,
-    })),
-);
-
-const matcherNodes = computed<PageGroupRuleTreeNode[]>(() =>
-  payloadRules.value.map((rule) => ({
-    kind: "rule",
-    field: rule.field,
-    mode: rule.mode,
-    term: rule.term,
-    normalizedTerm: rule.term.trim().toLowerCase().replace(/\s+/g, " "),
-  })),
-);
+const matcherNodes = computed(() => payloadRules.value.map(toMatcherNode));
 
 const preview = computed(() =>
   matcherNodes.value.length === 0
@@ -133,12 +236,32 @@ const preview = computed(() =>
       ),
 );
 
-const previewLabel = computed(() => {
-  if (matcherNodes.value.length === 0)
-    return "Noch keine gültige Regel definiert";
-  const prefix = preview.value.capped ? "≥ " : "≈ ";
-  return `${prefix}${formatInt(preview.value.matched.length)} passende Seiten`;
+/* Matching against a list that failed or is still loading would read as
+   "nothing matches". */
+const previewBlocker = computed(() => {
+  if (props.previewState === "loading") {
+    return t("detail.ruleEditor.previewLoading");
+  }
+  return props.previewState === "failed"
+    ? t("detail.ruleEditor.previewFailedPages")
+    : null;
 });
+
+const previewLabel = computed(() => {
+  if (previewBlocker.value) return previewBlocker.value;
+  if (matcherNodes.value.length === 0) return t("detail.rules.noValidRule");
+  const count = preview.value.matched.length;
+  const prefix = preview.value.capped ? "≥ " : "≈ ";
+  return t(
+    "detail.ruleEditor.previewPages",
+    { count: `${prefix}${formatInt(count)}` },
+    count,
+  );
+});
+
+const previewNames = computed(() =>
+  preview.value.matched.map((match) => match.title || match.url),
+);
 
 const canSubmit = computed(
   () =>
@@ -154,113 +277,102 @@ const submit = () => {
 </script>
 
 <template>
-  <div class="prototype-card overflow-hidden">
-    <div class="border-b border-border px-4 py-3">
+  <div
+    :class="
+      isDrawer ? 'flex flex-1 flex-col' : 'prototype-card overflow-hidden'
+    "
+  >
+    <div v-if="!isDrawer" class="border-b border-border px-4 py-3">
       <h2 class="text-sm font-semibold">
-        {{ initial ? "Seitengruppe bearbeiten" : "Neue Seitengruppe" }}
+        {{
+          initial
+            ? $t("detail.ruleEditor.editPageGroup")
+            : $t("detail.ruleEditor.newPageGroup")
+        }}
       </h2>
       <p class="mt-1 text-xs text-muted-foreground">
-        Regeln laufen gegen kanonische Seiten nach URL- und
-        Canonical-Zusammenführung.
+        {{ $t("detail.ruleEditor.pageGroupHelp") }}
       </p>
     </div>
 
-    <form class="space-y-4 px-4 py-4" @submit.prevent="submit">
+    <form
+      :class="isDrawer ? 'flex flex-1 flex-col gap-4' : 'space-y-4 px-4 py-4'"
+      @submit.prevent="submit"
+    >
       <div class="space-y-1.5">
-        <Label for="page-group-name">Name</Label>
+        <Label for="page-group-name">
+          {{ $t("detail.ruleEditor.name") }}
+        </Label>
         <Input
           id="page-group-name"
           v-model="name"
           type="text"
           maxlength="120"
-          placeholder="z. B. Blog"
-          class="h-8 max-w-sm"
+          :placeholder="$t('detail.ruleEditor.pageGroupPlaceholder')"
+          :class="isDrawer ? 'h-[34px]' : 'h-8 max-w-sm'"
         />
       </div>
 
       <div class="space-y-2">
-        <div class="flex items-center justify-between gap-3">
-          <span class="text-xs font-medium text-muted-foreground">Regeln</span>
-          <Button type="button" variant="outline" size="sm" @click="addRule">
-            <Icon name="lucide:plus" class="mr-1 size-3.5" aria-hidden="true" />
-            Regel
-          </Button>
-        </div>
-
-        <div class="space-y-2">
-          <div
-            v-for="rule in rules"
-            :key="rule.id"
-            class="flex flex-wrap items-center gap-2 rounded-sm border border-border bg-secondary/30 p-2"
-          >
-            <Select v-model="rule.field">
-              <SelectTrigger class="h-8 w-28 bg-background text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                <SelectItem
-                  v-for="(label, value) in FIELD_LABELS"
-                  :key="value"
-                  :value="value"
-                >
-                  {{ label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select v-model="rule.mode">
-              <SelectTrigger class="h-8 w-36 bg-background text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                <SelectItem
-                  v-for="(label, value) in MODE_LABELS"
-                  :key="value"
-                  :value="value"
-                >
-                  {{ label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Input
-              v-model="rule.term"
-              class="h-8 min-w-48 flex-1 bg-background text-sm"
-              :placeholder="rule.field === 'url' ? '/blog/' : 'Ratgeber'"
-            />
-
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              class="size-8"
-              :disabled="rules.length <= 1"
-              @click="removeRule(rule.id)"
-            >
-              <Icon name="lucide:x" class="size-3.5" aria-hidden="true" />
-              <span class="sr-only">Regel entfernen</span>
-            </Button>
-          </div>
-        </div>
+        <span class="text-xs font-medium text-muted-foreground">{{
+          isDrawer
+            ? $t("detail.rules.conditions")
+            : $t("detail.ruleEditor.rules")
+        }}</span>
+        <AppKeywordGroupRuleBuilderNode
+          :node="draft"
+          :path="[]"
+          :depth="0"
+          :actions="treeActions"
+          :simple-mode="false"
+          :show-operator="true"
+          :can-delete="false"
+          :drawer="isDrawer"
+          field-select
+        />
       </div>
 
-      <p class="text-xs text-muted-foreground">
+      <AppRuleMatchPreview
+        v-if="isDrawer"
+        :valid="matcherNodes.length > 0"
+        :names="previewNames"
+        :capped="preview.capped"
+        :unavailable="previewBlocker !== null"
+        noun="pages"
+      />
+      <p v-else class="text-xs text-muted-foreground">
         {{ previewLabel }}
-        <span v-if="preview.capped" class="text-warning">
-          (auf {{ formatInt(PAGE_GROUP_MATCH_CAP) }} begrenzt)
+        <span v-if="!previewBlocker && preview.capped" class="text-warning">
+          {{
+            $t("detail.ruleEditor.capped", {
+              count: formatInt(PAGE_GROUP_MATCH_CAP),
+            })
+          }}
         </span>
       </p>
 
-      <p v-if="errorMessage" class="text-xs text-destructive">
+      <p v-if="errorMessage" role="alert" class="text-xs text-destructive">
         {{ errorMessage }}
       </p>
 
-      <div class="flex items-center gap-2">
+      <div
+        class="flex items-center gap-2"
+        :class="isDrawer ? 'mt-auto pt-2' : ''"
+      >
         <Button type="submit" :disabled="!canSubmit">
-          {{ initial ? "Speichern" : "Seitengruppe erstellen" }}
+          {{
+            initial
+              ? $t("detail.ruleEditor.save")
+              : $t("detail.ruleEditor.createPageGroup")
+          }}
         </Button>
-        <Button type="button" variant="outline" @click="emit('cancel')">
-          Abbrechen
+        <Button
+          type="button"
+          variant="outline"
+          :disabled="isDrawer && submitting"
+          @click="emit('cancel')"
+        >
+          {{ $t("detail.common.cancel") }}
         </Button>
       </div>
     </form>

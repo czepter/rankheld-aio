@@ -129,7 +129,7 @@ describe("account settings routes", () => {
   it("exposes a visible chart annotation creation control", () => {
     const chart = read("app/components/app/PrototypeTrendChart.vue");
 
-    expect(chart).toContain('aria-label="Anmerkung hinzufügen"');
+    expect(chart).toContain('aria-label="Notiz hinzufügen"');
     expect(chart).toContain("openAnnotationDialog(hoverPoint)");
   });
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { SerpFeatureFlag } from "~~/shared/types/serp-rankings";
-import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";
+import { serpFeatureLabel } from "~/utils/serp-feature-labels";
 
 const props = defineProps<{ features: SerpFeatureFlag[] }>();
 
@@ -26,7 +26,7 @@ const overflow = computed(() =>
 const allTitle = computed(() =>
   t("serp.keywordsPage.serpFeatures.allTitle", {
     list: relevant.value
-      .map((feature) => SERP_FEATURE_LABELS[feature])
+      .map((feature) => serpFeatureLabel(t, feature))
       .join(", "),
   }),
 );
@@ -39,7 +39,7 @@ const allTitle = computed(() =>
     :title="allTitle"
   >
     <span v-for="feature in visible" :key="feature">{{
-      SERP_FEATURE_LABELS[feature]
+      serpFeatureLabel(t, feature)
     }}</span>
     <span v-if="overflow > 0" class="text-muted-foreground/70">{{
       t("serp.keywordsPage.serpFeatures.more", { count: overflow })

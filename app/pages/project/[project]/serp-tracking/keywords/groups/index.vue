@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
+import { formatKeywordGroupRuleText } from "~/utils/keyword-group-rule-display";
+import { sectionState } from "~/utils/section-state";
+import { serpGroupRuleTree } from "~/utils/serp-group-rule-tree";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Gruppen" });
 
@@ -29,7 +32,7 @@ const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
   : undefined;
 
-const { data, refresh } = await useAsyncData(
+const { data, status, refresh } = await useAsyncData(
   `tracked-keyword-groups:${projectId}`,
   () =>
     $fetch<{ groups: TrackedKeywordGroupDto[] }>(
@@ -38,6 +41,9 @@ const { data, refresh } = await useAsyncData(
     ),
   { default: () => ({ groups: [] }) },
 );
+
+const listState = computed(() => sectionState(status.value, data.value));
+const listLabels = useRhListLabels();
 
 const showForm = ref(false);
 const submitting = ref(false);
@@ -66,13 +72,8 @@ async function onSubmit(payload: {
   }
 }
 
-const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: t("serp.groups.title") },
-]);
-
 const groupColumns = computed(() => [
-  { key: "name", label: t("serp.groups.columns.name") },
+  { key: "name", label: t("serp.groups.columns.name"), clip: true },
   {
     key: "keywordCount",
     label: t("serp.groups.columns.keywordCount"),
@@ -93,7 +94,7 @@ const groupColumns = computed(() => [
     label: t("serp.groups.columns.coverage"),
     align: "right" as const,
   },
-  { key: "rules", label: t("serp.groups.columns.rules") },
+  { key: "rules", label: t("serp.groups.columns.rules"), clip: true },
   {
     key: "actions",
     label: t("serp.groups.columns.actions"),
@@ -101,12 +102,11 @@ const groupColumns = computed(() => [
   },
 ]);
 
+/* A nested rule is stored as one JSON string, so the rules are read as a tree
+   before they are put into words. */
 function ruleSummary(rules: { mode: string; term: string }[]): string {
   if (rules.length === 0) return t("serp.groups.ruleSummaryNone");
-  const first = `„${rules[0]!.term}"`;
-  return rules.length === 1
-    ? first
-    : `${first} ${t("serp.groups.ruleSummaryMore", { count: rules.length - 1 })}`;
+  return formatKeywordGroupRuleText(t, serpGroupRuleTree(rules), []) ?? "—";
 }
 
 const groupRows = computed(() =>
@@ -144,14 +144,17 @@ async function onDelete(groupId: string, name: string) {
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader :title="$t('serp.groups.title')" :crumbs="crumbs">
+  <div class="px-[34px] pt-[30px] pb-14">
+    <RhPageHeader
+      :title="$t('serp.groups.title')"
+      :description="$t('listPages.serpGroups.description')"
+    >
       <template #actions>
-        <Button @click="showForm = true">{{
+        <RhButton @click="showForm = true">{{
           $t("serp.groups.newGroupButton")
-        }}</Button>
+        }}</RhButton>
       </template>
-    </AppPrototypePageHeader>
+    </RhPageHeader>
     <Dialog v-model:open="showForm">
       <DialogContent class="max-w-lg">
         <DialogHeader>
@@ -169,43 +172,46 @@ async function onDelete(groupId: string, name: string) {
       </DialogContent>
     </Dialog>
 
-    <section class="prototype-content space-y-4">
-      <AppEmptyState
-        v-if="data.groups.length === 0"
-        icon="lucide:folder"
-        :title="$t('serp.groups.emptyStateTitle')"
-        :description="$t('serp.groups.empty')"
-      />
-      <template v-else>
-        <p
-          v-if="errorMessage && !showForm"
-          role="alert"
-          class="text-xs text-destructive"
-        >
-          {{ errorMessage }}
-        </p>
-        <div class="prototype-card overflow-hidden">
-          <AppPrototypeDataTable
-            :columns="groupColumns"
-            :rows="groupRows"
-            :row-to="rowTo"
-            :empty-text="$t('serp.groups.empty')"
+    <section class="mt-[26px] space-y-3.5">
+      <p
+        v-if="errorMessage && !showForm"
+        role="alert"
+        class="text-xs text-destructive"
+      >
+        {{ errorMessage }}
+      </p>
+      <RhCard v-if="listState === 'ready' && data.groups.length === 0">
+        <AppEmptyState
+          icon="lucide:folder"
+          :title="$t('serp.groups.emptyStateTitle')"
+          :description="$t('serp.groups.empty')"
+        />
+      </RhCard>
+      <RhListTable
+        v-else
+        :columns="groupColumns"
+        :rows="groupRows"
+        :state="listState"
+        :labels="listLabels"
+        :empty-text="$t('serp.groups.empty')"
+        :row-to="rowTo"
+      >
+        <template #cell-change="{ row }">
+          <AppRankDeltaCell :change="row.change as NullableNumber" />
+        </template>
+        <template #cell-actions="{ row }">
+          <!-- The row is a link: neither the click nor Enter may reach it. -->
+          <Button
+            variant="outline"
+            size="sm"
+            @click.stop="onDelete(row.id as string, row.name as string)"
+            @keydown.enter.stop
+            @keydown.space.stop
           >
-            <template #cell-change="{ row }">
-              <AppRankDeltaCell :change="row.change as NullableNumber" />
-            </template>
-            <template #cell-actions="{ row }">
-              <Button
-                variant="outline"
-                size="sm"
-                @click.stop="onDelete(row.id as string, row.name as string)"
-              >
-                {{ $t("serp.groups.deleteButton") }}
-              </Button>
-            </template>
-          </AppPrototypeDataTable>
-        </div>
-      </template>
+            {{ $t("serp.groups.deleteButton") }}
+          </Button>
+        </template>
+      </RhListTable>
     </section>
   </div>
 </template>

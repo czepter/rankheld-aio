@@ -126,7 +126,7 @@ async function runPageStatusChecks() {
         </p>
 
         <div v-if="mcpStatus?.tools.length">
-          <p class="text-muted-foreground mb-2 text-xs font-semibold uppercase">
+          <p class="text-muted-foreground mb-2 text-xs font-semibold">
             {{
               $t("admin.settings.mcp.toolsHeading", {
                 count: mcpStatus.tools.length,

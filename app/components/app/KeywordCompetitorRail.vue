@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import type { KeywordCompetitor } from "~~/shared/types/serp-rankings";
+import type { RhFact } from "~/utils/rh-types";
+import { formatDecimal } from "~/utils/detail-format";
 
 const props = defineProps<{
   competitors: KeywordCompetitor[];
   ownRank: number | null;
+  /** Competitor id by domain, for the link to its page. */
+  links: Record<string, string>;
+  listPath: string;
 }>();
 
 const { t } = useI18n();
 
 // Competitors ranking on this SERP sort by their position; ones absent from
-// it (rank === null) render last and dimmed rather than being dropped — a
+// it (rank === null) render last and muted rather than being dropped — a
 // tracked competitor NOT showing up here is itself the comparison this rail
 // exists to give.
 const sortedCompetitors = computed<KeywordCompetitor[]>(() => {
@@ -20,77 +25,64 @@ const sortedCompetitors = computed<KeywordCompetitor[]>(() => {
   return [...ranked, ...absent];
 });
 
-type Gap = { label: string; behind: boolean };
+/* Without an own result, whoever is listed stands ahead. */
+const isAhead = (competitor: KeywordCompetitor) =>
+  props.ownRank === null || competitor.rank! < props.ownRank;
 
 // placesAhead is already resolved server-side as null whenever either side
 // is unranked (see KeywordCompetitor's doc comment) — the ownRank guard here
 // just mirrors that contract defensively across the prop boundary rather
 // than trusting it silently.
-function gapFor(competitor: KeywordCompetitor): Gap | null {
+function gapFor(competitor: KeywordCompetitor): string | null {
   if (competitor.placesAhead === null || props.ownRank === null) return null;
   if (competitor.placesAhead > 0) {
-    return {
-      label: t("serp.detail.rail.placesAhead", {
-        count: competitor.placesAhead,
-      }),
-      behind: false,
-    };
+    return t("serp.detail.rail.placesAhead", { count: competitor.placesAhead });
   }
   if (competitor.placesAhead < 0) {
-    return {
-      label: t("serp.detail.rail.placesBehind", {
-        count: Math.abs(competitor.placesAhead),
-      }),
-      behind: true,
-    };
+    return t("serp.detail.rail.placesBehind", {
+      count: Math.abs(competitor.placesAhead),
+    });
   }
   return null;
 }
+
+const facts = computed<RhFact[]>(() =>
+  sortedCompetitors.value.map((competitor) => {
+    const average =
+      competitor.avgPosition === null
+        ? null
+        : t("serp.detail.rail.projectAvg", {
+            value: formatDecimal(competitor.avgPosition),
+          });
+    return {
+      key: competitor.domain,
+      label: competitor.label ?? competitor.domain,
+      labelTo: props.links[competitor.domain],
+      value:
+        competitor.rank === null
+          ? t("serp.detail.rail.notHere")
+          : t(
+              isAhead(competitor)
+                ? "detail.keyword.rail.placeAhead"
+                : "detail.keyword.rail.placeBehind",
+              { rank: competitor.rank },
+            ),
+      muted: competitor.rank === null,
+      title:
+        [gapFor(competitor), average].filter(Boolean).join(" · ") || undefined,
+    };
+  }),
+);
 </script>
 
 <template>
   <div v-if="competitors.length > 0">
-    <h2 class="text-sm font-semibold">
-      {{ t("serp.detail.rail.competitorsTitle") }}
-    </h2>
-    <ul class="mt-2 space-y-2">
-      <li
-        v-for="competitor in sortedCompetitors"
-        :key="competitor.domain"
-        class="flex items-center justify-between gap-2 text-xs"
-        :class="competitor.rank === null ? 'opacity-50' : ''"
-      >
-        <div class="min-w-0">
-          <p class="truncate font-medium text-foreground">
-            {{ competitor.label ?? competitor.domain }}
-          </p>
-          <p class="text-[11px] text-muted-foreground">
-            {{
-              t("serp.detail.rail.projectAvg", {
-                value: competitor.avgPosition ?? "—",
-              })
-            }}
-          </p>
-        </div>
-        <div class="shrink-0 text-right">
-          <p class="tabular-nums">
-            {{
-              competitor.rank !== null
-                ? competitor.rank
-                : t("serp.detail.rail.notHere")
-            }}
-          </p>
-          <p
-            v-if="gapFor(competitor)"
-            class="text-[11px]"
-            :class="
-              gapFor(competitor)?.behind ? 'text-destructive' : 'text-success'
-            "
-          >
-            {{ gapFor(competitor)?.label }}
-          </p>
-        </div>
-      </li>
-    </ul>
+    <RhRowList
+      :title="t('detail.keyword.rail.competitorsHere')"
+      :link-to="listPath"
+      :link-label="t('detail.keyword.rail.all')"
+    >
+      <RhFacts :items="facts" />
+    </RhRowList>
   </div>
 </template>

@@ -12,6 +12,8 @@ import DialogOverlay from "./DialogOverlay.vue";
 
 interface DialogContentProps2 extends DialogContentProps {
   class?: HTMLAttributes["class"];
+  /** Accessible name of the close button; "Close" in the app's language. */
+  closeLabel?: string;
 }
 
 defineOptions({
@@ -21,7 +23,7 @@ defineOptions({
 const props = defineProps<DialogContentProps2>();
 const emits = defineEmits<DialogContentEmits>();
 
-const delegatedProps = reactiveOmit(props, "class");
+const delegatedProps = reactiveOmit(props, "class", "closeLabel");
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 </script>
@@ -45,7 +47,9 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
         class="size-4.5 ring-offset-background focus:ring-ring data-[state=open]:bg-secondary absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none"
       >
         <Icon name="lucide:x" class="size-4" />
-        <span class="sr-only">Close</span>
+        <span class="sr-only">{{
+          closeLabel ?? $t("detail.common.close")
+        }}</span>
       </DialogClose>
     </DialogContent>
   </DialogPortal>

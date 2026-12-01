@@ -140,7 +140,7 @@ async function onSignOut() {
             cx="6.5"
             cy="6.5"
             r="4"
-            stroke="#151515"
+            stroke="var(--on-fg)"
             stroke-width="1.5"
             fill="none"
           />
@@ -149,7 +149,7 @@ async function onSignOut() {
             y1="9.5"
             x2="13"
             y2="13"
-            stroke="#151515"
+            stroke="var(--on-fg)"
             stroke-width="1.5"
             stroke-linecap="round"
           />

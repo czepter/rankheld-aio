@@ -27,7 +27,16 @@ describe("tracked keyword groups index page", () => {
   });
 
   it("renders a sortable aggregate table, not a card grid", () => {
-    expect(source).toContain("AppPrototypeDataTable");
+    /* The list card draws the shared sortable table. */
+    expect(source).toContain("<RhListTable");
+    expect(
+      readFileSync(
+        fileURLToPath(
+          new URL("../components/rh/RhListTable.vue", import.meta.url),
+        ),
+        "utf8",
+      ),
+    ).toContain("<AppPrototypeDataTable");
     expect(source).not.toContain("sm:grid-cols-2");
   });
 
@@ -37,8 +46,16 @@ describe("tracked keyword groups index page", () => {
   });
 
   it("summarises each group's rules so rule-driven groups are distinguishable", () => {
-    expect(source).toContain("ruleSummary");
-    expect(source).toContain("rules");
+    expect(source).toContain("rules: ruleSummary(g.rules)");
+  });
+
+  /* Nested rules are stored as one JSON string, which must not be printed. The
+     sentence itself is covered in keyword-group-rule-display.test.ts. */
+  it("prints the rules with the keyword groups' rule summary", () => {
+    expect(source).toMatch(
+      /formatKeywordGroupRuleText\(t, serpGroupRuleTree\(rules\), \[\]\)/,
+    );
+    expect(source).not.toMatch(/rules\[0\]!?\.term/);
   });
 
   it("offers edit and delete per row", () => {
@@ -72,6 +89,16 @@ describe("tracked keyword groups index page", () => {
 
   it("shows an empty state instead of a bare paragraph", () => {
     expect(source).toContain("AppEmptyState");
+  });
+
+  it("shows the empty state only for a loaded, empty list", () => {
+    expect(source).toContain(
+      "v-if=\"listState === 'ready' && data.groups.length === 0\"",
+    );
+  });
+
+  it("keeps Enter on the delete button away from the row link", () => {
+    expect(source).toContain("@keydown.enter.stop");
   });
 
   it("gives the label-less actions column an accessible sort-button name", () => {

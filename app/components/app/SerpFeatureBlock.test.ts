@@ -52,7 +52,7 @@ describe("SerpFeatureBlock: compare_sites", () => {
   // follows it, so text elsewhere in the file cannot satisfy an assertion.
   const branch = source.slice(
     start,
-    source.indexOf('<ul v-else class="space-y-0.5">'),
+    source.indexOf('<ul v-else class="mt-2 space-y-1">'),
   );
   const openingTags = branch.match(/<(?:span|div|li|ul|p)\b[^>]*>/g) ?? [];
   const classOf = (tag: string | undefined) =>
@@ -88,7 +88,7 @@ describe("SerpFeatureBlock: compare_sites", () => {
       "isOwnDomain: (domain: string | null | undefined) => boolean;",
     );
     expect(branch).toContain(
-      `:class="props.isOwnDomain(item.domain) ? 'bg-primary/5' : ''"`,
+      `:class="props.isOwnDomain(item.domain) ? 'bg-blue/10' : ''"`,
     );
     expect(branch).toMatch(
       /<span\s+v-if="props\.isOwnDomain\(item\.domain\)"[^>]*>\{\{ t\("serp\.detail\.ownDomainTag"\) \}\}<\/span/,
