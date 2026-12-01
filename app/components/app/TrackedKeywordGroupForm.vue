@@ -15,7 +15,11 @@ import type {
 } from "~/components/app/KeywordGroupRuleBuilderNode.types";
 import AppKeywordGroupRuleBuilderNode from "./KeywordGroupRuleBuilderNode.vue";
 import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
-import { collapseRuleWrappers, hasNestedRules } from "~/utils/rule-rows";
+import {
+  collapseRuleWrappers,
+  hasNestedRules,
+  ruleListToSend,
+} from "~/utils/rule-rows";
 
 const props = defineProps<{
   submitting?: boolean;
@@ -298,11 +302,10 @@ const toPayloadNode = (
   };
 };
 
-const payloadRules = computed(() =>
-  [toPayloadNode(draft.value)]
-    .filter((rule): rule is KeywordGroupRuleInput => rule !== null)
-    .map(collapseRuleWrappers),
-);
+const payloadRules = computed(() => {
+  const root = toPayloadNode(draft.value);
+  return root ? ruleListToSend(root, props.initial?.ruleTree) : [];
+});
 
 const simpleRuleCount = computed(() =>
   simpleMode.value

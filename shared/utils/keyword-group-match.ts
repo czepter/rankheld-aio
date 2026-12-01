@@ -14,6 +14,10 @@
  * `keywordQueries` set, then aggregate the matched query strings.
  */
 import { normalizeProjectKeywordQuery } from "./keyword-query-normalize";
+import {
+  isUnassignedKeywordNormalizedQuery,
+  isUnassignedKeywordQuery,
+} from "./project-unassigned-keyword";
 
 export const KEYWORD_GROUP_RULE_MODES = [
   "contains",
@@ -235,6 +239,25 @@ export function queryMatchesRuleNodes(
 }
 
 /**
+ * Group membership of a candidate query. The "unassigned" row collects traffic
+ * without a search query, so no rule matches it, negated ones included. The
+ * stored row carries an internal normalized form and the query list only its
+ * label, so either one identifies it.
+ */
+export function candidateMatchesRuleNodes(
+  candidate: { query?: string; normalizedQuery: string },
+  nodes: readonly KeywordGroupRuleTreeNode[],
+): boolean {
+  if (
+    isUnassignedKeywordQuery(candidate.query ?? null) ||
+    isUnassignedKeywordNormalizedQuery(candidate.normalizedQuery)
+  ) {
+    return false;
+  }
+  return queryMatchesRuleNodes(candidate.normalizedQuery, nodes);
+}
+
+/**
  * Backward-compatible helper for legacy callers: a query satisfies ANY leaf rule
  * (OR membership). No rules → no match.
  */
@@ -313,7 +336,9 @@ export function filterQueriesByRules<T extends { normalizedQuery: string }>(
  * Filter a list of normalized queries down to the ones matching a tree
  * expression.
  */
-export function filterQueriesByRuleNodes<T extends { normalizedQuery: string }>(
+export function filterQueriesByRuleNodes<
+  T extends { query?: string; normalizedQuery: string },
+>(
   queries: readonly T[],
   nodes: readonly KeywordGroupRuleTreeNode[],
   cap: number = KEYWORD_GROUP_MATCH_CAP,
@@ -322,7 +347,7 @@ export function filterQueriesByRuleNodes<T extends { normalizedQuery: string }>(
   if (nodes.length === 0) return { matched, capped: false };
 
   for (const query of queries) {
-    if (!queryMatchesRuleNodes(query.normalizedQuery, nodes)) continue;
+    if (!candidateMatchesRuleNodes(query, nodes)) continue;
     if (matched.length >= cap) {
       return { matched, capped: true };
     }

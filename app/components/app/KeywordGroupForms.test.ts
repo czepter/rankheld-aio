@@ -1,20 +1,61 @@
-/* Both rule forms, run for real against the server's storage normalisation and
-   the shared matcher: what is opened and saved must mean what was stored. */
-import { describe, expect, it } from "vitest";
-import { normalizeKeywordGroupRules } from "../../../server/utils/keyword-group-rule-input";
+/* Both rule forms, run for real against the server's storage normalisation,
+   its DTO builders and the shared matcher: what is opened and saved must mean,
+   and without a change be, what was stored. */
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import {
+  buildKeywordGroupSummary,
+  matchGroupQueries,
+  type KeywordGroupRecord,
+} from "../../../server/services/groups/keyword-group-shared";
+import { listTrackedKeywordGroupDtos } from "../../../server/services/serp/groups";
+import {
+  keywordGroupBodySchema,
+  normalizeKeywordGroupRules,
+} from "../../../server/utils/keyword-group-rule-input";
 import type { KeywordGroupRuleInput } from "../../../shared/types/keyword-groups";
 import * as match from "../../../shared/utils/keyword-group-match";
 import * as normalize from "../../../shared/utils/keyword-query-normalize";
+import {
+  UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+  UNASSIGNED_KEYWORD_QUERY,
+} from "../../../shared/utils/project-unassigned-keyword";
 import * as format from "../../utils/prototype-format";
 import * as queryLabels from "../../utils/query-label";
 import * as saveAsGroup from "../../utils/save-as-group";
 import * as rows from "../../utils/rule-rows";
+import { serpGroupRuleTree } from "../../utils/serp-group-rule-tree";
 import { loadSfc, vue } from "../../test/load-sfc";
+
+/* The DTO builders are real; only what would reach the database is replaced. */
+const serpDb = vi.hoisted(() => ({
+  ruleRows: [] as Array<{
+    groupId: number;
+    mode: string;
+    term: string;
+    normalizedTerm: string;
+  }>,
+}));
+vi.mock("#server/repositories/keyword-group.repo", () => ({}));
+vi.mock("#server/repositories/tracked-keyword.repo", () => ({
+  listByProject: async () => [],
+}));
+vi.mock("#server/repositories/tracked-keyword-group.repo", () => ({
+  listByProject: async () => [
+    { id: 1, cuid: "serpgroup", name: "Gruppe", createdAt: new Date(0) },
+  ],
+  listRulesByGroupIds: async () => serpDb.ruleRows,
+}));
+vi.mock("../../../server/services/serp/list", () => ({
+  listTrackedKeywordDtos: async () => [],
+}));
 
 type Draft = {
   kind: "group" | "rule";
   operator?: "and" | "or";
   not: boolean;
+  mode?: string;
+  term?: string;
   rules?: Draft[];
 };
 
@@ -22,6 +63,7 @@ type FormState = {
   draft: { value: Draft };
   simpleMode: { value: boolean };
   submit: () => void;
+  previewNames: { value: string[] };
   treeActions: { removeNode: (path: number[]) => void };
 };
 
@@ -100,7 +142,6 @@ async function openForm(
 
 describe.each(FORMS)("$name", (form) => {
   it("keeps a flat group flat over repeated saves without changes", async () => {
-    const flat = group("or", [leaf("a"), leaf("b")]);
     /* A seeded row: the stored wrapper holds the rules directly. */
     let tree = store([leaf("a"), leaf("b")]);
 
@@ -112,7 +153,9 @@ describe.each(FORMS)("$name", (form) => {
         "rule",
       ]);
       const payload = save();
-      expect(payload).toEqual([flat]);
+      /* Sent as the rules themselves: storing adds the "or" group again. */
+      expect(payload).toEqual([leaf("a"), leaf("b")]);
+      expect(store(payload)).toEqual(tree);
       tree = store(payload);
       expect(rows.hasNestedRules(tree)).toBe(false);
       expect(rows.ruleRows(tree).map((row) => [row.kind, row.depth])).toEqual([
@@ -188,5 +231,337 @@ describe("KeywordGroupForm as a card", () => {
     );
 
     expect(save()).toEqual([group("and", [leaf("a"), leaf("b")])]);
+  });
+});
+
+/* ── Load, save without a change, compare what is stored ─────────────── */
+
+type StoredRow = { mode: string; term: string; normalizedTerm: string };
+
+const storedLeaf = (term: string, mode = "contains", not?: true) => ({
+  kind: "rule",
+  mode,
+  term,
+  normalizedTerm: term,
+  ...(not ? { not } : {}),
+});
+const storedGroup = (
+  operator: "and" | "or",
+  children: object[],
+  not?: true,
+) => ({
+  kind: "group",
+  operator,
+  ...(not ? { not } : {}),
+  rules: children,
+});
+const exprRow = (node: object): StoredRow => {
+  const term = JSON.stringify(node);
+  return { mode: "expr", term, normalizedTerm: term };
+};
+const flatRow = (term: string, mode = "contains"): StoredRow => ({
+  mode,
+  term,
+  normalizedTerm: term,
+});
+const asRecord = (ruleRows: StoredRow[]) =>
+  ({
+    id: 1,
+    cuid: "group",
+    name: "Gruppe",
+    rules: ruleRows.map((row, index) => ({
+      ...row,
+      id: index + 1,
+      cuid: `rule${index}`,
+      groupId: 1,
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+    })),
+  }) as KeywordGroupRecord;
+
+/** What travels over HTTP. */
+const json = <T>(value: T) => JSON.parse(JSON.stringify(value)) as T;
+
+const LOADERS = [
+  {
+    ...FORMS[0]!,
+    /* GET group -> the detail page hands the DTO to the form as it is. */
+    load: async (ruleRows: StoredRow[]) => ({
+      initial: json(
+        buildKeywordGroupSummary({
+          group: asRecord(ruleRows),
+          matched: [],
+          capped: false,
+          metricsByQuery: new Map(),
+        }),
+      ),
+    }),
+  },
+  {
+    ...FORMS[1]!,
+    /* GET group list -> the detail page's mapping -> the form. */
+    load: async (ruleRows: StoredRow[]) => {
+      serpDb.ruleRows = ruleRows.map((row) => ({ ...row, groupId: 1 }));
+      const [dto] = json(await listTrackedKeywordGroupDtos(1, "example.com"));
+      return {
+        initial: { name: dto!.name, ruleTree: serpGroupRuleTree(dto!.rules) },
+      };
+    },
+  },
+];
+
+type Loader = (typeof LOADERS)[number];
+
+async function loadAndSave(loader: Loader, ruleRows: StoredRow[]) {
+  const opened = await openForm(loader, [], await loader.load(ruleRows));
+  const body = keywordGroupBodySchema.parse(
+    json({ name: "Gruppe", rules: opened.save() }),
+  );
+  return { ...opened, saved: normalizeKeywordGroupRules(body.rules) };
+}
+
+/** Saved twice without a change: the stored term never moves. */
+async function expectUnchanged(loader: Loader, term: string) {
+  let ruleRows = [exprRow(JSON.parse(term))];
+  for (let round = 0; round < 2; round += 1) {
+    const { saved } = await loadAndSave(loader, ruleRows);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.term).toBe(term);
+    ruleRows = saved;
+  }
+}
+
+/** Operators, negations and leaves, as the editor or the store holds them. */
+const draftShape = (node: Draft): unknown =>
+  node.kind === "rule"
+    ? `${node.not ? "!" : ""}${node.mode}:${node.term}`
+    : {
+        operator: node.operator,
+        ...(node.not ? { not: true } : {}),
+        rules: node.rules!.map(draftShape),
+      };
+
+const NESTED = JSON.stringify(
+  storedGroup("or", [
+    storedGroup("or", [
+      storedGroup("and", [storedLeaf("hochzeit"), storedLeaf("jena")]),
+      storedGroup("and", [
+        storedLeaf("hochzeit"),
+        storedLeaf("standesamt", "starts_with"),
+      ]),
+    ]),
+  ]),
+);
+/* No rule repeats here, so the duplicate removal never touched it. */
+const NEGATED = JSON.stringify(
+  storedGroup("or", [
+    storedGroup("and", [
+      storedLeaf("hochzeit"),
+      storedGroup("or", [storedLeaf("preise"), storedLeaf("kosten")], true),
+      storedLeaf("hochzeit", "exact", true),
+    ]),
+  ]),
+);
+const NESTED_AND_NEGATED = JSON.stringify(
+  storedGroup("or", [
+    storedGroup("or", [
+      storedGroup("and", [
+        storedLeaf("hochzeit"),
+        storedLeaf("preise", "contains", true),
+      ]),
+      storedGroup(
+        "and",
+        [
+          storedLeaf("hochzeit"),
+          storedGroup(
+            "or",
+            [storedLeaf("jena"), storedLeaf("weimar", "ends_with")],
+            true,
+          ),
+        ],
+        true,
+      ),
+    ]),
+  ]),
+);
+/* Several rules were sent at once: the outer "or" holds them directly. */
+const UNWRAPPED = JSON.stringify(
+  storedGroup("or", [
+    storedGroup("and", [storedLeaf("hochzeit"), storedLeaf("jena")]),
+    storedGroup(
+      "or",
+      [storedLeaf("preise"), storedLeaf("kosten", "contains", true)],
+      true,
+    ),
+  ]),
+);
+
+describe.each(LOADERS)("$name load and save without a change", (loader) => {
+  it.each([
+    ["nested rules with a repeat in another branch", NESTED],
+    ["a negated group and a negated rule", NEGATED],
+    ["nested and negated groups with a repeat", NESTED_AND_NEGATED],
+    ["nested and negated groups right below the outer one", UNWRAPPED],
+    [
+      "a single rule right below the outer group",
+      JSON.stringify(storedGroup("or", [storedLeaf("a")])),
+    ],
+  ])("keeps %s string-identical", async (_label, term) => {
+    await expectUnchanged(loader, term);
+  });
+
+  it.each([
+    ["NESTED", NESTED],
+    ["NEGATED", NEGATED],
+    ["NESTED_AND_NEGATED", NESTED_AND_NEGATED],
+    ["UNWRAPPED", UNWRAPPED],
+  ])("opens %s in the nested editor, nothing lost", async (_label, term) => {
+    const { state } = await loadAndSave(loader, [exprRow(JSON.parse(term))]);
+    const stored = JSON.parse(term) as Draft;
+    /* An outer group around one group says nothing and is not shown. */
+    const shown = stored.rules!.length === 1 ? stored.rules![0]! : stored;
+
+    expect(state.simpleMode.value).toBe(false);
+    expect(draftShape(state.draft.value)).toEqual(
+      draftShape(
+        json(
+          match.toKeywordGroupRuleNodes([exprRow(shown)])[0]!,
+        ) as unknown as Draft,
+      ),
+    );
+  });
+
+  /* Rows from before the single expression row. Saving turns them into one,
+     which has to match the same and then stay put. */
+  it.each([
+    ["one flat row", [flatRow("a", "exact")]],
+    ["several flat rows", [flatRow("a"), flatRow("b", "starts_with")]],
+    [
+      "several expression rows",
+      [
+        exprRow(storedGroup("and", [storedLeaf("a"), storedLeaf("b")])),
+        exprRow(storedGroup("and", [storedLeaf("a"), storedLeaf("c")], true)),
+      ],
+    ],
+    [
+      "a flat row beside an expression row",
+      [
+        flatRow("c"),
+        exprRow(storedGroup("and", [storedLeaf("a"), storedLeaf("b")])),
+      ],
+    ],
+  ])("turns %s into one stable expression", async (_label, legacy) => {
+    const first = await loadAndSave(loader, legacy);
+
+    expect(first.saved).toHaveLength(1);
+    const root = JSON.parse(first.saved[0]!.term) as Draft;
+    expect(root.operator).toBe("or");
+    /* One level per stored row, no extra wrapper around them. */
+    expect(root.rules).toHaveLength(legacy.length);
+    expect(matched(match.toKeywordGroupRuleNodes(first.saved))).toEqual(
+      matched(match.toKeywordGroupRuleNodes(legacy)),
+    );
+    await expectUnchanged(loader, first.saved[0]!.term);
+  });
+});
+
+describe("KeywordGroupForm as a card with nested rules", () => {
+  it("opens them nested and saves them unchanged", async () => {
+    const loader = LOADERS[0]!;
+    const { state, save } = await openForm(loader, [], {
+      ...(await loader.load([exprRow(JSON.parse(NEGATED))])),
+      variant: "card",
+    });
+
+    expect(state.simpleMode.value).toBe(false);
+    expect(normalizeKeywordGroupRules(save())[0]!.term).toBe(NEGATED);
+  });
+});
+
+describe("the SERP group detail page", () => {
+  it("builds the form's rule tree with the tested mapping", () => {
+    const page = readFileSync(
+      "app/pages/project/[project]/serp-tracking/keywords/groups/[groupId].vue",
+      "utf8",
+    );
+    expect(page).toContain("serpGroupRuleTree(listed.rules)");
+  });
+});
+
+/* ── The row for clicks without a search query ───────────────────────── */
+
+/* A search query someone really typed; only the app's own row is special. */
+const REAL_QUERY = "nicht zugeordnet";
+const SAVED_CANDIDATES = [
+  {
+    cuid: "unassigned",
+    query: UNASSIGNED_KEYWORD_QUERY,
+    normalizedQuery: UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+  },
+  ...[REAL_QUERY, "hochzeit jena", "xyz"].map((query) => ({
+    cuid: query,
+    query,
+    normalizedQuery: query,
+  })),
+];
+const LISTED_QUERIES = SAVED_CANDIDATES.map(({ query }) => ({ query }));
+
+describe("the unassigned row", () => {
+  it.each([
+    ["contains zugeordnet", leaf("zugeordnet"), [REAL_QUERY]],
+    ["contains unassigned", leaf("unassigned"), []],
+    ["contains rankheld", leaf("rankheld"), []],
+    ["not contains xyz", leaf("xyz", true), [REAL_QUERY, "hochzeit jena"]],
+    [
+      "a negated group",
+      group("or", [leaf("xyz"), leaf("hochzeit")], true),
+      [REAL_QUERY],
+    ],
+  ])(
+    "is in no group, preview and saved group alike: %s",
+    async (_label, rule, expected) => {
+      const ruleRows = normalizeKeywordGroupRules([rule]);
+      const saved = matchGroupQueries(
+        asRecord(ruleRows),
+        SAVED_CANDIDATES,
+      ).matched.map((candidate) => candidate.query);
+      const { state } = await openForm(LOADERS[0]!, [], {
+        ...(await LOADERS[0]!.load(ruleRows)),
+        queries: LISTED_QUERIES,
+      });
+
+      expect(saved).toEqual(expected);
+      expect(state.previewNames.value).toEqual(expected);
+    },
+  );
+
+  it("is left ungrouped by the matcher behind the 'Ungruppiert' bucket", () => {
+    const nodes = match.toKeywordGroupRuleNodes(
+      normalizeKeywordGroupRules([leaf("xyz", true)]),
+    );
+    const ungrouped = LISTED_QUERIES.filter(
+      ({ query }) =>
+        !match.candidateMatchesRuleNodes(
+          {
+            query,
+            normalizedQuery: normalize.normalizeProjectKeywordQuery(query),
+          },
+          nodes,
+        ),
+    );
+
+    expect(ungrouped.map(({ query }) => query)).toEqual([
+      UNASSIGNED_KEYWORD_QUERY,
+      "xyz",
+    ]);
+  });
+
+  it("is judged by that matcher on the queries page", () => {
+    const page = readFileSync(
+      "app/pages/project/[project]/search-console/queries.vue",
+      "utf8",
+    );
+    expect(page).toContain("!candidateMatchesRuleNodes(");
+    expect(page).not.toContain("queryMatchesRuleNodes");
   });
 });

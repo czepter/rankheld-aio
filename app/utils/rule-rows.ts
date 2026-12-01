@@ -119,6 +119,30 @@ export function ruleRows(
 export const countRuleRows = (rows: readonly RuleRow[]) =>
   rows.filter((row) => row.kind === "rule").length;
 
+/**
+ * What an edit form sends for its outer group; storing puts an "or" group around
+ * it. Mostly that stored group holds the editor's outer group and nothing else.
+ * Where it holds the rules themselves (several, or one that is no group), a
+ * plain "or" sends its rules, or every save would add a level. `storedTree` is
+ * the edited group's tree and missing for a new group.
+ */
+export function ruleListToSend<T extends object>(
+  root: T,
+  storedTree?: readonly RuleTreeInput[],
+): T[] {
+  const sent = collapseRuleWrappers(root);
+  if (!storedTree) return [sent];
+  const stored = (storedTree.length === 1 ? storedTree[0] : null) as
+    WrapperCandidate | null | undefined;
+  if (stored?.rules?.length === 1 && isGroup(stored.rules[0])) return [sent];
+  const { kind, operator, not, rules } = sent as WrapperCandidate & {
+    operator?: RuleOperator;
+  };
+  return kind === "group" && operator === "or" && !not
+    ? [...(rules as readonly T[])]
+    : [sent];
+}
+
 /** True when a tree needs more than one flat list of rules. */
 export function hasNestedRules(tree: readonly RuleTreeInput[]) {
   const nodes = tree.map(collapseRuleWrappers);

@@ -25,7 +25,11 @@ import {
   GROUP_NAME_MAX,
   type KeywordGroupPrefill,
 } from "~/utils/save-as-group";
-import { collapseRuleWrappers, hasNestedRules } from "~/utils/rule-rows";
+import {
+  collapseRuleWrappers,
+  hasNestedRules,
+  ruleListToSend,
+} from "~/utils/rule-rows";
 import type {
   KeywordGroupDetail,
   KeywordGroupRuleInput,
@@ -64,13 +68,8 @@ const operatorWords = computed(() => ({
 
 const name = ref("");
 const idSeed = ref(0);
-/* The drawer opens nested rules in the nested editor: the simple one would
-   flatten them. */
-const simpleMode = ref(
-  !(
-    props.variant === "drawer" && hasNestedRules(props.initial?.ruleTree ?? [])
-  ),
-);
+/* Nested rules open in the nested editor: the simple one would flatten them. */
+const simpleMode = ref(!hasNestedRules(props.initial?.ruleTree ?? []));
 const draft = ref<DraftKeywordGroupRuleGroup | null>(null);
 
 const nextNodeId = (prefix: "group" | "rule") => `${prefix}-${++idSeed.value}`;
@@ -439,13 +438,10 @@ const matcherNodes = computed(() =>
     : [],
 );
 
-const payloadRules = computed(() =>
-  draft.value
-    ? [toPayloadNode(draft.value)]
-        .filter((rule): rule is KeywordGroupRuleInput => rule !== null)
-        .map(collapseRuleWrappers)
-    : [],
-);
+const payloadRules = computed(() => {
+  const root = draft.value ? toPayloadNode(draft.value) : null;
+  return root ? ruleListToSend(root, props.initial?.ruleTree) : [];
+});
 
 const simpleRuleCount = computed(() =>
   simpleMode.value && draft.value
