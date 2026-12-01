@@ -1,4 +1,5 @@
 /* A keyword rule tree as one sentence, for places without room for rows. */
+import type { KeywordGroupRuleDto } from "~~/shared/types/keyword-groups";
 import type { RuleMode, RuleOperator, RuleTreeInput } from "./rule-rows";
 
 /** The app's translator; the rule words are the ones the rule rail uses. */
@@ -96,7 +97,7 @@ function joinTopLevel(t: RuleTextTranslate, expressions: RuleTextExpression[]) {
 export function formatKeywordGroupRuleText(
   t: RuleTextTranslate,
   ruleTree: readonly RuleTreeInput[],
-  legacyRules: readonly LeafRule[],
+  legacyRules: readonly (LeafRule | KeywordGroupRuleDto)[],
 ) {
   const treeExpressions = ruleTree
     .map((node) => formatRuleNode(t, node))
