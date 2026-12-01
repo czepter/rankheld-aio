@@ -499,8 +499,7 @@ export default {
     operatorNote:
       "{count} Keyword mit Suchoperator kostet das Fünffache | {count} Keywords mit Suchoperator kosten das Fünffache",
     unavailable: "Schätzung nicht verfügbar",
-    forecast: "Prognose pro Monat: höchstens {worst} (üblich {typical})",
-    forecastDetail: "{keywords} Keywords, Tiefe {depth}, Preise vom {date}",
+    forecast: "Prognose: höchstens {worst} pro Monat, üblich {typical}",
     frequencyOption: "{label} · höchstens {amount}/Monat",
     bulkCurrent: "Aktuell höchstens {amount}/Monat",
     bulkReactivate: "Reaktivieren: bis zu +{amount}/Monat",

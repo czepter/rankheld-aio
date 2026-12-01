@@ -291,7 +291,11 @@ const createProject = async () => {
           class="py-3.5 text-sm text-fg-2"
           :role="activityState === 'failed' ? 'alert' : undefined"
         >
-          {{ activityState === "ready" ? "—" : stateText(activityState) }}
+          {{
+            activityState === "ready"
+              ? "Keine Aktivität"
+              : stateText(activityState)
+          }}
         </p>
       </RhRowList>
     </div>

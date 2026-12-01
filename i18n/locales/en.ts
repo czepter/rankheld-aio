@@ -492,8 +492,7 @@ export default {
     operatorNote:
       "{count} keyword with a search operator costs five times as much | {count} keywords with search operators cost five times as much",
     unavailable: "Estimate unavailable",
-    forecast: "Monthly forecast: up to {worst} (typically {typical})",
-    forecastDetail: "{keywords} keywords, depth {depth}, prices as of {date}",
+    forecast: "Forecast: up to {worst} per month, typically {typical}",
     frequencyOption: "{label} · up to {amount}/month",
     bulkCurrent: "Currently up to {amount}/month",
     bulkReactivate: "Reactivate: up to +{amount}/month",

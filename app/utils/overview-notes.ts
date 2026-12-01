@@ -47,13 +47,20 @@ export function noteTitle(note: string) {
 }
 
 /**
- * One number per note day, oldest first, over every day that lies in one of
- * the charts' ranges. Two notes of the same day share a number.
+ * One number per note day: the rank of the day among the distinct days of all
+ * the notes, oldest first, so a note keeps its number on every page. Two notes
+ * of the same day share a number. Only days inside one of the charts' ranges
+ * are returned, because only those are drawn.
  */
 export function noteMarks(
   notes: readonly OverviewNote[],
   ranges: readonly ChartRange[],
 ): NoteMark[] {
+  const rank = new Map(
+    [...new Set(notes.map((note) => note.date))]
+      .sort()
+      .map((date, index) => [date, index + 1] as const),
+  );
   const byDate = new Map<string, string[]>();
   for (const note of [...notes].sort((a, b) =>
     a.createdAt.localeCompare(b.createdAt),
@@ -65,9 +72,9 @@ export function noteMarks(
     ]);
   }
 
-  return [...byDate.keys()].sort().map((date, index) => ({
+  return [...byDate.keys()].sort().map((date) => ({
     date,
-    number: index + 1,
+    number: rank.get(date)!,
     label: byDate.get(date)!.join(" · "),
   }));
 }

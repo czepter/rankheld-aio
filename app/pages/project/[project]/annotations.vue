@@ -182,7 +182,7 @@ const listNotice = computed(() => {
 
 const description = computed(
   () =>
-    `${readyCount(timelineState.value, timeline.value?.summary.total ?? 0)} Notizen.`,
+    `${readyCount(timelineState.value, timeline.value?.summary.total ?? 0)} Notizen`,
 );
 
 const refreshNotes = () =>

@@ -80,12 +80,24 @@ export type AnnotationTimelineItem = AnnotationResponse & {
 
 /** Property clicks of the 14 days before and after a note. */
 export type AnnotationClicksWindow = {
-  status: "complete" | "pending" | "incomplete" | "no-data" | "no-property";
-  /** Sum, only if all 14 days are stored and final. */
+  status:
+    | "complete"
+    | "partial"
+    | "pending"
+    | "incomplete"
+    | "no-data"
+    | "no-property";
+  /**
+   * Sum, only if all 14 days are stored and final. For "partial" the sum of
+   * the same number of days as `afterFinalDays` directly before the note.
+   */
   before: number | null;
-  /** Sum, only if the status is "complete". */
+  /**
+   * Sum, only if the status is "complete". For "partial" the sum of the final
+   * days after the note.
+   */
   after: number | null;
-  /** Only if "complete" and `before` is above 0. */
+  /** Only if "complete" or "partial" and `before` is above 0. */
   deltaPercent: number | null;
   beforeDaysWithData: number;
   afterDaysWithData: number;

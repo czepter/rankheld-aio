@@ -24,13 +24,5 @@ const visible = computed(
         })
       }}
     </span>
-    ·
-    {{
-      $t("costEstimate.forecastDetail", {
-        keywords: forecast.keywords,
-        depth: forecast.depth,
-        date: forecast.pricesAsOf,
-      })
-    }}
   </p>
 </template>
