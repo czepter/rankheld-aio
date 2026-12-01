@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import * as detailFormat from "../../utils/detail-format";
+import { loadSfc, renderToString, vue } from "../../test/load-sfc";
 
 const source = readFileSync(
   resolve(import.meta.dirname, "CompetitorCompareSitesList.vue"),
@@ -39,5 +41,40 @@ describe("CompetitorCompareSitesList", () => {
 
   it("never hardcodes German copy", () => {
     expect(source).not.toMatch(/[äöüßÄÖÜ]/);
+  });
+
+  it("prints the last-seen day like the app's other dates", async () => {
+    const List = await loadSfc(
+      "app/components/app/CompetitorCompareSitesList.vue",
+      {
+        modules: { "~/utils/detail-format": detailFormat },
+        globals: { useLocalePath: () => (path: string) => path },
+        render: true,
+      },
+    );
+    const app = vue.createSSRApp(List, {
+      keywords: [
+        {
+          cuid: "k",
+          keyword: "hochzeitsfotograf jena",
+          position: 1,
+          lastSeenDate: "2026-12-01",
+          compareSitesDays: 2,
+          measuredDays: 3,
+        },
+      ],
+      measuredDays: 3,
+      projectId: "p",
+    });
+    app.config.globalProperties.$t = ((key: string) => key) as never;
+    app.component("NuxtLink", {
+      render() {
+        return vue.h("a", this.$slots.default?.());
+      },
+    });
+    const html = await renderToString(app);
+
+    expect(html).toContain("01.12.2026");
+    expect(html).not.toContain("2026-12-01");
   });
 });
