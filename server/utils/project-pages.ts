@@ -90,10 +90,13 @@ export function statusBucket(
  * live sitemap-membership signal (the page may still resolve, just not via
  * the last crawl); "pending" is the not-yet-confirmed case (never crawled,
  * no sitemap signal either) and is deliberately distinct from "virtual"
- * (crawled and confirmed dead/redirected) even though both are excluded from
- * page-picker dropdowns today.
+ * (crawled and confirmed dead: 4xx/5xx). "redirected" is a working 3xx that no
+ * live sitemap lists: the URL answers, it just hands the visitor elsewhere, so
+ * it is neither unreachable nor a page in its own right. A listed 3xx stays
+ * "existing". Only "existing" pages are offered in page-picker dropdowns.
  */
-export type ProjectPageLifecycleState = "existing" | "pending" | "virtual";
+export type ProjectPageLifecycleState =
+  "existing" | "pending" | "redirected" | "virtual";
 
 export function classifyProjectPageLifecycle(
   statusCode: number | null | undefined,
@@ -102,6 +105,7 @@ export function classifyProjectPageLifecycle(
   const bucket = statusBucket(statusCode);
   if (bucket === "2xx" || hasLiveSitemapMembership) return "existing";
   if (bucket === "unknown") return "pending";
+  if (bucket === "3xx") return "redirected";
   return "virtual";
 }
 

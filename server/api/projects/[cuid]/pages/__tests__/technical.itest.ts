@@ -126,6 +126,7 @@ describeIntegration("GET /api/projects/:cuid/pages/technical", () => {
         summary: {
           existing: number;
           pending: number;
+          redirected: number;
           virtual: number;
           httpStatusDistribution: Record<string, number>;
         };
@@ -142,13 +143,14 @@ describeIntegration("GET /api/projects/:cuid/pages/technical", () => {
       );
       expect(byUrl["https://pages-technical.example.com/redirected"]).toEqual(
         expect.objectContaining({
-          lifecycleState: "virtual",
+          lifecycleState: "redirected",
           cwvStatus: null,
           inSitemap: false,
         }),
       );
       expect(byUrl["https://pages-technical.example.com/moved-listed"]).toEqual(
         expect.objectContaining({
+          lifecycleState: "redirected",
           inSitemap: false,
           sitemapState: "redirect-target-listed",
         }),
@@ -181,7 +183,8 @@ describeIntegration("GET /api/projects/:cuid/pages/technical", () => {
       expect(result.summary).toEqual({
         existing: 3,
         pending: 1,
-        virtual: 2,
+        redirected: 2,
+        virtual: 0,
         httpStatusDistribution: {
           "2xx": 2,
           "3xx": 2,

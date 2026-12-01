@@ -735,14 +735,21 @@ describe("classifyProjectPageLifecycle", () => {
     expect(classifyProjectPageLifecycle(200, true)).toBe("existing");
   });
 
-  it("classifies 3xx/4xx/5xx without a live sitemap membership as virtual", () => {
-    expect(classifyProjectPageLifecycle(301, false)).toBe("virtual");
+  it.each([301, 302, 307, 308])(
+    "classifies an unlisted %i as redirected, not unreachable",
+    (status) => {
+      expect(classifyProjectPageLifecycle(status, false)).toBe("redirected");
+    },
+  );
+
+  it("classifies 4xx/5xx without a live sitemap membership as virtual", () => {
     expect(classifyProjectPageLifecycle(404, false)).toBe("virtual");
     expect(classifyProjectPageLifecycle(500, false)).toBe("virtual");
   });
 
   it("rescues a non-2xx status to existing when sitemap membership is live", () => {
     expect(classifyProjectPageLifecycle(404, true)).toBe("existing");
+    expect(classifyProjectPageLifecycle(500, true)).toBe("existing");
     expect(classifyProjectPageLifecycle(301, true)).toBe("existing");
   });
 

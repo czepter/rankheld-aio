@@ -71,11 +71,12 @@ describeIntegration("onpage daily rollup", () => {
       expect(snapshot.http5xx).toBe(1);
       expect(snapshot.httpUnknown).toBe(1);
 
-      // 2xx counts as live; an unknown status is still pending a check; 3xx,
-      // 4xx and 5xx without sitemap membership are unreachable.
+      // 2xx counts as live; an unknown status is still pending a check; a 3xx
+      // answers, so it is no longer unreachable (only 4xx and 5xx without
+      // sitemap membership are) while still counting in http3xx.
       expect(snapshot.pagesLive).toBe(2);
       expect(snapshot.pagesPending).toBe(1);
-      expect(snapshot.pagesUnreachable).toBe(3);
+      expect(snapshot.pagesUnreachable).toBe(2);
     });
   });
 

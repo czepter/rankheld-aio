@@ -296,6 +296,7 @@ export type ProjectPagesTechnicalResult = {
   summary: {
     existing: number;
     pending: number;
+    redirected: number;
     virtual: number;
     httpStatusDistribution: Record<
       "2xx" | "3xx" | "4xx" | "5xx" | "unknown",
@@ -357,6 +358,7 @@ export async function getProjectPagesTechnicalOverview(
   const summary = {
     existing: 0,
     pending: 0,
+    redirected: 0,
     virtual: 0,
     httpStatusDistribution: {
       "2xx": 0,

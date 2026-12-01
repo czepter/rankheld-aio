@@ -80,7 +80,10 @@ export async function buildOnpageDailySnapshot(
 
     if (lifecycle === "existing") snapshot.pagesLive! += 1;
     else if (lifecycle === "pending") snapshot.pagesPending! += 1;
-    else snapshot.pagesUnreachable! += 1;
+    // A redirect answers, so it is not unreachable; it is still counted in
+    // `http3xx`. Snapshot rows written before this change counted redirects
+    // as unreachable, and are not rewritten.
+    else if (lifecycle === "virtual") snapshot.pagesUnreachable! += 1;
 
     if (bucket === "2xx") snapshot.http2xx! += 1;
     else if (bucket === "3xx") snapshot.http3xx! += 1;
