@@ -28,8 +28,8 @@ const subtitle = computed(() => {
     return "Letzte 30 Tage";
   }
   return data.value.competitor
-    ? `Gegen den stärksten Competitor, ${data.value.competitor}`
-    : "Noch kein Competitor angelegt";
+    ? `Gegen den stärksten Wettbewerber, ${data.value.competitor}`
+    : "Noch kein Wettbewerber angelegt";
 });
 
 const ownName = computed(() => data.value.series[0]?.name ?? "Eigene Domain");
@@ -44,7 +44,7 @@ const position = (value: number | null) =>
   <RhCard title="Ø Position" :subtitle="subtitle" class="min-w-0">
     <template #actions>
       <NuxtLink :to="competitorsPath" class="rh-link text-[14.5px]">
-        Competitors öffnen
+        Wettbewerber öffnen
       </NuxtLink>
       <RhSegToggle v-model="view" />
     </template>

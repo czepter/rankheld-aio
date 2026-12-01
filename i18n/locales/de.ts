@@ -497,7 +497,7 @@ export default {
       overview: "Übersicht",
       keywords: "Keywords",
       groups: "Gruppen",
-      competitors: "Competitors",
+      competitors: "Wettbewerber",
       settings: "Einstellungen",
     },
     onpage: {
@@ -817,7 +817,7 @@ export default {
         features: "SERP-Features",
         device: "Gerät",
         rankingPage: "Rankende Seite",
-        competitor: "Competitor",
+        competitor: "Wettbewerber",
         serpFeatures: "SERP",
       },
       rank: {
@@ -919,7 +919,7 @@ export default {
         bestWorst: "Beste / Schlechteste",
         range: "Spannweite",
         rangePlaces: "Plätze",
-        competitorsOnSerp: "Competitors auf dieser SERP",
+        competitorsOnSerp: "Wettbewerber auf dieser SERP",
         competitorsTracked: "von {total} verfolgt",
         competitorsAhead: "{count} über dir",
         serpMovement: "SERP-Bewegung",
@@ -957,7 +957,7 @@ export default {
           "Verfolgen fehlgeschlagen. Bitte erneut versuchen.",
       },
       rail: {
-        competitorsTitle: "Competitors",
+        competitorsTitle: "Wettbewerber",
         placesAhead: "{count} vor dir",
         placesBehind: "{count} hinter dir",
         notHere: "nicht auf dieser SERP",
@@ -1026,9 +1026,9 @@ export default {
       },
     },
     competitors: {
-      title: "Competitors",
+      title: "Wettbewerber",
       dateRangeLabel: "Zeitraum",
-      meta: "{competitors} Konkurrenten · {keywords} Keywords · zuletzt gemessen {measuredAt}",
+      meta: "{competitors} Wettbewerber · {keywords} Keywords · zuletzt gemessen {measuredAt}",
       diagnosis: {
         headline:
           "Deine Sichtbarkeit liegt bei {visibility}, weil du bei {missing} von {total} Keywords nicht rankst",
@@ -1043,12 +1043,12 @@ export default {
         biggestGap: "Größte Lücke",
         biggestGapDetail: "{volume} Vol. · du {own} · {domain} auf {position}",
       },
-      addButton: "Konkurrent hinzufügen",
-      dialogTitle: "Konkurrenten hinzufügen",
+      addButton: "Wettbewerber hinzufügen",
+      dialogTitle: "Wettbewerber hinzufügen",
       dialogDescription:
         "Domain eines Wettbewerbers eintragen, um dessen Rankings mitzuverfolgen.",
       domainLabel: "Domain",
-      domainPlaceholder: "konkurrent.de",
+      domainPlaceholder: "wettbewerber.de",
       labelLabel: "Label (optional)",
       cancel: "Abbrechen",
       submit: "Hinzufügen",
@@ -1056,9 +1056,9 @@ export default {
       errorSubmit: "Hinzufügen fehlgeschlagen. Bitte erneut versuchen.",
       decline: "Ablehnen",
       remove: "Entfernen",
-      emptyStateTitle: "Noch keine Competitors",
+      emptyStateTitle: "Noch keine Wettbewerber",
       empty:
-        "Füge oben einen Konkurrenten hinzu oder übernimm einen Vorschlag.",
+        "Füge oben einen Wettbewerber hinzu oder übernimm einen Vorschlag.",
       columns: {
         avgPosition: "Ø-Position",
         coverage: "Abdeckung",
@@ -1098,7 +1098,7 @@ export default {
         noMeasurements: "keine Messung",
       },
       matrix: {
-        title: "Keyword × Konkurrent",
+        title: "Keyword × Wettbewerber",
         subtitle:
           "Zahl = Position in den Suchergebnissen, Farbe = wer vorn liegt",
         keyword: "Keyword",

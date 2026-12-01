@@ -8,7 +8,7 @@ import {
 } from "~/utils/project-performance-filters";
 import { sectionState } from "~/utils/section-state";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Competitors" });
+definePageMeta({ middleware: "auth", layout: "app", title: "Wettbewerber" });
 
 type BoardResponse = {
   ownDomain: string;

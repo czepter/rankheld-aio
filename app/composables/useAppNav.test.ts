@@ -212,7 +212,7 @@ describe("useAppNav German output", () => {
           ["Übersicht", "/project/p/serp-tracking"],
           ["Keywords", "/project/p/serp-tracking/keywords"],
           ["Gruppen", "/project/p/serp-tracking/keywords/groups"],
-          ["Competitors", "/project/p/serp-tracking/competitors"],
+          ["Wettbewerber", "/project/p/serp-tracking/competitors"],
           ["Einstellungen", "/project/p/serp-tracking/settings"],
         ],
       },

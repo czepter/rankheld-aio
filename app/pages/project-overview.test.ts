@@ -146,8 +146,8 @@ describe("property overview layout", () => {
     for (const column of ["Tag", "Klicks", "Impressionen", "CTR"]) {
       expect(clicksCard()).toContain(`>${column}</th>`);
     }
-    expect(positionCard()).toContain("Competitors öffnen");
-    expect(positionCard()).toContain("Noch kein Competitor angelegt");
+    expect(positionCard()).toContain("Wettbewerber öffnen");
+    expect(positionCard()).toContain("Noch kein Wettbewerber angelegt");
     expect(positionCard()).toContain("Keine getrackten Keywords.");
     expect(positionCard()).toContain("inverted");
   });
