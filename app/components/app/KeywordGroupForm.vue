@@ -558,7 +558,7 @@ const submit = () => {
       <div class="space-y-2">
         <AppRuleModeSwitch v-if="isDrawer" v-model:simple="simpleMode" />
         <template v-else>
-          <span class="text-xs font-medium text-muted-foreground">
+          <span class="mr-3 text-xs font-medium text-muted-foreground">
             {{ $t("detail.ruleEditor.rules") }}
           </span>
           <label class="inline-flex items-center gap-2 text-xs">

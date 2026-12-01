@@ -318,3 +318,7 @@ export function topPageRows(
 /** "27. Nov." for the chart's summary. */
 export const rangeLabel = (window: Window) =>
   `vom ${formatAxisDay(window.startDate)} bis ${formatAxisDay(window.endDate)}`;
+
+/** Ends a sentence with one period; a date like "1. Dez." brings its own. */
+export const fullStop = (sentence: string) =>
+  sentence.endsWith(".") ? sentence : `${sentence}.`;

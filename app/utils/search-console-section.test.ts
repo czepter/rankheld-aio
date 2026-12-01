@@ -7,6 +7,7 @@ import type {
 } from "~/composables/useProjectData";
 import {
   basisLine,
+  fullStop,
   clicksPerDay,
   EMPTY_PERIOD,
   extraRows,
@@ -352,5 +353,16 @@ describe("top pages", () => {
     /* The position change is no click change and is not shown. */
     expect(JSON.stringify(rows)).not.toContain("99");
     expect(topPageRows([page("zero", 0)], "example.com")).toEqual([]);
+  });
+});
+
+describe("a sentence that ends in a date", () => {
+  it("gets one period, also after an abbreviated month", () => {
+    expect(fullStop("vom 2. Sept. bis 1. Dez.")).toBe(
+      "vom 2. Sept. bis 1. Dez.",
+    );
+    expect(fullStop("vom 2. März bis 31. Mai")).toBe(
+      "vom 2. März bis 31. Mai.",
+    );
   });
 });

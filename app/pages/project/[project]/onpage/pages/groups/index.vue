@@ -15,7 +15,7 @@ import {
   positionSortValue,
   readyCount,
 } from "~/utils/rh-list";
-import { rangeLabel } from "~/utils/search-console-section";
+import { fullStop, rangeLabel } from "~/utils/search-console-section";
 import { sectionState } from "~/utils/section-state";
 import type {
   ProjectPerformanceFilterQuery,
@@ -91,9 +91,10 @@ const filteredGroups = computed(() =>
     : groups.value,
 );
 
-const description = computed(
-  () =>
-    `${readyCount(groupsState.value, groups.value.length)} Seitengruppen bündeln verwandte Seiten und zeigen ihre Leistung ${rangeLabel(performanceFilters.value)}.`,
+const description = computed(() =>
+  fullStop(
+    `${readyCount(groupsState.value, groups.value.length)} Seitengruppen bündeln verwandte Seiten und zeigen ihre Leistung ${rangeLabel(performanceFilters.value)}`,
+  ),
 );
 
 const emptyText = computed(() =>

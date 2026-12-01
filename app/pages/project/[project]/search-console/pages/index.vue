@@ -17,7 +17,7 @@ import {
   readyCount,
   sumOf,
 } from "~/utils/rh-list";
-import { rangeLabel } from "~/utils/search-console-section";
+import { fullStop, rangeLabel } from "~/utils/search-console-section";
 import { sectionState } from "~/utils/section-state";
 import {
   normalizeHttpStatusFilter,
@@ -140,7 +140,9 @@ const description = computed(() => {
   const subject = status
     ? `${count} Seiten mit ${status === "unknown" ? "unbekanntem HTTP-Status" : `HTTP ${status}`}`
     : `${count} Seiten`;
-  return `${subject}: ihre Klicks und Positionen ${rangeLabel(performanceFilters.value)}.`;
+  return fullStop(
+    `${subject}: ihre Klicks und Positionen ${rangeLabel(performanceFilters.value)}`,
+  );
 });
 
 const emptyText = computed(() =>

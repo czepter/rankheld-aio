@@ -15,7 +15,7 @@ import {
   QUERY_LIST_CAP,
   readyCount,
 } from "~/utils/rh-list";
-import { rangeLabel } from "~/utils/search-console-section";
+import { fullStop, rangeLabel } from "~/utils/search-console-section";
 import { sectionState } from "~/utils/section-state";
 import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
 import type {
@@ -138,9 +138,10 @@ const filteredGroups = computed(() =>
     : groups.value,
 );
 
-const description = computed(
-  () =>
-    `${readyCount(groupsState.value, groups.value.length)} Gruppen bündeln verwandte Suchanfragen und zeigen ihre Leistung ${rangeLabel(performanceFilters.value)}.`,
+const description = computed(() =>
+  fullStop(
+    `${readyCount(groupsState.value, groups.value.length)} Gruppen bündeln verwandte Suchanfragen und zeigen ihre Leistung ${rangeLabel(performanceFilters.value)}`,
+  ),
 );
 
 const emptyText = computed(() =>
