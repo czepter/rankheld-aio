@@ -62,6 +62,7 @@ type Draft = {
 type FormState = {
   draft: { value: Draft };
   simpleMode: { value: boolean };
+  simpleBlocked: { value: boolean };
   submit: () => void;
   previewNames: { value: string[] };
   treeActions: { removeNode: (path: number[]) => void };
@@ -112,6 +113,7 @@ async function openForm(
   form: (typeof FORMS)[number],
   ruleTree: match.KeywordGroupRuleTreeNode[],
   extraProps: Record<string, unknown> = {},
+  props?: Record<string, unknown>,
 ) {
   const component = (await loadSfc(`app/components/app/${form.name}.vue`, {
     modules,
@@ -121,11 +123,12 @@ async function openForm(
   };
   const saved: KeywordGroupRuleInput[][] = [];
   const state = component.setup(
-    vue.reactive({
-      ...form.props,
-      initial: { name: "Gruppe", ruleTree, rules: [] },
-      ...extraProps,
-    }),
+    props ??
+      vue.reactive({
+        ...form.props,
+        initial: { name: "Gruppe", ruleTree, rules: [] },
+        ...extraProps,
+      }),
     {
       expose: () => {},
       emit: (event: string, payload: { rules: KeywordGroupRuleInput[] }) => {
@@ -219,6 +222,134 @@ describe.each(FORMS)("$name", (form) => {
     await vue.nextTick();
 
     expect(save()).toEqual([group("and", [leaf("a"), leaf("b")])]);
+  });
+});
+
+/* The simple editor holds one list of rules. */
+describe.each(FORMS)("$name switching to the simple editor", (form) => {
+  const switchToSimple = async (state: FormState) => {
+    state.simpleMode.value = true;
+    await vue.nextTick();
+    await vue.nextTick();
+  };
+
+  it.each([
+    [
+      "a subgroup",
+      [group("or", [leaf("a"), group("and", [leaf("b"), leaf("c")])])],
+    ],
+    [
+      "a negated subgroup",
+      [group("and", [leaf("a"), group("or", [leaf("b"), leaf("c")], true)])],
+    ],
+    [
+      "a negated wrapper",
+      [group("or", [group("and", [leaf("a"), leaf("b")])], true)],
+    ],
+    [
+      "two subgroups",
+      [
+        group("or", [
+          group("and", [leaf("a"), leaf("b")]),
+          group("and", [leaf("c")], true),
+        ]),
+      ],
+    ],
+  ])("is refused with %s, and saving changes nothing", async (_, rules) => {
+    const tree = store(rules);
+    const { state, save } = await openForm(form, tree);
+    const before = save();
+    const draft = JSON.stringify(state.draft.value);
+    expect(state.simpleMode.value).toBe(false);
+    expect(state.simpleBlocked.value).toBe(true);
+
+    await switchToSimple(state);
+
+    expect(state.simpleMode.value).toBe(false);
+    expect(JSON.stringify(state.draft.value)).toBe(draft);
+    expect(save()).toEqual(before);
+    expect(store(save())).toEqual(tree);
+  });
+
+  it("is offered again once the subgroup is removed", async () => {
+    const { state, save } = await openForm(
+      form,
+      store([group("or", [leaf("a"), group("and", [leaf("b"), leaf("c")])])]),
+    );
+
+    state.treeActions.removeNode([1]);
+    await vue.nextTick();
+    expect(state.simpleBlocked.value).toBe(false);
+    const before = matched(store(save()));
+    await switchToSimple(state);
+
+    expect(state.simpleMode.value).toBe(true);
+    expect(matched(store(save()))).toEqual(before);
+  });
+
+  /* A row without a term is not saved, so it must not decide the matter, and
+     dropping it with its group must not turn AND into OR. */
+  it("ignores a subgroup that holds no term", async () => {
+    const { state, save } = await openForm(
+      form,
+      store([
+        group("or", [
+          group("and", [leaf("a"), leaf("b")]),
+          group("and", [leaf("c")]),
+        ]),
+      ]),
+    );
+    state.draft.value.rules![1]!.rules![0]!.term = "  ";
+    await vue.nextTick();
+    expect(state.simpleBlocked.value).toBe(false);
+    const before = save();
+
+    await switchToSimple(state);
+
+    expect(state.simpleMode.value).toBe(true);
+    expect(state.draft.value.operator).toBe("and");
+    expect(save()).toEqual(before);
+  });
+
+  it("keeps the negation of a flat group", async () => {
+    const tree = store([group("or", [leaf("a"), leaf("b", true)], true)]);
+    const { state, save } = await openForm(form, tree);
+    state.simpleMode.value = false;
+    await vue.nextTick();
+    expect(state.simpleBlocked.value).toBe(false);
+
+    await switchToSimple(state);
+
+    expect(state.simpleMode.value).toBe(true);
+    expect(state.draft.value.not).toBe(true);
+    expect(matched(store(save()))).toEqual(matched(tree));
+  });
+});
+
+describe("KeywordGroupForm with a group that arrives later", () => {
+  it("does not flatten a nested one in the simple editor", async () => {
+    const nested = store([
+      group("or", [leaf("a"), group("and", [leaf("b"), leaf("c")], true)]),
+    ]);
+    const props = vue.reactive({
+      queries: [],
+      variant: "drawer",
+      initial: { name: "Flach", ruleTree: store([leaf("a")]), rules: [] },
+    });
+    const { state, save } = await openForm(
+      FORMS[0]!,
+      [],
+      {},
+      props as Record<string, unknown>,
+    );
+    expect(state.simpleMode.value).toBe(true);
+
+    props.initial = { name: "Verschachtelt", ruleTree: nested, rules: [] };
+    await vue.nextTick();
+    await vue.nextTick();
+
+    expect(state.simpleMode.value).toBe(false);
+    expect(store(save())).toEqual(nested);
   });
 });
 

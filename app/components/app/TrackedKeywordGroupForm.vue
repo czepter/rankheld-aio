@@ -19,6 +19,7 @@ import {
   collapseRuleWrappers,
   hasNestedRules,
   ruleListToSend,
+  simpleRuleDraft,
 } from "~/utils/rule-rows";
 
 const props = defineProps<{
@@ -134,35 +135,31 @@ const collectSimpleLeaves = (
   return node.rules.flatMap((child) => collectSimpleLeaves(child));
 };
 
-const normalizeSimpleDraft = (
-  draftRoot: DraftKeywordGroupRuleNode,
-): DraftKeywordGroupRuleGroup => {
-  /* The operator to keep is the one that joins the rules, not a wrapper's. */
-  const source = collapseRuleWrappers(draftRoot);
-  const rules = collectSimpleLeaves(source).map((leaf) => ({
-    kind: "rule" as const,
+/** The draft in the simple editor's shape; null when it does not fit. */
+const toSimpleDraft = (
+  draftRoot: DraftKeywordGroupRuleGroup,
+): DraftKeywordGroupRuleGroup | null => {
+  const simple = simpleRuleDraft(draftRoot);
+  if (!simple) return null;
+  const rules = simple.rules.map((leaf) => ({
+    ...leaf,
     id: nextNodeId("rule"),
-    mode: leaf.mode,
-    term: leaf.term,
-    not: leaf.not,
   }));
-
-  const normalizedOperator = source.kind === "group" ? source.operator : "and";
-  const not = source.kind === "group" ? source.not : false;
 
   return {
     kind: "group",
     id: nextNodeId("group"),
-    operator: normalizedOperator,
-    not,
-    rules,
+    operator: simple.operator,
+    not: simple.not,
+    rules: rules.length > 0 ? rules : [createLeaf()],
   };
 };
 
 const setSimpleMode = (isSimple: boolean) => {
   if (isSimple) {
-    idSeed.value = 0;
-    draft.value = normalizeSimpleDraft(draft.value);
+    const simple = toSimpleDraft(draft.value);
+    if (simple) draft.value = simple;
+    else simpleMode.value = false;
     return;
   }
 
@@ -172,6 +169,11 @@ const setSimpleMode = (isSimple: boolean) => {
 };
 
 watch(simpleMode, setSimpleMode);
+
+/* Switching would drop subgroups, so the switch is off while there are any. */
+const simpleBlocked = computed(
+  () => !simpleMode.value && simpleRuleDraft(draft.value) === null,
+);
 
 const ensureNodeHasChildren = (group: DraftKeywordGroupRuleGroup) => {
   while (group.rules.length < 1) {
@@ -357,16 +359,35 @@ const submit = () => {
     </div>
 
     <div class="space-y-2">
-      <AppRuleModeSwitch v-if="isDrawer" v-model:simple="simpleMode" />
+      <AppRuleModeSwitch
+        v-if="isDrawer"
+        v-model:simple="simpleMode"
+        :simple-blocked="simpleBlocked"
+      />
       <div v-else class="flex items-center justify-between">
         <span class="text-xs font-medium text-muted-foreground">
           {{ $t("detail.ruleEditor.rules") }}
         </span>
         <label class="inline-flex items-center gap-2 text-xs">
-          <input v-model="simpleMode" type="checkbox" class="size-4" />
+          <input
+            v-model="simpleMode"
+            type="checkbox"
+            class="size-4"
+            :disabled="simpleBlocked"
+            :aria-describedby="
+              simpleBlocked ? 'tracked-group-simple-blocked' : undefined
+            "
+          />
           <span>{{ $t("detail.ruleEditor.simpleModeLabel") }}</span>
         </label>
       </div>
+      <p
+        v-if="!isDrawer && simpleBlocked"
+        id="tracked-group-simple-blocked"
+        class="text-xs text-fg-2"
+      >
+        {{ $t("detail.rules.simpleBlocked") }}
+      </p>
       <p class="text-xs text-muted-foreground">
         <template v-if="simpleMode">
           {{ $t("detail.ruleEditor.simpleHelp") }}

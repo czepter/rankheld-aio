@@ -1764,6 +1764,7 @@ export default {
       editorMode: "Kind of rule editor",
       simple: "Simple",
       nested: "Nested",
+      simpleBlocked: "These rules have subgroups. “Simple” cannot show them.",
       noValidRule: "No valid rule yet",
       previewUnavailable:
         "The preview is not available right now. Saving still works.",

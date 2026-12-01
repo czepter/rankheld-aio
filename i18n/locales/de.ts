@@ -1790,6 +1790,8 @@ export default {
       editorMode: "Art des Regel-Editors",
       simple: "Einfach",
       nested: "Verschachtelt",
+      simpleBlocked:
+        "Diese Regeln haben Untergruppen. „Einfach“ kann sie nicht darstellen.",
       noValidRule: "Noch keine gültige Regel definiert",
       previewUnavailable:
         "Die Vorschau ist gerade nicht verfügbar. Speichern geht trotzdem.",

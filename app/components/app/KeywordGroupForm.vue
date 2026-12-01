@@ -29,6 +29,7 @@ import {
   collapseRuleWrappers,
   hasNestedRules,
   ruleListToSend,
+  simpleRuleDraft,
 } from "~/utils/rule-rows";
 import type {
   KeywordGroupDetail,
@@ -202,28 +203,23 @@ const collectSimpleLeaves = (
   return node.rules.flatMap((child) => collectSimpleLeaves(child));
 };
 
-const normalizeSimpleDraft = (
-  draftRoot: DraftKeywordGroupRuleNode,
-): DraftKeywordGroupRuleGroup => {
-  /* The operator to keep is the one that joins the rules, not a wrapper's. */
-  const source = collapseRuleWrappers(draftRoot);
-  const rules = collectSimpleLeaves(source).map((leaf) => ({
-    kind: "rule" as const,
+/** The draft in the simple editor's shape; null when it does not fit. */
+const toSimpleDraft = (
+  draftRoot: DraftKeywordGroupRuleGroup,
+): DraftKeywordGroupRuleGroup | null => {
+  const simple = simpleRuleDraft(draftRoot);
+  if (!simple) return null;
+  const rules = simple.rules.map((leaf) => ({
+    ...leaf,
     id: nextNodeId("rule"),
-    mode: leaf.mode,
-    term: leaf.term,
-    not: leaf.not,
   }));
-
-  const normalizedOperator = source.kind === "group" ? source.operator : "and";
-  const not = source.kind === "group" ? source.not : false;
 
   return {
     kind: "group",
     id: nextNodeId("group"),
-    operator: normalizedOperator,
-    not,
-    rules,
+    operator: simple.operator,
+    not: simple.not,
+    rules: rules.length > 0 ? rules : [createLeaf()],
   };
 };
 
@@ -246,7 +242,9 @@ const setInitialDraft = (initial?: KeywordGroupDetail | null) => {
     : prefill
       ? buildPrefillDraft(prefill.term)
       : buildNewDraft(simpleMode.value);
-  draft.value = simpleMode.value ? normalizeSimpleDraft(baseDraft) : baseDraft;
+  const simple = simpleMode.value ? toSimpleDraft(baseDraft) : null;
+  if (!simple) simpleMode.value = false;
+  draft.value = simple ?? baseDraft;
   name.value = prefill
     ? prefill.name.trim().slice(0, GROUP_NAME_MAX).trim()
     : (initial?.name ?? "");
@@ -255,8 +253,9 @@ const setInitialDraft = (initial?: KeywordGroupDetail | null) => {
 const setSimpleMode = (isSimple: boolean) => {
   if (!draft.value) return;
   if (isSimple) {
-    idSeed.value = 0;
-    draft.value = normalizeSimpleDraft(draft.value);
+    const simple = toSimpleDraft(draft.value);
+    if (simple) draft.value = simple;
+    else simpleMode.value = false;
     return;
   }
 
@@ -288,6 +287,8 @@ const getParentGroup = (path: number[]): DraftKeywordGroupRuleGroup | null => {
 watch(
   () => props.initial,
   (initial) => {
+    /* A nested group that arrives later must not meet the simple editor. */
+    if (hasNestedRules(initial?.ruleTree ?? [])) simpleMode.value = false;
     setInitialDraft(initial ?? null);
   },
   { immediate: true },
@@ -296,6 +297,14 @@ watch(
 watch(simpleMode, setSimpleMode);
 
 const isEditing = computed(() => Boolean(props.initial));
+
+/* Switching would drop subgroups, so the switch is off while there are any. */
+const simpleBlocked = computed(
+  () =>
+    !simpleMode.value &&
+    draft.value !== null &&
+    simpleRuleDraft(draft.value) === null,
+);
 
 const ensureNodeHasChildren = (group: DraftKeywordGroupRuleGroup) => {
   const minimum = simpleMode.value ? 1 : 1;
@@ -552,15 +561,34 @@ const submit = () => {
       </div>
 
       <div class="space-y-2">
-        <AppRuleModeSwitch v-if="isDrawer" v-model:simple="simpleMode" />
+        <AppRuleModeSwitch
+          v-if="isDrawer"
+          v-model:simple="simpleMode"
+          :simple-blocked="simpleBlocked"
+        />
         <template v-else>
           <span class="mr-3 text-xs font-medium text-muted-foreground">
             {{ $t("detail.ruleEditor.rules") }}
           </span>
           <label class="inline-flex items-center gap-2 text-xs">
-            <input v-model="simpleMode" type="checkbox" class="size-4" />
+            <input
+              v-model="simpleMode"
+              type="checkbox"
+              class="size-4"
+              :disabled="simpleBlocked"
+              :aria-describedby="
+                simpleBlocked ? 'keyword-group-simple-blocked' : undefined
+              "
+            />
             <span>{{ $t("detail.ruleEditor.simpleModeLabel") }}</span>
           </label>
+          <p
+            v-if="simpleBlocked"
+            id="keyword-group-simple-blocked"
+            class="text-xs text-fg-2"
+          >
+            {{ $t("detail.rules.simpleBlocked") }}
+          </p>
         </template>
         <p class="text-xs text-muted-foreground">
           <template v-if="simpleMode">

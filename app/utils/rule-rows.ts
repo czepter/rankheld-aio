@@ -1,4 +1,10 @@
-/* A group's rule tree as the flat, indented rows of the rail. */
+/* A group's rule tree as the flat, indented rows of the rail, and what the rule
+   editors may do with one. */
+import type {
+  DraftKeywordGroupRuleGroup,
+  DraftKeywordGroupRuleLeaf,
+  DraftKeywordGroupRuleNode,
+} from "~/components/app/KeywordGroupRuleBuilderNode.types";
 
 export type RuleRowField = "query" | "title" | "url";
 export type RuleMode = "contains" | "starts_with" | "ends_with" | "exact";
@@ -141,6 +147,43 @@ export function ruleListToSend<T extends object>(
   return kind === "group" && operator === "or" && !not
     ? [...(rules as readonly T[])]
     : [sent];
+}
+
+/** The draft as it would be saved: without blank rules and emptied groups. */
+function withoutBlankRules(
+  node: DraftKeywordGroupRuleNode,
+): DraftKeywordGroupRuleNode | null {
+  if (node.kind === "rule") return node.term.trim() ? node : null;
+  const rules = node.rules.flatMap((child) => withoutBlankRules(child) ?? []);
+  return rules.length > 0 ? { ...node, rules } : null;
+}
+
+const isDraftLeaf = (
+  node: DraftKeywordGroupRuleNode,
+): node is DraftKeywordGroupRuleLeaf => node.kind === "rule";
+
+/**
+ * What the simple editor would hold for a draft: one list of rules, how they are
+ * joined and whether the list is negated. Null when that cannot say what the
+ * draft saves, because a subgroup is left; flattening it would change what the
+ * group matches. A subgroup without a term is not saved, so it does not count.
+ */
+export function simpleRuleDraft(draft: DraftKeywordGroupRuleGroup): {
+  operator: RuleOperator;
+  not: boolean;
+  rules: DraftKeywordGroupRuleLeaf[];
+} | null {
+  const saved = withoutBlankRules(draft);
+  if (!saved) return { operator: draft.operator, not: draft.not, rules: [] };
+  /* The draft first, so that blank rows of a flat list stay on screen. */
+  for (const candidate of [draft, saved]) {
+    const root = collapseRuleWrappers<DraftKeywordGroupRuleNode>(candidate);
+    if (root.kind === "group" && root.rules.every(isDraftLeaf)) {
+      const { operator, not, rules } = root;
+      return { operator, not, rules };
+    }
+  }
+  return null;
 }
 
 /** True when a tree needs more than one flat list of rules. */
