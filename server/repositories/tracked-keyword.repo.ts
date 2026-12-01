@@ -429,3 +429,24 @@ export async function countActiveByProjectIds(
     );
   return Number(row?.total ?? 0);
 }
+
+/** Active trackings per project, one query for all given projects. */
+export async function countActiveGroupedByProject(
+  projectIds: number[],
+): Promise<Array<{ projectId: number; total: number }>> {
+  if (projectIds.length === 0) return [];
+  const rows = await db
+    .select({ projectId: trackedKeywords.projectId, total: count() })
+    .from(trackedKeywords)
+    .where(
+      and(
+        inArray(trackedKeywords.projectId, projectIds),
+        eq(trackedKeywords.active, true),
+      ),
+    )
+    .groupBy(trackedKeywords.projectId);
+  return rows.map((row) => ({
+    projectId: row.projectId,
+    total: Number(row.total),
+  }));
+}
