@@ -68,9 +68,10 @@ describe("CompetitorCompareSitesList", () => {
     });
     app.config.globalProperties.$t = ((key: string) => key) as never;
     app.component("NuxtLink", {
-      render() {
-        return vue.h("a", this.$slots.default?.());
-      },
+      setup:
+        (_props: object, { slots }: { slots: { default?: () => unknown } }) =>
+        () =>
+          vue.h("a", slots.default?.() as never),
     });
     const html = await renderToString(app);
 
