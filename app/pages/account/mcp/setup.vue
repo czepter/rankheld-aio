@@ -61,17 +61,11 @@ const copyValue = async (value: string) => {
 </script>
 
 <template>
-  <AppAccountSettingsShell
-    title="MCP Setup Guide"
-    description="Use OAuth where your MCP client supports it."
-  >
+  <AppAccountSettingsShell title="MCP Setup Guide">
     <div class="space-y-4">
       <Card>
         <CardHeader>
           <CardTitle>ChatGPT Apps</CardTitle>
-          <CardDescription>
-            Use OAuth with Dynamic Client Registration and public-client PKCE.
-          </CardDescription>
         </CardHeader>
         <CardContent class="space-y-3">
           <div class="grid gap-2 md:grid-cols-[1fr_auto] md:items-end">
@@ -120,9 +114,6 @@ const copyValue = async (value: string) => {
       <Card>
         <CardHeader>
           <CardTitle>Claude Code</CardTitle>
-          <CardDescription>
-            Add Rankheld as a remote HTTP MCP server with a fixed callback port.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <pre
@@ -141,7 +132,7 @@ const copyValue = async (value: string) => {
         <CardHeader>
           <CardTitle>Codex</CardTitle>
           <CardDescription>
-            Add this to your trusted Codex config, then run
+            Add this to your Codex config, then run
             <code>codex mcp login rankheld</code>.
           </CardDescription>
         </CardHeader>
@@ -161,10 +152,7 @@ const copyValue = async (value: string) => {
       <Card>
         <CardHeader>
           <CardTitle>Custom MCP Client</CardTitle>
-          <CardDescription>
-            Use this fallback only for clients that do not expose an OAuth flow.
-            OAuth-capable clients should use the endpoints above.
-          </CardDescription>
+          <CardDescription> For clients without OAuth. </CardDescription>
         </CardHeader>
         <CardContent>
           <pre
@@ -182,9 +170,6 @@ const copyValue = async (value: string) => {
       <Card>
         <CardHeader>
           <CardTitle>Scopes</CardTitle>
-          <CardDescription>
-            Request the narrowest scopes your client needs.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <div class="flex flex-wrap gap-2">

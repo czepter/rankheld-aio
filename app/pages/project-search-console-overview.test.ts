@@ -8,18 +8,17 @@ const helper = () =>
   readFileSync("app/utils/search-console-section.ts", "utf8");
 
 describe("Search Console Übersicht", () => {
-  it("reads from the top: header, strip, basis, charts, lists, the rest", () => {
+  it("reads from the top: header, strip, extra strip, charts, lists, the rest", () => {
     const order = [
       "<RhPageHeader",
       "<RhKpiStrip",
-      "{{ basis }}",
+      'v-if="extras.length > 0"',
       "Aufschlüsselung",
       'title="Klicks pro Tag"',
       'title="Klicks nach Position"',
       'title="Wo Klicks verloren gehen"',
       'title="Top-Seiten"',
-      'title="Weitere Kennzahlen"',
-      "Chancen: viele Impressionen, schwache CTR",
+      "Viele Impressionen, schwache CTR",
     ].map((needle) => template().indexOf(needle));
 
     expect(order.every((index) => index > -1)).toBe(true);
@@ -27,6 +26,16 @@ describe("Search Console Übersicht", () => {
     expect(template().match(/<RhChartCard/g)).toHaveLength(2);
     expect(template()).toContain("<RhLineChart");
     expect(template()).toContain("<RhStackedBarChart");
+  });
+
+  it("puts the further counts into a compact second strip", () => {
+    expect(template()).toMatch(
+      /<RhKpiStrip\s+v-if="extras\.length > 0"[^>]*:kpis="extras"\s+compact\s*\/>/,
+    );
+    expect(template()).not.toContain("Weitere Kennzahlen");
+    expect(readFileSync("app/components/rh/RhKpiStrip.vue", "utf8")).toContain(
+      "compact",
+    );
   });
 
   it("offers Zeitraum and Land only, kept in the URL", () => {
@@ -84,12 +93,7 @@ describe("Search Console Übersicht", () => {
     expect(page).toContain("combineStates(\n    queriesState.value,");
     expect(template()).toContain(':state="overviewState"');
     expect(template()).toContain(':state="insightsState"');
-    for (const notice of [
-      "lossNotice",
-      "pagesNotice",
-      "extrasNotice",
-      "opportunitiesNotice",
-    ]) {
+    for (const notice of ["lossNotice", "pagesNotice", "opportunitiesNotice"]) {
       expect(template()).toContain(`v-if="${notice}"`);
     }
     expect(template()).toContain("Die Notizen konnten nicht geladen werden.");

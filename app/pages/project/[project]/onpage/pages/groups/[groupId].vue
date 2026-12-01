@@ -388,11 +388,7 @@ const saveGroup = (payload: { name: string; rules: PageGroupRuleInput[] }) => {
           :rows="members"
         />
         <div class="min-w-0 space-y-[34px]">
-          <AppDetailRules
-            :rows="rules"
-            :hint="$t('detail.pageGroup.hint')"
-            @edit="openForm"
-          />
+          <AppDetailRules :rows="rules" @edit="openForm" />
           <RhRowList
             v-if="coverageFacts.length > 0"
             :title="$t('detail.group.coverage')"

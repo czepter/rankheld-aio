@@ -145,7 +145,7 @@ export function serpBasis(trend: readonly SerpTrendPoint[]) {
   return point ? { asOf: point.date, keywords: point.trackedCount } : null;
 }
 
-export const OVERVIEW_LOAD_ERROR = "Die Zahlen konnten nicht geladen werden.";
+export const OVERVIEW_LOAD_ERROR = "Konnte nicht geladen werden.";
 
 export type RequestStatus = "idle" | "pending" | "success" | "error";
 
@@ -179,7 +179,7 @@ export function serpCardState(
   if (basis) {
     const noun = basis.keywords === 1 ? "Keyword" : "Keywords";
     return {
-      subtitle: `${basis.keywords.toLocaleString("de-DE")} ${noun} am ${formatShortDay(basis.asOf)}, gegenüber letzter Woche`,
+      subtitle: `${basis.keywords.toLocaleString("de-DE")} ${noun}, gegenüber letzter Woche`,
       kpis: serpTrackingKpis(trend),
       notice: null,
       offerKeywords: false,
@@ -187,11 +187,8 @@ export function serpCardState(
   }
 
   return status === "success"
-    ? without(
-        "Noch keine vergleichbaren Messungen in den letzten drei Wochen.",
-        true,
-      )
-    : without("Die Zahlen werden geladen.");
+    ? without("Keine vergleichbaren Messungen.", true)
+    : without("Lädt …");
 }
 
 export type OnpageOverview = {
@@ -298,9 +295,9 @@ export function onpageCardState(
   const kpis = onpageKpis(t, onpage);
   if (kpis.length === 0) {
     return {
-      subtitle: "Noch kein Stand",
+      subtitle: undefined,
       kpis,
-      notice: "Noch keine Seiten für diese Property erfasst.",
+      notice: "Keine Seiten erfasst.",
     };
   }
 

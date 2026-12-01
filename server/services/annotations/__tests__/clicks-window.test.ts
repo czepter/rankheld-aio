@@ -76,16 +76,63 @@ describe("the clicks window of a note", () => {
     /* Newest D+17: the last final day is D+14. */
     expect(buildClicksWindow(NOTE, stored(-14, 17)).status).toBe("complete");
 
-    /* Newest D+16: D+14 is still preliminary. */
+    /* Newest D+16: D+14 is still preliminary, so the window is partial. */
     expect(buildClicksWindow(NOTE, stored(-14, 16))).toEqual({
-      status: "pending",
-      before: 140,
-      after: null,
-      deltaPercent: null,
+      status: "partial",
+      before: 130,
+      after: 130,
+      deltaPercent: 0,
       beforeDaysWithData: 14,
       afterDaysWithData: 14,
       afterFinalDays: 13,
       daily: expect.any(Array),
+    });
+  });
+
+  describe("a window that is not complete yet", () => {
+    /* Newest D+N+3: D+1..D+N are final. Clicks double after the note. */
+    const doubled = (offset: number) => (offset < 0 ? 10 : 20);
+    const open = (finalDays: number) =>
+      buildClicksWindow(NOTE, stored(-14, finalDays + 3, { clicks: doubled }));
+
+    it.each([3, 5, 13])(
+      "compares %i final days with as many days before the note",
+      (finalDays) => {
+        expect(open(finalDays)).toMatchObject({
+          status: "partial",
+          before: finalDays * 10,
+          after: finalDays * 20,
+          deltaPercent: 100,
+          afterFinalDays: finalDays,
+        });
+      },
+    );
+
+    it("gives no value below three final days", () => {
+      expect(open(2)).toMatchObject({
+        status: "pending",
+        after: null,
+        deltaPercent: null,
+        afterFinalDays: 2,
+      });
+    });
+
+    it("gives no value when a day of either partial range is missing", () => {
+      expect(
+        buildClicksWindow(NOTE, stored(-14, 8, { without: [-2] })).status,
+      ).not.toBe("partial");
+      expect(
+        buildClicksWindow(NOTE, stored(-14, 8, { without: [2] })).status,
+      ).not.toBe("partial");
+    });
+
+    it("gives no percentage without clicks before the note", () => {
+      expect(
+        buildClicksWindow(
+          NOTE,
+          stored(-14, 8, { clicks: (o) => (o < 0 ? 0 : 1) }),
+        ),
+      ).toMatchObject({ status: "partial", deltaPercent: null });
     });
   });
 
@@ -116,7 +163,7 @@ describe("the clicks window of a note", () => {
 
   it("is incomplete, not pending, once a final day before the note is missing", () => {
     expect(
-      buildClicksWindow(NOTE, stored(-14, 8, { without: [-14] })).status,
+      buildClicksWindow(NOTE, stored(-14, 8, { without: [-3] })).status,
     ).toBe("incomplete");
   });
 

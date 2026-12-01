@@ -64,7 +64,6 @@ export default {
       title: "Sign in",
       description: "Sign in to your account",
       heading: "Welcome back",
-      subheading: "Sign in to continue.",
       submit: "Sign in",
       forgot: "Forgot password?",
       rememberMe: "Remember me",
@@ -74,11 +73,10 @@ export default {
       title: "Create account",
       description: "Sign up for a new account",
       heading: "Create your account",
-      subheading: "We'll send a verification email after sign-up.",
       submit: "Create account",
       verifySent:
         "We sent you a verification email. Click the link to activate your account.",
-      checkInbox: "Check your inbox (and spam folder) for an email from us.",
+      checkInbox: "Check your spam folder too.",
       haveAccount: "Already have an account?",
       signIn: "Sign in",
     },
@@ -94,8 +92,6 @@ export default {
       nameLabel: "Name (optional)",
       namePlaceholder: "e.g. My blog",
       continue: "Continue",
-      connectExplainer:
-        "Connect your Google Search Console account so we can sync this property's performance data.",
       connectCta: "Connect Google Search Console",
       createFailed: "Could not create the property",
     },
@@ -103,7 +99,6 @@ export default {
       title: "Verify email",
       description: "Confirm your email address",
       heading: "Verifying your email",
-      subheading: "We're checking your link.",
       verifying: "Verifying…",
       success: "Email verified. Redirecting to sign in…",
       failure: "Verification failed",
@@ -113,8 +108,7 @@ export default {
       title: "Confirm your email",
       description: "Verify your email to continue",
       heading: "Check your inbox",
-      subheading:
-        "We sent a verification link to {email}. Click it to finish signing in.",
+      subheading: "Confirmation link sent to {email}.",
       sending: "Sending verification email…",
       sent: "Verification email sent.",
       notSent:
@@ -122,14 +116,13 @@ export default {
       failure: "Could not send the email",
       resend: "Resend email",
       goLogin: "Back to sign in",
-      throttled: "Already sent — check your inbox or try again shortly.",
+      throttled: "Already sent. Check your inbox or try again shortly.",
       signOut: "Use a different account",
     },
     forgotPassword: {
       title: "Forgot password",
       description: "Reset your password",
       heading: "Forgot your password?",
-      subheading: "Enter your email and we'll send you a reset link.",
       submit: "Send reset link",
       sent: "If an account exists for that email, a reset link is on its way.",
       backToLogin: "Back to sign in",
@@ -138,7 +131,6 @@ export default {
       title: "Reset password",
       description: "Choose a new password",
       heading: "Reset your password",
-      subheading: "Choose a new password for your account.",
       submit: "Update password",
       success: "Password updated. You can now sign in.",
       missingToken: "Reset token is missing or invalid.",
@@ -167,18 +159,15 @@ export default {
     },
     profile: {
       heading: "Profile",
-      subheading: "Update your name.",
       emailManaged: "Email changes are managed in the Email section.",
     },
     email: {
       heading: "Email address",
-      subheading: "You'll need to confirm the change at the new address.",
       newEmail: "New email",
       submit: "Send confirmation",
     },
     password: {
       heading: "Password",
-      subheading: "Changing your password signs out all other sessions.",
       current: "Current password",
       submit: "Update password",
     },
@@ -202,11 +191,9 @@ export default {
       title: "Admin dashboard",
       description: "Admin overview",
       heading: "Dashboard",
-      subheading: "Quick overview of your application.",
     },
     queues: {
       heading: "Queues",
-      description: "BullMQ — as of page load",
       empty: "No queues reachable.",
       queue: "Queue",
       waiting: "Waiting",
@@ -218,7 +205,6 @@ export default {
     },
     nextRuns: {
       heading: "Next runs",
-      description: "{count} schedules active",
       empty: "No scheduled worker runs configured.",
       all: "Worker logs",
       never: "not scheduled",
@@ -232,7 +218,6 @@ export default {
       title: "Users",
       description: "Manage application users",
       heading: "Users",
-      subheading: "Search, view, and manage users.",
       searchPlaceholder: "Search name or email",
       cols: {
         name: "Name",
@@ -251,8 +236,6 @@ export default {
       title: "Worker logs",
       description: "Audit log for cron and worker activity",
       heading: "Worker logs",
-      subheading:
-        "Auditable history of cron triggers, queued jobs, and worker results.",
       refresh: "Refresh",
       empty: "No worker activity found.",
       page: "Page {page}",
@@ -263,8 +246,6 @@ export default {
       },
       schedules: {
         heading: "Scheduled runs",
-        description:
-          "Next cron executions and manual starts for the same worker paths.",
         nextRun: "Next run",
         lastRun: "Last run",
         noLastRun: "No run yet",
@@ -312,8 +293,6 @@ export default {
       },
       table: {
         heading: "Activity",
-        description:
-          "Shows persisted audit entries from cron schedules, admin commands, and worker jobs.",
         showDetails: "Show details",
       },
       cols: {
@@ -330,15 +309,13 @@ export default {
       title: "DataForSEO",
       description: "Spend monitoring and keyword enable/disable for DataForSEO",
       heading: "DataForSEO",
-      subheading: "Keep an eye on spend and tracked keyword units.",
       spendToday: "Spend today",
       spendMonth: "Spend this month",
       reconcileNow: "Reconcile now",
       reconcileSuccess: "Reconcile sweep started",
       reconcileFailed: "Could not start reconcile sweep",
       recoverTasksTitle: "Recover by task ID",
-      recoverTasksPlaceholder:
-        "One task ID per line (or comma-separated) — keep batches small (≤10) to avoid timeouts",
+      recoverTasksPlaceholder: "One task ID per line, at most 10",
       recoverTasksSubmit: "Recover",
       recoverTasksEmpty: "Enter at least one task ID.",
       recoverTasksFailed: "Could not run recovery",
@@ -377,11 +354,9 @@ export default {
       save: "Save",
       profile: {
         heading: "Profile",
-        subheading: "Edit user profile and role.",
       },
       danger: {
         heading: "Dangerous actions",
-        subheading: "Be careful — these actions are immediate.",
       },
       banLabel: "Ban user",
       banHelp: "Banned users cannot sign in or create new sessions.",
@@ -397,11 +372,10 @@ export default {
       title: "Settings",
       description: "Application settings",
       heading: "Settings",
-      subheading: "App-wide configuration.",
       commands: {
         pageStatusChecks: {
           heading: "Page base checks",
-          body: "Queues status, redirect, and canonical checks for all known pages. Core Web Vitals are not run.",
+          body: "Status, redirect and canonical checks for all known pages. No Core Web Vitals.",
           run: "Run base checks",
           success: "{count} page checks queued.",
           failed: "Could not start page checks",
@@ -409,14 +383,14 @@ export default {
       },
       mcp: {
         heading: "Admin MCP",
-        body: "Operator MCP server for schedules, task logs, queues, and system stats. Reached with the static bearer token, not OAuth.",
+        body: "MCP server for schedules, task logs, queues and system stats. Access with the static bearer token.",
         serverUrl: "Server URL",
         copy: "Copy",
         copied: "Copied",
         copyFailed: "Copy failed",
         authHint: "Authenticate with the header",
         oauthHint:
-          "Or connect it as a custom connector (Claude, ChatGPT) with the URL above: sign in as an administrator and approve the access request. Only admin accounts can authorize it; demoting an account or revoking the connector in the account settings cuts access immediately.",
+          "Or connect it as a custom connector with the URL above and approve the access request as an administrator.",
         toolsHeading: "Available tools ({count})",
         destructive: "Needs confirmation",
       },
@@ -430,9 +404,9 @@ export default {
   inbox: {
     title: "Notifications",
     loading: "Loading …",
-    failed: "The notifications could not be loaded.",
-    empty: "No connection or error messages in the last 30 days.",
-    more: "Older messages are not listed.",
+    failed: "Could not be loaded.",
+    empty: "No messages.",
+    more: "Older messages not shown.",
     since: "since {time}",
     lastOne: "last {time} · 1 message",
     lastMany: "last {time} · {count} messages",
@@ -459,7 +433,7 @@ export default {
     failed: "Search failed.",
     noResults: "No results",
     propertiesLoading: "Loading properties …",
-    propertiesFailed: "The properties could not be loaded.",
+    propertiesFailed: "Could not be loaded.",
     hintSelect: "select",
     hintOpen: "open",
     hintSection: "switch section",
@@ -507,7 +481,7 @@ export default {
     },
   },
   common: {
-    loading: "Loading ...",
+    loading: "Loading …",
     previous: "Previous",
     next: "Next",
   },
@@ -518,8 +492,7 @@ export default {
     operatorNote:
       "{count} keyword with a search operator costs five times as much | {count} keywords with search operators cost five times as much",
     unavailable: "Estimate unavailable",
-    forecast: "Monthly forecast: up to {worst} (typically {typical})",
-    forecastDetail: "{keywords} keywords, depth {depth}, prices as of {date}",
+    forecast: "Forecast: up to {worst} per month, typically {typical}",
     frequencyOption: "{label} · up to {amount}/month",
     bulkCurrent: "Currently up to {amount}/month",
     bulkReactivate: "Reactivate: up to +{amount}/month",
@@ -534,7 +507,7 @@ export default {
     help: {
       once: "One query per measurement. Empty or incomplete answers are retried automatically.",
       be_sure:
-        "Two queries {gapMinutes} minutes apart, a third one if they differ. The confirmed value is stored. Usually costs twice as much, at most three times. The new value can appear up to {maxHours} hours later.",
+        "Two queries {gapMinutes} minutes apart, a third if they differ. Usually costs double, at most triple. The new value can take up to {maxHours} hours to appear.",
     },
     bulk: {
       set: "Set measurement mode",
@@ -550,7 +523,7 @@ export default {
   opportunities: {
     title: "Striking distance",
     description:
-      "Queries with an average position from {min} to {max} and at least {minImpressions} impressions.",
+      "Queries at position {min} to {max} with at least {minImpressions} impressions.",
     linkFromOverview: "Striking distance",
     crumbPerformance: "Performance",
     filterPeriod: "Period",
@@ -565,17 +538,11 @@ export default {
       trend: "Trend vs. previous",
     },
     summary: "{shown} of {total} queries",
-    window: "Analyzed: {start} to {end}",
-    comparison: "Comparison: {start} to {end}",
-    dataThrough: "Data through {date}",
-    lastSync: "Synced on {date}",
     windowClamped: "Period limited to {days} days.",
-    bestPageCountryHint:
-      "The best page covers all countries because query-and-page data has no country breakdown.",
     empty: {
       noProperty: "No Search Console property connected.",
-      noData: "No Search Console data for this period.",
-      noMatches: "No query averaged position {min} to {max} in this period.",
+      noData: "No data.",
+      noMatches: "No queries at position {min} to {max}.",
     },
   },
   setupChecklist: {
@@ -592,39 +559,39 @@ export default {
     steps: {
       gscConnected: {
         title: "Connect Google Search Console",
-        hint: "Connect your Google account and pick this project's property.",
-        hintReauth: "Google revoked access. Reconnect your account.",
+        hint: "Connect your account and pick the property.",
+        hintReauth: "Google revoked access.",
         action: "Connect",
         actionReauth: "Reconnect",
       },
       gscFirstData: {
         title: "Import your first Search Console data",
-        hint: "Starts automatically once a property is selected.",
+        hint: "Starts automatically.",
         hintRunning: "The import is running in the background.",
         hintSyncError: "The import reported an error.",
         action: "View syncs",
       },
       serpKeyword: {
         title: "Track your first keyword",
-        hint: "Measure the Google position of your key search terms.",
+        hint: "Measure the position of your main search terms.",
         action: "Open keywords",
       },
       pagesDiscovered: {
         title: "Discover pages",
-        hint: "Runs automatically after the first import, then daily.",
+        hint: "Runs daily after the first import.",
         hintNoSitemap: "Pages found, but no sitemap.",
         action: "View sitemaps",
       },
       firstAnnotation: {
         title: "Add your first note",
-        hint: "Note changes to see their effect over time.",
+        hint: "See the effect of changes in the charts.",
         action: "Add note",
       },
     },
   },
   serpPause: {
     idle: "Idle",
-    idleHint: "No project actively tracks this unit, so it is not measured.",
+    idleHint: "Not being measured.",
   },
   serp: {
     features: {
@@ -636,7 +603,7 @@ export default {
       latestAbsent: "Block at position {block} · we're not in it",
       notPresent: "No block on the page",
       explainer:
-        "The results page shows a list of comparable providers here. A spot in this list is not a ranking and does not count towards the position.",
+        "A place in this block is not a ranking and does not count toward the position.",
       latestUnknownBlock: "Block on the page · us at {own}",
       latestAbsentUnknownBlock: "Block on the page · we're not in it",
       inBlock: "In the block",
@@ -674,17 +641,12 @@ export default {
       },
       infoLabel: "About {label}",
       visibilityInfo:
-        "0 to 100 %: share of the possible click potential from each keyword's latest measurement in the period, weighted by search volume where it is known.",
-      visibilityNote: "points vs. the comparison period",
-      noComparableDay: "No comparable measurement day in the period.",
-      noMeasurement: "No measurement in the period.",
-      basis:
-        "1 keyword measured on {date} | {count} keywords measured on {date}",
-      basisCompared:
-        "1 keyword measured on {date}, change against {baseline} | {count} keywords measured on {date}, change against {baseline}",
+        "Share of the possible click potential, weighted by search volume.",
+      noComparableDay: "No data.",
+      noMeasurement: "No measurement.",
       distribution: {
         title: "Ranking distribution",
-        subtitle: "Keywords per position band, by week",
+        subtitle: "By week",
         link: "Open keywords",
         summary: "Keywords per position band and calendar week",
         week: "W {week}",
@@ -705,31 +667,27 @@ export default {
           position: "Position",
           keywords: "Keywords",
         },
-        noComparable: "No comparable measurement in the period.",
+        noComparable: "No data.",
       },
       visibility: {
         title: "Visibility against competitors",
-        subtitleDaily: "Weighted by search volume, per measurement day",
-        subtitleWeekly: "Weighted by search volume, per week",
+        subtitleDaily: "By day",
+        subtitleWeekly: "By week",
         link: "Open competitors",
         summary: "Visibility in percent: {names}",
         date: "Date",
-        empty: "No comparable measurement in the period.",
-        dropped: "Days with an incomplete measurement are left out.",
+        empty: "No data.",
         noCompetitor: "No competitor added yet.",
       },
       movers: {
         winners: "Biggest winners",
         losers: "Biggest losers",
-        subtitle: "since the previous measurement",
         link: "Open keywords",
         position: "Position {from} → {to}",
-        noWinners: "No winners since the previous measurement.",
-        noLosers: "No losers since the previous measurement.",
+        noWinners: "No winners.",
+        noLosers: "No losers.",
       },
       extras: {
-        title: "More figures",
-        versus: "{change} vs. the comparison period",
         better: "{value} better",
         worse: "{value} worse",
       },
@@ -745,9 +703,8 @@ export default {
       },
       featuresTitle: "SERP features",
       featuresAsOf: "As of {date}",
-      featuresEmpty: "No SERP features measured in the period.",
-      featuresShare:
-        "{share} % of the 1 measured keyword | {share} % of {n} measured keywords",
+      featuresEmpty: "No SERP features.",
+      featuresShare: "{share} %",
     },
     rankings: {
       addKeyword: "Add keyword",
@@ -761,13 +718,11 @@ export default {
       kpiPagesTop3: "Pages Top 3",
       kpiPagesTop10: "Pages Top 10",
       kpiVisibility: "Visibility",
-      kpiVisibilityLatestDay:
-        "latest measured day, unweighted — same value as the chart",
+      kpiVisibilityLatestDay: "Latest measured day, unweighted",
       kpiVolatility: "Volatility",
       kpiVolatilityCaption: "Spread of the daily position within the period",
       dateRangeLabel: "Date range",
-      empty:
-        'No tracked keywords yet. Add some in the "SERP tracking" tab to measure rank daily.',
+      empty: "No keywords yet. Add some above.",
       emptyStateTitle: "No measurements yet",
       pendingStatus: "Measuring…",
       activeStatus: "Active",
@@ -984,7 +939,7 @@ export default {
       newGroupButton: "+ New group",
       dialogTitle: "New group",
       dialogDescription:
-        'A keyword belongs to the group when it matches at least one rule. "exact" pins a single keyword to the group.',
+        "A keyword belongs to the group if it matches at least one rule.",
       errorCreate: "Failed to create. Please try again.",
       keywordCount: "{count} keyword(s)",
       emptyStateTitle: "No groups yet",
@@ -1012,7 +967,7 @@ export default {
     competitors: {
       title: "Competitors",
       dateRangeLabel: "Period",
-      meta: "{competitors} competitors · {keywords} keywords · last measured {measuredAt}",
+      meta: "{competitors} competitors, {keywords} keywords, last measured {measuredAt}",
       diagnosis: {
         headline:
           "Your visibility sits at {visibility} because you do not rank for {missing} of {total} keywords",
@@ -1051,8 +1006,7 @@ export default {
       },
       chart: {
         title: "Visibility over time",
-        subtitle:
-          "Volume-weighted by CTR curve — the same metric as your project KPI",
+        subtitle: "Volume-weighted",
         metric: {
           visibility: "Visibility",
           avgPosition: "Avg position",
@@ -1082,7 +1036,6 @@ export default {
       },
       matrix: {
         title: "Keyword × competitor",
-        subtitle: "Number = position in the results, colour = who leads",
         keyword: "Keyword",
         volume: "Vol.",
         you: "you",
@@ -1110,7 +1063,7 @@ export default {
       },
       detail: {
         untrack: "Stop tracking",
-        meta: "Overlap on {overlap} of {total} keywords · last measured {measuredAt}",
+        meta: "Overlap on {overlap} of {total} keywords, last measured {measuredAt}",
         duelTitle: "Head-to-head",
         chartTitle: "Trend over time",
         keywordsTitle: "Keyword duels",
@@ -1163,8 +1116,7 @@ export default {
     settings: {
       title: "Settings",
       defaultsCardTitle: "Default settings",
-      defaultsCardDescription:
-        "Location and language for newly tracked keywords, unless overridden when a keyword is added.",
+      defaultsCardDescription: "For newly tracked keywords.",
       locationLabel: "Default location",
       languageLabel: "Default language",
       save: "Save",
@@ -1188,17 +1140,16 @@ export default {
   },
   listPages: {
     keywords: {
-      description: "Where your tracked keywords rank on Google.",
-      refreshFailed: "The update failed. The last loaded state is shown.",
+      description: "Positions of your tracked keywords on Google.",
+      refreshFailed: "Refresh failed. Showing the last loaded data.",
       optionsFailed:
         "Groups or pages could not be loaded. The selection lists are incomplete.",
     },
     serpGroups: {
-      description: "How your keyword groups develop in SERP tracking.",
+      description: "Your keyword groups in SERP tracking.",
     },
     competitors: {
-      description:
-        "How visible you are on Google compared with your competitors.",
+      description: "Your visibility against competitors.",
       suggestionsFailed: "The suggestions could not be loaded.",
     },
     opportunities: {
@@ -1250,8 +1201,7 @@ export default {
     },
     noteDialog: {
       title: "New note",
-      description:
-        "Write down what changed. The note appears on this day in the charts.",
+      description: "Appears on this day in the charts.",
       date: "Date",
       note: "Note",
       placeholder: "What was changed? The first line is the title.",
@@ -1336,10 +1286,8 @@ export default {
       country: "Country",
       track: "Track",
       notFoundTitle: "Search query not found",
-      notFound:
-        "This project has neither a tracking nor Search Console data for this keyword.",
-      noData:
-        "There is no performance data for “{query}” in the selected period.",
+      notFound: "No data for this keyword.",
+      noData: "No data for “{query}”.",
       backToKeywords: "Back to keywords",
       backToQueries: "Back to search queries",
       chips: {
@@ -1372,9 +1320,8 @@ export default {
         avgPositionTitle: "Avg. position, daily",
         positionRivals: "Own page against the competitors on this SERP",
         positionOwn: "Own position",
-        avgPositionSubtitle: "Average according to Search Console",
-        countryNote:
-          "Measurements apply to the tracking location, the country filter has no effect here",
+        avgPositionSubtitle: "Search Console",
+        countryNote: "The country filter does not apply here.",
         clicks: "Clicks",
         clicksTitle: "Clicks per day",
         clicksMeasuredDays: "On measured days only",
@@ -1383,8 +1330,7 @@ export default {
         impressionsTitle: "Impressions per day",
         movement: "SERP movement",
         movementTitle: "SERP movement",
-        movementSubtitle:
-          "Results that entered or left since the previous measurement",
+        movementSubtitle: "New and dropped results",
         movementUnit: "changes",
       },
       serp: {
@@ -1394,8 +1340,7 @@ export default {
         dropped: "down by {count}",
         details: "Details",
         notMeasured: "No SERP measurement yet.",
-        untracked:
-          "This keyword is not tracked yet. Tracking adds the SERP, the competitors and the SERP features.",
+        untracked: "This keyword is not tracked.",
       },
       pages: {
         title: "Ranking pages",
@@ -1404,8 +1349,7 @@ export default {
         target: "Target page",
         competes: "competing",
         allCountries: "All countries",
-        allCountriesHint:
-          "There is no breakdown by search query, page and country at once. This list covers all countries, while the chart above is filtered.",
+        allCountriesHint: "Covers all countries, the chart is filtered.",
         empty: "No ranking pages for this search query.",
       },
       target: {
@@ -1517,12 +1461,11 @@ export default {
       },
       queries: {
         title: "Search queries",
-        subtitle: "{count} · by clicks",
+        subtitle: "{count}, by clicks",
         query: "Search query",
         empty: "No search queries for this page in the selected period.",
         allCountries: "All countries",
-        allCountriesHint:
-          "There is no breakdown by search query, page and country at once. This table covers all countries, while the chart above is filtered.",
+        allCountriesHint: "Covers all countries, the chart is filtered.",
       },
       tracked: {
         title: "Tracked keywords",
@@ -1715,23 +1658,16 @@ export default {
       emptyGroup: "Add a rule or a subgroup.",
       editPageGroup: "Edit page group",
       newPageGroup: "New page group",
-      pageGroupHelp:
-        "Rules run against canonical pages, after URLs and canonicals have been merged.",
       pageGroupPlaceholder: "e.g. Blog",
       createPageGroup: "Create page group",
       editGroup: "Edit group",
       newGroup: "New group",
       keywordGroupHelp:
-        "A search query belongs to the group when it matches at least one rule. “exact” ties a single keyword to the group.",
+        "A query belongs to the group if it matches at least one rule.",
       keywordGroupPlaceholder: "e.g. wedding photographer",
       createGroup: "Create group",
       save: "Save",
       simpleModeLabel: "Simple mode",
-      simpleHelp: "A combination of search terms without subgroups.",
-      simpleHelpJoin: "{and} / {or} combine the matches.",
-      simpleHelpSingle: "A single search term is allowed too.",
-      nestedHelp:
-        'Nodes can be combined with {and} / {or}. "not" negates the result of a rule or subgroup.',
       termRequired: "At least one filled search term is required.",
       previewKeywords: "{count} matching keyword | {count} matching keywords",
       previewPages: "{count} matching page | {count} matching pages",
@@ -1794,13 +1730,11 @@ export default {
       },
       chartQueries:
         "Sum of {count} search query | Sum of the {count} search queries",
-      cappedQueries:
-        "This group matches very many search queries. The first {count} are evaluated.",
+      cappedQueries: "The first {count} queries are analyzed.",
       queriesTitle: "Search queries in this group",
       query: "Search query",
       noQueries: "No search query currently matches the rules of this group.",
-      queriesHint: "New matching search queries are added automatically.",
-      tableSubtitle: "{count} · by clicks",
+      tableSubtitle: "{count}, by clicks",
       filter: "Filter",
       noFilterHit: "No entry matches the filter.",
       topPages: "Pages with the most clicks",
@@ -1827,12 +1761,10 @@ export default {
       crumbGroups: "Page groups",
       pages: "page | pages",
       chartPages: "Sum of {count} page | Sum of the {count} pages",
-      capped:
-        "This group matches very many pages. The first {count} are evaluated.",
+      capped: "The first {count} pages are analyzed.",
       tableTitle: "Pages in this group",
       page: "Page",
       noPages: "No page currently matches the rules of this group.",
-      hint: "New matching pages are added automatically.",
       bestPage: "Best page",
     },
     serpGroup: {
@@ -1840,7 +1772,6 @@ export default {
       keywords: "keyword | keywords",
       tableTitle: "Keywords in this group",
       membership: "Membership",
-      hint: "New matching keywords are added automatically.",
       rulesError: "The rules could not be loaded.",
       removeError: "The keyword could not be removed from the group.",
       apply: "Apply",

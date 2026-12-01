@@ -527,3 +527,19 @@ export async function countByProjectIds(projectIds: number[]): Promise<number> {
     .where(inArray(pages.projectId, projectIds));
   return Number(row?.total ?? 0);
 }
+
+/** `pages` rows per project, one query for all given projects. */
+export async function countGroupedByProject(
+  projectIds: number[],
+): Promise<Array<{ projectId: number; total: number }>> {
+  if (projectIds.length === 0) return [];
+  const rows = await db
+    .select({ projectId: pages.projectId, total: count() })
+    .from(pages)
+    .where(inArray(pages.projectId, projectIds))
+    .groupBy(pages.projectId);
+  return rows.map((row) => ({
+    projectId: row.projectId,
+    total: Number(row.total),
+  }));
+}

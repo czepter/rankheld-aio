@@ -28,8 +28,8 @@ const subtitle = computed(() => {
     return "Letzte 30 Tage";
   }
   return data.value.competitor
-    ? `Gegen den stärksten Wettbewerber, ${data.value.competitor}`
-    : "Noch kein Wettbewerber angelegt";
+    ? `Gegen ${data.value.competitor}`
+    : "Letzte 30 Tage";
 });
 
 const ownName = computed(() => data.value.series[0]?.name ?? "Eigene Domain");
@@ -50,14 +50,14 @@ const position = (value: number | null) =>
     </template>
 
     <p v-if="!board" class="mt-[22px] text-sm text-fg-2">
-      Die Positionen konnten nicht geladen werden.
+      Konnte nicht geladen werden.
     </p>
     <p v-else-if="data.series.length === 0" class="mt-[22px] text-sm text-fg-2">
       Keine getrackten Keywords.
       <NuxtLink :to="keywordsPath" class="rh-link">Keywords öffnen</NuxtLink>
     </p>
     <p v-else-if="!hasValues" class="mt-[22px] text-sm text-fg-2">
-      Noch keine Positionen in den letzten 30 Tagen.
+      Keine Daten.
     </p>
     <RhLineChart
       v-else-if="view === 'chart'"

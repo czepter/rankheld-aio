@@ -587,9 +587,6 @@ async function declineSuggestion(domain: string) {
             <h2 class="text-sm font-semibold">
               {{ $t("serp.competitors.matrix.title") }}
             </h2>
-            <p class="text-xs text-muted-foreground">
-              {{ $t("serp.competitors.matrix.subtitle") }}
-            </p>
           </div>
           <AppCompetitorMatrix :matrix="board.matrix" :project-id="projectId" />
         </div>

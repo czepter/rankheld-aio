@@ -4,8 +4,6 @@ import type { RuleRow } from "~/utils/rule-rows";
 /* The rail section that reads a group's rules back. */
 defineProps<{
   rows: RuleRow[];
-  /** One sentence on what the rules do from now on. */
-  hint?: string;
 }>();
 
 defineEmits<{ edit: [] }>();
@@ -67,8 +65,5 @@ defineEmits<{ edit: [] }>();
         </template>
       </div>
     </RhRowList>
-    <p v-if="hint && rows.length > 0" class="mt-1.5 text-[13px] text-fg-2">
-      {{ hint }}
-    </p>
   </div>
 </template>

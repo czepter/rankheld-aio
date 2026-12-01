@@ -161,6 +161,24 @@ describe("the clicks column", () => {
     expect(pending(0).lines).toEqual(["noch keine Daten danach"]);
   });
 
+  it("shows the value of a partial window with the days it rests on", () => {
+    expect(
+      clicksAfter(
+        clicks({
+          ...open,
+          status: "partial",
+          before: 50,
+          after: 53,
+          deltaPercent: 6,
+          afterFinalDays: 5,
+        }),
+      ),
+    ).toEqual({ value: "+6 %", tone: "better", lines: ["erst 5 Tage Daten"] });
+    expect(
+      clicksAfter(clicks({ ...open, status: "partial", afterFinalDays: 3 })),
+    ).toEqual({ value: "—", tone: "neutral", lines: ["erst 3 Tage Daten"] });
+  });
+
   it("names the stored days of an incomplete window", () => {
     expect(
       clicksAfter(

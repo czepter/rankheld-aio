@@ -98,12 +98,9 @@ const onSubmit = handleSubmit(async (values) => {
 
     <!-- Card -->
     <div class="bg-card border border-border rounded-md p-8">
-      <h1 class="text-[22px] font-bold tracking-tight text-foreground mb-1.5">
+      <h1 class="text-[22px] font-bold tracking-tight text-foreground mb-6">
         {{ $t("auth.forgotPassword.heading") }}
       </h1>
-      <p class="text-sm text-muted-foreground leading-relaxed mb-6">
-        {{ $t("auth.forgotPassword.subheading") }}
-      </p>
 
       <!-- Success state -->
       <p v-if="submitted" class="text-sm text-muted-foreground mb-6">

@@ -142,13 +142,13 @@ const rowDestination = (row: Record<string, TableCellValue>) =>
 
 const description = computed(
   () =>
-    `${readyCount(overviewState.value, overview.value.pages.length)} Seiten mit HTTP-Status, Erreichbarkeit, Core Web Vitals und Sitemap-Abdeckung.`,
+    `${readyCount(overviewState.value, overview.value.pages.length)} Seiten.`,
 );
 
 const emptyText = computed(() =>
   emptyRowsText({
     loaded: overview.value.pages.length,
-    noData: "Keine Seiten gefunden.",
+    noData: "Keine Seiten.",
   }),
 );
 

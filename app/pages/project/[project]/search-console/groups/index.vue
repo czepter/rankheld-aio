@@ -140,15 +140,14 @@ const filteredGroups = computed(() =>
 
 const description = computed(() =>
   fullStop(
-    `${readyCount(groupsState.value, groups.value.length)} Gruppen bündeln verwandte Suchanfragen und zeigen ihre Leistung ${rangeLabel(performanceFilters.value)}`,
+    `${readyCount(groupsState.value, groups.value.length)} Gruppen ${rangeLabel(performanceFilters.value)}`,
   ),
 );
 
 const emptyText = computed(() =>
   emptyRowsText({
     loaded: groups.value.length,
-    noData:
-      "Noch keine Gruppen. Erstelle eine Gruppe, um verwandte Suchanfragen (z. B. „hochzeitsfotograf“) zu bündeln.",
+    noData: "Keine Gruppen.",
   }),
 );
 
@@ -322,9 +321,7 @@ function resolveGroupErrorMessage(error: unknown): string {
     </div>
 
     <RhCard v-if="suggestionsState === 'failed'" class="mt-3.5">
-      <p class="text-sm text-fg-2" role="alert">
-        Die Vorschläge konnten nicht geladen werden.
-      </p>
+      <p class="text-sm text-fg-2" role="alert">Konnte nicht geladen werden.</p>
     </RhCard>
     <!-- Also while refreshing after a click: removing the card would drop the
          keyboard focus. A new period starts with an empty list. -->
@@ -332,7 +329,7 @@ function resolveGroupErrorMessage(error: unknown): string {
       v-else-if="suggestions.length > 0"
       class="mt-3.5"
       title="Vorschläge"
-      subtitle="Häufige Begriffe aus deinen Suchanfragen, die noch keiner Gruppe zugeordnet sind. Ein Klick erstellt eine Gruppe mit der Regel „enthält“."
+      subtitle="Häufige Begriffe ohne Gruppe"
     >
       <div class="mt-3.5 flex flex-wrap gap-2">
         <button

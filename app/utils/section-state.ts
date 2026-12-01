@@ -25,7 +25,7 @@ export function combineStates(...states: SectionState[]): SectionState {
   return states.includes("loading") ? "loading" : "ready";
 }
 
-export const SECTION_LOADING = "Wird geladen …";
+export const SECTION_LOADING = "Lädt …";
 export const SECTION_FAILED = "Konnte nicht geladen werden.";
 
 /** What a block says instead of its content while it is not ready. */

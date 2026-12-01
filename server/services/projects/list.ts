@@ -1,7 +1,10 @@
 import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as onpageDailyRepo from "#server/repositories/onpage-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
+import * as pageRepo from "#server/repositories/page.repo";
 import * as projectRepo from "#server/repositories/project.repo";
+import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
+import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { getProjectSyncStatuses } from "#server/services/projects/sync-status";
 import { subtractDaysIso } from "#server/utils/date-window";
 
@@ -42,6 +45,20 @@ export type ProjectSignals = {
   asOf: string;
 };
 
+/** The start page card's window: 28 days, compared with the 28 before. */
+export const CARD_WINDOW_DAYS = 28;
+
+export type ProjectCardStats = {
+  /** Clicks of the last 28 days, one entry per day, oldest first. */
+  dailyClicks: number[];
+  clicks28: number;
+  /** Null when the 28 days before hold no data at all. */
+  clicksPrevious28: number | null;
+  keywords: number;
+  pages: number;
+  competitors: number;
+};
+
 export type ProjectListItem = {
   cuid: string;
   name: string;
@@ -59,6 +76,7 @@ export type ProjectListItem = {
   avgPosition: number;
   latestSyncAt: Date | null;
   signals: ProjectSignals | null;
+  card: ProjectCardStats;
 };
 
 /**
@@ -88,6 +106,57 @@ export async function listProjectsForUser(
     propertyIds,
     sinceIsoDate,
   );
+
+  /* Daily clicks of both 28-day windows, batched over all properties. */
+  const windowStart = subtractDaysIso(today, CARD_WINDOW_DAYS * 2 - 1);
+  const currentStart = subtractDaysIso(today, CARD_WINDOW_DAYS - 1);
+  const [dailyRows, keywordCounts, pageCounts, competitorCounts] =
+    await Promise.all([
+      gscDailyRepo.sumByPropertyAndDate(propertyIds, windowStart, today),
+      trackedKeywordRepo.countActiveGroupedByProject(projectIds),
+      pageRepo.countGroupedByProject(projectIds),
+      trackedCompetitorRepo.countGroupedByProject(projectIds),
+    ]);
+  const projectOfProperty = new Map(
+    propertyRows.map((row) => [row.id, row.projectId]),
+  );
+  const clicksByProjectDate = new Map<number, Map<string, number>>();
+  for (const row of dailyRows) {
+    const projectId = projectOfProperty.get(row.projectGscPropertyId);
+    if (projectId === undefined) continue;
+    const days = clicksByProjectDate.get(projectId) ?? new Map();
+    days.set(row.date, (days.get(row.date) ?? 0) + Number(row.clicks));
+    clicksByProjectDate.set(projectId, days);
+  }
+  const countMap = (rows: Array<{ projectId: number; total: number }>) =>
+    new Map(rows.map((row) => [row.projectId, row.total]));
+  const keywordsByProject = countMap(keywordCounts);
+  const pagesByProject = countMap(pageCounts);
+  const competitorsByProject = countMap(competitorCounts);
+
+  const cardOf = (projectId: number): ProjectCardStats => {
+    const days = clicksByProjectDate.get(projectId) ?? new Map();
+    const dailyClicks: number[] = [];
+    for (let i = CARD_WINDOW_DAYS - 1; i >= 0; i--) {
+      dailyClicks.push(days.get(subtractDaysIso(today, i)) ?? 0);
+    }
+    let previous = 0;
+    let hasPrevious = false;
+    for (const [date, clicks] of days) {
+      if (date < currentStart) {
+        previous += clicks;
+        hasPrevious = true;
+      }
+    }
+    return {
+      dailyClicks,
+      clicks28: dailyClicks.reduce((sum, clicks) => sum + clicks, 0),
+      clicksPrevious28: hasPrevious ? previous : null,
+      keywords: keywordsByProject.get(projectId) ?? 0,
+      pages: pagesByProject.get(projectId) ?? 0,
+      competitors: competitorsByProject.get(projectId) ?? 0,
+    };
+  };
 
   const signalRows = await onpageDailyRepo.findLatestSignalsByProjectIds(
     projectIds,
@@ -149,6 +218,7 @@ export async function listProjectsForUser(
       avgPosition: Math.round(avgPosition * 100) / 100,
       latestSyncAt: syncStatuses.get(project.id)?.latestSyncAt ?? null,
       signals: signalsByProject.get(project.id) ?? null,
+      card: cardOf(project.id),
     };
   });
 }
