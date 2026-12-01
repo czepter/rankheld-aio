@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
+import { formatKeywordGroupRuleText } from "~/utils/keyword-group-rule-display";
 import { sectionState } from "~/utils/section-state";
+import { serpGroupRuleTree } from "~/utils/serp-group-rule-tree";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Gruppen" });
 
@@ -100,12 +102,11 @@ const groupColumns = computed(() => [
   },
 ]);
 
+/* A nested rule is stored as one JSON string, so the rules are read as a tree
+   before they are put into words. */
 function ruleSummary(rules: { mode: string; term: string }[]): string {
   if (rules.length === 0) return t("serp.groups.ruleSummaryNone");
-  const first = `„${rules[0]!.term}"`;
-  return rules.length === 1
-    ? first
-    : `${first} ${t("serp.groups.ruleSummaryMore", { count: rules.length - 1 })}`;
+  return formatKeywordGroupRuleText(t, serpGroupRuleTree(rules), []) ?? "—";
 }
 
 const groupRows = computed(() =>

@@ -46,8 +46,16 @@ describe("tracked keyword groups index page", () => {
   });
 
   it("summarises each group's rules so rule-driven groups are distinguishable", () => {
-    expect(source).toContain("ruleSummary");
-    expect(source).toContain("rules");
+    expect(source).toContain("rules: ruleSummary(g.rules)");
+  });
+
+  /* Nested rules are stored as one JSON string, which must not be printed. The
+     sentence itself is covered in keyword-group-rule-display.test.ts. */
+  it("prints the rules with the keyword groups' rule summary", () => {
+    expect(source).toMatch(
+      /formatKeywordGroupRuleText\(t, serpGroupRuleTree\(rules\), \[\]\)/,
+    );
+    expect(source).not.toMatch(/rules\[0\]!?\.term/);
   });
 
   it("offers edit and delete per row", () => {

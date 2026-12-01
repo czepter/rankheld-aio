@@ -1000,7 +1000,6 @@ export default {
       },
       actionsColumnAriaLabel: "Actions",
       ruleSummaryNone: "Manual",
-      ruleSummaryMore: "+{count} rules",
       deleteButton: "Delete",
       deleteConfirm: 'Really delete group "{name}"?',
       errorDelete: "Could not delete the group.",
@@ -1746,6 +1745,7 @@ export default {
       none: "No rules defined.",
       group: "group:",
       negatedGroup: "not met:",
+      negatedText: "not ({rules})",
       joiner: { and: "and", or: "or" },
       field: { query: "Search query", title: "Title", url: "URL" },
       mode: {

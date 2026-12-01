@@ -1016,7 +1016,6 @@ export default {
       },
       actionsColumnAriaLabel: "Aktionen",
       ruleSummaryNone: "Manuell",
-      ruleSummaryMore: "+{count} Regeln",
       deleteButton: "Löschen",
       deleteConfirm: "Gruppe „{name}“ wirklich löschen?",
       errorDelete: "Gruppe konnte nicht gelöscht werden.",
@@ -1772,6 +1771,7 @@ export default {
       none: "Keine Regeln definiert.",
       group: "Gruppe:",
       negatedGroup: "nicht erfüllt:",
+      negatedText: "nicht ({rules})",
       joiner: { and: "und", or: "oder" },
       field: { query: "Suchanfrage", title: "Titel", url: "URL" },
       mode: {
