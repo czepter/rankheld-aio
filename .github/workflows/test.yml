@@ -267,7 +267,7 @@ jobs:
         run: NODE_OPTIONS=--max-old-space-size=8192 npx eslint .
 
       - name: Typecheck
-        run: npx tsc --noEmit
+        run: pnpm typecheck
 
       - name: Unit tests
         run: npx vitest run --project unit

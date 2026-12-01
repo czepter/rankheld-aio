@@ -977,6 +977,8 @@ function selectChartPoint(event: MouseEvent) {
     width: chartWidth.value,
     padding,
   });
+  if (index === null) return;
+
   const point = chartTrend.value[index];
 
   if (!point?.date) return;

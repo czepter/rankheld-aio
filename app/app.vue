@@ -27,13 +27,17 @@ defineOgImage("Default", {
       <template v-for="link in head.link" :key="link.id">
         <Link
           :id="link.id"
-          :hreflang="link.hreflang"
+          :hreflang="'hreflang' in link ? link.hreflang : undefined"
           :href="link.href"
           :rel="link.rel"
         />
       </template>
       <template v-for="meta in head.meta" :key="meta.id">
-        <Meta :id="meta.id" :property="meta.property" :content="meta.content" />
+        <Meta
+          :id="meta.id"
+          :property="meta.property"
+          :content="String(meta.content)"
+        />
       </template>
     </Head>
     <Body>

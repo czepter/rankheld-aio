@@ -177,7 +177,7 @@ Integration tests (`*.itest.ts`) need Postgres with TimescaleDB:
 
 Without `TEST_DATABASE_URL` the integration suites skip themselves.
 
-To check what CI checks: `NODE_OPTIONS=--max-old-space-size=8192 npx eslint .` and `npx tsc --noEmit` (see `.github/workflows/test.yml`). `pnpm lint` is `eslint . --fix && prettier --write`, so it changes files; `pnpm typecheck` runs `nuxi typecheck`.
+To check what CI checks: `NODE_OPTIONS=--max-old-space-size=8192 npx eslint .` and `pnpm typecheck` (see `.github/workflows/test.yml`). `pnpm lint` is `eslint . --fix && prettier --write`, so it changes files; `pnpm typecheck` runs `nuxi typecheck`, which also checks `.vue` files (plain `tsc` does not).
 
 ## Contributing
 
