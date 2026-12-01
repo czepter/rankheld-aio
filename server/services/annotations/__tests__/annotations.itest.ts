@@ -52,6 +52,7 @@ describeIntegration("annotations service reads", () => {
           note: "launched a redesign",
           keywords: ["running shoes"],
           pages: ["/shoes"],
+          kind: "note",
           createdAt: annotation.createdAt.toISOString(),
         },
       ]);

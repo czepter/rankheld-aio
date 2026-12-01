@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -322,4 +322,38 @@ export async function findByConnectionIds(
     .from(projectGscProperties)
     .where(inArray(projectGscProperties.gscConnectionId, connectionIds))
     .execute();
+}
+
+/**
+ * The given projects' properties whose connection needs a reconnect. Only
+ * connections that belong to `userId` count: a property pointing at another
+ * user's connection says nothing to this user.
+ */
+export async function listReauthRequiredByProjectIds(
+  projectIds: number[],
+  userId: string,
+): Promise<Array<{ projectId: number; reauthRequiredAt: Date }>> {
+  if (projectIds.length === 0) return [];
+  const rows = await db
+    .select({
+      projectId: projectGscProperties.projectId,
+      reauthRequiredAt: gscConnections.reauthRequiredAt,
+    })
+    .from(projectGscProperties)
+    .innerJoin(
+      gscConnections,
+      eq(projectGscProperties.gscConnectionId, gscConnections.id),
+    )
+    .where(
+      and(
+        inArray(projectGscProperties.projectId, projectIds),
+        eq(gscConnections.userId, userId),
+        isNotNull(gscConnections.reauthRequiredAt),
+      ),
+    );
+
+  return rows.map((row) => ({
+    projectId: row.projectId,
+    reauthRequiredAt: row.reauthRequiredAt!,
+  }));
 }

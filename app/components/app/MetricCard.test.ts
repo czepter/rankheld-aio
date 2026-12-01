@@ -17,4 +17,16 @@ describe("MetricCard", () => {
     expect(cardClassTokens).not.toContain("border-border");
     expect(cardClassTokens).toContain("bg-card");
   });
+
+  it("lets a long caption wrap instead of cutting it off", () => {
+    const source = readFileSync(componentPath, "utf8");
+    const captionClass = source.match(
+      /<p v-if="caption" class="([^"]+)">\s*\{\{ caption \}\}/,
+    )?.[1];
+
+    expect(captionClass).toBeDefined();
+    expect(captionClass).not.toMatch(
+      /truncate|whitespace-nowrap|line-clamp|(^|\s)(w|max-w)-/,
+    );
+  });
 });

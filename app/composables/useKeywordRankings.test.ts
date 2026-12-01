@@ -20,4 +20,16 @@ describe("useKeywordRankings composable cache keys", () => {
     expect(source).toContain("SerpDateFilters");
     expect(source).toContain("ProjectPerformanceFilters");
   });
+
+  it("hands out status and error for rankings, whose default reads as empty", async () => {
+    const source = await import("node:fs").then((fs) =>
+      fs.readFileSync("app/composables/useKeywordRankings.ts", "utf8"),
+    );
+    const rankings = source.slice(
+      source.indexOf("export function useKeywordRankings("),
+      source.indexOf("export type SerpDateFilters"),
+    );
+    expect(rankings).toContain("const { data, refresh, error, status } =");
+    expect(rankings).toContain("return { data, refresh, error, status };");
+  });
 });

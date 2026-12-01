@@ -1,0 +1,468 @@
+/* What the keyword detail shows, derived from the two payloads. A value that a
+   source does not have is left out, never shown as zero. */
+import type {
+  QueryRow,
+  ProjectPageListItem,
+} from "~/composables/useProjectData";
+import type { KeywordTargetStatus } from "~~/shared/types/keyword-target-pages";
+import type {
+  KeywordRankingDetail,
+  RankHistoryPoint,
+  SerpSnapshot,
+} from "~~/shared/types/serp-rankings";
+import type { PerformanceTrendPoint } from "~~/shared/utils/project-performance-chart";
+import type { RhFact, RhKpiItem } from "~/utils/rh-types";
+import type { DetailChartMetric } from "./detail-chart";
+import {
+  formatAveragePosition,
+  formatCount,
+  formatPercentNumber,
+  formatRankChange,
+} from "./detail-format";
+import { formatShortDay } from "./rh-chart";
+import { serpFoundRateCaption } from "./serp-found-rate";
+import { classifyPresence } from "~~/shared/utils/serp-presence";
+import {
+  competitorsAhead,
+  topHistoryCompetitors,
+} from "./keyword-detail-match";
+import {
+  deltaTone,
+  formatCountDelta,
+  formatPercentDelta,
+  formatPointDelta,
+  formatPositionDelta,
+  type DeltaTranslate,
+} from "./rh-delta";
+
+export type QueryDetailData = {
+  query: string | null;
+  keywordQuery: {
+    id: string;
+    firstSeenDate: string | null;
+    lastSeenDate: string | null;
+    targetPage: { id: string | null; url: string } | null;
+  } | null;
+  targetStatus: KeywordTargetStatus;
+  /**
+   * Always "all". `gsc_daily_query_page` has no country column and GSC's
+   * query x page x country cross-section is never synced, so the ranked pages
+   * cover every country no matter what the country filter says. The filter
+   * does narrow the trend chart, so the page has to say so.
+   */
+  pageAttributionCountryScope: "all";
+  requestedCountry: string;
+  pages: ProjectPageListItem[];
+  historicalPages: Array<ProjectPageListItem & { lastDate: string }>;
+  trend: PerformanceTrendPoint[];
+  deltas: {
+    clicks: number | null;
+    impressions: number | null;
+    ctr: number;
+    position: number;
+  };
+  coverage: {
+    pageCount: number;
+    pageCountDelta: number;
+    bestPosition: number | null;
+    bestPositionDelta: number;
+    top3Count: number;
+    top3CountDelta: number;
+    top10Count: number;
+    top10CountDelta: number;
+  };
+  bestPage: ProjectPageListItem | null;
+  lastDate: string | null;
+};
+
+type Translate = (
+  key: string,
+  params?: Record<string, unknown>,
+  plural?: number,
+) => string;
+
+/** Percent changes of clicks and impressions, a point change of the CTR. */
+export const percentChange = (delta: number | null | undefined) =>
+  typeof delta === "number"
+    ? {
+        change: formatPercentDelta(delta),
+        tone: deltaTone(delta, { digits: 1 }),
+      }
+    : {};
+
+export const pointChange = (
+  t: DeltaTranslate,
+  delta: number | null | undefined,
+) =>
+  typeof delta === "number"
+    ? { change: formatPointDelta(t, delta), tone: deltaTone(delta) }
+    : {};
+
+/** Average position, current minus previous: a negative number is better. */
+export const positionChange = (
+  t: DeltaTranslate,
+  delta: number | null | undefined,
+) =>
+  typeof delta === "number"
+    ? {
+        change: formatPositionDelta(t, delta),
+        tone: deltaTone(delta, { lowerIsBetter: true, digits: 1 }),
+      }
+    : {};
+
+export function keywordKpis(input: {
+  t: Translate;
+  detail: KeywordRankingDetail | null;
+  snapshot: SerpSnapshot | null;
+  row: QueryRow | null;
+  deltas: QueryDetailData["deltas"] | null;
+}): RhKpiItem[] {
+  const { t, detail, snapshot, row, deltas } = input;
+  const items: RhKpiItem[] = [];
+
+  if (detail) {
+    if (!detail.pending && detail.lastMeasuredAt) {
+      /* `change` is previous minus current, so positive already means
+         improved and must not be turned around again. */
+      const change = formatRankChange(t, detail.change);
+      /* A spot in the similar-sites block is no ranking: the value stays "—"
+         and only the line below says where the domain does show up. */
+      const blockOnly =
+        classifyPresence(
+          detail.position,
+          detail.compareSites.latest?.ownPosition ?? null,
+        ) === "block";
+      items.push({
+        key: "position",
+        label: t("detail.keyword.kpi.position"),
+        value: detail.position === null ? "—" : String(detail.position),
+        change:
+          detail.position === null
+            ? t(
+                blockOnly
+                  ? "serp.compareSites.inBlock"
+                  : "detail.keyword.kpi.notRanking",
+              )
+            : change,
+        tone: detail.position === null ? "neutral" : deltaTone(detail.change),
+      });
+    }
+  } else if (row && row.position !== null) {
+    items.push({
+      key: "position",
+      label: t("detail.keyword.kpi.avgPosition"),
+      value: formatAveragePosition(row.position),
+      ...positionChange(t, deltas?.position),
+    });
+  }
+
+  if (row) {
+    items.push(
+      {
+        key: "clicks",
+        label: t("detail.keyword.kpi.clicks"),
+        value: formatCount(row.clicks),
+        ...percentChange(deltas?.clicks),
+      },
+      {
+        key: "impressions",
+        label: t("detail.keyword.kpi.impressions"),
+        value: formatCount(row.impressions),
+        ...percentChange(deltas?.impressions),
+      },
+      {
+        key: "ctr",
+        label: t("detail.keyword.kpi.ctr"),
+        value: formatPercentNumber(row.ctr),
+        unit: "%",
+        ...pointChange(t, deltas?.ctr),
+      },
+    );
+  }
+
+  if (detail && detail.searchVolume !== null) {
+    items.push({
+      key: "volume",
+      label: t("detail.keyword.kpi.searchVolume"),
+      value: formatCount(detail.searchVolume),
+      change: t("detail.keyword.kpi.perMonth"),
+      tone: "neutral",
+    });
+  }
+
+  const ahead =
+    detail && snapshot
+      ? competitorsAhead(snapshot.competitors, snapshot.ownRank)
+      : null;
+  if (ahead) {
+    items.push({
+      key: "ahead",
+      label: t("detail.keyword.kpi.ahead"),
+      value: String(ahead.ahead),
+      change: t("detail.keyword.kpi.aheadOf", { total: ahead.total }),
+      tone: "neutral",
+    });
+  }
+
+  return items;
+}
+
+/** GSC reports CTR and position per day only where it has them. */
+const trendPoints = (
+  trend: readonly PerformanceTrendPoint[],
+  key: "clicks" | "impressions" | "position",
+) =>
+  trend.map((point) => ({
+    date: point.date,
+    value: typeof point[key] === "number" ? (point[key] as number) : null,
+  }));
+
+export function keywordChartMetrics(input: {
+  t: Translate;
+  /** True when the SERP half of the page is shown. */
+  tracked: boolean;
+  daily: boolean;
+  ownName: string;
+  history: readonly RankHistoryPoint[];
+  /** Null without a matching Search Console query. */
+  gscTrend: readonly PerformanceTrendPoint[] | null;
+  countryFiltered: boolean;
+}): DetailChartMetric[] {
+  const { t, tracked, history, gscTrend } = input;
+  const rivals = tracked ? topHistoryCompetitors(history) : [];
+  const countryNote =
+    tracked && input.countryFiltered
+      ? t("detail.keyword.chart.countryNote")
+      : null;
+  const sentence = (...parts: Array<string | null>) =>
+    parts.filter(Boolean).join(" · ");
+
+  const metrics: DetailChartMetric[] = [
+    {
+      key: "position",
+      label: t("detail.keyword.chart.position"),
+      title: t(
+        !tracked
+          ? "detail.keyword.chart.avgPositionTitle"
+          : input.daily
+            ? "detail.keyword.chart.positionDailyTitle"
+            : "detail.keyword.chart.positionTitle",
+      ),
+      subtitle: tracked
+        ? sentence(
+            t(
+              rivals.length > 0
+                ? "detail.keyword.chart.positionRivals"
+                : "detail.keyword.chart.positionOwn",
+            ),
+            countryNote,
+          )
+        : t("detail.keyword.chart.avgPositionSubtitle"),
+      kind: "line",
+      inverted: true,
+      axis: "position",
+      series: [
+        {
+          key: "own",
+          name: input.ownName,
+          color: "blue",
+          points: tracked
+            ? history.map((point) => ({
+                date: point.date,
+                value: point.exactRank,
+              }))
+            : trendPoints(gscTrend ?? [], "position"),
+        },
+        ...rivals.map((rival, index) => ({
+          key: rival.domain,
+          name: rival.label ?? rival.domain,
+          color: index === 0 ? ("orange" as const) : ("grey" as const),
+          points: history.map((point) => ({
+            date: point.date,
+            value:
+              point.competitorRanks?.find(
+                (entry) => entry.domain === rival.domain,
+              )?.rank ?? null,
+          })),
+        })),
+      ],
+    },
+    {
+      key: "clicks",
+      label: t("detail.keyword.chart.clicks"),
+      title: t("detail.keyword.chart.clicksTitle"),
+      subtitle: gscTrend
+        ? t("detail.keyword.chart.gscSource")
+        : t("detail.keyword.chart.clicksMeasuredDays"),
+      kind: "bar",
+      axis: "count",
+      unit: t("detail.keyword.chart.clicks"),
+      series: [
+        {
+          key: "clicks",
+          name: t("detail.keyword.chart.clicks"),
+          color: "blue",
+          points: gscTrend
+            ? trendPoints(gscTrend, "clicks")
+            : history.map((point) => ({
+                date: point.date,
+                value: point.gscClicks,
+              })),
+        },
+      ],
+    },
+  ];
+
+  if (gscTrend) {
+    metrics.push({
+      key: "impressions",
+      label: t("detail.keyword.chart.impressions"),
+      title: t("detail.keyword.chart.impressionsTitle"),
+      subtitle: t("detail.keyword.chart.gscSource"),
+      kind: "line",
+      axis: "count",
+      series: [
+        {
+          key: "impressions",
+          name: t("detail.keyword.chart.impressions"),
+          color: "blue",
+          points: trendPoints(gscTrend, "impressions"),
+        },
+      ],
+    });
+  }
+
+  if (tracked) {
+    metrics.push({
+      key: "serpMovement",
+      label: t("detail.keyword.chart.movement"),
+      title: t("detail.keyword.chart.movementTitle"),
+      subtitle: sentence(
+        t("detail.keyword.chart.movementSubtitle"),
+        countryNote,
+      ),
+      kind: "bar",
+      axis: "count",
+      unit: t("detail.keyword.chart.movementUnit"),
+      series: [
+        {
+          key: "serpMovement",
+          name: t("detail.keyword.chart.movement"),
+          color: "blue",
+          points: history.map((point) => ({
+            date: point.date,
+            value: point.serpMovement,
+          })),
+        },
+      ],
+    });
+  }
+
+  return metrics;
+}
+
+const withNote = (value: string, note: string | null) =>
+  note ? `${value} (${note})` : value;
+
+/**
+ * The headline numbers of the selected period that have no tile or chart of
+ * their own: from the tracking, then from the query's ranked pages.
+ */
+export function keywordPeriodFacts(input: {
+  t: Translate;
+  detail: KeywordRankingDetail | null;
+  snapshot: SerpSnapshot | null;
+  coverage: QueryDetailData["coverage"] | null;
+}): RhFact[] {
+  const { t, detail, snapshot, coverage } = input;
+  const facts: RhFact[] = [];
+  const add = (key: string, value: string) =>
+    facts.push({ key, label: t(`detail.keyword.facts.${key}`), value });
+  const onDay = (position: number, date: string | null) =>
+    date
+      ? t("detail.keyword.facts.onDay", {
+          position,
+          date: formatShortDay(date),
+        })
+      : String(position);
+
+  if (detail) {
+    if (detail.avgPosition !== null) {
+      add(
+        "avgPosition",
+        withNote(
+          formatAveragePosition(detail.avgPosition),
+          detail.avgPositionDelta === null
+            ? null
+            : formatPositionDelta(t, detail.avgPositionDelta),
+        ),
+      );
+    }
+    /* How many measured days the average rests on. */
+    const foundRate = serpFoundRateCaption(detail, t);
+    if (foundRate) add("foundRate", foundRate);
+    if (detail.bestPosition !== null) {
+      add("best", onDay(detail.bestPosition, detail.bestPositionDate));
+    }
+    if (detail.worstPosition !== null) {
+      add("worst", onDay(detail.worstPosition, detail.worstPositionDate));
+    }
+    if (detail.bestPosition !== null && detail.worstPosition !== null) {
+      const places = detail.worstPosition - detail.bestPosition;
+      add("range", t("detail.keyword.facts.places", { count: places }, places));
+    }
+    if (snapshot) {
+      /* Without an earlier measurement there is no movement to report. */
+      add(
+        "movement",
+        snapshot.previousMeasuredAt !== null
+          ? t("serp.detail.kpi.movementDetail", {
+              entered: snapshot.movement.entered,
+              left: snapshot.movement.left,
+            })
+          : "—",
+      );
+    }
+    if (detail.gscAvgPosition !== null) {
+      add("gscAvgPosition", formatAveragePosition(detail.gscAvgPosition));
+    }
+    if (detail.gscClicks !== null) {
+      add("gscClicks", formatCount(detail.gscClicks));
+    }
+  }
+
+  if (coverage && coverage.pageCount > 0) {
+    add(
+      "pageCount",
+      withNote(
+        formatCount(coverage.pageCount),
+        formatCountDelta(coverage.pageCountDelta),
+      ),
+    );
+    if (coverage.bestPosition !== null) {
+      add(
+        "bestPagePosition",
+        withNote(
+          formatAveragePosition(coverage.bestPosition),
+          formatPositionDelta(t, coverage.bestPositionDelta),
+        ),
+      );
+    }
+    add(
+      "top3Pages",
+      withNote(
+        formatCount(coverage.top3Count),
+        formatCountDelta(coverage.top3CountDelta),
+      ),
+    );
+    add(
+      "top10Pages",
+      withNote(
+        formatCount(coverage.top10Count),
+        formatCountDelta(coverage.top10CountDelta),
+      ),
+    );
+  }
+
+  return facts;
+}

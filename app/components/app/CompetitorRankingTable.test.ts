@@ -70,3 +70,32 @@ describe("CompetitorRankingTable density", () => {
     expect(source).toContain("rankedCountByDomain");
   });
 });
+
+describe("CompetitorRankingTable similar-sites block column", () => {
+  it("places the column after coverage and before the duel column", () => {
+    const coverage = source.indexOf('{ key: "coverage"');
+    const compareSites = source.indexOf('{ key: "compareSites"');
+    const duel = source.indexOf('{ key: "duel"');
+    expect(coverage).toBeGreaterThan(-1);
+    expect(compareSites).toBeGreaterThan(coverage);
+    expect(duel).toBeGreaterThan(compareSites);
+    expect(source).toContain("serp.competitors.columns.compareSites");
+  });
+
+  it("sorts the column by the count, not by its text", () => {
+    expect(source).toMatch(
+      /columnKey === 'compareSites'\s*\? \(row\.compareSitesDays as number\)/,
+    );
+  });
+
+  it("says there is no measurement instead of printing zero of zero", () => {
+    expect(source).toContain('v-if="row.measuredDays === 0"');
+    expect(source).toContain("serp.competitors.compareSites.noMeasurements");
+    expect(source).toContain("serp.competitors.compareSites.count");
+  });
+
+  it("scrolls sideways instead of clipping a wide table", () => {
+    expect(source).toContain("overflow-x-auto");
+    expect(source).not.toContain("prototype-card overflow-hidden");
+  });
+});

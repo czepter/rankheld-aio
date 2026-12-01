@@ -26,6 +26,13 @@ describe("project syncs state", () => {
     expect(shouldShowDisconnectedPropertyState(false, property)).toBe(true);
   });
 
+  it("claims nothing about the property after a failed request", () => {
+    expect(shouldShowConnectAction(false, null, true)).toBe(false);
+    expect(shouldShowDisconnectedPropertyState(false, null, true)).toBe(false);
+    expect(shouldShowReconnectAction(false, null)).toBe(false);
+    expect(canStartSync(false, null)).toBe(false);
+  });
+
   it("enables sync actions when a property is loaded", () => {
     const property = { id: 1 };
 

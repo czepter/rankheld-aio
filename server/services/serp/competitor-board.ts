@@ -9,6 +9,10 @@ import {
   weekStartIso,
 } from "~~/shared/utils/competitor-board";
 import { avgPosition } from "~~/shared/utils/serp-position";
+import {
+  type CompareSitesPresence,
+  summarizeCompareSites,
+} from "./competitor-block-presence";
 import { normalizeDomain } from "./competitors";
 import { toItems, visibilityScore } from "./ranking-shapes";
 
@@ -23,7 +27,9 @@ import { toItems, visibilityScore } from "./ranking-shapes";
  *
  * Ranking metrics and matrix positions both come from the LATEST measurement
  * of each keyword inside the window, so the two zones can never disagree.
- * `series` is the only part that walks every measured day.
+ * `series` is the only part of the organic numbers that walks every measured
+ * day. `compareSites` counts every row of the window too, and feeds nothing
+ * else.
  */
 
 export type CompetitorBoardFilters = {
@@ -56,6 +62,7 @@ export type CompetitorBoardRankingRow = {
   avgPosition: number | null;
   coveragePct: number;
   overlapCount: number | null;
+  compareSites: CompareSitesPresence;
 };
 
 export type CompetitorBoardMatrix = {
@@ -268,7 +275,7 @@ export async function buildCompetitorBoard(
 
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
   const [rows, comparisonRows] = await Promise.all([
-    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
+    serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
       serpKeywordIds,
       filters.startDate,
       filters.endDate,
@@ -306,6 +313,7 @@ export async function buildCompetitorBoard(
         avgPosition: now.avgPosition,
         coveragePct: now.coveragePct,
         overlapCount: participant.own ? null : now.overlapCount,
+        compareSites: summarizeCompareSites(rows, participant.domain),
       };
     })
     .sort((left, right) => right.visibility - left.visibility)

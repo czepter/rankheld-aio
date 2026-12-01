@@ -20,7 +20,8 @@ export type SerpFeatureFlag =
   | "top_stories"
   | "related_searches"
   | "ai_overview"
-  | "sitelinks";
+  | "sitelinks"
+  | "compare_sites";
 
 export type SerpSitelink = {
   title: string;
@@ -76,6 +77,11 @@ export type SerpFeatureItem = {
    * practice only populated for local_pack entries — DataForSEO doesn't
    * document this field for the other feature types we extract. */
   cid: string | null;
+  /** The raw source label of a compare_sites entry (a hostname, possibly
+   * truncated, or a note that there is no website). Only compare_sites items
+   * carry the key, and rows measured before it was captured lack it. Stored
+   * as data, never rendered. */
+  source?: string | null;
 };
 
 /** Per-keyword competitor rollup carried on the tracked-keywords listing. */
@@ -208,16 +214,40 @@ export type KeywordRankingDetail = {
   avgPosition: number | null;
   /** current window's avgPosition minus the comparison window's — same current-minus-previous convention as GSC's positionDelta; negative = improved. */
   avgPositionDelta: number | null;
+  /** days with a measurement within the selected date range. */
+  measuredDays: number;
+  /** days within the selected date range on which a rank was found; the basis of avgPosition/best/worst. */
+  foundDays: number;
   change: number | null;
   features: SerpFeatureFlag[];
   searchVolume: number | null;
-  /** GSC average position for the matching normalized query, null if no GSC match. */
+  /** GSC average position for the matching normalized query. Always covers the last 28 days up to today, independent of the selected date range; null if no GSC match. */
   gscAvgPosition: number | null;
   /** GSC clicks over the last 28 days, null if no GSC match. */
   gscClicks: number | null;
   gscClicksChangePercent: number | null;
   lastMeasuredAt: string | null;
   pending: boolean;
+  /** Presence in the similar-sites block (`compare_sites`). A spot in that
+   * block is not a ranking and never feeds any position field above. */
+  compareSites: {
+    /** Measured days in the selected window. */
+    measuredDays: number;
+    /** Of those, days with the block on the page. */
+    onPageDays: number;
+    /** Of those, days with the own domain in the block. */
+    ownDays: number;
+    /** From the true latest measurement, like `features`; null when there is
+     * no measurement or the latest one has no block. */
+    latest: {
+      /** The block's page position, null when unknown. */
+      blockPosition: number | null;
+      /** The own spot inside the block, null when not in it. */
+      ownPosition: number | null;
+      /** The own entry's link, stored unmodified. */
+      url: string | null;
+    } | null;
+  };
 };
 
 export type RankHistoryPoint = {
@@ -241,6 +271,16 @@ export type RankHistoryPoint = {
   bestRankRolling: number | null;
   worstRankRolling: number | null;
   rankRangeRolling: number | null;
+  /** Similar-sites block that day; null when there is no measurement. Never
+   * part of exactRank or the rolling values. */
+  compareSitesOnPage: boolean | null;
+  /** The block's page position, null without a block or when unknown. */
+  compareSitesBlockPosition: number | null;
+  /** The own spot inside the block, null when not in it. */
+  compareSitesOwnPosition: number | null;
+  /** The tracked competitors that stood on this SERP that day, with their
+   * best rank. Absent when the project tracks no competitors. */
+  competitorRanks?: { domain: string; label: string | null; rank: number }[];
 };
 
 export type RankHistoryResponse = {

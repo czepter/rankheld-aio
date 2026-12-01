@@ -66,7 +66,7 @@ defineEmits<{
 
         <form v-else class="space-y-5" @submit.prevent="$emit('submit')">
           <div class="space-y-2">
-            <label class="text-xs font-medium uppercase text-muted-foreground">
+            <label class="text-xs font-medium text-muted-foreground">
               Property
             </label>
             <div class="space-y-2">
@@ -105,7 +105,7 @@ defineEmits<{
           <div class="max-w-40 space-y-2">
             <label
               for="backfill-months"
-              class="text-xs font-medium uppercase text-muted-foreground"
+              class="text-xs font-medium text-muted-foreground"
             >
               Backfill Monate
             </label>

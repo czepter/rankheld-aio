@@ -6,6 +6,8 @@ import {
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
+import { barPercent, largest, sumOf } from "~/utils/rh-list";
+import { sectionState } from "~/utils/section-state";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
@@ -110,7 +112,7 @@ const emptyResponse = (): StrikingDistanceResponse => ({
 });
 
 // Only this view's own route: the heavy project data bundle is not needed.
-const { data, error } = await useAsyncData(
+const { data, error, status } = await useAsyncData(
   computed(() => `striking-distance:${projectId}:${filterQueryString.value}`),
   () =>
     $fetch<StrikingDistanceResponse>(
@@ -126,13 +128,9 @@ if (error.value?.statusCode === 404) {
 
 useHead({ title: () => t("opportunities.title") });
 
-const crumbs = computed(() => [
-  {
-    label: t("opportunities.crumbPerformance"),
-    to: localePath(`/project/${projectId}`),
-  },
-  { label: t("opportunities.title") },
-]);
+/* The default answer holds no window, which reads as "no data". */
+const listState = computed(() => sectionState(status.value, data.value));
+const listLabels = useRhListLabels();
 
 /* ── Freshness line ──────────────────────────────────────────────────────── */
 
@@ -224,7 +222,7 @@ const emptyText = computed(() => {
 /* ── Table ───────────────────────────────────────────────────────────────── */
 
 const columns = computed(() => [
-  { key: "query", label: t("opportunities.columns.query") },
+  { key: "query", label: t("opportunities.columns.query"), clip: true },
   {
     key: "impressions",
     label: t("opportunities.columns.impressions"),
@@ -245,13 +243,34 @@ const columns = computed(() => [
     label: t("opportunities.columns.position"),
     align: "right" as const,
   },
-  { key: "bestPage", label: t("opportunities.columns.bestPage") },
+  {
+    key: "bestPage",
+    label: t("opportunities.columns.bestPage"),
+    clip: true,
+  },
   {
     key: "trend",
     label: t("opportunities.columns.trend"),
     align: "right" as const,
   },
 ]);
+
+const maxClicks = computed(() =>
+  largest(data.value.rows.map((row) => row.clicks)),
+);
+const sumText = computed(() =>
+  t("listPages.opportunities.clicksSum", {
+    clicks: formatInt(sumOf(data.value.rows.map((row) => row.clicks))),
+  }),
+);
+/* With more matches than rows, the row count is not the total. */
+const totalText = computed(() =>
+  data.value.totalMatches > data.value.rows.length
+    ? t("listPages.opportunities.shownTotal", {
+        count: formatInt(data.value.rows.length),
+      })
+    : null,
+);
 
 // The cells show formatted text; the *Sort fields carry the numbers so a
 // column sorts by value rather than by the German-formatted string.
@@ -262,6 +281,7 @@ const rows = computed<DataRow[]>(() =>
     impressionsSort: row.impressions,
     clicks: formatInt(row.clicks),
     clicksSort: row.clicks,
+    clicksShare: barPercent(row.clicks, maxClicks.value),
     ctr: formatPct(row.ctr),
     ctrSort: row.ctr,
     position: formatPosition(row.position),
@@ -291,8 +311,8 @@ const sortValueFor = (row: DataRow, columnKey: string) => {
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader :title="t('opportunities.title')" :crumbs="crumbs">
+  <div class="px-[34px] pt-[30px] pb-14">
+    <RhPageHeader :title="t('opportunities.title')" :description="description">
       <template #actions>
         <AppPrototypeDateRangeFilter
           :label="t('opportunities.filterPeriod')"
@@ -304,47 +324,61 @@ const sortValueFor = (row: DataRow, columnKey: string) => {
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
           @update:filters="updatePerformanceFilters"
         />
-        <AppPrototypeSelectFilter
-          :label="t('opportunities.filterCountry')"
-          :model-value="performanceFilters.country"
-          :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
-          @update:model-value="updatePerformanceFilter('country', $event)"
-        />
       </template>
-    </AppPrototypePageHeader>
-    <section class="prototype-content space-y-3">
-      <p class="text-sm text-muted-foreground">{{ description }}</p>
-      <p class="text-xs text-muted-foreground">
-        {{ freshnessParts.join(" · ") }}
-      </p>
-      <p v-if="data.windowClamped" class="text-xs text-amber-500">
-        {{
-          t("opportunities.windowClamped", {
-            days: STRIKING_DISTANCE_MAX_WINDOW_DAYS,
-          })
-        }}
-      </p>
+    </RhPageHeader>
+
+    <RhFilterBar class="mt-[26px]">
+      <AppPrototypeSelectFilter
+        :label="t('opportunities.filterCountry')"
+        :model-value="performanceFilters.country"
+        :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+        @update:model-value="updatePerformanceFilter('country', $event)"
+      />
+    </RhFilterBar>
+
+    <section class="mt-3.5 space-y-2.5">
+      <template v-if="listState === 'ready'">
+        <p class="text-[13px] text-fg-2">
+          {{ freshnessParts.join(" · ") }}
+        </p>
+        <p v-if="data.windowClamped" class="text-[13px] text-amber">
+          {{
+            t("opportunities.windowClamped", {
+              days: STRIKING_DISTANCE_MAX_WINDOW_DAYS,
+            })
+          }}
+        </p>
+      </template>
       <p
         v-if="performanceFilters.country !== 'all'"
-        class="text-xs text-muted-foreground"
+        class="text-[13px] text-fg-2"
       >
         {{ t("opportunities.bestPageCountryHint") }}
       </p>
 
-      <div class="prototype-card overflow-hidden">
-        <AppPrototypeDataTable
-          :columns="columns"
-          :rows="rows"
-          :row-href="rowHref"
-          link-column-key="query"
-          :sort-value-for="sortValueFor"
-          :empty-text="emptyText"
-        >
-          <template #cell-trend="{ row }">
-            <AppRankDeltaCell :change="trendOf(row)" />
-          </template>
-        </AppPrototypeDataTable>
-      </div>
+      <RhListTable
+        :columns="columns"
+        :rows="rows"
+        :state="listState"
+        :labels="listLabels"
+        :reset-key="filterQueryString"
+        :sum-text="sumText"
+        :total-text="totalText"
+        :row-href="rowHref"
+        link-column-key="query"
+        :sort-value-for="sortValueFor"
+        :empty-text="emptyText"
+      >
+        <template #cell-clicks="{ row }">
+          <RhBarCell
+            :value="String(row.clicks)"
+            :percent="Number(row.clicksShare)"
+          />
+        </template>
+        <template #cell-trend="{ row }">
+          <AppRankDeltaCell :change="trendOf(row)" />
+        </template>
+      </RhListTable>
     </section>
   </div>
 </template>

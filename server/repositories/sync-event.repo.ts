@@ -1,4 +1,16 @@
-import { and, desc, eq, inArray, isNotNull, like, lt, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  like,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import { syncEvents } from "#server/db/schema.postgres";
@@ -107,4 +119,49 @@ export async function insertEvent(
 ): Promise<SyncEventRow | undefined> {
   const rows = await db.insert(syncEvents).values(values).returning();
   return rows[0];
+}
+
+/**
+ * The given projects' failures since `since`, one row per project and type,
+ * newest first: failed SERP measurements, and errors of the GSC sync (those
+ * carry a property; other errors are not listed by the sync settings).
+ */
+export async function summarizeProblemsByProjectIds(
+  projectIds: number[],
+  since: Date,
+  limit: number,
+) {
+  if (projectIds.length === 0) return [];
+  /* A `timestamp` aggregate arrives as a naive string; the column's own
+     decoder reads it as UTC (see gsc-daily.repo.ts). */
+  const newest = sql<Date>`MAX(${syncEvents.createdAt})`;
+
+  return db
+    .select({
+      projectId: syncEvents.projectId,
+      type: syncEvents.type,
+      count: sql<number>`COUNT(*)`.mapWith(Number),
+      newestAt: newest.mapWith(syncEvents.createdAt),
+    })
+    .from(syncEvents)
+    .where(
+      and(
+        inArray(syncEvents.projectId, projectIds),
+        gte(syncEvents.createdAt, since),
+        or(
+          eq(syncEvents.type, "serp-measurement-failed"),
+          and(
+            eq(syncEvents.type, "error"),
+            isNotNull(syncEvents.projectGscPropertyId),
+          ),
+        ),
+      ),
+    )
+    .groupBy(syncEvents.projectId, syncEvents.type)
+    .orderBy(
+      desc(sql`MAX(${syncEvents.createdAt})`),
+      asc(syncEvents.projectId),
+      asc(syncEvents.type),
+    )
+    .limit(limit);
 }

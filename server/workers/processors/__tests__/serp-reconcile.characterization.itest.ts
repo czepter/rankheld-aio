@@ -258,6 +258,7 @@ describeIntegration("processSerpReconcile", () => {
       staleDirect: 0,
       abandoned: 0,
       failures: 0,
+      foreignSkipped: 0,
       missingFilled: 0,
     });
 

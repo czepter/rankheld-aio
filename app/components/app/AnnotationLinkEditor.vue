@@ -7,7 +7,7 @@ const props = withDefaults(
     suggestions?: string[];
   }>(),
   {
-    placeholder: "Link hinzufügen",
+    placeholder: undefined,
     suggestions: () => [],
   },
 );
@@ -73,7 +73,7 @@ function removeValue(value: string) {
             <button
               type="button"
               class="text-muted-foreground hover:text-foreground"
-              :aria-label="`${value} entfernen`"
+              :aria-label="$t('detail.noteModal.removeLink', { value })"
               @click="removeValue(value)"
             >
               <Icon name="lucide:x" class="size-3" aria-hidden="true" />
@@ -82,7 +82,7 @@ function removeValue(value: string) {
           <input
             v-model="query"
             class="min-w-28 flex-1 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-muted-foreground"
-            :placeholder="placeholder"
+            :placeholder="placeholder ?? $t('detail.noteModal.addLink')"
             autocomplete="off"
             @focus="isOpen = true"
             @input="isOpen = true"

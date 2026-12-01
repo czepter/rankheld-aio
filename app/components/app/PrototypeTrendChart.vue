@@ -36,6 +36,7 @@ import {
   type PerformanceChartScale,
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
+import { seriesInk } from "~/utils/series-ink";
 
 type AnnotationContext = {
   keywords?: readonly string[];
@@ -416,8 +417,10 @@ const hasVisibleSeries = computed(
 
 const strokeOpacity = computed(() => (hasSeveralSeries.value ? 0.95 : 1));
 
-const axisColor = (index: number) =>
-  series.value[index]?.color ?? "currentColor";
+const axisColor = (index: number) => {
+  const color = series.value[index]?.color;
+  return color ? seriesInk(color) : "currentColor";
+};
 
 const axisStyle = (index: number) => ({ fill: axisColor(index) });
 
@@ -904,7 +907,7 @@ async function saveAnnotation() {
   } catch (error) {
     console.error("Failed to save chart annotation", error);
     annotations.value = previousAnnotations;
-    annotationCreateError.value = "Annotation konnte nicht gespeichert werden.";
+    annotationCreateError.value = "Notiz konnte nicht gespeichert werden.";
   } finally {
     annotationsPending.value = false;
   }
@@ -940,7 +943,7 @@ async function saveAnnotationDetail(payload: AnnotationDetailSavePayload) {
     annotationDetailModalOpen.value = false;
   } catch (error) {
     console.error("Failed to update chart annotation", error);
-    annotationDetailError.value = "Annotation konnte nicht gespeichert werden.";
+    annotationDetailError.value = "Notiz konnte nicht gespeichert werden.";
   } finally {
     annotationsPending.value = false;
   }
@@ -1043,11 +1046,11 @@ defineExpose({
           variant="outline"
           size="sm"
           class="h-8 gap-1.5 px-2.5 text-xs"
-          aria-label="Anmerkung hinzufügen"
+          aria-label="Notiz hinzufügen"
           @click="openAnnotationDialog(hoverPoint)"
         >
           <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />
-          <span class="hidden sm:inline">Anmerkung</span>
+          <span class="hidden sm:inline">Notiz</span>
         </Button>
         <Button
           type="button"
@@ -1082,7 +1085,7 @@ defineExpose({
           </SelectContent>
         </Select>
         <span v-if="annotationsPending" class="sr-only" aria-live="polite">
-          Annotationen werden geladen
+          Notizen werden geladen
         </span>
       </div>
     </div>
@@ -1214,7 +1217,7 @@ defineExpose({
           class="cursor-pointer outline-none"
           role="button"
           tabindex="0"
-          :aria-label="`Annotation ${annotation.number}: ${annotation.label}`"
+          :aria-label="`Notiz ${annotation.number}: ${annotation.label}`"
           @pointerenter="showAnnotationMarker(annotation)"
           @pointerleave="hideAnnotationMarker(annotation)"
           @focus="showAnnotationMarker(annotation)"
@@ -1273,7 +1276,7 @@ defineExpose({
             class="text-[12px] font-semibold"
             fill="var(--popover-foreground)"
           >
-            Annotation {{ activeAnnotationMarker.number }}
+            Notiz {{ activeAnnotationMarker.number }}
           </text>
           <text
             x="16"
@@ -1422,7 +1425,7 @@ defineExpose({
               class="text-[11px]"
               fill="var(--muted-foreground)"
             >
-              eine Anmerkung hinzuzufügen
+              eine Notiz hinzuzufügen
             </text>
           </g>
         </g>
@@ -1439,7 +1442,7 @@ defineExpose({
     >
       <div class="mb-4 flex items-start justify-between gap-4">
         <div>
-          <h3 class="text-sm font-semibold">Anmerkung erstellen</h3>
+          <h3 class="text-sm font-semibold">Notiz erstellen</h3>
           <p class="mt-1 text-xs text-muted-foreground">
             {{ formatPerformanceChartTooltipDate(annotationDate) }}
           </p>

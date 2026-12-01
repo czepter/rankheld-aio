@@ -16,11 +16,19 @@ const props = defineProps<{
   dateRange: ProjectPerformanceDateRange;
   label: string;
   options: readonly ProjectPerformanceFilterOption<ProjectPerformancePeriod>[];
+  /** For a page that compares nothing: the choice would do nothing. */
+  hideCompare?: boolean;
 }>();
 
 const emit = defineEmits<{
   "update:filters": [value: Partial<ProjectPerformanceFilters>];
 }>();
+
+const { t } = useI18n();
+
+/* The options carry German labels; here they are named by their value. */
+const periodLabel = (value: ProjectPerformancePeriod) =>
+  t(`detail.filters.period.${value}`);
 
 const open = ref(false);
 const draftRange = ref({ ...props.dateRange });
@@ -36,14 +44,18 @@ const selectedOption = computed(() =>
     : null,
 );
 
-const selectedRangeLabel = computed(
-  () => selectedOption.value?.label ?? "Benutzerdefiniert",
+const selectedRangeLabel = computed(() =>
+  selectedOption.value
+    ? periodLabel(selectedOption.value.value)
+    : t("detail.dateRange.custom"),
 );
 
 const comparisonLabel = computed(() =>
-  props.compare === "previous"
-    ? "vorheriger Periode"
-    : "Periode vor einem Jahr",
+  t(
+    props.compare === "previous"
+      ? "detail.dateRange.previousPeriodObject"
+      : "detail.dateRange.yearAgo",
+  ),
 );
 
 const draftRangeIsValid = computed(
@@ -157,7 +169,7 @@ function formatDisplayDate(value: string) {
       <div class="grid gap-3 p-3 md:grid-cols-[minmax(180px,260px)_1fr]">
         <section>
           <h2 class="mb-2 text-xs font-semibold text-muted-foreground">
-            Schnellwahl
+            {{ $t("detail.dateRange.quick") }}
           </h2>
           <div class="space-y-1">
             <button
@@ -172,7 +184,7 @@ function formatDisplayDate(value: string) {
               "
               @click="applyPreset(option.value)"
             >
-              <span>{{ option.label }}</span>
+              <span>{{ periodLabel(option.value) }}</span>
               <Icon
                 v-if="!customMode && option.value === activePeriod"
                 name="lucide:check"
@@ -191,7 +203,7 @@ function formatDisplayDate(value: string) {
               "
               @click="selectCustomRange"
             >
-              <span>Benutzerdefiniert</span>
+              <span>{{ $t("detail.dateRange.custom") }}</span>
               <Icon
                 v-if="customMode"
                 name="lucide:check"
@@ -208,11 +220,11 @@ function formatDisplayDate(value: string) {
             class="rounded-sm border border-border bg-background/30 p-3"
           >
             <h2 class="mb-2 text-xs font-semibold text-muted-foreground">
-              Benutzerdefiniert
+              {{ $t("detail.dateRange.custom") }}
             </h2>
             <div class="grid gap-2">
               <label class="space-y-1 text-xs text-muted-foreground">
-                <span>Von</span>
+                <span>{{ $t("detail.dateRange.from") }}</span>
                 <Input
                   type="date"
                   :model-value="draftRange.start"
@@ -221,7 +233,7 @@ function formatDisplayDate(value: string) {
                 />
               </label>
               <label class="space-y-1 text-xs text-muted-foreground">
-                <span>Bis</span>
+                <span>{{ $t("detail.dateRange.to") }}</span>
                 <Input
                   type="date"
                   :model-value="draftRange.end"
@@ -240,19 +252,22 @@ function formatDisplayDate(value: string) {
                 :disabled="!draftRangeIsValid"
                 @click="applyDraftRange"
               >
-                Übernehmen
+                {{ $t("detail.dateRange.apply") }}
               </Button>
             </div>
           </section>
 
-          <section class="rounded-sm border border-border bg-background/30 p-3">
+          <section
+            v-if="!hideCompare"
+            class="rounded-sm border border-border bg-background/30 p-3"
+          >
             <h2 class="mb-2 text-xs font-semibold text-muted-foreground">
-              Vergleichen mit
+              {{ $t("detail.dateRange.compareWith") }}
             </h2>
             <div
               class="space-y-1"
               role="radiogroup"
-              aria-label="Vergleichen mit"
+              :aria-label="$t('detail.dateRange.compareWith')"
             >
               <button
                 type="button"
@@ -277,7 +292,7 @@ function formatDisplayDate(value: string) {
                     class="size-1.5 rounded-full bg-primary"
                   />
                 </span>
-                <span>Vorherige Periode</span>
+                <span>{{ $t("detail.dateRange.previousPeriod") }}</span>
               </button>
 
               <button
@@ -303,7 +318,7 @@ function formatDisplayDate(value: string) {
                     class="size-1.5 rounded-full bg-primary"
                   />
                 </span>
-                <span>Periode vor einem Jahr</span>
+                <span>{{ $t("detail.dateRange.yearAgo") }}</span>
               </button>
             </div>
           </section>
@@ -313,9 +328,18 @@ function formatDisplayDate(value: string) {
       <div
         class="border-t border-border px-3 py-2.5 text-xs text-muted-foreground"
       >
-        Aktiv: {{ formatDisplayDate(dateRange.start) }} bis
-        {{ formatDisplayDate(dateRange.end) }} · Vergleich mit
-        {{ comparisonLabel }}
+        {{
+          $t(
+            hideCompare
+              ? "detail.dateRange.activeNoCompare"
+              : "detail.dateRange.active",
+            {
+              start: formatDisplayDate(dateRange.start),
+              end: formatDisplayDate(dateRange.end),
+              comparison: comparisonLabel,
+            },
+          )
+        }}
       </div>
     </PopoverContent>
   </Popover>

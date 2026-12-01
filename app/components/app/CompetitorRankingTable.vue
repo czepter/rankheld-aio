@@ -13,6 +13,7 @@ type RankingRow = {
   avgPosition: number | null;
   coveragePct: number;
   overlapCount: number | null;
+  compareSites: { compareSitesDays: number; measuredDays: number };
 };
 
 type SeriesPoint = { date: string; visibility: number };
@@ -55,6 +56,7 @@ const columns = computed(() => [
     align: "right" as const,
   },
   { key: "coverage", label: t("serp.competitors.columns.coverage") },
+  { key: "compareSites", label: t("serp.competitors.columns.compareSites") },
   { key: "duel", label: t("serp.competitors.columns.duel") },
   {
     key: "actions",
@@ -97,15 +99,15 @@ const sparklineFor = (domain: string) => {
 };
 
 /**
- * Competitor greys, kept in step with CompetitorTrendChart so a row and its
+ * Competitor strokes, kept in step with CompetitorTrendChart so a row and its
  * line read as the same domain.
  */
 const COMPETITOR_STROKES = [
-  "#e8e8e3",
-  "#b9b9b2",
-  "#8f8f88",
-  "#6d6d67",
-  "#52524d",
+  "var(--orange)",
+  "var(--fg-2)",
+  "var(--rh-muted)",
+  "var(--grey-series)",
+  "var(--chart-guide)",
 ] as const;
 
 const strokeByDomain = computed(() => {
@@ -113,7 +115,7 @@ const strokeByDomain = computed(() => {
   let index = -1;
   for (const entry of props.series) {
     if (entry.own) {
-      map.set(entry.domain, "var(--primary)");
+      map.set(entry.domain, "var(--blue)");
       continue;
     }
     index += 1;
@@ -191,6 +193,8 @@ const tableRows = computed(() =>
       coverage: `${row.coveragePct.toFixed(1)} %`,
       coveragePct: row.coveragePct,
       coverageCount: `${rankedCount} / ${props.matrix.cells.length}`,
+      compareSitesDays: row.compareSites.compareSitesDays,
+      measuredDays: row.compareSites.measuredDays,
       duelWon: duel?.won ?? 0,
       duelTied: duel?.tied ?? 0,
       duelLost: duel?.lost ?? 0,
@@ -209,7 +213,7 @@ const duelWidth = (part: number, total: number) =>
 </script>
 
 <template>
-  <div class="prototype-card overflow-hidden">
+  <div class="prototype-card overflow-x-auto">
     <AppPrototypeDataTable
       :columns="columns"
       :rows="tableRows"
@@ -220,9 +224,11 @@ const duelWidth = (part: number, total: number) =>
             ? (row.visibilityValue as number)
             : columnKey === 'coverage'
               ? (row.coveragePct as number)
-              : columnKey === 'duel'
-                ? (row.duelWon as number)
-                : undefined
+              : columnKey === 'compareSites'
+                ? (row.compareSitesDays as number)
+                : columnKey === 'duel'
+                  ? (row.duelWon as number)
+                  : undefined
       "
     >
       <template #cell-domain="{ row }">
@@ -238,10 +244,7 @@ const duelWidth = (part: number, total: number) =>
           :class="['text-foreground', row.own ? 'font-semibold' : '']"
           >{{ row.domain }}</span
         >
-        <span
-          v-if="row.own"
-          class="ml-2 text-[10px] uppercase tracking-wider text-primary"
-        >
+        <span v-if="row.own" class="ml-2 text-[10px] text-primary">
           {{ $t("serp.competitors.ranking.yourDomain") }}
         </span>
       </template>
@@ -304,6 +307,28 @@ const duelWidth = (part: number, total: number) =>
             row.coverageCount
           }}</span>
         </div>
+      </template>
+
+      <template #cell-compareSites="{ row }">
+        <div
+          v-if="row.measuredDays === 0"
+          class="text-xs text-muted-foreground"
+        >
+          {{ $t("serp.competitors.compareSites.noMeasurements") }}
+        </div>
+        <span
+          v-else
+          class="whitespace-nowrap text-xs tabular-nums"
+          :class="row.compareSitesDays === 0 ? 'text-muted-foreground' : ''"
+        >
+          {{
+            $t(
+              "serp.competitors.compareSites.count",
+              { present: row.compareSitesDays, total: row.measuredDays },
+              Number(row.measuredDays),
+            )
+          }}
+        </span>
       </template>
 
       <template #cell-duel="{ row }">

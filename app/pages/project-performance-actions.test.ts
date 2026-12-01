@@ -57,28 +57,6 @@ describe("project performance page controls", () => {
     expect(chart).toContain("selectedAnnotationDetailId");
   });
 
-  it("persists the performance chart scale through user properties", () => {
-    const overview = readFileSync(
-      resolve(import.meta.dirname, "project/[project]/index.vue"),
-      "utf8",
-    );
-    const chart = readFileSync(
-      resolve(import.meta.dirname, "../components/app/PrototypeTrendChart.vue"),
-      "utf8",
-    );
-
-    expect(overview).toContain("PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY");
-    expect(overview).toContain("selectedPerformanceChartScale");
-    expect(overview).toContain("persistSelectedPerformanceChartScale");
-    expect(overview).toContain(':model-value="selectedPerformanceChartScale"');
-    expect(overview).toContain(
-      '@update:model-value="persistSelectedPerformanceChartScale"',
-    );
-    expect(chart).toContain("modelValue?: PerformanceChartScale");
-    expect(chart).toContain("update:modelValue");
-    expect(chart).toContain("handleChartScaleUpdate");
-  });
-
   it("rolls back optimistic chart annotations when persistence fails", () => {
     const chart = readFileSync(
       resolve(import.meta.dirname, "../components/app/PrototypeTrendChart.vue"),
@@ -88,7 +66,7 @@ describe("project performance page controls", () => {
     expect(chart).toContain("const previousAnnotations = annotations.value");
     expect(chart).toContain("annotations.value = previousAnnotations");
     expect(chart).toContain(
-      'annotationCreateError.value = "Annotation konnte nicht gespeichert werden."',
+      'annotationCreateError.value = "Notiz konnte nicht gespeichert werden."',
     );
   });
 });

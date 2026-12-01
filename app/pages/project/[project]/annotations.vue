@@ -1,57 +1,56 @@
 <script setup lang="ts">
+import type { ProjectOverviewData } from "~/composables/useProjectData";
+import type {
+  ProjectPerformanceFilterQuery,
+  ProjectPerformanceFilters,
+} from "~/utils/project-performance-filters";
 import {
-  formatTrendChange,
-  formatInt,
-  formatOptionalPosition,
-} from "~/utils/prototype-format";
+  normalizeProjectPerformanceFilters,
+  PROJECT_PERFORMANCE_PERIOD_OPTIONS,
+} from "~/utils/project-performance-filters";
+import {
+  CLICKS_CHART_CAPTION,
+  CLICKS_EXPLANATION,
+  CLICKS_HEADING,
+  clicksAfter,
+  clicksCards,
+  clicksChart,
+  formatNoteDay,
+  groupByMonth,
+  keywordTargetText,
+  linkedLabel,
+  pageTargetText,
+  positionAfter,
+  rankingStatus,
+  searchNotes,
+  type NoteTimeline,
+  type TimelineNote,
+} from "~/utils/notes-timeline";
+import {
+  ALL_NOTE_KINDS,
+  filterNotesByKind,
+  noteKindLabel,
+  noteKindOptions,
+} from "~/utils/note-kind";
+import {
+  noteMarks,
+  noteTitle,
+  type OverviewNote,
+} from "~/utils/overview-notes";
+import { formatShortDay } from "~/utils/rh-chart";
+import { DELTA_TONE_CLASS, type DeltaTone } from "~/utils/rh-delta";
+import { NO_MATCH_TEXT, readyCount } from "~/utils/rh-list";
+import { clicksPerDay, rangeLabel } from "~/utils/search-console-section";
+import { sectionState, stateText } from "~/utils/section-state";
 
 definePageMeta({
   middleware: "auth",
   layout: "app",
 });
 
-type AnnotationStatus = "rankt" | "teilweise" | "kein Ranking";
-
-type TimelineTarget = {
-  clicksDeltaPercent: number | null;
-  position: number | null;
-  positionDelta: number | null;
-  status: AnnotationStatus;
-  value: string;
-};
-
-type TimelineAnnotation = {
-  id: string;
-  date: string;
-  note: string;
-  keywords: string[];
-  pages: string[];
-  targetSummary: {
-    keywordCount: number;
-    label: string;
-    pageCount: number;
-  };
-  summary: {
-    averagePosition: number | null;
-    isPartial: boolean;
-    positionDelta: number | null;
-    status: AnnotationStatus;
-  };
-  keywordDetails: TimelineTarget[];
-  pageDetails: TimelineTarget[];
-};
-
-type TimelineResponse = {
-  annotations: TimelineAnnotation[];
-  summary: {
-    hasMore: boolean;
-    limit: number;
-    positive: number;
-    returned: number;
-    total: number;
-    withoutRanking: number;
-  };
-};
+useHead({
+  title: "Notizen",
+});
 
 type SaveAnnotationPayload = {
   date: string;
@@ -62,126 +61,205 @@ type SaveAnnotationPayload = {
 };
 
 const route = useRoute();
+const router = useRouter();
 const projectId = route.params.project as string;
-const searchQuery = ref("");
-const searchInput = ref<{
-  $el?: HTMLElement;
-  focus?: () => void;
-} | null>(null);
-const activeFocus = ref("impact");
-const expandedAnnotationId = ref<string | null>(null);
+
+/* The period belongs to the chart alone: the list always shows the loaded
+   notes. Nothing is compared and no country is filtered. */
+const filters = computed(() =>
+  normalizeProjectPerformanceFilters(
+    route.query as ProjectPerformanceFilterQuery,
+  ),
+);
+const range = computed(() => ({
+  startDate: filters.value.startDate,
+  endDate: filters.value.endDate,
+}));
+
+const timelineRequest = useSectionResource<NoteTimeline>(
+  projectId,
+  "annotations/timeline",
+);
+const notesRequest = useSectionResource<{ annotations: OverviewNote[] }>(
+  projectId,
+  "annotations",
+);
+const overviewRequest = useSectionResource<ProjectOverviewData>(
+  projectId,
+  "overview",
+  () => new URLSearchParams(range.value).toString(),
+);
+await Promise.all([timelineRequest, notesRequest, overviewRequest]);
+
+const updateFilters = async (next: Partial<ProjectPerformanceFilters>) => {
+  await navigateTo({
+    path: route.path,
+    query: {
+      ...route.query,
+      startDate: next.startDate ?? range.value.startDate,
+      endDate: next.endDate ?? range.value.endDate,
+    },
+  });
+};
+
+/* The shared neutral tone is the faintest text colour; these lines have to
+   be read. */
+const toneClass = (tone: DeltaTone) =>
+  tone === "neutral" ? "text-fg-2" : DELTA_TONE_CLASS[tone];
+
+/* ── Chart ─────────────────────────────────────────────────────────────── */
+
+const overviewState = computed(() =>
+  sectionState(overviewRequest.status.value, overviewRequest.data.value),
+);
+const trend = computed(() =>
+  overviewState.value === "ready" ? overviewRequest.data.value!.trend : [],
+);
+const chartShown = computed(() => trend.value.length > 0);
+/* One entry per day of the window; a day without data is null, not 0. */
+const clickPoints = computed(() => clicksPerDay(trend.value, range.value));
+const clickRows = computed(() =>
+  [...trend.value].sort((a, b) => b.date.localeCompare(a.date)),
+);
+
+const marksState = computed(() =>
+  sectionState(notesRequest.status.value, notesRequest.data.value),
+);
+const marks = computed(() =>
+  marksState.value === "ready"
+    ? noteMarks(notesRequest.data.value!.annotations, [range.value])
+    : [],
+);
+/* A number only means something while the chart draws its mark. */
+const markNumbers = computed(
+  () =>
+    new Map(
+      chartShown.value
+        ? marks.value.map((mark) => [mark.date, mark.number])
+        : [],
+    ),
+);
+
+/* ── List ──────────────────────────────────────────────────────────────── */
+
+const search = ref("");
+const timelineState = computed(() =>
+  sectionState(timelineRequest.status.value, timelineRequest.data.value),
+);
+const timeline = computed(() =>
+  timelineState.value === "ready" ? timelineRequest.data.value : null,
+);
+const loadedNotes = computed(() => timeline.value?.annotations ?? []);
+const kind = ref(ALL_NOTE_KINDS);
+const kindOptions = computed(() => noteKindOptions(loadedNotes.value));
+/* Only an answer can say that the chosen type is gone; while the list is
+   reloading the choice stays. */
+watch(timeline, (answer) => {
+  if (!answer || kind.value === ALL_NOTE_KINDS) return;
+  if (!answer.annotations.some((note) => note.kind === kind.value)) {
+    kind.value = ALL_NOTE_KINDS;
+  }
+});
+/* The chart keeps all its marks: both filters are about the list. */
+const shownNotes = computed(() =>
+  searchNotes(filterNotesByKind(loadedNotes.value, kind.value), search.value),
+);
+const months = computed(() =>
+  groupByMonth(shownNotes.value).map((month) => ({
+    ...month,
+    rows: month.rows.map((note) => ({
+      note,
+      title: noteTitle(note.note),
+      body: note.note.trim().split(/\r?\n/).slice(1).join(" ").trim(),
+      after: clicksAfter(note.clicksWindow),
+    })),
+  })),
+);
+
+const listNotice = computed(() => {
+  if (timelineState.value !== "ready") return stateText(timelineState.value);
+  if (loadedNotes.value.length === 0) return "Noch keine Notizen.";
+  return shownNotes.value.length === 0 ? NO_MATCH_TEXT : null;
+});
+
+const description = computed(
+  () =>
+    `${readyCount(timelineState.value, timeline.value?.summary.total ?? 0)} Notizen halten fest, was sich wann geändert hat, und was danach mit Klicks und Position geschah.`,
+);
+
+const refreshNotes = () =>
+  Promise.all([timelineRequest.refresh(), notesRequest.refresh()]);
+
+/* ── New note ──────────────────────────────────────────────────────────── */
+
+/* "?new=1" is how the overview's "+ Notiz" and the setup checklist open the
+   dialog for a new note. */
+const createOpen = ref(false);
+
+onMounted(() => {
+  if (route.query.new !== "1") return;
+  createOpen.value = true;
+  /* Reloading the page must not open the dialog again. */
+  void router.replace({ query: { ...route.query, new: undefined } });
+});
+
+/* ── Drawer and edit dialog ────────────────────────────────────────────── */
+
+const drawerOpen = ref(false);
+const drawerNote = ref<TimelineNote | null>(null);
+const drawerChart = computed(() =>
+  drawerNote.value ? clicksChart(drawerNote.value.clicksWindow) : null,
+);
+/* The note's number in the big chart, if it has one there. */
+const drawerMarks = computed(() => {
+  const note = drawerNote.value;
+  if (!note) return [];
+  const number = markNumbers.value.get(note.date);
+  return [
+    {
+      date: note.date,
+      number: number ?? 0,
+      unnumbered: number === undefined,
+      label: noteTitle(note.note),
+    },
+  ];
+});
+const editRequested = ref(false);
+let opener: HTMLElement | null = null;
+
+function openDrawer(note: TimelineNote, event: Event) {
+  opener = event.currentTarget as HTMLElement | null;
+  drawerNote.value = note;
+  drawerOpen.value = true;
+}
+
 const modalOpen = ref(false);
 const selectedAnnotationId = ref<string | null>(null);
-const modalAnnotations = ref<TimelineAnnotation[]>([]);
+const modalAnnotations = ref<TimelineNote[]>([]);
 const savePending = ref(false);
 const saveError = ref("");
-const newAnnotationDisabledReason =
-  "Neue Annotationen können hier noch nicht erstellt werden.";
 
-const focusOptions = [
-  { key: "impact", label: "Wirkung seit Annotation" },
-  { key: "status", label: "Aktueller Ranking-Status" },
-  { key: "new", label: "Nur neue Keywords/Pages" },
-];
-
-const timelinePath = computed(
-  () => `/api/projects/${encodeURIComponent(projectId)}/annotations/timeline`,
-);
-
-const {
-  data: timeline,
-  pending,
-  refresh: refreshTimeline,
-} = await useAsyncData<TimelineResponse>(
-  `project:${projectId}:annotations-timeline`,
-  () => $fetch<TimelineResponse>(timelinePath.value),
-  {
-    default: () => ({
-      annotations: [],
-      summary: {
-        total: 0,
-        returned: 0,
-        limit: 100,
-        hasMore: false,
-        positive: 0,
-        withoutRanking: 0,
-      },
-    }),
-  },
-);
-
-useHead({
-  title: "Annotationen",
-});
-
-const filteredAnnotations = computed(() => {
-  const needle = searchQuery.value.trim().toLowerCase();
-  const annotations = timeline.value?.annotations ?? [];
-
-  return annotations.filter((annotation) => {
-    if (
-      activeFocus.value === "new" &&
-      annotation.targetSummary.keywordCount === 0 &&
-      annotation.targetSummary.pageCount === 0
-    ) {
-      return false;
-    }
-
-    if (!needle) return true;
-
-    return [
-      annotation.note,
-      annotation.date,
-      annotation.targetSummary.label,
-      ...annotation.keywords,
-      ...annotation.pages,
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(needle);
-  });
-});
-
-function formatDelta(value: number | null) {
-  if (value === null) return "—";
-  return `${formatTrendChange(value)} Pos.`;
-}
-
-function formatClickDelta(value: number | null) {
-  if (value === null) return "—";
-  return `${formatTrendChange(value)} % Klicks`;
-}
-
-function statusTone(status: AnnotationStatus) {
-  if (status === "rankt") return "text-emerald-500";
-  if (status === "teilweise") return "text-amber-500";
-  return "text-muted-foreground";
-}
-
-function deltaTone(value: number | null) {
-  if (value === null || value === 0) return "text-muted-foreground";
-  return value > 0 ? "text-success" : "text-destructive";
-}
-
-function toggleExpanded(annotationId: string) {
-  expandedAnnotationId.value =
-    expandedAnnotationId.value === annotationId ? null : annotationId;
-}
-
-function focusSearchInput() {
-  if (typeof searchInput.value?.focus === "function") {
-    searchInput.value.focus();
-    return;
-  }
-
-  searchInput.value?.$el?.querySelector<HTMLInputElement>("input")?.focus();
-}
-
-function openAnnotation(annotation: TimelineAnnotation) {
-  modalAnnotations.value = [annotation];
-  selectedAnnotationId.value = annotation.id;
+function openEditor(note: TimelineNote) {
+  modalAnnotations.value = [note];
+  selectedAnnotationId.value = note.id;
   saveError.value = "";
   modalOpen.value = true;
+}
+
+/* Two stacked layers would trap the focus, so the drawer closes first and the
+   dialog opens once it is gone. */
+function editFromDrawer() {
+  editRequested.value = true;
+  drawerOpen.value = false;
+}
+
+/* The drawer has no trigger of its own, so the focus goes back by hand. */
+function onDrawerClosed(event: Event) {
+  event.preventDefault();
+  opener?.focus();
+  if (!editRequested.value) return;
+  editRequested.value = false;
+  if (drawerNote.value) openEditor(drawerNote.value);
 }
 
 async function saveAnnotation(payload: SaveAnnotationPayload) {
@@ -201,10 +279,10 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
       },
     );
     modalOpen.value = false;
-    await refreshTimeline();
+    await refreshNotes();
   } catch (error) {
     console.error("Failed to save annotation", error);
-    saveError.value = "Annotation konnte nicht gespeichert werden.";
+    saveError.value = "Notiz konnte nicht gespeichert werden.";
   } finally {
     savePending.value = false;
   }
@@ -212,237 +290,333 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
 </script>
 
 <template>
-  <main class="flex-1 overflow-auto bg-background">
-    <div class="border-b border-border bg-background px-6 py-5">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p class="text-xs text-muted-foreground">Projekt / Annotationen</p>
-          <h1 class="text-xl font-semibold tracking-normal">Timeline</h1>
-        </div>
-        <div class="flex items-center gap-2">
-          <Input
-            ref="searchInput"
-            v-model="searchQuery"
-            class="h-9 w-44"
-            placeholder="Suchen"
-          />
-          <Button type="button" variant="outline" @click="focusSearchInput">
-            <Icon name="lucide:filter" class="mr-2 size-4" aria-hidden="true" />
-            Filter
-          </Button>
-          <Button
-            type="button"
-            :aria-disabled="true"
-            :disabled="true"
-            :title="newAnnotationDisabledReason"
-          >
-            <Icon name="lucide:plus" class="mr-2 size-4" aria-hidden="true" />
-            Neu
-          </Button>
-        </div>
+  <div class="px-[34px] pt-[30px] pb-14">
+    <RhPageHeader title="Notizen" :description="description">
+      <template #actions>
+        <RhSearchField v-model="search" label="Notizen durchsuchen" />
+        <AppPrototypeSelectFilter
+          v-if="timeline"
+          v-model="kind"
+          label="Typ"
+          :options="kindOptions"
+        />
+        <RhButton @click="createOpen = true">
+          <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
+          Notiz hinzufügen
+        </RhButton>
+      </template>
+    </RhPageHeader>
+
+    <div class="mt-[26px] flex justify-end">
+      <AppPrototypeDateRangeFilter
+        label="Zeitraum des Diagramms"
+        hide-compare
+        :compare="filters.compare"
+        :date-range="{ start: range.startDate, end: range.endDate }"
+        :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
+        @update:filters="updateFilters"
+      />
+    </div>
+
+    <RhChartCard
+      class="mt-3.5"
+      title="Klicks pro Tag"
+      subtitle="Aus der Search Console, mit je einer Marke pro Tag mit Notiz"
+      :state="overviewState"
+      :empty-text="
+        chartShown ? null : 'Keine Search-Console-Daten in diesem Zeitraum.'
+      "
+    >
+      <template #chart>
+        <RhLineChart
+          :start-date="range.startDate"
+          :end-date="range.endDate"
+          :series="[
+            {
+              key: 'clicks',
+              name: 'Klicks',
+              color: 'blue',
+              points: clickPoints,
+            },
+          ]"
+          :marks="marks"
+          axis="count"
+          :summary="`Klicks pro Tag ${rangeLabel(range)}`"
+        />
+      </template>
+      <template #table>
+        <table class="rh-table">
+          <thead>
+            <tr>
+              <th>Tag</th>
+              <th class="text-right">Klicks</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in clickRows" :key="row.date">
+              <td>{{ formatShortDay(row.date) }}</td>
+              <td class="text-right">
+                {{ row.clicks.toLocaleString("de-DE") }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+      <template #footer>
+        <p
+          v-if="marksState === 'failed' && chartShown"
+          class="mt-3 text-[13px] text-fg-2"
+          role="alert"
+        >
+          Die Marken der Notizen konnten nicht geladen werden.
+        </p>
+      </template>
+    </RhChartCard>
+
+    <p v-if="timeline?.summary.hasMore" class="mt-6 text-[13px] text-fg-2">
+      Neueste {{ timeline.summary.returned.toLocaleString("de-DE") }} von
+      {{ timeline.summary.total.toLocaleString("de-DE") }} Notizen. Suche und
+      Typ-Filter gelten nur für diese.
+    </p>
+
+    <RhCard v-if="listNotice !== null" class="mt-3.5">
+      <p
+        class="text-sm text-fg-2"
+        :role="timelineState === 'failed' ? 'alert' : undefined"
+      >
+        {{ listNotice }}
+      </p>
+    </RhCard>
+
+    <template v-else>
+      <div class="mt-6 flex flex-col items-end text-right text-[13px]">
+        <p class="font-medium text-fg">{{ CLICKS_HEADING }}</p>
+        <p class="mt-0.5 max-w-[420px] text-fg-2">{{ CLICKS_EXPLANATION }}</p>
       </div>
-    </div>
 
-    <div class="grid lg:grid-cols-[260px_minmax(0,1fr)]">
-      <aside class="border-b border-border p-4 lg:border-b-0 lg:border-r">
-        <p
-          class="mb-3 text-[11px] uppercase tracking-wide text-muted-foreground"
-        >
-          KPI Fokus
-        </p>
-        <div class="grid gap-2">
-          <button
-            v-for="option in focusOptions"
-            :key="option.key"
-            type="button"
-            :class="[
-              'rounded-md px-3 py-2 text-left text-sm font-medium transition-colors',
-              activeFocus === option.key
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-secondary text-foreground hover:bg-secondary/80',
-            ]"
-            @click="activeFocus = option.key"
+      <section v-for="month in months" :key="month.key" class="mt-4">
+        <h2 class="mb-2 text-[15px] font-medium text-fg-2">
+          {{ month.label }}
+        </h2>
+        <ul class="overflow-hidden rounded-xl bg-card shadow-card">
+          <li
+            v-for="row in month.rows"
+            :key="row.note.id"
+            class="border-b border-line-soft last:border-b-0"
           >
-            {{ option.label }}
-          </button>
-        </div>
-
-        <div class="my-4 border-t border-border" />
-
-        <p
-          class="mb-3 text-[11px] uppercase tracking-wide text-muted-foreground"
-        >
-          Zusammenfassung
-        </p>
-        <div class="grid gap-2">
-          <div class="rounded-md border border-border p-3">
-            <p class="text-xs text-muted-foreground">Annotationen</p>
-            <p class="text-2xl font-semibold">
-              {{ formatInt(timeline?.summary.total ?? 0) }}
-            </p>
-            <p
-              v-if="timeline?.summary.hasMore"
-              class="mt-1 text-[11px] text-muted-foreground"
+            <button
+              type="button"
+              class="grid w-full cursor-pointer grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-3.5 gap-y-2 px-[18px] py-3.5 text-left transition-colors hover:bg-card-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:grid-cols-[84px_24px_minmax(0,1fr)_auto_200px]"
+              @click="openDrawer(row.note, $event)"
             >
-              Neueste {{ formatInt(timeline.summary.returned) }} angezeigt
-            </p>
-          </div>
-          <div class="rounded-md border border-border p-3">
-            <p class="text-xs text-muted-foreground">
-              Positive Wirkung
-              <span v-if="timeline?.summary.hasMore">(angezeigt)</span>
-            </p>
-            <p class="text-2xl font-semibold text-emerald-500">
-              {{ formatInt(timeline?.summary.positive ?? 0) }}
-            </p>
-          </div>
-          <div class="rounded-md border border-border p-3">
-            <p class="text-xs text-muted-foreground">
-              Noch ohne Ranking
-              <span v-if="timeline?.summary.hasMore">(angezeigt)</span>
-            </p>
-            <p class="text-2xl font-semibold">
-              {{ formatInt(timeline?.summary.withoutRanking ?? 0) }}
-            </p>
-          </div>
-        </div>
-      </aside>
-
-      <section class="p-4">
-        <p
-          v-if="pending"
-          class="py-10 text-center text-sm text-muted-foreground"
-        >
-          Annotationen werden geladen
-        </p>
-        <div
-          v-else-if="filteredAnnotations.length === 0"
-          class="rounded-md border border-border py-10 text-center text-sm text-muted-foreground"
-        >
-          Keine Annotationen gefunden.
-        </div>
-        <div v-else class="grid gap-3">
-          <article
-            v-for="annotation in filteredAnnotations"
-            :key="annotation.id"
-            class="grid gap-3 md:grid-cols-[92px_minmax(0,1fr)]"
-          >
-            <div class="pt-4 text-xs text-muted-foreground">
-              {{ annotation.date }}
-            </div>
-            <div
-              class="rounded-md border border-border bg-card p-4 transition-colors"
-              :class="
-                expandedAnnotationId === annotation.id
-                  ? 'border-primary bg-primary/10'
-                  : ''
-              "
-            >
-              <div class="flex flex-wrap items-start justify-between gap-3">
-                <button
-                  type="button"
-                  class="min-w-0 text-left"
-                  @click="openAnnotation(annotation)"
+              <span class="text-[13px] leading-6 text-fg-2">
+                {{ formatNoteDay(row.note.date) }}
+              </span>
+              <span class="flex h-6 items-center justify-center">
+                <span
+                  v-if="markNumbers.has(row.note.date)"
+                  class="grid size-5 place-items-center rounded-full border border-chart-mark text-[11px] font-semibold text-fg"
                 >
-                  <h2 class="text-base font-semibold">
-                    {{ annotation.note }}
-                  </h2>
-                  <p class="mt-1 text-xs text-muted-foreground">
-                    {{ annotation.targetSummary.label }}
-                  </p>
-                </button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  @click="toggleExpanded(annotation.id)"
+                  <span class="sr-only">Marke </span>
+                  {{ markNumbers.get(row.note.date) }}
+                </span>
+              </span>
+              <span class="min-w-0">
+                <span class="block text-sm font-medium break-words text-fg">
+                  {{ row.title }}
+                </span>
+                <span
+                  v-if="row.body"
+                  class="mt-0.5 line-clamp-2 text-[13px] break-words text-fg-2"
                 >
-                  Details
-                </Button>
-              </div>
-
-              <div class="mt-3 grid gap-2 sm:grid-cols-3">
-                <div class="rounded-md border border-border bg-background p-3">
-                  <p class="text-[11px] text-muted-foreground">Status</p>
-                  <p
-                    class="mt-1 text-sm font-semibold"
-                    :class="statusTone(annotation.summary.status)"
-                  >
-                    {{ annotation.summary.status }}
-                  </p>
-                </div>
-                <div class="rounded-md border border-border bg-background p-3">
-                  <p class="text-[11px] text-muted-foreground">Ø Position</p>
-                  <p class="mt-1 text-sm font-semibold">
-                    {{
-                      formatOptionalPosition(annotation.summary.averagePosition)
-                    }}
-                  </p>
-                </div>
-                <div class="rounded-md border border-border bg-background p-3">
-                  <p class="text-[11px] text-muted-foreground">Wirkung</p>
-                  <p
-                    class="mt-1 text-sm font-semibold"
-                    :class="deltaTone(annotation.summary.positionDelta)"
-                  >
-                    {{ formatDelta(annotation.summary.positionDelta) }}
-                  </p>
-                </div>
-              </div>
-
-              <div
-                v-if="expandedAnnotationId === annotation.id"
-                class="mt-3 grid gap-4 border-t border-border pt-3 sm:grid-cols-2"
+                  {{ row.body }}
+                </span>
+                <span class="mt-1 block text-[13px] text-fg-2">
+                  {{ linkedLabel(row.note) }}
+                </span>
+              </span>
+              <RhChip
+                class="col-start-3 max-w-full justify-self-start overflow-hidden md:col-start-4 md:max-w-[160px] md:self-center"
               >
-                <div>
-                  <p class="mb-2 text-xs font-semibold">Keywords</p>
-                  <div class="grid gap-1.5">
-                    <div
-                      v-for="keyword in annotation.keywordDetails"
-                      :key="keyword.value"
-                      class="flex items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2 text-xs"
-                    >
-                      <span class="truncate">{{ keyword.value }}</span>
-                      <span
-                        class="shrink-0"
-                        :class="deltaTone(keyword.positionDelta)"
-                      >
-                        <template v-if="keyword.position !== null">
-                          Pos.
-                          {{ formatPosition(keyword.position) }}
-                          · {{ formatDelta(keyword.positionDelta) }}
-                        </template>
-                        <template v-else>kein Ranking</template>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <div>
-                  <p class="mb-2 text-xs font-semibold">Pages</p>
-                  <div class="grid gap-1.5">
-                    <div
-                      v-for="page in annotation.pageDetails"
-                      :key="page.value"
-                      class="flex items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2 text-xs"
-                    >
-                      <span class="truncate text-primary">{{
-                        page.value
-                      }}</span>
-                      <span
-                        class="shrink-0"
-                        :class="deltaTone(page.clicksDeltaPercent)"
-                      >
-                        {{ formatClickDelta(page.clicksDeltaPercent) }}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </article>
-        </div>
+                <span class="sr-only">Typ: </span>
+                <span class="truncate">{{ noteKindLabel(row.note.kind) }}</span>
+              </RhChip>
+              <span class="col-start-3 md:col-start-5 md:text-right">
+                <span class="sr-only">{{ CLICKS_HEADING }}: </span>
+                <span
+                  class="block text-[15px] font-medium"
+                  :class="toneClass(row.after.tone)"
+                >
+                  {{ row.after.value }}
+                </span>
+                <span
+                  v-for="line in row.after.lines"
+                  :key="line"
+                  class="block text-[13px] text-fg-2"
+                >
+                  {{ line }}
+                </span>
+              </span>
+            </button>
+          </li>
+        </ul>
       </section>
-    </div>
+    </template>
+
+    <Sheet v-model:open="drawerOpen">
+      <SheetContent
+        side="right"
+        class="w-full gap-0 overflow-y-auto border-overlay-line bg-overlay p-6 sm:max-w-md"
+        @close-auto-focus="onDrawerClosed"
+      >
+        <template v-if="drawerNote">
+          <p class="pr-8">
+            <RhChip class="max-w-full overflow-hidden">
+              <span class="sr-only">Typ: </span>
+              <span class="truncate">{{ noteKindLabel(drawerNote.kind) }}</span>
+            </RhChip>
+          </p>
+          <SheetTitle
+            class="mt-3 pr-8 font-serif text-[22px] font-normal text-fg"
+          >
+            {{ noteTitle(drawerNote.note) }}
+          </SheetTitle>
+          <SheetDescription class="mt-1 text-[13px] text-fg-2">
+            {{ formatNoteDay(drawerNote.date) }}
+          </SheetDescription>
+
+          <p class="mt-4 text-sm break-words whitespace-pre-line text-fg">
+            {{ drawerNote.note }}
+          </p>
+
+          <dl class="mt-5 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-sm">
+            <dt class="text-fg-2">Betrifft</dt>
+            <dd class="text-fg">{{ linkedLabel(drawerNote) }}</dd>
+            <template v-if="rankingStatus(drawerNote)">
+              <dt class="text-fg-2">Ranking-Status</dt>
+              <dd class="text-fg">{{ rankingStatus(drawerNote) }}</dd>
+            </template>
+          </dl>
+
+          <h3 class="mt-6 text-[15px] font-medium text-fg">
+            Klicks der Property, je 14 Tage
+          </h3>
+          <p class="mt-1 text-[13px] text-fg-2">{{ CLICKS_EXPLANATION }}</p>
+          <dl class="mt-2 grid grid-cols-2 gap-3">
+            <div
+              v-for="card in clicksCards(drawerNote.clicksWindow)"
+              :key="card.key"
+              class="min-w-0 rounded-xl bg-card px-4 py-3.5 shadow-card"
+            >
+              <dt class="text-[13px] text-fg-2">{{ card.label }}</dt>
+              <dd class="mt-1.5 text-[22px] font-medium break-words text-fg">
+                {{ card.value }}
+                <span
+                  v-if="card.change"
+                  class="text-sm"
+                  :class="toneClass(card.tone)"
+                >
+                  {{ card.change }}
+                </span>
+              </dd>
+              <dd v-if="card.note" class="mt-0.5 text-[13px] text-fg-2">
+                {{ card.note }}
+              </dd>
+            </div>
+          </dl>
+          <figure v-if="drawerChart" class="mt-4">
+            <RhLineChart
+              :start-date="drawerChart.startDate"
+              :end-date="drawerChart.endDate"
+              :series="[
+                {
+                  key: 'clicks',
+                  name: 'Klicks',
+                  color: 'blue',
+                  points: drawerChart.points,
+                },
+              ]"
+              :marks="drawerMarks"
+              axis="count"
+              :height="150"
+              :summary="`Klicks der Property pro Tag, 14 Tage vor bis 14 Tage nach dem ${formatNoteDay(drawerNote.date)}`"
+            />
+            <figcaption class="mt-1 text-[13px] text-fg-2">
+              {{ CLICKS_CHART_CAPTION }}
+            </figcaption>
+          </figure>
+
+          <h3 class="mt-6 text-[15px] font-medium text-fg">
+            Position, 14 Tage danach
+          </h3>
+          <p class="mt-1 text-[13px] text-fg-2">
+            Über die verknüpften Keywords und Seiten. Plus ist besser.
+          </p>
+          <p class="mt-1 text-[13px] text-fg-2">
+            {{ positionAfter(drawerNote).value }} ·
+            {{ positionAfter(drawerNote).lines.join(" · ") }}
+          </p>
+
+          <template v-if="drawerNote.keywordDetails.length > 0">
+            <h3 class="mt-6 text-[15px] font-medium text-fg">Keywords</h3>
+            <ul class="mt-2">
+              <li
+                v-for="target in drawerNote.keywordDetails"
+                :key="target.value"
+                class="border-b border-line-soft py-2 text-sm last:border-b-0"
+              >
+                <span class="block break-words text-fg">{{
+                  target.value
+                }}</span>
+                <span
+                  class="block text-[13px]"
+                  :class="toneClass(keywordTargetText(target).tone)"
+                >
+                  {{ keywordTargetText(target).text }}
+                </span>
+              </li>
+            </ul>
+          </template>
+
+          <template v-if="drawerNote.pageDetails.length > 0">
+            <h3 class="mt-6 text-[15px] font-medium text-fg">Seiten</h3>
+            <ul class="mt-2">
+              <li
+                v-for="target in drawerNote.pageDetails"
+                :key="target.value"
+                class="border-b border-line-soft py-2 text-sm last:border-b-0"
+              >
+                <span class="block break-all text-fg">{{ target.value }}</span>
+                <span
+                  class="block text-[13px]"
+                  :class="
+                    toneClass(
+                      pageTargetText(target, drawerNote.summary.isPartial).tone,
+                    )
+                  "
+                >
+                  {{
+                    pageTargetText(target, drawerNote.summary.isPartial).text
+                  }}
+                </span>
+              </li>
+            </ul>
+          </template>
+
+          <div class="mt-7">
+            <RhButton variant="secondary" @click="editFromDrawer">
+              Bearbeiten
+            </RhButton>
+          </div>
+        </template>
+      </SheetContent>
+    </Sheet>
+
+    <AppNoteCreateDialog
+      v-model:open="createOpen"
+      :project-id="projectId"
+      @created="refreshNotes()"
+    />
 
     <AppAnnotationDetailModal
       v-model:open="modalOpen"
@@ -452,5 +626,5 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
       :error-text="saveError"
       @save="saveAnnotation"
     />
-  </main>
+  </div>
 </template>

@@ -280,6 +280,18 @@ export function decideChainStep(input: {
 
 const CHAIN_TAG_SUFFIX = /:mq(\d+)$/;
 
+// No `m` or `g` flag: `$` must mean end of string, and `test` must stay stateless.
+const RANKHELD_SERP_TAG = /^[^:|]+:\d+(?::mq\d+)?$/;
+
+/**
+ * Whether a tag has the form Rankheld posts, on the single-query path or as a
+ * chain query. A filter against other tools on the shared provider account,
+ * not authentication.
+ */
+export function isRankheldSerpTag(tag: string): boolean {
+  return RANKHELD_SERP_TAG.test(tag);
+}
+
 /** Reconciliation tag of a chain query: `${runCuid}:${unitId}:mq${queryId}`. */
 export function buildChainQueryTag(
   runCuid: string,

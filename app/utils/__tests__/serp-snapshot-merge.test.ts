@@ -101,6 +101,33 @@ describe("mergeSnapshotRows", () => {
     ).toEqual(["feature", "organic:1"]);
   });
 
+  it("keeps a ten-entry compare_sites block contiguous, in order and inside the organic window", () => {
+    // Page position 4: three organic results above it, the rest below.
+    const items = Array.from({ length: 12 }, (_, i) =>
+      organic(i + 1, i < 3 ? i + 1 : i + 2),
+    );
+    const featureItems = Array.from({ length: 10 }, (_, i) =>
+      feature("compare_sites", i + 1, 4),
+    );
+
+    const windowed = windowByOrganicCount(
+      mergeSnapshotRows({ items, featureItems }),
+      10,
+    );
+
+    expect(
+      windowed.map((r) =>
+        r.kind === "feature" ? `block:${r.feature.rank}` : `o:${r.item.rank}`,
+      ),
+    ).toEqual([
+      "o:1",
+      "o:2",
+      "o:3",
+      ...featureItems.map((item) => `block:${item.rank}`),
+      ...[4, 5, 6, 7, 8, 9, 10].map((rank) => `o:${rank}`),
+    ]);
+  });
+
   it("falls back to the organic-only rank when rankAbsolute is unavailable", () => {
     const rows = mergeSnapshotRows({
       items: [organic(1, null), organic(2, null)],

@@ -8,6 +8,7 @@ exports[`POST /api/projects/[cuid]/annotations characterization > persists an an
   "keywords": [
     "shoes",
   ],
+  "kind": "note",
   "note": "Both links populated",
   "pages": [
     "/shoes-page",

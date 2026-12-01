@@ -27,39 +27,23 @@ const localePath = useLocalePath();
     </div>
     <div class="grid grid-cols-2 gap-3">
       <div>
-        <p
-          class="text-[11px] text-muted-foreground uppercase tracking-wider mb-1"
-        >
-          Clicks
-        </p>
+        <p class="text-[11px] text-muted-foreground mb-1">Clicks</p>
         <p class="text-lg font-bold tabular-nums">
           {{ project.clicks.toLocaleString("de-DE") }}
         </p>
       </div>
       <div>
-        <p
-          class="text-[11px] text-muted-foreground uppercase tracking-wider mb-1"
-        >
-          Impressions
-        </p>
+        <p class="text-[11px] text-muted-foreground mb-1">Impressions</p>
         <p class="text-lg font-bold tabular-nums">
           {{ project.impressions.toLocaleString("de-DE") }}
         </p>
       </div>
       <div>
-        <p
-          class="text-[11px] text-muted-foreground uppercase tracking-wider mb-1"
-        >
-          Ø Position
-        </p>
+        <p class="text-[11px] text-muted-foreground mb-1">Ø Position</p>
         <p class="text-lg font-bold tabular-nums">{{ project.avgPosition }}</p>
       </div>
       <div>
-        <p
-          class="text-[11px] text-muted-foreground uppercase tracking-wider mb-1"
-        >
-          CTR
-        </p>
+        <p class="text-[11px] text-muted-foreground mb-1">CTR</p>
         <p class="text-lg font-bold tabular-nums">{{ project.avgCtr }}%</p>
       </div>
     </div>

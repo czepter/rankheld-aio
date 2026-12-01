@@ -9,17 +9,15 @@ const source = readFileSync(
 
 describe("CompetitorDuelChart", () => {
   it("draws exactly two lines", () => {
-    expect(source).toContain("<polyline");
-    expect((source.match(/<polyline/g) ?? []).length).toBe(2);
-  });
-
-  it("shades the band where the rival leads, not a decorative fill", () => {
-    expect(source).toContain("rivalLeadBand");
-    expect(source).toContain("<rect");
+    expect(source).toContain('["own", props.ownName, "blue"]');
+    expect(source).toContain('["rival", props.rivalName, "orange"]');
+    expect(source).toContain("<AppDetailChartCard");
   });
 
   it("inverts the axis for average position", () => {
-    expect(source).toContain("metric === 'avgPosition'");
+    expect(source).toMatch(
+      /base\("avgPosition"\),\s*axis: "position",\s*inverted: true/,
+    );
   });
 
   it("renders an explanatory state instead of an empty axis when nothing was measured", () => {

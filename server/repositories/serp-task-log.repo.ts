@@ -131,6 +131,33 @@ export async function abandonOpenByProviderTaskIds(
     );
 }
 
+/**
+ * Whether Rankheld ever posted this provider task. Retrieved and abandoned
+ * rows count: they still prove the task was posted from here.
+ */
+export async function existsByProviderTaskId(
+  providerTaskId: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ providerTaskId: serpTaskLog.providerTaskId })
+    .from(serpTaskLog)
+    .where(eq(serpTaskLog.providerTaskId, providerTaskId))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/** The batch form of `existsByProviderTaskId`: the ids that have a row. */
+export async function listExistingProviderTaskIds(
+  providerTaskIds: string[],
+): Promise<Set<string>> {
+  if (providerTaskIds.length === 0) return new Set();
+  const rows = await db
+    .select({ providerTaskId: serpTaskLog.providerTaskId })
+    .from(serpTaskLog)
+    .where(inArray(serpTaskLog.providerTaskId, providerTaskIds));
+  return new Set(rows.map((row) => row.providerTaskId));
+}
+
 /** When a provider task was dispatched — the start of its measurement. */
 export async function findEnqueuedAt(
   providerTaskId: string,

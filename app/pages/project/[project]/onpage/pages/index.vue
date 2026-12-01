@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { projectPagePath } from "~/utils/project-page-paths";
-import { displayUrl, formatInt } from "~/utils/prototype-format";
+import { displayUrl } from "~/utils/prototype-format";
+import { emptyRowsText, readyCount } from "~/utils/rh-list";
+import { sectionState } from "~/utils/section-state";
 
 type CwvStatus = "good" | "needs-improvement" | "poor";
 type LifecycleState = "existing" | "pending" | "virtual";
@@ -53,7 +55,7 @@ const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
   : undefined;
 
-const { data: overview } = await useAsyncData(
+const { data: overview, status: overviewStatus } = await useAsyncData(
   `project-pages-technical:${projectId}`,
   () =>
     $fetch<TechnicalOverview>(
@@ -61,6 +63,10 @@ const { data: overview } = await useAsyncData(
       fetchOptions,
     ),
   { default: emptyOverview },
+);
+
+const overviewState = computed(() =>
+  sectionState(overviewStatus.value, overview.value),
 );
 
 const search = ref("");
@@ -108,11 +114,7 @@ const lifecycleLabel = (state: LifecycleState) =>
       : "Nicht erreichbar";
 
 const lifecycleTone = (state: LifecycleState) =>
-  state === "existing"
-    ? "success"
-    : state === "pending"
-      ? "neutral"
-      : "warning";
+  state === "existing" ? "ok" : state === "pending" ? "neutral" : "warn";
 
 const pageRows = computed(() =>
   filtered.value.map((p) => ({
@@ -127,8 +129,8 @@ const pageRows = computed(() =>
 );
 
 const pageColumns = [
-  { key: "page", label: "Seite" },
-  { key: "url", label: "URL" },
+  { key: "page", label: "Seite", clip: true },
+  { key: "url", label: "URL", clip: true },
   { key: "statusCode", label: "HTTP", align: "right" as const },
   { key: "lifecycleState", label: "Status", align: "center" as const },
   { key: "cwvStatus", label: "Core Web Vitals", align: "center" as const },
@@ -138,10 +140,22 @@ const pageColumns = [
 const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
 
-const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: "Seiten" },
-]);
+const description = computed(
+  () =>
+    `${readyCount(overviewState.value, overview.value.pages.length)} Seiten mit HTTP-Status, Erreichbarkeit, Core Web Vitals und Sitemap-Abdeckung.`,
+);
+
+const emptyText = computed(() =>
+  emptyRowsText({
+    loaded: overview.value.pages.length,
+    noData: "Keine Seiten gefunden.",
+  }),
+);
+
+const resetKey = computed(
+  () =>
+    `${search.value}|${activeHttpStatusFilter.value ?? ""}|${activeLifecycleFilter.value ?? ""}`,
+);
 
 const toggleHttpStatusFilter = (value: HttpStatusBucket) => {
   activeHttpStatusFilter.value =
@@ -153,185 +167,88 @@ const toggleLifecycleFilter = (value: LifecycleState) => {
     activeLifecycleFilter.value === value ? null : value;
 };
 
-const cardClass = (active: boolean) => [
-  "block text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-  active ? "[&>div]:bg-primary/10" : "hover:[&>div]:bg-secondary/40",
+const LIFECYCLE_STATES: LifecycleState[] = ["existing", "pending", "virtual"];
+
+const HTTP_BUCKETS: Array<{ key: HttpStatusBucket; label: string }> = [
+  { key: "2xx", label: "HTTP 2xx" },
+  { key: "3xx", label: "HTTP 3xx" },
+  { key: "4xx", label: "HTTP 4xx" },
+  { key: "5xx", label: "HTTP 5xx" },
+  { key: "unknown", label: "Unbekannt" },
 ];
+
+/* One strip, two independent toggle sets that can be combined. */
+const stripItems = computed(() => [
+  ...LIFECYCLE_STATES.map((key) => ({
+    key,
+    label: lifecycleLabel(key),
+    value: readyCount(overviewState.value, overview.value.summary[key]),
+    pressed: activeLifecycleFilter.value === key,
+  })),
+  ...HTTP_BUCKETS.map(({ key, label }) => ({
+    key,
+    label,
+    value: readyCount(
+      overviewState.value,
+      overview.value.summary.httpStatusDistribution[key],
+    ),
+    pressed: activeHttpStatusFilter.value === key,
+  })),
+]);
+
+const toggleStripFilter = (key: string) => {
+  if (LIFECYCLE_STATES.includes(key as LifecycleState)) {
+    toggleLifecycleFilter(key as LifecycleState);
+  } else {
+    toggleHttpStatusFilter(key as HttpStatusBucket);
+  }
+};
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader title="Seiten" :crumbs="crumbs" />
-    <section class="prototype-content space-y-4">
-      <div
-        class="grid grid-cols-3 gap-px overflow-hidden rounded-md border border-border bg-border"
-      >
-        <button
-          type="button"
-          :class="cardClass(activeLifecycleFilter === 'existing')"
-          :aria-pressed="activeLifecycleFilter === 'existing'"
-          @click="toggleLifecycleFilter('existing')"
-        >
-          <AppMetricCard
-            label="Live"
-            :value="formatInt(overview.summary.existing)"
-            tone="success"
-          />
-        </button>
-        <button
-          type="button"
-          :class="cardClass(activeLifecycleFilter === 'pending')"
-          :aria-pressed="activeLifecycleFilter === 'pending'"
-          @click="toggleLifecycleFilter('pending')"
-        >
-          <AppMetricCard
-            label="Ausstehend"
-            :value="formatInt(overview.summary.pending)"
-          />
-        </button>
-        <button
-          type="button"
-          :class="cardClass(activeLifecycleFilter === 'virtual')"
-          :aria-pressed="activeLifecycleFilter === 'virtual'"
-          @click="toggleLifecycleFilter('virtual')"
-        >
-          <AppMetricCard
-            label="Nicht erreichbar"
-            :value="formatInt(overview.summary.virtual)"
-            tone="warning"
-          />
-        </button>
-      </div>
+  <div class="px-[34px] pt-[30px] pb-14">
+    <RhPageHeader title="Seiten" :description="description" />
 
-      <div
-        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-5"
-      >
-        <button
-          type="button"
-          :class="cardClass(activeHttpStatusFilter === '2xx')"
-          :aria-pressed="activeHttpStatusFilter === '2xx'"
-          @click="toggleHttpStatusFilter('2xx')"
-        >
-          <AppMetricCard
-            label="HTTP 2xx"
-            :value="formatInt(overview.summary.httpStatusDistribution['2xx'])"
-            tone="success"
-          />
-        </button>
-        <button
-          type="button"
-          :class="cardClass(activeHttpStatusFilter === '3xx')"
-          :aria-pressed="activeHttpStatusFilter === '3xx'"
-          @click="toggleHttpStatusFilter('3xx')"
-        >
-          <AppMetricCard
-            label="HTTP 3xx"
-            :value="formatInt(overview.summary.httpStatusDistribution['3xx'])"
-            tone="warning"
-          />
-        </button>
-        <button
-          type="button"
-          :class="cardClass(activeHttpStatusFilter === '4xx')"
-          :aria-pressed="activeHttpStatusFilter === '4xx'"
-          @click="toggleHttpStatusFilter('4xx')"
-        >
-          <AppMetricCard
-            label="HTTP 4xx"
-            :value="formatInt(overview.summary.httpStatusDistribution['4xx'])"
-            tone="danger"
-          />
-        </button>
-        <button
-          type="button"
-          :class="cardClass(activeHttpStatusFilter === '5xx')"
-          :aria-pressed="activeHttpStatusFilter === '5xx'"
-          @click="toggleHttpStatusFilter('5xx')"
-        >
-          <AppMetricCard
-            label="HTTP 5xx"
-            :value="formatInt(overview.summary.httpStatusDistribution['5xx'])"
-            tone="danger"
-          />
-        </button>
-        <button
-          type="button"
-          :class="cardClass(activeHttpStatusFilter === 'unknown')"
-          :aria-pressed="activeHttpStatusFilter === 'unknown'"
-          @click="toggleHttpStatusFilter('unknown')"
-        >
-          <AppMetricCard
-            label="Unbekannt"
-            :value="formatInt(overview.summary.httpStatusDistribution.unknown)"
-            tone="warning"
-          />
-        </button>
-      </div>
+    <RhFilterStrip
+      class="mt-[26px]"
+      label="Seiten nach Erreichbarkeit und HTTP-Status filtern"
+      :items="stripItems"
+      @toggle="toggleStripFilter"
+    />
 
-      <AppPrototypeToolbar>
-        <template #filters>
-          <div class="relative">
-            <label for="page-search" class="sr-only"> Seite filtern </label>
-            <Icon
-              name="lucide:search"
-              class="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <input
-              id="page-search"
-              v-model="search"
-              type="search"
-              placeholder="Seite filtern"
-              class="h-8 w-64 rounded-sm border border-border bg-secondary py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-            />
-          </div>
-        </template>
-
-        <template #actions>
-          <Button
-            as="a"
-            variant="outline"
-            :href="localePath(`/project/${projectId}/onpage/pages/groups`)"
-          >
-            Seitengruppen
-          </Button>
-        </template>
-      </AppPrototypeToolbar>
-
-      <div class="prototype-card overflow-hidden">
-        <AppPrototypeDataTable
-          :columns="pageColumns"
-          :rows="pageRows"
-          :row-to="rowDestination"
-          empty-text="Keine Seiten gefunden."
+    <RhFilterBar class="mt-[22px]">
+      <RhSearchField v-model="search" label="Seite filtern" />
+      <template #actions>
+        <RhButton
+          variant="secondary"
+          :to="localePath(`/project/${projectId}/onpage/pages/groups`)"
         >
-          <template #cell-lifecycleState="{ row }">
-            <span
-              class="inline-flex rounded-sm border px-2 py-0.5 text-xs font-medium"
-              :class="{
-                'border-success/40 bg-success/10 text-success':
-                  lifecycleTone(row.lifecycleState as LifecycleState) ===
-                  'success',
-                'border-warning/40 bg-warning/10 text-warning':
-                  lifecycleTone(row.lifecycleState as LifecycleState) ===
-                  'warning',
-                'border-border text-muted-foreground':
-                  lifecycleTone(row.lifecycleState as LifecycleState) ===
-                  'neutral',
-              }"
-            >
-              {{ lifecycleLabel(row.lifecycleState as LifecycleState) }}
-            </span>
-          </template>
-          <template #cell-cwvStatus="{ row }">
-            <AppCwvBadge
-              v-if="row.cwvStatus"
-              :status="row.cwvStatus as CwvStatus"
-            />
-            <span v-else class="text-xs text-muted-foreground">—</span>
-          </template>
-        </AppPrototypeDataTable>
-      </div>
-    </section>
+          Seitengruppen
+        </RhButton>
+      </template>
+    </RhFilterBar>
+
+    <RhListTable
+      class="mt-3.5"
+      :columns="pageColumns"
+      :rows="pageRows"
+      :state="overviewState"
+      :reset-key="resetKey"
+      :row-to="rowDestination"
+      :empty-text="emptyText"
+    >
+      <template #cell-lifecycleState="{ row }">
+        <RhChip :tone="lifecycleTone(row.lifecycleState as LifecycleState)">
+          {{ lifecycleLabel(row.lifecycleState as LifecycleState) }}
+        </RhChip>
+      </template>
+      <template #cell-cwvStatus="{ row }">
+        <AppCwvBadge
+          v-if="row.cwvStatus"
+          :status="row.cwvStatus as CwvStatus"
+        />
+        <span v-else class="text-xs text-fg-2">—</span>
+      </template>
+    </RhListTable>
   </div>
 </template>

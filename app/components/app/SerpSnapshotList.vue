@@ -11,6 +11,10 @@ import type {
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
 import { AGGREGATOR_DOMAIN_BLOCKLIST } from "~~/shared/utils/aggregator-domain-blocklist";
+import {
+  classifyPresence,
+  findOwnBlockPosition,
+} from "~~/shared/utils/serp-presence";
 
 const props = defineProps<{ snapshot: SerpSnapshot }>();
 defineEmits<{
@@ -18,16 +22,21 @@ defineEmits<{
 }>();
 const { t } = useI18n();
 
-type DomainAgg = { domain: string; count: number };
+type DomainAgg = { domain: string; count: number; own: boolean };
 
+/* Domains that hold several results, plus the own one and every tracked
+   competitor that is here at all. */
 const domainAggregates = computed<DomainAgg[]>(() => {
   const counts = new Map<string, number>();
   for (const item of props.snapshot.items) {
     counts.set(item.domain, (counts.get(item.domain) ?? 0) + 1);
   }
   return [...counts.entries()]
-    .filter(([, count]) => count > 1)
-    .map(([domain, count]) => ({ domain, count }))
+    .filter(
+      ([domain, count]) =>
+        count > 1 || isOwnDomain(domain) || isCompetitorDomain(domain),
+    )
+    .map(([domain, count]) => ({ domain, count, own: isOwnDomain(domain) }))
     .sort((a, b) => b.count - a.count);
 });
 
@@ -253,6 +262,17 @@ const firstOwnRowKey = computed(() => {
   return row?.key ?? null;
 });
 
+const ownOnlyInBlock = computed(
+  () =>
+    classifyPresence(
+      props.snapshot.ownRank,
+      findOwnBlockPosition(
+        props.snapshot.featureItems,
+        props.snapshot.ownDomain,
+      ),
+    ) === "block",
+);
+
 const showFooter = computed(
   () =>
     mergedRows.value.length > 0 &&
@@ -270,57 +290,50 @@ function jumpToOwnResult() {
 </script>
 
 <template>
-  <div>
-    <div
-      class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-3 py-2"
-    >
-      <h3 v-if="measuredHeading" class="text-sm font-semibold">
+  <section class="min-w-0">
+    <div class="mb-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+      <h2 v-if="measuredHeading" class="text-[17px] font-medium text-fg">
         {{ measuredHeading }}
-      </h3>
-      <p class="text-xs text-muted-foreground">{{ comparisonCaption }}</p>
+      </h2>
+      <p class="text-[14.5px] text-fg-2">{{ comparisonCaption }}</p>
     </div>
 
-    <div
+    <ul
       v-if="domainAggregates.length > 0"
-      class="flex flex-wrap gap-1.5 border-b border-border px-3 py-2"
+      class="mt-1 mb-3 flex flex-wrap gap-2"
     >
-      <span
-        v-for="agg in domainAggregates"
-        :key="agg.domain"
-        class="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground"
-      >
-        {{ agg.domain }} × {{ agg.count }}
-      </span>
-    </div>
+      <li v-for="agg in domainAggregates" :key="agg.domain" class="max-w-full">
+        <RhChip :tone="agg.own ? 'blue' : 'neutral'" class="max-w-full">
+          <span class="truncate">{{ agg.domain }} × {{ agg.count }}</span>
+        </RhChip>
+      </li>
+    </ul>
 
-    <ul v-if="mergedRows.length > 0" class="divide-y divide-border">
+    <ol v-if="mergedRows.length > 0">
       <li
         v-for="row in displayRows"
         :id="row.key === firstOwnRowKey ? ownRowId : undefined"
         :key="row.key"
-        class="flex gap-3 px-3 py-2 text-sm"
         :class="
           row.kind === 'featureGroup'
-            ? 'bg-secondary/40'
+            ? 'py-2 sm:pl-10'
             : isOwnDomain(row.item.domain)
-              ? 'bg-primary/5'
-              : ''
+              ? 'flex gap-3.5 rounded-md bg-blue/10 px-2.5 py-[11px] shadow-[inset_3px_0_0_var(--blue)]'
+              : 'flex gap-3.5 border-b border-line-soft px-2.5 py-[11px]'
         "
       >
         <template v-if="row.kind === 'featureGroup'">
-          <span
-            class="w-8 shrink-0 pt-0.5 tabular-nums text-xs text-muted-foreground"
-            >—</span
-          >
           <AppSerpFeatureBlock
             :type="row.type"
             :items="row.items"
             :ownership="snapshot.featureOwnership[row.type]"
+            :is-own-domain="isOwnDomain"
           />
         </template>
         <template v-else>
           <span
-            class="w-8 shrink-0 pt-0.5 tabular-nums text-xs text-muted-foreground"
+            class="w-[26px] shrink-0 pt-0.5 text-right text-sm"
+            :class="isOwnDomain(row.item.domain) ? 'text-fg' : 'text-fg-2'"
             >{{ row.item.rank }}</span
           >
           <AppSerpResultRow
@@ -336,45 +349,48 @@ function jumpToOwnResult() {
           />
         </template>
       </li>
-    </ul>
+    </ol>
 
-    <p
-      v-if="mergedRows.length === 0"
-      class="px-3 py-6 text-center text-xs text-muted-foreground"
-    >
+    <p v-if="mergedRows.length === 0" class="py-3.5 text-sm text-fg-2">
       {{ t("serp.detail.noSnapshot") }}
     </p>
 
     <div
       v-if="showFooter"
-      class="flex items-center justify-between gap-2 border-t border-border px-3 py-2"
+      class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2"
     >
-      <button
-        v-if="ownRowIsHidden && !showAll"
-        type="button"
-        class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
-        @click="jumpToOwnResult"
-      >
-        {{ $t("serp.detail.snapshot.jumpToOwn", { rank: snapshot.ownRank }) }}
-      </button>
-      <span
-        v-else-if="snapshot.ownRank === null"
-        class="text-xs text-muted-foreground"
-      >
-        {{ $t("serp.detail.snapshot.ownNotRanking") }}
-      </span>
       <button
         v-if="canShowMore"
         type="button"
-        class="ml-auto text-xs font-medium text-primary transition-colors hover:text-primary/80"
+        class="rh-link cursor-pointer text-[14.5px]"
+        :aria-expanded="showAll"
         @click="showAll = !showAll"
       >
         {{
           showAll
             ? $t("serp.detail.snapshot.showLess")
-            : $t("serp.detail.snapshot.showAll", { count: organicCount })
+            : $t(
+                "serp.detail.snapshot.showAll",
+                { count: organicCount },
+                organicCount,
+              )
         }}
       </button>
+      <button
+        v-if="ownRowIsHidden && !showAll"
+        type="button"
+        class="rh-link cursor-pointer text-[14.5px]"
+        @click="jumpToOwnResult"
+      >
+        {{ $t("serp.detail.snapshot.jumpToOwn", { rank: snapshot.ownRank }) }}
+      </button>
+      <span v-else-if="snapshot.ownRank === null" class="text-sm text-fg-2">
+        {{
+          ownOnlyInBlock
+            ? $t("serp.compareSites.inBlock")
+            : $t("serp.detail.snapshot.ownNotRanking")
+        }}
+      </span>
     </div>
-  </div>
+  </section>
 </template>

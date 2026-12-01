@@ -54,7 +54,8 @@ describe("CompetitorMatrix column headers", () => {
   });
 
   it("gives the colour legend actual swatches, not colour names in words", () => {
-    expect(source).toContain("size-3.5 rounded-sm bg-emerald-500/15");
+    expect(source).toContain("size-3.5 rounded-sm bg-green-bg");
+    expect(source).toContain("size-3.5 rounded-sm bg-red-bg");
     expect(source).toContain("serp.competitors.matrix.legend.yours");
   });
 });

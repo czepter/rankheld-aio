@@ -8,6 +8,7 @@ import type {
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
 import { avgPosition } from "~~/shared/utils/serp-position";
+import type { CompareSitesDay } from "./compare-sites";
 import {
   computeSerpMovement,
   matchKeywordCompetitors,
@@ -274,6 +275,8 @@ export function aggregateRankHistory(rows: readonly RankHistoryRow[]) {
       avgPosition: null,
       current: null,
       change: null,
+      measuredDays: rows.length,
+      foundDays: 0,
     };
   }
 
@@ -298,6 +301,9 @@ export function aggregateRankHistory(rows: readonly RankHistoryRow[]) {
     avgPosition: avgPosition(ranked.map((r) => r.rank)).value,
     current,
     change: previous !== null ? previous - current : null,
+    // One row is one measured day: serp_rankings is unique per keyword and date.
+    measuredDays: rows.length,
+    foundDays: ranked.length,
   };
 }
 
@@ -306,6 +312,8 @@ export type RankHistoryDay = {
   rank: number | null;
   items: readonly SerpResultItem[];
   featureCount: number;
+  /** Copied onto the point as is; the rolling windows never read it. */
+  compareSites?: CompareSitesDay;
 };
 
 export type RankHistoryInput = {
@@ -361,6 +369,18 @@ export function buildRankHistoryPoints(
       new Map(),
     );
 
+    const ranked = competitors.flatMap((competitor) =>
+      competitor.rank === null
+        ? []
+        : [
+            {
+              domain: competitor.domain,
+              label: competitor.label,
+              rank: competitor.rank,
+            },
+          ],
+    );
+
     const window = rollingByDate.get(day.date) ?? EMPTY_WINDOW;
 
     return {
@@ -369,7 +389,7 @@ export function buildRankHistoryPoints(
       gscClicks: clicksByDate.has(day.date)
         ? clicksByDate.get(day.date)!
         : null,
-      competitorsPresent: competitors.filter((c) => c.rank !== null).length,
+      competitorsPresent: ranked.length,
       serpMovement: movement ? movement.entered + movement.left : null,
       featureCount: day.featureCount,
       searchVolume:
@@ -380,6 +400,11 @@ export function buildRankHistoryPoints(
       bestRankRolling: window.best,
       worstRankRolling: window.worst,
       rankRangeRolling: window.range,
+      compareSitesOnPage: day.compareSites?.onPage ?? null,
+      compareSitesBlockPosition: day.compareSites?.blockPosition ?? null,
+      compareSitesOwnPosition: day.compareSites?.ownPosition ?? null,
+      /* No key at all without tracked competitors: there is nothing to say. */
+      ...(trackedCompetitors.length > 0 ? { competitorRanks: ranked } : {}),
     };
   });
 

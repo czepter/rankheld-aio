@@ -11,7 +11,7 @@ export const adminRepairGotoRankingsDef: ToolDef<z.infer<typeof repairInput>> =
   {
     name: "admin_repair_goto_rankings",
     description:
-      "Repair serp_rankings rows that were stored with unresolved Google goto links (organic url = google.com/goto, domain = google.com), by provider task ID. Re-fetches each task (DataForSEO keeps results ~30 days), resolves the links and rewrites ONLY the derived columns (items, topDomain, features, ...) plus the stored raw copy. Does not touch fetchedAt, providerTaskId, measurements, last_measured_at or the task log, and schedules no retries. Skips (writes nothing) when the task has no goto links, links stay unresolved, the row is missing, or a later crawl owns the row (superseded). Max 50 ids, processed sequentially; recommend ≤10 per call. Destructive: requires a confirmToken.",
+      "Repair serp_rankings rows that were stored with unresolved Google goto links (organic url = google.com/goto, domain = google.com), by provider task ID. Re-fetches each task (DataForSEO keeps results ~30 days), resolves the links and rewrites ONLY the derived columns (items, topDomain, features, ...) plus the stored raw copy. Does not touch fetchedAt, providerTaskId, measurements, last_measured_at or the task log, and schedules no retries. Skips (writes nothing) when the task is foreign (no Rankheld-form tag and no serp_task_log row, reason foreign-task), the task has no goto links, links stay unresolved, the row is missing, or a later crawl owns the row (superseded). Max 50 ids, processed sequentially; recommend ≤10 per call. Destructive: requires a confirmToken.",
     inputSchema: repairInput,
     outputSchema: z.object({
       results: z.array(

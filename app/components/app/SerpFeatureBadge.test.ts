@@ -24,6 +24,7 @@ describe("SerpFeatureBadge", () => {
       "related_searches",
       "ai_overview",
       "sitelinks",
+      "compare_sites",
     ]) {
       expect(source).toContain(`${flag}:`);
     }
@@ -32,8 +33,24 @@ describe("SerpFeatureBadge", () => {
   it("uses the shared feature-label map instead of its own copy", () => {
     const source = readFileSync(componentPath, "utf8");
     expect(source).toContain(
-      'import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";',
+      'import { serpFeatureLabel } from "~/utils/serp-feature-labels";',
     );
+  });
+
+  it("labels the compare_sites block 'Websites'", () => {
+    const source = readFileSync(labelsPath, "utf8");
+    expect(source).toContain('compare_sites: "Websites",');
+  });
+
+  it("tells owned, present and absent apart", () => {
+    const source = readFileSync(componentPath, "utf8");
+    expect(source).toContain(
+      "'border-primary bg-primary text-primary-foreground': state === 'owned'",
+    );
+    expect(source).toContain(
+      "'border-primary/30 bg-primary/10 text-primary': state === 'present'",
+    );
+    expect(source).toMatch(/v-if="state === 'owned'"\s+name="lucide:check"/);
   });
 
   it("styles absent features as struck-through/muted", () => {

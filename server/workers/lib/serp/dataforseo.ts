@@ -55,6 +55,7 @@ const FEATURE_TYPE_MAP: Record<string, SerpFeatureFlag> = {
   top_stories: "top_stories",
   related_searches: "related_searches",
   ai_overview: "ai_overview",
+  compare_sites: "compare_sites",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -90,7 +91,72 @@ const FEATURE_ITEM_BLOCK_TYPES = new Set<SerpFeatureFlag>([
   "knowledge_graph",
   "people_also_ask",
   "ai_overview",
+  "compare_sites",
 ]);
+
+// google.<tld>, two-part endings (google.co.uk, google.com.au) included, with
+// or without a subdomain. google.example.com does not match.
+const GOOGLE_HOST_RE =
+  /(?:^|\.)google\.(?:[a-z]{2,3}|(?:co|com)\.[a-z]{2})\.?$/;
+
+// A compare_sites `source` that reads as a hostname. Truncated values (…) and
+// free text such as "Keine Website gefunden" do not match.
+const HOSTNAME_LIKE_RE = /^(?:[^\s/?#.…]+\.)+[^\s/?#.…0-9]{2,}$/;
+
+function parseUrlOrNull(value: string): URL | null {
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
+
+function stripWww(hostname: string): string {
+  return hostname.toLowerCase().replace(/^www\./, "");
+}
+
+/** For values that stand in for a Google link: never answers with Google. */
+function nonGoogleHostOrNull(hostname: string): string | null {
+  return hostname && !GOOGLE_HOST_RE.test(hostname) ? hostname : null;
+}
+
+function hostFromSource(source: unknown): string | null {
+  const value = asString(source).trim().toLowerCase();
+  return HOSTNAME_LIKE_RE.test(value)
+    ? nonGoogleHostOrNull(stripWww(value))
+    : null;
+}
+
+function hostFromRedirectParams(url: URL): string | null {
+  for (const name of ["q", "url"]) {
+    const target = parseUrlOrNull(url.searchParams.get(name) ?? "");
+    if (target?.hostname) {
+      return nonGoogleHostOrNull(stripWww(target.hostname));
+    }
+  }
+  return null;
+}
+
+/**
+ * The domain of one compare_sites entry, derived from its link. The API's own
+ * `domain` is never read: it says google.com for redirect and search links.
+ * Never returns a Google host. Pure.
+ */
+export function compareSitesDomain(
+  entry: Readonly<Record<string, unknown>>,
+): string | null {
+  const raw = asString(entry.url);
+  // A goto link may arrive relative, which `new URL` alone would reject.
+  const url = parseUrlOrNull(
+    raw.startsWith("/") && isGotoUrl(raw) ? `${GOTO_HOST}${raw}` : raw,
+  );
+  if (!url) return null;
+  const host = url.hostname.toLowerCase();
+  if (!GOOGLE_HOST_RE.test(host)) return stripWww(host) || null;
+  if (url.pathname === "/goto") return hostFromSource(entry.source);
+  if (url.pathname === "/url") return hostFromRedirectParams(url);
+  return null;
+}
 
 /**
  * One nested entry (or the block itself, for knowledge_graph and local_pack)
@@ -211,6 +277,32 @@ function parseFeatureItems(
     return item ? [item] : [];
   }
 
+  // compare_sites: entries have no rank fields, so the spot is the array
+  // position, counted over dropped elements too. An entry may have no usable
+  // link at all (a business without a website), so a title is enough.
+  if (type === "compare_sites") {
+    if (!Array.isArray(rawItem.items)) return [];
+    const out: SerpFeatureItem[] = [];
+    rawItem.items.forEach((entry, index) => {
+      if (!isRecord(entry)) return;
+      const title = asString(entry.title);
+      if (!title) return;
+      out.push({
+        type,
+        rank: index + 1,
+        domain: compareSitesDomain(entry),
+        url: asString(entry.url) || null,
+        title,
+        blockRankAbsolute,
+        rating: null,
+        phone: null,
+        cid: null,
+        source: asString(entry.source) || null,
+      });
+    });
+    return out;
+  }
+
   // images, video, shopping, top_stories: nested `items` array, no
   // individual rank field — position within the block is the ordinal.
   if (!Array.isArray(rawItem.items)) return [];
@@ -329,7 +421,7 @@ function parseSitelinks(value: unknown): SerpSitelink[] {
 
 export function parseSerpPayload(payload: unknown): SerpResult {
   const task = firstTask(payload);
-  const tag = asString(task?.tag);
+  const tag = taskEchoedTag(payload);
   const providerTaskId = asString(task?.id) || null;
 
   const items: SerpResultItem[] = [];

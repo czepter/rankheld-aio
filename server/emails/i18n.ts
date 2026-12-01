@@ -113,7 +113,7 @@ export const emailStrings = {
       typeLeftTop3: "Top 3 verlassen",
       typeEnteredTop10: "Neu in Top 10",
       typeLeftTop10: "Top 10 verlassen",
-      typeOvertaken: "Konkurrent überholt",
+      typeOvertaken: "Wettbewerber überholt",
       typeLost: "Aus dem Ranking gefallen",
       detailVolume: "{volume} Suchanfragen/Monat",
       detailNoVolume: "kein Suchvolumen hinterlegt",

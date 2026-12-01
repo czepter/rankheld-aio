@@ -2,28 +2,25 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// The nav lives in the composable so the sidebar and the header breadcrumb
-// share one definition; AppSidebar only renders it.
-const source = readFileSync(
-  fileURLToPath(new URL("../../composables/useAppNav.ts", import.meta.url)),
-  "utf8",
-);
+const read = (path: string) =>
+  readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 
-describe("AppSidebar five-section nav", () => {
-  it("has exactly the five area section labels", () => {
+// The nav lives in the composable; AppSidebar only renders it.
+const source = read("../../composables/useAppNav.ts");
+const sidebar = read("AppSidebar.vue");
+
+describe("AppSidebar one-level nav", () => {
+  it("has the three foldable area groups", () => {
     // The wording lives in i18n/locales; the composable names the keys.
-    for (const key of [
-      "nav.groups.dashboard",
-      "nav.groups.searchConsole",
-      "nav.groups.serpTracking",
-      "nav.groups.onpage",
-      "nav.groups.annotations",
-    ]) {
-      expect(source).toContain(`navGroup("${key}"`);
+    for (const key of ["searchConsole", "serpTracking", "onpage"]) {
+      expect(source).toContain(`key: "${key}"`);
+      expect(source).toContain(`title: t("nav.groups.${key}")`);
     }
-    for (const old of ['"ÜBERBLICK"', '"ANALYSE"', '"PROJEKT"']) {
-      expect(source).not.toContain(`label: ${old}`);
-    }
+  });
+
+  it("has no upper-case headings", () => {
+    expect(source).not.toContain("toLocaleUpperCase");
+    expect(sidebar).not.toMatch(/\buppercase\b/);
   });
 
   it("links search console items under the search-console folder", () => {
@@ -31,6 +28,7 @@ describe("AppSidebar five-section nav", () => {
       "/search-console/queries",
       "/search-console/pages",
       "/search-console/groups",
+      "/search-console/opportunities",
     ]) {
       expect(source).toContain(path);
     }
@@ -60,7 +58,39 @@ describe("AppSidebar five-section nav", () => {
     expect(source).not.toContain("/settings/serp-tracking");
   });
 
-  it("keeps project settings in the bottom nav, not in a section", () => {
+  it("keeps the sync sub-page reachable from the project settings", () => {
     expect(source).toContain("nav.bottom.projectSettings");
+    expect(read("../../pages/project/[project]/settings/index.vue")).toContain(
+      "/settings/syncs",
+    );
+  });
+
+  it("folds a group with a button that never navigates", () => {
+    const button = sidebar.slice(
+      sidebar.indexOf("<button"),
+      sidebar.indexOf("</button>"),
+    );
+
+    expect(button).toContain('type="button"');
+    expect(button).toContain(':aria-expanded="isOpen(entry.key)"');
+    expect(button).toContain('@click="toggleGroup(entry.key)"');
+    expect(button).not.toContain(":to=");
+  });
+
+  it("drops manual folding on navigation", () => {
+    expect(sidebar).toMatch(
+      /watch\(\s*\(\) => route\.path,\s*\(\) => \{\s*manualGroups\.value = \{\};/,
+    );
+  });
+
+  it("keeps the property switcher at the bottom, below the nav", () => {
+    const template = sidebar.slice(sidebar.indexOf("<template>"));
+
+    expect(template.indexOf("<DropdownMenu")).toBeGreaterThan(
+      template.indexOf("</nav>"),
+    );
+    expect(template).toContain("nav.sidebar.propertyCount");
+    expect(template).toContain("localePath('/dashboard')");
+    expect(template).toContain('v-if="adminNav"');
   });
 });

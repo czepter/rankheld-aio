@@ -64,8 +64,8 @@ describe("SerpSnapshotList", () => {
 
   it("counts organic results, not feature blocks, in the show-all label", () => {
     expect(source).toContain("organicCount");
-    expect(source).toContain(
-      '$t("serp.detail.snapshot.showAll", { count: organicCount })',
+    expect(source).toMatch(
+      /\$t\(\s*"serp\.detail\.snapshot\.showAll",\s*\{ count: organicCount \},\s*organicCount,?\s*\)/,
     );
   });
 
@@ -139,6 +139,30 @@ describe("SerpSnapshotList", () => {
   it("offers tracking an untracked domain straight from its row", () => {
     expect(source).toContain("track-competitor");
     expect(source).toContain("AGGREGATOR_DOMAIN_BLOCKLIST");
+  });
+
+  it("hands its own-domain matcher to the feature block", () => {
+    const block = source.match(/<AppSerpFeatureBlock[\s\S]*?\/>/)?.[0];
+    expect(block).toContain(':is-own-domain="isOwnDomain"');
+  });
+
+  it("keeps the not-ranking footer about organic rank", () => {
+    const start = source.indexOf('v-else-if="snapshot.ownRank === null"');
+    expect(start).toBeGreaterThan(-1);
+    const footer = source.slice(start, source.indexOf("</span>", start));
+    expect(footer).toContain("serp.detail.snapshot.ownNotRanking");
+    expect(footer).toContain("serp.compareSites.inBlock");
+    expect(footer).toMatch(
+      /ownOnlyInBlock\s*\? \$t\("serp\.compareSites\.inBlock"\)\s*: \$t\("serp\.detail\.snapshot\.ownNotRanking"\)/,
+    );
+    // No number: a block spot must not read as a rank here.
+    expect(footer).not.toMatch(/rank:|\.rank\b/);
+  });
+
+  it("says in the block only when classifyPresence finds no organic hit", () => {
+    expect(source).toMatch(
+      /classifyPresence\(\s*props\.snapshot\.ownRank,\s*findOwnBlockPosition\([\s\S]*?\) === "block"/,
+    );
   });
 
   it("does not offer to track the own domain", () => {

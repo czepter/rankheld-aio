@@ -90,6 +90,50 @@ describe("page group rule input", () => {
     expect(parsed.rules).toHaveLength(2);
   });
 
+  it("keeps a rule or group that repeats in another branch", () => {
+    const a = { field: "url", mode: "contains", term: "a" } as const;
+    const b = { field: "url", mode: "contains", term: "b" } as const;
+    const c = { field: "url", mode: "contains", term: "c" } as const;
+    const inner = { kind: "group", operator: "or", rules: [a, c] } as const;
+
+    const [row] = normalizePageGroupRules([
+      { kind: "group", operator: "and", rules: [a, b] },
+      {
+        kind: "group",
+        operator: "and",
+        rules: [a, c, { ...inner, rules: [a, c] }],
+      },
+      {
+        kind: "group",
+        operator: "and",
+        rules: [b, { ...inner, rules: [a, c] }],
+      },
+    ]);
+
+    const terms = (node: { term?: string; rules?: unknown[] }): unknown =>
+      node.rules ? node.rules.map((child) => terms(child as never)) : node.term;
+    expect(terms(JSON.parse(row!.term))).toEqual([
+      ["a", "b"],
+      ["a", "c", ["a", "c"]],
+      ["b", ["a", "c"]],
+    ]);
+  });
+
+  it("drops a rule or group that repeats among its siblings", () => {
+    const a = { field: "url", mode: "contains", term: "a" } as const;
+    const twice = () => ({
+      kind: "group" as const,
+      operator: "and" as const,
+      rules: [a, { ...a, term: " A " }],
+    });
+
+    const [row] = normalizePageGroupRules([twice(), twice()]);
+
+    const parsed = JSON.parse(row!.term);
+    expect(parsed.rules).toHaveLength(1);
+    expect(parsed.rules[0].rules).toHaveLength(1);
+  });
+
   it("returns no storage rows when all rules normalize to empty terms", () => {
     expect(
       normalizePageGroupRules([{ field: "url", mode: "contains", term: " " }]),

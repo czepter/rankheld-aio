@@ -103,10 +103,10 @@ const columnSummaries = computed(() => {
 const cellClass = (state: string) => {
   const classes: Record<string, string> = {
     own: "ring-1 ring-primary/50 font-semibold",
-    ahead: "bg-emerald-500/15 text-emerald-200",
-    behind: "bg-destructive/15 text-red-200",
-    tie: "bg-white/5 text-muted-foreground",
-    absent: "text-muted-foreground/45",
+    ahead: "bg-green-bg text-green",
+    behind: "bg-red-bg text-red",
+    tie: "bg-raised text-muted-foreground",
+    absent: "text-fg-3",
   };
   return classes[state] ?? "";
 };
@@ -150,7 +150,7 @@ const keywordHref = (cuid: string) =>
     <div class="prototype-card overflow-x-auto p-2">
       <table class="w-full border-separate border-spacing-[3px] text-xs">
         <thead>
-          <tr class="text-[11px] uppercase tracking-wide text-muted-foreground">
+          <tr class="text-[11px] text-muted-foreground">
             <th class="w-52 px-1 py-2 text-left">
               {{ $t("serp.competitors.matrix.keyword") }}
             </th>
@@ -227,20 +227,26 @@ const keywordHref = (cuid: string) =>
         class="mt-2 flex flex-wrap items-center gap-4 border-t border-border/50 px-2 pt-3 text-[11px] text-muted-foreground"
       >
         <li class="flex items-center gap-1.5">
-          <span class="size-3.5 rounded-sm bg-emerald-500/15" />
+          <!-- The cell tints are faint on a card, so the swatches add a ring in
+               the colour of the numbers. -->
+          <span
+            class="size-3.5 rounded-sm bg-green-bg ring-1 ring-inset ring-green"
+          />
           {{ $t("serp.competitors.matrix.legend.ahead") }}
         </li>
         <li class="flex items-center gap-1.5">
-          <span class="size-3.5 rounded-sm bg-white/5" />
+          <span class="size-3.5 rounded-sm bg-raised" />
           {{ $t("serp.competitors.matrix.legend.tie") }}
         </li>
         <li class="flex items-center gap-1.5">
-          <span class="size-3.5 rounded-sm bg-destructive/15" />
+          <span
+            class="size-3.5 rounded-sm bg-red-bg ring-1 ring-inset ring-red"
+          />
           {{ $t("serp.competitors.matrix.legend.behind") }}
         </li>
         <li class="flex items-center gap-1.5">
           <span
-            class="flex size-3.5 items-center justify-center text-muted-foreground/45"
+            class="flex size-3.5 items-center justify-center text-fg-3"
             aria-hidden="true"
             >—</span
           >

@@ -13,6 +13,7 @@ export type AnnotationRow = {
   cuid: string;
   date: string;
   note: string;
+  kind: string;
   createdAt: Date | string;
 };
 
@@ -22,6 +23,8 @@ export type AnnotationResponse = {
   note: string;
   keywords: string[];
   pages: string[];
+  /** Stored note type, such as "note" or "measure". Read-only over REST. */
+  kind: string;
   createdAt: string;
 };
 
@@ -73,6 +76,30 @@ export type AnnotationTimelineItem = AnnotationResponse & {
     label: string;
     pageCount: number;
   };
+};
+
+/** Property clicks of the 14 days before and after a note. */
+export type AnnotationClicksWindow = {
+  status: "complete" | "pending" | "incomplete" | "no-data" | "no-property";
+  /** Sum, only if all 14 days are stored and final. */
+  before: number | null;
+  /** Sum, only if the status is "complete". */
+  after: number | null;
+  /** Only if "complete" and `before` is above 0. */
+  deltaPercent: number | null;
+  beforeDaysWithData: number;
+  afterDaysWithData: number;
+  /** Stored days after the note that will not change any more. */
+  afterFinalDays: number;
+  /**
+   * D−14..D+14, one entry per day; null is a day without a stored row. Empty
+   * for "no-property" and "no-data".
+   */
+  daily: Array<{ date: string; clicks: number | null }>;
+};
+
+export type AnnotationTimelineEntry = AnnotationTimelineItem & {
+  clicksWindow: AnnotationClicksWindow;
 };
 
 export type LoadAnnotationsOptions = {

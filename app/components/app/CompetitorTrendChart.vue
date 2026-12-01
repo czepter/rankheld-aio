@@ -128,19 +128,18 @@ const dateTicks = computed(() => {
 });
 
 /**
- * Competitors are greys stepped by rank, not a palette: one coloured line
- * means the eye finds the project instantly. The ramp is deliberately bright
- * — the previous #8a8a8a…#414141 steps were indistinguishable from each other
- * on the dark surface — and each rank also carries its own dash pattern, so
- * the lines stay separable where they cross or where a reader cannot rely on
- * fine luminance differences at all.
+ * The project is blue (own data), the strongest competitor orange, the rest
+ * greys stepped by rank. All are tokens, so they hold contrast in both themes.
+ * Each rank also carries its own dash pattern, so the lines stay separable
+ * where they cross or where a reader cannot rely on fine luminance differences
+ * at all.
  */
 const COMPETITOR_STROKES = [
-  "#e8e8e3",
-  "#b9b9b2",
-  "#8f8f88",
-  "#6d6d67",
-  "#52524d",
+  "var(--orange)",
+  "var(--fg-2)",
+  "var(--rh-muted)",
+  "var(--grey-series)",
+  "var(--chart-guide)",
 ] as const;
 
 const COMPETITOR_DASHES = ["", "", "5 3", "1 3", "6 3 1 3"] as const;
@@ -164,9 +163,7 @@ const lines = computed(() => {
     return {
       domain: entry.domain,
       own: entry.own,
-      stroke: entry.own
-        ? "var(--primary)"
-        : (COMPETITOR_STROKES[rank] as string),
+      stroke: entry.own ? "var(--blue)" : (COMPETITOR_STROKES[rank] as string),
       dash: entry.own ? "" : (COMPETITOR_DASHES[rank] as string),
       points: drawable
         .map((point) => `${xFor(point.date)},${yFor(valueOf(point) as number)}`)
@@ -302,7 +299,7 @@ const formatDelta = formatTrendChange;
         :aria-label="$t('serp.competitors.chart.legendLabel')"
       >
         <li
-          class="flex items-center justify-between border-b border-border pb-1.5 text-[10.5px] uppercase tracking-wider text-muted-foreground"
+          class="flex items-center justify-between border-b border-border pb-1.5 text-[10.5px] text-muted-foreground"
         >
           <span>{{ $t("serp.competitors.ranking.domain") }}</span>
           <span>{{ $t("serp.competitors.chart.legendChange") }}</span>
