@@ -346,6 +346,7 @@ export default {
         keyword: "Keyword",
         location: "Location",
         device: "Device",
+        frequency: "Fetch frequency",
         active: "Active",
         lastMeasured: "Last measured",
         costRecent: "Cost (90d)",

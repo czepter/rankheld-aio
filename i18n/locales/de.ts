@@ -355,6 +355,7 @@ export default {
         keyword: "Keyword",
         location: "Standort",
         device: "Gerät",
+        frequency: "Abruf-Häufigkeit",
         active: "Aktiv",
         lastMeasured: "Zuletzt gemessen",
         costRecent: "Kosten (90 T.)",

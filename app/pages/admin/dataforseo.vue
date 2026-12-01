@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+
 definePageMeta({
   layout: "admin",
   middleware: "admin",
@@ -18,6 +20,7 @@ type KeywordRow = {
   locationCode: number;
   languageCode: string;
   device: string;
+  fetchFrequency: SerpFetchFrequency;
   active: boolean;
   lastMeasuredAt: string | null;
   costRecent: number;
@@ -255,6 +258,9 @@ async function toggleTracked(row: TrackedKeywordRow) {
             </th>
             <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.device") }}</th>
             <th class="px-3 py-2">
+              {{ $t("admin.dataforseo.cols.frequency") }}
+            </th>
+            <th class="px-3 py-2">
               {{ $t("admin.dataforseo.cols.costRecent") }}
             </th>
             <th class="px-3 py-2">
@@ -278,6 +284,11 @@ async function toggleTracked(row: TrackedKeywordRow) {
               {{ row.locationCode }} · {{ row.languageCode }}
             </td>
             <td class="px-3 py-2">{{ row.device }}</td>
+            <td class="px-3 py-2">
+              {{
+                $t(`serp.keywordsPage.frequencyLabels.${row.fetchFrequency}`)
+              }}
+            </td>
             <td class="tnum px-3 py-2">${{ row.costRecent.toFixed(3) }}</td>
             <td class="px-3 py-2">{{ row.lastMeasuredAt ?? "—" }}</td>
             <td class="tnum px-3 py-2">
