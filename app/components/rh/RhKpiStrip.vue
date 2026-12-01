@@ -7,7 +7,10 @@ import type { SectionKpi } from "~/utils/section-state";
  * one border and one padding, so the first column of every row shows neither.
  * A half-filled row therefore leaves plain card behind.
  */
-withDefaults(defineProps<{ kpis?: SectionKpi[] }>(), { kpis: () => [] });
+withDefaults(defineProps<{ kpis?: SectionKpi[]; compact?: boolean }>(), {
+  kpis: () => [],
+  compact: false,
+});
 </script>
 
 <template>
@@ -28,14 +31,15 @@ withDefaults(defineProps<{ kpis?: SectionKpi[] }>(), { kpis: () => [] });
             :note="kpi.note"
             :info="kpi.info"
             :info-label="kpi.infoLabel"
+            :compact="compact"
           >
             <RhSparkline
-              v-if="kpi.spark"
+              v-if="kpi.spark && !compact"
               :values="kpi.spark"
               :inverted="kpi.sparkInverted"
             />
             <RhMeter
-              v-else-if="typeof kpi.meter === 'number'"
+              v-else-if="typeof kpi.meter === 'number' && kpi.meter > 0"
               class="mt-3"
               :pct="kpi.meter"
             />

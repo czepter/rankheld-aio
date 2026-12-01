@@ -16,7 +16,7 @@ import { shiftIsoDay } from "./iso-day";
 import { serpBasis, serpTrackingKpis } from "./overview-kpis";
 import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
 import { displayProjectRelativeUrl } from "./prototype-format";
-import { deltaTone, formatCountDelta, formatPointNumber } from "./rh-delta";
+import { deltaTone, formatCountDelta, formatPointDelta } from "./rh-delta";
 import { formatShortDay, type RhSeriesColor } from "./rh-chart";
 import { serpFeatureLabel } from "./serp-feature-labels";
 import { blankKpi, type SectionKpi, type SectionState } from "./section-state";
@@ -222,10 +222,15 @@ function visibilityKpi(
     value: oneDecimal(own.visibility),
     unit: "%",
     meter: own.visibility,
-    /* The note below names the unit, so the number stands alone. */
-    change: delta === null ? null : formatPointNumber(delta),
+    change:
+      delta === null
+        ? null
+        : formatPointDelta(
+            (key, named, plural) =>
+              t(key, named as Record<string, string | number>, plural),
+            delta,
+          ),
     tone: deltaTone(delta, { digits: 1 }),
-    note: delta === null ? undefined : t(t_("visibilityNote")),
   };
 }
 
@@ -241,44 +246,6 @@ export const serpStrip = (
   ...countKpis(t, input.trendState, input.trend),
   visibilityKpi(t, input.boardState, input.board),
 ];
-
-/**
- * The two days the counts compare: the newest comparable one and, picked as
- * `serpWeekOverWeek` picks it, the newest comparable one at least seven days
- * earlier, which may be much older than a week.
- */
-export function serpComparedDays(trend: readonly SerpTrendPoint[]) {
-  const basis = serpBasis(trend);
-  if (!basis) return null;
-  const weekBefore = shiftIsoDay(basis.asOf, -7);
-  const baseline =
-    trend
-      .filter((point) => point.top10 !== null && point.date <= weekBefore)
-      .map((point) => point.date)
-      .sort()
-      .at(-1) ?? null;
-  return { ...basis, baseline };
-}
-
-export function serpBasisLine(
-  t: Translate,
-  state: SectionState,
-  trend: readonly SerpTrendPoint[],
-) {
-  const days = state === "ready" ? serpComparedDays(trend) : null;
-  if (!days) return null;
-  const named = {
-    count: count(days.keywords),
-    date: formatShortDay(days.asOf),
-  };
-  return days.baseline
-    ? t(
-        t_("basisCompared"),
-        { ...named, baseline: formatShortDay(days.baseline) },
-        days.keywords,
-      )
-    : t(t_("basis"), named, days.keywords);
-}
 
 /* ── Visibility against competitors ────────────────────────────────────── */
 
@@ -410,7 +377,7 @@ export function serpMovers(
   };
 }
 
-/* ── "Weitere Kennzahlen" ──────────────────────────────────────────────── */
+/* ── Further figures: a second, compact strip ──────────────────────────── */
 
 const EXTRA_KEYS = ["ranking", "avg", "pagesTop3", "volatility"];
 
@@ -425,22 +392,34 @@ function positionChange(t: Translate, delta: number) {
 
 /**
  * Four values of the former tiles that no other page shows. A change is only
- * written when there is one; the tiles' own dashes and arrows are not used.
+ * written when there is one; a caption becomes the label's explanation.
  */
-export function serpExtraRows(
+export function serpExtraKpis(
   t: Translate,
   cards: readonly SerpKpiCard[],
   deltas: SerpComparisonDeltas,
-) {
-  const changes: Record<string, string | null> = {
+): SectionKpi[] {
+  const changes: Record<
+    string,
+    { change: string; tone: SectionKpi["tone"] } | null
+  > = {
     ranking:
       deltas.rankingCountDelta === null
         ? null
-        : formatCountDelta(deltas.rankingCountDelta),
+        : {
+            change: formatCountDelta(deltas.rankingCountDelta),
+            tone: deltaTone(deltas.rankingCountDelta, { digits: 0 }),
+          },
     avg:
       deltas.avgPositionDelta === null
         ? null
-        : positionChange(t, deltas.avgPositionDelta),
+        : {
+            change: positionChange(t, deltas.avgPositionDelta),
+            tone: deltaTone(deltas.avgPositionDelta, {
+              lowerIsBetter: true,
+              digits: 1,
+            }),
+          },
   };
 
   return EXTRA_KEYS.flatMap((key) => {
@@ -454,10 +433,8 @@ export function serpExtraRows(
         /* The tiles' averages carry a decimal point; this page writes a
            comma, like every other number on it. */
         value: card.value.replace(/^(\d+)\.(\d)$/, "$1,$2"),
-        secondary:
-          [change && t(t_("extras.versus"), { change }), card.caption]
-            .filter(Boolean)
-            .join(" · ") || undefined,
+        change: change?.change ?? null,
+        tone: change?.tone ?? "neutral",
       },
     ];
   });

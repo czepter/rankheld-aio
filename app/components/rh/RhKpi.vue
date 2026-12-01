@@ -15,6 +15,8 @@ withDefaults(
     info?: string;
     /** Accessible name of that button. */
     infoLabel?: string;
+    /** A smaller number, for a secondary strip. */
+    compact?: boolean;
   }>(),
   {
     unit: undefined,
@@ -23,6 +25,7 @@ withDefaults(
     note: undefined,
     info: undefined,
     infoLabel: undefined,
+    compact: false,
   },
 );
 </script>
@@ -50,7 +53,8 @@ withDefaults(
       </Popover>
     </dt>
     <dd
-      class="mt-1.5 text-[23px] leading-[1.15] font-medium tracking-[-0.01em] text-fg"
+      class="mt-1.5 leading-[1.15] font-medium tracking-[-0.01em] text-fg"
+      :class="compact ? 'text-[17px]' : 'text-[23px]'"
     >
       {{ value }}
       <small v-if="unit" class="ml-0.5 text-[15px] font-normal text-fg-2">{{

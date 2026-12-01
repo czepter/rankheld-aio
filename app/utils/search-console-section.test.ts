@@ -6,11 +6,10 @@ import type {
   QueryRow,
 } from "~/composables/useProjectData";
 import {
-  basisLine,
   fullStop,
   clicksPerDay,
   EMPTY_PERIOD,
-  extraRows,
+  extraKpis,
   lossRows,
   positionBars,
   positionComparisonAvailable,
@@ -98,7 +97,6 @@ describe("Search Console KPI strip", () => {
 
     expect(kpis.map((kpi) => kpi.change)).toEqual(Array(5).fill(null));
     expect(kpis.map((kpi) => kpi.tone)).toEqual(Array(5).fill("neutral"));
-    expect(basisLine(kpis, "previous")).toBeNull();
   });
 
   it("claims no position change without a position now", () => {
@@ -141,7 +139,7 @@ describe("Search Console KPI strip", () => {
 
   it("keeps only labels while loading, failed or without data", () => {
     for (const [state, data, note] of [
-      ["loading", null, "Wird geladen …"],
+      ["loading", null, "Lädt …"],
       ["failed", null, "Konnte nicht geladen werden."],
       ["failed", overview(), "Konnte nicht geladen werden."],
       ["ready", overview({ trend: [] }), EMPTY_PERIOD],
@@ -155,56 +153,39 @@ describe("Search Console KPI strip", () => {
       }
     }
   });
-
-  it("names what the changes compare with", () => {
-    const kpis = searchConsoleStrip(germanT, "ready", overview(), window);
-    expect(basisLine(kpis, "previous")).toBe(
-      "Veränderung gegenüber der Vorperiode",
-    );
-    expect(basisLine(kpis, "year")).toBe(
-      "Veränderung gegenüber dem Vorjahreszeitraum",
-    );
-  });
 });
 
 describe("further counts", () => {
   it("keeps the five counts no other page has, with real changes", () => {
     expect(
-      extraRows(overview(), "previous").map((row) => [
-        row.label,
-        row.value,
-        row.secondary,
+      extraKpis(overview()).map((kpi) => [
+        kpi.label,
+        kpi.value,
+        kpi.change,
+        kpi.tone,
       ]),
     ).toEqual([
-      [
-        "Keywords Top 1",
-        "14",
-        "+3 gegenüber der Vorperiode · an mindestens einem Tag im Zeitraum",
-      ],
-      [
-        "Keywords Top 3",
-        "47",
-        "−2 gegenüber der Vorperiode · an mindestens einem Tag im Zeitraum",
-      ],
-      [
-        "Seiten Top 10",
-        "62",
-        "±0 gegenüber der Vorperiode · an mindestens einem Tag im Zeitraum",
-      ],
-      ["Neue Keywords", "9", "+9 gegenüber der Vorperiode"],
-      ["Neue Seiten", "2", "+1 gegenüber der Vorperiode"],
+      ["Keywords Top 1", "14", "+3", "better"],
+      ["Keywords Top 3", "47", "−2", "worse"],
+      ["Seiten Top 10", "62", "±0", "neutral"],
+      ["Neue Keywords", "9", "+9", "better"],
+      ["Neue Seiten", "2", "+1", "better"],
+    ]);
+  });
+
+  it("explains the best-day counts in the label's tooltip", () => {
+    expect(extraKpis(overview()).map((kpi) => kpi.info)).toEqual([
+      "An mindestens einem Tag im Zeitraum.",
+      "An mindestens einem Tag im Zeitraum.",
+      "An mindestens einem Tag im Zeitraum.",
+      undefined,
+      undefined,
     ]);
   });
 
   it("drops every change when the comparison window is empty", () => {
-    expect(extraRows(uncompared(), "year").map((row) => row.secondary)).toEqual(
-      [
-        "an mindestens einem Tag im Zeitraum",
-        "an mindestens einem Tag im Zeitraum",
-        "an mindestens einem Tag im Zeitraum",
-        undefined,
-        undefined,
-      ],
+    expect(extraKpis(uncompared()).map((kpi) => kpi.change)).toEqual(
+      Array(5).fill(null),
     );
   });
 
@@ -217,7 +198,7 @@ describe("further counts", () => {
       newKeywordsTotal: 0,
       newPagesTotal: 0,
     });
-    expect(extraRows(nothing, "previous")).toEqual([]);
+    expect(extraKpis(nothing)).toEqual([]);
   });
 });
 
@@ -287,11 +268,11 @@ describe("position losses", () => {
       "middle",
     ]);
     expect(rows[1]).toMatchObject({
-      secondary: "Ø Position 7,8 · 120 Klicks im Zeitraum",
+      secondary: "Ø Position 7,8 · 120 Klicks",
       value: "3,7 schlechter",
       tone: "worse",
     });
-    expect(rows[2]!.secondary).toContain("1 Klick im Zeitraum");
+    expect(rows[2]!.secondary).toContain("1 Klick");
   });
 
   it("is only comparable when both halves lie in the window and have data", () => {

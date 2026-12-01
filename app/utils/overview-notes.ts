@@ -1,3 +1,5 @@
+import type { DeltaTone } from "./rh-delta";
+
 /**
  * Notes on the overview: the numbered marks in both charts and the "Letzte
  * Notizen" list share one numbering, so a number means the same everywhere.
@@ -29,8 +31,16 @@ export const OVERVIEW_NOTE_COUNT = 5;
 const contains = (range: ChartRange, date: string) =>
   date >= range.startDate && date <= range.endDate;
 
+/** The note's first line, uncut: for lists that clip it with CSS. */
+export const noteFirstLine = (note: string) =>
+  note.trim().split(/\r?\n/)[0]!.trim();
+
+/** The lines after the first, on one line. */
+export const noteBody = (note: string) =>
+  note.trim().split(/\r?\n/).slice(1).join(" ").trim();
+
 export function noteTitle(note: string) {
-  const firstLine = note.trim().split(/\r?\n/)[0]!.trim();
+  const firstLine = noteFirstLine(note);
   return firstLine.length > NOTE_TITLE_LENGTH
     ? `${firstLine.slice(0, NOTE_TITLE_LENGTH - 1).trimEnd()}…`
     : firstLine;
@@ -72,14 +82,15 @@ const dayFormatter = new Intl.DateTimeFormat("de-DE", {
   timeZone: "UTC",
 });
 
-const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
+/** What a note did to the property's clicks, as the notes page shows it. */
+export type NoteEffect = { value: string; tone: DeltaTone };
 
 /** The newest notes. A mark is named only if the clicks chart shows it. */
 export function latestNotes(
   notes: readonly OverviewNote[],
   marks: readonly NoteMark[],
   clicksRange: ChartRange,
+  effects: ReadonlyMap<string, NoteEffect> = new Map(),
 ) {
   const shown = new Map(
     marksInRange(marks, clicksRange).map((mark) => [mark.date, mark.number]),
@@ -93,19 +104,18 @@ export function latestNotes(
     .slice(0, OVERVIEW_NOTE_COUNT)
     .map((note) => {
       const mark = shown.get(note.date);
-      const targets =
-        note.keywords.length + note.pages.length > 0
-          ? `${plural(note.keywords.length, "Keyword", "Keywords")} · ${plural(note.pages.length, "Seite", "Seiten")}`
-          : null;
+      const effect = effects.get(note.id);
 
       return {
         id: note.id,
         kind: note.kind,
-        primary: `${dayFormatter.format(new Date(`${note.date}T00:00:00Z`))} · ${noteTitle(note.note)}`,
+        primary: `${dayFormatter.format(new Date(`${note.date}T00:00:00Z`))} · ${noteFirstLine(note.note)}`,
         secondary:
-          [mark === undefined ? null : `Marke ${mark}`, targets]
+          [mark === undefined ? null : `Marke ${mark}`, noteBody(note.note)]
             .filter(Boolean)
             .join(" · ") || undefined,
+        value: effect?.value ?? "—",
+        tone: effect?.tone ?? ("neutral" as DeltaTone),
       };
     });
 }
