@@ -17,6 +17,16 @@ export type ProjectSignals = {
   asOf: string;
 };
 
+/** Mirrors ProjectCardStats in server/services/projects/list.ts. */
+export type ProjectCardStats = {
+  dailyClicks: number[];
+  clicks28: number;
+  clicksPrevious28: number | null;
+  keywords: number;
+  pages: number;
+  competitors: number;
+};
+
 export type ProjectSummary = {
   id: string;
   name: string;
@@ -32,6 +42,7 @@ export type ProjectSummary = {
   actionLabel?: string;
   /** Absent for a property with no OnPage rollup in the last 30 days. */
   signals?: ProjectSignals | null;
+  card?: ProjectCardStats;
 };
 
 export type QueryRow = {
