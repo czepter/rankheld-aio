@@ -188,9 +188,6 @@ export function positionAfter(note: TimelineNote): PositionAfter {
 }
 
 export const CLICKS_HEADING = "Klicks, 14 Tage danach";
-export const CLICKS_EXPLANATION =
-  "Alle Klicks der Property: Tage +1 bis +14 gegen −14 bis −1, ohne den Tag der Notiz.";
-
 const count = (value: number) => value.toLocaleString("de-DE");
 
 const percentChange = (percent: number) => {
@@ -262,9 +259,6 @@ export function clicksChart(window: ClicksWindow) {
     points: window.daily.map((day) => ({ date: day.date, value: day.clicks })),
   };
 }
-
-export const CLICKS_CHART_CAPTION =
-  "Klicks der Property pro Tag. Tage ohne Daten sind Lücken, die 3 neuesten Tage mit Daten sind noch vorläufig.";
 
 export type ClicksCard = {
   key: "before" | "after";

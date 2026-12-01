@@ -6,16 +6,15 @@ const source = () => readFileSync(pagePath, "utf8");
 const template = () => source().slice(source().indexOf("<template>"));
 
 describe("SERP Übersicht", () => {
-  it("reads from the top: header, strip, basis, charts, lists, the rest", () => {
+  it("reads from the top: header, strip, extra strip, charts, lists, the rest", () => {
     const order = [
       "<RhPageHeader",
       "<RhKpiStrip",
-      "{{ basisLine }}",
+      'v-if="extras.length > 0"',
       "serp.overview.breakdown",
       "serp.overview.distribution.title",
       "serp.overview.visibility.title",
       'v-for="list in moverLists"',
-      "serp.overview.extras.title",
       "serp.overview.featuresTitle",
       "<AppSerpCostForecast",
     ].map((needle) => template().indexOf(needle));
@@ -73,7 +72,6 @@ describe("SERP Übersicht", () => {
     expect(template()).toContain(':state="trendState"');
     expect(template()).toContain(':state="visibilityState"');
     expect(template()).toContain('v-if="list.notice"');
-    expect(template()).toContain("v-if=\"extrasState !== 'ready'\"");
     expect(template()).toContain('v-if="featuresNotice"');
     // serpCardState speaks of three weeks, which is only true elsewhere.
     expect(page).not.toContain("serpCardState");

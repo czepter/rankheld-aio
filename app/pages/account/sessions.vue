@@ -16,17 +16,10 @@ const onSignOut = async () => {
 </script>
 
 <template>
-  <AppAccountSettingsShell
-    title="Sessions"
-    description="Review current account access."
-  >
+  <AppAccountSettingsShell title="Sessions">
     <Card>
       <CardHeader>
         <CardTitle>Current session</CardTitle>
-        <CardDescription>
-          Active session management is limited to sign-out and password-change
-          revocation until account-level session listing is added.
-        </CardDescription>
       </CardHeader>
       <CardContent class="space-y-4">
         <div class="rounded-md border border-border bg-secondary p-4">

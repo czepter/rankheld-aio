@@ -125,9 +125,6 @@ const onDelete = async () => {
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("admin.user.profile.heading") }}</CardTitle>
-        <CardDescription>{{
-          $t("admin.user.profile.subheading")
-        }}</CardDescription>
       </CardHeader>
       <CardContent>
         <form id="admin-user-form" @submit="onSave">
@@ -192,9 +189,6 @@ const onDelete = async () => {
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("admin.user.danger.heading") }}</CardTitle>
-        <CardDescription>{{
-          $t("admin.user.danger.subheading")
-        }}</CardDescription>
       </CardHeader>
       <CardContent class="space-y-3">
         <div class="flex items-center justify-between gap-4">

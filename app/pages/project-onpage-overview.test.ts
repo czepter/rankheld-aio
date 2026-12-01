@@ -6,11 +6,10 @@ const source = () => readFileSync(pagePath, "utf8");
 const template = () => source().slice(source().indexOf("<template>"));
 
 describe("OnPage Übersicht", () => {
-  it("reads from the top: header, strip, basis, charts, lists", () => {
+  it("reads from the top: header, strip, charts, lists", () => {
     const order = [
       "<RhPageHeader",
       "<RhKpiStrip",
-      "basisLine",
       "Aufschlüsselung",
       'title="Seiten ohne Status 200"',
       'title="Core Web Vitals"',
@@ -75,7 +74,7 @@ describe("OnPage Übersicht", () => {
     expect(template()).toContain('v-if="sitemapsNotice"');
     expect(template()).toContain("Anteile: {{ stateText(cwvState) }}");
     expect(template()).toContain("p75: {{ stateText(trendState) }}");
-    expect(page).toContain("Die Sitemaps konnten nicht geladen werden.");
+    expect(page).toContain('stateText("failed")');
     expect(template()).toContain("Die Notizen konnten nicht geladen werden.");
   });
 

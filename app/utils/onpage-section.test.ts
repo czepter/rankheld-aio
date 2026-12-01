@@ -5,8 +5,6 @@ import {
   cwvVitals,
   exceedsRollupLookback,
   knowsOnpagePages,
-  LIVE_SNAPSHOT_BASIS,
-  onpageBasisLine,
   onpageStrip,
   problemPageCount,
   problemSubtitle,
@@ -79,11 +77,9 @@ const trend = (
 describe("problem pages", () => {
   it("counts each page once however many problems it has", () => {
     expect(problemPageCount(pages)).toBe(5);
-    expect(problemSubtitle(pages)).toBe(
-      "5 Seiten betroffen · eine Seite kann mehrfach zählen",
-    );
+    expect(problemSubtitle(pages)).toBe("5 Seiten betroffen");
     expect(problemSubtitle([page({ statusCode: 500 })])).toBe(
-      "1 Seite betroffen · eine Seite kann mehrfach zählen",
+      "1 Seite betroffen",
     );
   });
 
@@ -149,7 +145,7 @@ describe("OnPage KPI strip", () => {
 
   it("keeps the labels and nothing else while loading or after a failure", () => {
     for (const [state, text] of [
-      ["loading", "Wird geladen …"],
+      ["loading", "Lädt …"],
       ["failed", "Konnte nicht geladen werden."],
     ] as const) {
       for (const kpi of strip({
@@ -184,7 +180,7 @@ describe("OnPage KPI strip", () => {
   it("says that there are no pages instead of counting zero of zero", () => {
     expect(strip({ pages: [] })[1]).toMatchObject({
       value: "—",
-      note: "Noch keine Seiten erfasst.",
+      note: "Keine Seiten erfasst.",
     });
     const empty = trend({
       trend: [],
@@ -199,7 +195,7 @@ describe("OnPage KPI strip", () => {
     });
     expect(strip({ trend: empty })[0]).toMatchObject({
       value: "—",
-      note: "Noch keine Seiten für diese Property erfasst.",
+      note: "Keine Seiten erfasst.",
     });
     expect(knowsOnpagePages(germanT, empty)).toBe(false);
     expect(knowsOnpagePages(germanT, trend())).toBe(true);
@@ -225,30 +221,7 @@ describe("OnPage KPI strip", () => {
   });
 });
 
-describe("OnPage basis line", () => {
-  it("names the two days that are compared", () => {
-    expect(onpageBasisLine(germanT, "ready", trend())).toBe(
-      "Stand 30.11. gegenüber 23.11.",
-    );
-  });
-
-  it("says a live snapshot is one, even without any change", () => {
-    const snapshot = trend({ trend: [{ date: "2026-11-30" }], deltas: {} });
-    expect(onpageBasisLine(germanT, "ready", snapshot)).toBe(
-      LIVE_SNAPSHOT_BASIS,
-    );
-  });
-
-  it("is hidden without a change, and while not ready", () => {
-    const oneDay = trend({
-      trend: [{ date: "2026-11-30", pagesLive: 120 }],
-      deltas: { pagesLive: 0 },
-    });
-    expect(onpageBasisLine(germanT, "ready", oneDay)).toBeNull();
-    expect(onpageBasisLine(germanT, "loading", null)).toBeNull();
-    expect(onpageBasisLine(germanT, "failed", trend())).toBeNull();
-  });
-
+describe("OnPage rollup window", () => {
   it("knows when the window reaches past the 90 days of the rollup", () => {
     const end = "2026-11-30";
     expect(

@@ -175,9 +175,6 @@ const connectGsc = () => {
 
       <!-- Step 2: connect GSC -->
       <div v-else class="flex flex-col gap-4">
-        <p class="text-sm text-muted-foreground leading-relaxed">
-          {{ $t("auth.onboarding.connectExplainer") }}
-        </p>
         <Button class="w-full" :loading @click="connectGsc">
           <Icon name="lucide:link" class="mr-1.5 size-4" aria-hidden="true" />
           {{ $t("auth.onboarding.connectCta") }}

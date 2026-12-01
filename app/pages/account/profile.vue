@@ -50,16 +50,10 @@ const submitProfile = profileForm.handleSubmit(async (values) => {
 </script>
 
 <template>
-  <AppAccountSettingsShell
-    :title="$t('account.profile.heading')"
-    :description="$t('account.profile.subheading')"
-  >
+  <AppAccountSettingsShell :title="$t('account.profile.heading')">
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("account.profile.heading") }}</CardTitle>
-        <CardDescription>
-          {{ $t("account.profile.subheading") }}
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <form id="account-profile-form" @submit="submitProfile">

@@ -43,7 +43,7 @@ describe("state texts", () => {
   it("tells loading and failed apart", () => {
     expect(stateText("loading")).toBe(SECTION_LOADING);
     expect(stateText("failed")).toBe(SECTION_FAILED);
-    expect(SECTION_LOADING).toBe("Wird geladen …");
+    expect(SECTION_LOADING).toBe("Lädt …");
     expect(SECTION_FAILED).toBe("Konnte nicht geladen werden.");
   });
 

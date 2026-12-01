@@ -58,16 +58,10 @@ const submitPw = pwForm.handleSubmit(async (values) => {
 </script>
 
 <template>
-  <AppAccountSettingsShell
-    title="Security"
-    description="Update your password and revoke other sessions."
-  >
+  <AppAccountSettingsShell title="Security">
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("account.password.heading") }}</CardTitle>
-        <CardDescription>
-          {{ $t("account.password.subheading") }}
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <form id="account-password-form" @submit="submitPw">

@@ -71,9 +71,6 @@ async function runPageStatusChecks() {
   <div class="space-y-6">
     <header class="flex flex-col gap-1">
       <h1 class="text-3xl font-semibold">{{ $t("admin.settings.heading") }}</h1>
-      <p class="text-muted-foreground mt-1">
-        {{ $t("admin.settings.subheading") }}
-      </p>
     </header>
     <Card>
       <CardHeader>

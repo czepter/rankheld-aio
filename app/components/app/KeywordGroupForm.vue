@@ -61,12 +61,6 @@ const { t } = useI18n();
 
 const isDrawer = computed(() => props.variant === "drawer");
 
-/** The two words that join rules, as the help text names them. */
-const operatorWords = computed(() => ({
-  and: t("detail.ruleEditor.and"),
-  or: t("detail.ruleEditor.or"),
-}));
-
 const name = ref("");
 const idSeed = ref(0);
 /* Nested rules open in the nested editor: the simple one would flatten them. */
@@ -590,19 +584,6 @@ const submit = () => {
             {{ $t("detail.rules.simpleBlocked") }}
           </p>
         </template>
-        <p class="text-xs text-muted-foreground">
-          <template v-if="simpleMode">
-            {{ $t("detail.ruleEditor.simpleHelp") }}
-            {{
-              simpleRuleCount >= 2
-                ? $t("detail.ruleEditor.simpleHelpJoin", operatorWords)
-                : $t("detail.ruleEditor.simpleHelpSingle")
-            }}
-          </template>
-          <template v-else>
-            {{ $t("detail.ruleEditor.nestedHelp", operatorWords) }}
-          </template>
-        </p>
         <p
           v-if="simpleMode && simpleRuleCount < 1"
           class="text-xs text-warning"

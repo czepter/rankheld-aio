@@ -10,9 +10,7 @@ import { serpWeekOverWeek } from "./overview-serp";
 import {
   distributionBars,
   isoWeekNumber,
-  serpBasisLine,
-  serpComparedDays,
-  serpExtraRows,
+  serpExtraKpis,
   serpFeatureRows,
   serpMovers,
   serpStrip,
@@ -292,10 +290,9 @@ describe("SERP KPI strip", () => {
       ["Keywords Top 3", "5", undefined, "+2"],
       ["Keywords Top 10", "10", undefined, "+4"],
       ["Seiten in Top 10", "3", undefined, "±0"],
-      ["Sichtbarkeit", "23,8", "%", "+1,9"],
+      ["Sichtbarkeit", "23,8", "%", "+1,9 Punkte"],
     ]);
     expect(strip()[4]).toMatchObject({
-      note: "Punkte zum Vergleichszeitraum",
       tone: "better",
       meter: 23.84,
     });
@@ -336,7 +333,7 @@ describe("SERP KPI strip", () => {
       expect(kpi).toMatchObject({
         value: "—",
         change: null,
-        note: "Keine Messung im Zeitraum.",
+        note: "Keine Messung.",
       });
       expect(kpi.unit).toBeUndefined();
       expect(kpi.meter).toBeUndefined();
@@ -345,7 +342,7 @@ describe("SERP KPI strip", () => {
 
   it("keeps loading, failed and no comparable day apart", () => {
     for (const [state, note] of [
-      ["loading", "Wird geladen …"],
+      ["loading", "Lädt …"],
       ["failed", "Konnte nicht geladen werden."],
     ] as const) {
       for (const kpi of strip({
@@ -360,26 +357,9 @@ describe("SERP KPI strip", () => {
     }
     const empty = strip({ trend: [gap("2026-11-30", 20)] });
     expect(empty.slice(0, 4).map((kpi) => kpi.note)).toEqual(
-      Array(4).fill("Kein vergleichbarer Messtag im Zeitraum."),
+      Array(4).fill("Keine Daten."),
     );
     expect(empty[4]!.value).toBe("23,8");
-  });
-
-  it("names the baseline day, however old it is", () => {
-    expect(serpComparedDays(trend)).toEqual({
-      asOf: "2026-11-28",
-      keywords: 20,
-      baseline: "2026-11-10",
-    });
-    expect(serpBasisLine(t, "ready", trend)).toBe(
-      "20 Keywords gemessen am 28.11., Veränderung gegenüber 10.11.",
-    );
-    expect(serpBasisLine(t, "ready", [day("2026-11-28", 1)])).toBe(
-      "1 Keyword gemessen am 28.11.",
-    );
-    expect(serpBasisLine(t, "ready", [])).toBeNull();
-    expect(serpBasisLine(t, "failed", trend)).toBeNull();
-    expect(serpBasisLine(t, "loading", trend)).toBeNull();
   });
 
   it("picks the baseline the change was computed from", () => {
@@ -390,8 +370,6 @@ describe("SERP KPI strip", () => {
       day("2026-11-22", 20, { top10: 3 }),
       day("2026-11-28", 20, { top10: 10 }),
     ];
-    const compared = serpComparedDays(days)!;
-    expect(compared.baseline).toBe("2026-11-20");
     expect(serpWeekOverWeek(days, "top10").delta).toBe(10 - 2);
   });
 });
@@ -466,18 +444,22 @@ describe("further figures", () => {
 
   it("keeps four figures with only the changes that exist", () => {
     expect(
-      serpExtraRows(t, cards, deltas).map((row) => [row.key, row.secondary]),
+      serpExtraKpis(t, cards, deltas).map((kpi) => [
+        kpi.key,
+        kpi.change,
+        kpi.tone,
+      ]),
     ).toEqual([
-      ["ranking", "±0 zum Vergleichszeitraum"],
-      ["avg", "0,8 besser zum Vergleichszeitraum · 5 von 7"],
-      ["pagesTop3", undefined],
-      ["volatility", undefined],
+      ["ranking", "±0", "neutral"],
+      ["avg", "0,8 besser", "better"],
+      ["pagesTop3", null, "neutral"],
+      ["volatility", null, "neutral"],
     ]);
   });
 
   it("writes the tiles' decimals with a comma and leaves the rest", () => {
     const values = ["12", "18.8", "—", "7"];
-    const rows = serpExtraRows(
+    const rows = serpExtraKpis(
       t,
       cards.slice(1).map((card, n) => ({ ...card, value: values[n]! })),
       deltas,
@@ -486,17 +468,12 @@ describe("further figures", () => {
   });
 
   it("invents no change and prints no dash for a missing one", () => {
-    const rows = serpExtraRows(t, cards, {
+    const rows = serpExtraKpis(t, cards, {
       ...deltas,
       rankingCountDelta: null,
       avgPositionDelta: null,
     });
-    expect(rows.map((row) => row.secondary)).toEqual([
-      undefined,
-      "5 von 7",
-      undefined,
-      undefined,
-    ]);
+    expect(rows.map((row) => row.change)).toEqual([null, null, null, null]);
   });
 });
 
@@ -516,8 +493,8 @@ describe("SERP features", () => {
       ]),
     ).toEqual([
       ["Bilder", "11", undefined],
-      ["AI", "5", "50 % der 10 gemessenen Keywords"],
-      ["Video", "2", "20 % der 10 gemessenen Keywords"],
+      ["AI", "5", "50 %"],
+      ["Video", "2", "20 %"],
     ]);
   });
 
