@@ -1,6 +1,10 @@
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import * as workerTaskEventRepo from "#server/repositories/worker-task-event.repo";
+import {
+  isSerpFetchFrequency,
+  type SerpFetchFrequency,
+} from "~~/shared/utils/serp-fetch-frequency";
 
 /**
  * Split out of server/utils/dataforseo-admin.ts (spec 5.1). The three queries
@@ -109,6 +113,8 @@ export type DataForSeoKeywordRow = {
   locationCode: number;
   languageCode: string;
   device: string;
+  /** Resolved cadence of the unit: the fastest one any active tracking asks for. */
+  fetchFrequency: SerpFetchFrequency;
   active: boolean;
   lastMeasuredAt: string | null;
   /**
@@ -150,6 +156,10 @@ export async function listDataForSeoKeywords(): Promise<
     locationCode: unit.locationCode,
     languageCode: unit.languageCode,
     device: unit.device,
+    // Same fallback as the enqueue cron: an unknown value runs weekly.
+    fetchFrequency: isSerpFetchFrequency(unit.fetchFrequency)
+      ? unit.fetchFrequency
+      : "medium",
     active: unit.active,
     lastMeasuredAt: unit.lastMeasuredAt
       ? unit.lastMeasuredAt.toISOString()
