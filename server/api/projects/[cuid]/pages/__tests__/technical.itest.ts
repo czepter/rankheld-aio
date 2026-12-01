@@ -8,6 +8,7 @@ import {
 import {
   makeCwvRun,
   makePage,
+  makePageStateEvent,
   makeProject,
   makeSitemapUrlMembershipEvent,
   makeUser,
@@ -66,6 +67,25 @@ describeIntegration("GET /api/projects/:cuid/pages/technical", () => {
         statusCode: 301,
       });
 
+      // A redirect is not itself listed; its target is, spelled with a slash.
+      const movedListed = await makePage({
+        projectId: project.id,
+        url: "https://pages-technical.example.com/moved-listed",
+        statusCode: 301,
+      });
+      await makePageStateEvent({
+        pageId: movedListed.id,
+        projectId: project.id,
+        statusCode: 301,
+        finalUrl: "https://pages-technical.example.com/target/",
+      });
+      await makeSitemapUrlMembershipEvent({
+        projectId: project.id,
+        sitemapId: "https://pages-technical.example.com/sitemap.xml",
+        pageUrl: "https://pages-technical.example.com/target/",
+        event: "added",
+      });
+
       const rescued = await makePage({
         projectId: project.id,
         url: "https://pages-technical.example.com/rescued",
@@ -101,10 +121,12 @@ describeIntegration("GET /api/projects/:cuid/pages/technical", () => {
           lifecycleState: string;
           cwvStatus: string | null;
           inSitemap: boolean;
+          sitemapState: string;
         }>;
         summary: {
           existing: number;
           pending: number;
+          redirected: number;
           virtual: number;
           httpStatusDistribution: Record<string, number>;
         };
@@ -121,10 +143,20 @@ describeIntegration("GET /api/projects/:cuid/pages/technical", () => {
       );
       expect(byUrl["https://pages-technical.example.com/redirected"]).toEqual(
         expect.objectContaining({
-          lifecycleState: "virtual",
+          lifecycleState: "redirected",
           cwvStatus: null,
           inSitemap: false,
         }),
+      );
+      expect(byUrl["https://pages-technical.example.com/moved-listed"]).toEqual(
+        expect.objectContaining({
+          lifecycleState: "redirected",
+          inSitemap: false,
+          sitemapState: "redirect-target-listed",
+        }),
+      );
+      expect(byUrl["https://pages-technical.example.com/redirected"]).toEqual(
+        expect.objectContaining({ sitemapState: "missing" }),
       );
       expect(byUrl["https://pages-technical.example.com/rescued"]).toEqual(
         expect.objectContaining({
@@ -151,10 +183,11 @@ describeIntegration("GET /api/projects/:cuid/pages/technical", () => {
       expect(result.summary).toEqual({
         existing: 3,
         pending: 1,
-        virtual: 1,
+        redirected: 2,
+        virtual: 0,
         httpStatusDistribution: {
           "2xx": 2,
-          "3xx": 1,
+          "3xx": 2,
           "4xx": 1,
           "5xx": 0,
           unknown: 1,

@@ -90,10 +90,13 @@ export function statusBucket(
  * live sitemap-membership signal (the page may still resolve, just not via
  * the last crawl); "pending" is the not-yet-confirmed case (never crawled,
  * no sitemap signal either) and is deliberately distinct from "virtual"
- * (crawled and confirmed dead/redirected) even though both are excluded from
- * page-picker dropdowns today.
+ * (crawled and confirmed dead: 4xx/5xx). "redirected" is a working 3xx that no
+ * live sitemap lists: the URL answers, it just hands the visitor elsewhere, so
+ * it is neither unreachable nor a page in its own right. A listed 3xx stays
+ * "existing". Only "existing" pages are offered in page-picker dropdowns.
  */
-export type ProjectPageLifecycleState = "existing" | "pending" | "virtual";
+export type ProjectPageLifecycleState =
+  "existing" | "pending" | "redirected" | "virtual";
 
 export function classifyProjectPageLifecycle(
   statusCode: number | null | undefined,
@@ -102,6 +105,7 @@ export function classifyProjectPageLifecycle(
   const bucket = statusBucket(statusCode);
   if (bucket === "2xx" || hasLiveSitemapMembership) return "existing";
   if (bucket === "unknown") return "pending";
+  if (bucket === "3xx") return "redirected";
   return "virtual";
 }
 
@@ -132,6 +136,40 @@ export function pageIdentityKey(value: string): string | null {
   } catch {
     return null;
   }
+}
+
+export type SitemapState = "listed" | "redirect-target-listed" | "missing";
+
+/** The identity keys of a set of live sitemap URLs. */
+export function sitemapIdentityKeys(urls: Iterable<string>): Set<string> {
+  const keys = new Set<string>();
+  for (const url of urls) {
+    const key = pageIdentityKey(url);
+    if (key) keys.add(key);
+  }
+  return keys;
+}
+
+/**
+ * A redirect is never supposed to be in a sitemap; what counts is whether the
+ * URL it leads to is. `liveKeys` are the identity keys of the live sitemap
+ * URLs, so a target listed with or without a trailing slash still matches.
+ */
+export function classifySitemapState(
+  page: {
+    url: string;
+    statusCode: number | null | undefined;
+    finalUrl?: string | null;
+  },
+  liveUrls: ReadonlySet<string>,
+  liveKeys: ReadonlySet<string>,
+): SitemapState {
+  if (liveUrls.has(page.url)) return "listed";
+  if (statusBucket(page.statusCode) !== "3xx") return "missing";
+  if (!page.finalUrl || page.finalUrl === page.url) return "missing";
+
+  const key = pageIdentityKey(page.finalUrl);
+  return key && liveKeys.has(key) ? "redirect-target-listed" : "missing";
 }
 
 function canonicalPageIdentityKey(page: ProjectPageIdentity) {
@@ -359,7 +397,8 @@ export function createProjectPageResolver(
     if (!current) return candidate;
     const currentLive = statusBucket(current.statusCode) === "2xx";
     const candidateLive = statusBucket(candidate.statusCode) === "2xx";
-    if (currentLive !== candidateLive) return candidateLive ? candidate : current;
+    if (currentLive !== candidateLive)
+      return candidateLive ? candidate : current;
     return preferredPageIdentity(current, candidate);
   };
   const byUrlKey = new Map<string, ProjectPageIdentity>();

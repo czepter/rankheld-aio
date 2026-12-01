@@ -6,7 +6,7 @@ import { emptyRowsText, readyCount } from "~/utils/rh-list";
 import { sectionState } from "~/utils/section-state";
 
 type CwvStatus = "good" | "needs-improvement" | "poor";
-type LifecycleState = "existing" | "pending" | "virtual";
+type LifecycleState = "existing" | "pending" | "redirected" | "virtual";
 type HttpStatusBucket = "2xx" | "3xx" | "4xx" | "5xx" | "unknown";
 
 type TechnicalPageRow = {
@@ -17,6 +17,7 @@ type TechnicalPageRow = {
   lifecycleState: LifecycleState;
   cwvStatus: CwvStatus | null;
   inSitemap: boolean;
+  sitemapState: "listed" | "redirect-target-listed" | "missing";
 };
 
 type TechnicalOverview = {
@@ -24,6 +25,7 @@ type TechnicalOverview = {
   summary: {
     existing: number;
     pending: number;
+    redirected: number;
     virtual: number;
     httpStatusDistribution: Record<HttpStatusBucket, number>;
   };
@@ -40,6 +42,7 @@ const emptyOverview = (): TechnicalOverview => ({
   summary: {
     existing: 0,
     pending: 0,
+    redirected: 0,
     virtual: 0,
     httpStatusDistribution: {
       "2xx": 0,
@@ -111,10 +114,26 @@ const lifecycleLabel = (state: LifecycleState) =>
     ? "Live"
     : state === "pending"
       ? "Ausstehend"
-      : "Nicht erreichbar";
+      : state === "redirected"
+        ? "Weitergeleitet"
+        : "Nicht erreichbar";
 
+/* A redirect works as intended, so it reads as information, not as a warning. */
 const lifecycleTone = (state: LifecycleState) =>
-  state === "existing" ? "ok" : state === "pending" ? "neutral" : "warn";
+  state === "existing"
+    ? "ok"
+    : state === "pending"
+      ? "neutral"
+      : state === "redirected"
+        ? "blue"
+        : "warn";
+
+const sitemapLabel = (state: TechnicalPageRow["sitemapState"]) =>
+  state === "listed"
+    ? "Ja"
+    : state === "redirect-target-listed"
+      ? "Ziel gelistet"
+      : "Nein";
 
 const pageRows = computed(() =>
   filtered.value.map((p) => ({
@@ -123,7 +142,7 @@ const pageRows = computed(() =>
     statusCode: p.statusCode ?? "—",
     lifecycleState: p.lifecycleState,
     cwvStatus: p.cwvStatus,
-    inSitemap: p.inSitemap ? "Ja" : "Nein",
+    inSitemap: sitemapLabel(p.sitemapState),
     to: pagePath(p),
   })),
 );
@@ -167,7 +186,12 @@ const toggleLifecycleFilter = (value: LifecycleState) => {
     activeLifecycleFilter.value === value ? null : value;
 };
 
-const LIFECYCLE_STATES: LifecycleState[] = ["existing", "pending", "virtual"];
+const LIFECYCLE_STATES: LifecycleState[] = [
+  "existing",
+  "pending",
+  "redirected",
+  "virtual",
+];
 
 const HTTP_BUCKETS: Array<{ key: HttpStatusBucket; label: string }> = [
   { key: "2xx", label: "HTTP 2xx" },

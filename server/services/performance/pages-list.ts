@@ -7,6 +7,7 @@ import {
   getInpStatus,
   getLcpStatus,
 } from "#server/services/cwv/report";
+import { loadSitemapCoverage } from "#server/services/pages/sitemap-coverage";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
@@ -21,6 +22,7 @@ import {
   statusBucket,
   summarizeProjectPages,
   type ProjectPageIdentity,
+  type SitemapState,
   type normalizeProjectPageHttpStatusFilter,
 } from "#server/utils/project-pages";
 
@@ -285,6 +287,8 @@ export type ProjectPageTechnicalRow = {
   lifecycleState: ReturnType<typeof classifyProjectPageLifecycle>;
   cwvStatus: CwvStatus | null;
   inSitemap: boolean;
+  /** Exact membership is `inSitemap`; this also credits a redirect whose target is listed. */
+  sitemapState: SitemapState;
 };
 
 export type ProjectPagesTechnicalResult = {
@@ -292,6 +296,7 @@ export type ProjectPagesTechnicalResult = {
   summary: {
     existing: number;
     pending: number;
+    redirected: number;
     virtual: number;
     httpStatusDistribution: Record<
       "2xx" | "3xx" | "4xx" | "5xx" | "unknown",
@@ -324,9 +329,9 @@ export async function getProjectPagesTechnicalOverview(
   const project = await requireOwnedProject(userId, projectCuid);
 
   const pageRows = await pageRepo.listByProjectId(project.id);
-  const liveSitemapUrls = await pageRepo.findLiveSitemapMembershipUrlSet(
+  const { liveSitemapUrls, stateOf } = await loadSitemapCoverage(
     project.id,
-    pageRows.map((page) => page.url),
+    pageRows,
   );
 
   const cwvRuns = await cwvRunRepo.listByProjectIdOrderedByCapturedAtDesc(
@@ -353,6 +358,7 @@ export async function getProjectPagesTechnicalOverview(
   const summary = {
     existing: 0,
     pending: 0,
+    redirected: 0,
     virtual: 0,
     httpStatusDistribution: {
       "2xx": 0,
@@ -378,6 +384,12 @@ export async function getProjectPagesTechnicalOverview(
         (typeof variants)[number] | undefined
       >(preferredPageIdentity, undefined)!;
       const inSitemap = variants.some((v) => liveSitemapUrls.has(v.url));
+      const variantStates = variants.map(stateOf);
+      const sitemapState: SitemapState = variantStates.includes("listed")
+        ? "listed"
+        : variantStates.includes("redirect-target-listed")
+          ? "redirect-target-listed"
+          : "missing";
       const lifecycleState = classifyProjectPageLifecycle(
         page.statusCode,
         inSitemap,
@@ -398,6 +410,7 @@ export async function getProjectPagesTechnicalOverview(
             .find((status) => status != null) ??
           null,
         inSitemap,
+        sitemapState,
       };
     })
     .sort((a, b) => a.url.localeCompare(b.url));

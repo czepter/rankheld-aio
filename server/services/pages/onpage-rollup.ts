@@ -2,6 +2,7 @@ import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as onpageDailyRepo from "#server/repositories/onpage-daily.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as projectRepo from "#server/repositories/project.repo";
+import { loadSitemapCoverage } from "#server/services/pages/sitemap-coverage";
 import {
   getClsStatus,
   getInpStatus,
@@ -41,9 +42,9 @@ export async function buildOnpageDailySnapshot(
   validForDate: string,
 ): Promise<OnpageDailyInsert> {
   const pageRows = await pageRepo.listByProjectId(projectId);
-  const liveSitemapUrls = await pageRepo.findLiveSitemapMembershipUrlSet(
+  const { liveSitemapUrls, stateOf } = await loadSitemapCoverage(
     projectId,
-    pageRows.map((page) => page.url),
+    pageRows,
   );
 
   const cwvRuns =
@@ -79,7 +80,10 @@ export async function buildOnpageDailySnapshot(
 
     if (lifecycle === "existing") snapshot.pagesLive! += 1;
     else if (lifecycle === "pending") snapshot.pagesPending! += 1;
-    else snapshot.pagesUnreachable! += 1;
+    // A redirect answers, so it is not unreachable; it is still counted in
+    // `http3xx`. Snapshot rows written before this change counted redirects
+    // as unreachable, and are not rewritten.
+    else if (lifecycle === "virtual") snapshot.pagesUnreachable! += 1;
 
     if (bucket === "2xx") snapshot.http2xx! += 1;
     else if (bucket === "3xx") snapshot.http3xx! += 1;
@@ -87,12 +91,16 @@ export async function buildOnpageDailySnapshot(
     else if (bucket === "5xx") snapshot.http5xx! += 1;
     else snapshot.httpUnknown! += 1;
 
+    // A redirect is rightly absent from a sitemap, and its target is counted
+    // as a page of its own, so it is neither covered nor missing.
+    const sitemapState = stateOf(page);
+
     if (inSitemap) {
       snapshot.sitemapCovered! += 1;
       // Listed in a live sitemap but not answering 2xx — the sitemap points at
       // something the crawler cannot fetch.
       if (bucket !== "2xx") snapshot.sitemapOrphaned! += 1;
-    } else {
+    } else if (sitemapState === "missing") {
       snapshot.sitemapMissing! += 1;
     }
 

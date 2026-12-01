@@ -261,7 +261,7 @@ describeIntegration("GET /api/projects/:cuid/pages characterization", () => {
     }
   });
 
-  it("mode=all: returns only existing pages, excluding pending/virtual ones", async () => {
+  it("mode=all: returns only existing pages, excluding pending/redirected/virtual ones", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser({ id: "pages-all-mode-owner" });
       const project = await makeProject({

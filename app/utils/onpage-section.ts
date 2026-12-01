@@ -43,6 +43,8 @@ export type TechnicalPage = {
   statusCode: number | null;
   cwvStatus: CwvStatus | null;
   inSitemap: boolean;
+  /** A redirect whose target is listed needs no sitemap entry of its own. */
+  sitemapState?: "listed" | "redirect-target-listed" | "missing";
 };
 
 export type CwvRow = {
@@ -76,8 +78,11 @@ const status = (page: TechnicalPage) => page.statusCode ?? 0;
 const hasCwvProblem = (page: TechnicalPage) =>
   page.cwvStatus === "poor" || page.cwvStatus === "needs-improvement";
 
+const lacksSitemap = (page: TechnicalPage) =>
+  !page.inSitemap && page.sitemapState !== "redirect-target-listed";
+
 export const hasProblem = (page: TechnicalPage) =>
-  status(page) >= 400 || hasCwvProblem(page) || !page.inSitemap;
+  status(page) >= 400 || hasCwvProblem(page) || lacksSitemap(page);
 
 const PROBLEM_TYPES: Array<{
   key: string;
@@ -118,7 +123,7 @@ const PROBLEM_TYPES: Array<{
   {
     key: "notInSitemap",
     label: "Nicht in einer Sitemap",
-    matches: (page) => !page.inSitemap,
+    matches: lacksSitemap,
   },
 ];
 
