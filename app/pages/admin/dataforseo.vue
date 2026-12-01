@@ -188,9 +188,6 @@ async function toggleTracked(row: TrackedKeywordRow) {
         <h1 class="text-lg font-semibold">
           {{ $t("admin.dataforseo.heading") }}
         </h1>
-        <p class="text-sm text-muted-foreground">
-          {{ $t("admin.dataforseo.subheading") }}
-        </p>
       </div>
       <div class="flex items-center gap-2">
         <Button

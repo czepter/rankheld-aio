@@ -290,9 +290,6 @@ const submit = () => {
             : $t("detail.ruleEditor.newPageGroup")
         }}
       </h2>
-      <p class="mt-1 text-xs text-muted-foreground">
-        {{ $t("detail.ruleEditor.pageGroupHelp") }}
-      </p>
     </div>
 
     <form

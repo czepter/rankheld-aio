@@ -20,8 +20,7 @@ const sitemapsState = computed(() =>
 );
 
 const description = computed(
-  () =>
-    `${readyCount(sitemapsState.value, sitemaps.value.length)} Sitemaps sagen, welche Seiten Google bei dir finden soll.`,
+  () => `${readyCount(sitemapsState.value, sitemaps.value.length)} Sitemaps.`,
 );
 
 const statusConfig: Record<
@@ -80,7 +79,7 @@ const sitemapColumns = [
       :state="sitemapsState"
       :sum-text="sumText"
       :row-to="sitemapRowTo"
-      empty-text="Keine Sitemaps gefunden."
+      empty-text="Keine Sitemaps."
     >
       <template #cell-status="{ row }">
         <RhChip :tone="row.statusTone as ChipTone">{{ row.status }}</RhChip>

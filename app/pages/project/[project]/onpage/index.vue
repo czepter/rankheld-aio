@@ -7,7 +7,6 @@ import {
   exceedsRollupLookback,
   knowsOnpagePages,
   NO_PAGES,
-  onpageBasisLine,
   onpageStrip,
   problemSubtitle,
   problemTypes,
@@ -142,18 +141,14 @@ const kpis = computed(() =>
   }),
 );
 
-const basisLine = computed(() =>
-  onpageBasisLine(t, trendState.value, onpage.value),
-);
-
 /* ── Pages without status 200 ──────────────────────────────────────────── */
 
 const stack = computed(() => statusStack(onpage.value?.trend ?? []));
 
 const stackSubtitle = computed(() =>
   exceedsRollupLookback(performanceFilters.value)
-    ? "3xx, 4xx und 5xx pro Tag · höchstens 90 Tage"
-    : "3xx, 4xx und 5xx pro Tag",
+    ? "Höchstens 90 Tage"
+    : undefined,
 );
 
 /* ── Core Web Vitals ───────────────────────────────────────────────────── */
@@ -180,7 +175,7 @@ const problems = computed(() => problemTypes(technicalPages.value ?? []));
 const problemsNotice = computed(() => {
   if (pagesState.value !== "ready") return stateText(pagesState.value);
   if (technicalPages.value!.length === 0) return NO_PAGES;
-  return problems.value.length === 0 ? "Keine Seite mit Problemen." : null;
+  return problems.value.length === 0 ? "Keine Probleme." : null;
 });
 
 const sitemaps = computed(() =>
@@ -191,7 +186,7 @@ const sitemaps = computed(() =>
 
 const sitemapsNotice = computed(() => {
   if (sitemapsState.value === "failed") {
-    return "Die Sitemaps konnten nicht geladen werden.";
+    return stateText("failed");
   }
   if (sitemapsState.value === "loading") return stateText("loading");
   return sitemaps.value.length === 0 ? "Keine Sitemap gefunden." : null;
@@ -237,9 +232,6 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
     </RhPageHeader>
 
     <RhKpiStrip class="mt-[30px]" :kpis="kpis" />
-    <p v-if="basisLine" class="mt-2.5 text-[13px] text-fg-2">
-      {{ basisLine }}
-    </p>
 
     <h2 class="mt-10 mb-4 text-[17px] font-medium text-fg-2">
       Aufschlüsselung
@@ -251,11 +243,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
         :link-to="pagesPath"
         link-label="Seiten öffnen"
         :state="trendState"
-        :empty-text="
-          stack.categories.length === 0
-            ? 'Noch keine nächtliche Auswertung im Zeitraum.'
-            : null
-        "
+        :empty-text="stack.categories.length === 0 ? 'Keine Daten.' : null"
       >
         <template #chart>
           <RhStackedBarChart
@@ -314,15 +302,11 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
 
       <RhChartCard
         title="Core Web Vitals"
-        subtitle="Anteil der Seiten mit gutem Wert, pro Tag"
+        subtitle="Anteil guter Seiten"
         :link-to="pagesPath"
         link-label="Seiten öffnen"
         :state="trendState"
-        :empty-text="
-          cwvLine
-            ? null
-            : 'Noch kein Verlauf. Er beginnt mit der ersten nächtlichen Auswertung.'
-        "
+        :empty-text="cwvLine ? null : 'Keine Daten.'"
       >
         <template #chart>
           <RhLineChart
@@ -488,8 +472,8 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
           v-if="orphaned !== null"
           class="mt-2 text-[13px] leading-relaxed text-fg-2"
         >
-          {{ orphaned.toLocaleString("de-DE") }} verwaist: in der Sitemap
-          gelistet, antwortet aber nicht mit HTTP 2xx.
+          {{ orphaned.toLocaleString("de-DE") }} Seiten in der Sitemap ohne HTTP
+          2xx.
         </p>
       </div>
     </div>

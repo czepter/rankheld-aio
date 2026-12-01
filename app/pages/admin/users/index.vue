@@ -71,9 +71,6 @@ const rowDestination = (row: Record<string, TableCellValue>) =>
     >
       <div>
         <h1 class="text-3xl font-semibold">{{ $t("admin.users.heading") }}</h1>
-        <p class="text-muted-foreground mt-1">
-          {{ $t("admin.users.subheading") }}
-        </p>
       </div>
       <Input
         v-model="search"

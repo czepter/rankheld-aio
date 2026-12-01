@@ -93,14 +93,14 @@ const filteredGroups = computed(() =>
 
 const description = computed(() =>
   fullStop(
-    `${readyCount(groupsState.value, groups.value.length)} Seitengruppen bündeln verwandte Seiten und zeigen ihre Leistung ${rangeLabel(performanceFilters.value)}`,
+    `${readyCount(groupsState.value, groups.value.length)} Seitengruppen ${rangeLabel(performanceFilters.value)}`,
   ),
 );
 
 const emptyText = computed(() =>
   emptyRowsText({
     loaded: groups.value.length,
-    noData: "Keine Seitengruppen gefunden.",
+    noData: "Keine Seitengruppen.",
   }),
 );
 

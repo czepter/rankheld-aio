@@ -202,7 +202,7 @@ describe("serpCardState", () => {
 
   it("shows the numbers with their basis once they are there", () => {
     expect(serpCardState("success", trend)).toMatchObject({
-      subtitle: "312 Keywords am 29.11., gegenüber letzter Woche",
+      subtitle: "312 Keywords, gegenüber letzter Woche",
       notice: null,
       offerKeywords: false,
     });
@@ -212,7 +212,7 @@ describe("serpCardState", () => {
   it("writes one keyword in the singular", () => {
     expect(
       serpCardState("success", [serpDay("2026-11-29", 1, 1)]).subtitle,
-    ).toBe("1 Keyword am 29.11., gegenüber letzter Woche");
+    ).toBe("1 Keyword, gegenüber letzter Woche");
   });
 
   it("reports a failed request as a failure, not as no measurements", () => {
@@ -228,7 +228,7 @@ describe("serpCardState", () => {
     (status) => {
       expect(serpCardState(status, [])).toMatchObject({
         kpis: [],
-        notice: "Die Zahlen werden geladen.",
+        notice: "Lädt …",
         offerKeywords: false,
       });
     },
@@ -236,7 +236,7 @@ describe("serpCardState", () => {
 
   it("says there is nothing only after an empty answer", () => {
     expect(serpCardState("success", [])).toMatchObject({
-      notice: "Noch keine vergleichbaren Messungen in den letzten drei Wochen.",
+      notice: "Keine vergleichbaren Messungen.",
       offerKeywords: true,
     });
   });
@@ -255,8 +255,8 @@ describe("onpageCardState", () => {
 
   it("names the empty and the compared state", () => {
     expect(onpageCardState(germanT, nothing, false)).toMatchObject({
-      subtitle: "Noch kein Stand",
-      notice: "Noch keine Seiten für diese Property erfasst.",
+      subtitle: undefined,
+      notice: "Keine Seiten erfasst.",
     });
     expect(onpageCardState(germanT, onpage, false)).toMatchObject({
       subtitle: "Stand 29.11. gegenüber 22.11.",

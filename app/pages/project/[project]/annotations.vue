@@ -9,8 +9,6 @@ import {
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
 } from "~/utils/project-performance-filters";
 import {
-  CLICKS_CHART_CAPTION,
-  CLICKS_EXPLANATION,
   CLICKS_HEADING,
   clicksAfter,
   clicksCards,
@@ -184,7 +182,7 @@ const listNotice = computed(() => {
 
 const description = computed(
   () =>
-    `${readyCount(timelineState.value, timeline.value?.summary.total ?? 0)} Notizen halten fest, was sich wann geändert hat, und was danach mit Klicks und Position geschah.`,
+    `${readyCount(timelineState.value, timeline.value?.summary.total ?? 0)} Notizen.`,
 );
 
 const refreshNotes = () =>
@@ -321,11 +319,9 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
     <RhChartCard
       class="mt-3.5"
       title="Klicks pro Tag"
-      subtitle="Aus der Search Console, mit je einer Marke pro Tag mit Notiz"
+      subtitle="Jede Marke ist eine Notiz"
       :state="overviewState"
-      :empty-text="
-        chartShown ? null : 'Keine Search-Console-Daten in diesem Zeitraum.'
-      "
+      :empty-text="chartShown ? null : 'Keine Daten.'"
     >
       <template #chart>
         <RhLineChart
@@ -368,15 +364,14 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           class="mt-3 text-[13px] text-fg-2"
           role="alert"
         >
-          Die Marken der Notizen konnten nicht geladen werden.
+          Marken konnten nicht geladen werden.
         </p>
       </template>
     </RhChartCard>
 
     <p v-if="timeline?.summary.hasMore" class="mt-6 text-[13px] text-fg-2">
       Neueste {{ timeline.summary.returned.toLocaleString("de-DE") }} von
-      {{ timeline.summary.total.toLocaleString("de-DE") }} Notizen. Suche und
-      Typ-Filter gelten nur für diese.
+      {{ timeline.summary.total.toLocaleString("de-DE") }} Notizen.
     </p>
 
     <RhCard v-if="listNotice !== null" class="mt-3.5">
@@ -389,10 +384,9 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
     </RhCard>
 
     <template v-else>
-      <div class="mt-6 flex flex-col items-end text-right text-[13px]">
-        <p class="font-medium text-fg">{{ CLICKS_HEADING }}</p>
-        <p class="mt-0.5 max-w-[420px] text-fg-2">{{ CLICKS_EXPLANATION }}</p>
-      </div>
+      <p class="mt-6 text-right text-[13px] font-medium text-fg">
+        {{ CLICKS_HEADING }}
+      </p>
 
       <section v-for="month in months" :key="month.key" class="mt-4">
         <h2 class="mb-2 text-[15px] font-medium text-fg-2">
@@ -501,7 +495,6 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           <h3 class="mt-6 text-[15px] font-medium text-fg">
             Klicks der Property, je 14 Tage
           </h3>
-          <p class="mt-1 text-[13px] text-fg-2">{{ CLICKS_EXPLANATION }}</p>
           <dl class="mt-2 grid grid-cols-2 gap-3">
             <div
               v-for="card in clicksCards(drawerNote.clicksWindow)"
@@ -541,17 +534,11 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
               :height="150"
               :summary="`Klicks der Property pro Tag, 14 Tage vor bis 14 Tage nach dem ${formatNoteDay(drawerNote.date)}`"
             />
-            <figcaption class="mt-1 text-[13px] text-fg-2">
-              {{ CLICKS_CHART_CAPTION }}
-            </figcaption>
           </figure>
 
           <h3 class="mt-6 text-[15px] font-medium text-fg">
             Position, 14 Tage danach
           </h3>
-          <p class="mt-1 text-[13px] text-fg-2">
-            Über die verknüpften Keywords und Seiten. Plus ist besser.
-          </p>
           <p class="mt-1 text-[13px] text-fg-2">
             {{ positionAfter(drawerNote).value }} ·
             {{ positionAfter(drawerNote).lines.join(" · ") }}

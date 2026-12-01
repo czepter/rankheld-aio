@@ -77,12 +77,9 @@ onMounted(async () => {
 
     <!-- Card -->
     <div class="bg-card border border-border rounded-md p-8">
-      <h1 class="text-[22px] font-bold tracking-tight text-foreground mb-1.5">
+      <h1 class="text-[22px] font-bold tracking-tight text-foreground mb-6">
         {{ $t("auth.verifyEmail.heading") }}
       </h1>
-      <p class="text-sm text-muted-foreground leading-relaxed mb-6">
-        {{ $t("auth.verifyEmail.subheading") }}
-      </p>
 
       <div class="text-sm mb-6">
         <div

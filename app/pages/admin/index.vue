@@ -73,9 +73,6 @@ const formatDateTime = (value: string | null) =>
       <h1 class="text-3xl font-semibold">
         {{ $t("admin.dashboard.heading") }}
       </h1>
-      <p class="mt-1 text-muted-foreground">
-        {{ $t("admin.dashboard.subheading") }}
-      </p>
     </header>
 
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -131,9 +128,6 @@ const formatDateTime = (value: string | null) =>
       <Card>
         <CardHeader class="pb-2">
           <CardTitle>{{ $t("admin.queues.heading") }}</CardTitle>
-          <CardDescription>
-            {{ $t("admin.queues.description") }}
-          </CardDescription>
         </CardHeader>
         <CardContent class="px-0 pb-0">
           <div
@@ -194,13 +188,6 @@ const formatDateTime = (value: string | null) =>
       <Card>
         <CardHeader class="pb-2">
           <CardTitle>{{ $t("admin.nextRuns.heading") }}</CardTitle>
-          <CardDescription>
-            {{
-              $t("admin.nextRuns.description", {
-                count: scheduleData?.schedules?.length ?? 0,
-              })
-            }}
-          </CardDescription>
           <CardAction>
             <NuxtLink
               :to="localePath('/admin/workers')"

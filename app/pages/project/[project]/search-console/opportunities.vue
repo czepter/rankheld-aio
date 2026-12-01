@@ -39,7 +39,7 @@ definePageMeta({
 
 const route = useRoute();
 const localePath = useLocalePath();
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 
 // Zeitraum and Land only: the GSC tables have no device or search-type
@@ -132,74 +132,12 @@ useHead({ title: () => t("opportunities.title") });
 const listState = computed(() => sectionState(status.value, data.value));
 const listLabels = useRhListLabels();
 
-/* ── Freshness line ──────────────────────────────────────────────────────── */
-
-const dayFormatter = computed(
-  () =>
-    new Intl.DateTimeFormat(locale.value, {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      timeZone: "UTC",
-    }),
+const summaryText = computed(() =>
+  t("opportunities.summary", {
+    shown: formatInt(data.value.rows.length),
+    total: formatInt(data.value.totalMatches),
+  }),
 );
-const syncFormatter = computed(
-  () =>
-    new Intl.DateTimeFormat(locale.value, {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    }),
-);
-
-const formatDay = (value: string) =>
-  dayFormatter.value.format(new Date(`${value}T00:00:00.000Z`));
-
-const freshnessParts = computed(() => {
-  const response = data.value;
-  const parts: string[] = [];
-
-  parts.push(
-    t("opportunities.summary", {
-      shown: formatInt(response.rows.length),
-      total: formatInt(response.totalMatches),
-    }),
-  );
-
-  if (response.window) {
-    parts.push(
-      t("opportunities.window", {
-        start: formatDay(response.window.startDate),
-        end: formatDay(response.window.endDate),
-      }),
-    );
-  }
-
-  if (response.comparisonWindow) {
-    parts.push(
-      t("opportunities.comparison", {
-        start: formatDay(response.comparisonWindow.startDate),
-        end: formatDay(response.comparisonWindow.endDate),
-      }),
-    );
-  }
-
-  if (response.dataThrough) {
-    parts.push(
-      t("opportunities.dataThrough", { date: formatDay(response.dataThrough) }),
-    );
-  }
-
-  if (response.lastSyncAt) {
-    parts.push(
-      t("opportunities.lastSync", {
-        date: syncFormatter.value.format(new Date(response.lastSyncAt)),
-      }),
-    );
-  }
-
-  return parts;
-});
 
 const description = computed(() =>
   t("opportunities.description", {
@@ -338,9 +276,7 @@ const sortValueFor = (row: DataRow, columnKey: string) => {
 
     <section class="mt-3.5 space-y-2.5">
       <template v-if="listState === 'ready'">
-        <p class="text-[13px] text-fg-2">
-          {{ freshnessParts.join(" · ") }}
-        </p>
+        <p class="text-[13px] text-fg-2">{{ summaryText }}</p>
         <p v-if="data.windowClamped" class="text-[13px] text-amber">
           {{
             t("opportunities.windowClamped", {
@@ -349,12 +285,6 @@ const sortValueFor = (row: DataRow, columnKey: string) => {
           }}
         </p>
       </template>
-      <p
-        v-if="performanceFilters.country !== 'all'"
-        class="text-[13px] text-fg-2"
-      >
-        {{ t("opportunities.bestPageCountryHint") }}
-      </p>
 
       <RhListTable
         :columns="columns"

@@ -56,34 +56,33 @@ describe("Striking-Distance-Seite", () => {
     expect(source).not.toContain("Ziel-Seite");
   });
 
-  it("shows the freshness line: window, comparison, data-through and sync date", () => {
+  it("shows the row count as the only line above the table", () => {
     const source = page();
 
-    for (const key of [
-      "opportunities.window",
+    expect(source).toContain('t("opportunities.summary"');
+    for (const gone of [
+      'opportunities.window"',
       "opportunities.comparison",
       "opportunities.dataThrough",
       "opportunities.lastSync",
+      "opportunities.bestPageCountryHint",
     ]) {
-      expect(source).toContain(key);
+      expect(source).not.toContain(gone);
     }
   });
 
-  it("shows the clamp and the country hints only when they apply", () => {
-    const source = page();
-
-    expect(source).toContain('v-if="data.windowClamped"');
-    expect(source).toContain("performanceFilters.country !== 'all'");
+  it("shows the clamp only when it applies", () => {
+    expect(page()).toContain('v-if="data.windowClamped"');
   });
 
-  it("shows a failed request as failed, without a freshness line", () => {
+  it("shows a failed request as failed, without a summary line", () => {
     const source = page();
 
     expect(source).toContain("sectionState(status.value, data.value)");
     expect(source).toContain(':state="listState"');
     expect(
       source.indexOf(`<template v-if="listState === 'ready'">`),
-    ).toBeLessThan(source.indexOf("freshnessParts.join"));
+    ).toBeLessThan(source.indexOf("{{ summaryText }}"));
   });
 
   it("does not call a cut list the total", () => {

@@ -389,11 +389,7 @@ const saveGroup = (payload: {
           :rows="members"
         />
         <div class="min-w-0 space-y-[34px]">
-          <AppDetailRules
-            :rows="rules"
-            :hint="$t('detail.group.queriesHint')"
-            @edit="openForm"
-          />
+          <AppDetailRules :rows="rules" @edit="openForm" />
           <RhRowList
             v-if="topPages.length > 0"
             :title="$t('detail.group.topPages')"
