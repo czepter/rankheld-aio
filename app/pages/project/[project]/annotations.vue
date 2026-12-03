@@ -319,7 +319,6 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
     <RhChartCard
       class="mt-3.5"
       title="Klicks pro Tag"
-      subtitle="Jede Marke ist eine Notiz"
       :state="overviewState"
       :empty-text="chartShown ? null : 'Keine Daten.'"
     >

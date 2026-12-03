@@ -40,13 +40,6 @@ export default {
       confirmPassword: "Passwort bestätigen",
       passwordHint: "Mindestens 8 Zeichen.",
     },
-    placeholders: {
-      name: "Dein Name",
-      email: "Deine E-Mail-Adresse",
-      password: "Dein Passwort",
-      newPassword: "Wähle ein starkes Passwort",
-      confirmPassword: "Passwort wiederholen",
-    },
     errors: {
       generic: "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
       signInFailed: "Anmeldung fehlgeschlagen",
@@ -63,7 +56,7 @@ export default {
     login: {
       title: "Anmelden",
       description: "In dein Konto anmelden",
-      heading: "Willkommen zurück",
+      heading: "Anmelden",
       submit: "Anmelden",
       forgot: "Passwort vergessen?",
       rememberMe: "Angemeldet bleiben",
@@ -630,10 +623,8 @@ export default {
     },
     overview: {
       title: "SERP Tracking",
-      description: "Wo {domain} für {count} Keywords steht.",
-      descriptionOne: "Wo {domain} für 1 Keyword steht.",
-      descriptionUnknown: "Wo {domain} in den Suchergebnissen steht.",
-      yourSite: "deine Website",
+      description: "{count} getrackte Keywords.",
+      descriptionOne: "1 getracktes Keyword.",
       breakdown: "Aufschlüsselung",
       loading: "Lädt …",
       failed: "Konnte nicht geladen werden.",
@@ -994,8 +985,6 @@ export default {
       },
       addButton: "Wettbewerber hinzufügen",
       dialogTitle: "Wettbewerber hinzufügen",
-      dialogDescription:
-        "Domain eines Wettbewerbers eintragen, um dessen Rankings mitzuverfolgen.",
       domainLabel: "Domain",
       domainPlaceholder: "wettbewerber.de",
       labelLabel: "Label (optional)",
@@ -1153,17 +1142,12 @@ export default {
   },
   listPages: {
     keywords: {
-      description: "Positionen deiner verfolgten Keywords bei Google.",
       refreshFailed:
         "Aktualisierung fehlgeschlagen. Angezeigt wird der letzte Stand.",
       optionsFailed:
         "Gruppen oder Seiten konnten nicht geladen werden. Auswahllisten sind unvollständig.",
     },
-    serpGroups: {
-      description: "Deine Keyword-Gruppen im SERP-Tracking.",
-    },
     competitors: {
-      description: "Deine Sichtbarkeit gegenüber Wettbewerbern.",
       suggestionsFailed: "Die Vorschläge konnten nicht geladen werden.",
     },
     opportunities: {
@@ -1215,7 +1199,6 @@ export default {
     },
     noteDialog: {
       title: "Neue Notiz",
-      description: "Erscheint an diesem Tag in den Diagrammen.",
       date: "Datum",
       note: "Notiz",
       placeholder: "Was wurde geändert? Die erste Zeile ist der Titel.",

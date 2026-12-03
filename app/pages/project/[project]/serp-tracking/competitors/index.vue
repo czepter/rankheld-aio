@@ -262,10 +262,7 @@ async function declineSuggestion(domain: string) {
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader
-      :title="$t('serp.competitors.title')"
-      :description="$t('listPages.competitors.description')"
-    >
+    <RhPageHeader :title="$t('serp.competitors.title')">
       <template #actions>
         <AppPrototypeDateRangeFilter
           :compare="performanceFilters.compare"
@@ -296,14 +293,11 @@ async function declineSuggestion(domain: string) {
               {{ $t("serp.competitors.addButton") }}
             </Button>
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent :aria-describedby="undefined">
             <DialogHeader>
               <DialogTitle>{{
                 $t("serp.competitors.dialogTitle")
               }}</DialogTitle>
-              <DialogDescription>{{
-                $t("serp.competitors.dialogDescription")
-              }}</DialogDescription>
             </DialogHeader>
             <div class="space-y-3">
               <div class="space-y-1">

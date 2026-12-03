@@ -213,10 +213,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader
-      title="OnPage"
-      :description="`Was auf ${domainName || 'deiner Website'} technisch kaputt ist und welche Seiten es betrifft.`"
-    >
+    <RhPageHeader title="OnPage">
       <template #actions>
         <AppPrototypeDateRangeFilter
           label="Zeitraum"

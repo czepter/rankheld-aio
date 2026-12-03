@@ -71,12 +71,9 @@ async function save() {
 
 <template>
   <Dialog v-model:open="open">
-    <DialogContent class="max-w-md">
+    <DialogContent class="max-w-md" :aria-describedby="undefined">
       <DialogHeader>
         <DialogTitle>{{ $t("detail.noteDialog.title") }}</DialogTitle>
-        <DialogDescription>
-          {{ $t("detail.noteDialog.description") }}
-        </DialogDescription>
       </DialogHeader>
 
       <form class="grid gap-4" @submit.prevent="save">

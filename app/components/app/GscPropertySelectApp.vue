@@ -35,10 +35,6 @@ defineEmits<{
             <h1 class="text-base font-semibold text-foreground">
               Search Console Property
             </h1>
-            <p class="mt-1 text-sm text-muted-foreground">
-              Wähle die Property, die mit diesem Projekt synchronisiert werden
-              soll.
-            </p>
           </div>
           <NuxtLink
             :to="returnPath"

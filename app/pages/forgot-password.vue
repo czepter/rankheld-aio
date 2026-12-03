@@ -123,7 +123,6 @@ const onSubmit = handleSubmit(async (values) => {
               type="email"
               autocomplete="email"
               :aria-invalid="!!errors.length"
-              :placeholder="$t('auth.placeholders.email')"
               v-bind="field"
             />
             <FieldError v-if="errors.length" :errors />

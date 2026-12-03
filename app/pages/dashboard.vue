@@ -143,10 +143,7 @@ const createProject = async () => {
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader
-      title="Properties"
-      description="Alle Websites, die Rankheld für dich beobachtet."
-    >
+    <RhPageHeader title="Properties">
       <template #actions>
         <RhSearchField
           v-if="showSearch"
@@ -326,7 +323,7 @@ const createProject = async () => {
               id="new-property-name"
               v-model="newProjectName"
               type="text"
-              placeholder="Optional — sonst die Domain"
+              placeholder="Optional, sonst die Domain"
             />
           </div>
           <DialogFooter>

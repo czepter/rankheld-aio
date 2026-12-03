@@ -40,13 +40,6 @@ export default {
       confirmPassword: "Confirm password",
       passwordHint: "At least 8 characters.",
     },
-    placeholders: {
-      name: "Your name",
-      email: "Your email address",
-      password: "Your password",
-      newPassword: "Choose a strong password",
-      confirmPassword: "Repeat password",
-    },
     errors: {
       generic: "Something went wrong. Please try again.",
       signInFailed: "Sign-in failed",
@@ -63,7 +56,7 @@ export default {
     login: {
       title: "Sign in",
       description: "Sign in to your account",
-      heading: "Welcome back",
+      heading: "Sign in",
       submit: "Sign in",
       forgot: "Forgot password?",
       rememberMe: "Remember me",
@@ -623,10 +616,8 @@ export default {
     },
     overview: {
       title: "SERP Tracking",
-      description: "Where {domain} stands for {count} keywords.",
-      descriptionOne: "Where {domain} stands for 1 keyword.",
-      descriptionUnknown: "Where {domain} stands in the search results.",
-      yourSite: "your website",
+      description: "{count} tracked keywords.",
+      descriptionOne: "1 tracked keyword.",
       breakdown: "Breakdown",
       loading: "Loading …",
       failed: "Could not be loaded.",
@@ -985,8 +976,6 @@ export default {
       },
       addButton: "Add competitor",
       dialogTitle: "Add competitor",
-      dialogDescription:
-        "Enter a competitor's domain to track their rankings alongside yours.",
       domainLabel: "Domain",
       domainPlaceholder: "competitor.com",
       labelLabel: "Label (optional)",
@@ -1141,16 +1130,11 @@ export default {
   },
   listPages: {
     keywords: {
-      description: "Positions of your tracked keywords on Google.",
       refreshFailed: "Refresh failed. Showing the last loaded data.",
       optionsFailed:
         "Groups or pages could not be loaded. The selection lists are incomplete.",
     },
-    serpGroups: {
-      description: "Your keyword groups in SERP tracking.",
-    },
     competitors: {
-      description: "Your visibility against competitors.",
       suggestionsFailed: "The suggestions could not be loaded.",
     },
     opportunities: {
@@ -1202,7 +1186,6 @@ export default {
     },
     noteDialog: {
       title: "New note",
-      description: "Appears on this day in the charts.",
       date: "Date",
       note: "Note",
       placeholder: "What was changed? The first line is the title.",

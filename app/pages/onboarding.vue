@@ -129,12 +129,9 @@ const connectGsc = () => {
         </li>
       </ol>
 
-      <h1 class="text-[22px] font-bold tracking-tight text-foreground mb-1.5">
+      <h1 class="text-[22px] font-bold tracking-tight text-foreground mb-6">
         {{ $t("auth.onboarding.heading") }}
       </h1>
-      <p class="text-sm text-muted-foreground leading-relaxed mb-6">
-        {{ $t("auth.onboarding.subheading") }}
-      </p>
 
       <!-- Step 1: project URL -->
       <form
