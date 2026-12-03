@@ -16,7 +16,7 @@ describe("Search Console Übersicht", () => {
       "Aufschlüsselung",
       'title="Klicks pro Tag"',
       'title="Klicks nach Position"',
-      'title="Wo Klicks verloren gehen"',
+      'title="Größte Rückgänge"',
       'title="Top-Seiten"',
       "Viele Impressionen, schwache CTR",
     ].map((needle) => template().indexOf(needle));

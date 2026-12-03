@@ -170,7 +170,6 @@ async function devAutoLogin() {
               type="email"
               autocomplete="email"
               :aria-invalid="!!errors.length"
-              :placeholder="$t('auth.placeholders.email')"
               v-bind="field"
             />
             <FieldError v-if="errors.length" :errors />
@@ -194,7 +193,6 @@ async function devAutoLogin() {
               type="password"
               autocomplete="current-password"
               :aria-invalid="!!errors.length"
-              :placeholder="$t('auth.placeholders.password')"
               v-bind="field"
             />
             <FieldError v-if="errors.length" :errors />

@@ -132,13 +132,11 @@ const nothingTracked = computed(
 );
 
 const description = computed(() => {
-  const named = { domain: domain.value || t("serp.overview.yourSite") };
   const tracked = rankings.value?.summary.trackedCount ?? 0;
-  if (tracked === 0) return t("serp.overview.descriptionUnknown", named);
+  if (tracked === 0) return undefined;
   return tracked === 1
-    ? t("serp.overview.descriptionOne", named)
+    ? t("serp.overview.descriptionOne")
     : t("serp.overview.description", {
-        ...named,
         count: tracked.toLocaleString("de-DE"),
       });
 });

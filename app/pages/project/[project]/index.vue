@@ -3,7 +3,6 @@ import type { CompetitorBoard } from "~~/server/services/serp/competitor-board";
 import type { MoverRow } from "~~/shared/types/movers";
 import type { ProjectOverviewData } from "~/composables/useProjectData";
 import { toIsoDay } from "~/utils/iso-day";
-import { displayDomain } from "~/utils/prototype-format";
 import {
   onpageCardState,
   OVERVIEW_LOAD_ERROR,
@@ -52,8 +51,6 @@ if (!project.value) {
 useHead({
   title: () => project.value?.name ?? project.value?.domain ?? "Projekt",
 });
-
-const domainName = computed(() => displayDomain(project.value?.domain ?? ""));
 
 /* ── Data ──────────────────────────────────────────────────────────────── */
 
@@ -212,10 +209,7 @@ const MOVERS_BASIS = "Letzte 7 Tage, alle Quellen";
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader
-      title="Übersicht"
-      :description="`Wie sich ${domainName} in der Suche entwickelt.`"
-    >
+    <RhPageHeader title="Übersicht">
       <template #actions>
         <RhButton variant="secondary" :to="newNotePath">
           <Icon name="lucide:plus" class="size-4" aria-hidden="true" />

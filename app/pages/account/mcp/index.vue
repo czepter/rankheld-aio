@@ -72,7 +72,7 @@ const revokeConsent = async (id: number) => {
     <div class="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>OAuth-ready MCP server</CardTitle>
+          <CardTitle>MCP server</CardTitle>
         </CardHeader>
         <CardContent class="space-y-4">
           <div class="grid gap-3">

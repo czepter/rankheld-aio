@@ -426,10 +426,7 @@ async function onBulkMeasureMode(measureMode: SerpMeasureMode) {
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader
-      :title="$t('serp.keywordsPage.title')"
-      :description="$t('listPages.keywords.description')"
-    >
+    <RhPageHeader :title="$t('serp.keywordsPage.title')">
       <template #actions>
         <AppTrackKeywordDialog
           :project-id="projectId"
