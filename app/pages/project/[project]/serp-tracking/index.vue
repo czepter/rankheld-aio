@@ -204,13 +204,8 @@ const rankBucketsTitle = computed(() =>
 
 /* ── Visibility against competitors ────────────────────────────────────── */
 
-/* The board's points are filtered by the trend, so the card needs both. */
-const visibilityState = computed(() =>
-  combineStates(boardState.value, trendState.value),
-);
-
 const visibility = computed(() =>
-  visibilityLines(board.value, trend.value, performanceFilters.value),
+  visibilityLines(board.value, performanceFilters.value),
 );
 
 const visibilityNames = computed(() =>
@@ -478,7 +473,7 @@ const moverPath = (id: string) =>
           "
           :link-to="competitorsPath"
           :link-label="t('serp.overview.visibility.link')"
-          :state="visibilityState"
+          :state="boardState"
           :empty-text="
             visibility.series.length === 0
               ? t('serp.overview.visibility.empty')
@@ -538,7 +533,7 @@ const moverPath = (id: string) =>
             </table>
           </template>
           <template #footer>
-            <template v-if="visibilityState === 'ready'">
+            <template v-if="boardState === 'ready'">
               <p
                 v-if="board?.meta.competitorCount === 0"
                 class="mt-3 text-[13px] text-fg-2"

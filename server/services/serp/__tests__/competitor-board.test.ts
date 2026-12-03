@@ -295,6 +295,26 @@ describe("buildCompetitorBoard", () => {
     expect(board.matrix.domains).toEqual(["meine-domain.de"]);
   });
 
+  it("rates a day by the keywords measured on it, not by all tracked ones", async () => {
+    mocks.competitors = [];
+    mocks.rows = [
+      {
+        serpKeywordId: 1,
+        date: "2026-07-31",
+        items: [item(1, "meine-domain.de")],
+      },
+    ];
+
+    const board = await buildCompetitorBoard(
+      1,
+      "https://meine-domain.de",
+      FILTERS,
+    );
+
+    // The second keyword has no result yet; it must not halve the day.
+    expect(board.series[0]?.points[0]).toMatchObject({ coverage: 100 });
+  });
+
   it("emits one series per participant with a point per measured day", async () => {
     const board = await buildCompetitorBoard(
       1,
@@ -357,7 +377,12 @@ describe("buildCompetitorBoard similar-sites block", () => {
     ).toHaveBeenCalledTimes(1);
     expect(
       serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange,
-    ).toHaveBeenCalledWith([1, 2], FILTERS.startDate, FILTERS.endDate);
+    ).toHaveBeenCalledWith(
+      [1, 2],
+      // 31 days before the period: a monthly result can still count in it.
+      "2026-03-31",
+      FILTERS.endDate,
+    );
   });
 
   it("leaves every organic value unchanged", async () => {

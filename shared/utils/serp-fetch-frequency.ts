@@ -41,10 +41,26 @@ export function maxSerpFetchFrequency(
 }
 
 /**
+ * For how many days a unit's last result still stands for it: until its next
+ * measurement is due, plus one day for a late run. A daily unit gets none, a
+ * missing day of it is a real hole.
+ */
+export function serpCarryDays(fetchFrequency: string): number {
+  return fetchFrequency === "medium" || fetchFrequency === "low"
+    ? STALENESS_DAYS[fetchFrequency] + 1
+    : 0;
+}
+
+const utcDay = (date: Date) => Math.floor(date.getTime() / 86_400_000);
+
+/**
  * Rolling-window staleness check used by the daily cron: is this unit due for
  * a fetch today? high = always; medium/low = due once lastEnqueuedAt crosses
  * the tier's window (or was never enqueued). Self-healing across missed cron
  * runs since it's computed off elapsed time, not a fixed calendar day.
+ * Elapsed time is counted in UTC calendar days: `lastEnqueuedAt` is stamped a
+ * few seconds after the cron fires, so exact hours would push every weekly and
+ * monthly fetch one day later.
  */
 export function isSerpKeywordDue(params: {
   fetchFrequency: SerpFetchFrequency;
@@ -55,7 +71,6 @@ export function isSerpKeywordDue(params: {
   if (fetchFrequency === "high") return true;
   if (!lastEnqueuedAt) return true;
 
-  const elapsedDays =
-    (now.getTime() - lastEnqueuedAt.getTime()) / (24 * 60 * 60 * 1000);
+  const elapsedDays = utcDay(now) - utcDay(lastEnqueuedAt);
   return elapsedDays >= STALENESS_DAYS[fetchFrequency];
 }

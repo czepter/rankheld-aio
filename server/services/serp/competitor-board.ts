@@ -2,6 +2,7 @@ import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
+import { subtractDaysIso } from "#server/utils/date-window";
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
 import {
   competitorGapScore,
@@ -9,6 +10,10 @@ import {
   weekStartIso,
 } from "~~/shared/utils/competitor-board";
 import { avgPosition } from "~~/shared/utils/serp-position";
+import {
+  carryForwardRankings,
+  SERP_CARRY_LOOKBACK_DAYS,
+} from "./carry-forward";
 import {
   type CompareSitesPresence,
   summarizeCompareSites,
@@ -28,8 +33,9 @@ import { toItems, visibilityScore } from "./ranking-shapes";
  * Ranking metrics and matrix positions both come from the LATEST measurement
  * of each keyword inside the window, so the two zones can never disagree.
  * `series` is the only part of the organic numbers that walks every measured
- * day. `compareSites` counts every row of the window too, and feeds nothing
- * else.
+ * day; there a weekly or monthly keyword counts with its last result in between
+ * (see ./carry-forward). `compareSites` counts only the real rows of the
+ * window, and feeds nothing else.
  */
 
 export type CompetitorBoardFilters = {
@@ -181,8 +187,12 @@ function reduceWindow(
    * not an oversight. Volume-weighted priority *also* drives the matrix's
    * gap score, computed separately from `keyword.volume`.
    */
-  const summarize = (positions: Positions, domain: string) => {
-    const entries = keywords.map((keyword) => ({
+  const summarize = (
+    positions: Positions,
+    domain: string,
+    among: readonly KeywordMeta[] = keywords,
+  ) => {
+    const entries = among.map((keyword) => ({
       rank: positions.get(keyword.serpKeywordId)?.get(domain) ?? null,
       volume: volumeByKeywordId.get(keyword.serpKeywordId) ?? null,
     }));
@@ -205,8 +215,14 @@ function reduceWindow(
   for (const bucketKey of [...byBucket.keys()].sort()) {
     const positions = byBucket.get(bucketKey) as Positions;
     const date = bucketRepresentativeDate.get(bucketKey) ?? bucketKey;
+    // A series point speaks for the keywords measured in it. Counting the
+    // others as not ranking would draw a drop on every day before a keyword
+    // was added.
+    const measured = keywords.filter((keyword) =>
+      positions.has(keyword.serpKeywordId),
+    );
     for (const participant of participants) {
-      const summary = summarize(positions, participant.domain);
+      const summary = summarize(positions, participant.domain, measured);
       seriesByDomain.get(participant.domain)?.push({
         date,
         visibility: summary.visibility,
@@ -277,7 +293,7 @@ export async function buildCompetitorBoard(
   const [rows, comparisonRows] = await Promise.all([
     serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
       serpKeywordIds,
-      filters.startDate,
+      subtractDaysIso(filters.startDate, SERP_CARRY_LOOKBACK_DAYS),
       filters.endDate,
     ),
     serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
@@ -287,8 +303,17 @@ export async function buildCompetitorBoard(
     ),
   ]);
 
+  const windowRows = rows.filter(
+    (row) => row.date >= filters.startDate && row.date <= filters.endDate,
+  );
   const current = reduceWindow(
-    rows,
+    carryForwardRankings({
+      rows,
+      measurements: [],
+      units: keywordRows,
+      startDate: filters.startDate,
+      endDate: filters.endDate,
+    }).rows,
     keywords,
     participants,
     shouldDownsampleToWeeks(filters.startDate, filters.endDate),
@@ -313,7 +338,7 @@ export async function buildCompetitorBoard(
         avgPosition: now.avgPosition,
         coveragePct: now.coveragePct,
         overlapCount: participant.own ? null : now.overlapCount,
-        compareSites: summarizeCompareSites(rows, participant.domain),
+        compareSites: summarizeCompareSites(windowRows, participant.domain),
       };
     })
     .sort((left, right) => right.visibility - left.visibility)
