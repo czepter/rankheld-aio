@@ -43,6 +43,8 @@ export type TechnicalPage = {
   statusCode: number | null;
   cwvStatus: CwvStatus | null;
   inSitemap: boolean;
+  /** A redirect whose target is listed needs no sitemap entry of its own. */
+  sitemapState?: "listed" | "redirect-target-listed" | "missing";
 };
 
 export type CwvRow = {
@@ -67,7 +69,7 @@ const count = (value: number) => value.toLocaleString("de-DE");
 const pages = (value: number) =>
   `${count(value)} ${value === 1 ? "Seite" : "Seiten"}`;
 
-export const NO_PAGES = "Noch keine Seiten erfasst.";
+export const NO_PAGES = "Keine Seiten erfasst.";
 
 /* ── Problems ──────────────────────────────────────────────────────────── */
 
@@ -76,8 +78,11 @@ const status = (page: TechnicalPage) => page.statusCode ?? 0;
 const hasCwvProblem = (page: TechnicalPage) =>
   page.cwvStatus === "poor" || page.cwvStatus === "needs-improvement";
 
+const lacksSitemap = (page: TechnicalPage) =>
+  !page.inSitemap && page.sitemapState !== "redirect-target-listed";
+
 export const hasProblem = (page: TechnicalPage) =>
-  status(page) >= 400 || hasCwvProblem(page) || !page.inSitemap;
+  status(page) >= 400 || hasCwvProblem(page) || lacksSitemap(page);
 
 const PROBLEM_TYPES: Array<{
   key: string;
@@ -118,7 +123,7 @@ const PROBLEM_TYPES: Array<{
   {
     key: "notInSitemap",
     label: "Nicht in einer Sitemap",
-    matches: (page) => !page.inSitemap,
+    matches: lacksSitemap,
   },
 ];
 
@@ -152,7 +157,7 @@ export const problemPageCount = (list: readonly TechnicalPage[]) =>
   list.filter(hasProblem).length;
 
 export const problemSubtitle = (list: readonly TechnicalPage[]) =>
-  `${pages(problemPageCount(list))} betroffen · eine Seite kann mehrfach zählen`;
+  `${pages(problemPageCount(list))} betroffen`;
 
 /* ── KPI strip ─────────────────────────────────────────────────────────── */
 
@@ -238,27 +243,6 @@ export function onpageStrip(input: {
 }): SectionKpi[] {
   const [live, ...rest] = rollupKpis(input.t, input.trendState, input.trend);
   return [live!, problemKpi(input.pagesState, input.pages), ...rest];
-}
-
-export const LIVE_SNAPSHOT_BASIS =
-  "Aktueller Stand, noch keine nächtliche Auswertung im Zeitraum.";
-
-/**
- * What the changes compare with. Without a rollup day in the window the
- * numbers are a live snapshot, which is said even though nothing changed.
- */
-export function onpageBasisLine(
-  t: DeltaTranslate,
-  state: SectionState,
-  data: OnpageTrendResponse | null,
-) {
-  if (state !== "ready" || !data) return null;
-  const card = onpageCardState(t, data, false);
-  if (card.kpis.length === 0) return null;
-  if (!data.trend.some((point) => typeof point.pagesLive === "number")) {
-    return LIVE_SNAPSHOT_BASIS;
-  }
-  return card.kpis.some((kpi) => kpi.change) ? card.subtitle! : null;
 }
 
 /** Whether the rollup's numbers describe any page at all. */

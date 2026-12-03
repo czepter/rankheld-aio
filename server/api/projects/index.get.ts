@@ -22,6 +22,7 @@ export default defineEventHandler(async (event) => {
       verifiedAt: project.createdAt.toISOString().split("T")[0],
       lastSyncAt: project.latestSyncAt?.toISOString() ?? null,
       signals: project.signals,
+      card: project.card,
     })),
   };
 });

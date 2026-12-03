@@ -13,6 +13,7 @@ import {
 } from "~/utils/overview-kpis";
 import { presentMover, splitMovers } from "~/utils/overview-movers";
 import { noteKindLabel } from "~/utils/note-kind";
+import { clicksAfter, type NoteTimeline } from "~/utils/notes-timeline";
 import {
   latestNotes,
   noteMarks,
@@ -78,32 +79,38 @@ function useOverviewData<T>(resource: string, query: string, fallback: T) {
   );
 }
 
-const [searchConsole, onpage, movers, board, notes] = await Promise.all([
-  useOverviewData<ProjectOverviewData | null>(
-    "overview",
-    windowQuery(windows.gsc),
-    null,
-  ),
-  useOverviewData<OnpageOverview>("onpage-trend", windowQuery(windows.onpage), {
-    trend: [],
-    summary: null,
-    deltas: {},
-    measuredOn: null,
-  }),
-  useOverviewData<{ movers: MoverRow[] }>(
-    "movers",
-    windowQuery(windows.movers),
-    { movers: [] },
-  ),
-  useOverviewData<CompetitorBoard | null>(
-    "competitors/board",
-    windowQuery(windows.board),
-    null,
-  ),
-  useOverviewData<{ annotations: OverviewNote[] }>("annotations", "", {
-    annotations: [],
-  }),
-]);
+const [searchConsole, onpage, movers, board, notes, timeline] =
+  await Promise.all([
+    useOverviewData<ProjectOverviewData | null>(
+      "overview",
+      windowQuery(windows.gsc),
+      null,
+    ),
+    useOverviewData<OnpageOverview>(
+      "onpage-trend",
+      windowQuery(windows.onpage),
+      {
+        trend: [],
+        summary: null,
+        deltas: {},
+        measuredOn: null,
+      },
+    ),
+    useOverviewData<{ movers: MoverRow[] }>(
+      "movers",
+      windowQuery(windows.movers),
+      { movers: [] },
+    ),
+    useOverviewData<CompetitorBoard | null>(
+      "competitors/board",
+      windowQuery(windows.board),
+      null,
+    ),
+    useOverviewData<{ annotations: OverviewNote[] }>("annotations", "", {
+      annotations: [],
+    }),
+    useOverviewData<NoteTimeline | null>("annotations/timeline", "", null),
+  ]);
 /* Not awaited, so it can still be running when the page shows. */
 const { data: serpTrend, status: serpStatus } = useSerpTrend(
   projectId,
@@ -138,7 +145,7 @@ const searchConsoleCard = computed(() => {
   if (data.trend.length === 0) {
     return {
       kpis: [],
-      empty: "Noch keine Search-Console-Daten in diesem Zeitraum.",
+      empty: "Keine Daten.",
     };
   }
   return { kpis: searchConsoleKpis(t, data), empty: null };
@@ -159,8 +166,24 @@ const marks = computed(() =>
   noteMarks(notes.data.value.annotations, [windows.gsc, windows.board]),
 );
 
+/* The same 14-days-after figure as on the notes page. */
+const effects = computed(
+  () =>
+    new Map(
+      (timeline.data.value?.annotations ?? []).map((note) => {
+        const { value, tone } = clicksAfter(note.clicksWindow);
+        return [note.id, { value, tone }] as const;
+      }),
+    ),
+);
+
 const noteRows = computed(() =>
-  latestNotes(notes.data.value.annotations, marks.value, windows.gsc),
+  latestNotes(
+    notes.data.value.annotations,
+    marks.value,
+    windows.gsc,
+    effects.value,
+  ),
 );
 
 /* ── Winners and losers ────────────────────────────────────────────────── */
@@ -184,16 +207,14 @@ const moverLists = computed(() => {
   ];
 });
 
-/* The three sources compare different periods, so the page says which. */
-const MOVERS_BASIS =
-  "Search Console: 7 Tage gegenüber den 7 davor · SERP: seit letzter Messung · OnPage: letzte zwei Messungen";
+const MOVERS_BASIS = "Letzte 7 Tage, alle Quellen";
 </script>
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
     <RhPageHeader
       title="Übersicht"
-      :description="`Wie sich ${domainName} in der Suche entwickelt und was sich zuletzt auf der Website geändert hat.`"
+      :description="`Wie sich ${domainName} in der Suche entwickelt.`"
     >
       <template #actions>
         <RhButton variant="secondary" :to="newNotePath">
@@ -210,7 +231,7 @@ const MOVERS_BASIS =
           erneut.
         </span>
         <span v-else-if="gscStatus === 'connected'">
-          GSC-Property verbunden. Der Sync läuft im Hintergrund.
+          Property verbunden. Der Sync läuft.
         </span>
         <span v-else> GSC-Status: {{ gscStatus }} </span>
       </RhCard>
@@ -322,7 +343,6 @@ const MOVERS_BASIS =
         :marks="marks"
         :failed="Boolean(searchConsole.error.value)"
         :connected="freshness.gscConnected"
-        :data-through="freshness.gscDataThrough"
         :queries-path="performancePath('/search-console/queries')"
         @select-day="openDay"
       />
@@ -360,8 +380,8 @@ const MOVERS_BASIS =
           <p v-if="list.rows.length === 0" class="py-3.5 text-sm text-fg-2">
             {{
               movers.error.value
-                ? "Die Bewegungen konnten nicht geladen werden."
-                : "Keine nennenswerten Bewegungen."
+                ? "Konnte nicht geladen werden."
+                : "Keine Bewegungen."
             }}
           </p>
         </RhRowList>
@@ -380,6 +400,8 @@ const MOVERS_BASIS =
         :to="notesPath"
         :primary="row.primary"
         :secondary="row.secondary"
+        :value="row.value"
+        :tone="row.tone"
       >
         <template #chip>
           <RhChip class="max-w-[40%] shrink-0 overflow-hidden">
@@ -390,7 +412,7 @@ const MOVERS_BASIS =
       </RhRow>
       <p v-if="noteRows.length === 0" class="py-3.5 text-sm text-fg-2">
         <template v-if="notes.error.value">
-          Die Notizen konnten nicht geladen werden.
+          Konnte nicht geladen werden.
         </template>
         <template v-else>
           Noch keine Notizen.

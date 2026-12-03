@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 
 import { listProjectsForUser } from "#server/services/projects/list";
 import {
+  makePage,
+  makeTrackedCompetitor,
   makeDaily,
   makeGscProperty,
   makeOnpageDaily,
@@ -105,6 +107,56 @@ describeIntegration("listProjectsForUser", () => {
       const [listed] = await listProjectsForUser(user.id, NOW);
 
       expect(listed?.signals).toBeNull();
+    });
+  });
+
+  it("adds the card numbers: 28-day clicks, trend, daily series and counts", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const other = await makeProject({ userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+        propertyUrl: "sc-domain:card.example",
+        lastSyncStatus: "completed",
+      });
+      const day = (date: string, clicks: number) =>
+        makeDaily({
+          propertyId: property.id,
+          date,
+          clicks,
+          impressions: 100,
+          ctr: 0.1,
+          position: 5,
+          fetchedAt: new Date("2026-07-15T03:00:00.000Z"),
+        });
+      await day("2026-07-15", 30); // today: inside
+      await day("2026-06-18", 20); // 27 days back: inside
+      await day("2026-06-17", 10); // 28 days back: previous window
+      await day("2026-05-21", 10); // 55 days back: previous window
+      await day("2026-05-20", 999); // outside both
+      await makePage({ projectId: project.id, url: "https://card.example/a" });
+      await makePage({ projectId: project.id, url: "https://card.example/b" });
+      await makeTrackedCompetitor({
+        projectId: project.id,
+        domain: "rival.example",
+      });
+
+      const list = await listProjectsForUser(user.id, NOW);
+      const card = list.find((item) => item.cuid === project.cuid)!.card;
+
+      expect(card.clicks28).toBe(50);
+      expect(card.clicksPrevious28).toBe(20);
+      expect(card.dailyClicks).toHaveLength(28);
+      expect(card.dailyClicks[0]).toBe(20);
+      expect(card.dailyClicks[27]).toBe(30);
+      expect(card).toMatchObject({ pages: 2, competitors: 1, keywords: 0 });
+
+      const bare = list.find((item) => item.cuid === other.cuid)!.card;
+      expect(bare.clicksPrevious28).toBeNull();
+      expect(bare.clicks28).toBe(0);
+      expect(bare).toMatchObject({ pages: 0, competitors: 0, keywords: 0 });
     });
   });
 });

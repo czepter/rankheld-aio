@@ -7,6 +7,7 @@ import {
   gte,
   ilike,
   inArray,
+  isNotNull,
   lte,
   or,
   sql,
@@ -431,6 +432,40 @@ export async function findLiveSitemapMembershipUrlSet(
   return urls;
 }
 
+/**
+ * The latest non-null `final_url` per page, for the given pages of one
+ * project: where a redirecting page actually ends up. One query for the whole
+ * set; a page that never recorded a final URL is absent from the map.
+ */
+export async function findLatestFinalUrlsByPageIds(
+  projectId: number,
+  pageIds: number[],
+): Promise<Map<number, string>> {
+  if (pageIds.length === 0) return new Map();
+
+  const rows = await db
+    .selectDistinctOn([pageStateEvents.pageId], {
+      pageId: pageStateEvents.pageId,
+      finalUrl: pageStateEvents.finalUrl,
+    })
+    .from(pageStateEvents)
+    .where(
+      and(
+        eq(pageStateEvents.projectId, projectId),
+        inArray(pageStateEvents.pageId, pageIds),
+        isNotNull(pageStateEvents.finalUrl),
+      ),
+    )
+    .orderBy(pageStateEvents.pageId, desc(pageStateEvents.capturedAt))
+    .execute();
+
+  const finalUrls = new Map<number, string>();
+  for (const { pageId, finalUrl } of rows) {
+    if (finalUrl) finalUrls.set(pageId, finalUrl);
+  }
+  return finalUrls;
+}
+
 export type PageStatusEventRow = {
   capturedAt: Date;
   statusCode: number | null;
@@ -526,4 +561,20 @@ export async function countByProjectIds(projectIds: number[]): Promise<number> {
     .from(pages)
     .where(inArray(pages.projectId, projectIds));
   return Number(row?.total ?? 0);
+}
+
+/** `pages` rows per project, one query for all given projects. */
+export async function countGroupedByProject(
+  projectIds: number[],
+): Promise<Array<{ projectId: number; total: number }>> {
+  if (projectIds.length === 0) return [];
+  const rows = await db
+    .select({ projectId: pages.projectId, total: count() })
+    .from(pages)
+    .where(inArray(pages.projectId, projectIds))
+    .groupBy(pages.projectId);
+  return rows.map((row) => ({
+    projectId: row.projectId,
+    total: Number(row.total),
+  }));
 }

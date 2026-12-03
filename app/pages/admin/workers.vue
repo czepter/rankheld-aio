@@ -268,9 +268,6 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
         <h1 class="text-3xl font-semibold">
           {{ $t("admin.workers.heading") }}
         </h1>
-        <p class="mt-1 text-muted-foreground">
-          {{ $t("admin.workers.subheading") }}
-        </p>
       </div>
       <div class="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
         <div
@@ -298,9 +295,6 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("admin.workers.schedules.heading") }}</CardTitle>
-        <CardDescription>{{
-          $t("admin.workers.schedules.description")
-        }}</CardDescription>
       </CardHeader>
       <CardContent>
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -492,9 +486,6 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("admin.workers.table.heading") }}</CardTitle>
-        <CardDescription>{{
-          $t("admin.workers.table.description")
-        }}</CardDescription>
       </CardHeader>
       <CardContent class="overflow-x-auto">
         <table class="w-full min-w-[980px] text-sm">

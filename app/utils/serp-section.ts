@@ -16,7 +16,7 @@ import { shiftIsoDay } from "./iso-day";
 import { serpBasis, serpTrackingKpis } from "./overview-kpis";
 import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
 import { displayProjectRelativeUrl } from "./prototype-format";
-import { deltaTone, formatCountDelta, formatPointNumber } from "./rh-delta";
+import { deltaTone, formatCountDelta, formatPointDelta } from "./rh-delta";
 import { formatShortDay, type RhSeriesColor } from "./rh-chart";
 import { serpFeatureLabel } from "./serp-feature-labels";
 import { blankKpi, type SectionKpi, type SectionState } from "./section-state";
@@ -40,37 +40,20 @@ const oneDecimal = (value: number) =>
 
 type Window = { startDate: string; endDate: string };
 
-/* ── Comparable days ───────────────────────────────────────────────────── */
+/* ── Days with counts ──────────────────────────────────────────────────── */
 
-/**
- * A day or week is only drawn if it measured at least this share of the
- * window's fullest day. Keywords with different frequencies would otherwise
- * draw drops that never happened.
- */
-export const COMPARABLE_SHARE = 0.9;
-
-export const fullCount = (trend: readonly SerpTrendPoint[]) =>
-  Math.max(0, ...trend.map((point) => point.trackedCount));
-
-const measuredEnough = (point: SerpTrendPoint | undefined, full: number) =>
-  full > 0 &&
-  point !== undefined &&
-  point.trackedCount >= COMPARABLE_SHARE * full;
-
-type ComparableDay = SerpTrendPoint & {
+type CountedDay = SerpTrendPoint & {
   rankingCount: number;
   top3: number;
   top10: number;
 };
 
-export const isComparableDay = (
-  point: SerpTrendPoint,
-  full: number,
-): point is ComparableDay =>
-  point.rankingCount !== null &&
-  point.top3 !== null &&
-  point.top10 !== null &&
-  measuredEnough(point, full);
+/**
+ * The server sends no counts for a day with an unknown result. Every other day
+ * is drawn, however many keywords it measured.
+ */
+const hasCounts = (point: SerpTrendPoint): point is CountedDay =>
+  point.rankingCount !== null && point.top3 !== null && point.top10 !== null;
 
 /* ── Ranking distribution per week ─────────────────────────────────────── */
 
@@ -93,12 +76,11 @@ export const DISTRIBUTION_SERIES: Array<{
 
 /**
  * One entry per ISO week from the first to the last measured one. A week shows
- * its comparable day with the most measured keywords (the newest of a tie);
+ * its counted day with the most measured keywords (the newest of a tie);
  * without one it is a gap, not three zeros.
  */
 export function weeklyDistribution(trend: readonly SerpTrendPoint[]) {
   if (trend.length === 0) return [];
-  const full = fullCount(trend);
   const dates = trend.map((point) => point.date).sort();
   const last = weekStartIso(dates.at(-1)!);
 
@@ -111,8 +93,8 @@ export function weeklyDistribution(trend: readonly SerpTrendPoint[]) {
     const day =
       trend
         .filter(
-          (point): point is ComparableDay =>
-            weekStartIso(point.date) === start && isComparableDay(point, full),
+          (point): point is CountedDay =>
+            weekStartIso(point.date) === start && hasCounts(point),
         )
         .sort(
           (a, b) =>
@@ -222,10 +204,15 @@ function visibilityKpi(
     value: oneDecimal(own.visibility),
     unit: "%",
     meter: own.visibility,
-    /* The note below names the unit, so the number stands alone. */
-    change: delta === null ? null : formatPointNumber(delta),
+    change:
+      delta === null
+        ? null
+        : formatPointDelta(
+            (key, named, plural) =>
+              t(key, named as Record<string, string | number>, plural),
+            delta,
+          ),
     tone: deltaTone(delta, { digits: 1 }),
-    note: delta === null ? undefined : t(t_("visibilityNote")),
   };
 }
 
@@ -242,75 +229,19 @@ export const serpStrip = (
   visibilityKpi(t, input.boardState, input.board),
 ];
 
-/**
- * The two days the counts compare: the newest comparable one and, picked as
- * `serpWeekOverWeek` picks it, the newest comparable one at least seven days
- * earlier, which may be much older than a week.
- */
-export function serpComparedDays(trend: readonly SerpTrendPoint[]) {
-  const basis = serpBasis(trend);
-  if (!basis) return null;
-  const weekBefore = shiftIsoDay(basis.asOf, -7);
-  const baseline =
-    trend
-      .filter((point) => point.top10 !== null && point.date <= weekBefore)
-      .map((point) => point.date)
-      .sort()
-      .at(-1) ?? null;
-  return { ...basis, baseline };
-}
-
-export function serpBasisLine(
-  t: Translate,
-  state: SectionState,
-  trend: readonly SerpTrendPoint[],
-) {
-  const days = state === "ready" ? serpComparedDays(trend) : null;
-  if (!days) return null;
-  const named = {
-    count: count(days.keywords),
-    date: formatShortDay(days.asOf),
-  };
-  return days.baseline
-    ? t(
-        t_("basisCompared"),
-        { ...named, baseline: formatShortDay(days.baseline) },
-        days.keywords,
-      )
-    : t(t_("basis"), named, days.keywords);
-}
-
 /* ── Visibility against competitors ────────────────────────────────────── */
 
 const LINE_COLORS: RhSeriesColor[] = ["blue", "orange", "grey"];
 
 /**
- * The own domain and the two most visible competitors. The board counts a
- * keyword that was not measured on a day as not ranking, so only points of
- * days (or, in long windows, weeks) that measured nearly everything are drawn,
- * and a dropped day is dropped for every line.
+ * The own domain and the two most visible competitors, with every point the
+ * board has: one per measured day, or per week in long windows.
  */
-export function visibilityLines(
-  board: CompetitorBoard | null,
-  trend: readonly SerpTrendPoint[],
-  window: Window,
-) {
+export function visibilityLines(board: CompetitorBoard | null, window: Window) {
   const weekly = shouldDownsampleToWeeks(window.startDate, window.endDate);
-  const empty = { weekly, series: [], dates: [], rows: [], dropped: false };
+  const empty = { weekly, series: [], dates: [], rows: [] };
   const own = board?.series.find((series) => series.own);
   if (!board || !own || board.meta.lastMeasuredAt === null) return empty;
-
-  const full = fullCount(trend);
-  const byDate = new Map(trend.map((point) => [point.date, point]));
-  const fullWeeks = new Set(
-    trend
-      .filter((point) => measuredEnough(point, full))
-      .map((point) => weekStartIso(point.date)),
-  );
-  const comparable = (date: string) =>
-    weekly
-      ? fullWeeks.has(weekStartIso(date))
-      : measuredEnough(byDate.get(date), full);
 
   const participants = [
     { series: own, name: board.ownDomain || own.domain },
@@ -329,9 +260,10 @@ export function visibilityLines(
     key: participant.series.domain || "own",
     name: participant.name,
     color: LINE_COLORS[index]!,
-    points: participant.series.points
-      .filter((point) => comparable(point.date))
-      .map((point) => ({ date: point.date, value: point.visibility })),
+    points: participant.series.points.map((point) => ({
+      date: point.date,
+      value: point.visibility,
+    })),
   }));
   const dates = series[0]!.points.map((point) => point.date).sort();
 
@@ -339,7 +271,6 @@ export function visibilityLines(
     weekly,
     series: dates.length > 0 ? series : [],
     dates,
-    dropped: own.points.some((point) => !comparable(point.date)),
     rows: [...dates].reverse().map((date) => ({
       date,
       values: series.map(
@@ -410,7 +341,7 @@ export function serpMovers(
   };
 }
 
-/* ── "Weitere Kennzahlen" ──────────────────────────────────────────────── */
+/* ── Further figures: a second, compact strip ──────────────────────────── */
 
 const EXTRA_KEYS = ["ranking", "avg", "pagesTop3", "volatility"];
 
@@ -425,22 +356,34 @@ function positionChange(t: Translate, delta: number) {
 
 /**
  * Four values of the former tiles that no other page shows. A change is only
- * written when there is one; the tiles' own dashes and arrows are not used.
+ * written when there is one; a caption becomes the label's explanation.
  */
-export function serpExtraRows(
+export function serpExtraKpis(
   t: Translate,
   cards: readonly SerpKpiCard[],
   deltas: SerpComparisonDeltas,
-) {
-  const changes: Record<string, string | null> = {
+): SectionKpi[] {
+  const changes: Record<
+    string,
+    { change: string; tone: SectionKpi["tone"] } | null
+  > = {
     ranking:
       deltas.rankingCountDelta === null
         ? null
-        : formatCountDelta(deltas.rankingCountDelta),
+        : {
+            change: formatCountDelta(deltas.rankingCountDelta),
+            tone: deltaTone(deltas.rankingCountDelta, { digits: 0 }),
+          },
     avg:
       deltas.avgPositionDelta === null
         ? null
-        : positionChange(t, deltas.avgPositionDelta),
+        : {
+            change: positionChange(t, deltas.avgPositionDelta),
+            tone: deltaTone(deltas.avgPositionDelta, {
+              lowerIsBetter: true,
+              digits: 1,
+            }),
+          },
   };
 
   return EXTRA_KEYS.flatMap((key) => {
@@ -454,10 +397,8 @@ export function serpExtraRows(
         /* The tiles' averages carry a decimal point; this page writes a
            comma, like every other number on it. */
         value: card.value.replace(/^(\d+)\.(\d)$/, "$1,$2"),
-        secondary:
-          [change && t(t_("extras.versus"), { change }), card.caption]
-            .filter(Boolean)
-            .join(" · ") || undefined,
+        change: change?.change ?? null,
+        tone: change?.tone ?? "neutral",
       },
     ];
   });

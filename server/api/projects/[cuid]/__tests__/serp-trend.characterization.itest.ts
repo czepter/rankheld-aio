@@ -154,7 +154,8 @@ describeIntegration(
             ],
           });
           // beta unranked on 2026-07-12 (own domain absent from the top-100) ->
-          // still counts toward trackedCount that day, not rankingCount.
+          // still counts toward trackedCount that day, not rankingCount. alpha is
+          // weekly (the default) and counts there with its result of 07-10.
           await makeSerpRanking({
             serpKeywordId: betaUnit.id,
             date: "2026-07-12",
@@ -205,6 +206,12 @@ describeIntegration(
             top10: 2,
             pagesTop3: 1,
             pagesTop10: 2,
+          });
+
+          expect(sorted.find((d) => d.date === "2026-07-12")).toMatchObject({
+            trackedCount: 2,
+            rankingCount: 1,
+            avgPosition: 1,
           });
 
           expect({ trend: sorted }).toMatchSnapshot();

@@ -72,7 +72,8 @@ describe("project notes page", () => {
 
   it("shows property clicks in the list column and in the drawer", () => {
     expect(page).toContain("after: clicksAfter(note.clicksWindow),");
-    expect(page).toContain("{{ CLICKS_HEADING }}</p>");
+    expect(page).toContain("{{ CLICKS_HEADING }}");
+    expect(page).not.toContain("CLICKS_EXPLANATION");
     expect(page).toContain("clicksCards(drawerNote.clicksWindow)");
     /* The position stays, in the drawer. */
     expect(page).toContain("{{ positionAfter(drawerNote).value }}");
@@ -84,7 +85,7 @@ describe("project notes page", () => {
       "searchNotes(filterNotesByKind(loadedNotes.value, kind.value), search.value)",
     );
     expect(page).toContain("if (!answer || kind.value === ALL_NOTE_KINDS)");
-    expect(page).toContain("Typ-Filter gelten nur für diese.");
+    expect(page).not.toContain("Typ-Filter gelten nur für diese.");
     expect(page).toContain("noteMarks(notesRequest.data.value!.annotations");
   });
 
@@ -92,7 +93,7 @@ describe("project notes page", () => {
     expect(page).toContain('<figure v-if="drawerChart"');
     expect(page).toContain(':marks="drawerMarks"');
     expect(page).toContain("unnumbered: number === undefined,");
-    expect(page).toContain("{{ CLICKS_CHART_CAPTION }}");
+    expect(page).not.toContain("CLICKS_CHART_CAPTION");
   });
 
   it("adds annotation navigation to the project sidebar", () => {

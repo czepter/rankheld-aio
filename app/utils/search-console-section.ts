@@ -41,12 +41,11 @@ export type QueryInsights = {
   scannedFrom: string;
 };
 
-export const EMPTY_PERIOD = "Noch keine Daten in diesem Zeitraum.";
+export const EMPTY_PERIOD = "Keine Daten.";
 
 export const TOP10_INFO =
-  "Aus Search Console, nicht aus dem SERP-Tracking: Suchanfragen, die im Zeitraum an mindestens einem Tag auf Position 10 oder besser standen.";
+  "An mindestens einem Tag im Zeitraum auf Position 10 oder besser.";
 
-type Compare = "previous" | "year";
 type Window = { startDate: string; endDate: string };
 
 const count = (value: number) => value.toLocaleString("de-DE");
@@ -61,9 +60,6 @@ const position = (value: number | null) =>
         minimumFractionDigits: 1,
         maximumFractionDigits: 1,
       });
-
-const comparedWith = (compare: Compare) =>
-  compare === "year" ? "dem Vorjahreszeitraum" : "der Vorperiode";
 
 /* ── KPI strip ─────────────────────────────────────────────────────────── */
 
@@ -148,14 +144,9 @@ export function searchConsoleStrip(
   }));
 }
 
-export const basisLine = (kpis: readonly SectionKpi[], compare: Compare) =>
-  kpis.some((kpi) => kpi.change)
-    ? `Veränderung gegenüber ${comparedWith(compare)}`
-    : null;
+/* ── Further counts: a second, compact strip ───────────────────────────── */
 
-/* ── "Weitere Kennzahlen" ──────────────────────────────────────────────── */
-
-const BEST_DAY_HINT = "an mindestens einem Tag im Zeitraum";
+const BEST_DAY_HINT = "An mindestens einem Tag im Zeitraum.";
 
 /** The five counts, each with its total and the server's subtraction. */
 const extraCounts = (overview: ProjectOverviewData) => [
@@ -197,24 +188,22 @@ const extraCounts = (overview: ProjectOverviewData) => [
 ];
 
 /** Counts no other page shows. Empty when the period holds no data at all. */
-export function extraRows(overview: ProjectOverviewData, compare: Compare) {
+export function extraKpis(overview: ProjectOverviewData): SectionKpi[] {
   const counts = extraCounts(overview);
   if (overview.trend.length === 0 && counts.every((row) => row.total === 0)) {
     return [];
   }
 
-  return counts.map(({ key, label, total, delta, hint }) => {
-    const change = countChange(overview, delta);
-    return {
-      key,
-      label,
-      value: count(total),
-      secondary:
-        [change && `${change} gegenüber ${comparedWith(compare)}`, hint]
-          .filter(Boolean)
-          .join(" · ") || undefined,
-    };
-  });
+  return counts.map(({ key, label, total, delta, hint }) => ({
+    key,
+    label,
+    value: count(total),
+    change: countChange(overview, delta),
+    tone: hasComparison(overview)
+      ? deltaTone(delta, { digits: 0 })
+      : ("neutral" as const),
+    info: hint ?? undefined,
+  }));
 }
 
 /* ── Clicks per day and per position ───────────────────────────────────── */
@@ -284,7 +273,7 @@ export function lossRows(t: DeltaTranslate, queries: readonly QueryRow[]) {
     .map((row) => ({
       id: row.id,
       query: row.query,
-      secondary: `Ø Position ${position(row.position)} · ${clicksText(row.clicks)} im Zeitraum`,
+      secondary: `Ø Position ${position(row.position)} · ${clicksText(row.clicks)}`,
       /* `change` is positive for better; the formatter takes the reverse. */
       value: formatPositionDelta(t, -row.change),
       tone: "worse" as const,

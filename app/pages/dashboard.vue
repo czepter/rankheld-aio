@@ -1,9 +1,15 @@
 <script setup lang="ts">
+import type { UserActivityResponse } from "~~/shared/types/user-activity";
 import type { UserUsageResponse } from "~~/shared/types/user-usage";
 import { PROJECTS_DATA_KEY } from "~/composables/useProjectData";
 import { openCreatedProject } from "~/utils/open-created-project";
 import { displayDomain } from "~/utils/prototype-format";
-import { propertyCard } from "~/utils/property-card";
+import {
+  SEARCH_FROM_PROPERTIES,
+  activityAreaLabel,
+  formatActivityTime,
+  propertyCard,
+} from "~/utils/property-card";
 import { sectionState, stateText } from "~/utils/section-state";
 
 definePageMeta({
@@ -40,7 +46,36 @@ const usageRows = computed(() =>
     : [],
 );
 
+/* "Letzte Aktivität". Loaded like the usage: in the browser, not awaited. */
+const { data: activity, status: activityStatus } = useAsyncData(
+  "user-activity",
+  () => $fetch<UserActivityResponse>("/api/user/activity"),
+  { server: false, default: () => null as UserActivityResponse | null },
+);
+const activityState = computed(() =>
+  sectionState(activityStatus.value, activity.value),
+);
+const activityRows = computed(() =>
+  activityState.value === "ready"
+    ? activity.value!.items.map((item) => ({
+        key: `${item.at}-${item.project.id}-${item.what}`,
+        time: formatActivityTime(item.at),
+        text: `${item.project.name} · ${item.what}`,
+        area: activityAreaLabel(item.area),
+      }))
+    : [],
+);
+
+const TREND_CLASS = {
+  up: "text-green",
+  down: "text-red",
+  flat: "text-fg-2",
+} as const;
+
 const search = ref("");
+const showSearch = computed(
+  () => projects.value.length >= SEARCH_FROM_PROPERTIES,
+);
 const localePath = useLocalePath();
 const route = useRoute();
 const router = useRouter();
@@ -51,7 +86,7 @@ const newProjectUrl = ref("");
 const newProjectName = ref("");
 
 const filteredProjects = computed(() => {
-  const query = search.value.trim().toLowerCase();
+  const query = showSearch.value ? search.value.trim().toLowerCase() : "";
 
   if (!query) {
     return projects.value;
@@ -110,10 +145,14 @@ const createProject = async () => {
   <div class="px-[34px] pt-[30px] pb-14">
     <RhPageHeader
       title="Properties"
-      description="Deine Websites mit ihren Klicks der letzten 30 Tage und dem, was dort offen ist."
+      description="Alle Websites, die Rankheld für dich beobachtet."
     >
       <template #actions>
-        <RhSearchField v-model="search" label="Domain suchen" />
+        <RhSearchField
+          v-if="showSearch"
+          v-model="search"
+          label="Domain suchen"
+        />
         <RhButton @click="showCreateDialog = true">
           <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
           Property hinzufügen
@@ -141,101 +180,125 @@ const createProject = async () => {
                 : `/project/${card.id}/settings/syncs`,
             )
           "
-          class="flex h-full flex-col rounded-xl px-[22px] py-5 no-underline focus-visible:outline-2 focus-visible:outline-ring"
+          class="flex h-full flex-col rounded-xl px-[22px] pt-5 pb-[18px] no-underline focus-visible:outline-2 focus-visible:outline-ring"
           :class="
             card.synced
               ? 'bg-card shadow-card hover:bg-card-2'
-              : 'border border-dashed border-dash hover:bg-card'
+              : 'border border-dashed border-dash'
           "
         >
-          <span class="flex flex-wrap items-start justify-between gap-3">
+          <span class="flex items-center gap-2.5">
+            <span
+              class="grid size-[30px] shrink-0 place-items-center rounded-md border border-line bg-raised text-fg-2"
+            >
+              <Icon name="lucide:globe" class="size-4" aria-hidden="true" />
+            </span>
             <span
               :title="card.domain"
-              class="min-w-0 truncate text-[19px] leading-tight font-medium"
+              class="min-w-0 flex-1 truncate text-base font-medium"
               :class="card.synced ? 'text-fg' : 'text-fg-2'"
             >
               {{ card.domain }}
             </span>
-            <RhChip>{{ card.chip }}</RhChip>
+            <RhChip :tone="card.chip.tone">{{ card.chip.text }}</RhChip>
           </span>
 
-          <span v-if="card.synced" class="mt-5 block">
-            <span class="block text-[26px] font-medium text-fg">
-              {{ card.clicks }}
-            </span>
-            <span class="block text-[13px] text-fg-2">Klicks, 30 Tage</span>
-            <span
-              v-if="card.clicksNote"
-              class="mt-1 block text-[13px] text-fg-2"
-            >
-              {{ card.clicksNote }}
-            </span>
-          </span>
-          <span v-else class="mt-4 block text-sm text-fg-2">
-            Für diese Property gibt es noch keinen Search-Console-Sync.
-          </span>
-
-          <span
-            class="mt-auto flex flex-wrap items-center justify-between gap-3 pt-5"
-          >
-            <span class="flex flex-wrap gap-1.5">
-              <RhChip
-                v-for="flag in card.flags"
-                :key="flag.key"
-                :tone="flag.tone"
-              >
-                <b>{{ flag.count }}</b>
-                {{ flag.label }}
-              </RhChip>
-              <span v-if="card.allClear" class="text-[13px] text-fg-2">
-                Keine offenen Punkte
+          <template v-if="card.synced">
+            <span class="mt-5 flex items-end justify-between gap-4">
+              <span class="min-w-0">
+                <span
+                  class="block text-[30px] leading-none font-medium text-fg"
+                >
+                  {{ card.clicks }}
+                </span>
+                <span class="mt-1.5 block text-[13px] text-fg-2">
+                  Klicks, 28 Tage
+                  <template v-if="card.trend">
+                    ·
+                    <span :class="TREND_CLASS[card.trend.tone]">{{
+                      card.trend.text
+                    }}</span>
+                  </template>
+                </span>
+              </span>
+              <span class="w-[130px] shrink-0 [&>svg]:mt-0">
+                <RhSparkline :values="card.daily" />
               </span>
             </span>
             <span
-              v-if="card.synced"
-              class="inline-flex items-center gap-1 text-[13px] font-medium text-fg-2"
+              class="mt-3.5 flex flex-wrap gap-x-3.5 gap-y-1 border-t border-line-soft pt-3 text-[13px] text-fg-2"
             >
-              Öffnen
-              <Icon
-                name="lucide:chevron-right"
-                class="size-3.5"
-                aria-hidden="true"
-              />
+              <span v-for="count in card.counts" :key="count.key">{{
+                count.text
+              }}</span>
             </span>
-            <span
-              v-else
-              class="inline-flex h-[34px] items-center rounded-md bg-raised px-3.5 text-sm font-medium whitespace-nowrap text-fg"
-            >
-              Search Console einrichten
+          </template>
+          <template v-else>
+            <span class="mt-5 block text-sm leading-normal text-fg-2">
+              Die Property ist angelegt. Es fehlt noch der Zugriff auf die
+              Search Console, danach starten Sync und erster Crawl.
             </span>
-          </span>
+            <span class="mt-4 block">
+              <span
+                class="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[13px] font-medium whitespace-nowrap text-fg"
+              >
+                <Icon name="lucide:plug" class="size-3.5" aria-hidden="true" />
+                Search Console verbinden
+              </span>
+            </span>
+          </template>
         </NuxtLink>
       </li>
     </ul>
 
-    <RhRowList
-      class="mt-12 max-w-[640px]"
-      title="Verbrauch"
-      subtitle="über alle Properties"
-      stacked="narrow"
-      :link-to="localePath('/account')"
-      link-label="Konto öffnen"
-    >
-      <RhRow
-        v-for="row in usageRows"
-        :key="row.label"
-        :primary="row.label"
-        :value="row.value"
-        wrap
-      />
-      <p
-        v-if="usageState !== 'ready'"
-        class="py-3.5 text-sm text-fg-2"
-        :role="usageState === 'failed' ? 'alert' : undefined"
+    <div class="mt-12 grid gap-x-14 gap-y-10 lg:grid-cols-2">
+      <RhRowList
+        title="Verbrauch"
+        :link-to="localePath('/account')"
+        link-label="Konto öffnen"
       >
-        {{ stateText(usageState) }}
-      </p>
-    </RhRowList>
+        <RhRow
+          v-for="row in usageRows"
+          :key="row.label"
+          :primary="row.label"
+          secondary="Über alle Properties"
+          :value="row.value"
+          wrap
+        />
+        <p
+          v-if="usageState !== 'ready'"
+          class="py-3.5 text-sm text-fg-2"
+          :role="usageState === 'failed' ? 'alert' : undefined"
+        >
+          {{ stateText(usageState) }}
+        </p>
+      </RhRowList>
+
+      <RhRowList title="Letzte Aktivität">
+        <RhRow
+          v-for="item in activityRows"
+          :key="item.key"
+          :primary="item.time"
+          :secondary="item.text"
+          wrap
+        >
+          <template #chip>
+            <RhChip>{{ item.area }}</RhChip>
+          </template>
+        </RhRow>
+        <p
+          v-if="activityState !== 'ready' || activityRows.length === 0"
+          class="py-3.5 text-sm text-fg-2"
+          :role="activityState === 'failed' ? 'alert' : undefined"
+        >
+          {{
+            activityState === "ready"
+              ? "Keine Aktivität"
+              : stateText(activityState)
+          }}
+        </p>
+      </RhRowList>
+    </div>
 
     <!-- One way in. The inline form was a second. -->
     <Dialog v-model:open="showCreateDialog">

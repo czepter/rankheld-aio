@@ -13,6 +13,8 @@ import { shiftIsoDate } from "#server/services/annotations/window";
  */
 export const CLICKS_WINDOW_DAYS = 14;
 const PRELIMINARY_DAYS = 3;
+/** Fewest final days after a note that still give a partial comparison. */
+export const MIN_PARTIAL_DAYS = 3;
 
 const daysFrom = (noteDate: string, first: number, last: number) =>
   Array.from({ length: last - first + 1 }, (_, index) =>
@@ -55,11 +57,26 @@ export function buildClicksWindow(
   const sum = (days: string[]) =>
     days.reduce((total, day) => total + clicksByDay.get(day)!, 0);
 
+  /* An open window may still be compared over the final days it has: the N
+     final days after the note against the N days directly before it. */
+  const partialDays = afterDays.filter((day) => day <= lastFinal).length;
+  const partial =
+    afterDays.at(-1)! > lastFinal &&
+    partialDays >= MIN_PARTIAL_DAYS &&
+    daysFrom(noteDate, 1, partialDays).every((day) => clicksByDay.has(day)) &&
+    daysFrom(noteDate, -partialDays, -1).every((day) => clicksByDay.has(day))
+      ? {
+          before: sum(daysFrom(noteDate, -partialDays, -1)),
+          after: sum(daysFrom(noteDate, 1, partialDays)),
+        }
+      : null;
+
   const beforeDaysWithData = stored(beforeDays);
   const afterDaysWithData = stored(afterDays);
   const beforeFull = beforeDaysWithData === CLICKS_WINDOW_DAYS;
 
   const status = ((): AnnotationClicksWindow["status"] => {
+    if (partial) return "partial";
     if (afterDays.at(-1)! > lastFinal) {
       /* A final day that is missing before the note will not arrive any more,
          so this window can never be compared. */
@@ -74,9 +91,16 @@ export function buildClicksWindow(
       : "incomplete";
   })();
 
-  const before =
-    beforeFull && beforeDays.at(-1)! <= lastFinal ? sum(beforeDays) : null;
-  const after = status === "complete" ? sum(afterDays) : null;
+  const before = partial
+    ? partial.before
+    : beforeFull && beforeDays.at(-1)! <= lastFinal
+      ? sum(beforeDays)
+      : null;
+  const after = partial
+    ? partial.after
+    : status === "complete"
+      ? sum(afterDays)
+      : null;
 
   return {
     status,

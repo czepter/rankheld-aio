@@ -25,6 +25,7 @@ const unit = (id: number, active = true) => ({
   locationCode: 2276,
   languageCode: "de",
   device: "desktop",
+  fetchFrequency: "medium",
   active,
   lastMeasuredAt: null,
 });
@@ -54,6 +55,26 @@ describe("listDataForSeoKeywords — idle units", () => {
       [1, 2, 1],
       [2, 1, 0], // only paused trackings: idle
       [3, 0, 0], // nobody tracks it: idle as well
+    ]);
+  });
+});
+
+describe("listDataForSeoKeywords — refresh cycle", () => {
+  it("returns each unit's cadence and reads an unknown value as weekly", async () => {
+    mocks.listAllOrderedByLastMeasured.mockResolvedValue(
+      ["high", "low", "bogus"].map((fetchFrequency, index) => ({
+        ...unit(index + 1),
+        fetchFrequency,
+      })),
+    );
+    mocks.countBySerpKeywordId.mockResolvedValue([]);
+
+    const rows = await listDataForSeoKeywords();
+
+    expect(rows.map((row) => row.fetchFrequency)).toEqual([
+      "high",
+      "low",
+      "medium",
     ]);
   });
 });

@@ -61,12 +61,17 @@ describe("property overview layout", () => {
     expect(page()).toContain("{{ noteKindLabel(row.kind) }}");
   });
 
-  it("states what the movers compare instead of claiming 7 days for all", () => {
-    expect(page()).toContain(
-      "Search Console: 7 Tage gegenüber den 7 davor · SERP: seit letzter Messung · OnPage: letzte zwei Messungen",
-    );
-    expect(page()).not.toContain("alle Quellen");
-    expect(page()).toContain("Keine nennenswerten Bewegungen.");
+  it("names the movers' period in a short qualifier", () => {
+    expect(page()).toContain('"Letzte 7 Tage, alle Quellen"');
+    expect(page()).not.toContain("seit letzter Messung");
+    expect(page()).toContain("Keine Bewegungen.");
+  });
+
+  it("shows the notes page's clicks effect on each note", () => {
+    expect(page()).toContain('"annotations/timeline"');
+    expect(page()).toContain("clicksAfter(note.clicksWindow)");
+    expect(page()).toContain(':value="row.value"');
+    expect(page()).toContain(':tone="row.tone"');
   });
 
   it("opens each mover on a period that contains its movement", () => {
@@ -97,9 +102,9 @@ describe("property overview layout", () => {
   it("names no data day and no missing data without Search Console", () => {
     const card = read("app/components/app/OverviewClicksCard.vue");
 
-    expect(page()).toContain(':data-through="freshness.gscDataThrough"');
+    expect(page()).not.toContain("data-through");
     expect(page()).toContain(':connected="freshness.gscConnected"');
-    expect(card).toContain(': "Letzte 28 Tage",');
+    expect(card).toContain('subtitle="Letzte 28 Tage"');
     expect(card).toContain(
       'if (!props.connected) return "Search Console nicht verbunden.";',
     );
@@ -147,7 +152,7 @@ describe("property overview layout", () => {
       expect(clicksCard()).toContain(`>${column}</th>`);
     }
     expect(positionCard()).toContain("Wettbewerber öffnen");
-    expect(positionCard()).toContain("Noch kein Wettbewerber angelegt");
+    expect(positionCard()).toContain("Letzte 30 Tage");
     expect(positionCard()).toContain("Keine getrackten Keywords.");
     expect(positionCard()).toContain("inverted");
   });

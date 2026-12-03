@@ -46,16 +46,10 @@ const submitEmail = emailForm.handleSubmit(async (values) => {
 </script>
 
 <template>
-  <AppAccountSettingsShell
-    title="Email"
-    description="Change the address used for sign-in and notifications."
-  >
+  <AppAccountSettingsShell title="Email">
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("account.email.heading") }}</CardTitle>
-        <CardDescription>
-          {{ $t("account.email.subheading") }}
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <form id="account-email-form" @submit="submitEmail">

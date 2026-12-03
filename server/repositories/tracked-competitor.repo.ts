@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -97,4 +97,20 @@ export async function insertDeclineIgnoringDuplicate(
     .insert(trackedCompetitorDeclines)
     .values({ projectId, domain })
     .onConflictDoNothing();
+}
+
+/** Tracked competitors per project, one query for all given projects. */
+export async function countGroupedByProject(
+  projectIds: number[],
+): Promise<Array<{ projectId: number; total: number }>> {
+  if (projectIds.length === 0) return [];
+  const rows = await db
+    .select({ projectId: trackedCompetitors.projectId, total: count() })
+    .from(trackedCompetitors)
+    .where(inArray(trackedCompetitors.projectId, projectIds))
+    .groupBy(trackedCompetitors.projectId);
+  return rows.map((row) => ({
+    projectId: row.projectId,
+    total: Number(row.total),
+  }));
 }

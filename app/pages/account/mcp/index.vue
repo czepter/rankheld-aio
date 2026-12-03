@@ -68,18 +68,11 @@ const revokeConsent = async (id: number) => {
 </script>
 
 <template>
-  <AppAccountSettingsShell
-    title="MCP Access"
-    description="Connect Rankheld to OAuth-capable MCP clients."
-  >
+  <AppAccountSettingsShell title="MCP Access">
     <div class="space-y-4">
       <Card>
         <CardHeader>
           <CardTitle>OAuth-ready MCP server</CardTitle>
-          <CardDescription>
-            Rankheld exposes a protected Streamable HTTP MCP server with Dynamic
-            Client Registration and PKCE.
-          </CardDescription>
         </CardHeader>
         <CardContent class="space-y-4">
           <div class="grid gap-3">
@@ -163,9 +156,6 @@ const revokeConsent = async (id: number) => {
       <Card>
         <CardHeader>
           <CardTitle>Connected clients</CardTitle>
-          <CardDescription>
-            Apps you've granted access to your Rankheld account.
-          </CardDescription>
         </CardHeader>
         <CardContent
           v-if="!consentsData?.consents.length"

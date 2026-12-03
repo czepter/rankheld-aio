@@ -4,7 +4,8 @@
   //
   // That makes typechecking depend on a build artifact, and the dependency is
   // invisible from here. `postinstall` runs `nuxt prepare`, so a normal
-  // `pnpm install && npx tsc --noEmit` is correct and CI is safe as it stands.
+  // `pnpm install && pnpm typecheck` is correct and CI is safe as it stands.
+  // Plain `tsc` is not enough: it skips `.vue` files.
   // A workflow that skipped install, or cached `.nuxt` across branches, would
   // typecheck against stale generated types and report zero errors on code
   // that does not compile — which is how seven real type errors hid for weeks.

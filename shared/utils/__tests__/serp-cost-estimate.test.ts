@@ -165,12 +165,27 @@ describe("measurementsPerMonth", () => {
         expect(
           isSerpKeywordDue({
             fetchFrequency: tier,
-            lastEnqueuedAt: daysAgo(interval - 0.5),
+            lastEnqueuedAt: daysAgo(interval - 1),
             now,
           }),
         ).toBe(false);
       }
     }
+  });
+});
+
+describe("isSerpKeywordDue", () => {
+  it("is not pushed a day later by the seconds the last enqueue took", () => {
+    const due = (fetchFrequency: "medium" | "low", now: string) =>
+      isSerpKeywordDue({
+        fetchFrequency,
+        lastEnqueuedAt: new Date("2026-11-03T04:00:07Z"),
+        now: new Date(now),
+      });
+    expect(due("medium", "2026-11-10T04:00:00Z")).toBe(true);
+    expect(due("medium", "2026-11-09T04:00:00Z")).toBe(false);
+    expect(due("low", "2026-12-03T04:00:00Z")).toBe(true);
+    expect(due("low", "2026-12-02T04:00:00Z")).toBe(false);
   });
 });
 

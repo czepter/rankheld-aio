@@ -188,21 +188,22 @@ describeIntegration("processSerpEnqueue", () => {
     expect(inactiveRow!.lastEnqueuedAt).toBeNull();
   });
 
-  it("medium-frequency staleness boundary: exactly 7 days elapsed is due, 6d23h59m is not", async () => {
-    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+  it("medium-frequency staleness boundary: counted in UTC calendar days, not hours", async () => {
+    // FIXED_NOW is 2026-07-15T12:00Z.
     const justInside = await makeMeasurableSerpKeyword({
       keyword: "just inside",
       normalizedKeyword: "just inside",
       fetchFrequency: "medium",
       active: true,
-      lastEnqueuedAt: new Date(FIXED_NOW.getTime() - sevenDaysMs), // elapsed === 7d -> due (>=)
+      // seven calendar days back, though less than 7 * 24 hours -> due
+      lastEnqueuedAt: new Date("2026-07-08T23:59:00Z"),
     });
     const justOutside = await makeMeasurableSerpKeyword({
       keyword: "just outside",
       normalizedKeyword: "just outside",
       fetchFrequency: "medium",
       active: true,
-      lastEnqueuedAt: new Date(FIXED_NOW.getTime() - sevenDaysMs + 60_000), // elapsed = 7d - 1min -> not due
+      lastEnqueuedAt: new Date("2026-07-09T00:01:00Z"), // six days -> not due
     });
     enqueueMock.mockResolvedValueOnce([{ providerTaskId: "task-1" }]);
 

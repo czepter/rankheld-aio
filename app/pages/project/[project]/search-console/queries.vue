@@ -111,9 +111,9 @@ const description = computed(() => {
   const count = readyCount(queriesState.value, queries.value.length);
   const subject =
     queriesState.value === "ready" && capped.value
-      ? `Top ${QUERY_LIST_CAP} nach Klicks: die Suchanfragen`
+      ? `Top ${QUERY_LIST_CAP} Suchanfragen`
       : `${count} Suchanfragen`;
-  return `${subject}, über die deine Seiten ${rangeLabel(performanceFilters.value)} gefunden wurden.`;
+  return `${subject} ${rangeLabel(performanceFilters.value)}.`;
 });
 
 const filterQueryString = computed(() =>
@@ -199,18 +199,14 @@ const sortValueFor = (row: Record<string, TableCellValue>, columnKey: string) =>
 const emptyText = computed(() =>
   emptyRowsText({
     loaded: queries.value.length,
-    noData:
-      "Keine Suchanfragen gefunden. Verbinde die Google Search Console oder starte einen Sync.",
+    noData: "Keine Suchanfragen.",
   }),
 );
 
-const sumText = (rows: number, clicks: number) =>
-  capped.value
-    ? `Summe dieser ${formatInt(rows)} Zeilen: ${formatInt(clicks)} Klicks`
-    : `Summe ${formatInt(clicks)} Klicks`;
+const sumText = (clicks: number) => `Summe ${formatInt(clicks)} Klicks`;
 
 const querySum = computed(() =>
-  sumText(filtered.value.length, sumOf(filtered.value.map((q) => q.clicks))),
+  sumText(sumOf(filtered.value.map((q) => q.clicks))),
 );
 
 const totalText = computed(() => {
@@ -596,7 +592,7 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
       :row-to="groupRowDestination"
       :sort-value-for="sortValueFor"
       :initial-sort="{ columnKey: 'clicks', direction: 'desc' }"
-      empty-text="Keine Gruppen vorhanden. Lege im Tab „Gruppen“ Gruppen an, um Suchanfragen zu bündeln."
+      empty-text="Keine Gruppen."
     >
       <template #cell-clicks="{ row }">
         <RhBarCell

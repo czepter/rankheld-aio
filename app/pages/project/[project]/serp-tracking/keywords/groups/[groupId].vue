@@ -254,12 +254,7 @@ const saveGroup = (payload: {
         </section>
 
         <div class="min-w-0 space-y-[34px]">
-          <AppDetailRules
-            v-if="ruleTree"
-            :rows="rules"
-            :hint="$t('detail.serpGroup.hint')"
-            @edit="openForm"
-          />
+          <AppDetailRules v-if="ruleTree" :rows="rules" @edit="openForm" />
           <AppDetailState
             v-else-if="groupsRequest.status.value === 'pending'"
             kind="loading"

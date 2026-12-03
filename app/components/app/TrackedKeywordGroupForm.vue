@@ -36,15 +36,7 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
-const { t } = useI18n();
-
 const isDrawer = computed(() => props.variant === "drawer");
-
-/** The two words that join rules, as the help text names them. */
-const operatorWords = computed(() => ({
-  and: t("detail.ruleEditor.and"),
-  or: t("detail.ruleEditor.or"),
-}));
 
 const name = ref(props.initial?.name ?? "");
 const idSeed = ref(0);
@@ -387,19 +379,6 @@ const submit = () => {
         class="text-xs text-fg-2"
       >
         {{ $t("detail.rules.simpleBlocked") }}
-      </p>
-      <p class="text-xs text-muted-foreground">
-        <template v-if="simpleMode">
-          {{ $t("detail.ruleEditor.simpleHelp") }}
-          {{
-            simpleRuleCount >= 2
-              ? $t("detail.ruleEditor.simpleHelpJoin", operatorWords)
-              : $t("detail.ruleEditor.simpleHelpSingle")
-          }}
-        </template>
-        <template v-else>
-          {{ $t("detail.ruleEditor.nestedHelp", operatorWords) }}
-        </template>
       </p>
       <p v-if="simpleMode && simpleRuleCount < 1" class="text-xs text-warning">
         {{ $t("detail.ruleEditor.termRequired") }}

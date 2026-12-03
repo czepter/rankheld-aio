@@ -14,8 +14,7 @@ import {
   DISTRIBUTION_SERIES,
   distributionBars,
   formatVisibility,
-  serpBasisLine,
-  serpExtraRows,
+  serpExtraKpis,
   serpFeatureRows,
   serpMovers,
   serpStrip,
@@ -165,10 +164,6 @@ const kpis = computed(() =>
   }),
 );
 
-const basisLine = computed(() =>
-  serpBasisLine(translate, trendState.value, trend.value),
-);
-
 /* ── Ranking distribution ──────────────────────────────────────────────── */
 
 const weeks = computed(() => weeklyDistribution(trend.value));
@@ -209,13 +204,8 @@ const rankBucketsTitle = computed(() =>
 
 /* ── Visibility against competitors ────────────────────────────────────── */
 
-/* The board's points are filtered by the trend, so the card needs both. */
-const visibilityState = computed(() =>
-  combineStates(boardState.value, trendState.value),
-);
-
 const visibility = computed(() =>
-  visibilityLines(board.value, trend.value, performanceFilters.value),
+  visibilityLines(board.value, performanceFilters.value),
 );
 
 const visibilityNames = computed(() =>
@@ -258,7 +248,7 @@ const extrasState = computed(() =>
 
 const extras = computed(() =>
   extrasState.value === "ready"
-    ? serpExtraRows(
+    ? serpExtraKpis(
         translate,
         summaryCards.value,
         trendRequest.data.value.deltas,
@@ -329,9 +319,12 @@ const moverPath = (id: string) =>
 
     <template v-else>
       <RhKpiStrip class="mt-[30px]" :kpis="kpis" />
-      <p v-if="basisLine" class="mt-2.5 text-[13px] text-fg-2">
-        {{ basisLine }}
-      </p>
+      <RhKpiStrip
+        v-if="extras.length > 0"
+        class="mt-[14px]"
+        :kpis="extras"
+        compact
+      />
 
       <h2 class="mt-10 mb-4 text-[17px] font-medium text-fg-2">
         {{ t("serp.overview.breakdown") }}
@@ -480,7 +473,7 @@ const moverPath = (id: string) =>
           "
           :link-to="competitorsPath"
           :link-label="t('serp.overview.visibility.link')"
-          :state="visibilityState"
+          :state="boardState"
           :empty-text="
             visibility.series.length === 0
               ? t('serp.overview.visibility.empty')
@@ -540,13 +533,7 @@ const moverPath = (id: string) =>
             </table>
           </template>
           <template #footer>
-            <template v-if="visibilityState === 'ready'">
-              <p
-                v-if="visibility.dropped && visibility.dates.length > 0"
-                class="mt-3 text-[13px] text-fg-2"
-              >
-                {{ t("serp.overview.visibility.dropped") }}
-              </p>
+            <template v-if="boardState === 'ready'">
               <p
                 v-if="board?.meta.competitorCount === 0"
                 class="mt-3 text-[13px] text-fg-2"
@@ -566,7 +553,6 @@ const moverPath = (id: string) =>
           v-for="list in moverLists"
           :key="list.key"
           :title="list.title"
-          :subtitle="t('serp.overview.movers.subtitle')"
           stacked="narrow"
           :link-to="keywordsPath"
           :link-label="t('serp.overview.movers.link')"
@@ -591,23 +577,7 @@ const moverPath = (id: string) =>
         </RhRowList>
       </div>
 
-      <div class="mt-10 grid grid-cols-1 gap-x-14 gap-y-10 xl:grid-cols-2">
-        <RhRowList :title="t('serp.overview.extras.title')">
-          <p v-if="extrasState !== 'ready'" class="py-3.5 text-sm text-fg-2">
-            {{ stateText(extrasState) }}
-          </p>
-          <template v-else>
-            <RhRow
-              v-for="row in extras"
-              :key="row.key"
-              :primary="row.label"
-              :secondary="row.secondary"
-              :value="row.value"
-              wrap
-            />
-          </template>
-        </RhRowList>
-
+      <div class="mt-10">
         <RhRowList
           :title="t('serp.overview.featuresTitle')"
           stacked="narrow"

@@ -98,12 +98,9 @@ const onSubmit = handleSubmit(async (values) => {
 
     <!-- Card -->
     <div class="bg-card border border-border rounded-md p-8">
-      <h1 class="text-[22px] font-bold tracking-tight text-foreground mb-1.5">
+      <h1 class="text-[22px] font-bold tracking-tight text-foreground mb-6">
         {{ $t("auth.resetPassword.heading") }}
       </h1>
-      <p class="text-sm text-muted-foreground leading-relaxed mb-6">
-        {{ $t("auth.resetPassword.subheading") }}
-      </p>
 
       <form id="reset-form" class="flex flex-col gap-4" @submit="onSubmit">
         <VeeField v-slot="{ field, errors }" name="password">

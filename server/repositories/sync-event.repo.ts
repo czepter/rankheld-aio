@@ -165,3 +165,34 @@ export async function summarizeProblemsByProjectIds(
     )
     .limit(limit);
 }
+
+/**
+ * The newest events over the given projects, newest first. Only the types the
+ * start page can phrase; everything else (progress ticks, partial states) is
+ * left out in the query so the limit counts what is shown.
+ */
+export async function listRecentByProjectIds(
+  projectIds: number[],
+  types: readonly string[],
+  limit: number,
+): Promise<
+  Array<Pick<SyncEventRow, "id" | "projectId" | "type" | "createdAt">>
+> {
+  if (projectIds.length === 0) return [];
+  return db
+    .select({
+      id: syncEvents.id,
+      projectId: syncEvents.projectId,
+      type: syncEvents.type,
+      createdAt: syncEvents.createdAt,
+    })
+    .from(syncEvents)
+    .where(
+      and(
+        inArray(syncEvents.projectId, projectIds),
+        inArray(syncEvents.type, [...types]),
+      ),
+    )
+    .orderBy(desc(syncEvents.createdAt), desc(syncEvents.id))
+    .limit(limit);
+}

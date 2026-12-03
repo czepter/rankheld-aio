@@ -10,10 +10,8 @@ import { displayDomain } from "~/utils/prototype-format";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { formatShortDay } from "~/utils/rh-chart";
 import {
-  basisLine,
   clicksPerDay,
-  EMPTY_PERIOD,
-  extraRows,
+  extraKpis,
   lossRows,
   positionBars,
   positionComparisonAvailable,
@@ -183,10 +181,6 @@ const kpis = computed(() =>
   ),
 );
 
-const basis = computed(() =>
-  basisLine(kpis.value, performanceFilters.value.compare),
-);
-
 /* ── Charts ────────────────────────────────────────────────────────────── */
 
 const trend = computed(() => overview.value?.trend ?? []);
@@ -225,13 +219,12 @@ const scannedFromLabel = computed(() => {
 });
 
 /* The chart names the day only when the 90-day cap cut the window. */
-const bucketsSubtitle = computed(() => {
-  const base = "Wie viel jede Positionsstufe beiträgt";
-  const capped =
-    insights.value &&
-    insights.value.scannedFrom > performanceFilters.value.startDate;
-  return capped ? `${base} · ${scannedFromLabel.value}` : base;
-});
+const bucketsSubtitle = computed(() =>
+  insights.value &&
+  insights.value.scannedFrom > performanceFilters.value.startDate
+    ? scannedFromLabel.value
+    : undefined,
+);
 
 const bucketLabel = (key: string) =>
   bars.value.find((bar) => bar.key === key)?.label ?? key;
@@ -267,11 +260,9 @@ const losses = computed(() =>
 const lossNotice = computed(() => {
   if (lossState.value !== "ready") return stateText(lossState.value);
   if (!comparisonPossible.value) {
-    return "Für diesen Zeitraum ist kein 7-Tage-Vergleich möglich.";
+    return "Kein Vergleich möglich.";
   }
-  return losses.value.length === 0
-    ? "Keine Positionsverluste bei Suchanfragen mit Klicks."
-    : null;
+  return losses.value.length === 0 ? "Keine Verluste." : null;
 });
 
 const topPages = computed(() =>
@@ -282,29 +273,18 @@ const topPages = computed(() =>
 
 const pagesNotice = computed(() => {
   if (pagesState.value !== "ready") return stateText(pagesState.value);
-  return topPages.value.length === 0
-    ? "Keine Seiten mit Klicks in diesem Zeitraum."
-    : null;
+  return topPages.value.length === 0 ? "Keine Daten." : null;
 });
 
 const extras = computed(() =>
-  overview.value
-    ? extraRows(overview.value, performanceFilters.value.compare)
-    : [],
+  overview.value ? extraKpis(overview.value) : [],
 );
-
-const extrasNotice = computed(() => {
-  if (overviewState.value !== "ready") return stateText(overviewState.value);
-  return extras.value.length === 0 ? EMPTY_PERIOD : null;
-});
 
 const opportunities = computed(() => insights.value?.opportunities ?? []);
 
 const opportunitiesNotice = computed(() => {
   if (insightsState.value !== "ready") return stateText(insightsState.value);
-  return opportunities.value.length === 0
-    ? "Keine Suchanfrage bleibt hinter ihrem Rang zurück."
-    : null;
+  return opportunities.value.length === 0 ? "Keine Chancen." : null;
 });
 
 /* ── Links: each carries the page's current filter ─────────────────────── */
@@ -367,7 +347,12 @@ const strikingDistancePath = computed(() =>
 
     <template v-else>
       <RhKpiStrip class="mt-[30px]" :kpis="kpis" />
-      <p v-if="basis" class="mt-2.5 text-[13px] text-fg-2">{{ basis }}</p>
+      <RhKpiStrip
+        v-if="extras.length > 0"
+        class="mt-[14px]"
+        :kpis="extras"
+        compact
+      />
 
       <h2 class="mt-10 mb-4 text-[17px] font-medium text-fg-2">
         Aufschlüsselung
@@ -375,13 +360,10 @@ const strikingDistancePath = computed(() =>
       <div class="grid grid-cols-1 gap-[22px] xl:grid-cols-2">
         <RhChartCard
           title="Klicks pro Tag"
-          subtitle="Pro Tag im gewählten Zeitraum"
           :link-to="pagesPath"
           link-label="Seiten öffnen"
           :state="overviewState"
-          :empty-text="
-            trend.length === 0 ? 'Keine Klickdaten in diesem Zeitraum.' : null
-          "
+          :empty-text="trend.length === 0 ? 'Keine Daten.' : null"
         >
           <template #chart>
             <RhLineChart
@@ -443,9 +425,7 @@ const strikingDistancePath = computed(() =>
           link-label="Suchanfragen öffnen"
           :state="insightsState"
           :empty-text="
-            insights && insights.totalQueries === 0
-              ? 'Keine Suchanfragen im ausgewählten Zeitraum.'
-              : null
+            insights && insights.totalQueries === 0 ? 'Keine Daten.' : null
           "
         >
           <template #chart>
@@ -484,7 +464,7 @@ const strikingDistancePath = computed(() =>
       <div class="mt-10 grid grid-cols-1 gap-x-14 gap-y-10 xl:grid-cols-2">
         <RhRowList
           title="Wo Klicks verloren gehen"
-          subtitle="Größte Positionsverluste bei Suchanfragen mit Klicks · letzte 7 Tage gegenüber den 7 davor"
+          subtitle="Größte Rückgänge"
           stacked="always"
           :link-to="queriesPath"
           link-label="Alle Suchanfragen"
@@ -532,39 +512,12 @@ const strikingDistancePath = computed(() =>
         </RhRowList>
       </div>
 
-      <RhRowList
-        class="mt-10"
-        title="Weitere Kennzahlen"
-        subtitle="aus der Search Console"
-        stacked="narrow"
-      >
-        <p v-if="extrasNotice" class="py-3.5 text-sm text-fg-2">
-          {{ extrasNotice }}
-        </p>
-        <template v-else>
-          <RhRow
-            v-for="row in extras"
-            :key="row.key"
-            :primary="row.label"
-            :secondary="row.secondary"
-            :value="row.value"
-            wrap
-          />
-        </template>
-      </RhRowList>
-
       <RhCard class="mt-10 min-w-0">
         <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
           <div class="min-w-0 grow basis-52">
-            <h3 class="text-[15px] font-medium text-fg">
-              Chancen: viele Impressionen, schwache CTR
-            </h3>
+            <h3 class="text-[15px] font-medium text-fg">Chancen</h3>
             <p class="mt-1.5 text-sm text-fg-2">
-              gemessen gegen den Rang-Durchschnitt<template
-                v-if="scannedFromLabel"
-              >
-                · {{ scannedFromLabel }}</template
-              >
+              Viele Impressionen, schwache CTR
             </p>
           </div>
           <NuxtLink

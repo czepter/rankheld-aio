@@ -14,7 +14,13 @@ export type NoteTarget = {
 
 /** Property clicks of the 14 days before and after a note. */
 export type ClicksWindow = {
-  status: "complete" | "pending" | "incomplete" | "no-data" | "no-property";
+  status:
+    | "complete"
+    | "partial"
+    | "pending"
+    | "incomplete"
+    | "no-data"
+    | "no-property";
   before: number | null;
   after: number | null;
   deltaPercent: number | null;
@@ -188,9 +194,6 @@ export function positionAfter(note: TimelineNote): PositionAfter {
 }
 
 export const CLICKS_HEADING = "Klicks, 14 Tage danach";
-export const CLICKS_EXPLANATION =
-  "Alle Klicks der Property: Tage +1 bis +14 gegen −14 bis −1, ohne den Tag der Notiz.";
-
 const count = (value: number) => value.toLocaleString("de-DE");
 
 const percentChange = (percent: number) => {
@@ -206,8 +209,8 @@ export type ClicksAfter = {
 };
 
 /**
- * The right-hand column. A change is only shown for a complete window: fewer
- * days against a full 14 would not be a comparison.
+ * The right-hand column. A change is shown for a complete window and for a
+ * partial one, which compares as many final days after the note as before it.
  */
 export function clicksAfter(window: ClicksWindow): ClicksAfter {
   const blank = (...lines: string[]): ClicksAfter => ({
@@ -220,13 +223,20 @@ export function clicksAfter(window: ClicksWindow): ClicksAfter {
     return blank("Search Console nicht verbunden");
   }
   if (window.status === "no-data") return blank("keine Daten");
+  const early = `erst ${window.afterFinalDays} ${window.afterFinalDays === 1 ? "Tag" : "Tage"} Daten`;
   if (window.status === "pending") {
-    const days = window.afterFinalDays;
     return blank(
-      days === 0
-        ? "noch keine Daten danach"
-        : `erst ${days} ${days === 1 ? "Tag" : "Tage"} Daten`,
+      window.afterFinalDays === 0 ? "noch keine Daten danach" : early,
     );
+  }
+  if (window.status === "partial") {
+    return window.deltaPercent === null
+      ? blank(early)
+      : {
+          value: percentChange(window.deltaPercent),
+          tone: deltaTone(window.deltaPercent, { digits: 0 }),
+          lines: [early],
+        };
   }
   if (
     window.status === "incomplete" ||
@@ -263,9 +273,6 @@ export function clicksChart(window: ClicksWindow) {
   };
 }
 
-export const CLICKS_CHART_CAPTION =
-  "Klicks der Property pro Tag. Tage ohne Daten sind Lücken, die 3 neuesten Tage mit Daten sind noch vorläufig.";
-
 export type ClicksCard = {
   key: "before" | "after";
   label: "Davor" | "Danach";
@@ -300,6 +307,7 @@ export function clicksCards(window: ClicksWindow): ClicksCard[] {
     } else {
       after.change = column.value;
       after.tone = column.tone;
+      if (window.status === "partial") after.note = column.lines.join(" · ");
     }
   }
 

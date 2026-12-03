@@ -25,7 +25,7 @@ describe("serp.compareSites i18n", () => {
       latestAbsent: "Block auf Platz {block} · wir nicht enthalten",
       notPresent: "Kein Block auf der Seite",
       explainer:
-        "Die Suchergebnisseite zeigt hier eine Liste vergleichbarer Anbieter. Ein Platz in dieser Liste ist kein Ranking und zählt nicht zur Position.",
+        "Ein Platz im Block ist kein Ranking und zählt nicht zur Position.",
       inBlock: "Im Block",
     });
   });
@@ -37,7 +37,7 @@ describe("serp.compareSites i18n", () => {
       latestAbsent: "Block at position {block} · we're not in it",
       notPresent: "No block on the page",
       explainer:
-        "The results page shows a list of comparable providers here. A spot in this list is not a ranking and does not count towards the position.",
+        "A place in this block is not a ranking and does not count toward the position.",
       inBlock: "In the block",
     });
   });

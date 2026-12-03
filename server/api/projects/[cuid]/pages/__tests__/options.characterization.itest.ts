@@ -69,6 +69,14 @@ describeIntegration(
           title: "Gone",
           statusCode: 404,
         });
+        // An unlisted redirect is "redirected": it works, but it is not a
+        // page to target, so pickers leave it out too.
+        await makePage({
+          projectId: project.id,
+          url: "https://options.example.com/moved",
+          title: "Moved",
+          statusCode: 301,
+        });
         // A never-crawled page (statusCode null, no sitemap membership) is
         // "pending" — also excluded from pickers.
         await makePage({

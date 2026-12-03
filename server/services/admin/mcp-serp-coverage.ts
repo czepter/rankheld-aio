@@ -78,7 +78,8 @@ const iso = (value: Date | null) => value?.toISOString() ?? null;
  * domain was not matched. A day is `missing` (no row — never enqueued, task
  * open/abandoned, or its result landed on another date), `not_found` (row
  * stored, own domain absent from it) or `ranked`. Same domain matching and
- * active-keyword set as `getProjectSerpTrend`, so `daily` reproduces the chart.
+ * active-keyword set as `getProjectSerpTrend`. `daily` counts real rows only;
+ * the chart also carries weekly and monthly results forward.
  */
 export async function diagnoseSerpCoverageForMcp(
   input: McpSerpCoverageInput,

@@ -16,8 +16,6 @@ const props = defineProps<{
   failed?: boolean;
   /** False while no Search Console property is attached. */
   connected: boolean;
-  /** Newest data day; null when there is none to name. */
-  dataThrough: string | null;
   queriesPath: string;
 }>();
 
@@ -25,19 +23,10 @@ const emit = defineEmits<{ "select-day": [date: string] }>();
 
 const view = ref<RhView>("chart");
 
-/* Without a data day the window merely ends today, which is no "Stand". */
-const subtitle = computed(() =>
-  props.dataThrough
-    ? `Letzte 28 Tage, Stand ${formatShortDay(props.dataThrough)}`
-    : "Letzte 28 Tage",
-);
-
 /* Why there are no bars. */
 const notice = computed(() => {
   if (!props.connected) return "Search Console nicht verbunden.";
-  return props.failed
-    ? "Die Klicks konnten nicht geladen werden."
-    : "Keine Klickdaten in diesem Zeitraum.";
+  return props.failed ? "Konnte nicht geladen werden." : "Keine Daten.";
 });
 
 /* The axis holds every day of the window; a day without data has no bar. */
@@ -64,7 +53,7 @@ const percent = (ratio: number) =>
 </script>
 
 <template>
-  <RhCard title="Klicks pro Tag" :subtitle="subtitle" class="min-w-0">
+  <RhCard title="Klicks pro Tag" subtitle="Letzte 28 Tage" class="min-w-0">
     <template #actions>
       <NuxtLink :to="queriesPath" class="rh-link text-[14.5px]">
         Suchanfragen öffnen

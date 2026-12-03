@@ -140,9 +140,7 @@ const description = computed(() => {
   const subject = status
     ? `${count} Seiten mit ${status === "unknown" ? "unbekanntem HTTP-Status" : `HTTP ${status}`}`
     : `${count} Seiten`;
-  return fullStop(
-    `${subject}: ihre Klicks und Positionen ${rangeLabel(performanceFilters.value)}`,
-  );
+  return fullStop(`${subject} ${rangeLabel(performanceFilters.value)}`);
 });
 
 const emptyText = computed(() =>
@@ -150,8 +148,7 @@ const emptyText = computed(() =>
     loaded: pages.value.length,
     /* The server applies the HTTP filter, so an empty feed may be its doing. */
     serverFiltered: activeHttpStatusFilter.value !== null,
-    noData:
-      "Keine Seiten gefunden. Verbinde die Google Search Console oder starte einen Sync.",
+    noData: "Keine Seiten.",
   }),
 );
 

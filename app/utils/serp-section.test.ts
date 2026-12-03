@@ -10,9 +10,7 @@ import { serpWeekOverWeek } from "./overview-serp";
 import {
   distributionBars,
   isoWeekNumber,
-  serpBasisLine,
-  serpComparedDays,
-  serpExtraRows,
+  serpExtraKpis,
   serpFeatureRows,
   serpMovers,
   serpStrip,
@@ -87,11 +85,11 @@ describe("ranking distribution per week", () => {
     day("2026-11-04", 20, { top3: 3 }),
     /* A newer but thinner day does not win. */
     day("2026-11-06", 18, { top3: 5 }),
-    /* Week 46 only measured part of the keywords. */
-    day("2026-11-10", 17, { top3: 9 }),
+    /* Week 46 only measured a few keywords, and is drawn all the same. */
+    day("2026-11-10", 3, { rankingCount: 2, top3: 1, top10: 2 }),
     /* Week 47 has no point at all; week 48 only a day with unknowns. */
     gap("2026-11-24", 20),
-    /* Week 49: exactly 90 percent is enough. */
+    /* Week 49. */
     day("2026-11-30", 18, { rankingCount: 12, top3: 3, top10: 8 }),
   ]);
 
@@ -99,18 +97,22 @@ describe("ranking distribution per week", () => {
     expect(weeks.map((week) => week.week)).toEqual([45, 46, 47, 48, 49]);
   });
 
-  it("takes the comparable day with the most keywords, the newest of a tie", () => {
+  it("takes the day with the most keywords, the newest of a tie", () => {
     expect(weeks[0]).toMatchObject({ day: "2026-11-04", measured: 20 });
     expect(weeks[4]).toMatchObject({ day: "2026-11-30", measured: 18 });
   });
 
-  it("leaves a gap, not zeros, for a week without a comparable day", () => {
-    for (const week of weeks.slice(1, 4)) {
+  it("draws a week that measured only a few keywords", () => {
+    expect(weeks[1]).toMatchObject({ measured: 3, values: [1, 1, 0] });
+  });
+
+  it("leaves a gap, not zeros, for a week without counts", () => {
+    for (const week of weeks.slice(2, 4)) {
       expect(week.values).toBeNull();
       expect(week.day).toBeNull();
     }
     const bars = distributionBars(t, weeks);
-    expect(bars[1]!.text).toBe("KW 46: keine vergleichbare Messung");
+    expect(bars[2]!.text).toBe("KW 47: keine vergleichbare Messung");
     expect(bars[4]!.text).toBe(
       "KW 49, 30.11.: Platz 1–3: 3, 4–10: 5, 11–100: 4",
     );
@@ -186,38 +188,16 @@ const boardOf = (
 describe("visibility lines", () => {
   const window = { startDate: "2026-11-01", endDate: "2026-11-30" };
   const dates = ["2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27"];
-  const trend = [
-    day("2026-11-24", 20),
-    day("2026-11-25", 3),
-    day("2026-11-26", 18),
-  ];
 
-  it("drops points of thinly or never measured days from every line", () => {
-    const chart = visibilityLines(boardOf(["a.example"], dates), trend, window);
+  it("draws every point of the board, for every line", () => {
+    const chart = visibilityLines(boardOf(["a.example"], dates), window);
 
     expect(chart.weekly).toBe(false);
-    expect(chart.dropped).toBe(true);
-    expect(chart.dates).toEqual(["2026-11-24", "2026-11-26"]);
+    expect(chart.dates).toEqual(dates);
     for (const line of chart.series) {
-      expect(line.points.map((point) => point.date)).toEqual(chart.dates);
+      expect(line.points.map((point) => point.date)).toEqual(dates);
     }
-    expect(chart.rows).toEqual([
-      { date: "2026-11-26", values: [3, 3] },
-      { date: "2026-11-24", values: [1, 1] },
-    ]);
-  });
-
-  it("keeps a weekly point if any day of its week measured enough", () => {
-    const year = { startDate: "2025-12-01", endDate: "2026-11-30" };
-    const chart = visibilityLines(
-      boardOf([], ["2026-11-08", "2026-11-15"]),
-      [day("2026-11-03", 20), day("2026-11-10", 4)],
-      year,
-    );
-
-    expect(chart.weekly).toBe(true);
-    expect(chart.dates).toEqual(["2026-11-08"]);
-    expect(chart.dropped).toBe(true);
+    expect(chart.rows[0]).toEqual({ date: "2026-11-27", values: [4, 4] });
   });
 
   it("draws the two most visible competitors, matched by domain", () => {
@@ -233,7 +213,7 @@ describe("visibility lines", () => {
     ];
 
     expect(
-      visibilityLines(board, trend, window).series.map((line) => [
+      visibilityLines(board, window).series.map((line) => [
         line.name,
         line.color,
       ]),
@@ -246,21 +226,19 @@ describe("visibility lines", () => {
 
   it("works with one competitor or none", () => {
     expect(
-      visibilityLines(boardOf(["a.example"], dates), trend, window).series,
+      visibilityLines(boardOf(["a.example"], dates), window).series,
     ).toHaveLength(2);
-    expect(
-      visibilityLines(boardOf([], dates), trend, window).series,
-    ).toHaveLength(1);
+    expect(visibilityLines(boardOf([], dates), window).series).toHaveLength(1);
   });
 
-  it("has nothing to draw without a measurement or a comparable point", () => {
+  it("has nothing to draw without a measurement", () => {
     const unmeasured = boardOf(["a.example"], dates, {
       meta: { competitorCount: 1, keywordCount: 20, lastMeasuredAt: null },
     });
     for (const chart of [
-      visibilityLines(unmeasured, trend, window),
-      visibilityLines(boardOf([], dates), [], window),
-      visibilityLines(null, trend, window),
+      visibilityLines(unmeasured, window),
+      visibilityLines(boardOf([], []), window),
+      visibilityLines(null, window),
     ]) {
       expect(chart.series).toEqual([]);
       expect(chart.dates).toEqual([]);
@@ -292,10 +270,9 @@ describe("SERP KPI strip", () => {
       ["Keywords Top 3", "5", undefined, "+2"],
       ["Keywords Top 10", "10", undefined, "+4"],
       ["Seiten in Top 10", "3", undefined, "±0"],
-      ["Sichtbarkeit", "23,8", "%", "+1,9"],
+      ["Sichtbarkeit", "23,8", "%", "+1,9 Punkte"],
     ]);
     expect(strip()[4]).toMatchObject({
-      note: "Punkte zum Vergleichszeitraum",
       tone: "better",
       meter: 23.84,
     });
@@ -336,7 +313,7 @@ describe("SERP KPI strip", () => {
       expect(kpi).toMatchObject({
         value: "—",
         change: null,
-        note: "Keine Messung im Zeitraum.",
+        note: "Keine Messung.",
       });
       expect(kpi.unit).toBeUndefined();
       expect(kpi.meter).toBeUndefined();
@@ -345,7 +322,7 @@ describe("SERP KPI strip", () => {
 
   it("keeps loading, failed and no comparable day apart", () => {
     for (const [state, note] of [
-      ["loading", "Wird geladen …"],
+      ["loading", "Lädt …"],
       ["failed", "Konnte nicht geladen werden."],
     ] as const) {
       for (const kpi of strip({
@@ -360,26 +337,9 @@ describe("SERP KPI strip", () => {
     }
     const empty = strip({ trend: [gap("2026-11-30", 20)] });
     expect(empty.slice(0, 4).map((kpi) => kpi.note)).toEqual(
-      Array(4).fill("Kein vergleichbarer Messtag im Zeitraum."),
+      Array(4).fill("Keine Daten."),
     );
     expect(empty[4]!.value).toBe("23,8");
-  });
-
-  it("names the baseline day, however old it is", () => {
-    expect(serpComparedDays(trend)).toEqual({
-      asOf: "2026-11-28",
-      keywords: 20,
-      baseline: "2026-11-10",
-    });
-    expect(serpBasisLine(t, "ready", trend)).toBe(
-      "20 Keywords gemessen am 28.11., Veränderung gegenüber 10.11.",
-    );
-    expect(serpBasisLine(t, "ready", [day("2026-11-28", 1)])).toBe(
-      "1 Keyword gemessen am 28.11.",
-    );
-    expect(serpBasisLine(t, "ready", [])).toBeNull();
-    expect(serpBasisLine(t, "failed", trend)).toBeNull();
-    expect(serpBasisLine(t, "loading", trend)).toBeNull();
   });
 
   it("picks the baseline the change was computed from", () => {
@@ -390,8 +350,6 @@ describe("SERP KPI strip", () => {
       day("2026-11-22", 20, { top10: 3 }),
       day("2026-11-28", 20, { top10: 10 }),
     ];
-    const compared = serpComparedDays(days)!;
-    expect(compared.baseline).toBe("2026-11-20");
     expect(serpWeekOverWeek(days, "top10").delta).toBe(10 - 2);
   });
 });
@@ -466,18 +424,22 @@ describe("further figures", () => {
 
   it("keeps four figures with only the changes that exist", () => {
     expect(
-      serpExtraRows(t, cards, deltas).map((row) => [row.key, row.secondary]),
+      serpExtraKpis(t, cards, deltas).map((kpi) => [
+        kpi.key,
+        kpi.change,
+        kpi.tone,
+      ]),
     ).toEqual([
-      ["ranking", "±0 zum Vergleichszeitraum"],
-      ["avg", "0,8 besser zum Vergleichszeitraum · 5 von 7"],
-      ["pagesTop3", undefined],
-      ["volatility", undefined],
+      ["ranking", "±0", "neutral"],
+      ["avg", "0,8 besser", "better"],
+      ["pagesTop3", null, "neutral"],
+      ["volatility", null, "neutral"],
     ]);
   });
 
   it("writes the tiles' decimals with a comma and leaves the rest", () => {
     const values = ["12", "18.8", "—", "7"];
-    const rows = serpExtraRows(
+    const rows = serpExtraKpis(
       t,
       cards.slice(1).map((card, n) => ({ ...card, value: values[n]! })),
       deltas,
@@ -486,17 +448,12 @@ describe("further figures", () => {
   });
 
   it("invents no change and prints no dash for a missing one", () => {
-    const rows = serpExtraRows(t, cards, {
+    const rows = serpExtraKpis(t, cards, {
       ...deltas,
       rankingCountDelta: null,
       avgPositionDelta: null,
     });
-    expect(rows.map((row) => row.secondary)).toEqual([
-      undefined,
-      "5 von 7",
-      undefined,
-      undefined,
-    ]);
+    expect(rows.map((row) => row.change)).toEqual([null, null, null, null]);
   });
 });
 
@@ -516,8 +473,8 @@ describe("SERP features", () => {
       ]),
     ).toEqual([
       ["Bilder", "11", undefined],
-      ["AI", "5", "50 % der 10 gemessenen Keywords"],
-      ["Video", "2", "20 % der 10 gemessenen Keywords"],
+      ["AI", "5", "50 %"],
+      ["Video", "2", "20 %"],
     ]);
   });
 
