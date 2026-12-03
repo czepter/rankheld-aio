@@ -369,6 +369,34 @@ export async function listDateItemsBySerpKeywordIdsInRange(
     .orderBy(serpRankings.date);
 }
 
+/**
+ * listDateItemsBySerpKeywordIdsInRange plus the `features` flags. Consumed by
+ * the latest-day breakdown for units that were not measured on that day.
+ */
+export async function listDateItemsAndFeaturesBySerpKeywordIdsInRange(
+  serpKeywordIds: number[],
+  startDate: string,
+  endDate: string,
+): Promise<(DateItemsWithKeywordRow & { features: string[] })[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select({
+      serpKeywordId: serpRankings.serpKeywordId,
+      date: serpRankings.date,
+      items: serpRankings.items,
+      features: serpRankings.features,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        gte(serpRankings.date, startDate),
+        lte(serpRankings.date, endDate),
+      ),
+    )
+    .orderBy(serpRankings.date);
+}
+
 export type DateItemsFeatureItemsRow = DateItemsWithKeywordRow & {
   featureItems: unknown;
 };

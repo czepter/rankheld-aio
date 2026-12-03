@@ -85,11 +85,11 @@ describe("ranking distribution per week", () => {
     day("2026-11-04", 20, { top3: 3 }),
     /* A newer but thinner day does not win. */
     day("2026-11-06", 18, { top3: 5 }),
-    /* Week 46 only measured part of the keywords. */
-    day("2026-11-10", 17, { top3: 9 }),
+    /* Week 46 only measured a few keywords, and is drawn all the same. */
+    day("2026-11-10", 3, { rankingCount: 2, top3: 1, top10: 2 }),
     /* Week 47 has no point at all; week 48 only a day with unknowns. */
     gap("2026-11-24", 20),
-    /* Week 49: exactly 90 percent is enough. */
+    /* Week 49. */
     day("2026-11-30", 18, { rankingCount: 12, top3: 3, top10: 8 }),
   ]);
 
@@ -97,18 +97,22 @@ describe("ranking distribution per week", () => {
     expect(weeks.map((week) => week.week)).toEqual([45, 46, 47, 48, 49]);
   });
 
-  it("takes the comparable day with the most keywords, the newest of a tie", () => {
+  it("takes the day with the most keywords, the newest of a tie", () => {
     expect(weeks[0]).toMatchObject({ day: "2026-11-04", measured: 20 });
     expect(weeks[4]).toMatchObject({ day: "2026-11-30", measured: 18 });
   });
 
-  it("leaves a gap, not zeros, for a week without a comparable day", () => {
-    for (const week of weeks.slice(1, 4)) {
+  it("draws a week that measured only a few keywords", () => {
+    expect(weeks[1]).toMatchObject({ measured: 3, values: [1, 1, 0] });
+  });
+
+  it("leaves a gap, not zeros, for a week without counts", () => {
+    for (const week of weeks.slice(2, 4)) {
       expect(week.values).toBeNull();
       expect(week.day).toBeNull();
     }
     const bars = distributionBars(t, weeks);
-    expect(bars[1]!.text).toBe("KW 46: keine vergleichbare Messung");
+    expect(bars[2]!.text).toBe("KW 47: keine vergleichbare Messung");
     expect(bars[4]!.text).toBe(
       "KW 49, 30.11.: Platz 1–3: 3, 4–10: 5, 11–100: 4",
     );
@@ -184,38 +188,16 @@ const boardOf = (
 describe("visibility lines", () => {
   const window = { startDate: "2026-11-01", endDate: "2026-11-30" };
   const dates = ["2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27"];
-  const trend = [
-    day("2026-11-24", 20),
-    day("2026-11-25", 3),
-    day("2026-11-26", 18),
-  ];
 
-  it("drops points of thinly or never measured days from every line", () => {
-    const chart = visibilityLines(boardOf(["a.example"], dates), trend, window);
+  it("draws every point of the board, for every line", () => {
+    const chart = visibilityLines(boardOf(["a.example"], dates), window);
 
     expect(chart.weekly).toBe(false);
-    expect(chart.dropped).toBe(true);
-    expect(chart.dates).toEqual(["2026-11-24", "2026-11-26"]);
+    expect(chart.dates).toEqual(dates);
     for (const line of chart.series) {
-      expect(line.points.map((point) => point.date)).toEqual(chart.dates);
+      expect(line.points.map((point) => point.date)).toEqual(dates);
     }
-    expect(chart.rows).toEqual([
-      { date: "2026-11-26", values: [3, 3] },
-      { date: "2026-11-24", values: [1, 1] },
-    ]);
-  });
-
-  it("keeps a weekly point if any day of its week measured enough", () => {
-    const year = { startDate: "2025-12-01", endDate: "2026-11-30" };
-    const chart = visibilityLines(
-      boardOf([], ["2026-11-08", "2026-11-15"]),
-      [day("2026-11-03", 20), day("2026-11-10", 4)],
-      year,
-    );
-
-    expect(chart.weekly).toBe(true);
-    expect(chart.dates).toEqual(["2026-11-08"]);
-    expect(chart.dropped).toBe(true);
+    expect(chart.rows[0]).toEqual({ date: "2026-11-27", values: [4, 4] });
   });
 
   it("draws the two most visible competitors, matched by domain", () => {
@@ -231,7 +213,7 @@ describe("visibility lines", () => {
     ];
 
     expect(
-      visibilityLines(board, trend, window).series.map((line) => [
+      visibilityLines(board, window).series.map((line) => [
         line.name,
         line.color,
       ]),
@@ -244,21 +226,19 @@ describe("visibility lines", () => {
 
   it("works with one competitor or none", () => {
     expect(
-      visibilityLines(boardOf(["a.example"], dates), trend, window).series,
+      visibilityLines(boardOf(["a.example"], dates), window).series,
     ).toHaveLength(2);
-    expect(
-      visibilityLines(boardOf([], dates), trend, window).series,
-    ).toHaveLength(1);
+    expect(visibilityLines(boardOf([], dates), window).series).toHaveLength(1);
   });
 
-  it("has nothing to draw without a measurement or a comparable point", () => {
+  it("has nothing to draw without a measurement", () => {
     const unmeasured = boardOf(["a.example"], dates, {
       meta: { competitorCount: 1, keywordCount: 20, lastMeasuredAt: null },
     });
     for (const chart of [
-      visibilityLines(unmeasured, trend, window),
-      visibilityLines(boardOf([], dates), [], window),
-      visibilityLines(null, trend, window),
+      visibilityLines(unmeasured, window),
+      visibilityLines(boardOf([], []), window),
+      visibilityLines(null, window),
     ]) {
       expect(chart.series).toEqual([]);
       expect(chart.dates).toEqual([]);

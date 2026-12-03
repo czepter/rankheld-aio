@@ -65,12 +65,11 @@ describe("SERP Übersicht", () => {
         `const ${state} = computed(() =>\n  sectionState(`,
       );
     }
-    expect(page).toContain("combineStates(boardState.value, trendState.value)");
     expect(page).toContain(
       "combineStates(rankingsState.value, trendState.value)",
     );
     expect(template()).toContain(':state="trendState"');
-    expect(template()).toContain(':state="visibilityState"');
+    expect(template()).toContain(':state="boardState"');
     expect(template()).toContain('v-if="list.notice"');
     expect(template()).toContain('v-if="featuresNotice"');
     // serpCardState speaks of three weeks, which is only true elsewhere.

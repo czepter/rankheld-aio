@@ -40,37 +40,20 @@ const oneDecimal = (value: number) =>
 
 type Window = { startDate: string; endDate: string };
 
-/* ── Comparable days ───────────────────────────────────────────────────── */
+/* ── Days with counts ──────────────────────────────────────────────────── */
 
-/**
- * A day or week is only drawn if it measured at least this share of the
- * window's fullest day. Keywords with different frequencies would otherwise
- * draw drops that never happened.
- */
-export const COMPARABLE_SHARE = 0.9;
-
-export const fullCount = (trend: readonly SerpTrendPoint[]) =>
-  Math.max(0, ...trend.map((point) => point.trackedCount));
-
-const measuredEnough = (point: SerpTrendPoint | undefined, full: number) =>
-  full > 0 &&
-  point !== undefined &&
-  point.trackedCount >= COMPARABLE_SHARE * full;
-
-type ComparableDay = SerpTrendPoint & {
+type CountedDay = SerpTrendPoint & {
   rankingCount: number;
   top3: number;
   top10: number;
 };
 
-export const isComparableDay = (
-  point: SerpTrendPoint,
-  full: number,
-): point is ComparableDay =>
-  point.rankingCount !== null &&
-  point.top3 !== null &&
-  point.top10 !== null &&
-  measuredEnough(point, full);
+/**
+ * The server sends no counts for a day with an unknown result. Every other day
+ * is drawn, however many keywords it measured.
+ */
+const hasCounts = (point: SerpTrendPoint): point is CountedDay =>
+  point.rankingCount !== null && point.top3 !== null && point.top10 !== null;
 
 /* ── Ranking distribution per week ─────────────────────────────────────── */
 
@@ -93,12 +76,11 @@ export const DISTRIBUTION_SERIES: Array<{
 
 /**
  * One entry per ISO week from the first to the last measured one. A week shows
- * its comparable day with the most measured keywords (the newest of a tie);
+ * its counted day with the most measured keywords (the newest of a tie);
  * without one it is a gap, not three zeros.
  */
 export function weeklyDistribution(trend: readonly SerpTrendPoint[]) {
   if (trend.length === 0) return [];
-  const full = fullCount(trend);
   const dates = trend.map((point) => point.date).sort();
   const last = weekStartIso(dates.at(-1)!);
 
@@ -111,8 +93,8 @@ export function weeklyDistribution(trend: readonly SerpTrendPoint[]) {
     const day =
       trend
         .filter(
-          (point): point is ComparableDay =>
-            weekStartIso(point.date) === start && isComparableDay(point, full),
+          (point): point is CountedDay =>
+            weekStartIso(point.date) === start && hasCounts(point),
         )
         .sort(
           (a, b) =>
@@ -252,32 +234,14 @@ export const serpStrip = (
 const LINE_COLORS: RhSeriesColor[] = ["blue", "orange", "grey"];
 
 /**
- * The own domain and the two most visible competitors. The board counts a
- * keyword that was not measured on a day as not ranking, so only points of
- * days (or, in long windows, weeks) that measured nearly everything are drawn,
- * and a dropped day is dropped for every line.
+ * The own domain and the two most visible competitors, with every point the
+ * board has: one per measured day, or per week in long windows.
  */
-export function visibilityLines(
-  board: CompetitorBoard | null,
-  trend: readonly SerpTrendPoint[],
-  window: Window,
-) {
+export function visibilityLines(board: CompetitorBoard | null, window: Window) {
   const weekly = shouldDownsampleToWeeks(window.startDate, window.endDate);
-  const empty = { weekly, series: [], dates: [], rows: [], dropped: false };
+  const empty = { weekly, series: [], dates: [], rows: [] };
   const own = board?.series.find((series) => series.own);
   if (!board || !own || board.meta.lastMeasuredAt === null) return empty;
-
-  const full = fullCount(trend);
-  const byDate = new Map(trend.map((point) => [point.date, point]));
-  const fullWeeks = new Set(
-    trend
-      .filter((point) => measuredEnough(point, full))
-      .map((point) => weekStartIso(point.date)),
-  );
-  const comparable = (date: string) =>
-    weekly
-      ? fullWeeks.has(weekStartIso(date))
-      : measuredEnough(byDate.get(date), full);
 
   const participants = [
     { series: own, name: board.ownDomain || own.domain },
@@ -296,9 +260,10 @@ export function visibilityLines(
     key: participant.series.domain || "own",
     name: participant.name,
     color: LINE_COLORS[index]!,
-    points: participant.series.points
-      .filter((point) => comparable(point.date))
-      .map((point) => ({ date: point.date, value: point.visibility })),
+    points: participant.series.points.map((point) => ({
+      date: point.date,
+      value: point.visibility,
+    })),
   }));
   const dates = series[0]!.points.map((point) => point.date).sort();
 
@@ -306,7 +271,6 @@ export function visibilityLines(
     weekly,
     series: dates.length > 0 ? series : [],
     dates,
-    dropped: own.points.some((point) => !comparable(point.date)),
     rows: [...dates].reverse().map((date) => ({
       date,
       values: series.map(

@@ -3,6 +3,7 @@ import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ownItemForDomain } from "#server/workers/lib/serp/dataforseo";
+import { subtractDaysIso } from "#server/utils/date-window";
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
 import type {
   RankingsSummary,
@@ -17,6 +18,10 @@ import {
   isValidObservation,
   type SerpMeasurementStatus,
 } from "~~/shared/utils/serp-measurement";
+import {
+  carryForwardRankings,
+  SERP_CARRY_LOOKBACK_DAYS,
+} from "./carry-forward";
 import {
   meanVisibilityWeight,
   toItems,
@@ -55,8 +60,9 @@ function bucketForRank(rank: number): keyof SerpRankBuckets {
  * produce a number matching no day that ever happened. The response carries
  * `measuredOn` so the UI can say which day it is showing.
  *
- * Every active tracked keyword is counted, including ones with no row on that
- * day — they land in `unranked` rather than silently shrinking the total.
+ * Every active tracked keyword is counted. A less frequently measured one
+ * brings its last result (see ./carry-forward); one without any lands in
+ * `unranked` rather than silently shrinking the total.
  */
 export async function getProjectSerpLatestDayBreakdown(
   projectId: number,
@@ -85,8 +91,46 @@ export async function getProjectSerpLatestDayBreakdown(
 
   return {
     measuredOn,
-    ...summarizeLatestDayRankings({ rows, serpKeywordIds, domain }),
+    ...summarizeLatestDayRankings({
+      rows: measuredOn
+        ? [...rows, ...(await carriedRows(serpKeywordIds, rows, measuredOn))]
+        : rows,
+      serpKeywordIds,
+      domain,
+    }),
   };
+}
+
+/** Last results of the units that were not due on `day`. */
+async function carriedRows(
+  serpKeywordIds: readonly number[],
+  measured: readonly { serpKeywordId: number }[],
+  day: string,
+) {
+  const have = new Set(measured.map((row) => row.serpKeywordId));
+  const missing = serpKeywordIds.filter((id) => !have.has(id));
+  if (missing.length === 0) return [];
+
+  const from = subtractDaysIso(day, SERP_CARRY_LOOKBACK_DAYS);
+  const [rows, measurements, units] = await Promise.all([
+    serpRankingRepo.listDateItemsAndFeaturesBySerpKeywordIdsInRange(
+      missing,
+      from,
+      day,
+    ),
+    serpMeasurementRepo.listByUnitsInRange(missing, from, day),
+    serpKeywordRepo.findByIds(missing),
+  ]);
+
+  // `day` itself has no row for these units, so it has to be named as a day.
+  const marker = { serpKeywordId: 0, date: day, items: [], features: [] };
+  return carryForwardRankings({
+    rows: [...rows, marker],
+    measurements,
+    units,
+    startDate: day,
+    endDate: day,
+  }).rows.filter((row) => row.serpKeywordId !== 0);
 }
 
 /**
@@ -138,7 +182,9 @@ export function summarizeLatestDayRankings({
 /**
  * Project-wide SERP trend for the rankings chart: one point per day that has
  * at least one measurement, aggregating own-domain rank across all active
- * tracked keywords. Purely SERP-sourced (serp_rankings) — no GSC data.
+ * tracked keywords. A weekly or monthly keyword counts with its last result in
+ * between (see ./carry-forward). Purely SERP-sourced (serp_rankings) — no GSC
+ * data.
  *
  * Takes an explicit `[startDate, endDate]` window — same date-range contract
  * as GSC's performance filters (app/utils/project-performance-filters.ts +
@@ -160,16 +206,21 @@ export async function getProjectSerpTrend(
   const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
   if (serpKeywordIds.length === 0) return [];
 
-  const [rows, measurements] = await Promise.all([
+  const from = subtractDaysIso(startDate, SERP_CARRY_LOOKBACK_DAYS);
+  const [rows, measurements, units] = await Promise.all([
     serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
       serpKeywordIds,
-      startDate,
+      from,
       endDate,
     ),
-    serpMeasurementRepo.listByUnitsInRange(serpKeywordIds, startDate, endDate),
+    serpMeasurementRepo.listByUnitsInRange(serpKeywordIds, from, endDate),
+    serpKeywordRepo.findByIds(serpKeywordIds),
   ]);
 
-  return buildSerpTrend({ rows, measurements, domain });
+  return buildSerpTrend({
+    ...carryForwardRankings({ rows, measurements, units, startDate, endDate }),
+    domain,
+  });
 }
 
 type TrendMeasurement = {
