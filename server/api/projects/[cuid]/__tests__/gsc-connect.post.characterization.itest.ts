@@ -28,6 +28,18 @@ vi.mock("#server/utils/auth", () => ({
   auth: { api: { getSession: vi.fn() } },
 }));
 
+// What Google lists for the connection: the one thing that decides whether a
+// property may be connected.
+const google = vi.hoisted(() => ({ fetchSites: vi.fn() }));
+vi.mock("#server/services/gsc/connections", () => google);
+
+const site = (siteUrl: string, verified = true) => ({
+  siteUrl,
+  permissionLevel: verified ? "siteOwner" : "siteUnverifiedUser",
+  propertyType: siteUrl.startsWith("sc-domain:") ? "domain" : "url-prefix",
+  verified,
+});
+
 const gscBackfillAdd = vi.fn().mockResolvedValue(undefined);
 vi.mock("#server/workers/queues", () => ({
   queues: { gscBackfill: { add: gscBackfillAdd } },
@@ -59,7 +71,16 @@ describeIntegration(
         .default;
     });
 
-    beforeEach(() => gscBackfillAdd.mockClear());
+    beforeEach(() => {
+      gscBackfillAdd.mockClear();
+      google.fetchSites
+        .mockReset()
+        .mockResolvedValue([
+          site("sc-domain:example.com"),
+          site("sc-domain:new.com"),
+          site("sc-domain:unverified.com", false),
+        ]);
+    });
 
     it("401s when not signed in", async () => {
       await withCleanDb(async () => {
@@ -216,6 +237,68 @@ describeIntegration(
         // backfillMonths default from makeGscProperty factory is 3 (not set
         // explicitly there) — 0 is falsy, so the original `||` fallback keeps it.
         expect(rows[0]!.backfillMonths).toBe(3);
+      });
+    });
+
+    it.each([
+      ["a property Google does not list", "sc-domain:someone-else.com"],
+      ["a property the account has not verified", "sc-domain:unverified.com"],
+    ])("422s for %s, and stores nothing", async (_name, propertyUrl) => {
+      await withCleanDb(async () => {
+        const user = await makeUser({ id: "connect-user-6" });
+        const project = await makeProject({
+          userId: user.id,
+          cuid: "connect-project-6",
+        });
+        const connection = await makeConnection(user.id);
+        await mockSession(user.id);
+
+        await expect(
+          callEndpoint(handler, {
+            params: { cuid: project.cuid },
+            body: {
+              gscConnectionId: connection.id,
+              propertyUrl,
+              propertyType: "domain",
+              backfillMonths: 3,
+            },
+          }),
+        ).rejects.toMatchObject({ statusCode: 422 });
+        await expect(db.select().from(projectGscProperties)).resolves.toEqual(
+          [],
+        );
+        expect(gscBackfillAdd).not.toHaveBeenCalled();
+      });
+    });
+
+    it.each([
+      ["an expired authorization", new Error("invalid_grant"), 422],
+      ["Google being unreachable", new Error("socket hang up"), 503],
+    ])("stores nothing on %s", async (_name, failure, statusCode) => {
+      await withCleanDb(async () => {
+        const user = await makeUser({ id: "connect-user-7" });
+        const project = await makeProject({
+          userId: user.id,
+          cuid: "connect-project-7",
+        });
+        const connection = await makeConnection(user.id);
+        await mockSession(user.id);
+        google.fetchSites.mockRejectedValue(failure);
+
+        await expect(
+          callEndpoint(handler, {
+            params: { cuid: project.cuid },
+            body: {
+              gscConnectionId: connection.id,
+              propertyUrl: "sc-domain:example.com",
+              propertyType: "domain",
+              backfillMonths: 3,
+            },
+          }),
+        ).rejects.toMatchObject({ statusCode });
+        await expect(db.select().from(projectGscProperties)).resolves.toEqual(
+          [],
+        );
       });
     });
   },
