@@ -1371,6 +1371,99 @@ describeIntegration("processPageStatusCheck", () => {
       expect(row).toMatchObject({ statusCode: 500, title: "Preise" });
     });
 
+    it("stores every signal of a page that was read", async () => {
+      const { row, event } = await run("https://www.example.com/preise", {
+        "https://www.example.com/preise": () =>
+          htmlResponse(`<html lang="de"><head><title>Preise</title>
+            <meta name="description" content="Was es kostet">
+            <link rel="canonical" href="/preise"></head><body>
+            <h1>Unsere Preise</h1><h2>Pakete</h2><img src="a">
+            <a href="https://example.com/kontakt">Kontakt</a>
+            <a href="https://other.test/">Partner</a></body></html>`),
+      });
+
+      expect(row).toMatchObject({
+        title: "Preise",
+        metaDescription: "Was es kostet",
+        canonicalUrl: "https://www.example.com/preise",
+        h1Count: 1,
+        h1Texts: ["Unsere Preise"],
+        headingSequence: "12",
+        wordCount: 5,
+        contentHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        imageCount: 1,
+        imagesMissingAlt: 1,
+        canonicalHeader: null,
+        internalLinkCount: 1,
+        externalLinkCount: 1,
+        htmlTruncated: false,
+        contentType: "text/html; charset=utf-8",
+        contentBytes: expect.any(Number),
+        responseTimeMs: expect.any(Number),
+      });
+      expect(event).toMatchObject({
+        wordCount: 5,
+        responseTimeMs: row.responseTimeMs,
+      });
+    });
+
+    it("stores a document cut at 1 MiB as truncated", async () => {
+      const { row } = await run("https://example.com/huge", {
+        "https://example.com/huge": () =>
+          htmlResponse(`<title>Huge</title><p>${"word ".repeat(250_000)}`),
+      });
+
+      expect(row).toMatchObject({
+        title: "Huge",
+        htmlTruncated: true,
+        contentBytes: 1_048_576,
+      });
+    });
+
+    it("leaves the signal columns alone on a 500 and still records the timing", async () => {
+      const page = await makePage({
+        projectId,
+        url: "https://example.com/down",
+        renderingMode: "static",
+      });
+      const stored = {
+        metaDescription: "Alt",
+        h1Count: 1,
+        h1Texts: ["Alt"],
+        wordCount: 300,
+        contentHash: "abc",
+        imageCount: 2,
+        htmlTruncated: false,
+      };
+      await db.update(pages).set(stored).where(eq(pages.id, page.id));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) =>
+          input.toString() === "https://example.com/down"
+            ? htmlResponse("<title>Oops</title><h1>Error</h1>", 500)
+            : allowAllRobotsTxt(),
+        ),
+      );
+
+      await processPageStatusCheck({ data: { pageId: page.id, projectId } });
+
+      const [row] = await db.select().from(pages).where(eq(pages.id, page.id));
+      expect(row).toMatchObject({
+        ...stored,
+        statusCode: 500,
+        responseTimeMs: expect.any(Number),
+        contentType: "text/html; charset=utf-8",
+      });
+      const [event] = await db
+        .select()
+        .from(pageStateEvents)
+        .where(eq(pageStateEvents.pageId, page.id));
+      expect(event).toMatchObject({
+        wordCount: null,
+        responseTimeMs: expect.any(Number),
+      });
+    });
+
     it("clears the title of a 200 page that has none", async () => {
       const { row } = await run(
         "https://example.com/untitled",

@@ -1000,6 +1000,22 @@ export const pages = pgTable(
     xRobotsTag: text("x_robots_tag"),
     /** When title, canonical and robots signals were last really read. */
     signalsCheckedAt: timestamp("signals_checked_at"),
+    metaDescription: text("meta_description"),
+    h1Count: smallint("h1_count"),
+    h1Texts: jsonb("h1_texts").$type<string[]>(),
+    headingSequence: text("heading_sequence"),
+    wordCount: integer("word_count"),
+    contentHash: text("content_hash"),
+    imageCount: integer("image_count"),
+    imagesMissingAlt: integer("images_missing_alt"),
+    canonicalHeader: text("canonical_header"),
+    internalLinkCount: integer("internal_link_count"),
+    externalLinkCount: integer("external_link_count"),
+    htmlTruncated: boolean("html_truncated"),
+    /** Of the last check that got a response, read or not. */
+    responseTimeMs: integer("response_time_ms"),
+    contentType: text("content_type"),
+    contentBytes: integer("content_bytes"),
     ...timestamps,
   },
   (table) => ({
@@ -1036,6 +1052,8 @@ export const pageStateEvents = pgTable("page_state_events", {
   finalStatusCode: integer("final_status_code"),
   redirectCount: smallint("redirect_count"),
   xRobotsTag: text("x_robots_tag"),
+  responseTimeMs: integer("response_time_ms"),
+  wordCount: integer("word_count"),
 });
 
 // Relations for pages

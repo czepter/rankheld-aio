@@ -46,6 +46,8 @@ export type SafeFetchResult = {
   finalUrl: string;
   /** Headers of the final response; empty when there was none. */
   headers: Headers;
+  /** Its `X-Robots-Tag` headers one by one, where the transport tells. */
+  robotsTags: string[];
   contentType: string | null;
   /** `null` when the body was not read. */
   body: Buffer | null;
@@ -142,6 +144,7 @@ export function createSafeFetch({
       finalStatus: null,
       finalUrl: requestedUrl,
       headers: new Headers(),
+      robotsTags: [],
       contentType: null,
       body: null,
       bytesRead: 0,
@@ -211,6 +214,7 @@ export function createSafeFetch({
 
         result.finalStatus = status;
         result.headers = response.headers;
+        result.robotsTags = response.robotsTags ?? [];
         result.contentType = response.headers.get("content-type");
         result.responseTimeMs = responseTimeMs;
 

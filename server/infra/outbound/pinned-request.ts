@@ -7,6 +7,8 @@ import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 export type PinnedResponse = {
   status: number;
   headers: Headers;
+  /** Each `X-Robots-Tag` header on its own; `headers` joins them. */
+  robotsTags?: string[];
   /** Already decompressed. Destroying it closes the socket. */
   body: Readable;
 };
@@ -111,6 +113,7 @@ export const pinnedRequest: Connect = (url, pinnedIp, { headers, signal }) => {
           resolve({
             status: res.statusCode ?? 0,
             headers: responseHeaders,
+            robotsTags: res.headersDistinct["x-robots-tag"],
             body: decodedBody(res),
           });
         } catch (error) {

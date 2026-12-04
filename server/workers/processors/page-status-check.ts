@@ -14,6 +14,14 @@ import {
   safeFetch,
   type SafeFetchHop,
 } from "#server/infra/outbound/safe-fetch";
+import {
+  extractPageSignals,
+  type PageSignals,
+} from "#server/services/crawl/extract-page-signals";
+import {
+  mergeRenderedSignals,
+  pageSignalColumns,
+} from "#server/services/crawl/page-signal-columns";
 import { isAllowed, parseRobotsTxt } from "#server/services/crawl/robots-txt";
 import {
   publishProjectEvent,
@@ -50,102 +58,6 @@ function isSuccessStatus(statusCode: number | null) {
   return statusCode !== null && statusCode >= 200 && statusCode <= 299;
 }
 
-function parseHtmlAttributes(tag: string) {
-  const attributes = new Map<string, string>();
-  const attributePattern =
-    /([^\s"'=<>`]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
-  let match: RegExpExecArray | null;
-
-  while ((match = attributePattern.exec(tag)) !== null) {
-    attributes.set(
-      match[1]!.toLowerCase(),
-      match[2] ?? match[3] ?? match[4] ?? "",
-    );
-  }
-
-  return attributes;
-}
-
-export function extractCanonicalHref(html: string, baseUrl: string) {
-  const linkPattern = /<link\b[^>]*>/gi;
-  let linkMatch: RegExpExecArray | null;
-
-  while ((linkMatch = linkPattern.exec(html)) !== null) {
-    const attributes = parseHtmlAttributes(linkMatch[0]!);
-    const rel = attributes.get("rel");
-    const href = attributes.get("href");
-
-    if (!rel || !href) continue;
-    if (!rel.toLowerCase().split(/\s+/).includes("canonical")) continue;
-
-    try {
-      const canonicalUrl = new URL(href, baseUrl);
-      if (!["http:", "https:"].includes(canonicalUrl.protocol)) return null;
-
-      return canonicalUrl.toString();
-    } catch {
-      return null;
-    }
-  }
-
-  return null;
-}
-
-export function extractMetaRobotsContent(html: string) {
-  const metaPattern = /<meta\b[^>]*>/gi;
-  let metaMatch: RegExpExecArray | null;
-
-  while ((metaMatch = metaPattern.exec(html)) !== null) {
-    const attributes = parseHtmlAttributes(metaMatch[0]!);
-    const name = attributes.get("name")?.toLowerCase();
-    const content = attributes.get("content")?.trim();
-
-    if (!content) continue;
-    if (name === "googlebot" || name === "robots") return content;
-  }
-
-  return null;
-}
-
-const TITLE_MAX_LENGTH = 512;
-
-export function extractTitle(html: string): string | null {
-  const match = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-  if (!match) return null;
-
-  // Decode &amp; last so escaped entities (e.g. &amp;lt;) survive intact.
-  const decoded = match[1]!
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&(?:apos|#0*39|#x0*27);/gi, "'")
-    .replace(/&amp;/gi, "&");
-
-  const normalized = decoded.replace(/\s+/g, " ").trim();
-  if (!normalized) return null;
-
-  return normalized.length > TITLE_MAX_LENGTH
-    ? normalized.slice(0, TITLE_MAX_LENGTH)
-    : normalized;
-}
-
-type HtmlIndexSignals = {
-  canonicalUrl: string | null;
-  metaRobots: string | null;
-  title: string | null;
-};
-
-function readHtmlIndexSignals(
-  html: string,
-  finalUrl: string,
-): HtmlIndexSignals {
-  return {
-    canonicalUrl: extractCanonicalHref(html, finalUrl),
-    metaRobots: extractMetaRobotsContent(html),
-    title: extractTitle(html),
-  };
-}
-
 /**
  * Whether Googlebot may fetch `url`; `null` when robots.txt could not be
  * reached, so the stored answer stays.
@@ -174,7 +86,14 @@ export async function readRobotsBlocked(url: string): Promise<boolean | null> {
   return !isAllowed(parseRobotsTxt(text), ["googlebot"], url);
 }
 
-const X_ROBOTS_TAG_MAX_LENGTH = 512;
+/** A rendered document is read up to the same size as a fetched one. */
+const MAX_RENDERED_LENGTH = 1_048_576;
+
+/** The page's host with and without `www.`: links to either are internal. */
+function siteHosts(url: string): string[] {
+  const host = new URL(url).hostname.replace(/^www\./, "");
+  return [host, `www.${host}`];
+}
 
 interface PageFetchResult {
   /** First response of the page URL. */
@@ -184,8 +103,17 @@ interface PageFetchResult {
   finalUrl: string;
   redirectChain: SafeFetchHop[];
   redirectCount: number;
-  /** Only when the page was really read: 2xx, HTML, body in hand. */
-  signals: (HtmlIndexSignals & { xRobotsTag: string | null }) | null;
+  /** Only when the page was really read: 2xx, HTML, body parsed. */
+  signals: PageSignals | null;
+  /** Of every check that got a response; `null` without one. */
+  transport: {
+    responseTimeMs: number | null;
+    contentType: string | null;
+    contentBytes: number | null;
+  } | null;
+  /** The final response's headers, for reading the rendered document. */
+  headers: Headers;
+  robotsTags: string[];
   robotsBlocked: boolean | null;
   errorMessage: string | null;
 }
@@ -207,6 +135,16 @@ async function fetchPage(url: string): Promise<PageFetchResult> {
     isSuccessStatus(finalStatusCode) &&
     isHtmlContentType(result.contentType) &&
     result.body !== null;
+  const signals = read
+    ? extractPageSignals({
+        body: result.body!,
+        headers: result.headers,
+        robotsTags: result.robotsTags,
+        finalUrl: result.finalUrl,
+        truncated: result.truncated,
+        siteHosts: siteHosts(url),
+      })
+    : null;
 
   return {
     statusCode,
@@ -214,18 +152,18 @@ async function fetchPage(url: string): Promise<PageFetchResult> {
     finalUrl: result.finalUrl,
     redirectChain: result.hops.length > 1 ? result.hops : [],
     redirectCount: Math.max(result.hops.length - 1, 0),
-    signals: read
-      ? {
-          ...readHtmlIndexSignals(
-            result.body!.toString("utf8"),
-            result.finalUrl,
-          ),
-          xRobotsTag:
-            result.headers
-              .get("x-robots-tag")
-              ?.slice(0, X_ROBOTS_TAG_MAX_LENGTH) ?? null,
-        }
-      : null,
+    // A document nothing could be read from must not erase stored signals.
+    signals: signals?.parseFailed ? null : signals,
+    transport:
+      result.hops.length > 0
+        ? {
+            responseTimeMs: result.responseTimeMs,
+            contentType: result.contentType,
+            contentBytes: result.body === null ? null : result.bytesRead,
+          }
+        : null,
+    headers: result.headers,
+    robotsTags: result.robotsTags,
     robotsBlocked: answered ? await readRobotsBlocked(result.finalUrl) : null,
     errorMessage:
       result.error?.message ??
@@ -240,11 +178,20 @@ async function fetchPage(url: string): Promise<PageFetchResult> {
  */
 async function fetchRenderedHtmlSignals(
   url: string,
-  finalUrl: string,
-): Promise<HtmlIndexSignals | null> {
+  page: { finalUrl: string; headers: Headers; robotsTags: string[] },
+): Promise<PageSignals | null> {
   try {
     const { html } = await renderContent(url);
-    return html ? readHtmlIndexSignals(html, finalUrl) : null;
+    if (!html) return null;
+    const signals = extractPageSignals({
+      body: html.slice(0, MAX_RENDERED_LENGTH),
+      headers: page.headers,
+      robotsTags: page.robotsTags,
+      finalUrl: page.finalUrl,
+      truncated: html.length > MAX_RENDERED_LENGTH,
+      siteHosts: siteHosts(url),
+    });
+    return signals.parseFailed ? null : signals;
   } catch (error) {
     // Do not log the URL, it can carry tokens.
     log.warn(
@@ -318,15 +265,8 @@ export async function processPageStatusCheck(job: {
         // Rendering an error page would store its title as the page's. The
         // status always comes from the static fetch.
         if (signals) {
-          const rendered = await fetchRenderedHtmlSignals(page.url, finalUrl);
-          if (rendered) {
-            signals = {
-              canonicalUrl: rendered.canonicalUrl ?? signals.canonicalUrl,
-              metaRobots: rendered.metaRobots ?? signals.metaRobots,
-              title: rendered.title ?? signals.title,
-              xRobotsTag: signals.xRobotsTag,
-            };
-          }
+          const rendered = await fetchRenderedHtmlSignals(page.url, direct);
+          if (rendered) signals = mergeRenderedSignals(signals, rendered);
         }
       }
     }
@@ -340,7 +280,11 @@ export async function processPageStatusCheck(job: {
         finalUrl,
         redirectCount,
       }),
-      ...(signals && { ...signals, signalsCheckedAt: now }),
+      ...(signals && {
+        ...pageSignalColumns(signals),
+        signalsCheckedAt: now,
+      }),
+      ...direct.transport,
       ...(robotsBlocked !== null && { robotsBlocked }),
       lastStatusCheckAt: now,
       updatedAt: now,
@@ -364,9 +308,11 @@ export async function processPageStatusCheck(job: {
       finalUrl,
       redirectChain,
       redirectCount,
-      canonicalUrl: signals?.canonicalUrl ?? null,
+      canonicalUrl: signals?.canonicalHtml ?? null,
       metaRobots: signals?.metaRobots ?? null,
       xRobotsTag: signals?.xRobotsTag ?? null,
+      responseTimeMs: direct.transport?.responseTimeMs ?? null,
+      wordCount: signals?.wordCount ?? null,
       robotsBlocked,
       errorMessage,
     });
