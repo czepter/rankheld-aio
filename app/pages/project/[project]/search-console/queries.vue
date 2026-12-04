@@ -164,11 +164,12 @@ const queryRows = computed(() =>
     position: formatOptionalPosition(q.position),
     trend: knownChange(q.change),
     /* As a path: the domain is the same in every row and would fill the
-       column. The tooltip has the whole address. */
+       column. The tooltip has the whole address.
+       Not every query has a target page; both target cells then stay empty. */
     targetPage: q.targetPage?.url
       ? displayProjectRelativeUrl(q.targetPage.url, projectDomain.value)
-      : "Nicht verfügbar",
-    targetPageUrl: q.targetPage?.url ?? "Nicht verfügbar",
+      : "",
+    targetPageUrl: q.targetPage?.url ?? "",
     targetStatus: targetStatusLabel(q.targetStatus),
     firstSeen: formatOptionalDate(q.firstSeenDate),
     lastSeen: formatOptionalDate(q.lastSeenDate),
