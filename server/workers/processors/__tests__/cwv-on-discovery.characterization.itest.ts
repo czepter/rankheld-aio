@@ -25,10 +25,12 @@ import { makePage, makeProject, makeUser } from "#server/test/factories";
  * ---------------------------------------------------------------------
  * What is stubbed, and why
  * ---------------------------------------------------------------------
- * 1. `globalThis.fetch` — the ONLY network boundary the processor actually
- *    calls (`fetchBrowserlessPerformance`'s single POST to the Browserless
- *    `/performance` endpoint; `createBrowserlessRequest`/
- *    `createBrowserlessPerformancePayload` are pure URL/body builders with
+ * 1. The Lighthouse child process — replaced by `#server/test/lighthouse-fake`,
+ *    which asks `globalThis.fetch` for each result.
+ *
+ *    `globalThis.fetch` — the ONLY network boundary the processor actually
+ *    calls (the stand-in's POST; `createBrowserlessRequest`/
+ *    `createLighthouseConfig` are pure URL/body builders with
  *    no network call of their own and are NOT mocked). Stubbed via
  *    `vi.stubGlobal("fetch", ...)`, routed by URL. An unmatched URL throws
  *    loudly so a test can't silently pass on the wrong request.
@@ -71,6 +73,11 @@ const redisMocks = vi.hoisted(() => ({
 
 const validateUrlMock = vi.hoisted(() =>
   vi.fn(async (_url: string) => ({ valid: true, pinnedIp: "203.0.113.10" })),
+);
+
+vi.mock(
+  "#server/workers/lib/lighthouse-process",
+  () => import("#server/test/lighthouse-fake"),
 );
 
 vi.mock("ioredis", () => ({
@@ -314,7 +321,7 @@ describeIntegration("processCwvOnDiscovery", () => {
             pageUrl: "https://example.com/absent-metrics",
           },
         }),
-      ).rejects.toThrow("no Lighthouse metrics");
+      ).rejects.toThrow("Lighthouse returned no metrics");
 
       const rowsAbsent = await db
         .select()
@@ -330,8 +337,7 @@ describeIntegration("processCwvOnDiscovery", () => {
           cls: null,
           inp: null,
           fcp: null,
-          errorMessage:
-            "Browserless /performance returned no Lighthouse metrics",
+          errorMessage: "Lighthouse returned no metrics",
         }),
       );
     });

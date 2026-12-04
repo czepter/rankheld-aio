@@ -14,14 +14,16 @@ vi.mock("node:dns/promises", () => ({
 const renderPageMock = vi.hoisted(() => vi.fn());
 vi.mock("../browser-render", () => ({ renderPage: renderPageMock }));
 
-const fetchMock = vi.fn();
+const lighthouseMock = vi.hoisted(() => vi.fn());
+vi.mock("../lighthouse-process", () => ({
+  runInLighthouseProcess: lighthouseMock,
+}));
 
 beforeEach(() => {
   process.env.BROWSERLESS_URL = "http://browserless:3000/";
   process.env.BROWSERLESS_TOKEN = "local-token";
-  fetchMock.mockReset();
+  lighthouseMock.mockReset();
   renderPageMock.mockReset();
-  vi.stubGlobal("fetch", fetchMock);
 });
 
 describe("Browserless calls", () => {
@@ -61,7 +63,51 @@ describe("Browserless calls", () => {
   ])("never hands %s to the browser", async (url, code) => {
     await expect(renderContent(url)).rejects.toMatchObject({ code });
     await expect(runLighthouse(url)).rejects.toMatchObject({ code });
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(lighthouseMock).not.toHaveBeenCalled();
     expect(renderPageMock).not.toHaveBeenCalled();
+  });
+
+  /** Runs until its signal aborts, as the child process does. */
+  const untilAborted = (_job: unknown, signal: AbortSignal) =>
+    new Promise((_, reject) =>
+      signal.addEventListener("abort", () => reject(signal.reason)),
+    );
+
+  it("runs Lighthouse against the browser's WebSocket", async () => {
+    lighthouseMock.mockResolvedValue({ audits: {} });
+
+    await expect(runLighthouse("https://example.com/")).resolves.toEqual({
+      audits: {},
+    });
+    expect(lighthouseMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        endpoint: "ws://browserless:3000/?stealth=true&blockAds=true",
+        headers: { Authorization: "Bearer local-token" },
+        url: "https://example.com/",
+      }),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("runs two at once, and counts the timeout from the start of a run", async () => {
+    lighthouseMock.mockImplementation(untilAborted);
+
+    const runs = [300, 300, 300].map((timeoutMs) =>
+      runLighthouse("https://example.com/", { timeoutMs }),
+    );
+    const outcomes = Promise.allSettled(runs);
+    await vi.waitFor(() => expect(lighthouseMock).toHaveBeenCalledTimes(2));
+
+    for (const outcome of await outcomes) {
+      expect(outcome).toMatchObject({
+        status: "rejected",
+        reason: expect.objectContaining({
+          message: expect.stringContaining("Browserless request timeout"),
+        }),
+      });
+    }
+    // The third got a run of its own, not a timeout used up while waiting.
+    expect(lighthouseMock).toHaveBeenCalledTimes(3);
+    expect(lighthouseMock.mock.calls[2]![1].aborted).toBe(true);
   });
 });

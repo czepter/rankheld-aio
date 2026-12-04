@@ -115,6 +115,8 @@ Never commit real values. `.gitignore` excludes `.env` and `.env.*` except `.env
 - `AUDIT_FULL_RUNS_KEPT` (default 3): runs per project that keep their pages and links.
 - `AUDIT_MAX_RENDERED_PAGES` (default 1000): pages per run rendered in Browserless.
 
+**Lighthouse runs.** The worker runs Lighthouse itself, in a child process per page, against a browser in Browserless. At most two run at once, and each uses 300 MB of memory or more on the worker's host.
+
 **Health.** `GET /api/health` is the readiness check (database and Redis), `GET /api/health/live` is liveness without I/O, `GET /api/health/worker` reports whether a worker is alive (the worker publishes a heartbeat through Redis). Admins see queues, schedules and task events at `/admin/workers`.
 
 **Deployment files.**

@@ -88,7 +88,7 @@ Reflects the "projects independent from GSC properties" decision — a project c
 2. **worker** — Same image as `app`, different CMD (`node .output/server/workers/index.mjs`): boots BullMQ queue runners and cron schedules for long-running jobs
 3. **timescaledb** — `timescale/timescaledb:latest-pg18`, drop-in Postgres with time-series extensions
 4. **redis** — `redis:7-alpine`, multi-role: BullMQ queue, dashboard cache, idempotency keys, Pub/Sub channels
-5. **browserless** — `ghcr.io/browserless/chromium`, self-hosted Lighthouse runner for CWV measurement
+5. **browserless** — `ghcr.io/browserless/chromium`, the self-hosted browser the worker drives for Lighthouse runs and rendering
 
 6. **mailpit** — `axllent/mailpit`, catches outgoing mail in development (<http://localhost:8025>)
 

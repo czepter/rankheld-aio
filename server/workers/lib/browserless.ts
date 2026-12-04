@@ -1,11 +1,14 @@
+import pLimit from "p-limit";
+
 import { checkUrl } from "#server/infra/outbound/url-policy";
 
 import { renderPage, type RenderRequest } from "./browser-render";
+import { runInLighthouseProcess } from "./lighthouse-process";
 
 const DEFAULT_BROWSERLESS_URL = "https://api.browserless.io/v1";
 
 /**
- * Client-side abort budget for Lighthouse `/performance` calls.
+ * Client-side abort budget for one browser call.
  *
  * This MUST stay above the Browserless container's own `TIMEOUT` (120000 in
  * the compose files). When the two are equal — both were 30000 — the run
@@ -16,6 +19,9 @@ const DEFAULT_BROWSERLESS_URL = "https://api.browserless.io/v1";
  * diagnosable form; the client abort is left as a backstop for a hung socket.
  */
 export const BROWSERLESS_PERFORMANCE_TIMEOUT_MS = 150_000;
+
+/** Each run is a process of its own and a browser of its own. */
+const lighthouseSlots = pLimit(2);
 
 export function browserlessTimeoutMessage(timeoutMs: number): string {
   return `Browserless request timeout (${Math.round(timeoutMs / 1000)}s)`;
@@ -132,29 +138,23 @@ function mergeUniquePatterns(
   return Array.from(new Set([...(existing ?? []), ...defaults]));
 }
 
-export function createBrowserlessPerformancePayload(
-  url: string,
-  config: LighthouseConfig = {},
-) {
+export function createLighthouseConfig(config: LighthouseConfig = {}) {
   const { settings, ...configRest } = config;
 
   return {
-    url,
-    config: {
-      extends: "lighthouse:default",
-      ...configRest,
-      settings: {
-        ...(settings ?? {}),
-        blockedUrlPatterns: mergeUniquePatterns(
-          settings?.blockedUrlPatterns,
-          ANALYTICS_LIGHTHOUSE_BLOCKED_URL_PATTERNS,
-        ),
-      },
+    extends: "lighthouse:default",
+    ...configRest,
+    settings: {
+      ...(settings ?? {}),
+      blockedUrlPatterns: mergeUniquePatterns(
+        settings?.blockedUrlPatterns,
+        ANALYTICS_LIGHTHOUSE_BLOCKED_URL_PATTERNS,
+      ),
     },
   };
 }
 
-/* ── Lighthouse response parsing ─────────────────────────────────────────── */
+/* ── Lighthouse result parsing ─────────────────────────────────────────── */
 
 export type BrowserlessPerformanceMetrics = {
   /** seconds */
@@ -217,7 +217,7 @@ const categoryScore = (
 };
 
 /**
- * Metrics and Lighthouse scores out of a Browserless `/performance` response.
+ * Metrics and Lighthouse scores out of a Lighthouse result.
  *
  * Reads the Lighthouse Result itself (`audits` / `categories`), optionally
  * wrapped in `data`. The previous readers looked for `data.metrics.lcp` and
@@ -376,8 +376,9 @@ export async function renderContent(
 /**
  * The raw Lighthouse result; read it with `extractBrowserlessPerformance`.
  *
- * Browserless runs Lighthouse in a browser this process cannot reach, so only
- * `url` itself is checked: its redirects and subresources are not (ADR-011).
+ * Lighthouse runs here, not in Browserless, against a browser whose requests
+ * are all checked (ADR-011). At most two run at once; the timeout starts when
+ * a run does, not while it waits.
  */
 export async function runLighthouse(
   url: string,
@@ -385,27 +386,24 @@ export async function runLighthouse(
 ): Promise<unknown> {
   await assertCallable(url);
 
-  const timeoutMs = options.timeoutMs ?? BROWSERLESS_PERFORMANCE_TIMEOUT_MS;
-  const abort = abortSignal(options, timeoutMs);
-  const request = createBrowserlessRequest("/performance");
-  try {
-    const response = await fetch(request.url, {
-      method: "POST",
-      signal: abort.signal,
-      headers: { "Content-Type": "application/json", ...request.headers },
-      body: JSON.stringify(createBrowserlessPerformancePayload(url)),
-    });
-
-    if (!response.ok) {
-      throw new Error(
-        `Browserless error: ${response.status} ${response.statusText}`,
+  return lighthouseSlots(async () => {
+    const timeoutMs = options.timeoutMs ?? BROWSERLESS_PERFORMANCE_TIMEOUT_MS;
+    const abort = abortSignal(options, timeoutMs);
+    const { url: endpoint, headers } = createBrowserlessRequest("/");
+    try {
+      return await runInLighthouseProcess(
+        {
+          endpoint: endpoint.replace(/^http/, "ws"),
+          headers,
+          url,
+          config: createLighthouseConfig(),
+        },
+        abort.signal,
       );
+    } catch (error) {
+      throw timeoutError(error, abort, options.signal, timeoutMs);
+    } finally {
+      abort.clear();
     }
-
-    return await response.json();
-  } catch (error) {
-    throw timeoutError(error, abort, options.signal, timeoutMs);
-  } finally {
-    abort.clear();
-  }
+  });
 }

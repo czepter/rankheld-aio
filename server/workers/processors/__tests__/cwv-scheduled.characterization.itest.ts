@@ -25,9 +25,11 @@ import { makePage, makeProject, makeUser } from "#server/test/factories";
  * ---------------------------------------------------------------------
  * What is stubbed, and why
  * ---------------------------------------------------------------------
- * 1. `globalThis.fetch` — the ONLY network boundary the processor actually
- *    calls (`fetchBrowserlessPerformance`'s POST to the Browserless
- *    `/performance` endpoint, once per sampled page). Stubbed via
+ * 1. The Lighthouse child process — replaced by `#server/test/lighthouse-fake`,
+ *    which asks `globalThis.fetch` for each result.
+ *
+ *    `globalThis.fetch` — the ONLY network boundary the processor actually
+ *    calls (the stand-in's POST, once per sampled page). Stubbed via
  *    `vi.stubGlobal("fetch", ...)`, routed by URL. An unmatched URL throws
  *    loudly so a test can't silently pass on the wrong request.
  *
@@ -68,6 +70,11 @@ const redisMocks = vi.hoisted(() => ({
 
 const validateUrlMock = vi.hoisted(() =>
   vi.fn(async (_url: string) => ({ valid: true, pinnedIp: "203.0.113.10" })),
+);
+
+vi.mock(
+  "#server/workers/lib/lighthouse-process",
+  () => import("#server/test/lighthouse-fake"),
 );
 
 vi.mock("ioredis", () => ({

@@ -52,8 +52,25 @@ URL check only, not to the audit's rate limit or `robots.txt`.
 
 ### Lighthouse
 
-Browserless runs Lighthouse in a child process of its own, against a browser the
-worker has no connection to. Only the URL handed to it is checked.
+The worker runs Lighthouse itself, against a browser in Browserless that it is
+connected to. Browserless's `/performance` endpoint is not used: it runs
+Lighthouse against a browser nothing else can reach, so only the URL handed to it
+could be checked.
+
+- Each run is a child process (`server/workers/lighthouse-child.ts`) that gets
+  `NODE_ENV` and `PATH` of the worker's environment and no secrets. Lighthouse
+  cannot run twice in one process, and its processing would stall other jobs. At
+  most two run at once.
+- Request pausing is turned on for the whole browser before a page exists, with
+  the same URL check as for rendering. A run whose page itself leads to a refused
+  URL fails.
+- The browser is closed once Lighthouse has gathered what it needs, before it
+  scores it: a busy process answers no paused requests.
+- `robots.txt`, `llms.txt`, source maps and the like are loaded by Lighthouse
+  over the DevTools protocol, and such a load is never paused. The child replaces that one
+  method (`Fetcher.fetchResource`) with `safeFetch`. `lighthouse` is pinned to an
+  exact version, and a unit test fails if an upgrade loads anything over the
+  protocol from somewhere else.
 
 ## What was measured
 
@@ -72,17 +89,32 @@ host that logged every connection:
 
 A `/performance` run whose URL redirected to the canary sent the request there.
 
+Lighthouse 13.7.0, against Browserless on Chrome 159, with a test page that
+pointed at a canary host in its images, frame, `fetch`, beacon, manifest, icon,
+`robots.txt` redirect, `llms.txt` redirect and source map:
+
+|                                  | Canary requests                          |
+| -------------------------------- | ---------------------------------------- |
+| `/performance`                   | all of them, and a page redirected there |
+| Request pausing alone (Chromium) | `robots.txt`, `llms.txt`, source map     |
+| What the worker does now         | none                                     |
+
+On that page both ways gave the same four category scores. Runs of a trivial
+public page took 8 s and peaked at 300 to 400 MB resident memory in the child.
+
 ## Consequences
 
 ### Remaining gaps
 
-- **Lighthouse redirects and subresources are unchecked.** A page can make the
-  browser send requests to anything on its network during a Core Web Vitals run.
-  Only metrics and scores are stored, so the page's owner learns little from the
-  answers, but the requests are sent.
+- **The gaps below apply to rendering and to Lighthouse alike.**
 - **DNS rebinding in the browser.** The browser resolves a name again when it
   connects. A name whose answer changes between the check and the connect gets
   through. `safeFetch` is not affected.
+- **A killed process releases what it holds.** Measured: when the process that
+  pauses requests dies without closing the browser, the browser sends the ones
+  still unanswered. This affects a render or Lighthouse run whose worker is
+  killed, runs out of memory, or whose child is killed after it did not stop in
+  time. A request is only held while it is being checked.
 - **WebSockets and preconnect** are not seen. A WebSocket handshake is a `GET`
   with upgrade headers, and the page can read nothing from a server that does
   not speak WebSocket.
@@ -96,13 +128,21 @@ With `BROWSERLESS_URL` unset, calls go to `https://api.browserless.io/v1`. The
 browser is then outside our network, so these requests cannot reach our hosts;
 the check still runs in the worker. The DevTools connection to the hosted
 service is **unverified**: it was only tried against a self-hosted container.
+That now includes Core Web Vitals runs, which also send every paused request over
+that connection.
 
 ### Behaviour changes
 
 - Page URLs with another port are no longer fetched (`PORT_NOT_ALLOWED`).
 - A page's subresources on other ports are aborted during rendering.
-- A page's status always comes from the static fetch. `/performance` reports no
-  status code, so the earlier fallback never produced one.
+- A page's status always comes from the static fetch.
+- Core Web Vitals runs use memory and processor time in the worker, up to two at
+  a time, and wait for one another beyond that.
+- Each request of a Lighthouse run waits for the worker's answer. The effect on
+  measured timings was not visible on one network and was not measured across a
+  slower one.
+- A `robots.txt`, `llms.txt` or source map on another port, on a refused address
+  or above 10 MB counts as not retrievable.
 
 ## Alternatives Considered
 
@@ -110,6 +150,9 @@ service is **unverified**: it was only tried against a self-hosted container.
   request, including Lighthouse. Rejected, see above.
 - **Checking inside Browserless's `/function` endpoint**: that code runs in the
   browser, which cannot resolve names, so it cannot apply the same check.
+- **Following the redirects before handing the URL to `/performance`**: says
+  nothing about subresources, scripted navigation or a server that answers the
+  browser differently.
 - **Browserless's own network blocking**: off in the stock image, and only a
   custom build can turn it on.
 - **`blockedUrlPatterns` for Lighthouse**: string patterns cannot express

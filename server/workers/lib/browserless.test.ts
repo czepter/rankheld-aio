@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  createBrowserlessPerformancePayload,
+  createLighthouseConfig,
   createBrowserlessRequest,
   isBrowserlessConfigured,
 } from "./browserless";
@@ -68,25 +68,20 @@ describe("browserless config", () => {
   });
 
   it("blocks analytics collector requests during Lighthouse performance runs", () => {
-    const payload = createBrowserlessPerformancePayload("https://example.com/");
-
-    expect(payload).toMatchObject({
-      url: "https://example.com/",
-      config: {
-        extends: "lighthouse:default",
-        settings: {
-          blockedUrlPatterns: expect.arrayContaining([
-            "*/api/send*",
-            "*/api/collect*",
-            "*.google-analytics.com/*",
-            "plausible.io/api/event*",
-            "*/matomo.php*",
-            "*.posthog.com/*",
-            "api.segment.io/*",
-            "api2.amplitude.com/*",
-            "*.clarity.ms/*",
-          ]),
-        },
+    expect(createLighthouseConfig()).toMatchObject({
+      extends: "lighthouse:default",
+      settings: {
+        blockedUrlPatterns: expect.arrayContaining([
+          "*/api/send*",
+          "*/api/collect*",
+          "*.google-analytics.com/*",
+          "plausible.io/api/event*",
+          "*/matomo.php*",
+          "*.posthog.com/*",
+          "api.segment.io/*",
+          "api2.amplitude.com/*",
+          "*.clarity.ms/*",
+        ]),
       },
     });
   });

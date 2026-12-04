@@ -34,7 +34,7 @@ async function fetchBrowserlessPerformance(pageUrl: string): Promise<unknown> {
   try {
     return await runLighthouse(pageUrl);
   } catch (error) {
-    log.warn({ err: error, pageUrl }, "Browserless /performance failed");
+    log.warn({ err: error, pageUrl }, "Lighthouse run failed");
     throw error;
   }
 }
@@ -90,21 +90,18 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
       try {
         log.debug({ pageId: page.id, url: page.url }, "running Lighthouse");
 
-        // Call Browserless /performance endpoint
-        const browserlessResponse = await fetchBrowserlessPerformance(page.url);
+        const lighthouseResult = await fetchBrowserlessPerformance(page.url);
 
         // Extract metrics and scores
         const { metrics, scores } =
-          extractBrowserlessPerformance(browserlessResponse);
+          extractBrowserlessPerformance(lighthouseResult);
 
         // No readable metric means a failed run, not a measurement of zero —
         // see the same guard in cwv-on-discovery.ts. Handled by this loop's
         // catch, which records the page as failed instead of storing a row of
         // nulls the CWV report would read as a perfect score.
         if (!hasAnyPerformanceMetric(metrics)) {
-          throw new Error(
-            "Browserless /performance returned no Lighthouse metrics",
-          );
+          throw new Error("Lighthouse returned no metrics");
         }
 
         // Upsert into cwv_runs

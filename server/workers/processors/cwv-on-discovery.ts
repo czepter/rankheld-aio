@@ -34,7 +34,7 @@ async function fetchBrowserlessPerformance(pageUrl: string): Promise<unknown> {
   try {
     return await runLighthouse(pageUrl);
   } catch (error) {
-    log.warn({ err: error, pageUrl }, "Browserless /performance failed");
+    log.warn({ err: error, pageUrl }, "Lighthouse run failed");
     throw error;
   }
 }
@@ -63,13 +63,11 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     const projectId = page.projectId;
     effectiveProjectId = projectId;
 
-    // Call Browserless /performance endpoint
-    log.debug("calling Browserless");
-    const browserlessResponse = await fetchBrowserlessPerformance(pageUrl);
+    log.debug("running Lighthouse");
+    const lighthouseResult = await fetchBrowserlessPerformance(pageUrl);
 
     // Extract metrics and scores
-    const { metrics, scores } =
-      extractBrowserlessPerformance(browserlessResponse);
+    const { metrics, scores } = extractBrowserlessPerformance(lighthouseResult);
 
     // A response we cannot read a single metric out of is a failed run, not a
     // measurement of nothing: stored as null columns it is indistinguishable
@@ -77,9 +75,7 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     // those nulls as 0 — which scores "good" on every vital. Falls through to
     // the catch below, which writes the row with an `errorMessage` on it.
     if (!hasAnyPerformanceMetric(metrics)) {
-      throw new Error(
-        "Browserless /performance returned no Lighthouse metrics",
-      );
+      throw new Error("Lighthouse returned no metrics");
     }
 
     // Upsert into cwv_runs
@@ -143,7 +139,7 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     if (error instanceof Error && error.message.includes("timeout")) {
       log.warn(
         { retry: "exponential-backoff" },
-        "Browserless timed out; the job will be retried",
+        "Lighthouse timed out; the job will be retried",
       );
     }
 
