@@ -104,6 +104,16 @@ Never commit real values. `.gitignore` excludes `.env` and `.env.*` except `.env
 | `15 6 * * *`   | Daily ranking alerts                                           |
 | `0 7 * * 1`    | Weekly ranking summary mail                                    |
 | `0 5 1 * *`    | Monthly DataForSEO locations sync                              |
+| `30 0 * * *`   | Start due site audits and end runs that have lost their worker |
+
+**Site audits.** The `site-audit` queue crawls one run per job, at most one request a second per host, up to 10,000 pages, 6 hours and 2 hours of waiting out refusals. Only hosts covered by the project's Search Console property are requested.
+
+- Memory: a run may add at most 300 MB of resident memory to the worker.
+- Event loop: the 99th percentile delay must stay under 200 ms while a run is active.
+- Storage: a run of 10,000 pages with about 100 links each takes about 300 MB. The last three runs of a project keep their pages.
+- `AUDIT_MAX_CONCURRENT_RUNS` (default 2): runs crawled at the same time; more wait as queued.
+- `AUDIT_FULL_RUNS_KEPT` (default 3): runs per project that keep their pages and links.
+- `AUDIT_MAX_RENDERED_PAGES` (default 1000): pages per run rendered in Browserless.
 
 **Health.** `GET /api/health` is the readiness check (database and Redis), `GET /api/health/live` is liveness without I/O, `GET /api/health/worker` reports whether a worker is alive (the worker publishes a heartbeat through Redis). Admins see queues, schedules and task events at `/admin/workers`.
 

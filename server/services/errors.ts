@@ -8,6 +8,8 @@ export class ServiceError extends Error {
   constructor(
     readonly statusCode: number,
     message: string,
+    /** Facts a client may act on; only sent along with a 4xx. */
+    readonly data?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "ServiceError";

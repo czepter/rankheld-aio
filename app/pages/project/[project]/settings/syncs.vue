@@ -160,6 +160,8 @@ watch(
   () => projectEvents.value.at(-1)?.timestamp,
   (timestamp) => {
     if (!timestamp) return;
+    // A crawl reports every second and changes nothing on this page.
+    if (projectEvents.value.at(-1)?.type.startsWith("audit-")) return;
     if (refreshTimer) clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {
       void refresh();

@@ -1,6 +1,6 @@
 import { checkUrl } from "#server/infra/outbound/url-policy";
 
-import { renderPage } from "./browser-render";
+import { renderPage, type RenderRequest } from "./browser-render";
 
 const DEFAULT_BROWSERLESS_URL = "https://api.browserless.io/v1";
 
@@ -349,8 +349,9 @@ function timeoutError(
  */
 export async function renderContent(
   url: string,
-  options: BrowserCallOptions = {},
-): Promise<{ html: string }> {
+  options: BrowserCallOptions &
+    Pick<RenderRequest, "userAgent" | "mayNavigate"> = {},
+): Promise<{ html: string; url?: string }> {
   await assertCallable(url);
 
   const timeoutMs = options.timeoutMs ?? BROWSERLESS_PERFORMANCE_TIMEOUT_MS;
@@ -362,6 +363,8 @@ export async function renderContent(
       headers,
       url,
       signal: abort.signal,
+      userAgent: options.userAgent,
+      mayNavigate: options.mayNavigate,
     });
   } catch (error) {
     throw timeoutError(error, abort, options.signal, timeoutMs);

@@ -20,6 +20,16 @@ import {
 import { relations, sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
 import { idColumns, timestamps } from "./helpers";
+import type {
+  AuditBlockReason,
+  AuditCrawlResult,
+  AuditOptions,
+  AuditPageSource,
+  AuditRunStatus,
+  AuditScheduleFrequency,
+  AuditStopReason,
+  AuditTrigger,
+} from "../../shared/types/audit";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -1846,3 +1856,189 @@ export const dataforseoLanguages = pgTable(
     ),
   }),
 );
+
+/**
+ * Site audit (crawl on demand). Plain tables: access is by run, not by time,
+ * and a run is deleted as a whole.
+ */
+export const auditRuns = pgTable(
+  "audit_runs",
+  {
+    ...idColumns("audit_runs"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    status: text("status").$type<AuditRunStatus>().notNull().default("queued"),
+    stopReason: text("stop_reason").$type<AuditStopReason>(),
+    trigger: text("trigger").$type<AuditTrigger>().notNull(),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    options: jsonb("options").$type<AuditOptions>().notNull(),
+    startUrl: text("start_url").notNull(),
+    /** Empty until the start URL was resolved. */
+    scopeHosts: jsonb("scope_hosts").$type<string[]>().notNull().default([]),
+    startedAt: timestamp("started_at"),
+    finishedAt: timestamp("finished_at"),
+    heartbeatAt: timestamp("heartbeat_at"),
+    cancelRequestedAt: timestamp("cancel_requested_at"),
+    /** Which delivery of the job owns the run; an older one stops. */
+    workerToken: text("worker_token"),
+    resumeCount: integer("resume_count").notNull().default(0),
+    pagesCrawled: integer("pages_crawled").notNull().default(0),
+    pagesFailed: integer("pages_failed").notNull().default(0),
+    urlsSkippedRobots: integer("urls_skipped_robots").notNull().default(0),
+    urlsSkippedExcluded: integer("urls_skipped_excluded").notNull().default(0),
+    urlsDropped: integer("urls_dropped").notNull().default(0),
+    frontierRemaining: integer("frontier_remaining").notNull().default(0),
+    renderedPages: integer("rendered_pages").notNull().default(0),
+    waitedMs: integer("waited_ms").notNull().default(0),
+    isComplete: boolean("is_complete").notNull().default(false),
+    blockReason: text("block_reason").$type<AuditBlockReason>(),
+    errorMessage: text("error_message"),
+    summary: jsonb("summary").$type<Record<string, unknown>>(),
+    /** Pages and links were removed; the run and its summary stay. */
+    prunedAt: timestamp("pruned_at"),
+    ...timestamps,
+  },
+  (table) => ({
+    activePerProject: uniqueIndex("audit_runs_one_active_per_project")
+      .on(table.projectId)
+      .where(sql`${table.status} in ('queued', 'running')`),
+    projectIdx: index("audit_runs_project_idx").on(table.projectId, table.id),
+  }),
+);
+
+export const auditPages = pgTable(
+  "audit_pages",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    runId: bigint("run_id", { mode: "number" })
+      .notNull()
+      .references(() => auditRuns.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    pageId: integer("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
+    source: text("source").$type<AuditPageSource>().notNull(),
+    crawlResult: text("crawl_result").$type<AuditCrawlResult>().notNull(),
+    statusCode: integer("status_code"),
+    redirectTo: text("redirect_to"),
+    errorCode: text("error_code"),
+    responseTimeMs: integer("response_time_ms"),
+    contentType: text("content_type"),
+    contentBytes: integer("content_bytes"),
+    // What was read from the document, named as on `pages`.
+    title: text("title"),
+    canonicalUrl: text("canonical_url"),
+    metaRobots: text("meta_robots"),
+    xRobotsTag: text("x_robots_tag"),
+    metaDescription: text("meta_description"),
+    h1Count: smallint("h1_count"),
+    h1Texts: jsonb("h1_texts").$type<string[]>(),
+    headingSequence: text("heading_sequence"),
+    wordCount: integer("word_count"),
+    contentHash: text("content_hash"),
+    imageCount: integer("image_count"),
+    imagesMissingAlt: integer("images_missing_alt"),
+    canonicalHeader: text("canonical_header"),
+    internalLinkCount: integer("internal_link_count"),
+    externalLinkCount: integer("external_link_count"),
+    htmlTruncated: boolean("html_truncated"),
+    rendered: boolean("rendered").notNull().default(false),
+    inSitemap: boolean("in_sitemap").notNull().default(false),
+    /** Shortest link path from the start page; null when links do not lead there. */
+    clickDepth: integer("click_depth"),
+    inboundInternalLinks: integer("inbound_internal_links")
+      .notNull()
+      .default(0),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    runUrl: uniqueIndex("audit_pages_run_url_unique").on(
+      table.runId,
+      table.url,
+    ),
+    runIdIdx: index("audit_pages_run_id_idx").on(table.runId, table.id),
+    runDepthIdx: index("audit_pages_run_depth_idx").on(
+      table.runId,
+      table.clickDepth,
+    ),
+    // Deleting a page would otherwise scan every audit page.
+    pageIdx: index("audit_pages_page_idx").on(table.pageId),
+  }),
+);
+
+/** Internal links only, one row per pair of source page and target URL. */
+export const auditLinks = pgTable(
+  "audit_links",
+  {
+    runId: bigint("run_id", { mode: "number" }).notNull(),
+    fromPageId: bigint("from_page_id", { mode: "number" })
+      .notNull()
+      .references(() => auditPages.id, { onDelete: "cascade" }),
+    toUrl: text("to_url").notNull(),
+    // No foreign key: it would cost a lookup per deleted page.
+    toPageId: bigint("to_page_id", { mode: "number" }),
+    anchor: text("anchor").notNull().default(""),
+    rel: text("rel").notNull().default(""),
+  },
+  (table) => ({
+    fromIdx: index("audit_links_from_idx").on(table.fromPageId),
+    runTargetIdx: index("audit_links_run_target_idx").on(
+      table.runId,
+      table.toPageId,
+    ),
+  }),
+);
+
+/**
+ * Every in-scope URL a run has seen, so that the queue and the visited set
+ * survive a restart. Emptied when the run ends.
+ */
+export const auditFrontier = pgTable(
+  "audit_frontier",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    runId: bigint("run_id", { mode: "number" })
+      .notNull()
+      .references(() => auditRuns.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    state: text("state")
+      .$type<"pending" | "in_flight" | "done" | "robots" | "excluded">()
+      .notNull()
+      .default("pending"),
+    /** 0 start, 1 sitemap, 2 link. */
+    priority: smallint("priority").notNull(),
+    depth: integer("depth").notNull().default(0),
+    source: text("source").$type<AuditPageSource>().notNull(),
+    inSitemap: boolean("in_sitemap").notNull().default(false),
+  },
+  (table) => ({
+    runUrl: uniqueIndex("audit_frontier_run_url_unique").on(
+      table.runId,
+      table.url,
+    ),
+    nextIdx: index("audit_frontier_next_idx").on(
+      table.runId,
+      table.state,
+      table.priority,
+      table.depth,
+      table.id,
+    ),
+  }),
+);
+
+export const auditSchedules = pgTable("audit_schedules", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  frequency: text("frequency").$type<AuditScheduleFrequency>().notNull(),
+  options: jsonb("options").$type<AuditOptions>().notNull(),
+  nextRunAt: timestamp("next_run_at").notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+  /** Why the last due run did not start. */
+  lastSkipReason: text("last_skip_reason"),
+  lastSkippedAt: timestamp("last_skipped_at"),
+  ...timestamps,
+});

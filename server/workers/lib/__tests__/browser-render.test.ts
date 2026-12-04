@@ -45,13 +45,19 @@ function fakeBrowser(requests: string[]) {
   const closed = new Promise<void>((done) => (markClosed = done));
   const emit = (event: DevtoolsEvent) => listeners.forEach((l) => l(event));
 
+  // The first request is the page's own document, the rest are subresources.
   const pause = (url: string, index: number) =>
     new Promise<boolean>((done) => {
       const requestId = `r${index}`;
       decisions.set(requestId, done);
       emit({
         method: "Fetch.requestPaused",
-        params: { requestId, request: { url } },
+        params: {
+          requestId,
+          request: { url },
+          frameId: "main",
+          resourceType: index === 0 ? "Document" : "Script",
+        },
       });
     }).then((allowed) => {
       (allowed ? sent : refused).push(url);
@@ -71,6 +77,9 @@ function fakeBrowser(requests: string[]) {
         return {};
       }
       if (method === "Target.createTarget") return { targetId: "t" };
+      if (method === "Page.getFrameTree") {
+        return { frameTree: { frame: { id: "main" } } };
+      }
       if (method === "Target.attachToTarget") return { sessionId: "s" };
       if (method === "Browser.getVersion") {
         return { userAgent: "Mozilla/5.0 HeadlessChrome/150.0" };
@@ -85,7 +94,11 @@ function fakeBrowser(requests: string[]) {
         return {};
       }
       if (method === "Runtime.evaluate") {
-        return { result: { value: "<html>rendered</html>" } };
+        const value =
+          params.expression === "location.href"
+            ? requests[0]
+            : "<html>rendered</html>";
+        return { result: { value } };
       }
       return {};
     },
@@ -202,6 +215,56 @@ describe("rendering a page", () => {
       "too slow",
     );
     expect(methods(browser)).toContain("Browser.close");
+  });
+});
+
+describe("a render with rules of its own", () => {
+  const withRules = (
+    browser: ReturnType<typeof fakeBrowser>,
+    mayNavigate: (url: string) => Promise<boolean>,
+  ) =>
+    createRenderer({
+      connect: async () => browser.connection,
+      resolve: resolver(),
+    })({
+      endpoint: "ws://browserless:3000/",
+      headers: {},
+      url: "https://example.com/",
+      signal: new AbortController().signal,
+      userAgent: "Audit/1.0",
+      mayNavigate,
+    });
+
+  it("asks about the page's documents only, and names where it ended", async () => {
+    const browser = fakeBrowser([
+      "https://example.com/",
+      "https://cdn.example/a.js",
+    ]);
+    const mayNavigate = vi.fn(async () => true);
+
+    await expect(withRules(browser, mayNavigate)).resolves.toEqual({
+      html: "<html>rendered</html>",
+      url: "https://example.com/",
+    });
+    expect(mayNavigate.mock.calls).toEqual([["https://example.com/"]]);
+    expect(browser.sent).toEqual([
+      "https://example.com/",
+      "https://cdn.example/a.js",
+    ]);
+    expect(browser.calls).toContainEqual({
+      method: "Emulation.setUserAgentOverride",
+      params: { userAgent: "Audit/1.0" },
+      sessionId: "s",
+    });
+  });
+
+  it("sends no document that is refused", async () => {
+    const browser = fakeBrowser(["https://example.com/"]);
+
+    await expect(withRules(browser, async () => false)).rejects.toThrow(
+      "net::ERR_BLOCKED_BY_CLIENT",
+    );
+    expect(browser.sent).toEqual([]);
   });
 });
 

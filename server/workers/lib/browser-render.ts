@@ -116,6 +116,13 @@ export type RenderRequest = {
   headers: Record<string, string>;
   url: string;
   signal: AbortSignal;
+  /** Replaces the browser's own name. */
+  userAgent?: string;
+  /**
+   * Judges every document the page itself loads, redirects included, on top of
+   * the request guard. The result then names the URL the page ended on.
+   */
+  mayNavigate?: (url: string) => Promise<boolean>;
 };
 
 /** The same text a browser's "outer HTML of the whole document" gives. */
@@ -131,13 +138,13 @@ function str(value: unknown): string {
 
 async function answerPausedRequest(
   browser: DevtoolsConnection,
-  guard: RequestGuard,
+  guard: (url: string, params: Record<string, unknown>) => Promise<boolean>,
   params: Record<string, unknown>,
   sessionId: string | undefined,
 ): Promise<void> {
   const requestId = str(params.requestId);
   const url = str((params.request as { url?: unknown } | undefined)?.url);
-  const allowed = await guard(url).catch(() => false);
+  const allowed = await guard(url, params).catch(() => false);
 
   await browser.send(
     allowed ? "Fetch.continueRequest" : "Fetch.failRequest",
@@ -162,8 +169,9 @@ async function closeBrowser(browser: DevtoolsConnection): Promise<void> {
 
 async function readRenderedDocument(
   browser: DevtoolsConnection,
-  url: string,
-): Promise<string> {
+  { url, userAgent: replacement, mayNavigate }: RenderRequest,
+  onMainFrame: (frameId: string) => void,
+): Promise<{ html: string; url?: string }> {
   const { targetId } = await browser.send("Target.createTarget", {
     url: "about:blank",
   });
@@ -182,10 +190,20 @@ async function readRenderedDocument(
   });
 
   await browser.send("Page.enable", {}, pageSession);
-  const { userAgent } = await browser.send("Browser.getVersion");
+  if (mayNavigate) {
+    const tree = await browser.send("Page.getFrameTree", {}, pageSession);
+    const { frame } = (tree.frameTree ?? {}) as { frame?: { id?: unknown } };
+    onMainFrame(str(frame?.id));
+  }
+  const userAgent =
+    replacement ??
+    str((await browser.send("Browser.getVersion")).userAgent).replace(
+      "HeadlessChrome",
+      "Chrome",
+    );
   await browser.send(
     "Emulation.setUserAgentOverride",
-    { userAgent: str(userAgent).replace("HeadlessChrome", "Chrome") },
+    { userAgent },
     pageSession,
   );
 
@@ -197,27 +215,39 @@ async function readRenderedDocument(
   }
   await loaded;
 
-  const evaluated = await browser.send(
-    "Runtime.evaluate",
-    { expression: SERIALIZE_DOCUMENT, returnByValue: true },
-    pageSession,
-  );
-  return str((evaluated.result as { value?: unknown } | undefined)?.value);
+  const evaluate = async (expression: string) => {
+    const evaluated = await browser.send(
+      "Runtime.evaluate",
+      { expression, returnByValue: true },
+      pageSession,
+    );
+    return str((evaluated.result as { value?: unknown } | undefined)?.value);
+  };
+  const html = await evaluate(SERIALIZE_DOCUMENT);
+  // Read after the document, so that a navigation in between shows.
+  return mayNavigate
+    ? { html, url: await evaluate("location.href") }
+    : { html };
 }
 
 export function createRenderer({
   connect = connectDevtools,
   resolve = resolveAll,
 }: { connect?: ConnectDevtools; resolve?: Resolve } = {}) {
-  return async function renderPage({
-    endpoint,
-    headers,
-    url,
-    signal,
-  }: RenderRequest): Promise<{ html: string }> {
+  return async function renderPage(
+    request: RenderRequest,
+  ): Promise<{ html: string; url?: string }> {
+    const { endpoint, headers, signal, mayNavigate } = request;
     const browser = await connect(endpoint, headers, signal);
     const over = new AbortController();
-    const guard = createRequestGuard(resolve, over.signal);
+    const requestGuard = createRequestGuard(resolve, over.signal);
+    let mainFrame = "";
+    const guard = async (url: string, params: Record<string, unknown>) => {
+      const navigation =
+        params.resourceType === "Document" && params.frameId === mainFrame;
+      if (navigation && mayNavigate && !(await mayNavigate(url))) return false;
+      return requestGuard(url);
+    };
 
     const stopped = new Promise<never>((_, reject) => {
       if (signal.aborted) reject(signal.reason);
@@ -242,7 +272,9 @@ export function createRenderer({
       await browser.send("Fetch.enable", {
         patterns: [{ urlPattern: "*", requestStage: "Request" }],
       });
-      return { html: await readRenderedDocument(browser, url) };
+      return readRenderedDocument(browser, request, (frameId) => {
+        mainFrame = frameId;
+      });
     };
 
     try {

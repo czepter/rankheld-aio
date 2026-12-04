@@ -309,6 +309,13 @@
       "when": 1788200000008,
       "tag": "0043_page_signals",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1788200000009,
+      "tag": "0044_site_audit",
+      "breakpoints": true
     }
   ]
 }

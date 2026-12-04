@@ -44,6 +44,12 @@ No egress proxy, no new network and no compose change. A forward proxy that
 checks at connect time would have closed the gaps below; it was rejected to
 avoid operating another service.
 
+A site audit adds rules of its own. Its renders send the audit's user agent.
+Every document the page itself loads, redirects included, must be a URL the run
+could have fetched (host in scope, not excluded, allowed by `robots.txt`), and a
+render that ends elsewhere is discarded. Frames and subresources are held to the
+URL check only, not to the audit's rate limit or `robots.txt`.
+
 ### Lighthouse
 
 Browserless runs Lighthouse in a child process of its own, against a browser the

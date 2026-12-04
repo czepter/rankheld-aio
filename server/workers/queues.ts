@@ -225,6 +225,15 @@ const QUEUE_DEFINITIONS = {
       removeOnFail: { age: 30 * DAY, count: 1_000 },
     },
   },
+
+  /**
+   * One job per audit run, hours long at most. The default retries are safe: a
+   * run that recorded its failure is no longer active, so a retry does nothing,
+   * and one whose failure could not be recorded is resumed.
+   */
+  siteAudit: { name: "site-audit", jobOptions: {} },
+  /** Starts due schedules; apart, so that long runs cannot hold it back. */
+  siteAuditTick: { name: "site-audit-tick", jobOptions: {} },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }
@@ -437,11 +446,13 @@ export function createWorker(
   queueName: string,
   processor: (job: JobWithId) => Promise<unknown>,
   concurrency: number = 1,
+  options: { maxStalledCount?: number } = {},
 ) {
   const wrappedProcessor = createMetricsWrapper(queueName, processor);
 
   return new Worker(queueName, wrappedProcessor, {
     connection: getBullConnection(),
     concurrency,
+    ...options,
   });
 }
