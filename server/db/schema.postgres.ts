@@ -993,6 +993,13 @@ export const pages = pgTable(
     metaRobots: text("meta_robots"),
     robotsBlocked: boolean("robots_blocked"),
     lastStatusCheckAt: timestamp("last_status_check_at"),
+    /** `statusCode` is the first response; this is the last one of the chain. */
+    finalStatusCode: integer("final_status_code"),
+    finalUrl: text("final_url"),
+    redirectCount: smallint("redirect_count"),
+    xRobotsTag: text("x_robots_tag"),
+    /** When title, canonical and robots signals were last really read. */
+    signalsCheckedAt: timestamp("signals_checked_at"),
     ...timestamps,
   },
   (table) => ({
@@ -1026,6 +1033,9 @@ export const pageStateEvents = pgTable("page_state_events", {
   metaRobots: text("meta_robots"),
   robotsBlocked: boolean("robots_blocked"),
   errorMessage: text("error_message"),
+  finalStatusCode: integer("final_status_code"),
+  redirectCount: smallint("redirect_count"),
+  xRobotsTag: text("x_robots_tag"),
 });
 
 // Relations for pages

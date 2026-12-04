@@ -2,7 +2,7 @@ import { UnrecoverableError } from "bullmq";
 
 import { ServiceError } from "#server/services/errors";
 
-import { UrlValidationError } from "./url-validator";
+import { UrlValidationError } from "#server/infra/outbound/url-policy";
 
 /**
  * How a worker processor tells BullMQ "do not retry this".
@@ -26,9 +26,9 @@ import { UrlValidationError } from "./url-validator";
  * 2. **The URL is permanently unusable.** Not every `UrlValidationError` is
  *    permanent, and treating them alike would be the mirror-image bug: a DNS
  *    lookup that failed because the resolver was briefly unreachable
- *    genuinely should retry. Only the codes that describe the URL itself —
- *    malformed, wrong scheme, no host, resolves into a private/reserved
- *    range, rebinding detected — can never come good by waiting.
+ *    genuinely should retry. Only the codes that describe the URL itself
+ *    (malformed, wrong scheme, no host, credentials, refused port, private or
+ *    reserved address) can never come good by waiting.
  *
  * Everything else is returned untouched and keeps its retries. When in doubt
  * a failure stays retryable: a wrongly-retried job wastes a few seconds, a
@@ -37,18 +37,18 @@ import { UrlValidationError } from "./url-validator";
 
 /**
  * URL-validation codes that describe the URL rather than the network, and so
- * cannot be fixed by trying again. See `UrlValidationError`'s throw sites in
- * server/workers/lib/url-validator.ts for the full set; the ones NOT listed
- * here (`HOSTNAME_NOT_FOUND`, `DNS_LOOKUP_ERROR`,
- * `SOCKET_VERIFICATION_FAILED`, `TOO_MANY_REDIRECTS`) are all conditions a
- * later attempt can legitimately survive.
+ * cannot be fixed by trying again. The full set is thrown in
+ * server/infra/outbound/url-policy.ts; the ones NOT listed here
+ * (`HOSTNAME_NOT_FOUND`, `DNS_LOOKUP_ERROR`, `DNS_RESOLUTION_FAILED`) are
+ * conditions a later attempt can legitimately survive.
  */
 const PERMANENT_URL_VALIDATION_CODES = new Set([
   "INVALID_URL",
   "INVALID_SCHEME",
   "NO_HOSTNAME",
+  "CREDENTIALS_IN_URL",
+  "PORT_NOT_ALLOWED",
   "PRIVATE_IP_DETECTED",
-  "DNS_REBINDING_DETECTED",
 ]);
 
 export function isPermanentUrlValidationFailure(

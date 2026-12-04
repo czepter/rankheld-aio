@@ -11,16 +11,10 @@ import { missingRow, toJobError } from "../lib/job-failures";
 import { componentLogger } from "#server/infra/logger";
 import { jobLogger } from "../lib/job-logger";
 
-import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
-  BROWSERLESS_PERFORMANCE_TIMEOUT_MS,
-  browserlessTimeoutMessage,
-  createBrowserlessPerformancePayload,
-  createBrowserlessRequest,
   extractBrowserlessPerformance,
-  getBrowserlessMissingConfigMessage,
   hasAnyPerformanceMetric,
-  isBrowserlessConfigured,
+  runLighthouse,
 } from "../lib/browserless";
 /** Module-level for the Browserless helper; rebound per job in the processor. */
 const log = componentLogger("cwvScheduled");
@@ -33,61 +27,15 @@ interface CwvScheduledJob {
 }
 
 /**
- * Call Browserless /performance endpoint with timeout and error handling
+ * Lighthouse run for one page. The client checks the URL before the browser
+ * sees it.
  */
-async function fetchBrowserlessPerformance(
-  pageUrl: string,
-  timeoutMs: number = BROWSERLESS_PERFORMANCE_TIMEOUT_MS,
-): Promise<unknown> {
-  if (!isBrowserlessConfigured()) {
-    throw new Error(getBrowserlessMissingConfigMessage());
-  }
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
+async function fetchBrowserlessPerformance(pageUrl: string): Promise<unknown> {
   try {
-    // Validate URL before request to prevent SSRF
-    try {
-      await validateUrl(pageUrl);
-    } catch (error) {
-      if (error instanceof UrlValidationError) {
-        log.warn({ pageUrl, reason: error.message }, "URL failed validation");
-        throw error;
-      }
-      throw error;
-    }
-
-    const browserlessRequest = createBrowserlessRequest("/performance");
-
-    const response = await fetch(browserlessRequest.url, {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        ...browserlessRequest.headers,
-      },
-      body: JSON.stringify(createBrowserlessPerformancePayload(pageUrl)),
-    });
-
-    if (!response.ok) {
-      throw new Error(
-        `Browserless error: ${response.status} ${response.statusText}`,
-      );
-    }
-
-    return await response.json();
-  } catch (error: unknown) {
-    const err = error as Error & { name?: string };
-    log.warn({ err: error }, "Browserless /performance failed");
-
-    if (err.name === "AbortError") {
-      throw new Error(browserlessTimeoutMessage(timeoutMs), { cause: error });
-    }
-
+    return await runLighthouse(pageUrl);
+  } catch (error) {
+    log.warn({ err: error, pageUrl }, "Browserless /performance failed");
     throw error;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 

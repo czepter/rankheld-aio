@@ -76,7 +76,7 @@ import { makePage, makeProject, makeUser } from "#server/test/factories";
  *    unexpectedly reaches the fetch path (i.e. the sampling bug above gets
  *    "fixed" out from under this suite) fails loudly instead of silently
  *    exercising unpinned behaviour.
- * 2. "../../lib/url-validator" — same rationale: not currently reachable
+ * 2. "#server/infra/outbound/url-policy" — same rationale: not currently reachable
  *    from this entry point, stubbed defensively so a real DNS lookup can
  *    never fire even if that changes.
  * 3. "ioredis" — module-wide shared mock. `#server/services/events/project-events` (imported
@@ -113,30 +113,27 @@ vi.mock("ioredis", () => ({
   }),
 }));
 
-vi.mock("../../lib/url-validator", () => ({
-  UrlValidationError: class UrlValidationError extends Error {
-    code: string;
-    constructor(message: string, code: string) {
-      super(message);
-      this.name = "UrlValidationError";
-      this.code = code;
-    }
-  },
-  validateUrl: validateUrlMock,
-  // The processor's direct crawl now goes through
-  // `fetchWithRedirectValidation` (security fix: per-hop SSRF re-validation
-  // on redirects) instead of a bare `fetch`. Mirror the same split this
-  // suite already uses for `validateUrl`: run the (mockable) validation step,
-  // then delegate to the per-test-stubbed global `fetch` — redirect-chain
-  // behavior itself is covered by a dedicated unit suite for
-  // `server/workers/lib/url-validator.ts`, not re-modeled here.
-  fetchWithRedirectValidation: vi.fn(
-    async (url: string, init?: RequestInit) => {
-      await validateUrlMock(url);
-      return fetch(url, init);
-    },
-  ),
+vi.mock("#server/workers/lib/browser-render", async () => ({
+  renderPage: (await import("#server/test/outbound")).renderViaGlobalFetch,
 }));
+
+vi.mock("#server/infra/outbound/url-policy", async (importActual) => ({
+  ...(await importActual<typeof import("#server/infra/outbound/url-policy")>()),
+  checkUrl: async (url: string) => {
+    await validateUrlMock(url);
+    return { url: new URL(url), address: "93.184.216.34" };
+  },
+}));
+
+vi.mock("#server/infra/outbound/safe-fetch", async (importActual) => {
+  const actual =
+    await importActual<typeof import("#server/infra/outbound/safe-fetch")>();
+  const { connectViaGlobalFetch } = await import("#server/test/outbound");
+  return {
+    ...actual,
+    safeFetch: actual.createSafeFetch({ connect: connectViaGlobalFetch }),
+  };
+});
 
 const { processRenderingDetection } = await import("../rendering-detect");
 
@@ -155,22 +152,20 @@ describeIntegration("processRenderingDetection", () => {
       valid: true,
       pinnedIp: "203.0.113.10",
     });
+    process.env.BROWSERLESS_TOKEN = "test-token";
+    delete process.env.BROWSERLESS_API_KEY;
     // Sampling works now (see the re-record note at the top of the sampling
-    // block below), so analyzeUrl is reachable and fetch has to answer.
+    // block below), so analyzeUrl is reachable and fetch has to answer: the
+    // static crawl and Browserless /content alike.
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({
-        ok: true,
-        status: 200,
-        statusText: "OK",
-        headers: {
-          get: (name: string) =>
-            name.toLowerCase() === "content-type" ? "text/html" : null,
-        },
-        text: async () =>
-          "<html><head><title>t</title></head><body><p>hello</p></body></html>",
-        json: async () => ({ data: {} }),
-      })),
+      vi.fn(
+        async () =>
+          new Response(
+            "<html><head><title>t</title></head><body><p>hello</p></body></html>",
+            { status: 200, headers: { "content-type": "text/html" } },
+          ),
+      ),
     );
 
     const user = await makeUser({
@@ -260,6 +255,26 @@ describeIntegration("processRenderingDetection", () => {
     expect(result.sampledUrls.length).toBeLessThanOrEqual(4);
     expect(result.sampledUrls.length).toBeGreaterThan(0);
     expect(new Set(result.sampledUrls).size).toBe(result.sampledUrls.length);
+  });
+
+  it("without Browserless the job is skipped and the stored mode stays", async () => {
+    delete process.env.BROWSERLESS_TOKEN;
+    await makePage({ projectId, url: "https://example.com/unconfigured" });
+    const [before] = await db
+      .select()
+      .from(projects)
+      .where(eq(projects.id, projectId));
+
+    const result = await processRenderingDetection({ data: { projectId } });
+
+    expect(result.status).toBe("skipped");
+    expect(fetch).not.toHaveBeenCalled();
+    const [after] = await db
+      .select()
+      .from(projects)
+      .where(eq(projects.id, projectId));
+    expect(after!.renderingMode).toBe(before!.renderingMode);
+    expect(after!.renderingDetectedAt).toBeNull();
   });
 
   // -------------------------------------------------------------------

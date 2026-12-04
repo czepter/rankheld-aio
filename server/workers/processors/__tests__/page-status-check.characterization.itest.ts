@@ -25,16 +25,12 @@ import { makePage, makeProject, makeUser } from "#server/test/factories";
  * What is stubbed, and why
  * ---------------------------------------------------------------------
  * 1. `globalThis.fetch` — the ONLY network boundary the processor actually
- *    calls (`fetchUrlWithRedirectTracking`'s direct crawl and
- *    `fetchUrlWithBrowserless`'s POST go through plain global `fetch`;
- *    `readRobotsBlocked` uses `fetchWithRedirectValidation`, which the
- *    url-validator mock below delegates to the same stubbed `fetch`; the "Browserless client" is just
- *    `createBrowserlessRequest`/`createBrowserlessPerformancePayload`, pure
- *    URL/body builders with no network call of their own). Stubbed via
- *    `vi.stubGlobal("fetch", ...)`, routed by URL per test. An unmatched URL
- *    throws loudly so a test can't silently pass on the wrong request.
+ *    calls: `safeFetch` and the browser render are both pointed at it below.
+ *    Stubbed via `vi.stubGlobal("fetch", ...)`, routed by URL per test. An
+ *    unmatched URL throws loudly so a test can't silently pass on the wrong
+ *    request.
  *
- * 2. "../../lib/url-validator" — `validateUrl` does a real `dns/promises`
+ * 2. "#server/infra/outbound/url-policy" — `checkUrl` does a real `dns/promises`
  *    lookup, which is a real network call under plain Node/Vitest (and the
  *    task brief forbids network calls, ever). Replaced with a `vi.fn()`
  *    that resolves `{ valid: true, pinnedIp: "203.0.113.10" }` by default;
@@ -56,7 +52,7 @@ import { makePage, makeProject, makeUser } from "#server/test/factories";
  *    args.
  *
  * Nothing else is mocked: `db`, `#server/db/schema`, and
- * `#server/workers/lib/browserless` (pure, no I/O) all run for real.
+ * `#server/workers/lib/browserless` run for real.
  *
  * Clock: `vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] })`. TZ=UTC.
  * `pages.lastStatusCheckAt`/`updatedAt` are stamped from `new Date()` inside
@@ -91,26 +87,31 @@ vi.mock("ioredis", () => ({
   }),
 }));
 
-vi.mock("../../lib/url-validator", () => ({
-  UrlValidationError: class UrlValidationError extends Error {
-    code: string;
-    constructor(message: string, code: string) {
-      super(message);
-      this.name = "UrlValidationError";
-      this.code = code;
-    }
-  },
-  validateUrl: validateUrlMock,
-  // readRobotsBlocked now goes through this SSRF-validating helper; delegate
-  // to the stubbed global fetch so the per-test robots.txt routes still apply.
-  fetchWithRedirectValidation: vi.fn((url: string, init?: RequestInit) =>
-    globalThis.fetch(url, init),
-  ),
+vi.mock("#server/workers/lib/browser-render", async () => ({
+  renderPage: (await import("#server/test/outbound")).renderViaGlobalFetch,
 }));
+
+vi.mock("#server/infra/outbound/url-policy", async (importActual) => ({
+  ...(await importActual<typeof import("#server/infra/outbound/url-policy")>()),
+  checkUrl: async (url: string) => {
+    await validateUrlMock(url);
+    return { url: new URL(url), address: "93.184.216.34" };
+  },
+}));
+
+vi.mock("#server/infra/outbound/safe-fetch", async (importActual) => {
+  const actual =
+    await importActual<typeof import("#server/infra/outbound/safe-fetch")>();
+  const { connectViaGlobalFetch } = await import("#server/test/outbound");
+  return {
+    ...actual,
+    safeFetch: actual.createSafeFetch({ connect: connectViaGlobalFetch }),
+  };
+});
 
 const { processPageStatusCheck } = await import("../page-status-check");
 const { UrlValidationError: MockUrlValidationError } =
-  await import("../../lib/url-validator");
+  await import("#server/infra/outbound/url-policy");
 
 function jsonResponse(body: unknown, status = 200) {
   return Response.json(body, { status });
@@ -293,18 +294,9 @@ describeIntegration("processPageStatusCheck", () => {
 
   // ADDED 2026-07-28 alongside a deliberate fix.
   //
-  // Until then, fetchUrlWithBrowserless hardcoded canonicalUrl, metaRobots,
-  // title and robotsBlocked to null in every branch, so the caller's
-  // `browserlessResult.x ?? directResult.x` always fell through and dynamic
-  // rendering contributed nothing to the fields it exists to resolve. Nothing
-  // caught it because no test in this suite exercised renderingMode "dynamic"
-  // at all — every page here is "static".
-  //
-  // fetchUrlWithBrowserless now also calls Browserless /content and runs the
-  // same extractors the direct crawl uses over the post-render DOM. This test
-  // is the discriminating one: the static shell and the rendered DOM carry
-  // DIFFERENT title/canonical/robots values, so an assertion on the rendered
-  // ones fails if the signals stop flowing.
+  // The static shell and the rendered DOM carry DIFFERENT
+  // title/canonical/robots values, so an assertion on the rendered ones fails
+  // if the signals stop flowing from the browser.
   it("dynamic rendering: index signals come from the Browserless-rendered DOM, overriding the static shell's", async () => {
     const page = await makePage({
       projectId,
@@ -327,15 +319,6 @@ describeIntegration("processPageStatusCheck", () => {
         }
         if (url === "https://example.com/robots.txt")
           return allowAllRobotsTxt();
-
-        if (url.startsWith("http://browserless.test/performance")) {
-          return new Response(
-            JSON.stringify({
-              data: { statusCode: 200, finalUrl: "https://example.com/spa" },
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          );
-        }
 
         // The post-render DOM: real title, canonical, and an indexable robots.
         if (url.startsWith("http://browserless.test/content")) {
@@ -486,7 +469,7 @@ describeIntegration("processPageStatusCheck", () => {
   // -------------------------------------------------------------------
 
   describe("redirect chain tracking", () => {
-    it("single redirect: statusCode pins to the FIRST (redirect) response's code, not the final 200 — and redirectChain is EMPTY (the final hop is sliced off)", async () => {
+    it("single redirect: statusCode is the FIRST response's code and redirectChain holds both requests", async () => {
       const page = await makePage({
         projectId,
         url: "https://example.com/r1",
@@ -517,13 +500,18 @@ describeIntegration("processPageStatusCheck", () => {
       expect(eventRows[0]).toEqual(
         expect.objectContaining({
           statusCode: 301,
+          finalStatusCode: 200,
+          redirectCount: 1,
           finalUrl: "https://example.com/r1-target",
-          redirectChain: [],
+          redirectChain: [
+            { url: "https://example.com/r1", status: 301 },
+            { url: "https://example.com/r1-target", status: 200 },
+          ],
         }),
       );
     });
 
-    it("(pinned as-is) two redirects: redirectChain contains only the INTERMEDIATE hop, dropping the final destination URL entirely", async () => {
+    it("two redirects: redirectChain holds every request in order", async () => {
       const page = await makePage({
         projectId,
         url: "https://example.com/r2",
@@ -555,7 +543,12 @@ describeIntegration("processPageStatusCheck", () => {
         expect.objectContaining({
           statusCode: 302,
           finalUrl: "https://example.com/r2-final",
-          redirectChain: ["https://example.com/r2-mid"], // r2-final is NOT present
+          redirectCount: 2,
+          redirectChain: [
+            { url: "https://example.com/r2", status: 302 },
+            { url: "https://example.com/r2-mid", status: 302 },
+            { url: "https://example.com/r2-final", status: 200 },
+          ],
         }),
       );
     });
@@ -632,7 +625,7 @@ describeIntegration("processPageStatusCheck", () => {
       );
     });
 
-    it("max-redirects boundary: 9 redirects then a final response succeeds; 10 redirects hits the cap and reports 'Too many redirects' with the FIRST response's status code", async () => {
+    it("max-redirects boundary: 10 redirects then a final response succeeds; an 11th reports 'Too many redirects' with the FIRST response's status code", async () => {
       function chainFetch(hops: number) {
         return vi.fn(async (input: RequestInfo | URL) => {
           const url = input.toString();
@@ -653,7 +646,7 @@ describeIntegration("processPageStatusCheck", () => {
         url: "https://example.com/chain-start",
         renderingMode: "static",
       });
-      vi.stubGlobal("fetch", chainFetch(9)); // 9 redirects total (start + 8 hops), 10th fetch is final
+      vi.stubGlobal("fetch", chainFetch(10)); // 10 redirects, the 11th request is final
       await processPageStatusCheck({ data: { pageId: pageOk.id, projectId } });
       const okRows = await db
         .select()
@@ -748,7 +741,7 @@ describeIntegration("processPageStatusCheck", () => {
       );
     });
 
-    it("a mid-chain redirect target fails validation: returns the PRE-redirect URL as final with the validation error message, statusCode null", async () => {
+    it("a mid-chain redirect target fails validation: the redirect's status is kept, with no final status and the validation error", async () => {
       const page = await makePage({
         projectId,
         url: "https://example.com/r-ssrf",
@@ -780,7 +773,8 @@ describeIntegration("processPageStatusCheck", () => {
         .where(eq(pageStateEvents.pageId, page.id));
       expect(eventRows[0]).toEqual(
         expect.objectContaining({
-          statusCode: null,
+          statusCode: 302,
+          finalStatusCode: null,
           finalUrl: "https://example.com/r-ssrf",
           errorMessage: "Resolved IP is in a private or reserved range",
         }),
@@ -793,35 +787,6 @@ describeIntegration("processPageStatusCheck", () => {
   // -------------------------------------------------------------------
 
   describe("fetch failure classification", () => {
-    it("AbortError (timeout): errorMessage is exactly 'Request timed out', statusCode null", async () => {
-      const page = await makePage({
-        projectId,
-        url: "https://example.com/timeout",
-        renderingMode: "static",
-      });
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async () => {
-          const err = new Error("The operation was aborted");
-          err.name = "AbortError";
-          throw err;
-        }),
-      );
-
-      await processPageStatusCheck({ data: { pageId: page.id, projectId } });
-
-      const eventRows = await db
-        .select()
-        .from(pageStateEvents)
-        .where(eq(pageStateEvents.pageId, page.id));
-      expect(eventRows[0]).toEqual(
-        expect.objectContaining({
-          statusCode: null,
-          errorMessage: "Request timed out",
-        }),
-      );
-    });
-
     it("generic connection error: errorMessage is the thrown error's own message", async () => {
       const page = await makePage({
         projectId,
@@ -1161,14 +1126,6 @@ describeIntegration("processPageStatusCheck", () => {
             return htmlResponse("<html><head></head></html>");
           if (url === "https://example.com/robots.txt")
             return allowAllRobotsTxt();
-          if (url.startsWith("http://browserless.test/performance")) {
-            return jsonResponse({
-              data: {
-                statusCode: 200,
-                finalUrl: "https://example.com/auto-page",
-              },
-            });
-          }
           throw new Error(`Unexpected fetch: ${url}`);
         }),
       );
@@ -1230,48 +1187,38 @@ describeIntegration("processPageStatusCheck", () => {
   // -------------------------------------------------------------------
 
   describe("dynamic rendering with Browserless", () => {
-    it("direct crawl returns NO status (technical failure): statusCode/finalUrl/errorMessage are taken from Browserless's result", async () => {
+    it("direct crawl returns NO status: the failure is recorded and the browser is not asked", async () => {
       const page = await makePage({
         projectId,
         url: "https://example.com/dyn-fallback",
         renderingMode: "dynamic",
       });
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async (input: RequestInfo | URL) => {
-          const url = input.toString();
-          if (url === "https://example.com/dyn-fallback")
-            throw new Error("direct crawl unreachable");
-          if (url.startsWith("http://browserless.test/performance")) {
-            return jsonResponse({
-              data: {
-                statusCode: 200,
-                finalUrl: "https://example.com/dyn-fallback-final",
-              },
-            });
-          }
-          throw new Error(`Unexpected fetch: ${url}`);
-        }),
-      );
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+        if (url === "https://example.com/dyn-fallback")
+          throw new Error("direct crawl unreachable");
+        throw new Error(`Unexpected fetch: ${url}`);
+      });
+      vi.stubGlobal("fetch", fetchMock);
 
       await processPageStatusCheck({ data: { pageId: page.id, projectId } });
 
+      expect(fetchMock).toHaveBeenCalledTimes(1);
       const rows = await db
         .select()
         .from(pageStateEvents)
         .where(eq(pageStateEvents.pageId, page.id));
       expect(rows[0]).toEqual(
         expect.objectContaining({
-          statusCode: 200,
-          finalUrl: "https://example.com/dyn-fallback-final",
-          errorMessage: null,
-          canonicalUrl: null, // fetchUrlWithBrowserless never populates content signals (see below)
+          statusCode: null,
+          errorMessage: "direct crawl unreachable",
+          canonicalUrl: null,
           robotsBlocked: null,
         }),
       );
     });
 
-    it("(pinned as-is) direct crawl DID return a status: Browserless's statusCode/finalUrl are ignored entirely, and the 'enhancement' assignment for canonical/metaRobots/title/robotsBlocked runs anyway but is a no-op — fetchUrlWithBrowserless hardcodes all four to null, so the direct crawl's own values always win via `??`", async () => {
+    it("keeps the static signals when the rendered page cannot be had", async () => {
       const page = await makePage({
         projectId,
         url: "https://example.com/dyn-keep-direct",
@@ -1313,8 +1260,8 @@ describeIntegration("processPageStatusCheck", () => {
         .where(eq(pageStateEvents.pageId, page.id));
       expect(rows[0]).toEqual(
         expect.objectContaining({
-          statusCode: 200, // NOT Browserless's 301
-          finalUrl: "https://example.com/dyn-keep-direct", // NOT Browserless's finalUrl
+          statusCode: 200,
+          finalUrl: "https://example.com/dyn-keep-direct",
           canonicalUrl: "https://example.com/dyn-keep-direct",
           metaRobots: "index, follow",
           robotsBlocked: false,
@@ -1355,6 +1302,102 @@ describeIntegration("processPageStatusCheck", () => {
         .from(pageStateEvents)
         .where(eq(pageStateEvents.pageId, page.id));
       expect(rows[0]!.statusCode).toBe(200);
+    });
+  });
+
+  // -------------------------------------------------------------------
+  // Status columns and when signals are written
+  // -------------------------------------------------------------------
+
+  describe("final status and signals", () => {
+    const run = async (
+      url: string,
+      routes: Record<string, () => Response>,
+      stored: { title?: string } = {},
+    ) => {
+      const page = await makePage({ projectId, url, renderingMode: "static" });
+      if (stored.title) {
+        await db
+          .update(pages)
+          .set({ title: stored.title })
+          .where(eq(pages.id, page.id));
+      }
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) => {
+          const route = routes[input.toString()];
+          return route ? route() : allowAllRobotsTxt();
+        }),
+      );
+
+      await processPageStatusCheck({ data: { pageId: page.id, projectId } });
+
+      const [row] = await db.select().from(pages).where(eq(pages.id, page.id));
+      const [event] = await db
+        .select()
+        .from(pageStateEvents)
+        .where(eq(pageStateEvents.pageId, page.id));
+      return { row: row!, event: event! };
+    };
+
+    it("stores a 301 to a 404 with both statuses", async () => {
+      const { row, event } = await run("https://example.com/old", {
+        "https://example.com/old": () => redirectResponse("/gone", 301),
+        "https://example.com/gone": () =>
+          htmlResponse("<title>Not found</title>", 404),
+      });
+
+      expect(row).toMatchObject({
+        statusCode: 301,
+        finalStatusCode: 404,
+        finalUrl: "https://example.com/gone",
+        redirectCount: 1,
+        title: null,
+        signalsCheckedAt: null,
+      });
+      expect(event.redirectChain).toHaveLength(2);
+    });
+
+    it.each([
+      ["with an HTML body", () => htmlResponse("<title>Oops</title>", 500)],
+      ["without a body", () => new Response(null, { status: 500 })],
+    ])("keeps the stored title on a 500 %s", async (_label, respond) => {
+      const { row } = await run(
+        "https://example.com/prices",
+        { "https://example.com/prices": respond },
+        { title: "Preise" },
+      );
+
+      expect(row).toMatchObject({ statusCode: 500, title: "Preise" });
+    });
+
+    it("clears the title of a 200 page that has none", async () => {
+      const { row } = await run(
+        "https://example.com/untitled",
+        {
+          "https://example.com/untitled": () =>
+            htmlResponse("<html><head></head></html>"),
+        },
+        { title: "Preise" },
+      );
+
+      expect(row.title).toBeNull();
+      expect(row.signalsCheckedAt).toEqual(FIXED_NOW);
+    });
+
+    it("stores X-Robots-Tag on the page and on the event", async () => {
+      const { row, event } = await run("https://example.com/hidden", {
+        "https://example.com/hidden": () =>
+          new Response("<html></html>", {
+            headers: {
+              "content-type": "text/html",
+              "x-robots-tag": "noindex",
+            },
+          }),
+      });
+
+      expect(row.xRobotsTag).toBe("noindex");
+      expect(event.xRobotsTag).toBe("noindex");
     });
   });
 

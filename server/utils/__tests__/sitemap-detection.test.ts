@@ -8,15 +8,18 @@ import {
   parseRobotsSitemapUrls,
 } from "#server/utils/sitemap-detection";
 
-// Every test above provides its own `fetcher`, so this mock is never
-// consulted by them. It exists only for the "default fetcher" describe block
-// below, which proves the module's built-in fetcher (used whenever a caller
-// doesn't inject one — i.e. every real, non-test call) is routed through the
-// SSRF validator rather than a raw `fetch`.
-const fetchWithRedirectValidationMock = vi.hoisted(() => vi.fn());
-vi.mock("#server/workers/lib/url-validator", () => ({
-  fetchWithRedirectValidation: fetchWithRedirectValidationMock,
-}));
+// Every test above the last block provides its own `fetcher`. The last block
+// proves the built-in fetcher (every real call) goes through `safeFetch`: the
+// address policy is the real one, and only the socket is watched.
+const connectMock = vi.hoisted(() => vi.fn());
+vi.mock("#server/infra/outbound/safe-fetch", async (importActual) => {
+  const actual =
+    await importActual<typeof import("#server/infra/outbound/safe-fetch")>();
+  return {
+    ...actual,
+    safeFetch: actual.createSafeFetch({ connect: connectMock }),
+  };
+});
 
 describe("parseRobotsSitemapUrls", () => {
   it("extracts sitemap URLs from robots.txt case-insensitively", () => {
@@ -224,46 +227,33 @@ describe("inspectSitemapUrl", () => {
 
 describe("default fetcher — SSRF protection (no custom fetcher supplied)", () => {
   beforeEach(() => {
-    fetchWithRedirectValidationMock.mockReset();
+    connectMock.mockReset();
   });
 
-  it("detectSitemapUrls: routes every probe through the SSRF validator for a metadata-IP rootUrl, never a raw fetch", async () => {
-    fetchWithRedirectValidationMock.mockRejectedValue(
-      new Error("SSRF: private/reserved IP rejected"),
-    );
-
+  it("detectSitemapUrls never connects for a metadata-IP rootUrl", async () => {
     const result = await detectSitemapUrls("http://169.254.169.254/");
 
-    expect(fetchWithRedirectValidationMock).toHaveBeenCalled();
-    for (const call of fetchWithRedirectValidationMock.mock.calls) {
-      expect(call[0]).toMatch(/^http:\/\/169\.254\.169\.254/);
-    }
-    // Every candidate was rejected by the validator, so detection falls back
-    // to the (also unreachable) default sitemap.xml URL rather than ever
-    // having issued a raw request to the metadata endpoint.
+    expect(connectMock).not.toHaveBeenCalled();
     expect(result).toEqual([
       { url: "http://169.254.169.254/sitemap.xml", sources: ["sitemap.xml"] },
     ]);
   });
 
-  it("detectInitialSitemapUrl: falls back to the default URL without bypassing validation for a loopback rootUrl (e.g. the app's own Redis host)", async () => {
-    fetchWithRedirectValidationMock.mockRejectedValue(
-      new Error("SSRF: private/reserved IP rejected"),
-    );
-
+  it("detectInitialSitemapUrl never connects for a loopback rootUrl", async () => {
     await expect(detectInitialSitemapUrl("http://127.0.0.1/")).resolves.toBe(
       "http://127.0.0.1/sitemap.xml",
     );
-    expect(fetchWithRedirectValidationMock).toHaveBeenCalled();
+    expect(connectMock).not.toHaveBeenCalled();
   });
 
-  it("inspectSitemapUrl: an SSRF-rejected sitemap URL yields an empty inspection instead of throwing", async () => {
-    fetchWithRedirectValidationMock.mockRejectedValue(
-      new Error("SSRF: private/reserved IP rejected"),
-    );
-
+  it("inspectSitemapUrl yields an empty inspection for a refused URL", async () => {
     await expect(
-      inspectSitemapUrl("http://169.254.169.254/sitemap.xml"),
-    ).resolves.toEqual({ isIndex: false, urlCount: 0, discoveredSitemaps: [] });
+      inspectSitemapUrl("http://10.0.0.5/sitemap.xml"),
+    ).resolves.toEqual({
+      isIndex: false,
+      urlCount: 0,
+      discoveredSitemaps: [],
+    });
+    expect(connectMock).not.toHaveBeenCalled();
   });
 });

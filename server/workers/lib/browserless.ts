@@ -1,3 +1,7 @@
+import { checkUrl } from "#server/infra/outbound/url-policy";
+
+import { renderPage } from "./browser-render";
+
 const DEFAULT_BROWSERLESS_URL = "https://api.browserless.io/v1";
 
 /**
@@ -16,35 +20,6 @@ export const BROWSERLESS_PERFORMANCE_TIMEOUT_MS = 150_000;
 export function browserlessTimeoutMessage(timeoutMs: number): string {
   return `Browserless request timeout (${Math.round(timeoutMs / 1000)}s)`;
 }
-
-const ANALYTICS_REJECT_REQUEST_PATTERNS = [
-  "/\\/api\\/send(?:[?#].*)?$",
-  "/\\/api\\/collect(?:[?#].*)?$",
-  "/https?:\\/\\/([^/]+\\.)?google-analytics\\.com\\/(?:analytics|gtag)\\.js(?:[?#].*)?$/",
-  "/https?:\\/\\/([^/]+\\.)?google-analytics\\.com\\/(?:g\\/)?collect(?:[?#].*)?$/",
-  "/https?:\\/\\/stats\\.g\\.doubleclick\\.net\\/g\\/collect(?:[?#].*)?$/",
-  "/https?:\\/\\/([^/]+\\.)?googletagmanager\\.com\\/(?:gtag\\/js|gtm\\.js)(?:[?#].*)?$/",
-  "/https?:\\/\\/www\\.googleadservices\\.com\\//",
-  "/https?:\\/\\/googleads\\.g\\.doubleclick\\.net\\//",
-  "/https?:\\/\\/plausible\\.io\\/api\\/event(?:[?#].*)?$/",
-  "/https?:\\/\\/plausible\\.io\\/js\\/script(?:\\.[^/?#]+)?\\.js(?:[?#].*)?$/",
-  "/\\/matomo\\.php(?:[?#].*)?$/",
-  "/\\/matomo\\.js(?:[?#].*)?$/",
-  "/https?:\\/\\/[^/]*(?:posthog\\.com|posthog\\.host)\\/(?:capture|batch|i\\/v0\\/e)(?:[?#].*)?$/",
-  "/https?:\\/\\/api\\.segment\\.io\\/v1\\//",
-  "/https?:\\/\\/cdn\\.segment\\.com\\//",
-  "/https?:\\/\\/api(?:-js)?\\.mixpanel\\.com\\//",
-  "/https?:\\/\\/api(?:2|\\.eu)?\\.amplitude\\.com\\//",
-  "/https?:\\/\\/[^/]*\\.clarity\\.ms\\//",
-  "/https?:\\/\\/[^/]*\\.hotjar\\.com\\//",
-  "/https?:\\/\\/[^/]*\\.fullstory\\.com\\//",
-  "/https?:\\/\\/[^/]*\\.(?:use)?fathom\\.com\\//",
-  "/https?:\\/\\/[^/]*\\.simpleanalytics(?:cdn)?\\.com\\//",
-  "/https?:\\/\\/[^/]*\\.cloudflareinsights\\.com\\//",
-  "/https?:\\/\\/[^/]*\\.cloudflareinsights\\.com\\/cdn-cgi\\/rum(?:[?#].*)?$/",
-  "/https?:\\/\\/[^/]*\\/cdn-cgi\\/zaraz\\//",
-  "/https?:\\/\\/[^/]*\\.pirsch\\.io\\//",
-];
 
 const ANALYTICS_LIGHTHOUSE_BLOCKED_URL_PATTERNS = [
   "*/api/send*",
@@ -81,10 +56,6 @@ const ANALYTICS_LIGHTHOUSE_BLOCKED_URL_PATTERNS = [
 const BROWSERLESS_GHOST_QUERY = {
   stealth: "true",
   blockAds: "true",
-};
-
-type BrowserlessPayload = Record<string, unknown> & {
-  rejectRequestPattern?: string[];
 };
 
 type LighthouseConfig = {
@@ -159,18 +130,6 @@ function mergeUniquePatterns(
   defaults: string[],
 ) {
   return Array.from(new Set([...(existing ?? []), ...defaults]));
-}
-
-export function createBrowserlessContentPayload<T extends BrowserlessPayload>(
-  payload: T,
-): T & { rejectRequestPattern: string[] } {
-  return {
-    ...payload,
-    rejectRequestPattern: mergeUniquePatterns(
-      payload.rejectRequestPattern,
-      ANALYTICS_REJECT_REQUEST_PATTERNS,
-    ),
-  };
 }
 
 export function createBrowserlessPerformancePayload(
@@ -340,4 +299,110 @@ export function hasAnyPerformanceMetric(
   metrics: BrowserlessPerformanceMetrics,
 ): boolean {
   return Object.values(metrics).some((value) => value !== null);
+}
+
+/* ── Browser calls ───────────────────────────────────────────────────────── */
+
+/**
+ * Every Browserless call starts here. The page URL is resolved and judged
+ * first, so a refused URL never reaches the browser.
+ */
+async function assertCallable(pageUrl: string): Promise<void> {
+  if (!isBrowserlessConfigured()) {
+    throw new Error(getBrowserlessMissingConfigMessage());
+  }
+  await checkUrl(pageUrl);
+}
+
+type BrowserCallOptions = { signal?: AbortSignal; timeoutMs?: number };
+
+function abortSignal(
+  { signal, timeoutMs }: BrowserCallOptions,
+  fallbackMs: number,
+): { signal: AbortSignal; timedOut: () => boolean; clear: () => void } {
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), timeoutMs ?? fallbackMs);
+
+  return {
+    signal: signal ? AbortSignal.any([timeout.signal, signal]) : timeout.signal,
+    timedOut: () => timeout.signal.aborted,
+    clear: () => clearTimeout(timer),
+  };
+}
+
+function timeoutError(
+  error: unknown,
+  abort: { timedOut: () => boolean },
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+): unknown {
+  const aborted = (error as Error | null)?.name === "AbortError";
+  if (abort.timedOut() || (aborted && !signal?.aborted)) {
+    return new Error(browserlessTimeoutMessage(timeoutMs), { cause: error });
+  }
+  return error;
+}
+
+/**
+ * The DOM after client-side rendering. Every request the page makes is checked
+ * before the browser sends it.
+ */
+export async function renderContent(
+  url: string,
+  options: BrowserCallOptions = {},
+): Promise<{ html: string }> {
+  await assertCallable(url);
+
+  const timeoutMs = options.timeoutMs ?? BROWSERLESS_PERFORMANCE_TIMEOUT_MS;
+  const abort = abortSignal(options, timeoutMs);
+  const { url: endpoint, headers } = createBrowserlessRequest("/");
+  try {
+    return await renderPage({
+      endpoint: endpoint.replace(/^http/, "ws"),
+      headers,
+      url,
+      signal: abort.signal,
+    });
+  } catch (error) {
+    throw timeoutError(error, abort, options.signal, timeoutMs);
+  } finally {
+    abort.clear();
+  }
+}
+
+/**
+ * The raw Lighthouse result; read it with `extractBrowserlessPerformance`.
+ *
+ * Browserless runs Lighthouse in a browser this process cannot reach, so only
+ * `url` itself is checked: its redirects and subresources are not (ADR-011).
+ */
+export async function runLighthouse(
+  url: string,
+  options: BrowserCallOptions = {},
+): Promise<unknown> {
+  await assertCallable(url);
+
+  const timeoutMs = options.timeoutMs ?? BROWSERLESS_PERFORMANCE_TIMEOUT_MS;
+  const abort = abortSignal(options, timeoutMs);
+  const request = createBrowserlessRequest("/performance");
+  try {
+    const response = await fetch(request.url, {
+      method: "POST",
+      signal: abort.signal,
+      headers: { "Content-Type": "application/json", ...request.headers },
+      body: JSON.stringify(createBrowserlessPerformancePayload(url)),
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        `Browserless error: ${response.status} ${response.statusText}`,
+      );
+    }
+
+    return await response.json();
+  } catch (error) {
+    throw timeoutError(error, abort, options.signal, timeoutMs);
+  } finally {
+    abort.clear();
+  }
 }

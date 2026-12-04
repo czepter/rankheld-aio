@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  createBrowserlessContentPayload,
   createBrowserlessPerformancePayload,
   createBrowserlessRequest,
   isBrowserlessConfigured,
@@ -68,27 +67,6 @@ describe("browserless config", () => {
     expect(isBrowserlessConfigured()).toBe(true);
   });
 
-  it("rejects analytics collector requests from rendered page visits", () => {
-    const payload = createBrowserlessContentPayload({
-      url: "https://example.com/",
-    });
-
-    expect(payload).toMatchObject({
-      url: "https://example.com/",
-      rejectRequestPattern: expect.arrayContaining([
-        "/\\/api\\/send(?:[?#].*)?$",
-        "/\\/api\\/collect(?:[?#].*)?$",
-        "/https?:\\/\\/([^/]+\\.)?google-analytics\\.com\\/(?:g\\/)?collect(?:[?#].*)?$/",
-        "/https?:\\/\\/plausible\\.io\\/api\\/event(?:[?#].*)?$/",
-        "/\\/matomo\\.php(?:[?#].*)?$/",
-        "/https?:\\/\\/[^/]*(?:posthog\\.com|posthog\\.host)\\/(?:capture|batch|i\\/v0\\/e)(?:[?#].*)?$/",
-        "/https?:\\/\\/api\\.segment\\.io\\/v1\\//",
-        "/https?:\\/\\/api(?:2|\\.eu)?\\.amplitude\\.com\\//",
-        "/https?:\\/\\/[^/]*\\.clarity\\.ms\\//",
-      ]),
-    });
-  });
-
   it("blocks analytics collector requests during Lighthouse performance runs", () => {
     const payload = createBrowserlessPerformancePayload("https://example.com/");
 
@@ -111,6 +89,5 @@ describe("browserless config", () => {
         },
       },
     });
-    expect(payload).not.toHaveProperty("rejectRequestPattern");
   });
 });

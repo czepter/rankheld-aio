@@ -1,6 +1,7 @@
 import { UnrecoverableError } from "bullmq";
 import { describe, expect, it } from "vitest";
 
+import { UrlValidationError } from "#server/infra/outbound/url-policy";
 import { ServiceError } from "#server/services/errors";
 
 import {
@@ -8,7 +9,6 @@ import {
   missingRow,
   toJobError,
 } from "../job-failures";
-import { UrlValidationError } from "../url-validator";
 
 describe("missingRow", () => {
   it("dead-letters, and keeps the message verbatim", () => {
@@ -28,7 +28,8 @@ describe("isPermanentUrlValidationFailure", () => {
       "INVALID_SCHEME",
       "NO_HOSTNAME",
       "PRIVATE_IP_DETECTED",
-      "DNS_REBINDING_DETECTED",
+      "CREDENTIALS_IN_URL",
+      "PORT_NOT_ALLOWED",
     ]) {
       expect(
         isPermanentUrlValidationFailure(new UrlValidationError("x", code)),

@@ -4,7 +4,6 @@ import {
   extractCanonicalHref,
   extractMetaRobotsContent,
   extractTitle,
-  isBlockedByRobotsTxt,
   processPageStatusCheck,
 } from "./page-status-check";
 
@@ -54,14 +53,22 @@ vi.mock("#server/services/events/project-events", async (importActual) => {
   };
 });
 
-vi.mock("../lib/url-validator", () => ({
-  UrlValidationError: class UrlValidationError extends Error {},
-  validateUrl: vi.fn(async () => undefined),
-  // Delegates to the stubbed global fetch so robots.txt fixtures still apply.
-  fetchWithRedirectValidation: vi.fn((url: string, init?: RequestInit) =>
-    globalThis.fetch(url, init),
-  ),
+vi.mock("node:dns/promises", () => ({
+  lookup: vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]),
 }));
+vi.mock("#server/workers/lib/browser-render", async () => ({
+  renderPage: (await import("#server/test/outbound")).renderViaGlobalFetch,
+}));
+
+vi.mock("#server/infra/outbound/safe-fetch", async (importActual) => {
+  const actual =
+    await importActual<typeof import("#server/infra/outbound/safe-fetch")>();
+  const { connectViaGlobalFetch } = await import("#server/test/outbound");
+  return {
+    ...actual,
+    safeFetch: actual.createSafeFetch({ connect: connectViaGlobalFetch }),
+  };
+});
 
 describe("processPageStatusCheck", () => {
   beforeEach(() => {
@@ -166,7 +173,7 @@ describe("processPageStatusCheck", () => {
     );
   });
 
-  it("keeps a direct 200 status when Browserless reports a conflicting redirect", async () => {
+  it("takes a dynamic page's status from the static fetch, never from the browser", async () => {
     mocks.loadPageForStatusCheck.mockResolvedValueOnce({
       id: 191,
       projectId: 50,
@@ -202,16 +209,6 @@ describe("processPageStatusCheck", () => {
               headers: { "content-type": "text/html; charset=utf-8" },
             },
           );
-        }
-
-        if (url.startsWith("http://browserless:3000/performance?")) {
-          return Response.json({
-            data: {
-              statusCode: 301,
-              finalUrl:
-                "https://50mm-freunde.de/bayrische-jagdhuettenhochzeit-in-thueringen/",
-            },
-          });
         }
 
         throw new Error(`Unexpected fetch: ${url}`);
@@ -358,8 +355,19 @@ describe("processPageStatusCheck", () => {
     expect(mocks.recordPageStatusEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: 301,
+        finalStatusCode: 200,
+        redirectCount: 1,
         finalUrl: "https://50mm-freunde.de/story/redirect-target/",
-        redirectChain: [],
+        redirectChain: [
+          {
+            url: "https://50mm-freunde.de/story/redirect-source/",
+            status: 301,
+          },
+          {
+            url: "https://50mm-freunde.de/story/redirect-target/",
+            status: 200,
+          },
+        ],
       }),
     );
     expect(mocks.publishProjectEvent).toHaveBeenCalledWith(
@@ -371,6 +379,100 @@ describe("processPageStatusCheck", () => {
         }),
       }),
     );
+  });
+
+  describe("what a check writes", () => {
+    const url = "https://50mm-freunde.de/preise/";
+
+    const check = async (
+      page: () => Response,
+      renderingMode: "static" | "dynamic" = "static",
+    ) => {
+      mocks.loadPageForStatusCheck.mockResolvedValueOnce({
+        id: 191,
+        projectId: 50,
+        url,
+        renderingMode,
+      });
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+        input.toString() === url
+          ? page()
+          : new Response("User-agent: *\nAllow: /"),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      await processPageStatusCheck({ data: { pageId: 191 } });
+
+      return {
+        update: mocks.updatePageAfterStatusCheck.mock.calls[0]?.[1] as Record<
+          string,
+          unknown
+        >,
+        fetchMock,
+      };
+    };
+
+    const html = (body: string, status = 200, headers: HeadersInit = {}) =>
+      new Response(body, {
+        status,
+        headers: { "content-type": "text/html", ...headers },
+      });
+
+    it.each([404, 500])("keeps the stored signals on a %i", async (status) => {
+      const { update } = await check(() => html("<title>Oops</title>", status));
+
+      expect(update).toMatchObject({
+        statusCode: status,
+        finalStatusCode: status,
+      });
+      expect(update).not.toHaveProperty("title");
+      expect(update).not.toHaveProperty("signalsCheckedAt");
+    });
+
+    it("keeps the stored signals for a non-HTML response", async () => {
+      const { update } = await check(
+        () =>
+          new Response("%PDF", {
+            headers: { "content-type": "application/pdf" },
+          }),
+      );
+
+      expect(update).toMatchObject({ statusCode: 200 });
+      expect(update).not.toHaveProperty("title");
+    });
+
+    it("writes null for a signal a read page does not have", async () => {
+      const { update } = await check(() => html("<html></html>"));
+
+      expect(update).toMatchObject({
+        title: null,
+        canonicalUrl: null,
+        metaRobots: null,
+        xRobotsTag: null,
+        signalsCheckedAt: expect.any(Date),
+      });
+    });
+
+    it("stores X-Robots-Tag", async () => {
+      const { update } = await check(() =>
+        html("<html></html>", 200, { "x-robots-tag": "noindex" }),
+      );
+
+      expect(update).toMatchObject({ xRobotsTag: "noindex" });
+    });
+
+    it("does not render an error page of a dynamic site", async () => {
+      const { fetchMock } = await check(
+        () => html("<title>Oops</title>", 500),
+        "dynamic",
+      );
+
+      expect(
+        fetchMock.mock.calls.filter(([input]) =>
+          input.toString().includes("browserless"),
+        ),
+      ).toEqual([]);
+    });
   });
 
   // Two `it.skip` stubs whose bodies were `expect(true).toBe(true)` used to
@@ -480,25 +582,5 @@ describe("extractMetaRobotsContent", () => {
 
   it("returns null when no robots meta content exists", () => {
     expect(extractMetaRobotsContent("<html><head></head></html>")).toBeNull();
-  });
-});
-
-describe("isBlockedByRobotsTxt", () => {
-  it("matches the most specific robots.txt allow and disallow rule", () => {
-    const robotsTxt = [
-      "User-agent: *",
-      "Disallow: /private/",
-      "Allow: /private/public/",
-    ].join("\n");
-
-    expect(
-      isBlockedByRobotsTxt(robotsTxt, "https://50mm-freunde.de/private/story/"),
-    ).toBe(true);
-    expect(
-      isBlockedByRobotsTxt(
-        robotsTxt,
-        "https://50mm-freunde.de/private/public/story/",
-      ),
-    ).toBe(false);
   });
 });

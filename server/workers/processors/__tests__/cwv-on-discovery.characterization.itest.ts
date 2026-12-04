@@ -33,7 +33,7 @@ import { makePage, makeProject, makeUser } from "#server/test/factories";
  *    `vi.stubGlobal("fetch", ...)`, routed by URL. An unmatched URL throws
  *    loudly so a test can't silently pass on the wrong request.
  *
- * 2. "../../lib/url-validator" — `validateUrl` does a real `dns/promises`
+ * 2. "#server/infra/outbound/url-policy" — `checkUrl` does a real `dns/promises`
  *    lookup, a real network call under plain Node/Vitest (forbidden by the
  *    task brief). Replaced with a `vi.fn()` that resolves
  *    `{ valid: true, pinnedIp: "203.0.113.10" }` by default; individual
@@ -82,21 +82,17 @@ vi.mock("ioredis", () => ({
   }),
 }));
 
-vi.mock("../../lib/url-validator", () => ({
-  UrlValidationError: class UrlValidationError extends Error {
-    code: string;
-    constructor(message: string, code: string) {
-      super(message);
-      this.name = "UrlValidationError";
-      this.code = code;
-    }
+vi.mock("#server/infra/outbound/url-policy", async (importActual) => ({
+  ...(await importActual<typeof import("#server/infra/outbound/url-policy")>()),
+  checkUrl: async (url: string) => {
+    await validateUrlMock(url);
+    return { url: new URL(url), address: "93.184.216.34" };
   },
-  validateUrl: validateUrlMock,
 }));
 
 const { processCwvOnDiscovery } = await import("../cwv-on-discovery");
 const { UrlValidationError: MockUrlValidationError } =
-  await import("../../lib/url-validator");
+  await import("#server/infra/outbound/url-policy");
 
 function browserlessResponse(body: unknown, status = 200) {
   return {

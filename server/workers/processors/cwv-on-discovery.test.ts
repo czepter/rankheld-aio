@@ -74,9 +74,10 @@ vi.mock("#server/services/events/project-events", () => ({
   publishProjectEvent: mocks.publishProjectEvent,
 }));
 
-vi.mock("../lib/url-validator", () => ({
+vi.mock("#server/infra/outbound/url-policy", async (importActual) => ({
+  ...(await importActual<typeof import("#server/infra/outbound/url-policy")>()),
   UrlValidationError: mocks.UrlValidationError,
-  validateUrl: mocks.validateUrl,
+  checkUrl: mocks.validateUrl,
 }));
 
 vi.mock("drizzle-orm", () => ({

@@ -9,21 +9,13 @@ import { missingRow, toJobError } from "../lib/job-failures";
 import { componentLogger } from "#server/infra/logger";
 import { jobLogger } from "../lib/job-logger";
 
-import {
-  validateUrl,
-  UrlValidationError,
-  fetchWithRedirectValidation,
-} from "../lib/url-validator";
+import { safeFetch } from "#server/infra/outbound/safe-fetch";
 import {
   publishProjectEvent,
   createRenderingDetectProgressEvent,
   createRenderingDetectCompleteEvent,
 } from "#server/services/events/project-events";
-import {
-  createBrowserlessContentPayload,
-  createBrowserlessRequest,
-  isBrowserlessConfigured,
-} from "../lib/browserless";
+import { isBrowserlessConfigured, renderContent } from "../lib/browserless";
 /** Module-level for the analysis helpers; rebound per job in the processor. */
 const log = componentLogger("renderingDetect");
 
@@ -44,96 +36,8 @@ interface RenderingDetectionResult {
   sampledUrls: string[];
   detectionTimestamp: Date;
   success: boolean;
-}
-
-/**
- * Fetch a URL with timeout and error handling
- */
-async function fetchUrl(
-  url: string,
-  timeoutMs: number = 10000,
-  useBrowserless: boolean = false,
-): Promise<{
-  content: string;
-  statusCode: number;
-  executionTime?: number;
-}> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  const startTime = performance.now();
-
-  try {
-    // Validate URL to prevent SSRF (pins IP for TOCTOU protection)
-    try {
-      await validateUrl(url);
-    } catch (error) {
-      if (error instanceof UrlValidationError) {
-        log.warn({ reason: error.message }, "URL failed validation");
-      } else {
-        log.warn({ err: error }, "URL failed validation");
-      }
-      throw error;
-    }
-
-    let fetchUrl = url;
-    const headers: HeadersInit = {
-      "User-Agent": "RankHeld/1.0 (+https://rankheld.io)",
-    };
-    const requestInit: RequestInit = {
-      signal: controller.signal,
-      headers,
-    };
-
-    const shouldUseBrowserless = useBrowserless && isBrowserlessConfigured();
-
-    if (shouldUseBrowserless) {
-      // Use Browserless /content endpoint for rendered content
-      const browserlessRequest = createBrowserlessRequest("/content");
-      fetchUrl = browserlessRequest.url;
-      Object.assign(headers, {
-        "Content-Type": "application/json",
-        ...browserlessRequest.headers,
-      });
-      requestInit.method = "POST";
-      requestInit.body = JSON.stringify(
-        createBrowserlessContentPayload({ url }),
-      );
-    }
-
-    // Browserless requests go to our own configured Browserless endpoint
-    // (not user-controlled), so a plain `fetch` is fine there. The direct
-    // crawl fetches the project's own URL, so it goes through
-    // `fetchWithRedirectValidation`: SSRF-checked and pinned-IP-verified at
-    // every hop, so a validated public URL that redirects to a private/
-    // metadata IP is rejected instead of silently followed.
-    const response = shouldUseBrowserless
-      ? await fetch(fetchUrl, requestInit)
-      : await fetchWithRedirectValidation(fetchUrl, requestInit);
-
-    const executionTime = performance.now() - startTime;
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    let content: string;
-
-    if (shouldUseBrowserless) {
-      // Browserless returns JSON with data.content
-      const json = (await response.json()) as { data?: { html?: string } };
-      content = json.data?.html || "";
-    } else {
-      content = await response.text();
-    }
-
-    return {
-      content,
-      statusCode: response.status,
-      executionTime,
-    };
-  } finally {
-    clearTimeout(timeout);
-  }
+  status?: "skipped";
+  reason?: "browserless-not-configured";
 }
 
 /**
@@ -159,33 +63,26 @@ function extractTextContent(html: string): string {
  */
 async function analyzeUrl(url: string): Promise<RenderingSignals | null> {
   try {
-    // Validate URL to prevent SSRF attacks (pins IP for TOCTOU protection)
-    try {
-      await validateUrl(url);
-    } catch (validationError) {
-      if (validationError instanceof UrlValidationError) {
-        log.warn(
-          {
-            url,
-            reason: validationError.message,
-            code: validationError.code,
-          },
-          "URL failed validation",
-        );
-      } else {
-        log.warn({ err: validationError, url }, "URL failed validation");
-      }
+    // Fetch initial HTML (static content)
+    const staticResult = await safeFetch(url);
+    const status = staticResult.finalStatus ?? 0;
+    if (staticResult.error || status < 200 || status > 299) {
+      log.warn(
+        { url, status, code: staticResult.error?.code },
+        "sampled URL could not be read",
+      );
       return null;
     }
-
-    // Fetch initial HTML (static content)
-    const staticResult = await fetchUrl(url, 10000, false);
-    const staticContent = staticResult.content;
+    if (staticResult.body === null) return null;
+    const staticContent = staticResult.body.toString("utf8");
     const staticDomSize = staticContent.length;
 
     // Fetch with Browserless (rendered content)
-    const dynamicResult = await fetchUrl(url, 15000, true);
-    const dynamicContent = dynamicResult.content;
+    const renderStartedAt = performance.now();
+    const { html: dynamicContent } = await renderContent(url, {
+      timeoutMs: 15000,
+    });
+    const renderTimeMs = performance.now() - renderStartedAt;
     const dynamicDomSize = dynamicContent.length;
 
     // Extract and compare text content
@@ -208,7 +105,7 @@ async function analyzeUrl(url: string): Promise<RenderingSignals | null> {
       dynamicContent.toLowerCase().includes("__next") ||
       dynamicContent.toLowerCase().includes("react-root");
 
-    const scriptExecutionTime = dynamicResult.executionTime || 0;
+    const scriptExecutionTime = renderTimeMs;
 
     return {
       staticDomSize,
@@ -327,6 +224,23 @@ export async function processRenderingDetection(job: {
       throw missingRow(`Project ${projectId} not found`);
     }
 
+    // Without a browser there is nothing to compare the static HTML against,
+    // so the stored mode stays as it is.
+    if (!isBrowserlessConfigured()) {
+      log.info("Browserless is not configured; skipping rendering detection");
+      return {
+        status: "skipped",
+        reason: "browserless-not-configured",
+        projectId,
+        detectedMode: "auto",
+        confidence: 0,
+        signals: [],
+        sampledUrls: [],
+        detectionTimestamp: new Date(),
+        success: true,
+      };
+    }
+
     // Sample representative URLs
     const sampledUrls = await sampleProjectUrls(projectId, 4);
 
@@ -345,47 +259,19 @@ export async function processRenderingDetection(job: {
 
     log.debug({ sampledUrls: sampledUrls.length }, "analyzing sampled URLs");
 
-    // Validate URLs before analysis (pins IPs for TOCTOU protection)
-    const validatedUrls: string[] = [];
-
-    for (const url of sampledUrls) {
-      try {
-        await validateUrl(url);
-        validatedUrls.push(url);
-      } catch (validationError) {
-        if (validationError instanceof UrlValidationError) {
-          log.warn(
-            {
-              url,
-              reason: validationError.message,
-              code: validationError.code,
-            },
-            "sampled URL failed pre-analysis validation",
-          );
-        } else {
-          log.warn(
-            { err: validationError, url },
-            "sampled URL failed pre-analysis validation",
-          );
-        }
-        // Skip invalid URLs
-      }
-    }
-
-    // Analyze each validated URL
+    // Analyze each URL
     const signals: RenderingSignals[] = [];
 
-    for (let i = 0; i < validatedUrls.length; i++) {
-      const url = validatedUrls[i];
+    for (const [i, url] of sampledUrls.entries()) {
       log.debug(
-        { url, index: i + 1, total: validatedUrls.length },
+        { url, index: i + 1, total: sampledUrls.length },
         "analyzing URL",
       );
 
       // Emit progress event for each URL
       await publishProjectEvent(
         projectId,
-        createRenderingDetectProgressEvent(url, i + 1, validatedUrls.length),
+        createRenderingDetectProgressEvent(url, i + 1, sampledUrls.length),
       );
 
       const signal = await analyzeUrl(url);
