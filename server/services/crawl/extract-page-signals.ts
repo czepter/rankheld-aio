@@ -113,8 +113,11 @@ function decode(body: Buffer, contentType: string | null): string {
 
 /* ── Small helpers ──────────────────────────────────────────────────────── */
 
+/** Matches only what has to change: most whitespace is a single space already. */
+const UNCOLLAPSED = /\s{2,}|[^\S ]/g;
+
 function collapse(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
+  return value.replace(UNCOLLAPSED, " ").trim();
 }
 
 /** Cuts without splitting a surrogate pair, which Postgres `jsonb` refuses. */
@@ -220,6 +223,12 @@ function visibleText(root: Node): string {
 const SEGMENT_CHUNK = 2_000;
 
 /**
+ * Latin letters between spaces, with at most one closing mark: one word in every
+ * locale. Most text is this, and asking the segmenter costs far more.
+ */
+const PLAIN_WORD = /(?<![^ ])[A-Za-zÀ-ÖØ-öø-ÿ]+[.,;:!?]?(?![^ ])/g;
+
+/**
  * Word-like segments, which also counts Chinese, Japanese and Thai. Long text is
  * segmented in pieces cut at a space or a full stop, because the cost of one
  * `segment()` call grows faster than its length.
@@ -233,15 +242,22 @@ function countWords(text: string, lang: string | undefined): number {
   }
 
   let count = 0;
+  const rest = collapse(
+    text.replace(PLAIN_WORD, () => {
+      count += 1;
+      return "";
+    }),
+  );
+
   let start = 0;
-  while (start < text.length) {
-    let end = Math.min(start + SEGMENT_CHUNK, text.length);
-    if (end < text.length) {
-      const piece = text.slice(start, end);
+  while (start < rest.length) {
+    let end = Math.min(start + SEGMENT_CHUNK, rest.length);
+    if (end < rest.length) {
+      const piece = rest.slice(start, end);
       const at = Math.max(piece.lastIndexOf(" "), piece.lastIndexOf("。"));
       if (at > 0) end = start + at + 1;
     }
-    for (const segment of segmenter.segment(text.slice(start, end))) {
+    for (const segment of segmenter.segment(rest.slice(start, end))) {
       if (segment.isWordLike) count += 1;
     }
     start = end;
@@ -348,7 +364,7 @@ function collect(document: Node): Collected {
   let length = 0;
   let afterSpace = true;
   const write = (value: string) => {
-    let chunk = value.replace(/\s+/g, " ");
+    let chunk = value.replace(UNCOLLAPSED, " ");
     if (afterSpace && chunk.startsWith(" ")) chunk = chunk.slice(1);
     if (!chunk) return;
     parts.push(chunk);

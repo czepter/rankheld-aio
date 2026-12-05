@@ -146,6 +146,22 @@ describe("words and content hash", () => {
     expect(read(page("alpha beta ".repeat(3000))).wordCount).toBe(6000);
   });
 
+  // Plain words are counted without the segmenter; the result must not differ.
+  it.each(["en", "de", "fi", "th", "ja"])(
+    "counts mixed text as the segmenter does (%s)",
+    (lang) => {
+      const text =
+        "Straße naïve word. word, word: word? don't e-mail U.S.A. a:b a_b " +
+        "3.5 £5 C++ x² × ÷ (note) “quoted” wait?! - ... Ελληνικά слово " +
+        "日本語の文章 ฉันกินข้าว 한국어 oné ́two end";
+      const segments = new Intl.Segmenter(lang, { granularity: "word" });
+      const expected = [...segments.segment(text)].filter((s) => s.isWordLike);
+
+      const html = `<html lang="${lang}"><body><p>${text}</p></body></html>`;
+      expect(read(html).wordCount).toBe(expected.length);
+    },
+  );
+
   it("gives the same hash for another casing and spacing", () => {
     const a = read(page("<p>Hello   World</p>\n\n<p>Again</p>"));
     const b = read(page("<p>hello world</p><p>AGAIN</p>"));
