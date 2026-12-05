@@ -309,6 +309,41 @@ export default withNuxt(
     },
   },
   {
+    // Server code never calls `fetch` itself: a URL that came from a user goes
+    // through `safeFetch` (server/infra/outbound), which checks every hop. The
+    // file exempted here calls a fixed first-party endpoint; its target is
+    // configuration, not input.
+    files: ["server/**/*.ts"],
+    ignores: [
+      "server/workers/lib/serp/dataforseo.ts",
+      "server/test/**/*.ts",
+      "**/__tests__/**",
+      "**/*.test.ts",
+      "**/*.itest.ts",
+    ],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        {
+          name: "fetch",
+          message: "Use safeFetch from #server/infra/outbound/safe-fetch.",
+        },
+        {
+          name: "$fetch",
+          message: "Use safeFetch from #server/infra/outbound/safe-fetch.",
+        },
+      ],
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "globalThis",
+          property: "fetch",
+          message: "Use safeFetch from #server/infra/outbound/safe-fetch.",
+        },
+      ],
+    },
+  },
+  {
     files: ["server/repositories/**/*.ts"],
     rules: {
       "no-restricted-imports": [

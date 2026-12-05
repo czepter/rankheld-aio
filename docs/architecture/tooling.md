@@ -13,7 +13,8 @@ Pinned versions and rationale for new dependencies introduced in v2. Audience: a
 | `ioredis`              | 5.x        | Redis client                               | BullMQ's preferred driver; pipelines, Lua scripting, Pub/Sub                     |
 | `postgres`             | 3.x        | Postgres driver                            | Lighter and faster than `pg`; works with Drizzle                                 |
 | `undici`               | 6.x        | Raw HTTP for static-rendered status checks | Node-native; supports `redirect: 'manual'` for hop-by-hop redirect chain capture |
-| `puppeteer-core`       | 22.x       | Worker→Browserless WebSocket               | No bundled Chromium (uses self-hosted Browserless service)                       |
+| `puppeteer-core`       | 26.x       | Worker→Browserless WebSocket               | No bundled Chromium (uses self-hosted Browserless service)                       |
+| `lighthouse`           | 13.7.0     | Core Web Vitals runs                       | Runs in a child process of the worker; pinned exactly, see ADR-011               |
 | `fast-xml-parser`      | 4.x        | Sitemap XML parsing                        | Streaming-capable; tolerant to malformed XML                                     |
 | `p-limit`              | 5.x        | Concurrency control inside workers         | Same pattern v1 used; documented in prior memory                                 |
 | `jose`                 | 5.x        | JWT for OAuth state                        | CSRF protection on `/api/gsc/oauth/callback`                                     |
@@ -35,7 +36,6 @@ These are already pinned and need not be revisited unless version constraints co
 ## Notable absences
 
 - **No `@timescale/timescaledb` SDK** — hypertable DDL is raw SQL inside Drizzle migrations
-- **No `lighthouse` npm package** — Lighthouse runs server-side inside the Browserless container via its `/performance` endpoint
 - **No `pg` driver** — replaced by `postgres` (lighter, faster)
 - **No `socket.io` / WebSocket libs** — SSE chosen per ADR-008
 

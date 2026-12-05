@@ -357,3 +357,15 @@ export async function listReauthRequiredByProjectIds(
     reauthRequiredAt: row.reauthRequiredAt!,
   }));
 }
+
+/**
+ * The project's property with its OAuth connection and the project's owner;
+ * a project has at most one property.
+ */
+export async function findByProjectIdWithConnection(projectId: number) {
+  const property = await db.query.projectGscProperties.findFirst({
+    where: eq(projectGscProperties.projectId, projectId),
+    with: { gscConnection: true, project: true },
+  });
+  return property ?? null;
+}

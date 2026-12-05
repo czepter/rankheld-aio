@@ -11,16 +11,10 @@ import { missingRow, toJobError } from "../lib/job-failures";
 import { componentLogger } from "#server/infra/logger";
 import { jobLogger } from "../lib/job-logger";
 
-import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
-  BROWSERLESS_PERFORMANCE_TIMEOUT_MS,
-  browserlessTimeoutMessage,
-  createBrowserlessPerformancePayload,
-  createBrowserlessRequest,
   extractBrowserlessPerformance,
-  getBrowserlessMissingConfigMessage,
   hasAnyPerformanceMetric,
-  isBrowserlessConfigured,
+  runLighthouse,
 } from "../lib/browserless";
 /** Module-level for the Browserless helper; rebound per job in the processor. */
 const log = componentLogger("cwvOnDiscovery");
@@ -33,62 +27,15 @@ interface CwvOnDiscoveryJob {
 }
 
 /**
- * Call Browserless /performance endpoint with timeout and error handling
- * Validates URL before request to prevent SSRF
+ * Lighthouse run for one page. The client checks the URL before the browser
+ * sees it.
  */
-async function fetchBrowserlessPerformance(
-  pageUrl: string,
-  timeoutMs: number = BROWSERLESS_PERFORMANCE_TIMEOUT_MS,
-): Promise<unknown> {
-  if (!isBrowserlessConfigured()) {
-    throw new Error(getBrowserlessMissingConfigMessage());
-  }
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
+async function fetchBrowserlessPerformance(pageUrl: string): Promise<unknown> {
   try {
-    // Validate URL before request to prevent SSRF (pins IP for TOCTOU protection)
-    try {
-      await validateUrl(pageUrl);
-    } catch (error) {
-      if (error instanceof UrlValidationError) {
-        log.warn({ pageUrl, reason: error.message }, "URL failed validation");
-        throw error;
-      }
-      throw error;
-    }
-
-    const browserlessRequest = createBrowserlessRequest("/performance");
-
-    const response = await fetch(browserlessRequest.url, {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        ...browserlessRequest.headers,
-      },
-      body: JSON.stringify(createBrowserlessPerformancePayload(pageUrl)),
-    });
-
-    if (!response.ok) {
-      throw new Error(
-        `Browserless error: ${response.status} ${response.statusText}`,
-      );
-    }
-
-    return await response.json();
-  } catch (error: unknown) {
-    const err = error as Error & { name?: string };
-    log.warn({ err: error }, "Browserless /performance failed");
-
-    if (err.name === "AbortError") {
-      throw new Error(browserlessTimeoutMessage(timeoutMs), { cause: error });
-    }
-
+    return await runLighthouse(pageUrl);
+  } catch (error) {
+    log.warn({ err: error, pageUrl }, "Lighthouse run failed");
     throw error;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -116,13 +63,11 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     const projectId = page.projectId;
     effectiveProjectId = projectId;
 
-    // Call Browserless /performance endpoint
-    log.debug("calling Browserless");
-    const browserlessResponse = await fetchBrowserlessPerformance(pageUrl);
+    log.debug("running Lighthouse");
+    const lighthouseResult = await fetchBrowserlessPerformance(pageUrl);
 
     // Extract metrics and scores
-    const { metrics, scores } =
-      extractBrowserlessPerformance(browserlessResponse);
+    const { metrics, scores } = extractBrowserlessPerformance(lighthouseResult);
 
     // A response we cannot read a single metric out of is a failed run, not a
     // measurement of nothing: stored as null columns it is indistinguishable
@@ -130,9 +75,7 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     // those nulls as 0 — which scores "good" on every vital. Falls through to
     // the catch below, which writes the row with an `errorMessage` on it.
     if (!hasAnyPerformanceMetric(metrics)) {
-      throw new Error(
-        "Browserless /performance returned no Lighthouse metrics",
-      );
+      throw new Error("Lighthouse returned no metrics");
     }
 
     // Upsert into cwv_runs
@@ -196,7 +139,7 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     if (error instanceof Error && error.message.includes("timeout")) {
       log.warn(
         { retry: "exponential-backoff" },
-        "Browserless timed out; the job will be retried",
+        "Lighthouse timed out; the job will be retried",
       );
     }
 

@@ -1,7 +1,14 @@
+import pLimit from "p-limit";
+
+import { checkUrl } from "#server/infra/outbound/url-policy";
+
+import { renderPage, type RenderRequest } from "./browser-render";
+import { runInLighthouseProcess } from "./lighthouse-process";
+
 const DEFAULT_BROWSERLESS_URL = "https://api.browserless.io/v1";
 
 /**
- * Client-side abort budget for Lighthouse `/performance` calls.
+ * Client-side abort budget for one browser call.
  *
  * This MUST stay above the Browserless container's own `TIMEOUT` (120000 in
  * the compose files). When the two are equal — both were 30000 — the run
@@ -13,38 +20,12 @@ const DEFAULT_BROWSERLESS_URL = "https://api.browserless.io/v1";
  */
 export const BROWSERLESS_PERFORMANCE_TIMEOUT_MS = 150_000;
 
+/** Each run is a process of its own and a browser of its own. */
+const lighthouseSlots = pLimit(2);
+
 export function browserlessTimeoutMessage(timeoutMs: number): string {
   return `Browserless request timeout (${Math.round(timeoutMs / 1000)}s)`;
 }
-
-const ANALYTICS_REJECT_REQUEST_PATTERNS = [
-  "/\\/api\\/send(?:[?#].*)?$",
-  "/\\/api\\/collect(?:[?#].*)?$",
-  "/https?:\\/\\/([^/]+\\.)?google-analytics\\.com\\/(?:analytics|gtag)\\.js(?:[?#].*)?$/",
-  "/https?:\\/\\/([^/]+\\.)?google-analytics\\.com\\/(?:g\\/)?collect(?:[?#].*)?$/",
-  "/https?:\\/\\/stats\\.g\\.doubleclick\\.net\\/g\\/collect(?:[?#].*)?$/",
-  "/https?:\\/\\/([^/]+\\.)?googletagmanager\\.com\\/(?:gtag\\/js|gtm\\.js)(?:[?#].*)?$/",
-  "/https?:\\/\\/www\\.googleadservices\\.com\\//",
-  "/https?:\\/\\/googleads\\.g\\.doubleclick\\.net\\//",
-  "/https?:\\/\\/plausible\\.io\\/api\\/event(?:[?#].*)?$/",
-  "/https?:\\/\\/plausible\\.io\\/js\\/script(?:\\.[^/?#]+)?\\.js(?:[?#].*)?$/",
-  "/\\/matomo\\.php(?:[?#].*)?$/",
-  "/\\/matomo\\.js(?:[?#].*)?$/",
-  "/https?:\\/\\/[^/]*(?:posthog\\.com|posthog\\.host)\\/(?:capture|batch|i\\/v0\\/e)(?:[?#].*)?$/",
-  "/https?:\\/\\/api\\.segment\\.io\\/v1\\//",
-  "/https?:\\/\\/cdn\\.segment\\.com\\//",
-  "/https?:\\/\\/api(?:-js)?\\.mixpanel\\.com\\//",
-  "/https?:\\/\\/api(?:2|\\.eu)?\\.amplitude\\.com\\//",
-  "/https?:\\/\\/[^/]*\\.clarity\\.ms\\//",
-  "/https?:\\/\\/[^/]*\\.hotjar\\.com\\//",
-  "/https?:\\/\\/[^/]*\\.fullstory\\.com\\//",
-  "/https?:\\/\\/[^/]*\\.(?:use)?fathom\\.com\\//",
-  "/https?:\\/\\/[^/]*\\.simpleanalytics(?:cdn)?\\.com\\//",
-  "/https?:\\/\\/[^/]*\\.cloudflareinsights\\.com\\//",
-  "/https?:\\/\\/[^/]*\\.cloudflareinsights\\.com\\/cdn-cgi\\/rum(?:[?#].*)?$/",
-  "/https?:\\/\\/[^/]*\\/cdn-cgi\\/zaraz\\//",
-  "/https?:\\/\\/[^/]*\\.pirsch\\.io\\//",
-];
 
 const ANALYTICS_LIGHTHOUSE_BLOCKED_URL_PATTERNS = [
   "*/api/send*",
@@ -81,10 +62,6 @@ const ANALYTICS_LIGHTHOUSE_BLOCKED_URL_PATTERNS = [
 const BROWSERLESS_GHOST_QUERY = {
   stealth: "true",
   blockAds: "true",
-};
-
-type BrowserlessPayload = Record<string, unknown> & {
-  rejectRequestPattern?: string[];
 };
 
 type LighthouseConfig = {
@@ -161,41 +138,23 @@ function mergeUniquePatterns(
   return Array.from(new Set([...(existing ?? []), ...defaults]));
 }
 
-export function createBrowserlessContentPayload<T extends BrowserlessPayload>(
-  payload: T,
-): T & { rejectRequestPattern: string[] } {
-  return {
-    ...payload,
-    rejectRequestPattern: mergeUniquePatterns(
-      payload.rejectRequestPattern,
-      ANALYTICS_REJECT_REQUEST_PATTERNS,
-    ),
-  };
-}
-
-export function createBrowserlessPerformancePayload(
-  url: string,
-  config: LighthouseConfig = {},
-) {
+export function createLighthouseConfig(config: LighthouseConfig = {}) {
   const { settings, ...configRest } = config;
 
   return {
-    url,
-    config: {
-      extends: "lighthouse:default",
-      ...configRest,
-      settings: {
-        ...(settings ?? {}),
-        blockedUrlPatterns: mergeUniquePatterns(
-          settings?.blockedUrlPatterns,
-          ANALYTICS_LIGHTHOUSE_BLOCKED_URL_PATTERNS,
-        ),
-      },
+    extends: "lighthouse:default",
+    ...configRest,
+    settings: {
+      ...(settings ?? {}),
+      blockedUrlPatterns: mergeUniquePatterns(
+        settings?.blockedUrlPatterns,
+        ANALYTICS_LIGHTHOUSE_BLOCKED_URL_PATTERNS,
+      ),
     },
   };
 }
 
-/* ── Lighthouse response parsing ─────────────────────────────────────────── */
+/* ── Lighthouse result parsing ─────────────────────────────────────────── */
 
 export type BrowserlessPerformanceMetrics = {
   /** seconds */
@@ -258,7 +217,7 @@ const categoryScore = (
 };
 
 /**
- * Metrics and Lighthouse scores out of a Browserless `/performance` response.
+ * Metrics and Lighthouse scores out of a Lighthouse result.
  *
  * Reads the Lighthouse Result itself (`audits` / `categories`), optionally
  * wrapped in `data`. The previous readers looked for `data.metrics.lcp` and
@@ -340,4 +299,111 @@ export function hasAnyPerformanceMetric(
   metrics: BrowserlessPerformanceMetrics,
 ): boolean {
   return Object.values(metrics).some((value) => value !== null);
+}
+
+/* ── Browser calls ───────────────────────────────────────────────────────── */
+
+/**
+ * Every Browserless call starts here. The page URL is resolved and judged
+ * first, so a refused URL never reaches the browser.
+ */
+async function assertCallable(pageUrl: string): Promise<void> {
+  if (!isBrowserlessConfigured()) {
+    throw new Error(getBrowserlessMissingConfigMessage());
+  }
+  await checkUrl(pageUrl);
+}
+
+type BrowserCallOptions = { signal?: AbortSignal; timeoutMs?: number };
+
+function abortSignal(
+  { signal, timeoutMs }: BrowserCallOptions,
+  fallbackMs: number,
+): { signal: AbortSignal; timedOut: () => boolean; clear: () => void } {
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), timeoutMs ?? fallbackMs);
+
+  return {
+    signal: signal ? AbortSignal.any([timeout.signal, signal]) : timeout.signal,
+    timedOut: () => timeout.signal.aborted,
+    clear: () => clearTimeout(timer),
+  };
+}
+
+function timeoutError(
+  error: unknown,
+  abort: { timedOut: () => boolean },
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+): unknown {
+  const aborted = (error as Error | null)?.name === "AbortError";
+  if (abort.timedOut() || (aborted && !signal?.aborted)) {
+    return new Error(browserlessTimeoutMessage(timeoutMs), { cause: error });
+  }
+  return error;
+}
+
+/**
+ * The DOM after client-side rendering. Every request the page makes is checked
+ * before the browser sends it.
+ */
+export async function renderContent(
+  url: string,
+  options: BrowserCallOptions &
+    Pick<RenderRequest, "userAgent" | "mayNavigate"> = {},
+): Promise<{ html: string; url?: string }> {
+  await assertCallable(url);
+
+  const timeoutMs = options.timeoutMs ?? BROWSERLESS_PERFORMANCE_TIMEOUT_MS;
+  const abort = abortSignal(options, timeoutMs);
+  const { url: endpoint, headers } = createBrowserlessRequest("/");
+  try {
+    return await renderPage({
+      endpoint: endpoint.replace(/^http/, "ws"),
+      headers,
+      url,
+      signal: abort.signal,
+      userAgent: options.userAgent,
+      mayNavigate: options.mayNavigate,
+    });
+  } catch (error) {
+    throw timeoutError(error, abort, options.signal, timeoutMs);
+  } finally {
+    abort.clear();
+  }
+}
+
+/**
+ * The raw Lighthouse result; read it with `extractBrowserlessPerformance`.
+ *
+ * Lighthouse runs here, not in Browserless, against a browser whose requests
+ * are all checked (ADR-011). At most two run at once; the timeout starts when
+ * a run does, not while it waits.
+ */
+export async function runLighthouse(
+  url: string,
+  options: BrowserCallOptions = {},
+): Promise<unknown> {
+  await assertCallable(url);
+
+  return lighthouseSlots(async () => {
+    const timeoutMs = options.timeoutMs ?? BROWSERLESS_PERFORMANCE_TIMEOUT_MS;
+    const abort = abortSignal(options, timeoutMs);
+    const { url: endpoint, headers } = createBrowserlessRequest("/");
+    try {
+      return await runInLighthouseProcess(
+        {
+          endpoint: endpoint.replace(/^http/, "ws"),
+          headers,
+          url,
+          config: createLighthouseConfig(),
+        },
+        abort.signal,
+      );
+    } catch (error) {
+      throw timeoutError(error, abort, options.signal, timeoutMs);
+    } finally {
+      abort.clear();
+    }
+  });
 }

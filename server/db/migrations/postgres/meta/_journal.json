@@ -295,6 +295,27 @@
       "when": 1788200000006,
       "tag": "0041_tracked_keyword_alert_marker",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1788200000007,
+      "tag": "0042_page_final_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1788200000008,
+      "tag": "0043_page_signals",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1788200000009,
+      "tag": "0044_site_audit",
+      "breakpoints": true
     }
   ]
 }

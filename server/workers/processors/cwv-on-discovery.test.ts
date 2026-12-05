@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => {
   const insert = vi.fn(() => ({ values }));
   const publishProjectEvent = vi.fn(async () => undefined);
   const validateUrl = vi.fn(async () => undefined);
+  const runInLighthouseProcess = vi.fn();
 
   // sub-project 5 (workers-onto-service-layer): the processor no longer
   // calls `db.query.pages.findFirst` itself — that moved to
@@ -43,6 +44,7 @@ const mocks = vi.hoisted(() => {
     insert,
     publishProjectEvent,
     returning,
+    runInLighthouseProcess,
     select,
     selectChain,
     UrlValidationError: MockUrlValidationError,
@@ -74,9 +76,14 @@ vi.mock("#server/services/events/project-events", () => ({
   publishProjectEvent: mocks.publishProjectEvent,
 }));
 
-vi.mock("../lib/url-validator", () => ({
+vi.mock("#server/infra/outbound/url-policy", async (importActual) => ({
+  ...(await importActual<typeof import("#server/infra/outbound/url-policy")>()),
   UrlValidationError: mocks.UrlValidationError,
-  validateUrl: mocks.validateUrl,
+  checkUrl: mocks.validateUrl,
+}));
+
+vi.mock("../lib/lighthouse-process", () => ({
+  runInLighthouseProcess: mocks.runInLighthouseProcess,
 }));
 
 vi.mock("drizzle-orm", () => ({
@@ -96,33 +103,22 @@ describe("processCwvOnDiscovery", () => {
     delete process.env.BROWSERLESS_API_KEY;
     mocks.validateUrl.mockResolvedValue(undefined);
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => ({
-        ok: true,
-        json: async () => ({
-          data: {
-            metrics: {
-              lcp: 1200,
-              cls: 0.02,
-              inp: 80,
-              fcp: 700,
-            },
-            lighthouse: {
-              scores: {
-                performance: 0.92,
-                accessibility: 0.88,
-                "best-practices": 0.97,
-                seo: 1,
-              },
-            },
+    mocks.runInLighthouseProcess.mockResolvedValue({
+      data: {
+        metrics: { lcp: 1200, cls: 0.02, inp: 80, fcp: 700 },
+        lighthouse: {
+          scores: {
+            performance: 0.92,
+            accessibility: 0.88,
+            "best-practices": 0.97,
+            seo: 1,
           },
-        }),
-      })),
-    );
+        },
+      },
+    });
   });
 
-  it("sends Browserless performance requests with ghost blocking payload", async () => {
+  it("runs Lighthouse with ghost blocking", async () => {
     const { processCwvOnDiscovery } = await import("./cwv-on-discovery");
 
     await processCwvOnDiscovery({
@@ -132,32 +128,22 @@ describe("processCwvOnDiscovery", () => {
       },
     });
 
-    expect(fetch).toHaveBeenCalledWith(
-      "http://browserless:3000/performance?stealth=true&blockAds=true",
+    expect(mocks.runInLighthouseProcess).toHaveBeenCalledWith(
       expect.objectContaining({
-        method: "POST",
-        body: expect.any(String),
-        headers: expect.objectContaining({
-          Authorization: "Bearer local-token",
+        endpoint: "ws://browserless:3000/?stealth=true&blockAds=true",
+        headers: { Authorization: "Bearer local-token" },
+        url: "https://example.com/",
+        config: expect.objectContaining({
+          settings: {
+            blockedUrlPatterns: expect.arrayContaining([
+              "*.google-analytics.com/*",
+              "*.googletagmanager.com/*",
+            ]),
+          },
         }),
       }),
+      expect.any(AbortSignal),
     );
-    expect(
-      JSON.parse(vi.mocked(fetch).mock.calls[0]?.[1]?.body as string),
-    ).toMatchObject({
-      url: "https://example.com/",
-      config: {
-        settings: {
-          blockedUrlPatterns: expect.arrayContaining([
-            "*.google-analytics.com/*",
-            "*.googletagmanager.com/*",
-          ]),
-        },
-      },
-    });
-    expect(
-      JSON.parse(vi.mocked(fetch).mock.calls[0]?.[1]?.body as string),
-    ).not.toHaveProperty("rejectRequestPattern");
   });
 
   // RE-RECORDED (spec 3.2). This used to assert that a rejected URL wrote

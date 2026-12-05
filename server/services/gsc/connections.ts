@@ -18,6 +18,33 @@ export type GscSite = {
   verified: boolean;
 };
 
+/** The Search Console sites the connection's Google account can see now. */
+export async function fetchSites(
+  connection: Pick<
+    gscConnectionRepo.GscConnectionRow,
+    "accessTokenEncrypted" | "refreshTokenEncrypted"
+  >,
+): Promise<GscSite[]> {
+  const oauthClient = await getOAuthClient();
+  oauthClient.setCredentials({
+    access_token: await decryptToken(connection.accessTokenEncrypted),
+    refresh_token: await decryptToken(connection.refreshTokenEncrypted),
+  });
+
+  const response = await oauthClient.request<GscSitesListResponse>({
+    url: "https://www.googleapis.com/webmasters/v3/sites",
+  });
+
+  return (response.data.siteEntry ?? [])
+    .filter((site) => site.siteUrl)
+    .map((site) => ({
+      siteUrl: site.siteUrl!,
+      permissionLevel: site.permissionLevel ?? "unknown",
+      propertyType: gscPropertyType(site.siteUrl!),
+      verified: site.permissionLevel !== "siteUnverifiedUser",
+    }));
+}
+
 /**
  * Moved from server/api/gsc/connections/[id]/sites.get.ts (sub-project 5,
  * workers-onto-service-layer). Preserves the token lifecycle exactly: the
@@ -39,24 +66,7 @@ export async function listGscConnectionSites(
     throw new ServiceError(404, "GSC connection not found");
   }
 
-  const oauthClient = await getOAuthClient();
-  oauthClient.setCredentials({
-    access_token: await decryptToken(connection.accessTokenEncrypted),
-    refresh_token: await decryptToken(connection.refreshTokenEncrypted),
-  });
-
-  const response = await oauthClient.request<GscSitesListResponse>({
-    url: "https://www.googleapis.com/webmasters/v3/sites",
-  });
-
-  const sites = (response.data.siteEntry ?? [])
-    .filter((site) => site.siteUrl)
-    .map((site) => ({
-      siteUrl: site.siteUrl!,
-      permissionLevel: site.permissionLevel ?? "unknown",
-      propertyType: gscPropertyType(site.siteUrl!),
-      verified: site.permissionLevel !== "siteUnverifiedUser",
-    }));
+  const sites = await fetchSites(connection);
 
   // Best-fit preselection: if a (user-owned) project is supplied, match its
   // rootUrl against the available verified properties via findMatchingGscSite.

@@ -1,5 +1,9 @@
 import { parseStringPromise } from "xml2js";
-import { fetchWithRedirectValidation } from "#server/workers/lib/url-validator";
+import {
+  ROBOTS_TXT_MAX_BYTES,
+  safeFetch,
+  SITEMAP_MAX_BYTES,
+} from "#server/infra/outbound/safe-fetch";
 
 export const COMMON_SITEMAP_PATHS = [
   "/sitemap_index.xml",
@@ -77,19 +81,28 @@ export function parseRobotsSitemapUrls(
 
 /**
  * Default fetcher for every real (non-test) call in this module. Every URL
- * fetched here — robots.txt, common sitemap candidates, sitemap-index
- * children — is derived from a project's user-supplied `rootUrl`, so it goes
- * through `fetchWithRedirectValidation`'s SSRF guard (rejects private/reserved-
- * range targets, e.g. cloud metadata or the app's own Redis) and its pinned-IP
- * connection (rejects DNS-rebinding) rather than a bare `fetch`. Every redirect
- * hop is re-validated, so an http→https or www redirect still resolves. Tests inject their
- * own `fetcher` and never exercise this path against the network.
+ * fetched here (robots.txt, common sitemap candidates, sitemap-index children)
+ * is derived from a project's user-supplied `rootUrl`, so it goes through
+ * `safeFetch`. Tests inject their own `fetcher`.
  */
 async function ssrfSafeFetch(
   url: string,
   init?: RequestInit,
 ): Promise<FetchResult> {
-  return fetchWithRedirectValidation(url, init);
+  const result = await safeFetch(url, {
+    signal: init?.signal ?? undefined,
+    maxBytes: url.endsWith("/robots.txt")
+      ? ROBOTS_TXT_MAX_BYTES
+      : SITEMAP_MAX_BYTES,
+    readBody: () => true,
+  });
+  if (result.error) throw new Error(result.error.message);
+
+  const status = result.finalStatus ?? 0;
+  return {
+    ok: status >= 200 && status <= 299,
+    text: async () => result.body?.toString("utf8") ?? "",
+  };
 }
 
 function commonPathSource(path: string): string {
