@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import {
   groupDriversByPage,
+  nextDriverSort,
+  sortByDriverKey,
   type DayDriverRow,
+  type DriverSort,
+  type DriverSortKey,
 } from "~/utils/day-detail-model";
 import { driverLabel } from "~/utils/query-label";
 import { DETAIL_TABLE_CLASS, formatCount } from "~/utils/detail-format";
@@ -28,10 +32,51 @@ const toggleGroup = (key: string) => {
   collapsed.value = next;
 };
 
-const groups = computed(() => groupDriversByPage(props.rows));
+const columns: { key: DriverSortKey; label: string }[] = [
+  { key: "clicks", label: "detail.metrics.clicks" },
+  { key: "clicksDelta7d", label: "detail.day.clicksDelta" },
+  { key: "impressions", label: "detail.metrics.impressionsShort" },
+  { key: "impressionsDelta7d", label: "detail.day.impressionsDelta" },
+];
 
 const withoutPage = (isAnonymized: boolean) =>
   t(isAnonymized ? "detail.day.noQuery" : "detail.day.allPages");
+
+/* Unsorted, the server's order stands. */
+const sort = ref<DriverSort | null>(null);
+const toggleSort = (key: DriverSortKey) => {
+  sort.value = nextDriverSort(sort.value, key);
+};
+const ariaSort = (key: DriverSortKey) =>
+  sort.value?.key !== key
+    ? "none"
+    : sort.value.dir === "asc"
+      ? "ascending"
+      : "descending";
+
+const sortedRows = computed(() =>
+  sortByDriverKey(
+    props.rows.map((row) => ({ ...row, label: driverLabel(t, row) })),
+    sort.value,
+  ),
+);
+
+/* Grouped, the sort orders the pages by their totals and the queries within. */
+const groups = computed(() =>
+  sortByDriverKey(
+    groupDriversByPage(props.rows).map((group) => ({
+      ...group,
+      label: group.pageUrl
+        ? displayUrl(group.pageUrl)
+        : withoutPage(group.isAnonymized),
+      queries: sortByDriverKey(
+        group.queries.map((row) => ({ ...row, label: driverLabel(t, row) })),
+        sort.value,
+      ),
+    })),
+    sort.value,
+  ),
+);
 
 const deltaClass = (value: number) => DELTA_TONE_CLASS[deltaTone(value)];
 
@@ -63,25 +108,58 @@ const linkOf = (row: DayDriverRow) =>
       <table :class="DETAIL_TABLE_CLASS">
         <thead>
           <tr>
-            <th>
-              {{
-                $t(
-                  viewMode === "split"
-                    ? "detail.day.queryAndPage"
-                    : "detail.day.page",
-                )
-              }}
+            <th :aria-sort="ariaSort('label')">
+              <button
+                type="button"
+                class="inline-flex cursor-pointer items-center gap-1 hover:text-fg"
+                @click="toggleSort('label')"
+              >
+                {{
+                  $t(
+                    viewMode === "split"
+                      ? "detail.day.queryAndPage"
+                      : "detail.day.page",
+                  )
+                }}
+                <Icon
+                  v-if="sort?.key === 'label'"
+                  :name="
+                    sort.dir === 'asc' ? 'lucide:arrow-up' : 'lucide:arrow-down'
+                  "
+                  class="size-3"
+                  aria-hidden="true"
+                />
+              </button>
             </th>
-            <th class="text-right">{{ $t("detail.metrics.clicks") }}</th>
-            <th class="text-right">{{ $t("detail.day.clicksDelta") }}</th>
-            <th class="text-right">
-              {{ $t("detail.metrics.impressionsShort") }}
+            <th
+              v-for="column in columns"
+              :key="column.key"
+              class="text-right"
+              :aria-sort="ariaSort(column.key)"
+            >
+              <button
+                type="button"
+                class="inline-flex cursor-pointer items-center gap-1 hover:text-fg"
+                @click="toggleSort(column.key)"
+              >
+                <Icon
+                  v-if="sort?.key === column.key"
+                  :name="
+                    sort.dir === 'asc' ? 'lucide:arrow-up' : 'lucide:arrow-down'
+                  "
+                  class="size-3"
+                  aria-hidden="true"
+                />
+                {{ $t(column.label) }}
+              </button>
             </th>
-            <th class="text-right">{{ $t("detail.day.impressionsDelta") }}</th>
           </tr>
         </thead>
         <tbody v-if="viewMode === 'split'">
-          <tr v-for="row in rows" :key="`${row.query}-${row.pageUrl ?? ''}`">
+          <tr
+            v-for="row in sortedRows"
+            :key="`${row.query}-${row.pageUrl ?? ''}`"
+          >
             <td>
               <div
                 class="max-w-[160px] min-w-[140px] sm:max-w-[320px] sm:min-w-[160px]"
@@ -91,9 +169,9 @@ const linkOf = (row: DayDriverRow) =>
                   :to="linkOf(row) ?? undefined"
                   class="block truncate"
                   :class="linkOf(row) ? 'hover:underline' : ''"
-                  :title="driverLabel(t, row)"
+                  :title="row.label"
                 >
-                  {{ driverLabel(t, row) }}
+                  {{ row.label }}
                 </component>
                 <component
                   :is="row.pageUrl && pageLink(row.pageUrl) ? NuxtLink : 'span'"
@@ -141,9 +219,7 @@ const linkOf = (row: DayDriverRow) =>
                     :aria-expanded="!collapsed.has(group.key)"
                     :aria-label="
                       $t('detail.day.toggleGroup', {
-                        page: group.pageUrl
-                          ? displayUrl(group.pageUrl)
-                          : withoutPage(group.isAnonymized),
+                        page: group.label,
                       })
                     "
                     @click="toggleGroup(group.key)"
@@ -172,11 +248,7 @@ const linkOf = (row: DayDriverRow) =>
                     class="block truncate"
                     :title="group.pageUrl ?? undefined"
                   >
-                    {{
-                      group.pageUrl
-                        ? displayUrl(group.pageUrl)
-                        : withoutPage(group.isAnonymized)
-                    }}
+                    {{ group.label }}
                   </component>
                 </div>
               </td>
@@ -203,9 +275,9 @@ const linkOf = (row: DayDriverRow) =>
                   :to="linkOf(row) ?? undefined"
                   class="block max-w-[160px] truncate pl-8 sm:max-w-[320px]"
                   :class="linkOf(row) ? 'hover:underline' : ''"
-                  :title="driverLabel(t, row)"
+                  :title="row.label"
                 >
-                  {{ driverLabel(t, row) }}
+                  {{ row.label }}
                 </component>
               </td>
               <td class="text-right">{{ formatCount(row.clicks) }}</td>

@@ -84,3 +84,42 @@ export function clickExtremes(rows: readonly DayDriverRow[]) {
     loss: last && last.clicksDelta7d < 0 ? last : null,
   };
 }
+
+export type DriverSortKey =
+  "label" | "clicks" | "clicksDelta7d" | "impressions" | "impressionsDelta7d";
+export type DriverSort = { key: DriverSortKey; dir: "asc" | "desc" };
+
+/** The state after a click on a header: text starts a to z, numbers biggest first. */
+export function nextDriverSort(
+  current: DriverSort | null,
+  key: DriverSortKey,
+): DriverSort {
+  if (current?.key === key) {
+    return { key, dir: current.dir === "asc" ? "desc" : "asc" };
+  }
+  return { key, dir: key === "label" ? "asc" : "desc" };
+}
+
+/** A copy in the chosen order; ties keep the incoming order. */
+export function sortByDriverKey<T extends Record<DriverSortKey, unknown>>(
+  items: readonly T[],
+  sort: DriverSort | null,
+): T[] {
+  if (!sort) return [...items];
+  const sign = sort.dir === "asc" ? 1 : -1;
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => {
+      const left = a.item[sort.key];
+      const right = b.item[sort.key];
+      const order =
+        typeof left === "number" && typeof right === "number"
+          ? left - right
+          : String(left).localeCompare(String(right), "de", {
+              numeric: true,
+              sensitivity: "base",
+            });
+      return order === 0 ? a.index - b.index : order * sign;
+    })
+    .map(({ item }) => item);
+}
