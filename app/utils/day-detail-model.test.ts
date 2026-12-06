@@ -4,6 +4,8 @@ import {
   groupDriversByPage,
   isEmptyDay,
   isIsoDay,
+  nextDriverSort,
+  sortByDriverKey,
   type DayDriverRow,
 } from "./day-detail-model";
 
@@ -66,5 +68,52 @@ describe("day drivers", () => {
         },
       }),
     ).toBe(true);
+  });
+
+  it("starts text a to z and numbers biggest first, then flips", () => {
+    const clicks = nextDriverSort(null, "clicks");
+    expect(clicks).toEqual({ key: "clicks", dir: "desc" });
+    expect(nextDriverSort(clicks, "clicks").dir).toBe("asc");
+    expect(nextDriverSort(clicks, "label")).toEqual({
+      key: "label",
+      dir: "asc",
+    });
+  });
+
+  it("sorts by a key and keeps the incoming order for ties", () => {
+    const items = [
+      {
+        label: "b",
+        clicks: 1,
+        clicksDelta7d: 0,
+        impressions: 5,
+        impressionsDelta7d: 0,
+      },
+      {
+        label: "a",
+        clicks: 3,
+        clicksDelta7d: 0,
+        impressions: 5,
+        impressionsDelta7d: 0,
+      },
+      {
+        label: "c",
+        clicks: 1,
+        clicksDelta7d: 0,
+        impressions: 5,
+        impressionsDelta7d: 0,
+      },
+    ];
+    const labels = (sort: Parameters<typeof sortByDriverKey>[1]) =>
+      sortByDriverKey(items, sort).map((i) => i.label);
+    expect(labels(null)).toEqual(["b", "a", "c"]);
+    expect(labels({ key: "clicks", dir: "desc" })).toEqual(["a", "b", "c"]);
+    expect(labels({ key: "clicks", dir: "asc" })).toEqual(["b", "c", "a"]);
+    expect(labels({ key: "label", dir: "desc" })).toEqual(["c", "b", "a"]);
+    expect(labels({ key: "impressions", dir: "desc" })).toEqual([
+      "b",
+      "a",
+      "c",
+    ]);
   });
 });
