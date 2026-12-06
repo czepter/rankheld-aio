@@ -1,4 +1,10 @@
+import { Readable } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  ROBOTS_TXT_MAX_BYTES,
+  SITEMAP_MAX_BYTES,
+} from "#server/infra/outbound/safe-fetch";
 
 import {
   COMMON_SITEMAP_PATHS,
@@ -12,13 +18,14 @@ import {
 // proves the built-in fetcher (every real call) goes through `safeFetch`: the
 // address policy is the real one, and only the socket is watched.
 const connectMock = vi.hoisted(() => vi.fn());
+const safeFetchSpy = vi.hoisted(() => vi.fn());
 vi.mock("#server/infra/outbound/safe-fetch", async (importActual) => {
   const actual =
     await importActual<typeof import("#server/infra/outbound/safe-fetch")>();
-  return {
-    ...actual,
-    safeFetch: actual.createSafeFetch({ connect: connectMock }),
-  };
+  safeFetchSpy.mockImplementation(
+    actual.createSafeFetch({ connect: connectMock }),
+  );
+  return { ...actual, safeFetch: safeFetchSpy };
 });
 
 describe("parseRobotsSitemapUrls", () => {
@@ -255,5 +262,69 @@ describe("default fetcher — SSRF protection (no custom fetcher supplied)", () 
       discoveredSitemaps: [],
     });
     expect(connectMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("default fetcher — body limits", () => {
+  const SITEMAP = "http://93.184.216.34/sitemap.xml";
+
+  beforeEach(() => {
+    connectMock.mockReset();
+    safeFetchSpy.mockClear();
+  });
+
+  function answerWith(chunks: Iterable<Buffer>) {
+    connectMock.mockImplementation(async () => ({
+      status: 200,
+      headers: new Headers({ "content-type": "application/xml" }),
+      body: Readable.from(chunks),
+    }));
+  }
+
+  it("reads a sitemap up to SITEMAP_MAX_BYTES and robots.txt up to its own limit", async () => {
+    expect(SITEMAP_MAX_BYTES).toBe(10 * 1024 * 1024);
+    answerWith([
+      Buffer.from(
+        "<urlset><url><loc>http://93.184.216.34/a</loc></url></urlset>",
+      ),
+    ]);
+
+    await expect(inspectSitemapUrl(SITEMAP)).resolves.toMatchObject({
+      urlCount: 1,
+    });
+    expect(safeFetchSpy).toHaveBeenCalledWith(
+      SITEMAP,
+      expect.objectContaining({ maxBytes: SITEMAP_MAX_BYTES }),
+    );
+
+    safeFetchSpy.mockClear();
+    answerWith([Buffer.from("")]);
+    await detectInitialSitemapUrl("http://93.184.216.34/");
+    expect(safeFetchSpy).toHaveBeenCalledWith(
+      "http://93.184.216.34/robots.txt",
+      expect.objectContaining({ maxBytes: ROBOTS_TXT_MAX_BYTES }),
+    );
+  });
+
+  it("reports a sitemap larger than the limit as empty, not as a partial count", async () => {
+    // Valid XML for the first 10 MB, then more of it: the cut leaves an
+    // unterminated document. This caller does not look at `truncated`; the
+    // parse failure is what keeps a partial list from being counted.
+    function* oversized() {
+      yield Buffer.from("<urlset>");
+      const entry = Buffer.from(
+        "<url><loc>http://93.184.216.34/page</loc></url>\n",
+      );
+      const total = Math.ceil((SITEMAP_MAX_BYTES * 1.1) / entry.length);
+      for (let i = 0; i < total; i++) yield entry;
+      yield Buffer.from("</urlset>");
+    }
+    answerWith(oversized());
+
+    await expect(inspectSitemapUrl(SITEMAP)).resolves.toEqual({
+      isIndex: false,
+      urlCount: 0,
+      discoveredSitemaps: [],
+    });
   });
 });

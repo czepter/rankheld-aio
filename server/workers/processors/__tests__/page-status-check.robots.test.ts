@@ -68,6 +68,35 @@ describe("readRobotsBlocked", () => {
     await expect(blocked("/a")).resolves.toBeNull();
   });
 
+  it("is unknown when robots.txt does not answer in time", async () => {
+    vi.useFakeTimers();
+    try {
+      connectMock.mockImplementation(
+        (_url: URL, _ip: string, { signal }: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener("abort", () =>
+              reject(new Error("aborted")),
+            );
+          }),
+      );
+
+      const pending = blocked("/a");
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      await expect(pending).resolves.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("allows the page when robots.txt is a 4xx other than 404", async () => {
+    answer(403, "User-agent: *\nDisallow: /");
+    await expect(blocked("/a")).resolves.toBe(false);
+
+    answer(410, "User-agent: *\nDisallow: /");
+    await expect(blocked("/a")).resolves.toBe(false);
+  });
+
   it("does not connect to an internal redirect target", async () => {
     answer(302, "", { location: "http://internal.test/robots.txt" });
 

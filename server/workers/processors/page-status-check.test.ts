@@ -456,6 +456,58 @@ describe("processPageStatusCheck", () => {
       expect(update).toMatchObject({ xRobotsTag: "noindex" });
     });
 
+    it("stores several X-Robots-Tag values joined, on the page and the event", async () => {
+      const headers = new Headers({ "content-type": "text/html" });
+      headers.append("x-robots-tag", "noindex");
+      headers.append("x-robots-tag", "googlebot: nofollow");
+      const { update: both } = await check(
+        () => new Response("<html></html>", { status: 200, headers }),
+      );
+
+      expect(both).toMatchObject({
+        xRobotsTag: "noindex, googlebot: nofollow",
+      });
+      expect(mocks.recordPageStatusEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ xRobotsTag: "noindex, googlebot: nofollow" }),
+      );
+    });
+
+    describe.each([
+      ["a 503", () => new Response("down", { status: 503 })],
+      [
+        "a timeout",
+        () => {
+          throw new Error("robots.txt timed out");
+        },
+      ],
+    ])("when robots.txt answers with %s", (_name, robots) => {
+      it("leaves the stored robots_blocked alone", async () => {
+        mocks.loadPageForStatusCheck.mockResolvedValueOnce({
+          id: 191,
+          projectId: 50,
+          url,
+          renderingMode: "static",
+          robotsBlocked: true,
+        });
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async (input: RequestInfo | URL) =>
+            input.toString() === url ? html("<title>Preise</title>") : robots(),
+          ),
+        );
+
+        await processPageStatusCheck({ data: { pageId: 191 } });
+
+        const update = mocks.updatePageAfterStatusCheck.mock
+          .calls[0]?.[1] as Record<string, unknown>;
+        expect(update).toMatchObject({ statusCode: 200, title: "Preise" });
+        expect(update).not.toHaveProperty("robotsBlocked");
+        expect(mocks.recordPageStatusEvent).toHaveBeenCalledWith(
+          expect.objectContaining({ robotsBlocked: null }),
+        );
+      });
+    });
+
     it("does not render an error page of a dynamic site", async () => {
       const { fetchMock } = await check(
         () => html("<title>Oops</title>", 500),
