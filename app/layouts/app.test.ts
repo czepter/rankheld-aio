@@ -5,8 +5,17 @@ const layout = () => readFileSync("app/layouts/app.vue", "utf8");
 
 describe("app layout shell", () => {
   it("keeps page scrolling inside main so header and sidebar stay fixed", () => {
-    expect(layout()).toContain("grid h-screen overflow-hidden");
-    expect(layout()).toContain("overflow-y-auto");
+    expect(layout()).toContain("grid h-dvh overflow-clip overscroll-none");
+    expect(layout()).toContain("overflow-y-auto overscroll-contain");
+  });
+
+  it("clips the shell instead of hiding it, so focus cannot scroll it", () => {
+    // overflow-hidden still scrolls programmatically (focus, scrollIntoView)
+    // and pushed the header and sidebar out of view.
+    expect(layout()).not.toContain("overflow-hidden bg-shell");
+    expect(readFileSync("app/components/app/AppSidebar.vue", "utf8")).toContain(
+      "overflow-y-auto overscroll-contain",
+    );
   });
 
   it("is a 58px header over a 244px sidebar and a rounded content panel", () => {

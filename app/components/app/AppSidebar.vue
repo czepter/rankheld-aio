@@ -63,7 +63,7 @@ const itemClass = (active: boolean, nested = false) => [
 
 <template>
   <aside
-    class="flex h-full flex-col overflow-y-auto bg-shell px-3 pt-1.5 pb-3.5"
+    class="flex h-full flex-col overflow-y-auto overscroll-contain bg-shell px-3 pt-1.5 pb-3.5"
   >
     <nav class="flex flex-col gap-0.5">
       <template v-if="inProject">
