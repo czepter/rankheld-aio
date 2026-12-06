@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import * as chart from "../../utils/rh-chart";
+import { loadSfc, renderToString, vue } from "../../test/load-sfc";
 
 const source = readFileSync(
   resolve(import.meta.dirname, "CompetitorTrendChart.vue"),
@@ -9,7 +11,7 @@ const source = readFileSync(
 
 describe("CompetitorTrendChart", () => {
   it("draws one line per series", () => {
-    expect(source).toContain('v-for="line in lines"');
+    expect(source).toContain('v-for="line in drawOrder"');
     expect(source).toContain("<polyline");
   });
 
@@ -47,12 +49,12 @@ describe("CompetitorTrendChart", () => {
 
   it("prints a value scale, so a line's height carries a number", () => {
     expect(source).toContain("gridLines");
-    expect(source).toContain("niceCeiling");
+    expect(source).toContain("axisTicks");
   });
 
   it("prints a date axis, so a bend can be placed in time", () => {
     expect(source).toContain("dateTicks");
-    expect(source).toContain("MAX_DATE_TICKS");
+    expect(source).toContain("formatAxisDay");
   });
 
   it("names each line in a legend carrying its current value and change", () => {
@@ -72,6 +74,17 @@ describe("CompetitorTrendChart", () => {
     expect(source).toContain('v-for="point in endpoints"');
   });
 
+  it("draws in measured pixels, so the type keeps the size of the other charts", () => {
+    // A fixed viewBox stretched to a wide card blew 10.5px labels up to 16px.
+    expect(source).toContain("useElementSize");
+    expect(source).toContain('class="block overflow-visible text-[12px]"');
+    expect(source).not.toContain("VIEWBOX");
+  });
+
+  it("breaks a line at a day without a value instead of bridging it", () => {
+    expect(source).toContain("lineSegments(");
+  });
+
   it("renders an explanatory state instead of an empty axis when nothing was measured", () => {
     expect(source).toContain("serp.competitors.chart.noMeasurements");
   });
@@ -82,5 +95,63 @@ describe("CompetitorTrendChart", () => {
 
   it("never hardcodes German copy", () => {
     expect(source).not.toMatch(/[äöüßÄÖÜ]/);
+  });
+});
+
+const day = (offset: number) =>
+  new Date(Date.UTC(2026, 8, 7 + offset)).toISOString().slice(0, 10);
+
+/** The chart as it draws once its frame has been measured at `width`. */
+async function renderAt(width: number, metric = "visibility") {
+  const component = await loadSfc(
+    "app/components/app/CompetitorTrendChart.vue",
+    {
+      modules: {
+        "@vueuse/core": { useElementSize: () => ({ width: vue.ref(width) }) },
+        "~/utils/prototype-format": { formatTrendChange: String },
+        "~/utils/rh-chart": chart,
+      },
+      globals: { ref: vue.ref, computed: vue.computed },
+      render: true,
+    },
+  );
+  const points = (values: Array<number | null>) =>
+    values.map((value, index) => ({
+      date: day(index),
+      visibility: value ?? 0,
+      avgPosition: value,
+      coverage: value ?? 0,
+    }));
+  const app = vue.createSSRApp(component, {
+    metric,
+    series: [
+      { domain: "own.example", own: true, points: points([3, 4, null, 5.5]) },
+      { domain: "rival.example", own: false, points: points([12, 9, 26, 4]) },
+    ],
+  });
+  app.config.globalProperties.$t = (key: string) => key;
+  return renderToString(app);
+}
+
+describe("CompetitorTrendChart as drawn", () => {
+  it("spans the measured width instead of stretching a fixed box", async () => {
+    const html = await renderAt(1100);
+    expect(html).toContain('viewBox="0 0 1100 320"');
+    expect(html).toContain("text-[12px]");
+  });
+
+  it("prints German numbers and the axis dates of the other charts", async () => {
+    const html = await renderAt(1100);
+    expect(html).toContain("5,5 %");
+    expect(html).not.toMatch(/\d\.\d %/);
+    expect(html).toContain("7. Sept.");
+  });
+
+  it("leaves a gap where a position is unknown", async () => {
+    const html = await renderAt(1100, "avgPosition");
+    const ownRuns = /data-own="true"[\s\S]*?<\/g>/.exec(html)?.[0] ?? "";
+    // [3, 4] before the gap is a line, the lone 5.5 after it a dot.
+    expect(ownRuns.match(/<polyline/g)).toHaveLength(1);
+    expect(ownRuns.match(/<circle/g)).toHaveLength(1);
   });
 });
