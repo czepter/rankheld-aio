@@ -23,7 +23,10 @@ on ports 80 and 443 only, no user name or password in the URL, every resolved
 address must be public, the connection goes to the address that was checked,
 redirects are followed by hand and checked hop by hop, and the body is capped
 after decompression. A lint rule bans global `fetch` and `$fetch` under
-`server/`, except for the two clients of fixed first-party endpoints.
+`server/`, except for one file: `server/workers/lib/serp/dataforseo.ts`, the
+client of a fixed first-party endpoint. The Browserless client needs no entry
+because it does not call `fetch`; it talks over a DevTools WebSocket (see
+Rendering).
 
 ### Rendering
 

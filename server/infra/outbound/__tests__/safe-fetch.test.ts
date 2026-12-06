@@ -53,6 +53,12 @@ beforeAll(async () => {
     } else if (url === "/to-internal") {
       res.writeHead(302, { location: "http://internal.test/" });
       res.end("secret redirect body");
+    } else if (url.startsWith("/to-host/")) {
+      res.writeHead(302, { location: `http://${url.slice(9)}.test/` });
+      res.end("secret redirect body");
+    } else if (url === "/multi-1") {
+      res.writeHead(302, { location: "http://hop2.test/multi-2" });
+      res.end();
     } else if (url === "/loop-a") {
       res.writeHead(302, { location: "/loop-b" });
       res.end();
@@ -104,9 +110,15 @@ const toLoopback: Connect = (url, ip, init) => {
 };
 
 const PUBLIC_IP = "93.184.216.34";
-const resolve = vi.fn(async (hostname: string) =>
-  hostname === "internal.test" ? ["10.0.0.5"] : [PUBLIC_IP],
-);
+const INTERNAL_HOSTS: Record<string, string> = {
+  "internal.test": "10.0.0.5",
+  "metadata.test": "169.254.169.254",
+  "loopback.test": "127.0.0.1",
+  "mapped.test": "::ffff:7f00:1",
+};
+const resolve = vi.fn(async (hostname: string) => [
+  INTERNAL_HOSTS[hostname] ?? PUBLIC_IP,
+]);
 const safeFetch = createSafeFetch({ resolve, connect: toLoopback });
 
 describe("safeFetch", () => {
@@ -164,6 +176,20 @@ describe("safeFetch", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it.each(["metadata", "loopback", "mapped"])(
+    "refuses a redirect to a host resolving to %s without a second request",
+    async (target) => {
+      const result = await safeFetch(`http://site.test/to-host/${target}`, {
+        readBody: () => true,
+      });
+
+      expect(result.error?.code).toBe("PRIVATE_IP_DETECTED");
+      expect(result.body).toBeNull();
+      expect(requests).toHaveLength(1);
+      expect(pinnedTo).toEqual([PUBLIC_IP]);
+    },
+  );
+
   it.each([
     ["http://example.test:8080/", "PORT_NOT_ALLOWED"],
     ["ftp://example.test/", "INVALID_SCHEME"],
@@ -208,6 +234,35 @@ describe("safeFetch", () => {
     expect(result.error).toBeNull();
     expect(rebinding).toHaveBeenCalledTimes(1);
     expect(pinnedTo).toEqual([PUBLIC_IP]);
+  });
+
+  it("resolves once per hop and connects each hop to its checked answer", async () => {
+    const PUBLIC_IP_2 = "93.184.216.35";
+    const lookups: Record<string, number> = {};
+    const rebinding = vi.fn(async (hostname: string) => {
+      lookups[hostname] = (lookups[hostname] ?? 0) + 1;
+      if (hostname === "hop2.test") {
+        return lookups[hostname] === 1 ? [PUBLIC_IP_2] : ["127.0.0.1"];
+      }
+      return [PUBLIC_IP];
+    });
+    const fetchRebinding = createSafeFetch({
+      resolve: rebinding,
+      connect: toLoopback,
+    });
+
+    const result = await fetchRebinding("http://hop1.test/multi-1");
+
+    expect(result.error).toBeNull();
+    expect(result.hops).toEqual([
+      { url: "http://hop1.test/multi-1", status: 302 },
+      { url: "http://hop2.test/multi-2", status: 200 },
+    ]);
+    expect(rebinding.mock.calls.map(([host]) => host)).toEqual([
+      "hop1.test",
+      "hop2.test",
+    ]);
+    expect(pinnedTo).toEqual([PUBLIC_IP, PUBLIC_IP_2]);
   });
 
   it("cuts a 3 MB body at 1 MiB", async () => {
