@@ -1,7 +1,30 @@
-import { and, asc, count, desc, eq, gt, max, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  lt,
+  lte,
+  max,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
-import { auditLinks, auditPages, pages } from "#server/db/schema.postgres";
+import {
+  auditLinks,
+  auditPages,
+  gscDailyPage,
+  pages,
+  projectGscProperties,
+} from "#server/db/schema.postgres";
 
 import * as frontierRepo from "./audit-frontier.repo";
 import * as linkRepo from "./audit-link.repo";
@@ -42,21 +65,168 @@ export async function record(input: {
   });
 }
 
+/** In crawl order, or newest first; `cursor` is the last id already read. */
 export async function listByRun(
   runId: number,
-  options: { afterId?: number; limit: number },
+  options: { cursor?: number; limit: number; order?: "asc" | "desc" },
+  executor: Pick<typeof db, "select"> = db,
 ): Promise<AuditPageRow[]> {
-  return db
+  const newest = options.order === "desc";
+  const after = newest ? lt : gt;
+  return executor
     .select()
     .from(auditPages)
     .where(
       and(
         eq(auditPages.runId, runId),
-        options.afterId ? gt(auditPages.id, options.afterId) : undefined,
+        options.cursor ? after(auditPages.id, options.cursor) : undefined,
       ),
     )
-    .orderBy(asc(auditPages.id))
+    .orderBy(newest ? desc(auditPages.id) : asc(auditPages.id))
     .limit(options.limit);
+}
+
+/** Search Console clicks per project page since a day (`YYYY-MM-DD`). */
+export function clicksByPage(projectId: number, since: string) {
+  return db
+    .select({
+      pageId: gscDailyPage.pageId,
+      clicks: sql<number>`(sum(${gscDailyPage.clicks}))::int`.as("clicks"),
+    })
+    .from(gscDailyPage)
+    .innerJoin(
+      projectGscProperties,
+      eq(projectGscProperties.id, gscDailyPage.projectGscPropertyId),
+    )
+    .where(
+      and(
+        eq(projectGscProperties.projectId, projectId),
+        gte(gscDailyPage.date, since),
+        isNotNull(gscDailyPage.pageId),
+      ),
+    )
+    .groupBy(gscDailyPage.pageId)
+    .as("page_clicks");
+}
+
+export type AuditPageFilters = {
+  /** Part of the URL or the title. */
+  q?: string;
+  statusClass?: number;
+  result?: AuditPageRow["crawlResult"];
+  missingAlt?: boolean;
+  wordsAtLeast?: number;
+  wordsAtMost?: number;
+  slowerThanMs?: number;
+  ids?: number[];
+};
+
+export const AUDIT_PAGE_SORTS = [
+  "crawl",
+  "url",
+  "status",
+  "title",
+  "h1",
+  "words",
+  "images",
+  "missingAlt",
+  "responseTime",
+  "clicks",
+] as const;
+export type AuditPageSort = (typeof AUDIT_PAGE_SORTS)[number];
+
+function matching(runId: number, filters: AuditPageFilters) {
+  const like = filters.q ? `%${filters.q.replace(/[\\%_]/g, "\\$&")}%` : null;
+  return and(
+    eq(auditPages.runId, runId),
+    like
+      ? or(ilike(auditPages.url, like), ilike(auditPages.title, like))
+      : undefined,
+    filters.statusClass
+      ? and(
+          gte(auditPages.statusCode, filters.statusClass * 100),
+          lte(auditPages.statusCode, filters.statusClass * 100 + 99),
+        )
+      : undefined,
+    filters.result ? eq(auditPages.crawlResult, filters.result) : undefined,
+    filters.missingAlt ? gt(auditPages.imagesMissingAlt, 0) : undefined,
+    filters.wordsAtLeast !== undefined
+      ? gte(auditPages.wordCount, filters.wordsAtLeast)
+      : undefined,
+    filters.wordsAtMost !== undefined
+      ? lte(auditPages.wordCount, filters.wordsAtMost)
+      : undefined,
+    filters.slowerThanMs !== undefined
+      ? gt(auditPages.responseTimeMs, filters.slowerThanMs)
+      : undefined,
+    filters.ids ? inArray(auditPages.id, filters.ids) : undefined,
+  );
+}
+
+/**
+ * Pages of a run with their project page and its clicks. In crawl order the
+ * cursor is the last id read (`after`); in any other order rows are skipped.
+ */
+export async function search(input: {
+  runId: number;
+  projectId: number;
+  clicksSince: string;
+  filters?: AuditPageFilters;
+  sort?: AuditPageSort;
+  direction?: "asc" | "desc";
+  after?: number;
+  offset?: number;
+  limit: number;
+}) {
+  const { sort = "crawl", direction = "asc" } = input;
+  const clicks = clicksByPage(input.projectId, input.clicksSince);
+  const column = {
+    crawl: auditPages.id,
+    url: auditPages.url,
+    status: auditPages.statusCode,
+    title: auditPages.title,
+    h1: auditPages.h1Count,
+    words: auditPages.wordCount,
+    images: auditPages.imageCount,
+    missingAlt: auditPages.imagesMissingAlt,
+    responseTime: auditPages.responseTimeMs,
+    clicks: clicks.clicks,
+  }[sort];
+  const ordered =
+    direction === "asc"
+      ? sql`${column} asc nulls last`
+      : sql`${column} desc nulls last`;
+  const past = direction === "asc" ? gt : lt;
+
+  return db
+    .select({
+      ...getTableColumns(auditPages),
+      pageCuid: pages.cuid,
+      clicks: clicks.clicks,
+    })
+    .from(auditPages)
+    .leftJoin(pages, eq(pages.id, auditPages.pageId))
+    .leftJoin(clicks, eq(clicks.pageId, auditPages.pageId))
+    .where(
+      and(
+        matching(input.runId, input.filters ?? {}),
+        input.after ? past(auditPages.id, input.after) : undefined,
+      ),
+    )
+    .orderBy(ordered, asc(auditPages.id))
+    .limit(input.limit)
+    .offset(input.offset ?? 0);
+}
+
+export async function countMatching(
+  runId: number,
+  filters: AuditPageFilters = {},
+): Promise<number> {
+  const rows = await db
+    .select({ total: count() })
+    .from(auditPages)
+    .where(matching(runId, filters));
+  return rows[0]?.total ?? 0;
 }
 
 /** Newest first. */
@@ -103,6 +273,24 @@ export async function maxClickDepth(runId: number): Promise<number | null> {
     .from(auditPages)
     .where(eq(auditPages.runId, runId));
   return rows[0]?.depth ?? null;
+}
+
+/** Over the 2xx responses of a run. */
+export async function averageResponseTime(
+  runId: number,
+): Promise<number | null> {
+  const rows = await db
+    .select({
+      ms: sql<number | null>`(avg(${auditPages.responseTimeMs}))::int`,
+    })
+    .from(auditPages)
+    .where(
+      and(
+        eq(auditPages.runId, runId),
+        sql`${auditPages.statusCode} between 200 and 299`,
+      ),
+    );
+  return rows[0]?.ms ?? null;
 }
 
 /** Every id of a run in ascending order. */

@@ -1,0 +1,6 @@
+/** Bounds of an audit's options, shared by the server and the start form. */
+export const MIN_MAX_PAGES = 10;
+export const MAX_MAX_PAGES = 10_000;
+export const DEFAULT_MAX_PAGES = 50;
+export const MAX_EXCLUDE_PATTERNS = 20;
+export const MAX_EXCLUDE_PATTERN_LENGTH = 200;

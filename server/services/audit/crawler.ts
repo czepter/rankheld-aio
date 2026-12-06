@@ -26,8 +26,8 @@ import {
   type PageSignals,
 } from "#server/services/crawl/extract-page-signals";
 import {
+  auditSignalColumns,
   mergeRenderedSignals,
-  pageSignalColumns,
 } from "#server/services/crawl/page-signal-columns";
 import { ServiceError } from "#server/services/errors";
 import { publishProjectEvent } from "#server/services/events/project-events";
@@ -40,7 +40,7 @@ import {
   type CrawlProperty,
 } from "./coverage";
 import { publishProgress, type PublishAuditEvent } from "./events";
-import { endRun, type AuditOutcome } from "./finish";
+import { endRun, isFailedResult, type AuditOutcome } from "./finish";
 import { createAuditHttp, redirectTarget, type AuditHttp } from "./http";
 import {
   AUDIT_USER_AGENT,
@@ -206,6 +206,7 @@ function createCrawl(
   let waitedMs = run.waitedMs;
   let renderSkipped = false;
   let pagesCrawled = 0;
+  let pagesFailed = 0;
   let frontierSize = 0;
   let blockedInRow = 0;
   let refusedInRow = 0;
@@ -433,7 +434,8 @@ function createCrawl(
         responseTimeMs: result.responseTimeMs,
         contentType: result.contentType,
         contentBytes: result.body === null ? null : result.bytesRead,
-        ...(signals && pageSignalColumns(signals)),
+        ...(signals && auditSignalColumns(signals)),
+        blockReason: blockKind,
         rendered,
         inSitemap: page.inSitemap,
         fetchedAt: new Date(deps.now()),
@@ -446,8 +448,11 @@ function createCrawl(
     frontierSize += added;
     countOverflow(overflow);
     // A setup that is run again meets the start page it already stored.
-    if (inserted) pagesCrawled += 1;
-    await save({ pagesCrawled, urlsDropped, renderedPages });
+    if (inserted) {
+      pagesCrawled += 1;
+      if (isFailedResult(crawlResult)) pagesFailed += 1;
+    }
+    await save({ pagesCrawled, pagesFailed, urlsDropped, renderedPages });
 
     blockedInRow = crawlResult === "blocked" ? blockedInRow + 1 : 0;
     refusedInRow = crawlResult === "rate_limited" ? refusedInRow + 1 : 0;
@@ -470,10 +475,16 @@ function createCrawl(
   async function progress() {
     if (deps.now() - publishedAt < PROGRESS_MS) return;
     publishedAt = deps.now();
-    const { pending } = await frontierRepo.countByState(run.id);
+    const frontier = await frontierRepo.countByState(run.id);
+    // For whoever opens the run while it is still going.
+    await save({
+      urlsSkippedRobots: frontier.robots,
+      urlsSkippedExcluded: frontier.excluded,
+      frontierRemaining: frontier.pending,
+    });
     await publishProgress(deps.publish, run, {
       crawled: pagesCrawled,
-      queued: pending,
+      queued: frontier.pending,
     });
   }
 
@@ -482,10 +493,11 @@ function createCrawl(
     await frontierRepo.resetInFlight(run.id);
     const frontier = await frontierRepo.countByState(run.id);
     frontierSize = Object.values(frontier).reduce((sum, n) => sum + n, 0);
-    pagesCrawled = (await pageRepo.countByResult(run.id)).reduce(
-      (sum, row) => sum + row.total,
-      0,
-    );
+    const results = await pageRepo.countByResult(run.id);
+    pagesCrawled = results.reduce((sum, row) => sum + row.total, 0);
+    pagesFailed = results
+      .filter((row) => isFailedResult(row.crawlResult))
+      .reduce((sum, row) => sum + row.total, 0);
     const latest = await pageRepo.listLatest(run.id, REFUSED_IN_A_ROW_LIMIT);
     const inRow = (result: AuditCrawlResult) => {
       const other = latest.findIndex((page) => page.crawlResult !== result);

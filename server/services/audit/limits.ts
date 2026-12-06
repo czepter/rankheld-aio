@@ -4,11 +4,13 @@ export const AUDIT_USER_AGENT = "RankheldAudit/1.0 (+https://rankheld.io)";
 /** Product tokens the audit reads in robots.txt, before `*`. */
 export const AUDIT_ROBOTS_TOKENS = ["rankheldaudit", "rankheld"];
 
-export const MIN_MAX_PAGES = 10;
-export const MAX_MAX_PAGES = 10_000;
-export const DEFAULT_MAX_PAGES = 50;
-export const MAX_EXCLUDE_PATTERNS = 20;
-export const MAX_EXCLUDE_PATTERN_LENGTH = 200;
+export {
+  DEFAULT_MAX_PAGES,
+  MAX_EXCLUDE_PATTERN_LENGTH,
+  MAX_EXCLUDE_PATTERNS,
+  MAX_MAX_PAGES,
+  MIN_MAX_PAGES,
+} from "~~/shared/utils/audit-limits";
 /** Dropped URLs remembered, to count each once; the count stops there. */
 export const MAX_DROPPED_COUNTED = 100_000;
 /** Longer URLs are neither queued nor stored as link targets. */

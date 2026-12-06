@@ -469,6 +469,7 @@ export default {
       pages: "Seiten",
       pageGroups: "Seitengruppen",
       sitemaps: "Sitemaps",
+      audit: "Site-Audit",
     },
     bottom: {
       projectSettings: "Einstellungen",
@@ -479,6 +480,651 @@ export default {
       allProperties: "Alle Properties",
       addProperty: "Property hinzufügen",
       propertyCount: "{count} Property | {count} Properties",
+    },
+  },
+  audit: {
+    intro:
+      "Ein Crawl auf Abruf: folgt den internen Links von {site} und prüft jede gefundene Seite.",
+    start: "Audit starten",
+    delete: "Löschen",
+    deleteRun: "Lauf vom {date} löschen",
+    deleteConfirm: "Diesen Lauf mit seinen Ergebnissen löschen?",
+    loadError: "Die Audits ließen sich nicht laden.",
+    connectSearchConsole: "Search Console verbinden",
+    openActiveRun: "Zum laufenden Audit",
+    empty: {
+      title: "Noch kein Site-Audit",
+      text: "Ein Audit folgt den internen Links deiner Website und zeigt für jede Seite Status, Title, Überschriften, Wörter, Bilder und Antwortzeit.",
+      action: "Ersten Audit starten",
+    },
+    status: {
+      queued: "Wartet",
+      running: "Läuft",
+      blocked: "Blockiert",
+      failed: "Fehlgeschlagen",
+      cancelled: "Abgebrochen",
+      complete: "Vollständig",
+      done: "Abgeschlossen",
+      pageLimit: "Seitenlimit",
+      timeLimit: "Zeitlimit",
+      rateLimited: "Server bremst",
+      renderLimit: "Browser-Limit",
+      pruned: "Details entfernt",
+    },
+    trigger: {
+      manual: "Manuell",
+      schedule: "Zeitplan",
+    },
+    options: {
+      maxPages: "bis {count} Seiten",
+      render: "JavaScript",
+      excluded: "{count} Pfad ausgenommen | {count} Pfade ausgenommen",
+    },
+    counters: {
+      checked: "Seiten geprüft",
+      queued: "In der Warteschlange",
+      failed: "Mit Fehler",
+      robots: "Von robots.txt gesperrt",
+      excluded: "Ausgeschlossene Pfade",
+      duration: "Dauer",
+    },
+    duration: {
+      hours: "{hours} Std. {minutes} Min.",
+      minutes: "{minutes} Min. {seconds} Sek.",
+      seconds: "{seconds} Sek.",
+    },
+    latest: {
+      title: "Letzter Lauf",
+      running: "Aktueller Lauf",
+      open: "Lauf öffnen",
+      progress: "{crawled} von höchstens {max} Seiten geprüft",
+    },
+    history: {
+      title: "Läufe",
+      started: "Gestartet",
+      trigger: "Auslöser",
+      options: "Optionen",
+      result: "Ergebnis",
+      pages: "Seiten",
+      actions: "Aktionen",
+      more: "Ältere Läufe laden",
+      kept: "Ältere Läufe behalten nur ihre Zusammenfassung.",
+    },
+    form: {
+      intro: "Höchstens eine Seite pro Sekunde, robots.txt wird beachtet.",
+      startUrl: "Start-URL",
+      startUrlHint:
+        "Leer heißt: die Adresse der Property. Geprüft werden nur Hosts, die zur Search-Console-Property des Projekts gehören.",
+      maxPages: "Höchstens so viele Seiten",
+      maxPagesHint: "Eine ganze Zahl von {min} bis {max}.",
+      render: "JavaScript ausführen",
+      renderHint:
+        "Für Seiten, die ihren Inhalt erst im Browser aufbauen. Deutlich langsamer.",
+      renderUnavailable: "Auf dem Server ist kein Browser eingerichtet.",
+      exclude: "Pfade ausschließen",
+      excludePlaceholder: "/tag/*",
+      excludeHint:
+        "Muster eingeben, dann Enter. Bis zu 20; * steht für beliebige Zeichen, $ für das Ende der Adresse.",
+      removePattern: "Muster {pattern} entfernen",
+    },
+    schedule: {
+      title: "Zeitplan",
+      off: "Aus",
+      weekly: "Wöchentlich",
+      monthly: "Monatlich",
+      hint: "Wiederholt den Audit mit den Angaben oben.",
+      next: "Nächster Lauf am {date}.",
+      save: "Zeitplan speichern",
+      saved: "Gespeichert.",
+      summary: "Nächster Lauf am {date} · bis {count} Seiten ab {url}",
+      none: "Audits laufen nur, wenn du sie startest.",
+      change: "Ändern",
+      setUp: "Einrichten",
+      loadError: "Der Zeitplan ließ sich nicht laden.",
+      skippedOn: "Der Lauf vom {date} wurde übersprungen.",
+      skipped: {
+        noProperty: "Das Projekt hat keine Search-Console-Property.",
+        hostNotCovered: "Der Host gehört nicht zur Search-Console-Property.",
+        runActive: "Ein anderer Audit lief noch.",
+        other: "Der Start ist nicht gelungen.",
+      },
+    },
+    live: {
+      mayLeave: "Du kannst die Seite verlassen, der Audit läuft weiter.",
+      queuedTitle: "Der Audit wartet auf den Start",
+      queuedText: "Er beginnt, sobald der Server frei ist.",
+      ofAtMost: "von höchstens {max} Seiten",
+      since: "seit {duration}",
+      latest: "Zuletzt:",
+      newestFirst: "Die neuesten {count} Seiten, füllt sich während des Laufs.",
+      noPagesYet: "Noch keine Seite geprüft.",
+      afterwards: "· Auswertung nach Abschluss",
+    },
+    run: {
+      title: "Audit vom {date}",
+      queuedTitle: "Audit wartet",
+      runningTitle: "Audit läuft",
+      cancelling: "Wird abgebrochen …",
+      rerun: "Erneut ausführen",
+      notFound: "Diesen Lauf gibt es nicht.",
+      back: "Zum Site-Audit",
+      responses: "Antworten",
+      tabs: {
+        label: "Ansichten des Laufs",
+        overview: "Übersicht",
+        pages: "Seiten",
+        issues: "Probleme",
+      },
+      facts: {
+        title: "Lauf",
+        result: "Ergebnis",
+        trigger: "Auslöser",
+        started: "Gestartet",
+        maxPages: "Höchstzahl",
+        pages: "{count} Seiten",
+        render: "JavaScript",
+        renderedPages: "{count} Seiten",
+        off: "Aus",
+        depth: "Größte Klicktiefe",
+        excludePaths: "Ausgeschlossen",
+        duration: "Dauer",
+        robots: "Von robots.txt gesperrt",
+        excluded: "Ausgeschlossene Pfade",
+      },
+      sentence: "{pages} Seiten ab {url}.",
+      sentenceComplete: "{pages} Seiten ab {url}, vollständig.",
+      compared:
+        "Verglichen mit dem Lauf vom {date}: {new} Befunde neu, {fixed} behoben.",
+      lighthouseOff: "Lighthouse war für diesen Lauf aus.",
+    },
+    pages: {
+      url: "Seite",
+      result: "Ergebnis",
+      status: "Status",
+      title: "Title",
+      words: "Wörter",
+      images: "Bilder (ohne Alt)",
+      responseTime: "Antwortzeit",
+      none: "Keine Seiten.",
+      shown: "{shown} von {total} Seiten",
+      more: "Mehr laden",
+      clicks: "Klicks",
+      selectAll: "Alle angezeigten Seiten auswählen",
+      select: "{url} auswählen",
+      footnote:
+        "Klicks aus der Search Console, letzte 28 Tage. „–“: Rankheld kennt die Seite dort nicht. Eine Zeile öffnet die Seitendetails.",
+    },
+    result: {
+      fetched: "Gelesen",
+      redirected: "Weiterleitung",
+      error_http: "HTTP-Fehler",
+      error_network: "Netzwerkfehler",
+      blocked: "Abgewiesen",
+      rate_limited: "Gebremst",
+      non_html: "Kein HTML",
+    },
+    notice: {
+      pruned: {
+        title: "Die Details dieses Laufs wurden entfernt",
+        text: "Vollständig bleiben nur die neuesten Läufe. Die Zusammenfassung bleibt erhalten.",
+      },
+      cancelled: {
+        title: "Nach {pages} Seiten beendet",
+        text: "Die bis dahin geprüften Seiten bleiben sichtbar.",
+      },
+      refusedBySite: {
+        title: "Deine Website hat den Audit abgewiesen",
+        text: "Erlaube in der Firewall den User-Agent RankheldAudit oder die IP des Servers. Die {pages} bis dahin geprüften Seiten bleiben sichtbar.",
+      },
+      robotsDisallowed: {
+        title: "robots.txt erlaubt den Audit nicht",
+        text: "Die Datei sperrt die Start-URL für rankheldaudit.",
+      },
+      robotsUnreachable: {
+        title: "robots.txt antwortet nicht",
+        text: "Deshalb wurde nichts abgerufen.",
+      },
+      noProperty: {
+        title: "Keine Search-Console-Property",
+        text: "Der Audit läuft nur für Hosts, die zur Search-Console-Property des Projekts gehören.",
+      },
+      hostNotCovered: {
+        title: "{host} gehört nicht zur Property",
+        text: "Der Audit läuft nur für Hosts, die zur Search-Console-Property des Projekts gehören.",
+      },
+      workerRestart: {
+        title: "Der Audit wurde mehrfach unterbrochen",
+        text: "Starte ihn erneut. Passiert es wieder, sieh in die Protokolle des Servers.",
+      },
+      searchConsole: {
+        title: "Die Search Console war nicht erreichbar",
+        text: "Rankheld konnte den Zugriff auf die Property nicht bestätigen. Starte den Audit erneut.",
+      },
+      queue: {
+        title: "Der Audit ließ sich nicht einreihen",
+        text: "Starte ihn in ein paar Minuten erneut.",
+      },
+      startExcluded: {
+        title: "Die Start-URL ist ausgeschlossen",
+        text: "Nach der Weiterleitung fällt sie unter eines der ausgeschlossenen Muster.",
+      },
+      redirects: {
+        title: "Die Start-URL leitet nicht zu einer Seite",
+        text: "Prüfe die Weiterleitungen und starte mit der Zieladresse.",
+      },
+      internal: {
+        title: "Der Audit ist an einem Fehler gescheitert",
+        text: "Starte ihn erneut. Passiert es wieder, sieh in die Protokolle des Servers.",
+      },
+      unreachable: {
+        title: "Die Start-URL war nicht erreichbar",
+        text: "Fehler: {code}",
+      },
+      pageLimit: {
+        title: "{pages} Seiten geprüft, {remaining} gefunden und nicht geprüft",
+        text: "Das Seitenlimit des Laufs ist erreicht.",
+      },
+      timeLimit: {
+        title: "Zeitlimit erreicht",
+        text: "{pages} Seiten geprüft, {remaining} gefunden und nicht geprüft.",
+      },
+      rateLimited: {
+        title: "Der Server hat zu oft gebeten zu warten",
+        text: "{pages} Seiten geprüft, {remaining} gefunden und nicht geprüft.",
+      },
+      renderLimit: {
+        title: "Nach {rendered} Seiten ohne JavaScript weitergeprüft",
+        text: "Das Limit für Seiten im Browser ist erreicht.",
+      },
+      dropped: {
+        title: "{dropped} Adressen nicht berücksichtigt",
+        text: "Es wurden mehr Adressen gefunden, als ein Lauf mit dieser Höchstzahl verfolgt.",
+      },
+    },
+    errors: {
+      noProperty:
+        "Der Audit läuft nur für Hosts, die zur Search-Console-Property des Projekts gehören. Das Projekt hat keine.",
+      hostNotCovered: "{host} gehört nicht zur Property {property}.",
+      invalidOptions: "Bitte prüfe die Angaben.",
+      invalidStartUrl: "Die Start-URL ist keine gültige Webadresse.",
+      startExcluded:
+        "Die Start-URL fällt unter eines der ausgeschlossenen Muster.",
+      renderUnavailable: "Auf dem Server ist kein Browser eingerichtet.",
+      runActive: "Für diese Property läuft schon ein Audit.",
+      runNotActive: "Dieser Lauf ist schon beendet.",
+      unavailable:
+        "Die Search Console oder die Warteschlange ist gerade nicht erreichbar. Versuche es in ein paar Minuten erneut.",
+      generic: "Das hat nicht geklappt. Versuche es erneut.",
+    },
+    kpi: {
+      since: "{change} seit {date}",
+      complete: "Vollständig geprüft",
+      partial: "Nicht vollständig geprüft",
+      critical: "Kritisch",
+      warning: "Warnungen",
+      info: "Hinweise",
+      responseTime: "Antwortzeit Ø",
+      of2xx: "Seiten mit 2xx",
+    },
+    trend: {
+      title: "Befunde nach Schwere",
+      subtitle: "Je Lauf, auch ältere ohne Details",
+      point:
+        "{date}: {critical} kritisch, {warning} Warnungen, {info} Hinweise",
+    },
+    fixFirst: {
+      title: "Zuerst beheben",
+      subtitle: "nach Schwere",
+      all: "Alle Probleme",
+    },
+    issues: {
+      notEvaluated: "Dieser Lauf wurde nicht ausgewertet.",
+      none: "Keine Probleme gefunden.",
+      noMatch: "Keine Probleme passen zu den Filtern.",
+      loadError: "Die Probleme ließen sich nicht laden.",
+      places: "Fundstellen: {count}",
+      clicks: "{count} Klicks in 28 Tagen",
+      why: "Warum das zählt:",
+      how: "So behebst du es:",
+      value: "Gefunden",
+      change: "Änderung",
+      severity: "Schwere",
+      order: "Reihenfolge",
+      bySeverity: "Nach Schwere",
+      byClicks: "Nach Klicks",
+      findings: "Befunde: {count}",
+      select: "{check} auswählen",
+      added: "+{count} neu",
+      fixed: "−{count} behoben",
+      moreTargets: "und {count} weitere",
+      resolved: "seit dem Lauf behoben ({status} am {date})",
+      isNew: "neu",
+      shown: "{shown} von {total}",
+      note: "Notiz anlegen",
+      exportCheck: "Alle exportieren",
+      noteSaved: "Notiz angelegt.",
+      noteText: "Site-Audit vom {date}: {check} ({count} Fundstellen)",
+    },
+    filter: {
+      all: "Alle",
+      search: "URL oder Title suchen",
+      thin: "Unter 150",
+      medium: "150 bis 500",
+      long: "Über 500",
+      missingAlt: "Bilder ohne Alt-Text",
+      slow: "Langsamer als 1,5 s",
+    },
+    panel: {
+      description: "Meta-Beschreibung",
+      h1: "H1",
+      images: "Bilder",
+      canonical: "Canonical",
+      robots: "Meta Robots",
+      depth: "Klicktiefe",
+      inbound: "Eingehende interne Links",
+      open: "Seite im neuen Tab öffnen",
+      findings: "Befunde",
+      noFindings: "Keine Befunde.",
+      facts: "Beim Crawl gelesen",
+    },
+    menu: {
+      open: "Öffnen",
+      label: "Weitere Aktionen",
+      runLabel: "Aktionen für den Lauf vom {date}",
+    },
+    topbar: {
+      running: "Audit läuft · {count} Seiten",
+      run: "Audit vom {date}, {time}",
+      last: "Letzter Audit {date}",
+    },
+    overviewLine: {
+      counts: "Site-Audit vom {date}: {critical} kritisch, {warning} Warnungen",
+      run: "Site-Audit vom {date}",
+      none: "Noch kein Site-Audit.",
+      start: "Audit starten",
+    },
+    values: {
+      status: "Status {status}",
+      blocked: "Status {status}, {signal}",
+      signal: {
+        forbidden: "Zugriff verweigert",
+        challenge: "Prüfung gegen Bots",
+      },
+      brokenLinks: "Defekte Links: {count} – {targets}",
+      shell: "{words} Wörter, {scripts} Skripte",
+      rateLimited: "Abgewiesene Adressen: {refused}, gewartet: {seconds} s",
+      timeLimit: "Geprüfte Seiten: {pages} in {minutes} Minuten",
+      renderCap: "{rendered} von {cap} Seiten im Browser",
+      pageLimit: "Höchstzahl {maxPages}, offene Adressen: {remaining}",
+      duplicateText: "„{text}“ auf {size} Seiten",
+      duplicateContent: "Gleicher Text auf {size} Seiten ({words} Wörter)",
+      headings: "{count} H1: {texts}",
+      canonicals: "HTML: {html} · Header: {header}",
+      words: "{words} Wörter",
+      images: "{missing} von {total} Bildern ohne alt",
+      foundBy: "Gefunden über {source}",
+      source: {
+        start: "Start-URL",
+        sitemap: "Sitemap",
+        link: "Link",
+        redirect: "Weiterleitung",
+      },
+      characters: "{length} Zeichen",
+      headingSkip: "H{from} → H{to}",
+      milliseconds: "{ms} ms",
+      noindex: "{directive} ({source})",
+      robots: {
+        meta: "Meta-Tag",
+        header: "HTTP-Header",
+      },
+      canonical: "Canonical: {target}",
+      depth: "Klicktiefe {depth}",
+    },
+    severity: {
+      critical: "Kritisch",
+      warning: "Warnung",
+      info: "Hinweis",
+    },
+    change: {
+      new: "Neu",
+      open: "Offen",
+    },
+    attention: {
+      critical: "Kritische Befunde im Site-Audit",
+    },
+    checks: {
+      "blocked-page": {
+        title: "Seite weist den Audit ab",
+        explanation:
+          "Die Seite hat den Abruf verweigert oder eine Prüfung gegen Bots gezeigt. Was dahinter steht, konnte nicht geprüft werden.",
+        fix: "Erlaube in der Firewall oder beim Hoster den User-Agent RankheldAudit und starte den Audit erneut.",
+      },
+      "server-error": {
+        title: "Server antwortet mit einem Fehler",
+        explanation:
+          "Die Seite liefert einen Status ab 500. Besucher sehen sie nicht, und Suchmaschinen nehmen sie bei anhaltendem Fehler aus dem Index.",
+        fix: "Sieh zur Uhrzeit des Laufs in die Protokolle deines Servers und behebe den Fehler dort.",
+      },
+      "broken-internal-link": {
+        title: "Interner Link führt ins Leere",
+        explanation:
+          "Die Seite verlinkt auf eine Adresse deiner Website, die mit einem Fehler antwortet.",
+        fix: "Ändere den Link im Inhalt der Seite auf eine Adresse, die es gibt, oder entferne ihn.",
+      },
+      "missing-title": {
+        title: "Title fehlt",
+        explanation:
+          "Ohne Title wählt die Suchmaschine selbst eine Überschrift für das Suchergebnis, und im Browser-Tab steht nur die Adresse.",
+        fix: "Gib der Seite in deinem CMS einen eigenen Title, der in wenigen Wörtern sagt, worum es geht.",
+      },
+      "javascript-rendering-suspected": {
+        title: "Inhalt entsteht erst durch JavaScript",
+        explanation:
+          "Ohne Ausführung der Skripte ist die Seite fast leer. Deshalb wurden Prüfungen zum Inhalt für diese Seite ausgelassen.",
+        fix: "Starte den Audit mit „JavaScript ausführen“. Besser noch: Liefere den Inhalt schon vom Server aus.",
+      },
+      "rate-limited-page": {
+        title: "Server hat die Seite abgebremst",
+        explanation:
+          "Der Server hat statt der Seite verlangt, langsamer anzufragen (Status 429). Die Seite wurde nicht geprüft.",
+        fix: "Erhöhe in der Firewall das Limit für den User-Agent RankheldAudit und starte den Audit erneut.",
+      },
+      "crawl-rate-limited": {
+        title: "Audit wegen Drosselung beendet",
+        explanation:
+          "Der Server hat so oft um eine Pause gebeten, dass der Lauf vorzeitig endete. Ein Teil der Website ist ungeprüft.",
+        fix: "Erlaube dem User-Agent RankheldAudit mehr Anfragen oder starte den Audit zu einer ruhigeren Zeit.",
+      },
+      "crawl-time-limit": {
+        title: "Audit am Zeitlimit beendet",
+        explanation:
+          "Der Lauf hat seine Höchstdauer erreicht. Ein Teil der Website ist ungeprüft.",
+        fix: "Schließe beim Start unwichtige Pfade aus oder prüfe, warum deine Seiten so langsam antworten.",
+      },
+      "crawl-credits-exhausted": {
+        title: "Limit für Seiten im Browser erreicht",
+        explanation:
+          "Nach dem Limit wurden die übrigen Seiten ohne JavaScript geprüft. Bei ihnen kann Inhalt fehlen.",
+        fix: "Schließe beim Start Pfade aus, die kein JavaScript brauchen oder nicht geprüft werden müssen.",
+      },
+      "crawl-page-limit": {
+        title: "Nicht alle Seiten geprüft",
+        explanation:
+          "Der Lauf hat seine Höchstzahl an Seiten erreicht, obwohl noch Adressen offen waren.",
+        fix: "Starte den Audit mit einer höheren Höchstzahl oder schließe unwichtige Pfade aus.",
+      },
+      "broken-page": {
+        title: "Seite nicht gefunden oder nicht erlaubt",
+        explanation:
+          "Die Adresse wird verlinkt oder steht in der Sitemap, antwortet aber mit einem Status zwischen 400 und 499.",
+        fix: "Stelle die Seite wieder her, leite die Adresse auf eine passende Seite weiter oder entferne Links und Sitemap-Eintrag.",
+      },
+      "duplicate-title": {
+        title: "Title mehrfach vergeben",
+        explanation:
+          "Mehrere Seiten tragen denselben Title. Suchende und Suchmaschinen können sie schlecht unterscheiden.",
+        fix: "Gib jeder Seite im CMS einen eigenen Title. Sind es Varianten derselben Seite, setze einen Canonical auf die Hauptseite.",
+      },
+      "duplicate-meta-description": {
+        title: "Meta Description mehrfach vergeben",
+        explanation:
+          "Mehrere Seiten tragen dieselbe Beschreibung. Im Suchergebnis steht dann nicht, was die einzelne Seite bietet.",
+        fix: "Schreibe im CMS für jede Seite eine eigene Beschreibung.",
+      },
+      "duplicate-content": {
+        title: "Gleicher Inhalt auf mehreren Seiten",
+        explanation:
+          "Der sichtbare Text dieser Seiten ist identisch. Die Suchmaschine entscheidet dann selbst, welche sie zeigt.",
+        fix: "Führe die Seiten zusammen und leite weiter, oder setze einen Canonical auf die Fassung, die gefunden werden soll.",
+      },
+      "missing-meta-description": {
+        title: "Meta Description fehlt",
+        explanation:
+          "Ohne Beschreibung setzt die Suchmaschine selbst einen Textausschnitt zusammen.",
+        fix: "Schreibe im CMS eine Beschreibung von etwa ein bis zwei Sätzen, die zum Klicken einlädt.",
+      },
+      "missing-h1": {
+        title: "Hauptüberschrift (H1) fehlt",
+        explanation:
+          "Die Seite hat keine H1 mit Text. Leserinnen, Leser und Suchmaschinen erkennen das Thema schwerer.",
+        fix: "Setze oben auf der Seite genau eine H1, die das Thema nennt.",
+      },
+      "multiple-h1": {
+        title: "Mehrere Hauptüberschriften",
+        explanation:
+          "Die Seite hat mehr als eine H1. Welches Thema gemeint ist, wird unklar.",
+        fix: "Behalte eine H1 und mache aus den übrigen H2. Oft steckt die zweite im Logo oder in der Vorlage.",
+      },
+      "redirect-chain": {
+        title: "Kette von Weiterleitungen",
+        explanation:
+          "Bis zum Ziel folgen mehrere Weiterleitungen aufeinander. Das kostet Zeit, und Suchmaschinen brechen lange Ketten ab.",
+        fix: "Leite in der Serverkonfiguration oder im CMS die erste Adresse direkt auf das Ziel weiter und verlinke das Ziel.",
+      },
+      "redirect-loop": {
+        title: "Weiterleitung im Kreis",
+        explanation:
+          "Die Weiterleitungen führen wieder zurück. Die Seite lässt sich nicht aufrufen.",
+        fix: "Prüfe die Weiterleitungsregeln in der Serverkonfiguration oder im CMS und entferne den Rückweg.",
+      },
+      "canonical-conflict": {
+        title: "Zwei verschiedene Canonicals",
+        explanation:
+          "Im HTML und im HTTP-Header stehen unterschiedliche Canonical-Adressen. Die Angabe wird dann leicht ignoriert.",
+        fix: "Entscheide dich für eine Adresse und entferne die andere Angabe in der Vorlage oder der Serverkonfiguration.",
+      },
+      "thin-content": {
+        title: "Wenig Text",
+        explanation:
+          "Die Seite hat nur wenige Wörter. Oft reicht das nicht, um eine Suchanfrage gut zu beantworten.",
+        fix: "Ergänze, was Besucher zu diesem Thema wissen wollen, oder führe die Seite mit einer verwandten zusammen.",
+      },
+      "images-missing-alt": {
+        title: "Bilder ohne Alternativtext",
+        explanation:
+          "Bildern fehlt das Attribut alt. Screenreader und die Bildersuche wissen nicht, was zu sehen ist.",
+        fix: "Ergänze im CMS für jedes Bild einen kurzen Alternativtext. Rein schmückende Bilder bekommen ein leeres alt.",
+      },
+      "orphan-page": {
+        title: "Seite ohne internen Link",
+        explanation:
+          "Keine andere Seite verlinkt hierher. Besucher finden sie kaum, und Suchmaschinen halten sie für unwichtig.",
+        fix: "Verlinke die Seite von einer passenden Seite oder der Navigation. Wird sie nicht gebraucht, entferne sie aus der Sitemap.",
+      },
+      "no-outgoing-links": {
+        title: "Seite ohne weiterführende Links",
+        explanation:
+          "Von dieser Seite führt kein Link weiter. Besucher und Suchmaschinen kommen hier nicht weiter.",
+        fix: "Ergänze Links zu verwandten Seiten und prüfe, ob die Navigation auf der Seite erscheint.",
+      },
+      "title-too-long": {
+        title: "Title sehr lang",
+        explanation: "Ein langer Title wird im Suchergebnis abgeschnitten.",
+        fix: "Kürze den Title im CMS und stelle das Wichtige an den Anfang.",
+      },
+      "title-too-short": {
+        title: "Title sehr kurz",
+        explanation:
+          "Ein so kurzer Title sagt wenig darüber, was die Seite bietet.",
+        fix: "Beschreibe im CMS den Inhalt der Seite mit einigen Wörtern mehr.",
+      },
+      "meta-description-too-long": {
+        title: "Meta Description sehr lang",
+        explanation:
+          "Eine lange Beschreibung wird im Suchergebnis abgeschnitten.",
+        fix: "Kürze die Beschreibung im CMS und stelle das Wichtige an den Anfang.",
+      },
+      "meta-description-too-short": {
+        title: "Meta Description sehr kurz",
+        explanation:
+          "Eine kurze Beschreibung nutzt den Platz im Suchergebnis nicht aus.",
+        fix: "Ergänze im CMS, was man auf der Seite findet und warum sich der Klick lohnt.",
+      },
+      "heading-order-skip": {
+        title: "Überschriftenebene übersprungen",
+        explanation:
+          "Auf eine Überschrift folgt eine, die mehr als eine Ebene tiefer liegt. Die Gliederung ist für Screenreader lückenhaft.",
+        fix: "Verwende die Ebenen der Reihe nach und gestalte Größen über das Design statt über die Ebene.",
+      },
+      "slow-response": {
+        title: "Server antwortet langsam",
+        explanation:
+          "Der Server hat lange gebraucht, bis die Seite ankam. Besucher warten, bevor überhaupt etwas erscheint.",
+        fix: "Prüfe Caching, Datenbankabfragen und Auslastung auf deinem Server oder beim Hoster.",
+      },
+      "noindex-page": {
+        title: "Seite von der Suche ausgeschlossen",
+        explanation:
+          "Die Seite trägt noindex und erscheint deshalb nicht in Suchergebnissen.",
+        fix: "Wenn sie gefunden werden soll, entferne noindex im CMS oder in der Serverkonfiguration. Sonst ist nichts zu tun.",
+      },
+      "canonicalized-page": {
+        title: "Canonical zeigt auf eine andere Seite",
+        explanation:
+          "Die Seite erklärt eine andere Adresse zur maßgeblichen. In der Suche erscheint dann in der Regel die andere.",
+        fix: "Prüfe im CMS, ob das gewollt ist. Soll diese Seite gefunden werden, setze den Canonical auf sie selbst.",
+      },
+      "deep-page": {
+        title: "Seite liegt tief in der Website",
+        explanation:
+          "Vom Start aus sind viele Klicks nötig. Solche Seiten werden seltener besucht und seltener gecrawlt.",
+        fix: "Verlinke die Seite von einer Übersicht oder der Navigation, damit der Weg kürzer wird.",
+      },
+    },
+  },
+  exports: {
+    button: "Exportieren",
+    selected: "Auswahl ({count})",
+    all: "Alle gefilterten ({count})",
+    allUncounted: "Alle gefilterten",
+    csv: "CSV herunterladen",
+    copy: "Für Tabellenkalkulation kopieren",
+    notice: {
+      copied: "In die Zwischenablage kopiert.",
+      truncated: "Nur {rows} von {total} Zeilen exportiert.",
+      failed: "Der Export ist nicht gelungen.",
+    },
+    columns: {
+      severity: "Schweregrad",
+      checkId: "Prüfung-ID",
+      check: "Prüfung",
+      url: "URL",
+      details: "Details",
+      fix: "Behebung",
+      clicks28d: "Klicks (28 Tage)",
+      change: "Veränderung",
+      status: "Status",
+      result: "Ergebnis",
+      title: "Title",
+      h1: "H1",
+      words: "Wörter",
+      images: "Bilder",
+      imagesMissingAlt: "Bilder ohne Alt",
+      responseTimeMs: "Antwortzeit (ms)",
+      canonical: "Canonical",
+      metaRobots: "Meta Robots",
+      clickDepth: "Klicktiefe",
+      inboundLinks: "Eingehende Links",
     },
   },
   common: {

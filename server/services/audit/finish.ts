@@ -1,5 +1,6 @@
 /** Ending a run: its link graph, its summary and what older runs give up. */
 
+import * as findingRepo from "#server/repositories/audit-finding.repo";
 import * as frontierRepo from "#server/repositories/audit-frontier.repo";
 import * as linkRepo from "#server/repositories/audit-link.repo";
 import * as pageRepo from "#server/repositories/audit-page.repo";
@@ -7,11 +8,13 @@ import * as runRepo from "#server/repositories/audit-run.repo";
 import type { AuditRunRow } from "#server/repositories/audit-run.repo";
 import { componentLogger } from "#server/infra/logger";
 
+import { evaluateRun } from "./checks/evaluate";
 import { publishFinished, type PublishAuditEvent } from "./events";
 import { fullRunsKept } from "./limits";
 
 import type {
   AuditBlockReason,
+  AuditCrawlResult,
   AuditRunStatus,
   AuditStopReason,
 } from "~~/shared/types/audit";
@@ -27,12 +30,16 @@ export type AuditOutcome = {
 
 const LINK_PAGES_PER_STATEMENT = 500;
 const DELETE_BATCH = 5_000;
-const FAILED_RESULTS = new Set([
+const FAILED_RESULTS = new Set<AuditCrawlResult>([
   "error_http",
   "error_network",
   "blocked",
   "rate_limited",
 ]);
+
+/** Counts towards `pagesFailed`. */
+export const isFailedResult = (result: AuditCrawlResult) =>
+  FAILED_RESULTS.has(result);
 
 /** Link targets, click depth, inbound links and the project's own pages. */
 async function buildGraph(run: AuditRunRow): Promise<void> {
@@ -64,7 +71,7 @@ async function summarize(run: AuditRunRow, finishedAt: Date) {
   }
   const total = Object.values(byResult).reduce((sum, n) => sum + n, 0);
   const failed = Object.entries(byResult)
-    .filter(([result]) => FAILED_RESULTS.has(result))
+    .filter(([result]) => isFailedResult(result as AuditCrawlResult))
     .reduce((sum, [, n]) => sum + n, 0);
 
   return {
@@ -80,13 +87,25 @@ async function summarize(run: AuditRunRow, finishedAt: Date) {
       durationMs: run.startedAt
         ? finishedAt.getTime() - run.startedAt.getTime()
         : 0,
+      avgResponseTimeMs: await pageRepo.averageResponseTime(run.id),
     },
   };
 }
 
+/** A run ends whether or not it could be judged. */
+async function judge(run: AuditRunRow) {
+  try {
+    return await evaluateRun(run);
+  } catch (error) {
+    log.error({ err: error, runId: run.id }, "evaluating the audit failed");
+    return {};
+  }
+}
+
 /**
- * Ends an active run, once. A completed run gets its graph before it says so;
- * any other says it is over first, so that a cancel takes effect at once.
+ * Ends an active run, once. A completed run gets its graph and its findings
+ * before it says so; any other says it is over first, so that a cancel takes
+ * effect at once.
  * `null` when the run was no longer this caller's to end.
  */
 export async function endRun(
@@ -129,14 +148,21 @@ export async function endRun(
       outcome.stopReason === "finished" &&
       remaining === 0 &&
       run.urlsDropped === 0,
-    summary: first.summary,
   };
-  let ended = await runRepo.finish(run.id, values, workerToken);
+  const evaluation = completed ? await judge({ ...run, ...values }) : {};
+  let ended = await runRepo.finish(
+    run.id,
+    { ...values, summary: { ...first.summary, ...evaluation } },
+    workerToken,
+  );
   if (!ended) return null;
 
   if (!completed) {
     await buildGraph(run);
-    const { summary } = await summarize(run, finishedAt);
+    const summary = {
+      ...(await summarize(run, finishedAt)).summary,
+      ...(await judge(ended)),
+    };
     await runRepo.update(run.id, { summary });
     ended = { ...ended, summary };
   }
@@ -152,8 +178,9 @@ export async function endRun(
   return ended;
 }
 
-/** Removes pages and links in batches. */
+/** Removes findings, pages and links in batches. */
 export async function removeRunData(runId: number): Promise<void> {
+  while ((await findingRepo.removeBatch(runId, DELETE_BATCH)) > 0);
   while ((await linkRepo.removeBatch(runId, DELETE_BATCH)) > 0);
   while ((await pageRepo.removeBatch(runId, DELETE_BATCH)) > 0);
   await frontierRepo.removeByRun(runId);

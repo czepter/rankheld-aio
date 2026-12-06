@@ -1,0 +1,58 @@
+/** Builds the file of one table export. */
+
+import type { Actor } from "#server/services/context";
+import { ServiceError } from "#server/services/errors";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+
+import { translator } from "~~/shared/utils/messages";
+import { exportFileName } from "~~/shared/utils/table-export";
+
+import de from "~~/i18n/locales/de";
+import en from "~~/i18n/locales/en";
+
+import { SOURCES, type ExportRequest } from "./sources";
+
+export const EXPORT_ROW_CAP = 50_000;
+
+export type ExportFormat = "csv" | "tsv" | "json";
+
+const LOCALES = { de, en };
+
+export type ExportResult = {
+  body: string;
+  fileName: string;
+  rows: number;
+  total: number;
+  truncated: boolean;
+};
+
+export async function runExport(
+  actor: Actor,
+  projectCuid: string,
+  tableKey: string,
+  input: ExportRequest & { format: ExportFormat; locale: "de" | "en" },
+): Promise<ExportResult> {
+  const project = await requireOwnedProject(actor, projectCuid);
+  const source = SOURCES[tableKey];
+  if (!source) throw new ServiceError(404, "Unknown table");
+  // JSON is for nested tables; none of these is.
+  if (input.format === "json") {
+    throw new ServiceError(400, "This table has no JSON export");
+  }
+
+  const t = translator(LOCALES[input.locale]);
+  const table = await source(actor, projectCuid, input, EXPORT_ROW_CAP, t);
+  return {
+    body: table.write(input.format),
+    fileName: exportFileName(
+      project.name,
+      table.key,
+      table.date.toISOString().slice(0, 10),
+      null,
+      input.format,
+    ),
+    rows: table.rows,
+    total: table.total,
+    truncated: table.total > table.rows,
+  };
+}

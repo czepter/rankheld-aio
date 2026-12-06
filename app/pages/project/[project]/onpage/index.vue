@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { overviewAuditLine } from "~/utils/audit-results";
 import { displayDomain } from "~/utils/prototype-format";
 import { noteMarks, type OverviewNote } from "~/utils/overview-notes";
 import {
@@ -32,6 +33,7 @@ import {
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
+import type { AuditRunList } from "~~/shared/types/audit";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "OnPage" });
 
@@ -86,6 +88,9 @@ const sitemapsRequest = useSectionResource<{ sitemaps: SitemapItem[] }>(
   projectId,
   "sitemaps",
 );
+
+/* Not awaited: one line of the page, which can follow. */
+const auditRequest = useSectionResource<AuditRunList>(projectId, "audit/runs");
 
 const [trendRequest, pagesRequest, cwvRequest, notesRequest] =
   await Promise.all([
@@ -196,6 +201,21 @@ const orphaned = computed(() =>
   knowsOnpagePages(t, onpage.value)
     ? onpage.value!.summary!.sitemapOrphaned
     : null,
+);
+
+/* ── The latest site audit ─────────────────────────────────────────────── */
+
+const auditLine = computed(() =>
+  auditRequest.data.value
+    ? overviewAuditLine(t, auditRequest.data.value.runs)
+    : null,
+);
+const auditPath = computed(() =>
+  localePath(
+    auditLine.value?.cuid
+      ? `${projectBase}/onpage/audit/${auditLine.value.cuid}`
+      : `${projectBase}/onpage/audit`,
+  ),
 );
 
 /* ── Links: each carries the page's current period ─────────────────────── */
@@ -403,36 +423,51 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
     </div>
 
     <div class="mt-10 grid grid-cols-1 gap-x-14 gap-y-10 xl:grid-cols-2">
-      <RhRowList
-        title="Probleme nach Art"
-        stacked="always"
-        :subtitle="
-          technicalPages && problems.length > 0
-            ? problemSubtitle(technicalPages)
-            : undefined
-        "
-        :link-to="pagesPath"
-        link-label="Seiten öffnen"
-      >
-        <p v-if="problemsNotice" class="py-3.5 text-sm text-fg-2">
-          {{ problemsNotice }}
+      <div class="min-w-0">
+        <RhRowList
+          title="Probleme nach Art"
+          stacked="always"
+          :subtitle="
+            technicalPages && problems.length > 0
+              ? problemSubtitle(technicalPages)
+              : undefined
+          "
+          :link-to="pagesPath"
+          link-label="Seiten öffnen"
+        >
+          <p v-if="problemsNotice" class="py-3.5 text-sm text-fg-2">
+            {{ problemsNotice }}
+          </p>
+          <template v-else>
+            <RhRow
+              v-for="type in problems"
+              :key="type.key"
+              :to="pagesPath"
+              :primary="type.label"
+              :secondary="type.secondary"
+              :value="type.value"
+              wrap
+            >
+              <template #meter>
+                <RhMeter :pct="type.pct" color="orange" />
+              </template>
+            </RhRow>
+          </template>
+        </RhRowList>
+        <p v-if="auditLine" class="mt-2 text-[13px] text-fg-2">
+          <template v-if="auditLine.cuid">
+            <NuxtLink :to="auditPath" class="rh-link">
+              {{ auditLine.text }}
+            </NuxtLink>
+          </template>
+          <template v-else>
+            {{ auditLine.text }}
+            <NuxtLink :to="auditPath" class="rh-link">
+              {{ $t("audit.overviewLine.start") }}
+            </NuxtLink>
+          </template>
         </p>
-        <template v-else>
-          <RhRow
-            v-for="type in problems"
-            :key="type.key"
-            :to="pagesPath"
-            :primary="type.label"
-            :secondary="type.secondary"
-            :value="type.value"
-            wrap
-          >
-            <template #meter>
-              <RhMeter :pct="type.pct" color="orange" />
-            </template>
-          </RhRow>
-        </template>
-      </RhRowList>
+      </div>
 
       <div class="min-w-0">
         <RhRowList

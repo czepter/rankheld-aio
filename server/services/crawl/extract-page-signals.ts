@@ -54,6 +54,9 @@ export type PageSignals = {
   metaRobots: string | null;
   xRobotsTag: string | null;
   noindex: boolean;
+  /** An empty application root directly in `<body>`. */
+  hasAppRoot: boolean;
+  scriptCount: number;
   links: PageLink[];
   linksTruncated: boolean;
   internalLinkCount: number;
@@ -290,7 +293,7 @@ const VALUED_DIRECTIVES = new Set([
   "unavailable_after",
 ]);
 
-function forbidsIndexing(directive: string): boolean {
+export function forbidsIndexing(directive: string): boolean {
   return directive === "noindex" || directive === "none";
 }
 
@@ -314,6 +317,21 @@ function headerForbidsIndexing(value: string | null): boolean {
   return false;
 }
 
+/* ── Application root ───────────────────────────────────────────────────── */
+
+/** The ids frameworks mount an application into. */
+const APP_ROOT_IDS = new Set(["root", "app", "__next", "__nuxt"]);
+
+/** No element and no text; comments do not count. */
+function isEmpty(element: Element): boolean {
+  return element.childNodes.every(
+    (child) =>
+      child.nodeName === "#comment" ||
+      (child.nodeName === "#text" &&
+        !(child as DefaultTreeAdapterTypes.TextNode).value.trim()),
+  );
+}
+
 /* ── Extraction ─────────────────────────────────────────────────────────── */
 
 function emptySignals(truncated: boolean): PageSignals {
@@ -335,6 +353,8 @@ function emptySignals(truncated: boolean): PageSignals {
     metaRobots: null,
     xRobotsTag: null,
     noindex: false,
+    hasAppRoot: false,
+    scriptCount: 0,
     links: [],
     linksTruncated: false,
     internalLinkCount: 0,
@@ -547,6 +567,14 @@ function read(input: PageSignalsInput): PageSignals {
       ? input.robotsTags
       : [headers.get("x-robots-tag")]
     ).some(headerForbidsIndexing);
+
+  signals.hasAppRoot = elements.some(
+    (element) =>
+      element.parentNode === body &&
+      APP_ROOT_IDS.has(attr(element, "id") ?? "") &&
+      isEmpty(element),
+  );
+  signals.scriptCount = byTag("script").length;
 
   readLinks(
     byTag("a"),

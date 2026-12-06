@@ -35,6 +35,7 @@ vi.mock("#server/services/audit/queue", () => queue);
 
 const { runAudit } = await import("#server/services/audit/crawler");
 const runs = await import("#server/services/audit/runs");
+const results = await import("#server/services/audit/results");
 const schedules = await import("#server/services/audit/schedule");
 const { loadCrawlProperty } = await import("#server/services/audit/coverage");
 
@@ -176,6 +177,34 @@ describeIntegration("site audit crawl", () => {
     );
     expect(types[0]).toBe("audit-run-progress");
     expect(types.at(-1)).toBe("audit-run-finished");
+  });
+
+  it("keeps the counters of a running audit up to date", async () => {
+    const seen: unknown[] = [];
+    let time = Date.now();
+    await crawl(
+      {
+        [url("/robots.txt")]: text("User-agent: *\nDisallow: /private/"),
+        [url("/")]: html("Home", ["/private/a", "/tag/one", "/missing"]),
+      },
+      { excludePaths: ["/tag/*"] },
+      {
+        // Far enough apart that every page reports its progress.
+        now: () => (time += 10_000),
+        publish: vi.fn(async () => {
+          const [row] = await db.select().from(auditRuns);
+          if (row!.status === "running") seen.push(row);
+        }),
+      },
+    );
+
+    expect(seen.at(-1)).toMatchObject({
+      pagesCrawled: 2,
+      pagesFailed: 1,
+      urlsSkippedRobots: 1,
+      urlsSkippedExcluded: 1,
+      frontierRemaining: 0,
+    });
   });
 
   it("never requests disallowed or excluded URLs and counts both", async () => {
@@ -674,7 +703,7 @@ describeIntegration("site audit crawl", () => {
     expect(page2.runs.map((run) => run.cuid)).toEqual([first.run.cuid]);
     expect(page2.nextCursor).toBeNull();
 
-    const some = await runs.listAuditPages(
+    const some = await results.listAuditPages(
       userId,
       projectCuid,
       first.run.cuid,
@@ -684,7 +713,7 @@ describeIntegration("site audit crawl", () => {
     );
     expect(some.pages).toHaveLength(3);
     expect(some.pages[0]).not.toHaveProperty("runId");
-    const rest = await runs.listAuditPages(
+    const rest = await results.listAuditPages(
       userId,
       projectCuid,
       first.run.cuid,
@@ -695,6 +724,25 @@ describeIntegration("site audit crawl", () => {
     );
     expect(rest).toMatchObject({ nextCursor: null });
     expect(rest.pages).toHaveLength(1);
+
+    const newest = await results.listAuditPages(
+      userId,
+      projectCuid,
+      first.run.cuid,
+      { limit: 3, order: "desc" },
+    );
+    expect(newest.pages.map((page) => page.url)).toEqual(
+      [...rest.pages, ...some.pages.slice().reverse()]
+        .slice(0, 3)
+        .map((page) => page.url),
+    );
+    const older = await results.listAuditPages(
+      userId,
+      projectCuid,
+      first.run.cuid,
+      { limit: 3, order: "desc", cursor: newest.nextCursor! },
+    );
+    expect(older.pages.map((page) => page.url)).toEqual([some.pages[0]!.url]);
 
     await runs.deleteAuditRun(userId, projectCuid, first.run.cuid);
     expect(await pagesOf(first.run.id)).toEqual([]);

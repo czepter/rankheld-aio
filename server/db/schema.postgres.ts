@@ -27,7 +27,9 @@ import type {
   AuditPageSource,
   AuditRunStatus,
   AuditScheduleFrequency,
+  AuditSeverity,
   AuditStopReason,
+  AuditSummary,
   AuditTrigger,
 } from "../../shared/types/audit";
 
@@ -1896,7 +1898,7 @@ export const auditRuns = pgTable(
     isComplete: boolean("is_complete").notNull().default(false),
     blockReason: text("block_reason").$type<AuditBlockReason>(),
     errorMessage: text("error_message"),
-    summary: jsonb("summary").$type<Record<string, unknown>>(),
+    summary: jsonb("summary").$type<AuditSummary>(),
     /** Pages and links were removed; the run and its summary stay. */
     prunedAt: timestamp("pruned_at"),
     ...timestamps,
@@ -1947,6 +1949,12 @@ export const auditPages = pgTable(
     htmlTruncated: boolean("html_truncated"),
     rendered: boolean("rendered").notNull().default(false),
     inSitemap: boolean("in_sitemap").notNull().default(false),
+    /** What kept the crawler out, when `crawlResult` is `blocked`. */
+    blockReason: text("block_reason").$type<"forbidden" | "challenge">(),
+    // Read for the checks; `pages` does not hold them.
+    noindex: boolean("noindex"),
+    hasAppRoot: boolean("has_app_root"),
+    scriptCount: smallint("script_count"),
     /** Shortest link path from the start page; null when links do not lead there. */
     clickDepth: integer("click_depth"),
     inboundInternalLinks: integer("inbound_internal_links")
@@ -2025,6 +2033,41 @@ export const auditFrontier = pgTable(
       table.priority,
       table.depth,
       table.id,
+    ),
+  }),
+);
+
+/** What the checks found in one run. Removed together with the run's pages. */
+export const auditFindings = pgTable(
+  "audit_findings",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    runId: bigint("run_id", { mode: "number" })
+      .notNull()
+      .references(() => auditRuns.id, { onDelete: "cascade" }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    checkId: text("check_id").notNull(),
+    /** As judged then; a later change of the registry leaves it. */
+    severity: text("severity").$type<AuditSeverity>().notNull(),
+    // No foreign key, like `audit_links.to_page_id`. Null for the whole run.
+    auditPageId: bigint("audit_page_id", { mode: "number" }),
+    url: text("url").notNull(),
+    value: jsonb("value").$type<Record<string, unknown>>().notNull(),
+    groupKey: text("group_key"),
+    /** Against the previous completed run; null when there was none. */
+    isNew: boolean("is_new"),
+  },
+  (table) => ({
+    runCheckUrl: uniqueIndex("audit_findings_run_check_url_unique").on(
+      table.runId,
+      table.checkId,
+      table.url,
+    ),
+    runPageIdx: index("audit_findings_run_page_idx").on(
+      table.runId,
+      table.auditPageId,
     ),
   }),
 );

@@ -5,6 +5,8 @@ defineProps<{
   crumbs: Array<{ label: string; to?: string }>;
   title: string;
   url?: string | null;
+  /** A sentence about the thing, below the title. */
+  description?: string;
 }>();
 </script>
 
@@ -38,6 +40,9 @@ defineProps<{
       >
         {{ title }}
       </h1>
+      <p v-if="description" class="max-w-[720px] text-[15px] text-fg-2">
+        {{ description }}
+      </p>
       <p
         v-if="url"
         class="-mt-0.5 mb-2 font-mono text-[13px] break-all text-fg-2"
