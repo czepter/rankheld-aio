@@ -1,6 +1,7 @@
 import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import * as pageRepo from "#server/repositories/page.repo";
+import { openCriticalFindings } from "#server/services/audit/results";
 import {
   getClsStatus,
   getInpStatus,
@@ -23,6 +24,8 @@ export type AttentionItem = {
   source: AttentionSource;
   /** Plain German sentence; the count is rendered separately. */
   text: string;
+  /** The same sentence as an i18n key, where there is one. */
+  textKey?: string;
   count: number;
   /** Path relative to the project, with the relevant filter preselected. */
   path: string;
@@ -118,6 +121,8 @@ export async function getProjectAttention(
       !row.targetPageUrl,
   ).length;
 
+  const audit = await openCriticalFindings(project.id);
+
   const items: AttentionItem[] = [
     {
       key: "http-errors",
@@ -127,6 +132,18 @@ export async function getProjectAttention(
       count: httpErrors,
       path: "/onpage/pages?httpStatus=4xx",
       actionLabel: "OnPage",
+    },
+    {
+      key: "audit-critical",
+      severity: "danger",
+      source: "onpage",
+      text: "Kritische Befunde im Site-Audit",
+      textKey: "audit.attention.critical",
+      count: audit?.count ?? 0,
+      path: audit
+        ? `/onpage/audit/${audit.runCuid}?tab=issues&severity=critical`
+        : "/onpage/audit",
+      actionLabel: "Site-Audit",
     },
     {
       key: "left-top-10",

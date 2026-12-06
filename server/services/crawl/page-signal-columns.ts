@@ -17,6 +17,9 @@ export function mergeRenderedSignals(
     metaDescription: rendered.metaDescription ?? fetched.metaDescription,
     canonicalHtml: rendered.canonicalHtml ?? fetched.canonicalHtml,
     metaRobots: rendered.metaRobots ?? fetched.metaRobots,
+    // A `noindex` the server sent stands unless the page replaced the tag.
+    noindex:
+      rendered.noindex || (rendered.metaRobots === null && fetched.noindex),
     wordCount: words.wordCount,
     contentHash: words.contentHash,
   };
@@ -42,4 +45,14 @@ export function pageSignalColumns(signals: PageSignals) {
     externalLinkCount: signals.externalLinkCount,
     htmlTruncated: signals.truncated,
   } satisfies Partial<PageStatusCheckUpdate>;
+}
+
+/** What only `audit_pages` holds; the audit's checks read it. */
+export function auditSignalColumns(signals: PageSignals) {
+  return {
+    ...pageSignalColumns(signals),
+    noindex: signals.noindex,
+    hasAppRoot: signals.hasAppRoot,
+    scriptCount: Math.min(signals.scriptCount, 32_767),
+  };
 }

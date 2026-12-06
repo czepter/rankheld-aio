@@ -152,6 +152,45 @@ export async function remove(id: number): Promise<void> {
   await db.delete(auditRuns).where(eq(auditRuns.id, id));
 }
 
+/** The last completed run before `id` whose findings are still there. */
+export async function findPreviousEvaluated(
+  projectId: number,
+  id: number,
+): Promise<AuditRunRow | null> {
+  const rows = await db
+    .select()
+    .from(auditRuns)
+    .where(
+      and(
+        eq(auditRuns.projectId, projectId),
+        lt(auditRuns.id, id),
+        eq(auditRuns.status, "completed"),
+        isNull(auditRuns.prunedAt),
+        sql`${auditRuns.summary} ? 'findings'`,
+      ),
+    )
+    .orderBy(desc(auditRuns.id))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function findLatestCompleted(
+  projectId: number,
+): Promise<AuditRunRow | null> {
+  const rows = await db
+    .select()
+    .from(auditRuns)
+    .where(
+      and(
+        eq(auditRuns.projectId, projectId),
+        eq(auditRuns.status, "completed"),
+      ),
+    )
+    .orderBy(desc(auditRuns.id))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
 /** Ended runs that still hold their pages, newest first. */
 export async function listEndedUnpruned(
   projectId: number,

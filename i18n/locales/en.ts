@@ -462,6 +462,7 @@ export default {
       pages: "Pages",
       pageGroups: "Page groups",
       sitemaps: "Sitemaps",
+      audit: "Site audit",
     },
     bottom: {
       projectSettings: "Settings",
@@ -472,6 +473,649 @@ export default {
       allProperties: "All properties",
       addProperty: "Add property",
       propertyCount: "{count} property | {count} properties",
+    },
+  },
+  audit: {
+    intro:
+      "A crawl on request: follows the internal links of {site} and checks every page it finds.",
+    start: "Start audit",
+    delete: "Delete",
+    deleteRun: "Delete the run of {date}",
+    deleteConfirm: "Delete this run and its results?",
+    loadError: "The audits could not be loaded.",
+    connectSearchConsole: "Connect Search Console",
+    openActiveRun: "Open the running audit",
+    empty: {
+      title: "No site audit yet",
+      text: "An audit follows the internal links of your website and shows status, title, headings, words, images and response time for every page.",
+      action: "Start your first audit",
+    },
+    status: {
+      queued: "Waiting",
+      running: "Running",
+      blocked: "Blocked",
+      failed: "Failed",
+      cancelled: "Cancelled",
+      complete: "Complete",
+      done: "Finished",
+      pageLimit: "Page limit",
+      timeLimit: "Time limit",
+      rateLimited: "Slowed down by server",
+      renderLimit: "Browser limit",
+      pruned: "Details removed",
+    },
+    trigger: {
+      manual: "Manual",
+      schedule: "Schedule",
+    },
+    options: {
+      maxPages: "up to {count} pages",
+      render: "JavaScript",
+      excluded: "{count} path excluded | {count} paths excluded",
+    },
+    counters: {
+      checked: "Pages checked",
+      queued: "Queued",
+      failed: "With errors",
+      robots: "Blocked by robots.txt",
+      excluded: "Excluded paths",
+      duration: "Duration",
+    },
+    duration: {
+      hours: "{hours} h {minutes} min",
+      minutes: "{minutes} min {seconds} s",
+      seconds: "{seconds} s",
+    },
+    latest: {
+      title: "Latest run",
+      running: "Current run",
+      open: "Open run",
+      progress: "{crawled} of at most {max} pages checked",
+    },
+    history: {
+      title: "Runs",
+      started: "Started",
+      trigger: "Trigger",
+      options: "Options",
+      result: "Result",
+      pages: "Pages",
+      actions: "Actions",
+      more: "Load older runs",
+      kept: "Older runs keep only their summary.",
+    },
+    form: {
+      intro: "At most one page per second; robots.txt is respected.",
+      startUrl: "Start URL",
+      startUrlHint:
+        "Empty means the property's address. Only hosts covered by the project's Search Console property are checked.",
+      maxPages: "At most this many pages",
+      maxPagesHint: "A whole number from {min} to {max}.",
+      render: "Run JavaScript",
+      renderHint:
+        "For pages that build their content in the browser. Much slower.",
+      renderUnavailable: "No browser is set up on the server.",
+      exclude: "Exclude paths",
+      excludePlaceholder: "/tag/*",
+      excludeHint:
+        "Type a pattern, then Enter. Up to 20; * matches any characters, $ the end of the address.",
+      removePattern: "Remove pattern {pattern}",
+    },
+    schedule: {
+      title: "Schedule",
+      off: "Off",
+      weekly: "Weekly",
+      monthly: "Monthly",
+      hint: "Repeats the audit with the settings above.",
+      next: "Next run on {date}.",
+      save: "Save schedule",
+      saved: "Saved.",
+      summary: "Next run on {date} · up to {count} pages from {url}",
+      none: "Audits run only when you start them.",
+      change: "Change",
+      setUp: "Set up",
+      loadError: "The schedule could not be loaded.",
+      skippedOn: "The run of {date} was skipped.",
+      skipped: {
+        noProperty: "The project has no Search Console property.",
+        hostNotCovered:
+          "The host is not covered by the Search Console property.",
+        runActive: "Another audit was still running.",
+        other: "The run could not be started.",
+      },
+    },
+    live: {
+      mayLeave: "You can leave this page; the audit keeps running.",
+      queuedTitle: "The audit is waiting to start",
+      queuedText: "It begins as soon as the server is free.",
+      ofAtMost: "of at most {max} pages",
+      since: "for {duration}",
+      latest: "Latest:",
+      newestFirst: "The newest {count} pages, filling up during the run.",
+      noPagesYet: "No page checked yet.",
+      afterwards: "· judged when the run ends",
+    },
+    run: {
+      title: "Audit of {date}",
+      queuedTitle: "Audit waiting",
+      runningTitle: "Audit running",
+      cancelling: "Cancelling …",
+      rerun: "Run again",
+      notFound: "This run does not exist.",
+      back: "Back to the site audit",
+      responses: "Responses",
+      tabs: {
+        label: "Views of the run",
+        overview: "Overview",
+        pages: "Pages",
+        issues: "Problems",
+      },
+      facts: {
+        title: "Run",
+        result: "Result",
+        trigger: "Trigger",
+        started: "Started",
+        maxPages: "Maximum",
+        pages: "{count} pages",
+        render: "JavaScript",
+        renderedPages: "{count} pages",
+        off: "Off",
+        depth: "Deepest click depth",
+        excludePaths: "Excluded",
+        duration: "Duration",
+        robots: "Disallowed by robots.txt",
+        excluded: "Excluded paths",
+      },
+      sentence: "{pages} pages from {url}.",
+      sentenceComplete: "{pages} pages from {url}, complete.",
+      compared:
+        "Compared with the run of {date}: {new} findings new, {fixed} fixed.",
+      lighthouseOff: "Lighthouse was off for this run.",
+    },
+    pages: {
+      url: "Page",
+      result: "Result",
+      status: "Status",
+      title: "Title",
+      words: "Words",
+      images: "Images (no alt)",
+      responseTime: "Response time",
+      none: "No pages.",
+      shown: "{shown} of {total} pages",
+      more: "Load more",
+      clicks: "Clicks",
+      selectAll: "Select all pages shown",
+      select: "Select {url}",
+      footnote:
+        "Clicks from Search Console, last 28 days. “–”: Rankheld does not know the page there. A row opens the page's details.",
+    },
+    result: {
+      fetched: "Read",
+      redirected: "Redirect",
+      error_http: "HTTP error",
+      error_network: "Network error",
+      blocked: "Refused",
+      rate_limited: "Rate limited",
+      non_html: "Not HTML",
+    },
+    notice: {
+      pruned: {
+        title: "The details of this run were removed",
+        text: "Only the newest runs are kept in full. The summary stays.",
+      },
+      cancelled: {
+        title: "Ended after {pages} pages",
+        text: "The pages checked until then stay visible.",
+      },
+      refusedBySite: {
+        title: "Your website refused the audit",
+        text: "Allow the user agent RankheldAudit or the server's IP in your firewall. The {pages} pages checked until then stay visible.",
+      },
+      robotsDisallowed: {
+        title: "robots.txt does not allow the audit",
+        text: "The file blocks the start URL for rankheldaudit.",
+      },
+      robotsUnreachable: {
+        title: "robots.txt does not answer",
+        text: "That is why nothing was fetched.",
+      },
+      noProperty: {
+        title: "No Search Console property",
+        text: "The audit only runs for hosts covered by the project's Search Console property.",
+      },
+      hostNotCovered: {
+        title: "{host} is not covered by the property",
+        text: "The audit only runs for hosts covered by the project's Search Console property.",
+      },
+      workerRestart: {
+        title: "The audit was interrupted several times",
+        text: "Run it again. If it happens again, check the server logs.",
+      },
+      searchConsole: {
+        title: "Search Console could not be reached",
+        text: "Rankheld could not confirm access to the property. Run the audit again.",
+      },
+      queue: {
+        title: "The audit could not be queued",
+        text: "Run it again in a few minutes.",
+      },
+      startExcluded: {
+        title: "The start URL is excluded",
+        text: "After the redirect it matches one of the excluded patterns.",
+      },
+      redirects: {
+        title: "The start URL does not redirect to a page",
+        text: "Check the redirects and start with the target address.",
+      },
+      internal: {
+        title: "The audit failed with an error",
+        text: "Run it again. If it happens again, check the server logs.",
+      },
+      unreachable: {
+        title: "The start URL could not be reached",
+        text: "Error: {code}",
+      },
+      pageLimit: {
+        title: "{pages} pages checked, {remaining} found and not checked",
+        text: "The page limit of the run was reached.",
+      },
+      timeLimit: {
+        title: "Time limit reached",
+        text: "{pages} pages checked, {remaining} found and not checked.",
+      },
+      rateLimited: {
+        title: "The server asked to wait too often",
+        text: "{pages} pages checked, {remaining} found and not checked.",
+      },
+      renderLimit: {
+        title: "Continued without JavaScript after {rendered} pages",
+        text: "The limit for pages in the browser was reached.",
+      },
+      dropped: {
+        title: "{dropped} addresses left out",
+        text: "More addresses were found than a run with this maximum keeps track of.",
+      },
+    },
+    errors: {
+      noProperty:
+        "The audit only runs for hosts covered by the project's Search Console property. The project has none.",
+      hostNotCovered: "{host} is not covered by the property {property}.",
+      invalidOptions: "Please check the settings.",
+      invalidStartUrl: "The start URL is not a valid web address.",
+      startExcluded: "The start URL matches one of the excluded patterns.",
+      renderUnavailable: "No browser is set up on the server.",
+      runActive: "An audit is already running for this property.",
+      runNotActive: "This run has already ended.",
+      unavailable:
+        "Search Console or the queue cannot be reached right now. Try again in a few minutes.",
+      generic: "That did not work. Try again.",
+    },
+    kpi: {
+      since: "{change} since {date}",
+      complete: "Checked completely",
+      partial: "Not checked completely",
+      critical: "Critical",
+      warning: "Warnings",
+      info: "Notices",
+      responseTime: "Mean response time",
+      of2xx: "Pages with 2xx",
+    },
+    trend: {
+      title: "Findings by severity",
+      subtitle: "Per run, including older ones without details",
+      point: "{date}: {critical} critical, {warning} warnings, {info} notices",
+    },
+    fixFirst: {
+      title: "Fix first",
+      subtitle: "by severity",
+      all: "All problems",
+    },
+    issues: {
+      notEvaluated: "This run was not evaluated.",
+      none: "No problems found.",
+      noMatch: "No problems match the filters.",
+      loadError: "The problems could not be loaded.",
+      places: "Places: {count}",
+      clicks: "{count} clicks in 28 days",
+      why: "Why it matters:",
+      how: "How to fix it:",
+      value: "Found",
+      change: "Change",
+      severity: "Severity",
+      order: "Order",
+      bySeverity: "By severity",
+      byClicks: "By clicks",
+      findings: "Findings: {count}",
+      select: "Select {check}",
+      added: "+{count} new",
+      fixed: "−{count} fixed",
+      moreTargets: "and {count} more",
+      resolved: "fixed since the run ({status} on {date})",
+      isNew: "new",
+      shown: "{shown} of {total}",
+      note: "Create note",
+      exportCheck: "Export all",
+      noteSaved: "Note created.",
+      noteText: "Site audit of {date}: {check} (places: {count})",
+    },
+    filter: {
+      all: "All",
+      search: "Search URL or title",
+      thin: "Under 150",
+      medium: "150 to 500",
+      long: "Over 500",
+      missingAlt: "Images without alt text",
+      slow: "Slower than 1.5 s",
+    },
+    panel: {
+      description: "Meta description",
+      h1: "H1",
+      images: "Images",
+      canonical: "Canonical",
+      robots: "Meta robots",
+      depth: "Click depth",
+      inbound: "Incoming internal links",
+      open: "Open page in a new tab",
+      findings: "Findings",
+      noFindings: "No findings.",
+      facts: "Read during the crawl",
+    },
+    menu: {
+      open: "Open",
+      label: "More actions",
+      runLabel: "Actions for the run of {date}",
+    },
+    topbar: {
+      running: "Audit running · {count} pages",
+      run: "Audit of {date}, {time}",
+      last: "Last audit {date}",
+    },
+    overviewLine: {
+      counts: "Site audit of {date}: {critical} critical, {warning} warnings",
+      run: "Site audit of {date}",
+      none: "No site audit yet.",
+      start: "Start audit",
+    },
+    values: {
+      status: "Status {status}",
+      blocked: "Status {status}, {signal}",
+      signal: {
+        forbidden: "access refused",
+        challenge: "bot challenge",
+      },
+      brokenLinks: "Broken links: {count} – {targets}",
+      shell: "{words} words, {scripts} scripts",
+      rateLimited: "Refused addresses: {refused}, waited: {seconds} s",
+      timeLimit: "Pages checked: {pages} in {minutes} minutes",
+      renderCap: "{rendered} of {cap} pages in the browser",
+      pageLimit: "Maximum {maxPages}, addresses left: {remaining}",
+      duplicateText: "“{text}” on {size} pages",
+      duplicateContent: "Same text on {size} pages ({words} words)",
+      headings: "{count} H1: {texts}",
+      canonicals: "HTML: {html} · Header: {header}",
+      words: "{words} words",
+      images: "{missing} of {total} images without alt",
+      foundBy: "Found through {source}",
+      source: {
+        start: "the start URL",
+        sitemap: "the sitemap",
+        link: "a link",
+        redirect: "a redirect",
+      },
+      characters: "{length} characters",
+      headingSkip: "H{from} → H{to}",
+      milliseconds: "{ms} ms",
+      noindex: "{directive} ({source})",
+      robots: {
+        meta: "meta tag",
+        header: "HTTP header",
+      },
+      canonical: "Canonical: {target}",
+      depth: "Click depth {depth}",
+    },
+    severity: {
+      critical: "Critical",
+      warning: "Warning",
+      info: "Notice",
+    },
+    change: {
+      new: "New",
+      open: "Open",
+    },
+    attention: {
+      critical: "Critical findings in the site audit",
+    },
+    checks: {
+      "blocked-page": {
+        title: "Page turns the audit away",
+        explanation:
+          "The page refused the request or showed a bot challenge, so nothing behind it could be checked.",
+        fix: "Allow the user agent RankheldAudit in your firewall or at your host, then run the audit again.",
+      },
+      "server-error": {
+        title: "Server answers with an error",
+        explanation:
+          "The page answers with a status of 500 or higher. Visitors cannot see it, and search engines drop it if the error persists.",
+        fix: "Look at your server logs for the time of the run and fix the error there.",
+      },
+      "broken-internal-link": {
+        title: "Internal link leads nowhere",
+        explanation:
+          "The page links to an address of your site that answers with an error.",
+        fix: "Edit the page and point the link to an address that exists, or remove it.",
+      },
+      "missing-title": {
+        title: "Title is missing",
+        explanation:
+          "Without a title the search engine picks its own heading for the result, and the browser tab shows only the address.",
+        fix: "Give the page its own title in your CMS that says in a few words what it is about.",
+      },
+      "javascript-rendering-suspected": {
+        title: "Content only appears with JavaScript",
+        explanation:
+          "Without running its scripts the page is nearly empty, so the content checks were skipped for it.",
+        fix: "Run the audit with “Run JavaScript”. Better still, send the content from the server.",
+      },
+      "rate-limited-page": {
+        title: "Server throttled the page",
+        explanation:
+          "Instead of the page the server asked for fewer requests (status 429), so the page was not checked.",
+        fix: "Raise the limit for the user agent RankheldAudit in your firewall and run the audit again.",
+      },
+      "crawl-rate-limited": {
+        title: "Audit ended by throttling",
+        explanation:
+          "The server asked for a pause so often that the run ended early. Part of the site is unchecked.",
+        fix: "Allow the user agent RankheldAudit more requests, or run the audit at a quieter time.",
+      },
+      "crawl-time-limit": {
+        title: "Audit ended at the time limit",
+        explanation:
+          "The run reached its longest duration. Part of the site is unchecked.",
+        fix: "Exclude unimportant paths when you start the audit, or find out why your pages answer so slowly.",
+      },
+      "crawl-credits-exhausted": {
+        title: "Browser page limit reached",
+        explanation:
+          "After the limit the remaining pages were checked without JavaScript, so their content may be missing.",
+        fix: "Exclude paths when you start the audit that need no JavaScript or no checking.",
+      },
+      "crawl-page-limit": {
+        title: "Not every page was checked",
+        explanation:
+          "The run reached its maximum number of pages while addresses were still waiting.",
+        fix: "Run the audit with a higher maximum, or exclude unimportant paths.",
+      },
+      "broken-page": {
+        title: "Page missing or not allowed",
+        explanation:
+          "The address is linked or listed in the sitemap but answers with a status between 400 and 499.",
+        fix: "Restore the page, redirect the address to a fitting one, or remove the links and the sitemap entry.",
+      },
+      "duplicate-title": {
+        title: "Title used more than once",
+        explanation:
+          "Several pages carry the same title, which makes them hard to tell apart for people and search engines.",
+        fix: "Give each page its own title in your CMS. If they are variants of one page, set a canonical to the main one.",
+      },
+      "duplicate-meta-description": {
+        title: "Meta description used more than once",
+        explanation:
+          "Several pages carry the same description, so a search result does not say what each page offers.",
+        fix: "Write a description for each page in your CMS.",
+      },
+      "duplicate-content": {
+        title: "Same content on several pages",
+        explanation:
+          "The visible text of these pages is identical, so the search engine decides on its own which one to show.",
+        fix: "Merge the pages and redirect, or set a canonical to the version that should be found.",
+      },
+      "missing-meta-description": {
+        title: "Meta description is missing",
+        explanation:
+          "Without a description the search engine assembles its own snippet.",
+        fix: "Write a description of one or two inviting sentences in your CMS.",
+      },
+      "missing-h1": {
+        title: "Main heading (H1) is missing",
+        explanation:
+          "The page has no H1 with text, so its topic is harder to recognise.",
+        fix: "Put exactly one H1 at the top of the page that names its topic.",
+      },
+      "multiple-h1": {
+        title: "More than one main heading",
+        explanation:
+          "The page has more than one H1, which blurs what it is about.",
+        fix: "Keep one H1 and turn the others into H2. The extra one often sits in the logo or the template.",
+      },
+      "redirect-chain": {
+        title: "Chain of redirects",
+        explanation:
+          "Several redirects follow each other before the target. This costs time, and search engines give up on long chains.",
+        fix: "Redirect the first address straight to the target in your server or CMS settings, and link to the target.",
+      },
+      "redirect-loop": {
+        title: "Redirects run in a circle",
+        explanation:
+          "The redirects lead back to where they started, so the page cannot be opened.",
+        fix: "Check the redirect rules in your server or CMS settings and remove the way back.",
+      },
+      "canonical-conflict": {
+        title: "Two different canonicals",
+        explanation:
+          "The HTML and the HTTP header name different canonical addresses, so both are likely to be ignored.",
+        fix: "Choose one address and remove the other from your template or server settings.",
+      },
+      "thin-content": {
+        title: "Little text",
+        explanation:
+          "The page has only a few words, often too little to answer a search well.",
+        fix: "Add what visitors want to know about the topic, or merge the page with a related one.",
+      },
+      "images-missing-alt": {
+        title: "Images without alternative text",
+        explanation:
+          "Images lack the alt attribute, so screen readers and image search cannot tell what they show.",
+        fix: "Add a short alternative text to each image in your CMS. Purely decorative images get an empty alt.",
+      },
+      "orphan-page": {
+        title: "Page with no internal link",
+        explanation:
+          "No other page links here. Visitors hardly find it, and search engines consider it unimportant.",
+        fix: "Link to it from a fitting page or the navigation. If it is not needed, remove it from the sitemap.",
+      },
+      "no-outgoing-links": {
+        title: "Page with no links onward",
+        explanation:
+          "No link leads away from this page, a dead end for visitors and search engines.",
+        fix: "Add links to related pages and check that the navigation appears on this page.",
+      },
+      "title-too-long": {
+        title: "Title is very long",
+        explanation: "A long title is cut off in search results.",
+        fix: "Shorten the title in your CMS and put what matters first.",
+      },
+      "title-too-short": {
+        title: "Title is very short",
+        explanation:
+          "A title this short says little about what the page offers.",
+        fix: "Describe the page with a few more words in your CMS.",
+      },
+      "meta-description-too-long": {
+        title: "Meta description is very long",
+        explanation: "A long description is cut off in search results.",
+        fix: "Shorten the description in your CMS and put what matters first.",
+      },
+      "meta-description-too-short": {
+        title: "Meta description is very short",
+        explanation:
+          "A short description wastes the space a search result offers.",
+        fix: "Add in your CMS what the page holds and why it is worth the click.",
+      },
+      "heading-order-skip": {
+        title: "Heading level skipped",
+        explanation:
+          "A heading is followed by one more than a level deeper, which leaves a gap in the outline for screen readers.",
+        fix: "Use the levels in order and set sizes in the design, not through the level.",
+      },
+      "slow-response": {
+        title: "Server answers slowly",
+        explanation:
+          "The server took long to deliver the page, so visitors wait before anything appears.",
+        fix: "Check caching, database queries and load on your server or with your host.",
+      },
+      "noindex-page": {
+        title: "Page excluded from search",
+        explanation:
+          "The page carries noindex and therefore does not appear in search results.",
+        fix: "If it should be found, remove noindex in your CMS or server settings. Otherwise nothing is needed.",
+      },
+      "canonicalized-page": {
+        title: "Canonical points elsewhere",
+        explanation:
+          "The page names another address as the one that counts, which is usually the one search shows.",
+        fix: "Check in your CMS that this is intended. If this page should be found, make the canonical point to itself.",
+      },
+      "deep-page": {
+        title: "Page sits deep in the site",
+        explanation:
+          "It takes many clicks from the start page. Such pages are visited and crawled less often.",
+        fix: "Link to it from an overview page or the navigation to shorten the way.",
+      },
+    },
+  },
+  exports: {
+    button: "Export",
+    selected: "Selection ({count})",
+    all: "All filtered ({count})",
+    allUncounted: "All filtered",
+    csv: "Download CSV",
+    copy: "Copy for a spreadsheet",
+    notice: {
+      copied: "Copied to the clipboard.",
+      truncated: "Only {rows} of {total} rows exported.",
+      failed: "The export failed.",
+    },
+    columns: {
+      severity: "Severity",
+      checkId: "Check ID",
+      check: "Check",
+      url: "URL",
+      details: "Details",
+      fix: "Fix",
+      clicks28d: "Clicks (28 days)",
+      change: "Change",
+      status: "Status",
+      result: "Result",
+      title: "Title",
+      h1: "H1",
+      words: "Words",
+      images: "Images",
+      imagesMissingAlt: "Images without alt",
+      responseTimeMs: "Response time (ms)",
+      canonical: "Canonical",
+      metaRobots: "Meta robots",
+      clickDepth: "Click depth",
+      inboundLinks: "Inbound links",
     },
   },
   common: {

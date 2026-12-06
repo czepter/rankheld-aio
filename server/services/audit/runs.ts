@@ -1,7 +1,5 @@
 /** What a project's owner can do with audit runs. */
 
-import * as pageRepo from "#server/repositories/audit-page.repo";
-import type { AuditPageRow } from "#server/repositories/audit-page.repo";
 import * as runRepo from "#server/repositories/audit-run.repo";
 import type { AuditRunRow } from "#server/repositories/audit-run.repo";
 import { isSystemContext, type Actor } from "#server/services/context";
@@ -50,19 +48,14 @@ function viewOfRun(run: AuditRunRow) {
   };
 }
 
-function viewOfPage({
-  runId: _run,
-  pageId: _page,
-  id: _id,
-  ...page
-}: AuditPageRow) {
-  return page;
-}
-
 const isActive = (run: AuditRunRow) =>
   run.status === "queued" || run.status === "running";
 
-async function findRun(actor: Actor, projectCuid: string, runCuid: string) {
+export async function findRun(
+  actor: Actor,
+  projectCuid: string,
+  runCuid: string,
+) {
   const project = await requireOwnedProject(actor, projectCuid);
   const run = await runRepo.findByCuidAndProject(runCuid, project.id);
   if (!run) throw new ServiceError(404, "Audit run not found");
@@ -137,6 +130,8 @@ export async function listAuditRuns(
   return {
     runs: runs.map(viewOfRun),
     nextCursor: rows.length > options.limit ? runs.at(-1)!.cuid : null,
+    // What a run without a start URL of its own begins at.
+    defaultStartUrl: project.rootUrl,
   };
 }
 
@@ -147,24 +142,6 @@ export async function getAuditRun(
 ): Promise<AuditRunView> {
   const { run } = await findRun(actor, projectCuid, runCuid);
   return viewOfRun(run);
-}
-
-export async function listAuditPages(
-  actor: Actor,
-  projectCuid: string,
-  runCuid: string,
-  options: { cursor?: number; limit: number },
-) {
-  const { run } = await findRun(actor, projectCuid, runCuid);
-  const rows = await pageRepo.listByRun(run.id, {
-    afterId: options.cursor,
-    limit: options.limit + 1,
-  });
-  const pages = rows.slice(0, options.limit);
-  return {
-    pages: pages.map(viewOfPage),
-    nextCursor: rows.length > options.limit ? pages.at(-1)!.id : null,
-  };
 }
 
 /** Whether a worker is crawling this run right now. */

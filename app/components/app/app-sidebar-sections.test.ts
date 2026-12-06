@@ -39,6 +39,7 @@ describe("AppSidebar one-level nav", () => {
       "/onpage/pages",
       "/onpage/pages/groups",
       "/onpage/sitemaps",
+      "/onpage/audit",
     ]) {
       expect(source).toContain(path);
     }
