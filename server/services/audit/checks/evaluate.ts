@@ -1,0 +1,259 @@
+/**
+ * Judges the pages of a run by the registry. The same pages always give the
+ * same findings, and a second evaluation replaces the first.
+ */
+
+import * as findingRepo from "#server/repositories/audit-finding.repo";
+import type { NewAuditFinding } from "#server/repositories/audit-finding.repo";
+import * as pageRepo from "#server/repositories/audit-page.repo";
+import * as runRepo from "#server/repositories/audit-run.repo";
+import type { AuditRunRow } from "#server/repositories/audit-run.repo";
+
+import { maxRenderedPages } from "../limits";
+import {
+  BODY_CHECKS,
+  GRAPH_CHECKS,
+  GROUP_CHECKS,
+  judgePage,
+  redirectPaths,
+  RUN_CHECKS,
+  WHOLE_DOCUMENT_CHECKS,
+  type DuplicateColumn,
+  type FindingValue,
+  type RunFacts,
+} from "./registry";
+import { BROKEN_TARGETS_KEPT, DUPLICATE_OTHERS_KEPT } from "./thresholds";
+
+import type {
+  AuditChange,
+  AuditComparison,
+  AuditFindingCounts,
+  AuditSeverity,
+} from "~~/shared/types/audit";
+
+const PAGE_BATCH = 1_000;
+
+export type Evaluation = {
+  findings: AuditFindingCounts;
+  comparison?: AuditComparison;
+};
+
+async function runFacts(run: AuditRunRow): Promise<RunFacts> {
+  const results = await pageRepo.countByResult(run.id);
+  return {
+    stopReason: run.stopReason,
+    waitedMs: run.waitedMs,
+    durationMs:
+      run.startedAt && run.finishedAt
+        ? run.finishedAt.getTime() - run.startedAt.getTime()
+        : 0,
+    pagesCrawled: run.pagesCrawled,
+    refused:
+      results.find((row) => row.crawlResult === "rate_limited")?.total ?? 0,
+    frontierRemaining: run.frontierRemaining,
+    maxPages: run.options.maxPages,
+    renderJavascript: run.options.renderJavascript,
+    renderedPages: run.renderedPages,
+    renderCap: maxRenderedPages(),
+  };
+}
+
+async function writeFindings(
+  run: AuditRunRow,
+  facts: RunFacts,
+  tx: findingRepo.AuditFindingExecutor,
+): Promise<void> {
+  let pending: NewAuditFinding[] = [];
+  const add = async (
+    checkId: string,
+    severity: AuditSeverity,
+    page: { id: number; url: string } | null,
+    value: FindingValue,
+    groupKey?: string,
+  ) => {
+    pending.push({
+      runId: run.id,
+      projectId: run.projectId,
+      checkId,
+      severity,
+      auditPageId: page?.id ?? null,
+      url: page?.url ?? run.startUrl,
+      value,
+      groupKey: groupKey ?? null,
+    });
+    if (pending.length >= PAGE_BATCH) await flush();
+  };
+  const flush = async () => {
+    await findingRepo.insertMany(pending, tx);
+    pending = [];
+  };
+
+  // Page rules, and who can be part of a group. Only ids are kept.
+  const eligible: Record<DuplicateColumn, number[]> = {
+    title: [],
+    metaDescription: [],
+    contentHash: [],
+  };
+  let cursor: number | undefined;
+  for (;;) {
+    const pages = await pageRepo.listByRun(
+      run.id,
+      { cursor, limit: PAGE_BATCH },
+      tx,
+    );
+    for (const page of pages) {
+      const { findings, groups } = judgePage(page);
+      for (const { checkId, severity, value } of findings) {
+        await add(checkId, severity, page, value);
+      }
+      for (const column of groups) eligible[column].push(page.id);
+    }
+    if (pages.length < PAGE_BATCH) break;
+    cursor = pages.at(-1)!.id;
+  }
+
+  for (const check of GROUP_CHECKS) {
+    const members = await findingRepo.listDuplicates(
+      run.id,
+      check.column,
+      eligible[check.column],
+      tx,
+    );
+    // Members of a group follow each other.
+    let first: string[] = [];
+    let key: string | null = null;
+    for (const [i, member] of members.entries()) {
+      if (member.key !== key) {
+        key = member.key;
+        first = members
+          .slice(i, i + DUPLICATE_OTHERS_KEPT + 1)
+          .filter((other) => other.key === key)
+          .map((other) => other.url);
+      }
+      const value = check.rule({
+        text: member.text,
+        words: member.words,
+        size: member.size,
+        others: first
+          .filter((url) => url !== member.url)
+          .slice(0, DUPLICATE_OTHERS_KEPT),
+      });
+      if (value) {
+        await add(check.id, check.severity, member, value, member.key);
+      }
+    }
+  }
+
+  const broken = GRAPH_CHECKS["broken-internal-link"];
+  for (const row of await findingRepo.listBrokenLinks(
+    run.id,
+    BROKEN_TARGETS_KEPT,
+    tx,
+  )) {
+    await add(
+      "broken-internal-link",
+      broken.severity,
+      { id: row.pageId, url: row.url },
+      broken.rule(row),
+    );
+  }
+
+  const paths = redirectPaths(await findingRepo.listRedirects(run.id, tx));
+  for (const [checkId, found] of [
+    ["redirect-chain", paths.chains],
+    ["redirect-loop", paths.loops],
+  ] as const) {
+    for (const { row, value } of found) {
+      await add(checkId, GRAPH_CHECKS[checkId].severity, row, value);
+    }
+  }
+
+  const orphan = GRAPH_CHECKS["orphan-page"];
+  if (orphan.applies(orphanRun(run))) {
+    for (const row of await findingRepo.listOrphans(run.id, tx)) {
+      await add("orphan-page", orphan.severity, row, orphan.rule(row));
+    }
+  }
+
+  for (const check of RUN_CHECKS) {
+    const value = check.rule(facts);
+    if (value) await add(check.id, check.severity, null, value);
+  }
+  await flush();
+}
+
+const orphanRun = (run: AuditRunRow) => ({
+  isComplete: run.isComplete,
+  excludePaths: run.options.excludePaths,
+});
+
+async function countFindings(runId: number) {
+  const counts: AuditFindingCounts = {
+    total: 0,
+    bySeverity: { critical: 0, warning: 0, info: 0 },
+    byCheck: {},
+  };
+  const change: Record<string, AuditChange> = {};
+  const changeOf = (checkId: string) =>
+    (change[checkId] ??= { new: 0, open: 0, fixed: 0, notRechecked: 0 });
+  for (const row of await findingRepo.countByCheck(runId)) {
+    counts.total += row.total;
+    counts.bySeverity[row.severity] += row.total;
+    counts.byCheck[row.checkId] =
+      (counts.byCheck[row.checkId] ?? 0) + row.total;
+    if (row.isNew !== null) {
+      changeOf(row.checkId)[row.isNew ? "new" : "open"] += row.total;
+    }
+  }
+  return { counts, change, changeOf };
+}
+
+/**
+ * Writes the findings of `run`, as it ends, and compares them with the last
+ * completed run before it that was evaluated.
+ */
+export async function evaluateRun(run: AuditRunRow): Promise<Evaluation> {
+  const previous = await runRepo.findPreviousEvaluated(run.projectId, run.id);
+  const facts = await runFacts(run);
+
+  await findingRepo.replaceByRun(run.id, async (tx) => {
+    await writeFindings(run, facts, tx);
+    if (previous) await findingRepo.markNew(run.id, previous.id, tx);
+  });
+
+  const { counts, change, changeOf } = await countFindings(run.id);
+  if (!previous) return { findings: counts };
+
+  const gone = await findingRepo.countGone({
+    runId: run.id,
+    previousRunId: previous.id,
+    runFindingsComparable: run.status === "completed",
+    skippedChecks: GRAPH_CHECKS["orphan-page"].applies(orphanRun(run))
+      ? []
+      : ["orphan-page"],
+    bodyChecks: BODY_CHECKS,
+    wholeDocumentChecks: WHOLE_DOCUMENT_CHECKS,
+    suspectedCheck: "javascript-rendering-suspected",
+  });
+  for (const row of gone) {
+    changeOf(row.checkId)[row.fixed ? "fixed" : "notRechecked"] += row.total;
+  }
+
+  const totals: AuditChange = { new: 0, open: 0, fixed: 0, notRechecked: 0 };
+  for (const entry of Object.values(change)) {
+    for (const key of Object.keys(totals) as (keyof AuditChange)[]) {
+      totals[key] += entry[key];
+    }
+  }
+  return {
+    findings: counts,
+    comparison: {
+      previousRun: previous.cuid,
+      previousStartedAt: previous.startedAt?.toISOString() ?? null,
+      previousPages: previous.pagesCrawled,
+      previousBySeverity: previous.summary!.findings!.bySeverity,
+      totals,
+      byCheck: change,
+    },
+  };
+}

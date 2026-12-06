@@ -2,7 +2,7 @@ import { OAuth2Client } from "google-auth-library";
 import { componentLogger } from "#server/infra/logger";
 import pLimit from "p-limit";
 import type { Redis } from "ioredis";
-import type { GscQueryRow } from "~/shared/types/gsc";
+import type { GscQueryRow } from "~~/shared/types/gsc";
 import {
   getRateLimiter,
   type RateLimitResult,

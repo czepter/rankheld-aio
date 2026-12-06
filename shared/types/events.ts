@@ -1,3 +1,5 @@
+import type { AuditRecentUrl, AuditRunStatus, AuditStopReason } from "./audit";
+
 export type EventType =
   | "page-discovery"
   | "cwv-run"
@@ -11,7 +13,9 @@ export type EventType =
   | "page-status-check-complete"
   | "serp-measurement-complete"
   | "serp-measurement-partial"
-  | "serp-measurement-failed";
+  | "serp-measurement-failed"
+  | "audit-run-progress"
+  | "audit-run-finished";
 
 export interface PageDiscoveryEvent {
   type: "page-discovery";
@@ -166,6 +170,31 @@ export interface PageStatusCheckCompleteEvent {
   };
 }
 
+export interface AuditRunProgressEvent {
+  type: "audit-run-progress";
+  timestamp: string;
+  metadata: {
+    run_cuid: string;
+    status: AuditRunStatus;
+    pages_crawled: number;
+    pages_queued: number;
+    max_pages: number;
+    /** The last ten, oldest first. */
+    recent_urls: AuditRecentUrl[];
+  };
+}
+
+export interface AuditRunFinishedEvent {
+  type: "audit-run-finished";
+  timestamp: string;
+  metadata: {
+    run_cuid: string;
+    status: AuditRunStatus;
+    stop_reason: AuditStopReason | null;
+    pages_crawled: number;
+  };
+}
+
 export type ProjectEvent =
   | PageDiscoveryEvent
   | CwvRunEvent
@@ -179,4 +208,6 @@ export type ProjectEvent =
   | PageStatusCheckCompleteEvent
   | SerpMeasurementCompleteEvent
   | SerpMeasurementPartialEvent
-  | SerpMeasurementFailedEvent;
+  | SerpMeasurementFailedEvent
+  | AuditRunProgressEvent
+  | AuditRunFinishedEvent;

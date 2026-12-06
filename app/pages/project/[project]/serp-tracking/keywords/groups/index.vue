@@ -145,10 +145,7 @@ async function onDelete(groupId: string, name: string) {
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader
-      :title="$t('serp.groups.title')"
-      :description="$t('listPages.serpGroups.description')"
-    >
+    <RhPageHeader :title="$t('serp.groups.title')">
       <template #actions>
         <RhButton @click="showForm = true">{{
           $t("serp.groups.newGroupButton")

@@ -3,7 +3,7 @@ import type { KeywordTargetStatus } from "~~/shared/types/keyword-target-pages";
 export function targetStatusLabel(status: KeywordTargetStatus) {
   if (status === "ok") return "OK";
   if (status === "mismatch") return "Abweichung";
-  return "Nicht gesetzt";
+  return "";
 }
 
 export function targetStatusClass(status: KeywordTargetStatus) {

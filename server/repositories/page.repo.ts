@@ -214,6 +214,26 @@ export async function updateLastSeenDate(
  */
 export type PageStatusCheckUpdate = {
   statusCode?: number | null;
+  finalStatusCode?: number | null;
+  finalUrl?: string | null;
+  redirectCount?: number | null;
+  xRobotsTag?: string | null;
+  signalsCheckedAt?: Date;
+  metaDescription?: string | null;
+  h1Count?: number | null;
+  h1Texts?: string[] | null;
+  headingSequence?: string | null;
+  wordCount?: number | null;
+  contentHash?: string | null;
+  imageCount?: number | null;
+  imagesMissingAlt?: number | null;
+  canonicalHeader?: string | null;
+  internalLinkCount?: number | null;
+  externalLinkCount?: number | null;
+  htmlTruncated?: boolean | null;
+  responseTimeMs?: number | null;
+  contentType?: string | null;
+  contentBytes?: number | null;
   canonicalUrl?: string | null;
   metaRobots?: string | null;
   title?: string | null;
@@ -466,10 +486,29 @@ export async function findLatestFinalUrlsByPageIds(
   return finalUrls;
 }
 
+/**
+ * The intermediate URLs of a stored `redirect_chain`. Rows hold either every
+ * request as `{ url, status }` (page URL first, final response last) or, from
+ * before that, a plain list of the intermediate URLs.
+ */
+export function readRedirectChain(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+
+  if (value.every((entry) => typeof entry === "string")) return value;
+
+  return value
+    .slice(1, -1)
+    .map((entry) => (entry as { url?: unknown } | null)?.url)
+    .filter((url): url is string => typeof url === "string");
+}
+
 export type PageStatusEventRow = {
   capturedAt: Date;
   statusCode: number | null;
-  redirectChain: unknown;
+  finalStatusCode: number | null;
+  redirectCount: number | null;
+  xRobotsTag: string | null;
+  redirectChain: string[];
   finalUrl: string | null;
   canonicalUrl: string | null;
   metaRobots: string | null;
@@ -487,10 +526,13 @@ export async function findRecentStatusEvents(
   projectId: number,
   pageId: number,
 ): Promise<PageStatusEventRow[]> {
-  return db
+  const rows = await db
     .select({
       capturedAt: pageStateEvents.capturedAt,
       statusCode: pageStateEvents.statusCode,
+      finalStatusCode: pageStateEvents.finalStatusCode,
+      redirectCount: pageStateEvents.redirectCount,
+      xRobotsTag: pageStateEvents.xRobotsTag,
       redirectChain: pageStateEvents.redirectChain,
       finalUrl: pageStateEvents.finalUrl,
       canonicalUrl: pageStateEvents.canonicalUrl,
@@ -508,6 +550,11 @@ export async function findRecentStatusEvents(
     .orderBy(desc(pageStateEvents.capturedAt))
     .limit(20)
     .execute();
+
+  return rows.map((row) => ({
+    ...row,
+    redirectChain: readRedirectChain(row.redirectChain),
+  }));
 }
 
 /**

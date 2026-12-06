@@ -311,10 +311,7 @@ const strikingDistancePath = computed(() =>
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader
-      title="Search Console"
-      description="Wie Google deine Seiten in der Suche zeigt und wo Klicks verloren gehen."
-    >
+    <RhPageHeader title="Search Console">
       <template #actions>
         <AppPrototypeDateRangeFilter
           label="Zeitraum"
@@ -463,8 +460,7 @@ const strikingDistancePath = computed(() =>
 
       <div class="mt-10 grid grid-cols-1 gap-x-14 gap-y-10 xl:grid-cols-2">
         <RhRowList
-          title="Wo Klicks verloren gehen"
-          subtitle="Größte Rückgänge"
+          title="Größte Rückgänge"
           stacked="always"
           :link-to="queriesPath"
           link-label="Alle Suchanfragen"

@@ -8,12 +8,12 @@ import {
   enqueueGscBackfill,
   GSC_BACKFILL_LEVELS,
 } from "#server/utils/gsc-sync";
+import { checkSiteAccess } from "#server/services/gsc/site-access";
 import { assertProjectHasNoGscAccount } from "#server/services/gsc/sync-overview";
 
 export type ConnectGscPropertyInput = {
   gscConnectionId: number;
   propertyUrl: string;
-  propertyType: string;
   backfillMonths: number;
   reconnect?: boolean;
 };
@@ -23,7 +23,9 @@ export type ConnectGscPropertyInput = {
  * workers-onto-service-layer). Same check ordering: project ownership, then
  * "no existing account" (unless reconnecting), then the connection's
  * ownership, then the insert-or-update-by-existing-row branch, then
- * enqueueGscBackfill — identical to the original inline sequence.
+ * enqueueGscBackfill. Between the ownership of the connection and any write,
+ * Google is asked whether the account has verified access to the property: the
+ * property later decides which hosts the project may request.
  */
 export async function connectGscProperty(
   userId: string,
@@ -43,6 +45,17 @@ export async function connectGscProperty(
     throw new ServiceError(404, "GSC connection not found");
   }
 
+  const access = await checkSiteAccess(connection, input.propertyUrl);
+  if ("refused" in access) {
+    throw new ServiceError(
+      422,
+      access.refused === "reauth_required"
+        ? "Google authorization expired. Reconnect Google Search Console."
+        : "The Google account has no verified access to this property",
+    );
+  }
+  const { propertyType } = access.site;
+
   // The user is (re)connecting right now, so whatever "needs reconnect" mark
   // this connection carried is stale by definition. The OAuth callback inserts
   // a fresh connection row on the happy path, so this mostly matters for the
@@ -60,7 +73,7 @@ export async function connectGscProperty(
     ? await gscPropertyRepo.updateProperty(existing.id, {
         gscConnectionId: connection.id,
         propertyUrl: input.propertyUrl,
-        propertyType: input.propertyType,
+        propertyType,
         backfillMonths: input.backfillMonths || existing.backfillMonths || 3,
         lastSyncStatus: "queued",
       })
@@ -69,7 +82,7 @@ export async function connectGscProperty(
         projectId: project.id,
         gscConnectionId: connection.id,
         propertyUrl: input.propertyUrl,
-        propertyType: input.propertyType,
+        propertyType,
         backfillMonths: input.backfillMonths || 3,
         lastSyncStatus: "queued",
       });

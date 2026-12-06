@@ -16,6 +16,9 @@ const { data: freshness } = useProjectDataFreshness(
   () => route.params.project as string | undefined,
 );
 
+/* What the page itself has to report takes the place of the data's age. */
+const status = useTopbarStatus();
+
 /* Hidden outside a project and while there is no Search Console data. */
 const pill = computed(() =>
   route.params.project
@@ -85,7 +88,19 @@ const pill = computed(() =>
     </NuxtLink>
 
     <span
-      v-if="pill"
+      v-if="status"
+      class="inline-flex h-8 min-w-0 items-center gap-2 rounded-md bg-raised px-2 text-[13.5px] whitespace-nowrap text-fg sm:px-3"
+      role="status"
+    >
+      <span
+        class="size-[7px] shrink-0 rounded-full"
+        :class="status.tone === 'green' ? 'bg-green' : 'bg-amber'"
+        aria-hidden="true"
+      />
+      <span class="truncate">{{ status.text }}</span>
+    </span>
+    <span
+      v-else-if="pill"
       class="inline-flex h-8 min-w-0 items-center gap-2 rounded-md bg-raised px-2 text-[13.5px] whitespace-nowrap text-fg sm:px-3"
       :title="$t('shell.dataThrough', { date: pill.date })"
     >

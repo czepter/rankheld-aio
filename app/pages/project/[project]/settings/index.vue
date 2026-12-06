@@ -18,7 +18,6 @@ const crumbs = computed(() => [
 const settingsCards = computed(() => [
   {
     title: "Syncs",
-    description: "GSC-Syncs starten, Status verfolgen und API-Quota prüfen.",
     icon: "lucide:refresh-cw",
     to: localePath(`/project/${projectId}/settings/syncs`),
   },
@@ -139,9 +138,6 @@ const deleteProject = async () => {
               <span class="block text-sm font-semibold text-foreground">
                 {{ card.title }}
               </span>
-              <span class="mt-1 block text-sm text-muted-foreground">
-                {{ card.description }}
-              </span>
             </span>
           </div>
         </NuxtLink>
@@ -185,9 +181,6 @@ const deleteProject = async () => {
               </span>
               <div>
                 <h2 class="text-sm font-semibold">Projekt löschen</h2>
-                <p class="mt-1 text-sm text-muted-foreground">
-                  Entfernt diese Property und alle zugehörigen Projektdaten.
-                </p>
               </div>
             </div>
           </div>

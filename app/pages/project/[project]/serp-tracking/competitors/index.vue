@@ -128,7 +128,14 @@ const {
    must not read as "no competitors". */
 const boardState = computed(() => sectionState(boardStatus.value, board.value));
 
-const metric = ref<"visibility" | "avgPosition" | "coverage">("visibility");
+type ChartMetric = "visibility" | "avgPosition" | "coverage";
+const metric = ref<ChartMetric>("visibility");
+const metricOptions = computed(() =>
+  (["visibility", "avgPosition", "coverage"] as const).map((key) => ({
+    key,
+    label: t(`serp.competitors.chart.metric.${key}`),
+  })),
+);
 const panelOpen = ref(false);
 const addDialogOpen = ref(false);
 const domainInput = ref("");
@@ -262,10 +269,7 @@ async function declineSuggestion(domain: string) {
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader
-      :title="$t('serp.competitors.title')"
-      :description="$t('listPages.competitors.description')"
-    >
+    <RhPageHeader :title="$t('serp.competitors.title')">
       <template #actions>
         <AppPrototypeDateRangeFilter
           :compare="performanceFilters.compare"
@@ -296,14 +300,11 @@ async function declineSuggestion(domain: string) {
               {{ $t("serp.competitors.addButton") }}
             </Button>
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent :aria-describedby="undefined">
             <DialogHeader>
               <DialogTitle>{{
                 $t("serp.competitors.dialogTitle")
               }}</DialogTitle>
-              <DialogDescription>{{
-                $t("serp.competitors.dialogDescription")
-              }}</DialogDescription>
             </DialogHeader>
             <div class="space-y-3">
               <div class="space-y-1">
@@ -532,41 +533,29 @@ async function declineSuggestion(domain: string) {
           </div>
         </div>
 
-        <div class="space-y-3">
-          <div class="flex items-end justify-between gap-4">
-            <div>
-              <h2 class="text-sm font-semibold">
+        <RhCard class="min-w-0">
+          <div class="flex flex-wrap items-start gap-x-4 gap-y-3">
+            <div class="min-w-0 flex-[1_1_220px]">
+              <h2 class="text-[15px] font-medium text-fg">
                 {{ $t("serp.competitors.chart.title") }}
               </h2>
-              <p class="text-xs text-muted-foreground">
+              <p class="mt-1.5 text-sm text-fg-2">
                 {{ $t("serp.competitors.chart.subtitle") }}
               </p>
             </div>
-            <div
-              class="inline-flex overflow-hidden rounded-sm border border-border"
-            >
-              <button
-                v-for="option in [
-                  'visibility',
-                  'avgPosition',
-                  'coverage',
-                ] as const"
-                :key="option"
-                type="button"
-                class="px-2.5 py-1 text-xs"
-                :class="
-                  metric === option
-                    ? 'bg-secondary text-foreground'
-                    : 'text-muted-foreground'
-                "
-                @click="metric = option"
-              >
-                {{ $t(`serp.competitors.chart.metric.${option}`) }}
-              </button>
-            </div>
+            <RhMetricSeg
+              :model-value="metric"
+              :options="metricOptions"
+              :label="$t('serp.competitors.chart.metricLabel')"
+              @update:model-value="metric = $event as ChartMetric"
+            />
           </div>
-          <AppCompetitorTrendChart :series="board.series" :metric="metric" />
-        </div>
+          <AppCompetitorTrendChart
+            class="mt-[22px]"
+            :series="board.series"
+            :metric="metric"
+          />
+        </RhCard>
 
         <div class="space-y-3">
           <h2 class="text-sm font-semibold">

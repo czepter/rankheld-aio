@@ -31,7 +31,11 @@ export function handleServiceError(error: unknown): never {
   if (error instanceof ServiceError) {
     throw createError(
       error.statusCode < 500
-        ? { statusCode: error.statusCode, statusMessage: error.message }
+        ? {
+            statusCode: error.statusCode,
+            statusMessage: error.message,
+            ...(error.data && { data: error.data }),
+          }
         : { statusCode: error.statusCode },
     );
   }

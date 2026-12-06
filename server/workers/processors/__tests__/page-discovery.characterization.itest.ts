@@ -50,7 +50,7 @@ import {
  *    seeding that table (via `makeDailyPage`) is the entire "GSC source"
  *    stub surface; nothing needs to be mocked for it.
  *
- * 2. "../../lib/url-validator" — `validateUrl` does a real `dns/promises`
+ * 2. "#server/infra/outbound/url-policy" — `checkUrl` does a real `dns/promises`
  *    lookup (a real network call under plain Node/Vitest, forbidden by the
  *    task brief). Replaced with a `vi.fn()` that resolves
  *    `{ valid: true, pinnedIp: "203.0.113.10" }` by default; individual
@@ -116,30 +116,23 @@ vi.mock("ioredis", () => ({
   }),
 }));
 
-vi.mock("../../lib/url-validator", () => ({
-  UrlValidationError: class UrlValidationError extends Error {
-    code: string;
-    constructor(message: string, code: string) {
-      super(message);
-      this.name = "UrlValidationError";
-      this.code = code;
-    }
+vi.mock("#server/infra/outbound/url-policy", async (importActual) => ({
+  ...(await importActual<typeof import("#server/infra/outbound/url-policy")>()),
+  checkUrl: async (url: string) => {
+    await validateUrlMock(url);
+    return { url: new URL(url), address: "93.184.216.34" };
   },
-  validateUrl: validateUrlMock,
-  // The processor's sitemap fetch now goes through
-  // `fetchWithRedirectValidation` (security fix: per-hop SSRF re-validation
-  // on redirects) instead of a bare `fetch`. Mirror the same split this
-  // suite already uses for `validateUrl`: run the (mockable) validation step,
-  // then delegate to the per-test-stubbed global `fetch` — redirect-chain
-  // behavior itself is covered by a dedicated unit suite for
-  // `server/workers/lib/url-validator.ts`, not re-modeled here.
-  fetchWithRedirectValidation: vi.fn(
-    async (url: string, init?: RequestInit) => {
-      await validateUrlMock(url);
-      return fetch(url, init);
-    },
-  ),
 }));
+
+vi.mock("#server/infra/outbound/safe-fetch", async (importActual) => {
+  const actual =
+    await importActual<typeof import("#server/infra/outbound/safe-fetch")>();
+  const { connectViaGlobalFetch } = await import("#server/test/outbound");
+  return {
+    ...actual,
+    safeFetch: actual.createSafeFetch({ connect: connectViaGlobalFetch }),
+  };
+});
 
 vi.mock("../../queues", () => ({
   queues: {
@@ -150,7 +143,7 @@ vi.mock("../../queues", () => ({
 
 const { processPageDiscovery } = await import("../page-discovery");
 const { UrlValidationError: MockUrlValidationError } =
-  await import("../../lib/url-validator");
+  await import("#server/infra/outbound/url-policy");
 
 function xmlResponse(xml: string, status = 200) {
   return new Response(xml, {
@@ -472,7 +465,7 @@ describeIntegration("processPageDiscovery", () => {
     expect(result).toMatchObject({
       sitemapUrlsFound: 0,
       sitemapErrors: [
-        "https://example.com/sitemap.xml: https://example.com/sitemap_pages.xml: HTTP 403: ",
+        "https://example.com/sitemap.xml: https://example.com/sitemap_pages.xml: HTTP 403",
       ],
     });
 

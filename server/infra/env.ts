@@ -122,6 +122,13 @@ export const serverEnvSchema = z.object({
   BROWSERLESS_API_KEY: z.string().min(1).optional(),
 
   // ---------------------------------------------------------------------
+  // Optional: site audit (server/services/audit/limits.ts has the defaults).
+  // ---------------------------------------------------------------------
+  AUDIT_MAX_CONCURRENT_RUNS: positiveInt.optional(),
+  AUDIT_FULL_RUNS_KEPT: positiveInt.optional(),
+  AUDIT_MAX_RENDERED_PAGES: positiveInt.optional(),
+
+  // ---------------------------------------------------------------------
   // Optional: MCP.
   // ADMIN_MCP_TOKEN is an optional static bearer for the admin MCP; unset
   // only switches that header auth off (OAuth for admins still works).

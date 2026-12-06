@@ -12,6 +12,8 @@ const props = defineProps<{
   defaultPages?: string[];
   /** Preselected day; today without it. */
   defaultDate?: string;
+  /** What the text field starts with. */
+  defaultNote?: string;
 }>();
 const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ created: [] }>();
@@ -31,7 +33,7 @@ watch(
   (isOpen) => {
     if (!isOpen) return;
     date.value = props.defaultDate ?? toIsoDay(new Date());
-    note.value = "";
+    note.value = (props.defaultNote ?? "").slice(0, NOTE_MAX_LENGTH);
     error.value = "";
   },
   { immediate: true },
@@ -71,12 +73,9 @@ async function save() {
 
 <template>
   <Dialog v-model:open="open">
-    <DialogContent class="max-w-md">
+    <DialogContent class="max-w-md" :aria-describedby="undefined">
       <DialogHeader>
         <DialogTitle>{{ $t("detail.noteDialog.title") }}</DialogTitle>
-        <DialogDescription>
-          {{ $t("detail.noteDialog.description") }}
-        </DialogDescription>
       </DialogHeader>
 
       <form class="grid gap-4" @submit.prevent="save">

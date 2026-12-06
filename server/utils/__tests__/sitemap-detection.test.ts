@@ -1,4 +1,10 @@
+import { Readable } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  ROBOTS_TXT_MAX_BYTES,
+  SITEMAP_MAX_BYTES,
+} from "#server/infra/outbound/safe-fetch";
 
 import {
   COMMON_SITEMAP_PATHS,
@@ -8,15 +14,19 @@ import {
   parseRobotsSitemapUrls,
 } from "#server/utils/sitemap-detection";
 
-// Every test above provides its own `fetcher`, so this mock is never
-// consulted by them. It exists only for the "default fetcher" describe block
-// below, which proves the module's built-in fetcher (used whenever a caller
-// doesn't inject one — i.e. every real, non-test call) is routed through the
-// SSRF validator rather than a raw `fetch`.
-const fetchWithRedirectValidationMock = vi.hoisted(() => vi.fn());
-vi.mock("#server/workers/lib/url-validator", () => ({
-  fetchWithRedirectValidation: fetchWithRedirectValidationMock,
-}));
+// Every test above the last block provides its own `fetcher`. The last block
+// proves the built-in fetcher (every real call) goes through `safeFetch`: the
+// address policy is the real one, and only the socket is watched.
+const connectMock = vi.hoisted(() => vi.fn());
+const safeFetchSpy = vi.hoisted(() => vi.fn());
+vi.mock("#server/infra/outbound/safe-fetch", async (importActual) => {
+  const actual =
+    await importActual<typeof import("#server/infra/outbound/safe-fetch")>();
+  safeFetchSpy.mockImplementation(
+    actual.createSafeFetch({ connect: connectMock }),
+  );
+  return { ...actual, safeFetch: safeFetchSpy };
+});
 
 describe("parseRobotsSitemapUrls", () => {
   it("extracts sitemap URLs from robots.txt case-insensitively", () => {
@@ -224,46 +234,97 @@ describe("inspectSitemapUrl", () => {
 
 describe("default fetcher — SSRF protection (no custom fetcher supplied)", () => {
   beforeEach(() => {
-    fetchWithRedirectValidationMock.mockReset();
+    connectMock.mockReset();
   });
 
-  it("detectSitemapUrls: routes every probe through the SSRF validator for a metadata-IP rootUrl, never a raw fetch", async () => {
-    fetchWithRedirectValidationMock.mockRejectedValue(
-      new Error("SSRF: private/reserved IP rejected"),
-    );
-
+  it("detectSitemapUrls never connects for a metadata-IP rootUrl", async () => {
     const result = await detectSitemapUrls("http://169.254.169.254/");
 
-    expect(fetchWithRedirectValidationMock).toHaveBeenCalled();
-    for (const call of fetchWithRedirectValidationMock.mock.calls) {
-      expect(call[0]).toMatch(/^http:\/\/169\.254\.169\.254/);
-    }
-    // Every candidate was rejected by the validator, so detection falls back
-    // to the (also unreachable) default sitemap.xml URL rather than ever
-    // having issued a raw request to the metadata endpoint.
+    expect(connectMock).not.toHaveBeenCalled();
     expect(result).toEqual([
       { url: "http://169.254.169.254/sitemap.xml", sources: ["sitemap.xml"] },
     ]);
   });
 
-  it("detectInitialSitemapUrl: falls back to the default URL without bypassing validation for a loopback rootUrl (e.g. the app's own Redis host)", async () => {
-    fetchWithRedirectValidationMock.mockRejectedValue(
-      new Error("SSRF: private/reserved IP rejected"),
-    );
-
+  it("detectInitialSitemapUrl never connects for a loopback rootUrl", async () => {
     await expect(detectInitialSitemapUrl("http://127.0.0.1/")).resolves.toBe(
       "http://127.0.0.1/sitemap.xml",
     );
-    expect(fetchWithRedirectValidationMock).toHaveBeenCalled();
+    expect(connectMock).not.toHaveBeenCalled();
   });
 
-  it("inspectSitemapUrl: an SSRF-rejected sitemap URL yields an empty inspection instead of throwing", async () => {
-    fetchWithRedirectValidationMock.mockRejectedValue(
-      new Error("SSRF: private/reserved IP rejected"),
+  it("inspectSitemapUrl yields an empty inspection for a refused URL", async () => {
+    await expect(
+      inspectSitemapUrl("http://10.0.0.5/sitemap.xml"),
+    ).resolves.toEqual({
+      isIndex: false,
+      urlCount: 0,
+      discoveredSitemaps: [],
+    });
+    expect(connectMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("default fetcher — body limits", () => {
+  const SITEMAP = "http://93.184.216.34/sitemap.xml";
+
+  beforeEach(() => {
+    connectMock.mockReset();
+    safeFetchSpy.mockClear();
+  });
+
+  function answerWith(chunks: Iterable<Buffer>) {
+    connectMock.mockImplementation(async () => ({
+      status: 200,
+      headers: new Headers({ "content-type": "application/xml" }),
+      body: Readable.from(chunks),
+    }));
+  }
+
+  it("reads a sitemap up to SITEMAP_MAX_BYTES and robots.txt up to its own limit", async () => {
+    expect(SITEMAP_MAX_BYTES).toBe(10 * 1024 * 1024);
+    answerWith([
+      Buffer.from(
+        "<urlset><url><loc>http://93.184.216.34/a</loc></url></urlset>",
+      ),
+    ]);
+
+    await expect(inspectSitemapUrl(SITEMAP)).resolves.toMatchObject({
+      urlCount: 1,
+    });
+    expect(safeFetchSpy).toHaveBeenCalledWith(
+      SITEMAP,
+      expect.objectContaining({ maxBytes: SITEMAP_MAX_BYTES }),
     );
 
-    await expect(
-      inspectSitemapUrl("http://169.254.169.254/sitemap.xml"),
-    ).resolves.toEqual({ isIndex: false, urlCount: 0, discoveredSitemaps: [] });
+    safeFetchSpy.mockClear();
+    answerWith([Buffer.from("")]);
+    await detectInitialSitemapUrl("http://93.184.216.34/");
+    expect(safeFetchSpy).toHaveBeenCalledWith(
+      "http://93.184.216.34/robots.txt",
+      expect.objectContaining({ maxBytes: ROBOTS_TXT_MAX_BYTES }),
+    );
+  });
+
+  it("reports a sitemap larger than the limit as empty, not as a partial count", async () => {
+    // Valid XML for the first 10 MB, then more of it: the cut leaves an
+    // unterminated document. This caller does not look at `truncated`; the
+    // parse failure is what keeps a partial list from being counted.
+    function* oversized() {
+      yield Buffer.from("<urlset>");
+      const entry = Buffer.from(
+        "<url><loc>http://93.184.216.34/page</loc></url>\n",
+      );
+      const total = Math.ceil((SITEMAP_MAX_BYTES * 1.1) / entry.length);
+      for (let i = 0; i < total; i++) yield entry;
+      yield Buffer.from("</urlset>");
+    }
+    answerWith(oversized());
+
+    await expect(inspectSitemapUrl(SITEMAP)).resolves.toEqual({
+      isIndex: false,
+      urlCount: 0,
+      discoveredSitemaps: [],
+    });
   });
 });

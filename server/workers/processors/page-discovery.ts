@@ -17,10 +17,10 @@ import { componentLogger } from "#server/infra/logger";
 import { jobLogger } from "../lib/job-logger";
 
 import {
-  validateUrl,
-  UrlValidationError,
-  fetchWithRedirectValidation,
-} from "../lib/url-validator";
+  safeFetch,
+  SITEMAP_MAX_BYTES,
+} from "#server/infra/outbound/safe-fetch";
+import { UrlValidationError } from "#server/infra/outbound/url-policy";
 import { getDomain } from "tldts";
 import {
   publishProjectEvent,
@@ -101,36 +101,25 @@ function buildSitemapBaseUrl(
   return propertyUrl;
 }
 
-/**
- * Fetch a URL with timeout and error handling
- */
-async function fetchUrl(
-  url: string,
-  timeoutMs: number = 10000,
-): Promise<string> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+/** One sitemap file. Throws when it cannot be read whole. */
+async function fetchSitemap(url: string): Promise<string> {
+  const result = await safeFetch(url, {
+    maxBytes: SITEMAP_MAX_BYTES,
+    readBody: () => true,
+  });
 
-  try {
-    // Validated + pinned-IP-verified at every redirect hop — a validated
-    // public sitemap URL that 302s to a private/metadata IP is rejected
-    // instead of silently followed (this is a user-controlled URL: the
-    // sitemap location is derived from the project's own rootUrl/property).
-    const response = await fetchWithRedirectValidation(url, {
-      signal: controller.signal,
-      headers: {
-        "User-Agent": "RankHeld/1.0 (+https://rankheld.io)",
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    return await response.text();
-  } finally {
-    clearTimeout(timeout);
+  if (result.error) {
+    throw new UrlValidationError(result.error.message, result.error.code);
   }
+  const status = result.finalStatus ?? 0;
+  if (status < 200 || status > 299) {
+    throw new Error(`HTTP ${status}`);
+  }
+  if (result.truncated) {
+    throw new Error("Sitemap is larger than 10 MB");
+  }
+
+  return result.body?.toString("utf8") ?? "";
 }
 
 /**
@@ -210,9 +199,6 @@ async function fetchAllSitemapUrls(
   if (currentDepth >= maxDepth) return { urls: [] };
 
   try {
-    // Validate sitemap URL before fetching (pins IP for TOCTOU protection)
-    await validateUrl(sitemapUrl);
-
     // If allowed domain is specified, ensure URL is from same registrable domain
     if (allowedDomain) {
       const sitemapDomain = extractRegistrableDomain(sitemapUrl);
@@ -241,7 +227,7 @@ async function fetchAllSitemapUrls(
     }
 
     log.debug({ sitemapUrl, depth: currentDepth }, "fetching sitemap");
-    const xmlContent = await fetchUrl(sitemapUrl);
+    const xmlContent = await fetchSitemap(sitemapUrl);
     const urls = await parseSitemapXml(xmlContent);
 
     // If all URLs are sitemaps (contain /sitemap), recursively fetch them
@@ -397,9 +383,6 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
 
       for (const sitemapUrl of sitemapUrls) {
         try {
-          // Validate initial sitemap URL before fetching
-          await validateUrl(sitemapUrl);
-
           const { urls: fetchedSitemapUrls, error: sitemapError } =
             await fetchAllSitemapUrls(
               sitemapUrl,

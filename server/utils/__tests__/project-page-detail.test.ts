@@ -359,6 +359,9 @@ describe("buildProjectPageStatus", () => {
       firstFoundAt: "2022-01-03T12:00:00.000Z",
       discoveredVia: "sitemap-posts.xml",
       statusCode: 404,
+      finalStatusCode: null,
+      redirectCount: null,
+      xRobotsTag: null,
       redirectChain: ["https://50mm-freunde.de/hochzeitsfotograf-jena-alt/"],
       finalUrl: "https://galerie.50mm-freunde.de/",
       canonicalUrl: "https://50mm-freunde.de/hochzeitsfotograf-jena/",
@@ -369,6 +372,9 @@ describe("buildProjectPageStatus", () => {
         {
           checkedAt: "2026-04-21T10:30:00.000Z",
           statusCode: 404,
+          finalStatusCode: null,
+          redirectCount: null,
+          xRobotsTag: null,
           redirectChain: [
             "https://50mm-freunde.de/hochzeitsfotograf-jena-alt/",
           ],
@@ -381,6 +387,9 @@ describe("buildProjectPageStatus", () => {
         {
           checkedAt: "2026-04-20T08:15:00.000Z",
           statusCode: 200,
+          finalStatusCode: null,
+          redirectCount: null,
+          xRobotsTag: null,
           redirectChain: [],
           finalUrl: "https://galerie.50mm-freunde.de/",
           canonicalUrl: null,

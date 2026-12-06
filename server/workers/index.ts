@@ -28,6 +28,9 @@ import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
 import { processDataForSeoLocationsSync } from "./processors/dataforseo-locations-sync";
 import { processSerpReconcile } from "./processors/serp-reconcile";
 import { processSerpMeasureChain } from "./processors/serp-measure-chain";
+import { processSiteAudit } from "./processors/site-audit";
+import { processSiteAuditTick } from "./processors/site-audit-tick";
+import { MAX_RESUMES, maxConcurrentRuns } from "#server/services/audit/limits";
 import {
   scheduleDailyPageDiscovery,
   scheduleGscFreshnessProbe,
@@ -42,6 +45,7 @@ import {
   scheduleMonthlyDataForSeoLocationsSync,
   scheduleSerpReconcile,
   scheduleSerpMeasureChainTick,
+  scheduleDailySiteAuditTick,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -116,6 +120,15 @@ export async function startWorkers() {
     createWorker("serp-measure-chain", processSerpMeasureChain, 1),
   );
 
+  // A run counts its own resumes, so BullMQ must keep redelivering it.
+  queueWorkers.push(
+    createWorker("site-audit", processSiteAudit, maxConcurrentRuns(), {
+      maxStalledCount: MAX_RESUMES + 3,
+    }),
+  );
+
+  queueWorkers.push(createWorker("site-audit-tick", processSiteAuditTick, 1));
+
   log.info({ workers: queueWorkers.length }, "queue processors registered");
 
   // Set up cron schedules
@@ -147,6 +160,8 @@ export async function startWorkers() {
     cronJobs.push(rankingAlertsCron);
     const rankingSummaryCron = await scheduleWeeklyRankingSummary();
     cronJobs.push(rankingSummaryCron);
+    const siteAuditCron = await scheduleDailySiteAuditTick();
+    cronJobs.push(siteAuditCron);
     log.info({ schedules: cronJobs.length }, "cron schedules registered");
   } catch (error) {
     log.error({ err: error }, "failed to set up cron schedules");
@@ -174,7 +189,8 @@ export async function stopWorkers() {
   await Promise.all(
     workers.map(async (worker) => {
       try {
-        await worker.close();
+        // A crawl takes hours: leave it, and the next process resumes it.
+        await worker.close(worker.name === "site-audit");
       } catch (error) {
         log.error({ err: error }, "failed to close a worker");
       }

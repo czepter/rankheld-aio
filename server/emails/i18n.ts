@@ -30,9 +30,9 @@ export const emailStrings = {
     },
     welcome: {
       subject: "Willkommen!",
-      heading: "Willkommen an Bord, {name}!",
+      heading: "Willkommen, {name}!",
       intro:
-        "Deine E-Mail-Adresse wurde bestätigt. Du kannst dich jetzt jederzeit anmelden.",
+        "Deine E-Mail-Adresse wurde bestätigt. Du kannst dich jetzt anmelden.",
       cta: "Zur Anmeldung",
     },
     emailChange: {
@@ -78,7 +78,7 @@ export const emailStrings = {
       winners: "Größte Gewinner",
       losers: "Größte Verluste",
       vsLastWeek: "vs. Vorwoche",
-      thresholds: "Bewegung an der Schwelle",
+      thresholds: "Wechsel in Top 10 und Top 3",
       newTop10: "neu in Top 10",
       newTop3: "neu in Top 3",
       leftTop10: "Top 10 verlassen",
@@ -150,8 +150,8 @@ export const emailStrings = {
     },
     welcome: {
       subject: "Welcome!",
-      heading: "Welcome aboard, {name}!",
-      intro: "Your email has been verified. You can sign in any time.",
+      heading: "Welcome, {name}!",
+      intro: "Your email has been verified. You can sign in now.",
       cta: "Go to sign in",
     },
     emailChange: {
@@ -197,7 +197,7 @@ export const emailStrings = {
       winners: "Biggest gains",
       losers: "Biggest losses",
       vsLastWeek: "vs. previous week",
-      thresholds: "Movement at the threshold",
+      thresholds: "Top 10 and top 3 changes",
       newTop10: "new in top 10",
       newTop3: "new in top 3",
       leftTop10: "left top 10",

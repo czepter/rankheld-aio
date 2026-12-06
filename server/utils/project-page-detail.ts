@@ -61,6 +61,9 @@ export type ProjectPageDetail = {
 export type ProjectPageStatusEventRow = {
   capturedAt: Date | string;
   statusCode: number | null;
+  finalStatusCode?: number | null;
+  redirectCount?: number | null;
+  xRobotsTag?: string | null;
   redirectChain: unknown;
   finalUrl: string | null;
   canonicalUrl: string | null;
@@ -73,6 +76,9 @@ export type ProjectPageStatus = {
   firstFoundAt: string | null;
   discoveredVia: string | null;
   statusCode: number | null;
+  finalStatusCode: number | null;
+  redirectCount: number | null;
+  xRobotsTag: string | null;
   redirectChain: string[];
   finalUrl: string | null;
   canonicalUrl: string | null;
@@ -82,6 +88,9 @@ export type ProjectPageStatus = {
   statusHistory: Array<{
     checkedAt: string;
     statusCode: number | null;
+    finalStatusCode: number | null;
+    redirectCount: number | null;
+    xRobotsTag: string | null;
     redirectChain: string[];
     finalUrl: string | null;
     canonicalUrl: string | null;
@@ -171,6 +180,9 @@ export function buildProjectPageStatus(
     metaRobots: string | null;
     robotsBlocked: boolean | null;
     statusCode: number | null;
+    finalStatusCode?: number | null;
+    redirectCount?: number | null;
+    xRobotsTag?: string | null;
     lastStatusCheckAt: Date | string | null;
   },
   discoveredVia: string | null,
@@ -181,6 +193,9 @@ export function buildProjectPageStatus(
     .map((event) => ({
       checkedAt: toIsoString(event.capturedAt)!,
       statusCode: event.statusCode,
+      finalStatusCode: event.finalStatusCode ?? null,
+      redirectCount: event.redirectCount ?? null,
+      xRobotsTag: event.xRobotsTag ?? null,
       redirectChain: normalizeRedirectChain(event.redirectChain),
       finalUrl: event.finalUrl,
       canonicalUrl: event.canonicalUrl,
@@ -198,6 +213,9 @@ export function buildProjectPageStatus(
       toIsoString(page.firstSeenDate) ?? toIsoString(page.createdAt),
     discoveredVia,
     statusCode: newestWebsiteEvent?.statusCode ?? page.statusCode,
+    finalStatusCode: page.finalStatusCode ?? null,
+    redirectCount: page.redirectCount ?? null,
+    xRobotsTag: page.xRobotsTag ?? null,
     redirectChain: newestWebsiteEvent?.redirectChain ?? [],
     finalUrl: newestWebsiteEvent?.finalUrl ?? null,
     canonicalUrl: page.canonicalUrl ?? newestWebsiteEvent?.canonicalUrl ?? null,

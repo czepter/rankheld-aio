@@ -10,6 +10,7 @@ import { componentLogger } from "#server/infra/logger";
 import { BE_SURE_TICK_CRON } from "~~/shared/utils/serp-measure-mode";
 
 const DAILY_PAGE_DISCOVERY_CRON = "0 2 * * *";
+const DAILY_SITE_AUDIT_CRON = "30 0 * * *";
 const GSC_FRESHNESS_PROBE_CRON = "0 */3 * * *";
 const WEEKLY_RENDERING_DETECTION_CRON = "0 3 * * 0";
 const MONTHLY_CWV_CRON = "0 3 1 * *";
@@ -115,6 +116,17 @@ async function scheduleSingleFanoutJob({
 
   log.info("cron schedule activated");
   return cron;
+}
+
+/** Due audit schedules, and runs that lost their worker. */
+export async function scheduleDailySiteAuditTick() {
+  return scheduleSingleFanoutJob({
+    taskName: "daily-site-audit-tick",
+    cronExpression: DAILY_SITE_AUDIT_CRON,
+    triggeredBy: "daily-cron",
+    queue: queues.siteAuditTick,
+    jobPrefix: "site-audit-tick",
+  });
 }
 
 /** Nightly ranking alerts for every project. */

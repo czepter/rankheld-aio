@@ -25,13 +25,15 @@ import { makePage, makeProject, makeUser } from "#server/test/factories";
  * ---------------------------------------------------------------------
  * What is stubbed, and why
  * ---------------------------------------------------------------------
- * 1. `globalThis.fetch` — the ONLY network boundary the processor actually
- *    calls (`fetchBrowserlessPerformance`'s POST to the Browserless
- *    `/performance` endpoint, once per sampled page). Stubbed via
+ * 1. The Lighthouse child process — replaced by `#server/test/lighthouse-fake`,
+ *    which asks `globalThis.fetch` for each result.
+ *
+ *    `globalThis.fetch` — the ONLY network boundary the processor actually
+ *    calls (the stand-in's POST, once per sampled page). Stubbed via
  *    `vi.stubGlobal("fetch", ...)`, routed by URL. An unmatched URL throws
  *    loudly so a test can't silently pass on the wrong request.
  *
- * 2. "../../lib/url-validator" — `validateUrl` does a real `dns/promises`
+ * 2. "#server/infra/outbound/url-policy" — `checkUrl` does a real `dns/promises`
  *    lookup, a real network call under plain Node/Vitest (forbidden by the
  *    task brief). Replaced with a `vi.fn()` that resolves
  *    `{ valid: true, pinnedIp: "203.0.113.10" }` by default; individual
@@ -70,6 +72,11 @@ const validateUrlMock = vi.hoisted(() =>
   vi.fn(async (_url: string) => ({ valid: true, pinnedIp: "203.0.113.10" })),
 );
 
+vi.mock(
+  "#server/workers/lib/lighthouse-process",
+  () => import("#server/test/lighthouse-fake"),
+);
+
 vi.mock("ioredis", () => ({
   // A `function`, not an arrow: production code calls `new Redis(...)`, and
   // vitest 4 invokes the mock implementation with `new` directly. Arrow
@@ -79,21 +86,17 @@ vi.mock("ioredis", () => ({
   }),
 }));
 
-vi.mock("../../lib/url-validator", () => ({
-  UrlValidationError: class UrlValidationError extends Error {
-    code: string;
-    constructor(message: string, code: string) {
-      super(message);
-      this.name = "UrlValidationError";
-      this.code = code;
-    }
+vi.mock("#server/infra/outbound/url-policy", async (importActual) => ({
+  ...(await importActual<typeof import("#server/infra/outbound/url-policy")>()),
+  checkUrl: async (url: string) => {
+    await validateUrlMock(url);
+    return { url: new URL(url), address: "93.184.216.34" };
   },
-  validateUrl: validateUrlMock,
 }));
 
 const { processCwvScheduled } = await import("../cwv-scheduled");
 const { UrlValidationError: MockUrlValidationError } =
-  await import("../../lib/url-validator");
+  await import("#server/infra/outbound/url-policy");
 
 function browserlessResponse(body: unknown, status = 200) {
   return {

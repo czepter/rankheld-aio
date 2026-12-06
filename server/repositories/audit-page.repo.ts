@@ -1,0 +1,399 @@
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  lt,
+  lte,
+  max,
+  or,
+  sql,
+} from "drizzle-orm";
+
+import { db } from "#server/db";
+import {
+  auditLinks,
+  auditPages,
+  gscDailyPage,
+  pages,
+  projectGscProperties,
+} from "#server/db/schema.postgres";
+
+import * as frontierRepo from "./audit-frontier.repo";
+import * as linkRepo from "./audit-link.repo";
+
+export type AuditPageRow = typeof auditPages.$inferSelect;
+export type NewAuditPage = typeof auditPages.$inferInsert;
+
+/**
+ * Stores one fetched URL with everything that follows from it, in one
+ * transaction: after a restart a URL is either done or still to do.
+ */
+export async function record(input: {
+  page: NewAuditPage;
+  links: Omit<linkRepo.NewAuditLink, "runId" | "fromPageId">[];
+  discovered: frontierRepo.NewAuditFrontierRow[];
+  room: number;
+  frontierId: number | null;
+}): Promise<{ inserted: boolean; added: number; overflow: string[] }> {
+  const { page, links, discovered, room, frontierId } = input;
+  return db.transaction(async (tx) => {
+    const inserted = await tx
+      .insert(auditPages)
+      .values(page)
+      .onConflictDoNothing()
+      .returning({ id: auditPages.id });
+    const id = inserted[0]?.id;
+    if (id !== undefined) {
+      await linkRepo.insertMany(
+        links.map((link) => ({ ...link, runId: page.runId, fromPageId: id })),
+        tx,
+      );
+    }
+    const result = await frontierRepo.addUpTo(page.runId, discovered, room, tx);
+    if (frontierId !== null) {
+      await frontierRepo.setState(frontierId, "done", tx);
+    }
+    return { ...result, inserted: id !== undefined };
+  });
+}
+
+/** In crawl order, or newest first; `cursor` is the last id already read. */
+export async function listByRun(
+  runId: number,
+  options: { cursor?: number; limit: number; order?: "asc" | "desc" },
+  executor: Pick<typeof db, "select"> = db,
+): Promise<AuditPageRow[]> {
+  const newest = options.order === "desc";
+  const after = newest ? lt : gt;
+  return executor
+    .select()
+    .from(auditPages)
+    .where(
+      and(
+        eq(auditPages.runId, runId),
+        options.cursor ? after(auditPages.id, options.cursor) : undefined,
+      ),
+    )
+    .orderBy(newest ? desc(auditPages.id) : asc(auditPages.id))
+    .limit(options.limit);
+}
+
+/** Search Console clicks per project page since a day (`YYYY-MM-DD`). */
+export function clicksByPage(projectId: number, since: string) {
+  return db
+    .select({
+      pageId: gscDailyPage.pageId,
+      clicks: sql<number>`(sum(${gscDailyPage.clicks}))::int`.as("clicks"),
+    })
+    .from(gscDailyPage)
+    .innerJoin(
+      projectGscProperties,
+      eq(projectGscProperties.id, gscDailyPage.projectGscPropertyId),
+    )
+    .where(
+      and(
+        eq(projectGscProperties.projectId, projectId),
+        gte(gscDailyPage.date, since),
+        isNotNull(gscDailyPage.pageId),
+      ),
+    )
+    .groupBy(gscDailyPage.pageId)
+    .as("page_clicks");
+}
+
+export type AuditPageFilters = {
+  /** Part of the URL or the title. */
+  q?: string;
+  statusClass?: number;
+  result?: AuditPageRow["crawlResult"];
+  missingAlt?: boolean;
+  wordsAtLeast?: number;
+  wordsAtMost?: number;
+  slowerThanMs?: number;
+  ids?: number[];
+};
+
+export const AUDIT_PAGE_SORTS = [
+  "crawl",
+  "url",
+  "status",
+  "title",
+  "h1",
+  "words",
+  "images",
+  "missingAlt",
+  "responseTime",
+  "clicks",
+] as const;
+export type AuditPageSort = (typeof AUDIT_PAGE_SORTS)[number];
+
+function matching(runId: number, filters: AuditPageFilters) {
+  const like = filters.q ? `%${filters.q.replace(/[\\%_]/g, "\\$&")}%` : null;
+  return and(
+    eq(auditPages.runId, runId),
+    like
+      ? or(ilike(auditPages.url, like), ilike(auditPages.title, like))
+      : undefined,
+    filters.statusClass
+      ? and(
+          gte(auditPages.statusCode, filters.statusClass * 100),
+          lte(auditPages.statusCode, filters.statusClass * 100 + 99),
+        )
+      : undefined,
+    filters.result ? eq(auditPages.crawlResult, filters.result) : undefined,
+    filters.missingAlt ? gt(auditPages.imagesMissingAlt, 0) : undefined,
+    filters.wordsAtLeast !== undefined
+      ? gte(auditPages.wordCount, filters.wordsAtLeast)
+      : undefined,
+    filters.wordsAtMost !== undefined
+      ? lte(auditPages.wordCount, filters.wordsAtMost)
+      : undefined,
+    filters.slowerThanMs !== undefined
+      ? gt(auditPages.responseTimeMs, filters.slowerThanMs)
+      : undefined,
+    filters.ids ? inArray(auditPages.id, filters.ids) : undefined,
+  );
+}
+
+/**
+ * Pages of a run with their project page and its clicks. In crawl order the
+ * cursor is the last id read (`after`); in any other order rows are skipped.
+ */
+export async function search(input: {
+  runId: number;
+  projectId: number;
+  clicksSince: string;
+  filters?: AuditPageFilters;
+  sort?: AuditPageSort;
+  direction?: "asc" | "desc";
+  after?: number;
+  offset?: number;
+  limit: number;
+}) {
+  const { sort = "crawl", direction = "asc" } = input;
+  const clicks = clicksByPage(input.projectId, input.clicksSince);
+  const column = {
+    crawl: auditPages.id,
+    url: auditPages.url,
+    status: auditPages.statusCode,
+    title: auditPages.title,
+    h1: auditPages.h1Count,
+    words: auditPages.wordCount,
+    images: auditPages.imageCount,
+    missingAlt: auditPages.imagesMissingAlt,
+    responseTime: auditPages.responseTimeMs,
+    clicks: clicks.clicks,
+  }[sort];
+  const ordered =
+    direction === "asc"
+      ? sql`${column} asc nulls last`
+      : sql`${column} desc nulls last`;
+  const past = direction === "asc" ? gt : lt;
+
+  return db
+    .select({
+      ...getTableColumns(auditPages),
+      pageCuid: pages.cuid,
+      clicks: clicks.clicks,
+    })
+    .from(auditPages)
+    .leftJoin(pages, eq(pages.id, auditPages.pageId))
+    .leftJoin(clicks, eq(clicks.pageId, auditPages.pageId))
+    .where(
+      and(
+        matching(input.runId, input.filters ?? {}),
+        input.after ? past(auditPages.id, input.after) : undefined,
+      ),
+    )
+    .orderBy(ordered, asc(auditPages.id))
+    .limit(input.limit)
+    .offset(input.offset ?? 0);
+}
+
+export async function countMatching(
+  runId: number,
+  filters: AuditPageFilters = {},
+): Promise<number> {
+  const rows = await db
+    .select({ total: count() })
+    .from(auditPages)
+    .where(matching(runId, filters));
+  return rows[0]?.total ?? 0;
+}
+
+/** Newest first. */
+export async function listLatest(
+  runId: number,
+  limit: number,
+): Promise<Pick<AuditPageRow, "url" | "crawlResult" | "statusCode">[]> {
+  return db
+    .select({
+      url: auditPages.url,
+      crawlResult: auditPages.crawlResult,
+      statusCode: auditPages.statusCode,
+    })
+    .from(auditPages)
+    .where(eq(auditPages.runId, runId))
+    .orderBy(desc(auditPages.id))
+    .limit(limit);
+}
+
+export async function countByResult(
+  runId: number,
+): Promise<{ crawlResult: AuditPageRow["crawlResult"]; total: number }[]> {
+  return db
+    .select({ crawlResult: auditPages.crawlResult, total: count() })
+    .from(auditPages)
+    .where(eq(auditPages.runId, runId))
+    .groupBy(auditPages.crawlResult);
+}
+
+export async function countByStatusClass(
+  runId: number,
+): Promise<{ statusClass: number | null; total: number }[]> {
+  const statusClass = sql<number | null>`${auditPages.statusCode} / 100`;
+  return db
+    .select({ statusClass, total: count() })
+    .from(auditPages)
+    .where(eq(auditPages.runId, runId))
+    .groupBy(statusClass);
+}
+
+export async function maxClickDepth(runId: number): Promise<number | null> {
+  const rows = await db
+    .select({ depth: max(auditPages.clickDepth) })
+    .from(auditPages)
+    .where(eq(auditPages.runId, runId));
+  return rows[0]?.depth ?? null;
+}
+
+/** Over the 2xx responses of a run. */
+export async function averageResponseTime(
+  runId: number,
+): Promise<number | null> {
+  const rows = await db
+    .select({
+      ms: sql<number | null>`(avg(${auditPages.responseTimeMs}))::int`,
+    })
+    .from(auditPages)
+    .where(
+      and(
+        eq(auditPages.runId, runId),
+        sql`${auditPages.statusCode} between 200 and 299`,
+      ),
+    );
+  return rows[0]?.ms ?? null;
+}
+
+/** Every id of a run in ascending order. */
+export async function listIds(runId: number): Promise<number[]> {
+  const rows = await db
+    .select({ id: auditPages.id })
+    .from(auditPages)
+    .where(eq(auditPages.runId, runId))
+    .orderBy(asc(auditPages.id));
+  return rows.map((row) => row.id);
+}
+
+/** Points audit pages at the project's page of the same URL. */
+export async function linkToProjectPages(
+  runId: number,
+  projectId: number,
+): Promise<void> {
+  await db.execute(sql`
+    update ${auditPages} set page_id = ${pages.id}
+    from ${pages}
+    where ${auditPages.runId} = ${runId}
+      and ${pages.projectId} = ${projectId}
+      and ${pages.url} = ${auditPages.url}
+  `);
+}
+
+/** The first page of a run is its start page. */
+export async function setStartDepth(runId: number): Promise<void> {
+  await db.execute(sql`
+    update ${auditPages}
+    set click_depth = case when id = (
+      select min(id) from ${auditPages} where run_id = ${runId}
+    ) then 0 end
+    where run_id = ${runId}
+  `);
+}
+
+/** A redirect adds no click: its target is as far away as itself. */
+export async function spreadDepthOverRedirects(
+  runId: number,
+  depth: number,
+): Promise<number> {
+  const updated = await db.execute(sql`
+    update ${auditPages} as target set click_depth = ${depth}
+    from ${auditPages} as source
+    where source.run_id = ${runId} and source.click_depth = ${depth}
+      and source.redirect_to is not null
+      and target.run_id = ${runId} and target.url = source.redirect_to
+      and (target.click_depth is null or target.click_depth > ${depth})
+    returning 1
+  `);
+  return updated.length;
+}
+
+/** Gives every page linked from depth `depth` and not yet reached the next one. */
+export async function spreadDepthOverLinks(
+  runId: number,
+  depth: number,
+): Promise<number> {
+  // Starts from the pages at this depth. Asked the other way round ("is this
+  // page linked from one of them?") the planner walks the links of every page
+  // not yet reached, which took 17 s on a run of 10,000 pages.
+  const updated = await db.execute(sql`
+    with reached as materialized (
+      select distinct link.to_page_id as id
+      from ${auditPages} as source
+      join ${auditLinks} as link on link.from_page_id = source.id
+      where source.run_id = ${runId} and source.click_depth = ${depth}
+        and link.to_page_id is not null
+    )
+    update ${auditPages} set click_depth = ${depth + 1}
+    from reached
+    where ${auditPages.id} = reached.id and ${auditPages.clickDepth} is null
+    returning 1
+  `);
+  return updated.length;
+}
+
+/** Links from other pages; a page linking to itself does not count. */
+export async function setInboundCounts(runId: number): Promise<void> {
+  await db.execute(sql`
+    update ${auditPages} set inbound_internal_links = inbound.total
+    from (
+      select to_page_id, count(*)::int as total
+      from ${auditLinks}
+      where run_id = ${runId} and to_page_id is not null
+        and to_page_id <> from_page_id
+      group by to_page_id
+    ) as inbound
+    where ${auditPages.id} = inbound.to_page_id
+  `);
+}
+
+/** Removes up to `size` pages of a run and says how many that were. */
+export async function removeBatch(
+  runId: number,
+  size: number,
+): Promise<number> {
+  const removed = await db.execute(sql`
+    delete from ${auditPages} where id in (
+      select id from ${auditPages} where run_id = ${runId} limit ${size}
+    )
+    returning 1
+  `);
+  return removed.length;
+}

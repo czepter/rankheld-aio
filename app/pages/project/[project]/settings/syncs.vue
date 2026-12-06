@@ -160,6 +160,8 @@ watch(
   () => projectEvents.value.at(-1)?.timestamp,
   (timestamp) => {
     if (!timestamp) return;
+    // A crawl reports every second and changes nothing on this page.
+    if (projectEvents.value.at(-1)?.type.startsWith("audit-")) return;
     if (refreshTimer) clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {
       void refresh();
@@ -419,10 +421,10 @@ const disconnectGsc = async () => {
           class="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/40 bg-amber-500/10 px-4 py-3"
         >
           <p class="text-sm text-amber-800 dark:text-amber-300">
-            Der Zugriff auf Google Search Console wurde widerrufen oder ist
-            abgelaufen&nbsp;&mdash; seit
-            {{ formatReauthDate(connectedProperty.reauthRequiredAt) }}. Die
-            Synchronisierung ist gestoppt, bis die Verbindung erneuert wird.
+            Der Zugriff auf Google Search Console ist seit
+            {{ formatReauthDate(connectedProperty.reauthRequiredAt) }}
+            widerrufen oder abgelaufen. Die Synchronisierung ist gestoppt, bis
+            die Verbindung erneuert wird.
           </p>
           <a
             :href="`/api/gsc/oauth-start?projectCuid=${encodeURIComponent(projectId)}&returnTo=settings-syncs`"
