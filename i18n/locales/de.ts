@@ -1662,6 +1662,7 @@ export default {
         noMeasurements: "Für diesen Zeitraum liegt noch keine Messung vor.",
         legendLabel: "Domains mit aktuellem Wert und Veränderung im Zeitraum",
         legendChange: "aktuell · Δ",
+        metricLabel: "Kennzahl im Verlauf",
       },
       ranking: {
         title: "Rangliste",

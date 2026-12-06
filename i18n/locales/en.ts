@@ -1650,6 +1650,7 @@ export default {
         noMeasurements: "No measurement exists for this period yet.",
         legendLabel: "Domains with current value and change over the period",
         legendChange: "current · Δ",
+        metricLabel: "Metric over time",
       },
       ranking: {
         title: "Ranking",

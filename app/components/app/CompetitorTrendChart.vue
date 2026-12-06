@@ -1,5 +1,16 @@
 <script setup lang="ts">
+import { useElementSize } from "@vueuse/core";
 import { formatTrendChange } from "~/utils/prototype-format";
+import {
+  axisTicks,
+  formatAxisDay,
+  lineSegments,
+  listDays,
+  markIndex,
+  scaleY,
+  tickIndexes,
+  xTickCount,
+} from "~/utils/rh-chart";
 type SeriesPoint = {
   date: string;
   visibility: number;
@@ -14,31 +25,20 @@ const props = defineProps<{
   metric: "visibility" | "avgPosition" | "coverage";
 }>();
 
-const { locale } = useI18n();
+/*
+ * Drawn like RhLineChart: the SVG is measured in pixels instead of scaling a
+ * fixed viewBox to the card, so the type stays at 12px and the strokes keep
+ * their width however wide the card is.
+ */
+const frame = ref<HTMLElement | null>(null);
+/* The initial width is what the server renders with. */
+const { width } = useElementSize(frame, { width: 720, height: 0 });
 
-const VIEWBOX = {
-  width: 720,
-  height: 224,
-  left: 44,
-  right: 700,
-  top: 12,
-  bottom: 190,
-};
-
-/** Gridline count, and with it the number of value labels on the axis. */
-const AXIS_STEPS = 4;
-
-/** Beyond this many days the axis prints a subset, evenly spaced. */
-const MAX_DATE_TICKS = 7;
+/* Taller than the overview charts: the legend beside it lists every domain. */
+const HEIGHT = 320;
+const PLOT = { top: 8, bottom: 28, right: 8 };
 
 const inverted = computed(() => props.metric === "avgPosition");
-
-const dates = computed(() => {
-  const all = new Set<string>();
-  for (const entry of props.series)
-    for (const point of entry.points) all.add(point.date);
-  return [...all].sort();
-});
 
 const valueOf = (point: SeriesPoint) =>
   props.metric === "visibility"
@@ -47,85 +47,81 @@ const valueOf = (point: SeriesPoint) =>
       ? point.coverage
       : point.avgPosition;
 
-/** Rounds an axis maximum up to 1, 2, or 5 × a power of ten, so tick labels
- * land on numbers a reader can divide in their head. */
-function niceCeiling(value: number) {
-  if (value <= 0) return 1;
-  const magnitude = 10 ** Math.floor(Math.log10(value));
-  const normalized = value / magnitude;
-  const step =
-    normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
-  return step * magnitude;
-}
-
-const axisMax = computed(() => {
-  const values: number[] = [];
-  for (const entry of props.series)
-    for (const point of entry.points) {
-      const value = valueOf(point);
-      if (value !== null) values.push(value);
-    }
-  return niceCeiling(values.length === 0 ? 1 : Math.max(...values));
-});
-
-const xFor = (date: string) => {
-  const index = dates.value.indexOf(date);
-  if (dates.value.length <= 1) return VIEWBOX.left;
-  const span = VIEWBOX.right - VIEWBOX.left;
-  return VIEWBOX.left + (index / (dates.value.length - 1)) * span;
-};
-
-const yFor = (value: number) => {
-  const span = VIEWBOX.bottom - VIEWBOX.top;
-  const ratio = value / (axisMax.value || 1);
-  // Average position reads better small, so the axis flips: 0 sits at the top.
-  return inverted.value
-    ? VIEWBOX.top + ratio * span
-    : VIEWBOX.bottom - ratio * span;
-};
+const formatNumber = (value: number) =>
+  value.toLocaleString("de-DE", { maximumFractionDigits: 1 });
 
 const formatValue = (value: number | null) => {
   if (value === null) return "—";
   return props.metric === "avgPosition"
-    ? value.toFixed(1)
-    : `${value.toFixed(1)} %`;
+    ? formatNumber(value)
+    : `${formatNumber(value)} %`;
 };
 
-const formatDate = (date: string) =>
-  new Date(`${date}T00:00:00.000Z`).toLocaleDateString(locale.value, {
-    day: "2-digit",
-    month: "2-digit",
-    timeZone: "UTC",
-  });
+/** Every calendar day the series cover, so a missed day keeps its width. */
+const days = computed(() => {
+  const measured = props.series.flatMap((entry) =>
+    entry.points.map((point) => point.date),
+  );
+  if (measured.length === 0) return [];
+  const sorted = [...measured].sort();
+  return listDays(sorted[0]!, sorted.at(-1)!);
+});
 
-/**
- * Value gridlines. Without them the old chart had no readable scale at all:
- * a line's height carried no number, so two domains three points apart and
- * two domains thirty points apart looked the same.
- */
-const gridLines = computed(() =>
-  Array.from({ length: AXIS_STEPS + 1 }, (_, step) => {
-    const value = (axisMax.value / AXIS_STEPS) * step;
-    return { value, label: formatValue(value), y: yFor(value) };
-  }),
+const ticks = computed(() =>
+  axisTicks(
+    props.series.flatMap((entry) =>
+      entry.points.flatMap((point) => {
+        const value = valueOf(point);
+        return value === null ? [] : [value];
+      }),
+    ),
+    inverted.value ? "position" : "ratio",
+  ),
 );
 
-const dateTicks = computed(() => {
-  const all = dates.value;
-  if (all.length === 0) return [];
-  if (all.length <= MAX_DATE_TICKS)
-    return all.map((date) => ({
-      date,
-      label: formatDate(date),
-      x: xFor(date),
-    }));
+const plotLeft = computed(() =>
+  Math.max(
+    34,
+    14 + 7 * Math.max(...ticks.value.map((tick) => formatValue(tick).length)),
+  ),
+);
+const plotWidth = computed(() =>
+  Math.max(width.value - plotLeft.value - PLOT.right, 1),
+);
+const plotBox = { top: PLOT.top, height: HEIGHT - PLOT.top - PLOT.bottom };
 
-  const step = (all.length - 1) / (MAX_DATE_TICKS - 1);
-  return Array.from({ length: MAX_DATE_TICKS }, (_, index) => {
-    const date = all[Math.round(index * step)] as string;
-    return { date, label: formatDate(date), x: xFor(date) };
-  });
-});
+const xFor = (date: string) => {
+  const index = markIndex(date, days.value) ?? 0;
+  return (
+    plotLeft.value +
+    (index * plotWidth.value) / Math.max(days.value.length - 1, 1)
+  );
+};
+
+const yFor = (value: number) =>
+  scaleY(
+    value,
+    { min: ticks.value[0]!, max: ticks.value.at(-1)! },
+    plotBox,
+    inverted.value,
+  );
+
+/** Value gridlines, so a line's height carries a number. */
+const gridLines = computed(() =>
+  ticks.value.map((value) => ({
+    value,
+    label: formatValue(value),
+    y: yFor(value),
+  })),
+);
+
+/** Date axis, as many labels as fit at about 60px each. */
+const dateTicks = computed(() =>
+  tickIndexes(days.value.length, xTickCount(plotWidth.value)).map((index) => {
+    const date = days.value[index]!;
+    return { date, label: formatAxisDay(date), x: xFor(date) };
+  }),
+);
 
 /**
  * The project is blue (own data), the strongest competitor orange, the rest
@@ -165,9 +161,15 @@ const lines = computed(() => {
       own: entry.own,
       stroke: entry.own ? "var(--blue)" : (COMPETITOR_STROKES[rank] as string),
       dash: entry.own ? "" : (COMPETITOR_DASHES[rank] as string),
-      points: drawable
-        .map((point) => `${xFor(point.date)},${yFor(valueOf(point) as number)}`)
-        .join(" "),
+      // A day without a known position ends the run instead of being bridged.
+      runs: lineSegments(
+        entry.points.map((point) => ({
+          date: point.date,
+          value: valueOf(point),
+        })),
+      ).map((run) =>
+        run.map((point) => ({ x: xFor(point.date), y: yFor(point.value) })),
+      ),
       lastX: last ? xFor(last.date) : null,
       lastY: last ? yFor(valueOf(last) as number) : null,
       latest,
@@ -185,6 +187,11 @@ const lines = computed(() => {
     };
   });
 });
+
+/* The project's own line is drawn last, so no competitor covers it. */
+const drawOrder = computed(() =>
+  [...lines.value].sort((a, b) => Number(a.own) - Number(b.own)),
+);
 
 const hasData = computed(() => lines.value.some((line) => line.hasPoints));
 
@@ -225,74 +232,85 @@ const formatDelta = formatTrendChange;
 </script>
 
 <template>
-  <div class="prototype-card p-4">
-    <p v-if="!hasData" class="py-10 text-center text-xs text-muted-foreground">
+  <div class="min-w-0">
+    <p v-if="!hasData" class="text-sm text-fg-2">
       {{ $t("serp.competitors.chart.noMeasurements") }}
     </p>
     <div v-else class="flex flex-col gap-4 lg:flex-row lg:gap-5">
-      <svg
-        :viewBox="`0 0 ${VIEWBOX.width} ${VIEWBOX.height}`"
-        class="w-full min-w-0 flex-1"
-        role="img"
-        :aria-label="$t('serp.competitors.chart.ariaLabel')"
-      >
-        <g>
-          <line
-            v-for="grid in gridLines"
-            :key="`grid-${grid.value}`"
-            :x1="VIEWBOX.left"
-            :x2="VIEWBOX.right"
-            :y1="grid.y"
-            :y2="grid.y"
-            stroke="var(--border)"
-            stroke-width="1"
-          />
-          <text
-            v-for="grid in gridLines"
-            :key="`grid-label-${grid.value}`"
-            :x="VIEWBOX.left - 8"
-            :y="grid.y + 3.5"
-            text-anchor="end"
-            class="text-[10.5px]"
-            fill="var(--muted-foreground)"
-          >
-            {{ grid.label }}
-          </text>
-        </g>
-
-        <text
-          v-for="tick in dateTicks"
-          :key="`tick-${tick.date}`"
-          :x="tick.x"
-          :y="VIEWBOX.bottom + 20"
-          text-anchor="middle"
-          class="text-[10.5px]"
-          fill="var(--muted-foreground)"
+      <div ref="frame" class="w-full min-w-0 flex-1">
+        <svg
+          width="100%"
+          :height="HEIGHT"
+          :viewBox="`0 0 ${width} ${HEIGHT}`"
+          class="block overflow-visible text-[12px]"
+          role="img"
+          :aria-label="$t('serp.competitors.chart.ariaLabel')"
         >
-          {{ tick.label }}
-        </text>
+          <g v-for="grid in gridLines" :key="`grid-${grid.value}`">
+            <line
+              :x1="plotLeft"
+              :x2="plotLeft + plotWidth"
+              :y1="grid.y"
+              :y2="grid.y"
+              stroke="var(--grid)"
+            />
+            <text
+              :x="plotLeft - 10"
+              :y="grid.y + 4"
+              text-anchor="end"
+              fill="var(--rh-muted)"
+            >
+              {{ grid.label }}
+            </text>
+          </g>
 
-        <polyline
-          v-for="line in lines"
-          :key="line.domain"
-          :points="line.points"
-          fill="none"
-          :stroke="line.stroke"
-          :stroke-width="line.own ? 3 : 1.6"
-          :stroke-dasharray="line.dash || undefined"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-          :data-own="line.own ? 'true' : 'false'"
-        />
-        <circle
-          v-for="point in endpoints"
-          :key="`${point.domain}-dot`"
-          :cx="point.x"
-          :cy="point.y"
-          :r="point.own ? 4 : 3"
-          :fill="point.stroke"
-        />
-      </svg>
+          <text
+            v-for="tick in dateTicks"
+            :key="`tick-${tick.date}`"
+            :x="tick.x"
+            :y="HEIGHT - 6"
+            text-anchor="middle"
+            fill="var(--rh-muted)"
+          >
+            {{ tick.label }}
+          </text>
+
+          <g
+            v-for="line in drawOrder"
+            :key="line.domain"
+            :data-own="line.own ? 'true' : 'false'"
+          >
+            <template v-for="(run, index) in line.runs" :key="index">
+              <polyline
+                v-if="run.length > 1"
+                :points="run.map((point) => `${point.x},${point.y}`).join(' ')"
+                fill="none"
+                :stroke="line.stroke"
+                :stroke-width="line.own ? 2.4 : 1.5"
+                :stroke-dasharray="line.dash || undefined"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              />
+              <!-- A lone measurement has no line, so it gets a dot. -->
+              <circle
+                v-else
+                :cx="run[0]!.x"
+                :cy="run[0]!.y"
+                r="2.5"
+                :fill="line.stroke"
+              />
+            </template>
+          </g>
+          <circle
+            v-for="point in endpoints"
+            :key="`${point.domain}-dot`"
+            :cx="point.x"
+            :cy="point.y"
+            :r="point.own ? 4 : 3"
+            :fill="point.stroke"
+          />
+        </svg>
+      </div>
 
       <ul
         class="flex w-full shrink-0 flex-col lg:w-72"
