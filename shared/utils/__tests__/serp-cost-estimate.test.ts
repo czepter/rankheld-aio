@@ -3,6 +3,7 @@ import {
   SERP_COST_PRICES_AS_OF,
   SERP_OPERATOR_MULTIPLIER,
   SERP_PAGE_USD,
+  SERP_POISON_CHECK_PAGES,
   VOLUME_KEYWORDS_PER_TASK,
   VOLUME_TASK_USD,
 } from "../serp-cost-prices";
@@ -25,12 +26,13 @@ import {
 } from "../serp-fetch-frequency";
 
 describe("price constants", () => {
-  it("pin the prices verified on 2026-11-10", () => {
+  it("pin the prices verified on 2026-12-07", () => {
     expect(SERP_PAGE_USD).toBe(0.0006);
+    expect(SERP_POISON_CHECK_PAGES).toBe(1);
     expect(SERP_OPERATOR_MULTIPLIER).toBe(5);
     expect(VOLUME_TASK_USD).toBe(0.06);
     expect(VOLUME_KEYWORDS_PER_TASK).toBe(1000);
-    expect(SERP_COST_PRICES_AS_OF).toBe("2026-11-10");
+    expect(SERP_COST_PRICES_AS_OF).toBe("2026-12-07");
   });
 });
 
@@ -50,27 +52,33 @@ describe("serpPagesForDepth", () => {
 });
 
 describe("serpTaskUsd", () => {
-  it("charges the full base price for every page", () => {
+  it("charges the full base price for every page plus one page for the poison check", () => {
+    // 10 results: 1 page + 1 check page = 2x the old price
+    expect(serpTaskUsd({ depth: 10, hasOperator: false })).toBeCloseTo(
+      0.0012,
+      6,
+    );
     expect(serpTaskUsd({ depth: 15, hasOperator: false })).toBeCloseTo(
-      0.0012,
-      6,
-    );
-    expect(serpTaskUsd({ depth: 20, hasOperator: false })).toBeCloseTo(
-      0.0012,
-      6,
-    );
-    expect(serpTaskUsd({ depth: 21, hasOperator: false })).toBeCloseTo(
       0.0018,
       6,
     );
+    expect(serpTaskUsd({ depth: 20, hasOperator: false })).toBeCloseTo(
+      0.0018,
+      6,
+    );
+    expect(serpTaskUsd({ depth: 21, hasOperator: false })).toBeCloseTo(
+      0.0024,
+      6,
+    );
+    // 100 results: 10% more than before
     expect(serpTaskUsd({ depth: 100, hasOperator: false })).toBeCloseTo(
-      0.006,
+      0.0066,
       6,
     );
   });
 
   it("multiplies by five when the keyword uses an operator", () => {
-    expect(serpTaskUsd({ depth: 20, hasOperator: true })).toBeCloseTo(0.006, 6);
+    expect(serpTaskUsd({ depth: 20, hasOperator: true })).toBeCloseTo(0.009, 6);
   });
 });
 
@@ -137,7 +145,7 @@ describe("search operators", () => {
   it("applies a flat factor 5 for several operators (multi-operator pricing not verified)", () => {
     const single = serpTaskUsd({ depth: 20, hasOperator: true });
     expect(hasSerpOperator("site:a.de inurl:blog intitle:seo")).toBe(true);
-    expect(single).toBeCloseTo(0.0012 * 5, 6);
+    expect(single).toBeCloseTo(0.0018 * 5, 6);
   });
 });
 

@@ -1622,6 +1622,9 @@ export const serpMeasurements = pgTable(
     startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
     finishedAt: timestamp("finished_at", { withTimezone: true }).notNull(),
     serpFeatures: jsonb("serp_features"),
+    // DataForSEO's poisoned-SERP check swapped in results from Google's Web mode
+    // (`from_web`): the first answer for this day was a poisoned page.
+    restoredFromWeb: boolean("restored_from_web").notNull().default(false),
   },
   (table) => ({
     unitDateUnique: uniqueIndex("serp_measurements_unit_date_unique").on(
