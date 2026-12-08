@@ -96,6 +96,8 @@ export type InspectedMeasurement = {
   started_at: string | null;
   finished_at: string | null;
   serp_features: unknown;
+  /** The poisoned-SERP check replaced this day's results with the Web-mode ones. */
+  restored_from_web: boolean;
 };
 
 type RankingLookup = Map<
@@ -151,6 +153,7 @@ function toInspected(
     started_at: iso(row.startedAt),
     finished_at: iso(row.finishedAt),
     serp_features: row.serpFeatures,
+    restored_from_web: row.restoredFromWeb,
   };
 }
 
@@ -182,6 +185,7 @@ function legacyEntry(
     started_at: null,
     finished_at: null,
     serp_features: null,
+    restored_from_web: false,
   };
 }
 

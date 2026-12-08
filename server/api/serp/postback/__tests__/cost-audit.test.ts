@@ -150,6 +150,7 @@ describe("POST /api/serp/postback/[secret] cost audit", () => {
         failedPages: [],
         errorCode: null,
         retryCount: 0,
+        restoredFromWeb: false,
       },
     });
   });

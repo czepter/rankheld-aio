@@ -41,6 +41,10 @@ const GOTO_CONVERTER_PATH = "/v3/appendix/goto_url_converter";
 const GOTO_HOST = "https://google.com";
 const GOTO_CONVERTER_BATCH = 100;
 
+// Marker in a `checks` array: the poisoned-SERP check replaced this result
+// (or the whole page) with the one from Google's Web mode.
+const FROM_WEB_CHECK = "from_web";
+
 // DataForSEO item `type` → our feature flag. Types absent here (organic, paid)
 // are not treated as SERP features.
 const FEATURE_TYPE_MAP: Record<string, SerpFeatureFlag> = {
@@ -432,6 +436,7 @@ export function parseSerpPayload(payload: unknown): SerpResult {
   const itemTypes = new Set<string>();
   let spellCorrection: string | null = null;
   let refinementChips: string[] = [];
+  let restoredFromWeb = false;
 
   for (const row of resultRows(task)) {
     if (!isRecord(row)) continue;
@@ -445,6 +450,9 @@ export function parseSerpPayload(payload: unknown): SerpResult {
       checkUrl = asString(row.check_url) || null;
     }
     for (const t of asStringArray(row.item_types)) itemTypes.add(t);
+    if (asStringArray(row.checks).includes(FROM_WEB_CHECK)) {
+      restoredFromWeb = true;
+    }
     if (spellCorrection === null && isRecord(row.spell)) {
       spellCorrection = asString(row.spell.keyword) || null;
     }
@@ -458,6 +466,10 @@ export function parseSerpPayload(payload: unknown): SerpResult {
     for (const rawItem of row.items) {
       if (!isRecord(rawItem)) continue;
       const type = asString(rawItem.type);
+
+      if (asStringArray(rawItem.checks).includes(FROM_WEB_CHECK)) {
+        restoredFromWeb = true;
+      }
 
       const feature = FEATURE_TYPE_MAP[type];
       if (feature) {
@@ -509,6 +521,7 @@ export function parseSerpPayload(payload: unknown): SerpResult {
     measuredDate: taskMeasuredDate(task),
     crawledAt: taskCrawledAt(task),
     depthRequested: taskDepthRequested(task),
+    restoredFromWeb,
   };
 }
 
@@ -787,6 +800,12 @@ export function buildSerpTaskPostBody(
     os: input.device === "mobile" ? "android" : "windows",
     depth: input.depth,
     tag: input.tag,
+    // Google answers some automated requests with a poisoned SERP (normal-looking
+    // page, other sites in the organic slots). DataForSEO checks every task
+    // against Google's Web mode and swaps in the real results, marking them
+    // `from_web` in `checks`. On by default from 2026-12-21; sent explicitly so
+    // the behavior and the price do not depend on that default.
+    resolve_poisoned_results: true,
     ...(postbackUrl
       ? { postback_url: postbackUrl, postback_data: "advanced" }
       : {}),

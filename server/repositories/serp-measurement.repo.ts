@@ -48,6 +48,7 @@ async function upsertMeasurement(
         startedAt: row.startedAt,
         finishedAt: row.finishedAt,
         serpFeatures: row.serpFeatures ?? null,
+        restoredFromWeb: row.restoredFromWeb ?? false,
       },
       setWhere: sql`${STATUS_RANK("excluded.status")} >= ${STATUS_RANK(
         '"serp_measurements"."status"',
