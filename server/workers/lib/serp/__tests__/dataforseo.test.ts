@@ -281,6 +281,53 @@ describe("parseSerpPayload", () => {
     expect(result.items[1]?.isFeaturedSnippet).toBe(false);
   });
 
+  it("flags a SERP that the poisoned-results check restored from the web", () => {
+    const restored = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                {
+                  type: "organic",
+                  rank_group: 3,
+                  url: "https://example.com/",
+                  checks: ["from_web"],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(restored.restoredFromWeb).toBe(true);
+    expect(restored.items[0]?.rank).toBe(3);
+
+    const clean = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                {
+                  type: "organic",
+                  rank_group: 1,
+                  url: "https://example.com/",
+                  checks: null,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(clean.restoredFromWeb).toBe(false);
+  });
+
   it("old-shape organic items parse without the new optional fields", () => {
     const result = parseSerpPayload(serpPostback);
     expect(result.items[0]).toMatchObject({
@@ -1015,6 +1062,23 @@ describe("buildSerpTaskPostBody", () => {
       postback_url: "https://app.example/api/serp/postback/secret",
       postback_data: "advanced",
     });
+  });
+
+  it("asks DataForSEO to resolve poisoned SERPs", () => {
+    const [body] = buildSerpTaskPostBody(
+      [
+        {
+          keyword: "x",
+          locationCode: 1,
+          languageCode: "en",
+          device: "desktop",
+          depth: 10,
+          tag: "t",
+        },
+      ],
+      null,
+    );
+    expect(body.resolve_poisoned_results).toBe(true);
   });
 
   it("omits postback fields when no url configured", () => {

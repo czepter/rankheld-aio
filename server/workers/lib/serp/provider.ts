@@ -69,6 +69,12 @@ export type SerpResult = {
    * the payload does not carry it (callers fall back to the configured depth).
    */
   depthRequested: number | null;
+  /**
+   * True when DataForSEO's poisoned-SERP check replaced results with those from
+   * Google's Web mode (`from_web` in a `checks` array). The page we stored is
+   * the corrected one; this says the first answer was poisoned.
+   */
+  restoredFromWeb: boolean;
 };
 
 export type VolumeFetchInput = {

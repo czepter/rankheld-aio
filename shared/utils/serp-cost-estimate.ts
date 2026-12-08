@@ -1,6 +1,7 @@
 import {
   SERP_OPERATOR_MULTIPLIER,
   SERP_PAGE_USD,
+  SERP_POISON_CHECK_PAGES,
   SERP_RESULTS_PER_PAGE,
   VOLUME_KEYWORDS_PER_TASK,
 } from "./serp-cost-prices";
@@ -71,12 +72,18 @@ export function serpPagesForDepth(depth: number): number {
   return Math.max(1, Math.ceil(depth / SERP_RESULTS_PER_PAGE));
 }
 
-/** Upper bound for the price of one SERP task (undelivered pages are refunded). */
+/**
+ * Upper bound for the price of one SERP task (undelivered pages are refunded).
+ * The poisoned-SERP check runs on every task and bills one extra page. NOT
+ * VERIFIED: whether the operator factor also applies to that page; the estimate
+ * applies it, which keeps the figure an upper bound.
+ */
 export function serpTaskUsd(params: {
   depth: number;
   hasOperator: boolean;
 }): number {
-  const base = serpPagesForDepth(params.depth) * SERP_PAGE_USD;
+  const base =
+    (serpPagesForDepth(params.depth) + SERP_POISON_CHECK_PAGES) * SERP_PAGE_USD;
   return params.hasOperator ? base * SERP_OPERATOR_MULTIPLIER : base;
 }
 

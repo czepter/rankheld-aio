@@ -15,6 +15,8 @@
  *   task will be multiplied by 5").
  * - Search volume (Google Ads, Standard), per task, regardless of keyword count:
  *   https://dataforseo.com/pricing/keywords-data/google-ads — $0.06 per task.
+ * - Poisoned-SERP check: one extra page per task, see SERP_POISON_CHECK_PAGES
+ *   (DataForSEO pricing notice, 2026-12-07).
  * - The device adds no surcharge.
  *
  * Prices change. Update the values AND `SERP_COST_PRICES_AS_OF` together; the
@@ -27,6 +29,14 @@ export const SERP_PAGE_USD = 0.0006;
 /** Results covered by one billed page. */
 export const SERP_RESULTS_PER_PAGE = 10;
 
+/**
+ * Pages the poisoned-SERP check (`resolve_poisoned_results`) adds to every task,
+ * clean or not: one extra SERP page. Pricing notice from DataForSEO, default on
+ * from 2026-12-21: Standard normal $0.0006 → $0.0012, Standard high $0.0012 →
+ * $0.0024, Live normal $0.002 → $0.004 (each for a 10-result task).
+ */
+export const SERP_POISON_CHECK_PAGES = 1;
+
 /** Task price factor when the keyword uses a search operator. */
 export const SERP_OPERATOR_MULTIPLIER = 5;
 
@@ -37,4 +47,4 @@ export const VOLUME_TASK_USD = 0.06;
 export const VOLUME_KEYWORDS_PER_TASK = 1000;
 
 /** Date the prices above were last checked against the public price pages. */
-export const SERP_COST_PRICES_AS_OF = "2026-11-10";
+export const SERP_COST_PRICES_AS_OF = "2026-12-07";

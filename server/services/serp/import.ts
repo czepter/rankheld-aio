@@ -354,6 +354,7 @@ export async function importSerpResult(
               parsed.features,
               parsed.items.length,
             ),
+            restoredFromWeb: parsed.restoredFromWeb,
           },
         ),
         items: parsed.items,
@@ -396,6 +397,7 @@ export async function importSerpResult(
       errorCode,
       errorMessage,
       serpFeatures: summarizeSerpFeatures(parsed.features, parsed.items.length),
+      restoredFromWeb: parsed.restoredFromWeb,
     },
   );
 

@@ -90,9 +90,9 @@ describe("estimateAddKeywords", () => {
     expect(result.alreadyTracked).toBe(0);
     expect(result.depth).toBe(20);
     expect(result.pagesPerTask).toBe(2);
-    expect(result.pricesAsOf).toBe("2026-11-10");
-    expect(result.oneTime.typicalUsd).toBeCloseTo(0.0612, 4);
-    expect(result.oneTime.worstCaseUsd).toBeCloseTo(0.0636, 4);
+    expect(result.pricesAsOf).toBe("2026-12-07");
+    expect(result.oneTime.typicalUsd).toBeCloseTo(0.0618, 4);
+    expect(result.oneTime.worstCaseUsd).toBeCloseTo(0.0654, 4);
   });
 
   it("prices the monthly cost on the chosen cadence", async () => {
@@ -102,8 +102,8 @@ describe("estimateAddKeywords", () => {
     });
 
     expect(result.newKeywords).toBe(100);
-    expect(result.monthly.typicalUsd).toBeCloseTo(0.5218, 4);
-    expect(result.monthly.worstCaseUsd).toBeCloseTo(1.5654, 4);
+    expect(result.monthly.typicalUsd).toBeCloseTo(0.7827, 4);
+    expect(result.monthly.worstCaseUsd).toBeCloseTo(2.348, 3);
   });
 
   it("does not charge keywords the project already tracks as the same unit", async () => {
@@ -116,7 +116,7 @@ describe("estimateAddKeywords", () => {
 
     expect(result.alreadyTracked).toBe(1);
     expect(result.newKeywords).toBe(1);
-    expect(result.oneTime.typicalUsd).toBeCloseTo(0.0612, 4);
+    expect(result.oneTime.typicalUsd).toBeCloseTo(0.0618, 4);
   });
 
   it("treats the same keyword on another device as new", async () => {
@@ -173,8 +173,8 @@ describe("estimateAddKeywords", () => {
     });
 
     expect(result.operatorKeywords).toBe(1);
-    // 5 × 0.0012 + 0.06 volume
-    expect(result.oneTime.typicalUsd).toBeCloseTo(0.066, 4);
+    // 5 × 0.0018 + 0.06 volume
+    expect(result.oneTime.typicalUsd).toBeCloseTo(0.069, 4);
   });
 
   it("returns zero for a batch that is already fully tracked", async () => {
@@ -219,10 +219,13 @@ describe("estimateBulkKeywords", () => {
     ]);
 
     expect(result.matched).toBe(3);
-    // active: medium 0.0012*30.4375/7 + high 0.0012*30.4375
-    expect(result.current.typicalUsd).toBeCloseTo(0.005218 + 0.036525, 5);
+    // active: medium 0.0018*30.4375/7 + high 0.0018*30.4375
+    expect(result.current.typicalUsd).toBeCloseTo(
+      0.0018 * (30.4375 / 7) + 0.0018 * 30.4375,
+      5,
+    );
     expect(result.current.worstCaseUsd).toBeCloseTo(
-      (0.005218 + 0.036525) * 3,
+      (0.0018 * (30.4375 / 7) + 0.0018 * 30.4375) * 3,
       5,
     );
   });
@@ -243,15 +246,15 @@ describe("estimateBulkKeywords", () => {
 
     // two active rows move to the chosen cadence; the paused one stays free
     expect(result.byFrequency.low.typicalUsd).toBeCloseTo(
-      2 * 0.0012 * (30.4375 / 30),
+      2 * 0.0018 * (30.4375 / 30),
       5,
     );
     expect(result.byFrequency.medium.typicalUsd).toBeCloseTo(
-      2 * 0.0012 * (30.4375 / 7),
+      2 * 0.0018 * (30.4375 / 7),
       5,
     );
     expect(result.byFrequency.high.typicalUsd).toBeCloseTo(
-      2 * 0.0012 * 30.4375,
+      2 * 0.0018 * 30.4375,
       5,
     );
   });
@@ -262,7 +265,7 @@ describe("estimateBulkKeywords", () => {
     const result = await estimateBulkKeywords(7, ["tk-3"]);
 
     expect(result.current).toEqual({ typicalUsd: 0, worstCaseUsd: 0 });
-    expect(result.reactivate.typicalUsd).toBeCloseTo(0.005218, 5);
+    expect(result.reactivate.typicalUsd).toBeCloseTo(0.0018 * (30.4375 / 7), 5);
   });
 
   it("prices both measure modes for the selected active rows", async () => {
@@ -270,7 +273,7 @@ describe("estimateBulkKeywords", () => {
 
     const result = await estimateBulkKeywords(7, ["tk-1", "tk-2", "tk-3"]);
 
-    const once = 0.005218 + 0.036525;
+    const once = 0.0018 * (30.4375 / 7) + 0.0018 * 30.4375;
     expect(result.byMeasureMode.once.typicalUsd).toBeCloseTo(once, 5);
     expect(result.byMeasureMode.once.worstCaseUsd).toBeCloseTo(once * 3, 5);
     expect(result.byMeasureMode.be_sure.typicalUsd).toBeCloseTo(once * 2, 5);
@@ -284,8 +287,11 @@ describe("estimateBulkKeywords", () => {
 
     const result = await estimateBulkKeywords(7, ["tk-1"]);
 
-    expect(result.current.typicalUsd).toBeCloseTo(2 * 0.036525, 5);
-    expect(result.byFrequency.high.typicalUsd).toBeCloseTo(2 * 0.036525, 5);
+    expect(result.current.typicalUsd).toBeCloseTo(2 * (0.0018 * 30.4375), 5);
+    expect(result.byFrequency.high.typicalUsd).toBeCloseTo(
+      2 * (0.0018 * 30.4375),
+      5,
+    );
   });
 
   it("applies the operator factor to selected keywords", async () => {
@@ -295,7 +301,7 @@ describe("estimateBulkKeywords", () => {
 
     const result = await estimateBulkKeywords(7, ["tk-1"]);
 
-    expect(result.current.typicalUsd).toBeCloseTo(0.006 * (30.4375 / 30), 5);
+    expect(result.current.typicalUsd).toBeCloseTo(0.009 * (30.4375 / 30), 5);
   });
 });
 
@@ -309,8 +315,11 @@ describe("getProjectMonthlyForecast with be sure", () => {
 
     const result = await getProjectMonthlyForecast(7);
 
-    expect(result.serp.typicalUsd).toBeCloseTo(3 * 0.005218, 5);
-    expect(result.serp.worstCaseUsd).toBeCloseTo(6 * 0.005218, 5);
+    expect(result.serp.typicalUsd).toBeCloseTo(3 * (0.0018 * (30.4375 / 7)), 5);
+    expect(result.serp.worstCaseUsd).toBeCloseTo(
+      6 * (0.0018 * (30.4375 / 7)),
+      5,
+    );
   });
 });
 
@@ -331,12 +340,21 @@ describe("getProjectMonthlyForecast", () => {
     const result = await getProjectMonthlyForecast(7);
 
     expect(result.keywords).toBe(3);
-    expect(result.serp.typicalUsd).toBeCloseTo(3 * 0.005218, 5);
-    expect(result.serp.worstCaseUsd).toBeCloseTo(3 * 0.005218 * 3, 5);
+    expect(result.serp.typicalUsd).toBeCloseTo(3 * (0.0018 * (30.4375 / 7)), 5);
+    expect(result.serp.worstCaseUsd).toBeCloseTo(
+      3 * (0.0018 * (30.4375 / 7)) * 3,
+      5,
+    );
     // de and en: two volume tasks
     expect(result.volumeUsd).toBeCloseTo(0.12, 6);
-    expect(result.total.typicalUsd).toBeCloseTo(3 * 0.005218 + 0.12, 5);
-    expect(result.total.worstCaseUsd).toBeCloseTo(3 * 0.005218 * 3 + 0.12, 5);
+    expect(result.total.typicalUsd).toBeCloseTo(
+      3 * (0.0018 * (30.4375 / 7)) + 0.12,
+      5,
+    );
+    expect(result.total.worstCaseUsd).toBeCloseTo(
+      3 * (0.0018 * (30.4375 / 7)) * 3 + 0.12,
+      5,
+    );
   });
 
   it("is empty for a project without active rows", async () => {

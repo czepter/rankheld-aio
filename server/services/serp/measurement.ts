@@ -98,6 +98,7 @@ export function buildMeasurementRow(
     errorCode: SerpMeasurementErrorCode | null;
     errorMessage: string | null;
     serpFeatures?: SerpFeatureSummary | null;
+    restoredFromWeb?: boolean;
   },
 ): NewSerpMeasurementRow {
   return {
@@ -117,6 +118,7 @@ export function buildMeasurementRow(
     startedAt: context.startedAt,
     finishedAt: context.finishedAt,
     serpFeatures: extra.serpFeatures ?? null,
+    restoredFromWeb: extra.restoredFromWeb ?? false,
   };
 }
 
@@ -206,6 +208,7 @@ export async function announceSerpFetch(input: {
       failedPages: row.failedPages ?? [],
       errorCode: row.errorCode ?? null,
       retryCount: row.retryCount ?? 0,
+      restoredFromWeb: row.restoredFromWeb ?? false,
       ...(input.chain ? { measureChain: input.chain } : {}),
     },
   });

@@ -530,6 +530,39 @@ describe("importSerpResult measurement diagnostics", () => {
     );
   });
 
+  it("marks the measurement when the poisoned-SERP check restored it from the web", async () => {
+    const { importSerpResult } = await import("../import");
+    const payload = payloadWith([1, 2, 3], 10);
+    (payload.tasks[0]!.result[0]!.items[0] as Record<string, unknown>).checks =
+      ["from_web"];
+
+    await importSerpResult(payload, "{}");
+
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        measurement: expect.objectContaining({ restoredFromWeb: true }),
+      }),
+    );
+    expect(mocks.recordWorkerTaskEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taskName: "serp-fetch",
+        summary: expect.objectContaining({ restoredFromWeb: true }),
+      }),
+    );
+  });
+
+  it("leaves restoredFromWeb off for a clean SERP", async () => {
+    const { importSerpResult } = await import("../import");
+
+    await importSerpResult(payloadWith([1, 2, 3], 10), "{}");
+
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        measurement: expect.objectContaining({ restoredFromWeb: false }),
+      }),
+    );
+  });
+
   it("stores partial, keeps the ranking row, and emits the partial event", async () => {
     const { importSerpResult } = await import("../import");
     mocks.db.select.mockReturnValue(selectChain([{ projectId: 9 }]));
