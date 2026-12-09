@@ -497,6 +497,15 @@ export async function makePageStateEvent(input: {
   frameHash?: string | null;
   frameInternalLinkCount?: number | null;
   extractionVersion?: number | null;
+  headingSequence?: string | null;
+  h1Count?: number | null;
+  imageCount?: number | null;
+  canonicalHeader?: string | null;
+  internalLinkCount?: number | null;
+  externalLinkCount?: number | null;
+  htmlTruncated?: boolean | null;
+  contentType?: string | null;
+  contentBytes?: number | null;
 }) {
   await db.insert(pageStateEvents).values({
     pageId: input.pageId,
@@ -523,6 +532,15 @@ export async function makePageStateEvent(input: {
     frameHash: input.frameHash ?? null,
     frameInternalLinkCount: input.frameInternalLinkCount ?? null,
     extractionVersion: input.extractionVersion ?? null,
+    headingSequence: input.headingSequence ?? null,
+    h1Count: input.h1Count ?? null,
+    imageCount: input.imageCount ?? null,
+    canonicalHeader: input.canonicalHeader ?? null,
+    internalLinkCount: input.internalLinkCount ?? null,
+    externalLinkCount: input.externalLinkCount ?? null,
+    htmlTruncated: input.htmlTruncated ?? null,
+    contentType: input.contentType ?? null,
+    contentBytes: input.contentBytes ?? null,
   });
 }
 

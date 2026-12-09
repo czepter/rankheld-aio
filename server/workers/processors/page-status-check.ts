@@ -325,6 +325,16 @@ export async function processPageStatusCheck(job: {
       frameHash: signals?.frameHash ?? null,
       frameInternalLinkCount: signals?.frameInternalLinkCount ?? null,
       extractionVersion: signals?.extractionVersion ?? null,
+      headingSequence: signals?.headingSequence ?? null,
+      h1Count: signals?.h1Count ?? null,
+      imageCount: signals?.imageCount ?? null,
+      // Read-but-absent is "", so a header that appears or goes can be seen.
+      canonicalHeader: signals ? (signals.canonicalHeader ?? "") : null,
+      internalLinkCount: signals?.internalLinkCount ?? null,
+      externalLinkCount: signals?.externalLinkCount ?? null,
+      htmlTruncated: signals?.truncated ?? null,
+      contentType: direct.transport?.contentType ?? null,
+      contentBytes: direct.transport?.contentBytes ?? null,
       robotsBlocked,
       errorMessage,
     });

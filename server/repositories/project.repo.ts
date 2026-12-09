@@ -98,6 +98,17 @@ export type RenderingModeUpdate = {
   updatedAt: Date;
 };
 
+export async function findRenderingModeById(
+  projectId: number,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ renderingMode: projects.renderingMode })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+  return row?.renderingMode ?? null;
+}
+
 export async function updateRenderingModeById(
   projectId: number,
   values: RenderingModeUpdate,

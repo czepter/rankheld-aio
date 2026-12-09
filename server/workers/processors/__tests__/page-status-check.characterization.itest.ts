@@ -281,6 +281,16 @@ describeIntegration("processPageStatusCheck", () => {
         frameHash: expect.stringMatching(/^[0-9a-f]{64}$/),
         frameInternalLinkCount: 1,
         extractionVersion: 1,
+        // What `pages` keeps as current state is kept per check as well.
+        headingSequence: "1",
+        h1Count: 1,
+        imageCount: 1,
+        canonicalHeader: "", // read, and the response sent none
+        internalLinkCount: 2,
+        externalLinkCount: 0,
+        htmlTruncated: false,
+        contentType: "text/html; charset=utf-8",
+        contentBytes: expect.any(Number),
         robotsBlocked: false,
         redirectChain: [],
         errorMessage: null, // statusCode !== null -> errorMessage forced to null on insert
@@ -835,6 +845,12 @@ describeIntegration("processPageStatusCheck", () => {
           mainWordCount: null,
           frameHash: null,
           extractionVersion: null,
+          headingSequence: null,
+          h1Count: null,
+          canonicalHeader: null,
+          htmlTruncated: null,
+          contentType: null,
+          contentBytes: null,
         }),
       );
     });

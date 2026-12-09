@@ -11,7 +11,7 @@ import { UnrecoverableError } from "bullmq";
 import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { projects } from "#server/db/schema.postgres";
+import { projectRenderingEvents, projects } from "#server/db/schema.postgres";
 import { describeIntegration, truncateAll } from "#server/test/harness";
 import { makePage, makeProject, makeUser } from "#server/test/factories";
 
@@ -229,6 +229,48 @@ describeIntegration("processRenderingDetection", () => {
       .from(projects)
       .where(eq(projects.id, projectId));
     expect(projectRows[0]!.renderingDetectedAt).not.toBeNull();
+  });
+
+  it("appends the detected mode to the project's rendering history once, and again only when it changes", async () => {
+    await makePage({ projectId, url: "https://example.com/page-0" });
+    const history = () =>
+      db
+        .select()
+        .from(projectRenderingEvents)
+        .where(eq(projectRenderingEvents.projectId, projectId))
+        .orderBy(projectRenderingEvents.id);
+
+    await processRenderingDetection({ data: { projectId } });
+    const [project] = await db
+      .select()
+      .from(projects)
+      .where(eq(projects.id, projectId));
+    const first = await history();
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject({
+      projectId,
+      renderingMode: project!.renderingMode,
+      previousMode: "auto", // what the project had before the first detection
+    });
+    expect(first[0]!.capturedAt).toEqual(FIXED_NOW);
+
+    // The same page gives the same mode: nothing new to record.
+    await processRenderingDetection({ data: { projectId } });
+    expect(await history()).toHaveLength(1);
+
+    // The project was switched by hand; the next detection puts it back.
+    const other = project!.renderingMode === "static" ? "dynamic" : "static";
+    await db
+      .update(projects)
+      .set({ renderingMode: other })
+      .where(eq(projects.id, projectId));
+    await processRenderingDetection({ data: { projectId } });
+    const third = await history();
+    expect(third).toHaveLength(2);
+    expect(third[1]).toMatchObject({
+      renderingMode: project!.renderingMode,
+      previousMode: other,
+    });
   });
 
   it("project with ZERO pages still yields an empty sample — but this is now genuinely 'nothing to sample', not a swallowed query error", async () => {
