@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SerpTrendPoint } from "~~/shared/types/serp-rankings";
 import {
+  comparedPeriods,
   onpageBaselineDate,
   onpageCardState,
   onpageKpis,
@@ -92,7 +93,11 @@ describe("serpTrackingKpis", () => {
   });
 
   it("names the day and keyword count the numbers rest on", () => {
-    expect(serpBasis(trend)).toEqual({ asOf: "2026-11-29", keywords: 312 });
+    expect(serpBasis(trend)).toEqual({
+      asOf: "2026-11-29",
+      baselineDate: "2026-11-22",
+      keywords: 312,
+    });
     expect(serpBasis([])).toBeNull();
   });
 });
@@ -194,6 +199,20 @@ describe("onpageKpis", () => {
   });
 });
 
+describe("comparedPeriods", () => {
+  it("names the period and the equal one before it", () => {
+    expect(
+      comparedPeriods({ startDate: "2026-11-11", endDate: "2026-12-08" }),
+    ).toBe("11.11.–08.12. gegenüber 14.10.–10.11.");
+  });
+
+  it("adds the years across a year boundary", () => {
+    expect(
+      comparedPeriods({ startDate: "2026-12-29", endDate: "2027-01-04" }),
+    ).toBe("29.12.2026–04.01.2027 gegenüber 22.12.–28.12.");
+  });
+});
+
 describe("serpCardState", () => {
   const trend = [
     serpDay("2026-11-22", 11, 300),
@@ -202,7 +221,7 @@ describe("serpCardState", () => {
 
   it("shows the numbers with their basis once they are there", () => {
     expect(serpCardState("success", trend)).toMatchObject({
-      subtitle: "312 Keywords, gegenüber letzter Woche",
+      subtitle: "312 Keywords, Stand 29.11. gegenüber 22.11.",
       notice: null,
       offerKeywords: false,
     });
@@ -212,7 +231,7 @@ describe("serpCardState", () => {
   it("writes one keyword in the singular", () => {
     expect(
       serpCardState("success", [serpDay("2026-11-29", 1, 1)]).subtitle,
-    ).toBe("1 Keyword, gegenüber letzter Woche");
+    ).toBe("1 Keyword, Stand 29.11.");
   });
 
   it("reports a failed request as a failure, not as no measurements", () => {
