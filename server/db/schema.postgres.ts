@@ -1743,6 +1743,34 @@ export const sitemapUrlMembershipEvents = pgTable(
   }),
 );
 
+/**
+ * What the user decided about a sitemap. Sitemaps are found by the crawler, so
+ * a row exists only where the user changed something: added one by hand
+ * (`origin = 'manual'`), ignored one, or removed one. No row means "found and
+ * read as usual".
+ *
+ * `ignored` stays in the list but is not crawled and does not count towards
+ * sitemap coverage. `removed` is gone from the list and not crawled either.
+ */
+export const projectSitemaps = pgTable(
+  "project_sitemaps",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    origin: text("origin").notNull().default("detected"),
+    state: text("state").notNull().default("active"),
+    ...timestamps,
+  },
+  (table) => ({
+    projectUrlUnique: uniqueIndex("project_sitemaps_project_url_unique").on(
+      table.projectId,
+      table.url,
+    ),
+  }),
+);
+
 // Cached copies of DataForSEO's location/language reference lists (refreshed
 // via the dataforseo-locations-sync worker task, manual or monthly cron).
 export const dataforseoLocations = pgTable(

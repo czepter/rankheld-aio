@@ -2196,13 +2196,55 @@ export default {
       lastRead: "Zuletzt gelesen",
       factsTitle: "Sitemap-Details",
       source: "Quelle",
-      sourceEntered: "Eingetragen",
+      sources: {
+        robots: "In der robots.txt",
+        path: "Gefunden unter {ref}",
+        index: "Verweis aus {ref}",
+        manual: "Von dir hinzugefügt",
+        unknown: "Unbekannt",
+      },
       fetchStatus: "Abrufstatus",
+      readState: "Wird gelesen",
+      readStateOn: "Ja",
+      readStateOff: "Nein, ignoriert",
       notAvailable: "Nicht verfügbar",
+      neverRead: "Noch nicht gelesen",
       status: {
         ok: "Erfolg",
         warn: "Warnung",
         error: "Fehler",
+        ignored: "Ignoriert",
+      },
+      actions: {
+        menu: "Aktionen für {url}",
+        open: "Details anzeigen",
+        add: "Sitemap hinzufügen",
+        refresh: "Aktualisieren",
+        ignore: "Ignorieren",
+        unignore: "Wieder beachten",
+        remove: "Entfernen",
+        removeConfirm:
+          "Diese Sitemap aus der Liste entfernen? Sie wird nicht mehr gelesen. Über „Sitemap hinzufügen“ kommt sie zurück.",
+        refreshQueued:
+          "Die Sitemap wird neu gelesen. Das Ergebnis erscheint in wenigen Minuten.",
+        refreshNoProperty:
+          "Zum Aktualisieren muss eine Search-Console-Property verbunden sein.",
+        ignored:
+          "Ignoriert. Die Sitemap wird nicht mehr gelesen und zählt nicht zur Abdeckung.",
+        unignored: "Die Sitemap wird wieder gelesen.",
+        removed: "Aus der Liste entfernt.",
+        failed: "Das hat nicht geklappt. Versuch es gleich noch einmal.",
+      },
+      addDialog: {
+        title: "Sitemap hinzufügen",
+        description:
+          "Für eine Sitemap, die der Crawler nicht von selbst findet. Sie muss auf der Domain dieses Projekts liegen.",
+        url: "Adresse der Sitemap",
+        placeholder: "https://example.com/sitemap-produkte.xml",
+        submit: "Hinzufügen",
+        invalid: "Das ist keine gültige Adresse.",
+        otherDomain: "Die Sitemap muss auf der Domain dieses Projekts liegen.",
+        failed: "Die Sitemap ließ sich nicht hinzufügen.",
       },
     },
     competitor: {

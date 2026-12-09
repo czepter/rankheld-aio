@@ -337,6 +337,13 @@
       "when": 1788200000012,
       "tag": "0047_drop_be_sure",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1788200000013,
+      "tag": "0048_project_sitemaps",
+      "breakpoints": true
     }
   ]
 }

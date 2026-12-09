@@ -17,6 +17,7 @@ import { db } from "#server/db";
 import {
   pageStateEvents,
   pages,
+  projectSitemaps,
   projects,
   sitemapUrlMembershipEvents,
 } from "#server/db/schema.postgres";
@@ -369,6 +370,21 @@ function sitemapMembershipLowerBound(): Date {
 }
 
 /**
+ * A sitemap the user ignored or removed no longer vouches for its pages, so
+ * its membership rows are left out of every coverage lookup. The anti-join
+ * keeps that to the one query, and a sitemap without a row there counts as
+ * usual.
+ */
+function sitemapStillCounts(projectId: number) {
+  return sql`not exists (
+    select 1 from ${projectSitemaps}
+    where ${projectSitemaps.projectId} = ${projectId}
+      and ${projectSitemaps.url} = ${sitemapUrlMembershipEvents.sitemapId}
+      and ${projectSitemaps.state} <> 'active'
+  )`;
+}
+
+/**
  * Most recent live (last-event-wins, not superseded by a later "removed")
  * sitemap-membership event across any of a page's equivalent URLs —
  * consumed by server/services/performance/page-detail.ts to resolve
@@ -397,6 +413,7 @@ export async function findLatestSitemapMembership(
           sitemapUrlMembershipEvents.capturedAt,
           sitemapMembershipLowerBound(),
         ),
+        sitemapStillCounts(projectId),
       ),
     )
     .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))
@@ -439,6 +456,7 @@ export async function findLiveSitemapMembershipUrlSet(
           sitemapUrlMembershipEvents.capturedAt,
           sitemapMembershipLowerBound(),
         ),
+        sitemapStillCounts(projectId),
       ),
     )
     .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))

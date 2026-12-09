@@ -1,4 +1,5 @@
 import {
+  chooseSitemapsToRead,
   createPage,
   extractUrlsFromGscDailyPage,
   findPageByUrl,
@@ -285,12 +286,17 @@ interface PageDiscoveryJob {
   data: {
     projectGscPropertyId: number;
     discoverySources?: string[];
+    /** Read only these sitemaps, e.g. when the user refreshes one. */
+    sitemapUrls?: string[];
   };
 }
 
 export async function processPageDiscovery(job: PageDiscoveryJob) {
-  const { projectGscPropertyId, discoverySources = ["gsc", "sitemap"] } =
-    job.data;
+  const {
+    projectGscPropertyId,
+    discoverySources = ["gsc", "sitemap"],
+    sitemapUrls: onlySitemapUrls,
+  } = job.data;
 
   const log = jobLogger(job).child({ projectGscPropertyId });
 
@@ -375,11 +381,22 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
         property.project?.rootUrl,
       ).replace(/\/+$/, "");
 
-      // Try common sitemap locations
-      const sitemapUrls = [
+      // Try common sitemap locations, plus the ones the user added, minus the
+      // ones the user ignored or removed.
+      const guessedSitemapUrls = [
         `${sitemapBaseUrl}/sitemap.xml`,
         `${sitemapBaseUrl}/sitemap_index.xml`,
       ];
+      const sitemapUrls = await chooseSitemapsToRead(
+        projectId,
+        guessedSitemapUrls,
+        onlySitemapUrls,
+      );
+
+      // A 404 only means "not there" for a path nobody asked for. A sitemap
+      // the user added, or asked to refresh, that answers 404 is a real error.
+      const isGuess = (url: string) =>
+        !onlySitemapUrls && guessedSitemapUrls.includes(url);
 
       for (const sitemapUrl of sitemapUrls) {
         try {
@@ -445,7 +462,10 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
                 "failed to record sitemap crawl",
               );
             }
-          } else if (sitemapError && !isMissingSitemap(sitemapError)) {
+          } else if (
+            sitemapError &&
+            !(isGuess(sitemapUrl) && isMissingSitemap(sitemapError))
+          ) {
             // A sitemap that exists but gave us nothing — 403 from a bot
             // filter, a parse failure, a sub-sitemap that died. Without this
             // row the only symptom is every page reading "not in sitemap",
