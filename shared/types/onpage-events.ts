@@ -58,7 +58,14 @@ export type OnpageEventKind =
   | "h1-multiple"
   | "images-missing-alt"
   | "internal-links-dropped"
-  | "frame-changed";
+  | "frame-changed"
+  | "canonical-header-changed"
+  | "content-type-changed"
+  | "rendering-changed"
+  | "page-truncated"
+  | "page-untruncated"
+  | "page-grown"
+  | "heading-structure-changed";
 
 export type CwvBucket = "good" | "needs-improvement" | "poor";
 export type CwvMetric = "LCP" | "INP" | "CLS";
@@ -97,6 +104,16 @@ export type OnpageEventData = {
   metaTo?: string;
   h1From?: string[];
   h1To?: string[];
+  contentTypeFrom?: string;
+  contentTypeTo?: string;
+  /** "static" or "dynamic": how the project's pages are rendered. */
+  renderingFrom?: string;
+  renderingTo?: string;
+  bytesFrom?: number;
+  bytesTo?: number;
+  /** Heading levels in document order, "1223" for H1 H2 H2 H3. */
+  headingFrom?: string;
+  headingTo?: string;
   /** Redirect loop: the URLs round the cycle, and whether only the hop limit was hit. */
   cycle?: string[];
   hopLimit?: boolean;

@@ -11,6 +11,7 @@ import type {
   SignalTransitionRow,
   StatusTransitionRow,
 } from "#server/repositories/page.repo";
+import type { RenderingEventRow } from "#server/repositories/project-rendering-event.repo";
 import type { SitemapFetchSinceRow } from "#server/repositories/sitemap-event.repo";
 import type {
   OnpageEvent,
@@ -18,7 +19,11 @@ import type {
 } from "~~/shared/types/onpage-events";
 
 import { deriveAuditEvents } from "./derive-audit";
-import { deriveContentEvents, deriveContentRecoveries } from "./derive-content";
+import {
+  deriveContentEvents,
+  deriveContentRecoveries,
+  deriveRenderingEvents,
+} from "./derive-content";
 import { deriveCwvEvents, deriveCwvFailures } from "./derive-cwv";
 import {
   deriveDiscoveries,
@@ -56,6 +61,7 @@ export type DeriveInput = {
   responseRows?: readonly ResponseTimeShiftRow[];
   checkCounts?: readonly CheckCountRow[];
   recoveryRows?: readonly ContentRecoveryRow[];
+  renderingRows?: readonly RenderingEventRow[];
   failedRuns?: readonly FailedRunRow[];
   auditRows?: readonly NewFindingsRow[];
   /** URLs of recent sitemap changes, to set against the pages' latest check. */
@@ -123,6 +129,7 @@ export function deriveEvents(input: DeriveInput): DerivedEvents {
     ...deriveSignalEvents(input.signalRows, pageById),
     ...deriveContentEvents(input.signalRows, pageById, input.checkCounts ?? []),
     ...deriveContentRecoveries(input.recoveryRows ?? [], pageById),
+    ...deriveRenderingEvents(input.renderingRows ?? []),
     ...deriveResponseTimeEvents(input.responseRows ?? [], pageById),
     ...deriveCwvEvents(input.vitalRows, pageById),
     ...deriveCwvFailures(input.failedRuns ?? [], pageById),

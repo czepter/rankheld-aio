@@ -5,6 +5,7 @@ import type {
   PageIdentityRow,
   SignalTransitionRow,
 } from "#server/repositories/page.repo";
+import type { RenderingEventRow } from "#server/repositories/project-rendering-event.repo";
 import type {
   OnpageEvent,
   OnpageEventData,
@@ -59,6 +60,20 @@ function wordsOf(
   }
   return null;
 }
+
+/** Events that already name what changed in the content. */
+const MORE_SPECIFIC: readonly OnpageEventKind[] = [
+  "content-shortened",
+  "h1-changed",
+  "h1-removed",
+  "h1-multiple",
+  "meta-description-changed",
+  "meta-description-removed",
+];
+
+/** "text/html; charset=utf-8" and "text/html" are the same type. */
+const mediaType = (value: string) =>
+  (value.split(";")[0] ?? "").trim().toLowerCase();
 
 /** Texts as compared: trimmed, empty ones dropped. */
 const h1s = (value: readonly string[]) =>
@@ -233,7 +248,84 @@ export function deriveContentEvents(
       }
     }
 
+    /* Signals of the response and of the document as a whole. They are not
+       bound to the extraction version. */
+    if (bothRead(now.canonicalHeader, was.canonicalHeader)) {
+      const from = was.canonicalHeader!.trim();
+      const to = now.canonicalHeader!.trim();
+      if (from !== to) {
+        events.push(
+          base(page, "canonical-header-changed", "indexing", "warn", at, {
+            canonicalFrom: from,
+            canonicalTo: to,
+          }),
+        );
+      }
+    }
+
+    if (bothRead(now.contentType, was.contentType)) {
+      const from = mediaType(was.contentType!);
+      const to = mediaType(now.contentType!);
+      if (from !== to) {
+        events.push(
+          base(page, "content-type-changed", "reachability", "warn", at, {
+            contentTypeFrom: from,
+            contentTypeTo: to,
+          }),
+        );
+      }
+    }
+
+    if (bothRead(now.htmlTruncated, was.htmlTruncated)) {
+      if (now.htmlTruncated !== was.htmlTruncated) {
+        events.push(
+          base(
+            page,
+            now.htmlTruncated ? "page-truncated" : "page-untruncated",
+            "content",
+            now.htmlTruncated ? "warn" : "info",
+            at,
+            {},
+            !now.htmlTruncated,
+          ),
+        );
+      }
+    }
+
+    if (
+      bothRead(now.contentBytes, was.contentBytes) &&
+      was.contentBytes! > 0 &&
+      now.contentBytes! >= was.contentBytes! * LIMITS.pageGrowthFactor &&
+      now.contentBytes! >= LIMITS.pageGrowthMinBytes
+    ) {
+      events.push(
+        base(page, "page-grown", "reachability", "info", at, {
+          bytesFrom: was.contentBytes!,
+          bytesTo: now.contentBytes!,
+        }),
+      );
+    }
+
+    // A cut-off document has a cut-off outline, so it says nothing here.
+    const headingChanged =
+      bothRead(now.headingSequence, was.headingSequence) &&
+      now.headingSequence !== was.headingSequence &&
+      now.htmlTruncated !== true &&
+      was.htmlTruncated !== true;
+
     events.push(...specific);
+
+    if (
+      headingChanged &&
+      !specific.some((event) => MORE_SPECIFIC.includes(event.kind))
+    ) {
+      events.push(
+        base(page, "heading-structure-changed", "content", "info", at, {
+          headingFrom: was.headingSequence!,
+          headingTo: now.headingSequence!,
+        }),
+      );
+    }
 
     /* A change of the main content that nothing above already names. */
     if (
@@ -241,16 +333,7 @@ export function deriveContentEvents(
       bothRead(now.contentHash, was.contentHash) &&
       now.contentHash !== was.contentHash &&
       !titleChanged &&
-      !specific.some((event) =>
-        [
-          "content-shortened",
-          "h1-changed",
-          "h1-removed",
-          "h1-multiple",
-          "meta-description-changed",
-          "meta-description-removed",
-        ].includes(event.kind),
-      )
+      !specific.some((event) => MORE_SPECIFIC.includes(event.kind))
     ) {
       contentChanges.push({
         pageId: row.pageId,
@@ -378,6 +461,37 @@ export function deriveContentRecoveries(
           wordsBefore: row.preDropWords,
         },
         true,
+      ),
+    ];
+  });
+}
+
+/**
+ * How the project's pages are rendered changed. One row for the project: the
+ * rendering job reads a sample of pages and sets a single mode. Dynamic means
+ * the content needs a browser to appear.
+ */
+export function deriveRenderingEvents(
+  rows: readonly RenderingEventRow[],
+): OnpageEvent[] {
+  return rows.flatMap((row) => {
+    // "auto" is what a project has before the first detection, and the
+    // first detection has nothing to differ from.
+    if (
+      row.previousMode === null ||
+      row.previousMode === "auto" ||
+      row.previousMode === row.renderingMode
+    ) {
+      return [];
+    }
+    const toClient = row.renderingMode === "dynamic";
+    return [
+      projectEvent(
+        "rendering-changed",
+        toClient ? "warn" : "info",
+        row.capturedMs,
+        1,
+        { renderingFrom: row.previousMode, renderingTo: row.renderingMode },
       ),
     ];
   });

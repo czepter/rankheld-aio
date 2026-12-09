@@ -717,6 +717,12 @@ export type ContentReading = {
   frameInternalLinkCount: number | null;
   /** Rows are only comparable when they carry the same version. */
   extractionVersion: number | null;
+  /** Of the whole document, so not bound to the extraction version. */
+  headingSequence: string | null;
+  canonicalHeader: string | null;
+  contentType: string | null;
+  htmlTruncated: boolean | null;
+  contentBytes: number | null;
 };
 
 export type SignalTransitionRow = {
@@ -955,6 +961,11 @@ export async function listSignalTransitions(
     "frame_hash",
     "frame_internal_link_count",
     "extraction_version",
+    "heading_sequence",
+    "canonical_header",
+    "content_type",
+    "html_truncated",
+    "content_bytes",
   ] as const;
   const lagged = columns
     .map((name) => `lag(${name}) over w as prev_${name}`)
@@ -1002,6 +1013,17 @@ export async function listSignalTransitions(
           and content_hash <> prev_content_hash)
         or (frame_hash is not null and prev_frame_hash is not null
           and frame_hash <> prev_frame_hash)
+        or (heading_sequence is not null and prev_heading_sequence is not null
+          and heading_sequence <> prev_heading_sequence)
+        or (canonical_header is not null and prev_canonical_header is not null
+          and canonical_header <> prev_canonical_header)
+        or (content_type is not null and prev_content_type is not null
+          and content_type <> prev_content_type)
+        or (html_truncated is not null and prev_html_truncated is not null
+          and html_truncated <> prev_html_truncated)
+        or (prev_content_bytes > 0
+          and content_bytes >= prev_content_bytes * ${LIMITS.pageGrowthFactor}::float8
+          and content_bytes >= ${LIMITS.pageGrowthMinBytes})
         or (images_missing_alt - prev_images_missing_alt
           >= ${LIMITS.imagesMissingAltRise})
         or (prev_main_word_count >= ${LIMITS.contentDropMinWords}
@@ -1037,6 +1059,11 @@ export async function listSignalTransitions(
       frameHash: text(at("frame_hash")),
       frameInternalLinkCount: num(at("frame_internal_link_count")),
       extractionVersion: num(at("extraction_version")),
+      headingSequence: text(at("heading_sequence")),
+      canonicalHeader: text(at("canonical_header")),
+      contentType: text(at("content_type")),
+      htmlTruncated: (at("html_truncated") as boolean | null) ?? null,
+      contentBytes: num(at("content_bytes")),
     };
   };
 

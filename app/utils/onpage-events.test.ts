@@ -433,6 +433,64 @@ describe("rows of the further kinds", () => {
     });
   });
 
+  it("writes the response signals and the rendering of the project", () => {
+    expect(
+      line({
+        kind: "canonical-header-changed",
+        data: {
+          canonicalFrom: "https://example.com/a",
+          canonicalTo: "",
+        },
+      }),
+    ).toEqual({
+      label: "Canonical-Header geändert",
+      detail: "/a→kein Canonical-Header mehr · HTTP-Header",
+    });
+    expect(
+      line({
+        kind: "content-type-changed",
+        data: {
+          contentTypeFrom: "text/html",
+          contentTypeTo: "application/pdf",
+        },
+      }),
+    ).toEqual({
+      label: "Content-Type geändert",
+      detail: "text/html→application/pdf",
+    });
+    expect(
+      line({
+        kind: "page-grown",
+        data: { bytesFrom: 400_000, bytesTo: 2_500_000 },
+      }),
+    ).toEqual({
+      label: "Seite stark gewachsen",
+      detail: "Antwortgröße 391 KB→2,4 MB",
+    });
+    expect(
+      line({
+        kind: "heading-structure-changed",
+        data: { headingFrom: "1223", headingTo: "123" },
+      }),
+    ).toEqual({
+      label: "Überschriftenstruktur geändert",
+      detail: "H1 H2 H2 H3→H1 H2 H3",
+    });
+    expect(
+      line({
+        kind: "rendering-changed",
+        data: { renderingFrom: "static", renderingTo: "dynamic" },
+      }),
+    ).toEqual({
+      label: "Rendering geändert",
+      detail:
+        "Server-Rendering→Client-Rendering · Inhalte erscheinen erst im Browser",
+    });
+    expect(line({ kind: "page-truncated", data: {} }).label).toBe(
+      "Seite abgeschnitten",
+    );
+  });
+
   it("shows rows for many pages with a page chip and no URL", () => {
     const frame = event({
       kind: "frame-changed",

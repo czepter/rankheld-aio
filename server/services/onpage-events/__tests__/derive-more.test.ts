@@ -19,6 +19,7 @@ import { deriveAuditEvents } from "../derive-audit";
 import {
   deriveContentEvents,
   deriveContentRecoveries,
+  deriveRenderingEvents,
 } from "../derive-content";
 import { deriveCwvEvents, deriveCwvFailures } from "../derive-cwv";
 import {
@@ -68,6 +69,11 @@ const reading = (extra: Partial<ContentReading> = {}): ContentReading => ({
   frameHash: null,
   frameInternalLinkCount: null,
   extractionVersion: null,
+  headingSequence: null,
+  canonicalHeader: null,
+  contentType: null,
+  htmlTruncated: null,
+  contentBytes: null,
   ...extra,
 });
 
@@ -954,5 +960,203 @@ describe("site audits", () => {
 
   it("says nothing for a run without new findings", () => {
     expect(deriveAuditEvents([row()])).toEqual([]);
+  });
+});
+
+describe("signals of the response", () => {
+  it("reports a changed canonical header as a warning, and not an unread one", () => {
+    const [event] = events([
+      change(
+        { canonicalHeader: "https://example.com/a" },
+        { canonicalHeader: "https://example.com/b" },
+      ),
+    ]);
+    expect(event).toMatchObject({
+      kind: "canonical-header-changed",
+      category: "indexing",
+      severity: "warn",
+      data: {
+        canonicalFrom: "https://example.com/a",
+        canonicalTo: "https://example.com/b",
+      },
+    });
+    expect(
+      events([change({ canonicalHeader: null }, { canonicalHeader: "x" })]),
+    ).toEqual([]);
+    expect(
+      events([change({ canonicalHeader: "x" }, { canonicalHeader: "x" })]),
+    ).toEqual([]);
+  });
+
+  it("reports a header that was dropped, since empty is a reading", () => {
+    const [event] = events([
+      change(
+        { canonicalHeader: "https://example.com/a" },
+        { canonicalHeader: "" },
+      ),
+    ]);
+    expect(event).toMatchObject({
+      kind: "canonical-header-changed",
+      data: { canonicalTo: "" },
+    });
+  });
+
+  it("compares the media type, not the charset", () => {
+    expect(
+      events([
+        change(
+          { contentType: "text/html; charset=utf-8" },
+          { contentType: "text/html" },
+        ),
+      ]),
+    ).toEqual([]);
+    const [event] = events([
+      change(
+        { contentType: "text/html; charset=utf-8" },
+        { contentType: "application/pdf" },
+      ),
+    ]);
+    expect(event).toMatchObject({
+      kind: "content-type-changed",
+      category: "reachability",
+      severity: "warn",
+      data: { contentTypeFrom: "text/html", contentTypeTo: "application/pdf" },
+    });
+    expect(
+      events([change({ contentType: null }, { contentType: "text/html" })]),
+    ).toEqual([]);
+  });
+
+  it("reports a document that is cut off, and when it is whole again", () => {
+    const [cut] = events([
+      change({ htmlTruncated: false }, { htmlTruncated: true }),
+    ]);
+    expect(cut).toMatchObject({
+      kind: "page-truncated",
+      category: "content",
+      severity: "warn",
+      recovery: false,
+    });
+    const [whole] = events([
+      change({ htmlTruncated: true }, { htmlTruncated: false }),
+    ]);
+    expect(whole).toMatchObject({
+      kind: "page-untruncated",
+      severity: "info",
+      recovery: true,
+    });
+    expect(
+      events([change({ htmlTruncated: null }, { htmlTruncated: true })]),
+    ).toEqual([]);
+    expect(
+      events([change({ htmlTruncated: true }, { htmlTruncated: true })]),
+    ).toEqual([]);
+  });
+
+  it("reports a response that doubled and is at least 500 KB", () => {
+    const [event] = events([
+      change({ contentBytes: 400_000 }, { contentBytes: 900_000 }),
+    ]);
+    expect(event).toMatchObject({
+      kind: "page-grown",
+      category: "reachability",
+      severity: "info",
+      data: { bytesFrom: 400_000, bytesTo: 900_000 },
+    });
+  });
+
+  it("is quiet below the factor, below 500 KB, or without a size", () => {
+    expect(
+      events([change({ contentBytes: 400_000 }, { contentBytes: 700_000 })]),
+    ).toEqual([]);
+    expect(
+      events([change({ contentBytes: 100_000 }, { contentBytes: 400_000 })]),
+    ).toEqual([]);
+    expect(
+      events([change({ contentBytes: 0 }, { contentBytes: 900_000 })]),
+    ).toEqual([]);
+    expect(
+      events([change({ contentBytes: null }, { contentBytes: 900_000 })]),
+    ).toEqual([]);
+  });
+
+  it("ignores error responses", () => {
+    expect(
+      events([
+        change(
+          { contentType: "text/html" },
+          { contentType: "application/json" },
+          { statusCode: 500 },
+        ),
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe("heading structure", () => {
+  it("reports a new outline as a note", () => {
+    const [event] = events([
+      change({ headingSequence: "1223" }, { headingSequence: "123" }),
+    ]);
+    expect(event).toMatchObject({
+      kind: "heading-structure-changed",
+      category: "content",
+      severity: "info",
+      data: { headingFrom: "1223", headingTo: "123" },
+    });
+  });
+
+  it("is left out when a more specific content event fired", () => {
+    expect(
+      kinds(
+        events([
+          change(
+            { headingSequence: "1223", h1Texts: ["A"] },
+            { headingSequence: "223", h1Texts: [] },
+          ),
+        ]),
+      ),
+    ).toEqual(["h1-removed"]);
+  });
+
+  it("is left out for a document that was cut off, or not read", () => {
+    expect(
+      events([
+        change(
+          { headingSequence: "12", htmlTruncated: false },
+          { headingSequence: "1", htmlTruncated: true },
+        ),
+      ]).map((event) => event.kind),
+    ).toEqual(["page-truncated"]);
+    expect(
+      events([change({ headingSequence: null }, { headingSequence: "1" })]),
+    ).toEqual([]);
+  });
+});
+
+describe("rendering of the project", () => {
+  const row = (previousMode: string | null, renderingMode: string) => ({
+    capturedMs: at(3),
+    previousMode,
+    renderingMode,
+  });
+
+  it("warns when the pages now need a browser, and notes the way back", () => {
+    const [toClient] = deriveRenderingEvents([row("static", "dynamic")]);
+    expect(toClient).toMatchObject({
+      kind: "rendering-changed",
+      category: "content",
+      severity: "warn",
+      pageCuid: null,
+      data: { renderingFrom: "static", renderingTo: "dynamic" },
+    });
+    const [back] = deriveRenderingEvents([row("dynamic", "static")]);
+    expect(back).toMatchObject({ severity: "info" });
+  });
+
+  it("says nothing for the first detection or an unchanged mode", () => {
+    expect(deriveRenderingEvents([row(null, "static")])).toEqual([]);
+    expect(deriveRenderingEvents([row("auto", "dynamic")])).toEqual([]);
+    expect(deriveRenderingEvents([row("static", "static")])).toEqual([]);
   });
 });

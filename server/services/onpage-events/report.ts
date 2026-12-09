@@ -1,6 +1,7 @@
 import * as auditFindingRepo from "#server/repositories/audit-finding.repo";
 import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as pageRepo from "#server/repositories/page.repo";
+import * as projectRenderingEventRepo from "#server/repositories/project-rendering-event.repo";
 import * as projectSitemapRepo from "#server/repositories/project-sitemap.repo";
 import * as sitemapEventRepo from "#server/repositories/sitemap-event.repo";
 import { loadPageGroupsWithRules } from "#server/services/groups/page-group-metrics";
@@ -157,6 +158,7 @@ export async function getOnpageEvents(
     responseRows,
     checkCounts,
     recoveryRows,
+    renderingRows,
     auditRows,
     fetchRows,
   ] = await Promise.all([
@@ -167,6 +169,7 @@ export async function getOnpageEvents(
     pageRepo.listResponseTimeShifts(project.id, since),
     pageRepo.listCheckCounts(project.id, since),
     pageRepo.listContentRecoveries(project.id, since),
+    projectRenderingEventRepo.listSince(project.id, since),
     auditFindingRepo.listNewFindingCounts(project.id, since),
     sitemapEventRepo.listFetchEventsSince(project.id, since),
   ]);
@@ -204,6 +207,7 @@ export async function getOnpageEvents(
     responseRows,
     checkCounts,
     recoveryRows,
+    renderingRows,
     auditRows,
     fetchRows: watchedFetches,
     sitemapUrlChanges: urlChanges,

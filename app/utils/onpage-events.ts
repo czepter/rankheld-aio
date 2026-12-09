@@ -87,6 +87,13 @@ const KIND_LABELS: Record<
   "images-missing-alt": "Bilder ohne Alt-Text",
   "internal-links-dropped": "Interne Links eingebrochen",
   "frame-changed": "Seitenrahmen geändert",
+  "canonical-header-changed": "Canonical-Header geändert",
+  "content-type-changed": "Content-Type geändert",
+  "rendering-changed": "Rendering geändert",
+  "page-truncated": "Seite abgeschnitten",
+  "page-untruncated": "Seite wieder vollständig",
+  "page-grown": "Seite stark gewachsen",
+  "heading-structure-changed": "Überschriftenstruktur geändert",
 };
 
 export const SEVERITY_LABELS: Record<OnpageEventSeverity, string> = {
@@ -199,6 +206,21 @@ const formatMs = (value: number | undefined) =>
     : value >= 10_000
       ? `${decimal(value / 1000, 1)} s`
       : `${value.toLocaleString("de-DE")} ms`;
+/** "1,2 MB", "340 KB". */
+const formatBytes = (value: number | undefined) =>
+  value === undefined
+    ? "—"
+    : value >= 1024 * 1024
+      ? `${decimal(value / (1024 * 1024), 1)} MB`
+      : `${Math.round(value / 1024).toLocaleString("de-DE")} KB`;
+/** "1223" as "H1 H2 H2 H3". */
+const headingOutline = (value: string | undefined) =>
+  value ? [...value].map((level) => `H${level}`).join(" ") : "keine";
+const RENDERING_LABELS: Record<string, string> = {
+  static: "Server-Rendering",
+  dynamic: "Client-Rendering",
+  auto: "automatisch",
+};
 const h1Text = (value: readonly string[] | undefined) =>
   value?.length ? value.map((entry) => `„${entry}“`).join(", ") : "—";
 
@@ -504,6 +526,49 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
       }
       return parts;
     }
+    case "canonical-header-changed":
+      return [
+        data.canonicalFrom ? strong(path(data.canonicalFrom)) : text("keiner"),
+        arrow(),
+        data.canonicalTo
+          ? strong(path(data.canonicalTo))
+          : text("kein Canonical-Header mehr"),
+        text(" · HTTP-Header"),
+      ];
+    case "content-type-changed":
+      return [
+        strong(data.contentTypeFrom ?? "—"),
+        arrow(),
+        strong(data.contentTypeTo ?? "—"),
+      ];
+    case "rendering-changed":
+      return [
+        strong(RENDERING_LABELS[data.renderingFrom ?? ""] ?? "—"),
+        arrow(),
+        strong(RENDERING_LABELS[data.renderingTo ?? ""] ?? "—"),
+        text(
+          data.renderingTo === "dynamic"
+            ? " · Inhalte erscheinen erst im Browser"
+            : " · Inhalte stehen schon im HTML",
+        ),
+      ];
+    case "page-truncated":
+      return [text("Das HTML war beim Abruf zu groß und wurde abgeschnitten")];
+    case "page-untruncated":
+      return [text("Das HTML wird wieder vollständig gelesen")];
+    case "page-grown":
+      return [
+        text("Antwortgröße "),
+        strong(formatBytes(data.bytesFrom)),
+        arrow(),
+        strong(formatBytes(data.bytesTo)),
+      ];
+    case "heading-structure-changed":
+      return [
+        strong(headingOutline(data.headingFrom)),
+        arrow(),
+        strong(headingOutline(data.headingTo)),
+      ];
     case "page-discovered":
       return [text("Erstmals erfasst und in die Seitenliste aufgenommen")];
   }

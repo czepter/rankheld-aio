@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as auditFindingRepo from "#server/repositories/audit-finding.repo";
 import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as pageRepo from "#server/repositories/page.repo";
+import * as projectRenderingEventRepo from "#server/repositories/project-rendering-event.repo";
 import * as sitemapEventRepo from "#server/repositories/sitemap-event.repo";
 import {
   FIXED_NOW,
@@ -192,6 +193,95 @@ describeIntegration("onpage events repositories", () => {
       ).toEqual([
         ["index, follow", "noindex, follow", null],
         ["noindex, follow", "noindex, follow", "noindex"],
+      ]);
+    });
+  });
+
+  it("listSignalTransitions returns the response signals and keeps a check that changes only one of them", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const page = await makePage({
+        projectId: project.id,
+        url: "https://example.com/a",
+      });
+      // Each check keeps what the one before it read, apart from the change.
+      let state: Partial<Parameters<typeof makePageStateEvent>[0]> = {
+        headingSequence: "123",
+        canonicalHeader: "",
+        contentType: "text/html",
+        htmlTruncated: false,
+        contentBytes: 100_000,
+      };
+      const seed = (
+        days: number,
+        extra: Partial<Parameters<typeof makePageStateEvent>[0]>,
+      ) => {
+        state = { ...state, ...extra };
+        return makePageStateEvent({
+          pageId: page.id,
+          projectId: project.id,
+          capturedAt: daysAgo(days),
+          statusCode: 200,
+          ...state,
+        });
+      };
+
+      await seed(6, {});
+      await seed(5, {}); // nothing changed
+      await seed(4, { headingSequence: "1223" });
+      await seed(3, { canonicalHeader: "https://example.com/b" });
+      await seed(2, { htmlTruncated: true });
+      await seed(1, { contentBytes: 700_000 }); // 7x and over 500 KB
+
+      const rows = await pageRepo.listSignalTransitions(
+        project.id,
+        daysAgo(10),
+      );
+
+      expect(
+        rows.map((row) => [
+          row.prevContent.headingSequence,
+          row.content.headingSequence,
+          row.prevContent.canonicalHeader,
+          row.content.canonicalHeader,
+          row.prevContent.htmlTruncated,
+          row.content.htmlTruncated,
+          row.prevContent.contentBytes,
+          row.content.contentBytes,
+        ]),
+      ).toEqual([
+        ["123", "1223", "", "", false, false, 100_000, 100_000],
+        [
+          "1223",
+          "1223",
+          "",
+          "https://example.com/b",
+          false,
+          false,
+          100_000,
+          100_000,
+        ],
+        [
+          "1223",
+          "1223",
+          "https://example.com/b",
+          "https://example.com/b",
+          false,
+          true,
+          100_000,
+          100_000,
+        ],
+        [
+          "1223",
+          "1223",
+          "https://example.com/b",
+          "https://example.com/b",
+          true,
+          true,
+          100_000,
+          700_000,
+        ],
       ]);
     });
   });
@@ -455,6 +545,11 @@ describeIntegration("onpage events repositories", () => {
         frameHash: "f1",
         frameInternalLinkCount: 30,
         extractionVersion: 1,
+        headingSequence: null,
+        canonicalHeader: null,
+        contentType: null,
+        htmlTruncated: null,
+        contentBytes: null,
       });
       expect(last.prevContent).toMatchObject({
         metaDescription: "Beschreibung",
@@ -1058,6 +1153,40 @@ describeIntegration("onpage events repositories", () => {
           ],
         ].sort((a, b) => (a[1] as number) - (b[1] as number)),
       );
+    });
+  });
+
+  it("projectRenderingEventRepo.listSince returns the project's changes from the bound on, oldest first", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const other = await makeProject({ userId: user.id });
+      const insert = (
+        projectId: number,
+        days: number,
+        mode: string,
+        previousMode: string | null,
+      ) =>
+        projectRenderingEventRepo.insert({
+          projectId,
+          capturedAt: daysAgo(days),
+          renderingMode: mode,
+          previousMode,
+        });
+      await insert(project.id, 20, "static", "auto");
+      await insert(project.id, 2, "static", "dynamic");
+      await insert(project.id, 5, "dynamic", "static");
+      await insert(other.id, 3, "dynamic", "static");
+
+      const rows = await projectRenderingEventRepo.listSince(
+        project.id,
+        daysAgo(10),
+      );
+
+      expect(rows.map((row) => [row.previousMode, row.renderingMode])).toEqual([
+        ["static", "dynamic"],
+        ["dynamic", "static"],
+      ]);
     });
   });
 });

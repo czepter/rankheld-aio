@@ -37,6 +37,11 @@ export const ONPAGE_EVENT_THRESHOLDS = {
   /** "Bilder ohne Alt-Text": images without alt that appeared. */
   imagesMissingAltRise: 3,
 
+  /** "Seite stark gewachsen": the response is this many times larger ... */
+  pageGrowthFactor: 2,
+  /** ... and at least this many bytes. */
+  pageGrowthMinBytes: 500 * 1024,
+
   /** "Interne Links eingebrochen": the content lost this share of its links ... */
   linksDropShare: 0.5,
   /** ... of at least this many. */
