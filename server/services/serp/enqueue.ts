@@ -3,10 +3,6 @@ import { createId } from "@paralleldrive/cuid2";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import { DEFAULT_SERP_DEPTH } from "#server/services/serp/constants";
-import {
-  splitByMeasureMode,
-  startChains,
-} from "#server/services/serp/measure-chain";
 import { isSerpKeywordDue } from "~~/shared/utils/serp-fetch-frequency";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 
@@ -33,8 +29,6 @@ export type SerpEnqueueResult = {
    * being measured while every counter still added up.
    */
   droppedNoTaskId: number;
-  /** Units left alone because a "be sure" chain already exists for today. */
-  skippedChain?: number;
 };
 
 /**
@@ -97,19 +91,10 @@ export async function enqueueSerpTasks(
   if (enqueueableRows.length === 0)
     return { enqueued: 0, skippedInFlight, droppedNoTaskId: 0 };
 
-  const split = await splitByMeasureMode(enqueueableRows, now);
-
   const runCuid = createId();
   const provider = new DataForSeoSerpProvider();
 
-  const chainResult = await startChains(split.chainRows, {
-    runCuid,
-    provider,
-    now,
-  });
-  const skippedChain = split.skippedChain + chainResult.lostClaims;
-
-  const inputs: SerpFetchInput[] = split.singleRows.map((row) => ({
+  const inputs: SerpFetchInput[] = enqueueableRows.map((row) => ({
     keyword: row.normalizedKeyword,
     locationCode: row.locationCode,
     languageCode: row.languageCode,
@@ -118,12 +103,12 @@ export async function enqueueSerpTasks(
     tag: `${runCuid}:${row.id}`,
   }));
 
-  let enqueued = chainResult.enqueued;
+  let enqueued = 0;
   // Units the provider accepted but returned no task id for. They are neither
   // enqueued nor skipped, and before this they were counted as enqueued and
   // stamped as enqueued anyway — see the return value's doc comment.
-  const droppedIds: number[] = [...chainResult.droppedIds];
-  const acceptedIds: number[] = [...chainResult.acceptedIds];
+  const droppedIds: number[] = [];
+  const acceptedIds: number[] = [];
 
   for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
     const batch = inputs.slice(i, i + BATCH_SIZE);
@@ -180,6 +165,5 @@ export async function enqueueSerpTasks(
     enqueued,
     skippedInFlight,
     droppedNoTaskId: droppedIds.length,
-    ...(skippedChain > 0 ? { skippedChain } : {}),
   };
 }

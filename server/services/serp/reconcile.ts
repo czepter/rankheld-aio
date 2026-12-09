@@ -1,4 +1,3 @@
-import * as serpMeasurementQueryRepo from "#server/repositories/serp-measurement-query.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import {
   importSerpResult,
@@ -12,7 +11,7 @@ import { recordWorkerTaskEvent } from "#server/services/observability/worker-tas
 import { captureError } from "#server/infra/sentry";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 import { componentLogger } from "#server/infra/logger";
-import { isRankheldSerpTag } from "~~/shared/utils/serp-measure-chain";
+import { isRankheldSerpTag } from "~~/shared/utils/serp-task-tag";
 
 const log = componentLogger("serpReconcile");
 
@@ -145,16 +144,7 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
 
   const abandoned = abandonedRows.length;
   if (abandoned > 0) {
-    // A chain query that gets here belongs to a chain the worker could not
-    // finish in time. The chain owns its day and still closes it: a `failed`
-    // row from this sweep would be a measurement from an open chain.
-    const chainTaskIds =
-      await serpMeasurementQueryRepo.findKnownProviderTaskIds(
-        abandonedRows.map((row) => row.providerTaskId),
-      );
-    await recordAbandonedTasks(
-      abandonedRows.filter((row) => !chainTaskIds.has(row.providerTaskId)),
-    );
+    await recordAbandonedTasks(abandonedRows);
     await recordWorkerTaskEvent({
       source: "queue",
       eventType: "failed",

@@ -1,9 +1,21 @@
-/* The report marks a sitemap that was entered by hand with a German word. It
-   is the app's own value, not a name, so it is shown in the app's language. */
-const ENTERED = "Eingetragen";
+import type { SitemapSource } from "~~/shared/types/sitemap";
 
+type Translate = (key: string, named?: Record<string, unknown>) => string;
+
+/* Where a sitemap was found, as one sentence per place. */
 export const sitemapSourceLabel = (
-  t: (key: string) => string,
-  source: string | null | undefined,
-) =>
-  !source || source === ENTERED ? t("detail.sitemap.sourceEntered") : source;
+  t: Translate,
+  source: SitemapSource,
+): string =>
+  t(
+    `detail.sitemap.sources.${source.kind}`,
+    "ref" in source ? { ref: source.ref } : undefined,
+  );
+
+export const sitemapSourcesLabel = (
+  t: Translate,
+  sources: SitemapSource[] | undefined,
+): string =>
+  sources?.length
+    ? sources.map((source) => sitemapSourceLabel(t, source)).join(", ")
+    : t("detail.sitemap.sources.unknown");

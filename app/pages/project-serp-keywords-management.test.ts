@@ -134,11 +134,6 @@ describe("keywords management page", () => {
     expect(source).toContain("showsPausedBadge");
   });
 
-  it("confirms a bulk measure-mode write by switching to that filter", () => {
-    expect(source).toContain("bulk-measure-mode");
-    expect(source).toContain("measureModeFilter.value = measureMode");
-  });
-
   it("confirms a bulk frequency write by switching to that frequency filter", () => {
     expect(source).toContain("frequencyFilter.value = fetchFrequency");
   });

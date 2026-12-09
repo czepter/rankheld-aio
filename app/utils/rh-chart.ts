@@ -307,3 +307,17 @@ export const formatAxisDay = (isoDay: string) => axisDay.format(utc(isoDay));
 
 /** "27.11." */
 export const formatShortDay = (isoDay: string) => shortDay.format(utc(isoDay));
+
+/**
+ * "11.11.–08.12." for a period inside one year; across a year boundary both
+ * ends carry their year, "29.12.2025–25.01.2026", so it cannot be misread.
+ */
+export function formatDayRange(startDate: string, endDate: string) {
+  if (startDate === endDate) return formatShortDay(startDate);
+  if (startDate.slice(0, 4) === endDate.slice(0, 4)) {
+    return `${formatShortDay(startDate)}–${formatShortDay(endDate)}`;
+  }
+  const full = (isoDay: string) =>
+    `${formatShortDay(isoDay)}${isoDay.slice(0, 4)}`;
+  return `${full(startDate)}–${full(endDate)}`;
+}

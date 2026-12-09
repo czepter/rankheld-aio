@@ -10,7 +10,8 @@ import {
   type DeltaTranslate,
 } from "./rh-delta";
 import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
-import { formatShortDay } from "./rh-chart";
+import { formatDayRange, formatShortDay } from "./rh-chart";
+import { previousIsoWindow } from "./iso-day";
 
 /** The numbers of the three source cards, ready for `RhKpi`. */
 export type OverviewKpi = {
@@ -140,9 +141,23 @@ export function serpTrackingKpis(
  * keywords were measured on it. Null while no day is comparable.
  */
 export function serpBasis(trend: readonly SerpTrendPoint[]) {
-  const { asOf } = serpWeekOverWeek(trend, "top10");
+  const { asOf, baselineDate } = serpWeekOverWeek(trend, "top10");
   const point = trend.find((candidate) => candidate.date === asOf);
-  return point ? { asOf: point.date, keywords: point.trackedCount } : null;
+  return point
+    ? { asOf: point.date, baselineDate, keywords: point.trackedCount }
+    : null;
+}
+
+/**
+ * "11.11.–08.12. gegenüber 14.10.–10.11.": the period shown and the equal
+ * period right before it that the changes are measured against.
+ */
+export function comparedPeriods(window: {
+  startDate: string;
+  endDate: string;
+}) {
+  const before = previousIsoWindow(window.startDate, window.endDate);
+  return `${formatDayRange(window.startDate, window.endDate)} gegenüber ${formatDayRange(before.startDate, before.endDate)}`;
 }
 
 export const OVERVIEW_LOAD_ERROR = "Konnte nicht geladen werden.";
@@ -178,8 +193,11 @@ export function serpCardState(
   const basis = serpBasis(trend);
   if (basis) {
     const noun = basis.keywords === 1 ? "Keyword" : "Keywords";
+    const days = basis.baselineDate
+      ? `Stand ${formatShortDay(basis.asOf)} gegenüber ${formatShortDay(basis.baselineDate)}`
+      : `Stand ${formatShortDay(basis.asOf)}`;
     return {
-      subtitle: `${basis.keywords.toLocaleString("de-DE")} ${noun}, gegenüber letzter Woche`,
+      subtitle: `${basis.keywords.toLocaleString("de-DE")} ${noun}, ${days}`,
       kpis: serpTrackingKpis(trend),
       notice: null,
       offerKeywords: false,

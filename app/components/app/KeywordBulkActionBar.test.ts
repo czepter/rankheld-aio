@@ -17,12 +17,6 @@ describe("KeywordBulkActionBar", () => {
     expect(source).toContain("set-active");
   });
 
-  it("offers the measure mode with the usual monthly amount", () => {
-    expect(source).toContain("set-measure-mode");
-    expect(source).toContain("measureMode.bulk.option");
-    expect(source).toContain("byMeasureMode[mode].typicalUsd");
-  });
-
   it("offers a way out of the selection", () => {
     expect(source).toContain("clear");
   });

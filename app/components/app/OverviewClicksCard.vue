@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { NoteMark } from "~/utils/overview-notes";
-import { formatShortDay, listDays } from "~/utils/rh-chart";
+import { formatDayRange, formatShortDay, listDays } from "~/utils/rh-chart";
 import type { RhView } from "~/components/rh/RhSegToggle.vue";
 
 /** "Klicks pro Tag": one bar per day of the Search Console window. */
@@ -53,7 +53,11 @@ const percent = (ratio: number) =>
 </script>
 
 <template>
-  <RhCard title="Klicks pro Tag" subtitle="Letzte 28 Tage" class="min-w-0">
+  <RhCard
+    title="Klicks pro Tag"
+    :subtitle="formatDayRange(window.startDate, window.endDate)"
+    class="min-w-0"
+  >
     <template #actions>
       <NuxtLink :to="queriesPath" class="rh-link text-[14.5px]">
         Suchanfragen öffnen
