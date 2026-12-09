@@ -59,6 +59,8 @@ const KIND_LABELS: Record<
   "sitemap-recovered": "Sitemap wieder erreichbar",
   "sitemap-changed": "Sitemap geändert",
   "page-discovered": "Neue Seite entdeckt",
+  "title-changed": "Title geändert",
+  "title-removed": "Title entfernt",
 };
 
 export const SEVERITY_LABELS: Record<OnpageEventSeverity, string> = {
@@ -280,6 +282,13 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
       }
       return parts;
     }
+    case "title-changed":
+    case "title-removed":
+      return [
+        strong(`„${data.titleFrom ?? ""}“`),
+        arrow(),
+        data.titleTo ? strong(`„${data.titleTo}“`) : text("kein Title mehr"),
+      ];
     case "page-discovered":
       return [text("Erstmals erfasst und in die Seitenliste aufgenommen")];
   }

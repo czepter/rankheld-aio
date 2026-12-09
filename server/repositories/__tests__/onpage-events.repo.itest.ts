@@ -194,6 +194,39 @@ describeIntegration("onpage events repositories", () => {
     });
   });
 
+  it("listSignalTransitions returns the title and its predecessor, and not unchanged ones", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const page = await makePage({
+        projectId: project.id,
+        url: "https://example.com/a",
+      });
+      const seed = (days: number, title: string | null) =>
+        makePageStateEvent({
+          pageId: page.id,
+          projectId: project.id,
+          capturedAt: daysAgo(days),
+          statusCode: 200,
+          title,
+        });
+
+      await seed(5, "Alt");
+      await seed(4, "Alt");
+      await seed(3, "Neu");
+      await seed(2, null); // an unread check is not a title change
+
+      const rows = await pageRepo.listSignalTransitions(
+        project.id,
+        daysAgo(10),
+      );
+      expect(rows.map((row) => [row.prevTitle, row.title])).toEqual([
+        ["Alt", "Neu"],
+        ["Neu", null],
+      ]);
+    });
+  });
+
   it("listVitalsTransitions compares per page and device and skips failed runs", async () => {
     await withCleanDb(async () => {
       const user = await makeUser();

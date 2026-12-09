@@ -1065,6 +1065,8 @@ export const pageStateEvents = pgTable("page_state_events", {
   xRobotsTag: text("x_robots_tag"),
   responseTimeMs: integer("response_time_ms"),
   wordCount: integer("word_count"),
+  /** Null when the check read no signals: unknown, not an empty title. */
+  title: text("title"),
 });
 
 // Relations for pages

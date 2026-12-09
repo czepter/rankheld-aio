@@ -27,7 +27,9 @@ export type OnpageEventKind =
   | "sitemap-unreachable"
   | "sitemap-recovered"
   | "sitemap-changed"
-  | "page-discovered";
+  | "page-discovered"
+  | "title-changed"
+  | "title-removed";
 
 export type CwvBucket = "good" | "needs-improvement" | "poor";
 export type CwvMetric = "LCP" | "INP" | "CLS";
@@ -46,6 +48,8 @@ export type OnpageEventData = {
   robotsTo?: string | null;
   canonicalFrom?: string;
   canonicalTo?: string;
+  titleFrom?: string;
+  titleTo?: string;
   targetFrom?: string;
   targetTo?: string;
   metric?: CwvMetric;

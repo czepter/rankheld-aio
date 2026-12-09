@@ -264,6 +264,7 @@ describeIntegration("processPageStatusCheck", () => {
         finalUrl: "https://example.com/story",
         canonicalUrl: "https://example.com/story",
         metaRobots: "index, follow",
+        title: "Example Story", // read from the document
         robotsBlocked: false,
         redirectChain: [],
         errorMessage: null, // statusCode !== null -> errorMessage forced to null on insert
@@ -544,6 +545,7 @@ describeIntegration("processPageStatusCheck", () => {
           statusCode: 302,
           finalUrl: "https://example.com/r2-final",
           redirectCount: 2,
+          title: "", // read, and the document has none
           redirectChain: [
             { url: "https://example.com/r2", status: 302 },
             { url: "https://example.com/r2-mid", status: 302 },
@@ -810,6 +812,7 @@ describeIntegration("processPageStatusCheck", () => {
         expect.objectContaining({
           statusCode: null,
           errorMessage: "connect ECONNREFUSED",
+          title: null, // not read: unknown, not empty
         }),
       );
     });

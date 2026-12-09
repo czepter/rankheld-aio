@@ -701,6 +701,8 @@ export type SignalTransitionRow = {
   prevRobotsBlocked: boolean | null;
   prevFinalUrl: string | null;
   prevRedirectCount: number | null;
+  title: string | null;
+  prevTitle: string | null;
 };
 
 /**
@@ -783,6 +785,8 @@ export async function listSignalTransitions(
     prev_robots_blocked: boolean | null;
     prev_final_url: string | null;
     prev_redirect_count: number | null;
+    title: string | null;
+    prev_title: string | null;
   }>(sql`
     select * from (
       select page_id,
@@ -790,14 +794,15 @@ export async function listSignalTransitions(
         (extract(epoch from lag(captured_at) over w) * 1000)::float8
           as prev_captured_ms,
         status_code, meta_robots, x_robots_tag, canonical_url, robots_blocked,
-        final_url, redirect_count,
+        final_url, redirect_count, title,
         lag(status_code) over w as prev_status_code,
         lag(meta_robots) over w as prev_meta_robots,
         lag(x_robots_tag) over w as prev_x_robots_tag,
         lag(canonical_url) over w as prev_canonical_url,
         lag(robots_blocked) over w as prev_robots_blocked,
         lag(final_url) over w as prev_final_url,
-        lag(redirect_count) over w as prev_redirect_count
+        lag(redirect_count) over w as prev_redirect_count,
+        lag(title) over w as prev_title
       from page_state_events
       where project_id = ${projectId}
         and captured_at >= ${since.toISOString()}::timestamptz
@@ -810,7 +815,8 @@ export async function listSignalTransitions(
         or x_robots_tag is distinct from prev_x_robots_tag
         or canonical_url is distinct from prev_canonical_url
         or robots_blocked is distinct from prev_robots_blocked
-        or final_url is distinct from prev_final_url)
+        or final_url is distinct from prev_final_url
+        or title is distinct from prev_title)
     order by captured_ms
   `);
 
@@ -831,5 +837,7 @@ export async function listSignalTransitions(
     prevRobotsBlocked: row.prev_robots_blocked,
     prevFinalUrl: row.prev_final_url,
     prevRedirectCount: row.prev_redirect_count,
+    title: row.title,
+    prevTitle: row.prev_title,
   }));
 }

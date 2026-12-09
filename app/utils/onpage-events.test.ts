@@ -232,6 +232,30 @@ describe("rows", () => {
   });
 });
 
+describe("title rows", () => {
+  it("sets the titles in German quotes", () => {
+    const changed = event({
+      kind: "title-changed",
+      category: "content",
+      data: { titleFrom: "Alt", titleTo: "Neu" },
+    });
+    expect(eventLabel(changed)).toBe("Title geändert");
+    expect(detailText(eventDetail(changed, DOMAIN))).toBe("„Alt“→„Neu“");
+    expect(
+      detailText(
+        eventDetail(
+          {
+            ...changed,
+            kind: "title-removed",
+            data: { titleFrom: "Alt", titleTo: "" },
+          },
+          DOMAIN,
+        ),
+      ),
+    ).toBe("„Alt“→kein Title mehr");
+  });
+});
+
 describe("filters and numbers", () => {
   const list = [
     event({ id: "1", severity: "err", category: "indexing" }),

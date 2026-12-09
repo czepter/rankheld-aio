@@ -64,6 +64,8 @@ const signal = (
   prevRobotsBlocked: null,
   prevFinalUrl: null,
   prevRedirectCount: null,
+  title: null,
+  prevTitle: null,
   ...extra,
 });
 
@@ -370,6 +372,52 @@ describe("indexing and redirect events", () => {
         targetTo: "https://example.com/pricing",
       },
     });
+  });
+});
+
+describe("title events", () => {
+  const pages = new Map(PAGES.map((p) => [p.id, p]));
+
+  it("reports a changed title as information, trimmed", () => {
+    const [event] = deriveSignalEvents(
+      [
+        signal({
+          prevTitle: " SERP Tracking erklärt ",
+          title: "SERP Tracking erklärt: Positionen",
+        }),
+      ],
+      pages,
+    );
+    expect(event).toMatchObject({
+      kind: "title-changed",
+      category: "content",
+      severity: "info",
+      data: {
+        titleFrom: "SERP Tracking erklärt",
+        titleTo: "SERP Tracking erklärt: Positionen",
+      },
+    });
+  });
+
+  it("reports a title that became empty as a warning", () => {
+    const [event] = deriveSignalEvents(
+      [signal({ prevTitle: "Start", title: "  " })],
+      pages,
+    );
+    expect(event).toMatchObject({ kind: "title-removed", severity: "warn" });
+  });
+
+  it("stays silent for unknown titles and for whitespace-only differences", () => {
+    expect(
+      deriveSignalEvents(
+        [
+          signal({ prevTitle: null, title: "Neu" }),
+          signal({ prevTitle: "Alt", title: null }),
+          signal({ prevTitle: "Alt", title: " Alt " }),
+        ],
+        pages,
+      ),
+    ).toEqual([]);
   });
 });
 

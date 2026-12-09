@@ -483,6 +483,7 @@ export async function makePageStateEvent(input: {
   errorMessage?: string | null;
   xRobotsTag?: string | null;
   redirectCount?: number | null;
+  title?: string | null;
 }) {
   await db.insert(pageStateEvents).values({
     pageId: input.pageId,
@@ -497,6 +498,7 @@ export async function makePageStateEvent(input: {
     errorMessage: input.errorMessage ?? null,
     xRobotsTag: input.xRobotsTag ?? null,
     redirectCount: input.redirectCount ?? null,
+    title: input.title ?? null,
   });
 }
 

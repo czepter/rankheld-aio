@@ -313,6 +313,8 @@ export async function processPageStatusCheck(job: {
       xRobotsTag: signals?.xRobotsTag ?? null,
       responseTimeMs: direct.transport?.responseTimeMs ?? null,
       wordCount: signals?.wordCount ?? null,
+      // Null means the page was not read; a page read without a title is "".
+      title: signals ? (signals.title?.trim() ?? "") : null,
       robotsBlocked,
       errorMessage,
     });

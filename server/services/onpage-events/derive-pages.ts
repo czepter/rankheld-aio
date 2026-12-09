@@ -247,6 +247,25 @@ export function deriveSignalEvents(
       }
     }
 
+    /* A null title is "not read", so only two read titles can differ. */
+    if (row.title !== null && row.prevTitle !== null) {
+      const was = row.prevTitle.trim();
+      const now = row.title.trim();
+      if (was !== now) {
+        const removed = was !== "" && now === "";
+        events.push(
+          base(
+            page,
+            removed ? "title-removed" : "title-changed",
+            "content",
+            removed ? "warn" : "info",
+            at,
+            { titleFrom: was, titleTo: now },
+          ),
+        );
+      }
+    }
+
     if (
       row.robotsBlocked !== null &&
       row.prevRobotsBlocked !== null &&
