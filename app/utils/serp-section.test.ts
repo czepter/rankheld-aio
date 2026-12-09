@@ -10,6 +10,7 @@ import { serpWeekOverWeek } from "./overview-serp";
 import {
   distributionBars,
   isoWeekNumber,
+  keywordView,
   serpExtraKpis,
   serpFeatureRows,
   serpMovers,
@@ -401,6 +402,61 @@ describe("winners and losers", () => {
     });
     expect(winners[1]!.secondary).toBe("Position 7 → 6");
     expect(losers[0]).toMatchObject({ chip: "−9", tone: "bad" });
+  });
+});
+
+describe("keyword list views", () => {
+  const keyword = (id: string, extra: Partial<TrackedKeywordDto>) =>
+    ({
+      id,
+      keyword: id,
+      active: true,
+      pending: false,
+      change: 1,
+      position: 6,
+      previousPosition: 7,
+      ...extra,
+    }) as TrackedKeywordDto;
+  const list = [
+    keyword("p1", { position: 1 }),
+    keyword("p3", { position: 3 }),
+    keyword("p4", { position: 4 }),
+    keyword("p10", { position: 10 }),
+    keyword("p11", { position: 11 }),
+    keyword("p100", { position: 100 }),
+    keyword("none", { position: null, change: null }),
+    keyword("down", { change: -4 }),
+    keyword("downMore", { change: -9 }),
+    keyword("inactiveDown", { change: -30, active: false }),
+  ];
+  const ids = (key: string) =>
+    list.filter(keywordView(key)!.matches).map((k) => k.id);
+
+  it("splits the ranked keywords into the three steps of the chart", () => {
+    expect(ids("top3")).toEqual(["p1", "p3"]);
+    expect(ids("top10")).toEqual([
+      "p4",
+      "p10",
+      "down",
+      "downMore",
+      "inactiveDown",
+    ]);
+    expect(ids("top100")).toEqual(["p11", "p100"]);
+  });
+
+  it("counts winners and losers as the overview does, the largest first", () => {
+    const losers = keywordView("losers")!;
+    expect(
+      list
+        .filter(losers.matches)
+        .sort(losers.sort!)
+        .map((k) => k.id),
+    ).toEqual(["downMore", "down"]);
+    expect(ids("winners")).toEqual(["p1", "p3", "p4", "p10", "p11", "p100"]);
+  });
+
+  it("knows no view for an unknown value", () => {
+    expect(keywordView("bogus")).toBeNull();
   });
 });
 
