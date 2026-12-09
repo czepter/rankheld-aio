@@ -9,6 +9,7 @@ import type { BulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { emptyRowsText } from "~/utils/rh-list";
+import { keywordView } from "~/utils/serp-section";
 import { sectionState, type SectionState } from "~/utils/section-state";
 
 // AppPrototypeDataTable's DataRow (Record<string, TableCellValue>) only
@@ -121,6 +122,17 @@ onBeforeUnmount(() => {
   if (refreshTimer) clearTimeout(refreshTimer);
 });
 
+/* Set by the links of the overview; the URL stays the source of truth. */
+const activeView = computed(() =>
+  keywordView(
+    Array.isArray(route.query.view) ? route.query.view[0] : route.query.view,
+  ),
+);
+
+function clearView() {
+  return router.replace({ query: { ...route.query, view: undefined } });
+}
+
 const search = ref("");
 const statusFilter = ref<"active" | "paused" | "all">("active");
 const groupFilter = ref<string>("all");
@@ -157,10 +169,12 @@ const visibleKeywords = computed(() => {
     rows = rows.filter((k) => k.fetchFrequency === frequencyFilter.value);
   }
 
+  if (activeView.value) rows = rows.filter(activeView.value.matches);
+
   // Pre-sorting here is what gives the table its secondary sort: the sort in
   // AppPrototypeDataTable is stable, so this order survives as the tiebreak
   // whenever the active sort column produces a draw.
-  return [...rows].sort(byVolumeDesc);
+  return [...rows].sort(activeView.value?.sort ?? byVolumeDesc);
 });
 
 // Evaluated across every loaded keyword rather than the filtered subset, so
@@ -435,6 +449,20 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
         :counts-unavailable="listState !== 'ready'"
         @reset="resetPopoverFilters"
       />
+
+      <div v-if="activeView">
+        <RhButton
+          variant="secondary"
+          :aria-label="
+            $t('serp.keywordsPage.view.clear', {
+              view: $t(`serp.keywordsPage.view.${activeView.key}`),
+            })
+          "
+          @click="clearView"
+        >
+          {{ $t(`serp.keywordsPage.view.${activeView.key}`) }} ✕
+        </RhButton>
+      </div>
 
       <p v-if="refreshFailed" class="text-xs text-destructive" role="alert">
         {{ $t("listPages.keywords.refreshFailed") }}

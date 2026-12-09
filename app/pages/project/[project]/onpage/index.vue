@@ -3,15 +3,19 @@ import { overviewAuditLine } from "~/utils/audit-results";
 import { displayDomain } from "~/utils/prototype-format";
 import { noteMarks, type OverviewNote } from "~/utils/overview-notes";
 import {
+  ANY_PROBLEM,
+  CWV_PROBLEM,
   cwvGoodLine,
   cwvVitals,
   exceedsRollupLookback,
   knowsOnpagePages,
   NO_PAGES,
+  NOT_OK,
   onpageStrip,
   problemSubtitle,
   problemTypes,
   sitemapRows,
+  SITEMAP_NOT_OK,
   sitemapSubtitle,
   STATUS_SERIES,
   statusStack,
@@ -223,7 +227,8 @@ const auditPath = computed(() =>
 const withFilters = (path: string) =>
   localePath(`${projectBase}${path}?${filterQueryString.value}`);
 
-const pagesPath = computed(() => withFilters("/onpage/pages"));
+const problemPath = (problem: string) =>
+  withFilters(`/onpage/pages`) + `&problem=${encodeURIComponent(problem)}`;
 const sitemapsPath = computed(() => withFilters("/onpage/sitemaps"));
 const sitemapPath = (sitemap: { cuid: string; path: string }) =>
   localePath(
@@ -257,7 +262,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
       <RhChartCard
         title="Seiten ohne Status 200"
         :subtitle="stackSubtitle"
-        :link-to="pagesPath"
+        :link-to="problemPath(NOT_OK)"
         link-label="Seiten öffnen"
         :state="trendState"
         :empty-text="stack.categories.length === 0 ? 'Keine Daten.' : null"
@@ -320,7 +325,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
       <RhChartCard
         title="Core Web Vitals"
         subtitle="Anteil guter Seiten"
-        :link-to="pagesPath"
+        :link-to="problemPath(CWV_PROBLEM)"
         link-label="Seiten öffnen"
         :state="trendState"
         :empty-text="cwvLine ? null : 'Keine Daten.'"
@@ -432,7 +437,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
               ? problemSubtitle(technicalPages)
               : undefined
           "
-          :link-to="pagesPath"
+          :link-to="problemPath(ANY_PROBLEM)"
           link-label="Seiten öffnen"
         >
           <p v-if="problemsNotice" class="py-3.5 text-sm text-fg-2">
@@ -442,7 +447,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
             <RhRow
               v-for="type in problems"
               :key="type.key"
-              :to="pagesPath"
+              :to="problemPath(type.key)"
               :primary="type.label"
               :secondary="type.secondary"
               :value="type.value"
@@ -504,8 +509,10 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
           v-if="orphaned !== null"
           class="mt-2 text-[13px] leading-relaxed text-fg-2"
         >
-          {{ orphaned.toLocaleString("de-DE") }} Seiten in der Sitemap ohne HTTP
-          2xx.
+          <NuxtLink :to="problemPath(SITEMAP_NOT_OK)" class="rh-link">
+            {{ orphaned.toLocaleString("de-DE") }} Seiten in der Sitemap ohne
+            HTTP 2xx.
+          </NuxtLink>
         </p>
       </div>
     </div>

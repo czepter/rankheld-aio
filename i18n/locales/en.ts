@@ -1362,6 +1362,14 @@ export default {
     },
     keywordsPage: {
       title: "Keywords",
+      view: {
+        top3: "Rank 1–3",
+        top10: "Rank 4–10",
+        top100: "Rank 11–100",
+        winners: "Winners",
+        losers: "Losers",
+        clear: "Remove filter: {view}",
+      },
       columns: {
         select: "Select",
         keyword: "Keyword",

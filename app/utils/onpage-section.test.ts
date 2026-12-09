@@ -7,6 +7,11 @@ import {
   hasProblem,
   knowsOnpagePages,
   onpageStrip,
+  ANY_PROBLEM,
+  CWV_PROBLEM,
+  NOT_OK,
+  SITEMAP_NOT_OK,
+  problemFilter,
   problemPageCount,
   problemSubtitle,
   problemTypes,
@@ -95,6 +100,38 @@ describe("problem pages", () => {
       ["cwvPoor", 1, (1 / 3) * 100],
       ["cwvNeedsImprovement", 1, (1 / 3) * 100],
     ]);
+  });
+
+  it("filters the list to exactly the pages a row counts", () => {
+    for (const type of problemTypes(pages)) {
+      expect(pages.filter(problemFilter(type.key)!.matches)).toHaveLength(
+        type.count,
+      );
+    }
+    expect(pages.filter(problemFilter(ANY_PROBLEM)!.matches)).toHaveLength(
+      problemPageCount(pages),
+    );
+  });
+
+  it("filters the chart and note links to what they count", () => {
+    const list = [
+      page({ statusCode: 200 }),
+      page({ statusCode: 301, inSitemap: false }),
+      page({ statusCode: 404, inSitemap: true }),
+      page({ statusCode: null, inSitemap: true }),
+      page({ statusCode: 200, cwvStatus: "poor" }),
+    ];
+    const of = (key: string) =>
+      list.filter(problemFilter(key)!.matches).map((p) => p.statusCode);
+
+    expect(of(NOT_OK)).toEqual([301, 404]);
+    expect(of(SITEMAP_NOT_OK)).toEqual([404, null]);
+    expect(of(CWV_PROBLEM)).toEqual([200]);
+  });
+
+  it("knows no filter for an unknown value", () => {
+    expect(problemFilter("bogus")).toBeNull();
+    expect(problemFilter(undefined)).toBeNull();
   });
 
   it("does not count a redirect whose target is listed as missing from a sitemap", () => {
