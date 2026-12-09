@@ -35,7 +35,11 @@ export type RankingAlertItem = {
    * older than the mail: a measurement is only evaluated once it has settled.
    */
   measuredOn: string;
-  /** Set only on `overtaken`. */
+  /**
+   * Set on `overtaken`, and on a movement alert when a competitor passed the
+   * keyword on the same night: the row then carries both labels instead of
+   * the keyword appearing twice.
+   */
   competitorDomain?: string;
   competitorPosition?: number;
 };
@@ -95,20 +99,40 @@ function detail(
   t: (typeof emailStrings)["de"]["rankingAlert"],
   item: RankingAlertItem,
 ): string {
-  const what =
-    item.kind === "overtaken"
-      ? fmt(t.detailOvertake, {
-          competitor: item.competitorDomain ?? dash,
-          competitorPosition: pos(locale, item.competitorPosition ?? null),
-          position: pos(locale, item.position),
-        })
-      : item.searchVolume === null
+  const parts: string[] = [];
+  if (item.competitorDomain !== undefined) {
+    parts.push(
+      fmt(t.detailOvertake, {
+        competitor: item.competitorDomain,
+        competitorPosition: pos(locale, item.competitorPosition ?? null),
+        position: pos(locale, item.position),
+      }),
+    );
+  }
+  // A bare overtake is about the competitor; the volume only matters when
+  // the row is about our own move.
+  if (item.kind !== "overtaken") {
+    parts.push(
+      item.searchVolume === null
         ? t.detailNoVolume
-        : fmt(t.detailVolume, { volume: num(locale, item.searchVolume) });
+        : fmt(t.detailVolume, { volume: num(locale, item.searchVolume) }),
+    );
+  }
   return fmt(t.detailMeasured, {
-    detail: what,
+    detail: parts.join(" · "),
     date: isoDay(locale, item.measuredOn),
   });
+}
+
+/** The row's labels: the move first, then the overtake when both happened. */
+function labels(
+  t: (typeof emailStrings)["de"]["rankingAlert"],
+  item: RankingAlertItem,
+): { label: string; tone: AlertTone }[] {
+  const own = { label: t[LABEL_KEYS[item.kind]], tone: TONES[item.kind] };
+  return item.kind !== "overtaken" && item.competitorDomain !== undefined
+    ? [own, { label: t.typeOvertaken, tone: TONES.overtaken }]
+    : [own];
 }
 
 /**
@@ -135,7 +159,9 @@ export function rankingAlertSubject(
   const headline =
     rest.length === 0
       ? lead
-      : fmt(t.headlineMore, { headline: lead, count: rest.length });
+      : rest.length === 1
+        ? fmt(t.headlineMoreOne, { headline: lead })
+        : fmt(t.headlineMore, { headline: lead, count: rest.length });
 
   return fmt(t.subject, { projectName: props.projectName, headline });
 }
@@ -149,8 +175,7 @@ export function rankingAlert(
   const rows = props.alerts
     .map((item) =>
       alertRow({
-        type: t[LABEL_KEYS[item.kind]],
-        tone: TONES[item.kind],
+        types: labels(t, item),
         keyword: item.keyword,
         detail: detail(locale, t, item),
         right: move(locale, item),
@@ -160,7 +185,6 @@ export function rankingAlert(
 
   return layout({
     locale,
-    accent: true,
     preview: rankingAlertSubject(props, locale),
     body: `${head({
       eyebrow: fmt(t.eyebrow, { timestamp: props.timestamp }),

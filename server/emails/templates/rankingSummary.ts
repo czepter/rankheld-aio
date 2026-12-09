@@ -1,5 +1,6 @@
 import { emailStrings, fmt, type EmailLocale } from "../i18n";
 import { layout } from "./layout";
+import { SERIF } from "./theme";
 import {
   COLORS,
   button,
@@ -231,11 +232,11 @@ export function rankingSummary(
   const movement = serp.quiet
     ? `
         <mj-text padding-bottom="0">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${COLORS.page};border-radius:8px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${COLORS.inset};border:1px solid ${COLORS.hairSoft};border-radius:8px">
             <tr>
               <td align="center" style="padding:22px 20px">
-                <div style="font-size:14px;font-weight:600;color:${COLORS.ink}">${esc(t.quietHeading)}</div>
-                <div style="margin-top:6px;font-size:13px;line-height:1.5;color:${COLORS.muted}">${esc(fmt(t.quietBody, { threshold: serp.quietThreshold }))}</div>
+                <div style="font-family:${SERIF};font-size:19px;color:${COLORS.ink}">${esc(t.quietHeading)}</div>
+                <div style="margin-top:6px;font-size:13px;line-height:1.5;color:${COLORS.body}">${esc(fmt(t.quietBody, { threshold: serp.quietThreshold }))}</div>
               </td>
             </tr>
           </table>
@@ -247,6 +248,7 @@ ${sectionHead(t.losers, t.vsLastWeek)}
 ${dataTable({ cols: keywordColumns, rows: keywordRows(locale, serp.losers) })}
 ${spacer()}
 ${sectionHead(t.thresholds)}
+${spacer(10)}
 ${statCells(
   [
     {
@@ -339,7 +341,7 @@ ${dataTable({
     { label: t.colQuery },
     { label: t.colClicks, width: 58 },
     { label: t.colCtr, width: 48 },
-    { label: t.colAvgPosition, width: 62 },
+    { label: t.colAvgPosition, width: 84 },
   ],
   rows: gsc.topQueries.map((row) => [
     esc(row.query),
@@ -361,7 +363,6 @@ ${dataTable({
 
   return layout({
     locale,
-    accent: true,
     preview: rankingSummarySubject(props, locale),
     body: `${head({
       eyebrow: fmt(t.eyebrow, { week: props.weekNumber }),
