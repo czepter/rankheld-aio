@@ -62,7 +62,8 @@ describe("property overview layout", () => {
   });
 
   it("names the movers' period in a short qualifier", () => {
-    expect(page()).toContain('"Letzte 7 Tage, alle Quellen"');
+    expect(page()).toContain("formatDayRange(");
+    expect(page()).toContain(", alle Quellen`");
     expect(page()).not.toContain("seit letzter Messung");
     expect(page()).toContain("Keine Bewegungen.");
   });
@@ -104,7 +105,9 @@ describe("property overview layout", () => {
 
     expect(page()).not.toContain("data-through");
     expect(page()).toContain(':connected="freshness.gscConnected"');
-    expect(card).toContain('subtitle="Letzte 28 Tage"');
+    expect(card).toContain(
+      ':subtitle="formatDayRange(window.startDate, window.endDate)"',
+    );
     expect(card).toContain(
       'if (!props.connected) return "Search Console nicht verbunden.";',
     );
@@ -152,7 +155,9 @@ describe("property overview layout", () => {
       expect(clicksCard()).toContain(`>${column}</th>`);
     }
     expect(positionCard()).toContain("Wettbewerber öffnen");
-    expect(positionCard()).toContain("Letzte 30 Tage");
+    expect(positionCard()).toContain(
+      "formatDayRange(props.window.startDate, props.window.endDate)",
+    );
     expect(positionCard()).toContain("Keine getrackten Keywords.");
     expect(positionCard()).toContain("inverted");
   });
