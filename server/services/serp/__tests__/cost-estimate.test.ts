@@ -258,6 +258,29 @@ describe("estimateBulkKeywords", () => {
     );
   });
 
+  it("prices every cadence for paused rows too in byFrequencyAll", async () => {
+    mocks.listByProject.mockResolvedValue(rows);
+
+    const paused = await estimateBulkKeywords(7, ["tk-3"]);
+
+    // byFrequency covers active rows only, so a paused row leaves it at zero
+    expect(paused.byFrequency.high).toEqual({ typicalUsd: 0, worstCaseUsd: 0 });
+    expect(paused.byFrequencyAll.high.typicalUsd).toBeCloseTo(
+      0.0018 * 30.4375,
+      5,
+    );
+    expect(paused.byFrequencyAll.low.typicalUsd).toBeCloseTo(
+      0.0018 * (30.4375 / 30),
+      5,
+    );
+
+    const mixed = await estimateBulkKeywords(7, ["tk-1", "tk-3"]);
+    expect(mixed.byFrequencyAll.medium.typicalUsd).toBeCloseTo(
+      2 * 0.0018 * (30.4375 / 7),
+      5,
+    );
+  });
+
   it("prices reactivating the selected paused rows at their own cadence", async () => {
     mocks.listByProject.mockResolvedValue(rows);
 

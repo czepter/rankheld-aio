@@ -1372,6 +1372,14 @@ export default {
     },
     keywordsPage: {
       title: "Keywords",
+      view: {
+        top3: "Rang 1–3",
+        top10: "Rang 4–10",
+        top100: "Rang 11–100",
+        winners: "Gewinner",
+        losers: "Verlierer",
+        clear: "Filter entfernen: {view}",
+      },
       columns: {
         select: "Auswahl",
         keyword: "Keyword",
@@ -1464,7 +1472,6 @@ export default {
     },
     detail: {
       back: "Zurück",
-      trackingDialogTitle: "Tracking",
       trackingButton: "Tracking",
       gscAvgInline: "GSC Ø {value}",
       snapshotTitle: "Aktuelle SERP · Top 20",
@@ -1529,18 +1536,59 @@ export default {
         projectAvg: "projektweit Ø {value}",
       },
       tracking: {
-        title: "Tracking",
+        eyebrow: "Tracking-Einstellungen",
         targetPage: "Zielseite",
         targetPageNone: "Keine Zielseite",
         group: "Gruppe",
         groupNone: "Ohne Gruppe",
-        frequency: "Abfrage-Frequenz",
-        device: "Gerät",
-        location: "Standort",
-        active: "Aktiv",
-        paused: "Pausiert",
-        pause: "Pausieren",
-        reactivate: "Reaktivieren",
+        statusActive: "Wird gemessen",
+        statusPaused: "Pausiert",
+        lastMeasured: "Letzte Messung {date}.",
+        pausedHint:
+          "Keine Abfragen und keine Kosten. Der bisherige Verlauf bleibt erhalten.",
+        notMeasured: "Noch keine Messung.",
+        neverMeasured:
+          "Noch kein Wert. Die erste Messung läuft, das Ergebnis erscheint in den nächsten Minuten.",
+        frequencyTitle: "Häufigkeit",
+        frequencyPrice: "≈ {amount} / Monat",
+        frequencyPriceUnder: "unter {amount} / Monat",
+        frequencyHint:
+          "Wöchentlich und monatlich zeigen den letzten Wert bis zur nächsten Messung weiter an.",
+        assignmentTitle: "Zuordnung",
+        pickerSearch: "Pfad oder URL suchen …",
+        pickerRanking: "Ranken für dieses Keyword",
+        pickerOthers: "Weitere Seiten",
+        pickerNoHits: "Keine Treffer",
+        rank: "Platz {rank}",
+        hintBest: "Rankt gerade auf Platz {rank}.",
+        hintLower:
+          "Rankt gerade auf Platz {rank}. Vor ihr steht {url} auf Platz {betterRank}.",
+        hintAbsent: "Rankt gerade nicht in den Ergebnissen.",
+        hintAbsentBetter:
+          "Rankt gerade nicht in den Ergebnissen. Stattdessen rankt {url} auf Platz {betterRank}.",
+        hintNone:
+          "Mit einer Zielseite meldet Rankheld, wenn eine andere Seite an ihrer Stelle rankt.",
+        hintNeverMeasured:
+          "Nach der ersten Messung schlägt die Liste die Seiten vor, die für das Keyword ranken.",
+        groupByRule: "per Regel",
+        groupRuleHint: "Eine Gruppenregel ordnet das Keyword zu.",
+        groupPick: "Gruppe selbst wählen",
+        groupManualHint:
+          "Von Hand gewählt, Gruppenregeln ändern die Zuordnung nicht mehr.",
+        groupHandBack: "Wieder den Regeln überlassen",
+        groupHandedBack: "Nach dem Speichern entscheiden die Gruppenregeln.",
+        optionsFailed: "Die Auswahllisten konnten nicht geladen werden.",
+        optionsRetry: "Erneut laden",
+        costPaused: "Pausiert, keine Kosten",
+        costActive: "Pro Monat üblich {typical}, höchstens {worst}",
+        costWas: "bisher {amount} pro Monat",
+        costWasShort: "bisher {amount}",
+        save: "Speichern",
+        saving: "Wird gespeichert …",
+        saveFailed:
+          "Nicht gespeichert, der Server hat nicht geantwortet. Deine Änderungen sind noch da.",
+        saveRetry: "Erneut speichern",
+        discard: "Verwerfen",
       },
     },
     trackDialog: {
@@ -2024,11 +2072,6 @@ export default {
         page: "Seite",
         position: "Pos.",
         lastSeen: "Zuletzt",
-      },
-      tracking: {
-        error: "Die Änderung konnte nicht gespeichert werden.",
-        optionsError:
-          "Gruppen und Zielseiten konnten nicht vollständig geladen werden.",
       },
       errors: {
         gsc: "Die Search-Console-Daten konnten nicht geladen werden.",

@@ -341,6 +341,43 @@ export function serpMovers(
   };
 }
 
+/* ── Keyword list views the overview links to ──────────────────────────── */
+
+type KeywordView = {
+  key: string;
+  matches: (keyword: TrackedKeywordDto) => boolean;
+  /** Without one the list keeps its order by search volume. */
+  sort?: (a: TrackedKeywordDto, b: TrackedKeywordDto) => number;
+};
+
+/** One step of the distribution chart: 1–3, 4–10 or 11–100. */
+const rankBand = (min: number, max: number) => (keyword: TrackedKeywordDto) =>
+  keyword.position !== null &&
+  keyword.position >= min &&
+  keyword.position <= max;
+
+/* The first three are the steps of the distribution chart, the last two the
+   winners and losers; each matches what its overview figure counts. */
+const KEYWORD_VIEWS: KeywordView[] = [
+  { key: "top3", matches: rankBand(1, 3) },
+  { key: "top10", matches: rankBand(4, 10) },
+  { key: "top100", matches: rankBand(11, 100) },
+  {
+    key: "winners",
+    matches: (keyword) => moved(keyword) && keyword.change > 0,
+    sort: (a, b) => (b.change ?? 0) - (a.change ?? 0),
+  },
+  {
+    key: "losers",
+    matches: (keyword) => moved(keyword) && keyword.change < 0,
+    sort: (a, b) => (a.change ?? 0) - (b.change ?? 0),
+  },
+];
+
+/** What a `?view=` value of the keyword list stands for, or null. */
+export const keywordView = (value: unknown) =>
+  KEYWORD_VIEWS.find((view) => view.key === value) ?? null;
+
 /* ── Further figures: a second, compact strip ──────────────────────────── */
 
 const EXTRA_KEYS = ["ranking", "avg", "pagesTop3", "volatility"];
