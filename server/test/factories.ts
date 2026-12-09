@@ -481,6 +481,8 @@ export async function makePageStateEvent(input: {
   metaRobots?: string | null;
   robotsBlocked?: boolean | null;
   errorMessage?: string | null;
+  xRobotsTag?: string | null;
+  redirectCount?: number | null;
 }) {
   await db.insert(pageStateEvents).values({
     pageId: input.pageId,
@@ -493,6 +495,8 @@ export async function makePageStateEvent(input: {
     metaRobots: input.metaRobots ?? null,
     robotsBlocked: input.robotsBlocked ?? null,
     errorMessage: input.errorMessage ?? null,
+    xRobotsTag: input.xRobotsTag ?? null,
+    redirectCount: input.redirectCount ?? null,
   });
 }
 
@@ -511,6 +515,7 @@ export async function makeCwvRun(input: {
   accessibilityScore?: number | null;
   bestPracticesScore?: number | null;
   seoScore?: number | null;
+  errorMessage?: string | null;
 }) {
   const [row] = await db
     .insert(cwvRuns)
@@ -528,6 +533,7 @@ export async function makeCwvRun(input: {
       accessibilityScore: input.accessibilityScore ?? null,
       bestPracticesScore: input.bestPracticesScore ?? null,
       seoScore: input.seoScore ?? null,
+      errorMessage: input.errorMessage ?? null,
     })
     .returning();
 

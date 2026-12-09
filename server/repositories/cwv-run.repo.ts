@@ -214,3 +214,72 @@ export async function averagesByProjectAndWindow(
 
   return result[0] || {};
 }
+
+/** A successful run against the one before it for the same page and device. */
+export type VitalsTransitionRow = {
+  pageId: number;
+  capturedMs: number;
+  device: string;
+  lcp: number | null;
+  inp: number | null;
+  cls: number | null;
+  prevLcp: number | null;
+  prevInp: number | null;
+  prevCls: number | null;
+};
+
+/**
+ * Successful runs captured at or after `since`, each with the vitals of the
+ * run before it (same page, same device), oldest first. A run without a
+ * predecessor inside the bound is left out. Failed runs carry no metrics and
+ * never take part, so a failure cannot read as a recovery.
+ */
+export async function listVitalsTransitions(
+  projectId: number,
+  since: Date,
+): Promise<VitalsTransitionRow[]> {
+  const rows = await db.execute<{
+    page_id: number;
+    captured_ms: number;
+    device: string;
+    lcp: number | null;
+    inp: number | null;
+    cls: number | null;
+    prev_lcp: number | null;
+    prev_inp: number | null;
+    prev_cls: number | null;
+  }>(sql`
+    select page_id, captured_ms, device, lcp, inp, cls,
+      prev_lcp, prev_inp, prev_cls
+    from (
+      select page_id,
+        (extract(epoch from captured_at) * 1000)::float8 as captured_ms,
+        (extract(epoch from lag(captured_at) over w) * 1000)::float8
+          as prev_captured_ms,
+        device, lcp, inp, cls,
+        lag(lcp) over w as prev_lcp,
+        lag(inp) over w as prev_inp,
+        lag(cls) over w as prev_cls
+      from cwv_runs
+      where project_id = ${projectId}
+        and captured_at >= ${since.toISOString()}::timestamptz
+        and error_message is null
+        and (lcp is not null or inp is not null or cls is not null)
+      window w as (partition by page_id, device order by captured_at)
+    ) t
+    where prev_captured_ms is not null
+    order by captured_ms
+  `);
+
+  return rows.map((row) => ({
+    pageId: Number(row.page_id),
+    capturedMs: Number(row.captured_ms),
+    device: row.device,
+    lcp: row.lcp,
+    inp: row.inp,
+    cls: row.cls,
+    prevLcp: row.prev_lcp,
+    prevInp: row.prev_inp,
+    prevCls: row.prev_cls,
+  }));
+}

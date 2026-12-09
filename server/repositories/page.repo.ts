@@ -643,3 +643,193 @@ export async function countGroupedByProject(
     total: Number(row.total),
   }));
 }
+
+/* ── OnPage events ─────────────────────────────────────────────────────── */
+
+export type PageIdentityRow = {
+  id: number;
+  cuid: string;
+  url: string;
+  title: string | null;
+  firstSeenDate: string | null;
+  createdAt: Date;
+};
+
+/** What the events timeline needs to name a page, without the crawl columns. */
+export async function listIdentitiesByProjectId(
+  projectId: number,
+): Promise<PageIdentityRow[]> {
+  return db
+    .select({
+      id: pages.id,
+      cuid: pages.cuid,
+      url: pages.url,
+      title: pages.title,
+      firstSeenDate: pages.firstSeenDate,
+      createdAt: pages.createdAt,
+    })
+    .from(pages)
+    .where(eq(pages.projectId, projectId))
+    .execute();
+}
+
+/** A page check against the one before it; times in epoch milliseconds. */
+export type StatusTransitionRow = {
+  pageId: number;
+  capturedMs: number;
+  prevCapturedMs: number;
+  statusCode: number | null;
+  errorMessage: string | null;
+  prevStatusCode: number | null;
+  prevErrorMessage: string | null;
+};
+
+export type SignalTransitionRow = {
+  pageId: number;
+  capturedMs: number;
+  statusCode: number | null;
+  metaRobots: string | null;
+  xRobotsTag: string | null;
+  canonicalUrl: string | null;
+  robotsBlocked: boolean | null;
+  finalUrl: string | null;
+  redirectCount: number | null;
+  prevStatusCode: number | null;
+  prevMetaRobots: string | null;
+  prevXRobotsTag: string | null;
+  prevCanonicalUrl: string | null;
+  prevRobotsBlocked: boolean | null;
+  prevFinalUrl: string | null;
+  prevRedirectCount: number | null;
+};
+
+/**
+ * Checks whose status differs from the check before them, oldest first.
+ * `page_state_events` is a hypertable, so the read is bounded below by
+ * `since`; the first check inside that bound has no predecessor and so never
+ * appears. The caller reads from a week before the period it shows, so the
+ * first check of the period still has one.
+ */
+export async function listStatusTransitions(
+  projectId: number,
+  since: Date,
+): Promise<StatusTransitionRow[]> {
+  const rows = await db.execute<{
+    page_id: number;
+    captured_ms: number;
+    prev_captured_ms: number;
+    status_code: number | null;
+    error_message: string | null;
+    prev_status_code: number | null;
+    prev_error_message: string | null;
+  }>(sql`
+    select page_id, captured_ms, prev_captured_ms, status_code, error_message,
+      prev_status_code, prev_error_message
+    from (
+      select page_id,
+        (extract(epoch from captured_at) * 1000)::float8 as captured_ms,
+        (extract(epoch from lag(captured_at) over w) * 1000)::float8
+          as prev_captured_ms,
+        status_code, error_message,
+        lag(status_code) over w as prev_status_code,
+        lag(error_message) over w as prev_error_message
+      from page_state_events
+      where project_id = ${projectId}
+        and captured_at >= ${since.toISOString()}::timestamptz
+      window w as (partition by page_id order by captured_at)
+    ) t
+    where prev_captured_ms is not null
+      and (status_code is distinct from prev_status_code
+        or (status_code is null
+          and (error_message is null) <> (prev_error_message is null)))
+    order by captured_ms
+  `);
+
+  return rows.map((row) => ({
+    pageId: Number(row.page_id),
+    capturedMs: Number(row.captured_ms),
+    prevCapturedMs: Number(row.prev_captured_ms),
+    statusCode: row.status_code,
+    errorMessage: row.error_message,
+    prevStatusCode: row.prev_status_code,
+    prevErrorMessage: row.prev_error_message,
+  }));
+}
+
+/**
+ * Checks that got a response and whose indexing signals or redirect target
+ * differ from the previous such check, oldest first. A failed check carries
+ * no signals, so it is left out of the sequence instead of reading as "the
+ * signals vanished". Bounded below by `since`, like the status read.
+ */
+export async function listSignalTransitions(
+  projectId: number,
+  since: Date,
+): Promise<SignalTransitionRow[]> {
+  const rows = await db.execute<{
+    page_id: number;
+    captured_ms: number;
+    status_code: number | null;
+    meta_robots: string | null;
+    x_robots_tag: string | null;
+    canonical_url: string | null;
+    robots_blocked: boolean | null;
+    final_url: string | null;
+    redirect_count: number | null;
+    prev_status_code: number | null;
+    prev_meta_robots: string | null;
+    prev_x_robots_tag: string | null;
+    prev_canonical_url: string | null;
+    prev_robots_blocked: boolean | null;
+    prev_final_url: string | null;
+    prev_redirect_count: number | null;
+  }>(sql`
+    select * from (
+      select page_id,
+        (extract(epoch from captured_at) * 1000)::float8 as captured_ms,
+        (extract(epoch from lag(captured_at) over w) * 1000)::float8
+          as prev_captured_ms,
+        status_code, meta_robots, x_robots_tag, canonical_url, robots_blocked,
+        final_url, redirect_count,
+        lag(status_code) over w as prev_status_code,
+        lag(meta_robots) over w as prev_meta_robots,
+        lag(x_robots_tag) over w as prev_x_robots_tag,
+        lag(canonical_url) over w as prev_canonical_url,
+        lag(robots_blocked) over w as prev_robots_blocked,
+        lag(final_url) over w as prev_final_url,
+        lag(redirect_count) over w as prev_redirect_count
+      from page_state_events
+      where project_id = ${projectId}
+        and captured_at >= ${since.toISOString()}::timestamptz
+        and error_message is null
+        and status_code is not null
+      window w as (partition by page_id order by captured_at)
+    ) t
+    where prev_captured_ms is not null
+      and (meta_robots is distinct from prev_meta_robots
+        or x_robots_tag is distinct from prev_x_robots_tag
+        or canonical_url is distinct from prev_canonical_url
+        or robots_blocked is distinct from prev_robots_blocked
+        or final_url is distinct from prev_final_url)
+    order by captured_ms
+  `);
+
+  return rows.map((row) => ({
+    pageId: Number(row.page_id),
+    capturedMs: Number(row.captured_ms),
+    statusCode: row.status_code,
+    metaRobots: row.meta_robots,
+    xRobotsTag: row.x_robots_tag,
+    canonicalUrl: row.canonical_url,
+    robotsBlocked: row.robots_blocked,
+    finalUrl: row.final_url,
+    redirectCount: row.redirect_count,
+    prevStatusCode: row.prev_status_code,
+    prevMetaRobots: row.prev_meta_robots,
+    prevXRobotsTag: row.prev_x_robots_tag,
+    prevCanonicalUrl: row.prev_canonical_url,
+    prevRobotsBlocked: row.prev_robots_blocked,
+    prevFinalUrl: row.prev_final_url,
+    prevRedirectCount: row.prev_redirect_count,
+  }));
+}

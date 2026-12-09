@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -198,4 +198,114 @@ export async function insertMembershipEvents(
       capturedAt: row.capturedAt ?? new Date(),
     })),
   );
+}
+
+/* ── OnPage events ─────────────────────────────────────────────────────── */
+
+export type SitemapFetchSinceRow = {
+  sitemapId: string;
+  capturedMs: number;
+  fetchStatus: string;
+  urlCount: number | null;
+  newUrls: number | null;
+  removedUrls: number | null;
+  errorMessage: string | null;
+};
+
+/**
+ * Fetch events of a project captured at or after `since`, oldest first. The
+ * caller passes its own bound (the period it shows plus a lead-in), so the
+ * read never reaches past it.
+ */
+export async function listFetchEventsSince(
+  projectId: number,
+  since: Date,
+): Promise<SitemapFetchSinceRow[]> {
+  const rows = await db
+    .select()
+    .from(sitemapFetchEvents)
+    .where(
+      and(
+        eq(sitemapFetchEvents.projectId, projectId),
+        gte(sitemapFetchEvents.capturedAt, since),
+      ),
+    )
+    .orderBy(asc(sitemapFetchEvents.capturedAt))
+    .execute();
+
+  return rows.map((row) => ({
+    sitemapId: row.sitemapId,
+    capturedMs: row.capturedAt.getTime(),
+    fetchStatus: row.fetchStatus,
+    urlCount: row.urlCount,
+    newUrls: row.newUrls,
+    removedUrls: row.removedUrls,
+    errorMessage: row.errorMessage,
+  }));
+}
+
+/** The rows of one crawl are written a moment after its fetch event. */
+export type CrawlWindow = { fromMs: number; toMs: number };
+
+/**
+ * The URLs one crawl added and removed. Every crawl writes an "added" row for
+ * each URL it sees, so an addition is a URL that is in this crawl's batch and
+ * not in the previous crawl's. Both batches are read through narrow time
+ * windows around their fetch events, never through the history. At most
+ * `limit` URLs per side come back.
+ */
+export async function listMembershipChangesForCrawl(
+  projectId: number,
+  sitemapId: string,
+  crawl: CrawlWindow,
+  previous: CrawlWindow | null,
+  limit: number,
+): Promise<{ added: string[]; removed: string[] }> {
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  const removed = await db
+    .select({ pageUrl: sitemapUrlMembershipEvents.pageUrl })
+    .from(sitemapUrlMembershipEvents)
+    .where(
+      and(
+        eq(sitemapUrlMembershipEvents.projectId, projectId),
+        eq(sitemapUrlMembershipEvents.sitemapId, sitemapId),
+        eq(sitemapUrlMembershipEvents.event, "removed"),
+        gte(sitemapUrlMembershipEvents.capturedAt, new Date(crawl.fromMs)),
+        sql`${sitemapUrlMembershipEvents.capturedAt} < ${iso(crawl.toMs)}::timestamptz`,
+      ),
+    )
+    .orderBy(asc(sitemapUrlMembershipEvents.pageUrl))
+    .limit(limit)
+    .execute();
+
+  const alreadyThere = previous
+    ? sql`and not exists (
+        select 1 from sitemap_url_membership_events p
+        where p.project_id = ${projectId}
+          and p.sitemap_id = ${sitemapId}
+          and p.event = 'added'
+          and p.page_url = m.page_url
+          and p.captured_at >= ${iso(previous.fromMs)}::timestamptz
+          and p.captured_at < ${iso(previous.toMs)}::timestamptz
+      )`
+    : sql``;
+
+  const added = await db.execute<{ page_url: string }>(sql`
+    select distinct m.page_url
+    from sitemap_url_membership_events m
+    where m.project_id = ${projectId}
+      and m.sitemap_id = ${sitemapId}
+      and m.event = 'added'
+      and m.captured_at >= ${iso(crawl.fromMs)}::timestamptz
+      and m.captured_at < ${iso(crawl.toMs)}::timestamptz
+      ${alreadyThere}
+    order by m.page_url
+    limit ${limit}
+  `);
+
+  return {
+    added: added.map((row) => row.page_url),
+    removed: removed.map((row) => row.pageUrl),
+  };
 }
