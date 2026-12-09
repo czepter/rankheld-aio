@@ -168,14 +168,12 @@ export async function planRetry(
 
 /**
  * The `serp-fetch` audit row with the task's cost, which the admin spend view
- * adds up. For a chain query the caller fires it once per query, on the first
- * delivery only, and passes `chain` so the row is not read as a measurement.
+ * adds up.
  */
 export async function announceSerpFetch(input: {
   row: NewSerpMeasurementRow;
   cost: number | null;
   resultCount: number | null;
-  chain?: { chainId: number; seq: number };
 }): Promise<void> {
   const { row } = input;
   const status = row.status as "ok" | "partial" | "failed" | "empty";
@@ -194,11 +192,9 @@ export async function announceSerpFetch(input: {
       providerTaskId: row.providerTaskId ?? null,
       status,
       // The project-timeline event this outcome fans out as, so the task log
-      // can be read against rankheld_list_sync_events. A single query of a
-      // chain fans out as nothing; its chain does, once, when it ends.
-      projectEventType: input.chain
-        ? null
-        : status === "ok"
+      // can be read against rankheld_list_sync_events.
+      projectEventType:
+        status === "ok"
           ? "serp-measurement-complete"
           : status === "partial"
             ? "serp-measurement-partial"
@@ -209,7 +205,6 @@ export async function announceSerpFetch(input: {
       errorCode: row.errorCode ?? null,
       retryCount: row.retryCount ?? 0,
       restoredFromWeb: row.restoredFromWeb ?? false,
-      ...(input.chain ? { measureChain: input.chain } : {}),
     },
   });
 }

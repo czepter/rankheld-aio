@@ -4,12 +4,6 @@ import {
   SERP_FETCH_FREQUENCIES,
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
-import {
-  BE_SURE_GAP_MS,
-  BE_SURE_MAX_CHAIN_MS,
-  SERP_MEASURE_MODES,
-  type SerpMeasureMode,
-} from "~~/shared/utils/serp-measure-mode";
 
 const props = defineProps<{
   detail: KeywordRankingDetail;
@@ -23,7 +17,6 @@ const emit = defineEmits<{
       groupId?: string | null;
       targetPageId?: string | null;
       fetchFrequency?: SerpFetchFrequency;
-      measureMode?: SerpMeasureMode;
       active?: boolean;
     },
   ];
@@ -51,17 +44,6 @@ function onFrequency(event: Event) {
       .value as SerpFetchFrequency,
   });
 }
-
-function onMeasureMode(event: Event) {
-  emit("patch", {
-    measureMode: (event.target as HTMLSelectElement).value as SerpMeasureMode,
-  });
-}
-
-const measureModeHelpParams = {
-  gapMinutes: BE_SURE_GAP_MS / 60_000,
-  maxHours: BE_SURE_MAX_CHAIN_MS / 3_600_000,
-};
 </script>
 
 <template>
@@ -134,27 +116,6 @@ const measureModeHelpParams = {
           {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
         </option>
       </select>
-    </div>
-
-    <div class="space-y-1">
-      <label class="text-xs text-muted-foreground" for="tracking-measure-mode">
-        {{ $t("measureMode.label") }}
-      </label>
-      <select
-        id="tracking-measure-mode"
-        class="h-8 w-full rounded-sm border border-border bg-secondary px-2 text-xs"
-        :value="detail.measureMode"
-        @change="onMeasureMode"
-      >
-        <option v-for="mode in SERP_MEASURE_MODES" :key="mode" :value="mode">
-          {{ $t(`measureMode.labels.${mode}`) }}
-        </option>
-      </select>
-      <p class="text-xs text-muted-foreground">
-        {{
-          $t(`measureMode.help.${detail.measureMode}`, measureModeHelpParams)
-        }}
-      </p>
     </div>
 
     <dl class="space-y-1 border-t border-border pt-3 text-xs">

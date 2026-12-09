@@ -17,15 +17,8 @@ import {
   type ProjectCostForecast,
   type SerpCostBasis,
   type UsdRange,
-  usdRangeForMode,
   type VolumeGroup,
 } from "~~/shared/utils/serp-cost-estimate";
-import {
-  DEFAULT_SERP_MEASURE_MODE,
-  isSerpMeasureMode,
-  SERP_MEASURE_MODES,
-  type SerpMeasureMode,
-} from "~~/shared/utils/serp-measure-mode";
 import {
   SERP_COST_PRICES_AS_OF,
   VOLUME_TASK_USD,
@@ -70,23 +63,14 @@ function frequencyOrMedium(value: string): SerpFetchFrequency {
   return isSerpFetchFrequency(value) ? value : "medium";
 }
 
-function modeOrOnce(value: string | undefined): SerpMeasureMode {
-  return isSerpMeasureMode(value) ? value : DEFAULT_SERP_MEASURE_MODE;
-}
-
-/** Monthly cost of one tracked keyword on its cadence and measure mode. */
-function monthlyRangeFor(
-  keyword: string,
-  frequency: SerpFetchFrequency,
-  mode: SerpMeasureMode,
-) {
+/** Monthly cost of one tracked keyword on its cadence. */
+function monthlyRangeFor(keyword: string, frequency: SerpFetchFrequency) {
   const unitUsd = serpTaskUsd({
     depth: DEFAULT_SERP_DEPTH,
     hasOperator: hasSerpOperator(keyword),
   });
-  return usdRangeForMode(
+  return usdRange(
     unitUsd,
-    mode,
     SERP_MEASUREMENT_MAX_RETRIES,
     measurementsPerMonth(frequency),
   );
@@ -237,35 +221,21 @@ export async function estimateBulkKeywords(
     medium: ZERO_USD_RANGE,
     high: ZERO_USD_RANGE,
   };
-  const byMeasureMode: Record<SerpMeasureMode, UsdRange> = {
-    once: ZERO_USD_RANGE,
-    be_sure: ZERO_USD_RANGE,
-  };
 
   for (const row of rows) {
     const frequency = frequencyOrMedium(row.fetchFrequency);
-    const mode = modeOrOnce(row.measureMode);
     if (!row.active) {
       reactivate = addUsdRanges(
         reactivate,
-        monthlyRangeFor(row.keyword, frequency, mode),
+        monthlyRangeFor(row.keyword, frequency),
       );
       continue;
     }
-    current = addUsdRanges(
-      current,
-      monthlyRangeFor(row.keyword, frequency, mode),
-    );
+    current = addUsdRanges(current, monthlyRangeFor(row.keyword, frequency));
     for (const tier of SERP_FETCH_FREQUENCIES) {
       byFrequency[tier] = addUsdRanges(
         byFrequency[tier],
-        monthlyRangeFor(row.keyword, tier, mode),
-      );
-    }
-    for (const option of SERP_MEASURE_MODES) {
-      byMeasureMode[option] = addUsdRanges(
-        byMeasureMode[option],
-        monthlyRangeFor(row.keyword, frequency, option),
+        monthlyRangeFor(row.keyword, tier),
       );
     }
   }
@@ -278,10 +248,6 @@ export async function estimateBulkKeywords(
       low: roundUsdRange(byFrequency.low),
       medium: roundUsdRange(byFrequency.medium),
       high: roundUsdRange(byFrequency.high),
-    },
-    byMeasureMode: {
-      once: roundUsdRange(byMeasureMode.once),
-      be_sure: roundUsdRange(byMeasureMode.be_sure),
     },
     reactivate: roundUsdRange(reactivate),
   };
@@ -303,11 +269,7 @@ export async function getProjectMonthlyForecast(
   for (const row of active) {
     serp = addUsdRanges(
       serp,
-      monthlyRangeFor(
-        row.keyword,
-        frequencyOrMedium(row.fetchFrequency),
-        modeOrOnce(row.measureMode),
-      ),
+      monthlyRangeFor(row.keyword, frequencyOrMedium(row.fetchFrequency)),
     );
   }
 

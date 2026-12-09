@@ -6,11 +6,6 @@ import {
   VOLUME_KEYWORDS_PER_TASK,
 } from "./serp-cost-prices";
 import type { SerpFetchFrequency } from "./serp-fetch-frequency";
-import {
-  BE_SURE_MAX_QUERIES,
-  BE_SURE_TYPICAL_QUERIES,
-  type SerpMeasureMode,
-} from "./serp-measure-mode";
 
 /**
  * Pure cost arithmetic for DataForSEO runs. No `process.env`, no I/O: depth and
@@ -115,23 +110,6 @@ export function usdRange(
   };
 }
 
-/**
- * `usdRange` for a measure mode. "be sure" sends the usual two queries and at
- * most three, failures included in those three, so retries are not added on top.
- */
-export function usdRangeForMode(
-  unitUsd: number,
-  mode: SerpMeasureMode,
-  maxRetries: number,
-  measurements = 1,
-): UsdRange {
-  if (mode !== "be_sure") return usdRange(unitUsd, maxRetries, measurements);
-  return {
-    typicalUsd: unitUsd * measurements * BE_SURE_TYPICAL_QUERIES,
-    worstCaseUsd: unitUsd * measurements * BE_SURE_MAX_QUERIES,
-  };
-}
-
 export function addUsdRanges(a: UsdRange, b: UsdRange): UsdRange {
   return {
     typicalUsd: a.typicalUsd + b.typicalUsd,
@@ -215,8 +193,6 @@ export type BulkCostEstimate = SerpCostBasis & {
   current: UsdRange;
   /** Monthly cost of the selected active rows if they ran on that cadence. */
   byFrequency: Record<SerpFetchFrequency, UsdRange>;
-  /** Monthly cost of the selected active rows if they measured in that mode. */
-  byMeasureMode: Record<SerpMeasureMode, UsdRange>;
   /** Monthly cost added by reactivating the selected paused rows. */
   reactivate: UsdRange;
 };

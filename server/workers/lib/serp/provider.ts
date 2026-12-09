@@ -60,11 +60,6 @@ export type SerpResult = {
    */
   measuredDate: string | null;
   /**
-   * The crawl time from the result row's `datetime`; null when the payload
-   * carries none. A chain compares the real distance between two queries.
-   */
-  crawledAt: Date | null;
-  /**
    * The depth we asked for, echoed back in the task's `data.depth`. Null when
    * the payload does not carry it (callers fall back to the configured depth).
    */
