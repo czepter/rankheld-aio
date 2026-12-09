@@ -1,32 +1,13 @@
-import { esc, type EmailLocale } from "../i18n";
-
 // Shared MJML fragments for the two ranking emails.
 //
-// The design canvas (design/emails/) draws these blocks with flexbox because
-// an artboard is a browser. An email is not: everything here is table markup
-// inside <mj-text>, or <mj-table>, which is what actually survives Outlook.
-// Colours are the envelope's slate scale from ./layout.ts plus --success and
-// --destructive out of app/assets/css/tailwind.css — no new palette.
+// Everything here is table markup inside <mj-text>, which is what survives
+// Outlook. Colours and type come from ./theme.ts, which mirrors the app's
+// light tokens; no colour is defined in this file.
 
-export const COLORS = {
-  page: "#f6f7fb",
-  ink: "#0f172a",
-  body: "#334155",
-  muted: "#64748b",
-  hair: "#e2e8f0",
-  up: "#15803d",
-  upBg: "#f0fdf4",
-  down: "#dc2626",
-  downBg: "#fef2f2",
-  warn: "#b45309",
-  warnBg: "#fffbeb",
-  serp: "#34a853",
-  gsc: "#4285f4",
-} as const;
+import { esc, type EmailLocale } from "../i18n";
+import { COLORS, MONO, SERIF, button as primaryButton } from "./theme";
 
-const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
-
-export { esc };
+export { COLORS, esc };
 
 /** `2026-09-06` as "06.09.2026" (de) or "06/09/2026" (en). */
 export function isoDay(locale: EmailLocale, iso: string): string {
@@ -51,18 +32,22 @@ export function head({
   context: string;
 }): string {
   return `
-        <mj-text font-size="11px" font-weight="600" letter-spacing="0.08em" text-transform="uppercase" color="${COLORS.muted}" padding-bottom="8px">
+        <mj-text font-size="13px" color="${COLORS.body}" padding-bottom="8px">
           ${esc(eyebrow)}
         </mj-text>
-        <mj-text font-size="22px" font-weight="600" line-height="1.25" padding-bottom="6px">
+        <mj-text font-family="${SERIF}" font-size="28px" line-height="1.2" letter-spacing="-0.01em" padding-bottom="8px">
           ${esc(title)}
         </mj-text>
-        <mj-text font-size="13px" color="${COLORS.muted}" padding-bottom="24px">
+        <mj-text font-size="13px" color="${COLORS.body}" padding-bottom="28px">
           ${esc(context)}
         </mj-text>`;
 }
 
-/** Marks where the numbers stop coming from one source and start coming from another. */
+/**
+ * Marks where the numbers stop coming from one source and start coming from
+ * another. The swatch is the source's series colour in the app's charts, so
+ * the mail and the dashboard name a source the same way.
+ */
 export function sourceBand({
   name,
   color,
@@ -73,14 +58,12 @@ export function sourceBand({
   meta: string;
 }): string {
   return `
-        <mj-text padding-bottom="14px">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${COLORS.page};border-radius:0 8px 8px 0">
+        <mj-text padding-bottom="10px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr>
-              <td width="3" style="background:${color};font-size:0;line-height:0">&nbsp;</td>
-              <td style="padding:10px 12px">
-                <div style="font-size:13px;font-weight:600;color:${COLORS.ink}">${esc(name)}</div>
-                <div style="margin-top:2px;font-size:11px;color:${COLORS.muted}">${esc(meta)}</div>
-              </td>
+              <td width="16" valign="middle" style="padding:0"><div style="width:10px;height:10px;line-height:10px;font-size:0;border-radius:3px;background:${color}">&nbsp;</div></td>
+              <td valign="middle" style="font-size:14px;font-weight:600;color:${COLORS.ink}">${esc(name)}</td>
+              <td align="right" valign="middle" style="font-size:12px;color:${COLORS.body}">${esc(meta)}</td>
             </tr>
           </table>
         </mj-text>`;
@@ -96,7 +79,7 @@ export type StatCell = {
 /**
  * Metric cells, `perRow` to a row. The SERP block uses three across; the
  * Search Console block uses two, because "118.940" does not fit a quarter of
- * 456px without breaking the type scale.
+ * the 478px card body without breaking the type scale.
  */
 export function statCells(cells: readonly StatCell[], perRow: number): string {
   const rows: StatCell[][] = [];
@@ -111,13 +94,16 @@ export function statCells(cells: readonly StatCell[], perRow: number): string {
             <tr>
 ${row
   .map(
+    // Gutters only between tiles, so the outer tiles sit flush with the
+    // card's content edge like every other block.
     (
       cell,
-    ) => `              <td width="${width}" style="padding:4px" valign="top">
-                <div style="background:${COLORS.page};border-radius:8px;padding:12px 14px">
-                  <div style="font-size:11px;color:${COLORS.muted}">${esc(cell.label)}</div>
-                  <div style="margin-top:5px;font-family:${MONO};font-size:19px;font-weight:600;color:${COLORS.ink}">${esc(cell.value)}</div>
-                  <div style="margin-top:3px;font-family:${MONO};font-size:12px;font-weight:600;color:${dirColor(cell.dir)}">${esc(cell.delta)}</div>
+      i,
+    ) => `              <td width="${width}" style="padding:0 ${i === row.length - 1 ? 0 : 4}px 8px ${i === 0 ? 0 : 4}px" valign="top">
+                <div style="background:${COLORS.inset};border:1px solid ${COLORS.hairSoft};border-radius:8px;padding:12px 14px">
+                  <div style="font-size:12px;color:${COLORS.body}">${esc(cell.label)}</div>
+                  <div style="margin-top:6px;font-family:${MONO};font-size:20px;font-weight:500;letter-spacing:-0.01em;color:${COLORS.ink}">${esc(cell.value)}</div>
+                  <div style="margin-top:3px;font-family:${MONO};font-size:12px;font-weight:500;color:${dirColor(cell.dir)}">${esc(cell.delta) || "&nbsp;"}</div>
                 </div>
               </td>`,
   )
@@ -127,8 +113,8 @@ ${row
     .join("\n");
 
   return `
-        <mj-text padding-bottom="22px">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 -4px">
+        <mj-text padding-bottom="20px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 ${body}
           </table>
         </mj-text>`;
@@ -139,8 +125,8 @@ export function sectionHead(label: string, note?: string): string {
         <mj-text padding-bottom="0">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-bottom:1px solid ${COLORS.hair}">
             <tr>
-              <td style="padding:0 0 8px;font-size:13px;font-weight:600;color:${COLORS.ink}">${esc(label)}</td>
-              ${note ? `<td align="right" style="padding:0 0 8px;font-size:11px;color:${COLORS.muted}">${esc(note)}</td>` : ""}
+              <td style="padding:0 0 8px;font-size:14px;font-weight:600;color:${COLORS.ink}">${esc(label)}</td>
+              ${note ? `<td align="right" style="padding:0 0 8px;font-size:12px;color:${COLORS.body}">${esc(note)}</td>` : ""}
             </tr>
           </table>
         </mj-text>`;
@@ -163,10 +149,10 @@ export function dataTable({
   const header = cols
     .map(
       (col, i) =>
-        // `white-space:nowrap` on the fixed columns, not the first: the German
-        // "ÄNDERUNG" wraps inside 62px at this letter-spacing and collides
-        // with the next header. The keyword column absorbs the width instead.
-        `              <th ${i === 0 ? 'align="left"' : `align="right" width="${col.width}"`} style="padding:9px 0 7px${i === 0 ? "" : ";padding-left:12px"};border-bottom:1px solid ${COLORS.hair};font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:${COLORS.muted}${i === 0 ? "" : ";white-space:nowrap"}">${esc(col.label)}</th>`,
+        // `white-space:nowrap` on the fixed columns, not the first: a German
+        // header like "Änderung" would otherwise wrap inside its fixed width
+        // and collide with the next one. The keyword column absorbs the width.
+        `              <th ${i === 0 ? 'align="left"' : `align="right" width="${col.width}"`} style="padding:10px 0 8px${i === 0 ? "" : ";padding-left:12px"};border-bottom:1px solid ${COLORS.hair};font-size:12px;font-weight:500;color:${COLORS.body}${i === 0 ? "" : ";white-space:nowrap"}">${esc(col.label)}</th>`,
     )
     .join("\n");
 
@@ -176,7 +162,7 @@ export function dataTable({
 ${row
   .map(
     (cell, i) =>
-      `              <td ${i === 0 ? 'align="left"' : 'align="right"'} style="padding:10px 0;border-bottom:1px solid ${COLORS.hair};${i === 0 ? `font-size:13px;font-weight:500;color:${COLORS.ink}` : "padding-left:12px"}">${cell}</td>`,
+      `              <td ${i === 0 ? 'align="left"' : 'align="right"'} style="padding:10px 0;border-bottom:1px solid ${COLORS.hairSoft};${i === 0 ? `font-size:14px;color:${COLORS.ink}` : "padding-left:12px"}">${cell}</td>`,
   )
   .join("\n")}
             </tr>`,
@@ -195,49 +181,56 @@ ${body}
 }
 
 export const figure = (value: string) =>
-  `<span style="font-family:${MONO};font-size:14px;font-weight:600;color:${COLORS.ink}">${esc(value)}</span>`;
+  `<span style="font-family:${MONO};font-size:14px;font-weight:500;color:${COLORS.ink}">${esc(value)}</span>`;
 
 export const dim = (value: string) =>
-  `<span style="font-family:${MONO};font-size:12px;color:${COLORS.muted}">${esc(value)}</span>`;
+  `<span style="font-family:${MONO};font-size:13px;color:${COLORS.muted}">${esc(value)}</span>`;
 
 export const change = (value: string, dir: Direction) =>
-  `<span style="font-family:${MONO};font-size:12px;font-weight:600;color:${dirColor(dir)}">${esc(value)}</span>`;
+  `<span style="font-family:${MONO};font-size:13px;font-weight:500;white-space:nowrap;color:${dirColor(dir)}">${esc(value)}</span>`;
 
 export type AlertTone = "up" | "down" | "warn";
 
+const TONE_COLORS: Record<AlertTone, { fg: string; bg: string }> = {
+  up: { fg: COLORS.up, bg: COLORS.upBg },
+  down: { fg: COLORS.down, bg: COLORS.downBg },
+  warn: { fg: COLORS.warn, bg: COLORS.warnBg },
+};
+
+/**
+ * One keyword per row. `types` holds one label, or two when the keyword moved
+ * and was overtaken on the same night; the first label's tone colours the
+ * move on the right.
+ */
 export function alertRow({
-  type,
-  tone,
+  types,
   keyword,
   detail,
   right,
 }: {
-  type: string;
-  tone: AlertTone;
+  types: readonly { label: string; tone: AlertTone }[];
   keyword: string;
   detail: string;
   right: string;
 }): string {
-  const fg =
-    tone === "up" ? COLORS.up : tone === "warn" ? COLORS.warn : COLORS.down;
-  const bg =
-    tone === "up"
-      ? COLORS.upBg
-      : tone === "warn"
-        ? COLORS.warnBg
-        : COLORS.downBg;
+  const primary = TONE_COLORS[types[0]?.tone ?? "down"];
+  const chips = types
+    .map(({ label, tone }) => {
+      const { fg, bg } = TONE_COLORS[tone];
+      return `<span style="display:inline-block;margin:0 4px 4px 0;padding:2px 8px;border-radius:999px;background:${bg};font-size:11px;font-weight:600;line-height:16px;color:${fg}">${esc(label)}</span>`;
+    })
+    .join("");
 
   return `
         <mj-text padding-bottom="8px">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${bg};border-radius:0 8px 8px 0">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${COLORS.inset};border:1px solid ${COLORS.hairSoft};border-radius:8px">
             <tr>
-              <td width="3" style="background:${fg};font-size:0;line-height:0">&nbsp;</td>
-              <td style="padding:13px 14px">
-                <div style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:${fg}">${esc(type)}</div>
-                <div style="margin-top:4px;font-size:14px;font-weight:600;color:${COLORS.ink}">${esc(keyword)}</div>
-                <div style="margin-top:3px;font-size:11px;color:${COLORS.muted}">${esc(detail)}</div>
+              <td style="padding:14px 16px 14px 16px">
+                <div style="font-size:0;line-height:0">${chips}</div>
+                <div style="margin-top:4px;font-size:15px;font-weight:600;color:${COLORS.ink}">${esc(keyword)}</div>
+                <div style="margin-top:3px;font-size:12px;color:${COLORS.body}">${esc(detail)}</div>
               </td>
-              <td align="right" valign="middle" style="padding:13px 14px 13px 0;white-space:nowrap;font-family:${MONO};font-size:14px;font-weight:600;color:${fg}">${esc(right)}</td>
+              <td align="right" valign="middle" style="padding:14px 16px 14px 0;white-space:nowrap;font-family:${MONO};font-size:16px;font-weight:500;color:${primary.fg}">${esc(right)}</td>
             </tr>
           </table>
         </mj-text>`;
@@ -249,16 +242,13 @@ export function spacer(height = 26): string {
 }
 
 export function button(label: string, href: string): string {
-  return `
-        <mj-button href="${esc(href)}" background-color="${COLORS.ink}" color="#ffffff" border-radius="8px" font-weight="500" font-size="14px" inner-padding="12px 24px" align="left" padding-top="26px">
-          ${esc(label)}
-        </mj-button>`;
+  return primaryButton(esc(label), href, 28);
 }
 
 export function footNote(text: string): string {
   return `
-        <mj-divider border-width="1px" border-color="${COLORS.hair}" padding-top="22px" padding-bottom="16px" />
-        <mj-text font-size="12px" color="${COLORS.muted}">
+        <mj-divider border-width="1px" border-color="${COLORS.hair}" padding-top="28px" padding-bottom="16px" />
+        <mj-text font-size="12px" line-height="1.55" color="${COLORS.body}">
           ${esc(text)}
         </mj-text>`;
 }

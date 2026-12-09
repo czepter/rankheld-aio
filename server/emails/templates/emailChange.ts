@@ -1,5 +1,6 @@
 import { emailStrings, esc, fmt, type EmailLocale } from "../i18n";
 import { layout } from "./layout";
+import { button, heading, linkFallback, notes, paragraph } from "./theme";
 
 export type EmailChangeProps = {
   name: string;
@@ -19,35 +20,17 @@ export function emailChange(
   return layout({
     locale,
     preview: t.emailChange.heading,
-    body: `
-        <mj-text font-size="22px" font-weight="600" padding-bottom="16px">
-          ${t.emailChange.heading}
-        </mj-text>
-        <mj-text font-size="15px" padding-bottom="8px">
-          ${fmt(t.common.hi, { name: esc(props.name) })},
-        </mj-text>
-        <mj-text font-size="15px" padding-bottom="24px">
-          ${fmt(t.emailChange.intro, {
-            oldEmail: esc(props.oldEmail),
-            newEmail: esc(props.newEmail),
-          })}
-        </mj-text>
-        <mj-button
-          href="${esc(props.link)}"
-          background-color="#0f172a"
-          color="#ffffff"
-          border-radius="8px"
-          font-weight="500"
-          inner-padding="12px 24px"
-        >
-          ${t.emailChange.cta}
-        </mj-button>
-        <mj-text font-size="13px" color="#64748b" padding-top="16px" padding-bottom="4px">
-          ${fmt(t.emailChange.expires, { hours })}
-        </mj-text>
-        <mj-text font-size="13px" color="#64748b">
-          ${t.common.ignoreIfNotYou}
-        </mj-text>
-    `,
+    body: `${heading(t.emailChange.heading)}
+${paragraph(`${fmt(t.common.hi, { name: esc(props.name) })},`)}
+${paragraph(
+  fmt(t.emailChange.intro, {
+    oldEmail: esc(props.oldEmail),
+    newEmail: esc(props.newEmail),
+  }),
+  16,
+)}
+${button(t.emailChange.cta, props.link)}
+${notes([fmt(t.emailChange.expires, { hours }), t.common.ignoreIfNotYou])}
+${linkFallback(t.common.linkFallback, props.link)}`,
   });
 }
