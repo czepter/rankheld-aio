@@ -10,7 +10,9 @@ import {
   overviewAuditLine,
   pagesSearch,
   pagesView,
+  runBars,
   runKpis,
+  withRunBars,
   runSentence,
 } from "./audit-results";
 
@@ -251,5 +253,60 @@ describe("audit line of the OnPage overview", () => {
       cuid: null,
       text: "audit.overviewLine.none",
     });
+  });
+});
+
+describe("bars over the runs", () => {
+  const timed = (cuid: string, day: string, pages: number, ms?: number) =>
+    run({
+      cuid,
+      createdAt: `2026-12-${day}T13:00:00.000Z`,
+      pagesCrawled: pages,
+      summary:
+        ms === undefined
+          ? null
+          : judged(
+              { critical: 0, warning: 0, info: 0 },
+              {
+                avgResponseTimeMs: ms,
+              },
+            ),
+    });
+
+  it("draws one bar per completed run, oldest first, the newest marked", () => {
+    // The list comes newest first.
+    const bars = runBars([
+      timed("c", "04", 300, 200),
+      run({ cuid: "x", status: "running", pagesCrawled: 5 }),
+      timed("b", "03", 200, 300),
+      timed("a", "02", 100, 400),
+    ]);
+    expect(bars.checked?.map((bar) => bar.value)).toEqual([100, 200, 300]);
+    expect(bars.checked?.map((bar) => bar.current)).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(bars.checked?.[2]?.label).toBe("04.12.2026: 300");
+    expect(bars.responseTime?.map((bar) => bar.value)).toEqual([400, 300, 200]);
+  });
+
+  it("needs two runs that have the value", () => {
+    expect(runBars([timed("a", "02", 100, 400)])).toEqual({});
+    const bars = runBars([timed("b", "03", 200), timed("a", "02", 100, 400)]);
+    expect(bars.checked).toHaveLength(2);
+    expect(bars.responseTime).toBeUndefined();
+  });
+
+  it("puts bars on the pages and response tiles, not on the severities", () => {
+    const runs = [timed("b", "03", 200, 300), timed("a", "02", 100, 400)];
+    const kpis = withRunBars(runKpis(t, runs[0]!, { withDate: true }), runs);
+    expect(kpis.map((kpi) => !!kpi.bars)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      true,
+    ]);
   });
 });

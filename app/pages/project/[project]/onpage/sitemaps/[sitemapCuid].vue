@@ -97,6 +97,7 @@ const kpis = computed<RhKpiItem[]>(() => {
       label: t("detail.sitemap.share"),
       value: formatPercentNumber((sitemap.indexed / sitemap.discovered) * 100),
       unit: "%",
+      meter: (sitemap.indexed / sitemap.discovered) * 100,
     });
   }
   const lastRead = day(sitemap.lastRead);

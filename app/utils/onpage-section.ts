@@ -5,7 +5,12 @@ import { shiftIsoDay } from "./iso-day";
 import { onpageCardState, onpageKpis } from "./overview-kpis";
 import type { DeltaTranslate } from "./rh-delta";
 import { displayProjectRelativeUrl } from "./prototype-format";
-import { formatAxisDay, formatShortDay, listDays } from "./rh-chart";
+import {
+  dailySeries,
+  formatAxisDay,
+  formatShortDay,
+  listDays,
+} from "./rh-chart";
 import {
   blankKpi,
   stateText,
@@ -230,6 +235,9 @@ function rollupKpis(
   const summary = data.summary!;
   const listed = summary.sitemapCovered + summary.sitemapMissing;
   const extra: Record<string, Partial<SectionKpi>> = {
+    pagesLive: {
+      spark: dailySeries(data.trend, null, (point) => point.pagesLive ?? null),
+    },
     httpErrors: { note: "4xx und 5xx" },
     /* The share says nothing without how many pages it rests on. */
     cwvGoodPct: {

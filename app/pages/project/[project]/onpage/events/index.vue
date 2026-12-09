@@ -9,6 +9,7 @@ import {
   berlinDay,
   CATEGORY_LABELS,
   CATEGORY_ORDER,
+  eventBars,
   eventKpis,
   eventsCsv,
   groupByDay,
@@ -134,6 +135,11 @@ const kpis = computed(() =>
         response.value.counts,
         response.value.previousCounts,
         periodDays.value,
+        eventBars(response.value.events, {
+          days: periodDays.value,
+          now,
+          truncated: response.value.truncated,
+        }),
       )
     : [],
 );

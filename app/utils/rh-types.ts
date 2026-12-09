@@ -2,7 +2,19 @@
    types of a .vue file are invisible to `tsc`. */
 import type { DeltaTone } from "./rh-delta";
 
-export type RhKpiItem = {
+/** What can sit below a KPI number; `RhKpiChart` draws one of them. */
+export type KpiChart = {
+  /** One entry per day of the axis, for a sparkline. */
+  spark?: Array<number | null>;
+  /** Average position: 1 belongs on top. */
+  sparkInverted?: boolean;
+  /** Percent for a meter; null or absent draws none. */
+  meter?: number | null;
+  /** Small bars, oldest first; one bar is marked. */
+  bars?: Array<{ value: number; current: boolean; label?: string }>;
+};
+
+export type RhKpiItem = KpiChart & {
   key: string;
   label: string;
   value: string;
@@ -11,8 +23,6 @@ export type RhKpiItem = {
   tone?: DeltaTone;
   /** A neutral second line below the change. */
   note?: string;
-  /** A small bar chart under the number, oldest first; one bar is marked. */
-  bars?: Array<{ value: number; current: boolean; label?: string }>;
 };
 
 export type RhFact = {
