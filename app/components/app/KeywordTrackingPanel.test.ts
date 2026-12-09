@@ -15,12 +15,6 @@ describe("KeywordTrackingPanel", () => {
     expect(source).toContain("active");
   });
 
-  it("edits the measure mode and explains it", () => {
-    expect(source).toContain("measureMode");
-    expect(source).toContain("detail.measureMode");
-    expect(source).toContain("measureMode.help.");
-  });
-
   it("shows device and location as read-only context", () => {
     expect(source).toContain("detail.device");
     expect(source).toContain("detail.locationCode");

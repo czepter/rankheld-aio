@@ -14,22 +14,6 @@ vi.mock("#server/infra/logger", () => ({
   componentLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
-// No unit in this file is "be sure"; the chain path is covered in
-// measure-chain.test.ts.
-vi.mock("../measure-chain", () => ({
-  splitByMeasureMode: vi.fn(async (rows: unknown[]) => ({
-    chainRows: [],
-    singleRows: rows,
-    skippedChain: 0,
-  })),
-  startChains: vi.fn(async () => ({
-    enqueued: 0,
-    lostClaims: 0,
-    acceptedIds: [],
-    droppedIds: [],
-  })),
-}));
-
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findMeasurableByIds: mocks.findMeasurableByIds,
   findAllMeasurable: mocks.findAllMeasurable,

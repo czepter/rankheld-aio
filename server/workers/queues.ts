@@ -202,21 +202,6 @@ const QUEUE_DEFINITIONS = {
     },
   },
   serpReconcile: { name: "serp-reconcile", jobOptions: {} },
-
-  /**
-   * The "be sure" chain tick. Two attempts, the floor of this policy: a retried
-   * tick is safe because the chain state is in Postgres, chains held by another
-   * tick are skipped, and a query slot reserved but never sent is not sent
-   * again. Completed retention is short because at 288 ticks a day the
-   * history is mostly noise.
-   */
-  serpMeasureChain: {
-    name: "serp-measure-chain",
-    jobOptions: {
-      attempts: 2,
-      removeOnComplete: { age: 6 * HOUR, count: 200 },
-    },
-  },
   dataforseoLocationsSync: {
     name: "dataforseo-locations-sync",
     jobOptions: {

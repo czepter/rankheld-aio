@@ -2,9 +2,11 @@
 import type { CompetitorBoard } from "~~/server/services/serp/competitor-board";
 import type { MoverRow } from "~~/shared/types/movers";
 import type { ProjectOverviewData } from "~/composables/useProjectData";
-import { toIsoDay } from "~/utils/iso-day";
+import { formatDayRange } from "~/utils/rh-chart";
+import { shiftIsoDay, toIsoDay } from "~/utils/iso-day";
 import {
   onpageCardState,
+  comparedPeriods,
   OVERVIEW_LOAD_ERROR,
   searchConsoleKpis,
   serpCardState,
@@ -204,7 +206,11 @@ const moverLists = computed(() => {
   ];
 });
 
-const MOVERS_BASIS = "Letzte 7 Tage, alle Quellen";
+/* The movers compare the last 7 days with the 7 before, counted from today. */
+const MOVERS_BASIS = `${formatDayRange(
+  shiftIsoDay(windows.movers.endDate, -6),
+  windows.movers.endDate,
+)}, alle Quellen`;
 </script>
 
 <template>
@@ -236,10 +242,7 @@ const MOVERS_BASIS = "Letzte 7 Tage, alle Quellen";
       />
 
       <div class="grid grid-cols-1 gap-[22px] xl:grid-cols-3">
-        <RhCard
-          title="Search Console"
-          subtitle="28 Tage gegenüber den 28 davor"
-        >
+        <RhCard title="Search Console" :subtitle="comparedPeriods(windows.gsc)">
           <template #actions>
             <NuxtLink
               :to="performancePath('/search-console')"

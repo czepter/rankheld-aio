@@ -1,6 +1,5 @@
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
-import * as serpMeasurementQueryRepo from "#server/repositories/serp-measurement-query.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import {
   DataForSeoSerpProvider,
@@ -21,16 +20,9 @@ import {
   recordTaskFailure,
   resolveStartedAt,
 } from "#server/services/serp/measurement";
-import { recordChainQueryResult } from "#server/services/serp/measure-chain";
 import { shouldRecheckMiss } from "#server/services/serp/miss-recheck";
-import {
-  chainQueryIdFromTag,
-  isRankheldSerpTag,
-} from "~~/shared/utils/serp-measure-chain";
-import {
-  isTaskInFlight,
-  summarizeSerpFeatures,
-} from "~~/shared/utils/serp-measurement";
+import { isRankheldSerpTag } from "~~/shared/utils/serp-task-tag";
+import { summarizeSerpFeatures } from "~~/shared/utils/serp-measurement";
 import { componentLogger } from "#server/infra/logger";
 import { getSerpRawStorage } from "#server/infra/serp-raw-storage";
 
@@ -171,22 +163,6 @@ export async function resolveSerpKeywordId(
 }
 
 /**
- * The chain query a payload answers, or null for the single-query path. The tag
- * decides, so an early postback that beats the stored task id still routes
- * correctly. With no tag at all the task id decides: a chain query must never
- * land in the single-query path, where it would write a measurement directly.
- */
-async function resolveChainQueryId(payload: unknown): Promise<number | null> {
-  const tag = taskEchoedTag(payload);
-  if (tag) return chainQueryIdFromTag(tag);
-  const { providerTaskId } = parseSerpPayload(payload);
-  if (!providerTaskId) return null;
-  const query =
-    await serpMeasurementQueryRepo.findByProviderTaskId(providerTaskId);
-  return query?.id ?? null;
-}
-
-/**
  * Import one SERP task result — shared by the postback handler, the reconcile
  * sweep, and manual recovery, so every delivery path writes through the exact
  * same logic (raw storage, serp_rankings upsert, last_measured_at, audit
@@ -231,23 +207,6 @@ export async function importSerpResult(
 
   const { statusCode, statusMessage } = getTaskStatus(payload);
   if (statusCode !== null && statusCode !== DATAFORSEO_SUCCESS_STATUS_CODE) {
-    const failedChainQueryId = await resolveChainQueryId(payload);
-    if (failedChainQueryId !== null) {
-      if (!isTaskInFlight(statusCode)) {
-        const failedParsed = parseSerpPayload(payload);
-        await recordChainQueryResult({
-          queryId: failedChainQueryId,
-          providerTaskId: failedParsed.providerTaskId,
-          terminalFailure: {
-            depthRequested: failedParsed.depthRequested,
-            statusCode,
-            statusMessage,
-          },
-        });
-      }
-      return { ok: false, reason: "not-ready", statusCode, statusMessage };
-    }
-
     // Not an import, but not silent either: a terminal provider error is a
     // measurement outcome (`failed`), an in-flight code is not one yet.
     const failedUnit = await resolveSerpKeywordId(parseSerpPayload(payload));
@@ -325,47 +284,6 @@ export async function importSerpResult(
           providerTaskId: parsed.providerTaskId,
           rawStorageKey: rawStored ? rawStorageKey : null,
         };
-
-  // A chain query never touches the day's measurement or the retry planning
-  // here. It is stored on its own row and the chain decides what becomes the
-  // measurement of the day.
-  const chainQueryId = await resolveChainQueryId(payload);
-  if (chainQueryId !== null) {
-    await recordChainQueryResult({
-      queryId: chainQueryId,
-      providerTaskId: parsed.providerTaskId,
-      delivered: {
-        serpKeywordId,
-        ranking,
-        measurement: buildMeasurementRow(
-          classification,
-          {
-            serpKeywordId,
-            date,
-            providerTaskId: parsed.providerTaskId,
-            startedAt,
-            finishedAt,
-            retryCount: 0,
-          },
-          {
-            errorCode,
-            errorMessage,
-            serpFeatures: summarizeSerpFeatures(
-              parsed.features,
-              parsed.items.length,
-            ),
-            restoredFromWeb: parsed.restoredFromWeb,
-          },
-        ),
-        items: parsed.items,
-        crawledAt: parsed.crawledAt,
-        cost: parsed.cost,
-        resultCount: parsed.resultCount,
-        rawStorageKey: rawStored ? rawStorageKey : null,
-      },
-    });
-    return { ok: true, serpKeywordId };
-  }
 
   const existing = await serpMeasurementRepo.findByUnitDate(
     serpKeywordId,

@@ -1136,28 +1136,6 @@ export default {
     bulkReactivate: "Reactivate: up to +{amount}/month",
     bulkPause: "Pausing saves up to {amount}/month",
   },
-  measureMode: {
-    label: "Measurement mode",
-    labels: {
-      once: "fire & forget",
-      be_sure: "be sure",
-    },
-    help: {
-      once: "One query per measurement. Empty or incomplete answers are retried automatically.",
-      be_sure:
-        "Two queries {gapMinutes} minutes apart, a third if they differ. Usually costs double, at most triple. The new value can take up to {maxHours} hours to appear.",
-    },
-    bulk: {
-      set: "Set measurement mode",
-      option: "{label} · typically {amount}/month",
-    },
-    filter: {
-      all: "All measurement modes",
-      chip: "Measurement mode: {value}",
-    },
-    dialogNote:
-      "New keywords start with fire & forget. You can switch in the keyword list afterwards.",
-  },
   opportunities: {
     title: "Striking distance",
     description:

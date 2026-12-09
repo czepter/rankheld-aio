@@ -1145,28 +1145,6 @@ export default {
     bulkReactivate: "Reaktivieren: bis zu +{amount}/Monat",
     bulkPause: "Pausieren spart bis zu {amount}/Monat",
   },
-  measureMode: {
-    label: "Messmodus",
-    labels: {
-      once: "fire & forget",
-      be_sure: "be sure",
-    },
-    help: {
-      once: "Eine Abfrage je Messung. Leere oder unvollständige Antworten werden automatisch wiederholt.",
-      be_sure:
-        "Zwei Abfragen im Abstand von {gapMinutes} Minuten, bei Abweichung eine dritte. Kostet üblich das Doppelte, höchstens das Dreifache. Der neue Wert kann bis zu {maxHours} Stunden später erscheinen.",
-    },
-    bulk: {
-      set: "Messmodus setzen",
-      option: "{label} · üblich {amount}/Monat",
-    },
-    filter: {
-      all: "Alle Messmodi",
-      chip: "Messmodus: {value}",
-    },
-    dialogNote:
-      "Neue Keywords starten mit fire & forget. Umstellen geht danach in der Keyword-Liste.",
-  },
   opportunities: {
     title: "Striking Distance",
     description:

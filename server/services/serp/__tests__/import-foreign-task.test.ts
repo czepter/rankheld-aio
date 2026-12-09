@@ -8,8 +8,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   existsByProviderTaskId: vi.fn(async (_id: string) => false),
   findByUnit: vi.fn(async () => ({ id: 42 })),
-  findByProviderTaskId: vi.fn(async (): Promise<unknown> => null),
-  recordChainQueryResult: vi.fn(async () => undefined),
   recordMeasuredResult: vi.fn(async () => undefined),
   recordFailedResult: vi.fn(async () => undefined),
   findByUnitDate: vi.fn(async () => null),
@@ -54,12 +52,6 @@ vi.mock("#server/repositories/serp-measurement.repo", () => ({
   recordMeasuredResult: mocks.recordMeasuredResult,
   recordFailedResult: mocks.recordFailedResult,
   findByUnitDate: mocks.findByUnitDate,
-}));
-vi.mock("#server/repositories/serp-measurement-query.repo", () => ({
-  findByProviderTaskId: mocks.findByProviderTaskId,
-}));
-vi.mock("#server/services/serp/measure-chain", () => ({
-  recordChainQueryResult: mocks.recordChainQueryResult,
 }));
 vi.mock("#server/services/serp/miss-recheck", () => ({
   shouldRecheckMiss: mocks.shouldRecheckMiss,
@@ -151,7 +143,6 @@ function expectNothingTouched() {
     mocks.storageSetItem,
     mocks.recordMeasuredResult,
     mocks.recordFailedResult,
-    mocks.recordChainQueryResult,
     mocks.recordTaskFailure,
     mocks.planRetry,
     mocks.shouldRecheckMiss,
@@ -161,7 +152,6 @@ function expectNothingTouched() {
     mocks.resolveGotoUrls,
     mocks.findByUnit,
     mocks.findByUnitDate,
-    mocks.findByProviderTaskId,
   ]) {
     expect(spy).not.toHaveBeenCalled();
   }
@@ -178,11 +168,7 @@ describe("importSerpResult leaves foreign tasks alone", () => {
     ["only in data.tag", { dataTag: FOREIGN_TAG }],
     ["with an error status", { tag: FOREIGN_TAG, statusCode: 50000 }],
     ["with an in-flight status", { tag: FOREIGN_TAG, statusCode: 40602 }],
-    [
-      "with a chain suffix and an error status",
-      { tag: "a|b:1:mq7", statusCode: 40501 },
-    ],
-    ["with a chain suffix and a result", { tag: "a|b:1:mq7" }],
+    ["with a retired chain suffix", { tag: "a:1:mq7" }],
     ["with goto links", { tag: FOREIGN_TAG, url: GOTO }],
     ["with an empty tag", { tag: "" }],
   ])("%s", async (_name, overrides) => {

@@ -7,3 +7,17 @@ export const shiftIsoDay = (isoDay: string, days: number) => {
   date.setUTCDate(date.getUTCDate() + days);
   return toIsoDay(date);
 };
+
+/** The equal-length period that ends the day before `startDate`; the server's `compare=previous`. */
+export const previousIsoWindow = (startDate: string, endDate: string) => {
+  const days =
+    Math.round(
+      (Date.parse(`${endDate}T00:00:00Z`) -
+        Date.parse(`${startDate}T00:00:00Z`)) /
+        86_400_000,
+    ) + 1;
+  return {
+    startDate: shiftIsoDay(startDate, -days),
+    endDate: shiftIsoDay(startDate, -1),
+  };
+};

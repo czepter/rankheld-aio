@@ -22,13 +22,6 @@ describe("KeywordFilterBar", () => {
     expect(text).toContain("update:frequency");
   });
 
-  it("filters by measure mode inside the popover, with a chip", () => {
-    const text = source();
-    expect(text).toContain("update:measureMode");
-    expect(text).toContain("measureMode.filter.chip");
-    expect(text).toMatch(/props\.measureMode === "all"/);
-  });
-
   it("badges the popover trigger with the number of active filters", () => {
     expect(source()).toContain("activeFilterCount");
   });
