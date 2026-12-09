@@ -2,7 +2,7 @@
 import type { CompetitorBoard } from "~~/server/services/serp/competitor-board";
 import type { NoteMark } from "~/utils/overview-notes";
 import { positionRows, positionSeries } from "~/utils/overview-position";
-import { formatShortDay } from "~/utils/rh-chart";
+import { formatDayRange, formatShortDay } from "~/utils/rh-chart";
 import type { RhView } from "~/components/rh/RhSegToggle.vue";
 
 /** "Ø Position" against the strongest competitor, 1 on top. */
@@ -24,12 +24,11 @@ const hasValues = computed(() =>
 );
 
 const subtitle = computed(() => {
-  if (!props.board || data.value.series.length === 0) {
-    return "Letzte 30 Tage";
-  }
+  const days = formatDayRange(props.window.startDate, props.window.endDate);
+  if (!props.board || data.value.series.length === 0) return days;
   return data.value.competitor
-    ? `Gegen ${data.value.competitor}`
-    : "Letzte 30 Tage";
+    ? `${days}, gegen ${data.value.competitor}`
+    : days;
 });
 
 const ownName = computed(() => data.value.series[0]?.name ?? "Eigene Domain");

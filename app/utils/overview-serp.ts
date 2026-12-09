@@ -8,6 +8,8 @@ export type SerpWeekOverWeek = {
   /** null without a comparable day at least a week before `asOf`. */
   delta: number | null;
   asOf: string | null;
+  /** The day `delta` is measured against; null whenever `delta` is. */
+  baselineDate: string | null;
 };
 
 /**
@@ -27,7 +29,8 @@ export function serpWeekOverWeek(
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const latest = comparable.at(-1);
-  if (!latest) return { value: null, delta: null, asOf: null };
+  if (!latest)
+    return { value: null, delta: null, asOf: null, baselineDate: null };
 
   const weekBefore = shiftIsoDay(latest.date, -7);
   const baseline = comparable.findLast((point) => point.date <= weekBefore);
@@ -36,5 +39,6 @@ export function serpWeekOverWeek(
     value: latest.value,
     delta: baseline ? latest.value - baseline.value : null,
     asOf: latest.date,
+    baselineDate: baseline?.date ?? null,
   };
 }
