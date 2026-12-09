@@ -1,3 +1,5 @@
+import * as projectRepo from "#server/repositories/project.repo";
+import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import type { SerpSnapshot } from "~~/shared/types/serp-rankings";
@@ -31,7 +33,15 @@ export async function getTrackedKeywordSnapshot(
   const [latest, previous] = recent;
   if (!latest) return null;
 
-  const base = buildSnapshotFromRanking(latest, domain, previous ?? null);
+  const [ownProfiles, restoredFromWeb] = await Promise.all([
+    projectRepo.findOwnProfileUrlsById(projectId),
+    serpMeasurementRepo.findRestoredFromWeb(tracked.serpKeywordId, latest.date),
+  ]);
+
+  const base = buildSnapshotFromRanking(latest, domain, previous ?? null, {
+    ownProfiles,
+    restoredFromWeb,
+  });
 
   // listCompetitorsWithSummary already computes each competitor's
   // project-wide avgPosition from every tracked keyword's latest SERP — reuse

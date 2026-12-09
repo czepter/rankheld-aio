@@ -35,3 +35,10 @@ describe("SerpResultRow", () => {
     expect(source).not.toMatch(/[äöüßÄÖÜ]/);
   });
 });
+
+describe("SerpResultRow: own profile", () => {
+  it("marks a result on an own profile with a 'Du · label' chip", () => {
+    expect(source).toContain("item.ownProfile");
+    expect(source).toContain("serp.detail.snapshot.profileTag");
+  });
+});

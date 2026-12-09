@@ -32,6 +32,10 @@ describe("serp-rankings detail DTOs", () => {
       change: 2,
       features: ["featured_snippet"],
       searchVolume: 1200,
+      cpc: 0.8,
+      competition: "MEDIUM",
+      monthlySearches: [{ year: 2026, month: 6, searchVolume: 1100 }],
+      aiOverview: { measuredDays: 14, onPageDays: 3, ownDays: 1 },
       gscAvgPosition: null,
       gscClicks: null,
       gscClicksChangePercent: null,
@@ -125,6 +129,12 @@ describe("serp-rankings detail DTOs", () => {
       previousItems: [],
       competitors: [],
       movement: { entered: 0, left: 0 },
+      seResultsCount: 1200000,
+      checkUrl: "https://www.google.de/search?q=x",
+      spellCorrection: null,
+      refinementChips: [],
+      restoredFromWeb: false,
+      adsPresent: false,
     };
     expect(snapshot.items[0]!.rank).toBe(1);
   });

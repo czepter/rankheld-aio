@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import type { OwnProfilesResponse } from "~~/shared/types/own-profiles";
+import { normalizeOwnProfileUrl } from "~~/shared/utils/own-profiles";
+
 definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
 
 const route = useRoute();
 const localePath = useLocalePath();
 const { $toast } = useNuxtApp();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 const deleteDialogOpen = ref(false);
 const deleteConfirmation = ref("");
@@ -64,6 +68,109 @@ async function saveSerpDefaults() {
     $toast.error("Speichern fehlgeschlagen");
   } finally {
     serpDefaultsSaving.value = false;
+  }
+}
+
+/* Own profiles: results on these addresses count as "you" in every SERP. */
+const ownProfilesUrl = `/api/projects/${encodeURIComponent(projectId)}/own-profiles`;
+const { data: ownProfiles, refresh: refreshOwnProfiles } = await useAsyncData(
+  `own-profiles:${projectId}`,
+  () =>
+    $fetch<OwnProfilesResponse>(ownProfilesUrl, {
+      query: { details: "1" },
+      ...(import.meta.server ? { headers: useRequestHeaders(["cookie"]) } : {}),
+    }),
+);
+const profileUrls = ref<string[]>([]);
+const profileSuggestions = computed(() => ownProfiles.value?.suggestions ?? []);
+const profileStatByUrl = computed(
+  () => new Map((ownProfiles.value?.stats ?? []).map((s) => [s.url, s])),
+);
+watch(
+  ownProfiles,
+  (data) => {
+    if (data) profileUrls.value = [...data.urls];
+  },
+  { immediate: true },
+);
+/* Stats and suggestions follow the saved list, so every change re-reads them. */
+async function reloadOwnProfiles() {
+  try {
+    await refreshOwnProfiles();
+  } catch {
+    /* The list was saved; stale stats are harmless. */
+  }
+}
+const profileInput = ref("");
+const profileError = ref("");
+const profileSaved = ref("");
+const profileSaving = ref(false);
+
+const putProfiles = (urls: string[]) =>
+  $fetch<{ urls: string[] }>(ownProfilesUrl, {
+    method: "PUT",
+    body: { urls },
+  });
+
+async function addProfile() {
+  const input = profileInput.value.trim();
+  if (!input || profileSaving.value) return;
+  profileError.value = "";
+  profileSaved.value = "";
+  profileSaving.value = true;
+  try {
+    const before = profileUrls.value;
+    const saved = await putProfiles([...before, input]);
+    const added = saved.urls.find((url) => !before.includes(url));
+    profileUrls.value = saved.urls;
+    if (added) {
+      profileSaved.value = t("ownProfiles.saved", { url: added });
+      profileInput.value = "";
+      await reloadOwnProfiles();
+      return;
+    }
+    /* Nothing new came back: already there, or not a profile address. */
+    const normalized = normalizeOwnProfileUrl(input)?.toLowerCase();
+    const known = before.some((url) => url.toLowerCase() === normalized);
+    profileError.value = t(
+      known ? "ownProfiles.duplicate" : "ownProfiles.invalid",
+    );
+  } catch {
+    $toast.error(t("ownProfiles.error"));
+  } finally {
+    profileSaving.value = false;
+  }
+}
+
+async function removeProfile(url: string) {
+  if (profileSaving.value) return;
+  profileError.value = "";
+  profileSaved.value = "";
+  profileSaving.value = true;
+  try {
+    const saved = await putProfiles(profileUrls.value.filter((u) => u !== url));
+    profileUrls.value = saved.urls;
+    await reloadOwnProfiles();
+  } catch {
+    $toast.error(t("ownProfiles.error"));
+  } finally {
+    profileSaving.value = false;
+  }
+}
+
+async function adoptSuggestion(url: string) {
+  if (profileSaving.value) return;
+  profileError.value = "";
+  profileSaved.value = "";
+  profileSaving.value = true;
+  try {
+    const saved = await putProfiles([...profileUrls.value, url]);
+    profileUrls.value = saved.urls;
+    await reloadOwnProfiles();
+  } catch {
+    $toast.error(t("ownProfiles.error"));
+  } finally {
+    profileSaving.value = false;
   }
 }
 
@@ -162,6 +269,127 @@ const deleteProject = async () => {
             <Button :disabled="serpDefaultsSaving" @click="saveSerpDefaults">
               {{ serpDefaultsSaving ? "Speichert…" : "Speichern" }}
             </Button>
+          </div>
+        </div>
+      </div>
+
+      <div class="max-w-3xl border-t border-border pt-6">
+        <div class="prototype-card overflow-hidden" data-own-profiles>
+          <div class="border-b border-border px-4 py-3">
+            <h2 class="text-sm font-semibold">{{ t("ownProfiles.title") }}</h2>
+            <p class="mt-1 text-sm text-muted-foreground">
+              {{ t("ownProfiles.description") }}
+            </p>
+          </div>
+          <div class="space-y-4 p-4">
+            <ul
+              v-if="profileUrls.length > 0"
+              class="divide-y divide-border text-sm"
+            >
+              <li
+                v-for="url in profileUrls"
+                :key="url"
+                class="flex items-center justify-between gap-3 py-2"
+              >
+                <span class="min-w-0">
+                  <span class="block truncate font-mono text-xs">{{
+                    url
+                  }}</span>
+                  <span
+                    v-if="profileStatByUrl.get(url)"
+                    class="block text-xs text-muted-foreground"
+                    data-profile-stat
+                  >
+                    {{
+                      profileStatByUrl.get(url)!.serpCount > 0
+                        ? t(
+                            "ownProfiles.stat",
+                            {
+                              count: profileStatByUrl.get(url)!.serpCount,
+                              rank: profileStatByUrl.get(url)!.bestRank,
+                            },
+                            profileStatByUrl.get(url)!.serpCount,
+                          )
+                        : t("ownProfiles.statNone")
+                    }}
+                  </span>
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  :disabled="profileSaving"
+                  :aria-label="t('ownProfiles.removeLabel', { url })"
+                  @click="removeProfile(url)"
+                >
+                  {{ t("ownProfiles.remove") }}
+                </Button>
+              </li>
+            </ul>
+            <p v-else class="text-sm text-muted-foreground">
+              {{ t("ownProfiles.empty") }}
+            </p>
+            <AppSerpStatusLine
+              v-for="suggestion in profileSuggestions"
+              :key="suggestion.url"
+              tone="info"
+              class="!mb-0"
+              data-profile-suggestion
+            >
+              {{ t("ownProfiles.found") }}
+              <strong class="font-semibold">{{ suggestion.url }}</strong>
+              {{ t("ownProfiles.inSerps", suggestion.serpCount) }},
+              {{
+                t(
+                  suggestion.matchedIn === "title"
+                    ? "ownProfiles.titleContains"
+                    : "ownProfiles.addressContains",
+                  { text: suggestion.matchedText },
+                )
+              }}
+              <template #action>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  :disabled="profileSaving"
+                  @click="adoptSuggestion(suggestion.url)"
+                >
+                  {{ t("ownProfiles.adopt") }}
+                </Button>
+              </template>
+            </AppSerpStatusLine>
+            <form
+              class="flex flex-col gap-2 sm:flex-row"
+              @submit.prevent="addProfile"
+            >
+              <Input
+                v-model="profileInput"
+                class="sm:max-w-sm"
+                :aria-label="t('ownProfiles.inputLabel')"
+                :placeholder="t('ownProfiles.placeholder')"
+                :disabled="profileSaving"
+                autocomplete="off"
+              />
+              <Button
+                type="submit"
+                :disabled="profileSaving || profileInput.trim() === ''"
+              >
+                {{
+                  profileSaving ? t("ownProfiles.adding") : t("ownProfiles.add")
+                }}
+              </Button>
+            </form>
+            <p
+              v-if="profileError"
+              role="alert"
+              class="text-sm text-destructive"
+            >
+              {{ profileError }}
+            </p>
+            <p v-else-if="profileSaved" class="text-sm text-muted-foreground">
+              {{ profileSaved }}
+            </p>
           </div>
         </div>
       </div>

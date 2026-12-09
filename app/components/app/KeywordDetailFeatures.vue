@@ -25,15 +25,30 @@ const SERP_FEATURE_FLAGS: SerpFeatureFlag[] = [
   "ai_overview",
   "sitelinks",
   "compare_sites",
+  "paid",
 ];
 
 const showAbsentFeatures = ref(false);
 
+/* Ads: older rows only have them in the stored item types, which the
+   snapshot already folded into `adsPresent`. */
+const hasFeature = (flag: SerpFeatureFlag) =>
+  props.detail.features.includes(flag) ||
+  (flag === "paid" && Boolean(props.snapshot?.adsPresent));
+
+/* What costs clicks above the list is always named, present or not. */
+const ALWAYS_NAMED: SerpFeatureFlag[] = ["ai_overview", "paid"];
+
 const presentFeatures = computed(() =>
-  SERP_FEATURE_FLAGS.filter((flag) => props.detail.features.includes(flag)),
+  SERP_FEATURE_FLAGS.filter(hasFeature),
+);
+const namedAbsentFeatures = computed(() =>
+  ALWAYS_NAMED.filter((flag) => !hasFeature(flag)),
 );
 const absentFeatures = computed(() =>
-  SERP_FEATURE_FLAGS.filter((flag) => !props.detail.features.includes(flag)),
+  SERP_FEATURE_FLAGS.filter(
+    (flag) => !hasFeature(flag) && !ALWAYS_NAMED.includes(flag),
+  ),
 );
 
 // Ownership comes from the snapshot's per-feature-item breakdown when
@@ -57,6 +72,12 @@ const ownedFeatures = computed(() =>
           :key="flag"
           :feature="flag"
           :ownership="featureState(flag)"
+        />
+        <AppSerpFeatureBadge
+          v-for="flag in namedAbsentFeatures"
+          :key="`named-${flag}`"
+          :feature="flag"
+          ownership="absent"
         />
         <button
           v-if="absentFeatures.length > 0"

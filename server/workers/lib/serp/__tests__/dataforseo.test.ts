@@ -116,7 +116,7 @@ describe("parseSerpPayload", () => {
     expect(result.cost).toBe(0);
   });
 
-  it("ignores organic rows without rank or url and non-organic types", () => {
+  it("ignores organic rows without rank or url, and unknown non-organic types", () => {
     const result = parseSerpPayload({
       tasks: [
         {
@@ -127,7 +127,11 @@ describe("parseSerpPayload", () => {
               items: [
                 { type: "organic", url: "https://no-rank.com" },
                 { type: "organic", rank_group: 1 },
-                { type: "paid", rank_group: 1, url: "https://ad.com" },
+                {
+                  type: "some_future_block",
+                  rank_group: 1,
+                  url: "https://x.com",
+                },
               ],
             },
           ],
@@ -691,7 +695,7 @@ describe("parseSerpPayload", () => {
     ]);
   });
 
-  it("extracts people_also_ask source pages from expanded_element", () => {
+  it("extracts people_also_ask questions with their expanded_element source", () => {
     const result = parseSerpPayload({
       tasks: [
         {
@@ -715,6 +719,7 @@ describe("parseSerpPayload", () => {
                       ],
                     },
                     { title: "No source here" },
+                    { expanded_element: [] },
                   ],
                 },
               ],
@@ -734,8 +739,55 @@ describe("parseSerpPayload", () => {
         rating: null,
         phone: null,
         cid: null,
+        question: "What is SEO?",
+      },
+      {
+        type: "people_also_ask",
+        rank: 2,
+        domain: null,
+        url: null,
+        title: null,
+        blockRankAbsolute: 4,
+        rating: null,
+        phone: null,
+        cid: null,
+        question: "No source here",
       },
     ]);
+  });
+
+  it("keeps a people_also_ask question whose source has neither url nor domain", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                {
+                  type: "people_also_ask",
+                  items: [
+                    {
+                      title: "Why?",
+                      expanded_element: [{ description: "text only" }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.featureItems).toHaveLength(1);
+    expect(result.featureItems[0]).toMatchObject({
+      rank: 1,
+      domain: null,
+      url: null,
+      question: "Why?",
+      blockRankAbsolute: null,
+    });
   });
 
   it("extracts ai_overview citations from references or items, keyed by citation index", () => {
@@ -820,7 +872,7 @@ describe("parseSerpPayload", () => {
     expect(result.featureItems[0]!.blockRankAbsolute).toBeNull();
   });
 
-  it("produces no feature items for related_searches (no owner domain to attribute)", () => {
+  it("emits one related_searches item per suggestion, without owner", () => {
     const result = parseSerpPayload({
       tasks: [
         {
@@ -831,7 +883,8 @@ describe("parseSerpPayload", () => {
               items: [
                 {
                   type: "related_searches",
-                  items: ["seo tools", "best seo tools"],
+                  rank_absolute: 9,
+                  items: ["seo tools", "", { title: "best seo tools" }, 5],
                 },
               ],
             },
@@ -840,7 +893,88 @@ describe("parseSerpPayload", () => {
       ],
     });
     expect(result.features).toEqual(["related_searches"]);
-    expect(result.featureItems).toEqual([]);
+    expect(result.featureItems).toEqual([
+      {
+        type: "related_searches",
+        rank: 1,
+        domain: null,
+        url: null,
+        title: "seo tools",
+        blockRankAbsolute: 9,
+        rating: null,
+        phone: null,
+        cid: null,
+      },
+      {
+        type: "related_searches",
+        rank: 3,
+        domain: null,
+        url: null,
+        title: "best seo tools",
+        blockRankAbsolute: 9,
+        rating: null,
+        phone: null,
+        cid: null,
+      },
+    ]);
+  });
+
+  it("emits one flat paid item per ad and flags the SERP", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                {
+                  type: "paid",
+                  rank_group: 1,
+                  rank_absolute: 1,
+                  url: "https://ad.com/landing",
+                  domain: "ad.com",
+                  title: "Buy now",
+                },
+                {
+                  type: "paid",
+                  rank_group: 2,
+                  rank_absolute: 2,
+                  title: "Ad without link",
+                },
+                { type: "paid", rank_group: 3, rank_absolute: 3 },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.features).toEqual(["paid"]);
+    expect(result.items).toEqual([]);
+    expect(result.featureItems).toEqual([
+      {
+        type: "paid",
+        rank: 1,
+        domain: "ad.com",
+        url: "https://ad.com/landing",
+        title: "Buy now",
+        blockRankAbsolute: 1,
+        rating: null,
+        phone: null,
+        cid: null,
+      },
+      {
+        type: "paid",
+        rank: 2,
+        domain: null,
+        url: null,
+        title: "Ad without link",
+        blockRankAbsolute: 2,
+        rating: null,
+        phone: null,
+        cid: null,
+      },
+    ]);
   });
 
   it("captures SERP-level metadata (se_results_count, check_url, item_types, spell, refinement_chips)", () => {

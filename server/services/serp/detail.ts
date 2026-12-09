@@ -10,6 +10,7 @@ import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { KeywordRankingDetail } from "~~/shared/types/serp-rankings";
 import { subtractDaysIso, toIsoDate } from "./clock";
+import { summarizeAiOverview } from "./ai-overview";
 import { summarizeCompareSites } from "./compare-sites";
 import {
   loadTrackedKeywordGroupsWithRules,
@@ -17,6 +18,8 @@ import {
 } from "./group-resolve";
 import {
   aggregateRankHistory,
+  latestMonthlySearches,
+  normalizeCompetition,
   toFeatures,
   toItems,
   type RankHistoryRow,
@@ -198,11 +201,15 @@ export async function getTrackedKeywordDetail(
     change: agg.change,
     features: latest ? toFeatures(latest.features) : [],
     searchVolume: volume?.searchVolume ?? null,
+    cpc: volume?.cpc ?? null,
+    competition: normalizeCompetition(volume?.competition),
+    monthlySearches: latestMonthlySearches(volume?.monthlySearches),
     gscAvgPosition,
     gscClicks,
     gscClicksChangePercent,
     lastMeasuredAt: latest ? latest.fetchedAt.toISOString() : null,
     pending: !latest,
     compareSites: summarizeCompareSites(windowRows, latest, domain),
+    aiOverview: summarizeAiOverview(windowRows, domain),
   };
 }

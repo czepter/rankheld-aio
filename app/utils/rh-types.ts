@@ -9,6 +9,10 @@ export type RhKpiItem = {
   unit?: string;
   change?: string | null;
   tone?: DeltaTone;
+  /** A neutral second line below the change. */
+  note?: string;
+  /** A small bar chart under the number, oldest first; one bar is marked. */
+  bars?: Array<{ value: number; current: boolean; label?: string }>;
 };
 
 export type RhFact = {

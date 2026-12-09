@@ -129,6 +129,11 @@ const deltaText = computed(() => {
       <RhChip v-if="isOwn" tone="blue">
         {{ t("detail.keyword.serp.ownTag") }}
       </RhChip>
+      <RhChip v-if="item.ownProfile" tone="blue" class="max-w-[180px]">
+        <span class="truncate">{{
+          t("serp.detail.snapshot.profileTag", { label: item.ownProfile.label })
+        }}</span>
+      </RhChip>
       <RhChip v-if="isCompetitor" class="max-w-[180px]">
         <span class="truncate">{{
           competitorLabel ?? t("serp.detail.snapshot.competitorTag")
