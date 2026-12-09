@@ -237,6 +237,11 @@ export async function estimateBulkKeywords(
     medium: ZERO_USD_RANGE,
     high: ZERO_USD_RANGE,
   };
+  const byFrequencyAll: Record<SerpFetchFrequency, UsdRange> = {
+    low: ZERO_USD_RANGE,
+    medium: ZERO_USD_RANGE,
+    high: ZERO_USD_RANGE,
+  };
   const byMeasureMode: Record<SerpMeasureMode, UsdRange> = {
     once: ZERO_USD_RANGE,
     be_sure: ZERO_USD_RANGE,
@@ -245,6 +250,12 @@ export async function estimateBulkKeywords(
   for (const row of rows) {
     const frequency = frequencyOrMedium(row.fetchFrequency);
     const mode = modeOrOnce(row.measureMode);
+    for (const tier of SERP_FETCH_FREQUENCIES) {
+      byFrequencyAll[tier] = addUsdRanges(
+        byFrequencyAll[tier],
+        monthlyRangeFor(row.keyword, tier, mode),
+      );
+    }
     if (!row.active) {
       reactivate = addUsdRanges(
         reactivate,
@@ -278,6 +289,11 @@ export async function estimateBulkKeywords(
       low: roundUsdRange(byFrequency.low),
       medium: roundUsdRange(byFrequency.medium),
       high: roundUsdRange(byFrequency.high),
+    },
+    byFrequencyAll: {
+      low: roundUsdRange(byFrequencyAll.low),
+      medium: roundUsdRange(byFrequencyAll.medium),
+      high: roundUsdRange(byFrequencyAll.high),
     },
     byMeasureMode: {
       once: roundUsdRange(byMeasureMode.once),

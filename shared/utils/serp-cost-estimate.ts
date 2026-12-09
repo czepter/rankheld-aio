@@ -215,6 +215,11 @@ export type BulkCostEstimate = SerpCostBasis & {
   current: UsdRange;
   /** Monthly cost of the selected active rows if they ran on that cadence. */
   byFrequency: Record<SerpFetchFrequency, UsdRange>;
+  /**
+   * Like `byFrequency`, but over every selected row, paused ones included: what
+   * the selection would cost per month if all of it ran on that cadence.
+   */
+  byFrequencyAll: Record<SerpFetchFrequency, UsdRange>;
   /** Monthly cost of the selected active rows if they measured in that mode. */
   byMeasureMode: Record<SerpMeasureMode, UsdRange>;
   /** Monthly cost added by reactivating the selected paused rows. */
