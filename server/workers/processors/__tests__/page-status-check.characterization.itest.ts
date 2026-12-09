@@ -222,9 +222,15 @@ describeIntegration("processPageStatusCheck", () => {
         if (url === "https://example.com/story") {
           return htmlResponse(
             `<html><head><title>Example Story</title>
+              <meta name="description" content="A story.">
               <link rel="canonical" href="/story">
               <meta name="robots" content="index, follow">
-            </head><body>ok</body></html>`,
+            </head><body>
+              <nav><a href="/">Home</a></nav>
+              <main><h1>Hello World</h1>
+                <p>Some words here <a href="/other">link</a> and <img src="a.png"></p></main>
+              <footer>Imprint</footer>
+            </body></html>`,
           );
         }
         if (url === "https://example.com/robots.txt")
@@ -265,6 +271,16 @@ describeIntegration("processPageStatusCheck", () => {
         canonicalUrl: "https://example.com/story",
         metaRobots: "index, follow",
         title: "Example Story", // read from the document
+        metaDescription: "A story.",
+        h1Texts: ["Hello World"],
+        imagesMissingAlt: 1,
+        // Main content only: the nav and the footer are the frame.
+        contentHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        mainWordCount: 7,
+        contentInternalLinkCount: 1,
+        frameHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        frameInternalLinkCount: 1,
+        extractionVersion: 1,
         robotsBlocked: false,
         redirectChain: [],
         errorMessage: null, // statusCode !== null -> errorMessage forced to null on insert
@@ -813,6 +829,12 @@ describeIntegration("processPageStatusCheck", () => {
           statusCode: null,
           errorMessage: "connect ECONNREFUSED",
           title: null, // not read: unknown, not empty
+          metaDescription: null,
+          h1Texts: null,
+          contentHash: null,
+          mainWordCount: null,
+          frameHash: null,
+          extractionVersion: null,
         }),
       );
     });

@@ -484,6 +484,17 @@ export async function makePageStateEvent(input: {
   xRobotsTag?: string | null;
   redirectCount?: number | null;
   title?: string | null;
+  wordCount?: number | null;
+  responseTimeMs?: number | null;
+  metaDescription?: string | null;
+  h1Texts?: string[] | null;
+  contentHash?: string | null;
+  imagesMissingAlt?: number | null;
+  mainWordCount?: number | null;
+  contentInternalLinkCount?: number | null;
+  frameHash?: string | null;
+  frameInternalLinkCount?: number | null;
+  extractionVersion?: number | null;
 }) {
   await db.insert(pageStateEvents).values({
     pageId: input.pageId,
@@ -499,6 +510,17 @@ export async function makePageStateEvent(input: {
     xRobotsTag: input.xRobotsTag ?? null,
     redirectCount: input.redirectCount ?? null,
     title: input.title ?? null,
+    wordCount: input.wordCount ?? null,
+    responseTimeMs: input.responseTimeMs ?? null,
+    metaDescription: input.metaDescription ?? null,
+    h1Texts: input.h1Texts ?? null,
+    contentHash: input.contentHash ?? null,
+    imagesMissingAlt: input.imagesMissingAlt ?? null,
+    mainWordCount: input.mainWordCount ?? null,
+    contentInternalLinkCount: input.contentInternalLinkCount ?? null,
+    frameHash: input.frameHash ?? null,
+    frameInternalLinkCount: input.frameInternalLinkCount ?? null,
+    extractionVersion: input.extractionVersion ?? null,
   });
 }
 

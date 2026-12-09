@@ -1067,6 +1067,22 @@ export const pageStateEvents = pgTable("page_state_events", {
   wordCount: integer("word_count"),
   /** Null when the check read no signals: unknown, not an empty title. */
   title: text("title"),
+  /* Like `title`: null when the check read no signals, so null is "unknown". */
+  metaDescription: text("meta_description"),
+  h1Texts: jsonb("h1_texts").$type<string[]>(),
+  contentHash: text("content_hash"),
+  imagesMissingAlt: integer("images_missing_alt"),
+  /*
+   * Read from the main content, apart from the frame the whole site shares.
+   * Only rows with the same `extractionVersion` are comparable; a null version
+   * is a row from before the main content was read, or an unread check.
+   */
+  contentHash: text("content_hash"),
+  mainWordCount: integer("main_word_count"),
+  contentInternalLinkCount: integer("content_internal_link_count"),
+  frameHash: text("frame_hash"),
+  frameInternalLinkCount: integer("frame_internal_link_count"),
+  extractionVersion: smallint("extraction_version"),
 });
 
 // Relations for pages

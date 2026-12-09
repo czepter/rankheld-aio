@@ -315,6 +315,16 @@ export async function processPageStatusCheck(job: {
       wordCount: signals?.wordCount ?? null,
       // Null means the page was not read; a page read without a title is "".
       title: signals ? (signals.title?.trim() ?? "") : null,
+      // The same rule for the rest: unread is null, read-but-absent is "" or [].
+      metaDescription: signals ? (signals.metaDescription?.trim() ?? "") : null,
+      h1Texts: signals ? signals.h1Texts : null,
+      imagesMissingAlt: signals?.imagesMissingAlt ?? null,
+      contentHash: signals?.mainContentHash ?? null,
+      mainWordCount: signals?.mainWordCount ?? null,
+      contentInternalLinkCount: signals?.mainInternalLinkCount ?? null,
+      frameHash: signals?.frameHash ?? null,
+      frameInternalLinkCount: signals?.frameInternalLinkCount ?? null,
+      extractionVersion: signals?.extractionVersion ?? null,
       robotsBlocked,
       errorMessage,
     });

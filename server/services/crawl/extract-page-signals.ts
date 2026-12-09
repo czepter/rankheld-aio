@@ -4,8 +4,18 @@
 import { createHash } from "node:crypto";
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
 
-type Node = DefaultTreeAdapterTypes.Node;
-type Element = DefaultTreeAdapterTypes.Element;
+import {
+  attr,
+  collapse,
+  INLINE,
+  isElement,
+  NOT_VISIBLE,
+  UNCOLLAPSED,
+  walk,
+  type Element,
+  type Node,
+} from "./html-tree";
+import { EXTRACTION_VERSION, extractMainContent } from "./main-content";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
@@ -46,6 +56,17 @@ export type PageSignals = {
   headingSequence: string;
   wordCount: number;
   contentHash: string | null;
+  /**
+   * The same, read from the main content only: the frame the whole site shares
+   * (navigation, footer, sidebars, banners) is left out and hashed on its own.
+   */
+  mainWordCount: number;
+  mainContentHash: string | null;
+  mainInternalLinkCount: number;
+  frameHash: string | null;
+  frameInternalLinkCount: number;
+  /** Which reading of the main content produced these values. */
+  extractionVersion: number;
   imageCount: number;
   imagesMissingAlt: number;
   canonicalHtml: string | null;
@@ -116,22 +137,11 @@ function decode(body: Buffer, contentType: string | null): string {
 
 /* ── Small helpers ──────────────────────────────────────────────────────── */
 
-/** Matches only what has to change: most whitespace is a single space already. */
-const UNCOLLAPSED = /\s{2,}|[^\S ]/g;
-
-function collapse(value: string): string {
-  return value.replace(UNCOLLAPSED, " ").trim();
-}
-
 /** Cuts without splitting a surrogate pair, which Postgres `jsonb` refuses. */
 function cut(value: string, max: number): string {
   if (value.length <= max) return value;
   const last = value.charCodeAt(max - 1);
   return value.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max);
-}
-
-function attr(element: Element, name: string): string | undefined {
-  return element.attrs.find((a) => a.name === name)?.value;
 }
 
 function tokens(value: string | undefined): string[] {
@@ -146,57 +156,6 @@ function httpUrl(value: string, base: string): URL | null {
     return null;
   }
 }
-
-/* ── Tree walking ───────────────────────────────────────────────────────── */
-
-/**
- * Depth first, in document order, without recursion. `enter` returning `false`
- * skips the element's children; `<template>` content is never visited.
- */
-function walk(
-  root: Node,
-  enter: (node: Node) => unknown,
-  leave?: (node: Node) => void,
-): void {
-  const stack: { node: Node; leaving: boolean }[] = [
-    { node: root, leaving: false },
-  ];
-  while (stack.length > 0) {
-    const { node, leaving } = stack.pop()!;
-    if (leaving) {
-      leave!(node);
-      continue;
-    }
-    if (enter(node) === false) continue;
-    if (leave) stack.push({ node, leaving: true });
-    if ("childNodes" in node) {
-      for (let i = node.childNodes.length - 1; i >= 0; i--) {
-        stack.push({ node: node.childNodes[i]!, leaving: false });
-      }
-    }
-  }
-}
-
-function isElement(node: Node): node is Element {
-  return "tagName" in node;
-}
-
-/** Elements whose text runs on with the text around them. */
-const INLINE = new Set(
-  (
-    "a abbr b bdi bdo cite code data del dfn em font i ins kbd mark q rp rt " +
-    "ruby s samp small span strong sub sup time u var wbr"
-  ).split(" "),
-);
-
-const NOT_VISIBLE = new Set([
-  "script",
-  "style",
-  "noscript",
-  "template",
-  "svg",
-  "iframe",
-]);
 
 function visibleText(root: Node): string {
   const parts: string[] = [];
@@ -345,6 +304,12 @@ function emptySignals(truncated: boolean): PageSignals {
     headingSequence: "",
     wordCount: 0,
     contentHash: null,
+    mainWordCount: 0,
+    mainContentHash: null,
+    mainInternalLinkCount: 0,
+    frameHash: null,
+    frameInternalLinkCount: 0,
+    extractionVersion: EXTRACTION_VERSION,
     imageCount: 0,
     imagesMissingAlt: 0,
     canonicalHtml: null,
@@ -576,13 +541,27 @@ function read(input: PageSignalsInput): PageSignals {
   );
   signals.scriptCount = byTag("script").length;
 
-  readLinks(
-    byTag("a"),
-    label,
-    base,
-    new Set([...input.siteHosts].map((host) => host.toLowerCase())),
-    signals,
+  const siteHosts = new Set(
+    [...input.siteHosts].map((host) => host.toLowerCase()),
   );
+  readLinks(byTag("a"), label, base, siteHosts, signals);
+
+  if (body) {
+    const main = extractMainContent(body, {
+      countWords: (value) => countWords(value, lang),
+      resolveLink: (href) => {
+        const url = httpUrl(href, base);
+        if (!url) return null;
+        url.hash = "";
+        return { internal: siteHosts.has(url.hostname), target: url };
+      },
+    });
+    signals.mainWordCount = main.wordCount;
+    signals.mainContentHash = main.hash;
+    signals.mainInternalLinkCount = main.internalLinkCount;
+    signals.frameHash = main.frameHash;
+    signals.frameInternalLinkCount = main.frameInternalLinkCount;
+  }
 
   const text = body ? visibleText(body) : "";
   signals.wordCount = countWords(text, lang);
