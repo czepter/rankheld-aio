@@ -219,6 +219,7 @@ describe("useAppNav German output", () => {
       {
         OnPage: [
           ["Übersicht", "/project/p/onpage"],
+          ["Ereignisse", "/project/p/onpage/events"],
           ["Seiten", "/project/p/onpage/pages"],
           ["Seitengruppen", "/project/p/onpage/pages/groups"],
           ["Sitemaps", "/project/p/onpage/sitemaps"],

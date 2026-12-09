@@ -1,0 +1,325 @@
+import { describe, expect, it } from "vitest";
+
+import type { OnpageEvent } from "~~/shared/types/onpage-events";
+
+import {
+  dayHeading,
+  detailText,
+  eventChip,
+  eventDetail,
+  eventKpis,
+  eventLabel,
+  eventLink,
+  eventsCsv,
+  eventTime,
+  formatDuration,
+  formatVital,
+  groupByDay,
+  matchesFilters,
+  severityCounts,
+  urlListRest,
+} from "./onpage-events";
+
+const DOMAIN = "https://example.com";
+
+const event = (extra: Partial<OnpageEvent> = {}): OnpageEvent => ({
+  id: "e1",
+  kind: "status-changed",
+  category: "reachability",
+  severity: "warn",
+  recovery: false,
+  at: "2026-11-29T03:31:00.000Z",
+  count: 1,
+  pageCuid: "page-1",
+  sitemapCuid: null,
+  url: "https://example.com/blog/gsc-limits",
+  data: { statusFrom: "200", statusTo: "404" },
+  ...extra,
+});
+
+describe("times and days", () => {
+  it("reads times in Berlin", () => {
+    expect(eventTime("2026-11-29T04:12:00.000Z")).toBe("05:12");
+    expect(eventTime("2026-07-01T04:12:00.000Z")).toBe("06:12");
+  });
+
+  it("names today, yesterday and older days", () => {
+    const now = new Date("2026-11-29T10:00:00.000Z");
+    expect(dayHeading("2026-11-29", now)).toBe("Heute, 29. November");
+    expect(dayHeading("2026-11-28", now)).toBe("Gestern, 28. November");
+    expect(dayHeading("2026-11-27", now)).toBe("27. November");
+  });
+
+  it("groups by Berlin day, so a late evening stays on its own day", () => {
+    const now = new Date("2026-11-29T10:00:00.000Z");
+    const days = groupByDay(
+      [
+        event({ id: "a", at: "2026-11-29T04:00:00.000Z" }),
+        event({ id: "b", at: "2026-11-28T23:30:00.000Z" }), // 00:30 on the 29th in Berlin
+        event({ id: "c", at: "2026-11-28T10:00:00.000Z" }),
+      ],
+      now,
+    );
+    expect(
+      days.map((day) => [day.heading, day.events.map((e) => e.id)]),
+    ).toEqual([
+      ["Heute, 29. November", ["a", "b"]],
+      ["Gestern, 28. November", ["c"]],
+    ]);
+  });
+
+  it("says how long something lasted", () => {
+    const at = (iso: string) => `2026-11-29T${iso}.000Z`;
+    expect(formatDuration(at("04:00:00"), at("04:20:00"))).toBe(
+      "unter einer Stunde",
+    );
+    expect(formatDuration(at("01:00:00"), at("06:00:00"))).toBe("5 Stunden");
+    expect(formatDuration("2026-11-26T04:00:00.000Z", at("04:00:00"))).toBe(
+      "3 Tagen",
+    );
+    expect(formatDuration(at("04:00:00"), at("04:00:00"))).toBeNull();
+  });
+});
+
+describe("rows", () => {
+  it("labels kinds and the vital that changed", () => {
+    expect(eventLabel(event())).toBe("Status geändert");
+    expect(
+      eventLabel(event({ kind: "cwv-worse", data: { metric: "LCP" } })),
+    ).toBe("LCP schlechter");
+    expect(
+      eventLabel(event({ kind: "cwv-better", data: { metric: "INP" } })),
+    ).toBe("INP besser");
+  });
+
+  it("formats vitals the German way", () => {
+    expect(formatVital("LCP", 2.1)).toBe("2,1 s");
+    expect(formatVital("INP", 310.4)).toBe("310 ms");
+    expect(formatVital("CLS", 0.25)).toBe("0,25");
+  });
+
+  it("writes the second line of a status change and a flapping page", () => {
+    expect(detailText(eventDetail(event(), DOMAIN))).toBe("HTTP 200→404");
+    const flapping = event({
+      kind: "status-flapping",
+      count: 12,
+      at: "2026-11-28T03:40:00.000Z",
+      data: { statusFrom: "200", statusTo: "500", statusLast: "500" },
+    });
+    expect(detailText(eventDetail(flapping, DOMAIN))).toBe(
+      "HTTP 200↔500 · instabil, zuletzt 500 um 04:40",
+    );
+    expect(eventChip(flapping)).toEqual({ text: "12× in 24 h", hot: true });
+  });
+
+  it("mentions the downtime of a recovery only when it is known", () => {
+    const recovered = event({
+      kind: "recovered",
+      at: "2026-11-28T04:35:00.000Z",
+      data: {
+        statusFrom: "503",
+        statusTo: "200",
+        downSince: "2026-11-26T04:35:00.000Z",
+      },
+    });
+    expect(detailText(eventDetail(recovered, DOMAIN))).toBe(
+      "HTTP 503→200 · war seit 2 Tagen nicht erreichbar",
+    );
+    expect(
+      detailText(
+        eventDetail(
+          { ...recovered, data: { statusFrom: "503", statusTo: "200" } },
+          DOMAIN,
+        ),
+      ),
+    ).toBe("HTTP 503→200");
+  });
+
+  it("writes vitals with both values and ratings", () => {
+    const cwv = event({
+      kind: "cwv-worse",
+      category: "cwv",
+      data: {
+        metric: "LCP",
+        valueFrom: 2.1,
+        valueTo: 4.3,
+        bucketFrom: "good",
+        bucketTo: "poor",
+        device: "mobile",
+      },
+    });
+    expect(detailText(eventDetail(cwv, DOMAIN))).toBe(
+      "LCP 2,1 s→4,3 s · gut → schlecht, mobil",
+    );
+  });
+
+  it("shows canonical and redirect targets as paths", () => {
+    const canonical = event({
+      kind: "canonical-changed",
+      data: {
+        canonicalFrom: "https://example.com/de/preise",
+        canonicalTo: "https://example.com/preise",
+      },
+    });
+    expect(detailText(eventDetail(canonical, DOMAIN))).toBe(
+      "Canonical /de/preise→/preise",
+    );
+  });
+
+  it("writes sitemap changes and failure series", () => {
+    const changed = event({
+      kind: "sitemap-changed",
+      pageCuid: null,
+      sitemapCuid: "sitemap-1",
+      url: "https://example.com/blog/sitemap.xml",
+      data: { added: 12, removed: 3, total: 321 },
+    });
+    expect(detailText(eventDetail(changed, DOMAIN))).toBe(
+      "+12 neue und −3 entfernte URLs · jetzt 321 URLs",
+    );
+    expect(
+      detailText(
+        eventDetail(
+          { ...changed, data: { added: 1, removed: 0, total: 5 } },
+          DOMAIN,
+        ),
+      ),
+    ).toBe("+1 neue URL · jetzt 5 URLs");
+
+    const failing = event({
+      kind: "sitemap-unreachable",
+      count: 3,
+      data: {
+        errorMessage: "HTTP 503",
+        failingSince: "2026-11-27T04:00:00.000Z",
+      },
+    });
+    expect(detailText(eventDetail(failing, DOMAIN))).toBe(
+      "HTTP 503 · seit 27.11., jeder Versuch schlägt fehl",
+    );
+    expect(eventChip(failing)).toEqual({ text: "3×", hot: true });
+    expect(eventChip({ ...failing, count: 1 })).toBeNull();
+    expect(eventChip(event())).toBeNull();
+  });
+
+  it("counts the URLs a capped list leaves out", () => {
+    const changed = event({
+      kind: "sitemap-changed",
+      data: {
+        added: 12,
+        removed: 3,
+        addedUrls: ["/a", "/b", "/c", "/d", "/e", "/f", "/g", "/h"],
+        removedUrls: ["/x", "/y", "/z"],
+      },
+    });
+    expect(urlListRest(changed)).toEqual({ added: 4, removed: 0 });
+  });
+
+  it("links pages and sitemaps to their detail pages", () => {
+    expect(eventLink(event(), "proj")).toBe(
+      "/project/proj/onpage/pages/page-1",
+    );
+    expect(
+      eventLink(
+        event({
+          pageCuid: null,
+          sitemapCuid: "sitemap-abc",
+          url: "https://example.com/s.xml",
+        }),
+        "proj",
+      ),
+    ).toBe("/project/proj/onpage/sitemaps/sitemap-abc");
+  });
+});
+
+describe("filters and numbers", () => {
+  const list = [
+    event({ id: "1", severity: "err", category: "indexing" }),
+    event({ id: "2", severity: "warn" }),
+    event({
+      id: "3",
+      severity: "info",
+      url: "https://example.com/tools/ctr",
+    }),
+  ];
+  const none = { severity: "all", category: "all", text: "" } as const;
+
+  it("filters by severity, kind and URL text", () => {
+    expect(
+      list.filter((e) => matchesFilters(e, { ...none, severity: "err" })),
+    ).toHaveLength(1);
+    expect(
+      list.filter((e) =>
+        matchesFilters(e, { ...none, category: "reachability" }),
+      ),
+    ).toHaveLength(2);
+    expect(
+      list
+        .filter((e) => matchesFilters(e, { ...none, text: " CTR " }))
+        .map((e) => e.id),
+    ).toEqual(["3"]);
+  });
+
+  it("counts severities under the other filters, not under their own", () => {
+    expect(severityCounts(list, { ...none, severity: "err" })).toEqual({
+      all: 3,
+      err: 1,
+      warn: 1,
+      info: 1,
+    });
+    expect(severityCounts(list, { ...none, category: "indexing" })).toEqual({
+      all: 1,
+      err: 1,
+      warn: 0,
+      info: 0,
+    });
+  });
+
+  it("builds the four figures with changes against the period before", () => {
+    const counts = {
+      total: 66,
+      err: 6,
+      warn: 19,
+      info: 41,
+      recoveries: 9,
+      pages: 48,
+      sitemaps: 2,
+    };
+    const before = { ...counts, err: 2, warn: 19 };
+    const kpis = eventKpis(counts, before, 7);
+
+    expect(kpis[0]).toMatchObject({
+      label: "Ereignisse, 7 Tage",
+      value: "66",
+      note: "auf 48 Seiten und 2 Sitemaps",
+    });
+    expect(kpis[1]).toMatchObject({
+      value: "6",
+      change: "+4 gegenüber den 7 Tagen davor",
+      tone: "worse",
+    });
+    expect(kpis[2]).toMatchObject({
+      change: "±0 gegenüber den 7 Tagen davor",
+      tone: "neutral",
+    });
+    expect(kpis[3]).toMatchObject({ value: "41", note: "davon 9 Erholungen" });
+    expect(eventKpis(counts, { ...counts, err: 9 }, 30)[1]).toMatchObject({
+      change: "−3 gegenüber den 30 Tagen davor",
+      tone: "better",
+    });
+  });
+});
+
+describe("csv", () => {
+  it("writes one row per event with German headings and the text of the row", () => {
+    const csv = eventsCsv([event()], DOMAIN);
+    const [header, row] = csv.replace("﻿", "").trim().split("\r\n");
+
+    expect(header).toBe(
+      "Zeitpunkt,Schwere,Art,Ereignis,URL,Änderung,Anzahl,Erholung",
+    );
+    expect(row).toBe(
+      "2026-11-29T03:31:00.000Z,Warnung,Erreichbarkeit,Status geändert,https://example.com/blog/gsc-limits,HTTP 200→404,1,nein",
+    );
+  });
+});
