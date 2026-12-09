@@ -8,6 +8,7 @@ import type {
   OnpageEventData,
   OnpageEventKind,
 } from "~~/shared/types/onpage-events";
+import { ONPAGE_EVENT_THRESHOLDS as LIMITS } from "~~/shared/utils/onpage-event-thresholds";
 
 /**
  * Page events: every row here is a check that differs from the check before
@@ -35,9 +36,12 @@ export function statusState(
   return errorMessage !== null ? NO_RESPONSE : null;
 }
 
+/** `safe-fetch` words a loop "Redirect loop at <url>". */
+const isLoop = (message: string | null) => /redirect loop/i.test(message ?? "");
+
 const isDown = (state: string) => state === NO_RESPONSE || Number(state) >= 400;
 
-function base(
+export function base(
   page: PageIdentityRow,
   kind: OnpageEventKind,
   category: OnpageEvent["category"],
@@ -74,6 +78,8 @@ function statusEvents(
   for (const row of [...rows].sort((a, b) => a.capturedMs - b.capturedMs)) {
     const page = pages.get(row.pageId);
     if (!page) continue;
+    // A new redirect loop is reported by `deriveRedirectLoops`.
+    if (isLoop(row.errorMessage) && !isLoop(row.prevErrorMessage)) continue;
 
     const from = statusState(row.prevStatusCode, row.prevErrorMessage);
     const to = statusState(row.statusCode, row.errorMessage);
@@ -183,11 +189,34 @@ export function deriveStatusEvents(
   return collapseFlapping(statusEvents(rows, pages));
 }
 
+/**
+ * A page whose redirects lead back to themselves, from the first check that
+ * says so. The check reached a first response, so it is not a status change.
+ */
+export function deriveRedirectLoops(
+  rows: readonly StatusTransitionRow[],
+  pages: PageLookup,
+): OnpageEvent[] {
+  const events: OnpageEvent[] = [];
+  for (const row of rows) {
+    const page = pages.get(row.pageId);
+    if (!page || !isLoop(row.errorMessage) || isLoop(row.prevErrorMessage)) {
+      continue;
+    }
+    events.push(
+      base(page, "redirect-loop", "redirects", "err", row.capturedMs, {
+        errorMessage: row.errorMessage,
+      }),
+    );
+  }
+  return events;
+}
+
 /* ── Indexing and redirects ────────────────────────────────────────────── */
 
 const NOINDEX = /\bnoindex\b|\bnone\b/i;
 
-const hasNoindex = (meta: string | null, header: string | null) =>
+export const hasNoindex = (meta: string | null, header: string | null) =>
   NOINDEX.test(meta ?? "") || NOINDEX.test(header ?? "");
 
 /** Meta robots and X-Robots-Tag as one readable value, null when both are unset. */
@@ -281,6 +310,20 @@ export function deriveSignalEvents(
           {},
           !row.robotsBlocked,
         ),
+      );
+    }
+
+    if (
+      row.redirectCount !== null &&
+      row.prevRedirectCount !== null &&
+      row.prevRedirectCount <= LIMITS.redirectChainOk &&
+      row.redirectCount >= LIMITS.redirectChainLong
+    ) {
+      events.push(
+        base(page, "redirect-chain-longer", "redirects", "warn", at, {
+          chainFrom: row.prevRedirectCount,
+          chainTo: row.redirectCount,
+        }),
       );
     }
 

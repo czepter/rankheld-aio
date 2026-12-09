@@ -10,6 +10,7 @@ import {
   eventKpis,
   eventLabel,
   eventLink,
+  eventPath,
   eventsCsv,
   eventTime,
   formatDuration,
@@ -253,6 +254,197 @@ describe("title rows", () => {
         ),
       ),
     ).toBe("„Alt“→kein Title mehr");
+  });
+});
+
+describe("rows of the further kinds", () => {
+  const line = (extra: Partial<OnpageEvent>) => {
+    const row = event(extra);
+    return {
+      label: eventLabel(row),
+      detail: detailText(eventDetail(row, DOMAIN)),
+    };
+  };
+
+  it("writes response time, chains and loops", () => {
+    expect(
+      line({
+        kind: "response-slower",
+        data: { msFrom: 640, msTo: 2480 },
+      }),
+    ).toEqual({
+      label: "Antwortzeit schlechter",
+      detail:
+        "Antwortzeit 640 ms→2.480 ms · Median der letzten 3 Abrufe gegenüber den 3 davor",
+    });
+    expect(
+      line({ kind: "response-faster", data: { msFrom: 12_000, msTo: 900 } })
+        .detail,
+    ).toContain("12,0 s→900 ms");
+    expect(
+      line({
+        kind: "redirect-chain-longer",
+        data: { chainFrom: 1, chainTo: 3 },
+      }),
+    ).toEqual({
+      label: "Weiterleitungskette länger",
+      detail: "1 Weiterleitung→3 Weiterleitungen",
+    });
+    expect(
+      line({
+        kind: "redirect-loop",
+        data: { errorMessage: "Redirect loop at https://example.com/a" },
+      }),
+    ).toEqual({
+      label: "Weiterleitungsschleife",
+      detail: "Redirect loop at https://example.com/a",
+    });
+  });
+
+  it("writes Lighthouse scores and failed runs with their number", () => {
+    expect(
+      line({
+        kind: "lighthouse-dropped",
+        data: {
+          scoreMetric: "seo",
+          scoreFrom: 92,
+          scoreTo: 70,
+          device: "desktop",
+        },
+      }),
+    ).toEqual({
+      label: "Lighthouse-Score gefallen",
+      detail: "SEO 92→70 Punkte · Desktop",
+    });
+    const failed = event({
+      kind: "cwv-run-failed",
+      count: 3,
+      data: { errorMessage: "Lighthouse timeout", device: "mobile" },
+    });
+    expect(eventLabel(failed)).toBe("CWV-Messung fehlgeschlagen");
+    expect(eventChip(failed)).toEqual({ text: "3×", hot: true });
+    expect(eventChip({ ...failed, count: 1 })).toBeNull();
+  });
+
+  it("names what a sitemap URL contradicts", () => {
+    expect(
+      line({ kind: "sitemap-page-conflict", data: { conflict: "404" } }).label,
+    ).toBe("In Sitemap, aber 404");
+    expect(
+      line({
+        kind: "sitemap-page-conflict",
+        data: { conflict: "Weiterleitung" },
+      }).label,
+    ).toBe("In Sitemap, aber Weiterleitung");
+    expect(line({ kind: "sitemap-page-removed", data: {} }).label).toBe(
+      "Aus Sitemap entfernt",
+    );
+  });
+
+  it("links an audit row to its run and counts its findings", () => {
+    const audit = event({
+      kind: "audit-new-findings",
+      category: "audit",
+      pageCuid: null,
+      url: "",
+      count: 12,
+      data: { auditRunCuid: "run-9", newCritical: 2, newWarning: 10 },
+    });
+    expect(eventLabel(audit)).toBe("Site-Audit: 12 neue Befunde");
+    expect(detailText(eventDetail(audit, DOMAIN))).toBe(
+      "2 kritisch, 10 Warnungen seit dem Audit davor",
+    );
+    expect(eventLink(audit, "proj-1")).toBe(
+      "/project/proj-1/onpage/audit/run-9",
+    );
+    expect(eventLabel({ ...audit, count: 1 })).toBe(
+      "Site-Audit: 1 neuer Befund",
+    );
+  });
+
+  it("writes content events with German numbers", () => {
+    expect(
+      line({
+        kind: "content-shortened",
+        data: { wordsFrom: 1240, wordsTo: 310 },
+      }),
+    ).toEqual({
+      label: "Inhalt stark gekürzt",
+      detail: "Wörter 1.240→310 · Hauptinhalt",
+    });
+    expect(line({ kind: "content-changed", data: {} }).detail).toBe(
+      "Der Hauptinhalt hat sich geändert",
+    );
+    expect(
+      line({
+        kind: "meta-description-removed",
+        data: { metaFrom: "Alt", metaTo: "" },
+      }).detail,
+    ).toBe("„Alt“→keine Description mehr");
+    expect(
+      line({
+        kind: "h1-multiple",
+        data: { h1From: ["Eins"], h1To: ["Eins", "Zwei"] },
+      }),
+    ).toEqual({ label: "Mehrere H1", detail: "„Eins“→„Eins“, „Zwei“" });
+    expect(
+      line({ kind: "images-missing-alt", data: { imagesFrom: 2, imagesTo: 7 } })
+        .detail,
+    ).toBe("Bilder ohne Alt-Text 2→7");
+    expect(
+      line({
+        kind: "internal-links-dropped",
+        data: { linksFrom: 1200, linksTo: 40 },
+      }),
+    ).toEqual({
+      label: "Interne Links eingebrochen",
+      detail: "Interne Links im Inhalt 1.200→40",
+    });
+  });
+
+  it("shows rows for many pages with a page chip and no URL", () => {
+    const frame = event({
+      kind: "frame-changed",
+      category: "content",
+      severity: "warn",
+      pageCuid: null,
+      url: "",
+      count: 1200,
+      data: {
+        pages: 1200,
+        pagesChecked: 1210,
+        frameLinksFrom: 24_000,
+        frameLinksTo: 12_000,
+      },
+    });
+    expect(eventLabel(frame)).toBe("Seitenrahmen geändert");
+    expect(eventChip(frame)).toEqual({ text: "1.200 Seiten", hot: false });
+    expect(detailText(eventDetail(frame, DOMAIN))).toBe(
+      "Navigation, Kopf- oder Fußbereich auf 1.200 Seiten geändert · interne Links im Rahmen 24.000→12.000",
+    );
+    expect(eventPath(frame, DOMAIN)).toBe("Mehrere Seiten");
+    expect(eventLink(frame, "proj-1")).toBeNull();
+
+    const many = event({
+      kind: "content-changed-many",
+      pageCuid: null,
+      url: "",
+      count: 30,
+      data: { pages: 30, wordsDelta: -12 },
+    });
+    expect(detailText(eventDetail(many, DOMAIN))).toBe(
+      "Gleiche Änderung im Hauptinhalt auf 30 Seiten · je −12 Wörter",
+    );
+    expect(eventChip(many)).toEqual({ text: "30 Seiten", hot: false });
+  });
+
+  it("puts the new kinds into the CSV like any other row", () => {
+    const csv = eventsCsv(
+      [event({ kind: "response-slower", data: { msFrom: 640, msTo: 2480 } })],
+      DOMAIN,
+    );
+    expect(csv).toContain("Antwortzeit schlechter");
+    expect(csv).toContain("Antwortzeit 640 ms→2.480 ms");
   });
 });
 

@@ -226,6 +226,11 @@ export type VitalsTransitionRow = {
   prevLcp: number | null;
   prevInp: number | null;
   prevCls: number | null;
+  /** Lighthouse scores, 0 to 100. */
+  performanceScore: number | null;
+  seoScore: number | null;
+  prevPerformanceScore: number | null;
+  prevSeoScore: number | null;
 };
 
 /**
@@ -248,23 +253,31 @@ export async function listVitalsTransitions(
     prev_lcp: number | null;
     prev_inp: number | null;
     prev_cls: number | null;
+    performance_score: number | null;
+    seo_score: number | null;
+    prev_performance_score: number | null;
+    prev_seo_score: number | null;
   }>(sql`
     select page_id, captured_ms, device, lcp, inp, cls,
-      prev_lcp, prev_inp, prev_cls
+      prev_lcp, prev_inp, prev_cls,
+      performance_score, seo_score, prev_performance_score, prev_seo_score
     from (
       select page_id,
         (extract(epoch from captured_at) * 1000)::float8 as captured_ms,
         (extract(epoch from lag(captured_at) over w) * 1000)::float8
           as prev_captured_ms,
-        device, lcp, inp, cls,
+        device, lcp, inp, cls, performance_score, seo_score,
         lag(lcp) over w as prev_lcp,
         lag(inp) over w as prev_inp,
-        lag(cls) over w as prev_cls
+        lag(cls) over w as prev_cls,
+        lag(performance_score) over w as prev_performance_score,
+        lag(seo_score) over w as prev_seo_score
       from cwv_runs
       where project_id = ${projectId}
         and captured_at >= ${since.toISOString()}::timestamptz
         and error_message is null
-        and (lcp is not null or inp is not null or cls is not null)
+        and (lcp is not null or inp is not null or cls is not null
+          or performance_score is not null or seo_score is not null)
       window w as (partition by page_id, device order by captured_at)
     ) t
     where prev_captured_ms is not null
@@ -281,5 +294,59 @@ export async function listVitalsTransitions(
     prevLcp: row.prev_lcp,
     prevInp: row.prev_inp,
     prevCls: row.prev_cls,
+    performanceScore: row.performance_score,
+    seoScore: row.seo_score,
+    prevPerformanceScore: row.prev_performance_score,
+    prevSeoScore: row.prev_seo_score,
+  }));
+}
+
+/** A failed run, and whether the run before it for the page and device worked. */
+export type FailedRunRow = {
+  pageId: number;
+  capturedMs: number;
+  device: string;
+  errorMessage: string | null;
+  previousWorked: boolean;
+};
+
+/**
+ * Failed runs captured at or after `since`, oldest first, each marked with
+ * whether the run before it succeeded. A failure with no run before it inside
+ * the bound is left out: nothing shows that it followed a success.
+ */
+export async function listFailedRuns(
+  projectId: number,
+  since: Date,
+): Promise<FailedRunRow[]> {
+  const rows = await db.execute<{
+    page_id: number;
+    captured_ms: number;
+    device: string;
+    error_message: string | null;
+    previous_worked: boolean;
+  }>(sql`
+    select page_id, captured_ms, device, error_message, previous_worked
+    from (
+      select page_id,
+        (extract(epoch from captured_at) * 1000)::float8 as captured_ms,
+        device, error_message,
+        (lag(error_message) over w is null) as previous_worked,
+        (lag(captured_at) over w) is not null as has_previous
+      from cwv_runs
+      where project_id = ${projectId}
+        and captured_at >= ${since.toISOString()}::timestamptz
+      window w as (partition by page_id, device order by captured_at)
+    ) t
+    where error_message is not null and has_previous
+    order by captured_ms
+  `);
+
+  return rows.map((row) => ({
+    pageId: Number(row.page_id),
+    capturedMs: Number(row.captured_ms),
+    device: row.device,
+    errorMessage: row.error_message,
+    previousWorked: row.previous_worked,
   }));
 }

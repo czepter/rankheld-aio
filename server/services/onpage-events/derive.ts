@@ -1,6 +1,12 @@
-import type { VitalsTransitionRow } from "#server/repositories/cwv-run.repo";
+import type { NewFindingsRow } from "#server/repositories/audit-finding.repo";
 import type {
+  FailedRunRow,
+  VitalsTransitionRow,
+} from "#server/repositories/cwv-run.repo";
+import type {
+  CheckCountRow,
   PageIdentityRow,
+  ResponseTimeShiftRow,
   SignalTransitionRow,
   StatusTransitionRow,
 } from "#server/repositories/page.repo";
@@ -10,16 +16,22 @@ import type {
   OnpageEventCounts,
 } from "~~/shared/types/onpage-events";
 
-import { deriveCwvEvents } from "./derive-cwv";
+import { deriveAuditEvents } from "./derive-audit";
+import { deriveContentEvents } from "./derive-content";
+import { deriveCwvEvents, deriveCwvFailures } from "./derive-cwv";
 import {
   deriveDiscoveries,
+  deriveRedirectLoops,
   deriveSignalEvents,
   deriveStatusEvents,
 } from "./derive-pages";
 import {
+  deriveSitemapConflicts,
   deriveSitemapEvents,
   type SitemapChangeSource,
+  type SitemapUrlChange,
 } from "./derive-sitemaps";
+import { deriveResponseTimeEvents } from "./derive-timing";
 
 const DAY_MS = 86_400_000;
 
@@ -39,6 +51,15 @@ export type DeriveInput = {
   signalRows: readonly SignalTransitionRow[];
   vitalRows: readonly VitalsTransitionRow[];
   fetchRows: readonly SitemapFetchSinceRow[];
+  /** Optional readings; an omitted one yields no events of its kind. */
+  responseRows?: readonly ResponseTimeShiftRow[];
+  checkCounts?: readonly CheckCountRow[];
+  failedRuns?: readonly FailedRunRow[];
+  auditRows?: readonly NewFindingsRow[];
+  /** URLs of recent sitemap changes, to set against the pages' latest check. */
+  sitemapUrlChanges?: readonly SitemapUrlChange[];
+  /** Of the removed URLs, those some sitemap still lists. */
+  stillListed?: ReadonlySet<string>;
   sitemapCuid: (sitemapUrl: string) => string;
   /** Only events of these pages (sitemap events are left out), or no filter. */
   pageCuids?: ReadonlySet<string> | null;
@@ -96,13 +117,23 @@ export function deriveEvents(input: DeriveInput): DerivedEvents {
 
   const all = [
     ...deriveStatusEvents(input.statusRows, pageById),
+    ...deriveRedirectLoops(input.statusRows, pageById),
     ...deriveSignalEvents(input.signalRows, pageById),
+    ...deriveContentEvents(input.signalRows, pageById, input.checkCounts ?? []),
+    ...deriveResponseTimeEvents(input.responseRows ?? [], pageById),
     ...deriveCwvEvents(input.vitalRows, pageById),
+    ...deriveCwvFailures(input.failedRuns ?? [], pageById),
+    ...deriveSitemapConflicts(
+      input.sitemapUrlChanges ?? [],
+      new Map(input.pages.map((page) => [page.url, page])),
+      input.stillListed ?? new Set(),
+    ),
     ...deriveDiscoveries(
       input.pages,
       new Date(previousStart).toISOString().slice(0, 10),
     ),
     ...(filter ? [] : sitemap.events),
+    ...(filter ? [] : deriveAuditEvents(input.auditRows ?? [])),
   ].filter(
     (event) => !filter || (event.pageCuid && filter.has(event.pageCuid)),
   );

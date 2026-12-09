@@ -309,3 +309,31 @@ export async function listMembershipChangesForCrawl(
     removed: removed.map((row) => row.pageUrl),
   };
 }
+
+/**
+ * Of `urls`, those a sitemap still lists: the newest membership event of the
+ * URL in some sitemap is "added". Reads from `since`, which the caller keeps
+ * to the crawls it looks at.
+ */
+export async function listUrlsStillInSitemaps(
+  projectId: number,
+  urls: readonly string[],
+  since: Date,
+): Promise<Set<string>> {
+  if (urls.length === 0) return new Set();
+  const rows = await db.execute<{ page_url: string }>(sql`
+    select distinct page_url from (
+      select distinct on (sitemap_id, page_url) page_url, event
+      from sitemap_url_membership_events
+      where project_id = ${projectId}
+        and captured_at >= ${since.toISOString()}::timestamptz
+        and page_url in (${sql.join(
+          urls.map((url) => sql`${url}`),
+          sql`, `,
+        )})
+      order by sitemap_id, page_url, captured_at desc
+    ) latest
+    where event = 'added'
+  `);
+  return new Set(rows.map((row) => row.page_url));
+}

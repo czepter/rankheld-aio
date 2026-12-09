@@ -1070,7 +1070,6 @@ export const pageStateEvents = pgTable("page_state_events", {
   /* Like `title`: null when the check read no signals, so null is "unknown". */
   metaDescription: text("meta_description"),
   h1Texts: jsonb("h1_texts").$type<string[]>(),
-  contentHash: text("content_hash"),
   imagesMissingAlt: integer("images_missing_alt"),
   /*
    * Read from the main content, apart from the frame the whole site shares.

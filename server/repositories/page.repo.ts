@@ -23,6 +23,7 @@ import {
 } from "#server/db/schema.postgres";
 import { reduceLiveMembership } from "#server/repositories/sitemap-event.repo";
 import { subtractDaysIso } from "#server/utils/date-window";
+import { ONPAGE_EVENT_THRESHOLDS as LIMITS } from "~~/shared/utils/onpage-event-thresholds";
 
 export type PageRow = typeof pages.$inferSelect;
 
@@ -653,6 +654,11 @@ export type PageIdentityRow = {
   title: string | null;
   firstSeenDate: string | null;
   createdAt: Date;
+  /** The latest check, for events that compare a page with something else. */
+  statusCode: number | null;
+  redirectCount: number | null;
+  metaRobots: string | null;
+  xRobotsTag: string | null;
 };
 
 /** What the events timeline needs to name a page, without the crawl columns. */
@@ -667,6 +673,10 @@ export async function listIdentitiesByProjectId(
       title: pages.title,
       firstSeenDate: pages.firstSeenDate,
       createdAt: pages.createdAt,
+      statusCode: pages.statusCode,
+      redirectCount: pages.redirectCount,
+      metaRobots: pages.metaRobots,
+      xRobotsTag: pages.xRobotsTag,
     })
     .from(pages)
     .where(eq(pages.projectId, projectId))
@@ -682,6 +692,24 @@ export type StatusTransitionRow = {
   errorMessage: string | null;
   prevStatusCode: number | null;
   prevErrorMessage: string | null;
+};
+
+/** What a check read of the content, the columns of `page_state_events`. */
+export type ContentReading = {
+  title: string | null;
+  metaDescription: string | null;
+  h1Texts: string[] | null;
+  imagesMissingAlt: number | null;
+  /** Of the whole page, as stored before the main content was read apart. */
+  wordCount: number | null;
+  /** Of the main content only. */
+  contentHash: string | null;
+  mainWordCount: number | null;
+  contentInternalLinkCount: number | null;
+  frameHash: string | null;
+  frameInternalLinkCount: number | null;
+  /** Rows are only comparable when they carry the same version. */
+  extractionVersion: number | null;
 };
 
 export type SignalTransitionRow = {
@@ -703,6 +731,8 @@ export type SignalTransitionRow = {
   prevRedirectCount: number | null;
   title: string | null;
   prevTitle: string | null;
+  content: ContentReading;
+  prevContent: ContentReading;
 };
 
 /**
@@ -743,7 +773,9 @@ export async function listStatusTransitions(
     where prev_captured_ms is not null
       and (status_code is distinct from prev_status_code
         or (status_code is null
-          and (error_message is null) <> (prev_error_message is null)))
+          and (error_message is null) <> (prev_error_message is null))
+        or (error_message ilike '%redirect loop%'
+          and prev_error_message is distinct from error_message))
     order by captured_ms
   `);
 
@@ -768,33 +800,33 @@ export async function listSignalTransitions(
   projectId: number,
   since: Date,
 ): Promise<SignalTransitionRow[]> {
-  const rows = await db.execute<{
-    page_id: number;
-    captured_ms: number;
-    status_code: number | null;
-    meta_robots: string | null;
-    x_robots_tag: string | null;
-    canonical_url: string | null;
-    robots_blocked: boolean | null;
-    final_url: string | null;
-    redirect_count: number | null;
-    prev_status_code: number | null;
-    prev_meta_robots: string | null;
-    prev_x_robots_tag: string | null;
-    prev_canonical_url: string | null;
-    prev_robots_blocked: boolean | null;
-    prev_final_url: string | null;
-    prev_redirect_count: number | null;
-    title: string | null;
-    prev_title: string | null;
-  }>(sql`
+  const columns = [
+    "title",
+    "meta_description",
+    "h1_texts",
+    "images_missing_alt",
+    "word_count",
+    "content_hash",
+    "main_word_count",
+    "content_internal_link_count",
+    "frame_hash",
+    "frame_internal_link_count",
+    "extraction_version",
+  ] as const;
+  const lagged = columns
+    .map((name) => `lag(${name}) over w as prev_${name}`)
+    .join(",\n        ");
+
+  type Raw = Record<string, unknown>;
+  const rows = await db.execute<Raw>(sql`
     select * from (
       select page_id,
         (extract(epoch from captured_at) * 1000)::float8 as captured_ms,
         (extract(epoch from lag(captured_at) over w) * 1000)::float8
           as prev_captured_ms,
         status_code, meta_robots, x_robots_tag, canonical_url, robots_blocked,
-        final_url, redirect_count, title,
+        final_url, redirect_count,
+        ${sql.raw(columns.join(", "))},
         lag(status_code) over w as prev_status_code,
         lag(meta_robots) over w as prev_meta_robots,
         lag(x_robots_tag) over w as prev_x_robots_tag,
@@ -802,7 +834,7 @@ export async function listSignalTransitions(
         lag(robots_blocked) over w as prev_robots_blocked,
         lag(final_url) over w as prev_final_url,
         lag(redirect_count) over w as prev_redirect_count,
-        lag(title) over w as prev_title
+        ${sql.raw(lagged)}
       from page_state_events
       where project_id = ${projectId}
         and captured_at >= ${since.toISOString()}::timestamptz
@@ -816,28 +848,213 @@ export async function listSignalTransitions(
         or canonical_url is distinct from prev_canonical_url
         or robots_blocked is distinct from prev_robots_blocked
         or final_url is distinct from prev_final_url
-        or title is distinct from prev_title)
+        or title is distinct from prev_title
+        or (prev_redirect_count <= ${LIMITS.redirectChainOk}
+          and redirect_count >= ${LIMITS.redirectChainLong})
+        or (meta_description is not null and prev_meta_description is not null
+          and meta_description <> prev_meta_description)
+        or (h1_texts is not null and prev_h1_texts is not null
+          and h1_texts <> prev_h1_texts)
+        or (content_hash is not null and prev_content_hash is not null
+          and content_hash <> prev_content_hash)
+        or (frame_hash is not null and prev_frame_hash is not null
+          and frame_hash <> prev_frame_hash)
+        or (images_missing_alt - prev_images_missing_alt
+          >= ${LIMITS.imagesMissingAltRise})
+        or (prev_main_word_count >= ${LIMITS.contentDropMinWords}
+          and main_word_count <= prev_main_word_count * ${1 - LIMITS.contentDropShare}::float8)
+        or (prev_word_count >= ${LIMITS.contentDropMinWords}
+          and word_count <= prev_word_count * ${1 - LIMITS.contentDropShare}::float8)
+        or (prev_content_internal_link_count >= ${LIMITS.linksDropMinLinks}
+          and content_internal_link_count
+            <= prev_content_internal_link_count * ${1 - LIMITS.linksDropShare}::float8))
     order by captured_ms
+  `);
+
+  const num = (value: unknown) =>
+    value === null || value === undefined ? null : Number(value);
+  const text = (value: unknown) =>
+    value === null || value === undefined ? null : String(value);
+  const list = (value: unknown): string[] | null => {
+    if (value === null || value === undefined) return null;
+    const parsed = typeof value === "string" ? JSON.parse(value) : value;
+    return Array.isArray(parsed) ? parsed.map(String) : null;
+  };
+  const reading = (row: Raw, prefix: string): ContentReading => {
+    const at = (name: string) => row[`${prefix}${name}`];
+    return {
+      title: text(at("title")),
+      metaDescription: text(at("meta_description")),
+      h1Texts: list(at("h1_texts")),
+      imagesMissingAlt: num(at("images_missing_alt")),
+      wordCount: num(at("word_count")),
+      contentHash: text(at("content_hash")),
+      mainWordCount: num(at("main_word_count")),
+      contentInternalLinkCount: num(at("content_internal_link_count")),
+      frameHash: text(at("frame_hash")),
+      frameInternalLinkCount: num(at("frame_internal_link_count")),
+      extractionVersion: num(at("extraction_version")),
+    };
+  };
+
+  return rows.map((row) => {
+    const content = reading(row, "");
+    const prevContent = reading(row, "prev_");
+    return {
+      pageId: Number(row.page_id),
+      capturedMs: Number(row.captured_ms),
+      statusCode: num(row.status_code),
+      metaRobots: text(row.meta_robots),
+      xRobotsTag: text(row.x_robots_tag),
+      canonicalUrl: text(row.canonical_url),
+      robotsBlocked: (row.robots_blocked as boolean | null) ?? null,
+      finalUrl: text(row.final_url),
+      redirectCount: num(row.redirect_count),
+      prevStatusCode: num(row.prev_status_code),
+      prevMetaRobots: text(row.prev_meta_robots),
+      prevXRobotsTag: text(row.prev_x_robots_tag),
+      prevCanonicalUrl: text(row.prev_canonical_url),
+      prevRobotsBlocked: (row.prev_robots_blocked as boolean | null) ?? null,
+      prevFinalUrl: text(row.prev_final_url),
+      prevRedirectCount: num(row.prev_redirect_count),
+      title: content.title,
+      prevTitle: prevContent.title,
+      content,
+      prevContent,
+    };
+  });
+}
+
+/** Where a page's median response time moved, from the checks that carry one. */
+export type ResponseTimeShiftRow = {
+  pageId: number;
+  capturedMs: number;
+  direction: "slower" | "faster";
+  /** Median of the last checks, and of the same number before them. */
+  recentMs: number;
+  beforeMs: number;
+};
+
+/**
+ * The first check of each stretch in which a page's last `responseWindow`
+ * response times have a median at least `responseFactor` times that of the
+ * `responseWindow` before them, and at least `responseMinMs` for the slower of
+ * the two, in either direction. A stretch lasts as long as the window keeps
+ * meeting the test, so a slow page is one row, not one per check.
+ */
+export async function listResponseTimeShifts(
+  projectId: number,
+  since: Date,
+): Promise<ResponseTimeShiftRow[]> {
+  // Window sizes are code constants, written into the frame clauses as is.
+  const n = Math.trunc(LIMITS.responseWindow);
+  const middle = Math.floor(n / 2);
+  const frame = (from: number, to: string) =>
+    sql.raw(`rows between ${from} preceding and ${to}`);
+
+  const rows = await db.execute<{
+    page_id: number;
+    captured_ms: number;
+    direction: "slower" | "faster";
+    recent_ms: number;
+    earlier_ms: number;
+  }>(sql`
+    with windows as (
+      select page_id, captured_at,
+        array_agg(response_time_ms) over (
+          partition by page_id order by captured_at
+          ${frame(n - 1, "current row")}) as recent,
+        array_agg(response_time_ms) over (
+          partition by page_id order by captured_at
+          ${frame(2 * n - 1, `${n} preceding`)}) as earlier,
+        count(*) over (
+          partition by page_id order by captured_at
+          ${frame(2 * n - 1, "current row")}) = ${2 * n} as full_window
+      from page_state_events
+      where project_id = ${projectId}
+        and captured_at >= ${since.toISOString()}::timestamptz
+        and error_message is null
+        and status_code is not null
+        and response_time_ms is not null
+    ),
+    medians as (
+      select page_id, captured_at,
+        (select x from unnest(recent) x order by x offset ${middle} limit 1)::float8
+          as recent_ms,
+        (select x from unnest(earlier) x order by x offset ${middle} limit 1)::float8
+          as earlier_ms
+      from windows
+      where full_window
+    ),
+    judged as (
+      select *,
+        case
+          when recent_ms >= earlier_ms * ${LIMITS.responseFactor}
+            and recent_ms >= ${LIMITS.responseMinMs} then 'slower'
+          when earlier_ms >= recent_ms * ${LIMITS.responseFactor}
+            and earlier_ms >= ${LIMITS.responseMinMs} then 'faster'
+        end as direction
+      from medians
+    ),
+    stretches as (
+      select *,
+        lag(direction) over (partition by page_id order by captured_at)
+          as prev_direction
+      from judged
+    )
+    select page_id,
+      (extract(epoch from captured_at) * 1000)::float8 as captured_ms,
+      direction, recent_ms, earlier_ms
+    from stretches
+    where direction is not null and prev_direction is distinct from direction
+    order by captured_at
   `);
 
   return rows.map((row) => ({
     pageId: Number(row.page_id),
     capturedMs: Number(row.captured_ms),
-    statusCode: row.status_code,
-    metaRobots: row.meta_robots,
-    xRobotsTag: row.x_robots_tag,
-    canonicalUrl: row.canonical_url,
-    robotsBlocked: row.robots_blocked,
-    finalUrl: row.final_url,
-    redirectCount: row.redirect_count,
-    prevStatusCode: row.prev_status_code,
-    prevMetaRobots: row.prev_meta_robots,
-    prevXRobotsTag: row.prev_x_robots_tag,
-    prevCanonicalUrl: row.prev_canonical_url,
-    prevRobotsBlocked: row.prev_robots_blocked,
-    prevFinalUrl: row.prev_final_url,
-    prevRedirectCount: row.prev_redirect_count,
-    title: row.title,
-    prevTitle: row.prev_title,
+    direction: row.direction,
+    recentMs: Number(row.recent_ms),
+    beforeMs: Number(row.earlier_ms),
+  }));
+}
+
+/** Pages checked per hour, the denominator of "on many pages at once". */
+export type CheckCountRow = {
+  hourMs: number;
+  /** Pages with a check that read main content, and a frame. */
+  contentPages: number;
+  framePages: number;
+};
+
+export async function listCheckCounts(
+  projectId: number,
+  since: Date,
+): Promise<CheckCountRow[]> {
+  const rows = await db.execute<{
+    hour_ms: number;
+    content_pages: number;
+    frame_pages: number;
+  }>(sql`
+    select
+      (extract(epoch from date_bin('1 hour', captured_at,
+        timestamptz '2000-01-01')) * 1000)::float8 as hour_ms,
+      count(distinct page_id) filter (where content_hash is not null)
+        as content_pages,
+      count(distinct page_id) filter (where frame_hash is not null)
+        as frame_pages
+    from page_state_events
+    where project_id = ${projectId}
+      and captured_at >= ${since.toISOString()}::timestamptz
+      and error_message is null
+      and status_code is not null
+      and extraction_version is not null
+    group by 1
+    order by 1
+  `);
+  return rows.map((row) => ({
+    hourMs: Number(row.hour_ms),
+    contentPages: Number(row.content_pages),
+    framePages: Number(row.frame_pages),
   }));
 }

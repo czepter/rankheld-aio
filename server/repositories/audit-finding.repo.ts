@@ -447,3 +447,52 @@ export async function removeBatch(
   `);
   return removed.length;
 }
+
+/* ── OnPage events ──────────────────────────────────────────────────────── */
+
+export type NewFindingsRow = {
+  runCuid: string;
+  finishedMs: number;
+  critical: number;
+  warning: number;
+  info: number;
+};
+
+/**
+ * Finished runs since `since` that have findings which the run before did not
+ * (`is_new`, set against the previous evaluated run by check and URL), counted
+ * by severity. A run without a predecessor has no `is_new` and gives no row.
+ */
+export async function listNewFindingCounts(
+  projectId: number,
+  since: Date,
+): Promise<NewFindingsRow[]> {
+  const rows = await db.execute<{
+    run_cuid: string;
+    finished_ms: number;
+    critical: number;
+    warning: number;
+    info: number;
+  }>(sql`
+    select r.cuid as run_cuid,
+      (extract(epoch from r.finished_at) * 1000)::float8 as finished_ms,
+      count(*) filter (where f.severity = 'critical') as critical,
+      count(*) filter (where f.severity = 'warning') as warning,
+      count(*) filter (where f.severity = 'info') as info
+    from audit_runs r
+    join audit_findings f on f.run_id = r.id and f.is_new
+    where r.project_id = ${projectId}
+      and r.status = 'completed'
+      and r.finished_at >= ${since.toISOString()}::timestamp
+    group by r.id, r.cuid, r.finished_at
+    order by r.finished_at
+  `);
+
+  return rows.map((row) => ({
+    runCuid: row.run_cuid,
+    finishedMs: Number(row.finished_ms),
+    critical: Number(row.critical),
+    warning: Number(row.warning),
+    info: Number(row.info),
+  }));
+}

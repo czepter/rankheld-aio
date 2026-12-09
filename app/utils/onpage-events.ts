@@ -31,6 +31,7 @@ export const CATEGORY_LABELS: Record<OnpageEventCategory, string> = {
   cwv: "Core Web Vitals",
   sitemaps: "Sitemaps",
   content: "Inhalt",
+  audit: "Site-Audit",
 };
 
 export const CATEGORY_ORDER: OnpageEventCategory[] = [
@@ -40,10 +41,14 @@ export const CATEGORY_ORDER: OnpageEventCategory[] = [
   "cwv",
   "sitemaps",
   "content",
+  "audit",
 ];
 
 const KIND_LABELS: Record<
-  Exclude<OnpageEventKind, "cwv-worse" | "cwv-better">,
+  Exclude<
+    OnpageEventKind,
+    "cwv-worse" | "cwv-better" | "audit-new-findings" | "sitemap-page-conflict"
+  >,
   string
 > = {
   "status-changed": "Status geändert",
@@ -61,6 +66,25 @@ const KIND_LABELS: Record<
   "page-discovered": "Neue Seite entdeckt",
   "title-changed": "Title geändert",
   "title-removed": "Title entfernt",
+  "response-slower": "Antwortzeit schlechter",
+  "response-faster": "Antwortzeit besser",
+  "redirect-chain-longer": "Weiterleitungskette länger",
+  "redirect-loop": "Weiterleitungsschleife",
+  "lighthouse-dropped": "Lighthouse-Score gefallen",
+  "lighthouse-rose": "Lighthouse-Score gestiegen",
+  "cwv-run-failed": "CWV-Messung fehlgeschlagen",
+  "sitemap-page-removed": "Aus Sitemap entfernt",
+  "content-shortened": "Inhalt stark gekürzt",
+  "content-changed": "Inhalt geändert",
+  "content-changed-many": "Inhalt geändert",
+  "meta-description-changed": "Meta Description geändert",
+  "meta-description-removed": "Meta Description entfernt",
+  "h1-changed": "H1 geändert",
+  "h1-removed": "H1 entfernt",
+  "h1-multiple": "Mehrere H1",
+  "images-missing-alt": "Bilder ohne Alt-Text",
+  "internal-links-dropped": "Interne Links eingebrochen",
+  "frame-changed": "Seitenrahmen geändert",
 };
 
 export const SEVERITY_LABELS: Record<OnpageEventSeverity, string> = {
@@ -72,6 +96,12 @@ export const SEVERITY_LABELS: Record<OnpageEventSeverity, string> = {
 export function eventLabel(event: OnpageEvent): string {
   if (event.kind === "cwv-worse" || event.kind === "cwv-better") {
     return `${event.data.metric} ${event.kind === "cwv-worse" ? "schlechter" : "besser"}`;
+  }
+  if (event.kind === "audit-new-findings") {
+    return `Site-Audit: ${plural(event.count, "neuer Befund", "neue Befunde")}`;
+  }
+  if (event.kind === "sitemap-page-conflict") {
+    return `In Sitemap, aber ${event.data.conflict ?? "auffällig"}`;
   }
   return KIND_LABELS[event.kind];
 }
@@ -158,6 +188,17 @@ const strong = (value: string): DetailPart => ({ kind: "strong", text: value });
 const arrow = (value = "→"): DetailPart => ({ kind: "arrow", text: value });
 
 const statusText = (state: string | undefined) => state ?? "—";
+const formatCount = (value: number | undefined) =>
+  value === undefined ? "—" : value.toLocaleString("de-DE");
+/** "1.240 ms", or "2,4 s" from ten seconds up. */
+const formatMs = (value: number | undefined) =>
+  value === undefined
+    ? "—"
+    : value >= 10_000
+      ? `${decimal(value / 1000, 1)} s`
+      : `${value.toLocaleString("de-DE")} ms`;
+const h1Text = (value: readonly string[] | undefined) =>
+  value?.length ? value.map((entry) => `„${entry}“`).join(", ") : "—";
 
 /** The second line of a row, split so the values can be set apart. */
 export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
@@ -289,6 +330,159 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
         arrow(),
         data.titleTo ? strong(`„${data.titleTo}“`) : text("kein Title mehr"),
       ];
+    case "response-slower":
+    case "response-faster":
+      return [
+        text("Antwortzeit "),
+        strong(formatMs(data.msFrom)),
+        arrow(),
+        strong(formatMs(data.msTo)),
+        text(" · Median der letzten 3 Abrufe gegenüber den 3 davor"),
+      ];
+    case "redirect-chain-longer":
+      return [
+        strong(plural(data.chainFrom ?? 0, "Weiterleitung", "Weiterleitungen")),
+        arrow(),
+        strong(plural(data.chainTo ?? 0, "Weiterleitung", "Weiterleitungen")),
+      ];
+    case "redirect-loop":
+      return [
+        text(
+          data.errorMessage?.trim() || "Die Weiterleitungen führen im Kreis",
+        ),
+      ];
+    case "lighthouse-dropped":
+    case "lighthouse-rose": {
+      const device = data.device === "desktop" ? "Desktop" : "mobil";
+      const metric = data.scoreMetric === "seo" ? "SEO" : "Performance";
+      return [
+        text(`${metric} `),
+        strong(String(data.scoreFrom ?? "—")),
+        arrow(),
+        strong(String(data.scoreTo ?? "—")),
+        text(` Punkte · ${device}`),
+      ];
+    }
+    case "cwv-run-failed": {
+      const device = data.device === "desktop" ? "Desktop" : "mobil";
+      return [
+        text(
+          `${data.errorMessage?.trim() || "Messung fehlgeschlagen"} · ${device}`,
+        ),
+      ];
+    }
+    case "sitemap-page-conflict":
+      return [
+        text(
+          data.conflict === "Weiterleitung"
+            ? "Die Seite leitet weiter, steht aber neu in einer Sitemap"
+            : data.conflict === "noindex"
+              ? "Die Seite ist auf noindex gesetzt, steht aber neu in einer Sitemap"
+              : `Die Seite antwortet mit ${data.conflict ?? "einem Fehler"}, steht aber neu in einer Sitemap`,
+        ),
+      ];
+    case "sitemap-page-removed":
+      return [
+        text(
+          "Die Seite ist erreichbar und indexierbar, steht aber in keiner Sitemap mehr",
+        ),
+      ];
+    case "audit-new-findings":
+      return [
+        ...[
+          [data.newCritical, "kritisch"],
+          [data.newWarning, "Warnungen"],
+          [data.newInfo, "Hinweise"],
+        ]
+          .filter(([count]) => (count as number) > 0)
+          .flatMap(([count, name], index) => [
+            ...(index > 0 ? [text(", ")] : []),
+            strong(String(count)),
+            text(` ${name}`),
+          ]),
+        text(" seit dem Audit davor"),
+      ];
+    case "content-shortened":
+      return [
+        text("Wörter "),
+        strong(formatCount(data.wordsFrom)),
+        arrow(),
+        strong(formatCount(data.wordsTo)),
+        text(" · Hauptinhalt"),
+      ];
+    case "content-changed":
+      return [
+        text("Der Hauptinhalt hat sich geändert"),
+        ...(data.wordsFrom !== undefined && data.wordsTo !== undefined
+          ? [
+              text(" · Wörter "),
+              strong(formatCount(data.wordsFrom)),
+              arrow(),
+              strong(formatCount(data.wordsTo)),
+            ]
+          : []),
+      ];
+    case "content-changed-many": {
+      const delta = data.wordsDelta ?? 0;
+      return [
+        text("Gleiche Änderung im Hauptinhalt auf "),
+        strong(plural(data.pages ?? event.count, "Seite", "Seiten")),
+        text(
+          delta === 0
+            ? ""
+            : ` · je ${signedCount(delta)} ${Math.abs(delta) === 1 ? "Wort" : "Wörter"}`,
+        ),
+      ];
+    }
+    case "meta-description-changed":
+    case "meta-description-removed":
+      return [
+        strong(`„${data.metaFrom ?? ""}“`),
+        arrow(),
+        data.metaTo
+          ? strong(`„${data.metaTo}“`)
+          : text("keine Description mehr"),
+      ];
+    case "h1-changed":
+    case "h1-removed":
+    case "h1-multiple":
+      return [
+        strong(h1Text(data.h1From)),
+        arrow(),
+        data.h1To?.length ? strong(h1Text(data.h1To)) : text("keine H1 mehr"),
+      ];
+    case "images-missing-alt":
+      return [
+        text("Bilder ohne Alt-Text "),
+        strong(formatCount(data.imagesFrom)),
+        arrow(),
+        strong(formatCount(data.imagesTo)),
+      ];
+    case "internal-links-dropped":
+      return [
+        text("Interne Links im Inhalt "),
+        strong(formatCount(data.linksFrom)),
+        arrow(),
+        strong(formatCount(data.linksTo)),
+      ];
+    case "frame-changed": {
+      const parts: DetailPart[] = [
+        text("Navigation, Kopf- oder Fußbereich auf "),
+        strong(plural(data.pages ?? event.count, "Seite", "Seiten")),
+        text(" geändert"),
+      ];
+      const from = data.frameLinksFrom ?? 0;
+      const to = data.frameLinksTo ?? 0;
+      if (from !== to) {
+        parts.push(
+          text(" · interne Links im Rahmen "),
+          strong(formatCount(from)),
+          arrow(),
+          strong(formatCount(to)),
+        );
+      }
+      return parts;
+    }
     case "page-discovered":
       return [text("Erstmals erfasst und in die Seitenliste aufgenommen")];
   }
@@ -307,6 +501,12 @@ export function eventChip(
   if (event.kind === "sitemap-unreachable" && event.count > 1) {
     return { text: `${event.count}×`, hot: true };
   }
+  if (event.kind === "cwv-run-failed" && event.count > 1) {
+    return { text: `${event.count}×`, hot: true };
+  }
+  if (event.kind === "content-changed-many" || event.kind === "frame-changed") {
+    return { text: plural(event.count, "Seite", "Seiten"), hot: false };
+  }
   return null;
 }
 
@@ -315,6 +515,9 @@ export function eventLink(
   event: OnpageEvent,
   projectId: string,
 ): string | null {
+  if (event.kind === "audit-new-findings" && event.data.auditRunCuid) {
+    return `/project/${projectId}/onpage/audit/${event.data.auditRunCuid}`;
+  }
   if (event.pageCuid) {
     return projectPagePath(projectId, { id: event.pageCuid, url: event.url });
   }
@@ -327,8 +530,13 @@ export function eventLink(
   return null;
 }
 
-export const eventPath = (event: OnpageEvent, domain: string) =>
-  displayProjectRelativeUrl(event.url, domain);
+/** The URL a row names; a row for many pages or a whole audit names none. */
+export function eventPath(event: OnpageEvent, domain: string): string {
+  if (event.url) return displayProjectRelativeUrl(event.url, domain);
+  return event.kind === "audit-new-findings"
+    ? "Audit öffnen"
+    : "Mehrere Seiten";
+}
 
 /** "+12 URLs": what a sitemap row can show of a long list, and what is left. */
 export function urlListRest(event: OnpageEvent) {
@@ -425,8 +633,9 @@ export const signedCount = (delta: number) =>
     ? "±0"
     : `${delta > 0 ? "+" : MINUS}${Math.abs(delta).toLocaleString("de-DE")}`;
 
-const plural = (count: number, one: string, many: string) =>
-  `${count.toLocaleString("de-DE")} ${count === 1 ? one : many}`;
+function plural(count: number, one: string, many: string) {
+  return `${count.toLocaleString("de-DE")} ${count === 1 ? one : many}`;
+}
 
 export function eventKpis(
   counts: OnpageEventCounts,

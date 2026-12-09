@@ -10,7 +10,13 @@ export type OnpageEventPeriodDays = (typeof ONPAGE_EVENT_PERIOD_DAYS)[number];
 export type OnpageEventSeverity = "err" | "warn" | "info";
 
 export type OnpageEventCategory =
-  "reachability" | "indexing" | "redirects" | "cwv" | "sitemaps" | "content";
+  | "reachability"
+  | "indexing"
+  | "redirects"
+  | "cwv"
+  | "sitemaps"
+  | "content"
+  | "audit";
 
 export type OnpageEventKind =
   | "status-changed"
@@ -29,7 +35,28 @@ export type OnpageEventKind =
   | "sitemap-changed"
   | "page-discovered"
   | "title-changed"
-  | "title-removed";
+  | "title-removed"
+  | "response-slower"
+  | "response-faster"
+  | "redirect-chain-longer"
+  | "redirect-loop"
+  | "lighthouse-dropped"
+  | "lighthouse-rose"
+  | "cwv-run-failed"
+  | "sitemap-page-conflict"
+  | "sitemap-page-removed"
+  | "audit-new-findings"
+  | "content-shortened"
+  | "content-changed"
+  | "content-changed-many"
+  | "meta-description-changed"
+  | "meta-description-removed"
+  | "h1-changed"
+  | "h1-removed"
+  | "h1-multiple"
+  | "images-missing-alt"
+  | "internal-links-dropped"
+  | "frame-changed";
 
 export type CwvBucket = "good" | "needs-improvement" | "poor";
 export type CwvMetric = "LCP" | "INP" | "CLS";
@@ -52,6 +79,42 @@ export type OnpageEventData = {
   titleTo?: string;
   targetFrom?: string;
   targetTo?: string;
+  /** Response time medians, in milliseconds. */
+  msFrom?: number;
+  msTo?: number;
+  /** Redirects on the way to the page. */
+  chainFrom?: number;
+  chainTo?: number;
+  /** Lighthouse: which score, and its value before and after. */
+  scoreMetric?: "performance" | "seo";
+  scoreFrom?: number;
+  scoreTo?: number;
+  /** "404", "Weiterleitung" or "noindex": what a page in a sitemap is. */
+  conflict?: string;
+  metaFrom?: string;
+  metaTo?: string;
+  h1From?: string[];
+  h1To?: string[];
+  /** Main content words (or links, images) before and after. */
+  wordsFrom?: number;
+  wordsTo?: number;
+  /** Many pages: the words every one of them gained (negative: lost). */
+  wordsDelta?: number;
+  linksFrom?: number;
+  linksTo?: number;
+  imagesFrom?: number;
+  imagesTo?: number;
+  /** Rows that stand for many pages: how many changed, how many were checked. */
+  pages?: number;
+  pagesChecked?: number;
+  /** Frame links, summed over the changed pages. */
+  frameLinksFrom?: number;
+  frameLinksTo?: number;
+  /** Audit run the findings belong to, with the new findings by severity. */
+  auditRunCuid?: string;
+  newCritical?: number;
+  newWarning?: number;
+  newInfo?: number;
   metric?: CwvMetric;
   valueFrom?: number;
   valueTo?: number;

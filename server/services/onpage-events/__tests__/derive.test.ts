@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { VitalsTransitionRow } from "#server/repositories/cwv-run.repo";
 import type {
+  ContentReading,
   PageIdentityRow,
   SignalTransitionRow,
   StatusTransitionRow,
@@ -24,6 +25,10 @@ const page = (id: number, extra: Partial<PageIdentityRow> = {}) => ({
   title: null,
   firstSeenDate: "2026-01-01",
   createdAt: new Date("2026-01-01T08:00:00Z"),
+  statusCode: 200,
+  redirectCount: null,
+  metaRobots: null,
+  xRobotsTag: null,
   ...extra,
 });
 
@@ -43,6 +48,20 @@ const status = (
   prevStatusCode: from,
   prevErrorMessage: from === null ? "timeout" : null,
   ...extra,
+});
+
+const noReading = (): ContentReading => ({
+  title: null,
+  metaDescription: null,
+  h1Texts: null,
+  imagesMissingAlt: null,
+  wordCount: null,
+  contentHash: null,
+  mainWordCount: null,
+  contentInternalLinkCount: null,
+  frameHash: null,
+  frameInternalLinkCount: null,
+  extractionVersion: null,
 });
 
 const signal = (
@@ -66,6 +85,8 @@ const signal = (
   prevRedirectCount: null,
   title: null,
   prevTitle: null,
+  content: noReading(),
+  prevContent: noReading(),
   ...extra,
 });
 
@@ -81,6 +102,10 @@ const vitals = (
   prevLcp: null,
   prevInp: null,
   prevCls: null,
+  performanceScore: null,
+  seoScore: null,
+  prevPerformanceScore: null,
+  prevSeoScore: null,
   ...extra,
 });
 

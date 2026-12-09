@@ -1,5 +1,7 @@
 import { db } from "#server/db";
 import {
+  auditFindings,
+  auditRuns,
   cwvRuns,
   dataforseoLanguages,
   dataforseoLocations,
@@ -1200,4 +1202,53 @@ export async function makeMcpOauthConsent(input: {
     .returning();
 
   return row!;
+}
+
+/** A finished site audit, with the findings it left (`is_new` as given). */
+export async function makeAuditRunWithFindings(input: {
+  projectId: number;
+  cuid?: string;
+  finishedAt?: Date;
+  status?: "completed" | "failed";
+  findings?: Array<{
+    checkId: string;
+    url: string;
+    severity: "critical" | "warning" | "info";
+    isNew: boolean | null;
+  }>;
+}) {
+  const [run] = await db
+    .insert(auditRuns)
+    .values({
+      ...(input.cuid ? { cuid: input.cuid } : {}),
+      projectId: input.projectId,
+      status: input.status ?? "completed",
+      trigger: "manual",
+      options: {
+        startUrl: "https://example.com/",
+        maxPages: 100,
+        lighthouse: "off",
+        renderJavascript: false,
+        excludePaths: [],
+      },
+      startUrl: "https://example.com/",
+      startedAt: input.finishedAt ?? FIXED_NOW,
+      finishedAt: input.finishedAt ?? FIXED_NOW,
+    })
+    .returning();
+
+  if (input.findings?.length) {
+    await db.insert(auditFindings).values(
+      input.findings.map((finding) => ({
+        runId: run!.id,
+        projectId: input.projectId,
+        checkId: finding.checkId,
+        severity: finding.severity,
+        url: finding.url,
+        value: {},
+        isNew: finding.isNew,
+      })),
+    );
+  }
+  return run!;
 }

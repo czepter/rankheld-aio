@@ -4,6 +4,7 @@ import { ServiceError } from "#server/services/errors";
 import { getOnpageEvents } from "#server/services/onpage-events/report";
 import {
   FIXED_NOW,
+  makeAuditRunWithFindings,
   makeCwvRun,
   makePage,
   makePageGroup,
@@ -11,6 +12,7 @@ import {
   makePageStateEvent,
   makeProject,
   makeSitemapFetchEvent,
+  makeSitemapUrlMembershipEvent,
   makeUser,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
@@ -159,6 +161,117 @@ describeIntegration("getOnpageEvents", () => {
           groupCuid: "missing",
         }),
       ).rejects.toBeInstanceOf(ServiceError);
+    });
+  });
+
+  it("turns a site-wide frame change into one row, and sets sitemap URLs against their pages", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const sitemapId = "https://example.com/sitemap.xml";
+
+      const pages = [];
+      for (let i = 0; i < 6; i += 1) {
+        pages.push(
+          await makePage({
+            projectId: project.id,
+            cuid: `page-${i}`,
+            url: `https://example.com/p${i}`,
+            statusCode: i === 0 ? 404 : 200,
+            firstSeenDate: "2026-06-01",
+          }),
+        );
+      }
+      const read = {
+        statusCode: 200,
+        extractionVersion: 1,
+        contentHash: "same",
+        mainWordCount: 400,
+        contentInternalLinkCount: 12,
+        frameInternalLinkCount: 20,
+      };
+      for (const page of pages) {
+        await makePageStateEvent({
+          pageId: page.id,
+          projectId: project.id,
+          capturedAt: daysAgo(3),
+          frameHash: "old",
+          ...read,
+        });
+        await makePageStateEvent({
+          pageId: page.id,
+          projectId: project.id,
+          capturedAt: daysAgo(1),
+          frameHash: "new",
+          ...read,
+          frameInternalLinkCount: 22,
+        });
+      }
+
+      // A sitemap crawl at day 3 listing p1, one at day 2 that adds p0.
+      await makeSitemapFetchEvent({
+        projectId: project.id,
+        sitemapId,
+        capturedAt: daysAgo(3),
+        urlCount: 1,
+      });
+      await makeSitemapUrlMembershipEvent({
+        projectId: project.id,
+        sitemapId,
+        pageUrl: "https://example.com/p1",
+        capturedAt: daysAgo(3),
+      });
+      await makeSitemapFetchEvent({
+        projectId: project.id,
+        sitemapId,
+        capturedAt: daysAgo(2),
+        urlCount: 2,
+        newUrls: 1,
+        removedUrls: 0,
+      });
+      for (const url of ["https://example.com/p1", "https://example.com/p0"]) {
+        await makeSitemapUrlMembershipEvent({
+          projectId: project.id,
+          sitemapId,
+          pageUrl: url,
+          capturedAt: daysAgo(2),
+        });
+      }
+      await makeAuditRunWithFindings({
+        projectId: project.id,
+        finishedAt: daysAgo(1.5),
+        findings: [
+          { checkId: "a", url: "/x", severity: "warning", isNew: true },
+        ],
+      });
+
+      const { events } = await getOnpageEvents(user.id, project.cuid, {
+        days: 7,
+      });
+      expect(events.map((event) => event.kind)).toEqual([
+        "frame-changed",
+        "audit-new-findings",
+        "sitemap-changed",
+        "sitemap-page-conflict",
+      ]);
+      expect(events[0]).toMatchObject({
+        count: 6,
+        pageCuid: null,
+        data: {
+          pages: 6,
+          pagesChecked: 6,
+          frameLinksFrom: 120,
+          frameLinksTo: 132,
+        },
+      });
+      expect(events[3]).toMatchObject({
+        pageCuid: "page-0",
+        data: { conflict: "404" },
+      });
+      // No content event: the content and its links did not move.
+      expect(events.some((event) => event.kind === "content-changed")).toBe(
+        false,
+      );
     });
   });
 });
