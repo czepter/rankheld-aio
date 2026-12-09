@@ -221,9 +221,20 @@ export async function estimateBulkKeywords(
     medium: ZERO_USD_RANGE,
     high: ZERO_USD_RANGE,
   };
+  const byFrequencyAll: Record<SerpFetchFrequency, UsdRange> = {
+    low: ZERO_USD_RANGE,
+    medium: ZERO_USD_RANGE,
+    high: ZERO_USD_RANGE,
+  };
 
   for (const row of rows) {
     const frequency = frequencyOrMedium(row.fetchFrequency);
+    for (const tier of SERP_FETCH_FREQUENCIES) {
+      byFrequencyAll[tier] = addUsdRanges(
+        byFrequencyAll[tier],
+        monthlyRangeFor(row.keyword, tier),
+      );
+    }
     if (!row.active) {
       reactivate = addUsdRanges(
         reactivate,
@@ -248,6 +259,11 @@ export async function estimateBulkKeywords(
       low: roundUsdRange(byFrequency.low),
       medium: roundUsdRange(byFrequency.medium),
       high: roundUsdRange(byFrequency.high),
+    },
+    byFrequencyAll: {
+      low: roundUsdRange(byFrequencyAll.low),
+      medium: roundUsdRange(byFrequencyAll.medium),
+      high: roundUsdRange(byFrequencyAll.high),
     },
     reactivate: roundUsdRange(reactivate),
   };
