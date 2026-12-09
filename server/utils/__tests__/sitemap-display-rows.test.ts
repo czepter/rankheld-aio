@@ -44,7 +44,8 @@ describe("buildDetectedSitemapRows", () => {
         discovered: 3,
         indexed: 0,
         status: "ok",
-        source: "robots.txt, sitemap.xml",
+        sources: [{ kind: "robots" }, { kind: "path", ref: "/sitemap.xml" }],
+        state: "active",
       },
       {
         cuid: "sitemap-id:https://50mm-freunde.de/sitemap_pages.xml",
@@ -55,7 +56,8 @@ describe("buildDetectedSitemapRows", () => {
         discovered: 2,
         indexed: 0,
         status: "ok",
-        source: "sitemap.xml",
+        sources: [{ kind: "index", ref: "sitemap.xml" }],
+        state: "active",
       },
       {
         cuid: "sitemap-id:https://50mm-freunde.de/sitemap_stories.xml",
@@ -66,7 +68,8 @@ describe("buildDetectedSitemapRows", () => {
         discovered: 1,
         indexed: 0,
         status: "ok",
-        source: "sitemap.xml",
+        sources: [{ kind: "index", ref: "sitemap.xml" }],
+        state: "active",
       },
     ]);
   });

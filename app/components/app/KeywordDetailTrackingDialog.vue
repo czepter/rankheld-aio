@@ -1,13 +1,35 @@
 <script setup lang="ts">
-import type { KeywordRankingDetail } from "~~/shared/types/serp-rankings";
+import type {
+  KeywordRankingDetail,
+  SerpSnapshot,
+} from "~~/shared/types/serp-rankings";
+import {
+  formatUsdEstimate,
+  type BulkCostEstimate,
+} from "~~/shared/utils/serp-cost-estimate";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "~/components/ui/sheet";
+import {
+  draftPatch,
+  isDraftDirty,
+  trackingCost,
+  type TrackingDraft,
+} from "~/utils/keyword-tracking-draft";
 
-/* Tracking settings of one keyword. A write that fails says so, and the panel
-   goes back to the saved values. */
+/* Tracking settings of one keyword, as a drawer. Edits stay a draft until
+   "Speichern" sends them in one request; closing throws the draft away. */
 const props = defineProps<{
   projectId: string;
   detail: KeywordRankingDetail;
   groups: Array<{ id: string; name: string }>;
   pages: Array<{ id: string; url: string }>;
+  snapshot: SerpSnapshot | null;
+  /** Name of the country of the keyword, when the country list knows it. */
+  countryName: string | null;
   optionsFailed: boolean;
 }>();
 
@@ -15,57 +37,186 @@ const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ changed: []; "retry-options": [] }>();
 useReturnFocus(open);
 
-const { t } = useI18n();
-const failure = ref<string | null>(null);
-/* Remounts the panel, so a select that was not saved shows the old value. */
-const revision = ref(0);
+const { t, locale } = useI18n();
 
-watch(open, () => {
-  failure.value = null;
-});
+const draft = ref<TrackingDraft>({});
+const saving = ref(false);
+const failed = ref(false);
 
-async function onTrackingPatch(patch: Record<string, unknown>) {
-  failure.value = null;
+watch(
+  open,
+  (isOpen) => {
+    if (!isOpen) return;
+    draft.value = {};
+    saving.value = false;
+    failed.value = false;
+  },
+  { immediate: true },
+);
+
+const patch = computed(() =>
+  draftPatch(props.detail, draft.value, props.pages),
+);
+const dirty = computed(() => isDraftDirty(patch.value));
+
+// What the cadences cost for this one keyword. It does not depend on the
+// draft, so it is asked once per opening.
+const estimateBody = computed(() =>
+  open.value ? { action: "bulk", ids: [props.detail.id] } : null,
+);
+const { estimate } = useSerpCostEstimate<BulkCostEstimate>(
+  props.projectId,
+  estimateBody,
+);
+const cost = computed(() =>
+  trackingCost(props.detail, draft.value, estimate.value),
+);
+const usd = (value: number) => formatUsdEstimate(value, locale.value);
+
+async function save() {
+  if (saving.value || !dirty.value) return;
+  saving.value = true;
+  failed.value = false;
   try {
     await $fetch(
       `/api/projects/${encodeURIComponent(props.projectId)}/tracked-keywords/${encodeURIComponent(props.detail.id)}`,
-      { method: "PATCH", body: patch },
+      { method: "PATCH", body: patch.value },
     );
     emit("changed");
+    open.value = false;
   } catch {
-    failure.value = t("detail.keyword.tracking.error");
-    revision.value += 1;
+    failed.value = true;
+  } finally {
+    saving.value = false;
   }
 }
+
+function discard() {
+  open.value = false;
+}
+
+const languageName = computed(() => {
+  const code = props.detail.languageCode;
+  try {
+    return (
+      new Intl.DisplayNames(locale.value, { type: "language" }).of(code) ?? code
+    );
+  } catch {
+    return code;
+  }
+});
+const placeLine = computed(() =>
+  [
+    t(
+      props.detail.device === "mobile"
+        ? "serp.device.mobile"
+        : "serp.device.desktop",
+    ),
+    props.countryName ?? String(props.detail.locationCode),
+    languageName.value,
+  ].join(" · "),
+);
 </script>
 
 <template>
-  <Dialog v-model:open="open">
-    <DialogContent
-      class="max-h-[90vh] max-w-[min(28rem,calc(100vw-2rem))] grid-cols-1 overflow-y-auto"
+  <Sheet v-model:open="open">
+    <SheetContent
+      side="right"
+      :close-label="$t('detail.common.close')"
+      class="w-full max-w-full gap-0 border-line bg-overlay p-0 text-fg sm:max-w-[500px]"
     >
-      <DialogHeader>
-        <DialogTitle>{{ $t("serp.detail.trackingDialogTitle") }}</DialogTitle>
-        <DialogDescription class="sr-only">
-          {{ detail.keyword }}
-        </DialogDescription>
-      </DialogHeader>
-      <p v-if="failure" role="alert" class="text-sm text-red">{{ failure }}</p>
-      <AppDetailState
-        v-if="optionsFailed"
-        kind="error"
-        :message="$t('detail.keyword.tracking.optionsError')"
-        compact
-        @retry="emit('retry-options')"
-      />
-      <AppKeywordTrackingPanel
-        :key="revision"
-        class="min-w-0"
-        :detail="detail"
-        :groups="groups"
-        :pages="pages"
-        @patch="onTrackingPatch"
-      />
-    </DialogContent>
-  </Dialog>
+      <div class="min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-7">
+        <header class="pr-8">
+          <p class="text-xs text-fg-2">
+            {{ $t("serp.detail.tracking.eyebrow") }}
+          </p>
+          <SheetTitle
+            class="mt-1 font-serif text-2xl font-normal break-words text-fg"
+          >
+            {{ detail.keyword }}
+          </SheetTitle>
+          <SheetDescription
+            class="mt-1.5 flex items-center gap-1.5 text-[13px] text-fg-2"
+          >
+            <Icon
+              name="lucide:globe"
+              class="size-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            {{ placeLine }}
+          </SheetDescription>
+        </header>
+
+        <AppKeywordTrackingPanel
+          v-model:draft="draft"
+          class="mt-6"
+          :detail="detail"
+          :groups="groups"
+          :pages="pages"
+          :snapshot="snapshot"
+          :estimate="estimate"
+          :options-failed="optionsFailed"
+          @retry-options="emit('retry-options')"
+        />
+      </div>
+
+      <footer
+        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-line bg-overlay px-5 py-4 sm:px-7"
+      >
+        <div class="min-w-0 flex-1 basis-48 text-[13px]" aria-live="polite">
+          <p v-if="failed" class="text-red">
+            {{ $t("serp.detail.tracking.saveFailed") }}
+          </p>
+          <p v-else-if="cost.kind === 'paused'" class="text-fg-2">
+            {{ $t("serp.detail.tracking.costPaused") }}
+            <span v-if="cost.was !== null">
+              ·
+              {{
+                $t("serp.detail.tracking.costWas", { amount: usd(cost.was) })
+              }}
+            </span>
+          </p>
+          <p v-else-if="cost.kind === 'active'" class="text-fg-2">
+            <i18n-t keypath="serp.detail.tracking.costActive" scope="global">
+              <template #typical>
+                <b class="font-semibold text-fg">{{ usd(cost.typical) }}</b>
+              </template>
+              <template #worst>{{ usd(cost.worstCase) }}</template>
+            </i18n-t>
+            <span v-if="cost.was !== null">
+              ·
+              {{
+                $t("serp.detail.tracking.costWasShort", {
+                  amount: usd(cost.was),
+                })
+              }}
+            </span>
+          </p>
+        </div>
+        <div class="flex gap-2">
+          <RhButton :disabled="saving || !dirty" @click="save">
+            <Icon
+              :name="failed ? 'lucide:refresh-cw' : 'lucide:check'"
+              class="size-4"
+              aria-hidden="true"
+            />
+            {{
+              saving
+                ? $t("serp.detail.tracking.saving")
+                : failed
+                  ? $t("serp.detail.tracking.saveRetry")
+                  : $t("serp.detail.tracking.save")
+            }}
+          </RhButton>
+          <RhButton variant="secondary" @click="discard">
+            {{
+              failed
+                ? $t("serp.detail.tracking.discard")
+                : $t("detail.common.cancel")
+            }}
+          </RhButton>
+        </div>
+      </footer>
+    </SheetContent>
+  </Sheet>
 </template>

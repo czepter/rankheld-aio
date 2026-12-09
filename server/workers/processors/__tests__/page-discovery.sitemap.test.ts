@@ -17,6 +17,7 @@ vi.mock("#server/infra/outbound/safe-fetch", async (importActual) => {
   return { ...actual, safeFetch: mocks.safeFetch };
 });
 vi.mock("#server/services/pages/discovery", () => ({
+  chooseSitemapsToRead: vi.fn(async (_projectId, usual, only) => only ?? usual),
   createPage: vi.fn(async () => undefined),
   extractUrlsFromGscDailyPage: vi.fn(async () => []),
   findPageByUrl: vi.fn(async () => null),

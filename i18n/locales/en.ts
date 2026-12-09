@@ -1362,6 +1362,14 @@ export default {
     },
     keywordsPage: {
       title: "Keywords",
+      view: {
+        top3: "Rank 1–3",
+        top10: "Rank 4–10",
+        top100: "Rank 11–100",
+        winners: "Winners",
+        losers: "Losers",
+        clear: "Remove filter: {view}",
+      },
       columns: {
         select: "Select",
         keyword: "Keyword",
@@ -1454,7 +1462,6 @@ export default {
     },
     detail: {
       back: "Back",
-      trackingDialogTitle: "Tracking",
       trackingButton: "Tracking",
       gscAvgInline: "GSC avg {value}",
       snapshotTitle: "Current SERP · Top 20",
@@ -1576,18 +1583,58 @@ export default {
         projectAvg: "project avg {value}",
       },
       tracking: {
-        title: "Tracking",
+        eyebrow: "Tracking settings",
         targetPage: "Target page",
         targetPageNone: "No target page",
         group: "Group",
         groupNone: "Ungrouped",
-        frequency: "Fetch frequency",
-        device: "Device",
-        location: "Location",
-        active: "Active",
-        paused: "Paused",
-        pause: "Pause",
-        reactivate: "Reactivate",
+        statusActive: "Being measured",
+        statusPaused: "Paused",
+        lastMeasured: "Last measured {date}.",
+        pausedHint: "No queries and no costs. The history so far is kept.",
+        notMeasured: "Not measured yet.",
+        neverMeasured:
+          "No value yet. The first measurement is running, the result shows up within the next few minutes.",
+        frequencyTitle: "Frequency",
+        frequencyPrice: "≈ {amount} / month",
+        frequencyPriceUnder: "under {amount} / month",
+        frequencyHint:
+          "Weekly and monthly keep showing the last value until the next measurement.",
+        assignmentTitle: "Assignment",
+        pickerSearch: "Search path or URL …",
+        pickerRanking: "Rank for this keyword",
+        pickerOthers: "Other pages",
+        pickerNoHits: "No matches",
+        rank: "Position {rank}",
+        hintBest: "Currently ranks at position {rank}.",
+        hintLower:
+          "Currently ranks at position {rank}. {url} stands ahead of it at position {betterRank}.",
+        hintAbsent: "Currently not in the results.",
+        hintAbsentBetter:
+          "Currently not in the results. {url} ranks instead, at position {betterRank}.",
+        hintNone:
+          "With a target page, Rankheld tells you when another page ranks in its place.",
+        hintNeverMeasured:
+          "After the first measurement, the list suggests the pages that rank for the keyword.",
+        groupByRule: "by rule",
+        groupRuleHint: "A group rule assigns the keyword.",
+        groupPick: "Choose a group yourself",
+        groupManualHint:
+          "Chosen by hand, group rules no longer change the assignment.",
+        groupHandBack: "Leave it to the rules again",
+        groupHandedBack: "After saving, the group rules decide.",
+        optionsFailed: "The lists could not be loaded.",
+        optionsRetry: "Reload",
+        costPaused: "Paused, no costs",
+        costActive: "Usually {typical} per month, at most {worst}",
+        costWas: "was {amount} per month",
+        costWasShort: "was {amount}",
+        save: "Save",
+        saving: "Saving …",
+        saveFailed:
+          "Not saved, the server did not answer. Your changes are still here.",
+        saveRetry: "Save again",
+        discard: "Discard",
       },
     },
     trackDialog: {
@@ -2098,10 +2145,6 @@ export default {
         position: "Pos.",
         lastSeen: "Last seen",
       },
-      tracking: {
-        error: "The change could not be saved.",
-        optionsError: "Groups and target pages could not be loaded completely.",
-      },
       errors: {
         gsc: "The Search Console data could not be loaded.",
         tracking: "The tracking data could not be loaded.",
@@ -2269,13 +2312,55 @@ export default {
       lastRead: "Last read",
       factsTitle: "Sitemap details",
       source: "Source",
-      sourceEntered: "Entered",
+      sources: {
+        robots: "Listed in robots.txt",
+        path: "Found at {ref}",
+        index: "Listed in {ref}",
+        manual: "Added by you",
+        unknown: "Unknown",
+      },
       fetchStatus: "Fetch status",
+      readState: "Being read",
+      readStateOn: "Yes",
+      readStateOff: "No, ignored",
       notAvailable: "Not available",
+      neverRead: "Not read yet",
       status: {
         ok: "Success",
         warn: "Warning",
         error: "Error",
+        ignored: "Ignored",
+      },
+      actions: {
+        menu: "Actions for {url}",
+        open: "Show details",
+        add: "Add sitemap",
+        refresh: "Refresh",
+        ignore: "Ignore",
+        unignore: "Use again",
+        remove: "Remove",
+        removeConfirm:
+          "Remove this sitemap from the list? It will no longer be read. Add sitemap brings it back.",
+        refreshQueued:
+          "The sitemap is being read again. The result shows up in a few minutes.",
+        refreshNoProperty:
+          "A Search Console property has to be connected to refresh.",
+        ignored:
+          "Ignored. The sitemap is no longer read and does not count towards coverage.",
+        unignored: "The sitemap is read again.",
+        removed: "Removed from the list.",
+        failed: "That did not work. Try again in a moment.",
+      },
+      addDialog: {
+        title: "Add sitemap",
+        description:
+          "For a sitemap the crawler does not find on its own. It has to be on this project's domain.",
+        url: "Sitemap address",
+        placeholder: "https://example.com/sitemap-products.xml",
+        submit: "Add",
+        invalid: "That is not a valid address.",
+        otherDomain: "The sitemap has to be on this project's domain.",
+        failed: "The sitemap could not be added.",
       },
     },
     competitor: {

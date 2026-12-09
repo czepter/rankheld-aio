@@ -1371,6 +1371,14 @@ export default {
     },
     keywordsPage: {
       title: "Keywords",
+      view: {
+        top3: "Rang 1–3",
+        top10: "Rang 4–10",
+        top100: "Rang 11–100",
+        winners: "Gewinner",
+        losers: "Verlierer",
+        clear: "Filter entfernen: {view}",
+      },
       columns: {
         select: "Auswahl",
         keyword: "Keyword",
@@ -1463,7 +1471,6 @@ export default {
     },
     detail: {
       back: "Zurück",
-      trackingDialogTitle: "Tracking",
       trackingButton: "Tracking",
       gscAvgInline: "GSC Ø {value}",
       snapshotTitle: "Aktuelle SERP · Top 20",
@@ -1587,18 +1594,59 @@ export default {
         projectAvg: "projektweit Ø {value}",
       },
       tracking: {
-        title: "Tracking",
+        eyebrow: "Tracking-Einstellungen",
         targetPage: "Zielseite",
         targetPageNone: "Keine Zielseite",
         group: "Gruppe",
         groupNone: "Ohne Gruppe",
-        frequency: "Abfrage-Frequenz",
-        device: "Gerät",
-        location: "Standort",
-        active: "Aktiv",
-        paused: "Pausiert",
-        pause: "Pausieren",
-        reactivate: "Reaktivieren",
+        statusActive: "Wird gemessen",
+        statusPaused: "Pausiert",
+        lastMeasured: "Letzte Messung {date}.",
+        pausedHint:
+          "Keine Abfragen und keine Kosten. Der bisherige Verlauf bleibt erhalten.",
+        notMeasured: "Noch keine Messung.",
+        neverMeasured:
+          "Noch kein Wert. Die erste Messung läuft, das Ergebnis erscheint in den nächsten Minuten.",
+        frequencyTitle: "Häufigkeit",
+        frequencyPrice: "≈ {amount} / Monat",
+        frequencyPriceUnder: "unter {amount} / Monat",
+        frequencyHint:
+          "Wöchentlich und monatlich zeigen den letzten Wert bis zur nächsten Messung weiter an.",
+        assignmentTitle: "Zuordnung",
+        pickerSearch: "Pfad oder URL suchen …",
+        pickerRanking: "Ranken für dieses Keyword",
+        pickerOthers: "Weitere Seiten",
+        pickerNoHits: "Keine Treffer",
+        rank: "Platz {rank}",
+        hintBest: "Rankt gerade auf Platz {rank}.",
+        hintLower:
+          "Rankt gerade auf Platz {rank}. Vor ihr steht {url} auf Platz {betterRank}.",
+        hintAbsent: "Rankt gerade nicht in den Ergebnissen.",
+        hintAbsentBetter:
+          "Rankt gerade nicht in den Ergebnissen. Stattdessen rankt {url} auf Platz {betterRank}.",
+        hintNone:
+          "Mit einer Zielseite meldet Rankheld, wenn eine andere Seite an ihrer Stelle rankt.",
+        hintNeverMeasured:
+          "Nach der ersten Messung schlägt die Liste die Seiten vor, die für das Keyword ranken.",
+        groupByRule: "per Regel",
+        groupRuleHint: "Eine Gruppenregel ordnet das Keyword zu.",
+        groupPick: "Gruppe selbst wählen",
+        groupManualHint:
+          "Von Hand gewählt, Gruppenregeln ändern die Zuordnung nicht mehr.",
+        groupHandBack: "Wieder den Regeln überlassen",
+        groupHandedBack: "Nach dem Speichern entscheiden die Gruppenregeln.",
+        optionsFailed: "Die Auswahllisten konnten nicht geladen werden.",
+        optionsRetry: "Erneut laden",
+        costPaused: "Pausiert, keine Kosten",
+        costActive: "Pro Monat üblich {typical}, höchstens {worst}",
+        costWas: "bisher {amount} pro Monat",
+        costWasShort: "bisher {amount}",
+        save: "Speichern",
+        saving: "Wird gespeichert …",
+        saveFailed:
+          "Nicht gespeichert, der Server hat nicht geantwortet. Deine Änderungen sind noch da.",
+        saveRetry: "Erneut speichern",
+        discard: "Verwerfen",
       },
     },
     trackDialog: {
@@ -2114,11 +2162,6 @@ export default {
         position: "Pos.",
         lastSeen: "Zuletzt",
       },
-      tracking: {
-        error: "Die Änderung konnte nicht gespeichert werden.",
-        optionsError:
-          "Gruppen und Zielseiten konnten nicht vollständig geladen werden.",
-      },
       errors: {
         gsc: "Die Search-Console-Daten konnten nicht geladen werden.",
         tracking: "Die Tracking-Daten konnten nicht geladen werden.",
@@ -2286,13 +2329,55 @@ export default {
       lastRead: "Zuletzt gelesen",
       factsTitle: "Sitemap-Details",
       source: "Quelle",
-      sourceEntered: "Eingetragen",
+      sources: {
+        robots: "In der robots.txt",
+        path: "Gefunden unter {ref}",
+        index: "Verweis aus {ref}",
+        manual: "Von dir hinzugefügt",
+        unknown: "Unbekannt",
+      },
       fetchStatus: "Abrufstatus",
+      readState: "Wird gelesen",
+      readStateOn: "Ja",
+      readStateOff: "Nein, ignoriert",
       notAvailable: "Nicht verfügbar",
+      neverRead: "Noch nicht gelesen",
       status: {
         ok: "Erfolg",
         warn: "Warnung",
         error: "Fehler",
+        ignored: "Ignoriert",
+      },
+      actions: {
+        menu: "Aktionen für {url}",
+        open: "Details anzeigen",
+        add: "Sitemap hinzufügen",
+        refresh: "Aktualisieren",
+        ignore: "Ignorieren",
+        unignore: "Wieder beachten",
+        remove: "Entfernen",
+        removeConfirm:
+          "Diese Sitemap aus der Liste entfernen? Sie wird nicht mehr gelesen. Über „Sitemap hinzufügen“ kommt sie zurück.",
+        refreshQueued:
+          "Die Sitemap wird neu gelesen. Das Ergebnis erscheint in wenigen Minuten.",
+        refreshNoProperty:
+          "Zum Aktualisieren muss eine Search-Console-Property verbunden sein.",
+        ignored:
+          "Ignoriert. Die Sitemap wird nicht mehr gelesen und zählt nicht zur Abdeckung.",
+        unignored: "Die Sitemap wird wieder gelesen.",
+        removed: "Aus der Liste entfernt.",
+        failed: "Das hat nicht geklappt. Versuch es gleich noch einmal.",
+      },
+      addDialog: {
+        title: "Sitemap hinzufügen",
+        description:
+          "Für eine Sitemap, die der Crawler nicht von selbst findet. Sie muss auf der Domain dieses Projekts liegen.",
+        url: "Adresse der Sitemap",
+        placeholder: "https://example.com/sitemap-produkte.xml",
+        submit: "Hinzufügen",
+        invalid: "Das ist keine gültige Adresse.",
+        otherDomain: "Die Sitemap muss auf der Domain dieses Projekts liegen.",
+        failed: "Die Sitemap ließ sich nicht hinzufügen.",
       },
     },
     competitor: {

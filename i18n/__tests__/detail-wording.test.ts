@@ -151,9 +151,21 @@ describe("labels built outside the templates", () => {
     );
     expect(serpFeatureLabel(englishT, "images")).toBe("Images");
     expect(serpFeatureLabel(germanT, "images")).toBe("Bilder");
-    expect(sitemapSourceLabel(englishT, "Eingetragen")).toBe("Entered");
-    expect(sitemapSourceLabel(germanT, null)).toBe("Eingetragen");
-    expect(sitemapSourceLabel(englishT, "robots.txt")).toBe("robots.txt");
+    expect(sitemapSourceLabel(englishT, { kind: "manual" })).toBe(
+      "Added by you",
+    );
+    expect(sitemapSourceLabel(germanT, { kind: "manual" })).toBe(
+      "Von dir hinzugefügt",
+    );
+    expect(sitemapSourceLabel(germanT, { kind: "robots" })).toBe(
+      "In der robots.txt",
+    );
+    expect(
+      sitemapSourceLabel(englishT, { kind: "path", ref: "/sitemap.xml" }),
+    ).toBe("Found at /sitemap.xml");
+    expect(
+      sitemapSourceLabel(germanT, { kind: "index", ref: "sitemap.xml" }),
+    ).toBe("Verweis aus sitemap.xml");
     expect(
       translatedCountryOptions(englishT).map((option) => option.label),
     ).toEqual(["All countries", "Germany", "Austria", "Switzerland", "USA"]);

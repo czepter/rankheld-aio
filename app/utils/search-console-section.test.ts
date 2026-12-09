@@ -10,8 +10,10 @@ import {
   clicksPerDay,
   EMPTY_PERIOD,
   extraKpis,
+  LOSSES_VIEW,
   lossRows,
   positionBars,
+  queryView,
   positionComparisonAvailable,
   searchConsoleStrip,
   TOP10_INFO,
@@ -296,6 +298,64 @@ describe("position losses", () => {
     expect(check("2026-08-31", today, null)).toBe(false);
     /* A window ending before the newest data day cuts the recent half. */
     expect(check("2026-08-31", "2026-11-27", "2026-11-28")).toBe(false);
+  });
+});
+
+describe("query list views", () => {
+  const query = (id: string, extra: Partial<QueryRow>): QueryRow => ({
+    id,
+    query: id,
+    firstSeenDate: null,
+    lastSeenDate: null,
+    targetPage: null,
+    targetStatus: "unset",
+    clicks: 50,
+    impressions: 100,
+    ctr: 50,
+    position: 7.8,
+    change: -1,
+    ...extra,
+  });
+
+  it("puts a query into exactly the step the overview counts it in", () => {
+    const rows = [3, 3.01, 10, 10.5, 20, 50, 50.2, 120].map((position) =>
+      query(String(position), { position }),
+    );
+    const steps = [
+      "top3",
+      "top4to10",
+      "top11to20",
+      "top21to50",
+      "top51plus",
+    ].map((key) =>
+      rows.filter(queryView(key)!.matches).map((row) => row.position),
+    );
+
+    expect(steps).toEqual([[3], [3.01, 10], [10.5, 20], [50], [50.2, 120]]);
+    expect(rows.filter(queryView("top3")!.matches)).toHaveLength(1);
+    expect(queryView("top3")!.matches(query("none", { position: null }))).toBe(
+      false,
+    );
+  });
+
+  it("lists the losses as the overview does, the largest first", () => {
+    const view = queryView(LOSSES_VIEW)!;
+    const rows = [
+      query("small", { change: -1 }),
+      query("synthetic", { change: -9, isSynthetic: true }),
+      query("no clicks", { change: -8, clicks: 0 }),
+      query("better", { change: 4 }),
+      query("largest", { change: -6 }),
+    ]
+      .filter(view.matches)
+      .sort(view.sort);
+
+    expect(rows.map((row) => row.id)).toEqual(["largest", "small"]);
+  });
+
+  it("knows no view for an unknown value", () => {
+    expect(queryView("bogus")).toBeNull();
+    expect(queryView(undefined)).toBeNull();
   });
 });
 

@@ -125,6 +125,43 @@ describeIntegration("/api/projects/[cuid]/serp-cost-estimate", () => {
     });
   });
 
+  it("prices every cadence of a paused keyword in a bulk estimate", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "ce-owner-6" });
+      const project = await makeProject({ userId: owner.id, cuid: "ce-p6" });
+      const unit = await makeSerpKeyword({
+        keyword: "seo",
+        normalizedKeyword: "seo",
+      });
+      await makeTrackedKeyword({
+        projectId: project.id,
+        serpKeywordId: unit.id,
+        keyword: "seo",
+        normalizedKeyword: "seo",
+        cuid: "tk-paused",
+        active: false,
+        fetchFrequency: "low",
+      });
+
+      await mockSession(owner.id);
+      const result = await callEndpoint<BulkCostEstimate>(post, {
+        method: "POST",
+        params: { cuid: "ce-p6" },
+        body: { action: "bulk", ids: ["tk-paused"] },
+      });
+
+      expect(result.matched).toBe(1);
+      expect(result.byFrequency.high.typicalUsd).toBe(0);
+      expect(result.byFrequencyAll.high.typicalUsd).toBeGreaterThan(
+        result.byFrequencyAll.medium.typicalUsd,
+      );
+      expect(result.byFrequencyAll.medium.typicalUsd).toBeGreaterThan(
+        result.byFrequencyAll.low.typicalUsd,
+      );
+      expect(result.byFrequencyAll.low.typicalUsd).toBeGreaterThan(0);
+    });
+  });
+
   it("rejects more than 200 ids and more than 500 keywords with 400", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser({ id: "ce-owner-4" });

@@ -2,6 +2,7 @@
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { displayUrl } from "~/utils/prototype-format";
+import { problemFilter } from "~/utils/onpage-section";
 import { emptyRowsText, readyCount } from "~/utils/rh-list";
 import { sectionState } from "~/utils/section-state";
 
@@ -34,6 +35,7 @@ type TechnicalOverview = {
 definePageMeta({ middleware: "auth", layout: "app", title: "Seiten" });
 
 const route = useRoute();
+const router = useRouter();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
 
@@ -85,6 +87,20 @@ const statusBucket = (statusCode: number | null): HttpStatusBucket => {
   return "unknown";
 };
 
+/* Set by the links of the overview; the URL stays the source of truth. */
+const activeProblem = computed(() =>
+  problemFilter(
+    Array.isArray(route.query.problem)
+      ? route.query.problem[0]
+      : route.query.problem,
+  ),
+);
+
+const clearProblem = () => {
+  const { problem: _problem, ...query } = route.query;
+  return router.replace({ query });
+};
+
 const filtered = computed(() => {
   const normalizedSearch = search.value.trim().toLowerCase();
 
@@ -99,7 +115,12 @@ const filtered = computed(() => {
       !activeLifecycleFilter.value ||
       p.lifecycleState === activeLifecycleFilter.value;
 
-    return matchesSearch && matchesHttpStatus && matchesLifecycle;
+    const matchesProblem =
+      !activeProblem.value || activeProblem.value.matches(p);
+
+    return (
+      matchesSearch && matchesHttpStatus && matchesLifecycle && matchesProblem
+    );
   });
 });
 
@@ -173,7 +194,7 @@ const emptyText = computed(() =>
 
 const resetKey = computed(
   () =>
-    `${search.value}|${activeHttpStatusFilter.value ?? ""}|${activeLifecycleFilter.value ?? ""}`,
+    `${search.value}|${activeHttpStatusFilter.value ?? ""}|${activeLifecycleFilter.value ?? ""}|${activeProblem.value?.label ?? ""}`,
 );
 
 const toggleHttpStatusFilter = (value: HttpStatusBucket) => {
@@ -242,6 +263,14 @@ const toggleStripFilter = (key: string) => {
 
     <RhFilterBar class="mt-[22px]">
       <RhSearchField v-model="search" label="Seite filtern" />
+      <RhButton
+        v-if="activeProblem"
+        variant="secondary"
+        :aria-label="`Filter entfernen: ${activeProblem.label}`"
+        @click="clearProblem"
+      >
+        {{ activeProblem.label }} ✕
+      </RhButton>
       <template #actions>
         <RhButton
           variant="secondary"

@@ -593,6 +593,8 @@ const canEditTargetPage = computed(
       :detail="detail"
       :groups="groupOptions.data.value?.groups ?? []"
       :pages="pageOptions.data.value?.pages ?? []"
+      :snapshot="snapshot"
+      :country-name="countryName(detail.locationCode) ?? null"
       :options-failed="
         Boolean(groupOptions.error.value || pageOptions.error.value)
       "

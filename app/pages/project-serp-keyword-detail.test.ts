@@ -67,21 +67,37 @@ describe("SERP keyword detail", () => {
     }
   });
 
-  it("moves tracking configuration into a dialog, out of the page body", () => {
-    const dialogOpenIndex = trackingDialog.indexOf("<Dialog ");
+  it("moves tracking configuration into a drawer, out of the page body", () => {
+    const sheetOpenIndex = trackingDialog.indexOf("<Sheet ");
     const panelIndex = trackingDialog.indexOf("<AppKeywordTrackingPanel");
-    const dialogCloseIndex = trackingDialog.indexOf("</Dialog>");
-    expect(dialogOpenIndex).toBeGreaterThan(-1);
-    expect(panelIndex).toBeGreaterThan(dialogOpenIndex);
-    expect(dialogCloseIndex).toBeGreaterThan(panelIndex);
+    const sheetCloseIndex = trackingDialog.indexOf("</Sheet>");
+    expect(sheetOpenIndex).toBeGreaterThan(-1);
+    expect(panelIndex).toBeGreaterThan(sheetOpenIndex);
+    expect(sheetCloseIndex).toBeGreaterThan(panelIndex);
     expect(view).toContain('v-model:open="trackingDialogOpen"');
+    expect(view).toContain(':snapshot="snapshot"');
     expect(view).not.toContain("<AppKeywordTrackingPanel");
   });
 
-  it("surfaces a failed tracking change instead of failing silently", () => {
+  it("saves the draft in one request and keeps it when that fails", () => {
     expect(trackingDialog).toMatch(/try\s*{\s*await \$fetch\(/);
-    expect(trackingDialog).toContain('t("detail.keyword.tracking.error")');
-    expect(trackingDialog).toContain('role="alert"');
+    expect(trackingDialog).toContain('method: "PATCH", body: patch.value');
+    // a failure must not throw the draft away: no remount, no reset in catch
+    expect(trackingDialog).not.toContain("revision");
+    expect(trackingDialog).toMatch(/catch\s*{\s*failed\.value = true;\s*}/);
+    expect(trackingDialog).toContain("serp.detail.tracking.saveFailed");
+    expect(trackingDialog).toContain('aria-live="polite"');
+    expect(trackingDialog).toContain(':disabled="saving || !dirty"');
+  });
+
+  it("closes and refreshes only after a successful save", () => {
+    const body = trackingDialog.slice(
+      trackingDialog.indexOf("async function save"),
+    );
+    expect(body.indexOf('emit("changed")')).toBeGreaterThan(
+      body.indexOf("await $fetch("),
+    );
+    expect(body.indexOf('emit("changed")')).toBeLessThan(body.indexOf("catch"));
   });
 
   it("surfaces a failed track-competitor POST instead of failing silently", () => {
