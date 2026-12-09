@@ -40,6 +40,8 @@ export type OnpageEventKind =
   | "response-faster"
   | "redirect-chain-longer"
   | "redirect-loop"
+  | "redirect-loop-resolved"
+  | "content-recovered"
   | "lighthouse-dropped"
   | "lighthouse-rose"
   | "cwv-run-failed"
@@ -95,6 +97,11 @@ export type OnpageEventData = {
   metaTo?: string;
   h1From?: string[];
   h1To?: string[];
+  /** Redirect loop: the URLs round the cycle, and whether only the hop limit was hit. */
+  cycle?: string[];
+  hopLimit?: boolean;
+  /** Content recovery: the words before the drop. */
+  wordsBefore?: number;
   /** Main content words (or links, images) before and after. */
   wordsFrom?: number;
   wordsTo?: number;

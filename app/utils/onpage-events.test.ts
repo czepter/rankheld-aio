@@ -301,6 +301,37 @@ describe("rows of the further kinds", () => {
     });
   });
 
+  it("writes the cycle of a loop and the recovery of content", () => {
+    expect(
+      line({
+        kind: "redirect-loop",
+        data: {
+          cycle: [
+            "https://example.com/a",
+            "https://example.com/b",
+            "https://example.com/a",
+          ],
+        },
+      }).detail,
+    ).toBe("/a→/b→/a");
+    expect(
+      line({ kind: "redirect-loop", data: { hopLimit: true, cycle: [] } })
+        .detail,
+    ).toContain("Limit");
+    expect(line({ kind: "redirect-loop-resolved", data: {} }).label).toBe(
+      "Weiterleitungsschleife behoben",
+    );
+    expect(
+      line({
+        kind: "content-recovered",
+        data: { wordsFrom: 310, wordsTo: 1180, wordsBefore: 1240 },
+      }),
+    ).toEqual({
+      label: "Inhalt wieder da",
+      detail: "Wörter 310→1.180 · vorher 1.240",
+    });
+  });
+
   it("writes Lighthouse scores and failed runs with their number", () => {
     expect(
       line({

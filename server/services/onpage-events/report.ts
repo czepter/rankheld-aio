@@ -156,6 +156,7 @@ export async function getOnpageEvents(
     failedRuns,
     responseRows,
     checkCounts,
+    recoveryRows,
     auditRows,
     fetchRows,
   ] = await Promise.all([
@@ -165,6 +166,7 @@ export async function getOnpageEvents(
     cwvRunRepo.listFailedRuns(project.id, since),
     pageRepo.listResponseTimeShifts(project.id, since),
     pageRepo.listCheckCounts(project.id, since),
+    pageRepo.listContentRecoveries(project.id, since),
     auditFindingRepo.listNewFindingCounts(project.id, since),
     sitemapEventRepo.listFetchEventsSince(project.id, since),
   ]);
@@ -201,6 +203,7 @@ export async function getOnpageEvents(
     failedRuns,
     responseRows,
     checkCounts,
+    recoveryRows,
     auditRows,
     fetchRows: watchedFetches,
     sitemapUrlChanges: urlChanges,

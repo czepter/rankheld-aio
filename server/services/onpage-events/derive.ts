@@ -5,6 +5,7 @@ import type {
 } from "#server/repositories/cwv-run.repo";
 import type {
   CheckCountRow,
+  ContentRecoveryRow,
   PageIdentityRow,
   ResponseTimeShiftRow,
   SignalTransitionRow,
@@ -17,7 +18,7 @@ import type {
 } from "~~/shared/types/onpage-events";
 
 import { deriveAuditEvents } from "./derive-audit";
-import { deriveContentEvents } from "./derive-content";
+import { deriveContentEvents, deriveContentRecoveries } from "./derive-content";
 import { deriveCwvEvents, deriveCwvFailures } from "./derive-cwv";
 import {
   deriveDiscoveries,
@@ -54,6 +55,7 @@ export type DeriveInput = {
   /** Optional readings; an omitted one yields no events of its kind. */
   responseRows?: readonly ResponseTimeShiftRow[];
   checkCounts?: readonly CheckCountRow[];
+  recoveryRows?: readonly ContentRecoveryRow[];
   failedRuns?: readonly FailedRunRow[];
   auditRows?: readonly NewFindingsRow[];
   /** URLs of recent sitemap changes, to set against the pages' latest check. */
@@ -120,6 +122,7 @@ export function deriveEvents(input: DeriveInput): DerivedEvents {
     ...deriveRedirectLoops(input.statusRows, pageById),
     ...deriveSignalEvents(input.signalRows, pageById),
     ...deriveContentEvents(input.signalRows, pageById, input.checkCounts ?? []),
+    ...deriveContentRecoveries(input.recoveryRows ?? [], pageById),
     ...deriveResponseTimeEvents(input.responseRows ?? [], pageById),
     ...deriveCwvEvents(input.vitalRows, pageById),
     ...deriveCwvFailures(input.failedRuns ?? [], pageById),

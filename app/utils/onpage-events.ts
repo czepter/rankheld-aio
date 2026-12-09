@@ -70,6 +70,8 @@ const KIND_LABELS: Record<
   "response-faster": "Antwortzeit besser",
   "redirect-chain-longer": "Weiterleitungskette länger",
   "redirect-loop": "Weiterleitungsschleife",
+  "redirect-loop-resolved": "Weiterleitungsschleife behoben",
+  "content-recovered": "Inhalt wieder da",
   "lighthouse-dropped": "Lighthouse-Score gefallen",
   "lighthouse-rose": "Lighthouse-Score gestiegen",
   "cwv-run-failed": "CWV-Messung fehlgeschlagen",
@@ -345,11 +347,30 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
         arrow(),
         strong(plural(data.chainTo ?? 0, "Weiterleitung", "Weiterleitungen")),
       ];
-    case "redirect-loop":
+    case "redirect-loop": {
+      if (data.cycle?.length && !data.hopLimit) {
+        return data.cycle.flatMap((url, index) =>
+          index === 0 ? [strong(path(url))] : [arrow(), strong(path(url))],
+        );
+      }
       return [
         text(
-          data.errorMessage?.trim() || "Die Weiterleitungen führen im Kreis",
+          data.hopLimit
+            ? "Die Kette endet nicht: Abbruch am Limit für Weiterleitungen"
+            : data.errorMessage?.trim() ||
+                "Die Weiterleitungen führen im Kreis",
         ),
+      ];
+    }
+    case "redirect-loop-resolved":
+      return [text("Die Weiterleitungen führen wieder zu einer Seite")];
+    case "content-recovered":
+      return [
+        text("Wörter "),
+        strong(formatCount(data.wordsFrom)),
+        arrow(),
+        strong(formatCount(data.wordsTo)),
+        text(` · vorher ${formatCount(data.wordsBefore)}`),
       ];
     case "lighthouse-dropped":
     case "lighthouse-rose": {

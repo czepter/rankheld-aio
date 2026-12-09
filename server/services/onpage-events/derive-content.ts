@@ -1,6 +1,7 @@
 import type {
   CheckCountRow,
   ContentReading,
+  ContentRecoveryRow,
   PageIdentityRow,
   SignalTransitionRow,
 } from "#server/repositories/page.repo";
@@ -351,4 +352,33 @@ export function deriveContentEvents(
   }
 
   return events;
+}
+
+/**
+ * The words of a page are back after a drop. The repository carried the
+ * pre-drop value across checks; this names the first check that reached it.
+ */
+export function deriveContentRecoveries(
+  rows: readonly ContentRecoveryRow[],
+  pages: ReadonlyMap<number, PageIdentityRow>,
+): OnpageEvent[] {
+  return rows.flatMap((row) => {
+    const page = pages.get(row.pageId);
+    if (!page) return [];
+    return [
+      base(
+        page,
+        "content-recovered",
+        "content",
+        "info",
+        row.capturedMs,
+        {
+          wordsFrom: row.dropWords,
+          wordsTo: row.words,
+          wordsBefore: row.preDropWords,
+        },
+        true,
+      ),
+    ];
+  });
 }

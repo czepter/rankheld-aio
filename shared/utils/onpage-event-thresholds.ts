@@ -9,6 +9,11 @@ export const ONPAGE_EVENT_THRESHOLDS = {
   /** ... of at least this many words. */
   contentDropMinWords: 150,
 
+  /** "Inhalt wieder da": the words are back at this share of the pre-drop value ... */
+  contentRecoveryShare: 0.8,
+  /** ... within this many days of the drop. */
+  recoveryLookbackDays: 90,
+
   /** Response time: the median of the last N checks against the N before. */
   responseWindow: 3,
   /** The newer median is at least this many times the older ... */
@@ -16,6 +21,11 @@ export const ONPAGE_EVENT_THRESHOLDS = {
   /** ... and at least this many milliseconds (the slower of the two). */
   responseMinMs: 1000,
 
+  /**
+   * A chain that is followed this many times without reaching a response that
+   * is not a redirect is a loop of its own kind (`DEFAULT_MAX_REDIRECTS`).
+   */
+  redirectMaxHops: 10,
   /** A chain of at most this many redirects is normal ... */
   redirectChainOk: 1,
   /** ... one of at least this many is a longer chain. */

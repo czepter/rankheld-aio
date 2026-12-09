@@ -47,6 +47,9 @@ const status = (
   errorMessage: to === null ? "timeout" : null,
   prevStatusCode: from,
   prevErrorMessage: from === null ? "timeout" : null,
+  loopCandidate: false,
+  prevLoopCandidate: false,
+  redirectChain: null,
   ...extra,
 });
 

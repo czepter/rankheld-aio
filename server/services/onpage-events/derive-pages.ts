@@ -78,8 +78,8 @@ function statusEvents(
   for (const row of [...rows].sort((a, b) => a.capturedMs - b.capturedMs)) {
     const page = pages.get(row.pageId);
     if (!page) continue;
-    // A new redirect loop is reported by `deriveRedirectLoops`.
-    if (isLoop(row.errorMessage) && !isLoop(row.prevErrorMessage)) continue;
+    // A loop that begins here is reported by `deriveRedirectLoops`.
+    if (loopTransition(row) === "start") continue;
 
     const from = statusState(row.prevStatusCode, row.prevErrorMessage);
     const to = statusState(row.statusCode, row.errorMessage);
@@ -189,9 +189,87 @@ export function deriveStatusEvents(
   return collapseFlapping(statusEvents(rows, pages));
 }
 
+/* ── Redirect loops ───────────────────────────────────────────────────── */
+
+const LOOP_AT = /redirect loop at (\S+)/i;
+
+/** Scheme and host in lower case, no default port, no trailing slash. */
+export function normaliseUrl(value: string): string {
+  try {
+    const url = new URL(value);
+    const path =
+      url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : "";
+    return `${url.protocol}//${url.host}${path || "/"}${url.search}`;
+  } catch {
+    return value.trim();
+  }
+}
+
+export type RedirectLoop = {
+  /** The URLs round the cycle, the first one repeated at the end. */
+  cycle: string[];
+  /** The chain hit the hop limit without a cycle being found. */
+  hopLimit: boolean;
+};
+
+/**
+ * A loop in a check, read three ways that are OR-combined: a URL repeats in the
+ * stored chain, the check's message names the URL it came back to, or the chain
+ * reached the hop limit without ending in a response that is not a redirect.
+ */
+export function findRedirectLoop(
+  row: Pick<StatusTransitionRow, "errorMessage" | "redirectChain">,
+): RedirectLoop | null {
+  const chain = row.redirectChain ?? [];
+  const urls = chain.map((hop) => hop.url);
+  const keys = urls.map(normaliseUrl);
+
+  for (let at = 1; at < keys.length; at += 1) {
+    const first = keys.indexOf(keys[at]!);
+    if (first < at) {
+      return { cycle: urls.slice(first, at + 1), hopLimit: false };
+    }
+  }
+
+  const target = LOOP_AT.exec(row.errorMessage ?? "")?.[1];
+  if (target) {
+    const from = keys.indexOf(normaliseUrl(target));
+    return {
+      cycle:
+        from >= 0
+          ? [...urls.slice(from), target]
+          : urls.length > 0
+            ? [...urls, target]
+            : [target, target],
+      hopLimit: false,
+    };
+  }
+
+  const last = chain.at(-1);
+  if (
+    chain.length > LIMITS.redirectMaxHops &&
+    last &&
+    last.status >= 300 &&
+    last.status < 400
+  ) {
+    return { cycle: urls, hopLimit: true };
+  }
+  return null;
+}
+
+/** Whether this check begins or ends a loop, judged against the check before. */
+function loopTransition(row: StatusTransitionRow): "start" | "end" | null {
+  const now = findRedirectLoop(row) !== null;
+  const was = row.prevLoopCandidate === true || isLoop(row.prevErrorMessage);
+  if (now && !was) return "start";
+  // A check that failed for another reason says nothing about the loop.
+  if (!now && was && row.errorMessage === null) return "end";
+  return null;
+}
+
 /**
  * A page whose redirects lead back to themselves, from the first check that
- * says so. The check reached a first response, so it is not a status change.
+ * says so, and the first check after it that is free of it.
  */
 export function deriveRedirectLoops(
   rows: readonly StatusTransitionRow[],
@@ -200,14 +278,31 @@ export function deriveRedirectLoops(
   const events: OnpageEvent[] = [];
   for (const row of rows) {
     const page = pages.get(row.pageId);
-    if (!page || !isLoop(row.errorMessage) || isLoop(row.prevErrorMessage)) {
-      continue;
+    const transition = page ? loopTransition(row) : null;
+    if (!page || !transition) continue;
+
+    if (transition === "start") {
+      const loop = findRedirectLoop(row)!;
+      events.push(
+        base(page, "redirect-loop", "redirects", "err", row.capturedMs, {
+          errorMessage: row.errorMessage,
+          cycle: loop.cycle,
+          hopLimit: loop.hopLimit,
+        }),
+      );
+    } else {
+      events.push(
+        base(
+          page,
+          "redirect-loop-resolved",
+          "redirects",
+          "info",
+          row.capturedMs,
+          {},
+          true,
+        ),
+      );
     }
-    events.push(
-      base(page, "redirect-loop", "redirects", "err", row.capturedMs, {
-        errorMessage: row.errorMessage,
-      }),
-    );
   }
   return events;
 }

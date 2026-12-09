@@ -848,4 +848,216 @@ describeIntegration("onpage events repositories", () => {
       ).toEqual(["run-second"]);
     });
   });
+
+  it("listStatusTransitions flags loops from the chain, carries the chain only for them and reports the end", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const page = await makePage({
+        projectId: project.id,
+        url: "https://example.com/a",
+      });
+      const plain = await makePage({
+        projectId: project.id,
+        url: "https://example.com/p",
+      });
+      const chain = (urls: string[]) =>
+        urls.map((url) => ({ url, status: 301 }));
+      const seed = (
+        target: typeof page,
+        days: number,
+        extra: Parameters<typeof makePageStateEvent>[0],
+      ) =>
+        makePageStateEvent({
+          ...extra,
+          pageId: target.id,
+          projectId: project.id,
+          capturedAt: daysAgo(days),
+        });
+
+      await seed(page, 4, {
+        statusCode: 301,
+        redirectCount: 1,
+        redirectChain: chain([
+          "https://example.com/a",
+          "https://example.com/b",
+        ]),
+      } as never);
+      // The chain repeats a URL (trailing slash and case differ), no message.
+      await seed(page, 3, {
+        statusCode: 301,
+        redirectCount: 3,
+        redirectChain: chain([
+          "https://example.com/a",
+          "https://example.com/b",
+          "HTTPS://Example.com/a/",
+        ]),
+      } as never);
+      await seed(page, 2, {
+        statusCode: 301,
+        redirectCount: 3,
+        redirectChain: chain([
+          "https://example.com/a",
+          "https://example.com/b",
+          "https://example.com/a",
+        ]),
+      } as never); // still looping: not a transition
+      await seed(page, 1, {
+        statusCode: 301,
+        redirectCount: 1,
+        redirectChain: chain([
+          "https://example.com/a",
+          "https://example.com/b",
+        ]),
+      } as never); // the end
+      await seed(plain, 4, {
+        statusCode: 301,
+        redirectCount: 1,
+        redirectChain: chain([
+          "https://example.com/p",
+          "https://example.com/q",
+        ]),
+      } as never);
+      await seed(plain, 3, { statusCode: 200 } as never);
+
+      const rows = await pageRepo.listStatusTransitions(
+        project.id,
+        daysAgo(10),
+      );
+      const mine = rows.filter((row) => row.pageId === page.id);
+      expect(
+        mine.map((row) => [
+          row.capturedMs,
+          row.loopCandidate,
+          row.prevLoopCandidate,
+        ]),
+      ).toEqual([
+        [daysAgo(3).getTime(), true, false],
+        [daysAgo(1).getTime(), false, true],
+      ]);
+      expect(mine[0]!.redirectChain).toHaveLength(3);
+      // The chain is only read for a check that may be a loop.
+      expect(mine[1]!.redirectChain).toBeNull();
+      expect(
+        rows
+          .filter((row) => row.pageId === plain.id)
+          .every((row) => row.redirectChain === null),
+      ).toBe(true);
+    });
+  });
+
+  it("listContentRecoveries carries the pre-drop words across checks and the period start", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const mk = (url: string) =>
+        makePage({ projectId: project.id, url: `https://example.com/${url}` });
+      const [across, quick, late, stale, versions, legacy, partial] =
+        await Promise.all(
+          [
+            "across",
+            "quick",
+            "late",
+            "stale",
+            "versions",
+            "legacy",
+            "partial",
+          ].map(mk),
+        );
+      const seed = (
+        target: typeof across,
+        days: number,
+        words: number,
+        extra: Partial<Parameters<typeof makePageStateEvent>[0]> = {},
+      ) =>
+        makePageStateEvent({
+          pageId: target!.id,
+          projectId: project.id,
+          capturedAt: daysAgo(days),
+          statusCode: 200,
+          extractionVersion: 1,
+          mainWordCount: words,
+          ...extra,
+        });
+
+      // The drop is before the period (since = day 10), the recovery inside it.
+      await seed(across, 40, 1240);
+      await seed(across, 30, 310);
+      await seed(across, 20, 600); // 48 %: not back yet
+      await seed(across, 5, 1000); // 81 %: back
+      await seed(across, 3, 1500); // a later check is not a second recovery
+
+      // Back before the period began.
+      await seed(quick, 40, 800);
+      await seed(quick, 35, 100);
+      await seed(quick, 30, 800);
+
+      // Dropped, never back.
+      await seed(late, 20, 500);
+      await seed(late, 15, 100);
+      await seed(late, 2, 350);
+
+      // The drop is older than the 90 day lookback before the recovery.
+      await seed(stale, 150, 900);
+      await seed(stale, 140, 100);
+      await seed(stale, 3, 900);
+
+      // A new extraction version starts a new series: no comparison across it.
+      await seed(versions, 30, 900);
+      await seed(versions, 25, 100);
+      await seed(versions, 3, 900, { extractionVersion: 2 });
+
+      // Rows from before the main content was read compare the old count only.
+      for (const [days, words] of [
+        [30, 900],
+        [25, 100],
+        [3, 880],
+      ] as const) {
+        await seed(legacy, days, 0, {
+          extractionVersion: null,
+          mainWordCount: null,
+          wordCount: words,
+        });
+      }
+
+      // A drop below 150 words is not a drop.
+      await seed(partial, 30, 140);
+      await seed(partial, 25, 10);
+      await seed(partial, 3, 140);
+
+      const rows = await pageRepo.listContentRecoveries(
+        project.id,
+        daysAgo(10),
+      );
+      expect(
+        rows.map((row) => [
+          row.pageId,
+          row.capturedMs,
+          row.dropWords,
+          row.words,
+          row.preDropWords,
+          row.dropMs,
+        ]),
+      ).toEqual(
+        [
+          [
+            across!.id,
+            daysAgo(5).getTime(),
+            310,
+            1000,
+            1240,
+            daysAgo(30).getTime(),
+          ],
+          [
+            legacy!.id,
+            daysAgo(3).getTime(),
+            100,
+            880,
+            900,
+            daysAgo(25).getTime(),
+          ],
+        ].sort((a, b) => (a[1] as number) - (b[1] as number)),
+      );
+    });
+  });
 });

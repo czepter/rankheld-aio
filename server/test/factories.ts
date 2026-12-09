@@ -477,7 +477,7 @@ export async function makePageStateEvent(input: {
   projectId: number;
   capturedAt?: Date;
   statusCode?: number | null;
-  redirectChain?: string[] | null;
+  redirectChain?: unknown;
   finalUrl?: string | null;
   canonicalUrl?: string | null;
   metaRobots?: string | null;

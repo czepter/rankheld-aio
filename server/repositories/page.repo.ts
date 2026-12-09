@@ -692,6 +692,13 @@ export type StatusTransitionRow = {
   errorMessage: string | null;
   prevStatusCode: number | null;
   prevErrorMessage: string | null;
+  /**
+   * The check may have ended in a redirect loop; only then is the chain read.
+   * `prevLoopCandidate` is null for the first check inside the bound.
+   */
+  loopCandidate: boolean;
+  prevLoopCandidate: boolean | null;
+  redirectChain: Array<{ url: string; status: number }> | null;
 };
 
 /** What a check read of the content, the columns of `page_state_events`. */
@@ -754,30 +761,65 @@ export async function listStatusTransitions(
     error_message: string | null;
     prev_status_code: number | null;
     prev_error_message: string | null;
+    loop_candidate: boolean;
+    prev_loop_candidate: boolean | null;
+    redirect_chain: unknown;
   }>(sql`
     select page_id, captured_ms, prev_captured_ms, status_code, error_message,
-      prev_status_code, prev_error_message
+      prev_status_code, prev_error_message, loop_candidate, prev_loop_candidate,
+      case when loop_candidate then redirect_chain end as redirect_chain
     from (
-      select page_id,
-        (extract(epoch from captured_at) * 1000)::float8 as captured_ms,
-        (extract(epoch from lag(captured_at) over w) * 1000)::float8
-          as prev_captured_ms,
-        status_code, error_message,
-        lag(status_code) over w as prev_status_code,
-        lag(error_message) over w as prev_error_message
-      from page_state_events
-      where project_id = ${projectId}
-        and captured_at >= ${since.toISOString()}::timestamptz
-      window w as (partition by page_id order by captured_at)
+      select *,
+        lag(loop_candidate) over w as prev_loop_candidate
+      from (
+        select page_id,
+          (extract(epoch from captured_at) * 1000)::float8 as captured_ms,
+          (extract(epoch from lag(captured_at) over w) * 1000)::float8
+            as prev_captured_ms,
+          status_code, error_message, redirect_chain,
+          lag(status_code) over w as prev_status_code,
+          lag(error_message) over w as prev_error_message,
+          -- A check that may have ended in a loop: its message says so, the
+          -- chain repeats a URL (compared loosely here, exactly in code), or
+          -- it stopped at the hop limit. Only these carry their chain.
+          (coalesce(error_message ilike '%redirect loop%', false)
+            or (jsonb_typeof(redirect_chain) = 'array'
+              and jsonb_array_length(redirect_chain) > 1
+              and (select count(*) <> count(distinct n) from (
+                select regexp_replace(
+                  regexp_replace(lower(hop ->> 'url'), ':(80|443)(/|$)', '\\2'),
+                  '/+$', '') as n
+                from jsonb_array_elements(redirect_chain) hop) chain))
+            or (coalesce(redirect_count, 0) >= ${LIMITS.redirectMaxHops}
+              and final_status_code between 300 and 399)
+          ) as loop_candidate
+        from page_state_events
+        where project_id = ${projectId}
+          and captured_at >= ${since.toISOString()}::timestamptz
+        window w as (partition by page_id order by captured_at)
+      ) c
+      window w as (partition by page_id order by captured_ms)
     ) t
     where prev_captured_ms is not null
       and (status_code is distinct from prev_status_code
         or (status_code is null
           and (error_message is null) <> (prev_error_message is null))
-        or (error_message ilike '%redirect loop%'
-          and prev_error_message is distinct from error_message))
+        or loop_candidate is distinct from prev_loop_candidate)
     order by captured_ms
   `);
+
+  const chainOf = (
+    value: unknown,
+  ): Array<{ url: string; status: number }> | null => {
+    if (value === null || value === undefined) return null;
+    const parsed = typeof value === "string" ? JSON.parse(value) : value;
+    return Array.isArray(parsed)
+      ? parsed.map((hop) => ({
+          url: String((hop as { url?: unknown }).url ?? ""),
+          status: Number((hop as { status?: unknown }).status ?? 0),
+        }))
+      : null;
+  };
 
   return rows.map((row) => ({
     pageId: Number(row.page_id),
@@ -787,6 +829,107 @@ export async function listStatusTransitions(
     errorMessage: row.error_message,
     prevStatusCode: row.prev_status_code,
     prevErrorMessage: row.prev_error_message,
+    loopCandidate: row.loop_candidate,
+    prevLoopCandidate: row.prev_loop_candidate,
+    redirectChain: chainOf(row.redirect_chain),
+  }));
+}
+
+/** A word-count drop, and the check where the words came back. */
+export type ContentRecoveryRow = {
+  pageId: number;
+  capturedMs: number;
+  /** Words now, at the drop, and before the drop. */
+  words: number;
+  dropWords: number;
+  preDropWords: number;
+  dropMs: number;
+};
+
+/**
+ * Checks where the words of a page returned to `contentRecoveryShare` of what
+ * they were before a drop (`contentDropShare` of at least `contentDropMinWords`),
+ * the first such check after each drop. The pre-drop value is carried across
+ * checks by numbering the stretch that starts at each drop. Main-content words
+ * are only compared within one extraction version, the old whole-page count only
+ * against itself. The read starts `recoveryLookbackDays` before `since` so a
+ * drop before the period is still found, and a drop older than that before its
+ * recovery is not.
+ */
+export async function listContentRecoveries(
+  projectId: number,
+  since: Date,
+): Promise<ContentRecoveryRow[]> {
+  const lookback = LIMITS.recoveryLookbackDays;
+  const from = new Date(since.getTime() - lookback * 86_400_000);
+  const rows = await db.execute<{
+    page_id: number;
+    captured_ms: number;
+    words: number;
+    drop_words: number;
+    pre_drop: number;
+    drop_ms: number;
+  }>(sql`
+    with valued as (
+      select page_id, captured_at, extraction_version,
+        case when extraction_version is null then word_count
+          else main_word_count end as words
+      from page_state_events
+      where project_id = ${projectId}
+        and captured_at >= ${from.toISOString()}::timestamptz
+        and error_message is null
+        and status_code between 200 and 299
+    ),
+    steps as (
+      select *, lag(words) over w as prev_words
+      from valued
+      where words is not null
+      window w as (partition by page_id, extraction_version order by captured_at)
+    ),
+    segments as (
+      select *,
+        sum(case when prev_words >= ${LIMITS.contentDropMinWords}
+          and words <= prev_words * ${1 - LIMITS.contentDropShare}::float8
+          then 1 else 0 end)
+          over (partition by page_id, extraction_version
+            order by captured_at rows unbounded preceding) as seg
+      from steps
+    ),
+    carried as (
+      select *,
+        first_value(prev_words) over s as pre_drop,
+        first_value(words) over s as drop_words,
+        first_value(captured_at) over s as drop_at
+      from segments
+      where seg > 0
+      window s as (partition by page_id, extraction_version, seg
+        order by captured_at)
+    ),
+    back as (
+      select *,
+        min(captured_at) filter (
+          where words >= pre_drop * ${LIMITS.contentRecoveryShare}::float8
+        ) over (partition by page_id, extraction_version, seg) as first_back
+      from carried
+    )
+    select page_id,
+      (extract(epoch from captured_at) * 1000)::float8 as captured_ms,
+      words, drop_words, pre_drop,
+      (extract(epoch from drop_at) * 1000)::float8 as drop_ms
+    from back
+    where captured_at = first_back
+      and captured_at >= ${since.toISOString()}::timestamptz
+      and captured_at - drop_at <= interval '1 day' * ${lookback}
+    order by captured_at
+  `);
+
+  return rows.map((row) => ({
+    pageId: Number(row.page_id),
+    capturedMs: Number(row.captured_ms),
+    words: Number(row.words),
+    dropWords: Number(row.drop_words),
+    preDropWords: Number(row.pre_drop),
+    dropMs: Number(row.drop_ms),
   }));
 }
 

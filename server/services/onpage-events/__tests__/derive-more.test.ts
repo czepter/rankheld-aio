@@ -8,6 +8,7 @@ import type {
 import type {
   CheckCountRow,
   ContentReading,
+  ContentRecoveryRow,
   PageIdentityRow,
   ResponseTimeShiftRow,
   SignalTransitionRow,
@@ -15,7 +16,10 @@ import type {
 } from "#server/repositories/page.repo";
 
 import { deriveAuditEvents } from "../derive-audit";
-import { deriveContentEvents } from "../derive-content";
+import {
+  deriveContentEvents,
+  deriveContentRecoveries,
+} from "../derive-content";
 import { deriveCwvEvents, deriveCwvFailures } from "../derive-cwv";
 import {
   deriveRedirectLoops,
@@ -542,9 +546,11 @@ describe("redirect chains and loops", () => {
     expect(chain(null, 3)).toEqual([]);
   });
 
+  const hop = (url: string, status = 301) => ({ url, status });
   const loopRow = (
     message: string | null,
     previous: string | null,
+    extra: Partial<StatusTransitionRow> = {},
   ): StatusTransitionRow => ({
     pageId: 1,
     capturedMs: at(2),
@@ -553,30 +559,181 @@ describe("redirect chains and loops", () => {
     errorMessage: message,
     prevStatusCode: 301,
     prevErrorMessage: previous,
+    loopCandidate: message !== null,
+    prevLoopCandidate: previous !== null,
+    redirectChain: null,
+    ...extra,
   });
+  const A = "https://example.com/a";
+  const B = "https://example.com/b";
 
   it("reports the first check that ends in a loop as an error, not a status change", () => {
-    const rows = [loopRow("Redirect loop at https://example.com/a", null)];
+    const rows = [
+      loopRow(`Redirect loop at ${A}`, null, {
+        redirectChain: [hop(A), hop(B)],
+      }),
+    ];
     const [event] = deriveRedirectLoops(rows, pagesOf(page(1)));
     expect(event).toMatchObject({
       kind: "redirect-loop",
       category: "redirects",
       severity: "err",
-      data: { errorMessage: "Redirect loop at https://example.com/a" },
+      data: { cycle: [A, B, A], hopLimit: false },
     });
     expect(deriveStatusEvents(rows, pagesOf(page(1)))).toEqual([]);
   });
 
+  it("reads a self-redirect from the message alone", () => {
+    const [event] = deriveRedirectLoops(
+      [loopRow(`Redirect loop at ${A}`, null)],
+      pagesOf(page(1)),
+    );
+    expect(event!.data.cycle).toEqual([A, A]);
+  });
+
+  it("finds a loop in the stored chain without an error message", () => {
+    const [event] = deriveRedirectLoops(
+      [
+        loopRow(null, null, {
+          loopCandidate: true,
+          redirectChain: [hop(A), hop(B), hop(A)],
+        }),
+      ],
+      pagesOf(page(1)),
+    );
+    expect(event).toMatchObject({
+      kind: "redirect-loop",
+      data: { cycle: [A, B, A] },
+    });
+  });
+
+  it("normalises scheme, host case, default port and trailing slash", () => {
+    const [event] = deriveRedirectLoops(
+      [
+        loopRow(null, null, {
+          loopCandidate: true,
+          redirectChain: [
+            hop("https://Example.com:443/a/"),
+            hop(B),
+            hop("HTTPS://example.com/a"),
+          ],
+        }),
+      ],
+      pagesOf(page(1)),
+    );
+    expect(event!.data.cycle).toEqual([
+      "https://Example.com:443/a/",
+      B,
+      "HTTPS://example.com/a",
+    ]);
+    // Different paths, or query strings, are not a repeat.
+    expect(
+      deriveRedirectLoops(
+        [
+          loopRow(null, null, {
+            loopCandidate: true,
+            redirectChain: [hop(`${A}?x=1`), hop(B), hop(`${A}?x=2`, 200)],
+          }),
+        ],
+        pagesOf(page(1)),
+      ),
+    ).toEqual([]);
+  });
+
+  it("reports a chain that hits the hop limit without a final response", () => {
+    const chain = Array.from({ length: 11 }, (_, i) =>
+      hop(`https://example.com/h${i}`),
+    );
+    const [event] = deriveRedirectLoops(
+      [
+        loopRow("Too many redirects", null, {
+          loopCandidate: true,
+          redirectChain: chain,
+        }),
+      ],
+      pagesOf(page(1)),
+    );
+    expect(event).toMatchObject({
+      kind: "redirect-loop",
+      data: { hopLimit: true },
+    });
+    // A long chain that ends in a page is not a loop.
+    expect(
+      deriveRedirectLoops(
+        [
+          loopRow(null, null, {
+            loopCandidate: true,
+            redirectChain: [
+              ...chain.slice(0, 10),
+              hop("https://example.com/end", 200),
+            ],
+          }),
+        ],
+        pagesOf(page(1)),
+      ),
+    ).toEqual([]);
+  });
+
   it("does not repeat a loop that was already there", () => {
     const rows = [
-      loopRow(
-        "Redirect loop at https://example.com/a",
-        "Redirect loop at https://example.com/a",
-      ),
+      loopRow(`Redirect loop at ${A}`, `Redirect loop at ${A}`, {
+        redirectChain: [hop(A), hop(B)],
+      }),
     ];
     expect(deriveRedirectLoops(rows, pagesOf(page(1)))).toEqual([]);
     expect(
       deriveRedirectLoops([loopRow("timeout", null)], pagesOf(page(1))),
+    ).toEqual([]);
+  });
+
+  it("reports the first clean check after a loop as resolved, not a timeout", () => {
+    const clean = loopRow(null, `Redirect loop at ${A}`, {
+      loopCandidate: false,
+      prevLoopCandidate: true,
+      statusCode: 200,
+    });
+    const [event] = deriveRedirectLoops([clean], pagesOf(page(1)));
+    expect(event).toMatchObject({
+      kind: "redirect-loop-resolved",
+      category: "redirects",
+      severity: "info",
+      recovery: true,
+    });
+    const failed = loopRow("timeout", `Redirect loop at ${A}`, {
+      loopCandidate: false,
+      prevLoopCandidate: true,
+    });
+    expect(deriveRedirectLoops([failed], pagesOf(page(1)))).toEqual([]);
+  });
+});
+
+describe("content recovered", () => {
+  const row = (
+    extra: Partial<ContentRecoveryRow> = {},
+  ): ContentRecoveryRow => ({
+    pageId: 1,
+    capturedMs: at(2),
+    words: 1180,
+    dropWords: 310,
+    preDropWords: 1240,
+    dropMs: at(100),
+    ...extra,
+  });
+
+  it("names the drop value, the words now and the words before", () => {
+    const [event] = deriveContentRecoveries([row()], pagesOf(page(1)));
+    expect(event).toMatchObject({
+      kind: "content-recovered",
+      category: "content",
+      severity: "info",
+      recovery: true,
+      data: { wordsFrom: 310, wordsTo: 1180, wordsBefore: 1240 },
+    });
+  });
+
+  it("skips pages that are not known", () => {
+    expect(
+      deriveContentRecoveries([row({ pageId: 9 })], pagesOf(page(1))),
     ).toEqual([]);
   });
 });
