@@ -330,6 +330,13 @@
       "when": 1788200000011,
       "tag": "0046_serp_measurement_restored",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1788200000012,
+      "tag": "0047_project_sitemaps",
+      "breakpoints": true
     }
   ]
 }
