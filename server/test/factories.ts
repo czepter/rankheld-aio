@@ -1,5 +1,7 @@
 import { db } from "#server/db";
 import {
+  auditFindings,
+  auditRuns,
   cwvRuns,
   dataforseoLanguages,
   dataforseoLocations,
@@ -475,12 +477,35 @@ export async function makePageStateEvent(input: {
   projectId: number;
   capturedAt?: Date;
   statusCode?: number | null;
-  redirectChain?: string[] | null;
+  redirectChain?: unknown;
   finalUrl?: string | null;
   canonicalUrl?: string | null;
   metaRobots?: string | null;
   robotsBlocked?: boolean | null;
   errorMessage?: string | null;
+  xRobotsTag?: string | null;
+  redirectCount?: number | null;
+  title?: string | null;
+  wordCount?: number | null;
+  responseTimeMs?: number | null;
+  metaDescription?: string | null;
+  h1Texts?: string[] | null;
+  contentHash?: string | null;
+  imagesMissingAlt?: number | null;
+  mainWordCount?: number | null;
+  contentInternalLinkCount?: number | null;
+  frameHash?: string | null;
+  frameInternalLinkCount?: number | null;
+  extractionVersion?: number | null;
+  headingSequence?: string | null;
+  h1Count?: number | null;
+  imageCount?: number | null;
+  canonicalHeader?: string | null;
+  internalLinkCount?: number | null;
+  externalLinkCount?: number | null;
+  htmlTruncated?: boolean | null;
+  contentType?: string | null;
+  contentBytes?: number | null;
 }) {
   await db.insert(pageStateEvents).values({
     pageId: input.pageId,
@@ -493,6 +518,29 @@ export async function makePageStateEvent(input: {
     metaRobots: input.metaRobots ?? null,
     robotsBlocked: input.robotsBlocked ?? null,
     errorMessage: input.errorMessage ?? null,
+    xRobotsTag: input.xRobotsTag ?? null,
+    redirectCount: input.redirectCount ?? null,
+    title: input.title ?? null,
+    wordCount: input.wordCount ?? null,
+    responseTimeMs: input.responseTimeMs ?? null,
+    metaDescription: input.metaDescription ?? null,
+    h1Texts: input.h1Texts ?? null,
+    contentHash: input.contentHash ?? null,
+    imagesMissingAlt: input.imagesMissingAlt ?? null,
+    mainWordCount: input.mainWordCount ?? null,
+    contentInternalLinkCount: input.contentInternalLinkCount ?? null,
+    frameHash: input.frameHash ?? null,
+    frameInternalLinkCount: input.frameInternalLinkCount ?? null,
+    extractionVersion: input.extractionVersion ?? null,
+    headingSequence: input.headingSequence ?? null,
+    h1Count: input.h1Count ?? null,
+    imageCount: input.imageCount ?? null,
+    canonicalHeader: input.canonicalHeader ?? null,
+    internalLinkCount: input.internalLinkCount ?? null,
+    externalLinkCount: input.externalLinkCount ?? null,
+    htmlTruncated: input.htmlTruncated ?? null,
+    contentType: input.contentType ?? null,
+    contentBytes: input.contentBytes ?? null,
   });
 }
 
@@ -511,6 +559,7 @@ export async function makeCwvRun(input: {
   accessibilityScore?: number | null;
   bestPracticesScore?: number | null;
   seoScore?: number | null;
+  errorMessage?: string | null;
 }) {
   const [row] = await db
     .insert(cwvRuns)
@@ -528,6 +577,7 @@ export async function makeCwvRun(input: {
       accessibilityScore: input.accessibilityScore ?? null,
       bestPracticesScore: input.bestPracticesScore ?? null,
       seoScore: input.seoScore ?? null,
+      errorMessage: input.errorMessage ?? null,
     })
     .returning();
 
@@ -1170,4 +1220,53 @@ export async function makeMcpOauthConsent(input: {
     .returning();
 
   return row!;
+}
+
+/** A finished site audit, with the findings it left (`is_new` as given). */
+export async function makeAuditRunWithFindings(input: {
+  projectId: number;
+  cuid?: string;
+  finishedAt?: Date;
+  status?: "completed" | "failed";
+  findings?: Array<{
+    checkId: string;
+    url: string;
+    severity: "critical" | "warning" | "info";
+    isNew: boolean | null;
+  }>;
+}) {
+  const [run] = await db
+    .insert(auditRuns)
+    .values({
+      ...(input.cuid ? { cuid: input.cuid } : {}),
+      projectId: input.projectId,
+      status: input.status ?? "completed",
+      trigger: "manual",
+      options: {
+        startUrl: "https://example.com/",
+        maxPages: 100,
+        lighthouse: "off",
+        renderJavascript: false,
+        excludePaths: [],
+      },
+      startUrl: "https://example.com/",
+      startedAt: input.finishedAt ?? FIXED_NOW,
+      finishedAt: input.finishedAt ?? FIXED_NOW,
+    })
+    .returning();
+
+  if (input.findings?.length) {
+    await db.insert(auditFindings).values(
+      input.findings.map((finding) => ({
+        runId: run!.id,
+        projectId: input.projectId,
+        checkId: finding.checkId,
+        severity: finding.severity,
+        url: finding.url,
+        value: {},
+        isNew: finding.isNew,
+      })),
+    );
+  }
+  return run!;
 }

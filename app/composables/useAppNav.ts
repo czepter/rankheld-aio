@@ -5,6 +5,8 @@
 export type NavItem = {
   to: string;
   label: string;
+  /** Names the count the sidebar shows next to the label, once it has it. */
+  badge?: "onpageEvents";
   exact?: boolean;
   excludePrefixes?: string[];
 };
@@ -118,6 +120,11 @@ export const useAppNav = () => {
           to: localePath(`${projectBase.value}/onpage`),
           label: t("nav.onpage.overview"),
           exact: true,
+        },
+        {
+          to: localePath(`${projectBase.value}/onpage/events`),
+          label: t("nav.onpage.events"),
+          badge: "onpageEvents",
         },
         {
           to: localePath(`${projectBase.value}/onpage/pages`),

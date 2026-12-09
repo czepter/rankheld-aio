@@ -11,8 +11,15 @@ export function mergeRenderedSignals(
   rendered: PageSignals,
 ): PageSignals {
   const words = rendered.contentHash === null ? fetched : rendered;
+  // The main-content values travel together as well: one document's reading.
+  const main = rendered.mainContentHash === null ? fetched : rendered;
   return {
     ...rendered,
+    mainWordCount: main.mainWordCount,
+    mainContentHash: main.mainContentHash,
+    mainInternalLinkCount: main.mainInternalLinkCount,
+    frameHash: main.frameHash,
+    frameInternalLinkCount: main.frameInternalLinkCount,
     title: rendered.title ?? fetched.title,
     metaDescription: rendered.metaDescription ?? fetched.metaDescription,
     canonicalHtml: rendered.canonicalHtml ?? fetched.canonicalHtml,

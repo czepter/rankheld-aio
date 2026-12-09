@@ -222,9 +222,15 @@ describeIntegration("processPageStatusCheck", () => {
         if (url === "https://example.com/story") {
           return htmlResponse(
             `<html><head><title>Example Story</title>
+              <meta name="description" content="A story.">
               <link rel="canonical" href="/story">
               <meta name="robots" content="index, follow">
-            </head><body>ok</body></html>`,
+            </head><body>
+              <nav><a href="/">Home</a></nav>
+              <main><h1>Hello World</h1>
+                <p>Some words here <a href="/other">link</a> and <img src="a.png"></p></main>
+              <footer>Imprint</footer>
+            </body></html>`,
           );
         }
         if (url === "https://example.com/robots.txt")
@@ -264,6 +270,27 @@ describeIntegration("processPageStatusCheck", () => {
         finalUrl: "https://example.com/story",
         canonicalUrl: "https://example.com/story",
         metaRobots: "index, follow",
+        title: "Example Story", // read from the document
+        metaDescription: "A story.",
+        h1Texts: ["Hello World"],
+        imagesMissingAlt: 1,
+        // Main content only: the nav and the footer are the frame.
+        contentHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        mainWordCount: 7,
+        contentInternalLinkCount: 1,
+        frameHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        frameInternalLinkCount: 1,
+        extractionVersion: 1,
+        // What `pages` keeps as current state is kept per check as well.
+        headingSequence: "1",
+        h1Count: 1,
+        imageCount: 1,
+        canonicalHeader: "", // read, and the response sent none
+        internalLinkCount: 2,
+        externalLinkCount: 0,
+        htmlTruncated: false,
+        contentType: "text/html; charset=utf-8",
+        contentBytes: expect.any(Number),
         robotsBlocked: false,
         redirectChain: [],
         errorMessage: null, // statusCode !== null -> errorMessage forced to null on insert
@@ -544,6 +571,7 @@ describeIntegration("processPageStatusCheck", () => {
           statusCode: 302,
           finalUrl: "https://example.com/r2-final",
           redirectCount: 2,
+          title: "", // read, and the document has none
           redirectChain: [
             { url: "https://example.com/r2", status: 302 },
             { url: "https://example.com/r2-mid", status: 302 },
@@ -810,6 +838,19 @@ describeIntegration("processPageStatusCheck", () => {
         expect.objectContaining({
           statusCode: null,
           errorMessage: "connect ECONNREFUSED",
+          title: null, // not read: unknown, not empty
+          metaDescription: null,
+          h1Texts: null,
+          contentHash: null,
+          mainWordCount: null,
+          frameHash: null,
+          extractionVersion: null,
+          headingSequence: null,
+          h1Count: null,
+          canonicalHeader: null,
+          htmlTruncated: null,
+          contentType: null,
+          contentBytes: null,
         }),
       );
     });

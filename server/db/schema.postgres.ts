@@ -1069,7 +1069,67 @@ export const pageStateEvents = pgTable("page_state_events", {
   xRobotsTag: text("x_robots_tag"),
   responseTimeMs: integer("response_time_ms"),
   wordCount: integer("word_count"),
+  /** Null when the check read no signals: unknown, not an empty title. */
+  title: text("title"),
+  /* Like `title`: null when the check read no signals, so null is "unknown". */
+  metaDescription: text("meta_description"),
+  h1Texts: jsonb("h1_texts").$type<string[]>(),
+  imagesMissingAlt: integer("images_missing_alt"),
+  /*
+   * Read from the main content, apart from the frame the whole site shares.
+   * Only rows with the same `extractionVersion` are comparable; a null version
+   * is a row from before the main content was read, or an unread check.
+   */
+  contentHash: text("content_hash"),
+  mainWordCount: integer("main_word_count"),
+  contentInternalLinkCount: integer("content_internal_link_count"),
+  frameHash: text("frame_hash"),
+  frameInternalLinkCount: integer("frame_internal_link_count"),
+  extractionVersion: smallint("extraction_version"),
+  /*
+   * The rest of what a check reads and stores on `pages`, kept per check so
+   * every signal has a history. Null: not read. `canonicalHeader` is "" when
+   * the page was read and sent none. The parity test in
+   * server/db/__tests__ fails when `pages` gains a signal that is not here.
+   */
+  headingSequence: text("heading_sequence"),
+  h1Count: smallint("h1_count"),
+  imageCount: integer("image_count"),
+  canonicalHeader: text("canonical_header"),
+  internalLinkCount: integer("internal_link_count"),
+  externalLinkCount: integer("external_link_count"),
+  htmlTruncated: boolean("html_truncated"),
+  contentType: text("content_type"),
+  contentBytes: integer("content_bytes"),
 });
+
+/**
+ * The rendering mode a project was detected to have, appended only when it
+ * changes. The mode is a project setting that the rendering-detect job writes,
+ * not something a page check reads (`pages.rendering_mode` has no writer), so
+ * its history is per project and not a column of `page_state_events`. A few
+ * rows per project in its lifetime: a plain table, not a hypertable.
+ */
+export const projectRenderingEvents = pgTable(
+  "project_rendering_events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    capturedAt: timestamp("captured_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    renderingMode: text("rendering_mode").notNull(),
+    /** What the project had before; "auto" or null for the first detection. */
+    previousMode: text("previous_mode"),
+  },
+  (table) => ({
+    projectCapturedIdx: index(
+      "project_rendering_events_project_captured_idx",
+    ).on(table.projectId, table.capturedAt.desc()),
+  }),
+);
 
 // Relations for pages
 export const pagesRelations = relations(pages, ({ one, many }) => ({

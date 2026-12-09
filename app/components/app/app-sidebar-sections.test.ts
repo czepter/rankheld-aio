@@ -36,6 +36,7 @@ describe("AppSidebar one-level nav", () => {
 
   it("links onpage items under the onpage folder", () => {
     for (const path of [
+      "/onpage/events",
       "/onpage/pages",
       "/onpage/pages/groups",
       "/onpage/sitemaps",

@@ -459,6 +459,7 @@ export default {
     },
     onpage: {
       overview: "Overview",
+      events: "Events",
       pages: "Pages",
       pageGroups: "Page groups",
       sitemaps: "Sitemaps",
