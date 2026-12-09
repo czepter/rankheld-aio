@@ -8,7 +8,7 @@ import {
   formatPercentNumber,
   urlPath,
 } from "~/utils/detail-format";
-import { sitemapSourceLabel } from "~/utils/sitemap-source";
+import { sitemapSourcesLabel } from "~/utils/sitemap-source";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Sitemap-Details" });
 
@@ -17,6 +17,7 @@ const localePath = useLocalePath();
 const { t } = useI18n();
 const projectId = route.params.project as string;
 const sitemapCuid = route.params.sitemapCuid as string;
+const actions = useSitemapActions(projectId);
 const headers = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
 
 /* Its own request without a default, so a failed list is not "not found". */
@@ -66,6 +67,12 @@ const STATUS_TONE: Record<SitemapStatus, RhChipTone> = {
   error: "bad",
 };
 
+const isIgnored = computed(() => selectedSitemap.value?.state === "ignored");
+
+async function remove() {
+  if (await actions.remove(sitemapCuid)) await navigateTo(listPath);
+}
+
 const day = (value: string | undefined) => (value ? formatIsoDay(value) : null);
 
 const kpis = computed<RhKpiItem[]>(() => {
@@ -112,9 +119,17 @@ const facts = computed<RhFact[]>(() => {
     value,
   });
   return [
-    fact("source", sitemapSourceLabel(t, sitemap.source)),
+    fact("source", sitemapSourcesLabel(t, sitemap.sources)),
+    fact(
+      "readState",
+      t(
+        isIgnored.value
+          ? "detail.sitemap.readStateOff"
+          : "detail.sitemap.readStateOn",
+      ),
+    ),
     fact("fetchStatus", t(`detail.sitemap.status.${sitemap.status}`)),
-    fact("lastRead", day(sitemap.lastRead) ?? t("detail.sitemap.notAvailable")),
+    fact("lastRead", day(sitemap.lastRead) ?? t("detail.sitemap.neverRead")),
   ];
 });
 </script>
@@ -125,7 +140,10 @@ const facts = computed<RhFact[]>(() => {
   >
     <RhDetailHeader :crumbs="crumbs" :title="title" :url="selectedSitemap?.url">
       <template v-if="selectedSitemap" #chips>
-        <RhChip :tone="STATUS_TONE[selectedSitemap.status]">
+        <RhChip v-if="isIgnored">
+          {{ $t("detail.sitemap.status.ignored") }}
+        </RhChip>
+        <RhChip v-else :tone="STATUS_TONE[selectedSitemap.status]">
           {{ $t(`detail.sitemap.status.${selectedSitemap.status}`) }}
         </RhChip>
         <RhChip>
@@ -137,6 +155,19 @@ const facts = computed<RhFact[]>(() => {
             )
           }}
         </RhChip>
+      </template>
+      <template v-if="selectedSitemap" #actions>
+        <AppSitemapMenu
+          :label="
+            $t('detail.sitemap.actions.menu', { url: selectedSitemap.url })
+          "
+          :ignored="isIgnored"
+          :disabled="actions.busy.value"
+          @refresh="actions.refresh(sitemapCuid)"
+          @ignore="actions.ignore(sitemapCuid)"
+          @unignore="actions.unignore(sitemapCuid)"
+          @remove="remove"
+        />
       </template>
     </RhDetailHeader>
 

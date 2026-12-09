@@ -192,7 +192,6 @@ export type TrackedKeywordPatch = Partial<{
   targetPageUrl: string | null;
   groupId: number | null;
   fetchFrequency: string;
-  measureMode: string;
 }>;
 
 /**
@@ -234,50 +233,6 @@ export async function updateFetchFrequencyByProjectAndCuids(
       ),
     )
     .returning({ serpKeywordId: trackedKeywords.serpKeywordId });
-}
-
-/**
- * Bulk `measureMode` update scoped to a project's own tracked keywords, same
- * shape as `updateFetchFrequencyByProjectAndCuids`.
- */
-export async function updateMeasureModeByProjectAndCuids(
-  projectId: number,
-  cuids: readonly string[],
-  measureMode: string,
-): Promise<{ serpKeywordId: number }[]> {
-  return db
-    .update(trackedKeywords)
-    .set({ measureMode })
-    .where(
-      and(
-        eq(trackedKeywords.projectId, projectId),
-        inArray(trackedKeywords.cuid, [...cuids]),
-      ),
-    )
-    .returning({ serpKeywordId: trackedKeywords.serpKeywordId });
-}
-
-/**
- * Units among `serpKeywordIds` that measure "be sure": at least one tracking
- * that is active and chose the mode, on a unit that is itself active. Read live
- * on every use rather than denormalized onto serp_keywords, so deleting or
- * pausing a tracking takes effect on the next check.
- */
-export async function listBeSureSerpKeywordIds(
-  serpKeywordIds: number[],
-): Promise<{ serpKeywordId: number }[]> {
-  if (serpKeywordIds.length === 0) return [];
-  return db
-    .select({ serpKeywordId: trackedKeywords.serpKeywordId })
-    .from(trackedKeywords)
-    .where(
-      and(
-        inArray(trackedKeywords.serpKeywordId, serpKeywordIds),
-        eq(trackedKeywords.active, true),
-        eq(trackedKeywords.measureMode, "be_sure"),
-        sql`EXISTS (SELECT 1 FROM serp_keywords k WHERE k.id = ${trackedKeywords.serpKeywordId} AND k.active)`,
-      ),
-    );
 }
 
 /**

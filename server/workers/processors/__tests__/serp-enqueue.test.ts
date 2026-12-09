@@ -116,15 +116,6 @@ describe("every planner checks for an active tracking (regression)", () => {
     expect(body).toContain("WHERE k.active");
   });
 
-  it("the be-sure lookup requires an active tracking and an active unit", () => {
-    const body = extractFnBody(
-      read("server/repositories/tracked-keyword.repo.ts"),
-      "export async function listBeSureSerpKeywordIds(",
-    );
-    expect(body).toContain("eq(trackedKeywords.active, true)");
-    expect(body).toContain("k.active");
-  });
-
   it("the shared fragment is an EXISTS on active trackings", () => {
     const body = extractFnBody(
       read("server/repositories/tracked-keyword.repo.ts"),

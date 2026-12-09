@@ -127,6 +127,49 @@ const PROBLEM_TYPES: Array<{
   },
 ];
 
+/** Query value for "any problem"; the other values are the type keys. */
+export const ANY_PROBLEM = "any";
+
+/** Filters the charts and notes link to; they are not problem rows. */
+export const NOT_OK = "httpNot2xx";
+export const CWV_PROBLEM = "cwv";
+export const SITEMAP_NOT_OK = "sitemapNot2xx";
+
+const answers2xx = (page: TechnicalPage) =>
+  status(page) >= 200 && status(page) < 300;
+
+const LINK_FILTERS = [
+  {
+    key: ANY_PROBLEM,
+    label: "Mit Problem",
+    matches: hasProblem,
+  },
+  {
+    key: NOT_OK,
+    label: "Ohne Status 200",
+    matches: (page: TechnicalPage) => status(page) >= 300 && status(page) < 600,
+  },
+  {
+    key: CWV_PROBLEM,
+    label: "Core Web Vitals nicht gut",
+    matches: hasCwvProblem,
+  },
+  {
+    key: SITEMAP_NOT_OK,
+    label: "In Sitemap, nicht 2xx",
+    matches: (page: TechnicalPage) => page.inSitemap && !answers2xx(page),
+  },
+];
+
+/** What a `?problem=` value stands for, or null when it names nothing. */
+export function problemFilter(value: unknown) {
+  return (
+    LINK_FILTERS.find((filter) => filter.key === value) ??
+    PROBLEM_TYPES.find((type) => type.key === value) ??
+    null
+  );
+}
+
 /** The types that occur, largest first, each with its share of the largest. */
 export function problemTypes(list: readonly TechnicalPage[]) {
   const found = PROBLEM_TYPES.map((type) => {

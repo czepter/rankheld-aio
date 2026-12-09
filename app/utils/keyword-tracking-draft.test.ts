@@ -41,7 +41,6 @@ const estimate = (matched = 1): BulkCostEstimate => ({
   current: range(0),
   byFrequency: { low: range(0), medium: range(0), high: range(0) },
   byFrequencyAll: { low: range(0.01), medium: range(0.02), high: range(0.05) },
-  byMeasureMode: { once: range(0), be_sure: range(0) },
   reactivate: range(0),
 });
 

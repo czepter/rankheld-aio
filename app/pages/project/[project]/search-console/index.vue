@@ -12,6 +12,7 @@ import { formatShortDay } from "~/utils/rh-chart";
 import {
   clicksPerDay,
   extraKpis,
+  LOSSES_VIEW,
   lossRows,
   positionBars,
   positionComparisonAvailable,
@@ -298,6 +299,8 @@ const pagesPath = computed(() =>
 const queriesPath = computed(() =>
   withFilters(`${projectBase}/search-console/queries`),
 );
+const viewPath = (view: string) =>
+  withFilters(`${projectBase}/search-console/queries`) + `&view=${view}`;
 const queryPath = (row: { id: string; query: string }) =>
   withFilters(projectKeywordQueryPath(projectId, row));
 const pagePath = (page: { id: string; url: string }) =>
@@ -447,7 +450,11 @@ const strikingDistancePath = computed(() =>
                   v-for="bucket in insights?.positionBuckets ?? []"
                   :key="bucket.bucket"
                 >
-                  <td>{{ bucketLabel(bucket.bucket) }}</td>
+                  <td>
+                    <NuxtLink :to="viewPath(bucket.bucket)" class="rh-link">
+                      {{ bucketLabel(bucket.bucket) }}
+                    </NuxtLink>
+                  </td>
                   <td class="text-right">{{ count(bucket.queries) }}</td>
                   <td class="text-right">{{ count(bucket.clicks) }}</td>
                   <td class="text-right">{{ count(bucket.impressions) }}</td>
@@ -462,8 +469,8 @@ const strikingDistancePath = computed(() =>
         <RhRowList
           title="Größte Rückgänge"
           stacked="always"
-          :link-to="queriesPath"
-          link-label="Alle Suchanfragen"
+          :link-to="viewPath(LOSSES_VIEW)"
+          link-label="Alle Rückgänge"
         >
           <p v-if="lossNotice" class="py-3.5 text-sm text-fg-2">
             {{ lossNotice }}

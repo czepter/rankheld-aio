@@ -1145,28 +1145,6 @@ export default {
     bulkReactivate: "Reaktivieren: bis zu +{amount}/Monat",
     bulkPause: "Pausieren spart bis zu {amount}/Monat",
   },
-  measureMode: {
-    label: "Messmodus",
-    labels: {
-      once: "fire & forget",
-      be_sure: "be sure",
-    },
-    help: {
-      once: "Eine Abfrage je Messung. Leere oder unvollständige Antworten werden automatisch wiederholt.",
-      be_sure:
-        "Zwei Abfragen im Abstand von {gapMinutes} Minuten, bei Abweichung eine dritte. Kostet üblich das Doppelte, höchstens das Dreifache. Der neue Wert kann bis zu {maxHours} Stunden später erscheinen.",
-    },
-    bulk: {
-      set: "Messmodus setzen",
-      option: "{label} · üblich {amount}/Monat",
-    },
-    filter: {
-      all: "Alle Messmodi",
-      chip: "Messmodus: {value}",
-    },
-    dialogNote:
-      "Neue Keywords starten mit fire & forget. Umstellen geht danach in der Keyword-Liste.",
-  },
   opportunities: {
     title: "Striking Distance",
     description:
@@ -1393,6 +1371,14 @@ export default {
     },
     keywordsPage: {
       title: "Keywords",
+      view: {
+        top3: "Rang 1–3",
+        top10: "Rang 4–10",
+        top100: "Rang 11–100",
+        winners: "Gewinner",
+        losers: "Verlierer",
+        clear: "Filter entfernen: {view}",
+      },
       columns: {
         select: "Auswahl",
         keyword: "Keyword",
@@ -2253,13 +2239,55 @@ export default {
       lastRead: "Zuletzt gelesen",
       factsTitle: "Sitemap-Details",
       source: "Quelle",
-      sourceEntered: "Eingetragen",
+      sources: {
+        robots: "In der robots.txt",
+        path: "Gefunden unter {ref}",
+        index: "Verweis aus {ref}",
+        manual: "Von dir hinzugefügt",
+        unknown: "Unbekannt",
+      },
       fetchStatus: "Abrufstatus",
+      readState: "Wird gelesen",
+      readStateOn: "Ja",
+      readStateOff: "Nein, ignoriert",
       notAvailable: "Nicht verfügbar",
+      neverRead: "Noch nicht gelesen",
       status: {
         ok: "Erfolg",
         warn: "Warnung",
         error: "Fehler",
+        ignored: "Ignoriert",
+      },
+      actions: {
+        menu: "Aktionen für {url}",
+        open: "Details anzeigen",
+        add: "Sitemap hinzufügen",
+        refresh: "Aktualisieren",
+        ignore: "Ignorieren",
+        unignore: "Wieder beachten",
+        remove: "Entfernen",
+        removeConfirm:
+          "Diese Sitemap aus der Liste entfernen? Sie wird nicht mehr gelesen. Über „Sitemap hinzufügen“ kommt sie zurück.",
+        refreshQueued:
+          "Die Sitemap wird neu gelesen. Das Ergebnis erscheint in wenigen Minuten.",
+        refreshNoProperty:
+          "Zum Aktualisieren muss eine Search-Console-Property verbunden sein.",
+        ignored:
+          "Ignoriert. Die Sitemap wird nicht mehr gelesen und zählt nicht zur Abdeckung.",
+        unignored: "Die Sitemap wird wieder gelesen.",
+        removed: "Aus der Liste entfernt.",
+        failed: "Das hat nicht geklappt. Versuch es gleich noch einmal.",
+      },
+      addDialog: {
+        title: "Sitemap hinzufügen",
+        description:
+          "Für eine Sitemap, die der Crawler nicht von selbst findet. Sie muss auf der Domain dieses Projekts liegen.",
+        url: "Adresse der Sitemap",
+        placeholder: "https://example.com/sitemap-produkte.xml",
+        submit: "Hinzufügen",
+        invalid: "Das ist keine gültige Adresse.",
+        otherDomain: "Die Sitemap muss auf der Domain dieses Projekts liegen.",
+        failed: "Die Sitemap ließ sich nicht hinzufügen.",
       },
     },
     competitor: {

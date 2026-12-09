@@ -5,10 +5,6 @@ import {
   isSerpFetchFrequency,
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
-import {
-  isSerpMeasureMode,
-  type SerpMeasureMode,
-} from "~~/shared/utils/serp-measure-mode";
 import { recomputeSerpKeywordFrequency } from "./keyword-units";
 
 /**
@@ -30,7 +26,6 @@ export async function updateTrackedKeyword(
     targetPageId?: string | null;
     groupId?: string | null;
     fetchFrequency?: string;
-    measureMode?: string;
   },
 ): Promise<
   | { ok: true }
@@ -40,8 +35,7 @@ export async function updateTrackedKeyword(
         | "not_found"
         | "target_page_not_found"
         | "group_not_found"
-        | "invalid_fetch_frequency"
-        | "invalid_measure_mode";
+        | "invalid_fetch_frequency";
     }
 > {
   const tracked = await trackedKeywordRepo.findByProjectAndCuid(
@@ -56,7 +50,6 @@ export async function updateTrackedKeyword(
     targetPageUrl: string | null;
     groupId: number | null;
     fetchFrequency: SerpFetchFrequency;
-    measureMode: SerpMeasureMode;
   }> = {};
 
   if (patch.active !== undefined) {
@@ -68,13 +61,6 @@ export async function updateTrackedKeyword(
       return { ok: false, reason: "invalid_fetch_frequency" };
     }
     update.fetchFrequency = patch.fetchFrequency;
-  }
-
-  if (patch.measureMode !== undefined) {
-    if (!isSerpMeasureMode(patch.measureMode)) {
-      return { ok: false, reason: "invalid_measure_mode" };
-    }
-    update.measureMode = patch.measureMode;
   }
 
   if (patch.targetPageId !== undefined) {
@@ -191,23 +177,5 @@ export async function bulkUpdateTrackedKeywordFetchFrequency(
     await recomputeSerpKeywordFrequency(serpKeywordId);
   }
 
-  return { updated: updated.length };
-}
-
-/**
- * Bulk measure-mode change. The chain itself reads the mode live, so unlike the
- * cadence there is nothing to recompute on the unit. Validation stays the
- * adapter's job, same as `bulkUpdateTrackedKeywordFetchFrequency`.
- */
-export async function bulkUpdateTrackedKeywordMeasureMode(
-  projectId: number,
-  cuids: readonly string[],
-  measureMode: SerpMeasureMode,
-): Promise<{ updated: number }> {
-  const updated = await trackedKeywordRepo.updateMeasureModeByProjectAndCuids(
-    projectId,
-    cuids,
-    measureMode,
-  );
   return { updated: updated.length };
 }

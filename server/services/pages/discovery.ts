@@ -2,6 +2,7 @@ import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as pageRepo from "#server/repositories/page.repo";
+import * as projectSitemapRepo from "#server/repositories/project-sitemap.repo";
 import { splitDateRangeIntoWindows } from "#server/utils/date-window";
 
 import type { GscPropertyWithProject } from "#server/repositories/gsc-property.repo";
@@ -41,6 +42,28 @@ export async function extractUrlsFromGscDailyPage(
   // the job back on the queue with backoff instead of writing a confidently
   // wrong "0 URLs discovered".
   return gscDailyPageRepo.distinctPageUrlsByPropertyId(projectGscPropertyId);
+}
+
+/**
+ * Which sitemaps the crawler reads for a project, given the usual candidates:
+ * a sitemap the user ignored or removed is left out, and one added by hand is
+ * added. `only` narrows the result to those sitemaps (a refresh of one).
+ */
+export async function chooseSitemapsToRead(
+  projectId: number,
+  usual: string[],
+  only?: string[],
+): Promise<string[]> {
+  const decisions = await projectSitemapRepo.findByProjectId(projectId);
+  const skipped = new Set(
+    decisions.filter((row) => row.state !== "active").map((row) => row.url),
+  );
+  const manual = decisions
+    .filter((row) => row.origin === "manual" && row.state === "active")
+    .map((row) => row.url);
+
+  const candidates = only ?? [...usual, ...manual];
+  return [...new Set(candidates)].filter((url) => !skipped.has(url));
 }
 
 export async function findPageByUrl(

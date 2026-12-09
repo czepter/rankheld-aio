@@ -1,3 +1,5 @@
+import type { SitemapListState, SitemapSource } from "~~/shared/types/sitemap";
+
 type SitemapStatus = "ok" | "warn" | "error";
 
 type DiscoveredSitemap = {
@@ -28,12 +30,32 @@ export type SitemapDisplayRow = {
   discovered: number;
   indexed: number;
   status: SitemapStatus;
-  source: string;
+  sources: SitemapSource[];
+  state: SitemapListState;
 };
 
-type InternalSitemapDisplayRow = Omit<SitemapDisplayRow, "source"> & {
-  sources: Set<string>;
+type InternalSitemapDisplayRow = Omit<
+  SitemapDisplayRow,
+  "sources" | "state"
+> & {
+  sources: Map<string, SitemapSource>;
 };
+
+const sourceKey = (source: SitemapSource) =>
+  "ref" in source ? `${source.kind}:${source.ref}` : source.kind;
+
+/**
+ * Detection names where a sitemap came from as plain strings: "robots.txt"
+ * for the file of that name, a path such as "sitemap.xml" for a path it tried.
+ */
+function sourceFromDetection(source: string): SitemapSource {
+  return source === "robots.txt"
+    ? { kind: "robots" }
+    : { kind: "path", ref: `/${source.replace(/^\/+/, "")}` };
+}
+
+const sourceMap = (sources: SitemapSource[]) =>
+  new Map(sources.map((source) => [sourceKey(source), source]));
 
 function sitemapSourceName(sitemapUrl: string): string {
   try {
@@ -51,7 +73,9 @@ function sitemapStatus(urlCount: number): SitemapStatus {
 function upsertRow(
   rowsByUrl: Map<string, InternalSitemapDisplayRow>,
   order: string[],
-  row: Omit<InternalSitemapDisplayRow, "sources"> & { sources: string[] },
+  row: Omit<InternalSitemapDisplayRow, "sources"> & {
+    sources: SitemapSource[];
+  },
 ) {
   const existing = rowsByUrl.get(row.url);
 
@@ -61,8 +85,8 @@ function upsertRow(
     existing.indexed = Math.max(existing.indexed, row.indexed);
     existing.status = existing.status === "ok" ? "ok" : row.status;
 
-    for (const source of row.sources) {
-      existing.sources.add(source);
+    for (const [key, source] of sourceMap(row.sources)) {
+      existing.sources.set(key, source);
     }
 
     return;
@@ -70,7 +94,7 @@ function upsertRow(
 
   rowsByUrl.set(row.url, {
     ...row,
-    sources: new Set(row.sources),
+    sources: sourceMap(row.sources),
   });
   order.push(row.url);
 }
@@ -94,7 +118,7 @@ export function buildDetectedSitemapRows(
       discovered: sitemap.inspection.urlCount,
       indexed: 0,
       status: sitemapStatus(sitemap.inspection.urlCount),
-      sources: sitemap.sources,
+      sources: sitemap.sources.map(sourceFromDetection),
     });
 
     for (const discoveredSitemap of sitemap.inspection.discoveredSitemaps) {
@@ -107,7 +131,12 @@ export function buildDetectedSitemapRows(
         discovered: discoveredSitemap.urlCount,
         indexed: 0,
         status: sitemapStatus(discoveredSitemap.urlCount),
-        sources: [sitemapSourceName(discoveredSitemap.discoveredFrom)],
+        sources: [
+          {
+            kind: "index",
+            ref: sitemapSourceName(discoveredSitemap.discoveredFrom),
+          },
+        ],
       });
     }
   }
@@ -118,7 +147,8 @@ export function buildDetectedSitemapRows(
 
     return {
       ...displayRow,
-      source: Array.from(sources).join(", "),
+      sources: Array.from(sources.values()),
+      state: "active" as const,
     };
   });
 }

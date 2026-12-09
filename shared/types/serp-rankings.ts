@@ -1,4 +1,3 @@
-import type { SerpMeasureMode } from "~~/shared/utils/serp-measure-mode";
 import type { SerpKeywordDevice } from "../utils/serp-keyword-normalize";
 import type { SerpFetchFrequency } from "../utils/serp-fetch-frequency";
 
@@ -110,7 +109,6 @@ export type TrackedKeywordDto = {
   active: boolean;
   fetchFrequency: SerpFetchFrequency;
   /** This project's own choice; never the mode resolved across projects. */
-  measureMode: SerpMeasureMode;
   /** null until the first measurement postback lands. */
   position: number | null;
   /** rank on the previous measured day, null when unranked then (or pending). Carried explicitly because `position + change` cannot reconstruct it once either day is unranked — which is exactly the lost/recovered case. */
@@ -201,7 +199,6 @@ export type KeywordRankingDetail = {
   groupIsManual: boolean;
   fetchFrequency: SerpFetchFrequency;
   /** This project's own choice; never the mode resolved across projects. */
-  measureMode: SerpMeasureMode;
   /** current exact rank, null if not in top-100 or not yet measured. */
   position: number | null;
   bestPosition: number | null;

@@ -1,5 +1,7 @@
+import * as projectSitemapRepo from "#server/repositories/project-sitemap.repo";
 import * as sitemapEventRepo from "#server/repositories/sitemap-event.repo";
 import { requireOwnedProject } from "#server/services/projects/ownership";
+import { applyDecisions, urlPath } from "#server/utils/sitemap-decisions";
 import { buildDetectedSitemapRows } from "#server/utils/sitemap-display-rows";
 import {
   detectSitemapUrls,
@@ -8,6 +10,7 @@ import {
 import { projectSitemapCuid } from "~~/shared/utils/project-sitemap-paths";
 
 import type { Actor } from "#server/services/context";
+import type { SitemapListState, SitemapSource } from "~~/shared/types/sitemap";
 
 /**
  * Service layer for server/api/projects/[cuid]/sitemaps.get.ts (sub-project
@@ -23,11 +26,15 @@ export type SitemapRow = {
   cuid: string;
   isIndex: boolean;
   submitted: string;
-  lastRead: string;
+  /** Absent for a sitemap that was added but has not been read yet. */
+  lastRead?: string;
   discovered: number;
   indexed: number;
   status: SitemapStatus;
-  source: string;
+  /** Where the sitemap was found, one entry per place. */
+  sources: SitemapSource[];
+  /** `ignored` stays in the list but is not read and does not count. */
+  state: SitemapListState;
 };
 
 export async function getSitemapsReport(
@@ -35,7 +42,17 @@ export async function getSitemapsReport(
   projectCuid: string,
 ): Promise<{ sitemaps: SitemapRow[] }> {
   const project = await requireOwnedProject(actor, projectCuid);
+  const decisions = await projectSitemapRepo.findByProjectId(project.id);
 
+  const read = await readSitemaps(project, projectCuid);
+  return { sitemaps: applyDecisions(read, decisions, projectCuid) };
+}
+
+/** The sitemaps as the crawler last saw them, before the user's decisions. */
+async function readSitemaps(
+  project: { id: number; rootUrl: string },
+  projectCuid: string,
+): Promise<SitemapRow[]> {
   const fetchRows = await sitemapEventRepo.findFetchEventsByProjectId(
     project.id,
   );
@@ -50,13 +67,9 @@ export async function getSitemapsReport(
       })),
     );
 
-    return {
-      sitemaps: buildDetectedSitemapRows(
-        inspectedSitemaps,
-        inspectedAt,
-        (url) => projectSitemapCuid(projectCuid, url),
-      ),
-    };
+    return buildDetectedSitemapRows(inspectedSitemaps, inspectedAt, (url) =>
+      projectSitemapCuid(projectCuid, url),
+    );
   }
 
   const latestBySitemap = new Map<string, (typeof fetchRows)[number]>();
@@ -94,8 +107,8 @@ export async function getSitemapsReport(
     indexedBySitemap.set(sitemapId, (indexedBySitemap.get(sitemapId) ?? 0) + 1);
   }
 
-  const sitemaps = sitemapIds
-    .map((sitemapId) => {
+  return sitemapIds
+    .map((sitemapId): SitemapRow => {
       const latest = latestBySitemap.get(sitemapId)!;
       const discovered = latest.urlCount ?? 0;
       const indexed = indexedBySitemap.get(sitemapId) ?? 0;
@@ -116,10 +129,40 @@ export async function getSitemapsReport(
         discovered,
         indexed,
         status,
-        source: "Eingetragen",
+        // The crawler only reads two guessed paths, so this is where it
+        // looked, not a claim about how the site announces its sitemap.
+        sources: [{ kind: "path", ref: urlPath(sitemapId) }],
+        state: "active",
       };
     })
     .sort((a, b) => a.url.localeCompare(b.url));
+}
 
-  return { sitemaps };
+/**
+ * The URL behind a sitemap `cuid` of this project, or `null`. The cuid is a
+ * hash, so it can only be matched against URLs the project already knows: its
+ * decisions and the sitemaps the crawler recorded. Only when neither knows it
+ * does it fall back to what the report would list now, which reads the site.
+ */
+export async function findSitemapUrlByCuid(
+  project: { id: number; rootUrl: string },
+  projectCuid: string,
+  sitemapCuid: string,
+): Promise<string | null> {
+  const [decisions, fetchRows] = await Promise.all([
+    projectSitemapRepo.findByProjectId(project.id),
+    sitemapEventRepo.findFetchEventsByProjectId(project.id),
+  ]);
+
+  const known = new Set([
+    ...decisions.map((row) => row.url),
+    ...fetchRows.map((row) => row.sitemapId),
+  ]);
+  for (const url of known) {
+    if (projectSitemapCuid(projectCuid, url) === sitemapCuid) return url;
+  }
+
+  if (fetchRows.length > 0) return null;
+  const read = await readSitemaps(project, projectCuid);
+  return read.find((row) => row.cuid === sitemapCuid)?.url ?? null;
 }

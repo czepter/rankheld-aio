@@ -271,6 +271,9 @@ const withFilters = (path: string) =>
   localePath(`${projectBase}${path}?${filterQueryString.value}`);
 
 const keywordsPath = computed(() => withFilters("/serp-tracking/keywords"));
+/* The keyword list, narrowed to the figure that led there. */
+const viewPath = (view: string) =>
+  withFilters(`/serp-tracking/keywords`) + `&view=${view}`;
 const competitorsPath = computed(() =>
   withFilters("/serp-tracking/competitors"),
 );
@@ -428,10 +431,11 @@ const moverPath = (id: string) =>
                 class="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-fg-2"
                 data-legend
               >
-                <span
+                <NuxtLink
                   v-for="(series, index) in DISTRIBUTION_SERIES"
                   :key="series.key"
-                  class="inline-flex items-center gap-[7px]"
+                  :to="viewPath(series.key)"
+                  class="inline-flex items-center gap-[7px] text-fg-2 no-underline hover:underline"
                 >
                   <span
                     class="size-2.5 rounded-[3px]"
@@ -444,7 +448,7 @@ const moverPath = (id: string) =>
                       count: countText(newestBar.values![index]),
                     })
                   }}
-                </span>
+                </NuxtLink>
                 <span>
                   {{
                     t("serp.overview.distribution.asOf", {
@@ -552,7 +556,7 @@ const moverPath = (id: string) =>
           :key="list.key"
           :title="list.title"
           stacked="narrow"
-          :link-to="keywordsPath"
+          :link-to="viewPath(list.key)"
           :link-label="t('serp.overview.movers.link')"
         >
           <p v-if="list.notice" class="py-3.5 text-sm text-fg-2">

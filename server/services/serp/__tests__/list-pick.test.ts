@@ -101,7 +101,6 @@ const tracking = (id: number, serpKeywordId: number) =>
     groupId: null,
     active: true,
     fetchFrequency: "medium",
-    measureMode: "once",
     activatedAt: new Date("2026-01-01T00:00:00.000Z"),
     alertEvaluatedThrough: null,
   }) as unknown as TrackedKeywordRow;

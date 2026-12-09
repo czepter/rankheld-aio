@@ -24,7 +24,6 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
       "languageCode": "de",
       "lastMeasuredAt": "2026-07-15T12:00:00.000Z",
       "locationCode": 2276,
-      "measureMode": "once",
       "pending": false,
       "position": 2,
       "previousPosition": 4,

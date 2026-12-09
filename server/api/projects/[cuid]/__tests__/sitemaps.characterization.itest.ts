@@ -136,7 +136,8 @@ describeIntegration("GET /api/projects/:cuid/sitemaps characterization", () => {
         indexed: 2,
         status: "warn",
         isIndex: false,
-        source: "Eingetragen",
+        sources: [{ kind: "path", ref: "/sitemap-a.xml" }],
+        state: "active",
       });
       expect(result.sitemaps[1]).toMatchObject({
         discovered: 0,

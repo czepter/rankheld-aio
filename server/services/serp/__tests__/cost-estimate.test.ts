@@ -40,7 +40,6 @@ type TrackedRow = {
   normalizedKeyword: string;
   active: boolean;
   fetchFrequency: string;
-  measureMode?: string;
 };
 
 function tracked(
@@ -291,32 +290,6 @@ describe("estimateBulkKeywords", () => {
     expect(result.reactivate.typicalUsd).toBeCloseTo(0.0018 * (30.4375 / 7), 5);
   });
 
-  it("prices both measure modes for the selected active rows", async () => {
-    mocks.listByProject.mockResolvedValue(rows);
-
-    const result = await estimateBulkKeywords(7, ["tk-1", "tk-2", "tk-3"]);
-
-    const once = 0.0018 * (30.4375 / 7) + 0.0018 * 30.4375;
-    expect(result.byMeasureMode.once.typicalUsd).toBeCloseTo(once, 5);
-    expect(result.byMeasureMode.once.worstCaseUsd).toBeCloseTo(once * 3, 5);
-    expect(result.byMeasureMode.be_sure.typicalUsd).toBeCloseTo(once * 2, 5);
-    expect(result.byMeasureMode.be_sure.worstCaseUsd).toBeCloseTo(once * 3, 5);
-  });
-
-  it("prices a row by its own measure mode", async () => {
-    mocks.listByProject.mockResolvedValue([
-      tracked(1, "alpha", { fetchFrequency: "high", measureMode: "be_sure" }),
-    ]);
-
-    const result = await estimateBulkKeywords(7, ["tk-1"]);
-
-    expect(result.current.typicalUsd).toBeCloseTo(2 * (0.0018 * 30.4375), 5);
-    expect(result.byFrequency.high.typicalUsd).toBeCloseTo(
-      2 * (0.0018 * 30.4375),
-      5,
-    );
-  });
-
   it("applies the operator factor to selected keywords", async () => {
     mocks.listByProject.mockResolvedValue([
       tracked(1, "site:example.com", { fetchFrequency: "low" }),
@@ -325,24 +298,6 @@ describe("estimateBulkKeywords", () => {
     const result = await estimateBulkKeywords(7, ["tk-1"]);
 
     expect(result.current.typicalUsd).toBeCloseTo(0.009 * (30.4375 / 30), 5);
-  });
-});
-
-describe("getProjectMonthlyForecast with be sure", () => {
-  it("adds the extra queries of be sure rows", async () => {
-    mocks.listByProject.mockResolvedValue([
-      tracked(1, "a", { fetchFrequency: "medium", measureMode: "be_sure" }),
-      tracked(2, "b", { fetchFrequency: "medium" }),
-    ]);
-    mocks.findByIds.mockResolvedValue([unit(1, "a"), unit(2, "b")]);
-
-    const result = await getProjectMonthlyForecast(7);
-
-    expect(result.serp.typicalUsd).toBeCloseTo(3 * (0.0018 * (30.4375 / 7)), 5);
-    expect(result.serp.worstCaseUsd).toBeCloseTo(
-      6 * (0.0018 * (30.4375 / 7)),
-      5,
-    );
   });
 });
 

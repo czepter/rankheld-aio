@@ -1136,28 +1136,6 @@ export default {
     bulkReactivate: "Reactivate: up to +{amount}/month",
     bulkPause: "Pausing saves up to {amount}/month",
   },
-  measureMode: {
-    label: "Measurement mode",
-    labels: {
-      once: "fire & forget",
-      be_sure: "be sure",
-    },
-    help: {
-      once: "One query per measurement. Empty or incomplete answers are retried automatically.",
-      be_sure:
-        "Two queries {gapMinutes} minutes apart, a third if they differ. Usually costs double, at most triple. The new value can take up to {maxHours} hours to appear.",
-    },
-    bulk: {
-      set: "Set measurement mode",
-      option: "{label} · typically {amount}/month",
-    },
-    filter: {
-      all: "All measurement modes",
-      chip: "Measurement mode: {value}",
-    },
-    dialogNote:
-      "New keywords start with fire & forget. You can switch in the keyword list afterwards.",
-  },
   opportunities: {
     title: "Striking distance",
     description:
@@ -1384,6 +1362,14 @@ export default {
     },
     keywordsPage: {
       title: "Keywords",
+      view: {
+        top3: "Rank 1–3",
+        top10: "Rank 4–10",
+        top100: "Rank 11–100",
+        winners: "Winners",
+        losers: "Losers",
+        clear: "Remove filter: {view}",
+      },
       columns: {
         select: "Select",
         keyword: "Keyword",
@@ -2237,13 +2223,55 @@ export default {
       lastRead: "Last read",
       factsTitle: "Sitemap details",
       source: "Source",
-      sourceEntered: "Entered",
+      sources: {
+        robots: "Listed in robots.txt",
+        path: "Found at {ref}",
+        index: "Listed in {ref}",
+        manual: "Added by you",
+        unknown: "Unknown",
+      },
       fetchStatus: "Fetch status",
+      readState: "Being read",
+      readStateOn: "Yes",
+      readStateOff: "No, ignored",
       notAvailable: "Not available",
+      neverRead: "Not read yet",
       status: {
         ok: "Success",
         warn: "Warning",
         error: "Error",
+        ignored: "Ignored",
+      },
+      actions: {
+        menu: "Actions for {url}",
+        open: "Show details",
+        add: "Add sitemap",
+        refresh: "Refresh",
+        ignore: "Ignore",
+        unignore: "Use again",
+        remove: "Remove",
+        removeConfirm:
+          "Remove this sitemap from the list? It will no longer be read. Add sitemap brings it back.",
+        refreshQueued:
+          "The sitemap is being read again. The result shows up in a few minutes.",
+        refreshNoProperty:
+          "A Search Console property has to be connected to refresh.",
+        ignored:
+          "Ignored. The sitemap is no longer read and does not count towards coverage.",
+        unignored: "The sitemap is read again.",
+        removed: "Removed from the list.",
+        failed: "That did not work. Try again in a moment.",
+      },
+      addDialog: {
+        title: "Add sitemap",
+        description:
+          "For a sitemap the crawler does not find on its own. It has to be on this project's domain.",
+        url: "Sitemap address",
+        placeholder: "https://example.com/sitemap-products.xml",
+        submit: "Add",
+        invalid: "That is not a valid address.",
+        otherDomain: "The sitemap has to be on this project's domain.",
+        failed: "The sitemap could not be added.",
       },
     },
     competitor: {
