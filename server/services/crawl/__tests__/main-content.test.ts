@@ -1,7 +1,13 @@
+import { parse } from "parse5";
 import { describe, expect, it } from "vitest";
 
 import { extractPageSignals } from "../extract-page-signals";
-import { EXTRACTION_VERSION, normaliseForHash } from "../main-content";
+import type { Element } from "../html-tree";
+import {
+  EXTRACTION_VERSION,
+  extractMainContent,
+  normaliseForHash,
+} from "../main-content";
 
 function read(html: string) {
   return extractPageSignals({
@@ -156,5 +162,84 @@ describe("main content", () => {
     const signals = read(html);
     expect(signals.mainWordCount).toBeGreaterThan(245);
     expect(signals.mainWordCount).toBeLessThan(260);
+  });
+});
+
+describe("main content budget", () => {
+  /** The `<body>` of a document, as the extractor receives it. */
+  const bodyOf = (html: string): Element => {
+    const document = parse(html);
+    const html5 = document.childNodes.find(
+      (node): node is Element => "tagName" in node && node.tagName === "html",
+    )!;
+    return html5.childNodes.find(
+      (node): node is Element => "tagName" in node && node.tagName === "body",
+    )!;
+  };
+
+  // The extractor alone: parsing and the other signals are not in this number.
+  function cpuMs(html: string): number {
+    const body = bodyOf(html);
+    const known = new Map<string, { internal: boolean; target: URL }>();
+    const deps = {
+      countWords: (text: string) => text.split(" ").length,
+      resolveLink: (href: string) => {
+        let link = known.get(href);
+        if (!link) {
+          link = {
+            internal: true,
+            target: new URL(href, "https://example.com/"),
+          };
+          known.set(href, link);
+        }
+        return link;
+      },
+    };
+    // The first run pays for compiling.
+    extractMainContent(body, deps);
+    const cpu = (since?: NodeJS.CpuUsage) =>
+      (process.threadCpuUsage ?? process.cpuUsage).call(process, since);
+    const times = [1, 2, 3, 4, 5].map(() => {
+      const before = cpu();
+      extractMainContent(body, deps);
+      const used = cpu(before);
+      return (used.user + used.system) / 1000;
+    });
+    return Math.min(...times);
+  }
+
+  // Measured at 10 to 13 ms locally. The limit is about three times that, as
+  // CI runs about 2.7 times slower, so it still fails if the extractor takes
+  // another pass over the tree.
+  it("reads a 1 MiB card grid within 40 ms of CPU time", () => {
+    const row = `<div class="card"><h3>Product name</h3><p>A short description
+      with a handful of ordinary words in it.</p><a href="/p/1">More</a>
+      <img src="/i.jpg" alt="x"></div>\n`;
+    const html = `<html><head><title>Big</title></head><body>${row.repeat(
+      Math.ceil(1_048_576 / row.length),
+    )}</body></html>`.slice(0, 1_048_576);
+    expect(cpuMs(html)).toBeLessThan(40);
+  });
+
+  // About 1 ms locally, which is the timer's resolution; 10 ms leaves room.
+  it("reads a long article with navigation, header, footer and aside within 10 ms", () => {
+    const items = (n: number, path: string) =>
+      Array.from(
+        { length: n },
+        (_, i) => `<li><a href="/${path}/${i}">Punkt ${i}</a></li>`,
+      ).join("");
+    const article = Array.from(
+      { length: 300 },
+      (_, i) =>
+        `<h2>Abschnitt ${i}</h2><p>${PROSE(12)} <a href="/blog/${i}">Mehr</a></p>`,
+    ).join("");
+    const html = `<html lang="de"><head><title>t</title></head><body>
+      <div id="cookie-banner" class="cookie-consent">Cookies <button>OK</button></div>
+      <header class="site-header"><a href="/">Logo</a><nav class="main-nav"><ul>${items(40, "n")}</ul></nav></header>
+      <div class="layout"><main><article><h1>Titel</h1>${article}</article></main>
+      <aside class="sidebar"><ul>${items(60, "k")}</ul></aside></div>
+      <footer class="site-footer"><ul>${items(40, "f")}</ul> © 2026</footer>
+    </body></html>`;
+    expect(cpuMs(html)).toBeLessThan(10);
   });
 });

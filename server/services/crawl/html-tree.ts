@@ -34,20 +34,26 @@ export function walk(
   enter: (node: Node) => unknown,
   leave?: (node: Node) => void,
 ): void {
-  const stack: { node: Node; leaving: boolean }[] = [
-    { node: root, leaving: false },
-  ];
-  while (stack.length > 0) {
-    const { node, leaving } = stack.pop()!;
-    if (leaving) {
+  // Two parallel stacks instead of one object per entry: a large document has
+  // tens of thousands of nodes, and the objects cost more than the visit.
+  const nodes: Node[] = [root];
+  const leaving: boolean[] = [false];
+  while (nodes.length > 0) {
+    const node = nodes.pop()!;
+    if (leaving.pop()!) {
       leave!(node);
       continue;
     }
     if (enter(node) === false) continue;
-    if (leave) stack.push({ node, leaving: true });
+    if (leave) {
+      nodes.push(node);
+      leaving.push(true);
+    }
     if ("childNodes" in node) {
-      for (let i = node.childNodes.length - 1; i >= 0; i--) {
-        stack.push({ node: node.childNodes[i]!, leaving: false });
+      const children = node.childNodes;
+      for (let i = children.length - 1; i >= 0; i--) {
+        nodes.push(children[i]!);
+        leaving.push(false);
       }
     }
   }

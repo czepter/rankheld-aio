@@ -15,7 +15,6 @@ import {
   NOT_VISIBLE,
   walk,
   type Element,
-  type Node,
   type TextNode,
 } from "./html-tree";
 
@@ -95,18 +94,37 @@ const WORD_CLASS = new Map<string, "structure" | "widget">([
   ...FRAME_CLASS_WORDS.widget.map((w) => [w, "widget"] as const),
 ]);
 
-function patternClass(element: Element): "structure" | "widget" | null {
-  for (const name of ["class", "id"]) {
-    const value = attr(element, name);
-    if (!value) continue;
-    for (const token of value.split(/\s+/)) {
-      for (const part of token.split(/[-_:]|(?<=[a-z0-9])(?=[A-Z])/)) {
-        const hit = WORD_CLASS.get(part.toLowerCase());
-        if (hit) return hit;
+/** Class and id strings repeat a lot within a page; the answer is per string. */
+const patternCache = new Map<string, "structure" | "widget" | null>();
+const PATTERN_CACHE_MAX = 5_000;
+
+function patternOf(value: string): "structure" | "widget" | null {
+  let hit = patternCache.get(value);
+  if (hit !== undefined) return hit;
+  hit = null;
+  scan: for (const token of value.split(/\s+/)) {
+    for (const part of token.split(/[-_:]|(?<=[a-z0-9])(?=[A-Z])/)) {
+      const word = WORD_CLASS.get(part.toLowerCase());
+      if (word) {
+        hit = word;
+        break scan;
       }
     }
   }
-  return null;
+  if (patternCache.size >= PATTERN_CACHE_MAX) patternCache.clear();
+  patternCache.set(value, hit);
+  return hit;
+}
+
+/** The class attribute is read before the id, and the first hit wins. */
+function patternClass(
+  classValue: string | undefined,
+  idValue: string | undefined,
+): "structure" | "widget" | null {
+  return (
+    (classValue ? patternOf(classValue) : null) ??
+    (idValue ? patternOf(idValue) : null)
+  );
 }
 
 /* ── Volatile text ──────────────────────────────────────────────────────── */
@@ -126,10 +144,28 @@ const VOLATILE: RegExp[] = [
   /\b\d{1,2}:\d{2}(?::\d{2})?(?:\s?uhr)?\b/g,
 ];
 
+/**
+ * A cheap test that a pattern could match at all, in the order of `VOLATILE`.
+ * Most text has no digit, and then only the patterns made of words apply.
+ */
+const COULD_MATCH: Array<(value: string, digits: boolean) => boolean> = [
+  (value) => value.includes("vor"),
+  (value, digits) => digits && value.includes("ago"),
+  (value) => value.includes("gerade eben") || value.includes("just now"),
+  (value, digits) => digits,
+  (value, digits) => digits,
+  (value, digits) => digits,
+  (value, digits) => digits,
+  (value, digits) => digits,
+];
+
 /** Lower-cased, without volatile stamps, whitespace collapsed. */
 export function normaliseForHash(text: string): string {
   let value = text.normalize("NFKC").toLowerCase();
-  for (const pattern of VOLATILE) value = value.replace(pattern, " ");
+  const digits = /\d/.test(value);
+  VOLATILE.forEach((pattern, index) => {
+    if (COULD_MATCH[index]!(value, digits)) value = value.replace(pattern, " ");
+  });
   return collapse(value);
 }
 
@@ -155,133 +191,291 @@ export type MainContentDeps = {
   resolveLink: (href: string) => { internal: boolean; target: URL } | null;
 };
 
-type Measure = {
-  chars: number;
-  words: number;
-  link: number;
-};
+/**
+ * What one element is, read once from its attributes. Set by `readAttributes`
+ * (module scratch, so a pass over a large tree allocates nothing per element).
+ */
+let hiddenAttr = false;
+let roleAttr: string | undefined;
+let classAttr: string | undefined;
+let idAttr: string | undefined;
 
-type Totals = { own: Measure; total: Measure };
+function readAttributes(element: Element): void {
+  hiddenAttr = false;
+  roleAttr = undefined;
+  classAttr = undefined;
+  idAttr = undefined;
+  for (const { name, value } of element.attrs) {
+    switch (name) {
+      case "hidden":
+        hiddenAttr = true;
+        break;
+      case "aria-hidden":
+        if (value.toLowerCase() === "true") hiddenAttr = true;
+        break;
+      case "role":
+        roleAttr ??= value.toLowerCase();
+        break;
+      case "class":
+        classAttr ??= value;
+        break;
+      case "id":
+        idAttr ??= value;
+        break;
+    }
+  }
+}
 
-const zero = (): Measure => ({ chars: 0, words: 0, link: 0 });
+const isHiddenTag = (element: Element) => NOT_VISIBLE.has(element.tagName);
 
-function isHidden(element: Element): boolean {
+/** The characters of `collapse(value)` and its words, without building it. */
+let scanChars = 0;
+let scanWords = 0;
+
+function isSpace(code: number): boolean {
   return (
-    NOT_VISIBLE.has(element.tagName) ||
-    attr(element, "hidden") !== undefined ||
-    attr(element, "aria-hidden")?.toLowerCase() === "true"
+    code === 32 ||
+    (code >= 9 && code <= 13) ||
+    code === 160 ||
+    (code > 255 &&
+      (code === 0x1680 ||
+        (code >= 0x2000 && code <= 0x200a) ||
+        code === 0x2028 ||
+        code === 0x2029 ||
+        code === 0x202f ||
+        code === 0x205f ||
+        code === 0x3000 ||
+        code === 0xfeff))
   );
 }
 
+function scanText(value: string): void {
+  let chars = 0;
+  let words = 0;
+  let inWord = false;
+  for (let i = 0; i < value.length; i++) {
+    if (isSpace(value.charCodeAt(i))) {
+      inWord = false;
+    } else {
+      // A run of whitespace between words is one space.
+      if (!inWord) {
+        if (words > 0) chars += 1;
+        words += 1;
+        inWord = true;
+      }
+      chars += 1;
+    }
+  }
+  scanChars = chars;
+  scanWords = words;
+}
+
+/* Frame kinds, before the exemptions that depend on the root. */
+const KIND_NONE = 0;
+const KIND_STRUCTURE = 1;
+const KIND_WIDGET = 2;
+
 /**
- * Text, words and link text of every element: of its own text (nested blocks
- * left out) and of its whole subtree.
+ * What the first pass learns about the tree, by element ordinal: the order in
+ * which the visible elements are entered. The second pass walks the same
+ * elements in the same order, so an ordinal stands for an element without a
+ * map from elements to values.
+ *
+ * `own` is an element's own text (nested blocks left out), `total` its whole
+ * subtree. Slot 0 is the stand-in for everything above the body.
  */
-function measure(body: Element): Map<Element, Totals> {
-  const result = new Map<Element, Totals>();
-  const stack: Totals[] = [{ own: zero(), total: zero() }];
+type Measures = {
+  ownChars: Int32Array;
+  ownWords: Int32Array;
+  ownLink: Int32Array;
+  totalWords: Int32Array;
+  /** The last ordinal inside the element's subtree. */
+  last: Int32Array;
+  /** Frame kind of the element by tag, role, form size or class. */
+  kind: Int8Array;
+  /** The ordinal of the page's own content, or -1 without semantic markup. */
+  root: number;
+};
+
+/**
+ * The arrays of one pass, kept between calls: a large page needs tens of
+ * thousands of slots, and allocating them anew for every page is mostly
+ * garbage. The caller finishes with them before the next call starts.
+ */
+let capacity = 0;
+let ownChars = new Int32Array(0);
+let ownWords = new Int32Array(0);
+let ownLink = new Int32Array(0);
+let totalChars = new Int32Array(0);
+let totalWords = new Int32Array(0);
+let totalLink = new Int32Array(0);
+let last = new Int32Array(0);
+let kind = new Int8Array(0);
+/** Class or id hit, which a long prose block can outweigh. */
+let classHit = new Int8Array(0);
+let isForm = new Int8Array(0);
+
+function widen<T extends Int32Array | Int8Array>(array: T, size: number): T {
+  const wider = new (array.constructor as new (n: number) => T)(size);
+  wider.set(array);
+  return wider;
+}
+
+/** Room for `needed` slots; the new ones are zero. */
+function reserve(needed: number): void {
+  if (needed <= capacity) return;
+  capacity = Math.max(needed, capacity * 2, 4096);
+  ownChars = widen(ownChars, capacity);
+  ownWords = widen(ownWords, capacity);
+  ownLink = widen(ownLink, capacity);
+  totalChars = widen(totalChars, capacity);
+  totalWords = widen(totalWords, capacity);
+  totalLink = widen(totalLink, capacity);
+  last = widen(last, capacity);
+  kind = widen(kind, capacity);
+  classHit = widen(classHit, capacity);
+  isForm = widen(isForm, capacity);
+}
+
+function measure(body: Element): Measures {
+  const limits = MAIN_CONTENT_LIMITS;
+  // Slot 0 is the stand-in for everything above the body.
+  reserve(1);
+  for (const array of [
+    ownChars,
+    ownWords,
+    ownLink,
+    totalChars,
+    totalWords,
+    totalLink,
+    last,
+    kind,
+    classHit,
+    isForm,
+  ]) {
+    array[0] = 0;
+  }
+  let count = 1;
+  const open = [0];
   let anchors = 0;
+  let articleDepth = 0;
+  const mains: number[] = [];
+  const articles: number[] = [];
 
   walk(
     body,
     (node) => {
       if (node.nodeName === "#text") {
-        const text = collapse((node as TextNode).value);
-        if (!text) return;
-        const top = stack.at(-1)!;
-        const words = text.split(" ").length;
-        for (const m of [top.own, top.total]) {
-          m.chars += text.length;
-          m.words += words;
-          if (anchors > 0) m.link += text.length;
+        scanText((node as TextNode).value);
+        if (scanChars === 0) return;
+        const top = open[open.length - 1]!;
+        ownChars[top] = ownChars[top]! + scanChars;
+        ownWords[top] = ownWords[top]! + scanWords;
+        totalChars[top] = totalChars[top]! + scanChars;
+        totalWords[top] = totalWords[top]! + scanWords;
+        if (anchors > 0) {
+          ownLink[top] = ownLink[top]! + scanChars;
+          totalLink[top] = totalLink[top]! + scanChars;
         }
         return;
       }
       if (!isElement(node)) return;
-      if (isHidden(node)) return false;
-      if (node.tagName === "a") anchors += 1;
-      stack.push({ own: zero(), total: zero() });
-    },
-    (node) => {
-      if (!isElement(node)) return;
-      const element = node;
-      const done = stack.pop()!;
-      if (element.tagName === "a") anchors -= 1;
-      result.set(element, done);
-      const parent = stack.at(-1)!;
-      add(parent.total, done.total);
-      if (INLINE.has(element.tagName)) add(parent.own, done.own);
-    },
-  );
-  return result;
-}
+      readAttributes(node);
+      if (hiddenAttr || isHiddenTag(node)) return false;
 
-function add(into: Measure, from: Measure): void {
-  into.chars += from.chars;
-  into.words += from.words;
-  into.link += from.link;
-}
+      const ordinal = count;
+      count += 1;
+      reserve(count);
+      ownChars[ordinal] = 0;
+      ownWords[ordinal] = 0;
+      ownLink[ordinal] = 0;
+      totalChars[ordinal] = 0;
+      totalWords[ordinal] = 0;
+      totalLink[ordinal] = 0;
+      last[ordinal] = ordinal;
+      open.push(ordinal);
 
-function pickRoot(
-  body: Element,
-  measures: Map<Element, Totals>,
-): Element | null {
-  const mains: Element[] = [];
-  const articles: Element[] = [];
-  let articleDepth = 0;
-  walk(
-    body,
-    (node) => {
-      if (!isElement(node)) return;
-      if (isHidden(node)) return false;
-      const role = attr(node, "role")?.toLowerCase();
-      if (node.tagName === "main" || role === "main") mains.push(node);
-      if (node.tagName === "article") {
-        if (articleDepth === 0) articles.push(node);
+      const tag = node.tagName;
+      if (tag === "a") anchors += 1;
+      if (tag === "main" || roleAttr === "main") mains.push(ordinal);
+      if (tag === "article") {
+        if (articleDepth === 0) articles.push(ordinal);
         articleDepth += 1;
       }
+
+      let own = KIND_NONE;
+      if (FRAME_TAGS.has(tag)) own = KIND_STRUCTURE;
+      else if (roleAttr && FRAME_ROLES.has(roleAttr)) own = KIND_STRUCTURE;
+      else if (roleAttr && WIDGET_ROLES.has(roleAttr)) own = KIND_WIDGET;
+      kind[ordinal] = own;
+      isForm[ordinal] = tag === "form" ? 1 : 0;
+      const hit = own === KIND_NONE ? patternClass(classAttr, idAttr) : null;
+      classHit[ordinal] =
+        hit === "structure"
+          ? KIND_STRUCTURE
+          : hit === "widget"
+            ? KIND_WIDGET
+            : KIND_NONE;
     },
     (node) => {
-      if (isElement(node) && node.tagName === "article") articleDepth -= 1;
+      if (!isElement(node)) return;
+      const ordinal = open.pop()!;
+      const parent = open[open.length - 1]!;
+      if (node.tagName === "a") anchors -= 1;
+      if (node.tagName === "article") articleDepth -= 1;
+      last[ordinal] = count - 1;
+
+      totalChars[parent] = totalChars[parent]! + totalChars[ordinal]!;
+      totalWords[parent] = totalWords[parent]! + totalWords[ordinal]!;
+      totalLink[parent] = totalLink[parent]! + totalLink[ordinal]!;
+      if (INLINE.has(node.tagName)) {
+        ownChars[parent] = ownChars[parent]! + ownChars[ordinal]!;
+        ownWords[parent] = ownWords[parent]! + ownWords[ordinal]!;
+        ownLink[parent] = ownLink[parent]! + ownLink[ordinal]!;
+      }
+
+      // Forms and classes need the size of the element, known only now.
+      if (kind[ordinal] === KIND_NONE) {
+        if (isForm[ordinal] === 1) {
+          kind[ordinal] =
+            totalWords[ordinal]! < limits.formMaxWords
+              ? KIND_WIDGET
+              : KIND_NONE;
+        } else if (classHit[ordinal] !== KIND_NONE) {
+          const prose =
+            totalWords[ordinal]! >= limits.keepWords &&
+            totalLink[ordinal]! < totalChars[ordinal]! * limits.keepLinkDensity;
+          kind[ordinal] = prose ? KIND_NONE : classHit[ordinal]!;
+        }
+      }
     },
   );
 
-  const words = (element: Element) => measures.get(element)?.total.words ?? 0;
-  const main = mains.find((element) => words(element) > 0);
-  if (main) return main;
-
-  const filled = articles.filter((element) => words(element) > 0);
-  if (filled.length === 1) return filled[0]!;
-  const sum = filled.reduce((total, element) => total + words(element), 0);
-  const biggest = filled.sort((a, b) => words(b) - words(a))[0];
-  if (
-    biggest &&
-    words(biggest) >= sum * MAIN_CONTENT_LIMITS.dominantArticleShare
-  ) {
-    return biggest;
+  const words = (ordinal: number) => totalWords[ordinal]!;
+  let root = mains.find((ordinal) => words(ordinal) > 0) ?? -1;
+  if (root === -1) {
+    const filled = articles.filter((ordinal) => words(ordinal) > 0);
+    if (filled.length === 1) {
+      root = filled[0]!;
+    } else if (filled.length > 1) {
+      const sum = filled.reduce((total, ordinal) => total + words(ordinal), 0);
+      let biggest = filled[0]!;
+      for (const ordinal of filled) {
+        if (words(ordinal) > words(biggest)) biggest = ordinal;
+      }
+      if (words(biggest) >= sum * limits.dominantArticleShare) root = biggest;
+    }
   }
-  return null;
-}
 
-function ancestorsOf(element: Element): Set<Node> {
-  const found = new Set<Node>();
-  let node: Node | undefined = element.parentNode ?? undefined;
-  while (node) {
-    found.add(node);
-    node = "parentNode" in node ? (node.parentNode ?? undefined) : undefined;
-  }
-  return found;
+  return { ownChars, ownWords, ownLink, totalWords, last, kind, root };
 }
-
-type Region = "content" | "frame" | "widget";
 
 export function extractMainContent(
   body: Element,
   deps: MainContentDeps,
 ): MainContent {
   const measures = measure(body);
-  const root = pickRoot(body, measures);
-  const aboveRoot = root ? ancestorsOf(root) : new Set<Node>();
+  const { root, last, kind } = measures;
   const limits = MAIN_CONTENT_LIMITS;
 
   const content: string[] = [];
@@ -289,65 +483,56 @@ export function extractMainContent(
   const frameTargets = new Set<string>();
   let internalLinks = 0;
   let frameInternalLinks = 0;
+  // A boundary after a boundary adds nothing once whitespace is collapsed.
+  let contentOpen = false;
+  let frameOpen = false;
 
-  /** Frame by tag, role or class, unless it turns out to be prose. */
-  const stripAs = (element: Element): "structure" | "widget" | null => {
-    if (element === root || aboveRoot.has(element)) return null;
-    if (element.tagName === "body" || element.tagName === "html") return null;
-    const role = attr(element, "role")?.toLowerCase();
-    if (FRAME_TAGS.has(element.tagName)) return "structure";
-    if (role && FRAME_ROLES.has(role)) return "structure";
-    if (role && WIDGET_ROLES.has(role)) return "widget";
-    const total = measures.get(element)?.total;
-    if (element.tagName === "form") {
-      return total && total.words < limits.formMaxWords ? "widget" : null;
-    }
-    const hit = patternClass(element);
-    if (!hit) return null;
-    const prose =
-      total &&
-      total.words >= limits.keepWords &&
-      total.link < total.chars * limits.keepLinkDensity;
-    return prose ? null : hit;
-  };
-
-  const denseBlocks = new Map<Element, boolean>();
-  const isDense = (block: Element): boolean => {
-    let dense = denseBlocks.get(block);
-    if (dense === undefined) {
-      const own = measures.get(block)?.own;
-      dense =
-        !!own &&
-        own.chars > 0 &&
-        (own.link > own.chars * limits.blockLinkDensity ||
-          (own.link > 0 && own.words < limits.shortBlockWords));
-      denseBlocks.set(block, dense);
-    }
-    return dense;
-  };
-
-  const marks: Array<{
-    structure: boolean;
-    widget: boolean;
-    root: boolean;
-    block: boolean;
-  }> = [];
-  const blocks: Element[] = [];
+  const MARK_STRUCTURE = 1;
+  const MARK_WIDGET = 2;
+  const MARK_ROOT = 4;
+  const MARK_BLOCK = 8;
+  const marks: number[] = [];
+  const blocks: number[] = [];
   let structure = 0;
   let widget = 0;
   let inRoot = 0;
+  let ordinal = 0;
 
-  const regionOfBlock = (): Region => {
-    if (structure > 0) return "frame";
-    if (widget > 0) return "widget";
-    if (root) return inRoot > 0 ? "content" : "frame";
-    const block = blocks.at(-1);
-    return block && isDense(block) ? "frame" : "content";
+  /** Frame by tag, role or class, unless it turns out to be prose. */
+  const stripAs = (element: Element, at: number): number => {
+    if (at === root || (root > 0 && at < root && root <= last[at]!)) {
+      return KIND_NONE;
+    }
+    if (element.tagName === "body" || element.tagName === "html") {
+      return KIND_NONE;
+    }
+    return kind[at]!;
+  };
+
+  const isDense = (block: number): boolean => {
+    const chars = measures.ownChars[block]!;
+    const link = measures.ownLink[block]!;
+    return (
+      chars > 0 &&
+      (link > chars * limits.blockLinkDensity ||
+        (link > 0 && measures.ownWords[block]! < limits.shortBlockWords))
+    );
+  };
+
+  /** 0 = content, 1 = frame, 2 = widget. */
+  const regionOfBlock = (): number => {
+    if (structure > 0) return 1;
+    if (widget > 0) return 2;
+    if (root > 0) return inRoot > 0 ? 0 : 1;
+    const block = blocks[blocks.length - 1];
+    return block !== undefined && isDense(block) ? 1 : 0;
   };
 
   const boundary = () => {
-    content.push(" ");
-    frame.push(" ");
+    if (!contentOpen) content.push(" ");
+    if (!frameOpen) frame.push(" ");
+    contentOpen = true;
+    frameOpen = true;
   };
 
   walk(
@@ -356,28 +541,39 @@ export function extractMainContent(
       if (node.nodeName === "#text") {
         const region = regionOfBlock();
         const value = (node as TextNode).value;
-        if (region === "content") content.push(value);
-        else if (region === "frame") frame.push(value);
+        if (region === 0) {
+          content.push(value);
+          if (value) contentOpen = false;
+        } else if (region === 1) {
+          frame.push(value);
+          if (value) frameOpen = false;
+        }
         return;
       }
       if (!isElement(node)) return;
-      if (isHidden(node)) return false;
+      readAttributes(node);
+      if (hiddenAttr || isHiddenTag(node)) return false;
 
-      const strip = stripAs(node);
-      const mark = {
-        structure: strip === "structure",
-        widget: strip === "widget",
-        root: node === root,
-        block: !INLINE.has(node.tagName),
-      };
-      marks.push(mark);
-      if (mark.structure) structure += 1;
-      if (mark.widget) widget += 1;
-      if (mark.root) inRoot += 1;
-      if (mark.block) {
-        blocks.push(node);
+      ordinal += 1;
+      const strip = stripAs(node, ordinal);
+      let mark = 0;
+      if (strip === KIND_STRUCTURE) {
+        mark |= MARK_STRUCTURE;
+        structure += 1;
+      } else if (strip === KIND_WIDGET) {
+        mark |= MARK_WIDGET;
+        widget += 1;
+      }
+      if (ordinal === root) {
+        mark |= MARK_ROOT;
+        inRoot += 1;
+      }
+      if (!INLINE.has(node.tagName)) {
+        mark |= MARK_BLOCK;
+        blocks.push(ordinal);
         boundary();
       }
+      marks.push(mark);
 
       if (node.tagName === "a") {
         const href = attr(node, "href")?.trim();
@@ -387,10 +583,10 @@ export function extractMainContent(
             : deps.resolveLink(href);
         if (link?.internal) {
           const region = regionOfBlock();
-          if (region === "content") internalLinks += 1;
-          else if (region === "frame") frameInternalLinks += 1;
+          if (region === 0) internalLinks += 1;
+          else if (region === 1) frameInternalLinks += 1;
         }
-        if (link && regionOfBlock() === "frame") {
+        if (link && regionOfBlock() === 1) {
           // Query strings carry tracking values; the path is the link.
           frameTargets.add(
             `${link.target.hostname.toLowerCase()}${link.target.pathname}`,
@@ -401,10 +597,10 @@ export function extractMainContent(
     (node) => {
       if (!isElement(node)) return;
       const mark = marks.pop()!;
-      if (mark.structure) structure -= 1;
-      if (mark.widget) widget -= 1;
-      if (mark.root) inRoot -= 1;
-      if (mark.block) {
+      if (mark & MARK_STRUCTURE) structure -= 1;
+      if (mark & MARK_WIDGET) widget -= 1;
+      if (mark & MARK_ROOT) inRoot -= 1;
+      if (mark & MARK_BLOCK) {
         blocks.pop();
         boundary();
       }

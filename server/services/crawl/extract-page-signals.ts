@@ -184,14 +184,48 @@ function visibleText(root: Node): string {
 
 const SEGMENT_CHUNK = 2_000;
 
-/**
- * Latin letters between spaces, with at most one closing mark: one word in every
- * locale. Most text is this, and asking the segmenter costs far more.
- */
-const PLAIN_WORD = /(?<![^ ])[A-Za-zÀ-ÖØ-öø-ÿ]+[.,;:!?]?(?![^ ])/g;
+/** Latin letters: A-Z, a-z, and À-ÿ without × and ÷. */
+function isLatinLetter(code: number): boolean {
+  return (
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    (code >= 192 && code <= 255 && code !== 215 && code !== 247)
+  );
+}
 
 /**
- * Word-like segments, which also counts Chinese, Japanese and Thai. Long text is
+ * Splits collapsed text (single spaces) into the words that are plain: Latin
+ * letters between spaces with at most one closing mark `.,;:!?`, one word in
+ * every locale. Most text is this, and asking the segmenter costs far more.
+ * Returns their number and the rest, still joined by single spaces.
+ */
+function takePlainWords(text: string): { plain: number; rest: string } {
+  let plain = 0;
+  let rest = "";
+  const length = text.length;
+  let start = 0;
+  while (start < length) {
+    let end = text.indexOf(" ", start);
+    if (end === -1) end = length;
+    let at = start;
+    while (at < end && isLatinLetter(text.charCodeAt(at))) at += 1;
+    const letters = at - start;
+    if (
+      letters > 0 &&
+      (at === end || (at === end - 1 && ".,;:!?".includes(text[at]!)))
+    ) {
+      plain += 1;
+    } else if (end > start) {
+      rest += rest ? ` ${text.slice(start, end)}` : text.slice(start, end);
+    }
+    start = end + 1;
+  }
+  return { plain, rest };
+}
+
+/**
+ * Word-like segments, which also counts Chinese, Japanese and Thai. The text is
+ * collapsed already. Long text is
  * segmented in pieces cut at a space or a full stop, because the cost of one
  * `segment()` call grows faster than its length.
  */
@@ -203,13 +237,8 @@ function countWords(text: string, lang: string | undefined): number {
     segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
   }
 
-  let count = 0;
-  const rest = collapse(
-    text.replace(PLAIN_WORD, () => {
-      count += 1;
-      return "";
-    }),
-  );
+  const { plain, rest } = takePlainWords(text);
+  let count = plain;
 
   let start = 0;
   while (start < rest.length) {
@@ -412,22 +441,39 @@ function collect(document: Node): Collected {
   return found;
 }
 
+type Target = { internal: boolean; url: URL };
+
+/**
+ * Resolves an href against the page once. The same href stands on many
+ * anchors, and the links and the main content both ask for it.
+ */
+function targetResolver(base: string, siteHosts: Set<string>) {
+  const known = new Map<string, Target | null>();
+  return (href: string): Target | null => {
+    let target = known.get(href);
+    if (target === undefined) {
+      const url = httpUrl(href, base);
+      if (url) url.hash = "";
+      target = url ? { internal: siteHosts.has(url.hostname), url } : null;
+      known.set(href, target);
+    }
+    return target;
+  };
+}
+
 function readLinks(
   anchors: Element[],
   label: Collected["label"],
-  base: string,
-  siteHosts: Set<string>,
+  resolve: (href: string) => Target | null,
   signals: PageSignals,
 ): void {
   for (const anchor of anchors) {
     const href = attr(anchor, "href")?.trim();
     // `javascript:`, `mailto:`, `tel:` and `data:` fail the scheme test below.
     if (href === undefined || href.startsWith("#")) continue;
-    const url = httpUrl(href, base);
-    if (!url) continue;
-    url.hash = "";
-
-    const internal = siteHosts.has(url.hostname);
+    const target = resolve(href);
+    if (!target) continue;
+    const { url, internal } = target;
     if (internal) signals.internalLinkCount += 1;
     else signals.externalLinkCount += 1;
 
@@ -455,6 +501,16 @@ function read(input: PageSignalsInput): PageSignals {
       : decode(input.body, headers.get("content-type"));
   const { elements, head, body, lang, label } = collect(parse(html));
   const signals = emptySignals(truncated);
+  // A page without a frame has the same text as its main content.
+  const counts = new Map<string, number>();
+  const counted = (value: string) => {
+    let count = counts.get(value);
+    if (count === undefined) {
+      count = countWords(value, lang);
+      counts.set(value, count);
+    }
+    return count;
+  };
   const byTag = (tag: string) => elements.filter((e) => e.tagName === tag);
 
   const baseHref = byTag("base")
@@ -544,16 +600,15 @@ function read(input: PageSignalsInput): PageSignals {
   const siteHosts = new Set(
     [...input.siteHosts].map((host) => host.toLowerCase()),
   );
-  readLinks(byTag("a"), label, base, siteHosts, signals);
+  const resolve = targetResolver(base, siteHosts);
+  readLinks(byTag("a"), label, resolve, signals);
 
   if (body) {
     const main = extractMainContent(body, {
-      countWords: (value) => countWords(value, lang),
+      countWords: (value) => counted(value),
       resolveLink: (href) => {
-        const url = httpUrl(href, base);
-        if (!url) return null;
-        url.hash = "";
-        return { internal: siteHosts.has(url.hostname), target: url };
+        const target = resolve(href);
+        return target && { internal: target.internal, target: target.url };
       },
     });
     signals.mainWordCount = main.wordCount;
@@ -564,7 +619,7 @@ function read(input: PageSignalsInput): PageSignals {
   }
 
   const text = body ? visibleText(body) : "";
-  signals.wordCount = countWords(text, lang);
+  signals.wordCount = counted(text);
   signals.contentHash =
     signals.wordCount === 0
       ? null
