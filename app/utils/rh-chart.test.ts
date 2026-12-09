@@ -5,6 +5,7 @@ import {
   countTicks,
   fittingTicks,
   formatAxisDay,
+  formatDayRange,
   formatShortDay,
   lineSegments,
   listDays,
@@ -93,6 +94,14 @@ describe("day axis", () => {
   it("formats days in German", () => {
     expect(formatAxisDay("2026-10-31")).toBe("31. Okt.");
     expect(formatShortDay("2026-11-07")).toBe("07.11.");
+  });
+
+  it("writes a period, with years only across a year boundary", () => {
+    expect(formatDayRange("2026-11-11", "2026-12-08")).toBe("11.11.–08.12.");
+    expect(formatDayRange("2026-12-29", "2027-01-25")).toBe(
+      "29.12.2026–25.01.2027",
+    );
+    expect(formatDayRange("2026-12-08", "2026-12-08")).toBe("08.12.");
   });
 });
 

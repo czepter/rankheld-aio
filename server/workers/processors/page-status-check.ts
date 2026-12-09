@@ -313,6 +313,28 @@ export async function processPageStatusCheck(job: {
       xRobotsTag: signals?.xRobotsTag ?? null,
       responseTimeMs: direct.transport?.responseTimeMs ?? null,
       wordCount: signals?.wordCount ?? null,
+      // Null means the page was not read; a page read without a title is "".
+      title: signals ? (signals.title?.trim() ?? "") : null,
+      // The same rule for the rest: unread is null, read-but-absent is "" or [].
+      metaDescription: signals ? (signals.metaDescription?.trim() ?? "") : null,
+      h1Texts: signals ? signals.h1Texts : null,
+      imagesMissingAlt: signals?.imagesMissingAlt ?? null,
+      contentHash: signals?.mainContentHash ?? null,
+      mainWordCount: signals?.mainWordCount ?? null,
+      contentInternalLinkCount: signals?.mainInternalLinkCount ?? null,
+      frameHash: signals?.frameHash ?? null,
+      frameInternalLinkCount: signals?.frameInternalLinkCount ?? null,
+      extractionVersion: signals?.extractionVersion ?? null,
+      headingSequence: signals?.headingSequence ?? null,
+      h1Count: signals?.h1Count ?? null,
+      imageCount: signals?.imageCount ?? null,
+      // Read-but-absent is "", so a header that appears or goes can be seen.
+      canonicalHeader: signals ? (signals.canonicalHeader ?? "") : null,
+      internalLinkCount: signals?.internalLinkCount ?? null,
+      externalLinkCount: signals?.externalLinkCount ?? null,
+      htmlTruncated: signals?.truncated ?? null,
+      contentType: direct.transport?.contentType ?? null,
+      contentBytes: direct.transport?.contentBytes ?? null,
       robotsBlocked,
       errorMessage,
     });

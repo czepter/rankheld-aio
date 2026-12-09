@@ -38,7 +38,10 @@ describe("classifyMeasurement", () => {
   });
 
   it("depth_fetched is gapless: page 2 failing with page 3 ok stays 10", () => {
-    const result = classifyMeasurement({ depthRequested: 30, failedPages: [2] });
+    const result = classifyMeasurement({
+      depthRequested: 30,
+      failedPages: [2],
+    });
     expect(result.depthFetched).toBe(10);
     expect(result.pagesOk).toBe(2);
     expect(result.status).toBe("partial");

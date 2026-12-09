@@ -26,7 +26,9 @@ describe("project sitemaps detail view", () => {
   it("links sitemap rows to a dedicated detail sub-page by sitemap cuid", () => {
     const source = readFileSync(projectSitemapsPagePath, "utf8");
 
-    expect(source).toContain("Details anzeigen");
+    // The row opens on a click; the menu names the same action for a keyboard.
+    expect(source).toContain("openable");
+    expect(de.detail.sitemap.actions.open).toBe("Details anzeigen");
     expect(source).toContain("projectSitemapPath(projectId, sitemap)");
     expect(source).not.toContain("route.query.sitemap");
     expect(source).not.toContain("Sitemap-Details");

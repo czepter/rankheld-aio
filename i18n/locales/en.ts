@@ -459,6 +459,7 @@ export default {
     },
     onpage: {
       overview: "Overview",
+      events: "Events",
       pages: "Pages",
       pageGroups: "Page groups",
       sitemaps: "Sitemaps",
@@ -1136,28 +1137,6 @@ export default {
     bulkReactivate: "Reactivate: up to +{amount}/month",
     bulkPause: "Pausing saves up to {amount}/month",
   },
-  measureMode: {
-    label: "Measurement mode",
-    labels: {
-      once: "fire & forget",
-      be_sure: "be sure",
-    },
-    help: {
-      once: "One query per measurement. Empty or incomplete answers are retried automatically.",
-      be_sure:
-        "Two queries {gapMinutes} minutes apart, a third if they differ. Usually costs double, at most triple. The new value can take up to {maxHours} hours to appear.",
-    },
-    bulk: {
-      set: "Set measurement mode",
-      option: "{label} · typically {amount}/month",
-    },
-    filter: {
-      all: "All measurement modes",
-      chip: "Measurement mode: {value}",
-    },
-    dialogNote:
-      "New keywords start with fire & forget. You can switch in the keyword list afterwards.",
-  },
   opportunities: {
     title: "Striking distance",
     description:
@@ -1384,6 +1363,14 @@ export default {
     },
     keywordsPage: {
       title: "Keywords",
+      view: {
+        top3: "Rank 1–3",
+        top10: "Rank 4–10",
+        top100: "Rank 11–100",
+        winners: "Winners",
+        losers: "Losers",
+        clear: "Remove filter: {view}",
+      },
       columns: {
         select: "Select",
         keyword: "Keyword",
@@ -1476,7 +1463,6 @@ export default {
     },
     detail: {
       back: "Back",
-      trackingDialogTitle: "Tracking",
       trackingButton: "Tracking",
       gscAvgInline: "GSC avg {value}",
       snapshotTitle: "Current SERP · Top 20",
@@ -1525,12 +1511,70 @@ export default {
           notListed: "you're not listed",
           owned: "you're in",
           itemCount: "{count} entry | {count} entries",
+          questions: "{count} question | {count} questions",
+          answeredOne: "you answer one",
+          answeredMany: "you answer {count}",
+          answeredNone: "you answer none",
         },
         competitorTag: "Competitor",
         featuredSnippetTag: "Featured Snippet",
         trackCompetitor: "track",
         aggregatorDomain: "Aggregator",
         trackCompetitorError: "Tracking failed. Please try again.",
+        pagePlace: "Place {rank}",
+        totalHits: "{count} results in total",
+        checkOnGoogle: "Check on Google",
+        spellCorrection:
+          "The search engine corrected the query and shows results for “{corrected}” instead of “{keyword}”.",
+        spellCorrectionBare:
+          "The search engine corrected the query and shows results for “{corrected}”.",
+        restoredFromWeb:
+          "Substitute result: the first answer was unusable. This SERP comes from a second request.",
+        refinements: "Suggested refinements:",
+        ownHits: "you × {count} · {labels}",
+        website: "Website",
+        profileTag: "You · {label}",
+        showLocalPack: "Show entries",
+        aiOverview: {
+          title: "AI overview",
+          cites: "cites {count} source | cites {count} sources",
+          ownNot: "not you",
+          ownYes: "cites you",
+          days: "on {on} of {total} days",
+          competitorSource: "{domain} · competitor",
+        },
+        ads: {
+          title: "Ads",
+          top: "{count} above",
+          bottom: "{count} below",
+          competitors: "{count} competitors",
+          noDetails: "Details not stored for this day",
+        },
+      },
+      localPack: {
+        in: "Local pack: you are in.",
+        inAt: "Local pack: you are in (place {place}).",
+        out: "Local pack: you are not in.",
+        entries: "{count} entry | {count} entries",
+        beforeFirst: ", {count} of them before place 1",
+        rating: ", avg. {rating} stars",
+        votes: " from avg. {votes} reviews",
+        competitors: "{count} competitor is in. | {count} competitors are in.",
+      },
+      questions: {
+        title: "Questions on this SERP",
+        you: "you",
+      },
+      relatedSearches: {
+        title: "Related searches",
+        track: "+ track",
+        tracking: "adding",
+        unranked: "–",
+        trackError: "Tracking failed. Please try again.",
+      },
+      noFeature: {
+        ai_overview: "no AI overview",
+        paid: "no ads",
       },
       rail: {
         competitorsTitle: "Competitors",
@@ -1540,18 +1584,58 @@ export default {
         projectAvg: "project avg {value}",
       },
       tracking: {
-        title: "Tracking",
+        eyebrow: "Tracking settings",
         targetPage: "Target page",
         targetPageNone: "No target page",
         group: "Group",
         groupNone: "Ungrouped",
-        frequency: "Fetch frequency",
-        device: "Device",
-        location: "Location",
-        active: "Active",
-        paused: "Paused",
-        pause: "Pause",
-        reactivate: "Reactivate",
+        statusActive: "Being measured",
+        statusPaused: "Paused",
+        lastMeasured: "Last measured {date}.",
+        pausedHint: "No queries and no costs. The history so far is kept.",
+        notMeasured: "Not measured yet.",
+        neverMeasured:
+          "No value yet. The first measurement is running, the result shows up within the next few minutes.",
+        frequencyTitle: "Frequency",
+        frequencyPrice: "≈ {amount} / month",
+        frequencyPriceUnder: "under {amount} / month",
+        frequencyHint:
+          "Weekly and monthly keep showing the last value until the next measurement.",
+        assignmentTitle: "Assignment",
+        pickerSearch: "Search path or URL …",
+        pickerRanking: "Rank for this keyword",
+        pickerOthers: "Other pages",
+        pickerNoHits: "No matches",
+        rank: "Position {rank}",
+        hintBest: "Currently ranks at position {rank}.",
+        hintLower:
+          "Currently ranks at position {rank}. {url} stands ahead of it at position {betterRank}.",
+        hintAbsent: "Currently not in the results.",
+        hintAbsentBetter:
+          "Currently not in the results. {url} ranks instead, at position {betterRank}.",
+        hintNone:
+          "With a target page, Rankheld tells you when another page ranks in its place.",
+        hintNeverMeasured:
+          "After the first measurement, the list suggests the pages that rank for the keyword.",
+        groupByRule: "by rule",
+        groupRuleHint: "A group rule assigns the keyword.",
+        groupPick: "Choose a group yourself",
+        groupManualHint:
+          "Chosen by hand, group rules no longer change the assignment.",
+        groupHandBack: "Leave it to the rules again",
+        groupHandedBack: "After saving, the group rules decide.",
+        optionsFailed: "The lists could not be loaded.",
+        optionsRetry: "Reload",
+        costPaused: "Paused, no costs",
+        costActive: "Usually {typical} per month, at most {worst}",
+        costWas: "was {amount} per month",
+        costWasShort: "was {amount}",
+        save: "Save",
+        saving: "Saving …",
+        saveFailed:
+          "Not saved, the server did not answer. Your changes are still here.",
+        saveRetry: "Save again",
+        discard: "Discard",
       },
     },
     trackDialog: {
@@ -1787,6 +1871,28 @@ export default {
       clicksSum: "{clicks} clicks in total",
     },
   },
+  ownProfiles: {
+    title: "Own profiles",
+    description: "Results on these addresses count as “you” in every SERP.",
+    empty: "No profiles yet.",
+    inputLabel: "Profile address",
+    placeholder: "instagram.com/yourname",
+    add: "Add",
+    adding: "Saving…",
+    remove: "Remove",
+    removeLabel: "Remove {url}",
+    saved: "Saved as {url}",
+    invalid: "That is not a profile address.",
+    duplicate: "That is already saved.",
+    stat: "in {count} SERP · best rank {rank} | in {count} SERPs · best rank {rank}",
+    statNone: "in no SERP",
+    found: "Found:",
+    inSerps: "in {count} SERP | in {count} SERPs",
+    titleContains: "title contains “{text}”.",
+    addressContains: "address contains “{text}”.",
+    adopt: "Add as own profile",
+    error: "Saving failed",
+  },
   detail: {
     delta: {
       better: "{value} better",
@@ -1907,6 +2013,7 @@ export default {
     },
     serpFeature: {
       images: "Images",
+      paid: "Ads",
     },
     keyword: {
       title: "Keyword",
@@ -1938,6 +2045,14 @@ export default {
         ctr: "CTR",
         searchVolume: "Search volume",
         perMonth: "per month",
+        perMonthAvg: "avg./month",
+        onPage: "on the page at place {rank}",
+        cpc: "Cost per click",
+        competition: {
+          LOW: "Competition low",
+          MEDIUM: "Competition medium",
+          HIGH: "Competition high",
+        },
         ahead: "Competitors ahead of you",
         aheadOf: "of {total} tracked",
       },
@@ -2030,10 +2145,6 @@ export default {
         page: "Page",
         position: "Pos.",
         lastSeen: "Last seen",
-      },
-      tracking: {
-        error: "The change could not be saved.",
-        optionsError: "Groups and target pages could not be loaded completely.",
       },
       errors: {
         gsc: "The Search Console data could not be loaded.",
@@ -2202,13 +2313,55 @@ export default {
       lastRead: "Last read",
       factsTitle: "Sitemap details",
       source: "Source",
-      sourceEntered: "Entered",
+      sources: {
+        robots: "Listed in robots.txt",
+        path: "Found at {ref}",
+        index: "Listed in {ref}",
+        manual: "Added by you",
+        unknown: "Unknown",
+      },
       fetchStatus: "Fetch status",
+      readState: "Being read",
+      readStateOn: "Yes",
+      readStateOff: "No, ignored",
       notAvailable: "Not available",
+      neverRead: "Not read yet",
       status: {
         ok: "Success",
         warn: "Warning",
         error: "Error",
+        ignored: "Ignored",
+      },
+      actions: {
+        menu: "Actions for {url}",
+        open: "Show details",
+        add: "Add sitemap",
+        refresh: "Refresh",
+        ignore: "Ignore",
+        unignore: "Use again",
+        remove: "Remove",
+        removeConfirm:
+          "Remove this sitemap from the list? It will no longer be read. Add sitemap brings it back.",
+        refreshQueued:
+          "The sitemap is being read again. The result shows up in a few minutes.",
+        refreshNoProperty:
+          "A Search Console property has to be connected to refresh.",
+        ignored:
+          "Ignored. The sitemap is no longer read and does not count towards coverage.",
+        unignored: "The sitemap is read again.",
+        removed: "Removed from the list.",
+        failed: "That did not work. Try again in a moment.",
+      },
+      addDialog: {
+        title: "Add sitemap",
+        description:
+          "For a sitemap the crawler does not find on its own. It has to be on this project's domain.",
+        url: "Sitemap address",
+        placeholder: "https://example.com/sitemap-products.xml",
+        submit: "Add",
+        invalid: "That is not a valid address.",
+        otherDomain: "The sitemap has to be on this project's domain.",
+        failed: "The sitemap could not be added.",
       },
     },
     competitor: {

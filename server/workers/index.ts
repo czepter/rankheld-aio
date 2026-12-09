@@ -27,7 +27,6 @@ import { processSerpEnqueue } from "./processors/serp-enqueue";
 import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
 import { processDataForSeoLocationsSync } from "./processors/dataforseo-locations-sync";
 import { processSerpReconcile } from "./processors/serp-reconcile";
-import { processSerpMeasureChain } from "./processors/serp-measure-chain";
 import { processSiteAudit } from "./processors/site-audit";
 import { processSiteAuditTick } from "./processors/site-audit-tick";
 import { MAX_RESUMES, maxConcurrentRuns } from "#server/services/audit/limits";
@@ -44,7 +43,6 @@ import {
   scheduleDailySearchVolume,
   scheduleMonthlyDataForSeoLocationsSync,
   scheduleSerpReconcile,
-  scheduleSerpMeasureChainTick,
   scheduleDailySiteAuditTick,
 } from "./lib/cron-scheduler";
 
@@ -116,9 +114,7 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("serp-reconcile", processSerpReconcile, 1));
 
-  queueWorkers.push(
-    createWorker("serp-measure-chain", processSerpMeasureChain, 1),
-  );
+  queueWorkers.push();
 
   // A run counts its own resumes, so BullMQ must keep redelivering it.
   queueWorkers.push(
@@ -154,8 +150,6 @@ export async function startWorkers() {
     cronJobs.push(dataforseoLocationsSyncCron);
     const serpReconcileCron = await scheduleSerpReconcile();
     cronJobs.push(serpReconcileCron);
-    const serpMeasureChainCron = await scheduleSerpMeasureChainTick();
-    cronJobs.push(serpMeasureChainCron);
     const rankingAlertsCron = await scheduleDailyRankingAlerts();
     cronJobs.push(rankingAlertsCron);
     const rankingSummaryCron = await scheduleWeeklyRankingSummary();

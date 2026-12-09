@@ -19,7 +19,17 @@ const state = computed<"owned" | "present" | "absent">(() => {
   return props.present ? "present" : "absent";
 });
 
-const label = computed(() => serpFeatureLabel(t, props.feature));
+/* Absent AI overview and ads read as a statement ("no ads"), not struck out. */
+const isStatement = computed(
+  () =>
+    state.value === "absent" &&
+    (props.feature === "ai_overview" || props.feature === "paid"),
+);
+const label = computed(() =>
+  isStatement.value
+    ? t(`serp.detail.noFeature.${props.feature}`)
+    : serpFeatureLabel(t, props.feature),
+);
 </script>
 
 <template>
@@ -28,7 +38,8 @@ const label = computed(() => serpFeatureLabel(t, props.feature));
     :class="{
       'border-primary bg-primary text-primary-foreground': state === 'owned',
       'border-primary/30 bg-primary/10 text-primary': state === 'present',
-      'border-border text-muted-foreground line-through': state === 'absent',
+      'border-border text-muted-foreground': state === 'absent',
+      'line-through': state === 'absent' && !isStatement,
     }"
     ><Icon
       v-if="state === 'owned'"

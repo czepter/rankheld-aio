@@ -45,8 +45,8 @@ const GOTO_CONVERTER_BATCH = 100;
 // (or the whole page) with the one from Google's Web mode.
 const FROM_WEB_CHECK = "from_web";
 
-// DataForSEO item `type` → our feature flag. Types absent here (organic, paid)
-// are not treated as SERP features.
+// DataForSEO item `type` → our feature flag. Types absent here (organic) are
+// not treated as SERP features.
 const FEATURE_TYPE_MAP: Record<string, SerpFeatureFlag> = {
   featured_snippet: "featured_snippet",
   people_also_ask: "people_also_ask",
@@ -60,6 +60,7 @@ const FEATURE_TYPE_MAP: Record<string, SerpFeatureFlag> = {
   related_searches: "related_searches",
   ai_overview: "ai_overview",
   compare_sites: "compare_sites",
+  paid: "paid",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -83,8 +84,9 @@ function asStringArray(value: unknown): string[] {
 
 /**
  * Non-organic block types we extract owner/position data from (beyond the
- * bare presence flag in FEATURE_TYPE_MAP). `related_searches` is deliberately
- * excluded — it's suggestion chips with no owner domain to attribute.
+ * bare presence flag in FEATURE_TYPE_MAP). `related_searches` entries are
+ * suggestion chips with no owner domain: they carry the query text as `title`
+ * and never count as owned or as a competitor hit.
  */
 const FEATURE_ITEM_BLOCK_TYPES = new Set<SerpFeatureFlag>([
   "local_pack",
@@ -96,6 +98,8 @@ const FEATURE_ITEM_BLOCK_TYPES = new Set<SerpFeatureFlag>([
   "people_also_ask",
   "ai_overview",
   "compare_sites",
+  "related_searches",
+  "paid",
 ]);
 
 // google.<tld>, two-part endings (google.co.uk, google.com.au) included, with
@@ -241,20 +245,73 @@ function parseFeatureItems(
     return item ? [item] : [];
   }
 
+  // people_also_ask: one item per question. The question text is `title` of
+  // the question entry; the first expanded_element source (when there is one)
+  // supplies domain/url/title, otherwise those stay null.
   if (type === "people_also_ask") {
     if (!Array.isArray(rawItem.items)) return [];
     const out: SerpFeatureItem[] = [];
     rawItem.items.forEach((question, index) => {
       if (!isRecord(question)) return;
+      const questionText = asString(question.title) || null;
       const expanded = Array.isArray(question.expanded_element)
         ? question.expanded_element
         : [];
       const source = expanded.find(isRecord);
-      if (!source) return;
-      const item = toFeatureItem(type, index + 1, source, blockRankAbsolute);
-      if (item) out.push(item);
+      const sourceItem = source
+        ? toFeatureItem(type, index + 1, source, blockRankAbsolute)
+        : null;
+      if (!sourceItem && !questionText) return;
+      out.push(
+        sourceItem
+          ? { ...sourceItem, question: questionText }
+          : {
+              type,
+              rank: index + 1,
+              domain: null,
+              url: null,
+              title: null,
+              blockRankAbsolute,
+              rating: null,
+              phone: null,
+              cid: null,
+              question: questionText,
+            },
+      );
     });
     return out;
+  }
+
+  // related_searches: the block's `items` are plain query strings in the
+  // Advanced schema; objects with a `title` are accepted defensively.
+  if (type === "related_searches") {
+    if (!Array.isArray(rawItem.items)) return [];
+    const out: SerpFeatureItem[] = [];
+    rawItem.items.forEach((entry, index) => {
+      const text = isRecord(entry) ? asString(entry.title) : asString(entry);
+      if (!text) return;
+      out.push({
+        type,
+        rank: index + 1,
+        domain: null,
+        url: null,
+        title: text,
+        blockRankAbsolute,
+        rating: null,
+        phone: null,
+        cid: null,
+      });
+    });
+    return out;
+  }
+
+  // paid: like local_pack, each ad is its own flat top-level item with its
+  // own rank_group / rank_absolute. A title is enough identity when the ad
+  // carries no usable link.
+  if (type === "paid") {
+    const rank = asNumberOrNull(rawItem.rank_group);
+    const item = toFeatureItem(type, rank, rawItem, blockRankAbsolute, false);
+    return item ? [item] : [];
   }
 
   if (type === "ai_overview") {
@@ -371,19 +428,6 @@ function taskMeasuredDate(task: Record<string, unknown> | null): string | null {
     const datetime = asString(row.datetime);
     const match = /^(\d{4}-\d{2}-\d{2})/.exec(datetime);
     if (match) return match[1]!;
-  }
-  return null;
-}
-
-/** The crawl time from the first result row's `datetime`; null if unparseable. */
-function taskCrawledAt(task: Record<string, unknown> | null): Date | null {
-  for (const row of resultRows(task)) {
-    if (!isRecord(row)) continue;
-    // "2026-07-23 12:34:56 +00:00" is not a format Date accepts as it stands.
-    const value = new Date(
-      asString(row.datetime).trim().replace(" ", "T").replace(" ", ""),
-    );
-    if (!Number.isNaN(value.getTime())) return value;
   }
   return null;
 }
@@ -519,7 +563,6 @@ export function parseSerpPayload(payload: unknown): SerpResult {
     cost: asNumberOrNull(task?.cost) ?? 0,
     unitKey: taskUnitKey(task),
     measuredDate: taskMeasuredDate(task),
-    crawledAt: taskCrawledAt(task),
     depthRequested: taskDepthRequested(task),
     restoredFromWeb,
   };

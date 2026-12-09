@@ -116,3 +116,17 @@ describe("SerpFeatureBlock: compare_sites", () => {
     }
   });
 });
+
+describe("SerpFeatureBlock: questions and opening", () => {
+  it("summarises questions and how many the own domain or profile answers", () => {
+    expect(source).toContain("featureBlock.questions");
+    expect(source).toContain("featureBlock.answeredOne");
+    expect(source).toContain("featureBlock.answeredNone");
+    expect(source).toContain("isOwnItem");
+  });
+
+  it("lists the question text and can be opened from outside", () => {
+    expect(source).toContain("item.question");
+    expect(source).toContain("props.open");
+  });
+});

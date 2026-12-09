@@ -98,6 +98,17 @@ export type RenderingModeUpdate = {
   updatedAt: Date;
 };
 
+export async function findRenderingModeById(
+  projectId: number,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ renderingMode: projects.renderingMode })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+  return row?.renderingMode ?? null;
+}
+
 export async function updateRenderingModeById(
   projectId: number,
   values: RenderingModeUpdate,
@@ -190,4 +201,26 @@ export async function listNotificationContexts(): Promise<
     .from(projects)
     .innerJoin(user, eq(projects.userId, user.id))
     .execute();
+}
+
+/** The project's own third-party profile addresses (normal form), `[]` when the project is gone. */
+export async function findOwnProfileUrlsById(
+  projectId: number,
+): Promise<string[]> {
+  const rows = await db
+    .select({ ownProfileUrls: projects.ownProfileUrls })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+  return rows[0]?.ownProfileUrls ?? [];
+}
+
+export async function updateOwnProfileUrlsById(
+  projectId: number,
+  urls: string[],
+): Promise<void> {
+  await db
+    .update(projects)
+    .set({ ownProfileUrls: urls })
+    .where(eq(projects.id, projectId));
 }

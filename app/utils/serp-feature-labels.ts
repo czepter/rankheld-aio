@@ -16,6 +16,7 @@ export const SERP_FEATURE_LABELS: Record<SerpFeatureFlag, string> = {
   ai_overview: "AI",
   sitelinks: "Sitelinks",
   compare_sites: "Websites",
+  paid: "Ads",
 };
 
 /** The label in the app's language. */
@@ -23,6 +24,6 @@ export const serpFeatureLabel = (
   t: (key: string) => string,
   feature: SerpFeatureFlag,
 ) =>
-  feature === "images"
-    ? t("detail.serpFeature.images")
+  feature === "images" || feature === "paid"
+    ? t(`detail.serpFeature.${feature}`)
     : SERP_FEATURE_LABELS[feature];

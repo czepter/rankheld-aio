@@ -3,15 +3,19 @@ import { overviewAuditLine } from "~/utils/audit-results";
 import { displayDomain } from "~/utils/prototype-format";
 import { noteMarks, type OverviewNote } from "~/utils/overview-notes";
 import {
+  ANY_PROBLEM,
+  CWV_PROBLEM,
   cwvGoodLine,
   cwvVitals,
   exceedsRollupLookback,
   knowsOnpagePages,
   NO_PAGES,
+  NOT_OK,
   onpageStrip,
   problemSubtitle,
   problemTypes,
   sitemapRows,
+  SITEMAP_NOT_OK,
   sitemapSubtitle,
   STATUS_SERIES,
   statusStack,
@@ -34,6 +38,7 @@ import {
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
 import type { AuditRunList } from "~~/shared/types/audit";
+import type { OnpageEventsResponse } from "~~/shared/types/onpage-events";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "OnPage" });
 
@@ -87,6 +92,13 @@ const domainName = computed(() => {
 const sitemapsRequest = useSectionResource<{ sitemaps: SitemapItem[] }>(
   projectId,
   "sitemaps",
+);
+
+/* Not awaited: the five newest events, which can follow. */
+const eventsRequest = useSectionResource<OnpageEventsResponse>(
+  projectId,
+  "onpage-events",
+  "days=7&limit=5",
 );
 
 /* Not awaited: one line of the page, which can follow. */
@@ -197,6 +209,19 @@ const sitemapsNotice = computed(() => {
   return sitemaps.value.length === 0 ? "Keine Sitemap gefunden." : null;
 });
 
+const eventsState = computed(() =>
+  sectionState(eventsRequest.status.value, eventsRequest.data.value),
+);
+const latestEvents = computed(() =>
+  eventsState.value === "ready" ? eventsRequest.data.value!.events : [],
+);
+const eventsNotice = computed(() => {
+  if (eventsState.value !== "ready") return stateText(eventsState.value);
+  return latestEvents.value.length === 0
+    ? "Keine Ereignisse in den letzten 7 Tagen."
+    : null;
+});
+
 const orphaned = computed(() =>
   knowsOnpagePages(t, onpage.value)
     ? onpage.value!.summary!.sitemapOrphaned
@@ -223,8 +248,10 @@ const auditPath = computed(() =>
 const withFilters = (path: string) =>
   localePath(`${projectBase}${path}?${filterQueryString.value}`);
 
-const pagesPath = computed(() => withFilters("/onpage/pages"));
+const problemPath = (problem: string) =>
+  withFilters(`/onpage/pages`) + `&problem=${encodeURIComponent(problem)}`;
 const sitemapsPath = computed(() => withFilters("/onpage/sitemaps"));
+const eventsPath = computed(() => localePath(`${projectBase}/onpage/events`));
 const sitemapPath = (sitemap: { cuid: string; path: string }) =>
   localePath(
     `${projectSitemapPath(projectId, { cuid: sitemap.cuid, url: sitemap.path })}?${filterQueryString.value}`,
@@ -257,7 +284,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
       <RhChartCard
         title="Seiten ohne Status 200"
         :subtitle="stackSubtitle"
-        :link-to="pagesPath"
+        :link-to="problemPath(NOT_OK)"
         link-label="Seiten öffnen"
         :state="trendState"
         :empty-text="stack.categories.length === 0 ? 'Keine Daten.' : null"
@@ -320,7 +347,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
       <RhChartCard
         title="Core Web Vitals"
         subtitle="Anteil guter Seiten"
-        :link-to="pagesPath"
+        :link-to="problemPath(CWV_PROBLEM)"
         link-label="Seiten öffnen"
         :state="trendState"
         :empty-text="cwvLine ? null : 'Keine Daten.'"
@@ -432,7 +459,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
               ? problemSubtitle(technicalPages)
               : undefined
           "
-          :link-to="pagesPath"
+          :link-to="problemPath(ANY_PROBLEM)"
           link-label="Seiten öffnen"
         >
           <p v-if="problemsNotice" class="py-3.5 text-sm text-fg-2">
@@ -442,7 +469,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
             <RhRow
               v-for="type in problems"
               :key="type.key"
-              :to="pagesPath"
+              :to="problemPath(type.key)"
               :primary="type.label"
               :secondary="type.secondary"
               :value="type.value"
@@ -504,10 +531,38 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
           v-if="orphaned !== null"
           class="mt-2 text-[13px] leading-relaxed text-fg-2"
         >
-          {{ orphaned.toLocaleString("de-DE") }} Seiten in der Sitemap ohne HTTP
-          2xx.
+          <NuxtLink :to="problemPath(SITEMAP_NOT_OK)" class="rh-link">
+            {{ orphaned.toLocaleString("de-DE") }} Seiten in der Sitemap ohne
+            HTTP 2xx.
+          </NuxtLink>
         </p>
       </div>
+    </div>
+    <div class="mt-10">
+      <RhRowList
+        title="Letzte Ereignisse"
+        :subtitle="
+          eventsState === 'ready' && eventsRequest.data.value!.counts.total > 0
+            ? `${latestEvents.length} von ${eventsRequest.data.value!.counts.total.toLocaleString('de-DE')} in 7 Tagen`
+            : undefined
+        "
+        :link-to="eventsPath"
+        link-label="Alle Ereignisse"
+      >
+        <p v-if="eventsNotice" class="py-3.5 text-sm text-fg-2">
+          {{ eventsNotice }}
+        </p>
+        <ul v-else>
+          <AppOnpageEventRow
+            v-for="event in latestEvents"
+            :key="event.id"
+            :event="event"
+            :project-id="projectId"
+            :domain="domainName"
+            compact
+          />
+        </ul>
+      </RhRowList>
     </div>
   </div>
 </template>

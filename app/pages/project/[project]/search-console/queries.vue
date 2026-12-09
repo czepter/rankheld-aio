@@ -17,7 +17,7 @@ import {
   sumOf,
 } from "~/utils/rh-list";
 import { combineStates, sectionState } from "~/utils/section-state";
-import { rangeLabel } from "~/utils/search-console-section";
+import { queryView, rangeLabel } from "~/utils/search-console-section";
 import {
   projectKeywordQueryPath,
   type ProjectKeywordQueryPathRow,
@@ -59,6 +59,7 @@ type NullableNumber = number | null;
 definePageMeta({ middleware: "auth", layout: "app", title: "Suchanfragen" });
 
 const route = useRoute();
+const router = useRouter();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
 const performanceFilters = computed(() =>
@@ -99,13 +100,26 @@ const capped = computed(() => queries.value.length >= QUERY_LIST_CAP);
 
 const search = ref("");
 
-const filtered = computed(() =>
-  search.value
-    ? queries.value.filter((q) =>
-        q.query.toLowerCase().includes(search.value.toLowerCase()),
-      )
-    : queries.value,
+/* Set by the links of the overview; the URL stays the source of truth. */
+const activeView = computed(() =>
+  queryView(
+    Array.isArray(route.query.view) ? route.query.view[0] : route.query.view,
+  ),
 );
+
+const clearView = () =>
+  router.replace({ query: { ...route.query, view: undefined } });
+
+const filtered = computed(() => {
+  const term = search.value.toLowerCase();
+  const view = activeView.value;
+  const rows = queries.value.filter(
+    (q) =>
+      (!term || q.query.toLowerCase().includes(term)) &&
+      (!view || view.matches(q)),
+  );
+  return view?.sort ? [...rows].sort(view.sort) : rows;
+});
 
 const description = computed(() => {
   const count = readyCount(queriesState.value, queries.value.length);
@@ -217,7 +231,10 @@ const totalText = computed(() => {
     : `${formatInt(filtered.value.length)} aus den Top ${QUERY_LIST_CAP} nach Klicks`;
 });
 
-const resetKey = computed(() => `${filterQueryString.value}|${search.value}`);
+const resetKey = computed(
+  () =>
+    `${filterQueryString.value}|${search.value}|${activeView.value?.key ?? ""}`,
+);
 
 const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
@@ -543,6 +560,14 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
         label="Suchanfrage filtern"
         :disabled="groupByEnabled"
       />
+      <RhButton
+        v-if="activeView"
+        variant="secondary"
+        :aria-label="`Filter entfernen: ${activeView.label}`"
+        @click="clearView"
+      >
+        {{ activeView.label }} ✕
+      </RhButton>
       <AppPrototypeSelectFilter
         label="Land"
         :model-value="performanceFilters.country"

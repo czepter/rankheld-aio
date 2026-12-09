@@ -330,6 +330,48 @@
       "when": 1788200000011,
       "tag": "0046_serp_measurement_restored",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1788200000012,
+      "tag": "0047_drop_be_sure",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1788200000013,
+      "tag": "0048_project_sitemaps",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1788200000014,
+      "tag": "0049_project_own_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1788200000015,
+      "tag": "0050_page_state_event_title",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1788200000016,
+      "tag": "0051_page_state_event_content",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1788200000017,
+      "tag": "0052_page_signal_history",
+      "breakpoints": true
     }
   ]
 }

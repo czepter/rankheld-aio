@@ -1,4 +1,3 @@
-import type { SerpMeasureMode } from "~~/shared/utils/serp-measure-mode";
 import type { SerpKeywordDevice } from "../utils/serp-keyword-normalize";
 import type { SerpFetchFrequency } from "../utils/serp-fetch-frequency";
 
@@ -21,7 +20,8 @@ export type SerpFeatureFlag =
   | "related_searches"
   | "ai_overview"
   | "sitelinks"
-  | "compare_sites";
+  | "compare_sites"
+  | "paid";
 
 export type SerpSitelink = {
   title: string;
@@ -42,6 +42,8 @@ export type SerpResultItem = {
   highlighted?: string[];
   /** Sitelinks under this result, if any — presence also drives the "sitelinks" feature flag. */
   links?: SerpSitelink[];
+  /** Set by the snapshot service when this organic result sits on one of the project's own third-party profiles (e.g. instagram.com/brand). `ownRank` is never affected by it. */
+  ownProfile?: { label: string } | null;
 };
 
 /**
@@ -82,6 +84,10 @@ export type SerpFeatureItem = {
    * carry the key, and rows measured before it was captured lack it. Stored
    * as data, never rendered. */
   source?: string | null;
+  /** The question text of a people_also_ask entry. Absent on other types and
+   * on rows parsed before it was captured. For related_searches the query
+   * text is carried in `title`. */
+  question?: string | null;
 };
 
 /** Per-keyword competitor rollup carried on the tracked-keywords listing. */
@@ -110,7 +116,6 @@ export type TrackedKeywordDto = {
   active: boolean;
   fetchFrequency: SerpFetchFrequency;
   /** This project's own choice; never the mode resolved across projects. */
-  measureMode: SerpMeasureMode;
   /** null until the first measurement postback lands. */
   position: number | null;
   /** rank on the previous measured day, null when unranked then (or pending). Carried explicitly because `position + change` cannot reconstruct it once either day is unranked — which is exactly the lost/recovered case. */
@@ -201,7 +206,6 @@ export type KeywordRankingDetail = {
   groupIsManual: boolean;
   fetchFrequency: SerpFetchFrequency;
   /** This project's own choice; never the mode resolved across projects. */
-  measureMode: SerpMeasureMode;
   /** current exact rank, null if not in top-100 or not yet measured. */
   position: number | null;
   bestPosition: number | null;
@@ -221,6 +225,22 @@ export type KeywordRankingDetail = {
   change: number | null;
   features: SerpFeatureFlag[];
   searchVolume: number | null;
+  /** Google Ads cost per click for the keyword unit; null when unknown. */
+  cpc: number | null;
+  /** Google Ads competition label; null when unknown. */
+  competition: "LOW" | "MEDIUM" | "HIGH" | null;
+  /** Latest 12 months of search volume, oldest first; empty when none stored. */
+  monthlySearches: {
+    year: number;
+    month: number;
+    searchVolume: number | null;
+  }[];
+  /** AI overview presence over the selected window, same semantics as `compareSites`: days measured, days with the block, days where an ai_overview citation is the own domain. */
+  aiOverview: {
+    measuredDays: number;
+    onPageDays: number;
+    ownDays: number;
+  };
   /** GSC average position for the matching normalized query. Always covers the last 28 days up to today, independent of the selected date range; null if no GSC match. */
   gscAvgPosition: number | null;
   /** GSC clicks over the last 28 days, null if no GSC match. */
@@ -422,4 +442,16 @@ export type SerpSnapshot = {
   competitors: KeywordCompetitor[];
   /** URLs that entered/left since previousMeasuredAt. Both 0 when there is no previous day. */
   movement: SerpMovement;
+  /** serp_rankings.se_results_count: Google's estimated result count. */
+  seResultsCount: number | null;
+  /** serp_rankings.check_url: the Google URL DataForSEO checked. */
+  checkUrl: string | null;
+  /** serp_rankings.spell_correction: the corrected query, if Google applied one. */
+  spellCorrection: string | null;
+  /** serp_rankings.refinement_chips: Google's refinement chips. */
+  refinementChips: string[];
+  /** The day's result was restored from Google's Web mode after a poisoned first answer (serp_measurements.restored_from_web). False when there is no measurement row. */
+  restoredFromWeb: boolean;
+  /** Ads were on the page: features include "paid" or the stored item_types do (older rows only have the latter). */
+  adsPresent: boolean;
 };

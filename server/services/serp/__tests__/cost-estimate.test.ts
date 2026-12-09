@@ -40,7 +40,6 @@ type TrackedRow = {
   normalizedKeyword: string;
   active: boolean;
   fetchFrequency: string;
-  measureMode?: string;
 };
 
 function tracked(
@@ -259,6 +258,29 @@ describe("estimateBulkKeywords", () => {
     );
   });
 
+  it("prices every cadence for paused rows too in byFrequencyAll", async () => {
+    mocks.listByProject.mockResolvedValue(rows);
+
+    const paused = await estimateBulkKeywords(7, ["tk-3"]);
+
+    // byFrequency covers active rows only, so a paused row leaves it at zero
+    expect(paused.byFrequency.high).toEqual({ typicalUsd: 0, worstCaseUsd: 0 });
+    expect(paused.byFrequencyAll.high.typicalUsd).toBeCloseTo(
+      0.0018 * 30.4375,
+      5,
+    );
+    expect(paused.byFrequencyAll.low.typicalUsd).toBeCloseTo(
+      0.0018 * (30.4375 / 30),
+      5,
+    );
+
+    const mixed = await estimateBulkKeywords(7, ["tk-1", "tk-3"]);
+    expect(mixed.byFrequencyAll.medium.typicalUsd).toBeCloseTo(
+      2 * 0.0018 * (30.4375 / 7),
+      5,
+    );
+  });
+
   it("prices reactivating the selected paused rows at their own cadence", async () => {
     mocks.listByProject.mockResolvedValue(rows);
 
@@ -266,32 +288,6 @@ describe("estimateBulkKeywords", () => {
 
     expect(result.current).toEqual({ typicalUsd: 0, worstCaseUsd: 0 });
     expect(result.reactivate.typicalUsd).toBeCloseTo(0.0018 * (30.4375 / 7), 5);
-  });
-
-  it("prices both measure modes for the selected active rows", async () => {
-    mocks.listByProject.mockResolvedValue(rows);
-
-    const result = await estimateBulkKeywords(7, ["tk-1", "tk-2", "tk-3"]);
-
-    const once = 0.0018 * (30.4375 / 7) + 0.0018 * 30.4375;
-    expect(result.byMeasureMode.once.typicalUsd).toBeCloseTo(once, 5);
-    expect(result.byMeasureMode.once.worstCaseUsd).toBeCloseTo(once * 3, 5);
-    expect(result.byMeasureMode.be_sure.typicalUsd).toBeCloseTo(once * 2, 5);
-    expect(result.byMeasureMode.be_sure.worstCaseUsd).toBeCloseTo(once * 3, 5);
-  });
-
-  it("prices a row by its own measure mode", async () => {
-    mocks.listByProject.mockResolvedValue([
-      tracked(1, "alpha", { fetchFrequency: "high", measureMode: "be_sure" }),
-    ]);
-
-    const result = await estimateBulkKeywords(7, ["tk-1"]);
-
-    expect(result.current.typicalUsd).toBeCloseTo(2 * (0.0018 * 30.4375), 5);
-    expect(result.byFrequency.high.typicalUsd).toBeCloseTo(
-      2 * (0.0018 * 30.4375),
-      5,
-    );
   });
 
   it("applies the operator factor to selected keywords", async () => {
@@ -302,24 +298,6 @@ describe("estimateBulkKeywords", () => {
     const result = await estimateBulkKeywords(7, ["tk-1"]);
 
     expect(result.current.typicalUsd).toBeCloseTo(0.009 * (30.4375 / 30), 5);
-  });
-});
-
-describe("getProjectMonthlyForecast with be sure", () => {
-  it("adds the extra queries of be sure rows", async () => {
-    mocks.listByProject.mockResolvedValue([
-      tracked(1, "a", { fetchFrequency: "medium", measureMode: "be_sure" }),
-      tracked(2, "b", { fetchFrequency: "medium" }),
-    ]);
-    mocks.findByIds.mockResolvedValue([unit(1, "a"), unit(2, "b")]);
-
-    const result = await getProjectMonthlyForecast(7);
-
-    expect(result.serp.typicalUsd).toBeCloseTo(3 * (0.0018 * (30.4375 / 7)), 5);
-    expect(result.serp.worstCaseUsd).toBeCloseTo(
-      6 * (0.0018 * (30.4375 / 7)),
-      5,
-    );
   });
 });
 

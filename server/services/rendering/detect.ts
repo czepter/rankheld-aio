@@ -1,4 +1,5 @@
 import * as pageRepo from "#server/repositories/page.repo";
+import * as projectRenderingEventRepo from "#server/repositories/project-rendering-event.repo";
 import * as projectRepo from "#server/repositories/project.repo";
 
 /**
@@ -37,9 +38,20 @@ export async function persistDetectedRenderingMode(
   mode: string,
   detectionTimestamp: Date,
 ): Promise<void> {
+  const previous = await projectRepo.findRenderingModeById(projectId);
   await projectRepo.updateRenderingModeById(projectId, {
     renderingMode: mode,
     renderingDetectedAt: detectionTimestamp,
     updatedAt: detectionTimestamp,
   });
+  // History is appended on change only: a detection that finds the same mode
+  // again says nothing new.
+  if (previous !== mode) {
+    await projectRenderingEventRepo.insert({
+      projectId,
+      capturedAt: detectionTimestamp,
+      renderingMode: mode,
+      previousMode: previous,
+    });
+  }
 }

@@ -23,6 +23,12 @@ const {
   currentGroupKey,
 } = useAppNav();
 
+const eventCount = useOnpageEventCount(projectId);
+const badgeText = (badge: "onpageEvents" | undefined) =>
+  badge === "onpageEvents" && eventCount.value !== null
+    ? eventCount.value.toLocaleString("de-DE")
+    : null;
+
 const currentProject = computed(() =>
   projectId.value
     ? (projects.value.find((project) => project.id === projectId.value) ?? null)
@@ -123,6 +129,12 @@ const itemClass = (active: boolean, nested = false) => [
                 @click="emit('navigate')"
               >
                 {{ item.label }}
+                <span
+                  v-if="badgeText(item.badge)"
+                  class="ml-auto text-[12.5px] text-fg-3 tabular-nums"
+                >
+                  {{ badgeText(item.badge) }}
+                </span>
               </NuxtLink>
             </div>
           </div>

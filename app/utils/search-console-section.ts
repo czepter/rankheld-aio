@@ -223,6 +223,46 @@ const BUCKET_LABELS: Record<string, string> = {
   top51plus: "51+",
 };
 
+/** A position step by its bounds, as the server counts them (inclusive). */
+const POSITION_BANDS: Record<string, readonly [number, number]> = {
+  top3: [0, 3],
+  top4to10: [3, 10],
+  top11to20: [10, 20],
+  top21to50: [20, 50],
+  top51plus: [50, Infinity],
+};
+
+export const LOSSES_VIEW = "losses";
+
+/** What a `?view=` value of the query list stands for, or null. */
+export function queryView(value: unknown) {
+  if (value === LOSSES_VIEW) {
+    return {
+      key: LOSSES_VIEW,
+      label: "Größte Rückgänge",
+      matches: (row: QueryRow) =>
+        !row.isSynthetic &&
+        typeof row.change === "number" &&
+        row.change < 0 &&
+        row.clicks > 0,
+      /** The worst decline first, as the overview lists them. */
+      sort: (a: QueryRow, b: QueryRow) =>
+        (a.change ?? 0) - (b.change ?? 0) || b.clicks - a.clicks,
+    };
+  }
+  const band = typeof value === "string" ? POSITION_BANDS[value] : undefined;
+  if (!band) return null;
+  return {
+    key: value as string,
+    label: `Position ${BUCKET_LABELS[value as string]}`,
+    matches: (row: QueryRow) =>
+      row.position !== null &&
+      row.position > band[0] &&
+      row.position <= band[1],
+    sort: undefined,
+  };
+}
+
 export function positionBars(buckets: QueryInsights["positionBuckets"]) {
   return buckets.map((bucket) => {
     const label = BUCKET_LABELS[bucket.bucket] ?? bucket.bucket;

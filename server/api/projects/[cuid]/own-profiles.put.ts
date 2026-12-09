@@ -1,0 +1,49 @@
+import {
+  createError,
+  defineEventHandler,
+  getRouterParams,
+  readValidatedBody,
+} from "h3";
+import { z } from "zod";
+
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { setOwnProfiles } from "#server/services/projects/own-profiles";
+import { handleServiceError } from "#server/utils/service-error-http";
+import { auth } from "#server/utils/auth";
+
+const bodySchema = z
+  .object({
+    urls: z.array(z.string().max(500)).max(50),
+  })
+  .strict();
+
+export default defineEventHandler(
+  async (event): Promise<{ urls: string[] }> => {
+    const session = await auth.api.getSession({ headers: event.headers });
+    if (!session?.user?.id) throw createError({ statusCode: 401 });
+
+    const { cuid } = getRouterParams(event);
+
+    try {
+      // auth -> ownership -> body validation, like serp-defaults.patch.ts.
+      await requireOwnedProject(session.user.id, cuid as string);
+
+      const body = await readValidatedBody(event, bodySchema.safeParse);
+      if (!body.success) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: "Invalid body",
+          data: body.error.flatten(),
+        });
+      }
+
+      return await setOwnProfiles(
+        session.user.id,
+        cuid as string,
+        body.data.urls,
+      );
+    } catch (error) {
+      handleServiceError(error);
+    }
+  },
+);

@@ -7,13 +7,10 @@ import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
 import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
-import {
-  DEFAULT_SERP_MEASURE_MODE,
-  isSerpMeasureMode,
-} from "~~/shared/utils/serp-measure-mode";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { KeywordRankingDetail } from "~~/shared/types/serp-rankings";
 import { subtractDaysIso, toIsoDate } from "./clock";
+import { summarizeAiOverview } from "./ai-overview";
 import { summarizeCompareSites } from "./compare-sites";
 import {
   loadTrackedKeywordGroupsWithRules,
@@ -21,6 +18,8 @@ import {
 } from "./group-resolve";
 import {
   aggregateRankHistory,
+  latestMonthlySearches,
+  normalizeCompetition,
   toFeatures,
   toItems,
   type RankHistoryRow,
@@ -190,9 +189,6 @@ export async function getTrackedKeywordDetail(
     fetchFrequency: isSerpFetchFrequency(tracked.fetchFrequency)
       ? tracked.fetchFrequency
       : "medium",
-    measureMode: isSerpMeasureMode(tracked.measureMode)
-      ? tracked.measureMode
-      : DEFAULT_SERP_MEASURE_MODE,
     position: latest ? ownRankForDomain(toItems(latest.items), domain) : null,
     bestPosition: agg.bestPosition,
     bestPositionDate: agg.bestPositionDate,
@@ -205,11 +201,15 @@ export async function getTrackedKeywordDetail(
     change: agg.change,
     features: latest ? toFeatures(latest.features) : [],
     searchVolume: volume?.searchVolume ?? null,
+    cpc: volume?.cpc ?? null,
+    competition: normalizeCompetition(volume?.competition),
+    monthlySearches: latestMonthlySearches(volume?.monthlySearches),
     gscAvgPosition,
     gscClicks,
     gscClicksChangePercent,
     lastMeasuredAt: latest ? latest.fetchedAt.toISOString() : null,
     pending: !latest,
     compareSites: summarizeCompareSites(windowRows, latest, domain),
+    aiOverview: summarizeAiOverview(windowRows, domain),
   };
 }

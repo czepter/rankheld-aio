@@ -7,7 +7,6 @@ import {
   integer,
   bigint,
   bigserial,
-  doublePrecision,
   smallint,
   jsonb,
   uniqueIndex,
@@ -199,6 +198,10 @@ export const projects = pgTable(
     // DEFAULT_SERP_LOCATION_CODE/DEFAULT_SERP_LANGUAGE (server/utils/serp-keywords.ts).
     defaultSerpLocationCode: integer("default_serp_location_code"),
     defaultSerpLanguageCode: text("default_serp_language_code"),
+    // The project's own third-party profiles in normal form
+    // (`instagram.com/brand`, see shared/utils/own-profiles.ts). Organic
+    // results on them count as the project's own; matched at read time.
+    ownProfileUrls: text("own_profile_urls").array().notNull().default([]),
     ...timestamps,
   },
   (table) => ({
@@ -1066,7 +1069,67 @@ export const pageStateEvents = pgTable("page_state_events", {
   xRobotsTag: text("x_robots_tag"),
   responseTimeMs: integer("response_time_ms"),
   wordCount: integer("word_count"),
+  /** Null when the check read no signals: unknown, not an empty title. */
+  title: text("title"),
+  /* Like `title`: null when the check read no signals, so null is "unknown". */
+  metaDescription: text("meta_description"),
+  h1Texts: jsonb("h1_texts").$type<string[]>(),
+  imagesMissingAlt: integer("images_missing_alt"),
+  /*
+   * Read from the main content, apart from the frame the whole site shares.
+   * Only rows with the same `extractionVersion` are comparable; a null version
+   * is a row from before the main content was read, or an unread check.
+   */
+  contentHash: text("content_hash"),
+  mainWordCount: integer("main_word_count"),
+  contentInternalLinkCount: integer("content_internal_link_count"),
+  frameHash: text("frame_hash"),
+  frameInternalLinkCount: integer("frame_internal_link_count"),
+  extractionVersion: smallint("extraction_version"),
+  /*
+   * The rest of what a check reads and stores on `pages`, kept per check so
+   * every signal has a history. Null: not read. `canonicalHeader` is "" when
+   * the page was read and sent none. The parity test in
+   * server/db/__tests__ fails when `pages` gains a signal that is not here.
+   */
+  headingSequence: text("heading_sequence"),
+  h1Count: smallint("h1_count"),
+  imageCount: integer("image_count"),
+  canonicalHeader: text("canonical_header"),
+  internalLinkCount: integer("internal_link_count"),
+  externalLinkCount: integer("external_link_count"),
+  htmlTruncated: boolean("html_truncated"),
+  contentType: text("content_type"),
+  contentBytes: integer("content_bytes"),
 });
+
+/**
+ * The rendering mode a project was detected to have, appended only when it
+ * changes. The mode is a project setting that the rendering-detect job writes,
+ * not something a page check reads (`pages.rendering_mode` has no writer), so
+ * its history is per project and not a column of `page_state_events`. A few
+ * rows per project in its lifetime: a plain table, not a hypertable.
+ */
+export const projectRenderingEvents = pgTable(
+  "project_rendering_events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    capturedAt: timestamp("captured_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    renderingMode: text("rendering_mode").notNull(),
+    /** What the project had before; "auto" or null for the first detection. */
+    previousMode: text("previous_mode"),
+  },
+  (table) => ({
+    projectCapturedIdx: index(
+      "project_rendering_events_project_captured_idx",
+    ).on(table.projectId, table.capturedAt.desc()),
+  }),
+);
 
 // Relations for pages
 export const pagesRelations = relations(pages, ({ one, many }) => ({
@@ -1435,9 +1498,6 @@ export const trackedKeywords = pgTable(
     // Project's own cadence choice for this keyword: low|medium|high. See
     // shared/utils/serp-fetch-frequency.ts for the type and ordering.
     fetchFrequency: text("fetch_frequency").notNull().default("medium"),
-    // once | be_sure (CHECK in migration 0039). See
-    // shared/utils/serp-measure-mode.ts.
-    measureMode: text("measure_mode").notNull().default("once"),
     // When this tracking last became active (set on false -> true, see
     // tracked-keyword.repo.ts `update`). The reconcile sweep reads it so a
     // paused unit gets no placeholder for the days it was not measured.
@@ -1635,78 +1695,6 @@ export const serpMeasurements = pgTable(
   }),
 );
 
-// One "be sure" chain per technical unit and UTC day (see migration 0039). A
-// chain is the sequence of queries from which one measurement is taken; the
-// phases P1 to P3 follow from the query rows and are not stored.
-export const serpMeasurementChains = pgTable(
-  "serp_measurement_chains",
-  {
-    id: bigserial("id", { mode: "number" }).primaryKey(),
-    serpKeywordId: integer("serp_keyword_id")
-      .notNull()
-      .references(() => serpKeywords.id, { onDelete: "cascade" }),
-    // UTC day of the first query; stays fixed across midnight.
-    date: date("date").notNull(),
-    // collecting | finalized (CHECK in the migration).
-    state: text("state").notNull().default("collecting"),
-    outcome: text("outcome"),
-    stopReason: text("stop_reason"),
-    finalSeq: smallint("final_seq"),
-    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
-    deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
-    nextCheckAt: timestamp("next_check_at", { withTimezone: true }).notNull(),
-    finalizedAt: timestamp("finalized_at", { withTimezone: true }),
-  },
-  (table) => ({
-    unitDateUnique: uniqueIndex("serp_measurement_chains_unit_date_unique").on(
-      table.serpKeywordId,
-      table.date,
-    ),
-    nextCheckIdx: index("serp_measurement_chains_next_check_idx")
-      .on(table.nextCheckAt)
-      .where(sql`${table.state} = 'collecting'`),
-  }),
-);
-
-// One row per query of a chain. `id` travels in the task tag.
-export const serpMeasurementQueries = pgTable(
-  "serp_measurement_queries",
-  {
-    id: bigserial("id", { mode: "number" }).primaryKey(),
-    chainId: bigint("chain_id", { mode: "number" })
-      .notNull()
-      .references(() => serpMeasurementChains.id, { onDelete: "cascade" }),
-    seq: smallint("seq").notNull(),
-    // pending | ok | partial | empty | failed (CHECK in the migration).
-    status: text("status").notNull().default("pending"),
-    providerTaskId: text("provider_task_id"),
-    dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
-    // The crawl time from the payload, not the delivery time.
-    crawledAt: timestamp("crawled_at", { withTimezone: true }),
-    receivedAt: timestamp("received_at", { withTimezone: true }),
-    depthRequested: integer("depth_requested"),
-    depthFetched: integer("depth_fetched"),
-    errorCode: text("error_code"),
-    costUsd: doublePrecision("cost_usd"),
-    rawStorageKey: text("raw_storage_key"),
-    // { domain: rank | null } of every active domain at arrival.
-    positions: jsonb("positions"),
-    // The finished ranking and measurement rows; emptied when the chain ends.
-    payload: jsonb("payload"),
-  },
-  (table) => ({
-    chainSeqUnique: uniqueIndex("serp_measurement_queries_chain_seq_unique").on(
-      table.chainId,
-      table.seq,
-    ),
-    providerTaskUnique: uniqueIndex(
-      "serp_measurement_queries_provider_task_unique",
-    )
-      .on(table.providerTaskId)
-      .where(sql`${table.providerTaskId} IS NOT NULL`),
-  }),
-);
-
 // Search volume from DataForSEO Keywords Data API (Google Ads). Device-
 // independent; attaches to the (normalized_keyword, location, language) unit.
 export const keywordSearchVolume = pgTable(
@@ -1815,6 +1803,34 @@ export const sitemapUrlMembershipEvents = pgTable(
       table.projectId,
       table.pageUrl,
       table.capturedAt.desc(),
+    ),
+  }),
+);
+
+/**
+ * What the user decided about a sitemap. Sitemaps are found by the crawler, so
+ * a row exists only where the user changed something: added one by hand
+ * (`origin = 'manual'`), ignored one, or removed one. No row means "found and
+ * read as usual".
+ *
+ * `ignored` stays in the list but is not crawled and does not count towards
+ * sitemap coverage. `removed` is gone from the list and not crawled either.
+ */
+export const projectSitemaps = pgTable(
+  "project_sitemaps",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    origin: text("origin").notNull().default("detected"),
+    state: text("state").notNull().default("active"),
+    ...timestamps,
+  },
+  (table) => ({
+    projectUrlUnique: uniqueIndex("project_sitemaps_project_url_unique").on(
+      table.projectId,
+      table.url,
     ),
   }),
 );

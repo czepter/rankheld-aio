@@ -2,6 +2,8 @@
 
 exports[`GET /api/projects/:cuid/tracked-keywords/:id/snapshot characterization > matches the committed response contract 1`] = `
 {
+  "adsPresent": false,
+  "checkUrl": null,
   "competitors": [],
   "featureItems": [],
   "featureOwnership": {},
@@ -38,5 +40,9 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/snapshot characterization 
     },
   ],
   "previousMeasuredAt": "2026-07-14",
+  "refinementChips": [],
+  "restoredFromWeb": false,
+  "seResultsCount": null,
+  "spellCorrection": null,
 }
 `;
