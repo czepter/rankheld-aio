@@ -3,6 +3,11 @@
 exports[`GET /api/projects/:cuid/tracked-keywords/:id characterization > matches the committed response contract 1`] = `
 {
   "active": true,
+  "aiOverview": {
+    "measuredDays": 3,
+    "onPageDays": 0,
+    "ownDays": 0,
+  },
   "avgPosition": 3.3,
   "avgPositionDelta": null,
   "bestPosition": 2,
@@ -14,6 +19,8 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id characterization > matches
     "onPageDays": 0,
     "ownDays": 0,
   },
+  "competition": null,
+  "cpc": null,
   "device": "desktop",
   "features": [
     "featured_snippet",
@@ -32,6 +39,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id characterization > matches
   "lastMeasuredAt": "2026-07-15T04:00:00.000Z",
   "locationCode": 2276,
   "measuredDays": 3,
+  "monthlySearches": [],
   "pending": false,
   "position": 2,
   "searchVolume": 800,

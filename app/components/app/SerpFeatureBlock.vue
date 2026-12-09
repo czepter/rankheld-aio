@@ -11,11 +11,45 @@ const props = defineProps<{
   ownership: "owned" | "present" | undefined;
   /** The list's own-domain matcher; only compare_sites marks single entries. */
   isOwnDomain: (domain: string | null | undefined) => boolean;
+  /** Whether an item's source is the project (domain or own profile). Defaults to the domain check. */
+  isOwnItem?: (item: SerpFeatureItem) => boolean;
+  /** Opens the block from outside, e.g. from the local pack status line. */
+  open?: boolean;
 }>();
 
 const { t } = useI18n();
 
 const itemCount = computed(() => props.items.length);
+
+const isOpen = ref(props.open ?? false);
+watch(
+  () => props.open,
+  (value) => {
+    if (value) isOpen.value = true;
+  },
+);
+
+/* Questions are stored one per entry; older rows have no question text. */
+const questions = computed(() =>
+  props.type === "people_also_ask"
+    ? props.items.filter((item) => Boolean(item.question))
+    : [],
+);
+const answeredCount = computed(
+  () =>
+    questions.value.filter((item) =>
+      (props.isOwnItem ?? ((entry) => props.isOwnDomain(entry.domain)))(item),
+    ).length,
+);
+const answeredLabel = computed(() => {
+  if (answeredCount.value === 0)
+    return t("serp.detail.snapshot.featureBlock.answeredNone");
+  if (answeredCount.value === 1)
+    return t("serp.detail.snapshot.featureBlock.answeredOne");
+  return t("serp.detail.snapshot.featureBlock.answeredMany", {
+    count: answeredCount.value,
+  });
+});
 
 // ai_overview items are citations the model pulled in, not a listing the
 // own domain competes to rank inside — the ownership copy reflects that
@@ -36,11 +70,23 @@ const ownershipLabel = computed(() => {
 
 <template>
   <details
+    :open="isOpen"
     class="min-w-0 rounded-md border border-dashed border-dash px-3 py-2 text-[13.5px] text-fg-2"
   >
-    <summary class="cursor-pointer">
+    <summary class="cursor-pointer" @click.prevent="isOpen = !isOpen">
       <b class="font-medium text-fg">{{ serpFeatureLabel(t, type) }}</b>
-      <template v-if="itemCount > 1">
+      <template v-if="questions.length > 0">
+        ·
+        {{
+          t(
+            "serp.detail.snapshot.featureBlock.questions",
+            { count: questions.length },
+            questions.length,
+          )
+        }}
+        · {{ answeredLabel }}
+      </template>
+      <template v-else-if="itemCount > 1">
         ·
         {{
           t(
@@ -50,7 +96,9 @@ const ownershipLabel = computed(() => {
           )
         }}
       </template>
-      <template v-if="ownershipLabel"> · {{ ownershipLabel }} </template>
+      <template v-if="ownershipLabel && questions.length === 0">
+        · {{ ownershipLabel }}
+      </template>
     </summary>
     <div v-if="type === 'ai_overview'" class="mt-2 flex flex-wrap gap-1.5">
       <RhChip
@@ -107,8 +155,13 @@ const ownershipLabel = computed(() => {
         :key="index"
         class="[overflow-wrap:anywhere]"
       >
-        <span class="text-fg">{{ item.title || item.domain || item.cid }}</span>
-        <span v-if="item.title && item.domain" class="ml-1 text-fg-3">{{
+        <span class="text-fg">{{
+          item.question || item.title || item.domain || item.cid
+        }}</span>
+        <span
+          v-if="(item.question || item.title) && item.domain"
+          class="ml-1 text-fg-3"
+          >{{
           item.domain
         }}</span>
         <span v-if="item.rating" class="ml-1 text-fg-3"

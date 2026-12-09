@@ -173,3 +173,62 @@ describe("SerpSnapshotList", () => {
     expect(source).toContain("!isCompetitorDomain(");
   });
 });
+
+describe("SerpSnapshotList: SERP data", () => {
+  it("shows the hit count, the Google check link and the conditional lines", () => {
+    expect(source).toContain("snapshot.seResultsCount");
+    expect(source).toContain("serp.detail.snapshot.totalHits");
+    expect(source).toContain('v-if="snapshot.checkUrl"');
+    expect(source).toContain('target="_blank"');
+    expect(source).toContain('rel="noopener noreferrer"');
+    expect(source).toContain('v-if="snapshot.spellCorrection"');
+    expect(source).toContain('v-if="snapshot.restoredFromWeb"');
+    expect(source).toContain("snapshot.refinementChips");
+  });
+
+  it("states the local pack above the list and expands the existing block", () => {
+    expect(source).toContain("summarizeLocalPack");
+    expect(source).toContain("localPackSentence");
+    expect(source).toContain("showLocalPack");
+    expect(source).toContain("localPackOpen");
+    expect(source.indexOf("localPack.head")).toBeLessThan(
+      source.indexOf("<ol"),
+    );
+  });
+
+  it("puts the ads block above or below the list by where the ads sit", () => {
+    expect(source).toContain('<AppSerpAdsBlock v-if="adsTop"');
+    expect(source).toContain('<AppSerpAdsBlock v-if="adsBottom"');
+    expect(source.indexOf('v-if="adsTop"')).toBeLessThan(
+      source.indexOf("<ol"),
+    );
+    expect(source.indexOf('v-if="adsBottom"')).toBeGreaterThan(
+      source.indexOf("</ol>"),
+    );
+  });
+
+  it("replaces the ai_overview and paid feature rows with their own blocks", () => {
+    expect(source).toContain('item.type !== "ai_overview"');
+    expect(source).toContain('item.type !== "paid"');
+    expect(source).toContain("<AppSerpAiOverviewBlock");
+    expect(source).toContain(':days="aiOverviewDays"');
+  });
+
+  it("highlights own-profile rows like own-domain rows and collapses own hits into one chip", () => {
+    expect(source).toContain("function isOwnRow");
+    expect(source).toContain("item.ownProfile");
+    expect(source).toContain("ownHitLabels");
+    expect(source).toContain("serp.detail.snapshot.ownHits");
+    expect(source).toContain("data-own-hits");
+  });
+
+  it("shows the page place under the rank in a column wide enough for it", () => {
+    expect(source).toContain("serp.detail.snapshot.pagePlace");
+    expect(source).toContain("typeof row.item.rankAbsolute === 'number'");
+    expect(source).toContain("w-[58px]");
+  });
+
+  it("does not offer own profiles as competitors", () => {
+    expect(source).toContain("!row.item.ownProfile");
+  });
+});

@@ -74,9 +74,9 @@ describe("diagnoseTimeline", () => {
   });
 
   it("treats a flip between ranked and not-ranked ok days as movement", () => {
-    expect(
-      diagnoseTimeline([ok(1, 12), ok(2, null), ok(3, 12)]).verdict,
-    ).toBe("serp_movement");
+    expect(diagnoseTimeline([ok(1, 12), ok(2, null), ok(3, 12)]).verdict).toBe(
+      "serp_movement",
+    );
   });
 
   it("is mixed when both happen", () => {
@@ -101,15 +101,20 @@ describe("diagnoseTimeline", () => {
       error_code: null,
       failed_pages: [],
     });
-    const result = diagnoseTimeline([legacy(1), legacy(2), legacy(3), ok(4, 20)]);
+    const result = diagnoseTimeline([
+      legacy(1),
+      legacy(2),
+      legacy(3),
+      ok(4, 20),
+    ]);
     expect(result.verdict).toBe("insufficient_data");
     expect(result.measurements.unknown_legacy).toBe(3);
   });
 
   it("is stable, not serp_movement, when nothing moved and nothing failed", () => {
-    expect(
-      diagnoseTimeline([ok(1, 5), ok(2, 5), ok(3, 6)]).verdict,
-    ).toBe("stable");
+    expect(diagnoseTimeline([ok(1, 5), ok(2, 5), ok(3, 6)]).verdict).toBe(
+      "stable",
+    );
   });
 
   it("ignores an incomplete day that still found the domain near its baseline", () => {

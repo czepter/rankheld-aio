@@ -11,33 +11,72 @@ import type {
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
 import { AGGREGATOR_DOMAIN_BLOCKLIST } from "~~/shared/utils/aggregator-domain-blocklist";
+import { findOwnProfile } from "~~/shared/utils/own-profiles";
+import {
+  localPackSentence,
+  ownHitLabels,
+  summarizeAds,
+  summarizeAiOverview,
+  summarizeLocalPack,
+} from "~/utils/serp-snapshot-insights";
 import {
   classifyPresence,
   findOwnBlockPosition,
 } from "~~/shared/utils/serp-presence";
 
-const props = defineProps<{ snapshot: SerpSnapshot }>();
+const props = withDefaults(
+  defineProps<{
+    snapshot: SerpSnapshot;
+    /** The tracked keyword's text, for the spelling-correction line. */
+    keyword?: string | null;
+    /** AI overview days of the selected range. */
+    aiOverviewDays?: { measuredDays: number; onPageDays: number } | null;
+    /** Saved own profile addresses; lets questions answered on one count as yours. */
+    ownProfileUrls?: string[];
+  }>(),
+  { keyword: null, aiOverviewDays: null, ownProfileUrls: () => [] },
+);
 defineEmits<{
   (e: "track-competitor", domain: string): void;
 }>();
 const { t } = useI18n();
 
-type DomainAgg = { domain: string; count: number; own: boolean };
+type DomainAgg = { domain: string; count: number };
 
-/* Domains that hold several results, plus the own one and every tracked
-   competitor that is here at all. */
+/* A result on the own domain or on one of the own profiles. */
+function isOwnRow(item: SerpSnapshot["items"][number]): boolean {
+  return isOwnDomain(item.domain) || Boolean(item.ownProfile);
+}
+
+/* Domains that hold several results, plus every tracked competitor that is
+   here at all. Own hits are not listed per domain: they collapse into one. */
 const domainAggregates = computed<DomainAgg[]>(() => {
   const counts = new Map<string, number>();
   for (const item of props.snapshot.items) {
+    if (isOwnRow(item)) continue;
     counts.set(item.domain, (counts.get(item.domain) ?? 0) + 1);
   }
   return [...counts.entries()]
-    .filter(
-      ([domain, count]) =>
-        count > 1 || isOwnDomain(domain) || isCompetitorDomain(domain),
-    )
-    .map(([domain, count]) => ({ domain, count, own: isOwnDomain(domain) }))
+    .filter(([domain, count]) => count > 1 || isCompetitorDomain(domain))
+    .map(([domain, count]) => ({ domain, count }))
     .sort((a, b) => b.count - a.count);
+});
+
+const ownHitsChip = computed(() => {
+  const hits = props.snapshot.items.filter(isOwnRow);
+  if (hits.length === 0) return null;
+  const labels = ownHitLabels(
+    hits.map((item) => ({
+      profileLabel: isOwnDomain(item.domain)
+        ? null
+        : (item.ownProfile?.label ?? null),
+    })),
+    t("serp.detail.snapshot.website"),
+  );
+  return t("serp.detail.snapshot.ownHits", {
+    count: hits.length,
+    labels: labels.join(", "),
+  });
 });
 
 // rank in the previous measured day, keyed by url — absent from the map
@@ -146,16 +185,66 @@ const measuredHeading = computed(() => {
 
 const comparisonCaption = computed(() => {
   const date = formatSnapshotDate(props.snapshot.previousMeasuredAt);
-  return date
+  const base = date
     ? t("serp.detail.snapshot.comparedTo", { date })
     : t("serp.detail.snapshot.noComparison");
+  const hits = props.snapshot.seResultsCount;
+  return hits === null || hits === undefined
+    ? base
+    : `${base} · ${t("serp.detail.snapshot.totalHits", {
+        count: new Intl.NumberFormat("de-DE").format(hits),
+      })}`;
 });
+
+const matchers = {
+  isOwn: (domain: string | null | undefined) => isOwnDomain(domain),
+  competitor: (domain: string | null | undefined) => matchedCompetitor(domain),
+};
+
+const localPack = computed(() => {
+  const summary = summarizeLocalPack(props.snapshot, matchers);
+  return summary ? localPackSentence(t, summary) : null;
+});
+const adsSummaries = computed(() => summarizeAds(props.snapshot, matchers));
+const adsTop = computed(
+  () => adsSummaries.value.find((ads) => ads.placement === "top") ?? null,
+);
+const adsBottom = computed(
+  () => adsSummaries.value.find((ads) => ads.placement === "bottom") ?? null,
+);
+const aiSummary = computed(() => summarizeAiOverview(props.snapshot, matchers));
+
+/* Own domain or own profile as the source of a feature entry. */
+function isOwnFeatureItem(item: SerpFeatureItem): boolean {
+  return (
+    isOwnDomain(item.domain) ||
+    (item.url !== null &&
+      findOwnProfile(item.url, props.ownProfileUrls) !== null)
+  );
+}
+
+const localPackOpen = ref(false);
+const localPackAnchor = "serp-snapshot-local-pack";
+function showLocalPack() {
+  localPackOpen.value = true;
+  nextTick(() => {
+    document.getElementById(localPackAnchor)?.scrollIntoView({
+      block: "center",
+    });
+  });
+}
 
 // Merge + own-row-index logic lives in ~/utils/serp-snapshot-merge so it's
 // behaviorally unit-testable without mounting this component (see
 // app/utils/__tests__/serp-snapshot-merge.test.ts).
 const mergedRows = computed<MergedRow[]>(() =>
-  mergeSnapshotRows(props.snapshot),
+  mergeSnapshotRows({
+    items: props.snapshot.items,
+    /* The AI overview and the ads have blocks of their own around the list. */
+    featureItems: props.snapshot.featureItems.filter(
+      (item) => item.type !== "ai_overview" && item.type !== "paid",
+    ),
+  }),
 );
 
 // Counts actual results, not feature blocks — see windowByOrganicCount's doc
@@ -262,6 +351,13 @@ const firstOwnRowKey = computed(() => {
   return row?.key ?? null;
 });
 
+const firstLocalPackKey = computed(
+  () =>
+    displayRows.value.find(
+      (row) => row.kind === "featureGroup" && row.type === "local_pack",
+    )?.key ?? null,
+);
+
 const ownOnlyInBlock = computed(
   () =>
     classifyPresence(
@@ -296,18 +392,76 @@ function jumpToOwnResult() {
         {{ measuredHeading }}
       </h2>
       <p class="text-[14.5px] text-fg-2">{{ comparisonCaption }}</p>
+      <a
+        v-if="snapshot.checkUrl"
+        :href="snapshot.checkUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="rh-link ml-auto text-[13.5px]"
+        >{{ t("serp.detail.snapshot.checkOnGoogle") }}</a
+      >
+    </div>
+
+    <AppSerpStatusLine v-if="snapshot.spellCorrection" tone="warn">
+      {{
+        keyword
+          ? t("serp.detail.snapshot.spellCorrection", {
+              corrected: snapshot.spellCorrection,
+              keyword,
+            })
+          : t("serp.detail.snapshot.spellCorrectionBare", {
+              corrected: snapshot.spellCorrection,
+            })
+      }}
+    </AppSerpStatusLine>
+    <AppSerpStatusLine v-if="snapshot.restoredFromWeb" tone="info">
+      {{ t("serp.detail.snapshot.restoredFromWeb") }}
+    </AppSerpStatusLine>
+    <div
+      v-if="snapshot.refinementChips && snapshot.refinementChips.length > 0"
+      class="mb-2.5 flex flex-wrap items-center gap-2 text-[13.5px] text-fg-2"
+    >
+      <span>{{ t("serp.detail.snapshot.refinements") }}</span>
+      <RhChip v-for="chip in snapshot.refinementChips" :key="chip">{{
+        chip
+      }}</RhChip>
     </div>
 
     <ul
-      v-if="domainAggregates.length > 0"
+      v-if="domainAggregates.length > 0 || ownHitsChip"
       class="mt-1 mb-3 flex flex-wrap gap-2"
     >
       <li v-for="agg in domainAggregates" :key="agg.domain" class="max-w-full">
-        <RhChip :tone="agg.own ? 'blue' : 'neutral'" class="max-w-full">
+        <RhChip class="max-w-full">
           <span class="truncate">{{ agg.domain }} × {{ agg.count }}</span>
         </RhChip>
       </li>
+      <li v-if="ownHitsChip" class="max-w-full" data-own-hits>
+        <RhChip tone="blue" class="max-w-full">
+          <span class="truncate">{{ ownHitsChip }}</span>
+        </RhChip>
+      </li>
     </ul>
+
+    <AppSerpStatusLine v-if="localPack" :tone="localPack.tone">
+      <b class="font-medium">{{ localPack.head }}</b> {{ localPack.rest }}
+      <template v-if="firstLocalPackKey" #action>
+        <button
+          type="button"
+          class="rh-link cursor-pointer text-[13.5px]"
+          @click="showLocalPack"
+        >
+          {{ t("serp.detail.snapshot.showLocalPack") }}
+        </button>
+      </template>
+    </AppSerpStatusLine>
+
+    <AppSerpAiOverviewBlock
+      v-if="aiSummary"
+      :summary="aiSummary"
+      :days="aiOverviewDays"
+    />
+    <AppSerpAdsBlock v-if="adsTop" :summary="adsTop" />
 
     <ol v-if="mergedRows.length > 0">
       <li
@@ -317,25 +471,39 @@ function jumpToOwnResult() {
         :class="
           row.kind === 'featureGroup'
             ? 'py-2 sm:pl-10'
-            : isOwnDomain(row.item.domain)
+            : isOwnRow(row.item)
               ? 'flex gap-3.5 rounded-md bg-blue/10 px-2.5 py-[11px] shadow-[inset_3px_0_0_var(--blue)]'
               : 'flex gap-3.5 border-b border-line-soft px-2.5 py-[11px]'
         "
       >
         <template v-if="row.kind === 'featureGroup'">
           <AppSerpFeatureBlock
+            :id="row.key === firstLocalPackKey ? localPackAnchor : undefined"
             :type="row.type"
             :items="row.items"
             :ownership="snapshot.featureOwnership[row.type]"
             :is-own-domain="isOwnDomain"
+            :is-own-item="isOwnFeatureItem"
+            :open="row.type === 'local_pack' && localPackOpen"
           />
         </template>
         <template v-else>
-          <span
-            class="w-[26px] shrink-0 pt-0.5 text-right text-sm"
-            :class="isOwnDomain(row.item.domain) ? 'text-fg' : 'text-fg-2'"
-            >{{ row.item.rank }}</span
-          >
+          <span class="w-[58px] shrink-0 pt-0.5 text-right">
+            <span
+              class="block text-sm"
+              :class="isOwnRow(row.item) ? 'text-fg' : 'text-fg-2'"
+              >{{ row.item.rank }}</span
+            >
+            <small
+              v-if="typeof row.item.rankAbsolute === 'number'"
+              class="block text-[11.5px] leading-tight whitespace-nowrap text-fg-3"
+              >{{
+                t("serp.detail.snapshot.pagePlace", {
+                  rank: row.item.rankAbsolute,
+                })
+              }}</small
+            >
+          </span>
           <AppSerpResultRow
             :item="row.item"
             :is-own="isOwnDomain(row.item.domain)"
@@ -343,13 +511,15 @@ function jumpToOwnResult() {
             :competitor-label="competitorLabelFor(row.item.domain)"
             :rank-delta="rankDelta(row.item.url, row.item.rank)"
             :is-new="isNewSinceLastMeasurement(row.item.url)"
-            :can-track="canTrackDomain(row.item.domain)"
+            :can-track="canTrackDomain(row.item.domain) && !row.item.ownProfile"
             :is-aggregator-domain="isAggregatorDomain(row.item.domain)"
             @track-competitor="$emit('track-competitor', $event)"
           />
         </template>
       </li>
     </ol>
+
+    <AppSerpAdsBlock v-if="adsBottom" class="mt-2.5" :summary="adsBottom" />
 
     <p v-if="mergedRows.length === 0" class="py-3.5 text-sm text-fg-2">
       {{ t("serp.detail.noSnapshot") }}

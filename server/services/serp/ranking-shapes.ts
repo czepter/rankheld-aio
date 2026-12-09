@@ -7,6 +7,7 @@ import type {
   SerpResultItem,
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
+import { findOwnProfile, ownProfileLabel } from "~~/shared/utils/own-profiles";
 import { avgPosition } from "~~/shared/utils/serp-position";
 import type { CompareSitesDay } from "./compare-sites";
 import {
@@ -223,6 +224,23 @@ export function buildFeatureOwnership(
   return map;
 }
 
+/**
+ * Marks organic items that sit on one of the project's own third-party
+ * profiles. Positions are not touched: `ownRank` stays the website's rank.
+ */
+export function annotateOwnProfiles(
+  items: readonly SerpResultItem[],
+  profiles: readonly string[],
+): SerpResultItem[] {
+  if (profiles.length === 0) return [...items];
+  return items.map((item) => {
+    const profile = findOwnProfile(item.url, profiles);
+    return profile
+      ? { ...item, ownProfile: { label: ownProfileLabel(profile) } }
+      : item;
+  });
+}
+
 export function buildSnapshotFromRanking(
   ranking: {
     date: string;
@@ -230,12 +248,27 @@ export function buildSnapshotFromRanking(
     features: unknown;
     featureItems?: unknown;
     fetchedAt: Date;
+    seResultsCount?: number | null;
+    checkUrl?: string | null;
+    itemTypes?: readonly string[] | null;
+    spellCorrection?: string | null;
+    refinementChips?: readonly string[] | null;
   },
   domain: string,
   previous?: { date: string; items: unknown; fetchedAt: Date } | null,
+  extras: {
+    restoredFromWeb?: boolean;
+    ownProfiles?: readonly string[];
+  } = {},
 ): SerpSnapshot {
-  const items = toItems(ranking.items);
+  // Own rank comes from the unannotated items: a profile never changes it.
+  const rawItems = toItems(ranking.items);
+  const items = annotateOwnProfiles(rawItems, extras.ownProfiles ?? []);
   const featureItems = toFeatureItems(ranking.featureItems);
+  const itemTypes = ranking.itemTypes ?? [];
+  const features = toFeatures(ranking.features);
+  // Older rows have no paid feature items; item_types is the only ad signal.
+  const adsPresent = features.includes("paid") || itemTypes.includes("paid");
   return {
     // The day the SERP represents, not when the row was last (re)fetched —
     // upsertRanking bumps fetchedAt to now on every conflict, including a
@@ -244,9 +277,12 @@ export function buildSnapshotFromRanking(
     // answer to "SERP on ...".
     measuredAt: ranking.date,
     ownDomain: domain,
-    ownRank: ownRankForDomain(items, domain),
+    ownRank: ownRankForDomain(rawItems, domain),
     items,
-    features: toFeatures(ranking.features),
+    features:
+      adsPresent && !features.includes("paid")
+        ? [...features, "paid"]
+        : features,
     featureItems,
     featureOwnership: buildFeatureOwnership(featureItems, domain),
     previousMeasuredAt: previous?.date ?? null,
@@ -257,6 +293,12 @@ export function buildSnapshotFromRanking(
     // as valid defaults so this stays a complete SerpSnapshot on its own.
     competitors: [],
     movement: { entered: 0, left: 0 },
+    seResultsCount: ranking.seResultsCount ?? null,
+    checkUrl: ranking.checkUrl ?? null,
+    spellCorrection: ranking.spellCorrection ?? null,
+    refinementChips: [...(ranking.refinementChips ?? [])],
+    restoredFromWeb: extras.restoredFromWeb ?? false,
+    adsPresent,
   };
 }
 
@@ -528,4 +570,42 @@ export function monthlySearchesByMonth(value: unknown): Map<string, number> {
   }
 
   return byMonth;
+}
+
+/**
+ * The latest `limit` months of DataForSEO's monthly_searches array, oldest
+ * first. Unlike `monthlySearchesByMonth` this keeps months whose volume is
+ * null (Google reports none), so the series has no silent holes. Malformed
+ * entries are skipped; anything but an array yields `[]`.
+ */
+export function latestMonthlySearches(
+  value: unknown,
+  limit = 12,
+): { year: number; month: number; searchVolume: number | null }[] {
+  if (!Array.isArray(value)) return [];
+  const months: { year: number; month: number; searchVolume: number | null }[] =
+    [];
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const { year, month, searchVolume } = entry as Record<string, unknown>;
+    if (typeof year !== "number" || typeof month !== "number") continue;
+    months.push({
+      year,
+      month,
+      searchVolume: typeof searchVolume === "number" ? searchVolume : null,
+    });
+  }
+  months.sort((a, b) => a.year - b.year || a.month - b.month);
+  return months.slice(-limit);
+}
+
+/** DataForSEO's LOW|MEDIUM|HIGH label, case-insensitive; null for anything else. */
+export function normalizeCompetition(
+  value: unknown,
+): "LOW" | "MEDIUM" | "HIGH" | null {
+  if (typeof value !== "string") return null;
+  const upper = value.trim().toUpperCase();
+  return upper === "LOW" || upper === "MEDIUM" || upper === "HIGH"
+    ? upper
+    : null;
 }
