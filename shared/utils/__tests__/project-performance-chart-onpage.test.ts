@@ -51,7 +51,9 @@ describe("OnPage chart metrics", () => {
   });
 
   it("appends the OnPage metrics after the pre-OnPage registry, in order", () => {
-    const keys: string[] = PERFORMANCE_CHART_METRICS.map((metric) => metric.key);
+    const keys: string[] = PERFORMANCE_CHART_METRICS.map(
+      (metric) => metric.key,
+    );
     const indices = ONPAGE_METRICS.map((key) => keys.indexOf(key));
 
     // Later boards may append their own metrics in between — append-only is

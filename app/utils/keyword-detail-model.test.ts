@@ -92,6 +92,88 @@ describe("keyword KPIs", () => {
   });
 });
 
+describe("keyword KPIs: market numbers", () => {
+  const base = { ...detail, searchVolume: 320 } as KeywordRankingDetail;
+  const run = (
+    over: Partial<KeywordRankingDetail>,
+    snapshot: SerpSnapshot | null = null,
+    row: unknown = null,
+  ) =>
+    keywordKpis({
+      t: germanT,
+      detail: { ...base, ...over } as KeywordRankingDetail,
+      snapshot,
+      row: row as never,
+      deltas: null,
+    });
+
+  it("shows the search volume as a monthly average with a 12-bar chart, current month marked", () => {
+    const months = Array.from({ length: 12 }, (_, index) => ({
+      year: 2026,
+      month: index + 1,
+      searchVolume: 100 + index,
+    }));
+    const volume = run({ monthlySearches: months }).find(
+      (item) => item.key === "volume",
+    )!;
+    expect(volume.unit).toBe("Ø/Monat");
+    expect(volume.bars).toHaveLength(12);
+    expect(volume.bars!.filter((bar) => bar.current)).toHaveLength(1);
+    expect(volume.bars![11]!.current).toBe(true);
+  });
+
+  it("leaves the chart out when no months are stored", () => {
+    const volume = run({ monthlySearches: [] }).find(
+      (item) => item.key === "volume",
+    )!;
+    expect(volume.bars).toBeUndefined();
+    expect(volume.change).toBe("pro Monat");
+  });
+
+  it("shows the cost per click in German format with the competition", () => {
+    const cpc = run({ cpc: 1.85, competition: "MEDIUM" }).find(
+      (item) => item.key === "cpc",
+    )!;
+    expect(cpc.value).toBe("1,85");
+    expect(cpc.unit).toBe("€");
+    expect(cpc.change).toBe("Wettbewerb mittel");
+  });
+
+  it("omits the cost per click when unknown", () => {
+    expect(run({ cpc: null }).some((item) => item.key === "cpc")).toBe(false);
+  });
+
+  it("adds the place on the page under the position", () => {
+    const snapshot = {
+      ownRank: 16,
+      competitors: [],
+      items: [{ rank: 16, rankAbsolute: 23 }],
+    } as unknown as SerpSnapshot;
+    expect(run({}, snapshot)[0]!.note).toBe("auf der Seite an Stelle 23");
+    expect(run({})[0]!.note).toBeUndefined();
+  });
+
+  it("keeps the strip at six cells by dropping the CTR", () => {
+    const row = {
+      position: 6,
+      clicks: 1,
+      impressions: 10,
+      ctr: 0.1,
+    };
+    const keys = run(
+      { cpc: 1, competition: null },
+      {
+        ownRank: null,
+        items: [],
+        competitors: [{ rank: 1 }],
+      } as unknown as SerpSnapshot,
+      row,
+    ).map((item) => item.key);
+    expect(keys.length).toBeLessThanOrEqual(6);
+    expect(keys).not.toContain("ctr");
+  });
+});
+
 describe("keyword chart", () => {
   const input = {
     t,

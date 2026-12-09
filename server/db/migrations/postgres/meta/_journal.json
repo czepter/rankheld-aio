@@ -344,6 +344,13 @@
       "when": 1788200000013,
       "tag": "0048_project_sitemaps",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1788200000014,
+      "tag": "0049_project_own_profiles",
+      "breakpoints": true
     }
   ]
 }

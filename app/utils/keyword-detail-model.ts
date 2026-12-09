@@ -110,6 +110,32 @@ export const positionChange = (
       }
     : {};
 
+const cpcFormat = new Intl.NumberFormat("de-DE", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** "1,85" */
+export const formatCpc = (value: number) => cpcFormat.format(value);
+
+/** The own organic result's place on the whole page ("Stelle N"), if known. */
+export function ownPagePlace(snapshot: SerpSnapshot | null): number | null {
+  if (!snapshot || snapshot.ownRank === null) return null;
+  const own = snapshot.items.find((item) => item.rank === snapshot.ownRank);
+  return typeof own?.rankAbsolute === "number" ? own.rankAbsolute : null;
+}
+
+/** The last stored month is the current one. Empty without data. */
+export function volumeBars(
+  months: KeywordRankingDetail["monthlySearches"] | undefined,
+): NonNullable<RhKpiItem["bars"]> {
+  if (!months || months.length === 0) return [];
+  return months.map((month, index) => ({
+    value: month.searchVolume ?? 0,
+    current: index === months.length - 1,
+  }));
+}
+
 export function keywordKpis(input: {
   t: Translate;
   detail: KeywordRankingDetail | null;
@@ -125,6 +151,7 @@ export function keywordKpis(input: {
       /* `change` is previous minus current, so positive already means
          improved and must not be turned around again. */
       const change = formatRankChange(t, detail.change);
+      const onPage = ownPagePlace(snapshot);
       /* A spot in the similar-sites block is no ranking: the value stays "—"
          and only the line below says where the domain does show up. */
       const blockOnly =
@@ -145,6 +172,9 @@ export function keywordKpis(input: {
               )
             : change,
         tone: detail.position === null ? "neutral" : deltaTone(detail.change),
+        ...(onPage === null
+          ? {}
+          : { note: t("detail.keyword.kpi.onPage", { rank: onPage }) }),
       });
     }
   } else if (row && row.position !== null) {
@@ -181,12 +211,29 @@ export function keywordKpis(input: {
   }
 
   if (detail && detail.searchVolume !== null) {
+    const bars = volumeBars(detail.monthlySearches);
     items.push({
       key: "volume",
       label: t("detail.keyword.kpi.searchVolume"),
       value: formatCount(detail.searchVolume),
-      change: t("detail.keyword.kpi.perMonth"),
-      tone: "neutral",
+      ...(bars.length > 0
+        ? { unit: t("detail.keyword.kpi.perMonthAvg"), bars }
+        : { change: t("detail.keyword.kpi.perMonth"), tone: "neutral" as const }),
+    });
+  }
+
+  if (detail && typeof detail.cpc === "number") {
+    items.push({
+      key: "cpc",
+      label: t("detail.keyword.kpi.cpc"),
+      value: formatCpc(detail.cpc),
+      unit: "€",
+      ...(detail.competition
+        ? {
+            change: t(`detail.keyword.kpi.competition.${detail.competition}`),
+            tone: "neutral" as const,
+          }
+        : {}),
     });
   }
 
@@ -204,6 +251,12 @@ export function keywordKpis(input: {
     });
   }
 
+  /* The strip has six cells. When the number-heavy Search Console half and the
+     keyword market numbers all exist, the CTR (the least telling one) yields
+     so the row stays one line. */
+  if (items.length > 6) {
+    return items.filter((item) => item.key !== "ctr");
+  }
   return items;
 }
 

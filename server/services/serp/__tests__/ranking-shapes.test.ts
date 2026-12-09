@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   aggregateRankHistory,
+  latestMonthlySearches,
   meanVisibilityWeight,
+  normalizeCompetition,
   unweightedVisibilityScore,
   visibilityScore,
   visibilityScoreFromWeights,
@@ -104,5 +106,53 @@ describe("aggregateRankHistory found rate", () => {
     expect(result.measuredDays).toBe(0);
     expect(result.foundDays).toBe(0);
     expect(result.avgPosition).toBeNull();
+  });
+});
+
+describe("latestMonthlySearches", () => {
+  const month = (year: number, m: number, searchVolume: unknown = m * 10) => ({
+    year,
+    month: m,
+    searchVolume,
+  });
+
+  it("returns the latest 12 months, oldest first", () => {
+    const entries = [];
+    for (let m = 12; m >= 1; m--) entries.push(month(2025, m));
+    for (let m = 3; m >= 1; m--) entries.push(month(2026, m));
+    const result = latestMonthlySearches(entries);
+    expect(result).toHaveLength(12);
+    expect(result[0]).toEqual({ year: 2025, month: 4, searchVolume: 40 });
+    expect(result[11]).toEqual({ year: 2026, month: 3, searchVolume: 30 });
+  });
+
+  it("keeps null volumes and skips malformed entries", () => {
+    expect(
+      latestMonthlySearches([
+        month(2026, 2, null),
+        month(2026, 1, 7),
+        { year: "2026", month: 3, searchVolume: 1 },
+        null,
+      ]),
+    ).toEqual([
+      { year: 2026, month: 1, searchVolume: 7 },
+      { year: 2026, month: 2, searchVolume: null },
+    ]);
+  });
+
+  it("is empty for missing data", () => {
+    expect(latestMonthlySearches(null)).toEqual([]);
+    expect(latestMonthlySearches({})).toEqual([]);
+  });
+});
+
+describe("normalizeCompetition", () => {
+  it("accepts the three labels case-insensitively and nothing else", () => {
+    expect(normalizeCompetition("HIGH")).toBe("HIGH");
+    expect(normalizeCompetition("medium")).toBe("MEDIUM");
+    expect(normalizeCompetition(" Low ")).toBe("LOW");
+    expect(normalizeCompetition("UNSPECIFIED")).toBeNull();
+    expect(normalizeCompetition(null)).toBeNull();
+    expect(normalizeCompetition(3)).toBeNull();
   });
 });

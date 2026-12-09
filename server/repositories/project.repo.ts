@@ -191,3 +191,25 @@ export async function listNotificationContexts(): Promise<
     .innerJoin(user, eq(projects.userId, user.id))
     .execute();
 }
+
+/** The project's own third-party profile addresses (normal form), `[]` when the project is gone. */
+export async function findOwnProfileUrlsById(
+  projectId: number,
+): Promise<string[]> {
+  const rows = await db
+    .select({ ownProfileUrls: projects.ownProfileUrls })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+  return rows[0]?.ownProfileUrls ?? [];
+}
+
+export async function updateOwnProfileUrlsById(
+  projectId: number,
+  urls: string[],
+): Promise<void> {
+  await db
+    .update(projects)
+    .set({ ownProfileUrls: urls })
+    .where(eq(projects.id, projectId));
+}

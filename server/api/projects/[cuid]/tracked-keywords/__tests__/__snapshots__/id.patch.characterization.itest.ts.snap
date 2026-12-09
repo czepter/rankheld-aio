@@ -3,6 +3,11 @@
 exports[`PATCH /api/projects/[cuid]/tracked-keywords/[id] characterization > persists targetPageId/groupId/active/fetchFrequency and returns the refreshed detail 1`] = `
 {
   "active": true,
+  "aiOverview": {
+    "measuredDays": 0,
+    "onPageDays": 0,
+    "ownDays": 0,
+  },
   "avgPosition": null,
   "avgPositionDelta": null,
   "bestPosition": null,
@@ -14,6 +19,8 @@ exports[`PATCH /api/projects/[cuid]/tracked-keywords/[id] characterization > per
     "onPageDays": 0,
     "ownDays": 0,
   },
+  "competition": null,
+  "cpc": null,
   "device": "desktop",
   "features": [],
   "fetchFrequency": "high",
@@ -30,6 +37,7 @@ exports[`PATCH /api/projects/[cuid]/tracked-keywords/[id] characterization > per
   "lastMeasuredAt": null,
   "locationCode": 2276,
   "measuredDays": 0,
+  "monthlySearches": [],
   "pending": true,
   "position": null,
   "searchVolume": null,

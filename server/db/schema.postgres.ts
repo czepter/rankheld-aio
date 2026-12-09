@@ -198,6 +198,10 @@ export const projects = pgTable(
     // DEFAULT_SERP_LOCATION_CODE/DEFAULT_SERP_LANGUAGE (server/utils/serp-keywords.ts).
     defaultSerpLocationCode: integer("default_serp_location_code"),
     defaultSerpLanguageCode: text("default_serp_language_code"),
+    // The project's own third-party profiles in normal form
+    // (`instagram.com/brand`, see shared/utils/own-profiles.ts). Organic
+    // results on them count as the project's own; matched at read time.
+    ownProfileUrls: text("own_profile_urls").array().notNull().default([]),
     ...timestamps,
   },
   (table) => ({

@@ -74,8 +74,23 @@ const competitorList = useAsyncData(`detail-competitors:${projectId}`, () =>
   ),
 );
 
+/* Only questions answered on an own profile depend on this; a failure just
+   leaves them out. */
+const ownProfiles = useAsyncData(`own-profiles:${projectId}`, () =>
+  $fetch<{ urls: string[] }>(`${base}/own-profiles`, { headers }).catch(
+    () => ({ urls: [] as string[] }),
+  ),
+);
+
 const projectData = await useProjectData();
-await Promise.all([pageOptions, groupOptions, countries, competitorList]);
+await Promise.all([
+  pageOptions,
+  groupOptions,
+  countries,
+  competitorList,
+  ownProfiles,
+]);
+const ownProfileUrls = computed(() => ownProfiles.data.value?.urls ?? []);
 
 const detail = computed(() => ranking.detail.value ?? null);
 const snapshot = computed(() => ranking.snapshot.value ?? null);
@@ -657,6 +672,9 @@ const canEditTargetPage = computed(
             <AppSerpSnapshotList
               v-if="snapshot"
               :snapshot="snapshot"
+              :keyword="detail.keyword"
+              :ai-overview-days="detail.aiOverview"
+              :own-profile-urls="ownProfileUrls"
               @track-competitor="onTrackCompetitor"
             />
             <AppDetailState
@@ -686,6 +704,20 @@ const canEditTargetPage = computed(
         </div>
 
         <div class="min-w-0 space-y-[34px]">
+          <AppKeywordDetailQuestions
+            v-if="detail && snapshot"
+            :snapshot="snapshot"
+            :own-profile-urls="ownProfileUrls"
+          />
+          <AppKeywordDetailRelatedSearches
+            v-if="detail && snapshot"
+            :project-id="projectId"
+            :snapshot="snapshot"
+            :detail="detail"
+            :tracked="page.trackedRows.value"
+            :path-for="rankingPath"
+            @tracked="trackedList.refresh()"
+          />
           <AppKeywordDetailRankingPages
             v-if="showRankingPages"
             :project-id="projectId"

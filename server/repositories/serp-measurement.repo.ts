@@ -208,3 +208,21 @@ export async function insertIgnoringDuplicates(
     .returning({ id: serpMeasurements.id });
   return inserted.length;
 }
+
+/** Whether the day's measurement was restored from Google's Web mode; false when there is no measurement row. */
+export async function findRestoredFromWeb(
+  serpKeywordId: number,
+  date: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ restoredFromWeb: serpMeasurements.restoredFromWeb })
+    .from(serpMeasurements)
+    .where(
+      and(
+        eq(serpMeasurements.serpKeywordId, serpKeywordId),
+        eq(serpMeasurements.date, date),
+      ),
+    )
+    .limit(1);
+  return rows[0]?.restoredFromWeb ?? false;
+}

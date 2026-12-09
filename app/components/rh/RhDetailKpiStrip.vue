@@ -9,6 +9,12 @@ const props = withDefaults(
   { items: () => [], cells: undefined },
 );
 
+/* Relative to the tallest bar; a month without searches stays a sliver. */
+const barHeight = (bars: Array<{ value: number }>, value: number) => {
+  const max = Math.max(...bars.map((bar) => bar.value), 0);
+  return max > 0 ? Math.max((value / max) * 100, 4) : 4;
+};
+
 const columns = computed(() =>
   Math.min(Math.max(props.cells ?? props.items.length, 1), 6),
 );
@@ -26,7 +32,24 @@ const columns = computed(() =>
           :unit="item.unit"
           :change="item.change"
           :tone="item.tone"
-        />
+          :note="item.note"
+        >
+          <template v-if="item.bars && item.bars.length > 0" #default>
+            <div
+              class="mt-2 flex h-[26px] items-end gap-[3px]"
+              aria-hidden="true"
+              data-kpi-bars
+            >
+              <i
+                v-for="(bar, index) in item.bars"
+                :key="index"
+                class="min-h-[2px] flex-1 rounded-[2px]"
+                :class="bar.current ? 'bg-blue' : 'bg-blue/30'"
+                :style="{ height: `${barHeight(item.bars, bar.value)}%` }"
+              />
+            </div>
+          </template>
+        </RhKpi>
       </slot>
     </dl>
     <slot />
