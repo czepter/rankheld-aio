@@ -2,8 +2,6 @@ import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpMeasurements } from "#server/db/schema.postgres";
-import * as serpMeasurementChainRepo from "#server/repositories/serp-measurement-chain.repo";
-import * as serpMeasurementQueryRepo from "#server/repositories/serp-measurement-query.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
@@ -105,55 +103,6 @@ export async function recordFailedResult(input: {
   });
 }
 
-/**
- * Closes a chain in the caller's transaction (the one holding the chain lock):
- * the measurement of the day if there is one, `last_measured_at`, the chain
- * state, the emptied payloads and every still-open task-log row of the chain.
- * A failure anywhere rolls all of it back, so a chain is never finalized
- * without its measurement or the reverse.
- */
-export async function recordChainResult(
-  input: {
-    chainId: number;
-    ranking: serpRankingRepo.UpsertRankingInput | null;
-    measurement: NewSerpMeasurementRow | null;
-    measuredAt: Date;
-    providerTaskIds: string[];
-    outcome: string;
-    stopReason: string | null;
-    finalSeq: number | null;
-  },
-  executor: Executor,
-): Promise<void> {
-  if (input.ranking) {
-    await serpRankingRepo.upsertRanking(input.ranking, executor);
-    await serpKeywordRepo.updateLastMeasuredAt(
-      input.ranking.serpKeywordId,
-      input.measuredAt,
-      executor,
-    );
-  }
-  if (input.measurement) {
-    await upsertMeasurement(input.measurement, executor);
-  }
-  await serpTaskLogRepo.abandonOpenByProviderTaskIds(
-    input.providerTaskIds,
-    input.measuredAt,
-    executor,
-  );
-  await serpMeasurementQueryRepo.clearPayloads(input.chainId, executor);
-  await serpMeasurementChainRepo.markFinalized(
-    input.chainId,
-    {
-      outcome: input.outcome,
-      stopReason: input.stopReason,
-      finalSeq: input.finalSeq,
-      finalizedAt: input.measuredAt,
-    },
-    executor,
-  );
-}
-
 export async function findByUnitDate(
   serpKeywordId: number,
   date: string,
@@ -169,23 +118,6 @@ export async function findByUnitDate(
     )
     .limit(1);
   return rows[0] ?? null;
-}
-
-/** Units among `serpKeywordIds` that already have a measurement row on `date`. */
-export async function listUnitIdsWithRowOn(
-  serpKeywordIds: number[],
-  date: string,
-): Promise<{ serpKeywordId: number }[]> {
-  if (serpKeywordIds.length === 0) return [];
-  return db
-    .select({ serpKeywordId: serpMeasurements.serpKeywordId })
-    .from(serpMeasurements)
-    .where(
-      and(
-        inArray(serpMeasurements.serpKeywordId, serpKeywordIds),
-        eq(serpMeasurements.date, date),
-      ),
-    );
 }
 
 /** Measurements for a set of units in `[from, to]` (inclusive), oldest first. */

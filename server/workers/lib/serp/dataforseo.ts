@@ -375,19 +375,6 @@ function taskMeasuredDate(task: Record<string, unknown> | null): string | null {
   return null;
 }
 
-/** The crawl time from the first result row's `datetime`; null if unparseable. */
-function taskCrawledAt(task: Record<string, unknown> | null): Date | null {
-  for (const row of resultRows(task)) {
-    if (!isRecord(row)) continue;
-    // "2026-07-23 12:34:56 +00:00" is not a format Date accepts as it stands.
-    const value = new Date(
-      asString(row.datetime).trim().replace(" ", "T").replace(" ", ""),
-    );
-    if (!Number.isNaN(value.getTime())) return value;
-  }
-  return null;
-}
-
 /**
  * The tag a task carries, read from the task itself or from the request echoed
  * in its `data` block. Empty when neither has one.
@@ -519,7 +506,6 @@ export function parseSerpPayload(payload: unknown): SerpResult {
     cost: asNumberOrNull(task?.cost) ?? 0,
     unitKey: taskUnitKey(task),
     measuredDate: taskMeasuredDate(task),
-    crawledAt: taskCrawledAt(task),
     depthRequested: taskDepthRequested(task),
     restoredFromWeb,
   };

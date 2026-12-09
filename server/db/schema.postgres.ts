@@ -7,7 +7,6 @@ import {
   integer,
   bigint,
   bigserial,
-  doublePrecision,
   smallint,
   jsonb,
   uniqueIndex,
@@ -1435,9 +1434,6 @@ export const trackedKeywords = pgTable(
     // Project's own cadence choice for this keyword: low|medium|high. See
     // shared/utils/serp-fetch-frequency.ts for the type and ordering.
     fetchFrequency: text("fetch_frequency").notNull().default("medium"),
-    // once | be_sure (CHECK in migration 0039). See
-    // shared/utils/serp-measure-mode.ts.
-    measureMode: text("measure_mode").notNull().default("once"),
     // When this tracking last became active (set on false -> true, see
     // tracked-keyword.repo.ts `update`). The reconcile sweep reads it so a
     // paused unit gets no placeholder for the days it was not measured.
@@ -1632,78 +1628,6 @@ export const serpMeasurements = pgTable(
       table.date,
     ),
     dateIdx: index("serp_measurements_date_idx").on(table.date),
-  }),
-);
-
-// One "be sure" chain per technical unit and UTC day (see migration 0039). A
-// chain is the sequence of queries from which one measurement is taken; the
-// phases P1 to P3 follow from the query rows and are not stored.
-export const serpMeasurementChains = pgTable(
-  "serp_measurement_chains",
-  {
-    id: bigserial("id", { mode: "number" }).primaryKey(),
-    serpKeywordId: integer("serp_keyword_id")
-      .notNull()
-      .references(() => serpKeywords.id, { onDelete: "cascade" }),
-    // UTC day of the first query; stays fixed across midnight.
-    date: date("date").notNull(),
-    // collecting | finalized (CHECK in the migration).
-    state: text("state").notNull().default("collecting"),
-    outcome: text("outcome"),
-    stopReason: text("stop_reason"),
-    finalSeq: smallint("final_seq"),
-    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
-    deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
-    nextCheckAt: timestamp("next_check_at", { withTimezone: true }).notNull(),
-    finalizedAt: timestamp("finalized_at", { withTimezone: true }),
-  },
-  (table) => ({
-    unitDateUnique: uniqueIndex("serp_measurement_chains_unit_date_unique").on(
-      table.serpKeywordId,
-      table.date,
-    ),
-    nextCheckIdx: index("serp_measurement_chains_next_check_idx")
-      .on(table.nextCheckAt)
-      .where(sql`${table.state} = 'collecting'`),
-  }),
-);
-
-// One row per query of a chain. `id` travels in the task tag.
-export const serpMeasurementQueries = pgTable(
-  "serp_measurement_queries",
-  {
-    id: bigserial("id", { mode: "number" }).primaryKey(),
-    chainId: bigint("chain_id", { mode: "number" })
-      .notNull()
-      .references(() => serpMeasurementChains.id, { onDelete: "cascade" }),
-    seq: smallint("seq").notNull(),
-    // pending | ok | partial | empty | failed (CHECK in the migration).
-    status: text("status").notNull().default("pending"),
-    providerTaskId: text("provider_task_id"),
-    dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
-    // The crawl time from the payload, not the delivery time.
-    crawledAt: timestamp("crawled_at", { withTimezone: true }),
-    receivedAt: timestamp("received_at", { withTimezone: true }),
-    depthRequested: integer("depth_requested"),
-    depthFetched: integer("depth_fetched"),
-    errorCode: text("error_code"),
-    costUsd: doublePrecision("cost_usd"),
-    rawStorageKey: text("raw_storage_key"),
-    // { domain: rank | null } of every active domain at arrival.
-    positions: jsonb("positions"),
-    // The finished ranking and measurement rows; emptied when the chain ends.
-    payload: jsonb("payload"),
-  },
-  (table) => ({
-    chainSeqUnique: uniqueIndex("serp_measurement_queries_chain_seq_unique").on(
-      table.chainId,
-      table.seq,
-    ),
-    providerTaskUnique: uniqueIndex(
-      "serp_measurement_queries_provider_task_unique",
-    )
-      .on(table.providerTaskId)
-      .where(sql`${table.providerTaskId} IS NOT NULL`),
   }),
 );
 

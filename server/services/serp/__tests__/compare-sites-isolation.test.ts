@@ -42,7 +42,6 @@ vi.mock("#server/repositories/tracked-keyword.repo", () => {
     targetPageUrl: null,
     active: true,
     fetchFrequency: "high",
-    measureMode: "once",
     groupId: null,
   };
   return {
