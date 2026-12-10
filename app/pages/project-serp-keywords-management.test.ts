@@ -205,8 +205,8 @@ describe("keywords management page", () => {
       source.indexOf("const onBulkGroup"),
     );
     expect(bulkPostBody).toContain("try {");
-    expect(bulkPostBody).toContain("} catch {");
-    expect(bulkPostBody).toContain('bulkStatus.value = { kind: "error" }');
+    expect(bulkPostBody).toContain("} catch (error) {");
+    expect(bulkPostBody).toContain(': { kind: "error" }');
     expect(source).toContain(
       "bulkStatus?.kind === 'error' ? 'alert' : 'status'",
     );

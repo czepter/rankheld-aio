@@ -1,6 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
-import { db } from "#server/db";
+import { db, runInTransaction } from "#server/db";
 import { userProperties } from "#server/db/schema.postgres";
 
 /**
@@ -53,4 +53,27 @@ export async function upsert(
       target: [userProperties.userId, userProperties.key],
       set: { value, updatedAt: now },
     });
+}
+
+/**
+ * Read-modify-write of one (user, key) under a transaction lock, so two
+ * concurrent saves apply one after the other instead of the later one
+ * overwriting the earlier with a stale merge. `compute` gets the stored value
+ * (`undefined` when never set) and returns what to store and to hand back.
+ */
+export async function modify<T>(
+  userId: string,
+  key: string,
+  compute: (stored: unknown) => { value: unknown; result: T },
+  now: Date = new Date(),
+): Promise<T> {
+  return runInTransaction(async () => {
+    await db.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`${userId}:${key}`}))`,
+    );
+    const row = await findByUserAndKey(userId, key);
+    const { value, result } = compute(row?.value);
+    await upsert(userId, key, value, now);
+    return result;
+  });
 }
