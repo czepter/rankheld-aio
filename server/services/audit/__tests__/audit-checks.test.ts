@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { StructuredDataSummary } from "~~/shared/types/structured-data";
 import de from "../../../../i18n/locales/de";
 import en from "../../../../i18n/locales/en";
 import { extractPageSignals } from "../../crawl/extract-page-signals";
@@ -45,6 +46,7 @@ function page(overrides: Partial<PageFacts> = {}): PageFacts {
     rendered: false,
     hasAppRoot: false,
     scriptCount: 1,
+    structuredData: null,
     clickDepth: 1,
     ...overrides,
   };
@@ -86,6 +88,10 @@ const CATALOGUE = {
     "images-missing-alt",
     "orphan-page",
     "no-outgoing-links",
+    "structured-data-invalid-json",
+    "structured-data-breadcrumb-errors",
+    "structured-data-product-snippet-errors",
+    "structured-data-merchant-listing-errors",
   ],
   info: [
     "title-too-long",
@@ -97,11 +103,14 @@ const CATALOGUE = {
     "noindex-page",
     "canonicalized-page",
     "deep-page",
+    "structured-data-breadcrumb-warnings",
+    "structured-data-product-snippet-warnings",
+    "structured-data-merchant-listing-warnings",
   ],
 } as const;
 
 describe("the catalogue", () => {
-  it("holds exactly the 33 checks with their severities", () => {
+  it("holds exactly the 40 checks with their severities", () => {
     for (const [severity, ids] of Object.entries(CATALOGUE)) {
       expect(
         AUDIT_CHECKS.filter((check) => check.severity === severity)
@@ -109,7 +118,7 @@ describe("the catalogue", () => {
           .sort(),
       ).toEqual([...ids].sort());
     }
-    expect(AUDIT_CHECKS).toHaveLength(33);
+    expect(AUDIT_CHECKS).toHaveLength(40);
   });
 
   it.each([
@@ -394,6 +403,60 @@ describe("run checks", () => {
     [{}, []],
   ] as const)("reads %o", (overrides, expected) => {
     expect(of(overrides)).toEqual(expected);
+  });
+});
+
+describe("structured data checks", () => {
+  const data = (overrides: Partial<StructuredDataSummary> = {}) => ({
+    blocks: 1,
+    parseErrors: 0,
+    types: ["Product"],
+    features: [],
+    ...overrides,
+  });
+
+  it("is quiet for a page without or with sound structured data", () => {
+    expect(raised({ structuredData: null })).toEqual([]);
+    expect(raised({ structuredData: data() })).toEqual([]);
+  });
+
+  it("raises invalid JSON with the counts, but not on a cut document", () => {
+    const structuredData = data({ blocks: 3, parseErrors: 2 });
+    expect(valueOf("structured-data-invalid-json", { structuredData })).toEqual(
+      { count: 2, blocks: 3 },
+    );
+    expect(raised({ structuredData, htmlTruncated: true })).toEqual([]);
+  });
+
+  it("raises errors and notes of a feature as separate checks", () => {
+    const structuredData = data({
+      features: [
+        {
+          feature: "product-snippet",
+          items: 2,
+          errors: ["missing:name"],
+          warnings: ["missing:offers.availability"],
+        },
+      ],
+    });
+    expect(raised({ structuredData }).sort()).toEqual([
+      "structured-data-product-snippet-errors",
+      "structured-data-product-snippet-warnings",
+    ]);
+    expect(
+      valueOf("structured-data-product-snippet-errors", { structuredData }),
+    ).toEqual({ codes: ["missing:name"], items: 2 });
+  });
+
+  it("says nothing about a page that is not content", () => {
+    const structuredData = data({
+      features: [
+        { feature: "breadcrumb", items: 1, errors: ["x"], warnings: [] },
+      ],
+    });
+    expect(raised({ structuredData, statusCode: 404 })).not.toContain(
+      "structured-data-breadcrumb-errors",
+    );
   });
 });
 

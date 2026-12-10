@@ -836,6 +836,54 @@ export default {
       none: "No site audit yet.",
       start: "Start audit",
     },
+    structuredData: {
+      title: "Structured data",
+      types: "Types found",
+      none: "No JSON-LD on the page.",
+      invalid: "{count} of {blocks} JSON-LD blocks are not valid JSON",
+      features: {
+        breadcrumb: "Breadcrumbs",
+        "product-snippet": "Product snippets",
+        "merchant-listing": "Merchant listings",
+      },
+      valid: "No errors.",
+      items: "{count} items",
+      errors: "Errors",
+      warnings: "Notes",
+      messages: {
+        missing_itemListElement: "itemListElement is missing or empty",
+        missing_itemListElement_position: "An entry has no position",
+        missing_itemListElement_name: "An entry has no name",
+        missing_itemListElement_item:
+          "An entry other than the last has no item",
+        too_few_itemListElement: "The trail has fewer than two entries",
+        order_itemListElement_position:
+          "Positions do not run from 1 without gaps",
+        missing_name: "name is missing",
+        missing_image: "image is missing",
+        missing_description: "description is missing",
+        missing_brand: "brand is missing",
+        missing_reviewOrAggregateRatingOrOffers:
+          "review, aggregateRating or offers is missing",
+        missing_offers_price: "The offer has no price",
+        missing_offers_lowPrice: "The aggregate offer has no lowPrice",
+        missing_offers_priceCurrency: "The offer has no priceCurrency",
+        invalid_offers_priceCurrency:
+          "priceCurrency is not a three-letter uppercase code",
+        missing_offers_availability: "The offer has no availability",
+        missing_offers_itemCondition: "The offer has no itemCondition",
+        missing_aggregateRating_ratingValue:
+          "aggregateRating has no ratingValue",
+        missing_aggregateRating_ratingCountOrReviewCount:
+          "aggregateRating has neither ratingCount nor reviewCount",
+        missing_review_author: "A review has no author",
+        missing_review_reviewRating_ratingValue:
+          "A review has no reviewRating.ratingValue",
+        missing_gtinOrMpnOrSku: "gtin, mpn or sku is missing",
+        missing_shippingDetails: "shippingDetails is missing",
+        missing_hasMerchantReturnPolicy: "hasMerchantReturnPolicy is missing",
+      },
+    },
     values: {
       status: "Status {status}",
       blocked: "Status {status}, {signal}",
@@ -1081,6 +1129,48 @@ export default {
         explanation:
           "It takes many clicks from the start page. Such pages are visited and crawled less often.",
         fix: "Link to it from an overview page or the navigation to shorten the way.",
+      },
+      "structured-data-invalid-json": {
+        title: "Structured data is not valid JSON",
+        explanation:
+          "At least one JSON-LD block on the page cannot be read. Google ignores it, and the rich results of that block are lost.",
+        fix: "Check the block with the rich results test and fix syntax errors such as missing commas, quotes or brackets.",
+      },
+      "structured-data-breadcrumb-errors": {
+        title: "Breadcrumbs: required fields missing",
+        explanation:
+          "The structured breadcrumb trail (BreadcrumbList) does not meet Google's requirements, so it does not appear in search results.",
+        fix: "Add the fields listed. Every entry needs position and name, and every entry but the last also needs item with the address.",
+      },
+      "structured-data-breadcrumb-warnings": {
+        title: "Breadcrumbs: notes",
+        explanation:
+          "The breadcrumb trail can be read but differs from what Google recommends.",
+        fix: "The trail should have at least two entries, and the positions should start at 1 without gaps.",
+      },
+      "structured-data-product-snippet-errors": {
+        title: "Product snippets: required fields missing",
+        explanation:
+          "A product does not meet Google's requirements for product snippets, so price, rating or availability do not appear in search results.",
+        fix: "Add the fields listed. The product needs a name and at least one review, aggregate rating or an offer with a price.",
+      },
+      "structured-data-product-snippet-warnings": {
+        title: "Product snippets: notes",
+        explanation:
+          "The product is valid, but fields that Google recommends for product snippets are missing.",
+        fix: "Add the currency and the availability to the offer.",
+      },
+      "structured-data-merchant-listing-errors": {
+        title: "Merchant listings: required fields missing",
+        explanation:
+          "A product with an offer does not meet Google's requirements for merchant listings, so it cannot appear in shopping results.",
+        fix: "Add the fields listed. Name, image, price and a three-letter currency code such as EUR are required.",
+      },
+      "structured-data-merchant-listing-warnings": {
+        title: "Merchant listings: notes",
+        explanation:
+          "The merchant listing is valid, but fields that Google recommends are missing.",
+        fix: "Add what the list names, for example availability, condition, brand, GTIN or SKU, shipping details and return policy.",
       },
     },
   },
