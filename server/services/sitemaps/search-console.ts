@@ -1,4 +1,7 @@
-import type { GscSitemapEventRow } from "#server/repositories/gsc-sitemap-event.repo";
+import {
+  EMPTY_LISTING_PATH,
+  type GscSitemapEventRow,
+} from "#server/repositories/gsc-sitemap-event.repo";
 import { projectSitemapCuid } from "~~/shared/utils/project-sitemap-paths";
 import type { SitemapSearchConsole } from "~~/shared/types/sitemap";
 
@@ -7,7 +10,8 @@ import type { SitemapRow } from "./report";
 const day = (value: Date | null) => value?.toISOString().split("T")[0];
 
 /** Trailing slashes and the fragment do not make a different sitemap. */
-const key = (url: string) => url.replace(/#.*$/, "").replace(/\/+$/, "");
+export const sitemapUrlKey = (url: string) =>
+  url.replace(/#.*$/, "").replace(/\/+$/, "");
 
 function toSearchConsole(row: GscSitemapEventRow): SitemapSearchConsole {
   return {
@@ -33,15 +37,17 @@ export function applySearchConsole(
 ): SitemapRow[] {
   if (latest.length === 0) return rows;
 
-  const byUrl = new Map(latest.map((row) => [key(row.path), row]));
+  /* A run that listed nothing leaves only its marker row. */
+  const listing = latest.filter((row) => row.path !== EMPTY_LISTING_PATH);
+  const byUrl = new Map(listing.map((row) => [sitemapUrlKey(row.path), row]));
   const checkedAt = latest
     .map((row) => row.capturedAt)
     .sort((a, b) => b.getTime() - a.getTime())[0]!
     .toISOString();
-  const known = new Set(rows.map((row) => key(row.url)));
+  const known = new Set(rows.map((row) => sitemapUrlKey(row.url)));
 
   const enriched = rows.map((row): SitemapRow => {
-    const match = byUrl.get(key(row.url));
+    const match = byUrl.get(sitemapUrlKey(row.url));
     return {
       ...row,
       searchConsole: match
@@ -50,8 +56,8 @@ export function applySearchConsole(
     };
   });
 
-  const unknown = latest
-    .filter((row) => !known.has(key(row.path)))
+  const unknown = listing
+    .filter((row) => !known.has(sitemapUrlKey(row.path)))
     .map((row): SitemapRow => {
       const searchConsole = toSearchConsole(row);
       return {

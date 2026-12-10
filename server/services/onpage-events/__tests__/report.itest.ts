@@ -4,6 +4,7 @@ import { db } from "#server/db";
 import {
   gscSitemapEvents,
   pageInspectionEvents,
+  projectSitemaps,
 } from "#server/db/schema.postgres";
 import { ServiceError } from "#server/services/errors";
 import { getOnpageEvents } from "#server/services/onpage-events/report";
@@ -402,6 +403,104 @@ describeIntegration("getOnpageEvents", () => {
         limit: 0,
       });
       expect(withoutGroup.counts.total).toBe(3);
+    });
+  });
+
+  it("compares a page's only in-window inspection with its last one before the window", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const page = await makePage({
+        projectId: project.id,
+        cuid: "page-slow",
+        url: "https://example.com/slow",
+        firstSeenDate: "2026-06-01",
+      });
+      const stale = await makePage({
+        projectId: project.id,
+        cuid: "page-stale",
+        url: "https://example.com/stale",
+        firstSeenDate: "2026-06-01",
+      });
+
+      const inspection = (
+        pageId: number,
+        capturedAt: Date,
+        extra: Partial<typeof pageInspectionEvents.$inferInsert>,
+      ) =>
+        db.insert(pageInspectionEvents).values({
+          pageId,
+          projectId: project.id,
+          capturedAt,
+          verdict: "PASS",
+          coverageState: "Submitted and indexed",
+          ...extra,
+        });
+      // A 7-day window reads 14 days back. Inspected every 20 days: one
+      // reading inside, the one before it outside.
+      await inspection(page.id, daysAgo(21), {});
+      await inspection(page.id, daysAgo(18), {
+        errorMessage: "quota",
+        verdict: null,
+        coverageState: null,
+      });
+      await inspection(page.id, daysAgo(1), {
+        verdict: "NEUTRAL",
+        coverageState: "Crawled - currently not indexed",
+      });
+      // Its baseline is older than 90 days before the window: no comparison.
+      await inspection(stale.id, daysAgo(120), {});
+      await inspection(stale.id, daysAgo(1), {
+        verdict: "NEUTRAL",
+        coverageState: "Crawled - currently not indexed",
+      });
+
+      const { events } = await getOnpageEvents(user.id, project.cuid, {
+        days: 7,
+      });
+      expect(events.map((event) => [event.kind, event.pageCuid])).toEqual([
+        ["google-index-lost", "page-slow"],
+      ]);
+    });
+  });
+
+  it("leaves Search Console events of an ignored sitemap out", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+      });
+      const sitemap = (path: string, capturedAt: Date, errors: number) =>
+        db.insert(gscSitemapEvents).values({
+          projectId: project.id,
+          gscPropertyId: property.id,
+          path,
+          capturedAt,
+          errors,
+          warnings: 0,
+        });
+      for (const path of [
+        "https://example.com/watched.xml",
+        "https://example.com/ignored.xml/",
+      ]) {
+        await sitemap(path, daysAgo(4), 0);
+        await sitemap(path, daysAgo(1), 2);
+      }
+      await db.insert(projectSitemaps).values({
+        projectId: project.id,
+        // Stored without the trailing slash Search Console lists it with.
+        url: "https://example.com/ignored.xml",
+        state: "ignored",
+      });
+
+      const { events } = await getOnpageEvents(user.id, project.cuid, {
+        days: 7,
+      });
+      expect(events.map((event) => event.url)).toEqual([
+        "https://example.com/watched.xml",
+      ]);
     });
   });
 });

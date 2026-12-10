@@ -150,6 +150,19 @@ describe("deriveIndexingEvents", () => {
     ).toEqual([]);
   });
 
+  it("ignores partial and unspecified verdicts instead of reading them as a change", () => {
+    const events = deriveIndexingEvents(
+      [
+        reading(day(0)),
+        reading(day(3), { verdict: "VERDICT_UNSPECIFIED" }),
+        reading(day(5), { verdict: "PARTIAL" }),
+        reading(day(6)),
+      ],
+      pages,
+    );
+    expect(events).toEqual([]);
+  });
+
   it("reports a canonical Google chose differently, both known", () => {
     const events = deriveIndexingEvents(
       [

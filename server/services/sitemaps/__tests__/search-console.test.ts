@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { GscSitemapEventRow } from "#server/repositories/gsc-sitemap-event.repo";
+import {
+  EMPTY_LISTING_PATH,
+  type GscSitemapEventRow,
+} from "#server/repositories/gsc-sitemap-event.repo";
 
 import type { SitemapRow } from "../report";
 import { applySearchConsole } from "../search-console";
@@ -40,6 +43,19 @@ describe("applySearchConsole", () => {
   it("leaves the rows alone when Search Console has not listed anything", () => {
     const rows = [row("https://example.com/sitemap.xml")];
     expect(applySearchConsole(rows, [], "p")).toEqual(rows);
+  });
+
+  it("shows every sitemap as not listed when the newest run listed nothing", () => {
+    const [only, ...rest] = applySearchConsole(
+      [row("https://example.com/sitemap.xml")],
+      [listed(EMPTY_LISTING_PATH)],
+      "p",
+    );
+    expect(rest).toEqual([]);
+    expect(only?.searchConsole).toMatchObject({
+      listed: false,
+      checkedAt: "2026-12-01T03:30:00.000Z",
+    });
   });
 
   it("matches by URL, ignoring a trailing slash", () => {

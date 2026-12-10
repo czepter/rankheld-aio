@@ -1,10 +1,31 @@
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, desc, eq, gte, ne } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { gscSitemapEvents } from "#server/db/schema.postgres";
 
 export type GscSitemapEventRow = typeof gscSitemapEvents.$inferSelect;
 export type GscSitemapEventInsert = typeof gscSitemapEvents.$inferInsert;
+
+/**
+ * Path of the row that records a run in which Search Console listed no
+ * sitemap at all. It makes "an empty listing" the newest listing instead of
+ * leaving the previous one standing. It is never a sitemap.
+ */
+export const EMPTY_LISTING_PATH = "";
+
+/** Records a run that found no sitemaps listed. */
+export async function insertEmptyListing(
+  projectId: number,
+  gscPropertyId: number,
+  capturedAt: Date,
+): Promise<void> {
+  await db.insert(gscSitemapEvents).values({
+    projectId,
+    gscPropertyId,
+    capturedAt,
+    path: EMPTY_LISTING_PATH,
+  });
+}
 
 /** Appends one row per sitemap Search Console listed in this run. */
 export async function insertMany(
@@ -29,6 +50,7 @@ export async function listSince(
       and(
         eq(gscSitemapEvents.projectId, projectId),
         gte(gscSitemapEvents.capturedAt, since),
+        ne(gscSitemapEvents.path, EMPTY_LISTING_PATH),
       ),
     )
     .orderBy(gscSitemapEvents.path, gscSitemapEvents.capturedAt);
@@ -37,7 +59,8 @@ export async function listSince(
 /**
  * The sitemaps of the project's newest listing since `since`: every row of
  * the latest run, which all carry one `capturedAt`. Older runs are left out,
- * so a sitemap Search Console no longer lists does not linger.
+ * so a sitemap Search Console no longer lists does not linger. A run that
+ * listed nothing is returned as its single `EMPTY_LISTING_PATH` row.
  */
 export async function listLatestListing(
   projectId: number,

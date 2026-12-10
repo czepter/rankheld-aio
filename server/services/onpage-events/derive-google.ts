@@ -41,6 +41,12 @@ function* pairs<T>(list: readonly T[]): Generator<[T, T]> {
 
 /* ── Index status ──────────────────────────────────────────────────────── */
 
+const KNOWN_VERDICTS: ReadonlySet<string> = new Set([
+  "PASS",
+  "FAIL",
+  "NEUTRAL",
+]);
+
 export function deriveIndexingEvents(
   rows: readonly InspectionReadingRow[],
   pages: PageLookup,
@@ -51,8 +57,12 @@ export function deriveIndexingEvents(
     const page = pages.get(pageId);
     if (!page) continue;
 
+    /* PARTIAL and an unspecified verdict say nothing about the index. */
     const readings = list.filter(
-      (row) => row.errorMessage === null && row.verdict !== null,
+      (row) =>
+        row.errorMessage === null &&
+        row.verdict !== null &&
+        KNOWN_VERDICTS.has(row.verdict),
     );
 
     for (const [prev, row] of pairs(readings)) {
