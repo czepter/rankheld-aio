@@ -69,7 +69,8 @@ export const rankheldAddSerpKeywordsDef: ToolDef<
   inputSchema: addSerpKeywordsInput,
   outputSchema: z.looseObject({}),
   destructive: true,
-  annotations: { destructiveHint: false, idempotentHint: true },
+  // Nothing is overwritten, but it costs money: clients should ask first.
+  annotations: { destructiveHint: true, idempotentHint: true },
   run: async ({ input, ctx }) => {
     requireUserScope(ctx, "rankheld:keyword:write");
     const { confirmToken: _confirmToken, ...handlerInput } = input;

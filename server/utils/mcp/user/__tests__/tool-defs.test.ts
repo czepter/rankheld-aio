@@ -56,6 +56,14 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     expect(byName.rankheld_create_annotation.destructive).toBe(true);
   });
 
+  it("asks for confirmation before adding billed SERP keywords", () => {
+    const def = RANKHELD_USER_TOOL_DEFS.find(
+      (d) => d.name === "rankheld_add_serp_keywords",
+    )!;
+    expect(def.destructive).toBe(true);
+    expect(def.annotations).toMatchObject({ destructiveHint: true });
+  });
+
   it("tells callers which time window the SERP history values cover", () => {
     const def = RANKHELD_USER_TOOL_DEFS.find(
       (d) => d.name === "rankheld_get_serp_keyword_history",
