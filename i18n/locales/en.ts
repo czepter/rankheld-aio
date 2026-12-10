@@ -442,13 +442,13 @@ export default {
     },
     dashboard: {
       performance: "Overview",
+      recommendations: "Actions",
     },
     searchConsole: {
       overview: "Overview",
       queries: "Queries",
       pages: "Pages",
       groups: "Keyword groups",
-      opportunities: "Striking distance",
     },
     serpTracking: {
       overview: "Overview",
@@ -1160,6 +1160,296 @@ export default {
       noProperty: "No Search Console property connected.",
       noData: "No data.",
       noMatches: "No queries at position {min} to {max}.",
+    },
+  },
+  recommendations: {
+    title: "Actions",
+    description:
+      "What is broken comes first. Below it, the pages where work pays off, with everything Search Console, SERP tracking, the site audit and Core Web Vitals know about them. Each step ticks itself once the data shows it done.",
+    asOf: "As of {date} · 28 days to {end}",
+    asOfOnly: "As of {date}",
+    loading: "Loading …",
+    failed: "Could not be loaded.",
+    retry: "Reload",
+    firstRun: {
+      title: "First calculation tonight",
+      detail:
+        "Actions are recalculated every night. They appear here once the first calculation has run.",
+    },
+    empty: "Nothing to do.",
+    emptyDone: "Nothing finished yet.",
+    sources: {
+      gsc: "Search Console",
+      serp: "SERP",
+      audit: "Site audit",
+      cwv: "Core Web Vitals",
+      onpage: "OnPage",
+    },
+    sections: {
+      fix: {
+        title: "Fix",
+        subtitle: "{count} · broken or losing clicks right now",
+      },
+      cards: {
+        title: "Opportunities",
+        subtitle: "{count} pages · by possible clicks",
+        allQueries: "All queries at position 5–20",
+      },
+      done: {
+        title: "Done",
+        subtitle: "all steps done · 28 days before against 28 days after",
+      },
+      tidy: {
+        title: "Tidy up",
+        subtitle: "{count} · costs no clicks, makes the data better",
+        show: "Show",
+        hide: "Hide",
+      },
+    },
+    noSearchConsole: {
+      title: "Search Console is not connected",
+      detail:
+        "With a connected property this section shows the pages at position 5 to 20, or getting fewer clicks than their rank suggests, with the possible clicks and steps that tick themselves.",
+      action: "Open project settings",
+    },
+    rules: {
+      count: "{count}",
+      clicks: "clicks, 28 days",
+      noClicks: "–",
+      "fix-http-errors": {
+        title: {
+          one: "{count} page responds with an error",
+          other: "{count} pages respond with an error",
+        },
+        sentence: "Most clicks: {url} with {clicks} in 28 days.",
+        unit: { one: "page", other: "pages" },
+        action: "Open pages",
+      },
+      "fix-noindex-with-traffic": {
+        title: {
+          one: "{count} page with clicks is excluded from search",
+          other: "{count} pages with clicks are excluded from search",
+        },
+        sentence:
+          "{url} had {clicks} clicks in 28 days and carries noindex or is blocked by robots.txt.",
+        unit: { one: "page", other: "pages" },
+        action: "Open pages",
+      },
+      "fix-canonical-elsewhere": {
+        title: {
+          one: "{count} page with clicks points its canonical to another URL",
+          other:
+            "{count} pages with clicks point their canonical to another URL",
+        },
+        sentence:
+          "{url} had {clicks} clicks in 28 days but counts for another address.",
+        unit: { one: "page", other: "pages" },
+        action: "Open pages",
+      },
+      "fix-left-top-10": {
+        title: {
+          one: "{count} keyword dropped out of the top 10",
+          other: "{count} keywords dropped out of the top 10",
+        },
+        sentence: "{keyword}: rank {from} → {to} since the last measurement.",
+        unit: { one: "keyword", other: "keywords" },
+        action: "Open keywords",
+      },
+      "fix-audit-critical": {
+        title: {
+          one: "{count} critical finding in the site audit",
+          other: "{count} critical findings in the site audit",
+        },
+        sentence: "Found in the site audit of {date}.",
+        unit: { one: "finding", other: "findings" },
+        action: "Open findings",
+      },
+      "tidy-sitemap-missing": {
+        title: {
+          one: "{count} page is missing from the sitemap",
+          other: "{count} pages are missing from the sitemap",
+        },
+        sentence: "For example {url}.",
+        unit: { one: "page", other: "pages" },
+        action: "Open sitemaps",
+      },
+      "tidy-queries-without-target": {
+        title: {
+          one: "{count} query without a target page",
+          other: "{count} queries without a target page",
+        },
+        sentence: "For example “{query}”.",
+        unit: { one: "query", other: "queries" },
+        action: "Open queries",
+      },
+      "tidy-untracked-top-queries": {
+        title: {
+          one: "{count} of the top queries by clicks is not tracked",
+          other: "{count} of the top queries by clicks are not tracked",
+        },
+        sentence: "“{query}” had {clicks} clicks in 28 days.",
+        unit: { one: "query", other: "queries" },
+        action: "Open keywords",
+      },
+    },
+    card: {
+      progress: "{done} of {total} done",
+      gain: "≈ +{count} clicks",
+      gainSmall: "< 1 click",
+      gainLabel: "possible clicks",
+      summary: {
+        single: "{query} at position {position}",
+        range: "{count} queries at position {min} to {max}",
+      },
+      stepsHeading: "Steps",
+      open: "Show steps and data",
+      close: "Hide steps and data",
+      page: "Open page",
+    },
+    basis: {
+      reach: "in 28 days at position 5",
+      snippet: "at the average CTR for the rank",
+    },
+    columns: {
+      gsc: { title: "Search Console", note: "28 days" },
+      serp: { title: "SERP" },
+      audit: { title: "Site audit" },
+      cwv: { title: "Core Web Vitals", note: "mobile" },
+    },
+    gsc: {
+      position: "Pos. {position}",
+      impressions: "{count} impr.",
+      total: "Clicks: {clicks} · CTR {ctr}",
+      none: "No queries in the period.",
+    },
+    serp: {
+      untracked: "“{keyword}” is not tracked.",
+      rank: "Rank",
+      notFound: "not found",
+      change7d: "{change} in 7 days",
+      above: "Ahead of you at 5–{to}",
+      aboveCount: "{count} results",
+      localPack: "Local pack",
+      localIn: "listed",
+      localOut: "not listed",
+    },
+    audit: {
+      none: "No site audit has run yet.",
+      notFetched: "Not fetched in the audit of {date}.",
+      title: "Title",
+      titleChars: "{count} characters",
+      inbound: "Internal links to it",
+      inboundValue: "{count}, site average {median}",
+      words: "Words",
+    },
+    cwv: {
+      none: "Not measured yet.",
+      lcp: "LCP",
+      inp: "INP",
+      cls: "CLS",
+      lcpValue: "{value} s",
+      inpValue: "{value} ms",
+      clsValue: "{value}",
+      status: {
+        good: "good",
+        "needs-improvement": "needs improvement",
+        poor: "poor",
+      },
+    },
+    step: {
+      doneAt: "done on {date}",
+      suggestions: "suitable:",
+      trackNow: "Track now",
+      statusDone: "Done",
+      statusOpen: "Open",
+    },
+    nextCheck: {
+      audit: "checked with the next audit run",
+      auditDated: "checked with the next audit run on {date}",
+      lighthouse: "checked with the next Lighthouse run",
+      lighthouseDated: "checked with the next Lighthouse run on {date}",
+      serp: "checked with the next SERP measurement",
+      serpDated: "checked with the next SERP measurement on {date}",
+      now: "checked with the next calculation",
+      nowDated: "checked with the next calculation on {date}",
+    },
+    steps: {
+      "track-top-query": {
+        title: "Track {keyword}",
+        detail: "shows the rank and who is above you",
+        problem: "not tracked",
+        name: "Tracking",
+      },
+      "shorten-title": {
+        title:
+          "Shorten the title to 60 characters, keep “{query}” at the front",
+        detail: "now {length} characters",
+        problem: "title too long",
+        name: "Title",
+      },
+      "write-meta-description": {
+        title: "Write a meta description",
+        detail: "missing or too short",
+        problem: "meta description missing",
+        name: "Meta description",
+      },
+      "query-in-title": {
+        title: "Use “{query}” in the title or H1",
+        detail: "now “{title}”",
+        detailBare: "appears in neither the title nor the H1",
+        problem: "query missing from the title",
+        name: "Title and H1",
+      },
+      "more-internal-links": {
+        title: "Link to this page from at least 5 pages",
+        detail: "now {links} internal links, site average {median}",
+        problem: "barely linked internally",
+        name: "Internal links",
+      },
+      "expand-content": {
+        title: "Expand the content",
+        detail: "now {words} words · the site audit reports too little content",
+        detailBare: "the site audit reports too little content",
+        problem: "thin content",
+        name: "Content",
+      },
+      "add-alt-texts": {
+        title: "Add alt texts for the {count} images",
+        titleBare: "Add alt texts for images",
+        detail: "the site audit reports images without alt text",
+        problem: "images without alt text",
+        name: "Alt texts",
+      },
+      "fix-lcp": {
+        title: "Load the largest element faster until LCP is under 2.5 s",
+        detail: "now {value} s on mobile",
+        problem: "LCP poor on mobile",
+        name: "LCP",
+      },
+      "fix-inp": {
+        title: "Lower the response time to input until INP is under 200 ms",
+        detail: "now {value} ms on mobile",
+        problem: "INP poor on mobile",
+        name: "INP",
+      },
+      "fix-cls": {
+        title: "Remove layout shifts until CLS is under 0.1",
+        detail: "now {value} on mobile",
+        problem: "CLS poor on mobile",
+        name: "CLS",
+      },
+    },
+    effect: {
+      since: "{steps} since {date}",
+      clicks: "Clicks {before} → {after}",
+      position: "Pos. {before} → {after}",
+      sofar: "so far",
+      measuring: "measuring, day {day} of {total}",
+      verdict: {
+        worked: "worked",
+        worse: "clicks fell",
+        none: "no visible effect",
+      },
     },
   },
   setupChecklist: {

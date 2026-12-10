@@ -23,14 +23,14 @@ const record: McpSessionRecord = {
 };
 
 describe("buildUserMcpServer", () => {
-  it("registers the 11 user tools on a rankheld-named server", () => {
+  it("registers the 12 user tools on a rankheld-named server", () => {
     const server = buildUserMcpServer(record, "s1");
     const names = Object.keys(
       (server as unknown as { _registeredTools: Record<string, unknown> })
         ._registeredTools,
     );
     expect(names).toContain("rankheld_list_projects");
-    expect(names).toHaveLength(11);
+    expect(names).toHaveLength(12);
   });
 
   it("registers the analyze-seo-drop and weekly-performance-review prompts", () => {

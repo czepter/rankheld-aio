@@ -17,6 +17,7 @@ import {
   serpKeywords,
   trackedKeywords,
 } from "#server/db/schema.postgres";
+import { subtractDaysIso } from "#server/utils/date-window";
 
 export type TrackedKeywordRow = typeof trackedKeywords.$inferSelect;
 export type NewTrackedKeywordRow = typeof trackedKeywords.$inferInsert;
@@ -404,4 +405,104 @@ export async function countActiveGroupedByProject(
     projectId: row.projectId,
     total: Number(row.total),
   }));
+}
+
+/* ── Recommendations (Maßnahmen) ─────────────────────────────────────────── */
+
+export type TrackedKeywordRankState = {
+  cuid: string;
+  keyword: string;
+  /** Newest measured day (`YYYY-MM-DD`); null when never measured. */
+  measuredAt: string | null;
+  rank: number | null;
+  /** Own rank at the measurement before the newest one. */
+  previousRank: number | null;
+  /** Own rank at the newest measurement at least 7 days before the newest. */
+  weekAgoRank: number | null;
+  /** Organic results from position 5 up to the own rank. */
+  aboveCount: number | null;
+  localPack: boolean | null;
+};
+
+/** How far back the rank states look for a measurement. */
+const RANK_STATE_LOOKBACK_DAYS = 90;
+
+/** `domain` of an organic item belongs to the project's domain. */
+const ownItem = (domain: string) => sql`
+  (regexp_replace(lower(e->>'domain'), '^www\\.', '') = ${domain}
+   OR right(regexp_replace(lower(e->>'domain'), '^www\\.', ''), ${domain.length + 1}) = ${"." + domain})
+`;
+
+/**
+ * Where each active tracked keyword of the project stands: own rank at the
+ * newest measurement, the one before, and about a week back, read from the
+ * stored SERP in SQL. One statement for the whole project.
+ *
+ * A day without organic items (an empty or failed fetch) is not a
+ * measurement: it is skipped, so it cannot read as "dropped out of the top".
+ */
+export async function listRankStates(
+  projectId: number,
+  domain: string,
+  now: Date = new Date(),
+): Promise<TrackedKeywordRankState[]> {
+  const own = ownItem(domain.toLowerCase());
+  // A literal lower bound lets the planner leave old chunks out.
+  const since = subtractDaysIso(
+    now.toISOString().slice(0, 10),
+    RANK_STATE_LOOKBACK_DAYS,
+  );
+  const rows = await db.execute(sql`
+    SELECT
+      t.cuid,
+      t.keyword,
+      cur.date::text AS "measuredAt",
+      cr.rank AS rank,
+      pr.rank AS "previousRank",
+      wr.rank AS "weekAgoRank",
+      CASE WHEN cr.rank IS NULL THEN NULL ELSE (
+        SELECT COUNT(*)::int FROM jsonb_array_elements(cur.items) e
+        WHERE (e->>'rank')::int >= 5 AND (e->>'rank')::int < cr.rank
+      ) END AS "aboveCount",
+      CASE WHEN cur.date IS NULL THEN NULL
+        ELSE cur.features @> ARRAY['local_pack']::text[] END AS "localPack"
+    FROM tracked_keywords t
+    LEFT JOIN LATERAL (
+      SELECT r.date, r.items, r.features FROM serp_rankings r
+      WHERE r.serp_keyword_id = t.serp_keyword_id
+        AND r.date >= ${since}::date
+        AND jsonb_array_length(r.items) > 0
+      ORDER BY r.date DESC LIMIT 1
+    ) cur ON true
+    LEFT JOIN LATERAL (
+      SELECT r.items FROM serp_rankings r
+      WHERE r.serp_keyword_id = t.serp_keyword_id AND r.date < cur.date
+        AND r.date >= ${since}::date
+        AND jsonb_array_length(r.items) > 0
+      ORDER BY r.date DESC LIMIT 1
+    ) prev ON true
+    LEFT JOIN LATERAL (
+      SELECT r.items FROM serp_rankings r
+      WHERE r.serp_keyword_id = t.serp_keyword_id AND r.date <= cur.date - 7
+        AND r.date >= ${since}::date
+        AND jsonb_array_length(r.items) > 0
+      ORDER BY r.date DESC LIMIT 1
+    ) wk ON true
+    LEFT JOIN LATERAL (
+      SELECT MIN((e->>'rank')::int) AS rank
+      FROM jsonb_array_elements(cur.items) e WHERE ${own}
+    ) cr ON true
+    LEFT JOIN LATERAL (
+      SELECT MIN((e->>'rank')::int) AS rank
+      FROM jsonb_array_elements(prev.items) e WHERE ${own}
+    ) pr ON true
+    LEFT JOIN LATERAL (
+      SELECT MIN((e->>'rank')::int) AS rank
+      FROM jsonb_array_elements(wk.items) e WHERE ${own}
+    ) wr ON true
+    WHERE t.project_id = ${projectId} AND t.active
+    ORDER BY t.id
+  `);
+
+  return rows as unknown as TrackedKeywordRankState[];
 }

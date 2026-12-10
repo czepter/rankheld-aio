@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm";
 
 import { db } from "#server/db";
+import { sqlList } from "#server/repositories/sql-list";
 import {
   gscDailyPage,
   gscDailyPageCountry,
@@ -754,4 +755,101 @@ export async function sumQueryPageByPropertyAndDate(
       gscDailyQueryPage.pageUrl,
     )
     .execute()) as PropertyDatePageTotalsRow[];
+}
+
+/* ── Recommendations (Maßnahmen) ─────────────────────────────────────────── */
+
+export type PageWindowTotals = {
+  pageUrl: string;
+  clicks: number;
+  impressions: number;
+};
+
+/** Clicks and impressions of the given pages over a window. */
+export async function windowTotalsByUrls(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  pageUrls: string[],
+): Promise<PageWindowTotals[]> {
+  if (propertyIds.length === 0 || pageUrls.length === 0) return [];
+
+  const rows = await db.execute(sql`
+    SELECT
+      page_url AS "pageUrl",
+      SUM(clicks)::float AS clicks,
+      SUM(impressions)::float AS impressions
+    FROM gsc_daily_page
+    WHERE ${inArray(gscDailyPage.projectGscPropertyId, propertyIds)}
+      AND date >= ${startDate}
+      AND date <= ${endDate}
+      AND ${inArray(gscDailyPage.pageUrl, pageUrls)}
+    GROUP BY page_url
+  `);
+
+  return rows as unknown as PageWindowTotals[];
+}
+
+export type EffectTotalsInput = {
+  id: number;
+  url: string;
+  beforeStart: string;
+  beforeEnd: string;
+  afterStart: string;
+  afterEnd: string;
+};
+
+export type EffectTotalsRow = {
+  id: number;
+  beforeClicks: number;
+  beforeImpressions: number;
+  afterClicks: number;
+  afterImpressions: number;
+};
+
+/** Before and after totals of each card's page, all cards in one statement. */
+export async function effectTotals(
+  propertyIds: number[],
+  cards: EffectTotalsInput[],
+): Promise<EffectTotalsRow[]> {
+  if (propertyIds.length === 0 || cards.length === 0) return [];
+
+  const payload = JSON.stringify(cards);
+  // Constant bounds over all windows: the planner needs literals to exclude
+  // chunks, the recordset columns are not known at plan time.
+  const minDate = cards.reduce(
+    (min, card) => (card.beforeStart < min ? card.beforeStart : min),
+    cards[0]!.beforeStart,
+  );
+  const maxDate = cards.reduce(
+    (max, card) => (card.afterEnd > max ? card.afterEnd : max),
+    cards[0]!.afterEnd,
+  );
+  const rows = await db.execute(sql`
+    WITH c AS (
+      SELECT * FROM jsonb_to_recordset(${payload}::jsonb) AS x(
+        id bigint, url text,
+        "beforeStart" date, "beforeEnd" date, "afterStart" date, "afterEnd" date
+      )
+    )
+    SELECT
+      c.id::int AS id,
+      COALESCE(SUM(p.clicks) FILTER (
+        WHERE p.date BETWEEN c."beforeStart" AND c."beforeEnd"), 0)::float AS "beforeClicks",
+      COALESCE(SUM(p.impressions) FILTER (
+        WHERE p.date BETWEEN c."beforeStart" AND c."beforeEnd"), 0)::float AS "beforeImpressions",
+      COALESCE(SUM(p.clicks) FILTER (
+        WHERE p.date BETWEEN c."afterStart" AND c."afterEnd"), 0)::float AS "afterClicks",
+      COALESCE(SUM(p.impressions) FILTER (
+        WHERE p.date BETWEEN c."afterStart" AND c."afterEnd"), 0)::float AS "afterImpressions"
+    FROM c
+    LEFT JOIN gsc_daily_page p
+      ON p.page_url = c.url
+      AND p.project_gsc_property_id IN (${sqlList(propertyIds)})
+      AND p.date >= ${minDate}::date AND p.date <= ${maxDate}::date
+      AND p.date BETWEEN c."beforeStart" AND c."afterEnd"
+    GROUP BY c.id
+  `);
+
+  return rows as unknown as EffectTotalsRow[];
 }

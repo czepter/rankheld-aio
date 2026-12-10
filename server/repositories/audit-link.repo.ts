@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 
 import { db } from "#server/db";
+import { sqlList } from "#server/repositories/sql-list";
 import { auditLinks, auditPages } from "#server/db/schema.postgres";
 
 import type { AuditExecutor } from "./audit-frontier.repo";
@@ -46,4 +47,23 @@ export async function removeBatch(
     returning 1
   `);
   return removed.length;
+}
+
+/** Distinct internal source pages linking to each target page of a run. */
+export async function distinctInboundCounts(
+  runId: number,
+  targetPageIds: number[],
+): Promise<Map<number, number>> {
+  if (targetPageIds.length === 0) return new Map();
+
+  const rows = (await db.execute(sql`
+    SELECT to_page_id::int AS "pageId", COUNT(DISTINCT from_page_id)::int AS n
+    FROM audit_links
+    WHERE run_id = ${runId}
+      AND to_page_id IN (${sqlList(targetPageIds)})
+      AND from_page_id <> to_page_id
+    GROUP BY to_page_id
+  `)) as unknown as { pageId: number; n: number }[];
+
+  return new Map(rows.map((row) => [row.pageId, row.n]));
 }

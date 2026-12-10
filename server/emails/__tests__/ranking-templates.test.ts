@@ -152,6 +152,59 @@ describe("rankingSummary", () => {
     expect(html).not.toContain("Größte");
   });
 
+  describe("first this week", () => {
+    const first = {
+      fix: { key: "fix-http-errors" as const, count: 3, clicksAtStake: 120 },
+      cards: [
+        {
+          url: "https://meinshop.de/a",
+          possibleClicks: 14,
+          step: "shorten-title" as const,
+        },
+        { url: "https://meinshop.de/b", possibleClicks: 0, step: null },
+      ],
+      link: "https://aio.rankheld.de/project/proj_1/recommendations",
+    };
+
+    it("renders the fix row, the cards and the link in German", async () => {
+      const html = await render(
+        rankingSummary({ ...summaryProps, locale: "de", firstThisWeek: first }),
+      );
+
+      expect(html).toContain("Diese Woche zuerst");
+      expect(html).toContain("Seiten mit HTTP-Fehler: 3");
+      expect(html).toContain("120 Klicks in 28 Tagen betroffen");
+      expect(html).toContain("https://meinshop.de/a");
+      expect(html).toContain("Erster Schritt: Title kürzen");
+      expect(html).toContain("Alle Maßnahmen ansehen");
+      expect(html).toContain("/project/proj_1/recommendations");
+    });
+
+    it("renders English without German labels", async () => {
+      const html = await render(
+        rankingSummary({ ...summaryProps, locale: "en", firstThisWeek: first }),
+      );
+
+      expect(html).toContain("Do this first this week");
+      expect(html).toContain("View all actions");
+      expect(html).not.toContain("Diese Woche zuerst");
+    });
+
+    it("leaves the section out without data", async () => {
+      for (const firstThisWeek of [
+        undefined,
+        null,
+        { fix: null, cards: [], link: "l" },
+      ]) {
+        const html = await render(
+          rankingSummary({ ...summaryProps, locale: "de", firstThisWeek }),
+        );
+        expect(html).not.toContain("Diese Woche zuerst");
+        expect(html).not.toContain("Alle Maßnahmen ansehen");
+      }
+    });
+  });
+
   it("puts the week's headline number in the subject", () => {
     expect(rankingSummarySubject(summaryProps, "de")).toBe(
       "Wochenbericht meinshop.de: Sichtbarkeit +1,9",

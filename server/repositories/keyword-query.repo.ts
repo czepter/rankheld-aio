@@ -260,3 +260,49 @@ export async function upsertKeywordQueriesChunk(
     })
     .execute();
 }
+
+/* ── Recommendations (Maßnahmen) ─────────────────────────────────────────── */
+
+/** keyword_queries cuids by normalized query text, for the given texts. */
+export async function cuidsByNormalizedQueries(
+  projectId: number,
+  normalizedQueries: string[],
+): Promise<Map<string, string>> {
+  if (normalizedQueries.length === 0) return new Map();
+
+  const rows = await db
+    .select({
+      normalizedQuery: keywordQueries.normalizedQuery,
+      cuid: keywordQueries.cuid,
+    })
+    .from(keywordQueries)
+    .where(
+      and(
+        eq(keywordQueries.projectId, projectId),
+        inArray(keywordQueries.normalizedQuery, normalizedQueries),
+      ),
+    );
+
+  return new Map(rows.map((row) => [row.normalizedQuery, row.cuid]));
+}
+
+/**
+ * Queries without a target page (neither a page id nor a URL), not counting
+ * the "unassigned" row, plus the most recently seen one as an example.
+ */
+export async function countWithoutTarget(
+  projectId: number,
+): Promise<{ count: number; example: string | null }> {
+  const rows = (await db.execute(sql`
+    SELECT
+      COUNT(*)::int AS count,
+      (array_agg(query ORDER BY last_seen_date DESC NULLS LAST, query))[1] AS example
+    FROM keyword_queries
+    WHERE project_id = ${projectId}
+      AND normalized_query <> ${UNASSIGNED_KEYWORD_NORMALIZED_QUERY}
+      AND target_page_id IS NULL
+      AND (target_page_url IS NULL OR target_page_url = '')
+  `)) as unknown as { count: number; example: string | null }[];
+
+  return rows[0] ?? { count: 0, example: null };
+}

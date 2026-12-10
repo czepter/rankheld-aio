@@ -4,9 +4,13 @@ import type { EmailLocale } from "#server/emails/i18n";
 import {
   rankingSummarySubject,
   type RankingSummaryProps,
+  type SummaryFirstThisWeek,
   type SummaryGsc,
   type SummarySerp,
 } from "#server/emails/templates/rankingSummary";
+import { asSystem } from "#server/services/context";
+import { getProjectRecommendations } from "#server/services/recommendations/report";
+import { pickFirstThisWeek } from "./summary-first";
 import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
@@ -217,7 +221,45 @@ export type RunRankingSummaryDeps = {
   reserve?: typeof reserveNotification;
   release?: typeof releaseNotification;
   send?: typeof sendEmail;
+  /** Defaults to reading the stored Maßnahmen of the project. */
+  loadFirstThisWeek?: (
+    context: projectRepo.ProjectNotificationContextRow,
+    baseUrl: string,
+  ) => Promise<SummaryFirstThisWeek | null>;
 };
+
+function recommendationsLink(baseUrl: string, projectCuid: string) {
+  return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/recommendations`;
+}
+
+/**
+ * "Diese Woche zuerst". Reads what the nightly job stored; a failure here
+ * leaves the section out rather than the whole report.
+ */
+export async function loadFirstThisWeek(
+  context: projectRepo.ProjectNotificationContextRow,
+  baseUrl: string,
+): Promise<SummaryFirstThisWeek | null> {
+  try {
+    const report = await withDbRetry(() =>
+      getProjectRecommendations(
+        asSystem("ranking-summary"),
+        context.projectCuid,
+      ),
+    );
+
+    return pickFirstThisWeek(
+      report,
+      recommendationsLink(baseUrl, context.projectCuid),
+    );
+  } catch (error) {
+    log.warn(
+      { err: error, projectId: context.projectId },
+      "could not read recommendations for the weekly summary",
+    );
+    return null;
+  }
+}
 
 function rankingsLink(baseUrl: string, projectCuid: string) {
   return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/serp-tracking`;
@@ -245,7 +287,7 @@ export async function runRankingSummaryForProject(
   // GSC-only project has the performance dashboard for its clicks.
   if (rows.length === 0) return { status: "skipped", reason: "no_keywords" };
 
-  const [comparison, gsc] = await Promise.all([
+  const [comparison, gsc, firstThisWeek] = await Promise.all([
     withDbRetry(() =>
       getProjectSerpComparison(context.projectId, domain, {
         startDate: window.startDate,
@@ -254,6 +296,7 @@ export async function runRankingSummaryForProject(
       }),
     ),
     withDbRetry(() => loadGscBlock(context.projectId)),
+    (deps.loadFirstThisWeek ?? loadFirstThisWeek)(context, baseUrl),
   ]);
 
   const serp: SummarySerp = {
@@ -285,6 +328,7 @@ export async function runRankingSummaryForProject(
     link: rankingsLink(baseUrl, context.projectCuid),
     serp,
     gsc,
+    firstThisWeek,
   };
 
   try {

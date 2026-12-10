@@ -11,7 +11,7 @@ const groupId = (key: string) => `${uid}-nav-group-${key}`;
 
 const route = useRoute();
 const localePath = useLocalePath();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { projects } = await useProjectData();
 const {
   projectId,
@@ -24,10 +24,19 @@ const {
 } = useAppNav();
 
 const eventCount = useOnpageEventCount(projectId);
-const badgeText = (badge: "onpageEvents" | undefined) =>
-  badge === "onpageEvents" && eventCount.value !== null
-    ? eventCount.value.toLocaleString("de-DE")
-    : null;
+const recommendationCount = useRecommendationCount(projectId);
+/* Nothing to do shows no number rather than a zero. */
+const badgeText = (badge: "onpageEvents" | "recommendations" | undefined) => {
+  const count =
+    badge === "onpageEvents"
+      ? eventCount.value
+      : badge === "recommendations"
+        ? recommendationCount.value
+        : null;
+  if (count === null) return null;
+  if (badge === "recommendations" && count === 0) return null;
+  return count.toLocaleString(locale.value);
+};
 
 const currentProject = computed(() =>
   projectId.value
@@ -86,6 +95,12 @@ const itemClass = (active: boolean, nested = false) => [
             @click="emit('navigate')"
           >
             {{ entry.label }}
+            <span
+              v-if="badgeText(entry.badge)"
+              class="ml-auto text-[12.5px] text-fg-3 tabular-nums"
+            >
+              {{ badgeText(entry.badge) }}
+            </span>
           </NuxtLink>
 
           <div v-else class="flex flex-col">
