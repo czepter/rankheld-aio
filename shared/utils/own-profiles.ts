@@ -8,6 +8,9 @@
  * or trailing slash, no scheme, at least one path segment.
  */
 
+/** Most profiles one project can save. */
+export const MAX_OWN_PROFILES = 50;
+
 const PLATFORM_LABELS: Record<string, string> = {
   "instagram.com": "Instagram",
   "facebook.com": "Facebook",

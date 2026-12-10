@@ -61,10 +61,7 @@ const tidyId = useId();
 
 <template>
   <div class="px-4 pt-[30px] pb-14 sm:px-[34px]">
-    <RhPageHeader
-      :title="t('recommendations.title')"
-      :description="t('recommendations.description')"
-    >
+    <RhPageHeader :title="t('recommendations.title')">
       <template v-if="asOf" #actions>
         <span class="text-[13.5px] text-fg-3">{{ asOf }}</span>
       </template>
@@ -108,11 +105,7 @@ const tidyId = useId();
             v-if="response.rules.fix.length > 0"
             class="text-[13.5px] text-fg-2"
           >
-            {{
-              t("recommendations.sections.fix.subtitle", {
-                count: number(response.rules.fix.length),
-              })
-            }}
+            {{ number(response.rules.fix.length) }}
           </p>
         </div>
         <ul v-if="response.rules.fix.length > 0">
@@ -213,11 +206,7 @@ const tidyId = useId();
             v-if="response.rules.tidy.length > 0"
             class="text-[13.5px] text-fg-2"
           >
-            {{
-              t("recommendations.sections.tidy.subtitle", {
-                count: number(response.rules.tidy.length),
-              })
-            }}
+            {{ number(response.rules.tidy.length) }}
           </p>
           <button
             v-if="response.rules.tidy.length > 0"

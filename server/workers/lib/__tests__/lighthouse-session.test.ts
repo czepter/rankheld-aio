@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
 import { dirname, join, relative } from "node:path";
 
 import type { Browser } from "puppeteer-core";
@@ -150,6 +152,34 @@ describe("runGuardedLighthouse", () => {
       }),
     ).rejects.toThrow("out of time");
     expect(fake.log.slice(-2)).toEqual(["close", "disconnect"]);
+  });
+});
+
+describe("a browser that refuses the connection", () => {
+  // Through the real puppeteer: it rejects with a WebSocket event, not an
+  // `Error`, and the event reached the activity list as "[object Object]".
+  it("says why", async () => {
+    const server = createServer();
+    server.on("upgrade", (_request, socket) =>
+      socket.end(
+        "HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+      ),
+    );
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+
+    try {
+      await expect(
+        runGuardedLighthouse(
+          { ...job, endpoint: `ws://127.0.0.1:${port}/` },
+          new AbortController().signal,
+        ),
+      ).rejects.toThrow(
+        "Browserless connection failed: Unexpected server response: 429",
+      );
+    } finally {
+      server.close();
+    }
   });
 });
 

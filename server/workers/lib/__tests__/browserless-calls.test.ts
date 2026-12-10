@@ -89,14 +89,19 @@ describe("Browserless calls", () => {
     );
   });
 
-  it("runs two at once, and counts the timeout from the start of a run", async () => {
+  it("opens one browser at a time, and counts the timeout from the start of a run", async () => {
     lighthouseMock.mockImplementation(untilAborted);
-
-    const runs = [300, 300, 300].map((timeoutMs) =>
-      runLighthouse("https://example.com/", { timeoutMs }),
+    renderPageMock.mockImplementation(({ signal }: { signal: AbortSignal }) =>
+      untilAborted(null, signal),
     );
-    const outcomes = Promise.allSettled(runs);
-    await vi.waitFor(() => expect(lighthouseMock).toHaveBeenCalledTimes(2));
+
+    const outcomes = Promise.allSettled([
+      runLighthouse("https://example.com/", { timeoutMs: 300 }),
+      renderContent("https://example.com/", { timeoutMs: 300 }),
+      runLighthouse("https://example.com/", { timeoutMs: 300 }),
+    ]);
+    await vi.waitFor(() => expect(lighthouseMock).toHaveBeenCalledTimes(1));
+    expect(renderPageMock).not.toHaveBeenCalled();
 
     for (const outcome of await outcomes) {
       expect(outcome).toMatchObject({
@@ -106,8 +111,25 @@ describe("Browserless calls", () => {
         }),
       });
     }
-    // The third got a run of its own, not a timeout used up while waiting.
-    expect(lighthouseMock).toHaveBeenCalledTimes(3);
-    expect(lighthouseMock.mock.calls[2]![1].aborted).toBe(true);
+    // Each got a run of its own, not a timeout used up while waiting.
+    expect(renderPageMock).toHaveBeenCalledTimes(1);
+    expect(lighthouseMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets a caller give up while it waits for the browser", async () => {
+    lighthouseMock.mockImplementation(untilAborted);
+    const first = runLighthouse("https://example.com/", { timeoutMs: 300 });
+    first.catch(() => {});
+    await vi.waitFor(() => expect(lighthouseMock).toHaveBeenCalledTimes(1));
+
+    const abort = new AbortController();
+    const waiting = renderContent("https://example.com/", {
+      signal: abort.signal,
+    });
+    abort.abort(new Error("run cancelled"));
+
+    await expect(waiting).rejects.toThrow("run cancelled");
+    await expect(first).rejects.toThrow("Browserless request timeout");
+    expect(renderPageMock).not.toHaveBeenCalled();
   });
 });

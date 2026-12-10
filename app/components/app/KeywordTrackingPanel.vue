@@ -290,7 +290,6 @@ const readonlyClass =
           </span>
         </label>
       </div>
-      <p :class="hintClass">{{ $t("serp.detail.tracking.frequencyHint") }}</p>
     </section>
 
     <section>

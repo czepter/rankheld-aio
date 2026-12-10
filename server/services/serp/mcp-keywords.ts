@@ -5,16 +5,13 @@ import {
   searchLocations,
 } from "#server/services/dataforseo/reference-data";
 import { requireOwnedProject } from "#server/services/projects/ownership";
-import {
-  DEFAULT_SERP_LOCATION_CODE,
-  projectDomain,
-  resolveUnitInput,
-} from "#server/services/serp/constants";
+import { projectDomain } from "#server/services/serp/constants";
 import {
   createTrackedKeywords,
   type CreateTrackedKeywordsResult,
 } from "#server/services/serp/keyword-units";
 import { listTrackedKeywordDtos } from "#server/services/serp/list";
+import { resolveTrackingInput } from "#server/services/serp/tracking-defaults";
 import type { DataForSeoLocationDto } from "~~/shared/types/dataforseo";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
@@ -152,22 +149,25 @@ export async function addSerpKeywordsForMcp(
   }
 
   // Picking another location brings its language along, as in the UI's
-  // location picker; otherwise the project's default applies.
-  const projectLocationCode =
-    project.defaultSerpLocationCode ?? DEFAULT_SERP_LOCATION_CODE;
+  // location picker. Everything left out follows the same chain as the web
+  // UI's add: project default, then the owner's account default, then system.
+  const owner = {
+    userId: project.userId,
+    defaultSerpLocationCode: project.defaultSerpLocationCode,
+    defaultSerpLanguageCode: project.defaultSerpLanguageCode,
+  };
+  const baseline = await resolveTrackingInput(owner);
   const otherLocation =
-    location && location.locationCode !== projectLocationCode ? location : null;
+    location && location.locationCode !== baseline.unit.locationCode
+      ? location
+      : null;
 
-  const unit = resolveUnitInput({
-    locationCode: input.locationCode ?? projectLocationCode,
-    languageCode:
-      input.languageCode ??
-      otherLocation?.defaultLanguageCode ??
-      project.defaultSerpLanguageCode ??
-      undefined,
+  const { unit, fetchFrequency } = await resolveTrackingInput(owner, {
+    locationCode: input.locationCode,
+    languageCode: input.languageCode ?? otherLocation?.defaultLanguageCode,
     device: input.device,
+    fetchFrequency: input.fetchFrequency,
   });
-  const fetchFrequency = input.fetchFrequency ?? "medium";
 
   const result = await createTrackedKeywords(project.id, input.keywords, {
     ...unit,

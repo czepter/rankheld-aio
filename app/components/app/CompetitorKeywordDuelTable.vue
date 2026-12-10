@@ -165,6 +165,12 @@ function barText(row: (typeof tableRows.value)[number]) {
               </th>
               <th class="!text-center">
                 {{ $t("serp.competitors.detail.keywords.gap") }}
+                <span
+                  class="mx-auto flex w-[120px] justify-between font-normal"
+                >
+                  <span>{{ $t("detail.competitor.gapSide.them") }}</span>
+                  <span>{{ $t("detail.competitor.gapSide.you") }}</span>
+                </span>
               </th>
               <th>{{ $t("serp.competitors.detail.keywords.ownPage") }}</th>
               <th>{{ $t("serp.competitors.detail.keywords.rivalPage") }}</th>
@@ -238,9 +244,6 @@ function barText(row: (typeof tableRows.value)[number]) {
           </tbody>
         </table>
       </div>
-      <p class="mt-2.5 text-[13px] text-fg-2">
-        {{ $t("detail.competitor.gapCaption") }}
-      </p>
       <button
         v-if="sortedRows.length > VISIBLE"
         type="button"

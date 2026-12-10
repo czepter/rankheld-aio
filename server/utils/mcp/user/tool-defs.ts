@@ -13,6 +13,11 @@ import {
   rankheldListSerpKeywordsDef,
   rankheldAddSerpKeywordsDef,
 } from "./tools/serp-keywords";
+import {
+  rankheldListOwnProfilesDef,
+  rankheldAddOwnProfilesDef,
+  rankheldRemoveOwnProfilesDef,
+} from "./tools/own-profiles";
 import { rankheldListRecommendationsDef } from "./tools/recommendations";
 import {
   rankheldGetAnnotationTimelineDef,
@@ -39,6 +44,9 @@ export const RANKHELD_USER_TOOL_DEFS: ToolDef<any>[] = [
   rankheldSearchSerpLocationsDef,
   rankheldListSerpKeywordsDef,
   rankheldAddSerpKeywordsDef,
+  rankheldListOwnProfilesDef,
+  rankheldAddOwnProfilesDef,
+  rankheldRemoveOwnProfilesDef,
   rankheldListRecommendationsDef,
   rankheldGetAnnotationTimelineDef,
   rankheldGetMeasureBoardDef,
@@ -49,4 +57,4 @@ export const RANKHELD_USER_TOOL_DEFS: ToolDef<any>[] = [
 ];
 
 export const RANKHELD_USER_MCP_INSTRUCTIONS =
-  "OAuth-authenticated Rankheld user MCP. Read tools list projects, analyze GSC/CWV performance, read daily SERP tracking history for a keyword, list tracked SERP keywords and search SERP locations, list sync events, read the Maßnahmen recommendations, and read annotations/measures for projects the user owns. Write tools (create/update annotation, set project context, set keyword target page, add SERP keywords) are destructive and return a confirmToken on first call; re-invoke with the token to execute.";
+  "OAuth-authenticated Rankheld user MCP. Read tools list projects, analyze GSC/CWV performance, read daily SERP tracking history for a keyword, list tracked SERP keywords and search SERP locations, list own profiles, list sync events, read the Maßnahmen recommendations, and read annotations/measures for projects the user owns. Write tools (create/update annotation, set project context, set keyword target page, add SERP keywords, add/remove own profiles) are destructive and return a confirmToken on first call; re-invoke with the token to execute.";

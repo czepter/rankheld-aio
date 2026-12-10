@@ -1,13 +1,10 @@
-import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import {
   addUsdRanges,
   countSerpOperatorKeywords,
   hasSerpOperator,
   measurementsPerMonth,
-  roundUsd,
   roundUsdRange,
-  serpPagesForDepth,
   serpTaskUsd,
   usdRange,
   volumeTaskCount,
@@ -15,28 +12,28 @@ import {
   type AddCostEstimate,
   type BulkCostEstimate,
   type ProjectCostForecast,
-  type SerpCostBasis,
   type UsdRange,
-  type VolumeGroup,
 } from "~~/shared/utils/serp-cost-estimate";
+import { VOLUME_TASK_USD } from "~~/shared/utils/serp-cost-prices";
 import {
-  SERP_COST_PRICES_AS_OF,
-  VOLUME_TASK_USD,
-} from "~~/shared/utils/serp-cost-prices";
-import {
-  isSerpFetchFrequency,
   SERP_FETCH_FREQUENCIES,
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
+import { planAddKeywords } from "./add-plan";
 import {
-  normalizeSerpKeyword,
-  serpKeywordUnitKey,
-} from "~~/shared/utils/serp-keyword-normalize";
+  addRowsChange,
+  checkSerpBudget,
+  patchRowsChange,
+  type RowPatch,
+} from "./budget";
+import { DEFAULT_SERP_DEPTH, SERP_MEASUREMENT_MAX_RETRIES } from "./constants";
 import {
-  DEFAULT_SERP_DEPTH,
-  resolveUnitInput,
-  SERP_MEASUREMENT_MAX_RETRIES,
-} from "./constants";
+  costBasis,
+  forecastFromRows,
+  frequencyOrMedium,
+  monthlyRangeFor,
+  toForecastRows,
+} from "./forecast";
 
 /**
  * Cost estimate for DataForSEO runs, computed from the same inputs the real
@@ -51,30 +48,7 @@ import {
 /** Same cap as `POST …/tracked-keywords`. */
 export const MAX_ESTIMATE_KEYWORDS = 500;
 
-function basis(): SerpCostBasis {
-  return {
-    depth: DEFAULT_SERP_DEPTH,
-    pagesPerTask: serpPagesForDepth(DEFAULT_SERP_DEPTH),
-    pricesAsOf: SERP_COST_PRICES_AS_OF,
-  };
-}
-
-function frequencyOrMedium(value: string): SerpFetchFrequency {
-  return isSerpFetchFrequency(value) ? value : "medium";
-}
-
-/** Monthly cost of one tracked keyword on its cadence. */
-function monthlyRangeFor(keyword: string, frequency: SerpFetchFrequency) {
-  const unitUsd = serpTaskUsd({
-    depth: DEFAULT_SERP_DEPTH,
-    hasOperator: hasSerpOperator(keyword),
-  });
-  return usdRange(
-    unitUsd,
-    SERP_MEASUREMENT_MAX_RETRIES,
-    measurementsPerMonth(frequency),
-  );
-}
+const basis = costBasis;
 
 export type AddEstimateInput = {
   keywords: readonly string[];
@@ -92,62 +66,18 @@ export type AddEstimateInput = {
 export async function estimateAddKeywords(
   project: {
     id: number;
+    userId: string;
     defaultSerpLocationCode: number | null;
     defaultSerpLanguageCode: string | null;
   },
   input: AddEstimateInput,
 ): Promise<AddCostEstimate> {
-  const unit = resolveUnitInput({
-    locationCode:
-      input.locationCode ?? project.defaultSerpLocationCode ?? undefined,
-    languageCode:
-      input.languageCode ?? project.defaultSerpLanguageCode ?? undefined,
-    device: input.device,
-  });
-  const frequency: SerpFetchFrequency = isSerpFetchFrequency(
-    input.fetchFrequency,
-  )
-    ? input.fetchFrequency
-    : "medium";
-
-  // Normalise and deduplicate exactly as createTrackedKeywords does.
-  const candidates = new Map<string, string>();
-  for (const raw of input.keywords) {
-    const normalized = normalizeSerpKeyword(raw);
-    if (!normalized || candidates.has(normalized)) continue;
-    candidates.set(normalized, raw.trim());
-  }
-
-  // A project already tracking the unit — active or paused — makes the insert
-  // a no-op (unique project × unit), so it triggers no task.
-  const trackedRows = (
-    await trackedKeywordRepo.listByProject(project.id)
-  ).filter((row) => candidates.has(row.normalizedKeyword));
-  const trackedUnits = await serpKeywordRepo.findByIds([
-    ...new Set(trackedRows.map((row) => row.serpKeywordId)),
-  ]);
-  const alreadyTrackedKeys = new Set(
-    trackedUnits.map((row) =>
-      serpKeywordUnitKey({
-        normalizedKeyword: row.normalizedKeyword,
-        locationCode: row.locationCode,
-        languageCode: row.languageCode,
-        device: row.device as typeof unit.device,
-      }),
-    ),
-  );
-
-  const newKeywords: string[] = [];
-  let alreadyTracked = 0;
-  for (const [normalizedKeyword, raw] of candidates) {
-    if (
-      alreadyTrackedKeys.has(serpKeywordUnitKey({ normalizedKeyword, ...unit }))
-    ) {
-      alreadyTracked += 1;
-    } else {
-      newKeywords.push(raw);
-    }
-  }
+  const {
+    unit,
+    fetchFrequency: frequency,
+    newKeywords,
+    alreadyTracked,
+  } = await planAddKeywords(project, input.keywords, input);
 
   let oneTime: UsdRange = ZERO_USD_RANGE;
   let monthly: UsdRange = ZERO_USD_RANGE;
@@ -195,6 +125,11 @@ export async function estimateAddKeywords(
     operatorKeywords: countSerpOperatorKeywords(newKeywords),
     oneTime: roundUsdRange(oneTime),
     monthly: roundUsdRange(monthly),
+    budget: await checkSerpBudget(
+      project.id,
+      () => addRowsChange(newKeywords, unit, frequency),
+      { userId: project.userId },
+    ),
   };
 }
 
@@ -208,6 +143,11 @@ export async function estimateAddKeywords(
 export async function estimateBulkKeywords(
   projectId: number,
   trackedKeywordCuids: readonly string[],
+  /**
+   * The action the caller is about to submit. Only used for `budget`; without
+   * it there is nothing to check against the budget and `budget` is `null`.
+   */
+  action?: RowPatch,
 ): Promise<BulkCostEstimate> {
   const wanted = new Set(trackedKeywordCuids);
   const rows = (await trackedKeywordRepo.listByProject(projectId)).filter(
@@ -266,6 +206,11 @@ export async function estimateBulkKeywords(
       high: roundUsdRange(byFrequencyAll.high),
     },
     reactivate: roundUsdRange(reactivate),
+    budget: action
+      ? await checkSerpBudget(projectId, () =>
+          patchRowsChange(new Set(rows.map((row) => row.cuid)), action),
+        )
+      : null,
   };
 }
 
@@ -280,35 +225,5 @@ export async function getProjectMonthlyForecast(
   const active = (await trackedKeywordRepo.listByProject(projectId)).filter(
     (row) => row.active,
   );
-
-  let serp: UsdRange = ZERO_USD_RANGE;
-  for (const row of active) {
-    serp = addUsdRanges(
-      serp,
-      monthlyRangeFor(row.keyword, frequencyOrMedium(row.fetchFrequency)),
-    );
-  }
-
-  let volumeUsd = 0;
-  if (active.length > 0) {
-    const units = await serpKeywordRepo.findByIds(
-      active.map((row) => row.serpKeywordId),
-    );
-    const groups: VolumeGroup[] = units.map((unit) => ({
-      locationCode: unit.locationCode,
-      languageCode: unit.languageCode,
-      keywords: 1,
-    }));
-    volumeUsd = roundUsd(volumeTaskCount(groups) * VOLUME_TASK_USD);
-  }
-
-  return {
-    ...basis(),
-    keywords: active.length,
-    serp: roundUsdRange(serp),
-    volumeUsd,
-    total: roundUsdRange(
-      addUsdRanges(serp, { typicalUsd: volumeUsd, worstCaseUsd: volumeUsd }),
-    ),
-  };
+  return forecastFromRows(await toForecastRows(active));
 }

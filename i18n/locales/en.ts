@@ -147,8 +147,81 @@ export default {
       email: "Email",
       security: "Security",
       mcp: "MCP Access",
-      mcpSetup: "Setup Guide",
+      costs: "Costs",
+      tracking: "Tracking",
       sessions: "Sessions",
+    },
+    costs: {
+      heading: "Costs",
+      budget: "Budget",
+      budgetPlaceholder: "No limit",
+      budgetSuffix: "$ / month",
+      budgetInvalid: "Enter an amount above 0, or leave the field empty.",
+      budgetSaved: "Budget saved",
+      budgetSaveFailed: "Could not save the budget",
+      typical: "Typical forecast",
+      ofBudget: "{percent}% of budget",
+      worstCase: "At most",
+      worstCaseNote: "with every retry",
+      headroom: "Headroom",
+      noLimit: "No limit",
+      overBudget: "over budget",
+      keywords: "Active keywords",
+      inProjects: "in {count} project | in {count} projects",
+      byProject: "By project",
+      projectKeywords: "{count} keyword | {count} keywords",
+      empty: "No keywords tracked yet. Costs show up once you add some.",
+      hint: "Over budget, Rankheld blocks new keywords, reactivating and faster intervals. Running tracking continues.",
+      pricesAsOf: "Prices as of {date}",
+      loadFailed: "The costs could not be loaded.",
+    },
+    tracking: {
+      heading: "Tracking",
+      description:
+        "Defaults for new projects and new keywords. Projects can have their own values.",
+      location: "Location",
+      locationHint: "Where the search takes place",
+      language: "Language",
+      languageHint: "Language of the search interface",
+      device: "Device",
+      frequency: "Interval",
+      frequencyHint: "Daily costs about seven times as much as weekly",
+      save: "Save",
+      saved: "Tracking defaults saved",
+      saveFailed: "Saving failed",
+      invalid: "These values are not valid. Check location and language.",
+      reset: "Reset to system defaults",
+      resetDone: "Tracking defaults reset",
+    },
+    mcp: {
+      heading: "MCP access",
+      server: "MCP server",
+      serverUrl: "Server URL",
+      scopes: "Scopes",
+      setup: "Set up a client",
+      customTab: "Without OAuth",
+      copy: "Copy",
+      copyCommand: "Copy command",
+      copyConfig: "Copy config",
+      copyFields: "Copy fields",
+      copied: "Copied",
+      copyFailed: "Copy failed",
+      codexHint: "Add to your Codex config, then run:",
+      oauthHint: "Server URL from above, plus these OAuth URLs.",
+      customHint:
+        "For clients without OAuth. Send the token as a bearer header.",
+      authorizeUrl: "Authorization URL",
+      tokenUrl: "Token URL",
+      registerUrl: "Registration URL",
+      clients: "Connected clients",
+      noClients: "No clients connected yet.",
+      verified: "Verified: {origin}",
+      unverified: "Unverified third-party application",
+      connectedOn: "Connected {date}",
+      scopeCount: "{count} scope | {count} scopes",
+      revoke: "Revoke",
+      revoked: "Access revoked",
+      revokeFailed: "Revoking failed",
     },
     profile: {
       heading: "Profile",
@@ -357,7 +430,6 @@ export default {
       banHelp: "Banned users cannot sign in or create new sessions.",
       ban: "Ban",
       unbanLabel: "Unban user",
-      unbanHelp: "Allow this user to sign in again.",
       unban: "Unban",
       deleteLabel: "Delete user",
       deleteHelp: "Permanently removes the user, sessions, and accounts.",
@@ -429,9 +501,6 @@ export default {
     noResults: "No results",
     propertiesLoading: "Loading properties …",
     propertiesFailed: "Could not be loaded.",
-    hintSelect: "select",
-    hintOpen: "open",
-    hintSection: "switch section",
   },
   nav: {
     groups: {
@@ -478,8 +547,6 @@ export default {
     },
   },
   audit: {
-    intro:
-      "A crawl on request: follows the internal links of {site} and checks every page it finds.",
     start: "Start audit",
     delete: "Delete",
     deleteRun: "Delete the run of {date}",
@@ -592,7 +659,7 @@ export default {
       ofAtMost: "of at most {max} pages",
       since: "for {duration}",
       latest: "Latest:",
-      newestFirst: "The newest {count} pages, filling up during the run.",
+      newestFirst: "The newest {count} pages",
       noPagesYet: "No page checked yet.",
       afterwards: "· judged when the run ends",
     },
@@ -648,7 +715,7 @@ export default {
       selectAll: "Select all pages shown",
       select: "Select {url}",
       footnote:
-        "Clicks from Search Console, last 28 days. “–”: Rankheld does not know the page there. A row opens the page's details.",
+        "Clicks from Search Console, last 28 days. “–”: Rankheld does not know the page there.",
     },
     result: {
       fetched: "Read",
@@ -763,7 +830,7 @@ export default {
     },
     trend: {
       title: "Findings by severity",
-      subtitle: "Per run, including older ones without details",
+      subtitle: "Per run",
       point: "{date}: {critical} critical, {warning} warnings, {info} notices",
     },
     fixFirst: {
@@ -1222,6 +1289,9 @@ export default {
     operatorNote:
       "{count} keyword with a search operator costs five times as much | {count} keywords with search operators cost five times as much",
     unavailable: "Estimate unavailable",
+    budgetExceeded:
+      "This exceeds your monthly budget of {limit} (forecast afterwards {after}).",
+    budgetLink: "View costs",
     forecast: "Forecast: up to {worst} per month, typically {typical}",
     frequencyOption: "{label} · up to {amount}/month",
     bulkCurrent: "Currently up to {amount}/month",
@@ -1255,8 +1325,6 @@ export default {
   },
   recommendations: {
     title: "Actions",
-    description:
-      "What is broken comes first. Below it, the pages where work pays off, with everything Search Console, SERP tracking, the site audit and Core Web Vitals know about them. Each step ticks itself once the data shows it done.",
     asOf: "As of {date} · 28 days to {end}",
     asOfOnly: "As of {date}",
     loading: "Loading …",
@@ -1279,7 +1347,6 @@ export default {
     sections: {
       fix: {
         title: "Fix",
-        subtitle: "{count} · broken or losing clicks right now",
       },
       cards: {
         title: "Opportunities",
@@ -1288,11 +1355,10 @@ export default {
       },
       done: {
         title: "Done",
-        subtitle: "all steps done · 28 days before against 28 days after",
+        subtitle: "28 days before against 28 days after",
       },
       tidy: {
         title: "Tidy up",
-        subtitle: "{count} · costs no clicks, makes the data better",
         show: "Show",
         hide: "Hide",
       },
@@ -1300,7 +1366,7 @@ export default {
     noSearchConsole: {
       title: "Search Console is not connected",
       detail:
-        "With a connected property this section shows the pages at position 5 to 20, or getting fewer clicks than their rank suggests, with the possible clicks and steps that tick themselves.",
+        "With a connected property this section shows the pages at position 5 to 20, or getting fewer clicks than their rank suggests.",
       action: "Open project settings",
     },
     rules: {
@@ -1571,7 +1637,6 @@ export default {
       },
       serpKeyword: {
         title: "Track your first keyword",
-        hint: "Measure the position of your main search terms.",
         action: "Open keywords",
       },
       pagesDiscovered: {
@@ -1582,7 +1647,6 @@ export default {
       },
       firstAnnotation: {
         title: "Add your first note",
-        hint: "See the effect of changes in the charts.",
         action: "Add note",
       },
     },
@@ -1980,8 +2044,6 @@ export default {
         frequencyTitle: "Frequency",
         frequencyPrice: "≈ {amount} / month",
         frequencyPriceUnder: "under {amount} / month",
-        frequencyHint:
-          "Weekly and monthly keep showing the last value until the next measurement.",
         assignmentTitle: "Assignment",
         pickerSearch: "Search path or URL …",
         pickerRanking: "Rank for this keyword",
@@ -2071,7 +2133,7 @@ export default {
       meta: "{competitors} competitors, {keywords} keywords, last measured {measuredAt}",
       diagnosis: {
         headline:
-          "Your visibility sits at {visibility} because you do not rank for {missing} of {total} keywords",
+          "Visibility {visibility}. No ranking for {missing} of {total} keywords.",
         detail:
           "Untapped: {missingVolume} of {totalVolume} monthly search volume ({share}).",
       },
@@ -2202,7 +2264,7 @@ export default {
           summary:
             "In the block in {present} of {total} measurement | In the block in {present} of {total} measurements",
           description:
-            "A measurement is one keyword on one measured day. The position is the place inside the block in the latest measurement that had the domain there.",
+            "Position: place in the block at the last measurement with this domain.",
           keyword: "Keyword",
           position: "Position in block",
           presence: "In block",
@@ -2315,9 +2377,6 @@ export default {
       saveError: "The note could not be saved.",
       chartMark: "Note {number}: {label}",
       chartMarkUnnumbered: "Note: {label}",
-    },
-    table: {
-      scrollHint: "Scroll sideways for more columns",
     },
     noteDialog: {
       title: "New note",
@@ -2810,8 +2869,7 @@ export default {
         onlyYou: "Only you rank",
         onlyThem: "Only they rank",
       },
-      gapCaption:
-        "Bar to the left: they are ahead of you. To the right: you are ahead of them.",
+      gapSide: { them: "they lead", you: "you lead" },
       pageFacts:
         "{count} keyword · avg. position {position} | {count} keywords · avg. position {position}",
       movement: "you {ownFrom} → {ownTo} · they {rivalFrom} → {rivalTo}",

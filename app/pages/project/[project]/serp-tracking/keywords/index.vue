@@ -6,6 +6,10 @@ import type {
 } from "~~/shared/types/serp-rankings";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { BulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
+import {
+  budgetExceededFromError,
+  type BudgetExceeded,
+} from "~/utils/account-tracking";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { emptyRowsText } from "~/utils/rh-list";
@@ -343,6 +347,7 @@ function resetPopoverFilters() {
 
 type BulkStatus =
   | { kind: "error" }
+  | { kind: "budget"; exceeded: BudgetExceeded }
   | { kind: "none-updated" }
   | { kind: "group-rule-matched"; count: number };
 
@@ -367,6 +372,7 @@ const bulkStatusMessage = computed(() => {
   if (!status) return null;
   if (status.kind === "error")
     return t("serp.keywordsPage.bulkBar.errorUpdate");
+  if (status.kind === "budget") return null;
   if (status.kind === "none-updated")
     return t("serp.keywordsPage.bulkBar.noneUpdated");
   return t("serp.keywordsPage.bulkBar.groupStillAssigned", {
@@ -402,8 +408,11 @@ async function bulkPost(path: string, body: Record<string, unknown>) {
         bulkStatus.value = { kind: "group-rule-matched", count: stillGrouped };
       }
     }
-  } catch {
-    bulkStatus.value = { kind: "error" };
+  } catch (error) {
+    const exceeded = budgetExceededFromError(error);
+    bulkStatus.value = exceeded
+      ? { kind: "budget", exceeded }
+      : { kind: "error" };
   }
 }
 
@@ -482,8 +491,13 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
         {{ $t("serp.keywordsPage.deltaColumn.pendingSecondMeasurement") }}
       </p>
 
+      <AppBudgetExceededNotice
+        v-if="bulkStatus?.kind === 'budget'"
+        :limit-usd="bulkStatus.exceeded.limitUsd"
+        :forecast-after-usd="bulkStatus.exceeded.forecastAfterUsd"
+      />
       <p
-        v-if="bulkStatusMessage"
+        v-else-if="bulkStatusMessage"
         :role="bulkStatus?.kind === 'error' ? 'alert' : 'status'"
         :class="
           bulkStatus?.kind === 'error'

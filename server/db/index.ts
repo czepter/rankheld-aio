@@ -2,6 +2,8 @@
 
 import "dotenv/config";
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
@@ -34,5 +36,34 @@ const client = postgres(url, {
   prepare: false,
   ...(Number.isFinite(poolMax) && poolMax > 0 ? { max: poolMax } : {}),
 });
-export const db = drizzlePostgres(client, { schema: postgresSchema });
+const rootDb = drizzlePostgres(client, { schema: postgresSchema });
+type Database = typeof rootDb;
+
+/**
+ * The transaction `runInTransaction` opened for the current async call chain.
+ * While it is set, `db` forwards to it, so repositories that import `db` take
+ * part in the transaction without having to be handed a handle.
+ */
+const transactionScope = new AsyncLocalStorage<Database>();
+
+export const db: Database = new Proxy(rootDb, {
+  get(target, property) {
+    const active = transactionScope.getStore() ?? target;
+    const value = Reflect.get(active, property, active);
+    // `$client` is itself a function (the postgres-js client): keep it as is.
+    return typeof value === "function" && property !== "$client"
+      ? value.bind(active)
+      : value;
+  },
+});
+
+/**
+ * Runs `fn` in one transaction. Every `db` call made inside it (however deep
+ * in the call chain) uses that transaction; nested calls become savepoints.
+ */
+export function runInTransaction<T>(fn: () => Promise<T>): Promise<T> {
+  return rootDb.transaction((tx) =>
+    transactionScope.run(tx as unknown as Database, fn),
+  );
+}
 export const schema: Schema = postgresSchema;

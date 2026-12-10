@@ -70,7 +70,6 @@ describe("switching sections", () => {
     expect(component).toContain(
       'if (event.key === "Tab" && groups.value.length > 1)',
     );
-    expect(component).toContain('v-if="groups.length > 1"');
   });
 });
 

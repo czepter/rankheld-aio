@@ -1,12 +1,21 @@
+import * as projectRepo from "#server/repositories/project.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import {
   isSerpFetchFrequency,
   maxSerpFetchFrequency,
-  type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
-import { resolveUnitInput, type SerpKeywordUnitInput } from "./constants";
+import { ServiceError } from "#server/services/errors";
+import { planAddKeywords } from "./add-plan";
+import {
+  addRowsChange,
+  assertWithinBudget,
+  checkSerpBudget,
+  withBudgetLock,
+} from "./budget";
+import type { SerpKeywordUnitInput } from "./constants";
+import { resolveTrackingInput } from "./tracking-defaults";
 
 /**
  * Write paths relocated from server/utils/serp-keywords.ts (Task 5 of the
@@ -108,6 +117,12 @@ export async function recomputeSerpKeywordFrequency(
  * Create project-scoped tracked keywords, deduplicating onto shared technical
  * units. Returns the affected serp_keyword ids so the caller can enqueue a first
  * measurement.
+ *
+ * Whatever `opts` leaves out is filled from the project's defaults, then the
+ * owner's account defaults, then the system defaults (see
+ * `resolveTrackingInput`). When the owner has a monthly SERP budget and the new
+ * keywords would push the forecast over it, this throws `ServiceError(409)`
+ * before writing anything.
  */
 export async function createTrackedKeywords(
   projectId: number,
@@ -119,12 +134,43 @@ export async function createTrackedKeywords(
     fetchFrequency?: string;
   },
 ): Promise<CreateTrackedKeywordsResult> {
-  const unit = resolveUnitInput(opts);
-  const fetchFrequency: SerpFetchFrequency = isSerpFetchFrequency(
-    opts?.fetchFrequency,
-  )
-    ? opts.fetchFrequency
-    : "medium";
+  const owner = await projectRepo.findTrackingContextById(projectId);
+  if (!owner) throw new ServiceError(404, "Project not found");
+  return withBudgetLock(
+    projectId,
+    () => createTrackedKeywordsLocked(projectId, owner, keywords, opts),
+    { userId: owner.userId },
+  );
+}
+
+async function createTrackedKeywordsLocked(
+  projectId: number,
+  owner: projectRepo.ProjectTrackingContext,
+  keywords: readonly string[],
+  opts?: {
+    locationCode?: number;
+    languageCode?: string;
+    device?: string;
+    fetchFrequency?: string;
+  },
+): Promise<CreateTrackedKeywordsResult> {
+  const { unit, fetchFrequency } = await resolveTrackingInput(owner, opts);
+
+  assertWithinBudget(
+    await checkSerpBudget(
+      projectId,
+      async () => {
+        const plan = await planAddKeywords(
+          { ...owner, id: projectId },
+          keywords,
+          opts,
+        );
+        return addRowsChange(plan.newKeywords, plan.unit, plan.fetchFrequency);
+      },
+      { userId: owner.userId },
+    ),
+  );
+
   let created = 0;
   let skipped = 0;
   const serpKeywordIds: number[] = [];
