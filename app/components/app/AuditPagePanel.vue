@@ -111,7 +111,10 @@ const facts = computed(() => {
         <h3 class="mt-6 text-[15px] font-medium text-fg">
           {{ $t("audit.structuredData.title") }}
         </h3>
-        <p v-if="!structured" class="mt-2 text-sm text-fg-2">
+        <p
+          v-if="!structured || structured.blocks === 0"
+          class="mt-2 text-sm text-fg-2"
+        >
           {{ $t("audit.structuredData.none") }}
         </p>
         <div v-else class="mt-2 space-y-3 text-sm">

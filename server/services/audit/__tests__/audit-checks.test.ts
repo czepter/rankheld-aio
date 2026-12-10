@@ -418,6 +418,10 @@ describe("structured data checks", () => {
   it("is quiet for a page without or with sound structured data", () => {
     expect(raised({ structuredData: null })).toEqual([]);
     expect(raised({ structuredData: data() })).toEqual([]);
+    // A page that was read and has no JSON-LD raises nothing.
+    expect(raised({ structuredData: data({ blocks: 0, types: [] }) })).toEqual(
+      [],
+    );
   });
 
   it("raises invalid JSON with the counts, but not on a cut document", () => {

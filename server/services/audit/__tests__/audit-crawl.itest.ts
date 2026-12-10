@@ -144,7 +144,13 @@ describeIntegration("site audit crawl", () => {
       [url("/b")]: html("B", ["/"]),
     });
     const pages = byPath(await pagesOf(run.id));
-    expect(pages["/b"]?.structuredData).toBeNull();
+    // Read and judged, with nothing to find: not the same as never judged.
+    expect(pages["/b"]?.structuredData).toEqual({
+      blocks: 0,
+      parseErrors: 0,
+      types: [],
+      features: [],
+    });
     expect(pages["/a"]?.structuredData).toEqual({
       blocks: 2,
       parseErrors: 1,

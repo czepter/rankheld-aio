@@ -81,7 +81,7 @@ export type PageSignals = {
   /** An empty application root directly in `<body>`. */
   hasAppRoot: boolean;
   scriptCount: number;
-  /** JSON-LD as judged; null when the page has none. */
+  /** JSON-LD as judged (`blocks: 0` when none); null when the page was not read. */
   structuredData: StructuredDataSummary | null;
   links: PageLink[];
   linksTruncated: boolean;
@@ -618,9 +618,10 @@ function read(input: PageSignalsInput): PageSignals {
         )
         .join(""),
     );
-  signals.structuredData = jsonLd.length
-    ? summarizeStructuredData(jsonLd)
-    : null;
+  // A page that was read is always evaluated, with `blocks: 0` when it has
+  // no JSON-LD. Null stays for pages that were not read at all, so a later
+  // audit can tell "had none" from "never judged".
+  signals.structuredData = summarizeStructuredData(jsonLd);
 
   const siteHosts = new Set(
     [...input.siteHosts].map((host) => host.toLowerCase()),

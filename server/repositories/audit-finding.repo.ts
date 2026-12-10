@@ -205,13 +205,36 @@ export async function markNew(
   previousRunId: number,
   executor: AuditFindingExecutor = db,
 ): Promise<void> {
-  await executor.execute(sql`
-    update ${auditFindings} as current set is_new = not exists (
-      select 1 from ${auditFindings} as previous
-      where previous.run_id = ${previousRunId}
-        and previous.check_id = current.check_id
-        and previous.url = current.url
+  /*
+   * Structured data was not judged before the audit read it. A previous run
+   * with no judged page has no findings of this kind to compare with: every
+   * finding would look new. Those get no comparison (null) instead.
+   */
+  const [judged] = await executor
+    .select({ pageId: auditPages.id })
+    .from(auditPages)
+    .where(
+      and(
+        eq(auditPages.runId, previousRunId),
+        sql`${auditPages.structuredData} is not null`,
+      ),
     )
+    .limit(1);
+  const structuredDataComparable = judged !== undefined;
+
+  await executor.execute(sql`
+    update ${auditFindings} as current set is_new = case
+      when current.check_id in (${sql.join(
+        STRUCTURED_DATA_ALL_CHECK_IDS.map((id) => sql`${id}`),
+        sql`, `,
+      )}) and not ${structuredDataComparable}::boolean then null
+      else not exists (
+        select 1 from ${auditFindings} as previous
+        where previous.run_id = ${previousRunId}
+          and previous.check_id = current.check_id
+          and previous.url = current.url
+      )
+    end
     where current.run_id = ${runId}
   `);
 }

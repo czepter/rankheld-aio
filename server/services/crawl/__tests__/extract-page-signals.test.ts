@@ -476,11 +476,15 @@ describe("structured data", () => {
   const script = (json: string, type = "application/ld+json") =>
     `<script type="${type}">${json}</script>`;
 
-  it("is null without JSON-LD, other scripts included", () => {
-    expect(read(page("<script>var a = 1</script>")).structuredData).toBeNull();
+  const none = { blocks: 0, parseErrors: 0, types: [], features: [] };
+
+  it("is evaluated with no blocks for a page without JSON-LD, other scripts included", () => {
+    expect(read(page("<script>var a = 1</script>")).structuredData).toEqual(
+      none,
+    );
     expect(
       read(page("", script("{}", "application/json"))).structuredData,
-    ).toBeNull();
+    ).toEqual(none);
   });
 
   it("judges every JSON-LD script, whatever the case or parameters", () => {

@@ -1,4 +1,9 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { db } from "#server/db";
+import { auditFindings, auditPages } from "#server/db/schema.postgres";
+import type { StructuredDataSummary } from "~~/shared/types/structured-data";
 
 import * as auditFindingRepo from "#server/repositories/audit-finding.repo";
 import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
@@ -1254,6 +1259,99 @@ describeIntegration("onpage events repositories", () => {
         ["static", "dynamic"],
         ["dynamic", "static"],
       ]);
+    });
+  });
+
+  describe("markNew for structured data", () => {
+    const check = "structured-data-breadcrumb-errors";
+    const finding = (url: string) => ({
+      checkId: check,
+      url,
+      severity: "warning" as const,
+      isNew: null,
+    });
+    const seedPage = (
+      runId: number,
+      structuredData: StructuredDataSummary | null,
+    ) =>
+      db.insert(auditPages).values({
+        runId,
+        url: "/1",
+        source: "start",
+        crawlResult: "fetched",
+        structuredData,
+      });
+    const evaluated: StructuredDataSummary = {
+      blocks: 0,
+      parseErrors: 0,
+      types: [],
+      features: [],
+    };
+
+    async function flags(runId: number) {
+      const rows = await db
+        .select({ url: auditFindings.url, isNew: auditFindings.isNew })
+        .from(auditFindings)
+        .where(eq(auditFindings.runId, runId))
+        .orderBy(auditFindings.url);
+      return rows.map((row) => row.isNew);
+    }
+
+    it("leaves findings uncompared when the previous run never judged structured data", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser();
+        const project = await makeProject({ userId: user.id });
+        const previous = await makeAuditRunWithFindings({
+          projectId: project.id,
+          finishedAt: daysAgo(3),
+        });
+        await seedPage(previous.id, null);
+        const run = await makeAuditRunWithFindings({
+          projectId: project.id,
+          finishedAt: daysAgo(1),
+          findings: [
+            finding("/1"),
+            { ...finding("/2"), checkId: "title-missing" },
+          ],
+        });
+
+        await auditFindingRepo.markNew(run.id, previous.id);
+        // The structured data finding has nothing to compare with; others do.
+        expect(await flags(run.id)).toEqual([null, true]);
+        expect(
+          await auditFindingRepo.listNewStructuredDataCounts(
+            project.id,
+            daysAgo(7),
+          ),
+        ).toEqual([]);
+      });
+    });
+
+    it("marks a finding new when the previous run judged structured data", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser();
+        const project = await makeProject({ userId: user.id });
+        const previous = await makeAuditRunWithFindings({
+          projectId: project.id,
+          finishedAt: daysAgo(3),
+          findings: [finding("/1")],
+        });
+        await seedPage(previous.id, evaluated);
+        const run = await makeAuditRunWithFindings({
+          projectId: project.id,
+          finishedAt: daysAgo(1),
+          findings: [finding("/1"), finding("/2")],
+        });
+
+        await auditFindingRepo.markNew(run.id, previous.id);
+        expect(await flags(run.id)).toEqual([false, true]);
+        expect(
+          await auditFindingRepo.listNewStructuredDataCounts(
+            project.id,
+            daysAgo(7),
+          ),
+        ).toMatchObject([{ checkId: check, pages: 1 }]);
+      });
     });
   });
 });
