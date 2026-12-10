@@ -68,18 +68,19 @@ describe("AppSidebar one-level nav", () => {
       "/serp-tracking/keywords",
       "/serp-tracking/keywords/groups",
       "/serp-tracking/competitors",
-      "/serp-tracking/settings",
     ]) {
       expect(source).toContain(path);
     }
+    expect(source).not.toContain("/serp-tracking/settings");
     expect(source).not.toContain("/settings/serp-tracking");
   });
 
-  it("keeps the sync sub-page reachable from the project settings", () => {
+  it("keeps every settings sub-page reachable from the project settings", () => {
     expect(source).toContain("nav.bottom.projectSettings");
-    expect(read("../../pages/project/[project]/settings/index.vue")).toContain(
-      "/settings/syncs",
-    );
+    const settings = read("../../pages/project/[project]/settings.vue");
+    for (const page of ["search-console", "serp-tracking", "project"]) {
+      expect(settings).toContain("${base}/" + page);
+    }
   });
 
   it("folds a group with a button that never navigates", () => {

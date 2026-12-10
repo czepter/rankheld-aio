@@ -104,7 +104,7 @@ describe("Search Console Übersicht", () => {
 
     expect(view).toContain('v-if="!connected"');
     expect(view).toContain("Search Console nicht verbunden.");
-    expect(view).toContain("`${projectBase}/settings/syncs`");
+    expect(view).toContain("`${projectBase}/settings/search-console`");
     expect(view.indexOf("<template v-else>")).toBeLessThan(
       view.indexOf("<RhKpiStrip"),
     );

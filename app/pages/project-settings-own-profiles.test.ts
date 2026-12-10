@@ -5,7 +5,7 @@ import { germanT } from "../test/locale-t";
 
 const page = readFileSync(
   fileURLToPath(
-    new URL("./project/[project]/settings/index.vue", import.meta.url),
+    new URL("./project/[project]/settings/serp-tracking.vue", import.meta.url),
   ),
   "utf8",
 );
@@ -25,6 +25,11 @@ describe("project settings: own profiles", () => {
     expect(page).toContain("ownProfiles.invalid");
     expect(page).toContain("ownProfiles.duplicate");
     expect(page).toContain('role="alert"');
+  });
+
+  it("keeps the data hooks of the list", () => {
+    expect(page).toContain("data-own-profiles");
+    expect(page).toContain("data-profile-stat");
   });
 
   it("has a remove button per profile and a stat line", () => {
@@ -52,7 +57,7 @@ describe("project settings: own profiles", () => {
     expect(
       germanT("ownProfiles.addressContains", { text: "50mmfreunde" }),
     ).toBe("Adresse enthält „50mmfreunde“.");
-    expect(germanT("ownProfiles.adopt")).toBe("Als eigenes Profil");
+    expect(germanT("ownProfiles.adopt")).toBe("Übernehmen");
     expect(germanT("ownProfiles.statNone")).toBe("in keiner SERP");
     expect(germanT("ownProfiles.stat", { count: 3, rank: 2 }, 3)).toBe(
       "in 3 SERPs · bester Platz 2",
@@ -62,7 +67,7 @@ describe("project settings: own profiles", () => {
   it("reads like the design", () => {
     expect(germanT("ownProfiles.title")).toBe("Eigene Profile");
     expect(germanT("ownProfiles.description")).toBe(
-      "Treffer dieser Adressen zählen in jeder SERP als „du“.",
+      "Treffer auf diesen Adressen zählen in jeder SERP als „du“, auch außerhalb deiner Domain.",
     );
     expect(germanT("ownProfiles.invalid")).toBe("Das ist keine Profiladresse.");
   });

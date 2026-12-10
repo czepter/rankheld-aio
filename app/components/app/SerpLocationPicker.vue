@@ -4,10 +4,15 @@ import type {
   DataForSeoLocationDto,
 } from "~~/shared/types/dataforseo";
 
-const props = defineProps<{
-  /** Shows only the country and region, or only the language. */
-  only?: "location" | "language";
-}>();
+const props = withDefaults(
+  defineProps<{
+    /** "row" puts country, region and language side by side from `sm` up. */
+    layout?: "stack" | "row";
+    /** Shows only the country and region, or only the language. */
+    only?: "location" | "language";
+  }>(),
+  { layout: "stack", only: undefined },
+);
 const showLocation = computed(() => props.only !== "language");
 const showLanguage = computed(() => props.only !== "location");
 
@@ -170,7 +175,13 @@ function formatLocationName(name: string) {
 </script>
 
 <template>
-  <div class="space-y-3">
+  <div
+    :class="
+      props.layout === 'row'
+        ? 'grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]'
+        : 'space-y-3'
+    "
+  >
     <div v-if="showLocation" class="space-y-1.5">
       <Label>{{ $t("detail.location.country") }}</Label>
       <Combobox

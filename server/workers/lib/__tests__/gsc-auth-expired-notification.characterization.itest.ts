@@ -223,7 +223,7 @@ describeIntegration("notifyGscAuthExpired characterization", () => {
       projectName: context!.projectName,
       propertyUrl: context!.propertyUrl,
       googleAccountEmail: context!.googleAccountEmail,
-      link: `https://aio.rankheld.de/project/${context!.projectCuid}/settings/syncs`,
+      link: `https://aio.rankheld.de/project/${context!.projectCuid}/settings/search-console`,
     });
   });
 

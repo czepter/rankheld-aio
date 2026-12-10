@@ -225,8 +225,8 @@ export function buildSetupProgress(
 
 /** Where a step's action points, relative to the project. `null`: no link. */
 const STEP_PATHS: Record<SetupStepKey, string | null> = {
-  gscConnected: "/settings/syncs",
-  gscFirstData: "/settings/syncs",
+  gscConnected: "/settings/search-console",
+  gscFirstData: "/settings/search-console",
   serpKeyword: "/serp-tracking/keywords",
   pagesDiscovered: "/onpage/sitemaps",
   // Opens the chart's annotation dialog; the annotations page cannot create.

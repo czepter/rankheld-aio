@@ -62,7 +62,7 @@ function normalizeConnectionVersion(value: Date | string) {
 
 function reconnectLink(baseUrl: string, projectCuid: string) {
   const trimmedBase = baseUrl.replace(/\/+$/, "");
-  return `${trimmedBase}/project/${encodeURIComponent(projectCuid)}/settings/syncs`;
+  return `${trimmedBase}/project/${encodeURIComponent(projectCuid)}/settings/search-console`;
 }
 
 function notificationKey(

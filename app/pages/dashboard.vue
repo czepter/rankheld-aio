@@ -174,7 +174,7 @@ const createProject = async () => {
             localePath(
               card.synced
                 ? `/project/${card.id}`
-                : `/project/${card.id}/settings/syncs`,
+                : `/project/${card.id}/settings/search-console`,
             )
           "
           class="flex h-full flex-col rounded-xl px-[22px] pt-5 pb-[18px] no-underline focus-visible:outline-2 focus-visible:outline-ring"

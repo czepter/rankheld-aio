@@ -525,7 +525,6 @@ export default {
       keywords: "Keywords",
       groups: "Groups",
       competitors: "Competitors",
-      settings: "Settings",
     },
     onpage: {
       overview: "Overview",
@@ -2276,15 +2275,17 @@ export default {
       },
     },
     settings: {
-      title: "Settings",
-      defaultsCardTitle: "Default settings",
-      defaultsCardDescription: "For newly tracked keywords.",
-      locationLabel: "Default location",
-      languageLabel: "Default language",
+      title: "SERP tracking",
+      description:
+        "Defaults for new keywords and the addresses that count as your own.",
+      locationCardTitle: "Location for new keywords",
+      locationCardDescription:
+        "Applies when you pick nothing else while adding.",
       save: "Save",
       saving: "Saving…",
-      saveSuccess: "Saved.",
-      saveError: "Failed to save. Please try again.",
+      saveHint: "Existing keywords keep their location.",
+      saveSuccess: "SERP defaults saved",
+      saveError: "Saving failed",
     },
     device: {
       desktop: "Desktop",
@@ -2316,7 +2317,8 @@ export default {
   },
   ownProfiles: {
     title: "Own profiles",
-    description: "Results on these addresses count as “you” in every SERP.",
+    description:
+      "Results on these addresses count as “you” in every SERP, even outside your domain.",
     empty: "No profiles yet.",
     inputLabel: "Profile address",
     placeholder: "instagram.com/yourname",
@@ -2333,7 +2335,7 @@ export default {
     inSerps: "in {count} SERP | in {count} SERPs",
     titleContains: "title contains “{text}”.",
     addressContains: "address contains “{text}”.",
-    adopt: "Add as own profile",
+    adopt: "Use",
     error: "Saving failed",
   },
   detail: {
