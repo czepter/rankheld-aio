@@ -100,6 +100,21 @@ const QUEUE_DEFINITIONS = {
   },
   gscFreshnessProbe: { name: "gsc-freshness-probe", jobOptions: {} },
   gscIncremental: { name: "gsc-incremental", jobOptions: {} },
+  /**
+   * Search Console's sitemaps and URL inspections for one property. A run is
+   * several minutes of paced calls (600 inspections at 150 ms or more apart),
+   * and each result is written as it arrives, so a retry resumes where the
+   * last attempt stopped. The backoff starts at a minute: a quota or an
+   * outage does not clear in seconds.
+   */
+  gscSiteHealth: {
+    name: "gsc-site-health",
+    jobOptions: {
+      backoff: { type: "exponential", delay: 60_000 },
+      removeOnComplete: { age: 7 * DAY, count: 200 },
+      removeOnFail: { age: 30 * DAY, count: 200 },
+    },
+  },
   pageDiscovery: { name: "page-discovery", jobOptions: {} },
   renderingDetect: { name: "rendering-detect", jobOptions: {} },
 
@@ -296,6 +311,7 @@ export const processorConfig = {
     name: "gsc-freshness-probe-processor",
   },
   gscIncremental: { concurrency: 4, name: "gsc-incremental-processor" },
+  gscSiteHealth: { concurrency: 2, name: "gsc-site-health-processor" },
   pageStatusCheck: { concurrency: 4, name: "page-status-processor" },
   unassignedKeywordDerive: {
     concurrency: 1,

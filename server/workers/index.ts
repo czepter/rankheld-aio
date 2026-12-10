@@ -11,6 +11,7 @@ import {
 import { createWorker } from "./queues";
 import { processGscBackfill } from "./processors/gsc-backfill";
 import { processGscFreshnessProbe } from "./processors/gsc-freshness-probe";
+import { processGscSiteHealth } from "./processors/gsc-site-health";
 import { processGscIncremental } from "./processors/gsc-incremental";
 import { processPageDiscovery } from "./processors/page-discovery";
 import { processRenderingDetection } from "./processors/rendering-detect";
@@ -44,6 +45,7 @@ import {
   scheduleMonthlyDataForSeoLocationsSync,
   scheduleSerpReconcile,
   scheduleDailySiteAuditTick,
+  scheduleGscSiteHealth,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -67,6 +69,8 @@ export async function startWorkers() {
   );
 
   queueWorkers.push(createWorker("gsc-incremental", processGscIncremental, 4));
+
+  queueWorkers.push(createWorker("gsc-site-health", processGscSiteHealth, 2));
 
   queueWorkers.push(createWorker("page-discovery", processPageDiscovery, 4));
 
@@ -156,6 +160,8 @@ export async function startWorkers() {
     cronJobs.push(rankingSummaryCron);
     const siteAuditCron = await scheduleDailySiteAuditTick();
     cronJobs.push(siteAuditCron);
+    const gscSiteHealthCron = await scheduleGscSiteHealth();
+    cronJobs.push(gscSiteHealthCron);
     log.info({ schedules: cronJobs.length }, "cron schedules registered");
   } catch (error) {
     log.error({ err: error }, "failed to set up cron schedules");
