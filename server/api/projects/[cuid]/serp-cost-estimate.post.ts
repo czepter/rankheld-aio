@@ -7,8 +7,10 @@ import {
   estimateBulkKeywords,
   MAX_ESTIMATE_KEYWORDS,
 } from "#server/services/serp/cost-estimate";
+import type { RowPatch } from "#server/services/serp/budget";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
+import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type {
   AddCostEstimate,
   BulkCostEstimate,
@@ -22,6 +24,9 @@ type EstimateBody = {
   fetchFrequency?: unknown;
   locationCode?: unknown;
   languageCode?: unknown;
+  // Bulk only: the action about to be submitted, so the response can say
+  // whether it would break the monthly budget.
+  active?: unknown;
 };
 
 // Same input shape as POST tracked-keywords (newline/comma blob or array), but
@@ -92,7 +97,16 @@ export default defineEventHandler(
         if (ids.length > MAX_BULK_TRACKED_KEYWORD_IDS) {
           throw createError({ statusCode: 400, message: "Too many ids" });
         }
-        return await estimateBulkKeywords(project.id, ids);
+        const action: RowPatch = {};
+        if (typeof body.active === "boolean") action.active = body.active;
+        if (isSerpFetchFrequency(body.fetchFrequency)) {
+          action.fetchFrequency = body.fetchFrequency;
+        }
+        return await estimateBulkKeywords(
+          project.id,
+          ids,
+          Object.keys(action).length > 0 ? action : undefined,
+        );
       }
 
       throw createError({ statusCode: 400, message: "Invalid action" });

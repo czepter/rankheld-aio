@@ -6,6 +6,11 @@ import {
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
 import {
+  budgetExceededFromError,
+  SYSTEM_TRACKING_DEFAULTS,
+  type BudgetExceeded,
+} from "~/utils/account-tracking";
+import {
   formatUsdEstimate,
   type AddCostEstimate,
 } from "~~/shared/utils/serp-cost-estimate";
@@ -25,10 +30,13 @@ const { t, locale } = useI18n();
 
 const open = ref(false);
 const keywordsInput = ref("");
-const device = ref<SerpKeywordDevice>("desktop");
-const fetchFrequency = ref<SerpFetchFrequency>("medium");
+// Null until the user picks: an unset value is left out of the request, so the
+// server resolves it (account default, then system default).
+const device = ref<SerpKeywordDevice | null>(null);
+const fetchFrequency = ref<SerpFetchFrequency | null>(null);
 const submitting = ref(false);
 watch(open, (isOpen) => {
+  budgetBlock.value = null;
   if (isOpen && props.initialKeywords?.length) {
     keywordsInput.value = props.initialKeywords.join("\n");
   }
@@ -45,6 +53,25 @@ onMounted(openByDefault);
 watch(() => props.defaultOpen, openByDefault);
 const locationCode = ref<number | null>(null);
 const languageCode = ref<string | null>(null);
+
+// What the selects show while nothing is picked: what the server will use.
+const { data: accountTracking } = useAccountTracking();
+const shownDevice = computed(
+  () =>
+    device.value ??
+    accountTracking.value?.defaults.device ??
+    SYSTEM_TRACKING_DEFAULTS.device,
+);
+const shownFrequency = computed(
+  () =>
+    fetchFrequency.value ??
+    accountTracking.value?.defaults.fetchFrequency ??
+    SYSTEM_TRACKING_DEFAULTS.fetchFrequency,
+);
+const budgetBlock = ref<BudgetExceeded | null>(null);
+watch(keywordsInput, () => {
+  budgetBlock.value = null;
+});
 
 const serpDefaultsHeaders = import.meta.server
   ? useRequestHeaders(["cookie"])
@@ -85,8 +112,8 @@ const estimateBody = computed(() =>
     ? {
         action: "add",
         keywords: parsedKeywords.value.slice(0, MAX_KEYWORDS_PER_REQUEST),
-        device: device.value,
-        fetchFrequency: fetchFrequency.value,
+        device: device.value ?? undefined,
+        fetchFrequency: fetchFrequency.value ?? undefined,
         locationCode: locationCode.value ?? undefined,
         languageCode: languageCode.value ?? undefined,
       }
@@ -108,8 +135,10 @@ async function submit() {
     errorMessage.value = t("serp.trackDialog.errorEmpty");
     return;
   }
+  if (estimate.value?.budget?.exceeds) return;
   submitting.value = true;
   errorMessage.value = null;
+  budgetBlock.value = null;
   try {
     await $fetch<CreateTrackedKeywordsResponse>(
       `/api/projects/${encodeURIComponent(props.projectId)}/tracked-keywords`,
@@ -117,8 +146,8 @@ async function submit() {
         method: "POST",
         body: {
           keywords: parsedKeywords.value,
-          device: device.value,
-          fetchFrequency: fetchFrequency.value,
+          device: device.value ?? undefined,
+          fetchFrequency: fetchFrequency.value ?? undefined,
           locationCode: locationCode.value ?? undefined,
           languageCode: languageCode.value ?? undefined,
         },
@@ -127,8 +156,10 @@ async function submit() {
     keywordsInput.value = "";
     open.value = false;
     emit("tracked");
-  } catch {
-    errorMessage.value = t("serp.trackDialog.errorSubmit");
+  } catch (error) {
+    const exceeded = budgetExceededFromError(error);
+    if (exceeded) budgetBlock.value = exceeded;
+    else errorMessage.value = t("serp.trackDialog.errorSubmit");
   } finally {
     submitting.value = false;
   }
@@ -154,8 +185,12 @@ async function submit() {
         class="w-full rounded-sm border border-border bg-secondary px-3 py-2 text-sm"
       />
       <Select
-        :model-value="device"
-        @update:model-value="(v) => (device = v as SerpKeywordDevice)"
+        :model-value="shownDevice"
+        @update:model-value="
+          (v) => {
+            device = v as SerpKeywordDevice;
+          }
+        "
       >
         <SelectTrigger
           class="w-full"
@@ -171,8 +206,12 @@ async function submit() {
         </SelectContent>
       </Select>
       <Select
-        :model-value="fetchFrequency"
-        @update:model-value="(v) => (fetchFrequency = v as SerpFetchFrequency)"
+        :model-value="shownFrequency"
+        @update:model-value="
+          (v) => {
+            fetchFrequency = v as SerpFetchFrequency;
+          }
+        "
       >
         <SelectTrigger
           class="w-full"
@@ -244,6 +283,16 @@ async function submit() {
           </template>
         </template>
       </div>
+      <AppBudgetExceededNotice
+        v-if="estimate?.budget?.exceeds"
+        :limit-usd="estimate.budget.limitUsd"
+        :forecast-after-usd="estimate.budget.forecastAfterUsd"
+      />
+      <AppBudgetExceededNotice
+        v-else-if="budgetBlock"
+        :limit-usd="budgetBlock.limitUsd"
+        :forecast-after-usd="budgetBlock.forecastAfterUsd"
+      />
       <p v-if="errorMessage" role="alert" class="text-xs text-destructive">
         {{ errorMessage }}
       </p>
@@ -251,7 +300,10 @@ async function submit() {
         <Button variant="outline" @click="open = false">{{
           $t("serp.trackDialog.cancel")
         }}</Button>
-        <Button :disabled="submitting" @click="submit">
+        <Button
+          :disabled="submitting || estimate?.budget?.exceeds === true"
+          @click="submit"
+        >
           {{
             submitting
               ? $t("serp.trackDialog.submitting")

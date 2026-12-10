@@ -1,6 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 
 import * as projectRepo from "#server/repositories/project.repo";
+import { getAccountTrackingSettings } from "#server/services/account/tracking-settings";
 import { ServiceError } from "#server/services/errors";
 
 /**
@@ -53,11 +54,17 @@ export async function createProject(
 
   const name = input.name?.trim() || new URL(rootUrl).hostname;
 
+  // New projects start with the account's preferred SERP location and
+  // language, when it has set them.
+  const { defaults } = await getAccountTrackingSettings(userId);
+
   const rows = await projectRepo.insertProject({
     cuid: createId(),
     userId,
     name,
     rootUrl,
+    defaultSerpLocationCode: defaults.locationCode,
+    defaultSerpLanguageCode: defaults.languageCode,
   });
 
   const project = rows[0];
