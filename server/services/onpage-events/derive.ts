@@ -1,4 +1,7 @@
-import type { NewFindingsRow } from "#server/repositories/audit-finding.repo";
+import type {
+  NewFindingsRow,
+  NewStructuredDataRow,
+} from "#server/repositories/audit-finding.repo";
 import type {
   FailedRunRow,
   VitalsTransitionRow,
@@ -18,7 +21,7 @@ import type {
   OnpageEventCounts,
 } from "~~/shared/types/onpage-events";
 
-import { deriveAuditEvents } from "./derive-audit";
+import { deriveAuditEvents, deriveStructuredDataEvents } from "./derive-audit";
 import {
   deriveContentEvents,
   deriveContentRecoveries,
@@ -64,6 +67,7 @@ export type DeriveInput = {
   renderingRows?: readonly RenderingEventRow[];
   failedRuns?: readonly FailedRunRow[];
   auditRows?: readonly NewFindingsRow[];
+  structuredDataRows?: readonly NewStructuredDataRow[];
   /** URLs of recent sitemap changes, to set against the pages' latest check. */
   sitemapUrlChanges?: readonly SitemapUrlChange[];
   /** Of the removed URLs, those some sitemap still lists. */
@@ -144,6 +148,9 @@ export function deriveEvents(input: DeriveInput): DerivedEvents {
     ),
     ...(filter ? [] : sitemap.events),
     ...(filter ? [] : deriveAuditEvents(input.auditRows ?? [])),
+    ...(filter
+      ? []
+      : deriveStructuredDataEvents(input.structuredDataRows ?? [])),
   ].filter(
     (event) => !filter || (event.pageCuid && filter.has(event.pageCuid)),
   );

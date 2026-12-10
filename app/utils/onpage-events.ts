@@ -20,6 +20,10 @@ import { displayProjectRelativeUrl } from "./prototype-format";
 import { formatShortDay } from "./rh-chart";
 import type { SectionKpi } from "./section-state";
 import { projectPagePath } from "./project-page-paths";
+import {
+  STRUCTURED_DATA_CHECK_IDS,
+  type StructuredDataGroup,
+} from "~~/shared/types/structured-data";
 import { projectSitemapPath } from "~~/shared/utils/project-sitemap-paths";
 
 const TIME_ZONE = "Europe/Berlin";
@@ -35,6 +39,7 @@ export const CATEGORY_LABELS: Record<OnpageEventCategory, string> = {
   cwv: "Core Web Vitals",
   sitemaps: "Sitemaps",
   content: "Inhalt",
+  "structured-data": "Strukturierte Daten",
   audit: "Site-Audit",
 };
 
@@ -45,13 +50,25 @@ export const CATEGORY_ORDER: OnpageEventCategory[] = [
   "cwv",
   "sitemaps",
   "content",
+  "structured-data",
   "audit",
 ];
+
+const STRUCTURED_DATA_NAMES: Record<StructuredDataGroup, string> = {
+  "invalid-json": "Ungültiges JSON-LD",
+  breadcrumb: "Navigationspfade",
+  "product-snippet": "Produkt-Snippets",
+  "merchant-listing": "Händlereinträge",
+};
 
 const KIND_LABELS: Record<
   Exclude<
     OnpageEventKind,
-    "cwv-worse" | "cwv-better" | "audit-new-findings" | "sitemap-page-conflict"
+    | "cwv-worse"
+    | "cwv-better"
+    | "audit-new-findings"
+    | "sitemap-page-conflict"
+    | "structured-data-new-issues"
   >,
   string
 > = {
@@ -112,6 +129,10 @@ export function eventLabel(event: OnpageEvent): string {
   }
   if (event.kind === "audit-new-findings") {
     return `Site-Audit: ${plural(event.count, "neuer Befund", "neue Befunde")}`;
+  }
+  if (event.kind === "structured-data-new-issues") {
+    const group = event.data.structuredFeature;
+    return `Neue Probleme: ${group ? STRUCTURED_DATA_NAMES[group] : "Strukturierte Daten"}`;
   }
   if (event.kind === "sitemap-page-conflict") {
     return `In Sitemap, aber ${event.data.conflict ?? "auffällig"}`;
@@ -434,6 +455,13 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
           "Die Seite ist erreichbar und indexierbar, steht aber in keiner Sitemap mehr",
         ),
       ];
+    case "structured-data-new-issues":
+      return [
+        strong(String(data.pages ?? event.count)),
+        text(
+          data.pages === 1 ? " Seite neu betroffen" : " Seiten neu betroffen",
+        ),
+      ];
     case "audit-new-findings":
       return [
         ...[
@@ -608,6 +636,15 @@ export function eventLink(
   if (event.kind === "audit-new-findings" && event.data.auditRunCuid) {
     return `/project/${projectId}/onpage/audit/${event.data.auditRunCuid}`;
   }
+  if (
+    event.kind === "structured-data-new-issues" &&
+    event.data.auditRunCuid &&
+    event.data.structuredFeature
+  ) {
+    const check =
+      STRUCTURED_DATA_CHECK_IDS[event.data.structuredFeature].errors;
+    return `/project/${projectId}/onpage/audit/${event.data.auditRunCuid}?tab=issues&check=${check}`;
+  }
   if (event.pageCuid) {
     return projectPagePath(projectId, { id: event.pageCuid, url: event.url });
   }
@@ -623,7 +660,8 @@ export function eventLink(
 /** The URL a row names; a row for many pages or a whole audit names none. */
 export function eventPath(event: OnpageEvent, domain: string): string {
   if (event.url) return displayProjectRelativeUrl(event.url, domain);
-  return event.kind === "audit-new-findings"
+  return event.kind === "audit-new-findings" ||
+    event.kind === "structured-data-new-issues"
     ? "Audit öffnen"
     : "Mehrere Seiten";
 }

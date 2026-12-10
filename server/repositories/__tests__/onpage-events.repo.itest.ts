@@ -944,6 +944,73 @@ describeIntegration("onpage events repositories", () => {
     });
   });
 
+  it("lists the new structured data errors per run and check, and keeps them out of the audit counts", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      await makeAuditRunWithFindings({
+        projectId: project.id,
+        cuid: "run-sd",
+        finishedAt: daysAgo(3),
+        findings: [
+          {
+            checkId: "structured-data-breadcrumb-errors",
+            url: "/1",
+            severity: "warning",
+            isNew: true,
+          },
+          {
+            checkId: "structured-data-breadcrumb-errors",
+            url: "/2",
+            severity: "warning",
+            isNew: true,
+          },
+          {
+            checkId: "structured-data-breadcrumb-errors",
+            url: "/3",
+            severity: "warning",
+            isNew: false,
+          },
+          {
+            checkId: "structured-data-breadcrumb-warnings",
+            url: "/1",
+            severity: "info",
+            isNew: true,
+          },
+          {
+            checkId: "structured-data-invalid-json",
+            url: "/1",
+            severity: "warning",
+            isNew: true,
+          },
+        ],
+      });
+
+      expect(
+        await auditFindingRepo.listNewStructuredDataCounts(
+          project.id,
+          daysAgo(5),
+        ),
+      ).toEqual([
+        {
+          runCuid: "run-sd",
+          finishedMs: daysAgo(3).getTime(),
+          checkId: "structured-data-breadcrumb-errors",
+          pages: 2,
+        },
+        {
+          runCuid: "run-sd",
+          finishedMs: daysAgo(3).getTime(),
+          checkId: "structured-data-invalid-json",
+          pages: 1,
+        },
+      ]);
+      expect(
+        await auditFindingRepo.listNewFindingCounts(project.id, daysAgo(5)),
+      ).toEqual([]);
+    });
+  });
+
   it("listStatusTransitions flags loops from the chain, carries the chain only for them and reports the end", async () => {
     await withCleanDb(async () => {
       const user = await makeUser();

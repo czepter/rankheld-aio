@@ -4,6 +4,8 @@
  * here is stored; the labels are chosen by the client from `kind`.
  */
 
+import type { StructuredDataGroup } from "./structured-data";
+
 export const ONPAGE_EVENT_PERIOD_DAYS = [7, 30, 90] as const;
 export type OnpageEventPeriodDays = (typeof ONPAGE_EVENT_PERIOD_DAYS)[number];
 
@@ -16,6 +18,7 @@ export type OnpageEventCategory =
   | "cwv"
   | "sitemaps"
   | "content"
+  | "structured-data"
   | "audit";
 
 export type OnpageEventKind =
@@ -65,7 +68,8 @@ export type OnpageEventKind =
   | "page-truncated"
   | "page-untruncated"
   | "page-grown"
-  | "heading-structure-changed";
+  | "heading-structure-changed"
+  | "structured-data-new-issues";
 
 export type CwvBucket = "good" | "needs-improvement" | "poor";
 export type CwvMetric = "LCP" | "INP" | "CLS";
@@ -139,6 +143,8 @@ export type OnpageEventData = {
   newCritical?: number;
   newWarning?: number;
   newInfo?: number;
+  /** Which structured data group the new issues belong to. */
+  structuredFeature?: StructuredDataGroup;
   metric?: CwvMetric;
   valueFrom?: number;
   valueTo?: number;

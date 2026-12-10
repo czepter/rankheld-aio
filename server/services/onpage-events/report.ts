@@ -160,6 +160,7 @@ export async function getOnpageEvents(
     recoveryRows,
     renderingRows,
     auditRows,
+    structuredDataRows,
     fetchRows,
   ] = await Promise.all([
     pageRepo.listStatusTransitions(project.id, since),
@@ -171,6 +172,7 @@ export async function getOnpageEvents(
     pageRepo.listContentRecoveries(project.id, since),
     projectRenderingEventRepo.listSince(project.id, since),
     auditFindingRepo.listNewFindingCounts(project.id, since),
+    auditFindingRepo.listNewStructuredDataCounts(project.id, since),
     sitemapEventRepo.listFetchEventsSince(project.id, since),
   ]);
 
@@ -209,6 +211,7 @@ export async function getOnpageEvents(
     recoveryRows,
     renderingRows,
     auditRows,
+    structuredDataRows,
     fetchRows: watchedFetches,
     sitemapUrlChanges: urlChanges,
     stillListed,

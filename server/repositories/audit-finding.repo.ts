@@ -22,6 +22,8 @@ import {
   pages,
 } from "#server/db/schema.postgres";
 
+import { STRUCTURED_DATA_CHECK_IDS } from "~~/shared/types/structured-data";
+
 import { clicksByPage } from "./audit-page.repo";
 
 export type AuditFindingRow = typeof auditFindings.$inferSelect;
@@ -484,6 +486,10 @@ export async function listNewFindingCounts(
     where r.project_id = ${projectId}
       and r.status = 'completed'
       and r.finished_at >= ${since.toISOString()}::timestamp
+      and f.check_id not in (${sql.join(
+        STRUCTURED_DATA_ALL_CHECK_IDS.map((id) => sql`${id}`),
+        sql`, `,
+      )})
     group by r.id, r.cuid, r.finished_at
     order by r.finished_at
   `);
@@ -494,5 +500,58 @@ export async function listNewFindingCounts(
     critical: Number(row.critical),
     warning: Number(row.warning),
     info: Number(row.info),
+  }));
+}
+
+const STRUCTURED_DATA_ERROR_IDS = Object.values(STRUCTURED_DATA_CHECK_IDS).map(
+  (ids) => ids.errors,
+);
+const STRUCTURED_DATA_ALL_CHECK_IDS = Object.values(
+  STRUCTURED_DATA_CHECK_IDS,
+).flatMap((ids) => (ids.warnings ? [ids.errors, ids.warnings] : [ids.errors]));
+
+export type NewStructuredDataRow = {
+  runCuid: string;
+  finishedMs: number;
+  checkId: string;
+  pages: number;
+};
+
+/**
+ * Per finished run since `since` and error check of the structured data, the
+ * pages that are newly affected (`is_new`). Notes (info checks) are left out.
+ */
+export async function listNewStructuredDataCounts(
+  projectId: number,
+  since: Date,
+): Promise<NewStructuredDataRow[]> {
+  const rows = await db.execute<{
+    run_cuid: string;
+    finished_ms: number;
+    check_id: string;
+    pages: number;
+  }>(sql`
+    select r.cuid as run_cuid,
+      (extract(epoch from r.finished_at) * 1000)::float8 as finished_ms,
+      f.check_id as check_id,
+      count(*) as pages
+    from audit_runs r
+    join audit_findings f on f.run_id = r.id and f.is_new
+    where r.project_id = ${projectId}
+      and r.status = 'completed'
+      and r.finished_at >= ${since.toISOString()}::timestamp
+      and f.check_id in (${sql.join(
+        STRUCTURED_DATA_ERROR_IDS.map((id) => sql`${id}`),
+        sql`, `,
+      )})
+    group by r.id, r.cuid, r.finished_at, f.check_id
+    order by r.finished_at, f.check_id
+  `);
+
+  return rows.map((row) => ({
+    runCuid: row.run_cuid,
+    finishedMs: Number(row.finished_ms),
+    checkId: row.check_id,
+    pages: Number(row.pages),
   }));
 }

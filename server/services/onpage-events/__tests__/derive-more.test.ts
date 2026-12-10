@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { NewFindingsRow } from "#server/repositories/audit-finding.repo";
+import type {
+  NewFindingsRow,
+  NewStructuredDataRow,
+} from "#server/repositories/audit-finding.repo";
 import type {
   FailedRunRow,
   VitalsTransitionRow,
@@ -15,7 +18,8 @@ import type {
   StatusTransitionRow,
 } from "#server/repositories/page.repo";
 
-import { deriveAuditEvents } from "../derive-audit";
+import { deriveEvents } from "../derive";
+import { deriveAuditEvents, deriveStructuredDataEvents } from "../derive-audit";
 import {
   deriveContentEvents,
   deriveContentRecoveries,
@@ -960,6 +964,59 @@ describe("site audits", () => {
 
   it("says nothing for a run without new findings", () => {
     expect(deriveAuditEvents([row()])).toEqual([]);
+  });
+});
+
+describe("structured data issues", () => {
+  const row = (extra: Partial<NewStructuredDataRow> = {}) => ({
+    runCuid: "run-1",
+    finishedMs: at(5),
+    checkId: "structured-data-breadcrumb-errors",
+    pages: 3,
+    ...extra,
+  });
+
+  it("gives one event per run and group with the pages newly affected", () => {
+    const result = deriveStructuredDataEvents([
+      row(),
+      row({ checkId: "structured-data-invalid-json", pages: 1 }),
+      row({ checkId: "structured-data-breadcrumb-warnings" }),
+      row({ pages: 0, checkId: "structured-data-merchant-listing-errors" }),
+    ]);
+    expect(result).toHaveLength(2);
+    expect(result[0]).toMatchObject({
+      id: "structured-data-new-issues:run-1:breadcrumb",
+      kind: "structured-data-new-issues",
+      category: "structured-data",
+      severity: "warn",
+      count: 3,
+      data: {
+        auditRunCuid: "run-1",
+        structuredFeature: "breadcrumb",
+        pages: 3,
+      },
+    });
+    expect(result[1]?.data.structuredFeature).toBe("invalid-json");
+  });
+
+  it("comes through deriveEvents, unless a page group filters", () => {
+    const input = {
+      now: new Date(NOW),
+      days: 7,
+      pages: [],
+      statusRows: [],
+      signalRows: [],
+      vitalRows: [],
+      fetchRows: [],
+      structuredDataRows: [row()],
+      sitemapCuid: (url: string) => url,
+    };
+    expect(deriveEvents(input).current.map((e) => e.kind)).toEqual([
+      "structured-data-new-issues",
+    ]);
+    expect(
+      deriveEvents({ ...input, pageCuids: new Set(["p"]) }).current,
+    ).toEqual([]);
   });
 });
 
