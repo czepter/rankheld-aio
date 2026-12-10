@@ -8,7 +8,11 @@ import {
   profileStats,
   profileSuggestions,
 } from "~~/shared/utils/own-profile-suggestions";
-import { normalizeOwnProfileUrls } from "~~/shared/utils/own-profiles";
+import {
+  MAX_OWN_PROFILES,
+  normalizeOwnProfileUrl,
+  normalizeOwnProfileUrls,
+} from "~~/shared/utils/own-profiles";
 
 import type { Actor } from "#server/services/context";
 
@@ -65,4 +69,80 @@ export async function setOwnProfiles(
   );
   await projectRepo.updateOwnProfileUrlsById(project.id, normalized);
   return { urls: normalized };
+}
+
+export type AddOwnProfilesResult =
+  | {
+      status: "ok";
+      urls: string[];
+      added: string[];
+      alreadySaved: string[];
+      /** Inputs that are no usable profile address, as sent. */
+      rejected: string[];
+    }
+  /** The list would grow past `limit`; nothing was saved. */
+  | { status: "limit_exceeded"; limit: number; urls: string[] };
+
+/** Appends profiles and leaves the saved ones as they are. */
+export async function addOwnProfiles(
+  actor: Actor,
+  projectCuid: string,
+  inputs: string[],
+): Promise<AddOwnProfilesResult> {
+  const project = await requireOwnedProject(actor, projectCuid);
+  const ownDomain = projectDomain(project.rootUrl);
+  const wanted = normalizeOwnProfileUrls(inputs, ownDomain);
+  const rejected = inputs.filter(
+    (input) => !normalizeOwnProfileUrl(input, ownDomain),
+  );
+
+  let added: string[] = [];
+  let alreadySaved: string[] = [];
+  let tooMany = false;
+  const urls = await projectRepo.changeOwnProfileUrlsById(
+    project.id,
+    (current) => {
+      const saved = new Set(current.map((url) => url.toLowerCase()));
+      added = wanted.filter((url) => !saved.has(url.toLowerCase()));
+      alreadySaved = wanted.filter((url) => saved.has(url.toLowerCase()));
+      tooMany =
+        added.length > 0 && current.length + added.length > MAX_OWN_PROFILES;
+      return tooMany ? current : [...current, ...added];
+    },
+  );
+
+  if (tooMany) {
+    return { status: "limit_exceeded", limit: MAX_OWN_PROFILES, urls };
+  }
+  return { status: "ok", urls, added, alreadySaved, rejected };
+}
+
+/**
+ * Removes profiles, matching any spelling of a saved address. `notFound`
+ * lists the inputs that matched nothing.
+ */
+export async function removeOwnProfiles(
+  actor: Actor,
+  projectCuid: string,
+  inputs: string[],
+): Promise<{ urls: string[]; removed: string[]; notFound: string[] }> {
+  const project = await requireOwnedProject(actor, projectCuid);
+  const keyOf = (input: string) => normalizeOwnProfileUrl(input)?.toLowerCase();
+  const targets = new Set(inputs.map(keyOf));
+
+  let removed: string[] = [];
+  const urls = await projectRepo.changeOwnProfileUrlsById(
+    project.id,
+    (current) => {
+      removed = current.filter((url) => targets.has(url.toLowerCase()));
+      return current.filter((url) => !targets.has(url.toLowerCase()));
+    },
+  );
+
+  const removedKeys = new Set(removed.map((url) => url.toLowerCase()));
+  const notFound = inputs.filter((input) => {
+    const key = keyOf(input);
+    return !key || !removedKeys.has(key);
+  });
+  return { urls, removed, notFound };
 }

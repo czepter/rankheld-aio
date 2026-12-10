@@ -23,6 +23,9 @@ vi.mock("#server/utils/mcp/tools/handlers", () => ({
     rankheld_search_serp_locations: vi.fn().mockResolvedValue({}),
     rankheld_list_serp_keywords: vi.fn().mockResolvedValue({ keywords: [] }),
     rankheld_add_serp_keywords: vi.fn().mockResolvedValue({}),
+    rankheld_list_own_profiles: vi.fn().mockResolvedValue({ urls: [] }),
+    rankheld_add_own_profiles: vi.fn().mockResolvedValue({}),
+    rankheld_remove_own_profiles: vi.fn().mockResolvedValue({}),
     rankheld_list_recommendations: vi.fn().mockResolvedValue({ cards: [] }),
     rankheld_list_sync_events: vi.fn().mockResolvedValue({ events: [] }),
     rankheld_get_annotation_timeline: vi
@@ -47,8 +50,8 @@ function ctx(scopes: string[]): ToolRunContext {
 }
 
 describe("RANKHELD_USER_TOOL_DEFS", () => {
-  it("defines all 15 tools; reads non-destructive, writes destructive", () => {
-    expect(RANKHELD_USER_TOOL_DEFS).toHaveLength(15);
+  it("defines all 18 tools; reads non-destructive, writes destructive", () => {
+    expect(RANKHELD_USER_TOOL_DEFS).toHaveLength(18);
     const byName = Object.fromEntries(
       RANKHELD_USER_TOOL_DEFS.map((d) => [d.name, d]),
     );
@@ -132,6 +135,9 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_search_serp_locations: {},
     rankheld_list_serp_keywords: { project_cuid: "p1" },
     rankheld_add_serp_keywords: { project_cuid: "p1", keywords: ["k"] },
+    rankheld_list_own_profiles: { project_cuid: "p1" },
+    rankheld_add_own_profiles: { project_cuid: "p1", urls: ["x.com/a"] },
+    rankheld_remove_own_profiles: { project_cuid: "p1", urls: ["x.com/a"] },
     rankheld_list_recommendations: { project_cuid: "p1" },
     rankheld_list_sync_events: { project_cuid: "p1" },
     rankheld_get_annotation_timeline: { project_cuid: "p1" },
@@ -164,6 +170,9 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_search_serp_locations: "rankheld:analysis:read",
     rankheld_list_serp_keywords: "rankheld:analysis:read",
     rankheld_add_serp_keywords: "rankheld:keyword:write",
+    rankheld_list_own_profiles: "rankheld:analysis:read",
+    rankheld_add_own_profiles: "rankheld:keyword:write",
+    rankheld_remove_own_profiles: "rankheld:keyword:write",
     rankheld_list_recommendations: "rankheld:analysis:read",
     rankheld_list_sync_events: "rankheld:analysis:read",
     rankheld_get_annotation_timeline: "rankheld:analysis:read",

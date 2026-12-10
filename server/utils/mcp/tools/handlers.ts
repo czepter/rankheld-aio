@@ -6,6 +6,11 @@ import {
   upsertProjectContextForUser,
 } from "#server/services/projects/context";
 import { listProjectsPageForUser } from "#server/services/projects/list";
+import {
+  addOwnProfiles,
+  getOwnProfilesWithSuggestions,
+  removeOwnProfiles,
+} from "#server/services/projects/own-profiles";
 import { setKeywordQueryTargetPageForUser } from "#server/services/performance/target-pages";
 import { getProjectRecommendations } from "#server/services/recommendations/report";
 import { getSerpKeywordHistoryForMcp } from "#server/services/serp/mcp-history";
@@ -202,6 +207,20 @@ export function createRankheldMcpToolHandlers() {
         input as Parameters<typeof rankheldAddSerpKeywords>[0],
         auth,
         serpKeywordRepository,
+      ),
+    rankheld_list_own_profiles: ({ input, auth }: ToolHandlerInput) =>
+      getOwnProfilesWithSuggestions(auth.userId, input.project_cuid as string),
+    rankheld_add_own_profiles: ({ input, auth }: ToolHandlerInput) =>
+      addOwnProfiles(
+        auth.userId,
+        input.project_cuid as string,
+        input.urls as string[],
+      ),
+    rankheld_remove_own_profiles: ({ input, auth }: ToolHandlerInput) =>
+      removeOwnProfiles(
+        auth.userId,
+        input.project_cuid as string,
+        input.urls as string[],
       ),
     rankheld_list_recommendations: ({ input, auth }: ToolHandlerInput) =>
       rankheldListRecommendations(
