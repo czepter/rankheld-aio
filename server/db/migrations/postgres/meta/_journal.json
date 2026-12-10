@@ -372,6 +372,13 @@
       "when": 1788200000017,
       "tag": "0052_page_signal_history",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1788200000018,
+      "tag": "0053_recommendations",
+      "breakpoints": true
     }
   ]
 }

@@ -151,6 +151,15 @@ const QUEUE_DEFINITIONS = {
   rankingAlerts: { name: "ranking-alerts", jobOptions: {} },
 
   /**
+   * "Maßnahmen": the daily fan-out and the per-project recomputations that an
+   * audit run, a CWV batch, a new tracked keyword or a Search Console sync
+   * ask for. Pure reads and one write transaction, so the default retry
+   * policy fits; duplicates are dropped at `.add()` (see
+   * services/recommendations/enqueue.ts).
+   */
+  recommendations: { name: "recommendations", jobOptions: {} },
+
+  /**
    * Cache warming is the one genuinely disposable queue: it recomputes a
    * derived cache that the next t2-derive completion will recompute anyway,
    * and a miss costs a slow dashboard load, not data. Two attempts, and both
@@ -305,6 +314,7 @@ export const processorConfig = {
   onpageRollup: { concurrency: 1, name: "onpage-rollup-processor" },
   rankingSummary: { concurrency: 1, name: "ranking-summary-processor" },
   rankingAlerts: { concurrency: 1, name: "ranking-alerts-processor" },
+  recommendations: { concurrency: 2, name: "recommendations-processor" },
   cacheWarm: { concurrency: 4, name: "cache-warm-processor" },
 };
 

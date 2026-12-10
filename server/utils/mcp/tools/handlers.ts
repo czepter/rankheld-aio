@@ -7,6 +7,7 @@ import {
 } from "#server/services/projects/context";
 import { listProjectsPageForUser } from "#server/services/projects/list";
 import { setKeywordQueryTargetPageForUser } from "#server/services/performance/target-pages";
+import { getProjectRecommendations } from "#server/services/recommendations/report";
 import { getSerpKeywordHistoryForMcp } from "#server/services/serp/mcp-history";
 import * as syncEventsMcpService from "#server/services/sync-events/mcp";
 
@@ -20,6 +21,7 @@ import { rankheldGetSerpKeywordHistory } from "./serp-history";
 import { rankheldGetProjectContext, rankheldListProjects } from "./projects";
 import { rankheldSetProjectContext } from "./project-context";
 import { rankheldSetKeywordTargetPage } from "./keyword-target-pages";
+import { rankheldListRecommendations } from "./recommendations";
 import { rankheldListSyncEvents } from "./sync-events";
 import {
   rankheldCreateAnnotation,
@@ -107,6 +109,13 @@ export function createRankheldMcpToolHandlers() {
     },
   };
 
+  const recommendationsRepository = {
+    getRecommendationsForUser: (input: {
+      userId: string;
+      projectCuid: string;
+    }) => getProjectRecommendations(input.userId, input.projectCuid),
+  };
+
   // Thin delegating adapters onto the MCP-facing service functions — see
   // server/services/sync-events/mcp.ts and server/services/annotations/mcp.ts
   // (sub-project 3, Task 5). This file must not import the database
@@ -165,6 +174,12 @@ export function createRankheldMcpToolHandlers() {
         input as Parameters<typeof rankheldGetSerpKeywordHistory>[0],
         auth,
         serpHistoryRepository,
+      ),
+    rankheld_list_recommendations: ({ input, auth }: ToolHandlerInput) =>
+      rankheldListRecommendations(
+        input as Parameters<typeof rankheldListRecommendations>[0],
+        auth,
+        recommendationsRepository,
       ),
     rankheld_list_sync_events: ({ input, auth }: ToolHandlerInput) =>
       rankheldListSyncEvents(

@@ -1,4 +1,4 @@
-import { getProjectAttention } from "#server/services/performance/attention";
+import { getProjectRecommendations } from "#server/services/recommendations/report";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const { cuid } = getRouterParams(event);
 
   try {
-    return await getProjectAttention(session.user.id, cuid as string);
+    return await getProjectRecommendations(session.user.id, cuid as string);
   } catch (error) {
     handleServiceError(error);
   }

@@ -40,6 +40,7 @@ const url = (path: string) => `https://www.example.com${path}`;
 
 let userId: string;
 let projectCuid: string;
+let projectId: number;
 let ids: Record<string, number>;
 
 /** A completed, judged run of four pages; one is known to Search Console. */
@@ -47,6 +48,7 @@ async function seed() {
   userId = (await makeUser()).id;
   const project = await makeProject({ userId, rootUrl: url("/") });
   projectCuid = project.cuid;
+  projectId = project.id;
   const property = await makeGscProperty({ projectId: project.id, userId });
   const known = await makePage({ projectId: project.id, url: url("/long") });
   await db.insert(gscDailyPage).values({
@@ -372,12 +374,17 @@ describeIntegration("audit result routes", () => {
     }
   });
 
-  it("raises critical findings on the project's attention list", async () => {
-    const { getProjectAttention } =
-      await import("#server/services/performance/attention");
-    const answer = await getProjectAttention(userId, projectCuid);
-    expect(JSON.stringify(answer)).toContain(
-      '"path":"/onpage/audit/run-routes?tab=issues&severity=critical"',
+  it("raises critical findings as a fix row of Maßnahmen", async () => {
+    const { openCriticalFindings } =
+      await import("#server/services/audit/results");
+    const { fixAuditCritical } =
+      await import("#server/services/recommendations/rules/fix-audit-critical");
+    const critical = await openCriticalFindings(projectId);
+    expect(critical?.runCuid).toBe("run-routes");
+
+    const rule = fixAuditCritical({ auditCritical: critical } as never);
+    expect(rule?.path).toBe(
+      "/onpage/audit/run-routes?tab=issues&severity=critical",
     );
   });
 });
