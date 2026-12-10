@@ -285,3 +285,62 @@ describe("merchant listing", () => {
     expect(feature([ld(many)], "merchant-listing")?.items).toBe(50);
   });
 });
+
+describe("@id references", () => {
+  const { "@type": _type, ...offerBody } = offer;
+  const shoeOffer = { "@id": "#offer", "@type": "Offer", ...offerBody };
+
+  it("judges the node a reference points to, in the same graph", () => {
+    const graph = {
+      "@context": "https://schema.org",
+      "@graph": [product({ offers: { "@id": "#offer" } }), shoeOffer],
+    };
+    expect(feature([ld(graph)], "product-snippet")).toMatchObject({
+      items: 1,
+      errors: [],
+      warnings: [],
+    });
+    expect(feature([ld(graph)], "merchant-listing")).toMatchObject({
+      items: 1,
+      errors: [],
+    });
+  });
+
+  it("resolves across blocks and keeps a reference to a bad node bad", () => {
+    const stub = product({ offers: { "@id": "#offer", "@type": "Offer" } });
+    const broken = { "@id": "#offer", "@type": "Offer", availability: "x" };
+    expect(
+      feature([ld(stub), ld(shoeOffer)], "product-snippet")?.errors,
+    ).toEqual([]);
+    expect(feature([ld(stub), ld(broken)], "product-snippet")?.errors).toEqual([
+      "missing:offers.price",
+    ]);
+  });
+
+  it("does not judge a typed reference as a node of its own", () => {
+    const graph = [
+      { "@type": "Product", "@id": "#p" },
+      product({ "@id": "#p" }),
+      { "@type": "Review", itemReviewed: { "@type": "Product", "@id": "#p" } },
+    ];
+    expect(feature([ld(graph)], "product-snippet")).toMatchObject({
+      items: 1,
+      errors: [],
+    });
+  });
+
+  it("leaves an unresolvable reference as it is", () => {
+    const data = product({ offers: { "@id": "#missing" } });
+    // A reference carries no price, and nothing on the page defines it.
+    expect(feature([ld(data)], "product-snippet")).toMatchObject({ items: 1 });
+  });
+
+  it("ends a loop of references", () => {
+    const a = { "@id": "#a", "@type": "Thing", knows: { "@id": "#b" } };
+    const b = { "@id": "#b", "@type": "Thing", knows: { "@id": "#a" } };
+    const summary = summarizeStructuredData([
+      ld([a, b, product({ offers: { "@id": "#a" } })]),
+    ]);
+    expect(summary.types).toContain("Product");
+  });
+});
