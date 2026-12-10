@@ -200,12 +200,8 @@ const onDelete = async () => {
                   : $t("admin.user.banLabel")
               }}
             </p>
-            <p class="text-xs text-muted-foreground">
-              {{
-                data?.bannedAt
-                  ? $t("admin.user.unbanHelp")
-                  : $t("admin.user.banHelp")
-              }}
+            <p v-if="!data?.bannedAt" class="text-xs text-muted-foreground">
+              {{ $t("admin.user.banHelp") }}
             </p>
           </div>
           <Button variant="outline" :loading="banning" @click="toggleBan">

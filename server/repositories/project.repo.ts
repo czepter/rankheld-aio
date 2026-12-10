@@ -227,6 +227,29 @@ export async function updateOwnProfileUrlsById(
     .where(eq(projects.id, projectId));
 }
 
+/**
+ * Read-modify-write of the profile list under a row lock, so parallel changes
+ * cannot overwrite each other. Returns the stored list.
+ */
+export async function changeOwnProfileUrlsById(
+  projectId: number,
+  change: (current: string[]) => string[],
+): Promise<string[]> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ ownProfileUrls: projects.ownProfileUrls })
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .for("update");
+    const next = change(rows[0]?.ownProfileUrls ?? []);
+    await tx
+      .update(projects)
+      .set({ ownProfileUrls: next })
+      .where(eq(projects.id, projectId));
+    return next;
+  });
+}
+
 export type ProjectTrackingContext = {
   userId: string;
   defaultSerpLocationCode: number | null;

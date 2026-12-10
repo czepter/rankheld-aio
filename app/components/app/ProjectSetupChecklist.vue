@@ -18,7 +18,7 @@ import {
 const props = defineProps<{ projectId: string }>();
 const emit = defineEmits<{ "add-annotation": [] }>();
 
-const { t } = useI18n();
+const { t, te } = useI18n();
 const route = useRoute();
 const localePath = useLocalePath();
 
@@ -114,7 +114,7 @@ function hintText(step: SetupStep): string | null {
   if (step.detail === "reauth") return t(`${base}.hintReauth`);
   if (step.detail === "syncError") return t(`${base}.hintSyncError`);
   if (step.state === "running") return t(`${base}.hintRunning`);
-  return t(`${base}.hint`);
+  return te(`${base}.hint`) ? t(`${base}.hint`) : null;
 }
 
 function actionText(step: SetupStep): string | null {

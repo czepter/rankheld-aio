@@ -201,10 +201,7 @@ const categoryFromSelect = (value: string) => {
       <span aria-current="page">Ereignisse</span>
     </nav>
 
-    <RhPageHeader
-      title="Ereignisse"
-      description="Was sich auf den Seiten, bei den Core Web Vitals und in den Sitemaps geändert hat, in der Reihenfolge, in der es passiert ist. Nur Änderungen, keine Wiederholungen."
-    >
+    <RhPageHeader title="Ereignisse">
       <template #actions>
         <AppPrototypeSelectFilter
           v-model="days"
@@ -313,10 +310,8 @@ const categoryFromSelect = (value: string) => {
         aria-hidden="true"
       />
       <p>
-        <template v-if="startNote">{{ startNote }} </template>Jede Zeile ist
-        eine erkannte Änderung gegenüber dem vorherigen Stand; Statuswechsel
-        derselben Seite innerhalb von 24 Stunden werden zu einer Zeile mit
-        Zähler. Ältere Checks stehen weiterhin im Status-Verlauf jeder Seite.
+        <template v-if="startNote">{{ startNote }} </template>Statuswechsel
+        einer Seite innerhalb von 24 Stunden stehen in einer Zeile.
         <template v-if="response?.truncated">
           Geladen sind die neuesten 1.000 Ereignisse; die Zahlen oben zählen
           alle.

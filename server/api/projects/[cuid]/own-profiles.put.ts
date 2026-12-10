@@ -10,10 +10,11 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 import { setOwnProfiles } from "#server/services/projects/own-profiles";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
+import { MAX_OWN_PROFILES } from "~~/shared/utils/own-profiles";
 
 const bodySchema = z
   .object({
-    urls: z.array(z.string().max(500)).max(50),
+    urls: z.array(z.string().max(500)).max(MAX_OWN_PROFILES),
   })
   .strict();
 
