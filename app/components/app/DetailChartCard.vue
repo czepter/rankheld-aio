@@ -24,6 +24,9 @@ const props = withDefaults(
     selectableDays?: boolean;
     /** Said instead of the general text when there is nothing to draw. */
     emptyText?: string;
+    /** The chart's own metric switch. A page hides it when its KPI tiles
+     *  reach every metric. */
+    metricSwitch?: boolean;
   }>(),
   {
     marks: () => [],
@@ -31,6 +34,7 @@ const props = withDefaults(
     loading: false,
     selectableDays: false,
     emptyText: undefined,
+    metricSwitch: true,
   },
 );
 
@@ -97,7 +101,7 @@ const selectDay = (date: string) => {
       </div>
       <div class="flex max-w-full flex-wrap items-center gap-3.5">
         <RhMetricSeg
-          v-if="metrics.length > 1"
+          v-if="metricSwitch && metrics.length > 1"
           :model-value="active.key"
           :options="metrics"
           :label="$t('detail.chart.metric')"

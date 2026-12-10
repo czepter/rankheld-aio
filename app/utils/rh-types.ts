@@ -23,6 +23,8 @@ export type RhKpiItem = KpiChart & {
   tone?: DeltaTone;
   /** A neutral second line below the change. */
   note?: string;
+  /** The chart metric this tile selects; without one the tile is static. */
+  metric?: string;
 };
 
 export type RhFact = {

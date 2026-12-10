@@ -4,6 +4,7 @@ import type {
   PageGroupDetailResponse,
   PageGroupRuleInput,
 } from "~~/shared/types/page-groups";
+import { chartNeedsMetricSwitch, linkKpisToChart } from "~/utils/kpi-select";
 import type { RhFact, RhKpiItem } from "~/utils/rh-types";
 import {
   DETAIL_SPLIT_CLASS,
@@ -152,7 +153,7 @@ const pageLink = (page: { id: string; url: string }) =>
       )
     : undefined;
 
-const kpis = computed<RhKpiItem[]>(() => {
+const baseKpis = computed<RhKpiItem[]>(() => {
   const value = detail.value;
   const current = group.value;
   /* A group without members has no numbers, only zeros. */
@@ -217,6 +218,11 @@ const chartMetrics = computed(() =>
       group.value?.matchedPageCount ?? 0,
     ),
   ),
+);
+const chartKeys = computed(() => chartMetrics.value.map((m) => m.key));
+const kpis = computed(() => linkKpisToChart(baseKpis.value, chartKeys.value));
+const metricSwitch = computed(() =>
+  chartNeedsMetricSwitch(chartKeys.value, kpis.value),
 );
 
 const notes = useDetailNotes(projectId, () => ({
@@ -359,7 +365,7 @@ const saveGroup = (payload: { name: string; rules: PageGroupRuleInput[] }) => {
         }}
       </p>
 
-      <RhDetailKpiStrip :items="kpis" />
+      <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis" />
       <AppDetailState
         v-if="!hasMembers"
         kind="empty"
@@ -372,6 +378,7 @@ const saveGroup = (payload: { name: string; rules: PageGroupRuleInput[] }) => {
 
       <AppDetailChartCard
         v-model:metric="chartMetric"
+        :metric-switch="metricSwitch"
         class="mt-[22px]"
         :metrics="chartMetrics"
         :start-date="performanceFilters.startDate"

@@ -1,13 +1,23 @@
 <script setup lang="ts">
 import type { RhKpiItem } from "~/utils/rh-types";
 
-/* One card with the page's headline numbers, separated by hairlines. The
-   numbers are static: the chart has its own metric switch. A page whose cells
+/* One card with the page's headline numbers, separated by hairlines. With
+   `v-model:selected` bound, a tile that names a chart `metric` selects it, and
+   the chart shows that metric; the other tiles stay static. A page whose cells
    look different fills the `cells` slot and names their number. */
 const props = withDefaults(
   defineProps<{ items?: RhKpiItem[]; cells?: number }>(),
   { items: () => [], cells: undefined },
 );
+
+/* Bound means the parent passed a value; a model without one stays inert. */
+const selected = defineModel<string | undefined>("selected", {
+  default: undefined,
+});
+
+const { t } = useI18n();
+const pickable = (item: RhKpiItem) =>
+  selected.value !== undefined && item.metric !== undefined;
 
 const columns = computed(() =>
   Math.min(Math.max(props.cells ?? props.items.length, 1), 6),
@@ -27,6 +37,10 @@ const columns = computed(() =>
           :change="item.change"
           :tone="item.tone"
           :note="item.note"
+          :selectable="pickable(item)"
+          :selected="item.metric !== undefined && item.metric === selected"
+          :select-label="t('detail.kpi.showInChart', { label: item.label })"
+          @select="selected = item.metric"
         >
           <RhKpiChart
             :spark="item.spark"
