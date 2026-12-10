@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { OnpageEvent } from "~~/shared/types/onpage-events";
 
 import {
+  CATEGORY_LABELS,
+  CATEGORY_ORDER,
   dayHeading,
   detailText,
   eventChip,
@@ -724,5 +726,85 @@ describe("bars of events over time", () => {
     expect(eventKpis(counts, counts, 7, bars).map((kpi) => !!kpi.bars)).toEqual(
       [true, false, true, false],
     );
+  });
+});
+
+describe("Search Console events", () => {
+  it("orders structured data after content, with its label", () => {
+    expect(CATEGORY_LABELS["structured-data"]).toBe("Strukturierte Daten");
+    const order = CATEGORY_ORDER;
+    expect(order.indexOf("structured-data")).toBe(order.indexOf("content") + 1);
+  });
+
+  it("words the index events with Google's reason in German", () => {
+    const lost = event({
+      kind: "google-index-lost",
+      category: "indexing",
+      data: {
+        coverageFrom: "Submitted and indexed",
+        coverageTo: "Crawled - currently not indexed",
+      },
+    });
+    expect(eventLabel(lost)).toBe("Aus dem Google-Index gefallen");
+    expect(detailText(eventDetail(lost, DOMAIN))).toBe(
+      "Google: Gesendet und indexiert→Gecrawlt – zurzeit nicht indexiert",
+    );
+  });
+
+  it("shows the Google canonical as a path", () => {
+    const changed = event({
+      kind: "google-canonical-changed",
+      category: "indexing",
+      data: {
+        googleCanonicalFrom: "https://example.com/a",
+        googleCanonicalTo: "https://example.com/b",
+      },
+    });
+    expect(detailText(eventDetail(changed, DOMAIN))).toBe(
+      "Google wählt als Canonical /a→/b",
+    );
+  });
+
+  it("lists new rich result problems under their German type", () => {
+    const issues = event({
+      kind: "rich-result-issues-new",
+      category: "structured-data",
+      data: {
+        issueCount: 6,
+        newIssues: [
+          { type: "Breadcrumbs", severity: "ERROR", message: "Feld fehlt" },
+        ],
+      },
+    });
+    expect(detailText(eventDetail(issues, DOMAIN))).toBe(
+      "6 neue Probleme: Navigationspfade, Feld fehlt …",
+    );
+    expect(eventLabel(issues)).toBe("Neue Probleme bei strukturierten Daten");
+  });
+
+  it("words the sitemap counts and links to the sitemap", () => {
+    const errors = event({
+      kind: "gsc-sitemap-errors",
+      category: "sitemaps",
+      pageCuid: null,
+      sitemapCuid: "abc",
+      url: "https://example.com/sitemap.xml",
+      data: { countFrom: 0, countTo: 3 },
+    });
+    expect(detailText(eventDetail(errors, DOMAIN))).toBe(
+      "Fehler laut Search Console 0→3",
+    );
+    expect(eventLink(errors, "proj")).toContain("/onpage/sitemaps/");
+    expect(
+      detailText(
+        eventDetail(
+          event({
+            kind: "gsc-sitemap-warnings",
+            data: { countFrom: 1, countTo: 2 },
+          }),
+          DOMAIN,
+        ),
+      ),
+    ).toBe("Warnungen laut Search Console 1→2");
   });
 });

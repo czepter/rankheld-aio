@@ -15,6 +15,7 @@ import type {
 
 import { weekStartIso } from "~~/shared/utils/competitor-board";
 
+import { coverageLabel, richResultLabel } from "./google-index";
 import { shiftIsoDay } from "./iso-day";
 import { displayProjectRelativeUrl } from "./prototype-format";
 import { formatShortDay } from "./rh-chart";
@@ -35,6 +36,7 @@ export const CATEGORY_LABELS: Record<OnpageEventCategory, string> = {
   cwv: "Core Web Vitals",
   sitemaps: "Sitemaps",
   content: "Inhalt",
+  "structured-data": "Strukturierte Daten",
   audit: "Site-Audit",
 };
 
@@ -45,6 +47,7 @@ export const CATEGORY_ORDER: OnpageEventCategory[] = [
   "cwv",
   "sitemaps",
   "content",
+  "structured-data",
   "audit",
 ];
 
@@ -98,6 +101,15 @@ const KIND_LABELS: Record<
   "page-untruncated": "Seite wieder vollständig",
   "page-grown": "Seite stark gewachsen",
   "heading-structure-changed": "Überschriftenstruktur geändert",
+  "google-index-lost": "Aus dem Google-Index gefallen",
+  "google-index-gained": "In den Google-Index aufgenommen",
+  "google-index-reason-changed": "Grund für Nicht-Indexierung geändert",
+  "google-canonical-changed": "Google-Canonical geändert",
+  "rich-result-issues-new": "Neue Probleme bei strukturierten Daten",
+  "rich-result-issues-resolved": "Probleme bei strukturierten Daten behoben",
+  "gsc-sitemap-errors": "Search Console meldet Sitemap-Fehler",
+  "gsc-sitemap-warnings": "Search Console meldet Sitemap-Warnungen",
+  "gsc-sitemap-errors-resolved": "Sitemap-Fehler in Search Console behoben",
 };
 
 export const SEVERITY_LABELS: Record<OnpageEventSeverity, string> = {
@@ -572,6 +584,60 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
         strong(headingOutline(data.headingFrom)),
         arrow(),
         strong(headingOutline(data.headingTo)),
+      ];
+    case "google-index-lost":
+    case "google-index-gained":
+    case "google-index-reason-changed":
+      return [
+        text("Google: "),
+        strong(coverageLabel(data.coverageFrom)),
+        arrow(),
+        strong(coverageLabel(data.coverageTo)),
+      ];
+    case "google-canonical-changed":
+      return [
+        text("Google wählt als Canonical "),
+        strong(path(data.googleCanonicalFrom)),
+        arrow(),
+        strong(path(data.googleCanonicalTo)),
+      ];
+    case "rich-result-issues-new": {
+      const issues = data.newIssues ?? [];
+      const count = data.issueCount ?? issues.length;
+      return [
+        strong(plural(count, "neues Problem", "neue Probleme")),
+        text(
+          issues.length > 0
+            ? `: ${issues
+                .map(
+                  (issue) => `${richResultLabel(issue.type)}, ${issue.message}`,
+                )
+                .join("; ")}${count > issues.length ? " …" : ""}`
+            : "",
+        ),
+      ];
+    }
+    case "rich-result-issues-resolved":
+      return [
+        text("Google meldet keine Probleme mehr bei den strukturierten Daten"),
+        ...(data.issueCount
+          ? [text(" · vorher "), strong(formatCount(data.issueCount))]
+          : []),
+      ];
+    case "gsc-sitemap-errors":
+    case "gsc-sitemap-errors-resolved":
+      return [
+        text("Fehler laut Search Console "),
+        strong(formatCount(data.countFrom)),
+        arrow(),
+        strong(formatCount(data.countTo)),
+      ];
+    case "gsc-sitemap-warnings":
+      return [
+        text("Warnungen laut Search Console "),
+        strong(formatCount(data.countFrom)),
+        arrow(),
+        strong(formatCount(data.countTo)),
       ];
     case "page-discovered":
       return [text("Erstmals erfasst und in die Seitenliste aufgenommen")];

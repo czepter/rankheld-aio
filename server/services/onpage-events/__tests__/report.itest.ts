@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { db } from "#server/db";
+import {
+  gscSitemapEvents,
+  pageInspectionEvents,
+} from "#server/db/schema.postgres";
 import { ServiceError } from "#server/services/errors";
 import { getOnpageEvents } from "#server/services/onpage-events/report";
 import {
   FIXED_NOW,
   makeAuditRunWithFindings,
   makeCwvRun,
+  makeGscProperty,
   makePage,
   makePageGroup,
   makePageGroupRule,
@@ -272,6 +278,88 @@ describeIntegration("getOnpageEvents", () => {
       expect(events.some((event) => event.kind === "content-changed")).toBe(
         false,
       );
+    });
+  });
+
+  it("includes Search Console events: index status, structured data and sitemaps", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+      });
+      const page = await makePage({
+        projectId: project.id,
+        cuid: "page-gsc",
+        url: "https://example.com/a",
+        firstSeenDate: "2026-06-01",
+      });
+
+      const inspection = (
+        capturedAt: Date,
+        extra: Partial<typeof pageInspectionEvents.$inferInsert>,
+      ) =>
+        db.insert(pageInspectionEvents).values({
+          pageId: page.id,
+          projectId: project.id,
+          capturedAt,
+          verdict: "PASS",
+          coverageState: "Submitted and indexed",
+          richResultIssues: [],
+          ...extra,
+        });
+      await inspection(daysAgo(5), {});
+      await inspection(daysAgo(2), {
+        verdict: "NEUTRAL",
+        coverageState: "Crawled - currently not indexed",
+        richResultIssues: [
+          { type: "Breadcrumbs", severity: "ERROR", message: "Feld fehlt" },
+        ],
+      });
+
+      const sitemap = (capturedAt: Date, errors: number) =>
+        db.insert(gscSitemapEvents).values({
+          projectId: project.id,
+          gscPropertyId: property.id,
+          path: "https://example.com/sitemap.xml",
+          capturedAt,
+          errors,
+          warnings: 0,
+        });
+      await sitemap(daysAgo(4), 0);
+      await sitemap(daysAgo(1), 3);
+
+      const { events, counts } = await getOnpageEvents(user.id, project.cuid, {
+        days: 7,
+      });
+      expect(events.map((event) => event.kind).sort()).toEqual([
+        "google-index-lost",
+        "gsc-sitemap-errors",
+        "rich-result-issues-new",
+      ]);
+      expect(
+        events.find((e) => e.kind === "rich-result-issues-new"),
+      ).toMatchObject({
+        category: "structured-data",
+        severity: "err",
+        pageCuid: "page-gsc",
+      });
+      expect(events.find((e) => e.kind === "gsc-sitemap-errors")).toMatchObject(
+        {
+          category: "sitemaps",
+          pageCuid: null,
+          data: { countFrom: 0, countTo: 3 },
+        },
+      );
+      expect(counts.sitemaps).toBe(1);
+
+      // A page group filter leaves the page-less sitemap event out.
+      const withoutGroup = await getOnpageEvents(user.id, project.cuid, {
+        days: 7,
+        limit: 0,
+      });
+      expect(withoutGroup.counts.total).toBe(3);
     });
   });
 });

@@ -1,5 +1,7 @@
 import * as auditFindingRepo from "#server/repositories/audit-finding.repo";
 import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
+import * as gscSitemapEventRepo from "#server/repositories/gsc-sitemap-event.repo";
+import * as pageInspectionRepo from "#server/repositories/page-inspection-event.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as projectRenderingEventRepo from "#server/repositories/project-rendering-event.repo";
 import * as projectSitemapRepo from "#server/repositories/project-sitemap.repo";
@@ -161,6 +163,8 @@ export async function getOnpageEvents(
     renderingRows,
     auditRows,
     fetchRows,
+    inspectionRows,
+    gscSitemapRows,
   ] = await Promise.all([
     pageRepo.listStatusTransitions(project.id, since),
     pageRepo.listSignalTransitions(project.id, since),
@@ -172,6 +176,8 @@ export async function getOnpageEvents(
     projectRenderingEventRepo.listSince(project.id, since),
     auditFindingRepo.listNewFindingCounts(project.id, since),
     sitemapEventRepo.listFetchEventsSince(project.id, since),
+    pageInspectionRepo.listReadingsSince(project.id, since),
+    gscSitemapEventRepo.listSince(project.id, since),
   ]);
 
   /* A sitemap the user ignored or removed is no longer theirs to watch. */
@@ -210,6 +216,8 @@ export async function getOnpageEvents(
     renderingRows,
     auditRows,
     fetchRows: watchedFetches,
+    inspectionRows,
+    gscSitemapRows,
     sitemapUrlChanges: urlChanges,
     stillListed,
     sitemapCuid,

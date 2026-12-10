@@ -16,6 +16,7 @@ export type OnpageEventCategory =
   | "cwv"
   | "sitemaps"
   | "content"
+  | "structured-data"
   | "audit";
 
 export type OnpageEventKind =
@@ -65,7 +66,23 @@ export type OnpageEventKind =
   | "page-truncated"
   | "page-untruncated"
   | "page-grown"
-  | "heading-structure-changed";
+  | "heading-structure-changed"
+  | "google-index-lost"
+  | "google-index-gained"
+  | "google-index-reason-changed"
+  | "google-canonical-changed"
+  | "rich-result-issues-new"
+  | "rich-result-issues-resolved"
+  | "gsc-sitemap-errors"
+  | "gsc-sitemap-warnings"
+  | "gsc-sitemap-errors-resolved";
+
+/** A rich-result problem Google reported, as an event lists it. */
+export type OnpageRichResultIssue = {
+  type: string;
+  severity: "ERROR" | "WARNING";
+  message: string;
+};
 
 export type CwvBucket = "good" | "needs-improvement" | "poor";
 export type CwvMetric = "LCP" | "INP" | "CLS";
@@ -151,6 +168,18 @@ export type OnpageEventData = {
   added?: number;
   removed?: number;
   total?: number | null;
+  /* Search Console: Google's index status of a page (URL Inspection). */
+  /** Google's coverage state in English, as sent; the client words it. */
+  coverageFrom?: string | null;
+  coverageTo?: string | null;
+  googleCanonicalFrom?: string;
+  googleCanonicalTo?: string;
+  /** Rich results: how many problems, and up to five of the new ones. */
+  issueCount?: number;
+  newIssues?: OnpageRichResultIssue[];
+  /** Search Console sitemap counts before and after, as Google reports them. */
+  countFrom?: number;
+  countTo?: number;
   /** A sample; `added` and `removed` hold the real counts. */
   addedUrls?: string[];
   removedUrls?: string[];
