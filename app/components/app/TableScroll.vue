@@ -2,7 +2,7 @@
 import { DETAIL_TABLE_SCROLL_CLASS } from "~/utils/detail-format";
 
 /* The scroll box of a wide table. Only while columns are out of sight does it
-   say so, take the focus and name itself, so the keyboard can scroll it. */
+   take the focus and name itself, so the keyboard can scroll it. */
 defineProps<{
   /** Names the scroll area, usually with the table's heading. */
   label: string;
@@ -34,9 +34,6 @@ onBeforeUnmount(() => observer?.disconnect());
 
 <template>
   <div class="min-w-0">
-    <p v-if="overflowing" class="mb-1.5 text-[12.5px] text-fg-3">
-      {{ $t("detail.table.scrollHint") }}
-    </p>
     <div
       ref="box"
       :class="[

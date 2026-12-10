@@ -465,17 +465,6 @@ function onKeydown(event: KeyboardEvent) {
               {{ notice ? $t(`globalSearch.${notice}`) : "" }}
             </p>
           </div>
-
-          <div
-            class="flex flex-wrap gap-4 border-t border-line px-4 py-2.5 text-[12.5px] text-fg-2"
-            aria-hidden="true"
-          >
-            <span>↑↓ {{ $t("globalSearch.hintSelect") }}</span>
-            <span>↵ {{ $t("globalSearch.hintOpen") }}</span>
-            <span v-if="groups.length > 1">
-              Tab {{ $t("globalSearch.hintSection") }}
-            </span>
-          </div>
         </DialogContent>
       </DialogPortal>
     </DialogRoot>

@@ -76,9 +76,6 @@ const projectDataFilters = computed(() => ({
     ? { httpStatus: activeHttpStatusFilter.value }
     : {}),
 }));
-const dimension = computed(() =>
-  route.query.dimension === "country" ? route.query.dimension : "page",
-);
 const { pages, pagesSummary, pagesStatus } = await useProjectData(
   projectId,
   projectDataFilters,
@@ -158,7 +155,7 @@ const sumText = computed(
 
 const resetKey = computed(
   () =>
-    `${filterQueryString.value}|${activeHttpStatusFilter.value ?? ""}|${dimension.value}|${search.value}`,
+    `${filterQueryString.value}|${activeHttpStatusFilter.value ?? ""}|${search.value}`,
 );
 
 const filterQueryString = computed(() =>
@@ -255,10 +252,7 @@ const stripItems = computed(() => [
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader
-      :title="dimension === 'country' ? 'Länder' : 'Seiten'"
-      :description="description"
-    >
+    <RhPageHeader title="Seiten" :description="description">
       <template #actions>
         <AppPrototypeDateRangeFilter
           label="Zeitraum"
@@ -305,13 +299,7 @@ const stripItems = computed(() => [
       </template>
     </RhFilterBar>
 
-    <RhCard v-if="dimension === 'country'" class="mt-3.5 text-sm text-fg-2">
-      Länder-Daten werden über die Filter auf Suchanfragen und Seiten
-      angewendet.
-    </RhCard>
-
     <RhListTable
-      v-else
       class="mt-3.5"
       :columns="pageColumns"
       :rows="pageRows"
