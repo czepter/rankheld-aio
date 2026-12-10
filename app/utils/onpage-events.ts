@@ -13,9 +13,18 @@ import type {
   OnpageEventSeverity,
 } from "~~/shared/types/onpage-events";
 
+import { weekStartIso } from "~~/shared/utils/competitor-board";
+
+import { coverageLabel, richResultLabel } from "./google-index";
+import { shiftIsoDay } from "./iso-day";
 import { displayProjectRelativeUrl } from "./prototype-format";
+import { formatShortDay } from "./rh-chart";
 import type { SectionKpi } from "./section-state";
 import { projectPagePath } from "./project-page-paths";
+import {
+  STRUCTURED_DATA_CHECK_IDS,
+  type StructuredDataGroup,
+} from "~~/shared/types/structured-data";
 import { projectSitemapPath } from "~~/shared/utils/project-sitemap-paths";
 
 const TIME_ZONE = "Europe/Berlin";
@@ -31,6 +40,7 @@ export const CATEGORY_LABELS: Record<OnpageEventCategory, string> = {
   cwv: "Core Web Vitals",
   sitemaps: "Sitemaps",
   content: "Inhalt",
+  "structured-data": "Strukturierte Daten",
   audit: "Site-Audit",
 };
 
@@ -41,13 +51,25 @@ export const CATEGORY_ORDER: OnpageEventCategory[] = [
   "cwv",
   "sitemaps",
   "content",
+  "structured-data",
   "audit",
 ];
+
+const STRUCTURED_DATA_NAMES: Record<StructuredDataGroup, string> = {
+  "invalid-json": "Ungültiges JSON-LD",
+  breadcrumb: "Navigationspfade",
+  "product-snippet": "Produkt-Snippets",
+  "merchant-listing": "Händlereinträge",
+};
 
 const KIND_LABELS: Record<
   Exclude<
     OnpageEventKind,
-    "cwv-worse" | "cwv-better" | "audit-new-findings" | "sitemap-page-conflict"
+    | "cwv-worse"
+    | "cwv-better"
+    | "audit-new-findings"
+    | "sitemap-page-conflict"
+    | "structured-data-new-issues"
   >,
   string
 > = {
@@ -94,6 +116,15 @@ const KIND_LABELS: Record<
   "page-untruncated": "Seite wieder vollständig",
   "page-grown": "Seite stark gewachsen",
   "heading-structure-changed": "Überschriftenstruktur geändert",
+  "google-index-lost": "Aus dem Google-Index gefallen",
+  "google-index-gained": "In den Google-Index aufgenommen",
+  "google-index-reason-changed": "Grund für Nicht-Indexierung geändert",
+  "google-canonical-changed": "Google-Canonical geändert",
+  "rich-result-issues-new": "Neue Probleme bei strukturierten Daten",
+  "rich-result-issues-resolved": "Probleme bei strukturierten Daten behoben",
+  "gsc-sitemap-errors": "Search Console meldet Sitemap-Fehler",
+  "gsc-sitemap-warnings": "Search Console meldet Sitemap-Warnungen",
+  "gsc-sitemap-errors-resolved": "Sitemap-Fehler in Search Console behoben",
 };
 
 export const SEVERITY_LABELS: Record<OnpageEventSeverity, string> = {
@@ -108,6 +139,10 @@ export function eventLabel(event: OnpageEvent): string {
   }
   if (event.kind === "audit-new-findings") {
     return `Site-Audit: ${plural(event.count, "neuer Befund", "neue Befunde")}`;
+  }
+  if (event.kind === "structured-data-new-issues") {
+    const group = event.data.structuredFeature;
+    return `Neue Probleme: ${group ? STRUCTURED_DATA_NAMES[group] : "Strukturierte Daten"}`;
   }
   if (event.kind === "sitemap-page-conflict") {
     return `In Sitemap, aber ${event.data.conflict ?? "auffällig"}`;
@@ -430,6 +465,13 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
           "Die Seite ist erreichbar und indexierbar, steht aber in keiner Sitemap mehr",
         ),
       ];
+    case "structured-data-new-issues":
+      return [
+        strong(String(data.pages ?? event.count)),
+        text(
+          data.pages === 1 ? " Seite neu betroffen" : " Seiten neu betroffen",
+        ),
+      ];
     case "audit-new-findings":
       return [
         ...[
@@ -569,6 +611,60 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
         arrow(),
         strong(headingOutline(data.headingTo)),
       ];
+    case "google-index-lost":
+    case "google-index-gained":
+    case "google-index-reason-changed":
+      return [
+        text("Google: "),
+        strong(coverageLabel(data.coverageFrom)),
+        arrow(),
+        strong(coverageLabel(data.coverageTo)),
+      ];
+    case "google-canonical-changed":
+      return [
+        text("Google wählt als Canonical "),
+        strong(path(data.googleCanonicalFrom)),
+        arrow(),
+        strong(path(data.googleCanonicalTo)),
+      ];
+    case "rich-result-issues-new": {
+      const issues = data.newIssues ?? [];
+      const count = data.issueCount ?? issues.length;
+      return [
+        strong(plural(count, "neues Problem", "neue Probleme")),
+        text(
+          issues.length > 0
+            ? `: ${issues
+                .map(
+                  (issue) => `${richResultLabel(issue.type)}, ${issue.message}`,
+                )
+                .join("; ")}${count > issues.length ? " …" : ""}`
+            : "",
+        ),
+      ];
+    }
+    case "rich-result-issues-resolved":
+      return [
+        text("Google meldet keine Probleme mehr bei den strukturierten Daten"),
+        ...(data.issueCount
+          ? [text(" · vorher "), strong(formatCount(data.issueCount))]
+          : []),
+      ];
+    case "gsc-sitemap-errors":
+    case "gsc-sitemap-errors-resolved":
+      return [
+        text("Fehler laut Search Console "),
+        strong(formatCount(data.countFrom)),
+        arrow(),
+        strong(formatCount(data.countTo)),
+      ];
+    case "gsc-sitemap-warnings":
+      return [
+        text("Warnungen laut Search Console "),
+        strong(formatCount(data.countFrom)),
+        arrow(),
+        strong(formatCount(data.countTo)),
+      ];
     case "page-discovered":
       return [text("Erstmals erfasst und in die Seitenliste aufgenommen")];
   }
@@ -604,6 +700,15 @@ export function eventLink(
   if (event.kind === "audit-new-findings" && event.data.auditRunCuid) {
     return `/project/${projectId}/onpage/audit/${event.data.auditRunCuid}`;
   }
+  if (
+    event.kind === "structured-data-new-issues" &&
+    event.data.auditRunCuid &&
+    event.data.structuredFeature
+  ) {
+    const check =
+      STRUCTURED_DATA_CHECK_IDS[event.data.structuredFeature].errors;
+    return `/project/${projectId}/onpage/audit/${event.data.auditRunCuid}?tab=issues&check=${check}`;
+  }
   if (event.pageCuid) {
     return projectPagePath(projectId, { id: event.pageCuid, url: event.url });
   }
@@ -619,7 +724,8 @@ export function eventLink(
 /** The URL a row names; a row for many pages or a whole audit names none. */
 export function eventPath(event: OnpageEvent, domain: string): string {
   if (event.url) return displayProjectRelativeUrl(event.url, domain);
-  return event.kind === "audit-new-findings"
+  return event.kind === "audit-new-findings" ||
+    event.kind === "structured-data-new-issues"
     ? "Audit öffnen"
     : "Mehrere Seiten";
 }
@@ -723,10 +829,64 @@ function plural(count: number, one: string, many: string) {
   return `${count.toLocaleString("de-DE")} ${count === 1 ? one : many}`;
 }
 
+/** Longer periods are bucketed by week, or the bars would be slivers. */
+const WEEKLY_FROM_DAYS = 90;
+
+const BAR_KEYS = ["total", "err", "warn", "info"] as const;
+
+/**
+ * Events per day, or per week over 90 days, for the four tiles: the sum of
+ * `count`, bucketed by Berlin day like the list. The newest bucket is marked.
+ * A truncated answer lacks events, so any bar would understate; then none.
+ */
+export function eventBars(
+  events: readonly OnpageEvent[],
+  options: { days: number; now: Date; truncated: boolean },
+): Partial<Record<(typeof BAR_KEYS)[number], NonNullable<SectionKpi["bars"]>>> {
+  if (options.truncated) return {};
+
+  const weekly = options.days >= WEEKLY_FROM_DAYS;
+  const bucketOf = (day: string) => (weekly ? weekStartIso(day) : day);
+  const today = berlinDay(options.now);
+
+  /* Every bucket of the period, empty ones included. */
+  const keys: string[] = [];
+  for (let offset = options.days - 1; offset >= 0; offset -= 1) {
+    const key = bucketOf(shiftIsoDay(today, -offset));
+    if (keys.at(-1) !== key) keys.push(key);
+  }
+
+  const sums = new Map(
+    BAR_KEYS.map((key) => [key, new Map(keys.map((day) => [day, 0]))]),
+  );
+  for (const event of events) {
+    const bucket = bucketOf(berlinDay(event.at));
+    for (const key of ["total", event.severity] as const) {
+      const sum = sums.get(key)!;
+      if (sum.has(bucket)) sum.set(bucket, sum.get(bucket)! + event.count);
+    }
+  }
+
+  const label = (key: string) =>
+    weekly ? `Woche ab ${formatShortDay(key)}` : formatShortDay(key);
+  const bars: ReturnType<typeof eventBars> = {};
+  for (const key of BAR_KEYS) {
+    const sum = sums.get(key)!;
+    if (![...sum.values()].some((value) => value > 0)) continue;
+    bars[key] = keys.map((day, index) => ({
+      value: sum.get(day)!,
+      current: index === keys.length - 1,
+      label: `${label(day)}: ${sum.get(day)!.toLocaleString("de-DE")}`,
+    }));
+  }
+  return bars;
+}
+
 export function eventKpis(
   counts: OnpageEventCounts,
   previous: OnpageEventCounts,
   days: number,
+  bars: ReturnType<typeof eventBars> = {},
 ): SectionKpi[] {
   const against = `gegenüber den ${days} Tagen davor`;
   /* More errors and warnings are worse; more notes are neither. */
@@ -736,7 +896,7 @@ export function eventKpis(
       tone: now === before ? "neutral" : now > before ? "worse" : "better",
     }) as const;
 
-  return [
+  const kpis: SectionKpi[] = [
     {
       key: "total",
       label: `Ereignisse, ${days} Tage`,
@@ -766,6 +926,11 @@ export function eventKpis(
       note: `davon ${plural(counts.recoveries, "Erholung", "Erholungen")}`,
     },
   ];
+
+  return kpis.map((kpi) => {
+    const own = bars[kpi.key as keyof typeof bars];
+    return own ? { ...kpi, bars: own } : kpi;
+  });
 }
 
 /* ── Export ────────────────────────────────────────────────────────────── */

@@ -471,3 +471,42 @@ describe("one HTML reader", () => {
     expect(left.map(({ path }) => path)).toEqual([]);
   });
 });
+
+describe("structured data", () => {
+  const script = (json: string, type = "application/ld+json") =>
+    `<script type="${type}">${json}</script>`;
+
+  const none = { blocks: 0, parseErrors: 0, types: [], features: [] };
+
+  it("is evaluated with no blocks for a page without JSON-LD, other scripts included", () => {
+    expect(read(page("<script>var a = 1</script>")).structuredData).toEqual(
+      none,
+    );
+    expect(
+      read(page("", script("{}", "application/json"))).structuredData,
+    ).toEqual(none);
+  });
+
+  it("judges every JSON-LD script, whatever the case or parameters", () => {
+    const html = page(
+      "",
+      script(
+        '{"@type":"BreadcrumbList","itemListElement":[]}',
+        "Application/LD+JSON; charset=utf-8",
+      ) + script("{ broken"),
+    );
+    const data = read(html).structuredData;
+    expect(data).toMatchObject({ blocks: 2, parseErrors: 1 });
+    expect(data?.features[0]).toMatchObject({
+      feature: "breadcrumb",
+      errors: ["missing:itemListElement"],
+    });
+  });
+
+  it("reads JSON-LD in the body and with html entities left alone", () => {
+    const html = page(
+      script('{"@type":"Product","name":"A &amp; B","offers":{"price":1}}'),
+    );
+    expect(read(html).structuredData?.types).toEqual(["Product"]);
+  });
+});

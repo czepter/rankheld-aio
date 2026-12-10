@@ -31,6 +31,8 @@ import type {
   AuditSummary,
   AuditTrigger,
 } from "../../shared/types/audit";
+import type { RichResultIssue } from "../../shared/types/inspection";
+import type { StructuredDataSummary } from "../../shared/types/structured-data";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -1808,6 +1810,87 @@ export const sitemapUrlMembershipEvents = pgTable(
 );
 
 /**
+ * What Google's URL Inspection API said about a page, one row per check
+ * (append-only). A row with `errorMessage` is a failed call and carries no
+ * reading. `richResultIssues` is `[]` when Google found none and null when
+ * the response had no rich-results section.
+ */
+export const pageInspectionEvents = pgTable(
+  "page_inspection_events",
+  {
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    capturedAt: timestamp("captured_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    verdict: text("verdict"),
+    coverageState: text("coverage_state"),
+    indexingState: text("indexing_state"),
+    robotsTxtState: text("robots_txt_state"),
+    pageFetchState: text("page_fetch_state"),
+    googleCanonical: text("google_canonical"),
+    userCanonical: text("user_canonical"),
+    lastCrawlTime: timestamp("last_crawl_time", { withTimezone: true }),
+    crawledAs: text("crawled_as"),
+    richResultsVerdict: text("rich_results_verdict"),
+    richResultIssues: jsonb("rich_result_issues").$type<RichResultIssue[]>(),
+    errorMessage: text("error_message"),
+  },
+  (table) => ({
+    pageCapturedIdx: index("page_inspection_events_page_captured_idx").on(
+      table.pageId,
+      table.capturedAt.desc(),
+    ),
+    projectCapturedIdx: index("page_inspection_events_project_captured_idx").on(
+      table.projectId,
+      table.capturedAt.desc(),
+    ),
+  }),
+);
+
+/**
+ * The sitemaps Search Console lists for a property, one row per sitemap per
+ * run (append-only). Counts are Google's own, not ours.
+ */
+export const gscSitemapEvents = pgTable(
+  "gsc_sitemap_events",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    gscPropertyId: integer("gsc_property_id")
+      .notNull()
+      .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+    path: text("path").notNull(),
+    capturedAt: timestamp("captured_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastSubmitted: timestamp("last_submitted", { withTimezone: true }),
+    lastDownloaded: timestamp("last_downloaded", { withTimezone: true }),
+    isPending: boolean("is_pending"),
+    isSitemapsIndex: boolean("is_sitemaps_index"),
+    errors: integer("errors").notNull().default(0),
+    warnings: integer("warnings").notNull().default(0),
+    submittedUrls: integer("submitted_urls"),
+  },
+  (table) => ({
+    propertyPathIdx: index("gsc_sitemap_events_property_path_captured_idx").on(
+      table.gscPropertyId,
+      table.path,
+      table.capturedAt.desc(),
+    ),
+    projectCapturedIdx: index("gsc_sitemap_events_project_captured_idx").on(
+      table.projectId,
+      table.capturedAt.desc(),
+    ),
+  }),
+);
+
+/**
  * What the user decided about a sitemap. Sitemaps are found by the crawler, so
  * a row exists only where the user changed something: added one by hand
  * (`origin = 'manual'`), ignored one, or removed one. No row means "found and
@@ -1974,6 +2057,8 @@ export const auditPages = pgTable(
     noindex: boolean("noindex"),
     hasAppRoot: boolean("has_app_root"),
     scriptCount: smallint("script_count"),
+    /** JSON-LD as the audit judged it; null when the page has none. */
+    structuredData: jsonb("structured_data").$type<StructuredDataSummary>(),
     /** Shortest link path from the start page; null when links do not lead there. */
     clickDepth: integer("click_depth"),
     inboundInternalLinks: integer("inbound_internal_links")
@@ -2104,3 +2189,108 @@ export const auditSchedules = pgTable("audit_schedules", {
   lastSkippedAt: timestamp("last_skipped_at"),
   ...timestamps,
 });
+
+/**
+ * "Maßnahmen" (RANKH-13). Written only by the `recommendations` job, read by
+ * the route, the MCP tool and the weekly mail. Nothing here is a user
+ * decision: a card or step exists because data carries it.
+ */
+
+/** One row per project: when the job last ran and over which window. */
+export const recommendationRuns = pgTable("recommendation_runs", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  computedAt: timestamp("computed_at", { withTimezone: true }).notNull(),
+  windowStart: date("window_start"),
+  windowEnd: date("window_end"),
+});
+
+/** "Beheben" and "Aufräumen" rows. Replaced per project on every run. */
+export const recommendationRules = pgTable(
+  "recommendation_rules",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    ruleKey: text("rule_key").notNull(),
+    section: text("section").notNull(),
+    source: text("source").notNull(),
+    count: integer("count").notNull(),
+    clicksAtStake: integer("clicks_at_stake"),
+    params: jsonb("params")
+      .$type<Record<string, string | number>>()
+      .notNull()
+      .default({}),
+    path: text("path").notNull(),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.projectId, table.ruleKey] }),
+  }),
+);
+
+/** One card per page. Open cards are unique per page; done cards are history. */
+export const recommendationCards = pgTable(
+  "recommendation_cards",
+  {
+    ...idColumns("recommendation_cards"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    pageUrl: text("page_url").notNull(),
+    pageId: integer("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
+    /** The pages cuid, kept here so the read path needs no join. */
+    pageCuid: text("page_cuid"),
+    state: text("state").$type<"open" | "done">().notNull().default("open"),
+    windowStart: date("window_start").notNull(),
+    windowEnd: date("window_end").notNull(),
+    possibleClicks: integer("possible_clicks").notNull().default(0),
+    basis: text("basis").$type<"reach" | "snippet">().notNull(),
+    signals: jsonb("signals").notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    doneAt: date("done_at"),
+    effect: jsonb("effect"),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull(),
+  },
+  (table) => ({
+    openPerPage: uniqueIndex("recommendation_cards_open_page_unique")
+      .on(table.projectId, table.pageUrl)
+      .where(sql`${table.state} = 'open'`),
+    projectStateIdx: index("recommendation_cards_project_state_idx").on(
+      table.projectId,
+      table.state,
+      table.possibleClicks.desc(),
+    ),
+  }),
+);
+
+/** A step of a card; ticks itself when newer data shows it done. */
+export const recommendationSteps = pgTable(
+  "recommendation_steps",
+  {
+    cardId: bigint("card_id", { mode: "number" })
+      .notNull()
+      .references(() => recommendationCards.id, { onDelete: "cascade" }),
+    stepKey: text("step_key").notNull(),
+    source: text("source").notNull(),
+    status: text("status").$type<"open" | "done">().notNull().default("open"),
+    params: jsonb("params")
+      .$type<Record<string, string | number>>()
+      .notNull()
+      .default({}),
+    suggestions: jsonb("suggestions").$type<string[]>().notNull().default([]),
+    nextCheck: jsonb("next_check"),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    doneAt: date("done_at"),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.cardId, table.stepKey] }),
+  }),
+);

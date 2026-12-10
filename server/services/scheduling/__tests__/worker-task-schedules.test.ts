@@ -18,9 +18,11 @@ describe("worker task schedules", () => {
       "daily-serp-tracking",
       "monthly-dataforseo-locations-sync",
       "daily-ranking-alerts",
+      "daily-recommendations",
       "weekly-ranking-summary",
       "daily-search-volume",
       "daily-onpage-rollup",
+      "gsc-site-health",
     ]);
     expect(schedules[0]).toMatchObject({
       id: "daily-page-discovery",
@@ -314,6 +316,58 @@ describe("worker task schedules", () => {
         taskName: "daily-page-discovery",
         status: "success",
         summary: { queued: 1, skipped: 1 },
+      }),
+    );
+  });
+
+  it("queues a manual Search Console site health run, skipping properties that need a reconnect", async () => {
+    const findMany = vi.fn(async () => [
+      {
+        id: 1,
+        projectId: 100,
+        gscConnection: { id: 10, reauthRequiredAt: null },
+      },
+      {
+        id: 2,
+        projectId: 101,
+        gscConnection: { id: 11, reauthRequiredAt: new Date() },
+      },
+      { id: 3, projectId: 102, gscConnection: null },
+    ]);
+    const add = vi.fn(async () => undefined);
+    const recordAuditEvent = vi.fn(async () => true);
+
+    const { triggerWorkerTaskSchedule } =
+      await import("../worker-task-schedules");
+
+    const result = await triggerWorkerTaskSchedule("gsc-site-health", {
+      listProperties: findMany as never,
+      listProjects: vi.fn(),
+      queues: { gscSiteHealth: { add } } as never,
+      recordAuditEvent,
+      now: () => 1780783200000,
+    });
+
+    expect(result).toEqual({
+      scheduleId: "gsc-site-health",
+      queued: 1,
+      skipped: 2,
+    });
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add).toHaveBeenCalledWith(
+      "gsc-site-health-1-2026-06-06",
+      {
+        projectGscPropertyId: 1,
+        projectId: 100,
+        triggeredBy: "admin-manual",
+      },
+      { jobId: "gsc-site-health-1-2026-06-06" },
+    );
+    expect(recordAuditEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "queued",
+        queueName: "gsc-site-health",
+        projectGscPropertyId: 1,
       }),
     );
   });

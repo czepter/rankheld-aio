@@ -3,10 +3,13 @@ import { describe, expect, it } from "vitest";
 import type { OnpageEvent } from "~~/shared/types/onpage-events";
 
 import {
+  CATEGORY_LABELS,
+  CATEGORY_ORDER,
   dayHeading,
   detailText,
   eventChip,
   eventDetail,
+  eventBars,
   eventKpis,
   eventLabel,
   eventLink,
@@ -393,6 +396,36 @@ describe("rows of the further kinds", () => {
     );
   });
 
+  it("words and links a structured data row", () => {
+    const row = event({
+      kind: "structured-data-new-issues",
+      category: "structured-data",
+      pageCuid: null,
+      url: "",
+      count: 3,
+      data: {
+        auditRunCuid: "run-9",
+        structuredFeature: "breadcrumb",
+        pages: 3,
+      },
+    });
+    expect(eventLabel(row)).toBe("Neue Probleme: Navigationspfade");
+    expect(detailText(eventDetail(row, DOMAIN))).toBe("3 Seiten neu betroffen");
+    expect(
+      detailText(
+        eventDetail({ ...row, data: { ...row.data, pages: 1 } }, DOMAIN),
+      ),
+    ).toBe("1 Seite neu betroffen");
+    expect(eventLink(row, "proj-1")).toBe(
+      "/project/proj-1/onpage/audit/run-9?tab=issues&check=structured-data-breadcrumb-errors",
+    );
+    expect(eventPath(row, DOMAIN)).toBe("Audit öffnen");
+    expect(CATEGORY_LABELS["structured-data"]).toBe("Strukturierte Daten");
+    expect(CATEGORY_ORDER.indexOf("structured-data")).toBe(
+      CATEGORY_ORDER.indexOf("content") + 1,
+    );
+  });
+
   it("writes content events with German numbers", () => {
     expect(
       line({
@@ -626,5 +659,182 @@ describe("csv", () => {
     expect(row).toBe(
       "2026-11-29T03:31:00.000Z,Warnung,Erreichbarkeit,Status geändert,https://example.com/blog/gsc-limits,HTTP 200→404,1,nein",
     );
+  });
+});
+
+describe("bars of events over time", () => {
+  /* Noon in Berlin on a Friday. */
+  const now = new Date("2026-11-27T11:00:00.000Z");
+  const at = (day: string) => `${day}T09:00:00.000Z`;
+  const values = (bars?: { value: number }[]) => bars?.map((bar) => bar.value);
+
+  it("sums the count of every event per day, empty days being 0", () => {
+    const bars = eventBars(
+      [
+        event({ at: at("2026-11-27"), count: 3, severity: "err" }),
+        event({ at: at("2026-11-27"), count: 1, severity: "info" }),
+        event({ at: at("2026-11-25"), count: 2, severity: "warn" }),
+        event({ at: at("2026-11-01"), count: 9 }),
+      ],
+      { days: 7, now, truncated: false },
+    );
+    expect(values(bars.total)).toEqual([0, 0, 0, 0, 2, 0, 4]);
+    expect(values(bars.err)).toEqual([0, 0, 0, 0, 0, 0, 3]);
+    expect(values(bars.warn)).toEqual([0, 0, 0, 0, 2, 0, 0]);
+    expect(bars.total?.map((bar) => bar.current)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect(bars.total?.at(-1)?.label).toBe("27.11.: 4");
+  });
+
+  it("buckets by the Berlin day, not the UTC day", () => {
+    const bars = eventBars(
+      [event({ at: "2026-11-26T23:30:00.000Z", count: 1 })],
+      { days: 7, now, truncated: false },
+    );
+    expect(values(bars.total)).toEqual([0, 0, 0, 0, 0, 0, 1]);
+  });
+
+  it("leaves out a series that has no event at all", () => {
+    const bars = eventBars([event({ at: at("2026-11-27"), severity: "err" })], {
+      days: 7,
+      now,
+      truncated: false,
+    });
+    expect(Object.keys(bars)).toEqual(["total", "err"]);
+  });
+
+  it("buckets 90 days by week, the current week being marked", () => {
+    const bars = eventBars(
+      [
+        event({ at: at("2026-11-27"), count: 2 }),
+        event({ at: at("2026-11-23"), count: 1 }),
+        event({ at: at("2026-11-22"), count: 5 }),
+      ],
+      { days: 90, now, truncated: false },
+    );
+    expect(bars.total).toHaveLength(14);
+    expect(values(bars.total)?.slice(-2)).toEqual([5, 3]);
+    expect(bars.total?.filter((bar) => bar.current)).toHaveLength(1);
+    expect(bars.total?.at(-1)).toMatchObject({
+      current: true,
+      label: "Woche ab 23.11.: 3",
+    });
+  });
+
+  it("draws nothing when the answer was cut off", () => {
+    expect(
+      eventBars([event({ at: at("2026-11-27") })], {
+        days: 7,
+        now,
+        truncated: true,
+      }),
+    ).toEqual({});
+  });
+
+  it("hands the bars to the tiles that have them", () => {
+    const counts = {
+      total: 1,
+      err: 0,
+      warn: 1,
+      info: 0,
+      recoveries: 0,
+      pages: 1,
+      sitemaps: 0,
+    };
+    const bars = eventBars([event({ at: at("2026-11-27") })], {
+      days: 7,
+      now,
+      truncated: false,
+    });
+    expect(eventKpis(counts, counts, 7, bars).map((kpi) => !!kpi.bars)).toEqual(
+      [true, false, true, false],
+    );
+  });
+});
+
+describe("Search Console events", () => {
+  it("orders structured data after content, with its label", () => {
+    expect(CATEGORY_LABELS["structured-data"]).toBe("Strukturierte Daten");
+    const order = CATEGORY_ORDER;
+    expect(order.indexOf("structured-data")).toBe(order.indexOf("content") + 1);
+  });
+
+  it("words the index events with Google's reason in German", () => {
+    const lost = event({
+      kind: "google-index-lost",
+      category: "indexing",
+      data: {
+        coverageFrom: "Submitted and indexed",
+        coverageTo: "Crawled - currently not indexed",
+      },
+    });
+    expect(eventLabel(lost)).toBe("Aus dem Google-Index gefallen");
+    expect(detailText(eventDetail(lost, DOMAIN))).toBe(
+      "Google: Gesendet und indexiert→Gecrawlt – zurzeit nicht indexiert",
+    );
+  });
+
+  it("shows the Google canonical as a path", () => {
+    const changed = event({
+      kind: "google-canonical-changed",
+      category: "indexing",
+      data: {
+        googleCanonicalFrom: "https://example.com/a",
+        googleCanonicalTo: "https://example.com/b",
+      },
+    });
+    expect(detailText(eventDetail(changed, DOMAIN))).toBe(
+      "Google wählt als Canonical /a→/b",
+    );
+  });
+
+  it("lists new rich result problems under their German type", () => {
+    const issues = event({
+      kind: "rich-result-issues-new",
+      category: "structured-data",
+      data: {
+        issueCount: 6,
+        newIssues: [
+          { type: "Breadcrumbs", severity: "ERROR", message: "Feld fehlt" },
+        ],
+      },
+    });
+    expect(detailText(eventDetail(issues, DOMAIN))).toBe(
+      "6 neue Probleme: Navigationspfade, Feld fehlt …",
+    );
+    expect(eventLabel(issues)).toBe("Neue Probleme bei strukturierten Daten");
+  });
+
+  it("words the sitemap counts and links to the sitemap", () => {
+    const errors = event({
+      kind: "gsc-sitemap-errors",
+      category: "sitemaps",
+      pageCuid: null,
+      sitemapCuid: "abc",
+      url: "https://example.com/sitemap.xml",
+      data: { countFrom: 0, countTo: 3 },
+    });
+    expect(detailText(eventDetail(errors, DOMAIN))).toBe(
+      "Fehler laut Search Console 0→3",
+    );
+    expect(eventLink(errors, "proj")).toContain("/onpage/sitemaps/");
+    expect(
+      detailText(
+        eventDetail(
+          event({
+            kind: "gsc-sitemap-warnings",
+            data: { countFrom: 1, countTo: 2 },
+          }),
+          DOMAIN,
+        ),
+      ),
+    ).toBe("Warnungen laut Search Console 1→2");
   });
 });

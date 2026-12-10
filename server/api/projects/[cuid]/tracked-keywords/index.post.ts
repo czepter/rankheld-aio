@@ -6,8 +6,7 @@ import { createTrackedKeywords } from "#server/services/serp/keyword-units";
 import { listTrackedKeywordDtos } from "#server/services/serp/list";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
-import { enqueueSerpFirstMeasurement } from "#server/utils/serp-enqueue";
-import { enqueueVolumeFirstMeasurement } from "#server/utils/serp-volume-enqueue";
+import { afterTrackedKeywordsAdded } from "#server/utils/serp-keyword-added";
 import type {
   CreateTrackedKeywordsRequest,
   CreateTrackedKeywordsResponse,
@@ -56,9 +55,7 @@ export default defineEventHandler(
         fetchFrequency: body?.fetchFrequency,
       });
 
-      // Automatic first measurement for newly created technical units.
-      await enqueueSerpFirstMeasurement(result.serpKeywordIds);
-      await enqueueVolumeFirstMeasurement(result.serpKeywordIds);
+      await afterTrackedKeywordsAdded(project.id, result);
 
       const dtos = await listTrackedKeywordDtos(
         project.id,

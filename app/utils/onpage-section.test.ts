@@ -195,6 +195,20 @@ describe("OnPage KPI strip", () => {
     ]);
   });
 
+  it("draws the live pages as a line, leaving a day without a rollup empty", () => {
+    const kpis = strip({
+      trend: trend({
+        trend: [
+          { date: "2026-11-23", pagesLive: 110 },
+          { date: "2026-11-25" },
+          { date: "2026-11-26", pagesLive: 120 },
+        ],
+      }),
+    });
+    expect(kpis[0]!.spark).toEqual([110, null, null, 120]);
+    expect(kpis.slice(1).every((kpi) => kpi.spark === undefined)).toBe(true);
+  });
+
   it("keeps the labels and nothing else while loading or after a failure", () => {
     for (const [state, text] of [
       ["loading", "Lädt …"],

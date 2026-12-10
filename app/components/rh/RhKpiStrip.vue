@@ -43,15 +43,12 @@ const columnClass = computed(() =>
             :info-label="kpi.infoLabel"
             :compact="compact"
           >
-            <RhSparkline
-              v-if="kpi.spark && !compact"
-              :values="kpi.spark"
-              :inverted="kpi.sparkInverted"
-            />
-            <RhMeter
-              v-else-if="typeof kpi.meter === 'number' && kpi.meter > 0"
-              class="mt-3"
-              :pct="kpi.meter"
+            <RhKpiChart
+              :spark="kpi.spark"
+              :spark-inverted="kpi.sparkInverted"
+              :meter="kpi.meter"
+              :bars="kpi.bars"
+              :compact="compact"
             />
           </RhKpi>
         </slot>

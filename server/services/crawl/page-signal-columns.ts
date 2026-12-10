@@ -61,5 +61,6 @@ export function auditSignalColumns(signals: PageSignals) {
     noindex: signals.noindex,
     hasAppRoot: signals.hasAppRoot,
     scriptCount: Math.min(signals.scriptCount, 32_767),
+    structuredData: signals.structuredData,
   };
 }

@@ -1,0 +1,206 @@
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+
+import { db } from "#server/db";
+import { pageInspectionEvents } from "#server/db/schema.postgres";
+
+export type PageInspectionEventRow = typeof pageInspectionEvents.$inferSelect;
+export type PageInspectionEventInsert =
+  typeof pageInspectionEvents.$inferInsert;
+
+/** Appends one inspection (or one failed attempt) to a page's history. */
+export async function insertInspection(
+  values: PageInspectionEventInsert,
+): Promise<void> {
+  await db.insert(pageInspectionEvents).values(values);
+}
+
+/** A page of a project with what the inspection policy needs to rank it. */
+export type InspectionCandidateRow = {
+  pageId: number;
+  url: string;
+  /** Null when the page was never inspected. */
+  lastInspectedAt: Date | null;
+  impressions28d: number;
+};
+
+/**
+ * The project's pages that still answer (a status below 400, or none read
+ * yet), with the time of their newest inspection (a failed attempt counts, so
+ * a URL Google keeps rejecting does not eat the budget every day) and their impressions over
+ * the last 28 days on this property. The hypertable is bounded below by
+ * `lookbackFrom`: an inspection older than that counts as none.
+ */
+export async function listInspectionCandidates(args: {
+  projectId: number;
+  gscPropertyId: number;
+  lookbackFrom: Date;
+  impressionsFromDate: string;
+}): Promise<InspectionCandidateRow[]> {
+  const rows = await db.execute<{
+    page_id: number;
+    url: string;
+    last_inspected_ms: number | null;
+    impressions: string | null;
+  }>(sql`
+    select p.id as page_id, p.url,
+      (extract(epoch from li.last_captured_at) * 1000)::float8 as last_inspected_ms,
+      coalesce(im.impressions, 0) as impressions
+    from pages p
+    left join (
+      select e.page_id, max(e.captured_at) as last_captured_at
+      from page_inspection_events e
+      where e.project_id = ${args.projectId}
+        and e.captured_at >= ${args.lookbackFrom.toISOString()}::timestamptz
+      group by e.page_id
+    ) li on li.page_id = p.id
+    left join (
+      select g.page_id, sum(g.impressions) as impressions
+      from gsc_daily_page g
+      where g.project_gsc_property_id = ${args.gscPropertyId}
+        and g.date >= ${args.impressionsFromDate}::date
+      group by g.page_id
+    ) im on im.page_id = p.id
+    where p.project_id = ${args.projectId}
+      and (p.status_code is null or p.status_code < 400)
+  `);
+
+  return rows.map((row) => ({
+    pageId: Number(row.page_id),
+    url: row.url,
+    lastInspectedAt:
+      row.last_inspected_ms === null ? null : new Date(row.last_inspected_ms),
+    impressions28d: Number(row.impressions ?? 0),
+  }));
+}
+
+/** The newest inspection of one page, failed attempts included, or null. */
+export async function findLatestForPage(
+  pageId: number,
+  lookbackFrom: Date,
+): Promise<PageInspectionEventRow | null> {
+  const [row] = await db
+    .select()
+    .from(pageInspectionEvents)
+    .where(
+      and(
+        eq(pageInspectionEvents.pageId, pageId),
+        gte(pageInspectionEvents.capturedAt, lookbackFrom),
+      ),
+    )
+    .orderBy(desc(pageInspectionEvents.capturedAt))
+    .limit(1);
+  return row ?? null;
+}
+
+/** The newest inspection that read something, or null. */
+export async function findLatestSuccessfulForPage(
+  pageId: number,
+  lookbackFrom: Date,
+): Promise<PageInspectionEventRow | null> {
+  const [row] = await db
+    .select()
+    .from(pageInspectionEvents)
+    .where(
+      and(
+        eq(pageInspectionEvents.pageId, pageId),
+        gte(pageInspectionEvents.capturedAt, lookbackFrom),
+        sql`${pageInspectionEvents.errorMessage} is null`,
+      ),
+    )
+    .orderBy(desc(pageInspectionEvents.capturedAt))
+    .limit(1);
+  return row ?? null;
+}
+
+/** One reading for the event derivation, with its time as epoch ms. */
+export type InspectionReadingRow = {
+  pageId: number;
+  capturedMs: number;
+  verdict: string | null;
+  coverageState: string | null;
+  googleCanonical: string | null;
+  richResultIssues: PageInspectionEventRow["richResultIssues"];
+  errorMessage: string | null;
+};
+
+/**
+ * Every inspection of a project since `since`, oldest first per page.
+ * Bounded below because `page_inspection_events` is a hypertable.
+ */
+export async function listReadingsSince(
+  projectId: number,
+  since: Date,
+): Promise<InspectionReadingRow[]> {
+  const rows = await db
+    .select({
+      pageId: pageInspectionEvents.pageId,
+      capturedAt: pageInspectionEvents.capturedAt,
+      verdict: pageInspectionEvents.verdict,
+      coverageState: pageInspectionEvents.coverageState,
+      googleCanonical: pageInspectionEvents.googleCanonical,
+      richResultIssues: pageInspectionEvents.richResultIssues,
+      errorMessage: pageInspectionEvents.errorMessage,
+    })
+    .from(pageInspectionEvents)
+    .where(
+      and(
+        eq(pageInspectionEvents.projectId, projectId),
+        gte(pageInspectionEvents.capturedAt, since),
+      ),
+    )
+    .orderBy(
+      asc(pageInspectionEvents.pageId),
+      asc(pageInspectionEvents.capturedAt),
+    );
+
+  return rows.map(({ capturedAt, ...rest }) => ({
+    ...rest,
+    capturedMs: capturedAt.getTime(),
+  }));
+}
+
+/** How far before a window a page's last reading still counts as its baseline. */
+export const BASELINE_LOOKBACK_DAYS = 90;
+
+/**
+ * Per page, the newest successful reading from before `since` (within
+ * `BASELINE_LOOKBACK_DAYS`). A page inspected less often than the window is
+ * long has only one reading inside it; this is what that reading is set
+ * against. Bounded below because `page_inspection_events` is a hypertable.
+ */
+export async function listBaselineReadings(
+  projectId: number,
+  since: Date,
+): Promise<InspectionReadingRow[]> {
+  const lowerBound = new Date(
+    since.getTime() - BASELINE_LOOKBACK_DAYS * 86_400_000,
+  );
+  const rows = await db.execute<{
+    page_id: number;
+    captured_ms: number;
+    verdict: string | null;
+    coverage_state: string | null;
+    google_canonical: string | null;
+    rich_result_issues: PageInspectionEventRow["richResultIssues"];
+  }>(sql`
+    select distinct on (e.page_id)
+      e.page_id, (extract(epoch from e.captured_at) * 1000)::float8 as captured_ms,
+      e.verdict, e.coverage_state, e.google_canonical, e.rich_result_issues
+    from page_inspection_events e
+    where e.project_id = ${projectId}
+      and e.captured_at < ${since.toISOString()}::timestamptz
+      and e.captured_at >= ${lowerBound.toISOString()}::timestamptz
+      and e.error_message is null
+    order by e.page_id, e.captured_at desc
+  `);
+
+  return rows.map((row) => ({
+    pageId: Number(row.page_id),
+    capturedMs: Number(row.captured_ms),
+    verdict: row.verdict,
+    coverageState: row.coverage_state,
+    googleCanonical: row.google_canonical,
+    richResultIssues: row.rich_result_issues,
+    errorMessage: null,
+  }));
+}

@@ -160,7 +160,7 @@ describe("Search Console KPI strip", () => {
 describe("further counts", () => {
   it("keeps the five counts no other page has, with real changes", () => {
     expect(
-      extraKpis(overview()).map((kpi) => [
+      extraKpis(overview(), window).map((kpi) => [
         kpi.label,
         kpi.value,
         kpi.change,
@@ -176,7 +176,7 @@ describe("further counts", () => {
   });
 
   it("explains the best-day counts in the label's tooltip", () => {
-    expect(extraKpis(overview()).map((kpi) => kpi.info)).toEqual([
+    expect(extraKpis(overview(), window).map((kpi) => kpi.info)).toEqual([
       "An mindestens einem Tag im Zeitraum.",
       "An mindestens einem Tag im Zeitraum.",
       "An mindestens einem Tag im Zeitraum.",
@@ -186,9 +186,21 @@ describe("further counts", () => {
   });
 
   it("drops every change when the comparison window is empty", () => {
-    expect(extraKpis(uncompared()).map((kpi) => kpi.change)).toEqual(
+    expect(extraKpis(uncompared(), window).map((kpi) => kpi.change)).toEqual(
       Array(5).fill(null),
     );
+  });
+
+  it("draws each count over the window, a day without data being a gap", () => {
+    const trend = [
+      point("2026-11-26", { keywordsTop1: 4, newPages: 2 }),
+      point("2026-11-28", { keywordsTop1: 6, newPages: 0 }),
+    ];
+    const kpis = extraKpis(overview({ trend }), window);
+    const spark = (key: string) => kpis.find((kpi) => kpi.key === key)?.spark;
+    expect(spark("keywordsTop1")).toEqual([null, 4, null, 6, null]);
+    expect(spark("newPages")).toEqual([null, 2, null, 0, null]);
+    expect(kpis.every((kpi) => kpi.spark?.length === 5)).toBe(true);
   });
 
   it("lists no zeros for a period without any data", () => {
@@ -200,7 +212,7 @@ describe("further counts", () => {
       newKeywordsTotal: 0,
       newPagesTotal: 0,
     });
-    expect(extraKpis(nothing)).toEqual([]);
+    expect(extraKpis(nothing, window)).toEqual([]);
   });
 });
 

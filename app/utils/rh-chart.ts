@@ -162,6 +162,27 @@ export function listDays(startDate: string, endDate: string) {
   return days;
 }
 
+/**
+ * One entry per day of the window, or from the first to the last day with a
+ * point when there is none; a day without a point is a gap.
+ */
+export function dailySeries<T extends { date: string }>(
+  points: readonly T[],
+  window: { startDate: string; endDate: string } | null,
+  value: (point: T) => number | null,
+) {
+  const dates = points.map((point) => point.date).sort();
+  const first = window?.startDate ?? dates[0];
+  const last = window?.endDate ?? dates.at(-1);
+  if (first === undefined || last === undefined) return [];
+
+  const byDate = new Map(points.map((point) => [point.date, point]));
+  return listDays(first, last).map((date) => {
+    const point = byDate.get(date);
+    return point ? value(point) : null;
+  });
+}
+
 /** About `wanted` evenly spread indexes, always the first and the last. */
 export function tickIndexes(length: number, wanted = 5) {
   if (length <= 0) return [];

@@ -11,9 +11,11 @@ import {
   lte,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 
 import { db } from "#server/db";
+import { sqlList } from "#server/repositories/sql-list";
 import {
   pageStateEvents,
   pages,
@@ -1227,4 +1229,135 @@ export async function listCheckCounts(
     contentPages: Number(row.content_pages),
     framePages: Number(row.frame_pages),
   }));
+}
+
+/* ── Recommendations (Maßnahmen) ─────────────────────────────────────────── */
+
+export type RecommendationPageIdentityRow = {
+  id: number;
+  cuid: string;
+  url: string;
+  title: string | null;
+};
+
+/** The pages of a project with exactly these URLs. */
+export async function findIdentitiesByUrls(
+  projectId: number,
+  urls: string[],
+): Promise<RecommendationPageIdentityRow[]> {
+  if (urls.length === 0) return [];
+
+  return db
+    .select({
+      id: pages.id,
+      cuid: pages.cuid,
+      url: pages.url,
+      title: pages.title,
+    })
+    .from(pages)
+    .where(and(eq(pages.projectId, projectId), inArray(pages.url, urls)));
+}
+
+export type PageRuleKind = "http-errors" | "noindex" | "canonical-elsewhere";
+
+export type PageRuleFacts = {
+  count: number;
+  /** Window clicks of the affected pages. */
+  clicks: number;
+  /** Of the count, answering 4xx and 5xx (only filled for `http-errors`). */
+  clientErrors: number;
+  serverErrors: number;
+  exampleUrl: string | null;
+  exampleClicks: number | null;
+};
+
+const PAGE_RULE_PREDICATES: Record<PageRuleKind, () => SQL> = {
+  "http-errors": () => sql`p.status_code >= 400`,
+  noindex: () =>
+    sql`(p.meta_robots ILIKE '%noindex%' OR p.x_robots_tag ILIKE '%noindex%' OR p.robots_blocked IS TRUE) AND COALESCE(c.clicks, 0) > 0`,
+  "canonical-elsewhere": () =>
+    sql`p.canonical_url IS NOT NULL AND rtrim(p.canonical_url, '/') <> rtrim(p.url, '/') AND COALESCE(c.clicks, 0) > 0`,
+};
+
+/**
+ * Count, window clicks and the largest example of the pages matching a rule,
+ * in one statement. `window` is null without Search Console data: click
+ * conditions then match nothing.
+ */
+export async function ruleFacts(
+  projectId: number,
+  propertyIds: number[],
+  window: { startDate: string; endDate: string } | null,
+  kind: PageRuleKind,
+): Promise<PageRuleFacts> {
+  const clicks =
+    window && propertyIds.length > 0
+      ? sql`SELECT page_url, SUM(clicks)::float AS clicks
+            FROM gsc_daily_page
+            WHERE project_gsc_property_id IN (${sqlList(propertyIds)})
+              AND date >= ${window.startDate} AND date <= ${window.endDate}
+            GROUP BY page_url`
+      : sql`SELECT NULL::text AS page_url, 0::float AS clicks WHERE false`;
+
+  const rows = (await db.execute(sql`
+    WITH c AS (${clicks})
+    SELECT
+      COUNT(*)::int AS count,
+      COALESCE(SUM(c.clicks), 0)::float AS clicks,
+      COUNT(*) FILTER (WHERE p.status_code >= 400 AND p.status_code < 500)::int AS "clientErrors",
+      COUNT(*) FILTER (WHERE p.status_code >= 500)::int AS "serverErrors",
+      (array_agg(p.url ORDER BY c.clicks DESC NULLS LAST, p.url))[1] AS "exampleUrl",
+      (array_agg(COALESCE(c.clicks, 0) ORDER BY c.clicks DESC NULLS LAST, p.url))[1]::float AS "exampleClicks"
+    FROM pages p
+    LEFT JOIN c ON c.page_url = p.url
+    WHERE p.project_id = ${projectId} AND ${PAGE_RULE_PREDICATES[kind]()}
+  `)) as unknown as PageRuleFacts[];
+
+  return (
+    rows[0] ?? {
+      count: 0,
+      clicks: 0,
+      clientErrors: 0,
+      serverErrors: 0,
+      exampleUrl: null,
+      exampleClicks: null,
+    }
+  );
+}
+
+/**
+ * Pages answering 2xx that no live sitemap lists: the last membership event
+ * per sitemap and URL says "added", ignored or removed sitemaps do not count.
+ */
+export async function countNotInAnySitemap(
+  projectId: number,
+): Promise<{ count: number; exampleUrl: string | null }> {
+  const since = sitemapMembershipLowerBound();
+  const rows = (await db.execute(sql`
+    SELECT
+      COUNT(*)::int AS count,
+      (array_agg(p.url ORDER BY p.url))[1] AS "exampleUrl"
+    FROM pages p
+    WHERE p.project_id = ${projectId}
+      AND p.status_code >= 200 AND p.status_code < 300
+      AND NOT EXISTS (
+        SELECT 1 FROM (
+          SELECT DISTINCT ON (e.sitemap_id) e.event
+          FROM sitemap_url_membership_events e
+          WHERE e.project_id = ${projectId}
+            AND e.page_url = p.url
+            AND e.captured_at >= ${since.toISOString()}::timestamptz
+            AND NOT EXISTS (
+              SELECT 1 FROM project_sitemaps s
+              WHERE s.project_id = ${projectId}
+                AND s.url = e.sitemap_id
+                AND s.state <> 'active'
+            )
+          ORDER BY e.sitemap_id, e.captured_at DESC
+        ) live
+        WHERE live.event = 'added'
+      )
+  `)) as unknown as { count: number; exampleUrl: string | null }[];
+
+  return rows[0] ?? { count: 0, exampleUrl: null };
 }

@@ -1,6 +1,7 @@
 import { Cron } from "croner";
 
 import * as workerTaskEventRepo from "#server/repositories/worker-task-event.repo";
+import { gscSiteHealthJobId } from "#server/services/gsc/site-health-job";
 import {
   listAllProjects,
   listGscPropertiesWithConnection,
@@ -16,6 +17,7 @@ type RecordWorkerTaskEvent =
 type WorkerQueues = {
   gscFreshnessProbe: QueueAddOnly;
   gscIncremental: QueueAddOnly;
+  gscSiteHealth: QueueAddOnly;
   pageDiscovery: QueueAddOnly;
   renderingDetect: QueueAddOnly;
   cwvScheduled: QueueAddOnly;
@@ -26,6 +28,7 @@ type WorkerQueues = {
   onpageRollup: QueueAddOnly;
   rankingSummary: QueueAddOnly;
   rankingAlerts: QueueAddOnly;
+  recommendations: QueueAddOnly;
 };
 
 export const workerTaskScheduleDefinitions = [
@@ -78,6 +81,12 @@ export const workerTaskScheduleDefinitions = [
     cronExpression: "15 6 * * *",
   },
   {
+    id: "daily-recommendations",
+    label: "Daily recommendations",
+    taskName: "daily-recommendations",
+    cronExpression: "40 6 * * *",
+  },
+  {
     id: "weekly-ranking-summary",
     label: "Weekly ranking summary",
     taskName: "weekly-ranking-summary",
@@ -98,6 +107,13 @@ export const workerTaskScheduleDefinitions = [
     label: "Daily OnPage rollup",
     taskName: "daily-onpage-rollup",
     cronExpression: "30 5 * * *",
+  },
+  // After page discovery (02:00), so new pages are inspected on their first day.
+  {
+    id: "gsc-site-health",
+    label: "Search Console site health",
+    taskName: "gsc-site-health",
+    cronExpression: "30 3 * * *",
   },
 ] as const;
 
@@ -154,6 +170,8 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "daily-search-volume": ["serp-volume"],
   "daily-onpage-rollup": ["onpage-rollup"],
   "daily-ranking-alerts": ["ranking-alerts"],
+  "gsc-site-health": ["gsc-site-health"],
+  "daily-recommendations": ["recommendations"],
   "weekly-ranking-summary": ["ranking-summary"],
 };
 
@@ -541,12 +559,51 @@ export async function triggerWorkerTaskSchedule(
           status: "pending",
         });
       }
+    } else if (schedule.id === "gsc-site-health") {
+      const properties = await listProperties();
+
+      for (const property of properties) {
+        if (
+          !property.gscConnection ||
+          property.gscConnection.reauthRequiredAt
+        ) {
+          skipped++;
+          continue;
+        }
+
+        // Same id as the nightly cron's: a property is queued once a day,
+        // so a manual run cannot overlap the cron job (a repeat is a no-op).
+        const jobId = gscSiteHealthJobId(property.id, now());
+        await taskQueues.gscSiteHealth.add(
+          jobId,
+          {
+            projectGscPropertyId: property.id,
+            projectId: property.projectId,
+            triggeredBy,
+          },
+          { jobId },
+        );
+        queued++;
+        await recordRequiredAuditEvent(recordAuditEvent, {
+          source: "admin",
+          eventType: "queued",
+          taskName: "gsc-site-health",
+          queueName: "gsc-site-health",
+          jobId,
+          cronExpression: schedule.cronExpression,
+          triggeredBy,
+          projectId: property.projectId,
+          projectGscPropertyId: property.id,
+          status: "pending",
+        });
+      }
     } else if (
       schedule.id === "daily-serp-tracking" ||
       schedule.id === "monthly-dataforseo-locations-sync" ||
       schedule.id === "daily-search-volume" ||
       schedule.id === "daily-onpage-rollup" ||
       schedule.id === "daily-ranking-alerts" ||
+      schedule.id === "daily-recommendations" ||
       schedule.id === "weekly-ranking-summary"
     ) {
       const fanOutConfig =
@@ -580,11 +637,17 @@ export async function triggerWorkerTaskSchedule(
                       queueName: "ranking-alerts",
                       jobPrefix: "ranking-alerts-manual",
                     }
-                  : {
-                      queue: taskQueues.rankingSummary,
-                      queueName: "ranking-summary",
-                      jobPrefix: "ranking-summary-manual",
-                    };
+                  : schedule.id === "daily-recommendations"
+                    ? {
+                        queue: taskQueues.recommendations,
+                        queueName: "recommendations",
+                        jobPrefix: "recommendations-manual",
+                      }
+                    : {
+                        queue: taskQueues.rankingSummary,
+                        queueName: "ranking-summary",
+                        jobPrefix: "ranking-summary-manual",
+                      };
 
       const jobId = `${fanOutConfig.jobPrefix}-${now()}`;
       await fanOutConfig.queue.add(jobId, { triggeredBy });

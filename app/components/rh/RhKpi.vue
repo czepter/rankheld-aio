@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { kpiPickClass } from "~/utils/kpi-select";
 import { DELTA_TONE_CLASS, type DeltaTone } from "~/utils/rh-delta";
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     label: string;
     value: string;
@@ -17,6 +18,12 @@ withDefaults(
     infoLabel?: string;
     /** A smaller number, for a secondary strip. */
     compact?: boolean;
+    /** The tile picks something (the chart's metric) when clicked. */
+    selectable?: boolean;
+    /** Marks the picked tile. */
+    selected?: boolean;
+    /** Accessible name of the pick button. */
+    selectLabel?: string;
   }>(),
   {
     unit: undefined,
@@ -26,22 +33,41 @@ withDefaults(
     info: undefined,
     infoLabel: undefined,
     compact: false,
+    selectable: false,
+    selected: false,
+    selectLabel: undefined,
   },
 );
+
+defineEmits<{ select: [] }>();
 </script>
 
 <template>
-  <div class="min-w-0">
+  <div
+    class="min-w-0"
+    :class="kpiPickClass(props.selectable)"
+    :data-selected="selectable ? selected : undefined"
+  >
     <dt
-      class="text-[13.5px] text-fg-2"
-      :class="info ? 'flex items-start gap-1' : ''"
+      class="text-[13.5px]"
+      :class="[
+        info ? 'flex items-start gap-1' : '',
+        selectable && selected ? 'text-fg' : 'text-fg-2',
+      ]"
     >
-      <span class="min-w-0">{{ label }}</span>
+      <RhKpiPick
+        v-if="selectable"
+        :label="label"
+        :pressed="selected"
+        :name="selectLabel ?? label"
+        @select="$emit('select')"
+      />
+      <span v-else class="min-w-0">{{ label }}</span>
       <Popover v-if="info">
         <PopoverTrigger as-child>
           <button
             type="button"
-            class="-my-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
+            class="relative z-10 -my-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
             :aria-label="infoLabel ?? `Erklärung zu ${label}`"
           >
             <Icon name="lucide:info" class="size-3.5" aria-hidden="true" />

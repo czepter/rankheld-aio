@@ -174,7 +174,7 @@ describe("detectKeywordAlerts", () => {
     });
   });
 
-  it("reports a competitor overtake alongside the keyword's own move", () => {
+  it("reports an overtake on its own when the keyword barely moved", () => {
     const alerts = alertsFor(
       keyword({
         position: 6,
@@ -187,6 +187,27 @@ describe("detectKeywordAlerts", () => {
     expect(alerts[0]).toMatchObject({
       competitorDomain: "konkurrent.de",
       competitorPosition: 4,
+    });
+  });
+
+  it("folds an overtake into the movement alert of the same keyword", () => {
+    // The mail that prompted this listed "babybauch shooting jena 46 → 17"
+    // twice: once as a sharp gain, once as overtaken. One keyword, one row.
+    const alerts = alertsFor(
+      keyword({
+        position: 17,
+        previousPosition: 46,
+        competitors: competitors({ rank: 1, wasAhead: false }),
+      }),
+    );
+
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({
+      kind: "gain",
+      previousPosition: 46,
+      position: 17,
+      competitorDomain: "konkurrent.de",
+      competitorPosition: 1,
     });
   });
 

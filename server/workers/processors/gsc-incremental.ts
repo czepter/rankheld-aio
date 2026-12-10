@@ -17,6 +17,7 @@ import {
 } from "#server/services/events/project-events";
 import { getRedis } from "#server/infra/redis";
 import type { GscLevel } from "~/shared/types/gsc";
+import { enqueueProjectRecommendations } from "#server/services/recommendations/enqueue";
 import { queues } from "../queues";
 import { jobLogger } from "../lib/job-logger";
 import { refreshProjectKeywordQueriesForProject } from "#server/services/gsc/keyword-queries-refresh";
@@ -218,6 +219,9 @@ export async function processGscIncremental(job: GscIncrementalJob) {
         triggeredBy: "gsc-incremental",
       },
     );
+
+    // Fresh Search Console days change the candidates of "Maßnahmen".
+    await enqueueProjectRecommendations(projectId, "gsc-incremental");
 
     return { success: true };
   } catch (error) {

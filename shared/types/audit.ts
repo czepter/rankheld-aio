@@ -1,5 +1,7 @@
 /** Vocabulary of the site audit, shared by server and client. */
 
+import type { StructuredDataSummary } from "./structured-data";
+
 export type AuditRunStatus =
   "queued" | "running" | "completed" | "blocked" | "failed" | "cancelled";
 
@@ -152,6 +154,7 @@ export type AuditPageDto = {
   responseTimeMs: number | null;
   clickDepth: number | null;
   inboundInternalLinks: number;
+  structuredData: StructuredDataSummary | null;
   /** The project's own page of this URL, when it is known. */
   pageCuid: string | null;
   clicks28d: number | null;

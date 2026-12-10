@@ -6,7 +6,11 @@ import type { MaybeRefOrGetter } from "vue";
 import type { SectionStatus } from "~/utils/section-state";
 import { toValue } from "vue";
 import type { KeywordTargetStatus } from "~~/shared/types/keyword-target-pages";
-import type { SitemapListState, SitemapSource } from "~~/shared/types/sitemap";
+import type {
+  SitemapListState,
+  SitemapSearchConsole,
+  SitemapSource,
+} from "~~/shared/types/sitemap";
 import { projectKeywordQueryId } from "~~/shared/utils/project-keyword-query-paths";
 import { projectSitemapCuid } from "~~/shared/utils/project-sitemap-paths";
 
@@ -122,6 +126,8 @@ export type SitemapRow = {
   sources?: SitemapSource[];
   /** `ignored` stays in the list but is not read. */
   state?: SitemapListState;
+  /** What Search Console lists of this sitemap, once it has been asked. */
+  searchConsole?: SitemapSearchConsole;
   submitted: string;
   lastRead?: string;
   discovered: number;

@@ -372,6 +372,27 @@
       "when": 1788200000017,
       "tag": "0052_page_signal_history",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1788200000018,
+      "tag": "0053_recommendations",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1788200000019,
+      "tag": "0054_gsc_inspection_and_sitemaps",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1788200000020,
+      "tag": "0055_audit_page_structured_data",
+      "breakpoints": true
     }
   ]
 }

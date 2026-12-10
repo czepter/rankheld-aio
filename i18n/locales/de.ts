@@ -265,6 +265,7 @@ export default {
           "daily-ranking-alerts": "Tägliche Ranking-Alerts",
           "weekly-ranking-summary": "Wöchentliche Ranking-Zusammenfassung",
           "daily-onpage-rollup": "Täglicher OnPage-Rollup",
+          "gsc-site-health": "Search-Console-Gesundheitsprüfung",
         },
         lastRunStatuses: {
           success: "Erfolgreich",
@@ -449,13 +450,13 @@ export default {
     },
     dashboard: {
       performance: "Übersicht",
+      recommendations: "Maßnahmen",
     },
     searchConsole: {
       overview: "Übersicht",
       queries: "Suchanfragen",
       pages: "Seiten",
       groups: "Keyword-Gruppen",
-      opportunities: "Striking Distance",
     },
     serpTracking: {
       overview: "Übersicht",
@@ -844,6 +845,55 @@ export default {
       none: "Noch kein Site-Audit.",
       start: "Audit starten",
     },
+    structuredData: {
+      title: "Strukturierte Daten",
+      types: "Gefundene Typen",
+      none: "Kein JSON-LD auf der Seite.",
+      invalid: "{count} von {blocks} JSON-LD-Blöcken sind kein gültiges JSON",
+      features: {
+        breadcrumb: "Navigationspfade",
+        "product-snippet": "Produkt-Snippets",
+        "merchant-listing": "Händlereinträge",
+      },
+      valid: "Keine Fehler.",
+      items: "{count} Einträge",
+      errors: "Fehler",
+      warnings: "Hinweise",
+      messages: {
+        missing_itemListElement:
+          "Die Liste itemListElement fehlt oder ist leer",
+        missing_itemListElement_position: "Ein Eintrag hat keine position",
+        missing_itemListElement_name: "Ein Eintrag hat keinen name",
+        missing_itemListElement_item:
+          "Ein Eintrag außer dem letzten hat kein item",
+        too_few_itemListElement: "Der Pfad hat weniger als zwei Einträge",
+        order_itemListElement_position:
+          "Die Positionen laufen nicht lückenlos ab 1",
+        missing_name: "name fehlt",
+        missing_image: "image fehlt",
+        missing_description: "description fehlt",
+        missing_brand: "brand fehlt",
+        missing_reviewOrAggregateRatingOrOffers:
+          "Es fehlt review, aggregateRating oder offers",
+        missing_offers_price: "Im Angebot fehlt price",
+        missing_offers_lowPrice: "Im Gesamtangebot fehlt lowPrice",
+        missing_offers_priceCurrency: "Im Angebot fehlt priceCurrency",
+        invalid_offers_priceCurrency:
+          "priceCurrency ist kein dreistelliger Großbuchstaben-Code",
+        missing_offers_availability: "Im Angebot fehlt availability",
+        missing_offers_itemCondition: "Im Angebot fehlt itemCondition",
+        missing_aggregateRating_ratingValue:
+          "In aggregateRating fehlt ratingValue",
+        missing_aggregateRating_ratingCountOrReviewCount:
+          "In aggregateRating fehlt ratingCount oder reviewCount",
+        missing_review_author: "In einer Rezension fehlt author",
+        missing_review_reviewRating_ratingValue:
+          "In einer Rezension fehlt reviewRating.ratingValue",
+        missing_gtinOrMpnOrSku: "Es fehlt gtin, mpn oder sku",
+        missing_shippingDetails: "Es fehlt shippingDetails",
+        missing_hasMerchantReturnPolicy: "Es fehlt hasMerchantReturnPolicy",
+      },
+    },
     values: {
       status: "Status {status}",
       blocked: "Status {status}, {signal}",
@@ -1091,6 +1141,48 @@ export default {
           "Vom Start aus sind viele Klicks nötig. Solche Seiten werden seltener besucht und seltener gecrawlt.",
         fix: "Verlinke die Seite von einer Übersicht oder der Navigation, damit der Weg kürzer wird.",
       },
+      "structured-data-invalid-json": {
+        title: "Strukturierte Daten sind kein gültiges JSON",
+        explanation:
+          "Mindestens ein JSON-LD-Block der Seite lässt sich nicht lesen. Google ignoriert ihn, und Rich-Ergebnisse dieses Blocks entfallen.",
+        fix: "Prüfe den Block mit dem Test für Rich-Suchergebnisse und behebe Syntaxfehler wie fehlende Kommas, Anführungszeichen oder Klammern.",
+      },
+      "structured-data-breadcrumb-errors": {
+        title: "Navigationspfade: Pflichtangaben fehlen",
+        explanation:
+          "Der strukturierte Navigationspfad (BreadcrumbList) erfüllt Googles Anforderungen nicht. Der Pfad erscheint dann nicht in den Suchergebnissen.",
+        fix: "Ergänze die genannten Angaben. Jeder Eintrag braucht position und name, jeder außer dem letzten auch item mit der Adresse.",
+      },
+      "structured-data-breadcrumb-warnings": {
+        title: "Navigationspfade: Hinweise",
+        explanation:
+          "Der Navigationspfad ist lesbar, weicht aber von dem ab, was Google empfiehlt.",
+        fix: "Der Pfad sollte mindestens zwei Einträge haben, und die Positionen sollten lückenlos bei 1 beginnen.",
+      },
+      "structured-data-product-snippet-errors": {
+        title: "Produkt-Snippets: Pflichtangaben fehlen",
+        explanation:
+          "Ein Produkt erfüllt Googles Anforderungen für Produkt-Snippets nicht. Preis, Bewertung oder Verfügbarkeit erscheinen dann nicht in den Suchergebnissen.",
+        fix: "Ergänze die genannten Angaben im Produkt. Es braucht einen Namen und mindestens eine Bewertung, eine Gesamtbewertung oder ein Angebot mit Preis.",
+      },
+      "structured-data-product-snippet-warnings": {
+        title: "Produkt-Snippets: Hinweise",
+        explanation:
+          "Das Produkt ist gültig, aber es fehlen Angaben, die Google für Produkt-Snippets empfiehlt.",
+        fix: "Ergänze die Währung und die Verfügbarkeit im Angebot.",
+      },
+      "structured-data-merchant-listing-errors": {
+        title: "Händlereinträge: Pflichtangaben fehlen",
+        explanation:
+          "Ein Produkt mit Angebot erfüllt Googles Anforderungen für Händlereinträge nicht. Es kann dann nicht in den Shopping-Ergebnissen erscheinen.",
+        fix: "Ergänze die genannten Angaben. Pflicht sind Name, Bild, Preis und eine Währung als dreistelliger Code wie EUR.",
+      },
+      "structured-data-merchant-listing-warnings": {
+        title: "Händlereinträge: Hinweise",
+        explanation:
+          "Der Händlereintrag ist gültig, aber es fehlen Angaben, die Google empfiehlt.",
+        fix: "Ergänze, was in der Liste steht, zum Beispiel Verfügbarkeit, Zustand, Marke, GTIN oder SKU, Versandangaben und Rückgaberegeln.",
+      },
     },
   },
   exports: {
@@ -1169,6 +1261,297 @@ export default {
       noProperty: "Keine Search-Console-Property verbunden.",
       noData: "Keine Daten.",
       noMatches: "Keine Suchanfragen auf Position {min} bis {max}.",
+    },
+  },
+  recommendations: {
+    title: "Maßnahmen",
+    description:
+      "Oben, was kaputt ist. Darunter die Seiten, bei denen sich Arbeit lohnt, mit allem, was Search Console, SERP-Messung, Site-Audit und Core Web Vitals über sie wissen. Jeder Schritt hakt sich selbst ab, sobald die Daten ihn als erledigt zeigen.",
+    asOf: "Stand {date} · 28 Tage bis {end}",
+    asOfOnly: "Stand {date}",
+    loading: "Lädt …",
+    failed: "Konnte nicht geladen werden.",
+    retry: "Erneut laden",
+    firstRun: {
+      title: "Erste Berechnung heute Nacht",
+      detail:
+        "Die Maßnahmen werden jede Nacht neu berechnet. Sobald die erste Berechnung gelaufen ist, stehen sie hier.",
+    },
+    empty: "Nichts zu tun.",
+    emptyDone: "Noch nichts abgeschlossen.",
+    sources: {
+      gsc: "Search Console",
+      serp: "SERP",
+      audit: "Site-Audit",
+      cwv: "Core Web Vitals",
+      onpage: "OnPage",
+    },
+    sections: {
+      fix: {
+        title: "Beheben",
+        subtitle: "{count} · kaputt oder verliert gerade Klicks",
+      },
+      cards: {
+        title: "Chancen",
+        subtitle: "{count} Seiten · nach möglichen Klicks",
+        allQueries: "Alle Suchanfragen auf Position 5–20",
+      },
+      done: {
+        title: "Umgesetzt",
+        subtitle: "alle Schritte erledigt · 28 Tage davor gegen 28 Tage danach",
+      },
+      tidy: {
+        title: "Aufräumen",
+        subtitle: "{count} · kostet keine Klicks, macht die Daten besser",
+        show: "Zeigen",
+        hide: "Ausblenden",
+      },
+    },
+    noSearchConsole: {
+      title: "Search Console ist nicht verbunden",
+      detail:
+        "Mit einer verbundenen Property zeigt dieser Bereich die Seiten, die auf Position 5 bis 20 stehen oder weniger Klicks bekommen, als ihr Rang erwarten lässt. Dazu die möglichen Klicks und Schritte, die sich selbst abhaken.",
+      action: "Projekteinstellungen öffnen",
+    },
+    rules: {
+      count: "{count}",
+      clicks: "Klicks, 28 Tage",
+      noClicks: "–",
+      "fix-http-errors": {
+        title: {
+          one: "{count} Seite antwortet mit einem Fehler",
+          other: "{count} Seiten antworten mit einem Fehler",
+        },
+        sentence: "Am meisten Klicks hatte {url}: {clicks} in 28 Tagen.",
+        unit: { one: "Seite", other: "Seiten" },
+        action: "Seiten öffnen",
+      },
+      "fix-noindex-with-traffic": {
+        title: {
+          one: "{count} Seite mit Klicks ist von der Suche ausgeschlossen",
+          other: "{count} Seiten mit Klicks sind von der Suche ausgeschlossen",
+        },
+        sentence:
+          "{url} hatte {clicks} Klicks in 28 Tagen und trägt noindex oder ist per robots.txt gesperrt.",
+        unit: { one: "Seite", other: "Seiten" },
+        action: "Seiten öffnen",
+      },
+      "fix-canonical-elsewhere": {
+        title: {
+          one: "{count} Seite mit Klicks verweist per Canonical auf eine andere URL",
+          other:
+            "{count} Seiten mit Klicks verweisen per Canonical auf eine andere URL",
+        },
+        sentence:
+          "{url} hatte {clicks} Klicks in 28 Tagen, zählt aber für eine andere Adresse.",
+        unit: { one: "Seite", other: "Seiten" },
+        action: "Seiten öffnen",
+      },
+      "fix-left-top-10": {
+        title: {
+          one: "{count} Keyword ist aus den Top 10 gefallen",
+          other: "{count} Keywords sind aus den Top 10 gefallen",
+        },
+        sentence: "{keyword}: Rang {from} → {to} seit der letzten Messung.",
+        unit: { one: "Keyword", other: "Keywords" },
+        action: "Keywords öffnen",
+      },
+      "fix-audit-critical": {
+        title: {
+          one: "{count} kritischer Befund im Site-Audit",
+          other: "{count} kritische Befunde im Site-Audit",
+        },
+        sentence: "Gefunden im Site-Audit vom {date}.",
+        unit: { one: "Befund", other: "Befunde" },
+        action: "Befunde öffnen",
+      },
+      "tidy-sitemap-missing": {
+        title: {
+          one: "{count} Seite fehlt in der Sitemap",
+          other: "{count} Seiten fehlen in der Sitemap",
+        },
+        sentence: "Zum Beispiel {url}.",
+        unit: { one: "Seite", other: "Seiten" },
+        action: "Sitemaps öffnen",
+      },
+      "tidy-queries-without-target": {
+        title: {
+          one: "{count} Suchanfrage ohne Zielseite",
+          other: "{count} Suchanfragen ohne Zielseite",
+        },
+        sentence: "Zum Beispiel „{query}“.",
+        unit: { one: "Suchanfrage", other: "Suchanfragen" },
+        action: "Suchanfragen öffnen",
+      },
+      "tidy-untracked-top-queries": {
+        title: {
+          one: "{count} der meistgeklickten Suchanfragen wird nicht getrackt",
+          other:
+            "{count} der meistgeklickten Suchanfragen werden nicht getrackt",
+        },
+        sentence: "„{query}“ hatte {clicks} Klicks in 28 Tagen.",
+        unit: { one: "Suchanfrage", other: "Suchanfragen" },
+        action: "Keywords öffnen",
+      },
+    },
+    card: {
+      progress: "{done} von {total} erledigt",
+      gain: "≈ +{count} Klicks",
+      gainSmall: "< 1 Klick",
+      gainLabel: "mögliche Klicks",
+      summary: {
+        single: "{query} auf Position {position}",
+        range: "{count} Suchanfragen auf Position {min} bis {max}",
+      },
+      stepsHeading: "Schritte",
+      open: "Schritte und Daten anzeigen",
+      close: "Schritte und Daten ausblenden",
+      page: "Seite öffnen",
+    },
+    basis: {
+      reach: "in 28 Tagen auf Position 5",
+      snippet: "bei CTR im Schnitt des Rangs",
+    },
+    columns: {
+      gsc: { title: "Search Console", note: "28 Tage" },
+      serp: { title: "SERP" },
+      audit: { title: "Site-Audit" },
+      cwv: { title: "Core Web Vitals", note: "mobil" },
+    },
+    gsc: {
+      position: "Pos. {position}",
+      impressions: "{count} Impr.",
+      total: "Klicks: {clicks} · CTR {ctr}",
+      none: "Keine Suchanfragen im Zeitraum.",
+    },
+    serp: {
+      untracked: "„{keyword}“ wird nicht getrackt.",
+      rank: "Rang",
+      notFound: "nicht gefunden",
+      change7d: "{change} in 7 Tagen",
+      above: "Davor auf 5–{to}",
+      aboveCount: "{count} Ergebnisse",
+      localPack: "Local Pack",
+      localIn: "drin",
+      localOut: "nicht drin",
+    },
+    audit: {
+      none: "Noch kein Site-Audit gelaufen.",
+      notFetched: "Im Audit vom {date} nicht abgerufen.",
+      title: "Title",
+      titleChars: "{count} Zeichen",
+      inbound: "Interne Links hierher",
+      inboundValue: "{count}, Schnitt {median}",
+      words: "Wörter",
+    },
+    cwv: {
+      none: "Noch keine Messung.",
+      lcp: "LCP",
+      inp: "INP",
+      cls: "CLS",
+      lcpValue: "{value} s",
+      inpValue: "{value} ms",
+      clsValue: "{value}",
+      status: {
+        good: "gut",
+        "needs-improvement": "verbesserungswürdig",
+        poor: "schlecht",
+      },
+    },
+    step: {
+      doneAt: "erledigt am {date}",
+      suggestions: "passend:",
+      trackNow: "Jetzt tracken",
+      statusDone: "Erledigt",
+      statusOpen: "Offen",
+    },
+    nextCheck: {
+      audit: "wird mit dem nächsten Audit-Lauf geprüft",
+      auditDated: "wird mit dem nächsten Audit-Lauf am {date} geprüft",
+      lighthouse: "wird mit dem nächsten Lighthouse-Lauf geprüft",
+      lighthouseDated:
+        "wird mit dem nächsten Lighthouse-Lauf am {date} geprüft",
+      serp: "wird mit der nächsten SERP-Messung geprüft",
+      serpDated: "wird mit der nächsten SERP-Messung am {date} geprüft",
+      now: "wird mit der nächsten Berechnung geprüft",
+      nowDated: "wird mit der nächsten Berechnung am {date} geprüft",
+    },
+    steps: {
+      "track-top-query": {
+        title: "{keyword} tracken",
+        detail: "zeigt Rang und wer darüber steht",
+        problem: "nicht getrackt",
+        name: "Tracking",
+      },
+      "shorten-title": {
+        title: "Title auf höchstens 60 Zeichen kürzen, „{query}“ vorn lassen",
+        detail: "heute {length} Zeichen",
+        problem: "Title zu lang",
+        name: "Title",
+      },
+      "write-meta-description": {
+        title: "Meta-Description schreiben",
+        detail: "fehlt oder ist zu kurz",
+        problem: "Meta-Description fehlt",
+        name: "Meta-Description",
+      },
+      "query-in-title": {
+        title: "„{query}“ in Title oder H1 aufnehmen",
+        detail: "heute „{title}“",
+        detailBare: "kommt weder im Title noch in der H1 vor",
+        problem: "Suchanfrage fehlt im Title",
+        name: "Title und H1",
+      },
+      "more-internal-links": {
+        title: "Aus mindestens 5 Seiten auf diese Seite verlinken",
+        detail: "heute {links} interne Links, Schnitt der Site {median}",
+        problem: "kaum intern verlinkt",
+        name: "Interne Links",
+      },
+      "expand-content": {
+        title: "Inhalt ausbauen",
+        detail: "heute {words} Wörter · Site-Audit meldet zu wenig Inhalt",
+        detailBare: "Site-Audit meldet zu wenig Inhalt",
+        problem: "wenig Inhalt",
+        name: "Inhalt",
+      },
+      "add-alt-texts": {
+        title: "Alt-Texte für die {count} Bilder ergänzen",
+        titleBare: "Alt-Texte für Bilder ergänzen",
+        detail: "Site-Audit meldet Bilder ohne Alt-Text",
+        problem: "Bilder ohne Alt-Text",
+        name: "Alt-Texte",
+      },
+      "fix-lcp": {
+        title: "Größtes Element schneller laden, bis LCP unter 2,5 s liegt",
+        detail: "heute {value} s mobil",
+        problem: "LCP mobil schlecht",
+        name: "LCP",
+      },
+      "fix-inp": {
+        title: "Antwortzeit auf Eingaben senken, bis INP unter 200 ms liegt",
+        detail: "heute {value} ms mobil",
+        problem: "INP mobil schlecht",
+        name: "INP",
+      },
+      "fix-cls": {
+        title: "Layoutsprünge beseitigen, bis CLS unter 0,1 liegt",
+        detail: "heute {value} mobil",
+        problem: "CLS mobil schlecht",
+        name: "CLS",
+      },
+    },
+    effect: {
+      since: "{steps} seit {date}",
+      clicks: "Klicks {before} → {after}",
+      position: "Pos. {before} → {after}",
+      sofar: "bisher",
+      measuring: "misst, Tag {day} von {total}",
+      verdict: {
+        worked: "hat gewirkt",
+        worse: "Klicks gesunken",
+        none: "keine erkennbare Wirkung",
+      },
     },
   },
   setupChecklist: {
@@ -1929,6 +2312,9 @@ export default {
       showLess: "Weniger anzeigen",
       cancel: "Abbrechen",
     },
+    kpi: {
+      showInChart: "{label} im Diagramm zeigen",
+    },
     chart: {
       metric: "Kennzahl",
       chartView: "Diagramm",
@@ -2260,6 +2646,20 @@ export default {
         lastCrawl: "Letzter Crawl",
         topQuery: "Ziel-Suchanfrage",
       },
+      googleIndex: {
+        title: "Google-Index",
+        checked: "Zuletzt geprüft {date}",
+        none: "Noch nicht geprüft",
+        status: "Status",
+        indexed: "Indexiert",
+        notIndexed: "Nicht indexiert",
+        unknown: "Unbekannt",
+        state: "Zustand",
+        reason: "Grund",
+        lastCrawl: "Letzter Google-Crawl",
+        canonical: "Google-Canonical",
+        richResults: "Strukturierte Daten mit Problemen",
+      },
       history: {
         title: "Status-Verlauf",
         summary: "{changes} aus {checks}",
@@ -2335,7 +2735,26 @@ export default {
         path: "Gefunden unter {ref}",
         index: "Verweis aus {ref}",
         manual: "Von dir hinzugefügt",
+        "search-console": "Aus der Search Console",
         unknown: "Unbekannt",
+      },
+      sc: {
+        column: "Search Console",
+        sent: "Eingereicht",
+        sentYes: "Ja, {date}",
+        sentYesNoDate: "Ja",
+        sentNo: "Nein",
+        statusSent: "Eingereicht",
+        statusNotSent: "Nicht eingereicht",
+        googleRead: "Zuletzt von Google gelesen",
+        notReadByGoogle: "Noch nicht gelesen",
+        errors: "Fehler laut Google",
+        warnings: "Warnungen laut Google",
+        errorOne: "1 Fehler",
+        errorMany: "{count} Fehler",
+        warningOne: "1 Warnung",
+        warningMany: "{count} Warnungen",
+        checked: "Abgefragt am {date}",
       },
       fetchStatus: "Abrufstatus",
       readState: "Wird gelesen",

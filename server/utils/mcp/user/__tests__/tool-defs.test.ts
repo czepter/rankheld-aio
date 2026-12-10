@@ -20,6 +20,10 @@ vi.mock("#server/utils/mcp/tools/handlers", () => ({
     rankheld_get_serp_keyword_history: vi
       .fn()
       .mockResolvedValue({ status: "not_found" }),
+    rankheld_search_serp_locations: vi.fn().mockResolvedValue({}),
+    rankheld_list_serp_keywords: vi.fn().mockResolvedValue({ keywords: [] }),
+    rankheld_add_serp_keywords: vi.fn().mockResolvedValue({}),
+    rankheld_list_recommendations: vi.fn().mockResolvedValue({ cards: [] }),
     rankheld_list_sync_events: vi.fn().mockResolvedValue({ events: [] }),
     rankheld_get_annotation_timeline: vi
       .fn()
@@ -43,13 +47,21 @@ function ctx(scopes: string[]): ToolRunContext {
 }
 
 describe("RANKHELD_USER_TOOL_DEFS", () => {
-  it("defines all 11 tools; reads non-destructive, writes destructive", () => {
-    expect(RANKHELD_USER_TOOL_DEFS).toHaveLength(11);
+  it("defines all 15 tools; reads non-destructive, writes destructive", () => {
+    expect(RANKHELD_USER_TOOL_DEFS).toHaveLength(15);
     const byName = Object.fromEntries(
       RANKHELD_USER_TOOL_DEFS.map((d) => [d.name, d]),
     );
     expect(byName.rankheld_list_projects.destructive).toBe(false);
     expect(byName.rankheld_create_annotation.destructive).toBe(true);
+  });
+
+  it("asks for confirmation before adding billed SERP keywords", () => {
+    const def = RANKHELD_USER_TOOL_DEFS.find(
+      (d) => d.name === "rankheld_add_serp_keywords",
+    )!;
+    expect(def.destructive).toBe(true);
+    expect(def.annotations).toMatchObject({ destructiveHint: true });
   });
 
   it("tells callers which time window the SERP history values cover", () => {
@@ -117,6 +129,10 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
       keyword: "laufschuhe herren",
       date_range: { from: "2026-01-01", to: "2026-01-02" },
     },
+    rankheld_search_serp_locations: {},
+    rankheld_list_serp_keywords: { project_cuid: "p1" },
+    rankheld_add_serp_keywords: { project_cuid: "p1", keywords: ["k"] },
+    rankheld_list_recommendations: { project_cuid: "p1" },
     rankheld_list_sync_events: { project_cuid: "p1" },
     rankheld_get_annotation_timeline: { project_cuid: "p1" },
     rankheld_get_measure_board: { project_cuid: "p1" },
@@ -145,6 +161,10 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_get_project_context: "rankheld:project:read",
     rankheld_analyze_performance: "rankheld:analysis:read",
     rankheld_get_serp_keyword_history: "rankheld:analysis:read",
+    rankheld_search_serp_locations: "rankheld:analysis:read",
+    rankheld_list_serp_keywords: "rankheld:analysis:read",
+    rankheld_add_serp_keywords: "rankheld:keyword:write",
+    rankheld_list_recommendations: "rankheld:analysis:read",
     rankheld_list_sync_events: "rankheld:analysis:read",
     rankheld_get_annotation_timeline: "rankheld:analysis:read",
     rankheld_get_measure_board: "rankheld:analysis:read",

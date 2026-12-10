@@ -1,3 +1,4 @@
+import * as gscSitemapEventRepo from "#server/repositories/gsc-sitemap-event.repo";
 import * as projectSitemapRepo from "#server/repositories/project-sitemap.repo";
 import * as sitemapEventRepo from "#server/repositories/sitemap-event.repo";
 import { requireOwnedProject } from "#server/services/projects/ownership";
@@ -10,7 +11,13 @@ import {
 import { projectSitemapCuid } from "~~/shared/utils/project-sitemap-paths";
 
 import type { Actor } from "#server/services/context";
-import type { SitemapListState, SitemapSource } from "~~/shared/types/sitemap";
+import type {
+  SitemapListState,
+  SitemapSearchConsole,
+  SitemapSource,
+} from "~~/shared/types/sitemap";
+
+import { applySearchConsole } from "./search-console";
 
 /**
  * Service layer for server/api/projects/[cuid]/sitemaps.get.ts (sub-project
@@ -35,7 +42,12 @@ export type SitemapRow = {
   sources: SitemapSource[];
   /** `ignored` stays in the list but is not read and does not count. */
   state: SitemapListState;
+  /** Absent when Search Console has not listed this property's sitemaps. */
+  searchConsole?: SitemapSearchConsole;
 };
+
+/** A listing older than this says nothing about the sitemaps now. */
+const SEARCH_CONSOLE_LOOKBACK_DAYS = 14;
 
 export async function getSitemapsReport(
   actor: Actor,
@@ -44,8 +56,20 @@ export async function getSitemapsReport(
   const project = await requireOwnedProject(actor, projectCuid);
   const decisions = await projectSitemapRepo.findByProjectId(project.id);
 
-  const read = await readSitemaps(project, projectCuid);
-  return { sitemaps: applyDecisions(read, decisions, projectCuid) };
+  const [read, listed] = await Promise.all([
+    readSitemaps(project, projectCuid),
+    gscSitemapEventRepo.listLatestListing(
+      project.id,
+      new Date(Date.now() - SEARCH_CONSOLE_LOOKBACK_DAYS * 86_400_000),
+    ),
+  ]);
+  return {
+    sitemaps: applyDecisions(
+      applySearchConsole(read, listed, projectCuid),
+      decisions,
+      projectCuid,
+    ),
+  };
 }
 
 /** The sitemaps as the crawler last saw them, before the user's decisions. */

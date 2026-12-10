@@ -11,6 +11,7 @@ import {
 import { createWorker } from "./queues";
 import { processGscBackfill } from "./processors/gsc-backfill";
 import { processGscFreshnessProbe } from "./processors/gsc-freshness-probe";
+import { processGscSiteHealth } from "./processors/gsc-site-health";
 import { processGscIncremental } from "./processors/gsc-incremental";
 import { processPageDiscovery } from "./processors/page-discovery";
 import { processRenderingDetection } from "./processors/rendering-detect";
@@ -22,6 +23,7 @@ import { processT2Derive } from "./processors/t2-derive";
 import { processOnpageRollup } from "./processors/onpage-rollup";
 import { processRankingSummary } from "./processors/ranking-summary";
 import { processRankingAlerts } from "./processors/ranking-alerts";
+import { processRecommendations } from "./processors/recommendations";
 import { processCacheWarm } from "./processors/cache-warm";
 import { processSerpEnqueue } from "./processors/serp-enqueue";
 import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
@@ -38,12 +40,14 @@ import {
   scheduleMonthlyT2Derivation,
   scheduleDailyOnpageRollup,
   scheduleDailyRankingAlerts,
+  scheduleDailyRecommendations,
   scheduleWeeklyRankingSummary,
   scheduleDailySerpTracking,
   scheduleDailySearchVolume,
   scheduleMonthlyDataForSeoLocationsSync,
   scheduleSerpReconcile,
   scheduleDailySiteAuditTick,
+  scheduleGscSiteHealth,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -67,6 +71,8 @@ export async function startWorkers() {
   );
 
   queueWorkers.push(createWorker("gsc-incremental", processGscIncremental, 4));
+
+  queueWorkers.push(createWorker("gsc-site-health", processGscSiteHealth, 2));
 
   queueWorkers.push(createWorker("page-discovery", processPageDiscovery, 4));
 
@@ -97,6 +103,8 @@ export async function startWorkers() {
   queueWorkers.push(createWorker("ranking-summary", processRankingSummary, 1));
 
   queueWorkers.push(createWorker("ranking-alerts", processRankingAlerts, 1));
+
+  queueWorkers.push(createWorker("recommendations", processRecommendations, 2));
 
   queueWorkers.push(createWorker("cache-warm", processCacheWarm, 4));
 
@@ -152,10 +160,14 @@ export async function startWorkers() {
     cronJobs.push(serpReconcileCron);
     const rankingAlertsCron = await scheduleDailyRankingAlerts();
     cronJobs.push(rankingAlertsCron);
+    const recommendationsCron = await scheduleDailyRecommendations();
+    cronJobs.push(recommendationsCron);
     const rankingSummaryCron = await scheduleWeeklyRankingSummary();
     cronJobs.push(rankingSummaryCron);
     const siteAuditCron = await scheduleDailySiteAuditTick();
     cronJobs.push(siteAuditCron);
+    const gscSiteHealthCron = await scheduleGscSiteHealth();
+    cronJobs.push(gscSiteHealthCron);
     log.info({ schedules: cronJobs.length }, "cron schedules registered");
   } catch (error) {
     log.error({ err: error }, "failed to set up cron schedules");

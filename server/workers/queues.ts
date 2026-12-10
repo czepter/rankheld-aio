@@ -100,6 +100,21 @@ const QUEUE_DEFINITIONS = {
   },
   gscFreshnessProbe: { name: "gsc-freshness-probe", jobOptions: {} },
   gscIncremental: { name: "gsc-incremental", jobOptions: {} },
+  /**
+   * Search Console's sitemaps and URL inspections for one property. A run is
+   * several minutes of paced calls (600 inspections at 150 ms or more apart),
+   * and each result is written as it arrives, so a retry resumes where the
+   * last attempt stopped. The backoff starts at a minute: a quota or an
+   * outage does not clear in seconds.
+   */
+  gscSiteHealth: {
+    name: "gsc-site-health",
+    jobOptions: {
+      backoff: { type: "exponential", delay: 60_000 },
+      removeOnComplete: { age: 7 * DAY, count: 200 },
+      removeOnFail: { age: 30 * DAY, count: 200 },
+    },
+  },
   pageDiscovery: { name: "page-discovery", jobOptions: {} },
   renderingDetect: { name: "rendering-detect", jobOptions: {} },
 
@@ -149,6 +164,15 @@ const QUEUE_DEFINITIONS = {
    */
   rankingSummary: { name: "ranking-summary", jobOptions: {} },
   rankingAlerts: { name: "ranking-alerts", jobOptions: {} },
+
+  /**
+   * "Maßnahmen": the daily fan-out and the per-project recomputations that an
+   * audit run, a CWV batch, a new tracked keyword or a Search Console sync
+   * ask for. Pure reads and one write transaction, so the default retry
+   * policy fits; duplicates are dropped at `.add()` (see
+   * services/recommendations/enqueue.ts).
+   */
+  recommendations: { name: "recommendations", jobOptions: {} },
 
   /**
    * Cache warming is the one genuinely disposable queue: it recomputes a
@@ -296,6 +320,7 @@ export const processorConfig = {
     name: "gsc-freshness-probe-processor",
   },
   gscIncremental: { concurrency: 4, name: "gsc-incremental-processor" },
+  gscSiteHealth: { concurrency: 2, name: "gsc-site-health-processor" },
   pageStatusCheck: { concurrency: 4, name: "page-status-processor" },
   unassignedKeywordDerive: {
     concurrency: 1,
@@ -305,6 +330,7 @@ export const processorConfig = {
   onpageRollup: { concurrency: 1, name: "onpage-rollup-processor" },
   rankingSummary: { concurrency: 1, name: "ranking-summary-processor" },
   rankingAlerts: { concurrency: 1, name: "ranking-alerts-processor" },
+  recommendations: { concurrency: 2, name: "recommendations-processor" },
   cacheWarm: { concurrency: 4, name: "cache-warm-processor" },
 };
 

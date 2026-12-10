@@ -65,6 +65,10 @@ globalThis.__dbClient = db.$client;
  * re-migration mid-run.
  */
 const TABLES = [
+  "recommendation_steps",
+  "recommendation_cards",
+  "recommendation_rules",
+  "recommendation_runs",
   "mcp_project_contexts",
   "performance_annotation_keywords",
   "performance_annotation_pages",

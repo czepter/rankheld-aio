@@ -9,6 +9,7 @@ import {
   urlPath,
 } from "~/utils/detail-format";
 import { sitemapSourcesLabel } from "~/utils/sitemap-source";
+import { searchConsoleSent } from "~/utils/sitemap-search-console";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Sitemap-Details" });
 
@@ -97,6 +98,7 @@ const kpis = computed<RhKpiItem[]>(() => {
       label: t("detail.sitemap.share"),
       value: formatPercentNumber((sitemap.indexed / sitemap.discovered) * 100),
       unit: "%",
+      meter: (sitemap.indexed / sitemap.discovered) * 100,
     });
   }
   const lastRead = day(sitemap.lastRead);
@@ -130,6 +132,22 @@ const facts = computed<RhFact[]>(() => {
     ),
     fact("fetchStatus", t(`detail.sitemap.status.${sitemap.status}`)),
     fact("lastRead", day(sitemap.lastRead) ?? t("detail.sitemap.neverRead")),
+    ...(sitemap.searchConsole
+      ? [
+          fact("sc.sent", searchConsoleSent(t, sitemap.searchConsole)),
+          fact(
+            "sc.googleRead",
+            day(sitemap.searchConsole.lastRead) ??
+              t("detail.sitemap.sc.notReadByGoogle"),
+          ),
+          ...(sitemap.searchConsole.listed
+            ? [
+                fact("sc.errors", String(sitemap.searchConsole.errors)),
+                fact("sc.warnings", String(sitemap.searchConsole.warnings)),
+              ]
+            : []),
+        ]
+      : []),
   ];
 });
 </script>

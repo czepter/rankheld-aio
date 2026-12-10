@@ -13,7 +13,7 @@ import {
   formatPositionDelta,
   type DeltaTranslate,
 } from "./rh-delta";
-import { formatAxisDay, listDays } from "./rh-chart";
+import { dailySeries, formatAxisDay } from "./rh-chart";
 import {
   blankKpi,
   stateText,
@@ -92,11 +92,7 @@ export function sparkline(
   window: Window,
   value: (point: TrendPoint) => number | null,
 ) {
-  const byDate = new Map(trend.map((point) => [point.date, point]));
-  return listDays(window.startDate, window.endDate).map((date) => {
-    const point = byDate.get(date);
-    return point ? value(point) : null;
-  });
+  return dailySeries(trend, window, value);
 }
 
 const SPARKS: Record<string, (point: TrendPoint) => number | null> = {
@@ -148,6 +144,14 @@ export function searchConsoleStrip(
 
 const BEST_DAY_HINT = "An mindestens einem Tag im Zeitraum.";
 
+const EXTRA_SPARKS: Record<string, (point: TrendPoint) => number | null> = {
+  keywordsTop1: (point) => point.keywordsTop1,
+  keywordsTop3: (point) => point.keywordsTop3,
+  pagesTop10: (point) => point.pagesTop10,
+  newKeywords: (point) => point.newKeywords,
+  newPages: (point) => point.newPages,
+};
+
 /** The five counts, each with its total and the server's subtraction. */
 const extraCounts = (overview: ProjectOverviewData) => [
   {
@@ -188,7 +192,10 @@ const extraCounts = (overview: ProjectOverviewData) => [
 ];
 
 /** Counts no other page shows. Empty when the period holds no data at all. */
-export function extraKpis(overview: ProjectOverviewData): SectionKpi[] {
+export function extraKpis(
+  overview: ProjectOverviewData,
+  window: Window,
+): SectionKpi[] {
   const counts = extraCounts(overview);
   if (overview.trend.length === 0 && counts.every((row) => row.total === 0)) {
     return [];
@@ -203,6 +210,7 @@ export function extraKpis(overview: ProjectOverviewData): SectionKpi[] {
       ? deltaTone(delta, { digits: 0 })
       : ("neutral" as const),
     info: hint ?? undefined,
+    spark: sparkline(overview.trend, window, EXTRA_SPARKS[key]!),
   }));
 }
 

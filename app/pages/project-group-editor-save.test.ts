@@ -81,6 +81,7 @@ const unused = Object.fromEntries(
     "~/utils/detail-format",
     "~/utils/detail-trend",
     "~/utils/keyword-detail-model",
+    "~/utils/kpi-select",
     "~/utils/project-page-paths",
     "~/utils/prototype-format",
     "~/utils/query-label",

@@ -15,6 +15,11 @@ import type {
   AuditSeverity,
   AuditStopReason,
 } from "~~/shared/types/audit";
+import {
+  STRUCTURED_DATA_CHECK_IDS,
+  type StructuredDataGroup,
+  type StructuredDataSummary,
+} from "~~/shared/types/structured-data";
 
 export type AuditCheckScope = "page" | "group" | "graph" | "run";
 export type FindingValue = Record<string, unknown>;
@@ -46,6 +51,7 @@ export type PageFacts = {
   rendered: boolean;
   hasAppRoot: boolean | null;
   scriptCount: number | null;
+  structuredData: StructuredDataSummary | null;
   clickDepth: number | null;
 };
 
@@ -135,6 +141,22 @@ function tooShort(text: string | null, min: number): number | null {
 
 const measured = (size: number | null, key: string, text: string | null) =>
   size === null ? null : { length: size, [key]: text };
+
+/** The codes a page's JSON-LD earns for one rich result feature. */
+const featureMessages =
+  (
+    feature: Exclude<StructuredDataGroup, "invalid-json">,
+    kind: "errors" | "warnings",
+  ): PageCheck["rule"] =>
+  (page, traits) => {
+    if (!traits.content) return null;
+    const found = page.structuredData?.features.find(
+      (entry) => entry.feature === feature,
+    );
+    return found && found[kind].length > 0
+      ? { codes: found[kind], items: found.items }
+      : null;
+  };
 
 export const PAGE_CHECKS: PageCheck[] = [
   {
@@ -330,6 +352,33 @@ export const PAGE_CHECKS: PageCheck[] = [
         : null,
     ),
   },
+  {
+    id: STRUCTURED_DATA_CHECK_IDS["invalid-json"].errors,
+    severity: "warning",
+    needsWholeDocument: true,
+    rule: onContent((page) =>
+      (page.structuredData?.parseErrors ?? 0) > 0
+        ? {
+            count: page.structuredData!.parseErrors,
+            blocks: page.structuredData!.blocks,
+          }
+        : null,
+    ),
+  },
+  ...(["breadcrumb", "product-snippet", "merchant-listing"] as const).flatMap(
+    (feature) => [
+      {
+        id: STRUCTURED_DATA_CHECK_IDS[feature].errors,
+        severity: "warning" as const,
+        rule: featureMessages(feature, "errors"),
+      },
+      {
+        id: STRUCTURED_DATA_CHECK_IDS[feature].warnings!,
+        severity: "info" as const,
+        rule: featureMessages(feature, "warnings"),
+      },
+    ],
+  ),
 ];
 
 /* ── Duplicates ─────────────────────────────────────────────────────────── */

@@ -5,6 +5,7 @@ import {
   listGscPropertiesWithConnection,
 } from "#server/services/scheduling/fanout";
 import { queues } from "../queues";
+import { gscSiteHealthJobId } from "#server/services/gsc/site-health-job";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 import { componentLogger } from "#server/infra/logger";
 
@@ -28,8 +29,13 @@ const SERP_RECONCILE_CRON = "*/30 * * * *";
 // flight at this point are alerted on tomorrow — accepted, because DataForSEO
 // delivers by postback and there is no "the run finished" moment to hook.
 const DAILY_RANKING_ALERTS_CRON = "15 6 * * *";
+// 06:40 UTC: after the 06:00 search volume pass and the 06:15 ranking alerts,
+// before the Monday 07:00 ranking summary that quotes the result.
+const DAILY_RECOMMENDATIONS_CRON = "40 6 * * *";
 // Monday 07:00 UTC, reporting the Monday-to-Sunday week that just ended.
 const WEEKLY_RANKING_SUMMARY_CRON = "0 7 * * 1";
+/** After page discovery at 02:00, so new pages are inspected on day one. */
+const GSC_SITE_HEALTH_CRON = "30 3 * * *";
 
 /**
  * One logger per schedule, bound to the task name and the cron expression.
@@ -136,6 +142,17 @@ export async function scheduleDailyRankingAlerts() {
     triggeredBy: "daily-cron",
     queue: queues.rankingAlerts,
     jobPrefix: "ranking-alerts",
+  });
+}
+
+/** Nightly "Maßnahmen" computation for every project. */
+export async function scheduleDailyRecommendations() {
+  return scheduleSingleFanoutJob({
+    taskName: "daily-recommendations",
+    cronExpression: DAILY_RECOMMENDATIONS_CRON,
+    triggeredBy: "daily-cron",
+    queue: queues.recommendations,
+    jobPrefix: "recommendations",
   });
 }
 
@@ -973,4 +990,112 @@ export function stopCronJob(cron: CronSchedule) {
   } catch (error) {
     cronLog.error({ err: error }, "failed to stop cron job");
   }
+}
+
+/**
+ * Nightly Search Console site health: one job per property whose connection
+ * still works. A connection that needs the user to reconnect is skipped, as
+ * every call would only fail again.
+ */
+export async function scheduleGscSiteHealth() {
+  const log = scheduleLogger("gsc-site-health", GSC_SITE_HEALTH_CRON);
+
+  const cron = new Cron(GSC_SITE_HEALTH_CRON, async () => {
+    log.info("cron trigger fired");
+    await recordWorkerTaskEvent({
+      source: "cron",
+      eventType: "scheduled",
+      taskName: "gsc-site-health",
+      cronExpression: GSC_SITE_HEALTH_CRON,
+      triggeredBy: "daily-cron",
+      status: "running",
+    });
+
+    try {
+      const properties = await listGscPropertiesWithConnection();
+      let queued = 0;
+      let skipped = 0;
+      let failed = 0;
+
+      for (const property of properties) {
+        if (
+          !property.gscConnection ||
+          property.gscConnection.reauthRequiredAt
+        ) {
+          skipped++;
+          continue;
+        }
+
+        try {
+          // One job per property and day: a second one would only inspect
+          // the same pages again (see gscSiteHealthJobId).
+          const jobId = gscSiteHealthJobId(property.id);
+          await queues.gscSiteHealth.add(
+            jobId,
+            {
+              projectGscPropertyId: property.id,
+              projectId: property.projectId,
+              triggeredBy: "daily-cron",
+            },
+            { jobId },
+          );
+          queued++;
+          await recordWorkerTaskEvent({
+            source: "cron",
+            eventType: "queued",
+            taskName: "gsc-site-health",
+            queueName: "gsc-site-health",
+            jobId,
+            cronExpression: GSC_SITE_HEALTH_CRON,
+            triggeredBy: "daily-cron",
+            projectId: property.projectId,
+            projectGscPropertyId: property.id,
+            status: "pending",
+          });
+        } catch (error) {
+          log.error(
+            { err: error, projectGscPropertyId: property.id },
+            "failed to queue fan-out job",
+          );
+          failed++;
+          await recordWorkerTaskEvent({
+            source: "cron",
+            eventType: "failed",
+            taskName: "gsc-site-health",
+            queueName: "gsc-site-health",
+            cronExpression: GSC_SITE_HEALTH_CRON,
+            triggeredBy: "daily-cron",
+            projectGscPropertyId: property.id,
+            status: "failure",
+            errorMessage:
+              error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "completed",
+        taskName: "gsc-site-health",
+        cronExpression: GSC_SITE_HEALTH_CRON,
+        triggeredBy: "daily-cron",
+        status: failed > 0 ? "failure" : "success",
+        summary: { properties: properties.length, queued, skipped, failed },
+      });
+    } catch (error) {
+      log.error({ err: error }, "cron trigger failed");
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "failed",
+        taskName: "gsc-site-health",
+        cronExpression: GSC_SITE_HEALTH_CRON,
+        triggeredBy: "daily-cron",
+        status: "failure",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  log.info("schedule registered");
+  return cron;
 }

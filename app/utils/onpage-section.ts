@@ -5,7 +5,12 @@ import { shiftIsoDay } from "./iso-day";
 import { onpageCardState, onpageKpis } from "./overview-kpis";
 import type { DeltaTranslate } from "./rh-delta";
 import { displayProjectRelativeUrl } from "./prototype-format";
-import { formatAxisDay, formatShortDay, listDays } from "./rh-chart";
+import {
+  dailySeries,
+  formatAxisDay,
+  formatShortDay,
+  listDays,
+} from "./rh-chart";
 import {
   blankKpi,
   stateText,
@@ -132,6 +137,7 @@ export const ANY_PROBLEM = "any";
 
 /** Filters the charts and notes link to; they are not problem rows. */
 export const NOT_OK = "httpNot2xx";
+export const HTTP_ERROR = "httpError";
 export const CWV_PROBLEM = "cwv";
 export const SITEMAP_NOT_OK = "sitemapNot2xx";
 
@@ -148,6 +154,11 @@ const LINK_FILTERS = [
     key: NOT_OK,
     label: "Ohne Status 200",
     matches: (page: TechnicalPage) => status(page) >= 300 && status(page) < 600,
+  },
+  {
+    key: HTTP_ERROR,
+    label: "HTTP-Fehler (4xx und 5xx)",
+    matches: (page: TechnicalPage) => status(page) >= 400,
   },
   {
     key: CWV_PROBLEM,
@@ -230,6 +241,9 @@ function rollupKpis(
   const summary = data.summary!;
   const listed = summary.sitemapCovered + summary.sitemapMissing;
   const extra: Record<string, Partial<SectionKpi>> = {
+    pagesLive: {
+      spark: dailySeries(data.trend, null, (point) => point.pagesLive ?? null),
+    },
     httpErrors: { note: "4xx und 5xx" },
     /* The share says nothing without how many pages it rests on. */
     cwvGoodPct: {

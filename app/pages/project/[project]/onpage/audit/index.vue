@@ -9,6 +9,7 @@ import {
 import {
   findingTrend,
   runKpis,
+  withRunBars,
   SEVERITIES,
   SEVERITY_COLOR,
   shortDay,
@@ -124,7 +125,9 @@ const scheduleSaved = (saved: AuditScheduleDto) => {
 };
 
 const latestKpis = computed(() =>
-  latest.value ? runKpis(t, latest.value, { withDate: true }) : [],
+  latest.value
+    ? withRunBars(runKpis(t, latest.value, { withDate: true }), runs.value)
+    : [],
 );
 
 const trend = computed(() => findingTrend(t, runs.value));

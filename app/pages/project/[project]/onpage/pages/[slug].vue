@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { QueryRow } from "~/composables/useProjectData";
+import { chartNeedsMetricSwitch, linkKpisToChart } from "~/utils/kpi-select";
 import type { RhFact, RhKpiItem } from "~/utils/rh-types";
 import {
   DETAIL_SPLIT_CLASS,
@@ -44,6 +45,7 @@ import {
 } from "~/utils/prototype-format";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 import type { PageGroupListResponse } from "~~/shared/types/page-groups";
+import type { PageGoogleIndex } from "~~/shared/types/inspection";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 
 definePageMeta({ middleware: "auth", layout: "app" });
@@ -103,6 +105,7 @@ type PageDetailData = {
     capturedAt: string;
     device: string;
   } | null;
+  googleIndex: PageGoogleIndex | null;
   serpKeywords: Array<{
     id: string;
     keyword: string;
@@ -266,7 +269,7 @@ const groups = computed(() =>
 
 const trend = computed(() => data.value?.trend ?? []);
 
-const kpis = computed<RhKpiItem[]>(() => {
+const baseKpis = computed<RhKpiItem[]>(() => {
   const value = data.value;
   if (!value || (value.trend.length === 0 && value.queries.length === 0)) {
     return [];
@@ -335,6 +338,11 @@ const kpis = computed<RhKpiItem[]>(() => {
 const chartMetric = ref("clicks");
 const chartMetrics = computed(() =>
   searchTrendMetrics(t, trend.value, t("detail.page.chartSubtitle")),
+);
+const chartKeys = computed(() => chartMetrics.value.map((m) => m.key));
+const kpis = computed(() => linkKpisToChart(baseKpis.value, chartKeys.value));
+const metricSwitch = computed(() =>
+  chartNeedsMetricSwitch(chartKeys.value, kpis.value),
 );
 
 const notes = useDetailNotes(projectId, () =>
@@ -507,10 +515,11 @@ const indexFacts = computed<RhFact[]>(() => {
       :link-label="$t('detail.page.backToList')"
     />
     <template v-else-if="page && data">
-      <RhDetailKpiStrip :items="kpis" />
+      <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis" />
 
       <AppDetailChartCard
         v-model:metric="chartMetric"
+        :metric-switch="metricSwitch"
         class="mt-[22px]"
         :metrics="chartMetrics"
         :start-date="performanceFilters.startDate"
@@ -575,6 +584,7 @@ const indexFacts = computed<RhFact[]>(() => {
               </ol>
             </div>
           </div>
+          <AppPageDetailGoogleIndex :google-index="data.googleIndex" />
           <AppPageDetailStatusHistory :events="page.statusHistory" />
           <AppDetailNotes
             :project-id="projectId"

@@ -1,7 +1,9 @@
 import { emailStrings, fmt, type EmailLocale } from "../i18n";
 import { layout } from "./layout";
+import { SERIF } from "./theme";
 import {
   COLORS,
+  alertRow,
   button,
   change,
   dataTable,
@@ -73,6 +75,49 @@ export type SummaryGsc = {
   topQueries: SummaryQueryRow[];
 };
 
+/** Keys of the fix rules and steps the mail has a sentence for. */
+const FIX_RULE_STRINGS = {
+  "fix-http-errors": "ruleFixHttpErrors",
+  "fix-noindex-with-traffic": "ruleFixNoindexWithTraffic",
+  "fix-canonical-elsewhere": "ruleFixCanonicalElsewhere",
+  "fix-left-top-10": "ruleFixLeftTop10",
+  "fix-audit-critical": "ruleFixAuditCritical",
+} as const;
+
+const STEP_STRINGS = {
+  "track-top-query": "stepTrackTopQuery",
+  "query-in-title": "stepQueryInTitle",
+  "shorten-title": "stepShortenTitle",
+  "write-meta-description": "stepWriteMetaDescription",
+  "more-internal-links": "stepMoreInternalLinks",
+  "expand-content": "stepExpandContent",
+  "add-alt-texts": "stepAddAltTexts",
+  "fix-lcp": "stepFixLcp",
+  "fix-inp": "stepFixInp",
+  "fix-cls": "stepFixCls",
+} as const;
+
+export type SummaryFixKey = keyof typeof FIX_RULE_STRINGS;
+export type SummaryStepKey = keyof typeof STEP_STRINGS;
+
+/** "Diese Woche zuerst": the top fix row and the top open cards of Maßnahmen. */
+export type SummaryFirstThisWeek = {
+  fix: {
+    key: SummaryFixKey;
+    count: number;
+    /** 28-day clicks of the affected pages; null without click data. */
+    clicksAtStake: number | null;
+  } | null;
+  cards: Array<{
+    url: string;
+    possibleClicks: number;
+    /** First open step; null when the card has none. */
+    step: SummaryStepKey | null;
+  }>;
+  /** Link to the Maßnahmen page. */
+  link: string;
+};
+
 export type RankingSummaryProps = {
   projectName: string;
   weekNumber: number;
@@ -82,6 +127,8 @@ export type RankingSummaryProps = {
   serp: SummarySerp;
   /** null when the project has no Search Console data at all. */
   gsc: SummaryGsc | null;
+  /** Left out when Maßnahmen has nothing to say. */
+  firstThisWeek?: SummaryFirstThisWeek | null;
 };
 
 const nf = (locale: EmailLocale, digits = 0) =>
@@ -158,6 +205,55 @@ function keywordRows(
   ]);
 }
 
+function firstThisWeekBlock(
+  locale: EmailLocale,
+  t: (typeof emailStrings)["de"]["rankingSummary"],
+  first: SummaryFirstThisWeek | null | undefined,
+): string {
+  if (!first || (!first.fix && first.cards.length === 0)) return "";
+
+  const rows: string[] = [];
+
+  if (first.fix) {
+    const clicks = first.fix.clicksAtStake;
+    rows.push(
+      alertRow({
+        types: [{ label: t.firstFixTag, tone: "down" }],
+        keyword: fmt(t[FIX_RULE_STRINGS[first.fix.key]], {
+          count: num(locale, first.fix.count),
+        }),
+        detail:
+          clicks === null
+            ? t.firstFixNoClicks
+            : fmt(t.firstFixClicks, { clicks: num(locale, clicks) }),
+        right: "",
+      }),
+    );
+  }
+
+  for (const card of first.cards) {
+    rows.push(
+      alertRow({
+        types: [{ label: t.firstCardTag, tone: "warn" }],
+        keyword: card.url,
+        detail: card.step
+          ? fmt(t.firstStep, { step: t[STEP_STRINGS[card.step]] })
+          : t.firstNoStep,
+        right:
+          card.possibleClicks < 1
+            ? t.firstPossibleLow
+            : fmt(t.firstPossible, {
+                clicks: num(locale, card.possibleClicks),
+              }),
+      }),
+    );
+  }
+
+  return `${sectionHead(t.firstHeading, t.firstNote)}
+${rows.join("\n")}
+${spacer(18)}`;
+}
+
 /** The subject line carries the week's one number, so the inbox is readable unopened. */
 export function rankingSummarySubject(
   props: RankingSummaryProps,
@@ -231,11 +327,11 @@ export function rankingSummary(
   const movement = serp.quiet
     ? `
         <mj-text padding-bottom="0">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${COLORS.page};border-radius:8px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${COLORS.inset};border:1px solid ${COLORS.hairSoft};border-radius:8px">
             <tr>
               <td align="center" style="padding:22px 20px">
-                <div style="font-size:14px;font-weight:600;color:${COLORS.ink}">${esc(t.quietHeading)}</div>
-                <div style="margin-top:6px;font-size:13px;line-height:1.5;color:${COLORS.muted}">${esc(fmt(t.quietBody, { threshold: serp.quietThreshold }))}</div>
+                <div style="font-family:${SERIF};font-size:19px;color:${COLORS.ink}">${esc(t.quietHeading)}</div>
+                <div style="margin-top:6px;font-size:13px;line-height:1.5;color:${COLORS.body}">${esc(fmt(t.quietBody, { threshold: serp.quietThreshold }))}</div>
               </td>
             </tr>
           </table>
@@ -247,6 +343,7 @@ ${sectionHead(t.losers, t.vsLastWeek)}
 ${dataTable({ cols: keywordColumns, rows: keywordRows(locale, serp.losers) })}
 ${spacer()}
 ${sectionHead(t.thresholds)}
+${spacer(10)}
 ${statCells(
   [
     {
@@ -339,7 +436,7 @@ ${dataTable({
     { label: t.colQuery },
     { label: t.colClicks, width: 58 },
     { label: t.colCtr, width: 48 },
-    { label: t.colAvgPosition, width: 62 },
+    { label: t.colAvgPosition, width: 84 },
   ],
   rows: gsc.topQueries.map((row) => [
     esc(row.query),
@@ -361,7 +458,6 @@ ${dataTable({
 
   return layout({
     locale,
-    accent: true,
     preview: rankingSummarySubject(props, locale),
     body: `${head({
       eyebrow: fmt(t.eyebrow, { week: props.weekNumber }),
@@ -372,6 +468,7 @@ ${dataTable({
         projectName: props.projectName,
       }),
     })}
+${firstThisWeekBlock(locale, t, props.firstThisWeek)}
 ${sourceBand({
   name: t.serpBand,
   color: COLORS.serp,
@@ -383,7 +480,13 @@ ${dataTable({ cols: keywordColumns, rows: keywordRows(locale, serp.topRankings) 
 ${spacer()}
 ${movement}
 ${gscBlock}
-${button(t.cta, props.link)}
+${button(t.cta, props.link)}${
+      props.firstThisWeek &&
+      (props.firstThisWeek.fix || props.firstThisWeek.cards.length > 0)
+        ? `
+${button(t.firstCta, props.firstThisWeek.link)}`
+        : ""
+    }
 ${footNote(fmt(t.footer, { projectName: props.projectName }))}`,
   });
 }

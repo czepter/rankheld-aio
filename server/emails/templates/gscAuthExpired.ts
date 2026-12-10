@@ -1,5 +1,6 @@
 import { emailStrings, esc, fmt, type EmailLocale } from "../i18n";
 import { layout } from "./layout";
+import { button, facts, heading, notes, paragraph } from "./theme";
 
 export type GscAuthExpiredProps = {
   name: string;
@@ -18,40 +19,15 @@ export function gscAuthExpired(
   return layout({
     locale,
     preview: t.gscAuthExpired.heading,
-    body: `
-        <mj-text font-size="22px" font-weight="600" padding-bottom="16px">
-          ${t.gscAuthExpired.heading}
-        </mj-text>
-        <mj-text font-size="15px" padding-bottom="8px">
-          ${fmt(t.common.hi, { name: esc(props.name) })},
-        </mj-text>
-        <mj-text font-size="15px" padding-bottom="18px">
-          ${fmt(t.gscAuthExpired.intro, { projectName: esc(props.projectName) })}
-        </mj-text>
-        <mj-text font-size="14px" color="#334155" padding-bottom="4px">
-          ${fmt(t.gscAuthExpired.project, { projectName: esc(props.projectName) })}
-        </mj-text>
-        <mj-text font-size="14px" color="#334155" padding-bottom="4px">
-          ${fmt(t.gscAuthExpired.property, { propertyUrl: esc(props.propertyUrl) })}
-        </mj-text>
-        <mj-text font-size="14px" color="#334155" padding-bottom="24px">
-          ${fmt(t.gscAuthExpired.googleAccount, {
-            googleAccountEmail: esc(props.googleAccountEmail),
-          })}
-        </mj-text>
-        <mj-button
-          href="${esc(props.link)}"
-          background-color="#0f172a"
-          color="#ffffff"
-          border-radius="8px"
-          font-weight="500"
-          inner-padding="12px 24px"
-        >
-          ${t.gscAuthExpired.cta}
-        </mj-button>
-        <mj-text font-size="13px" color="#64748b" padding-top="16px">
-          ${t.gscAuthExpired.note}
-        </mj-text>
-    `,
+    body: `${heading(t.gscAuthExpired.heading)}
+${paragraph(`${fmt(t.common.hi, { name: esc(props.name) })},`)}
+${paragraph(fmt(t.gscAuthExpired.intro, { projectName: esc(props.projectName) }), 4)}
+${facts([
+  { label: t.gscAuthExpired.project, value: props.projectName },
+  { label: t.gscAuthExpired.property, value: props.propertyUrl },
+  { label: t.gscAuthExpired.googleAccount, value: props.googleAccountEmail },
+])}
+${button(t.gscAuthExpired.cta, props.link)}
+${notes([t.gscAuthExpired.note])}`,
   });
 }
