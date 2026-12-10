@@ -1,0 +1,189 @@
+import {
+  getLocationByCode,
+  listCountries,
+  listLanguages,
+  searchLocations,
+} from "#server/services/dataforseo/reference-data";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import {
+  DEFAULT_SERP_LOCATION_CODE,
+  projectDomain,
+  resolveUnitInput,
+} from "#server/services/serp/constants";
+import {
+  createTrackedKeywords,
+  type CreateTrackedKeywordsResult,
+} from "#server/services/serp/keyword-units";
+import { listTrackedKeywordDtos } from "#server/services/serp/list";
+import type { DataForSeoLocationDto } from "~~/shared/types/dataforseo";
+import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
+
+export type McpSerpLocationSearchInput = {
+  countryIsoCode?: string;
+  query?: string;
+};
+
+/**
+ * Without a country: the countries (optionally filtered by name or ISO code)
+ * plus all languages. With one: its regions and cities matching `query`.
+ */
+export async function searchSerpLocationsForMcp(
+  input: McpSerpLocationSearchInput,
+) {
+  const query = input.query?.trim() ?? "";
+
+  if (input.countryIsoCode) {
+    const locations = await searchLocations(
+      input.countryIsoCode.toUpperCase(),
+      query,
+    );
+    return { locations };
+  }
+
+  const needle = query.toLowerCase();
+  const [countries, languages] = await Promise.all([
+    listCountries(),
+    listLanguages(),
+  ]);
+  return {
+    locations: countries.filter(
+      (country) =>
+        !needle ||
+        country.locationName.toLowerCase().includes(needle) ||
+        country.countryIsoCode.toLowerCase() === needle,
+    ),
+    languages,
+  };
+}
+
+export async function listSerpKeywordsForMcp(input: {
+  userId: string;
+  projectCuid: string;
+}) {
+  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const keywords = await listTrackedKeywordDtos(
+    project.id,
+    projectDomain(project.rootUrl ?? ""),
+  );
+
+  const codes = [...new Set(keywords.map((k) => k.locationCode))];
+  const names = new Map(
+    await Promise.all(
+      codes.map(
+        async (code) =>
+          [code, (await getLocationByCode(code))?.locationName] as const,
+      ),
+    ),
+  );
+
+  return {
+    keywords: keywords.map((k) => ({
+      trackedKeywordCuid: k.id,
+      keyword: k.keyword,
+      locationCode: k.locationCode,
+      locationName: names.get(k.locationCode) ?? null,
+      languageCode: k.languageCode,
+      device: k.device,
+      fetchFrequency: k.fetchFrequency,
+      active: k.active,
+      position: k.position,
+      targetPageUrl: k.targetPageUrl,
+      groupName: k.groupName,
+    })),
+  };
+}
+
+export type McpAddSerpKeywordsInput = {
+  userId: string;
+  projectCuid: string;
+  keywords: string[];
+  locationCode?: number;
+  languageCode?: string;
+  device?: SerpKeywordDevice;
+  fetchFrequency?: SerpFetchFrequency;
+};
+
+export type McpAddSerpKeywordsResult =
+  | { status: "unknown_location_code"; locationCode: number }
+  | { status: "unknown_language_code"; languageCode: string }
+  | {
+      status: "added";
+      projectId: number;
+      result: CreateTrackedKeywordsResult;
+      unit: {
+        locationCode: number;
+        locationName: string | null;
+        languageCode: string;
+        device: SerpKeywordDevice;
+        fetchFrequency: SerpFetchFrequency;
+      };
+    };
+
+/**
+ * Same write as the web UI's "add keywords". Unlike the UI, which can only
+ * send codes from its pickers, an MCP client can send any code, so explicit
+ * ones are checked against the reference lists before anything is billed.
+ */
+export async function addSerpKeywordsForMcp(
+  input: McpAddSerpKeywordsInput,
+): Promise<McpAddSerpKeywordsResult> {
+  const project = await requireOwnedProject(input.userId, input.projectCuid);
+
+  let location: DataForSeoLocationDto | null = null;
+  if (input.locationCode !== undefined) {
+    location = await getLocationByCode(input.locationCode);
+    if (!location) {
+      return {
+        status: "unknown_location_code",
+        locationCode: input.locationCode,
+      };
+    }
+  }
+
+  if (input.languageCode !== undefined) {
+    const languages = await listLanguages();
+    if (!languages.some((l) => l.languageCode === input.languageCode)) {
+      return {
+        status: "unknown_language_code",
+        languageCode: input.languageCode,
+      };
+    }
+  }
+
+  // Picking another location brings its language along, as in the UI's
+  // location picker; otherwise the project's default applies.
+  const projectLocationCode =
+    project.defaultSerpLocationCode ?? DEFAULT_SERP_LOCATION_CODE;
+  const otherLocation =
+    location && location.locationCode !== projectLocationCode ? location : null;
+
+  const unit = resolveUnitInput({
+    locationCode: input.locationCode ?? projectLocationCode,
+    languageCode:
+      input.languageCode ??
+      otherLocation?.defaultLanguageCode ??
+      project.defaultSerpLanguageCode ??
+      undefined,
+    device: input.device,
+  });
+  const fetchFrequency = input.fetchFrequency ?? "medium";
+
+  const result = await createTrackedKeywords(project.id, input.keywords, {
+    ...unit,
+    fetchFrequency,
+  });
+
+  location ??= await getLocationByCode(unit.locationCode);
+
+  return {
+    status: "added",
+    projectId: project.id,
+    result,
+    unit: {
+      ...unit,
+      locationName: location?.locationName ?? null,
+      fetchFrequency,
+    },
+  };
+}

@@ -9,7 +9,13 @@ import { listProjectsPageForUser } from "#server/services/projects/list";
 import { setKeywordQueryTargetPageForUser } from "#server/services/performance/target-pages";
 import { getProjectRecommendations } from "#server/services/recommendations/report";
 import { getSerpKeywordHistoryForMcp } from "#server/services/serp/mcp-history";
+import {
+  addSerpKeywordsForMcp,
+  listSerpKeywordsForMcp,
+  searchSerpLocationsForMcp,
+} from "#server/services/serp/mcp-keywords";
 import * as syncEventsMcpService from "#server/services/sync-events/mcp";
+import { afterTrackedKeywordsAdded } from "#server/utils/serp-keyword-added";
 
 import type { McpRequestAuth } from "../auth";
 import {
@@ -18,6 +24,7 @@ import {
 } from "./annotations";
 import { rankheldAnalyzePerformance } from "./performance";
 import { rankheldGetSerpKeywordHistory } from "./serp-history";
+import { rankheldAddSerpKeywords } from "./serp-keywords";
 import { rankheldGetProjectContext, rankheldListProjects } from "./projects";
 import { rankheldSetProjectContext } from "./project-context";
 import { rankheldSetKeywordTargetPage } from "./keyword-target-pages";
@@ -109,6 +116,11 @@ export function createRankheldMcpToolHandlers() {
     },
   };
 
+  const serpKeywordRepository = {
+    addSerpKeywordsForUser: addSerpKeywordsForMcp,
+    afterTrackedKeywordsAdded,
+  };
+
   const recommendationsRepository = {
     getRecommendationsForUser: (input: {
       userId: string;
@@ -174,6 +186,22 @@ export function createRankheldMcpToolHandlers() {
         input as Parameters<typeof rankheldGetSerpKeywordHistory>[0],
         auth,
         serpHistoryRepository,
+      ),
+    rankheld_search_serp_locations: ({ input }: ToolHandlerInput) =>
+      searchSerpLocationsForMcp({
+        countryIsoCode: input.country_iso_code as string | undefined,
+        query: input.query as string | undefined,
+      }),
+    rankheld_list_serp_keywords: ({ input, auth }: ToolHandlerInput) =>
+      listSerpKeywordsForMcp({
+        userId: auth.userId,
+        projectCuid: input.project_cuid as string,
+      }),
+    rankheld_add_serp_keywords: ({ input, auth }: ToolHandlerInput) =>
+      rankheldAddSerpKeywords(
+        input as Parameters<typeof rankheldAddSerpKeywords>[0],
+        auth,
+        serpKeywordRepository,
       ),
     rankheld_list_recommendations: ({ input, auth }: ToolHandlerInput) =>
       rankheldListRecommendations(
