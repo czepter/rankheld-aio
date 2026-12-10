@@ -18,7 +18,6 @@ describe("account settings routes", () => {
       "app/pages/account/email.vue",
       "app/pages/account/security.vue",
       "app/pages/account/mcp/index.vue",
-      "app/pages/account/mcp/setup.vue",
       "app/pages/account/sessions.vue",
     ];
 
@@ -41,7 +40,8 @@ describe("account settings routes", () => {
     const shell = read("app/components/app/AccountSettingsShell.vue");
 
     expect(shell).toContain("/account/profile");
-    expect(shell).toContain("/account/mcp/setup");
+    expect(shell).not.toContain("/account/mcp/setup");
+    expect(shell).not.toContain("mcpSetup");
     expect(shell).toContain("border-l-2");
     expect(shell).not.toContain("prototype-card");
     expect(shell).not.toContain("bg-card p-");
@@ -76,13 +76,37 @@ describe("account settings routes", () => {
     expect(en).toContain("emailManaged:");
   });
 
-  it("adds an MCP setup guide with OAuth client examples and scopes", () => {
+  it("redirects the old MCP setup route without rendering the shell", () => {
     const setup = read("app/pages/account/mcp/setup.vue");
+
+    expect(setup).toContain('localePath("/account/mcp")');
+    expect(setup).toContain("navigateTo");
+    expect(setup).not.toContain("AppAccountSettingsShell");
+    expect(read("i18n/locales/de.ts")).not.toContain("mcpSetup");
+    expect(read("i18n/locales/en.ts")).not.toContain("mcpSetup");
+  });
+
+  it("shows each MCP fact once on the merged page", () => {
+    const page = read("app/pages/account/mcp/index.vue");
+    const count = (needle: string) => page.split(needle).length - 1;
+
+    expect(count("const scopes = [")).toBe(1);
+    expect(count('v-for="scope in scopes"')).toBe(1);
+    expect(count('id="mcp-server-url"')).toBe(1);
+    expect(count("authorizeUrl.value")).toBe(1);
+    expect(count("consent.createdAt")).toBe(1);
+    expect(page).toContain("scopeCount(consent.scope)");
+  });
+
+  it("adds MCP client examples, OAuth URLs and scopes to the access page", () => {
+    const setup = read("app/pages/account/mcp/index.vue");
 
     expect(setup).toContain("ChatGPT Apps");
     expect(setup).toContain("Claude Code");
     expect(setup).toContain("Codex");
-    expect(setup).toContain("Custom MCP");
+    expect(setup).toContain("codex mcp login rankheld");
+    expect(setup).toContain("claude mcp add");
+    expect(setup).toContain("RANKHELD_MCP_TOKEN");
     expect(setup).toContain("/api/oauth/authorize");
     expect(setup).toContain("rankheld:project:read");
     expect(setup).toContain("rankheld:keyword:write");
@@ -90,7 +114,7 @@ describe("account settings routes", () => {
   });
 
   it("does not publish local or private third-party MCP connector config", () => {
-    const setup = read("app/pages/account/mcp/setup.vue");
+    const setup = read("app/pages/account/mcp/index.vue");
 
     expect(setup).not.toContain("/Users/christian");
     expect(setup).not.toContain("n8n.czpt.de");
@@ -105,15 +129,10 @@ describe("account settings routes", () => {
   });
 
   it("initializes MCP URLs from the request origin during SSR", () => {
-    for (const route of [
-      "app/pages/account/mcp/index.vue",
-      "app/pages/account/mcp/setup.vue",
-    ]) {
-      const page = read(route);
+    const page = read("app/pages/account/mcp/index.vue");
 
-      expect(page).toContain("useRequestURL");
-      expect(page).not.toContain('ref("https://aio.rankheld.de")');
-    }
+    expect(page).toContain("useRequestURL");
+    expect(page).not.toContain('ref("https://aio.rankheld.de")');
   });
 
   it("wires the connected clients card to the consent API with a revoke action", () => {

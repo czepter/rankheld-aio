@@ -38,11 +38,6 @@ const navItems = computed<SettingsNavItem[]>(() => [
     exact: true,
   },
   {
-    label: t("account.nav.mcpSetup"),
-    to: localePath("/account/mcp/setup"),
-    exact: true,
-  },
-  {
     label: t("account.nav.sessions"),
     to: localePath("/account/sessions"),
     exact: true,
