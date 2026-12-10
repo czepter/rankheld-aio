@@ -1,0 +1,81 @@
+import { z } from "zod";
+import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
+import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
+import { requireUserScope, userAuthFromCtx } from "../scope-guard";
+
+const handlers = createRankheldMcpToolHandlers();
+
+const searchSerpLocationsInput = z.object({
+  country_iso_code: z.string().length(2).optional(),
+  query: z.string().max(100).optional(),
+});
+
+export const rankheldSearchSerpLocationsDef: ToolDef<
+  z.infer<typeof searchSerpLocationsInput>
+> = {
+  name: "rankheld_search_serp_locations",
+  description:
+    'Find the location_code and language_code for SERP tracking. Without country_iso_code: countries (query filters by name or ISO code) and all language codes. With country_iso_code (e.g. "DE") and a query of at least 2 characters: up to 25 matching cities and regions of that country; names are English ("Munich", not "München").',
+  inputSchema: searchSerpLocationsInput,
+  outputSchema: z.looseObject({}),
+  destructive: false,
+  annotations: { readOnlyHint: true },
+  run: async ({ input, ctx }) => {
+    requireUserScope(ctx, "rankheld:analysis:read");
+    return handlers.rankheld_search_serp_locations({
+      input,
+      auth: userAuthFromCtx(ctx),
+    });
+  },
+};
+
+const listSerpKeywordsInput = z.object({ project_cuid: z.string().min(1) });
+
+export const rankheldListSerpKeywordsDef: ToolDef<
+  z.infer<typeof listSerpKeywordsInput>
+> = {
+  name: "rankheld_list_serp_keywords",
+  description:
+    "List a project's tracked SERP keywords with location, language, device, fetch frequency, active state and latest position.",
+  inputSchema: listSerpKeywordsInput,
+  outputSchema: z.looseObject({}),
+  destructive: false,
+  annotations: { readOnlyHint: true },
+  run: async ({ input, ctx }) => {
+    requireUserScope(ctx, "rankheld:analysis:read");
+    return handlers.rankheld_list_serp_keywords({
+      input,
+      auth: userAuthFromCtx(ctx),
+    });
+  },
+};
+
+const addSerpKeywordsInput = z.object({
+  project_cuid: z.string().min(1),
+  keywords: z.array(z.string().trim().min(1).max(200)).min(1).max(500),
+  location_code: z.number().int().positive().optional(),
+  language_code: z.string().min(1).optional(),
+  device: z.enum(["desktop", "mobile"]).optional(),
+  fetch_frequency: z.enum(["low", "medium", "high"]).optional(),
+  confirmToken: z.string().optional(),
+});
+
+export const rankheldAddSerpKeywordsDef: ToolDef<
+  z.infer<typeof addSerpKeywordsInput>
+> = {
+  name: "rankheld_add_serp_keywords",
+  description:
+    "Start SERP tracking for search terms in a project; each new keyword is measured right away and then on its schedule, which costs money. location_code and language_code come from rankheld_search_serp_locations. Defaults: the project's location and language (Germany/de if unset), desktop, medium (weekly; high = daily, low = monthly). A location_code other than the project's, without language_code, uses that location's language. One call sets one location and device; call again for another. Keywords the project already tracks on the same location, language and device are counted as skipped and left unchanged.",
+  inputSchema: addSerpKeywordsInput,
+  outputSchema: z.looseObject({}),
+  destructive: true,
+  annotations: { destructiveHint: false, idempotentHint: true },
+  run: async ({ input, ctx }) => {
+    requireUserScope(ctx, "rankheld:keyword:write");
+    const { confirmToken: _confirmToken, ...handlerInput } = input;
+    return handlers.rankheld_add_serp_keywords({
+      input: handlerInput,
+      auth: userAuthFromCtx(ctx),
+    });
+  },
+};
