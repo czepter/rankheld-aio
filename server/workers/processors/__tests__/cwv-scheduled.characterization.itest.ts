@@ -77,6 +77,10 @@ vi.mock(
   () => import("#server/test/lighthouse-fake"),
 );
 
+vi.mock("#server/services/recommendations/enqueue", () => ({
+  enqueueProjectRecommendations: vi.fn(),
+  enqueueAllProjectRecommendations: vi.fn(),
+}));
 vi.mock("ioredis", () => ({
   // A `function`, not an arrow: production code calls `new Redis(...)`, and
   // vitest 4 invokes the mock implementation with `new` directly. Arrow

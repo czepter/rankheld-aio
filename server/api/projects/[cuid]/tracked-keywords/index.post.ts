@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { projectDomain } from "#server/services/serp/constants";
+import { enqueueProjectRecommendations } from "#server/services/recommendations/enqueue";
 import { createTrackedKeywords } from "#server/services/serp/keyword-units";
 import { listTrackedKeywordDtos } from "#server/services/serp/list";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -59,6 +60,13 @@ export default defineEventHandler(
       // Automatic first measurement for newly created technical units.
       await enqueueSerpFirstMeasurement(result.serpKeywordIds);
       await enqueueVolumeFirstMeasurement(result.serpKeywordIds);
+      // A tracked top query ticks "track-top-query" on a card.
+      if (result.created > 0) {
+        await enqueueProjectRecommendations(
+          project.id,
+          "tracked-keyword-added",
+        );
+      }
 
       const dtos = await listTrackedKeywordDtos(
         project.id,

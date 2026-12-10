@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, isNull, lt, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
+import { sqlList } from "#server/repositories/sql-list";
 import { cwvRuns } from "#server/db/schema.postgres";
 import { subtractDaysIso } from "#server/utils/date-window";
 
@@ -35,9 +36,9 @@ export async function insertRun(values: CwvRunInsert): Promise<CwvRunRow[]> {
  */
 const RECENT_RUNS_LOOKBACK_DAYS = 90;
 
-function recentRunsLowerBound(): Date {
+function recentRunsLowerBound(now: Date = new Date()): Date {
   const isoDate = subtractDaysIso(
-    new Date().toISOString().slice(0, 10),
+    now.toISOString().slice(0, 10),
     RECENT_RUNS_LOOKBACK_DAYS,
   );
   return new Date(`${isoDate}T00:00:00.000Z`);
@@ -349,4 +350,40 @@ export async function listFailedRuns(
     errorMessage: row.error_message,
     previousWorked: row.previous_worked,
   }));
+}
+
+export type LatestMobileCwvRow = {
+  pageId: number;
+  capturedAt: string;
+  lcp: number | null;
+  inp: number | null;
+  cls: number | null;
+};
+
+/**
+ * The newest mobile run with at least one metric per page (failed runs carry
+ * none), for the given pages, in one statement.
+ */
+export async function latestMobileByPageIds(
+  projectId: number,
+  pageIds: number[],
+  now: Date = new Date(),
+): Promise<LatestMobileCwvRow[]> {
+  if (pageIds.length === 0) return [];
+
+  const rows = await db.execute(sql`
+    SELECT DISTINCT ON (page_id)
+      page_id AS "pageId",
+      to_char(captured_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "capturedAt",
+      lcp, inp, cls
+    FROM cwv_runs
+    WHERE project_id = ${projectId}
+      AND device = 'mobile'
+      AND captured_at >= ${recentRunsLowerBound(now).toISOString()}::timestamptz
+      AND page_id IN (${sqlList(pageIds)})
+      AND (lcp IS NOT NULL OR inp IS NOT NULL OR cls IS NOT NULL)
+    ORDER BY page_id, captured_at DESC
+  `);
+
+  return rows as unknown as LatestMobileCwvRow[];
 }

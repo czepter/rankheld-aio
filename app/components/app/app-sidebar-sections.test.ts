@@ -28,10 +28,25 @@ describe("AppSidebar one-level nav", () => {
       "/search-console/queries",
       "/search-console/pages",
       "/search-console/groups",
-      "/search-console/opportunities",
     ]) {
       expect(source).toContain(path);
     }
+    // Reached from the Maßnahmen page and the Search Console overview.
+    expect(source).not.toContain("/search-console/opportunities");
+  });
+
+  it("links Maßnahmen after Übersicht and feeds its badge from the count route", () => {
+    expect(source.indexOf("nav.dashboard.performance")).toBeLessThan(
+      source.indexOf("nav.dashboard.recommendations"),
+    );
+    expect(source.indexOf("nav.dashboard.recommendations")).toBeLessThan(
+      source.indexOf('key: "searchConsole"'),
+    );
+    expect(source).toContain('badge: "recommendations"');
+    expect(sidebar).toContain("useRecommendationCount(projectId)");
+    expect(read("../../composables/useRecommendationCount.ts")).toContain(
+      "/recommendations/count",
+    );
   });
 
   it("links onpage items under the onpage folder", () => {

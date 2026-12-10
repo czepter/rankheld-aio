@@ -6,6 +6,7 @@ import {
   touchProjectUpdatedAt,
 } from "#server/services/cwv/scheduled";
 import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
+import { enqueueProjectRecommendations } from "#server/services/recommendations/enqueue";
 import { publishProjectEvent } from "#server/services/events/project-events";
 import { missingRow, toJobError } from "../lib/job-failures";
 import { componentLogger } from "#server/infra/logger";
@@ -226,6 +227,9 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
         avg_performance_score: avgPerformanceScore,
       },
     });
+
+    // The new measurements may tick the Core Web Vitals steps of "Maßnahmen".
+    await enqueueProjectRecommendations(projectId, "cwv-scheduled");
 
     // Three outcomes, not two. `successfulRuns` is already computed above for
     // the average; the count of failures was thrown away, and "every page

@@ -578,3 +578,27 @@ export async function listNewStructuredDataCounts(
     pages: Number(row.pages),
   }));
 }
+
+/** The (URL, check, value) findings a run recorded for the given URLs and checks. */
+export async function listByRunUrlsAndChecks(
+  runId: number,
+  urls: string[],
+  checkIds: string[],
+): Promise<{ url: string; checkId: string; value: Record<string, unknown> }[]> {
+  if (urls.length === 0 || checkIds.length === 0) return [];
+
+  return db
+    .select({
+      url: auditFindings.url,
+      checkId: auditFindings.checkId,
+      value: auditFindings.value,
+    })
+    .from(auditFindings)
+    .where(
+      and(
+        eq(auditFindings.runId, runId),
+        inArray(auditFindings.url, urls),
+        inArray(auditFindings.checkId, checkIds),
+      ),
+    );
+}

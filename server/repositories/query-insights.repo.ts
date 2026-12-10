@@ -237,3 +237,29 @@ export async function weightedPositionsForQueries(
 
   return rows as unknown as { query: string; position: number }[];
 }
+
+/**
+ * Mean CTR (a fraction) of the project's queries at positions 1 to 3 and 4 to
+ * 10 over the window: the bar `queryCtrOpportunities` compares a query with.
+ * `null` for a bucket without queries.
+ */
+export async function ctrBucketAverages(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+): Promise<{ top3: number | null; top4to10: number | null }> {
+  if (propertyIds.length === 0) return { top3: null, top4to10: null };
+
+  const rows = (await db.execute(sql`
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, "all")})
+    SELECT ${bucketExpression} AS bucket, AVG(clicks / impressions)::float AS ctr
+    FROM totals
+    WHERE position IS NOT NULL AND position <= 10
+    GROUP BY 1
+  `)) as unknown as { bucket: QueryPositionBucket; ctr: number }[];
+
+  return {
+    top3: rows.find((row) => row.bucket === "top3")?.ctr ?? null,
+    top4to10: rows.find((row) => row.bucket === "top4to10")?.ctr ?? null,
+  };
+}

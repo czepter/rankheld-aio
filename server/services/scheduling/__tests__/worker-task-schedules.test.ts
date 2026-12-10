@@ -18,6 +18,7 @@ describe("worker task schedules", () => {
       "daily-serp-tracking",
       "monthly-dataforseo-locations-sync",
       "daily-ranking-alerts",
+      "daily-recommendations",
       "weekly-ranking-summary",
       "daily-search-volume",
       "daily-onpage-rollup",

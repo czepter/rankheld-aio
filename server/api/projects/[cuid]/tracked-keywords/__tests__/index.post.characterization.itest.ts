@@ -27,6 +27,10 @@ installNitroGlobals();
 vi.mock("#server/utils/auth", () => ({
   auth: { api: { getSession: vi.fn() } },
 }));
+vi.mock("#server/services/recommendations/enqueue", () => ({
+  enqueueProjectRecommendations: vi.fn(),
+  enqueueAllProjectRecommendations: vi.fn(),
+}));
 vi.mock("#server/utils/serp-enqueue", () => ({
   enqueueSerpFirstMeasurement: vi.fn(),
 }));

@@ -2189,3 +2189,108 @@ export const auditSchedules = pgTable("audit_schedules", {
   lastSkippedAt: timestamp("last_skipped_at"),
   ...timestamps,
 });
+
+/**
+ * "Maßnahmen" (RANKH-13). Written only by the `recommendations` job, read by
+ * the route, the MCP tool and the weekly mail. Nothing here is a user
+ * decision: a card or step exists because data carries it.
+ */
+
+/** One row per project: when the job last ran and over which window. */
+export const recommendationRuns = pgTable("recommendation_runs", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  computedAt: timestamp("computed_at", { withTimezone: true }).notNull(),
+  windowStart: date("window_start"),
+  windowEnd: date("window_end"),
+});
+
+/** "Beheben" and "Aufräumen" rows. Replaced per project on every run. */
+export const recommendationRules = pgTable(
+  "recommendation_rules",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    ruleKey: text("rule_key").notNull(),
+    section: text("section").notNull(),
+    source: text("source").notNull(),
+    count: integer("count").notNull(),
+    clicksAtStake: integer("clicks_at_stake"),
+    params: jsonb("params")
+      .$type<Record<string, string | number>>()
+      .notNull()
+      .default({}),
+    path: text("path").notNull(),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.projectId, table.ruleKey] }),
+  }),
+);
+
+/** One card per page. Open cards are unique per page; done cards are history. */
+export const recommendationCards = pgTable(
+  "recommendation_cards",
+  {
+    ...idColumns("recommendation_cards"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    pageUrl: text("page_url").notNull(),
+    pageId: integer("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
+    /** The pages cuid, kept here so the read path needs no join. */
+    pageCuid: text("page_cuid"),
+    state: text("state").$type<"open" | "done">().notNull().default("open"),
+    windowStart: date("window_start").notNull(),
+    windowEnd: date("window_end").notNull(),
+    possibleClicks: integer("possible_clicks").notNull().default(0),
+    basis: text("basis").$type<"reach" | "snippet">().notNull(),
+    signals: jsonb("signals").notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    doneAt: date("done_at"),
+    effect: jsonb("effect"),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull(),
+  },
+  (table) => ({
+    openPerPage: uniqueIndex("recommendation_cards_open_page_unique")
+      .on(table.projectId, table.pageUrl)
+      .where(sql`${table.state} = 'open'`),
+    projectStateIdx: index("recommendation_cards_project_state_idx").on(
+      table.projectId,
+      table.state,
+      table.possibleClicks.desc(),
+    ),
+  }),
+);
+
+/** A step of a card; ticks itself when newer data shows it done. */
+export const recommendationSteps = pgTable(
+  "recommendation_steps",
+  {
+    cardId: bigint("card_id", { mode: "number" })
+      .notNull()
+      .references(() => recommendationCards.id, { onDelete: "cascade" }),
+    stepKey: text("step_key").notNull(),
+    source: text("source").notNull(),
+    status: text("status").$type<"open" | "done">().notNull().default("open"),
+    params: jsonb("params")
+      .$type<Record<string, string | number>>()
+      .notNull()
+      .default({}),
+    suggestions: jsonb("suggestions").$type<string[]>().notNull().default([]),
+    nextCheck: jsonb("next_check"),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    doneAt: date("done_at"),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.cardId, table.stepKey] }),
+  }),
+);

@@ -137,6 +137,7 @@ export const ANY_PROBLEM = "any";
 
 /** Filters the charts and notes link to; they are not problem rows. */
 export const NOT_OK = "httpNot2xx";
+export const HTTP_ERROR = "httpError";
 export const CWV_PROBLEM = "cwv";
 export const SITEMAP_NOT_OK = "sitemapNot2xx";
 
@@ -153,6 +154,11 @@ const LINK_FILTERS = [
     key: NOT_OK,
     label: "Ohne Status 200",
     matches: (page: TechnicalPage) => status(page) >= 300 && status(page) < 600,
+  },
+  {
+    key: HTTP_ERROR,
+    label: "HTTP-Fehler (4xx und 5xx)",
+    matches: (page: TechnicalPage) => status(page) >= 400,
   },
   {
     key: CWV_PROBLEM,

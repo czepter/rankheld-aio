@@ -397,3 +397,104 @@ export async function removeBatch(
   `);
   return removed.length;
 }
+
+/* ── Recommendations (Maßnahmen) ─────────────────────────────────────────── */
+
+export type RecommendationAuditPageRow = {
+  id: number;
+  url: string;
+  crawlResult: string;
+  statusCode: number | null;
+  title: string | null;
+  h1Texts: string[] | null;
+  wordCount: number | null;
+};
+
+/** What a run read of the given URLs. */
+export async function listForRecommendations(
+  runId: number,
+  urls: string[],
+): Promise<RecommendationAuditPageRow[]> {
+  if (urls.length === 0) return [];
+
+  return db
+    .select({
+      id: auditPages.id,
+      url: auditPages.url,
+      crawlResult: auditPages.crawlResult,
+      statusCode: auditPages.statusCode,
+      title: auditPages.title,
+      h1Texts: auditPages.h1Texts,
+      wordCount: auditPages.wordCount,
+    })
+    .from(auditPages)
+    .where(and(eq(auditPages.runId, runId), inArray(auditPages.url, urls)));
+}
+
+/**
+ * Median number of distinct internal pages linking to a fetched content page
+ * of the run (a page does not count for itself).
+ */
+export async function medianDistinctInbound(runId: number): Promise<number> {
+  const rows = (await db.execute(sql`
+    WITH counts AS (
+      SELECT
+        ap.id,
+        COUNT(DISTINCT l.from_page_id) FILTER (WHERE l.from_page_id <> ap.id) AS n
+      FROM audit_pages ap
+      LEFT JOIN audit_links l ON l.run_id = ap.run_id AND l.to_page_id = ap.id
+      WHERE ap.run_id = ${runId}
+        AND ap.crawl_result = 'fetched'
+        AND ap.status_code >= 200 AND ap.status_code < 300
+      GROUP BY ap.id
+    )
+    SELECT COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY n), 0)::float AS median
+    FROM counts
+  `)) as unknown as { median: number }[];
+
+  return rows[0]?.median ?? 0;
+}
+
+/**
+ * For each target page, up to 3 fetched content pages of the run whose title
+ * or H1 contains one of its tokens (as a word) and that do not link to it.
+ * All targets in one statement.
+ */
+export async function suggestLinkSources(
+  runId: number,
+  targets: { id: number; tokens: string[] }[],
+): Promise<{ targetId: number; url: string }[]> {
+  const withTokens = targets.filter((target) => target.tokens.length > 0);
+  if (withTokens.length === 0) return [];
+
+  const payload = JSON.stringify(withTokens);
+  const rows = await db.execute(sql`
+    WITH t AS (
+      SELECT * FROM jsonb_to_recordset(${payload}::jsonb) AS x(id bigint, tokens jsonb)
+    )
+    SELECT t.id::int AS "targetId", s.url
+    FROM t
+    CROSS JOIN LATERAL (
+      SELECT ap.url
+      FROM audit_pages ap
+      WHERE ap.run_id = ${runId}
+        AND ap.id <> t.id
+        AND ap.crawl_result = 'fetched'
+        AND ap.status_code >= 200 AND ap.status_code < 300
+        AND COALESCE(ap.noindex, false) = false
+        AND NOT EXISTS (
+          SELECT 1 FROM audit_links l
+          WHERE l.from_page_id = ap.id AND l.to_page_id = t.id
+        )
+        AND EXISTS (
+          SELECT 1 FROM jsonb_array_elements_text(t.tokens) AS tok(value)
+          WHERE lower(COALESCE(ap.title, '') || ' ' || COALESCE(ap.h1_texts::text, ''))
+            ~ ('\\y' || tok.value || '\\y')
+        )
+      ORDER BY ap.inbound_internal_links DESC, ap.url ASC
+      LIMIT 3
+    ) s
+  `);
+
+  return rows as unknown as { targetId: number; url: string }[];
+}

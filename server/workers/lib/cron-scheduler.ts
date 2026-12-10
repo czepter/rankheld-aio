@@ -29,6 +29,9 @@ const SERP_RECONCILE_CRON = "*/30 * * * *";
 // flight at this point are alerted on tomorrow — accepted, because DataForSEO
 // delivers by postback and there is no "the run finished" moment to hook.
 const DAILY_RANKING_ALERTS_CRON = "15 6 * * *";
+// 06:40 UTC: after the 06:00 search volume pass and the 06:15 ranking alerts,
+// before the Monday 07:00 ranking summary that quotes the result.
+const DAILY_RECOMMENDATIONS_CRON = "40 6 * * *";
 // Monday 07:00 UTC, reporting the Monday-to-Sunday week that just ended.
 const WEEKLY_RANKING_SUMMARY_CRON = "0 7 * * 1";
 /** After page discovery at 02:00, so new pages are inspected on day one. */
@@ -139,6 +142,17 @@ export async function scheduleDailyRankingAlerts() {
     triggeredBy: "daily-cron",
     queue: queues.rankingAlerts,
     jobPrefix: "ranking-alerts",
+  });
+}
+
+/** Nightly "Maßnahmen" computation for every project. */
+export async function scheduleDailyRecommendations() {
+  return scheduleSingleFanoutJob({
+    taskName: "daily-recommendations",
+    cronExpression: DAILY_RECOMMENDATIONS_CRON,
+    triggeredBy: "daily-cron",
+    queue: queues.recommendations,
+    jobPrefix: "recommendations",
   });
 }
 

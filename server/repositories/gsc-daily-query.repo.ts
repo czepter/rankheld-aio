@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm";
 
 import { db } from "#server/db";
+import { sqlList } from "#server/repositories/sql-list";
 import type { LinkWindow } from "#server/repositories/gsc-daily-page.repo";
 import {
   gscDailyQuery,
@@ -1182,4 +1183,309 @@ export async function sumAssignedCountryByPropertyAndDate(
       gscDailyQueryCountry.country,
     )
     .execute()) as PropertyDateCountryAssignedTotalsRow[];
+}
+
+/* ── Recommendations (Maßnahmen) ─────────────────────────────────────────── */
+
+export type RecommendationCandidateParams = {
+  /** Candidate pages returned, best first. */
+  pageLimit: number;
+  /**
+   * Pages that are returned beyond `pageLimit` when they are candidates
+   * (the pages of cards that are still open).
+   */
+  keepPageUrls?: readonly string[];
+  /** Candidate queries returned per page. */
+  queriesPerPage: number;
+  reachMinPosition: number;
+  reachMaxPosition: number;
+  reachMinImpressions: number;
+  /** CTR a query at the target position would get (fraction). */
+  reachTargetCtr: number;
+  snippetMaxPosition: number;
+  snippetMinImpressions: number;
+  /** Mean CTR of the project's queries at positions 1 to 3 and 4 to 10. */
+  bucketCtrTop3: number | null;
+  bucketCtrTop4to10: number | null;
+};
+
+export type RecommendationCandidateRow = {
+  pageUrl: string;
+  query: string;
+  kind: "reach" | "snippet";
+  clicks: number;
+  impressions: number;
+  position: number;
+  possibleClicks: number;
+  /** Sums over every candidate query of the page, not only those returned. */
+  pageReachClicks: number;
+  pageSnippetClicks: number;
+  pageImpressions: number;
+};
+
+/**
+ * Candidate (page, query) pairs of the window, aggregated in SQL, for the
+ * best `pageLimit` pages (plus the `keepPageUrls` that are candidates). Position is impression-weighted, CTR comes from the
+ * sums, and the bands are checked on the aggregate (never on daily rows). One
+ * statement whatever the number of pages; at most `pageLimit * queriesPerPage`
+ * rows leave the database.
+ */
+export async function recommendationCandidates(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  params: RecommendationCandidateParams,
+): Promise<RecommendationCandidateRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  const keep = params.keepPageUrls ?? [];
+  const keepFilter =
+    keep.length > 0 ? sql`OR page_url IN (${sqlList(keep)})` : sql``;
+
+  const rows = await db.execute(sql`
+    WITH agg AS (
+      SELECT
+        page_url,
+        query,
+        SUM(clicks)::float AS clicks,
+        SUM(impressions)::float AS impressions,
+        SUM(position * GREATEST(impressions, 1))::float
+          / NULLIF(SUM(GREATEST(impressions, 1)), 0) AS position
+      FROM gsc_daily_query_page
+      WHERE ${inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds)}
+        AND date >= ${startDate}
+        AND date <= ${endDate}
+      GROUP BY page_url, query
+      HAVING SUM(impressions) > 0
+    ),
+    scored AS (
+      SELECT
+        *,
+        clicks / impressions AS ctr,
+        CASE
+          WHEN position <= 3 THEN ${params.bucketCtrTop3}::float
+          WHEN position <= 10 THEN ${params.bucketCtrTop4to10}::float
+        END AS bucket_ctr
+      FROM agg
+      WHERE position IS NOT NULL
+    ),
+    valued AS (
+      SELECT
+        *,
+        CASE
+          WHEN position >= ${params.reachMinPosition}
+            AND position <= ${params.reachMaxPosition}
+            AND impressions >= ${params.reachMinImpressions}
+          THEN impressions * GREATEST(0, ${params.reachTargetCtr}::float - ctr)
+        END AS reach_value,
+        CASE
+          WHEN position <= ${params.snippetMaxPosition}
+            AND impressions >= ${params.snippetMinImpressions}
+            AND bucket_ctr IS NOT NULL
+            AND ctr < bucket_ctr
+          THEN impressions * GREATEST(0, bucket_ctr - ctr)
+        END AS snippet_value
+      FROM scored
+    ),
+    candidates AS (
+      SELECT
+        *,
+        CASE
+          WHEN reach_value IS NOT NULL
+            AND (snippet_value IS NULL OR reach_value >= snippet_value)
+            THEN 'reach'
+          ELSE 'snippet'
+        END AS kind,
+        GREATEST(COALESCE(reach_value, 0), COALESCE(snippet_value, 0)) AS value
+      FROM valued
+      WHERE reach_value IS NOT NULL OR snippet_value IS NOT NULL
+    ),
+    page_totals AS (
+      SELECT
+        page_url,
+        SUM(value) AS page_value,
+        SUM(impressions) AS page_impressions,
+        ROW_NUMBER() OVER (
+          ORDER BY SUM(value) DESC, SUM(impressions) DESC, page_url ASC
+        ) AS pos
+      FROM candidates
+      GROUP BY page_url
+    ),
+    best_pages AS (
+      SELECT page_url, page_value, page_impressions
+      FROM page_totals
+      WHERE pos <= ${params.pageLimit}
+        ${keepFilter}
+    ),
+    ranked AS (
+      SELECT
+        c.*,
+        SUM(c.value) FILTER (WHERE c.kind = 'reach')
+          OVER (PARTITION BY c.page_url) AS page_reach_clicks,
+        SUM(c.value) FILTER (WHERE c.kind = 'snippet')
+          OVER (PARTITION BY c.page_url) AS page_snippet_clicks,
+        ROW_NUMBER() OVER (
+          PARTITION BY c.page_url
+          ORDER BY c.value DESC, c.impressions DESC, c.query ASC
+        ) AS rn,
+        b.page_value,
+        b.page_impressions
+      FROM candidates c
+      JOIN best_pages b USING (page_url)
+    )
+    SELECT
+      page_url AS "pageUrl",
+      query,
+      kind,
+      clicks,
+      impressions,
+      position,
+      value::float AS "possibleClicks",
+      COALESCE(page_reach_clicks, 0)::float AS "pageReachClicks",
+      COALESCE(page_snippet_clicks, 0)::float AS "pageSnippetClicks",
+      page_impressions::float AS "pageImpressions"
+    FROM ranked
+    WHERE rn <= ${params.queriesPerPage}
+    ORDER BY page_value DESC, page_impressions DESC, page_url ASC, rn ASC
+  `);
+
+  return rows as unknown as RecommendationCandidateRow[];
+}
+
+export type QueryPagePositionRow = {
+  pageUrl: string;
+  query: string;
+  position: number;
+};
+
+/**
+ * Impression-weighted position per (page, query) for a fixed set of pages and
+ * query texts: the previous window of the candidate cards.
+ */
+export async function queryPagePositions(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  pageUrls: string[],
+  queryTexts: string[],
+): Promise<QueryPagePositionRow[]> {
+  if (
+    propertyIds.length === 0 ||
+    pageUrls.length === 0 ||
+    queryTexts.length === 0
+  ) {
+    return [];
+  }
+
+  const rows = await db.execute(sql`
+    SELECT
+      page_url AS "pageUrl",
+      query,
+      (SUM(position * GREATEST(impressions, 1))::float
+        / NULLIF(SUM(GREATEST(impressions, 1)), 0)) AS position
+    FROM gsc_daily_query_page
+    WHERE ${inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds)}
+      AND date >= ${startDate}
+      AND date <= ${endDate}
+      AND ${inArray(gscDailyQueryPage.pageUrl, pageUrls)}
+      AND ${inArray(gscDailyQueryPage.query, queryTexts)}
+    GROUP BY page_url, query
+  `);
+
+  return rows as unknown as QueryPagePositionRow[];
+}
+
+export type EffectPositionInput = {
+  id: number;
+  url: string;
+  queries: string[];
+  beforeStart: string;
+  beforeEnd: string;
+  afterStart: string;
+  afterEnd: string;
+};
+
+export type EffectPositionRow = {
+  id: number;
+  beforePosition: number | null;
+  afterPosition: number | null;
+};
+
+/**
+ * Impression-weighted position of each card's queries on its page, before and
+ * after its cutoff, for all cards in one statement.
+ */
+export async function effectPositions(
+  propertyIds: number[],
+  cards: EffectPositionInput[],
+): Promise<EffectPositionRow[]> {
+  if (propertyIds.length === 0 || cards.length === 0) return [];
+
+  const payload = JSON.stringify(cards);
+  // Constant bounds over all windows, so the planner can exclude chunks.
+  const minDate = cards.reduce(
+    (min, card) => (card.beforeStart < min ? card.beforeStart : min),
+    cards[0]!.beforeStart,
+  );
+  const maxDate = cards.reduce(
+    (max, card) => (card.afterEnd > max ? card.afterEnd : max),
+    cards[0]!.afterEnd,
+  );
+  const rows = await db.execute(sql`
+    WITH c AS (
+      SELECT * FROM jsonb_to_recordset(${payload}::jsonb) AS x(
+        id bigint, url text, queries jsonb,
+        "beforeStart" date, "beforeEnd" date, "afterStart" date, "afterEnd" date
+      )
+    )
+    SELECT
+      c.id::int AS id,
+      (SUM(qp.position * GREATEST(qp.impressions, 1))
+          FILTER (WHERE qp.date BETWEEN c."beforeStart" AND c."beforeEnd")::float
+        / NULLIF(SUM(GREATEST(qp.impressions, 1))
+          FILTER (WHERE qp.date BETWEEN c."beforeStart" AND c."beforeEnd"), 0)
+      ) AS "beforePosition",
+      (SUM(qp.position * GREATEST(qp.impressions, 1))
+          FILTER (WHERE qp.date BETWEEN c."afterStart" AND c."afterEnd")::float
+        / NULLIF(SUM(GREATEST(qp.impressions, 1))
+          FILTER (WHERE qp.date BETWEEN c."afterStart" AND c."afterEnd"), 0)
+      ) AS "afterPosition"
+    FROM c
+    LEFT JOIN LATERAL jsonb_array_elements_text(c.queries) AS q(query) ON true
+    LEFT JOIN gsc_daily_query_page qp
+      ON qp.page_url = c.url
+      AND qp.query = q.query
+      AND qp.project_gsc_property_id IN (${sqlList(propertyIds)})
+      AND qp.date >= ${minDate}::date AND qp.date <= ${maxDate}::date
+      AND qp.date BETWEEN c."beforeStart" AND c."afterEnd"
+    GROUP BY c.id
+  `);
+
+  return rows as unknown as EffectPositionRow[];
+}
+
+export type RecommendationTopQueryRow = { query: string; clicks: number };
+
+/** The queries with the most clicks in the window. */
+export async function topQueriesByClicks(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  limit: number,
+): Promise<RecommendationTopQueryRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  const rows = await db.execute(sql`
+    SELECT query, SUM(clicks)::float AS clicks
+    FROM gsc_daily_query
+    WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+      AND date >= ${startDate}
+      AND date <= ${endDate}
+    GROUP BY query
+    HAVING SUM(clicks) > 0
+    ORDER BY SUM(clicks) DESC, query ASC
+    LIMIT ${limit}
+  `);
+
+  return rows as unknown as RecommendationTopQueryRow[];
 }

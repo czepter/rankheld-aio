@@ -23,6 +23,7 @@ import { processT2Derive } from "./processors/t2-derive";
 import { processOnpageRollup } from "./processors/onpage-rollup";
 import { processRankingSummary } from "./processors/ranking-summary";
 import { processRankingAlerts } from "./processors/ranking-alerts";
+import { processRecommendations } from "./processors/recommendations";
 import { processCacheWarm } from "./processors/cache-warm";
 import { processSerpEnqueue } from "./processors/serp-enqueue";
 import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
@@ -39,6 +40,7 @@ import {
   scheduleMonthlyT2Derivation,
   scheduleDailyOnpageRollup,
   scheduleDailyRankingAlerts,
+  scheduleDailyRecommendations,
   scheduleWeeklyRankingSummary,
   scheduleDailySerpTracking,
   scheduleDailySearchVolume,
@@ -102,6 +104,8 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("ranking-alerts", processRankingAlerts, 1));
 
+  queueWorkers.push(createWorker("recommendations", processRecommendations, 2));
+
   queueWorkers.push(createWorker("cache-warm", processCacheWarm, 4));
 
   queueWorkers.push(createWorker("serp-enqueue", processSerpEnqueue, 2));
@@ -156,6 +160,8 @@ export async function startWorkers() {
     cronJobs.push(serpReconcileCron);
     const rankingAlertsCron = await scheduleDailyRankingAlerts();
     cronJobs.push(rankingAlertsCron);
+    const recommendationsCron = await scheduleDailyRecommendations();
+    cronJobs.push(recommendationsCron);
     const rankingSummaryCron = await scheduleWeeklyRankingSummary();
     cronJobs.push(rankingSummaryCron);
     const siteAuditCron = await scheduleDailySiteAuditTick();
