@@ -17,7 +17,7 @@ import { serpBasis, serpTrackingKpis } from "./overview-kpis";
 import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
 import { displayProjectRelativeUrl } from "./prototype-format";
 import { deltaTone, formatCountDelta, formatPointDelta } from "./rh-delta";
-import { formatShortDay, type RhSeriesColor } from "./rh-chart";
+import { dailySeries, formatShortDay, type RhSeriesColor } from "./rh-chart";
 import { serpFeatureLabel } from "./serp-feature-labels";
 import { blankKpi, type SectionKpi, type SectionState } from "./section-state";
 
@@ -165,7 +165,13 @@ function countKpis(
       key !== "pagesTop10" && value !== null && basis.keywords > 0
         ? (value / basis.keywords) * 100
         : null;
-    return { ...kpi, label: label(key), meter: share };
+    /* Only pages have a sparkline: the other counts keep their meter. */
+    return {
+      ...kpi,
+      label: label(key),
+      meter: share,
+      spark: key === "pagesTop10" ? kpi.spark : undefined,
+    };
   });
 }
 
@@ -382,6 +388,13 @@ export const keywordView = (value: unknown) =>
 
 const EXTRA_KEYS = ["ranking", "avg", "pagesTop3", "volatility"];
 
+/** The daily value behind an extra tile; volatility has no series. */
+const EXTRA_SPARKS: Record<string, (point: SerpTrendPoint) => number | null> = {
+  ranking: (point) => point.rankingCount,
+  avg: (point) => point.avgPosition,
+  pagesTop3: (point) => point.pagesTop3,
+};
+
 /** A position difference in words: lower is better, so no sign. */
 function positionChange(t: Translate, delta: number) {
   const rounded = Math.round(delta * 10) / 10;
@@ -399,6 +412,7 @@ export function serpExtraKpis(
   t: Translate,
   cards: readonly SerpKpiCard[],
   deltas: SerpComparisonDeltas,
+  trend: readonly SerpTrendPoint[] = [],
 ): SectionKpi[] {
   const changes: Record<
     string,
@@ -427,6 +441,7 @@ export function serpExtraKpis(
     const card = cards.find((candidate) => candidate.key === key);
     if (!card) return [];
     const change = changes[key];
+    const pick = EXTRA_SPARKS[key];
     return [
       {
         key,
@@ -436,6 +451,12 @@ export function serpExtraKpis(
         value: card.value.replace(/^(\d+)\.(\d)$/, "$1,$2"),
         change: change?.change ?? null,
         tone: change?.tone ?? "neutral",
+        ...(pick
+          ? {
+              spark: dailySeries(trend, null, pick),
+              sparkInverted: key === "avg",
+            }
+          : {}),
       },
     ];
   });

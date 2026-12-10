@@ -12,6 +12,8 @@ export const emailStrings = {
         "Falls du das nicht warst, kannst du diese E-Mail ignorieren.",
       regards: "Viele Grüße",
       teamSignoff: "Dein Team",
+      linkFallback:
+        "Falls der Button nicht funktioniert, kopiere diesen Link in deinen Browser:",
     },
     verifyEmail: {
       subject: "Bitte bestätige deine E-Mail-Adresse",
@@ -48,9 +50,9 @@ export const emailStrings = {
       heading: "Google Search Console neu verbinden",
       intro:
         "Die Google Search Console Verbindung für {projectName} ist abgelaufen oder wurde widerrufen. Rankheld kann keine neuen GSC-Daten synchronisieren, bis du die Verbindung erneuerst.",
-      project: "Projekt: {projectName}",
-      property: "Property: {propertyUrl}",
-      googleAccount: "Google-Konto: {googleAccountEmail}",
+      project: "Projekt",
+      property: "Property",
+      googleAccount: "Google-Konto",
       cta: "Google Search Console neu verbinden",
       note: "Nach dem erneuten Verbinden laufen die geplanten Synchronisierungen wieder an.",
     },
@@ -152,6 +154,7 @@ export const emailStrings = {
         "Alarme lösen aus bei Sprüngen ab ±{threshold} Positionen, beim Ein- und Austritt aus Top 10 oder Top 3, wenn ein Keyword ganz aus den Ergebnissen fällt und wenn ein verfolgter Wettbewerber dich überholt.",
       headlineDrop: "{keyword} {move}",
       headlineMore: "{headline} · {count} weitere Veränderungen",
+      headlineMoreOne: "{headline} · 1 weitere Veränderung",
     },
   },
   en: {
@@ -160,6 +163,8 @@ export const emailStrings = {
       ignoreIfNotYou: "If this wasn't you, you can safely ignore this email.",
       regards: "Cheers",
       teamSignoff: "The team",
+      linkFallback:
+        "If the button does not work, paste this link into your browser:",
     },
     verifyEmail: {
       subject: "Please verify your email address",
@@ -194,9 +199,9 @@ export const emailStrings = {
       heading: "Reconnect Google Search Console",
       intro:
         "The Google Search Console connection for {projectName} has expired or was revoked. Rankheld cannot sync new GSC data until you reconnect it.",
-      project: "Project: {projectName}",
-      property: "Property: {propertyUrl}",
-      googleAccount: "Google account: {googleAccountEmail}",
+      project: "Project",
+      property: "Property",
+      googleAccount: "Google account",
       cta: "Reconnect Google Search Console",
       note: "Scheduled syncs will continue after the connection is refreshed.",
     },
@@ -298,6 +303,7 @@ export const emailStrings = {
         "Alerts fire on jumps of ±{threshold} positions, on entering or leaving the top 10 or top 3, when a keyword drops out of the results entirely, and when a tracked competitor overtakes you.",
       headlineDrop: "{keyword} {move}",
       headlineMore: "{headline} · {count} more changes",
+      headlineMoreOne: "{headline} · 1 more change",
     },
   },
 } satisfies Record<EmailLocale, Record<string, Record<string, string>>>;

@@ -107,6 +107,52 @@ export function runKpis(
   ];
 }
 
+/** The value behind each tile that gets bars; a run without it is skipped. */
+const BAR_VALUES: Record<
+  string,
+  (run: AuditRunDto) => number | null | undefined
+> = {
+  checked: (run) => run.pagesCrawled,
+  responseTime: (run) => run.summary?.avgResponseTimeMs,
+};
+
+/**
+ * One bar per completed run, oldest first, the newest marked. A single run
+ * has nothing to compare with, so it gets no bars. Severity tiles have none:
+ * the stacked chart below them shows those.
+ */
+export function runBars(runs: readonly AuditRunDto[]) {
+  const done = runs.filter((run) => run.status === "completed");
+  const bars: Record<string, NonNullable<SectionKpi["bars"]>> = {};
+
+  for (const [key, valueOf] of Object.entries(BAR_VALUES)) {
+    const known = done.flatMap((run) => {
+      const value = valueOf(run);
+      return typeof value === "number" ? [{ run, value }] : [];
+    });
+    if (known.length < 2) continue;
+    bars[key] = known
+      .map(({ run, value }, index) => ({
+        value,
+        current: index === 0,
+        label: `${formatTimestampDay(run.createdAt)}: ${formatCount(value)}`,
+      }))
+      .reverse();
+  }
+  return bars;
+}
+
+/** The tiles of the newest run, with the bars of all loaded runs. */
+export function withRunBars(
+  kpis: readonly SectionKpi[],
+  runs: readonly AuditRunDto[],
+): SectionKpi[] {
+  const bars = runBars(runs);
+  return kpis.map((kpi) =>
+    bars[kpi.key] ? { ...kpi, bars: bars[kpi.key] } : kpi,
+  );
+}
+
 /** Findings by severity of every completed run that was judged, oldest first. */
 export function findingTrend(t: Translate, runs: AuditRunDto[]) {
   return runs

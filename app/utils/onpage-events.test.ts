@@ -7,6 +7,7 @@ import {
   detailText,
   eventChip,
   eventDetail,
+  eventBars,
   eventKpis,
   eventLabel,
   eventLink,
@@ -625,6 +626,103 @@ describe("csv", () => {
     );
     expect(row).toBe(
       "2026-11-29T03:31:00.000Z,Warnung,Erreichbarkeit,Status geändert,https://example.com/blog/gsc-limits,HTTP 200→404,1,nein",
+    );
+  });
+});
+
+describe("bars of events over time", () => {
+  /* Noon in Berlin on a Friday. */
+  const now = new Date("2026-11-27T11:00:00.000Z");
+  const at = (day: string) => `${day}T09:00:00.000Z`;
+  const values = (bars?: { value: number }[]) => bars?.map((bar) => bar.value);
+
+  it("sums the count of every event per day, empty days being 0", () => {
+    const bars = eventBars(
+      [
+        event({ at: at("2026-11-27"), count: 3, severity: "err" }),
+        event({ at: at("2026-11-27"), count: 1, severity: "info" }),
+        event({ at: at("2026-11-25"), count: 2, severity: "warn" }),
+        event({ at: at("2026-11-01"), count: 9 }),
+      ],
+      { days: 7, now, truncated: false },
+    );
+    expect(values(bars.total)).toEqual([0, 0, 0, 0, 2, 0, 4]);
+    expect(values(bars.err)).toEqual([0, 0, 0, 0, 0, 0, 3]);
+    expect(values(bars.warn)).toEqual([0, 0, 0, 0, 2, 0, 0]);
+    expect(bars.total?.map((bar) => bar.current)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect(bars.total?.at(-1)?.label).toBe("27.11.: 4");
+  });
+
+  it("buckets by the Berlin day, not the UTC day", () => {
+    const bars = eventBars(
+      [event({ at: "2026-11-26T23:30:00.000Z", count: 1 })],
+      { days: 7, now, truncated: false },
+    );
+    expect(values(bars.total)).toEqual([0, 0, 0, 0, 0, 0, 1]);
+  });
+
+  it("leaves out a series that has no event at all", () => {
+    const bars = eventBars([event({ at: at("2026-11-27"), severity: "err" })], {
+      days: 7,
+      now,
+      truncated: false,
+    });
+    expect(Object.keys(bars)).toEqual(["total", "err"]);
+  });
+
+  it("buckets 90 days by week, the current week being marked", () => {
+    const bars = eventBars(
+      [
+        event({ at: at("2026-11-27"), count: 2 }),
+        event({ at: at("2026-11-23"), count: 1 }),
+        event({ at: at("2026-11-22"), count: 5 }),
+      ],
+      { days: 90, now, truncated: false },
+    );
+    expect(bars.total).toHaveLength(14);
+    expect(values(bars.total)?.slice(-2)).toEqual([5, 3]);
+    expect(bars.total?.filter((bar) => bar.current)).toHaveLength(1);
+    expect(bars.total?.at(-1)).toMatchObject({
+      current: true,
+      label: "Woche ab 23.11.: 3",
+    });
+  });
+
+  it("draws nothing when the answer was cut off", () => {
+    expect(
+      eventBars([event({ at: at("2026-11-27") })], {
+        days: 7,
+        now,
+        truncated: true,
+      }),
+    ).toEqual({});
+  });
+
+  it("hands the bars to the tiles that have them", () => {
+    const counts = {
+      total: 1,
+      err: 0,
+      warn: 1,
+      info: 0,
+      recoveries: 0,
+      pages: 1,
+      sitemaps: 0,
+    };
+    const bars = eventBars([event({ at: at("2026-11-27") })], {
+      days: 7,
+      now,
+      truncated: false,
+    });
+    expect(eventKpis(counts, counts, 7, bars).map((kpi) => !!kpi.bars)).toEqual(
+      [true, false, true, false],
     );
   });
 });

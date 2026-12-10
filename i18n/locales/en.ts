@@ -2202,6 +2202,9 @@ export default {
       showLess: "Show less",
       cancel: "Cancel",
     },
+    kpi: {
+      showInChart: "Show {label} in the chart",
+    },
     chart: {
       metric: "Metric",
       chartView: "Chart",

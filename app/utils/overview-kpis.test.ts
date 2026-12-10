@@ -75,6 +75,71 @@ const serpDay = (date: string, count: number, trackedCount: number) =>
     pagesTop10: null,
   }) as SerpTrendPoint;
 
+describe("sparklines and meters of the overview cards", () => {
+  const day = (date: string, extra = {}) => ({
+    date,
+    clicks: 10,
+    impressions: 200,
+    ctr: 0.05,
+    position: 8,
+    ...extra,
+  });
+  const window = { startDate: "2026-11-25", endDate: "2026-11-28" };
+
+  it("pads the Search Console days and inverts the position", () => {
+    const trend = [
+      day("2026-11-26"),
+      day("2026-11-28", { impressions: 0, position: 0 }),
+    ];
+    const kpis = searchConsoleKpis(germanT, gsc, {
+      trend: trend as never,
+      window,
+    });
+    const spark = (key: string) => kpis.find((kpi) => kpi.key === key)?.spark;
+    expect(spark("clicks")).toEqual([null, 10, null, 10]);
+    expect(spark("ctr")).toEqual([null, 0.05, null, null]);
+    expect(spark("position")).toEqual([null, 8, null, null]);
+    expect(kpis.map((kpi) => kpi.sparkInverted)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it("draws no Search Console spark without the daily trend", () => {
+    expect(
+      searchConsoleKpis(germanT, gsc).every((kpi) => kpi.spark === undefined),
+    ).toBe(true);
+  });
+
+  it("keeps SERP gap days as null", () => {
+    const trend = [
+      serpDay("2026-11-22", 11, 300),
+      { ...serpDay("2026-11-23", 12, 300), top1: null, pagesTop10: null },
+      serpDay("2026-11-24", 13, 300),
+    ];
+    const kpis = serpTrackingKpis(trend);
+    expect(kpis.find((kpi) => kpi.key === "top1")?.spark).toEqual([
+      11,
+      null,
+      13,
+    ]);
+    expect(kpis.find((kpi) => kpi.key === "pagesTop10")?.spark).toHaveLength(3);
+  });
+
+  it("gives the OnPage shares a meter and no spark", () => {
+    const kpis = onpageKpis(germanT, onpage);
+    expect(kpis.map((kpi) => kpi.meter ?? null)).toEqual([
+      null,
+      null,
+      onpage.summary!.cwvGoodPct,
+      onpage.summary!.sitemapCoveragePct,
+    ]);
+    expect(kpis.every((kpi) => kpi.spark === undefined)).toBe(true);
+  });
+});
+
 describe("serpTrackingKpis", () => {
   const trend = [
     serpDay("2026-11-22", 11, 300),

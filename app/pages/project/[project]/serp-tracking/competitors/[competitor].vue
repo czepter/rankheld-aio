@@ -320,6 +320,7 @@ async function untrack() {
     <template v-else-if="detail">
       <AppCompetitorDuelStrip
         v-if="measured"
+        v-model:metric="metric"
         :duel="detail.duel"
         :top-ten="topTen"
         :own-name="ownName"

@@ -10,11 +10,14 @@ import {
   type DeltaTranslate,
 } from "./rh-delta";
 import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
-import { formatDayRange, formatShortDay } from "./rh-chart";
+import { dailySeries, formatDayRange, formatShortDay } from "./rh-chart";
 import { previousIsoWindow } from "./iso-day";
+import type { KpiChart } from "./rh-types";
+
+type DayWindow = { startDate: string; endDate: string };
 
 /** The numbers of the three source cards, ready for `RhKpi`. */
-export type OverviewKpi = {
+export type OverviewKpi = KpiChart & {
   key: string;
   label: string;
   value: string;
@@ -57,13 +60,28 @@ type GscTotals = Pick<
   | "positionDelta"
 >;
 
+type GscDay = ProjectOverviewData["trend"][number];
+
+/** The daily value behind each tile; no impressions means no click rate. */
+const GSC_SPARKS: Record<string, (point: GscDay) => number | null> = {
+  clicks: (point) => point.clicks,
+  impressions: (point) => point.impressions,
+  ctr: (point) => (point.impressions > 0 ? point.ctr : null),
+  position: (point) => (point.position > 0 ? point.position : null),
+};
+
+/**
+ * With `daily` the tiles carry a sparkline of the window, one entry per day;
+ * without it they stay plain.
+ */
 export function searchConsoleKpis(
   t: DeltaTranslate,
   overview: GscTotals,
+  daily?: { trend: readonly GscDay[]; window: DayWindow },
 ): OverviewKpi[] {
   const millions = overview.totalImpressions >= 1_000_000;
 
-  return [
+  const kpis: OverviewKpi[] = [
     {
       key: "clicks",
       label: "Klicks",
@@ -109,6 +127,13 @@ export function searchConsoleKpis(
       ),
     },
   ];
+
+  if (!daily) return kpis;
+  return kpis.map((kpi) => ({
+    ...kpi,
+    spark: dailySeries(daily.trend, daily.window, GSC_SPARKS[kpi.key]!),
+    sparkInverted: kpi.key === "position",
+  }));
 }
 
 const SERP_KPIS: Array<{ key: SerpWeekKey; label: string }> = [
@@ -126,6 +151,8 @@ export function serpTrackingKpis(
     return {
       key,
       label,
+      /* A gap day stays a gap: its count is not comparable. */
+      spark: dailySeries(trend, null, (point) => point[key]),
       value: week.value === null ? "—" : whole(week.value),
       ...change(
         week.delta,
@@ -291,11 +318,17 @@ export function onpageKpis(
       ),
     },
     /* No "mobil": the device profile of the CWV runs is not known here. */
-    { key: "cwvGoodPct", label: "CWV gut", ...percent("cwvGoodPct") },
+    {
+      key: "cwvGoodPct",
+      label: "CWV gut",
+      ...percent("cwvGoodPct"),
+      meter: summary.cwvGoodPct,
+    },
     {
       key: "sitemapCoveragePct",
       label: "Sitemap-Abdeckung",
       ...percent("sitemapCoveragePct"),
+      meter: summary.sitemapCoveragePct,
     },
   ];
 }

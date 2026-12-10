@@ -95,21 +95,23 @@ const rules = computed(() => ruleRows(ruleTree.value ?? []));
 const kpis = computed<RhKpiItem[]>(() => {
   if (keywords.value.length === 0) return [];
   const sum = summarizeSerpGroup(keywords.value);
-  const item = (key: string, value: string) => ({
+  /* The meter is the share of the group's keywords. */
+  const item = (key: string, value: string, of?: number): RhKpiItem => ({
     key,
     label: t(`detail.serpGroup.kpi.${key}`),
     value,
+    ...(of === undefined ? {} : { meter: (of / sum.count) * 100 }),
   });
   const items: RhKpiItem[] = [
     item("keywords", formatCount(sum.count)),
-    item("ranking", formatCount(sum.ranking)),
+    item("ranking", formatCount(sum.ranking), sum.ranking),
   ];
   if (sum.avgPosition !== null) {
     items.push(item("avgPosition", formatAveragePosition(sum.avgPosition)));
   }
   items.push(
-    item("top3", formatCount(sum.top3)),
-    item("top10", formatCount(sum.top10)),
+    item("top3", formatCount(sum.top3), sum.top3),
+    item("top10", formatCount(sum.top10), sum.top10),
   );
   if (sum.volume !== null) {
     items.push(item("volume", formatCount(sum.volume)));

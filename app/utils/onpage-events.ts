@@ -13,7 +13,11 @@ import type {
   OnpageEventSeverity,
 } from "~~/shared/types/onpage-events";
 
+import { weekStartIso } from "~~/shared/utils/competitor-board";
+
+import { shiftIsoDay } from "./iso-day";
 import { displayProjectRelativeUrl } from "./prototype-format";
+import { formatShortDay } from "./rh-chart";
 import type { SectionKpi } from "./section-state";
 import { projectPagePath } from "./project-page-paths";
 import { projectSitemapPath } from "~~/shared/utils/project-sitemap-paths";
@@ -723,10 +727,64 @@ function plural(count: number, one: string, many: string) {
   return `${count.toLocaleString("de-DE")} ${count === 1 ? one : many}`;
 }
 
+/** Longer periods are bucketed by week, or the bars would be slivers. */
+const WEEKLY_FROM_DAYS = 90;
+
+const BAR_KEYS = ["total", "err", "warn", "info"] as const;
+
+/**
+ * Events per day, or per week over 90 days, for the four tiles: the sum of
+ * `count`, bucketed by Berlin day like the list. The newest bucket is marked.
+ * A truncated answer lacks events, so any bar would understate; then none.
+ */
+export function eventBars(
+  events: readonly OnpageEvent[],
+  options: { days: number; now: Date; truncated: boolean },
+): Partial<Record<(typeof BAR_KEYS)[number], NonNullable<SectionKpi["bars"]>>> {
+  if (options.truncated) return {};
+
+  const weekly = options.days >= WEEKLY_FROM_DAYS;
+  const bucketOf = (day: string) => (weekly ? weekStartIso(day) : day);
+  const today = berlinDay(options.now);
+
+  /* Every bucket of the period, empty ones included. */
+  const keys: string[] = [];
+  for (let offset = options.days - 1; offset >= 0; offset -= 1) {
+    const key = bucketOf(shiftIsoDay(today, -offset));
+    if (keys.at(-1) !== key) keys.push(key);
+  }
+
+  const sums = new Map(
+    BAR_KEYS.map((key) => [key, new Map(keys.map((day) => [day, 0]))]),
+  );
+  for (const event of events) {
+    const bucket = bucketOf(berlinDay(event.at));
+    for (const key of ["total", event.severity] as const) {
+      const sum = sums.get(key)!;
+      if (sum.has(bucket)) sum.set(bucket, sum.get(bucket)! + event.count);
+    }
+  }
+
+  const label = (key: string) =>
+    weekly ? `Woche ab ${formatShortDay(key)}` : formatShortDay(key);
+  const bars: ReturnType<typeof eventBars> = {};
+  for (const key of BAR_KEYS) {
+    const sum = sums.get(key)!;
+    if (![...sum.values()].some((value) => value > 0)) continue;
+    bars[key] = keys.map((day, index) => ({
+      value: sum.get(day)!,
+      current: index === keys.length - 1,
+      label: `${label(day)}: ${sum.get(day)!.toLocaleString("de-DE")}`,
+    }));
+  }
+  return bars;
+}
+
 export function eventKpis(
   counts: OnpageEventCounts,
   previous: OnpageEventCounts,
   days: number,
+  bars: ReturnType<typeof eventBars> = {},
 ): SectionKpi[] {
   const against = `gegenüber den ${days} Tagen davor`;
   /* More errors and warnings are worse; more notes are neither. */
@@ -736,7 +794,7 @@ export function eventKpis(
       tone: now === before ? "neutral" : now > before ? "worse" : "better",
     }) as const;
 
-  return [
+  const kpis: SectionKpi[] = [
     {
       key: "total",
       label: `Ereignisse, ${days} Tage`,
@@ -766,6 +824,11 @@ export function eventKpis(
       note: `davon ${plural(counts.recoveries, "Erholung", "Erholungen")}`,
     },
   ];
+
+  return kpis.map((kpi) => {
+    const own = bars[kpi.key as keyof typeof bars];
+    return own ? { ...kpi, bars: own } : kpi;
+  });
 }
 
 /* ── Export ────────────────────────────────────────────────────────────── */

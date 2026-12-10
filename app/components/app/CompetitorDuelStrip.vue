@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { kpiPickClass } from "~/utils/kpi-select";
 import { formatAveragePosition, formatDecimal } from "~/utils/detail-format";
 import { DELTA_TONE_CLASS, deltaTone, type DeltaTone } from "~/utils/rh-delta";
 
@@ -21,6 +22,8 @@ const props = defineProps<{
   ownName: string;
   rivalName: string;
 }>();
+
+const metric = defineModel<string>("metric", { required: true });
 
 const { t } = useI18n();
 
@@ -54,13 +57,26 @@ function gap(lead: number | null, unit: "Note" | "Places") {
   };
 }
 
-const cells = computed(() => {
+type Cell = {
+  key: string;
+  /** The chart metric the tile selects; none leaves it static. */
+  metric?: string;
+  label: string;
+  own: string;
+  rival: string;
+  versus: string;
+  note: string | null;
+  tone: DeltaTone;
+};
+
+const cells = computed<Cell[]>(() => {
   const { duel } = props;
   const { visibility, avgPosition } = duel;
   const percent = (value: number) => `${formatDecimal(value)} %`;
   return [
     {
       key: "visibility",
+      metric: "visibility",
       label: t("serp.competitors.columns.visibility"),
       own: percent(duel.visibility.own),
       rival: percent(duel.visibility.rival),
@@ -69,6 +85,7 @@ const cells = computed(() => {
     },
     {
       key: "avgPosition",
+      metric: "avgPosition",
       label: t("detail.metrics.avgPosition"),
       own: formatAveragePosition(avgPosition.own),
       rival: formatAveragePosition(avgPosition.rival),
@@ -112,8 +129,28 @@ const cells = computed(() => {
 <template>
   <RhDetailKpiStrip :cells="cells.length">
     <template #cells>
-      <div v-for="cell in cells" :key="cell.key" class="min-w-0">
-        <dt class="text-[13.5px] text-fg-2">{{ cell.label }}</dt>
+      <div
+        v-for="cell in cells"
+        :key="cell.key"
+        class="min-w-0"
+        :class="kpiPickClass(Boolean(cell.metric))"
+        :data-selected="cell.metric ? cell.metric === metric : undefined"
+      >
+        <dt
+          class="text-[13.5px]"
+          :class="
+            cell.metric && cell.metric === metric ? 'text-fg' : 'text-fg-2'
+          "
+        >
+          <RhKpiPick
+            v-if="cell.metric"
+            :label="cell.label"
+            :pressed="cell.metric === metric"
+            :name="t('detail.kpi.showInChart', { label: cell.label })"
+            @select="metric = cell.metric"
+          />
+          <template v-else>{{ cell.label }}</template>
+        </dt>
         <dd class="mt-1.5 flex flex-wrap items-baseline gap-x-2.5">
           <span class="text-[20px] font-medium text-fg sm:text-[23px]">
             <span class="sr-only">{{ ownName }}:</span>

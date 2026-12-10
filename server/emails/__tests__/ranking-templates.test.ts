@@ -274,6 +274,45 @@ describe("rankingAlert", () => {
     expect(html).toContain("Neu in Top 3");
   });
 
+  it("lists a keyword that moved and was overtaken once, with both labels", async () => {
+    const html = await render(
+      rankingAlert({
+        ...alertProps,
+        locale: "de",
+        alerts: [
+          {
+            kind: "gain",
+            keyword: "babybauch shooting jena",
+            previousPosition: 46,
+            position: 17,
+            searchVolume: 20,
+            measuredOn: "2026-12-08",
+            competitorDomain: "augenwerke-fotografie.de",
+            competitorPosition: 1,
+          },
+        ],
+      }),
+    );
+
+    // The subject repeats the keyword in <title> and the preview text; the
+    // rows are what must not.
+    expect(html.split(">babybauch shooting jena</div>")).toHaveLength(2);
+    expect(html).toContain("Starker Anstieg");
+    expect(html).toContain("Wettbewerber überholt");
+    expect(html).toContain(
+      "augenwerke-fotografie.de steht jetzt auf 1, du auf 17 · 20 Suchanfragen/Monat · Messung vom 08.12.2026",
+    );
+  });
+
+  it("says '1 weitere Veränderung' in the subject, not '1 weitere Veränderungen'", () => {
+    expect(
+      rankingAlertSubject(
+        { ...alertProps, alerts: alertProps.alerts.slice(0, 2) },
+        "de",
+      ),
+    ).toBe("meinshop.de: laufschuhe herren 4 → 17 · 1 weitere Veränderung");
+  });
+
   it("prints a bare position instead of '13 → 13' when only the competitor moved", async () => {
     const html = await render(
       rankingAlert({

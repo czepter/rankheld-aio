@@ -40,13 +40,19 @@ export type EvaluatedKeyword = {
 };
 
 /**
- * Every alert one keyword earned from its newest evaluated measurement.
+ * The alert one keyword earned from its newest evaluated measurement, as a
+ * list of zero or one.
  *
  * A single move produces at most one alert: a keyword falling 4 → 17 crossed
  * both the top-3 and the top-10 line and moved 13 places, and mailing that as
  * three rows would say the same thing three times. The threshold crossings
  * win over the raw delta because "left the top 10" is the sentence a reader
  * acts on.
+ *
+ * A competitor overtake on the same night does not get a row of its own
+ * either: it rides on the movement alert (`competitorDomain` set on a
+ * non-`overtaken` kind), so the mail lists the keyword once with both facts.
+ * Two rows for "babybauch shooting jena 46 → 17" read like a bug.
  */
 export function detectKeywordAlerts(
   keyword: TrackedKeywordDto,
@@ -121,12 +127,14 @@ export function detectKeywordAlerts(
     current <= ALERT_MAX_POSITION &&
     top.rank < current
   ) {
-    alerts.push({
-      ...base,
-      kind: "overtaken",
+    const overtake = {
       competitorDomain: top.domain,
       competitorPosition: top.rank,
-    });
+    };
+    const [movement] = alerts;
+    return movement
+      ? [{ ...movement, ...overtake }]
+      : [{ ...base, kind: "overtaken", ...overtake }];
   }
 
   return alerts;

@@ -21,6 +21,7 @@ import {
 } from "~/utils/project-performance-filters";
 import { getRelatedProjectQueries } from "~/utils/project-related-queries";
 import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
+import { chartNeedsMetricSwitch, linkKpisToChart } from "~/utils/kpi-select";
 import { displayDomain } from "~/utils/prototype-format";
 import { queryLabel } from "~/utils/query-label";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
@@ -77,9 +78,9 @@ const competitorList = useAsyncData(`detail-competitors:${projectId}`, () =>
 /* Only questions answered on an own profile depend on this; a failure just
    leaves them out. */
 const ownProfiles = useAsyncData(`own-profiles:${projectId}`, () =>
-  $fetch<{ urls: string[] }>(`${base}/own-profiles`, { headers }).catch(
-    () => ({ urls: [] as string[] }),
-  ),
+  $fetch<{ urls: string[] }>(`${base}/own-profiles`, { headers }).catch(() => ({
+    urls: [] as string[],
+  })),
 );
 
 const projectData = await useProjectData();
@@ -320,7 +321,7 @@ const queryListDataKey = computed(
 
 /* ── Numbers, chart, notes ───────────────────────────────────────────── */
 
-const kpis = computed(() =>
+const baseKpis = computed(() =>
   keywordKpis({
     t,
     detail: detail.value,
@@ -358,6 +359,13 @@ const chartMetrics = computed(() =>
         : null,
     countryFiltered: filters.value.country !== "all",
   }),
+);
+
+const chartKeys = computed(() => chartMetrics.value.map((m) => m.key));
+const kpis = computed(() => linkKpisToChart(baseKpis.value, chartKeys.value));
+/* Search movement has no tile: the switch stays while that metric exists. */
+const metricSwitch = computed(() =>
+  chartNeedsMetricSwitch(chartKeys.value, kpis.value),
 );
 
 const chartError = computed(() => {
@@ -631,7 +639,7 @@ const canEditTargetPage = computed(
       "
     />
     <template v-else>
-      <RhDetailKpiStrip :items="kpis" />
+      <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis" />
       <AppDetailState
         v-for="failure in failures"
         :key="failure.key"
@@ -643,6 +651,7 @@ const canEditTargetPage = computed(
 
       <AppDetailChartCard
         v-model:metric="chartMetric"
+        :metric-switch="metricSwitch"
         class="mt-[22px]"
         :metrics="chartMetrics"
         :start-date="filters.startDate"

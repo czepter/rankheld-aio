@@ -10,18 +10,23 @@ type Side = {
   coverage: number;
 };
 
-const props = defineProps<{
-  series: Array<{ date: string; own: Side; rival: Side }>;
-  startDate: string;
-  endDate: string;
-  ownName: string;
-  rivalName: string;
-  /** Long ranges come bucketed by week. */
-  weekly: boolean;
-  keywordCount: number;
-  marks: NoteMark[];
-  loading?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    series: Array<{ date: string; own: Side; rival: Side }>;
+    startDate: string;
+    endDate: string;
+    ownName: string;
+    rivalName: string;
+    /** Long ranges come bucketed by week. */
+    weekly: boolean;
+    keywordCount: number;
+    marks: NoteMark[];
+    loading?: boolean;
+    /** False when the KPI tiles already switch every metric. */
+    metricSwitch?: boolean;
+  }>(),
+  { loading: false, metricSwitch: true },
+);
 
 const metric = defineModel<string>("metric", { required: true });
 
@@ -92,6 +97,7 @@ const metrics = computed<DetailChartMetric[]>(() => {
     :end-date="endDate"
     :marks="marks"
     :loading="loading"
+    :metric-switch="metricSwitch"
     :empty-text="$t('serp.competitors.chart.noMeasurements')"
   />
 </template>

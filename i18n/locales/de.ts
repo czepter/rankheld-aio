@@ -2220,6 +2220,9 @@ export default {
       showLess: "Weniger anzeigen",
       cancel: "Abbrechen",
     },
+    kpi: {
+      showInChart: "{label} im Diagramm zeigen",
+    },
     chart: {
       metric: "Kennzahl",
       chartView: "Diagramm",

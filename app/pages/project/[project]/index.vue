@@ -147,7 +147,13 @@ const searchConsoleCard = computed(() => {
       empty: "Keine Daten.",
     };
   }
-  return { kpis: searchConsoleKpis(t, data), empty: null };
+  return {
+    kpis: searchConsoleKpis(t, data, {
+      trend: data.trend,
+      window: windows.gsc,
+    }),
+    empty: null,
+  };
 });
 
 const serpCard = computed(() =>
@@ -260,7 +266,13 @@ const MOVERS_BASIS = `${formatDayRange(
               :unit="kpi.unit"
               :change="kpi.change"
               :tone="kpi.tone"
-            />
+            >
+              <RhKpiChart
+                :spark="kpi.spark"
+                :spark-inverted="kpi.sparkInverted"
+                :meter="kpi.meter"
+              />
+            </RhKpi>
           </RhKpiGrid>
           <p v-else class="mt-5 text-sm text-fg-2">
             {{ searchConsoleCard.empty }}
@@ -291,7 +303,13 @@ const MOVERS_BASIS = `${formatDayRange(
               :value="kpi.value"
               :change="kpi.change"
               :tone="kpi.tone"
-            />
+            >
+              <RhKpiChart
+                :spark="kpi.spark"
+                :spark-inverted="kpi.sparkInverted"
+                :meter="kpi.meter"
+              />
+            </RhKpi>
           </RhKpiGrid>
           <p v-else class="mt-5 text-sm text-fg-2">
             {{ serpCard.notice }}
@@ -323,7 +341,13 @@ const MOVERS_BASIS = `${formatDayRange(
               :unit="kpi.unit"
               :change="kpi.change"
               :tone="kpi.tone"
-            />
+            >
+              <RhKpiChart
+                :spark="kpi.spark"
+                :spark-inverted="kpi.sparkInverted"
+                :meter="kpi.meter"
+              />
+            </RhKpi>
           </RhKpiGrid>
           <p v-else class="mt-5 text-sm text-fg-2">{{ onpageCard.notice }}</p>
         </RhCard>

@@ -250,6 +250,7 @@ const extras = computed(() =>
         translate,
         summaryCards.value,
         trendRequest.data.value.deltas,
+        trend.value,
       )
     : [],
 );

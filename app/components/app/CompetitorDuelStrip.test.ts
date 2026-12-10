@@ -38,3 +38,16 @@ describe("CompetitorDuelStrip", () => {
     expect(source).not.toMatch(/[äöüßÄÖÜ]/);
   });
 });
+
+describe("CompetitorDuelStrip metric selection", () => {
+  it("lets the visibility and position tiles pick the chart metric", () => {
+    expect(source).toContain('defineModel<string>("metric"');
+    expect(source).toContain('metric: "visibility"');
+    expect(source).toContain('metric: "avgPosition"');
+    expect(source).toContain("<RhKpiPick");
+  });
+
+  it("leaves the tiles without a chart metric static", () => {
+    expect(source).toContain('v-if="cell.metric"');
+  });
+});
