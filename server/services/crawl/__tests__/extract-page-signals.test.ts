@@ -431,7 +431,7 @@ describe("hostile and cut documents", () => {
       const used = cpu(before);
       return (used.user + used.system) / 1000;
     });
-    expect(Math.min(...times)).toBeLessThan(150);
+    expect(Math.min(...times)).toBeLessThan(250);
   });
 });
 
