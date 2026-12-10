@@ -309,10 +309,10 @@ describe("buildSetupProgress", () => {
 describe("links", () => {
   it("builds project-relative paths from the project id", () => {
     expect(setupStepPath("abc123", "gscConnected")).toBe(
-      "/project/abc123/settings/syncs",
+      "/project/abc123/settings/search-console",
     );
     expect(setupStepPath("abc123", "gscFirstData")).toBe(
-      "/project/abc123/settings/syncs",
+      "/project/abc123/settings/search-console",
     );
     expect(setupStepPath("abc123", "serpKeyword")).toBe(
       "/project/abc123/serp-tracking/keywords",

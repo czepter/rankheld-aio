@@ -106,10 +106,6 @@ export const useAppNav = () => {
           to: localePath(`${projectBase.value}/serp-tracking/competitors`),
           label: t("nav.serpTracking.competitors"),
         },
-        {
-          to: localePath(`${projectBase.value}/serp-tracking/settings`),
-          label: t("nav.serpTracking.settings"),
-        },
       ],
     },
     {
@@ -155,7 +151,7 @@ export const useAppNav = () => {
       label: t("nav.groups.annotations"),
     },
     {
-      /* Not exact: the sync sub-page belongs to the project settings. */
+      /* Not exact: every /settings/* sub-page belongs to the project settings. */
       kind: "link",
       to: localePath(`${projectBase.value}/settings`),
       label: t("nav.bottom.projectSettings"),

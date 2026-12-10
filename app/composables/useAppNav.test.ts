@@ -213,7 +213,6 @@ describe("useAppNav German output", () => {
           ["Keywords", "/project/p/serp-tracking/keywords"],
           ["Gruppen", "/project/p/serp-tracking/keywords/groups"],
           ["Wettbewerber", "/project/p/serp-tracking/competitors"],
-          ["Einstellungen", "/project/p/serp-tracking/settings"],
         ],
       },
       {
@@ -311,17 +310,25 @@ describe("useAppNav active state", () => {
     ["/project/p/onpage/pages/groups/abc", "onpage"],
     ["/project/p", null],
     ["/project/p/annotations", null],
-    ["/project/p/settings/syncs", null],
+    ["/project/p/settings/search-console", null],
+    ["/project/p/settings/serp-tracking", null],
   ])("opens the group holding %s", (path, key) => {
     expect(at(path).currentGroupKey.value).toBe(key);
   });
 
-  it("keeps project settings active on the sync sub-page only", () => {
-    const nav = at("/project/p/settings/syncs");
-    expect(nav.isActive("/project/p/settings")).toBe(true);
-    expect(
-      at("/project/p/serp-tracking/settings").isActive("/project/p/settings"),
-    ).toBe(false);
+  it.each(["search-console", "serp-tracking", "project"])(
+    "keeps project settings active on the %s sub-page",
+    (page) => {
+      expect(
+        at(`/project/p/settings/${page}`).isActive("/project/p/settings"),
+      ).toBe(true);
+    },
+  );
+
+  it("keeps project settings inactive outside /settings", () => {
+    expect(at("/project/p/serp-tracking").isActive("/project/p/settings")).toBe(
+      false,
+    );
   });
 
   it("opens the current group unless folded by hand", () => {

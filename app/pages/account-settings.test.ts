@@ -189,7 +189,7 @@ describe("account settings routes", () => {
     ]) {
       expect(page).toContain(`account.costs.${key}`);
     }
-    expect(page).toContain("/serp-tracking/settings");
+    expect(page).toContain("/settings/serp-tracking");
     expect(page).toContain("text-destructive");
   });
 

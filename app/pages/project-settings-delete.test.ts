@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const source = () =>
   readFileSync(
-    resolve(import.meta.dirname, "project/[project]/settings/index.vue"),
+    resolve(import.meta.dirname, "project/[project]/settings/project.vue"),
     "utf8",
   );
 
@@ -16,13 +16,27 @@ describe("project settings delete section", () => {
     expect(page).toContain("deleteDialogOpen");
     expect(page).toContain("deleteConfirmation");
     expect(page).toContain("canDeleteProject");
-    expect(page).toContain("copyProjectId");
-    expect(page).toContain("navigator.clipboard.writeText(projectId)");
-    expect(page).toContain('id="delete-project-copy"');
-    expect(page).toContain(':model-value="projectId"');
-    expect(page).toContain("readonly");
     expect(page).toContain('method: "DELETE"');
     expect(page).toContain("deleteProject");
     expect(page).toContain('navigateTo(localePath("/dashboard"))');
+  });
+
+  it("asks for the domain instead of the project id", () => {
+    const page = source();
+
+    expect(page).toContain("deleteConfirmationTarget");
+    expect(page).toContain("matchesDeleteConfirmation");
+    expect(page).toContain("zur Bestätigung");
+    expect(page).toContain("Endgültig löschen");
+    expect(page).not.toContain('id="delete-project-copy"');
+  });
+
+  it("keeps the project id with a copy button on the page", () => {
+    const page = source();
+
+    expect(page).toContain("copyProjectId");
+    expect(page).toContain("navigator.clipboard.writeText(projectId)");
+    expect(page).toContain(':model-value="projectId"');
+    expect(page).toContain("readonly");
   });
 });

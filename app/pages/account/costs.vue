@@ -214,7 +214,7 @@ async function saveBudget() {
               v-for="project in projects"
               :key="project.cuid"
               :to="
-                localePath(`/project/${project.cuid}/serp-tracking/settings`)
+                localePath(`/project/${project.cuid}/settings/serp-tracking`)
               "
               class="grid items-center gap-x-4 gap-y-2 py-3 hover:bg-secondary/40 sm:grid-cols-[minmax(0,1fr)_minmax(80px,200px)_90px]"
             >

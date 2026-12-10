@@ -20,9 +20,11 @@ const item = (
 
 describe("notification entries", () => {
   it("links each kind to the page that shows it", () => {
-    expect(inboxPath(item("reauth", null))).toBe("/project/abc/settings/syncs");
+    expect(inboxPath(item("reauth", null))).toBe(
+      "/project/abc/settings/search-console",
+    );
     expect(inboxPath(item("sync-error", 2))).toBe(
-      "/project/abc/settings/syncs",
+      "/project/abc/settings/search-console",
     );
     expect(inboxPath(item("serp-failed", 2))).toBe(
       "/project/abc/serp-tracking/keywords",

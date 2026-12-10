@@ -49,7 +49,7 @@ describe("notifyGscAuthExpired", () => {
         projectName: "50mm freunde",
         propertyUrl: "sc-domain:50mm-freunde.de",
         googleAccountEmail: "christian@50mm-freunde.de",
-        link: "https://aio.rankheld.de/project/proj_123/settings/syncs",
+        link: "https://aio.rankheld.de/project/proj_123/settings/search-console",
       },
     });
   });

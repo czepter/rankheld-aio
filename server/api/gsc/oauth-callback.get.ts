@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
     if (result.kind === "missing-refresh-token") {
       const missingRefreshPath =
         result.returnTo === "settings-syncs"
-          ? `/project/${result.projectCuid}/settings/syncs?gsc=missing-refresh-token`
+          ? `/project/${result.projectCuid}/settings/search-console?gsc=missing-refresh-token`
           : `/project/${result.projectCuid}?gsc=missing-refresh-token`;
       return sendRedirect(event, appRedirect(missingRefreshPath));
     }
