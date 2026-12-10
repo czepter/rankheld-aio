@@ -32,6 +32,7 @@ import type {
   AuditTrigger,
 } from "../../shared/types/audit";
 import type { RichResultIssue } from "../../shared/types/inspection";
+import type { StructuredDataSummary } from "../../shared/types/structured-data";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -2056,6 +2057,8 @@ export const auditPages = pgTable(
     noindex: boolean("noindex"),
     hasAppRoot: boolean("has_app_root"),
     scriptCount: smallint("script_count"),
+    /** JSON-LD as the audit judged it; null when the page has none. */
+    structuredData: jsonb("structured_data").$type<StructuredDataSummary>(),
     /** Shortest link path from the start page; null when links do not lead there. */
     clickDepth: integer("click_depth"),
     inboundInternalLinks: integer("inbound_internal_links")

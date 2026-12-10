@@ -1,4 +1,7 @@
-import type { NewFindingsRow } from "#server/repositories/audit-finding.repo";
+import type {
+  NewFindingsRow,
+  NewStructuredDataRow,
+} from "#server/repositories/audit-finding.repo";
 import type {
   FailedRunRow,
   VitalsTransitionRow,
@@ -20,7 +23,7 @@ import type {
   OnpageEventCounts,
 } from "~~/shared/types/onpage-events";
 
-import { deriveAuditEvents } from "./derive-audit";
+import { deriveAuditEvents, deriveStructuredDataEvents } from "./derive-audit";
 import {
   deriveContentEvents,
   deriveContentRecoveries,
@@ -74,6 +77,7 @@ export type DeriveInput = {
   /** Search Console: URL inspections and the sitemaps it lists. */
   inspectionRows?: readonly InspectionReadingRow[];
   gscSitemapRows?: readonly GscSitemapEventRow[];
+  structuredDataRows?: readonly NewStructuredDataRow[];
   /** URLs of recent sitemap changes, to set against the pages' latest check. */
   sitemapUrlChanges?: readonly SitemapUrlChange[];
   /** Of the removed URLs, those some sitemap still lists. */
@@ -159,6 +163,9 @@ export function deriveEvents(input: DeriveInput): DerivedEvents {
       ? []
       : deriveGscSitemapEvents(input.gscSitemapRows ?? [], input.sitemapCuid)),
     ...(filter ? [] : deriveAuditEvents(input.auditRows ?? [])),
+    ...(filter
+      ? []
+      : deriveStructuredDataEvents(input.structuredDataRows ?? [])),
   ].filter(
     (event) => !filter || (event.pageCuid && filter.has(event.pageCuid)),
   );

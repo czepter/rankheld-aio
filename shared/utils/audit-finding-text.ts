@@ -1,6 +1,7 @@
 /** The measured value of a finding as a line of text. */
 
 import type { Translate } from "./messages";
+import { structuredDataMessage } from "./structured-data-messages";
 
 type Value = Record<string, unknown>;
 type Hop = { url: string; status: number | null };
@@ -110,6 +111,20 @@ export function findingValueText(
       return say("canonical", params("target"));
     case "deep-page":
       return say("depth", params("depth"));
+    case "structured-data-invalid-json":
+      return t("audit.structuredData.invalid", {
+        count: text(value.count),
+        blocks: text(value.blocks),
+      });
+    case "structured-data-breadcrumb-errors":
+    case "structured-data-breadcrumb-warnings":
+    case "structured-data-product-snippet-errors":
+    case "structured-data-product-snippet-warnings":
+    case "structured-data-merchant-listing-errors":
+    case "structured-data-merchant-listing-warnings":
+      return list<string>(value.codes)
+        .map((code) => structuredDataMessage(code, t))
+        .join("; ");
     default:
       return "";
   }

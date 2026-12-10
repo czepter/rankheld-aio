@@ -4,6 +4,7 @@ import { SEVERITY_COLOR } from "~/utils/audit-results";
 import { formatCount } from "~/utils/detail-format";
 import { displayProjectRelativeUrl } from "~/utils/prototype-format";
 import type { AuditPageDto } from "~~/shared/types/audit";
+import { structuredDataMessage } from "~~/shared/utils/structured-data-messages";
 
 /*
  * What the crawl saw of a URL Rankheld has no page for, and what it found
@@ -13,6 +14,10 @@ const props = defineProps<{ page: AuditPageDto | null; startUrl: string }>();
 const open = defineModel<boolean>("open", { required: true });
 
 const { t } = useI18n();
+
+const structured = computed(() => props.page?.structuredData ?? null);
+const message = (code: string) =>
+  structuredDataMessage(code, (key, params) => t(key, params ?? {}));
 
 const facts = computed(() => {
   const page = props.page;
@@ -102,6 +107,52 @@ const facts = computed(() => {
             </p>
           </li>
         </ul>
+
+        <h3 class="mt-6 text-[15px] font-medium text-fg">
+          {{ $t("audit.structuredData.title") }}
+        </h3>
+        <p v-if="!structured" class="mt-2 text-sm text-fg-2">
+          {{ $t("audit.structuredData.none") }}
+        </p>
+        <div v-else class="mt-2 space-y-3 text-sm">
+          <p class="text-fg-2">
+            {{ $t("audit.structuredData.types") }}:
+            {{ structured.types.join(", ") || "—" }}
+          </p>
+          <p v-if="structured.parseErrors" class="text-fg-2">
+            {{
+              $t("audit.structuredData.invalid", {
+                count: structured.parseErrors,
+                blocks: structured.blocks,
+              })
+            }}
+          </p>
+          <section v-for="entry in structured.features" :key="entry.feature">
+            <p class="text-fg">
+              {{ $t(`audit.structuredData.features.${entry.feature}`) }}
+              <span class="text-fg-3">
+                {{ $t("audit.structuredData.items", { count: entry.items }) }}
+              </span>
+            </p>
+            <ul class="mt-1 space-y-0.5 text-fg-2">
+              <li v-for="code in entry.errors" :key="`e-${code}`">
+                <span class="sr-only">
+                  {{ $t("audit.structuredData.errors") }}:
+                </span>
+                {{ message(code) }}
+              </li>
+              <li v-for="code in entry.warnings" :key="`w-${code}`">
+                <span class="sr-only">
+                  {{ $t("audit.structuredData.warnings") }}:
+                </span>
+                <span class="text-fg-3">{{ message(code) }}</span>
+              </li>
+              <li v-if="!entry.errors.length && !entry.warnings.length">
+                {{ $t("audit.structuredData.valid") }}
+              </li>
+            </ul>
+          </section>
+        </div>
 
         <h3 class="mt-6 text-[15px] font-medium text-fg">
           {{ $t("audit.panel.facts") }}

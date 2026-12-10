@@ -4,6 +4,8 @@
  * here is stored; the labels are chosen by the client from `kind`.
  */
 
+import type { StructuredDataGroup } from "./structured-data";
+
 export const ONPAGE_EVENT_PERIOD_DAYS = [7, 30, 90] as const;
 export type OnpageEventPeriodDays = (typeof ONPAGE_EVENT_PERIOD_DAYS)[number];
 
@@ -75,7 +77,8 @@ export type OnpageEventKind =
   | "rich-result-issues-resolved"
   | "gsc-sitemap-errors"
   | "gsc-sitemap-warnings"
-  | "gsc-sitemap-errors-resolved";
+  | "gsc-sitemap-errors-resolved"
+  | "structured-data-new-issues";
 
 /** A rich-result problem Google reported, as an event lists it. */
 export type OnpageRichResultIssue = {
@@ -156,6 +159,8 @@ export type OnpageEventData = {
   newCritical?: number;
   newWarning?: number;
   newInfo?: number;
+  /** Which structured data group the new issues belong to. */
+  structuredFeature?: StructuredDataGroup;
   metric?: CwvMetric;
   valueFrom?: number;
   valueTo?: number;

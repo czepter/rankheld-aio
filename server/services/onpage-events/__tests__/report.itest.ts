@@ -152,6 +152,48 @@ describeIntegration("getOnpageEvents", () => {
     });
   });
 
+  it("reports newly affected structured data once per group and keeps it out of the audit row", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      await makeAuditRunWithFindings({
+        projectId: project.id,
+        cuid: "run-sd",
+        finishedAt: daysAgo(1),
+        findings: [
+          ...["/1", "/2", "/3"].map((url) => ({
+            checkId: "structured-data-breadcrumb-errors",
+            url,
+            severity: "warning" as const,
+            isNew: true,
+          })),
+          {
+            checkId: "structured-data-breadcrumb-warnings",
+            url: "/1",
+            severity: "info" as const,
+            isNew: true,
+          },
+        ],
+      });
+
+      const { events } = await getOnpageEvents(user.id, project.cuid, {
+        days: 7,
+      });
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        kind: "structured-data-new-issues",
+        category: "structured-data",
+        severity: "warn",
+        count: 3,
+        data: {
+          auditRunCuid: "run-sd",
+          structuredFeature: "breadcrumb",
+          pages: 3,
+        },
+      });
+    });
+  });
+
   it("refuses another user's project and an unknown page group", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser();

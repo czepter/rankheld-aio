@@ -396,6 +396,36 @@ describe("rows of the further kinds", () => {
     );
   });
 
+  it("words and links a structured data row", () => {
+    const row = event({
+      kind: "structured-data-new-issues",
+      category: "structured-data",
+      pageCuid: null,
+      url: "",
+      count: 3,
+      data: {
+        auditRunCuid: "run-9",
+        structuredFeature: "breadcrumb",
+        pages: 3,
+      },
+    });
+    expect(eventLabel(row)).toBe("Neue Probleme: Navigationspfade");
+    expect(detailText(eventDetail(row, DOMAIN))).toBe("3 Seiten neu betroffen");
+    expect(
+      detailText(
+        eventDetail({ ...row, data: { ...row.data, pages: 1 } }, DOMAIN),
+      ),
+    ).toBe("1 Seite neu betroffen");
+    expect(eventLink(row, "proj-1")).toBe(
+      "/project/proj-1/onpage/audit/run-9?tab=issues&check=structured-data-breadcrumb-errors",
+    );
+    expect(eventPath(row, DOMAIN)).toBe("Audit öffnen");
+    expect(CATEGORY_LABELS["structured-data"]).toBe("Strukturierte Daten");
+    expect(CATEGORY_ORDER.indexOf("structured-data")).toBe(
+      CATEGORY_ORDER.indexOf("content") + 1,
+    );
+  });
+
   it("writes content events with German numbers", () => {
     expect(
       line({
