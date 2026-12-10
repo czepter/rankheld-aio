@@ -19,6 +19,7 @@ exports[`GET /api/projects/:cuid/pages/:slug characterization > matches the comm
     "impressions": 355.6,
     "position": -4,
   },
+  "googleIndex": null,
   "lastDate": "2026-07-09",
   "page": {
     "canonicalUrl": "https://page-detail.example.com/main",
@@ -168,6 +169,7 @@ exports[`GET /api/projects/:cuid/pages/:slug characterization > reports its quer
     "impressions": null,
     "position": 0,
   },
+  "googleIndex": null,
   "lastDate": "2026-07-02",
   "page": {
     "canonicalUrl": null,

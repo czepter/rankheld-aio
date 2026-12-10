@@ -45,6 +45,7 @@ import {
 } from "~/utils/prototype-format";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 import type { PageGroupListResponse } from "~~/shared/types/page-groups";
+import type { PageGoogleIndex } from "~~/shared/types/inspection";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 
 definePageMeta({ middleware: "auth", layout: "app" });
@@ -104,6 +105,7 @@ type PageDetailData = {
     capturedAt: string;
     device: string;
   } | null;
+  googleIndex: PageGoogleIndex | null;
   serpKeywords: Array<{
     id: string;
     keyword: string;
@@ -582,6 +584,7 @@ const indexFacts = computed<RhFact[]>(() => {
               </ol>
             </div>
           </div>
+          <AppPageDetailGoogleIndex :google-index="data.googleIndex" />
           <AppPageDetailStatusHistory :events="page.statusHistory" />
           <AppDetailNotes
             :project-id="projectId"
