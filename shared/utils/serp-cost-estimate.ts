@@ -5,6 +5,7 @@ import {
   SERP_RESULTS_PER_PAGE,
   VOLUME_KEYWORDS_PER_TASK,
 } from "./serp-cost-prices";
+import type { SerpBudgetCheck } from "./account-tracking";
 import type { SerpFetchFrequency } from "./serp-fetch-frequency";
 
 /**
@@ -178,6 +179,11 @@ export type AddCostEstimate = SerpCostBasis & {
   oneTime: UsdRange;
   /** SERP measurements of the new keywords on the chosen cadence. */
   monthly: UsdRange;
+  /**
+   * Effect of adding these keywords on the account's typical monthly forecast
+   * against its budget. `null` when the account has no budget.
+   */
+  budget?: SerpBudgetCheck | null;
 };
 
 /** Response of `POST …/serp-cost-estimate` with `action: "bulk"`. */
@@ -200,6 +206,12 @@ export type BulkCostEstimate = SerpCostBasis & {
   byFrequencyAll: Record<SerpFetchFrequency, UsdRange>;
   /** Monthly cost added by reactivating the selected paused rows. */
   reactivate: UsdRange;
+  /**
+   * Budget check for the action named in the request (`active: true` and/or
+   * `fetchFrequency`), applied to the selected rows. `null` when the account
+   * has no budget or the request names no action that could raise the cost.
+   */
+  budget?: SerpBudgetCheck | null;
 };
 
 /** Response of `GET …/serp-cost-estimate`. */

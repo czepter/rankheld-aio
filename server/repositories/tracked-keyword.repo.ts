@@ -89,6 +89,17 @@ export async function listByProject(
     .where(eq(trackedKeywords.projectId, projectId));
 }
 
+/** Every tracked keyword (active or not) over the given projects, one query. */
+export async function listByProjectIds(
+  projectIds: readonly number[],
+): Promise<TrackedKeywordRow[]> {
+  if (projectIds.length === 0) return [];
+  return db
+    .select()
+    .from(trackedKeywords)
+    .where(inArray(trackedKeywords.projectId, [...projectIds]));
+}
+
 /** Every tracked keyword for a project, newest first. Consumed by `buildTrackedKeywordDtos` (the listing and the ranking-alert run). */
 export async function listByProjectOrderedByCreatedAtDesc(
   projectId: number,

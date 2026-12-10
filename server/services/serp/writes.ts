@@ -5,7 +5,42 @@ import {
   isSerpFetchFrequency,
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  assertWithinBudget,
+  checkSerpBudget,
+  patchCanRaiseCost,
+  patchRowsChange,
+  type RowPatch,
+} from "./budget";
 import { recomputeSerpKeywordFrequency } from "./keyword-units";
+
+/**
+ * Throws `ServiceError(409)` when applying `patch` to the rows `loadRows`
+ * returns would push the owner's typical monthly forecast over their budget.
+ * `loadRows` only runs when the owner has a limit, and nothing is checked when
+ * no row could get more expensive, so without a budget this costs a single
+ * property read.
+ */
+async function assertPatchWithinBudget(
+  projectId: number,
+  loadRows: () => Promise<readonly trackedKeywordRepo.TrackedKeywordRow[]>,
+  patch: RowPatch,
+): Promise<void> {
+  assertWithinBudget(
+    await checkSerpBudget(projectId, async () => {
+      const rows = await loadRows();
+      if (!rows.some((row) => patchCanRaiseCost(row, patch))) return null;
+      return patchRowsChange(new Set(rows.map((row) => row.cuid)), patch);
+    }),
+  );
+}
+
+async function loadSelectedRows(projectId: number, cuids: readonly string[]) {
+  const wanted = new Set(cuids);
+  return (await trackedKeywordRepo.listByProject(projectId)).filter((row) =>
+    wanted.has(row.cuid),
+  );
+}
 
 /**
  * Relocated from server/utils/serp-keywords.ts's `updateTrackedKeyword` (Task
@@ -18,15 +53,31 @@ import { recomputeSerpKeywordFrequency } from "./keyword-units";
  * `keyword-target-page.repo.ts`'s `findTargetPageByProjectAndCuid` is reused
  * for the target-page lookup rather than adding a near-duplicate method.
  */
+type TrackedKeywordPatchInput = {
+  active?: boolean;
+  targetPageId?: string | null;
+  groupId?: string | null;
+  fetchFrequency?: string;
+};
+
+/**
+ * Reactivating or raising the cadence is checked against the owner's monthly
+ * SERP budget (`ServiceError(409)`); pausing, lowering and regrouping never
+ * are.
+ */
 export async function updateTrackedKeyword(
   projectId: number,
   trackedKeywordCuid: string,
-  patch: {
-    active?: boolean;
-    targetPageId?: string | null;
-    groupId?: string | null;
-    fetchFrequency?: string;
-  },
+  patch: TrackedKeywordPatchInput,
+) {
+  return applyTrackedKeywordUpdate(projectId, trackedKeywordCuid, patch, true);
+}
+
+async function applyTrackedKeywordUpdate(
+  projectId: number,
+  trackedKeywordCuid: string,
+  patch: TrackedKeywordPatchInput,
+  checkBudget: boolean,
 ): Promise<
   | { ok: true }
   | {
@@ -91,6 +142,14 @@ export async function updateTrackedKeyword(
     }
   }
 
+  const costPatch = {
+    active: update.active,
+    fetchFrequency: update.fetchFrequency,
+  };
+  if (checkBudget && patchCanRaiseCost(tracked, costPatch)) {
+    await assertPatchWithinBudget(projectId, async () => [tracked], costPatch);
+  }
+
   if (Object.keys(update).length > 0) {
     await trackedKeywordRepo.update(tracked.id, update);
   }
@@ -146,9 +205,24 @@ export async function bulkUpdateTrackedKeywords(
   },
 ): Promise<{ updated: number }> {
   const uniqueCuids = [...new Set(cuids)];
+
+  // One budget check for the whole selection, not one per row: the rows add up.
+  if (patch.active === true) {
+    await assertPatchWithinBudget(
+      projectId,
+      () => loadSelectedRows(projectId, uniqueCuids),
+      { active: true },
+    );
+  }
+
   let updated = 0;
   for (const cuid of uniqueCuids) {
-    const result = await updateTrackedKeyword(projectId, cuid, patch);
+    const result = await applyTrackedKeywordUpdate(
+      projectId,
+      cuid,
+      patch,
+      false,
+    );
     if (result.ok) updated += 1;
   }
   return { updated };
@@ -165,6 +239,12 @@ export async function bulkUpdateTrackedKeywordFetchFrequency(
   cuids: readonly string[],
   fetchFrequency: SerpFetchFrequency,
 ): Promise<{ updated: number }> {
+  await assertPatchWithinBudget(
+    projectId,
+    () => loadSelectedRows(projectId, cuids),
+    { fetchFrequency },
+  );
+
   const updated =
     await trackedKeywordRepo.updateFetchFrequencyByProjectAndCuids(
       projectId,
