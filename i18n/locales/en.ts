@@ -357,7 +357,6 @@ export default {
       banHelp: "Banned users cannot sign in or create new sessions.",
       ban: "Ban",
       unbanLabel: "Unban user",
-      unbanHelp: "Allow this user to sign in again.",
       unban: "Unban",
       deleteLabel: "Delete user",
       deleteHelp: "Permanently removes the user, sessions, and accounts.",
@@ -429,9 +428,6 @@ export default {
     noResults: "No results",
     propertiesLoading: "Loading properties …",
     propertiesFailed: "Could not be loaded.",
-    hintSelect: "select",
-    hintOpen: "open",
-    hintSection: "switch section",
   },
   nav: {
     groups: {
@@ -478,8 +474,6 @@ export default {
     },
   },
   audit: {
-    intro:
-      "A crawl on request: follows the internal links of {site} and checks every page it finds.",
     start: "Start audit",
     delete: "Delete",
     deleteRun: "Delete the run of {date}",
@@ -592,7 +586,7 @@ export default {
       ofAtMost: "of at most {max} pages",
       since: "for {duration}",
       latest: "Latest:",
-      newestFirst: "The newest {count} pages, filling up during the run.",
+      newestFirst: "The newest {count} pages",
       noPagesYet: "No page checked yet.",
       afterwards: "· judged when the run ends",
     },
@@ -648,7 +642,7 @@ export default {
       selectAll: "Select all pages shown",
       select: "Select {url}",
       footnote:
-        "Clicks from Search Console, last 28 days. “–”: Rankheld does not know the page there. A row opens the page's details.",
+        "Clicks from Search Console, last 28 days. “–”: Rankheld does not know the page there.",
     },
     result: {
       fetched: "Read",
@@ -763,7 +757,7 @@ export default {
     },
     trend: {
       title: "Findings by severity",
-      subtitle: "Per run, including older ones without details",
+      subtitle: "Per run",
       point: "{date}: {critical} critical, {warning} warnings, {info} notices",
     },
     fixFirst: {
@@ -1255,8 +1249,6 @@ export default {
   },
   recommendations: {
     title: "Actions",
-    description:
-      "What is broken comes first. Below it, the pages where work pays off, with everything Search Console, SERP tracking, the site audit and Core Web Vitals know about them. Each step ticks itself once the data shows it done.",
     asOf: "As of {date} · 28 days to {end}",
     asOfOnly: "As of {date}",
     loading: "Loading …",
@@ -1279,7 +1271,6 @@ export default {
     sections: {
       fix: {
         title: "Fix",
-        subtitle: "{count} · broken or losing clicks right now",
       },
       cards: {
         title: "Opportunities",
@@ -1288,11 +1279,10 @@ export default {
       },
       done: {
         title: "Done",
-        subtitle: "all steps done · 28 days before against 28 days after",
+        subtitle: "28 days before against 28 days after",
       },
       tidy: {
         title: "Tidy up",
-        subtitle: "{count} · costs no clicks, makes the data better",
         show: "Show",
         hide: "Hide",
       },
@@ -1300,7 +1290,7 @@ export default {
     noSearchConsole: {
       title: "Search Console is not connected",
       detail:
-        "With a connected property this section shows the pages at position 5 to 20, or getting fewer clicks than their rank suggests, with the possible clicks and steps that tick themselves.",
+        "With a connected property this section shows the pages at position 5 to 20, or getting fewer clicks than their rank suggests.",
       action: "Open project settings",
     },
     rules: {
@@ -1571,7 +1561,6 @@ export default {
       },
       serpKeyword: {
         title: "Track your first keyword",
-        hint: "Measure the position of your main search terms.",
         action: "Open keywords",
       },
       pagesDiscovered: {
@@ -1582,7 +1571,6 @@ export default {
       },
       firstAnnotation: {
         title: "Add your first note",
-        hint: "See the effect of changes in the charts.",
         action: "Add note",
       },
     },
@@ -1980,8 +1968,6 @@ export default {
         frequencyTitle: "Frequency",
         frequencyPrice: "≈ {amount} / month",
         frequencyPriceUnder: "under {amount} / month",
-        frequencyHint:
-          "Weekly and monthly keep showing the last value until the next measurement.",
         assignmentTitle: "Assignment",
         pickerSearch: "Search path or URL …",
         pickerRanking: "Rank for this keyword",
@@ -2071,7 +2057,7 @@ export default {
       meta: "{competitors} competitors, {keywords} keywords, last measured {measuredAt}",
       diagnosis: {
         headline:
-          "Your visibility sits at {visibility} because you do not rank for {missing} of {total} keywords",
+          "Visibility {visibility}. No ranking for {missing} of {total} keywords.",
         detail:
           "Untapped: {missingVolume} of {totalVolume} monthly search volume ({share}).",
       },
@@ -2202,7 +2188,7 @@ export default {
           summary:
             "In the block in {present} of {total} measurement | In the block in {present} of {total} measurements",
           description:
-            "A measurement is one keyword on one measured day. The position is the place inside the block in the latest measurement that had the domain there.",
+            "Position: place in the block at the last measurement with this domain.",
           keyword: "Keyword",
           position: "Position in block",
           presence: "In block",
@@ -2315,9 +2301,6 @@ export default {
       saveError: "The note could not be saved.",
       chartMark: "Note {number}: {label}",
       chartMarkUnnumbered: "Note: {label}",
-    },
-    table: {
-      scrollHint: "Scroll sideways for more columns",
     },
     noteDialog: {
       title: "New note",
@@ -2810,8 +2793,7 @@ export default {
         onlyYou: "Only you rank",
         onlyThem: "Only they rank",
       },
-      gapCaption:
-        "Bar to the left: they are ahead of you. To the right: you are ahead of them.",
+      gapSide: { them: "they lead", you: "you lead" },
       pageFacts:
         "{count} keyword · avg. position {position} | {count} keywords · avg. position {position}",
       movement: "you {ownFrom} → {ownTo} · they {rivalFrom} → {rivalTo}",

@@ -19,7 +19,6 @@ import {
   formatDateTime,
   formatTimestampDay,
 } from "~/utils/detail-format";
-import { displayDomain } from "~/utils/prototype-format";
 import { sectionState } from "~/utils/section-state";
 import type {
   AuditRunDto,
@@ -248,16 +247,7 @@ const sortValueFor = (row: Record<string, unknown>, key: string) =>
 
 <template>
   <div class="px-4 pt-[30px] pb-14 sm:px-[34px]">
-    <RhPageHeader
-      :title="$t('nav.onpage.audit')"
-      :description="
-        list.data.value
-          ? $t('audit.intro', {
-              site: displayDomain(list.data.value.defaultStartUrl),
-            })
-          : undefined
-      "
-    >
+    <RhPageHeader :title="$t('nav.onpage.audit')">
       <template #actions>
         <RhButton :disabled="state !== 'ready'" @click="drawer = true">
           <Icon name="lucide:play" class="size-4" aria-hidden="true" />

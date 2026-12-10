@@ -95,7 +95,7 @@ describe("TableScroll", () => {
     expect(disconnected()).toBe(true);
   });
 
-  it("is a named, focusable region with a hint only on overflow", async () => {
+  it("is a named, focusable region only on overflow", async () => {
     const render = async (overflowing: boolean) => {
       const component = await loadSfc("app/components/app/TableScroll.vue", {
         modules: { "~/utils/detail-format": format },
@@ -116,7 +116,6 @@ describe("TableScroll", () => {
     const fitting = await render(false);
 
     for (const part of [
-      "Seitlich scrollen für weitere Spalten",
       'role="region"',
       'tabindex="0"',
       'aria-label="Treiber"',

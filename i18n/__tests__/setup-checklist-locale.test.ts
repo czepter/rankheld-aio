@@ -29,12 +29,11 @@ describe("setupChecklist locale keys", () => {
     }
   });
 
-  it("covers every step with a title, a hint and an action", () => {
+  it("covers every step with a title and an action", () => {
     for (const locale of [de, en]) {
       for (const key of SETUP_STEP_KEYS) {
         const step = locale.setupChecklist.steps[key] as Record<string, string>;
         expect(step.title, `${key}.title`).toBeTruthy();
-        expect(step.hint, `${key}.hint`).toBeTruthy();
         expect(step.action, `${key}.action`).toBeTruthy();
       }
     }
@@ -54,6 +53,9 @@ describe("setupChecklist locale keys", () => {
   it("covers the detail hints the component can ask for", () => {
     for (const locale of [de, en]) {
       const steps = locale.setupChecklist.steps;
+      expect(steps.gscConnected.hint).toBeTruthy();
+      expect(steps.gscFirstData.hint).toBeTruthy();
+      expect(steps.pagesDiscovered.hint).toBeTruthy();
       expect(steps.gscConnected.hintReauth).toBeTruthy();
       expect(steps.gscConnected.actionReauth).toBeTruthy();
       expect(steps.gscFirstData.hintRunning).toBeTruthy();

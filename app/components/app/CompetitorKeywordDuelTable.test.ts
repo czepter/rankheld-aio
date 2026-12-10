@@ -34,7 +34,8 @@ describe("CompetitorKeywordDuelTable", () => {
   it("shows the signed gap so colour is not the only carrier", () => {
     expect(source).toContain("formatCountDelta(places)");
     expect(source).toContain('<span class="sr-only">{{ barText(row) }}</span>');
-    expect(source).toContain("detail.competitor.gapCaption");
+    expect(source).toContain("detail.competitor.gapSide.them");
+    expect(source).toContain("detail.competitor.gapSide.you");
   });
 
   it("uses i18n for all copy", () => {

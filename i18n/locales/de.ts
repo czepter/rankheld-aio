@@ -364,7 +364,6 @@ export default {
         "Gesperrte Benutzer können sich nicht anmelden oder neue Sitzungen erstellen.",
       ban: "Sperren",
       unbanLabel: "Benutzer entsperren",
-      unbanHelp: "Erlaube diesem Benutzer wieder die Anmeldung.",
       unban: "Entsperren",
       deleteLabel: "Benutzer löschen",
       deleteHelp: "Entfernt den Benutzer, Sitzungen und Konten dauerhaft.",
@@ -436,9 +435,6 @@ export default {
     noResults: "Keine Treffer",
     propertiesLoading: "Properties werden geladen …",
     propertiesFailed: "Konnte nicht geladen werden.",
-    hintSelect: "auswählen",
-    hintOpen: "öffnen",
-    hintSection: "Bereich wechseln",
   },
   nav: {
     groups: {
@@ -485,8 +481,6 @@ export default {
     },
   },
   audit: {
-    intro:
-      "Ein Crawl auf Abruf: folgt den internen Links von {site} und prüft jede gefundene Seite.",
     start: "Audit starten",
     delete: "Löschen",
     deleteRun: "Lauf vom {date} löschen",
@@ -598,7 +592,7 @@ export default {
       ofAtMost: "von höchstens {max} Seiten",
       since: "seit {duration}",
       latest: "Zuletzt:",
-      newestFirst: "Die neuesten {count} Seiten, füllt sich während des Laufs.",
+      newestFirst: "Die neuesten {count} Seiten",
       noPagesYet: "Noch keine Seite geprüft.",
       afterwards: "· Auswertung nach Abschluss",
     },
@@ -654,7 +648,7 @@ export default {
       selectAll: "Alle angezeigten Seiten auswählen",
       select: "{url} auswählen",
       footnote:
-        "Klicks aus der Search Console, letzte 28 Tage. „–“: Rankheld kennt die Seite dort nicht. Eine Zeile öffnet die Seitendetails.",
+        "Klicks aus der Search Console, letzte 28 Tage. „–“: Rankheld kennt die Seite dort nicht.",
     },
     result: {
       fetched: "Gelesen",
@@ -770,7 +764,7 @@ export default {
     },
     trend: {
       title: "Befunde nach Schwere",
-      subtitle: "Je Lauf, auch ältere ohne Details",
+      subtitle: "Je Lauf",
       point:
         "{date}: {critical} kritisch, {warning} Warnungen, {info} Hinweise",
     },
@@ -1265,8 +1259,6 @@ export default {
   },
   recommendations: {
     title: "Maßnahmen",
-    description:
-      "Oben, was kaputt ist. Darunter die Seiten, bei denen sich Arbeit lohnt, mit allem, was Search Console, SERP-Messung, Site-Audit und Core Web Vitals über sie wissen. Jeder Schritt hakt sich selbst ab, sobald die Daten ihn als erledigt zeigen.",
     asOf: "Stand {date} · 28 Tage bis {end}",
     asOfOnly: "Stand {date}",
     loading: "Lädt …",
@@ -1289,7 +1281,6 @@ export default {
     sections: {
       fix: {
         title: "Beheben",
-        subtitle: "{count} · kaputt oder verliert gerade Klicks",
       },
       cards: {
         title: "Chancen",
@@ -1298,11 +1289,10 @@ export default {
       },
       done: {
         title: "Umgesetzt",
-        subtitle: "alle Schritte erledigt · 28 Tage davor gegen 28 Tage danach",
+        subtitle: "28 Tage davor gegen 28 Tage danach",
       },
       tidy: {
         title: "Aufräumen",
-        subtitle: "{count} · kostet keine Klicks, macht die Daten besser",
         show: "Zeigen",
         hide: "Ausblenden",
       },
@@ -1310,7 +1300,7 @@ export default {
     noSearchConsole: {
       title: "Search Console ist nicht verbunden",
       detail:
-        "Mit einer verbundenen Property zeigt dieser Bereich die Seiten, die auf Position 5 bis 20 stehen oder weniger Klicks bekommen, als ihr Rang erwarten lässt. Dazu die möglichen Klicks und Schritte, die sich selbst abhaken.",
+        "Mit einer verbundenen Property zeigt dieser Bereich die Seiten, die auf Position 5 bis 20 stehen oder weniger Klicks bekommen, als ihr Rang erwarten lässt.",
       action: "Projekteinstellungen öffnen",
     },
     rules: {
@@ -1582,7 +1572,6 @@ export default {
       },
       serpKeyword: {
         title: "Erstes Keyword verfolgen",
-        hint: "Position deiner wichtigsten Suchbegriffe messen.",
         action: "Keywords öffnen",
       },
       pagesDiscovered: {
@@ -1593,7 +1582,6 @@ export default {
       },
       firstAnnotation: {
         title: "Erste Notiz setzen",
-        hint: "Änderungen im Verlauf nachvollziehen.",
         action: "Notiz anlegen",
       },
     },
@@ -1994,8 +1982,6 @@ export default {
         frequencyTitle: "Häufigkeit",
         frequencyPrice: "≈ {amount} / Monat",
         frequencyPriceUnder: "unter {amount} / Monat",
-        frequencyHint:
-          "Wöchentlich und monatlich zeigen den letzten Wert bis zur nächsten Messung weiter an.",
         assignmentTitle: "Zuordnung",
         pickerSearch: "Pfad oder URL suchen …",
         pickerRanking: "Ranken für dieses Keyword",
@@ -2086,7 +2072,7 @@ export default {
       meta: "{competitors} Wettbewerber, {keywords} Keywords, zuletzt gemessen {measuredAt}",
       diagnosis: {
         headline:
-          "Deine Sichtbarkeit liegt bei {visibility}, weil du bei {missing} von {total} Keywords nicht rankst",
+          "Sichtbarkeit {visibility}. Kein Ranking bei {missing} von {total} Keywords.",
         detail:
           "Ungenutzt: {missingVolume} von {totalVolume} monatlichem Suchvolumen ({share}).",
       },
@@ -2220,7 +2206,7 @@ export default {
           summary:
             "In {present} von {total} Messung im Block | In {present} von {total} Messungen im Block",
           description:
-            "Eine Messung ist ein Keyword an einem gemessenen Tag. Die Position ist der Platz innerhalb des Blocks bei der letzten Messung, in der die Domain dort stand.",
+            "Position: Platz im Block bei der letzten Messung mit dieser Domain.",
           keyword: "Keyword",
           position: "Position im Block",
           presence: "Im Block",
@@ -2334,9 +2320,6 @@ export default {
       saveError: "Notiz konnte nicht gespeichert werden.",
       chartMark: "Notiz {number}: {label}",
       chartMarkUnnumbered: "Notiz: {label}",
-    },
-    table: {
-      scrollHint: "Seitlich scrollen für weitere Spalten",
     },
     noteDialog: {
       title: "Neue Notiz",
@@ -2829,8 +2812,7 @@ export default {
         onlyYou: "Nur du rankst",
         onlyThem: "Nur sie ranken",
       },
-      gapCaption:
-        "Balken nach links: sie stehen vor dir. Nach rechts: du stehst vor ihnen.",
+      gapSide: { them: "sie vorn", you: "du vorn" },
       pageFacts:
         "{count} Keyword · Ø Position {position} | {count} Keywords · Ø Position {position}",
       movement: "du {ownFrom} → {ownTo} · sie {rivalFrom} → {rivalTo}",
