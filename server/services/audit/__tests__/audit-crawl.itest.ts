@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import {
+  auditFindings,
   auditFrontier,
   auditLinks,
   auditPages,
@@ -128,6 +129,60 @@ describeIntegration("site audit crawl", () => {
     await setUp();
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it("stores the structured data of a page and raises its findings", async () => {
+    const ld = (value: unknown) =>
+      `<script type="application/ld+json">${JSON.stringify(value)}</script>`;
+    const { run } = await crawl({
+      [url("/")]: html("Home", ["/a", "/b"]),
+      [url("/a")]: html(
+        "A",
+        ["/"],
+        ld({ "@type": "BreadcrumbList", itemListElement: [] }) +
+          `<script type="application/ld+json">{ nope</script>`,
+      ),
+      [url("/b")]: html("B", ["/"]),
+    });
+    const pages = byPath(await pagesOf(run.id));
+    // Read and judged, with nothing to find: not the same as never judged.
+    expect(pages["/b"]?.structuredData).toEqual({
+      blocks: 0,
+      parseErrors: 0,
+      types: [],
+      features: [],
+    });
+    expect(pages["/a"]?.structuredData).toEqual({
+      blocks: 2,
+      parseErrors: 1,
+      types: ["BreadcrumbList"],
+      features: [
+        {
+          feature: "breadcrumb",
+          items: 1,
+          errors: ["missing:itemListElement"],
+          warnings: [],
+        },
+      ],
+    });
+    const found = await db
+      .select({ checkId: auditFindings.checkId, value: auditFindings.value })
+      .from(auditFindings)
+      .where(eq(auditFindings.runId, run.id));
+    expect(
+      found.filter((f) => f.checkId.startsWith("structured-data-")),
+    ).toEqual(
+      expect.arrayContaining([
+        {
+          checkId: "structured-data-breadcrumb-errors",
+          value: { codes: ["missing:itemListElement"], items: 1 },
+        },
+        {
+          checkId: "structured-data-invalid-json",
+          value: { count: 1, blocks: 2 },
+        },
+      ]),
+    );
+  });
 
   it("crawls a small site completely and reports each URL", async () => {
     const { site, run, injected } = await crawl(flatSite(9));

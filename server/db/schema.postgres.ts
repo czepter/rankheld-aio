@@ -31,6 +31,8 @@ import type {
   AuditSummary,
   AuditTrigger,
 } from "../../shared/types/audit";
+import type { RichResultIssue } from "../../shared/types/inspection";
+import type { StructuredDataSummary } from "../../shared/types/structured-data";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -1808,6 +1810,87 @@ export const sitemapUrlMembershipEvents = pgTable(
 );
 
 /**
+ * What Google's URL Inspection API said about a page, one row per check
+ * (append-only). A row with `errorMessage` is a failed call and carries no
+ * reading. `richResultIssues` is `[]` when Google found none and null when
+ * the response had no rich-results section.
+ */
+export const pageInspectionEvents = pgTable(
+  "page_inspection_events",
+  {
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    capturedAt: timestamp("captured_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    verdict: text("verdict"),
+    coverageState: text("coverage_state"),
+    indexingState: text("indexing_state"),
+    robotsTxtState: text("robots_txt_state"),
+    pageFetchState: text("page_fetch_state"),
+    googleCanonical: text("google_canonical"),
+    userCanonical: text("user_canonical"),
+    lastCrawlTime: timestamp("last_crawl_time", { withTimezone: true }),
+    crawledAs: text("crawled_as"),
+    richResultsVerdict: text("rich_results_verdict"),
+    richResultIssues: jsonb("rich_result_issues").$type<RichResultIssue[]>(),
+    errorMessage: text("error_message"),
+  },
+  (table) => ({
+    pageCapturedIdx: index("page_inspection_events_page_captured_idx").on(
+      table.pageId,
+      table.capturedAt.desc(),
+    ),
+    projectCapturedIdx: index("page_inspection_events_project_captured_idx").on(
+      table.projectId,
+      table.capturedAt.desc(),
+    ),
+  }),
+);
+
+/**
+ * The sitemaps Search Console lists for a property, one row per sitemap per
+ * run (append-only). Counts are Google's own, not ours.
+ */
+export const gscSitemapEvents = pgTable(
+  "gsc_sitemap_events",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    gscPropertyId: integer("gsc_property_id")
+      .notNull()
+      .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+    path: text("path").notNull(),
+    capturedAt: timestamp("captured_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastSubmitted: timestamp("last_submitted", { withTimezone: true }),
+    lastDownloaded: timestamp("last_downloaded", { withTimezone: true }),
+    isPending: boolean("is_pending"),
+    isSitemapsIndex: boolean("is_sitemaps_index"),
+    errors: integer("errors").notNull().default(0),
+    warnings: integer("warnings").notNull().default(0),
+    submittedUrls: integer("submitted_urls"),
+  },
+  (table) => ({
+    propertyPathIdx: index("gsc_sitemap_events_property_path_captured_idx").on(
+      table.gscPropertyId,
+      table.path,
+      table.capturedAt.desc(),
+    ),
+    projectCapturedIdx: index("gsc_sitemap_events_project_captured_idx").on(
+      table.projectId,
+      table.capturedAt.desc(),
+    ),
+  }),
+);
+
+/**
  * What the user decided about a sitemap. Sitemaps are found by the crawler, so
  * a row exists only where the user changed something: added one by hand
  * (`origin = 'manual'`), ignored one, or removed one. No row means "found and
@@ -1974,6 +2057,8 @@ export const auditPages = pgTable(
     noindex: boolean("noindex"),
     hasAppRoot: boolean("has_app_root"),
     scriptCount: smallint("script_count"),
+    /** JSON-LD as the audit judged it; null when the page has none. */
+    structuredData: jsonb("structured_data").$type<StructuredDataSummary>(),
     /** Shortest link path from the start page; null when links do not lead there. */
     clickDepth: integer("click_depth"),
     inboundInternalLinks: integer("inbound_internal_links")

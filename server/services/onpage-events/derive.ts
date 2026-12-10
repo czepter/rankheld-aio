@@ -1,4 +1,7 @@
-import type { NewFindingsRow } from "#server/repositories/audit-finding.repo";
+import type {
+  NewFindingsRow,
+  NewStructuredDataRow,
+} from "#server/repositories/audit-finding.repo";
 import type {
   FailedRunRow,
   VitalsTransitionRow,
@@ -11,6 +14,8 @@ import type {
   SignalTransitionRow,
   StatusTransitionRow,
 } from "#server/repositories/page.repo";
+import type { GscSitemapEventRow } from "#server/repositories/gsc-sitemap-event.repo";
+import type { InspectionReadingRow } from "#server/repositories/page-inspection-event.repo";
 import type { RenderingEventRow } from "#server/repositories/project-rendering-event.repo";
 import type { SitemapFetchSinceRow } from "#server/repositories/sitemap-event.repo";
 import type {
@@ -18,7 +23,7 @@ import type {
   OnpageEventCounts,
 } from "~~/shared/types/onpage-events";
 
-import { deriveAuditEvents } from "./derive-audit";
+import { deriveAuditEvents, deriveStructuredDataEvents } from "./derive-audit";
 import {
   deriveContentEvents,
   deriveContentRecoveries,
@@ -37,6 +42,11 @@ import {
   type SitemapChangeSource,
   type SitemapUrlChange,
 } from "./derive-sitemaps";
+import {
+  deriveGscSitemapEvents,
+  deriveIndexingEvents,
+  deriveRichResultEvents,
+} from "./derive-google";
 import { deriveResponseTimeEvents } from "./derive-timing";
 
 const DAY_MS = 86_400_000;
@@ -64,6 +74,10 @@ export type DeriveInput = {
   renderingRows?: readonly RenderingEventRow[];
   failedRuns?: readonly FailedRunRow[];
   auditRows?: readonly NewFindingsRow[];
+  /** Search Console: URL inspections and the sitemaps it lists. */
+  inspectionRows?: readonly InspectionReadingRow[];
+  gscSitemapRows?: readonly GscSitemapEventRow[];
+  structuredDataRows?: readonly NewStructuredDataRow[];
   /** URLs of recent sitemap changes, to set against the pages' latest check. */
   sitemapUrlChanges?: readonly SitemapUrlChange[];
   /** Of the removed URLs, those some sitemap still lists. */
@@ -142,8 +156,16 @@ export function deriveEvents(input: DeriveInput): DerivedEvents {
       input.pages,
       new Date(previousStart).toISOString().slice(0, 10),
     ),
+    ...deriveIndexingEvents(input.inspectionRows ?? [], pageById),
+    ...deriveRichResultEvents(input.inspectionRows ?? [], pageById),
     ...(filter ? [] : sitemap.events),
+    ...(filter
+      ? []
+      : deriveGscSitemapEvents(input.gscSitemapRows ?? [], input.sitemapCuid)),
     ...(filter ? [] : deriveAuditEvents(input.auditRows ?? [])),
+    ...(filter
+      ? []
+      : deriveStructuredDataEvents(input.structuredDataRows ?? [])),
   ].filter(
     (event) => !filter || (event.pageCuid && filter.has(event.pageCuid)),
   );

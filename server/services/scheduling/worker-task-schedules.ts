@@ -1,6 +1,7 @@
 import { Cron } from "croner";
 
 import * as workerTaskEventRepo from "#server/repositories/worker-task-event.repo";
+import { gscSiteHealthJobId } from "#server/services/gsc/site-health-job";
 import {
   listAllProjects,
   listGscPropertiesWithConnection,
@@ -16,6 +17,7 @@ type RecordWorkerTaskEvent =
 type WorkerQueues = {
   gscFreshnessProbe: QueueAddOnly;
   gscIncremental: QueueAddOnly;
+  gscSiteHealth: QueueAddOnly;
   pageDiscovery: QueueAddOnly;
   renderingDetect: QueueAddOnly;
   cwvScheduled: QueueAddOnly;
@@ -106,6 +108,13 @@ export const workerTaskScheduleDefinitions = [
     taskName: "daily-onpage-rollup",
     cronExpression: "30 5 * * *",
   },
+  // After page discovery (02:00), so new pages are inspected on their first day.
+  {
+    id: "gsc-site-health",
+    label: "Search Console site health",
+    taskName: "gsc-site-health",
+    cronExpression: "30 3 * * *",
+  },
 ] as const;
 
 export type WorkerTaskScheduleId =
@@ -161,6 +170,7 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "daily-search-volume": ["serp-volume"],
   "daily-onpage-rollup": ["onpage-rollup"],
   "daily-ranking-alerts": ["ranking-alerts"],
+  "gsc-site-health": ["gsc-site-health"],
   "daily-recommendations": ["recommendations"],
   "weekly-ranking-summary": ["ranking-summary"],
 };
@@ -541,6 +551,44 @@ export async function triggerWorkerTaskSchedule(
           eventType: "queued",
           taskName: "gsc-freshness-probe",
           queueName: "gsc-freshness-probe",
+          jobId,
+          cronExpression: schedule.cronExpression,
+          triggeredBy,
+          projectId: property.projectId,
+          projectGscPropertyId: property.id,
+          status: "pending",
+        });
+      }
+    } else if (schedule.id === "gsc-site-health") {
+      const properties = await listProperties();
+
+      for (const property of properties) {
+        if (
+          !property.gscConnection ||
+          property.gscConnection.reauthRequiredAt
+        ) {
+          skipped++;
+          continue;
+        }
+
+        // Same id as the nightly cron's: a property is queued once a day,
+        // so a manual run cannot overlap the cron job (a repeat is a no-op).
+        const jobId = gscSiteHealthJobId(property.id, now());
+        await taskQueues.gscSiteHealth.add(
+          jobId,
+          {
+            projectGscPropertyId: property.id,
+            projectId: property.projectId,
+            triggeredBy,
+          },
+          { jobId },
+        );
+        queued++;
+        await recordRequiredAuditEvent(recordAuditEvent, {
+          source: "admin",
+          eventType: "queued",
+          taskName: "gsc-site-health",
+          queueName: "gsc-site-health",
           jobId,
           cronExpression: schedule.cronExpression,
           triggeredBy,

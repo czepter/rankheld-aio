@@ -4,6 +4,7 @@ import { formatInt } from "~/utils/prototype-format";
 import { readyCount, sumOf } from "~/utils/rh-list";
 import { sectionState } from "~/utils/section-state";
 import { sitemapSourcesLabel } from "~/utils/sitemap-source";
+import { searchConsoleSummary } from "~/utils/sitemap-search-console";
 import { projectSitemapPath } from "~~/shared/utils/project-sitemap-paths";
 
 // Vue's ESLint template parser reads a bare `|` in a template as a filter.
@@ -59,6 +60,7 @@ const sitemapRows = computed(() =>
       source: sitemapSourcesLabel(t, sitemap.sources),
       type: sitemap.isIndex ? "Sitemap-Index" : "Sitemap",
       lastRead: lastReadAt(sitemap.lastRead),
+      searchConsole: searchConsoleSummary(t, sitemap.searchConsole),
       discovered: formatInt(sitemap.discovered),
       /* Ignoring outranks the last read: it is the reason nothing is read. */
       status: ignored
@@ -78,6 +80,7 @@ const sitemapColumns = [
   { key: "source", label: "Quelle" },
   { key: "type", label: "Typ" },
   { key: "lastRead", label: "Zuletzt gelesen", align: "left" as const },
+  { key: "searchConsole", label: "Search Console" },
   { key: "discovered", label: "Entdeckte URLs", align: "right" as const },
   { key: "status", label: "Status" },
   {

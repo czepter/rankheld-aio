@@ -1,5 +1,7 @@
 import * as auditFindingRepo from "#server/repositories/audit-finding.repo";
 import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
+import * as gscSitemapEventRepo from "#server/repositories/gsc-sitemap-event.repo";
+import * as pageInspectionRepo from "#server/repositories/page-inspection-event.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as projectRenderingEventRepo from "#server/repositories/project-rendering-event.repo";
 import * as projectSitemapRepo from "#server/repositories/project-sitemap.repo";
@@ -7,6 +9,7 @@ import * as sitemapEventRepo from "#server/repositories/sitemap-event.repo";
 import { loadPageGroupsWithRules } from "#server/services/groups/page-group-metrics";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
+import { sitemapUrlKey } from "#server/services/sitemaps/search-console";
 import {
   filterPagesByRuleNodes,
   toPageGroupRuleNodes,
@@ -160,7 +163,11 @@ export async function getOnpageEvents(
     recoveryRows,
     renderingRows,
     auditRows,
+    structuredDataRows,
     fetchRows,
+    inspectionWindowRows,
+    inspectionBaselineRows,
+    gscSitemapRows,
   ] = await Promise.all([
     pageRepo.listStatusTransitions(project.id, since),
     pageRepo.listSignalTransitions(project.id, since),
@@ -171,14 +178,31 @@ export async function getOnpageEvents(
     pageRepo.listContentRecoveries(project.id, since),
     projectRenderingEventRepo.listSince(project.id, since),
     auditFindingRepo.listNewFindingCounts(project.id, since),
+    auditFindingRepo.listNewStructuredDataCounts(project.id, since),
     sitemapEventRepo.listFetchEventsSince(project.id, since),
+    pageInspectionRepo.listReadingsSince(project.id, since),
+    pageInspectionRepo.listBaselineReadings(project.id, since),
+    gscSitemapEventRepo.listSince(project.id, since),
   ]);
+
+  /*
+   * A page inspected less often than the window is long has one reading in
+   * it; its last reading from before the window is what it is compared to.
+   * Events still need their later reading inside the window.
+   */
+  const inspectionRows = [...inspectionBaselineRows, ...inspectionWindowRows];
 
   /* A sitemap the user ignored or removed is no longer theirs to watch. */
   const unwatched = new Set(
     decisions
       .filter((decision) => decision.state !== "active")
       .map((decision) => decision.url),
+  );
+
+  /* Search Console paths are matched the way the sitemaps report matches them. */
+  const unwatchedKeys = new Set([...unwatched].map(sitemapUrlKey));
+  const watchedGscRows = gscSitemapRows.filter(
+    (row) => !unwatchedKeys.has(sitemapUrlKey(row.path)),
   );
 
   const watchedFetches = fetchRows.filter(
@@ -209,7 +233,10 @@ export async function getOnpageEvents(
     recoveryRows,
     renderingRows,
     auditRows,
+    structuredDataRows,
     fetchRows: watchedFetches,
+    inspectionRows,
+    gscSitemapRows: watchedGscRows,
     sitemapUrlChanges: urlChanges,
     stillListed,
     sitemapCuid,

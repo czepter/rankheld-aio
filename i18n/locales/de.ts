@@ -265,6 +265,7 @@ export default {
           "daily-ranking-alerts": "Tägliche Ranking-Alerts",
           "weekly-ranking-summary": "Wöchentliche Ranking-Zusammenfassung",
           "daily-onpage-rollup": "Täglicher OnPage-Rollup",
+          "gsc-site-health": "Search-Console-Gesundheitsprüfung",
         },
         lastRunStatuses: {
           success: "Erfolgreich",
@@ -844,6 +845,55 @@ export default {
       none: "Noch kein Site-Audit.",
       start: "Audit starten",
     },
+    structuredData: {
+      title: "Strukturierte Daten",
+      types: "Gefundene Typen",
+      none: "Kein JSON-LD auf der Seite.",
+      invalid: "{count} von {blocks} JSON-LD-Blöcken sind kein gültiges JSON",
+      features: {
+        breadcrumb: "Navigationspfade",
+        "product-snippet": "Produkt-Snippets",
+        "merchant-listing": "Händlereinträge",
+      },
+      valid: "Keine Fehler.",
+      items: "{count} Einträge",
+      errors: "Fehler",
+      warnings: "Hinweise",
+      messages: {
+        missing_itemListElement:
+          "Die Liste itemListElement fehlt oder ist leer",
+        missing_itemListElement_position: "Ein Eintrag hat keine position",
+        missing_itemListElement_name: "Ein Eintrag hat keinen name",
+        missing_itemListElement_item:
+          "Ein Eintrag außer dem letzten hat kein item",
+        too_few_itemListElement: "Der Pfad hat weniger als zwei Einträge",
+        order_itemListElement_position:
+          "Die Positionen laufen nicht lückenlos ab 1",
+        missing_name: "name fehlt",
+        missing_image: "image fehlt",
+        missing_description: "description fehlt",
+        missing_brand: "brand fehlt",
+        missing_reviewOrAggregateRatingOrOffers:
+          "Es fehlt review, aggregateRating oder offers",
+        missing_offers_price: "Im Angebot fehlt price",
+        missing_offers_lowPrice: "Im Gesamtangebot fehlt lowPrice",
+        missing_offers_priceCurrency: "Im Angebot fehlt priceCurrency",
+        invalid_offers_priceCurrency:
+          "priceCurrency ist kein dreistelliger Großbuchstaben-Code",
+        missing_offers_availability: "Im Angebot fehlt availability",
+        missing_offers_itemCondition: "Im Angebot fehlt itemCondition",
+        missing_aggregateRating_ratingValue:
+          "In aggregateRating fehlt ratingValue",
+        missing_aggregateRating_ratingCountOrReviewCount:
+          "In aggregateRating fehlt ratingCount oder reviewCount",
+        missing_review_author: "In einer Rezension fehlt author",
+        missing_review_reviewRating_ratingValue:
+          "In einer Rezension fehlt reviewRating.ratingValue",
+        missing_gtinOrMpnOrSku: "Es fehlt gtin, mpn oder sku",
+        missing_shippingDetails: "Es fehlt shippingDetails",
+        missing_hasMerchantReturnPolicy: "Es fehlt hasMerchantReturnPolicy",
+      },
+    },
     values: {
       status: "Status {status}",
       blocked: "Status {status}, {signal}",
@@ -1090,6 +1140,48 @@ export default {
         explanation:
           "Vom Start aus sind viele Klicks nötig. Solche Seiten werden seltener besucht und seltener gecrawlt.",
         fix: "Verlinke die Seite von einer Übersicht oder der Navigation, damit der Weg kürzer wird.",
+      },
+      "structured-data-invalid-json": {
+        title: "Strukturierte Daten sind kein gültiges JSON",
+        explanation:
+          "Mindestens ein JSON-LD-Block der Seite lässt sich nicht lesen. Google ignoriert ihn, und Rich-Ergebnisse dieses Blocks entfallen.",
+        fix: "Prüfe den Block mit dem Test für Rich-Suchergebnisse und behebe Syntaxfehler wie fehlende Kommas, Anführungszeichen oder Klammern.",
+      },
+      "structured-data-breadcrumb-errors": {
+        title: "Navigationspfade: Pflichtangaben fehlen",
+        explanation:
+          "Der strukturierte Navigationspfad (BreadcrumbList) erfüllt Googles Anforderungen nicht. Der Pfad erscheint dann nicht in den Suchergebnissen.",
+        fix: "Ergänze die genannten Angaben. Jeder Eintrag braucht position und name, jeder außer dem letzten auch item mit der Adresse.",
+      },
+      "structured-data-breadcrumb-warnings": {
+        title: "Navigationspfade: Hinweise",
+        explanation:
+          "Der Navigationspfad ist lesbar, weicht aber von dem ab, was Google empfiehlt.",
+        fix: "Der Pfad sollte mindestens zwei Einträge haben, und die Positionen sollten lückenlos bei 1 beginnen.",
+      },
+      "structured-data-product-snippet-errors": {
+        title: "Produkt-Snippets: Pflichtangaben fehlen",
+        explanation:
+          "Ein Produkt erfüllt Googles Anforderungen für Produkt-Snippets nicht. Preis, Bewertung oder Verfügbarkeit erscheinen dann nicht in den Suchergebnissen.",
+        fix: "Ergänze die genannten Angaben im Produkt. Es braucht einen Namen und mindestens eine Bewertung, eine Gesamtbewertung oder ein Angebot mit Preis.",
+      },
+      "structured-data-product-snippet-warnings": {
+        title: "Produkt-Snippets: Hinweise",
+        explanation:
+          "Das Produkt ist gültig, aber es fehlen Angaben, die Google für Produkt-Snippets empfiehlt.",
+        fix: "Ergänze die Währung und die Verfügbarkeit im Angebot.",
+      },
+      "structured-data-merchant-listing-errors": {
+        title: "Händlereinträge: Pflichtangaben fehlen",
+        explanation:
+          "Ein Produkt mit Angebot erfüllt Googles Anforderungen für Händlereinträge nicht. Es kann dann nicht in den Shopping-Ergebnissen erscheinen.",
+        fix: "Ergänze die genannten Angaben. Pflicht sind Name, Bild, Preis und eine Währung als dreistelliger Code wie EUR.",
+      },
+      "structured-data-merchant-listing-warnings": {
+        title: "Händlereinträge: Hinweise",
+        explanation:
+          "Der Händlereintrag ist gültig, aber es fehlen Angaben, die Google empfiehlt.",
+        fix: "Ergänze, was in der Liste steht, zum Beispiel Verfügbarkeit, Zustand, Marke, GTIN oder SKU, Versandangaben und Rückgaberegeln.",
       },
     },
   },
@@ -2554,6 +2646,20 @@ export default {
         lastCrawl: "Letzter Crawl",
         topQuery: "Ziel-Suchanfrage",
       },
+      googleIndex: {
+        title: "Google-Index",
+        checked: "Zuletzt geprüft {date}",
+        none: "Noch nicht geprüft",
+        status: "Status",
+        indexed: "Indexiert",
+        notIndexed: "Nicht indexiert",
+        unknown: "Unbekannt",
+        state: "Zustand",
+        reason: "Grund",
+        lastCrawl: "Letzter Google-Crawl",
+        canonical: "Google-Canonical",
+        richResults: "Strukturierte Daten mit Problemen",
+      },
       history: {
         title: "Status-Verlauf",
         summary: "{changes} aus {checks}",
@@ -2629,7 +2735,26 @@ export default {
         path: "Gefunden unter {ref}",
         index: "Verweis aus {ref}",
         manual: "Von dir hinzugefügt",
+        "search-console": "Aus der Search Console",
         unknown: "Unbekannt",
+      },
+      sc: {
+        column: "Search Console",
+        sent: "Eingereicht",
+        sentYes: "Ja, {date}",
+        sentYesNoDate: "Ja",
+        sentNo: "Nein",
+        statusSent: "Eingereicht",
+        statusNotSent: "Nicht eingereicht",
+        googleRead: "Zuletzt von Google gelesen",
+        notReadByGoogle: "Noch nicht gelesen",
+        errors: "Fehler laut Google",
+        warnings: "Warnungen laut Google",
+        errorOne: "1 Fehler",
+        errorMany: "{count} Fehler",
+        warningOne: "1 Warnung",
+        warningMany: "{count} Warnungen",
+        checked: "Abgefragt am {date}",
       },
       fetchStatus: "Abrufstatus",
       readState: "Wird gelesen",

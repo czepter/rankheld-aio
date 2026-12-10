@@ -5,6 +5,7 @@ import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as unassignedKeywordPageDailyRepo from "#server/repositories/unassigned-keyword-page-daily.repo";
+import { getPageGoogleIndex } from "./google-index";
 import {
   getClsStatus,
   getInpStatus,
@@ -201,6 +202,8 @@ export async function getProjectPageDetail(
     typedStatusEventRows,
   );
 
+  const googleIndex = await getPageGoogleIndex(canonicalPageRecord);
+
   const propertyRows = await gscPropertyRepo.findByProjectIds([project.id]);
   const propertyIds = propertyRows.map((p) => p.id);
   const keywordQueryRows = await keywordQueryRepo.listByProjectId(project.id);
@@ -214,6 +217,7 @@ export async function getProjectPageDetail(
     return {
       ...detail,
       cwv,
+      googleIndex,
       serpKeywords,
       page: {
         id: canonicalPage.cuid,
@@ -327,6 +331,7 @@ export async function getProjectPageDetail(
   return {
     ...detail,
     cwv,
+    googleIndex,
     serpKeywords,
     queries,
     topQuery: queries[0] ?? null,
