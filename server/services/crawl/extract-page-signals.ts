@@ -16,6 +16,9 @@ import {
   type Node,
 } from "./html-tree";
 import { EXTRACTION_VERSION, extractMainContent } from "./main-content";
+import { summarizeStructuredData } from "./structured-data/validate";
+
+import type { StructuredDataSummary } from "~~/shared/types/structured-data";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
@@ -78,6 +81,8 @@ export type PageSignals = {
   /** An empty application root directly in `<body>`. */
   hasAppRoot: boolean;
   scriptCount: number;
+  /** JSON-LD as judged; null when the page has none. */
+  structuredData: StructuredDataSummary | null;
   links: PageLink[];
   linksTruncated: boolean;
   internalLinkCount: number;
@@ -349,6 +354,7 @@ function emptySignals(truncated: boolean): PageSignals {
     noindex: false,
     hasAppRoot: false,
     scriptCount: 0,
+    structuredData: null,
     links: [],
     linksTruncated: false,
     internalLinkCount: 0,
@@ -595,7 +601,26 @@ function read(input: PageSignalsInput): PageSignals {
       APP_ROOT_IDS.has(attr(element, "id") ?? "") &&
       isEmpty(element),
   );
-  signals.scriptCount = byTag("script").length;
+  const scripts = byTag("script");
+  signals.scriptCount = scripts.length;
+  const jsonLd = scripts
+    .filter(
+      (script) =>
+        attr(script, "type")?.split(";")[0]?.trim().toLowerCase() ===
+        "application/ld+json",
+    )
+    .map((script) =>
+      script.childNodes
+        .map((child) =>
+          child.nodeName === "#text"
+            ? (child as DefaultTreeAdapterTypes.TextNode).value
+            : "",
+        )
+        .join(""),
+    );
+  signals.structuredData = jsonLd.length
+    ? summarizeStructuredData(jsonLd)
+    : null;
 
   const siteHosts = new Set(
     [...input.siteHosts].map((host) => host.toLowerCase()),
