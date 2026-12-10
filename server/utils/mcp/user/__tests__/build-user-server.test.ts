@@ -1,4 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 import { buildUserMcpServer } from "../build-user-server";
 import type { McpSessionRecord } from "#server/utils/mcp/sdk/session-manager";
@@ -31,6 +33,21 @@ describe("buildUserMcpServer", () => {
     );
     expect(names).toContain("rankheld_list_projects");
     expect(names).toHaveLength(15);
+  });
+
+  it("demands a human approval for adding billed SERP keywords only", async () => {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await buildUserMcpServer(record, "s1").connect(serverSide);
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(clientSide);
+
+    const { tools } = await client.listTools();
+    const flagged = tools.filter(
+      (t) => t._meta?.["anthropic/requiresUserInteraction"] === true,
+    );
+
+    expect(flagged.map((t) => t.name)).toEqual(["rankheld_add_serp_keywords"]);
+    await client.close();
   });
 
   it("registers the analyze-seo-drop and weekly-performance-review prompts", () => {

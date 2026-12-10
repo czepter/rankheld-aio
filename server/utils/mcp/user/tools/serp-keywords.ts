@@ -71,6 +71,9 @@ export const rankheldAddSerpKeywordsDef: ToolDef<
   destructive: true,
   // Nothing is overwritten, but it costs money: clients should ask first.
   annotations: { destructiveHint: true, idempotentHint: true },
+  // Makes Claude Code ask the human on every call, whatever its permission
+  // mode or allow rules say. The confirmToken alone can be sent by the agent.
+  meta: { "anthropic/requiresUserInteraction": true },
   run: async ({ input, ctx }) => {
     requireUserScope(ctx, "rankheld:keyword:write");
     const { confirmToken: _confirmToken, ...handlerInput } = input;
