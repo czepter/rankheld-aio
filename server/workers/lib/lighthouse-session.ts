@@ -80,6 +80,14 @@ async function closeBrowser(browser: Browser): Promise<void> {
   await browser.disconnect().catch(() => {});
 }
 
+/** puppeteer rejects a failed connect with the socket's event, not an `Error`. */
+function connectFailure(cause: unknown): Error {
+  const { message } = cause as { message?: unknown };
+  return new Error(`Browserless connection failed: ${String(message)}`, {
+    cause,
+  });
+}
+
 /**
  * The Lighthouse result of `job.url`. One call per process at a time: Lighthouse
  * keeps state in globals, and the replaced fetcher is one of them.
@@ -103,6 +111,8 @@ export async function runGuardedLighthouse(
     headers: job.headers,
     // Lighthouse emulates the device itself.
     defaultViewport: null,
+  }).catch((error: unknown) => {
+    throw connectFailure(error);
   });
   const over = new AbortController();
   const guard = createRequestGuard(resolve, over.signal);

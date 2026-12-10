@@ -84,10 +84,14 @@ describe("SERP keyword detail", () => {
     expect(trackingDialog).toContain('method: "PATCH", body: patch.value');
     // a failure must not throw the draft away: no remount, no reset in catch
     expect(trackingDialog).not.toContain("revision");
-    expect(trackingDialog).toMatch(/catch\s*{\s*failed\.value = true;\s*}/);
+    expect(trackingDialog).toMatch(
+      /catch \(error\) {[^}]*failed\.value = true;/,
+    );
     expect(trackingDialog).toContain("serp.detail.tracking.saveFailed");
     expect(trackingDialog).toContain('aria-live="polite"');
-    expect(trackingDialog).toContain(':disabled="saving || !dirty"');
+    expect(trackingDialog).toContain(
+      ':disabled="saving || !dirty || overBudget"',
+    );
   });
 
   it("closes and refreshes only after a successful save", () => {

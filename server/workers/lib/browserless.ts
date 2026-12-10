@@ -20,8 +20,30 @@ const DEFAULT_BROWSERLESS_URL = "https://api.browserless.io/v1";
  */
 export const BROWSERLESS_PERFORMANCE_TIMEOUT_MS = 150_000;
 
-/** Each run is a process of its own and a browser of its own. */
-const lighthouseSlots = pLimit(2);
+/**
+ * One browser at a time for the whole worker, renders and Lighthouse runs alike.
+ * Production's Browserless runs one session and queues ten: a call that waits
+ * there spends its own timeout waiting, and the one after the tenth gets a 429.
+ * Waiting here instead costs neither.
+ */
+const browserSlot = pLimit(1);
+
+/** `signal` ends the wait; once `task` runs, ending it is the task's business. */
+function inBrowserSlot<T>(
+  signal: AbortSignal | undefined,
+  task: () => Promise<T>,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const leave = () => reject(signal?.reason);
+    signal?.addEventListener("abort", leave, { once: true });
+    browserSlot(async () => {
+      signal?.removeEventListener("abort", leave);
+      signal?.throwIfAborted();
+      return task();
+    }).then(resolve, reject);
+  });
+}
 
 export function browserlessTimeoutMessage(timeoutMs: number): string {
   return `Browserless request timeout (${Math.round(timeoutMs / 1000)}s)`;
@@ -345,7 +367,7 @@ function timeoutError(
 
 /**
  * The DOM after client-side rendering. Every request the page makes is checked
- * before the browser sends it.
+ * before the browser sends it. The timeout starts when the render does.
  */
 export async function renderContent(
   url: string,
@@ -354,31 +376,32 @@ export async function renderContent(
 ): Promise<{ html: string; url?: string }> {
   await assertCallable(url);
 
-  const timeoutMs = options.timeoutMs ?? BROWSERLESS_PERFORMANCE_TIMEOUT_MS;
-  const abort = abortSignal(options, timeoutMs);
-  const { url: endpoint, headers } = createBrowserlessRequest("/");
-  try {
-    return await renderPage({
-      endpoint: endpoint.replace(/^http/, "ws"),
-      headers,
-      url,
-      signal: abort.signal,
-      userAgent: options.userAgent,
-      mayNavigate: options.mayNavigate,
-    });
-  } catch (error) {
-    throw timeoutError(error, abort, options.signal, timeoutMs);
-  } finally {
-    abort.clear();
-  }
+  return inBrowserSlot(options.signal, async () => {
+    const timeoutMs = options.timeoutMs ?? BROWSERLESS_PERFORMANCE_TIMEOUT_MS;
+    const abort = abortSignal(options, timeoutMs);
+    const { url: endpoint, headers } = createBrowserlessRequest("/");
+    try {
+      return await renderPage({
+        endpoint: endpoint.replace(/^http/, "ws"),
+        headers,
+        url,
+        signal: abort.signal,
+        userAgent: options.userAgent,
+        mayNavigate: options.mayNavigate,
+      });
+    } catch (error) {
+      throw timeoutError(error, abort, options.signal, timeoutMs);
+    } finally {
+      abort.clear();
+    }
+  });
 }
 
 /**
  * The raw Lighthouse result; read it with `extractBrowserlessPerformance`.
  *
  * Lighthouse runs here, not in Browserless, against a browser whose requests
- * are all checked (ADR-011). At most two run at once; the timeout starts when
- * a run does, not while it waits.
+ * are all checked (ADR-011). The timeout starts when the run does.
  */
 export async function runLighthouse(
   url: string,
@@ -386,7 +409,7 @@ export async function runLighthouse(
 ): Promise<unknown> {
   await assertCallable(url);
 
-  return lighthouseSlots(async () => {
+  return inBrowserSlot(options.signal, async () => {
     const timeoutMs = options.timeoutMs ?? BROWSERLESS_PERFORMANCE_TIMEOUT_MS;
     const abort = abortSignal(options, timeoutMs);
     const { url: endpoint, headers } = createBrowserlessRequest("/");

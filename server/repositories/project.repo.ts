@@ -159,6 +159,8 @@ export type NewProjectInsert = {
   userId: string;
   name: string;
   rootUrl: string;
+  defaultSerpLocationCode?: number | null;
+  defaultSerpLanguageCode?: string | null;
 };
 
 export async function insertProject(
@@ -246,4 +248,30 @@ export async function changeOwnProfileUrlsById(
       .where(eq(projects.id, projectId));
     return next;
   });
+}
+
+export type ProjectTrackingContext = {
+  userId: string;
+  defaultSerpLocationCode: number | null;
+  defaultSerpLanguageCode: string | null;
+};
+
+/**
+ * Owner and SERP defaults of a project by internal id. Not an access check:
+ * it answers "whose budget and whose defaults apply to writes on this
+ * project", for service paths that already hold a resolved project id.
+ */
+export async function findTrackingContextById(
+  projectId: number,
+): Promise<ProjectTrackingContext | null> {
+  const rows = await db
+    .select({
+      userId: projects.userId,
+      defaultSerpLocationCode: projects.defaultSerpLocationCode,
+      defaultSerpLanguageCode: projects.defaultSerpLanguageCode,
+    })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+  return rows[0] ?? null;
 }

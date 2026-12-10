@@ -11,6 +11,22 @@ vi.mock("#server/repositories/tracked-keyword.repo", () => ({
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findByIds: mocks.findByIds,
 }));
+// Account defaults and the budget need the database; this file prices only.
+vi.mock("#server/services/account/tracking-settings", () => ({
+  getAccountTrackingSettings: vi.fn().mockResolvedValue({
+    monthlyBudgetUsd: null,
+    defaults: {
+      locationCode: null,
+      languageCode: null,
+      device: null,
+      fetchFrequency: null,
+    },
+  }),
+}));
+vi.mock("../budget", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../budget")>()),
+  checkSerpBudget: vi.fn().mockResolvedValue(null),
+}));
 // Depth and retries come from the environment in production. Pin them so the
 // arithmetic here does not depend on a developer's .env.
 vi.mock("../constants", async (importOriginal) => {
@@ -27,6 +43,7 @@ const { estimateAddKeywords, estimateBulkKeywords, getProjectMonthlyForecast } =
 
 const project = {
   id: 7,
+  userId: "user-1",
   defaultSerpLocationCode: 2276,
   defaultSerpLanguageCode: "de",
 };
