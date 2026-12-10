@@ -5,8 +5,8 @@ definePageMeta({
   title: "MCP access",
 });
 
-const localePath = useLocalePath();
 const { $toast } = useNuxtApp();
+const { t, locale } = useI18n();
 const requestUrl = useRequestURL();
 
 const origin = ref(requestUrl.origin);
@@ -28,13 +28,50 @@ const scopes = [
   "rankheld:keyword:write",
   "offline_access",
 ];
+const scopeToml = computed(() =>
+  scopes.map((scope) => `  "${scope}",`).join("\n"),
+);
+const codexConfig = computed(
+  () => `mcp_oauth_callback_port = 5555
+
+[mcp_servers.rankheld]
+url = "${mcpUrl.value}"
+oauth_resource = "${mcpUrl.value}"
+scopes = [
+${scopeToml.value}
+]`,
+);
+const claudeCommand = computed(
+  () =>
+    `claude mcp add --transport http --callback-port 8080 rankheld ${mcpUrl.value}`,
+);
+const customConfig = computed(
+  () => `Name: rankheld
+Transport: Streamable HTTP
+URL: ${mcpUrl.value}
+Authorization header: Bearer \${RANKHELD_MCP_TOKEN}`,
+);
+
+const oauthUrls = computed(() => [
+  {
+    id: "authorize",
+    label: t("account.mcp.authorizeUrl"),
+    value: authorizeUrl.value,
+  },
+  { id: "token", label: t("account.mcp.tokenUrl"), value: tokenUrl.value },
+  {
+    id: "register",
+    label: t("account.mcp.registerUrl"),
+    value: registerUrl.value,
+  },
+]);
 
 const copyValue = async (value: string) => {
   try {
     await navigator.clipboard.writeText(value);
-    $toast.success("Copied");
+    $toast.success(t("account.mcp.copied"));
   } catch {
-    $toast.error("Copy failed");
+    $toast.error(t("account.mcp.copyFailed"));
   }
 };
 
@@ -51,6 +88,14 @@ const { data: consentsData, refresh: refreshConsents } = await useFetch<{
   consents: ConnectedClient[];
 }>("/api/account/mcp/consents");
 
+const scopeCount = (scope: string) => scope.split(/\s+/).filter(Boolean).length;
+
+const formatDate = (value: string) =>
+  new Intl.DateTimeFormat(locale.value, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+
 const revokingId = ref<number | null>(null);
 
 const revokeConsent = async (id: number) => {
@@ -58,9 +103,9 @@ const revokeConsent = async (id: number) => {
   try {
     await $fetch(`/api/account/mcp/consents/${id}`, { method: "DELETE" });
     await refreshConsents();
-    $toast.success("Access revoked");
+    $toast.success(t("account.mcp.revoked"));
   } catch {
-    $toast.error("Failed to revoke access");
+    $toast.error(t("account.mcp.revokeFailed"));
   } finally {
     revokingId.value = null;
   }
@@ -68,69 +113,29 @@ const revokeConsent = async (id: number) => {
 </script>
 
 <template>
-  <AppAccountSettingsShell title="MCP Access">
+  <AppAccountSettingsShell :title="$t('account.mcp.heading')">
     <div class="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>MCP server</CardTitle>
+          <CardTitle>{{ $t("account.mcp.server") }}</CardTitle>
         </CardHeader>
         <CardContent class="space-y-4">
-          <div class="grid gap-3">
-            <div class="grid gap-2 md:grid-cols-[1fr_auto] md:items-end">
-              <Field>
-                <FieldLabel for="mcp-server-url">Server URL</FieldLabel>
-                <Input id="mcp-server-url" :model-value="mcpUrl" readonly />
-              </Field>
-              <Button variant="outline" @click="copyValue(mcpUrl)">
-                <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
-                Copy
-              </Button>
-            </div>
-            <div class="grid gap-2 md:grid-cols-[1fr_auto] md:items-end">
-              <Field>
-                <FieldLabel for="mcp-authorize-url">
-                  Authorization URL
-                </FieldLabel>
-                <Input
-                  id="mcp-authorize-url"
-                  :model-value="authorizeUrl"
-                  readonly
-                />
-              </Field>
-              <Button variant="outline" @click="copyValue(authorizeUrl)">
-                <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
-                Copy
-              </Button>
-            </div>
-            <div class="grid gap-2 md:grid-cols-[1fr_auto] md:items-end">
-              <Field>
-                <FieldLabel for="mcp-token-url">Token URL</FieldLabel>
-                <Input id="mcp-token-url" :model-value="tokenUrl" readonly />
-              </Field>
-              <Button variant="outline" @click="copyValue(tokenUrl)">
-                <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
-                Copy
-              </Button>
-            </div>
-            <div class="grid gap-2 md:grid-cols-[1fr_auto] md:items-end">
-              <Field>
-                <FieldLabel for="mcp-register-url">Registration URL</FieldLabel>
-                <Input
-                  id="mcp-register-url"
-                  :model-value="registerUrl"
-                  readonly
-                />
-              </Field>
-              <Button variant="outline" @click="copyValue(registerUrl)">
-                <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
-                Copy
-              </Button>
-            </div>
+          <div class="grid gap-2 md:grid-cols-[1fr_auto] md:items-end">
+            <Field>
+              <FieldLabel for="mcp-server-url">
+                {{ $t("account.mcp.serverUrl") }}
+              </FieldLabel>
+              <Input id="mcp-server-url" :model-value="mcpUrl" readonly />
+            </Field>
+            <Button variant="outline" @click="copyValue(mcpUrl)">
+              <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
+              {{ $t("account.mcp.copy") }}
+            </Button>
           </div>
 
           <div>
             <p class="mb-2 text-xs font-semibold text-muted-foreground">
-              Available scopes
+              {{ $t("account.mcp.scopes") }}
             </p>
             <div class="flex flex-wrap gap-2">
               <span
@@ -143,25 +148,100 @@ const revokeConsent = async (id: number) => {
             </div>
           </div>
         </CardContent>
-        <CardFooter class="justify-end">
-          <Button as-child>
-            <NuxtLink :to="localePath('/account/mcp/setup')">
-              <Icon name="lucide:book-open" class="size-4" aria-hidden="true" />
-              Setup guide
-            </NuxtLink>
-          </Button>
-        </CardFooter>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Connected clients</CardTitle>
+          <CardTitle>{{ $t("account.mcp.setup") }}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Tabs default-value="claude-code">
+            <TabsList>
+              <TabsTrigger value="claude-code">Claude Code</TabsTrigger>
+              <TabsTrigger value="codex">Codex</TabsTrigger>
+              <TabsTrigger value="chatgpt">ChatGPT Apps</TabsTrigger>
+              <TabsTrigger value="custom">
+                {{ $t("account.mcp.customTab") }}
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="claude-code">
+              <pre
+                class="overflow-x-auto rounded-md border border-border bg-secondary p-3 font-mono text-sm text-foreground"
+              ><code>{{ claudeCommand }}</code></pre>
+              <Button variant="outline" @click="copyValue(claudeCommand)">
+                <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
+                {{ $t("account.mcp.copyCommand") }}
+              </Button>
+            </TabsContent>
+
+            <TabsContent value="codex">
+              <p class="text-sm text-muted-foreground">
+                {{ $t("account.mcp.codexHint") }}
+                <code class="font-mono text-foreground">
+                  codex mcp login rankheld
+                </code>
+              </p>
+              <pre
+                class="overflow-x-auto rounded-md border border-border bg-secondary p-3 font-mono text-sm text-foreground"
+              ><code>{{ codexConfig }}</code></pre>
+              <Button variant="outline" @click="copyValue(codexConfig)">
+                <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
+                {{ $t("account.mcp.copyConfig") }}
+              </Button>
+            </TabsContent>
+
+            <TabsContent value="chatgpt">
+              <p class="text-sm text-muted-foreground">
+                {{ $t("account.mcp.oauthHint") }}
+              </p>
+              <div
+                v-for="item in oauthUrls"
+                :key="item.id"
+                class="grid gap-2 md:grid-cols-[1fr_auto] md:items-end"
+              >
+                <Field>
+                  <FieldLabel :for="`mcp-${item.id}-url`">
+                    {{ item.label }}
+                  </FieldLabel>
+                  <Input
+                    :id="`mcp-${item.id}-url`"
+                    :model-value="item.value"
+                    readonly
+                  />
+                </Field>
+                <Button variant="outline" @click="copyValue(item.value)">
+                  <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
+                  {{ $t("account.mcp.copy") }}
+                </Button>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="custom">
+              <p class="text-sm text-muted-foreground">
+                {{ $t("account.mcp.customHint") }}
+              </p>
+              <pre
+                class="overflow-x-auto rounded-md border border-border bg-secondary p-3 font-mono text-sm text-foreground"
+              ><code>{{ customConfig }}</code></pre>
+              <Button variant="outline" @click="copyValue(customConfig)">
+                <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
+                {{ $t("account.mcp.copyFields") }}
+              </Button>
+            </TabsContent>
+          </Tabs>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{{ $t("account.mcp.clients") }}</CardTitle>
         </CardHeader>
         <CardContent
           v-if="!consentsData?.consents.length"
           class="text-sm text-muted-foreground"
         >
-          No connected clients yet.
+          {{ $t("account.mcp.noClients") }}
         </CardContent>
         <CardContent v-else class="space-y-3">
           <div
@@ -174,10 +254,31 @@ const revokeConsent = async (id: number) => {
                 {{ consent.clientName }}
               </p>
               <p class="text-xs text-muted-foreground">
-                <span v-if="consent.verifiedOrigin">
-                  Verified: {{ consent.verifiedOrigin }}
-                </span>
-                <span v-else>Unverified third-party application</span>
+                {{
+                  consent.verifiedOrigin
+                    ? $t("account.mcp.verified", {
+                        origin: consent.verifiedOrigin,
+                      })
+                    : $t("account.mcp.unverified")
+                }}
+              </p>
+              <p
+                class="text-xs text-muted-foreground"
+                :title="consent.scope.split(/\s+/).join(', ')"
+              >
+                {{
+                  $t("account.mcp.connectedOn", {
+                    date: formatDate(consent.createdAt),
+                  })
+                }}
+                ·
+                {{
+                  $t(
+                    "account.mcp.scopeCount",
+                    { count: scopeCount(consent.scope) },
+                    scopeCount(consent.scope),
+                  )
+                }}
               </p>
             </div>
             <Button
@@ -185,7 +286,7 @@ const revokeConsent = async (id: number) => {
               :loading="revokingId === consent.id"
               @click="revokeConsent(consent.id)"
             >
-              Revoke
+              {{ $t("account.mcp.revoke") }}
             </Button>
           </div>
         </CardContent>

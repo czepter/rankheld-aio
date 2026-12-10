@@ -46,11 +46,11 @@ export default defineEventHandler(
         throw createError({ statusCode: 400, message: "No valid keywords" });
       }
 
+      // Anything the request leaves out is filled by the service: project
+      // default, then account default, then system default.
       const result = await createTrackedKeywords(project.id, keywords, {
-        locationCode:
-          body?.locationCode ?? project.defaultSerpLocationCode ?? undefined,
-        languageCode:
-          body?.languageCode ?? project.defaultSerpLanguageCode ?? undefined,
+        locationCode: body?.locationCode,
+        languageCode: body?.languageCode,
         device: body?.device,
         fetchFrequency: body?.fetchFrequency,
       });
