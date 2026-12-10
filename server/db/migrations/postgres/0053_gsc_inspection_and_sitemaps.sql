@@ -44,7 +44,7 @@ SELECT create_hypertable('gsc_sitemap_events', 'captured_at', chunk_time_interva
 --> statement-breakpoint
 ALTER TABLE page_inspection_events SET (
   timescaledb.compress,
-  timescaledb.compress_segmentby = 'page_id',
+  timescaledb.compress_segmentby = 'project_id, page_id',
   timescaledb.compress_orderby = 'captured_at DESC'
 );
 --> statement-breakpoint

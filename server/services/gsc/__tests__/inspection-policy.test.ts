@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DAILY_INSPECTION_BUDGET_PER_PROPERTY,
   REINSPECT_AFTER_DAYS,
+  REINSPECT_SLACK_MS,
   selectInspectionTargets,
   urlBelongsToProperty,
   type InspectionCandidate,
@@ -69,6 +70,31 @@ describe("selectInspectionTargets", () => {
       options,
     );
     expect(targets.map((target) => target.pageId).sort()).toEqual([2, 4]);
+  });
+
+  it("counts a page inspected a little under 3 days ago as due (12 h slack)", () => {
+    const threeDaysMs = REINSPECT_AFTER_DAYS * 86_400_000;
+    const inspectedAt = (agoMs: number) => new Date(NOW.getTime() - agoMs);
+    const targets = selectInspectionTargets(
+      [
+        // Exactly at the cutoff: due.
+        candidate(1, {
+          lastInspectedAt: inspectedAt(threeDaysMs - REINSPECT_SLACK_MS),
+        }),
+        // Written 2 h after the last run began: due again at the next run.
+        candidate(2, {
+          lastInspectedAt: inspectedAt(threeDaysMs - 2 * 3_600_000),
+        }),
+        // One second inside the slack: not due.
+        candidate(3, {
+          lastInspectedAt: inspectedAt(threeDaysMs - REINSPECT_SLACK_MS - 1000),
+        }),
+        // Inspected a day ago: not due.
+        candidate(4, { lastInspectedAt: daysAgo(1) }),
+      ],
+      options,
+    );
+    expect(targets.map((target) => target.pageId).sort()).toEqual([1, 2]);
   });
 
   it("puts never inspected first, then the oldest inspection, then impressions", () => {

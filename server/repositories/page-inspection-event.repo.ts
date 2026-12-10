@@ -43,16 +43,23 @@ export async function listInspectionCandidates(args: {
     impressions: string | null;
   }>(sql`
     select p.id as page_id, p.url,
-      (select (extract(epoch from max(e.captured_at)) * 1000)::float8
-         from page_inspection_events e
-         where e.page_id = p.id
-           and e.captured_at >= ${args.lookbackFrom.toISOString()}::timestamptz) as last_inspected_ms,
-      (select coalesce(sum(g.impressions), 0)
-         from gsc_daily_page g
-         where g.project_gsc_property_id = ${args.gscPropertyId}
-           and g.page_id = p.id
-           and g.date >= ${args.impressionsFromDate}::date) as impressions
+      (extract(epoch from li.last_captured_at) * 1000)::float8 as last_inspected_ms,
+      coalesce(im.impressions, 0) as impressions
     from pages p
+    left join (
+      select e.page_id, max(e.captured_at) as last_captured_at
+      from page_inspection_events e
+      where e.project_id = ${args.projectId}
+        and e.captured_at >= ${args.lookbackFrom.toISOString()}::timestamptz
+      group by e.page_id
+    ) li on li.page_id = p.id
+    left join (
+      select g.page_id, sum(g.impressions) as impressions
+      from gsc_daily_page g
+      where g.project_gsc_property_id = ${args.gscPropertyId}
+        and g.date >= ${args.impressionsFromDate}::date
+      group by g.page_id
+    ) im on im.page_id = p.id
     where p.project_id = ${args.projectId}
       and (p.status_code is null or p.status_code < 400)
   `);
@@ -149,5 +156,51 @@ export async function listReadingsSince(
   return rows.map(({ capturedAt, ...rest }) => ({
     ...rest,
     capturedMs: capturedAt.getTime(),
+  }));
+}
+
+/** How far before a window a page's last reading still counts as its baseline. */
+export const BASELINE_LOOKBACK_DAYS = 90;
+
+/**
+ * Per page, the newest successful reading from before `since` (within
+ * `BASELINE_LOOKBACK_DAYS`). A page inspected less often than the window is
+ * long has only one reading inside it; this is what that reading is set
+ * against. Bounded below because `page_inspection_events` is a hypertable.
+ */
+export async function listBaselineReadings(
+  projectId: number,
+  since: Date,
+): Promise<InspectionReadingRow[]> {
+  const lowerBound = new Date(
+    since.getTime() - BASELINE_LOOKBACK_DAYS * 86_400_000,
+  );
+  const rows = await db.execute<{
+    page_id: number;
+    captured_ms: number;
+    verdict: string | null;
+    coverage_state: string | null;
+    google_canonical: string | null;
+    rich_result_issues: PageInspectionEventRow["richResultIssues"];
+  }>(sql`
+    select distinct on (e.page_id)
+      e.page_id, (extract(epoch from e.captured_at) * 1000)::float8 as captured_ms,
+      e.verdict, e.coverage_state, e.google_canonical, e.rich_result_issues
+    from page_inspection_events e
+    where e.project_id = ${projectId}
+      and e.captured_at < ${since.toISOString()}::timestamptz
+      and e.captured_at >= ${lowerBound.toISOString()}::timestamptz
+      and e.error_message is null
+    order by e.page_id, e.captured_at desc
+  `);
+
+  return rows.map((row) => ({
+    pageId: Number(row.page_id),
+    capturedMs: Number(row.captured_ms),
+    verdict: row.verdict,
+    coverageState: row.coverage_state,
+    googleCanonical: row.google_canonical,
+    richResultIssues: row.rich_result_issues,
+    errorMessage: null,
   }));
 }

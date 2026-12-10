@@ -1,6 +1,7 @@
 import { Cron } from "croner";
 
 import * as workerTaskEventRepo from "#server/repositories/worker-task-event.repo";
+import { gscSiteHealthJobId } from "#server/services/gsc/site-health-job";
 import {
   listAllProjects,
   listGscPropertiesWithConnection,
@@ -562,12 +563,18 @@ export async function triggerWorkerTaskSchedule(
           continue;
         }
 
-        const jobId = `gsc-site-health-manual-${property.id}-${now()}`;
-        await taskQueues.gscSiteHealth.add(jobId, {
-          projectGscPropertyId: property.id,
-          projectId: property.projectId,
-          triggeredBy,
-        });
+        // Same id as the nightly cron's: a property is queued once a day,
+        // so a manual run cannot overlap the cron job (a repeat is a no-op).
+        const jobId = gscSiteHealthJobId(property.id, now());
+        await taskQueues.gscSiteHealth.add(
+          jobId,
+          {
+            projectGscPropertyId: property.id,
+            projectId: property.projectId,
+            triggeredBy,
+          },
+          { jobId },
+        );
         queued++;
         await recordRequiredAuditEvent(recordAuditEvent, {
           source: "admin",

@@ -32,13 +32,17 @@ export type GscSiteHealthResult =
        * `done`: every due page was inspected or the budget ran out.
        * `quota`: Google's quota stopped the run. `errors`: the property kept
        * rejecting calls. `auth`: the connection needs the user.
+       * `permission`: Google answered 403 (not a quota): the account lost
+       * access to the property, so nothing more is tried today.
        */
-      status: "done" | "quota" | "errors" | "auth";
+      status: "done" | "quota" | "errors" | "auth" | "permission";
       sitemaps: number;
       sitemapsError: string | null;
       inspected: number;
       failed: number;
       due: number;
+      /** Google's words for a `permission` stop. */
+      message?: string;
     };
 
 export type GscSiteHealthDependencies = {
@@ -89,18 +93,29 @@ export async function runGscSiteHealth(
   try {
     const listed = await client.listSitemaps(propertyUrl);
     const capturedAt = now();
-    await gscSitemapEventRepo.insertMany(
-      listed.map((sitemap) => ({
+    if (listed.length === 0) {
+      await gscSitemapEventRepo.insertEmptyListing(
         projectId,
-        gscPropertyId: projectGscPropertyId,
+        projectGscPropertyId,
         capturedAt,
-        ...sitemap,
-      })),
-    );
+      );
+    } else {
+      await gscSitemapEventRepo.insertMany(
+        listed.map((sitemap) => ({
+          projectId,
+          gscPropertyId: projectGscPropertyId,
+          capturedAt,
+          ...sitemap,
+        })),
+      );
+    }
     result.sitemaps = listed.length;
   } catch (error) {
     if (!(error instanceof SearchConsoleApiError)) throw error;
     if (error.code === "AUTH") return { status: "auth", ...result };
+    if (error.code === "PERMISSION") {
+      return { status: "permission", ...result, message: error.message };
+    }
     if (error.code === "QUOTA") return { status: "quota", ...result };
     // The sitemaps list failing says nothing about the inspections.
     result.sitemapsError = error.message;
@@ -151,6 +166,13 @@ export async function runGscSiteHealth(
     } catch (error) {
       if (!(error instanceof SearchConsoleApiError)) throw error;
       if (error.code === "AUTH") return { status: "auth", ...result };
+      if (error.code === "PERMISSION") {
+        log.warn(
+          { projectGscPropertyId, err: error },
+          "Search Console denied access to the property; stopping",
+        );
+        return { status: "permission", ...result, message: error.message };
+      }
       if (error.code === "QUOTA") return { status: "quota", ...result };
 
       await pageInspectionRepo.insertInspection({

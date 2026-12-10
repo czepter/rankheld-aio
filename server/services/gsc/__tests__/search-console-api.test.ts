@@ -186,7 +186,7 @@ describe("classifySearchConsoleError", () => {
         },
       }).code,
     ).toBe("QUOTA");
-    // 403 without a quota reason is a permission problem for this URL.
+    // A 403 that is not a quota: the account may not read the property.
     expect(
       classifySearchConsoleError({
         response: {
@@ -194,7 +194,31 @@ describe("classifySearchConsoleError", () => {
           data: { error: { message: "You do not own this site" } },
         },
       }),
-    ).toMatchObject({ code: "REQUEST", message: "You do not own this site" });
+    ).toMatchObject({
+      code: "PERMISSION",
+      message: "You do not own this site",
+    });
+    expect(
+      classifySearchConsoleError({
+        response: {
+          status: 403,
+          data: {
+            error: {
+              message: "User does not have sufficient permission for site",
+              errors: [{ reason: "forbidden" }],
+            },
+          },
+        },
+      }).code,
+    ).toBe("PERMISSION");
+    expect(
+      classifySearchConsoleError({
+        response: {
+          status: 403,
+          data: { error: { errors: [{ reason: "insufficientPermissions" }] } },
+        },
+      }).code,
+    ).toBe("PERMISSION");
     expect(classifySearchConsoleError(new Error("boom")).code).toBe("REQUEST");
   });
 });

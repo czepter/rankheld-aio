@@ -111,4 +111,30 @@ describeIntegration("processGscSiteHealth", () => {
       });
     });
   });
+
+  it("records a lost permission as the property's sync error and does not throw", async () => {
+    await withCleanDb(async () => {
+      const { project, property } = await setup();
+      const publishEvent = vi.fn(async () => undefined);
+      const result = await processGscSiteHealth(
+        { data: { projectGscPropertyId: property.id, projectId: project.id } },
+        {
+          createClient: async () =>
+            client(new SearchConsoleApiError("no access", "PERMISSION", 403)),
+          sleep: async () => undefined,
+          notifyAuthExpired: vi.fn(),
+          publishEvent,
+        },
+      );
+      expect(result).toMatchObject({
+        status: "permission",
+        message: "no access",
+      });
+      expect(publishEvent).toHaveBeenCalledWith(
+        project.id,
+        expect.objectContaining({ type: "error" }),
+        { projectGscPropertyId: property.id },
+      );
+    });
+  });
 });

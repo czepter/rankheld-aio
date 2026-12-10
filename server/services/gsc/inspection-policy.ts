@@ -15,6 +15,12 @@ export const IMPRESSION_WINDOW_DAYS = 28;
 export const MAX_CONSECUTIVE_INSPECTION_ERRORS = 10;
 
 const DAY_MS = 86_400_000;
+/**
+ * A run writes its rows minutes after it computed `now`, so a page inspected
+ * "3 days ago" was inspected a little less than 3 days before the next run
+ * starts. Without slack that next run would miss it and the cycle drifts to 4.
+ */
+export const REINSPECT_SLACK_MS = 12 * 3_600_000;
 
 /** Whether `pageUrl` is covered by a Search Console property. */
 export function urlBelongsToProperty(
@@ -59,7 +65,8 @@ export function selectInspectionTargets(
   const budget = options.budget ?? DAILY_INSPECTION_BUDGET_PER_PROPERTY;
   const cutoff =
     options.now.getTime() -
-    (options.reinspectAfterDays ?? REINSPECT_AFTER_DAYS) * DAY_MS;
+    (options.reinspectAfterDays ?? REINSPECT_AFTER_DAYS) * DAY_MS +
+    REINSPECT_SLACK_MS;
 
   return candidates
     .filter(

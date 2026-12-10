@@ -5,6 +5,7 @@ import {
   listGscPropertiesWithConnection,
 } from "#server/services/scheduling/fanout";
 import { queues } from "../queues";
+import { gscSiteHealthJobId } from "#server/services/gsc/site-health-job";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 import { componentLogger } from "#server/infra/logger";
 
@@ -1012,12 +1013,18 @@ export async function scheduleGscSiteHealth() {
         }
 
         try {
-          const jobId = `gsc-site-health-cron-${property.id}-${Date.now()}`;
-          await queues.gscSiteHealth.add(jobId, {
-            projectGscPropertyId: property.id,
-            projectId: property.projectId,
-            triggeredBy: "daily-cron",
-          });
+          // One job per property and day: a second one would only inspect
+          // the same pages again (see gscSiteHealthJobId).
+          const jobId = gscSiteHealthJobId(property.id);
+          await queues.gscSiteHealth.add(
+            jobId,
+            {
+              projectGscPropertyId: property.id,
+              projectId: property.projectId,
+              triggeredBy: "daily-cron",
+            },
+            { jobId },
+          );
           queued++;
           await recordWorkerTaskEvent({
             source: "cron",

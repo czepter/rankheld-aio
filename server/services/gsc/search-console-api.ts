@@ -12,8 +12,13 @@ const INSPECT_URL =
   "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect";
 const SITES_URL = "https://www.googleapis.com/webmasters/v3/sites";
 
-/** AUTH: reconnect needed. QUOTA: stop for today. REQUEST: this call failed. */
-export type SearchConsoleErrorCode = "AUTH" | "QUOTA" | "REQUEST";
+/**
+ * AUTH: reconnect needed. PERMISSION: the account may no longer read this
+ * property (a 403 that is not a quota). QUOTA: stop for today. REQUEST: this
+ * call failed.
+ */
+export type SearchConsoleErrorCode =
+  "AUTH" | "PERMISSION" | "QUOTA" | "REQUEST";
 
 export class SearchConsoleApiError extends Error {
   constructor(
@@ -81,6 +86,9 @@ export function classifySearchConsoleError(
     (status === 403 && reason && QUOTA_REASONS.has(reason))
   ) {
     return new SearchConsoleApiError(message, "QUOTA", status);
+  }
+  if (status === 403) {
+    return new SearchConsoleApiError(message, "PERMISSION", status);
   }
   return new SearchConsoleApiError(message, "REQUEST", status);
 }

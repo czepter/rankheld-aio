@@ -353,11 +353,15 @@ describe("worker task schedules", () => {
       skipped: 2,
     });
     expect(add).toHaveBeenCalledTimes(1);
-    expect(add).toHaveBeenCalledWith("gsc-site-health-manual-1-1780783200000", {
-      projectGscPropertyId: 1,
-      projectId: 100,
-      triggeredBy: "admin-manual",
-    });
+    expect(add).toHaveBeenCalledWith(
+      "gsc-site-health-1-2026-06-06",
+      {
+        projectGscPropertyId: 1,
+        projectId: 100,
+        triggeredBy: "admin-manual",
+      },
+      { jobId: "gsc-site-health-1-2026-06-06" },
+    );
     expect(recordAuditEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         eventType: "queued",

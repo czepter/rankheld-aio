@@ -8,6 +8,7 @@ import {
   pageInspectionEvents,
   pages as pagesTable,
 } from "#server/db/schema.postgres";
+import * as gscSitemapEventRepo from "#server/repositories/gsc-sitemap-event.repo";
 import { SearchConsoleApiError } from "#server/services/gsc/search-console-api";
 import { runGscSiteHealth } from "#server/services/gsc/site-health";
 import {
@@ -252,6 +253,84 @@ describeIntegration("runGscSiteHealth", () => {
         status: "skipped",
         reason: "reauth_required",
       });
+    });
+  });
+
+  it("stops on a lost permission without writing per-URL error rows", async () => {
+    await withCleanDb(async () => {
+      const { property } = await setup([
+        "https://example.com/a",
+        "https://example.com/b",
+      ]);
+      const client = {
+        listSitemaps: vi.fn(async () => []),
+        inspectUrl: vi.fn(async () => {
+          throw new SearchConsoleApiError(
+            "User does not have sufficient permission",
+            "PERMISSION",
+            403,
+          );
+        }),
+      };
+
+      const result = await runGscSiteHealth(property.id, deps(client));
+      expect(result).toMatchObject({
+        status: "permission",
+        failed: 0,
+        message: "User does not have sufficient permission",
+      });
+      expect(client.inspectUrl).toHaveBeenCalledTimes(1);
+      expect(await db.select().from(pageInspectionEvents)).toHaveLength(0);
+    });
+  });
+
+  it("stops on a lost permission while listing the sitemaps", async () => {
+    await withCleanDb(async () => {
+      const { property } = await setup(["https://example.com/a"]);
+      const client = {
+        listSitemaps: vi.fn(async () => {
+          throw new SearchConsoleApiError("forbidden", "PERMISSION", 403);
+        }),
+        inspectUrl: vi.fn(async () => reading()),
+      };
+
+      const result = await runGscSiteHealth(property.id, deps(client));
+      expect(result.status).toBe("permission");
+      expect(client.inspectUrl).not.toHaveBeenCalled();
+    });
+  });
+
+  it("records an empty listing, so the previous listing stops showing", async () => {
+    await withCleanDb(async () => {
+      const { project, property } = await setup(["https://example.com/a"]);
+      const client = {
+        listSitemaps: vi.fn(async () => []),
+        inspectUrl: vi.fn(async () => reading()),
+      };
+
+      await db.insert(gscSitemapEvents).values({
+        projectId: project.id,
+        gscPropertyId: property.id,
+        path: "https://example.com/sitemap.xml",
+        capturedAt: new Date(FIXED_NOW.getTime() - 86_400_000),
+      });
+      await runGscSiteHealth(property.id, deps(client));
+
+      const latest = await gscSitemapEventRepo.listLatestListing(
+        project.id,
+        new Date(FIXED_NOW.getTime() - 14 * 86_400_000),
+      );
+      expect(latest.map((row) => row.path)).toEqual([
+        gscSitemapEventRepo.EMPTY_LISTING_PATH,
+      ]);
+      // The marker is never read as a sitemap by the event derivation.
+      const since = await gscSitemapEventRepo.listSince(
+        project.id,
+        new Date(FIXED_NOW.getTime() - 14 * 86_400_000),
+      );
+      expect(since.map((row) => row.path)).toEqual([
+        "https://example.com/sitemap.xml",
+      ]);
     });
   });
 });
