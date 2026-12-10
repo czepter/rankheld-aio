@@ -57,6 +57,26 @@ export function trackingDefaultsPatch(
   return Object.keys(defaults).length > 0 ? { defaults } : {};
 }
 
+/**
+ * Clears every default the account has stored, so each falls back to the
+ * system value again. Empty when nothing is stored.
+ */
+export function clearTrackingDefaultsPatch(
+  stored: AccountTrackingDefaults | null | undefined,
+): AccountTrackingPatch {
+  if (!stored) return {};
+  const defaults: Partial<AccountTrackingDefaults> = {};
+  for (const key of [
+    "locationCode",
+    "languageCode",
+    "device",
+    "fetchFrequency",
+  ] as const) {
+    if (stored[key] !== null) defaults[key] = null;
+  }
+  return Object.keys(defaults).length > 0 ? { defaults } : {};
+}
+
 export type BudgetInput =
   { ok: true; value: number | null } | { ok: false; reason: "invalid" };
 

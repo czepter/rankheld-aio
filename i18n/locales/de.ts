@@ -194,6 +194,8 @@ export default {
       saved: "Tracking-Standards gespeichert",
       saveFailed: "Speichern fehlgeschlagen",
       invalid: "Die Werte sind ungültig. Prüfe Standort und Sprache.",
+      reset: "Auf Systemstandard zurücksetzen",
+      resetDone: "Tracking-Standards zurückgesetzt",
     },
     mcp: {
       heading: "MCP-Zugriff",

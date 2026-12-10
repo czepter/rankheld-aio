@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import type { AccountTrackingSettings } from "~~/shared/utils/account-tracking";
+import type {
+  AccountTrackingPatch,
+  AccountTrackingSettings,
+} from "~~/shared/utils/account-tracking";
 import { SERP_FETCH_FREQUENCIES } from "~~/shared/utils/serp-fetch-frequency";
 
 definePageMeta({
@@ -54,22 +57,36 @@ const frequencyOptions = computed(() =>
 const patch = computed(() => trackingDefaultsPatch(initial.value, form));
 const dirty = computed(() => Object.keys(patch.value).length > 0);
 
+const clearPatch = computed(() =>
+  clearTrackingDefaultsPatch(settings.value?.defaults),
+);
+const hasStoredDefaults = computed(
+  () => Object.keys(clearPatch.value).length > 0,
+);
+
 const saving = ref(false);
 const errorMessage = ref<string | null>(null);
 
-async function save() {
-  if (!dirty.value || saving.value) return;
+function save() {
+  if (!dirty.value) return;
+  return send(patch.value, t("account.tracking.saved"));
+}
+
+function resetToSystem() {
+  if (!hasStoredDefaults.value) return;
+  return send(clearPatch.value, t("account.tracking.resetDone"));
+}
+
+async function send(body: AccountTrackingPatch, successMessage: string) {
+  if (saving.value) return;
   saving.value = true;
   errorMessage.value = null;
   try {
-    await $fetch("/api/account/tracking", {
-      method: "PATCH",
-      body: patch.value,
-    });
+    await $fetch("/api/account/tracking", { method: "PATCH", body });
     await refresh();
     resetForm();
     await refreshNuxtData(ACCOUNT_TRACKING_KEY);
-    $toast.success(t("account.tracking.saved"));
+    $toast.success(successMessage);
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode;
     if (status === 400) {
@@ -168,9 +185,20 @@ async function save() {
         {{ errorMessage }}
       </p>
 
-      <Button type="submit" :disabled="!dirty" :loading="saving">
-        {{ $t("account.tracking.save") }}
-      </Button>
+      <div class="flex flex-wrap items-center gap-4">
+        <Button type="submit" :disabled="!dirty" :loading="saving">
+          {{ $t("account.tracking.save") }}
+        </Button>
+        <button
+          v-if="hasStoredDefaults"
+          type="button"
+          class="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
+          :disabled="saving"
+          @click="resetToSystem"
+        >
+          {{ $t("account.tracking.reset") }}
+        </button>
+      </div>
     </form>
   </AppAccountSettingsShell>
 </template>

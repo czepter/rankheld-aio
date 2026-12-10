@@ -198,9 +198,12 @@ describe("account settings routes", () => {
 
     expect(page).toContain("/api/account/tracking");
     expect(page).toContain("trackingDefaultsPatch");
+    expect(page).toContain("clearTrackingDefaultsPatch");
+    expect(page).toContain('$t("account.tracking.reset")');
     expect(page).toContain("AppSerpLocationPicker");
     expect(page).toContain("SERP_FETCH_FREQUENCIES");
-    expect(page).toContain('$toast.success(t("account.tracking.saved"))');
+    expect(page).toContain(`t("account.tracking.saved")`);
+    expect(page).toContain("$toast.success(successMessage)");
     expect(page).toContain("status === 400");
   });
 

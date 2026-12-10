@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   budgetExceededFromError,
+  clearTrackingDefaultsPatch,
   effectiveTrackingDefaults,
   meterShare,
   parseBudgetInput,
@@ -43,6 +44,23 @@ describe("trackingDefaultsPatch", () => {
     expect(
       trackingDefaultsPatch(initial, { ...initial, fetchFrequency: "high" }),
     ).toEqual({ defaults: { fetchFrequency: "high" } });
+  });
+});
+
+describe("clearTrackingDefaultsPatch", () => {
+  it("sends null for every stored default and leaves the budget alone", () => {
+    expect(
+      clearTrackingDefaultsPatch({
+        ...empty,
+        device: "mobile",
+        fetchFrequency: "low",
+      }),
+    ).toEqual({ defaults: { device: null, fetchFrequency: null } });
+  });
+
+  it("is empty when nothing is stored", () => {
+    expect(clearTrackingDefaultsPatch(empty)).toEqual({});
+    expect(clearTrackingDefaultsPatch(undefined)).toEqual({});
   });
 });
 

@@ -190,6 +190,8 @@ export default {
       saved: "Tracking defaults saved",
       saveFailed: "Saving failed",
       invalid: "These values are not valid. Check location and language.",
+      reset: "Reset to system defaults",
+      resetDone: "Tracking defaults reset",
     },
     mcp: {
       heading: "MCP access",
