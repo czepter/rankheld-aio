@@ -9,8 +9,10 @@ const props = withDefaults(
     values: Array<number | null>;
     /** Average position: 1 belongs on top. */
     inverted?: boolean;
+    /** Smaller, for a compact strip. */
+    compact?: boolean;
   }>(),
-  { inverted: false },
+  { inverted: false, compact: false },
 );
 
 const BOX = { width: 100, height: 36 };
@@ -24,7 +26,8 @@ const geometry = computed(() =>
   <!-- Stretched to the width of its cell; the strokes keep their thickness. -->
   <svg
     v-if="geometry"
-    class="mt-3 block h-9 w-full overflow-visible"
+    class="block w-full overflow-visible"
+    :class="compact ? 'mt-2 h-6' : 'mt-3 h-9'"
     :viewBox="`0 0 ${BOX.width} ${BOX.height}`"
     preserveAspectRatio="none"
     aria-hidden="true"

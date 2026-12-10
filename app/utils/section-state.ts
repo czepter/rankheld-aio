@@ -5,6 +5,8 @@
  * "there is nothing".
  */
 
+import type { KpiChart } from "./rh-types";
+
 export type SectionState = "failed" | "loading" | "ready";
 
 export type SectionStatus = "idle" | "pending" | "success" | "error";
@@ -33,7 +35,7 @@ export const stateText = (state: Exclude<SectionState, "ready">) =>
   state === "failed" ? SECTION_FAILED : SECTION_LOADING;
 
 /** One cell of a KPI strip, ready for `RhKpi` and what sits below it. */
-export type SectionKpi = {
+export type SectionKpi = KpiChart & {
   key: string;
   label: string;
   value: string;
@@ -43,11 +45,6 @@ export type SectionKpi = {
   note?: string;
   info?: string;
   infoLabel?: string;
-  /** Percent for a meter below the number; null or absent draws none. */
-  meter?: number | null;
-  /** One entry per day of the axis, for a sparkline. */
-  spark?: Array<number | null>;
-  sparkInverted?: boolean;
 };
 
 /**

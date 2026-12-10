@@ -289,6 +289,19 @@ describe("SERP KPI strip", () => {
     ]);
   });
 
+  it("draws a sparkline for pages only, keeping the gap day empty", () => {
+    const withGap = [
+      day("2026-11-10", 40, { pagesTop10: 3 }),
+      gap("2026-11-11", 40),
+      day("2026-11-12", 40, { pagesTop10: 5 }),
+    ];
+    const kpis = strip({ trend: withGap });
+    expect(kpis[3]!.spark).toEqual([3, null, 5]);
+    expect(kpis.filter((kpi) => kpi.spark).map((kpi) => kpi.key)).toEqual([
+      "pagesTop10",
+    ]);
+  });
+
   it("gives visibility no change without a comparison", () => {
     const uncompared = boardOf([], ["2026-11-28"]);
     uncompared.ranking = [
@@ -491,6 +504,25 @@ describe("further figures", () => {
       ["pagesTop3", null, "neutral"],
       ["volatility", null, "neutral"],
     ]);
+  });
+
+  it("draws ranking, position (inverted) and pages; volatility has no line", () => {
+    const trend = [
+      day("2026-11-10", 10, { rankingCount: 8, avgPosition: 9.5 }),
+      gap("2026-11-11", 10),
+      day("2026-11-12", 10, { rankingCount: 9, avgPosition: null }),
+    ];
+    const rows = serpExtraKpis(t, cards, deltas, trend);
+    const row = (key: string) => rows.find((kpi) => kpi.key === key)!;
+    expect(row("ranking").spark).toEqual([8, null, 9]);
+    expect(row("avg")).toMatchObject({
+      /* The average has no gap of its own: it is a mean of the ranked ones. */
+      spark: [9.5, 8, null],
+      sparkInverted: true,
+    });
+    expect(row("pagesTop3").spark).toEqual([2, null, 2]);
+    expect(row("pagesTop3").sparkInverted).toBe(false);
+    expect(row("volatility").spark).toBeUndefined();
   });
 
   it("writes the tiles' decimals with a comma and leaves the rest", () => {

@@ -11,6 +11,7 @@ import type {
   ProjectOverviewData,
   QueryRow,
 } from "~/composables/useProjectData";
+import { chartNeedsMetricSwitch, linkKpisToChart } from "~/utils/kpi-select";
 import type { RhFact, RhKpiItem } from "~/utils/rh-types";
 import {
   clickExtremes,
@@ -191,7 +192,7 @@ const emptyDay = computed(() =>
   details.value ? isEmptyDay(details.value) : false,
 );
 
-const kpis = computed<RhKpiItem[]>(() => {
+const baseKpis = computed<RhKpiItem[]>(() => {
   const value = details.value;
   if (!value || emptyDay.value) return [];
   const { summary } = value;
@@ -240,6 +241,11 @@ const chartMetrics = computed(() =>
     trendRequest.data.value?.trend ?? [],
     t("detail.day.chartSubtitle"),
   ),
+);
+const chartKeys = computed(() => chartMetrics.value.map((m) => m.key));
+const kpis = computed(() => linkKpisToChart(baseKpis.value, chartKeys.value));
+const metricSwitch = computed(() =>
+  chartNeedsMetricSwitch(chartKeys.value, kpis.value),
 );
 
 /* ── Links and rail ──────────────────────────────────────────────────── */
@@ -392,7 +398,7 @@ const facts = computed<RhFact[]>(() => {
       :link-label="$t('detail.day.backToOverview')"
     />
     <template v-else-if="details">
-      <RhDetailKpiStrip :items="kpis" />
+      <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis" />
       <AppDetailState
         v-if="emptyDay"
         kind="empty"
@@ -401,6 +407,7 @@ const facts = computed<RhFact[]>(() => {
 
       <AppDetailChartCard
         v-model:metric="chartMetric"
+        :metric-switch="metricSwitch"
         class="mt-[22px]"
         :metrics="chartMetrics"
         :start-date="chartStart"

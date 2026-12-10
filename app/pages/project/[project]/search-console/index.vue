@@ -278,7 +278,7 @@ const pagesNotice = computed(() => {
 });
 
 const extras = computed(() =>
-  overview.value ? extraKpis(overview.value) : [],
+  overview.value ? extraKpis(overview.value, performanceFilters.value) : [],
 );
 
 const opportunities = computed(() => insights.value?.opportunities ?? []);
