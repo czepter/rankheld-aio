@@ -1,0 +1,97 @@
+<script setup lang="ts">
+import { syncNavDot } from "~/utils/project-syncs-state";
+
+definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
+
+const route = useRoute();
+const localePath = useLocalePath();
+const projectId = route.params.project as string;
+
+/* Shares its request with the Search Console sub-page. */
+const { data: syncOverview } = await useProjectSyncOverview(projectId);
+const searchConsoleDot = computed(() =>
+  syncNavDot(syncOverview.value.property),
+);
+
+const base = `/project/${projectId}/settings`;
+const entries = computed(() => [
+  {
+    key: "search-console",
+    label: "Search Console",
+    to: localePath(`${base}/search-console`),
+    dot: searchConsoleDot.value,
+  },
+  {
+    key: "serp-tracking",
+    label: "SERP-Tracking",
+    to: localePath(`${base}/serp-tracking`),
+    dot: null,
+  },
+  {
+    key: "project",
+    label: "Projekt",
+    to: localePath(`${base}/project`),
+    dot: null,
+  },
+]);
+
+const current = computed(() =>
+  entries.value.find((entry) => route.path.startsWith(entry.to)),
+);
+
+const crumbs = computed(() => [
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
+  current.value
+    ? { label: "Einstellungen", to: localePath(base) }
+    : { label: "Einstellungen" },
+  ...(current.value ? [{ label: current.value.label }] : []),
+]);
+
+const DOT_CLASS = {
+  ok: "bg-green",
+  warn: "bg-amber",
+  blue: "bg-blue",
+  bad: "bg-red",
+  neutral: "bg-fg-3",
+} as const;
+</script>
+
+<template>
+  <div class="prototype-screen">
+    <AppPrototypePageHeader title="Einstellungen" :crumbs="crumbs" />
+
+    <section
+      class="prototype-content grid items-start gap-6 md:grid-cols-[190px_minmax(0,1fr)] md:gap-10"
+    >
+      <nav aria-label="Einstellungen" data-settings-nav>
+        <ul class="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
+          <li v-for="entry in entries" :key="entry.key">
+            <NuxtLink
+              :to="entry.to"
+              class="flex items-center gap-2 rounded-md px-3 py-2 text-[14.5px] whitespace-nowrap no-underline transition-colors hover:bg-hover"
+              :class="
+                current?.key === entry.key
+                  ? 'bg-active font-medium text-fg'
+                  : 'text-fg-2'
+              "
+              :aria-current="current?.key === entry.key ? 'page' : undefined"
+            >
+              {{ entry.label }}
+              <span
+                v-if="entry.dot"
+                class="size-2 rounded-full"
+                :class="DOT_CLASS[entry.dot]"
+                :data-nav-dot="entry.dot"
+                aria-hidden="true"
+              />
+            </NuxtLink>
+          </li>
+        </ul>
+      </nav>
+
+      <div class="max-w-[880px] min-w-0">
+        <NuxtPage />
+      </div>
+    </section>
+  </div>
+</template>

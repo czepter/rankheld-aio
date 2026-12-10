@@ -10,7 +10,7 @@ describe("gscAuthExpired email template", () => {
       projectName: "50mm freunde",
       propertyUrl: "sc-domain:50mm-freunde.de",
       googleAccountEmail: "christian@50mm-freunde.de",
-      link: "https://aio.rankheld.de/project/proj_123/settings/syncs",
+      link: "https://aio.rankheld.de/project/proj_123/settings/search-console",
     });
 
     expect(mjml).toContain("Google Search Console neu verbinden");
@@ -18,7 +18,7 @@ describe("gscAuthExpired email template", () => {
     expect(mjml).toContain("sc-domain:50mm-freunde.de");
     expect(mjml).toContain("christian@50mm-freunde.de");
     expect(mjml).toContain(
-      "https://aio.rankheld.de/project/proj_123/settings/syncs",
+      "https://aio.rankheld.de/project/proj_123/settings/search-console",
     );
   });
 });

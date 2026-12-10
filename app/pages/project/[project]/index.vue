@@ -278,7 +278,7 @@ const MOVERS_BASIS = `${formatDayRange(
             {{ searchConsoleCard.empty }}
             <NuxtLink
               v-if="!freshness.gscConnected"
-              :to="localePath(`${projectBase}/settings/syncs`)"
+              :to="localePath(`${projectBase}/settings/search-console`)"
               class="rh-link"
             >
               Verbinden

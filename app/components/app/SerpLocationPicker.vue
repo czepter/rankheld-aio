@@ -4,6 +4,11 @@ import type {
   DataForSeoLocationDto,
 } from "~~/shared/types/dataforseo";
 
+/** "row" puts country, region and language side by side from `sm` up. */
+withDefaults(defineProps<{ layout?: "stack" | "row" }>(), {
+  layout: "stack",
+});
+
 const locationCode = defineModel<number | null>("locationCode", {
   default: null,
 });
@@ -162,7 +167,13 @@ function formatLocationName(name: string) {
 </script>
 
 <template>
-  <div class="space-y-3">
+  <div
+    :class="
+      layout === 'row'
+        ? 'grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]'
+        : 'space-y-3'
+    "
+  >
     <div class="space-y-1.5">
       <Label>{{ $t("detail.location.country") }}</Label>
       <Combobox

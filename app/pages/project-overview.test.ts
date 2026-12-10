@@ -133,7 +133,7 @@ describe("property overview layout", () => {
     expect(page()).toContain("!freshness.value.gscConnected");
     expect(page()).toContain("Search Console nicht verbunden.");
     // gsc-select needs a connection id; the sync settings start the flow.
-    expect(page()).toContain("`${projectBase}/settings/syncs`");
+    expect(page()).toContain("`${projectBase}/settings/search-console`");
   });
 
   it("keeps the connection notices and sends + Notiz to the note dialog", () => {

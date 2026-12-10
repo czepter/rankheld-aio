@@ -463,7 +463,6 @@ export default {
       keywords: "Keywords",
       groups: "Gruppen",
       competitors: "Wettbewerber",
-      settings: "Einstellungen",
     },
     onpage: {
       overview: "Übersicht",
@@ -2232,15 +2231,17 @@ export default {
       },
     },
     settings: {
-      title: "Einstellungen",
-      defaultsCardTitle: "Standard-Einstellungen",
-      defaultsCardDescription: "Für neu getrackte Keywords.",
-      locationLabel: "Standard-Standort",
-      languageLabel: "Standard-Sprache",
+      title: "SERP-Tracking",
+      description:
+        "Standardwerte für neue Keywords und Adressen, die als deine eigenen zählen.",
+      locationCardTitle: "Standort für neue Keywords",
+      locationCardDescription:
+        "Gilt, wenn du beim Hinzufügen nichts anderes wählst.",
       save: "Speichern",
       saving: "Wird gespeichert…",
-      saveSuccess: "Gespeichert.",
-      saveError: "Speichern fehlgeschlagen. Bitte erneut versuchen.",
+      saveHint: "Bestehende Keywords behalten ihren Standort.",
+      saveSuccess: "SERP-Standardwerte gespeichert",
+      saveError: "Speichern fehlgeschlagen",
     },
     device: {
       desktop: "Desktop",
@@ -2273,7 +2274,8 @@ export default {
   },
   ownProfiles: {
     title: "Eigene Profile",
-    description: "Treffer dieser Adressen zählen in jeder SERP als „du“.",
+    description:
+      "Treffer auf diesen Adressen zählen in jeder SERP als „du“, auch außerhalb deiner Domain.",
     empty: "Noch keine Profile.",
     inputLabel: "Profiladresse",
     placeholder: "instagram.com/deinname",
@@ -2290,7 +2292,7 @@ export default {
     inSerps: "in {count} SERP | in {count} SERPs",
     titleContains: "Titel enthält „{text}“.",
     addressContains: "Adresse enthält „{text}“.",
-    adopt: "Als eigenes Profil",
+    adopt: "Übernehmen",
     error: "Speichern fehlgeschlagen",
   },
   detail: {

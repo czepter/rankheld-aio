@@ -4,12 +4,12 @@ import { fileURLToPath } from "node:url";
 
 const source = readFileSync(
   fileURLToPath(
-    new URL("./project/[project]/serp-tracking/settings.vue", import.meta.url),
+    new URL("./project/[project]/settings/serp-tracking.vue", import.meta.url),
   ),
   "utf8",
 );
 
-describe("serp-tracking settings page", () => {
+describe("serp-tracking settings sub-page", () => {
   it("is an auth-guarded app-layout page", () => {
     expect(source).toContain('middleware: "auth"');
     expect(source).toContain('layout: "app"');
@@ -24,6 +24,11 @@ describe("serp-tracking settings page", () => {
     expect(source).toContain("AppSerpLocationPicker");
   });
 
+  it("lays the picker out as one row and keeps existing keywords untouched", () => {
+    expect(source).toContain('layout="row"');
+    expect(source).toContain("serp.settings.saveHint");
+  });
+
   it("does not invent depth or frequency controls (those live elsewhere)", () => {
     expect(source).not.toContain("depth");
     expect(source).not.toContain("fetchFrequency");
@@ -32,5 +37,6 @@ describe("serp-tracking settings page", () => {
   it("uses i18n for all page copy, not hardcoded German", () => {
     expect(source).toMatch(/\$t\(|t\(/);
     expect(source).not.toContain("folgt in Kürze");
+    expect(source).not.toMatch(/kosten|cost/i);
   });
 });

@@ -25,19 +25,19 @@ const returnTo = computed(() =>
 );
 const returnPath = computed(() =>
   returnTo.value === "settings-syncs"
-    ? localePath(`/project/${projectId}/settings/syncs`)
+    ? localePath(`/project/${projectId}/settings/search-console`)
     : localePath(`/project/${projectId}`),
 );
 const crumbs = computed(() =>
   returnTo.value === "settings-syncs"
     ? [
         {
-          label: "Project Settings",
+          label: "Einstellungen",
           to: localePath(`/project/${projectId}/settings`),
         },
         {
-          label: "Syncs",
-          to: localePath(`/project/${projectId}/settings/syncs`),
+          label: "Search Console",
+          to: localePath(`/project/${projectId}/settings/search-console`),
         },
         { label: "GSC-Property auswählen" },
       ]

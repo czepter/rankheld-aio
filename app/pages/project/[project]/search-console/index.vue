@@ -338,7 +338,7 @@ const strikingDistancePath = computed(() =>
     <RhCard v-if="!connected" class="mt-[30px] text-sm text-fg-2">
       Search Console nicht verbunden.
       <NuxtLink
-        :to="localePath(`${projectBase}/settings/syncs`)"
+        :to="localePath(`${projectBase}/settings/search-console`)"
         class="rh-link"
       >
         Verbinden
