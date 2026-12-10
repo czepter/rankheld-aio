@@ -218,8 +218,7 @@ function firstThisWeekBlock(
     const clicks = first.fix.clicksAtStake;
     rows.push(
       alertRow({
-        type: t.firstFixTag,
-        tone: "down",
+        types: [{ label: t.firstFixTag, tone: "down" }],
         keyword: fmt(t[FIX_RULE_STRINGS[first.fix.key]], {
           count: num(locale, first.fix.count),
         }),
@@ -235,8 +234,7 @@ function firstThisWeekBlock(
   for (const card of first.cards) {
     rows.push(
       alertRow({
-        type: t.firstCardTag,
-        tone: "warn",
+        types: [{ label: t.firstCardTag, tone: "warn" }],
         keyword: card.url,
         detail: card.step
           ? fmt(t.firstStep, { step: t[STEP_STRINGS[card.step]] })
