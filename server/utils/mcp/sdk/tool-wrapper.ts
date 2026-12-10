@@ -46,6 +46,8 @@ export type ToolDef<I = unknown> = {
   outputSchema: z.ZodTypeAny;
   destructive: boolean;
   annotations?: Record<string, unknown>;
+  /** Sent as the tool's `_meta` in `tools/list`. */
+  meta?: Record<string, unknown>;
   run(args: { input: I; ctx: ToolRunContext }): Promise<unknown>;
 };
 

@@ -82,6 +82,7 @@ export function buildMcpServer(args: BuildArgs): McpServer {
           ? destructiveOutputSchema(def.outputSchema)
           : def.outputSchema,
         annotations: def.annotations,
+        _meta: def.meta,
       },
       async (
         rawInput: unknown,
