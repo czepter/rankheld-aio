@@ -38,6 +38,16 @@ const navItems = computed<SettingsNavItem[]>(() => [
     exact: true,
   },
   {
+    label: t("account.nav.costs"),
+    to: localePath("/account/costs"),
+    exact: true,
+  },
+  {
+    label: t("account.nav.tracking"),
+    to: localePath("/account/tracking"),
+    exact: true,
+  },
+  {
     label: t("account.nav.sessions"),
     to: localePath("/account/sessions"),
     exact: true,
@@ -70,10 +80,13 @@ const onSignOut = async () => {
             {{ user?.email }}
           </p>
         </div>
-        <Button variant="outline" size="sm" @click="onSignOut">
-          <Icon name="lucide:log-out" class="size-4" aria-hidden="true" />
-          {{ $t("account.signOut") }}
-        </Button>
+        <div class="flex flex-wrap items-center gap-3">
+          <slot name="actions" />
+          <Button variant="outline" size="sm" @click="onSignOut">
+            <Icon name="lucide:log-out" class="size-4" aria-hidden="true" />
+            {{ $t("account.signOut") }}
+          </Button>
+        </div>
       </header>
 
       <div class="grid gap-6 lg:grid-cols-[180px_minmax(0,760px)]">

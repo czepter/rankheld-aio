@@ -4,6 +4,13 @@ import type {
   DataForSeoLocationDto,
 } from "~~/shared/types/dataforseo";
 
+const props = defineProps<{
+  /** Shows only the country and region, or only the language. */
+  only?: "location" | "language";
+}>();
+const showLocation = computed(() => props.only !== "language");
+const showLanguage = computed(() => props.only !== "location");
+
 const locationCode = defineModel<number | null>("locationCode", {
   default: null,
 });
@@ -92,6 +99,7 @@ let regionSearchDebounce: ReturnType<typeof setTimeout> | undefined;
 watch(
   [locationCode, countries],
   async ([code, countryList]) => {
+    if (!showLocation.value) return;
     if (code == null || countryList.length === 0) return;
     if (countryList.some((c) => c.locationCode === code)) return;
     if (regionSearch.value.trim()) return;
@@ -163,7 +171,7 @@ function formatLocationName(name: string) {
 
 <template>
   <div class="space-y-3">
-    <div class="space-y-1.5">
+    <div v-if="showLocation" class="space-y-1.5">
       <Label>{{ $t("detail.location.country") }}</Label>
       <Combobox
         :model-value="undefined"
@@ -195,7 +203,7 @@ function formatLocationName(name: string) {
       </Combobox>
     </div>
 
-    <div v-if="selectedCountryIso" class="space-y-1.5">
+    <div v-if="showLocation && selectedCountryIso" class="space-y-1.5">
       <Label>{{ $t("detail.location.region") }}</Label>
       <Combobox
         :model-value="undefined"
@@ -229,7 +237,7 @@ function formatLocationName(name: string) {
       </Combobox>
     </div>
 
-    <div class="space-y-1.5">
+    <div v-if="showLanguage" class="space-y-1.5">
       <Label>{{ $t("detail.location.language") }}</Label>
       <Combobox
         :model-value="undefined"

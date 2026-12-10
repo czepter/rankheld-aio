@@ -18,6 +18,8 @@ describe("account settings routes", () => {
       "app/pages/account/email.vue",
       "app/pages/account/security.vue",
       "app/pages/account/mcp/index.vue",
+      "app/pages/account/costs.vue",
+      "app/pages/account/tracking.vue",
       "app/pages/account/sessions.vue",
     ];
 
@@ -150,5 +152,75 @@ describe("account settings routes", () => {
 
     expect(chart).toContain('aria-label="Notiz hinzufügen"');
     expect(chart).toContain("openAnnotationDialog(hoverPoint)");
+  });
+
+  it("lists Kosten and Tracking after MCP and no notifications item", () => {
+    const shell = read("app/components/app/AccountSettingsShell.vue");
+    const de = read("i18n/locales/de.ts");
+    const en = read("i18n/locales/en.ts");
+
+    const mcp = shell.indexOf('t("account.nav.mcp")');
+    const costs = shell.indexOf('t("account.nav.costs")');
+    const tracking = shell.indexOf('t("account.nav.tracking")');
+    expect(mcp).toBeGreaterThan(-1);
+    expect(costs).toBeGreaterThan(mcp);
+    expect(tracking).toBeGreaterThan(costs);
+    expect(shell).toContain('localePath("/account/costs")');
+    expect(shell).toContain('localePath("/account/tracking")');
+    expect(shell).not.toMatch(/notification/i);
+    expect(de).toContain('costs: "Kosten"');
+    expect(en).toContain('costs: "Costs"');
+  });
+
+  it("renders the cost overview with budget field, KPIs and project rows", () => {
+    const page = read("app/pages/account/costs.vue");
+
+    expect(page).toContain("/api/account/tracking-costs");
+    expect(page).toContain('method: "PATCH"');
+    expect(page).toContain("monthlyBudgetUsd");
+    expect(page).toContain("formatUsdEstimate");
+    for (const key of [
+      "typical",
+      "worstCase",
+      "headroom",
+      "keywords",
+      "byProject",
+      "hint",
+    ]) {
+      expect(page).toContain(`account.costs.${key}`);
+    }
+    expect(page).toContain("/serp-tracking/settings");
+    expect(page).toContain("text-destructive");
+  });
+
+  it("renders the tracking defaults form and sends only changed keys", () => {
+    const page = read("app/pages/account/tracking.vue");
+
+    expect(page).toContain("/api/account/tracking");
+    expect(page).toContain("trackingDefaultsPatch");
+    expect(page).toContain("AppSerpLocationPicker");
+    expect(page).toContain("SERP_FETCH_FREQUENCIES");
+    expect(page).toContain('$toast.success(t("account.tracking.saved"))');
+    expect(page).toContain("status === 400");
+  });
+
+  it("keeps the cost copy honest about the daily versus weekly ratio", () => {
+    expect(read("i18n/locales/de.ts")).toContain("Siebenfache von wöchentlich");
+    expect(read("i18n/locales/en.ts")).toContain("seven times");
+  });
+
+  it("blocks keyword dialogs over budget and prefills account defaults", () => {
+    const track = read("app/components/app/TrackKeywordDialog.vue");
+    const detail = read("app/components/app/KeywordDetailTrackingDialog.vue");
+    const keywords = read(
+      "app/pages/project/[project]/serp-tracking/keywords/index.vue",
+    );
+
+    expect(track).toContain("useAccountTracking()");
+    expect(track).toContain("estimate?.budget?.exceeds");
+    expect(track).toContain("budgetExceededFromError");
+    expect(detail).toContain("overBudget");
+    expect(detail).toContain("budgetExceededFromError");
+    expect(keywords).toContain("budgetExceededFromError");
   });
 });
