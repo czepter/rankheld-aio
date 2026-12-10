@@ -3,6 +3,7 @@ import {
   isSerpFetchFrequency,
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
+import { DEFAULT_SERP_FETCH_FREQUENCY } from "~~/shared/utils/serp-tracking-defaults";
 import { isSerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import { resolveUnitInput, type SerpKeywordUnitInput } from "./constants";
 
@@ -64,7 +65,7 @@ export async function resolveTrackingInput(
     requested?.fetchFrequency,
   )
     ? requested.fetchFrequency
-    : (defaults.fetchFrequency ?? "medium");
+    : (defaults.fetchFrequency ?? DEFAULT_SERP_FETCH_FREQUENCY);
 
   return { unit, fetchFrequency };
 }

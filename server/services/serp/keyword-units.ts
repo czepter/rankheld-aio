@@ -8,7 +8,12 @@ import {
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 import { ServiceError } from "#server/services/errors";
 import { planAddKeywords } from "./add-plan";
-import { addRowsChange, assertWithinBudget, checkSerpBudget } from "./budget";
+import {
+  addRowsChange,
+  assertWithinBudget,
+  checkSerpBudget,
+  withBudgetLock,
+} from "./budget";
 import type { SerpKeywordUnitInput } from "./constants";
 import { resolveTrackingInput } from "./tracking-defaults";
 
@@ -131,6 +136,24 @@ export async function createTrackedKeywords(
 ): Promise<CreateTrackedKeywordsResult> {
   const owner = await projectRepo.findTrackingContextById(projectId);
   if (!owner) throw new ServiceError(404, "Project not found");
+  return withBudgetLock(
+    projectId,
+    () => createTrackedKeywordsLocked(projectId, owner, keywords, opts),
+    { userId: owner.userId },
+  );
+}
+
+async function createTrackedKeywordsLocked(
+  projectId: number,
+  owner: projectRepo.ProjectTrackingContext,
+  keywords: readonly string[],
+  opts?: {
+    locationCode?: number;
+    languageCode?: string;
+    device?: string;
+    fetchFrequency?: string;
+  },
+): Promise<CreateTrackedKeywordsResult> {
   const { unit, fetchFrequency } = await resolveTrackingInput(owner, opts);
 
   assertWithinBudget(

@@ -10,6 +10,7 @@ import {
   checkSerpBudget,
   patchCanRaiseCost,
   patchRowsChange,
+  withBudgetLock,
   type RowPatch,
 } from "./budget";
 import { recomputeSerpKeywordFrequency } from "./keyword-units";
@@ -70,7 +71,9 @@ export async function updateTrackedKeyword(
   trackedKeywordCuid: string,
   patch: TrackedKeywordPatchInput,
 ) {
-  return applyTrackedKeywordUpdate(projectId, trackedKeywordCuid, patch, true);
+  return withBudgetLock(projectId, () =>
+    applyTrackedKeywordUpdate(projectId, trackedKeywordCuid, patch, true),
+  );
 }
 
 async function applyTrackedKeywordUpdate(
@@ -204,6 +207,22 @@ export async function bulkUpdateTrackedKeywords(
     groupId?: string | null;
   },
 ): Promise<{ updated: number }> {
+  // Reactivating is budget-checked; the check and the writes run under the
+  // owner's lock. Anything else needs none.
+  return patch.active === true
+    ? withBudgetLock(projectId, () => bulkUpdateLocked(projectId, cuids, patch))
+    : bulkUpdateLocked(projectId, cuids, patch);
+}
+
+async function bulkUpdateLocked(
+  projectId: number,
+  cuids: readonly string[],
+  patch: {
+    active?: boolean;
+    targetPageId?: string | null;
+    groupId?: string | null;
+  },
+): Promise<{ updated: number }> {
   const uniqueCuids = [...new Set(cuids)];
 
   // One budget check for the whole selection, not one per row: the rows add up.
@@ -235,6 +254,16 @@ export async function bulkUpdateTrackedKeywords(
  * already validated and just does the bulk update + per-unit recompute.
  */
 export async function bulkUpdateTrackedKeywordFetchFrequency(
+  projectId: number,
+  cuids: readonly string[],
+  fetchFrequency: SerpFetchFrequency,
+): Promise<{ updated: number }> {
+  return withBudgetLock(projectId, () =>
+    bulkFrequencyLocked(projectId, cuids, fetchFrequency),
+  );
+}
+
+async function bulkFrequencyLocked(
   projectId: number,
   cuids: readonly string[],
   fetchFrequency: SerpFetchFrequency,

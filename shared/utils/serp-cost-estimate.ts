@@ -207,7 +207,7 @@ export type BulkCostEstimate = SerpCostBasis & {
   /** Monthly cost added by reactivating the selected paused rows. */
   reactivate: UsdRange;
   /**
-   * Budget check for the action named in the request (`active: true` and/or
+   * Budget check for the action named in the request (`active` and/or
    * `fetchFrequency`), applied to the selected rows. `null` when the account
    * has no budget or the request names no action that could raise the cost.
    */

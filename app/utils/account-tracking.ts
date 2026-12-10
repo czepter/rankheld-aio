@@ -4,18 +4,18 @@ import {
   type AccountTrackingDefaults,
   type AccountTrackingPatch,
 } from "~~/shared/utils/account-tracking";
+import {
+  DEFAULT_SERP_DEVICE,
+  DEFAULT_SERP_FETCH_FREQUENCY,
+  DEFAULT_SERP_LANGUAGE,
+  DEFAULT_SERP_LOCATION_CODE,
+} from "~~/shared/utils/serp-tracking-defaults";
 
-/**
- * Values a keyword gets when neither the request, the project nor the account
- * says otherwise. They mirror DEFAULT_SERP_* in server/services/serp/constants.ts
- * and the fallback of the tracked-keyword create route; the settings page shows
- * them as the selected value while the account has none of its own.
- */
 export const SYSTEM_TRACKING_DEFAULTS = {
-  locationCode: 2276,
-  languageCode: "de",
-  device: "desktop",
-  fetchFrequency: "medium",
+  locationCode: DEFAULT_SERP_LOCATION_CODE,
+  languageCode: DEFAULT_SERP_LANGUAGE,
+  device: DEFAULT_SERP_DEVICE,
+  fetchFrequency: DEFAULT_SERP_FETCH_FREQUENCY,
 } as const;
 
 export type EffectiveTrackingDefaults = {
@@ -62,13 +62,13 @@ export type BudgetInput =
 
 /**
  * The budget field as typed. Empty means "no limit"; a comma counts as the
- * decimal separator. A budget must be above 0 and at most the server cap.
+ * decimal separator. A budget is 0 or more and at most the server cap.
  */
 export function parseBudgetInput(raw: string): BudgetInput {
   const text = raw.trim().replace(",", ".");
   if (text === "") return { ok: true, value: null };
   const value = Number(text);
-  if (!Number.isFinite(value) || value <= 0 || value > MAX_MONTHLY_BUDGET_USD) {
+  if (!Number.isFinite(value) || value < 0 || value > MAX_MONTHLY_BUDGET_USD) {
     return { ok: false, reason: "invalid" };
   }
   return { ok: true, value: Math.round(value * 100) / 100 };

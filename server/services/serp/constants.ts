@@ -9,9 +9,17 @@ import {
  * first defaults (product default locale). location_code 2276 = Germany.
  */
 
-export const DEFAULT_SERP_LOCATION_CODE = 2276;
-export const DEFAULT_SERP_LANGUAGE = "de";
-export const DEFAULT_SERP_DEVICE: SerpKeywordDevice = "desktop";
+import {
+  DEFAULT_SERP_DEVICE,
+  DEFAULT_SERP_LANGUAGE,
+  DEFAULT_SERP_LOCATION_CODE,
+} from "~~/shared/utils/serp-tracking-defaults";
+
+export {
+  DEFAULT_SERP_DEVICE,
+  DEFAULT_SERP_LANGUAGE,
+  DEFAULT_SERP_LOCATION_CODE,
+};
 
 export function projectDomain(rootUrl: string): string {
   try {

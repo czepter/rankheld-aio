@@ -56,8 +56,12 @@ describe("parseBudgetInput", () => {
     expect(parseBudgetInput("10.005")).toMatchObject({ ok: true });
   });
 
-  it("rejects zero, negatives, text and amounts above the cap", () => {
-    for (const raw of ["0", "-5", "abc", "1000001"]) {
+  it("accepts zero, which blocks every raise", () => {
+    expect(parseBudgetInput("0")).toEqual({ ok: true, value: 0 });
+  });
+
+  it("rejects negatives, text and amounts above the cap", () => {
+    for (const raw of ["-5", "abc", "1000001"]) {
       expect(parseBudgetInput(raw)).toEqual({ ok: false, reason: "invalid" });
     }
   });

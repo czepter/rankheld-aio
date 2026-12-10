@@ -1,3 +1,4 @@
+import * as budgetLockRepo from "#server/repositories/budget-lock.repo";
 import * as projectRepo from "#server/repositories/project.repo";
 import { getAccountTrackingSettings } from "#server/services/account/tracking-settings";
 import { ServiceError } from "#server/services/errors";
@@ -34,6 +35,23 @@ import {
 
 /** A change to one project's tracking rows. */
 export type RowsChange = (rows: ForecastRow[]) => ForecastRow[];
+
+/**
+ * Runs a budget check and the write that follows it as one unit per owner:
+ * concurrent adds or raises for the same account queue up, so each check sees
+ * the previous write. A project without an owner runs `fn` unlocked.
+ */
+export async function withBudgetLock<T>(
+  projectId: number,
+  fn: () => Promise<T>,
+  context?: { userId: string },
+): Promise<T> {
+  const userId =
+    context?.userId ??
+    (await projectRepo.findTrackingContextById(projectId))?.userId;
+  if (!userId) return fn();
+  return budgetLockRepo.withOwnerBudgetLock(userId, fn);
+}
 
 /**
  * Budget effect of `change` on `projectId`. Returns `null` when the owner has

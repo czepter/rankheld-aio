@@ -32,8 +32,15 @@ export async function updateAccountTrackingSettings(
   userId: string,
   patch: AccountTrackingPatch,
 ): Promise<AccountTrackingSettings> {
-  const current = await getAccountTrackingSettings(userId);
-  const next = applyAccountTrackingPatch(current, patch);
-  await userPropertyRepo.upsert(userId, ACCOUNT_TRACKING_PROPERTY_KEY, next);
-  return next;
+  return userPropertyRepo.modify(
+    userId,
+    ACCOUNT_TRACKING_PROPERTY_KEY,
+    (stored) => {
+      const next = applyAccountTrackingPatch(
+        normalizeStoredAccountTracking(stored),
+        patch,
+      );
+      return { value: next, result: next };
+    },
+  );
 }

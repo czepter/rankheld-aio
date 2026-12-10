@@ -72,7 +72,9 @@ const estimateBody = computed(() =>
     ? {
         action: "bulk",
         ids: [props.detail.id],
-        ...(patch.value.active === true ? { active: true } : {}),
+        ...(patch.value.active !== undefined
+          ? { active: patch.value.active }
+          : {}),
         ...(patch.value.fetchFrequency
           ? { fetchFrequency: patch.value.fetchFrequency }
           : {}),

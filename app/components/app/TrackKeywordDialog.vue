@@ -5,7 +5,11 @@ import {
   SERP_FETCH_FREQUENCIES,
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
-import type { BudgetExceeded } from "~/utils/account-tracking";
+import {
+  budgetExceededFromError,
+  SYSTEM_TRACKING_DEFAULTS,
+  type BudgetExceeded,
+} from "~/utils/account-tracking";
 import {
   formatUsdEstimate,
   type AddCostEstimate,
@@ -26,10 +30,13 @@ const { t, locale } = useI18n();
 
 const open = ref(false);
 const keywordsInput = ref("");
-const device = ref<SerpKeywordDevice>("desktop");
-const fetchFrequency = ref<SerpFetchFrequency>("medium");
+// Null until the user picks: an unset value is left out of the request, so the
+// server resolves it (account default, then system default).
+const device = ref<SerpKeywordDevice | null>(null);
+const fetchFrequency = ref<SerpFetchFrequency | null>(null);
 const submitting = ref(false);
 watch(open, (isOpen) => {
+  budgetBlock.value = null;
   if (isOpen && props.initialKeywords?.length) {
     keywordsInput.value = props.initialKeywords.join("\n");
   }
@@ -47,24 +54,24 @@ watch(() => props.defaultOpen, openByDefault);
 const locationCode = ref<number | null>(null);
 const languageCode = ref<string | null>(null);
 
-// Device and cadence start at the account's defaults until the user picks one.
-const deviceChosen = ref(false);
-const frequencyChosen = ref(false);
+// What the selects show while nothing is picked: what the server will use.
 const { data: accountTracking } = useAccountTracking();
-watch(
-  accountTracking,
-  (settings) => {
-    if (!settings) return;
-    if (!deviceChosen.value && settings.defaults.device) {
-      device.value = settings.defaults.device;
-    }
-    if (!frequencyChosen.value && settings.defaults.fetchFrequency) {
-      fetchFrequency.value = settings.defaults.fetchFrequency;
-    }
-  },
-  { immediate: true },
+const shownDevice = computed(
+  () =>
+    device.value ??
+    accountTracking.value?.defaults.device ??
+    SYSTEM_TRACKING_DEFAULTS.device,
+);
+const shownFrequency = computed(
+  () =>
+    fetchFrequency.value ??
+    accountTracking.value?.defaults.fetchFrequency ??
+    SYSTEM_TRACKING_DEFAULTS.fetchFrequency,
 );
 const budgetBlock = ref<BudgetExceeded | null>(null);
+watch(keywordsInput, () => {
+  budgetBlock.value = null;
+});
 
 const serpDefaultsHeaders = import.meta.server
   ? useRequestHeaders(["cookie"])
@@ -105,8 +112,8 @@ const estimateBody = computed(() =>
     ? {
         action: "add",
         keywords: parsedKeywords.value.slice(0, MAX_KEYWORDS_PER_REQUEST),
-        device: device.value,
-        fetchFrequency: fetchFrequency.value,
+        device: device.value ?? undefined,
+        fetchFrequency: fetchFrequency.value ?? undefined,
         locationCode: locationCode.value ?? undefined,
         languageCode: languageCode.value ?? undefined,
       }
@@ -139,8 +146,8 @@ async function submit() {
         method: "POST",
         body: {
           keywords: parsedKeywords.value,
-          device: device.value,
-          fetchFrequency: fetchFrequency.value,
+          device: device.value ?? undefined,
+          fetchFrequency: fetchFrequency.value ?? undefined,
           locationCode: locationCode.value ?? undefined,
           languageCode: languageCode.value ?? undefined,
         },
@@ -178,11 +185,10 @@ async function submit() {
         class="w-full rounded-sm border border-border bg-secondary px-3 py-2 text-sm"
       />
       <Select
-        :model-value="device"
+        :model-value="shownDevice"
         @update:model-value="
           (v) => {
             device = v as SerpKeywordDevice;
-            deviceChosen = true;
           }
         "
       >
@@ -200,11 +206,10 @@ async function submit() {
         </SelectContent>
       </Select>
       <Select
-        :model-value="fetchFrequency"
+        :model-value="shownFrequency"
         @update:model-value="
           (v) => {
             fetchFrequency = v as SerpFetchFrequency;
-            frequencyChosen = true;
           }
         "
       >

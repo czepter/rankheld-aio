@@ -5,7 +5,7 @@ import { formatUsdEstimate } from "~~/shared/utils/serp-cost-estimate";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Kosten",
+  title: "Cost settings",
 });
 
 const { $toast } = useNuxtApp();
@@ -28,7 +28,7 @@ const activeProjects = computed(
 const overBudget = computed(() => overview.value?.overBudget ?? false);
 
 const budgetPercent = computed(() =>
-  budget.value && total.value
+  budget.value !== null && budget.value > 0 && total.value
     ? Math.round((total.value.typicalUsd / budget.value) * 100)
     : null,
 );

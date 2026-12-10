@@ -24,6 +24,7 @@ import {
   isSerpFetchFrequency,
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
+import { DEFAULT_SERP_FETCH_FREQUENCY } from "~~/shared/utils/serp-tracking-defaults";
 import {
   DEFAULT_SERP_DEPTH,
   DEFAULT_SERP_LANGUAGE,
@@ -46,7 +47,7 @@ export function costBasis(): SerpCostBasis {
 }
 
 export function frequencyOrMedium(value: string): SerpFetchFrequency {
-  return isSerpFetchFrequency(value) ? value : "medium";
+  return isSerpFetchFrequency(value) ? value : DEFAULT_SERP_FETCH_FREQUENCY;
 }
 
 /** Monthly cost of one tracked keyword on its cadence. */

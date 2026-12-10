@@ -3,7 +3,10 @@ import { expect, it } from "vitest";
 import * as projectRepo from "#server/repositories/project.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
-import { updateAccountTrackingSettings } from "#server/services/account/tracking-settings";
+import {
+  getAccountTrackingSettings,
+  updateAccountTrackingSettings,
+} from "#server/services/account/tracking-settings";
 import { ServiceError } from "#server/services/errors";
 import { createProject } from "#server/services/projects/create";
 import {
@@ -329,6 +332,84 @@ describeIntegration("SERP monthly budget", () => {
         fetchFrequency: "high",
       });
       expect(cadenceOnly.budget?.exceeds).toBe(false);
+    });
+  });
+});
+
+describeIntegration("SERP budget under concurrency", () => {
+  it("lets only one of two concurrent adds through when together they exceed the limit", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "bud-race" });
+      const a = await makeProject({ userId: owner.id });
+      const b = await makeProject({ userId: owner.id });
+      const first = Array.from({ length: 10 }, (_, i) => `race a ${i}`);
+      const second = Array.from({ length: 10 }, (_, i) => `race b ${i}`);
+
+      // Room for one batch of ten, not for two (the forecast also carries the
+      // monthly search-volume refresh, so ask it rather than add up by hand).
+      await updateAccountTrackingSettings(owner.id, {
+        monthlyBudgetUsd: 1000,
+      });
+      const probe = await estimateAddKeywords(
+        { ...a, userId: owner.id, ...(await tracking(a.id)) },
+        { keywords: first },
+      );
+      await updateAccountTrackingSettings(owner.id, {
+        monthlyBudgetUsd: probe.budget!.forecastAfterUsd * 1.3,
+      });
+
+      const results = await Promise.allSettled([
+        createTrackedKeywords(a.id, first),
+        createTrackedKeywords(b.id, second),
+      ]);
+
+      const fulfilled = results.filter((r) => r.status === "fulfilled");
+      const rejected = results.filter(
+        (r): r is PromiseRejectedResult => r.status === "rejected",
+      );
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0]!.reason).toBeInstanceOf(ServiceError);
+      expect((rejected[0]!.reason as ServiceError).statusCode).toBe(409);
+      const total =
+        (await trackedKeywordRepo.listByProject(a.id)).length +
+        (await trackedKeywordRepo.listByProject(b.id)).length;
+      expect(total).toBe(10);
+    });
+  });
+
+  it("applies two concurrent account settings saves without losing either", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "bud-settings-race" });
+      await Promise.all([
+        updateAccountTrackingSettings(owner.id, { monthlyBudgetUsd: 12 }),
+        updateAccountTrackingSettings(owner.id, {
+          defaults: { device: "mobile" },
+        }),
+      ]);
+      const saved = await getAccountTrackingSettings(owner.id);
+      expect(saved.monthlyBudgetUsd).toBe(12);
+      expect(saved.defaults.device).toBe("mobile");
+    });
+  });
+
+  it("does not block a pause combined with a higher cadence on the estimate", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "bud-pause-raise" });
+      const project = await makeProject({ userId: owner.id });
+      const active = await trackMany(project.id, 120);
+      await updateAccountTrackingSettings(owner.id, { monthlyBudgetUsd: 0.1 });
+
+      const raiseOnly = await estimateBulkKeywords(project.id, active, {
+        fetchFrequency: "high",
+      });
+      expect(raiseOnly.budget?.exceeds).toBe(true);
+
+      const pauseAndRaise = await estimateBulkKeywords(project.id, active, {
+        active: false,
+        fetchFrequency: "high",
+      });
+      expect(pauseAndRaise.budget?.exceeds).toBe(false);
     });
   });
 });

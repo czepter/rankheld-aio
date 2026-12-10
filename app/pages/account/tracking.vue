@@ -5,7 +5,7 @@ import { SERP_FETCH_FREQUENCIES } from "~~/shared/utils/serp-fetch-frequency";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Tracking",
+  title: "Tracking settings",
 });
 
 const { $toast } = useNuxtApp();

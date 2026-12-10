@@ -98,7 +98,7 @@ export default defineEventHandler(
           throw createError({ statusCode: 400, message: "Too many ids" });
         }
         const action: RowPatch = {};
-        if (body.active === true) action.active = true;
+        if (typeof body.active === "boolean") action.active = body.active;
         if (isSerpFetchFrequency(body.fetchFrequency)) {
           action.fetchFrequency = body.fetchFrequency;
         }
