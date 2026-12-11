@@ -986,7 +986,7 @@ export default {
         link: "Link",
         redirect: "Weiterleitung",
       },
-      characters: "{length} Zeichen",
+      measuredText: "„{text}“ ({length} Zeichen)",
       headingSkip: "H{from} → H{to}",
       milliseconds: "{ms} ms",
       noindex: "{directive} ({source})",
