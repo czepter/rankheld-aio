@@ -208,6 +208,44 @@ export async function strikingDistanceQueries(
   return rows as unknown as StrikingDistanceQueryRow[];
 }
 
+/** A position range, both edges inclusive and unrounded. */
+export type PositionBand = { min: number; max: number };
+
+/**
+ * Queries whose impression-weighted position over the window lies in one of
+ * the bands, with at least `minImpressions`, most impressions first. One
+ * bounded aggregate query: the seed suggestions of keyword research.
+ */
+export async function queriesInBands(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  bands: PositionBand[],
+  minImpressions: number,
+  limit: number,
+): Promise<{ query: string; impressions: number; position: number }[]> {
+  if (propertyIds.length === 0 || bands.length === 0) return [];
+
+  const inBand = sql.join(
+    bands.map((band) => sql`(position >= ${band.min} AND position <= ${band.max})`),
+    sql` OR `,
+  );
+  const rows = await db.execute(sql`
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, "all")})
+    SELECT query, impressions, position
+    FROM totals
+    WHERE (${inBand}) AND impressions >= ${minImpressions}
+    ORDER BY impressions DESC, query ASC
+    LIMIT ${limit}
+  `);
+
+  return rows as unknown as {
+    query: string;
+    impressions: number;
+    position: number;
+  }[];
+}
+
 /**
  * The same impression-weighted position per query as the position
  * distribution uses, for a fixed set of query texts — the comparison window of

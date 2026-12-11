@@ -1972,6 +1972,9 @@ export const dataforseoLocations = pgTable(
     // Derived at sync time: DataForSEO's per-location language data, or the
     // country-iso-code fallback map for gaps/ambiguous multi-language countries.
     defaultLanguageCode: text("default_language_code").notNull(),
+    // Languages the provider's research (Labs) data covers for this location,
+    // from the monthly locations sync. NULL = not covered (RANKH-49).
+    labsLanguageCodes: text("labs_language_codes").array(),
     ...timestamps,
   },
   (table) => ({
@@ -2692,6 +2695,93 @@ export const serpDayWithheld = pgTable(
     unitDateIdx: index("serp_day_withheld_unit_date_idx").on(
       table.serpKeywordId,
       table.date,
+    ),
+  }),
+);
+
+/**
+ * What a project keeps of researched keywords (RANKH-49): volume, CPC,
+ * competition, difficulty and intent per project, keyword and market. Written
+ * only for keywords the project keeps (saved, tracked from research,
+ * refreshed); research results themselves live in the provider cache. Read by
+ * the saved list (RANKH-50) and the tracked list's difficulty column
+ * (RANKH-48). Never shared between projects: one project's paid numbers must
+ * not reach another.
+ */
+export const projectKeywordMetrics = pgTable(
+  "project_keyword_metrics",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    normalizedKeyword: text("normalized_keyword").notNull(),
+    // A country, region or city. Volume, CPC and competition are local to it.
+    locationCode: integer("location_code").notNull(),
+    languageCode: text("language_code").notNull(),
+    volume: integer("volume"),
+    cpc: real("cpc"),
+    competition: real("competition"),
+    difficulty: smallint("difficulty"),
+    intent: text("intent"),
+    intentSource: text("intent_source"), // provider
+    monthlySearches: jsonb("monthly_searches"), // [{ year, month, searchVolume }]
+    // Where difficulty and intent come from when location_code is a city.
+    nationalLocationCode: integer("national_location_code"),
+    clickstream: boolean("clickstream").notNull().default(false),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    pk: primaryKey({
+      name: "project_keyword_metrics_pk",
+      columns: [
+        table.projectId,
+        table.normalizedKeyword,
+        table.locationCode,
+        table.languageCode,
+      ],
+    }),
+  }),
+);
+
+/**
+ * History of paid research searches of a project (RANKH-49, shared with the
+ * later research tasks through `kind`). The newest 20 per project and kind are
+ * kept; repeating a search updates its row.
+ */
+export const researchSearches = pgTable(
+  "research_searches",
+  {
+    ...idColumns("research_searches"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    kind: text("kind").notNull(), // keyword_ideas | ...
+    params: jsonb("params").notNull(),
+    paramsHash: text("params_hash").notNull(),
+    resultRows: integer("result_rows").notNull().default(0),
+    costUsd: doublePrecision("cost_usd").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastOpenedAt: timestamp("last_opened_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    paramsUnique: uniqueIndex("research_searches_project_kind_params_unique").on(
+      table.projectId,
+      table.kind,
+      table.paramsHash,
+    ),
+    recentIdx: index("research_searches_project_kind_opened_idx").on(
+      table.projectId,
+      table.kind,
+      table.lastOpenedAt.desc(),
     ),
   }),
 );

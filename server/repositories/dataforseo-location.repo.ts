@@ -1,6 +1,6 @@
 import { and, asc, eq, ilike, inArray, ne, sql } from "drizzle-orm";
 
-import { db } from "#server/db";
+import { db, runInTransaction } from "#server/db";
 import { dataforseoLocations } from "#server/db/schema.postgres";
 
 export type DataForSeoLocationRow = {
@@ -9,6 +9,12 @@ export type DataForSeoLocationRow = {
   countryIsoCode: string;
   locationType: string;
   defaultLanguageCode: string;
+};
+
+/** A location with the languages the provider's research data covers for it. */
+export type DataForSeoLocationCoverageRow = DataForSeoLocationRow & {
+  /** Null = the research data does not cover this location. */
+  labsLanguageCodes: string[] | null;
 };
 
 const SELECTION = {
@@ -110,4 +116,55 @@ export async function upsertMany(
         updatedAt: sql`now()`,
       },
     });
+}
+
+/**
+ * The country row of an ISO code, with its research coverage. Research data is
+ * national, so a city or region asks its country.
+ */
+export async function findCountryWithCoverage(
+  countryIsoCode: string,
+): Promise<DataForSeoLocationCoverageRow | undefined> {
+  const [row] = await db
+    .select({
+      ...SELECTION,
+      labsLanguageCodes: dataforseoLocations.labsLanguageCodes,
+    })
+    .from(dataforseoLocations)
+    .where(
+      and(
+        eq(dataforseoLocations.countryIsoCode, countryIsoCode),
+        eq(dataforseoLocations.locationType, "Country"),
+      ),
+    )
+    .limit(1);
+  return row;
+}
+
+/**
+ * Replaces the research coverage: the given locations get their language
+ * codes, every other location gets NULL (not covered). In one transaction, so
+ * a failed sync leaves the old coverage in place.
+ */
+export async function replaceLabsLanguageCodes(
+  coverage: { locationCode: number; languageCodes: string[] }[],
+): Promise<void> {
+  await runInTransaction(async () => {
+    await db
+      .update(dataforseoLocations)
+      .set({ labsLanguageCodes: null })
+      .where(sql`${dataforseoLocations.labsLanguageCodes} IS NOT NULL`);
+    for (let i = 0; i < coverage.length; i += 200) {
+      const batch = coverage
+        .slice(i, i + 200)
+        .map((row) => ({ location_code: row.locationCode, codes: row.languageCodes }));
+      await db.execute(sql`
+        UPDATE dataforseo_locations AS l
+        SET labs_language_codes = ARRAY(SELECT jsonb_array_elements_text(v.codes))
+        FROM jsonb_to_recordset(${JSON.stringify(batch)}::jsonb)
+          AS v(location_code integer, codes jsonb)
+        WHERE l.location_code = v.location_code
+      `);
+    }
+  });
 }

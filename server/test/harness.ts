@@ -124,6 +124,10 @@ const TABLES = [
   "spend_reservations",
   "spend_skips",
   "serp_day_withheld",
+  // Keyword research (RANKH-49). Both cascade from projects; named so a kept
+  // metric or a history row never survives into another test.
+  "project_keyword_metrics",
+  "research_searches",
 ] as const;
 
 /**

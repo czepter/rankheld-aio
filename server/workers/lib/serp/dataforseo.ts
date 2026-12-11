@@ -1152,3 +1152,34 @@ export async function fetchDataForSeoLanguages(): Promise<
       (row) => row.languageCode.length > 0 && row.languageName.length > 0,
     );
 }
+
+const LABS_LOCATIONS_PATH = "/v3/dataforseo_labs/locations_and_languages";
+
+export type DataForSeoLabsCoverageRaw = {
+  locationCode: number;
+  languageCodes: string[];
+};
+
+/**
+ * The countries and languages the provider's research data (Labs) covers. A
+ * free reference call. One entry per location with at least one language.
+ */
+export async function fetchDataForSeoLabsCoverage(): Promise<
+  DataForSeoLabsCoverageRaw[]
+> {
+  const payload = await getJson(LABS_LOCATIONS_PATH);
+  return extractResultRows(payload)
+    .map((row) => ({
+      locationCode: asNumberOrNull(row.location_code) ?? 0,
+      languageCodes: (Array.isArray(row.available_languages)
+        ? row.available_languages
+        : []
+      )
+        .map((language) =>
+          isRecord(language) ? asString(language.language_code) : "",
+        )
+        .map((code) => code.toLowerCase())
+        .filter((code) => code.length > 0),
+    }))
+    .filter((row) => row.locationCode > 0 && row.languageCodes.length > 0);
+}

@@ -566,3 +566,37 @@ export async function listRankStates(
 
   return rows as unknown as TrackedKeywordRankState[];
 }
+
+/**
+ * The normalised keywords, out of `normalizedKeywords`, that this project
+ * tracks in this market (any device, paused or not). One query per 1,000
+ * keywords. A tracking that RANKH-47 archives will need `archived_at IS NULL`
+ * here: this is the one place that decides "tracked" for keyword research.
+ */
+export async function listTrackedInMarket(
+  projectId: number,
+  locationCode: number,
+  languageCode: string,
+  normalizedKeywords: string[],
+): Promise<Set<string>> {
+  const tracked = new Set<string>();
+  for (let i = 0; i < normalizedKeywords.length; i += 1000) {
+    const rows = await db
+      .selectDistinct({ normalizedKeyword: serpKeywords.normalizedKeyword })
+      .from(trackedKeywords)
+      .innerJoin(serpKeywords, eq(serpKeywords.id, trackedKeywords.serpKeywordId))
+      .where(
+        and(
+          eq(trackedKeywords.projectId, projectId),
+          eq(serpKeywords.locationCode, locationCode),
+          eq(serpKeywords.languageCode, languageCode),
+          inArray(
+            serpKeywords.normalizedKeyword,
+            normalizedKeywords.slice(i, i + 1000),
+          ),
+        ),
+      );
+    for (const row of rows) tracked.add(row.normalizedKeyword);
+  }
+  return tracked;
+}
