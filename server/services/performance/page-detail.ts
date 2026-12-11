@@ -11,6 +11,7 @@ import {
   getInpStatus,
   getLcpStatus,
 } from "#server/services/cwv/report";
+import { getPageAnalytics } from "#server/services/analytics/read";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { projectDomain } from "#server/services/serp/constants";
@@ -204,6 +205,18 @@ export async function getProjectPageDetail(
 
   const googleIndex = await getPageGoogleIndex(canonicalPageRecord);
 
+  // "Nach dem Klick": organic landing page numbers from the analytics archive;
+  // null without an analytics property. Never a live call.
+  const analytics = await getPageAnalytics({
+    projectId: project.id,
+    pageIds: equivalentPageIds,
+    range: { startDate: filters.startDate, endDate: filters.endDate },
+    comparisonRange: {
+      startDate: comparisonFilters.startDate,
+      endDate: comparisonFilters.endDate,
+    },
+  });
+
   const propertyRows = await gscPropertyRepo.findByProjectIds([project.id]);
   const propertyIds = propertyRows.map((p) => p.id);
   const keywordQueryRows = await keywordQueryRepo.listByProjectId(project.id);
@@ -219,6 +232,7 @@ export async function getProjectPageDetail(
       cwv,
       googleIndex,
       serpKeywords,
+      analytics,
       page: {
         id: canonicalPage.cuid,
         url: canonicalPage.url,
@@ -333,6 +347,7 @@ export async function getProjectPageDetail(
     cwv,
     googleIndex,
     serpKeywords,
+    analytics,
     queries,
     topQuery: queries[0] ?? null,
     // Always "all" — see this function's doc comment.

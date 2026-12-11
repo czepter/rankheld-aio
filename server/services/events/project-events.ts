@@ -43,6 +43,20 @@ function mapProjectEventToLog(event: ProjectEvent) {
     };
   }
 
+  if (event.type === "ga-backfill-complete") {
+    return {
+      title: "Analytics Backfill abgeschlossen",
+      detail: `${formatEventNumber(Number(event.metadata.daily_rows ?? 0))} Tage, ${formatEventNumber(Number(event.metadata.landing_page_rows ?? 0))} Landingpage-Zeilen`,
+    };
+  }
+
+  if (event.type === "ga-incremental-complete") {
+    return {
+      title: "Analytics Sync abgeschlossen",
+      detail: `${formatEventNumber(Number(event.metadata.daily_rows ?? 0))} Tage, ${formatEventNumber(Number(event.metadata.landing_page_rows ?? 0))} Landingpage-Zeilen`,
+    };
+  }
+
   if (event.type === "error") {
     return {
       title: "Fehler",
@@ -222,6 +236,29 @@ export function createGscBackfillCompleteEvent(
       page_count: pageCount,
       total_rows_written: totalRowsWritten,
       level,
+    },
+  };
+}
+
+/** Create a Google Analytics sync completion event. */
+export function createGaSyncCompleteEvent(
+  kind: "backfill" | "incremental",
+  counts: {
+    dailyRows: number;
+    landingPageRows: number;
+    windows: number;
+    propertyId: number;
+  },
+): ProjectEvent {
+  return {
+    type:
+      kind === "backfill" ? "ga-backfill-complete" : "ga-incremental-complete",
+    timestamp: new Date().toISOString(),
+    metadata: {
+      daily_rows: counts.dailyRows,
+      landing_page_rows: counts.landingPageRows,
+      windows: counts.windows,
+      property_id: counts.propertyId,
     },
   };
 }

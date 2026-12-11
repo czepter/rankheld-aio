@@ -1,5 +1,6 @@
 import * as projectSetupRepo from "#server/repositories/project-setup.repo";
 import * as userPropertyRepo from "#server/repositories/user-property.repo";
+import { getAnalyticsGate } from "#server/services/analytics/gate";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { withDbRetry } from "#server/utils/db-retry";
 import {
@@ -23,7 +24,11 @@ async function loadSetupState(
   userId: string,
   projectCuid: string,
   now: Date,
-): Promise<{ steps: SetupStep[]; dismissal: SetupDismissal | null }> {
+): Promise<{
+  steps: SetupStep[];
+  dismissal: SetupDismissal | null;
+  gates: NonNullable<SetupProgress["gates"]>;
+}> {
   const project = await requireOwnedProject(userId, projectCuid);
   const sitemapSince = new Date(
     now.getTime() - SETUP_SITEMAP_LOOKBACK_DAYS * DAY_MS,
@@ -43,9 +48,12 @@ async function loadSetupState(
   // deletion race, which reads as "not found" like any other missing project.
   if (!facts) throw new ServiceError(404, "Project not found");
 
+  const analytics = await getAnalyticsGate(project.id);
+
   return {
     steps: deriveSetupSteps(facts),
     dismissal: normalizeDismissal(dismissalRow?.value),
+    gates: { analytics: analytics.status },
   };
 }
 
@@ -59,8 +67,12 @@ export async function getProjectSetupProgress(
   projectCuid: string,
   now: Date = new Date(),
 ): Promise<SetupProgress> {
-  const { steps, dismissal } = await loadSetupState(userId, projectCuid, now);
-  return buildSetupProgress(steps, dismissal);
+  const { steps, dismissal, gates } = await loadSetupState(
+    userId,
+    projectCuid,
+    now,
+  );
+  return { ...buildSetupProgress(steps, dismissal), gates };
 }
 
 /**
@@ -76,7 +88,7 @@ export async function dismissProjectSetupChecklist(
   projectCuid: string,
   now: Date = new Date(),
 ): Promise<SetupProgress> {
-  const { steps } = await loadSetupState(userId, projectCuid, now);
+  const { steps, gates } = await loadSetupState(userId, projectCuid, now);
 
   const dismissal: SetupDismissal = {
     openRequired: openRequiredSteps(steps),
@@ -89,5 +101,5 @@ export async function dismissProjectSetupChecklist(
     now,
   );
 
-  return buildSetupProgress(steps, dismissal);
+  return { ...buildSetupProgress(steps, dismissal), gates };
 }
