@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   chooseValueBasis,
   OPPORTUNITY_WEIGHTS,
+  percentileLookup,
   percentileOf,
   reachabilityOf,
   scoreOpportunities,
+  valueMissingReasonOf,
   valueRawOf,
   type OpportunityCandidate,
 } from "../opportunity-score";
@@ -180,5 +182,69 @@ describe("valueRawOf", () => {
   it("is null without a landing row and a zero count for a page without events", () => {
     expect(valueRawOf(null, "key_events")).toBeNull();
     expect(valueRawOf(events(0), "key_events")).toBe(0);
+  });
+});
+
+describe("valueMissingReasonOf", () => {
+  it("tells a missing landing page from too few sessions", () => {
+    expect(valueMissingReasonOf(null, "key_events")).toBe("no_landing_page");
+    expect(valueMissingReasonOf(null, "engagement_rate")).toBe(
+      "no_landing_page",
+    );
+    expect(
+      valueMissingReasonOf(
+        { sessions: 9, engagedSessions: 9, keyEvents: 0 },
+        "engagement_rate",
+      ),
+    ).toBe("too_few_sessions");
+    expect(
+      valueMissingReasonOf(
+        { sessions: 9, engagedSessions: 9, keyEvents: 0 },
+        "key_events",
+      ),
+    ).toBeNull();
+  });
+
+  it("is set on scored pages exactly when the value is missing", () => {
+    const [a, b] = scoreOpportunities(
+      [
+        candidate("https://example.com/a", 10, 8, events(1)),
+        candidate("https://example.com/b", 10, 8, null),
+      ],
+      { valueBasis: "key_events" },
+    );
+    expect(a!.valueMissingReason).toBeNull();
+    expect(b!.valueMissingReason).toBe("no_landing_page");
+  });
+});
+
+describe("percentileLookup", () => {
+  it("matches percentileOf for every value, ties included", () => {
+    const population = [5, 1, 5, 3, 9, 1, 1, 7, 0, 0.5];
+    const lookup = percentileLookup(population);
+    for (const value of population) {
+      expect(lookup.get(value)).toBeCloseTo(
+        percentileOf(value, population),
+        12,
+      );
+    }
+  });
+
+  it("scores 50,000 candidates in well under two seconds", () => {
+    const candidates = Array.from({ length: 50_000 }, (_, index) =>
+      candidate(
+        `https://example.com/page-${index}`,
+        10 + (index % 997),
+        4 + (index % 1600) / 100,
+        index % 3 === 0 ? null : events(index % 41),
+      ),
+    );
+    const started = performance.now();
+    const scored = scoreOpportunities(candidates, { valueBasis: "key_events" });
+    const elapsed = performance.now() - started;
+
+    expect(scored).toHaveLength(50_000);
+    // The quadratic version needed ~90 s here; this is a generous bound.
+    expect(elapsed).toBeLessThan(2000);
   });
 });

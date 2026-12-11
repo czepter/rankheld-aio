@@ -1,6 +1,7 @@
 import type {
   OPPORTUNITY_WEIGHTS,
   OpportunityValueBasis,
+  OpportunityValueMissingReason,
 } from "../utils/opportunity-score";
 
 export type SearchOpportunityQuery = {
@@ -37,6 +38,8 @@ export type SearchOpportunityRow = {
   reachability: SearchOpportunityPart<number> & { avgPosition: number };
   /** True when the page has no matched analytics row (or too few sessions). */
   valueMissing: boolean;
+  /** Why the value is missing; null while it is present. */
+  valueMissingReason: OpportunityValueMissingReason | null;
   topQueries: SearchOpportunityQuery[];
 };
 
@@ -49,6 +52,17 @@ export type SearchOpportunitiesResponse = {
   /** Rows of the project without a business value, whatever the filter. */
   valueMissingCount: number;
   window: { startDate: string; endDate: string } | null;
+  /**
+   * How much analytics data the window holds: first and last day with a
+   * landing-page row and how many of the `windowDays` days have one. A low
+   * `daysWithData` means the business value rests on sparse data.
+   */
+  analyticsCoverage: {
+    firstDay: string | null;
+    lastDay: string | null;
+    daysWithData: number;
+    windowDays: number;
+  } | null;
   computedAt: string | null;
   weights: typeof OPPORTUNITY_WEIGHTS;
   analytics: {

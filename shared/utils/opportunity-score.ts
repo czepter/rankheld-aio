@@ -26,7 +26,7 @@ export const OPPORTUNITY_WINDOW_DAYS = 28;
 /** Sessions a page needs before its engagement rate counts as a value. */
 export const OPPORTUNITY_MIN_SESSIONS_FOR_RATE = 10;
 
-/** Pages whose pair list is shown per row. */
+/** Queries listed per page (the page's candidate queries with most impressions). */
 export const OPPORTUNITY_TOP_QUERIES = 5;
 
 /** Weights of the three parts; they sum to 1. */
@@ -76,6 +76,14 @@ export type OpportunityLandingTotals = {
   keyEvents: number;
 };
 
+/**
+ * Why a page has no business value: no analytics row belongs to its URL, or
+ * (engagement-rate fallback only) its landing page had too few sessions for a
+ * rate to mean anything.
+ */
+export type OpportunityValueMissingReason =
+  "no_landing_page" | "too_few_sessions";
+
 export type ScoredOpportunity = OpportunityCandidate & {
   /**
    * Business value in the project's basis: key events, or the engagement
@@ -83,6 +91,8 @@ export type ScoredOpportunity = OpportunityCandidate & {
    * sessions for the rate).
    */
   valueRaw: number | null;
+  /** Null while the value is present. */
+  valueMissingReason: OpportunityValueMissingReason | null;
   /** Raw reachability, 1.0 at position 4 and 0.06 at position 20. */
   reachRaw: number;
   demandPct: number;
@@ -125,6 +135,29 @@ export function percentileOf(
 }
 
 /**
+ * Percentile of every distinct value of `population`, in O(n log n): the
+ * population is sorted once and each run of equal values gets
+ * `(values below + 0.5 × values equal) / n`. Same result as calling
+ * {@link percentileOf} per value, which is O(n) each and made a project with
+ * tens of thousands of candidate pages block the worker for half a minute.
+ */
+export function percentileLookup(
+  population: readonly number[],
+): Map<number, number> {
+  const sorted = Float64Array.from(population).sort();
+  const lookup = new Map<number, number>();
+  const n = sorted.length;
+  let start = 0;
+  while (start < n) {
+    let end = start + 1;
+    while (end < n && sorted[end] === sorted[start]) end += 1;
+    lookup.set(sorted[start]!, (start + 0.5 * (end - start)) / n);
+    start = end;
+  }
+  return lookup;
+}
+
+/**
  * Which unit the business value is measured in: key events as soon as the
  * project has one anywhere in the window, otherwise the engagement rate.
  */
@@ -150,6 +183,15 @@ export function valueRawOf(
   return totals.engagedSessions / totals.sessions;
 }
 
+/** Why {@link valueRawOf} found no value for a page; null when it did. */
+export function valueMissingReasonOf(
+  totals: OpportunityLandingTotals | null,
+  valueBasis: OpportunityValueBasis,
+): OpportunityValueMissingReason | null {
+  if (valueRawOf(totals, valueBasis) !== null) return null;
+  return totals === null ? "no_landing_page" : "too_few_sessions";
+}
+
 /**
  * Ranks candidate pages. Each part is a percentile among the project's
  * candidate pages; a page without a value stays in the list with a value part
@@ -165,17 +207,18 @@ export function scoreOpportunities(
   const demandValues = candidates.map((c) => c.demandImpressions);
   const reachValues = candidates.map((c) => reachabilityOf(c.avgPosition));
   const rawValues = candidates.map((c) => valueRawOf(c.landing, valueBasis));
-  const valueValues = rawValues.filter(
-    (value): value is number => value !== null,
+  const demandPercentiles = percentileLookup(demandValues);
+  const reachPercentiles = percentileLookup(reachValues);
+  const valuePercentiles = percentileLookup(
+    rawValues.filter((value): value is number => value !== null),
   );
 
   const scored = candidates.map((candidate, index): ScoredOpportunity => {
     const reachRaw = reachValues[index]!;
     const valueRaw = rawValues[index]!;
-    const demandPct = percentileOf(candidate.demandImpressions, demandValues);
-    const reachPct = percentileOf(reachRaw, reachValues);
-    const valuePct =
-      valueRaw === null ? null : percentileOf(valueRaw, valueValues);
+    const demandPct = demandPercentiles.get(candidate.demandImpressions)!;
+    const reachPct = reachPercentiles.get(reachRaw)!;
+    const valuePct = valueRaw === null ? null : valuePercentiles.get(valueRaw)!;
 
     const score = Math.round(
       100 *
@@ -187,6 +230,7 @@ export function scoreOpportunities(
     return {
       ...candidate,
       valueRaw,
+      valueMissingReason: valueMissingReasonOf(candidate.landing, valueBasis),
       reachRaw,
       demandPct,
       valuePct,
