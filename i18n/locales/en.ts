@@ -1278,6 +1278,60 @@ export default {
       },
     },
   },
+  indexnow: {
+    title: "IndexNow",
+    googleNote:
+      "IndexNow is not supported by all search engines. Google does not take part; for Google the sitemap stays the way.",
+    noLastmod: "This sitemap names no change date, so only new URLs are sent.",
+    notConfirmed: "Key file not confirmed yet",
+    reason: {
+      foreign_host: "Not a host of this project",
+      host_not_verified: "Key file of this host not confirmed",
+      invalid_url: "Not a valid http(s) URL",
+      daily_cap: "Postponed because of the daily limit",
+    },
+    error: {
+      bad_request: "The search engine did not understand the request (400)",
+      key_invalid:
+        "The search engine could not find the key file or the key in it (403)",
+      url_host_mismatch:
+        "The URLs do not belong to the host, or the key has the wrong format (422)",
+      too_many_requests: "Too many requests, try again later (429)",
+      rejected: "The search engine refused the request",
+      unexpected_redirect: "The endpoint answered with a redirect",
+      server_error: "The search engine had an error (5xx)",
+      network_error: "The search engine could not be reached",
+      timeout: "The search engine did not answer in time",
+    },
+    hostState: {
+      verified: "{host}: found",
+      http: "{host}: {status}",
+      key_mismatch: "{host}: the file does not contain this key",
+      not_text_plain: "{host}: the file is not served as text/plain",
+      too_large: "{host}: the file is too large",
+      redirect_other_host: "{host}: redirects to another host",
+      too_many_redirects: "{host}: too many redirects",
+      timeout: "{host}: no answer in time",
+      fetch_failed: "{host}: could not be fetched",
+      unchecked: "{host}: not checked yet",
+    },
+    result: {
+      accepted: "Accepted",
+      rejected: "Refused",
+      failed: "Failed",
+    },
+    source: {
+      selection: "Selection",
+      pasted: "Pasted",
+      sitemap: "Sitemap",
+      auto: "Automatic",
+      mcp: "Agent",
+    },
+    autoSummary:
+      "{sent} sent, {deferred} postponed to tomorrow (daily limit {cap})",
+    agentPrompt:
+      "Create the file {fileName} in the web root of {host} with exactly this content: {key}. Serve it as text/plain and confirm it by fetching https://{host}/{fileName}.",
+  },
   exports: {
     button: "Export",
     selected: "Selection ({count})",
