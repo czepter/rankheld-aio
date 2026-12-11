@@ -13,6 +13,8 @@ import { processGscBackfill } from "./processors/gsc-backfill";
 import { processGscFreshnessProbe } from "./processors/gsc-freshness-probe";
 import { processGscSiteHealth } from "./processors/gsc-site-health";
 import { processGscIncremental } from "./processors/gsc-incremental";
+import { processGaBackfill } from "./processors/ga-backfill";
+import { processGaIncremental } from "./processors/ga-incremental";
 import { processPageDiscovery } from "./processors/page-discovery";
 import { processRenderingDetection } from "./processors/rendering-detect";
 import { processPageStatusCheck } from "./processors/page-status-check";
@@ -48,6 +50,7 @@ import {
   scheduleSerpReconcile,
   scheduleDailySiteAuditTick,
   scheduleGscSiteHealth,
+  scheduleGaIncremental,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -73,6 +76,10 @@ export async function startWorkers() {
   queueWorkers.push(createWorker("gsc-incremental", processGscIncremental, 4));
 
   queueWorkers.push(createWorker("gsc-site-health", processGscSiteHealth, 2));
+
+  queueWorkers.push(createWorker("ga-backfill", processGaBackfill, 1));
+
+  queueWorkers.push(createWorker("ga-incremental", processGaIncremental, 2));
 
   queueWorkers.push(createWorker("page-discovery", processPageDiscovery, 4));
 
@@ -168,6 +175,8 @@ export async function startWorkers() {
     cronJobs.push(siteAuditCron);
     const gscSiteHealthCron = await scheduleGscSiteHealth();
     cronJobs.push(gscSiteHealthCron);
+    const gaIncrementalCron = await scheduleGaIncremental();
+    cronJobs.push(gaIncrementalCron);
     log.info({ schedules: cronJobs.length }, "cron schedules registered");
   } catch (error) {
     log.error({ err: error }, "failed to set up cron schedules");

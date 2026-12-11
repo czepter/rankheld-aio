@@ -81,7 +81,7 @@ describe("queue job option policy", () => {
     const { queueJobOptions } = await import("./queues");
     const entries = Object.entries(queueJobOptions);
 
-    expect(entries.length).toBe(23);
+    expect(entries.length).toBe(25);
 
     for (const [key, options] of entries) {
       assertBounded(`${key}.removeOnFail`, options.removeOnFail);
@@ -117,7 +117,7 @@ describe("queue job option policy", () => {
     // Touching the Proxy is what builds the queues (they are lazy).
     void queues.gscBackfill;
 
-    expect(constructedQueues).toHaveLength(23);
+    expect(constructedQueues).toHaveLength(25);
     expect(
       constructedQueues.find((queue) => queue.name === "gsc-backfill")?.opts,
     ).toMatchObject({ defaultJobOptions: queueJobOptions.gscBackfill });

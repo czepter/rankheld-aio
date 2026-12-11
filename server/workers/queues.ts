@@ -98,6 +98,21 @@ const QUEUE_DEFINITIONS = {
       removeOnFail: { age: 30 * DAY, count: 100 },
     },
   },
+  /**
+   * Google Analytics (RANKH-65). The 14-month backfill is month by month and
+   * hard-limited by the property's token quota, so, like the Search Console
+   * backfill, a retry starts after a minute rather than 5s. The nightly run
+   * refetches four days and takes the defaults.
+   */
+  gaBackfill: {
+    name: "ga-backfill",
+    jobOptions: {
+      backoff: { type: "exponential", delay: 60_000 },
+      removeOnComplete: { age: 7 * DAY, count: 100 },
+      removeOnFail: { age: 30 * DAY, count: 100 },
+    },
+  },
+  gaIncremental: { name: "ga-incremental", jobOptions: {} },
   gscFreshnessProbe: { name: "gsc-freshness-probe", jobOptions: {} },
   gscIncremental: { name: "gsc-incremental", jobOptions: {} },
   /**
@@ -320,6 +335,8 @@ export const processorConfig = {
     name: "gsc-freshness-probe-processor",
   },
   gscIncremental: { concurrency: 4, name: "gsc-incremental-processor" },
+  gaBackfill: { concurrency: 1, name: "ga-backfill-processor" },
+  gaIncremental: { concurrency: 2, name: "ga-incremental-processor" },
   gscSiteHealth: { concurrency: 2, name: "gsc-site-health-processor" },
   pageStatusCheck: { concurrency: 4, name: "page-status-processor" },
   unassignedKeywordDerive: {
