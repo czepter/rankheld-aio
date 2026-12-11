@@ -1,8 +1,12 @@
 import { eq } from "drizzle-orm";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { db } from "#server/db";
-import { serpKeywords, serpTaskLog } from "#server/db/schema.postgres";
+import {
+  serpKeywords,
+  serpRankings,
+  serpTaskLog,
+} from "#server/db/schema.postgres";
 import type { serpMeasurements } from "#server/db/schema.postgres";
 import * as repo from "#server/repositories/serp-measurement.repo";
 import {
@@ -50,6 +54,78 @@ const ranking = (serpKeywordId: number, date: string) => ({
 });
 
 describeIntegration("serp-measurement.repo", () => {
+  describe("recordMeasuredResult: the day's SERP follows the measurement", () => {
+    const record = (
+      serpKeywordId: number,
+      status: "ok" | "partial",
+      taskId: string,
+    ) =>
+      repo.recordMeasuredResult({
+        ranking: {
+          ...ranking(serpKeywordId, "2026-10-05"),
+          features: [],
+          featureItems: [],
+          resultCount: 1,
+          seResultsCount: null,
+          checkUrl: null,
+          itemTypes: [],
+          spellCorrection: null,
+          refinementChips: [],
+          topDomain: "e.com",
+          topDomainRank: 1,
+          providerTaskId: taskId,
+          rawStorageKey: `${taskId}.json`,
+        },
+        measurement: measurement(serpKeywordId, "2026-10-05", {
+          status,
+          providerTaskId: taskId,
+        }),
+        providerTaskId: taskId,
+        measuredAt: AT,
+      });
+
+    const storedTaskIds = async (serpKeywordId: number) => {
+      const [row] = await db
+        .select()
+        .from(serpRankings)
+        .where(eq(serpRankings.serpKeywordId, serpKeywordId));
+      const day = await repo.findByUnitDate(serpKeywordId, "2026-10-05");
+      return {
+        ranking: row?.providerTaskId,
+        measurement: day?.providerTaskId,
+      };
+    };
+
+    it.each([
+      ["ok", "partial", "first"],
+      ["partial", "ok", "second"],
+      ["ok", "ok", "second"],
+      ["partial", "partial", "second"],
+    ] as const)("%s then %s keeps the %s result", async (a, b, kept) => {
+      await withCleanDb(async () => {
+        const unit = await makeSerpKeyword({
+          keyword: "k",
+          normalizedKeyword: "k",
+        });
+        await db.insert(serpTaskLog).values([
+          { serpKeywordId: unit.id, providerTaskId: "first" },
+          { serpKeywordId: unit.id, providerTaskId: "second" },
+        ]);
+
+        await record(unit.id, a, "first");
+        await record(unit.id, b, "second");
+
+        expect(await storedTaskIds(unit.id)).toEqual({
+          ranking: kept,
+          measurement: kept,
+        });
+        // The second task is closed either way, or it would block the unit.
+        const logs = await db.select().from(serpTaskLog);
+        expect(logs.every((row) => row.retrievedAt !== null)).toBe(true);
+      });
+    });
+  });
+
   it("recordMeasuredResult writes ranking, measurement and last_measured_at together", async () => {
     await withCleanDb(async () => {
       const unit = await makeSerpKeyword({
