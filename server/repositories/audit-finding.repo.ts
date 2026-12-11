@@ -63,6 +63,23 @@ export async function insertMany(
   }
 }
 
+/**
+ * Tells the planner about a run that was only just written. Until the next
+ * automatic analyze it may take such a run for empty and read one side of a
+ * comparison once per row of the other, which takes minutes at 10,000 pages.
+ */
+export async function analyzeCrawl(
+  executor: AuditFindingExecutor,
+): Promise<void> {
+  await executor.execute(sql`analyze ${auditPages}, ${auditLinks}`);
+}
+
+export async function analyzeFindings(
+  executor: AuditFindingExecutor,
+): Promise<void> {
+  await executor.execute(sql`analyze ${auditFindings}`);
+}
+
 /* ── Queries of the checks that need more than one page ─────────────────── */
 
 export type DuplicateMember = {

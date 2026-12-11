@@ -19,6 +19,8 @@ type TechnicalPageRow = {
   cwvStatus: CwvStatus | null;
   inSitemap: boolean;
   sitemapState: "listed" | "redirect-target-listed" | "missing";
+  noindexWithClicks?: boolean;
+  canonicalElsewhereWithClicks?: boolean;
 };
 
 type TechnicalOverview = {
@@ -37,6 +39,7 @@ definePageMeta({ middleware: "auth", layout: "app", title: "Seiten" });
 const route = useRoute();
 const router = useRouter();
 const localePath = useLocalePath();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 
 const emptyOverview = (): TechnicalOverview => ({
@@ -95,6 +98,14 @@ const activeProblem = computed(() =>
       : route.query.problem,
   ),
 );
+
+const problemLabel = computed(() => {
+  const problem = activeProblem.value;
+  if (!problem) return "";
+  return "labelKey" in problem && problem.labelKey
+    ? t(problem.labelKey)
+    : problem.label;
+});
 
 const clearProblem = () => {
   const { problem: _problem, ...query } = route.query;
@@ -266,10 +277,12 @@ const toggleStripFilter = (key: string) => {
       <RhButton
         v-if="activeProblem"
         variant="secondary"
-        :aria-label="`Filter entfernen: ${activeProblem.label}`"
+        :aria-label="
+          t('listPages.pages.removeFilter', { filter: problemLabel })
+        "
         @click="clearProblem"
       >
-        {{ activeProblem.label }} ✕
+        {{ problemLabel }} ✕
       </RhButton>
       <template #actions>
         <RhButton

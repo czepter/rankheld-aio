@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { formatCount, formatTimestampDay } from "~/utils/detail-format";
+import {
+  formatCount,
+  formatTimestampDay,
+  timestampIsoDay,
+} from "~/utils/detail-format";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { displayProjectRelativeUrl } from "~/utils/prototype-format";
 import type { ChangeFilter } from "~/utils/audit-results";
@@ -226,6 +230,7 @@ const cell = "py-2.5 pr-4 align-top";
     <AppNoteCreateDialog
       v-model:open="noting"
       :project-id="projectId"
+      :default-date="timestampIsoDay(run.createdAt)"
       :default-pages="notedPages"
       :default-note="noteText"
       @created="noted = true"

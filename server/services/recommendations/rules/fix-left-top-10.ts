@@ -33,6 +33,6 @@ export function fixLeftTop10(facts: RuleFacts): RuleOutput {
       from: example.previousRank!,
       to: example.rank ?? "100+",
     },
-    path: "/serp-tracking/keywords",
+    path: "/serp-tracking/keywords?view=leftTop10",
   };
 }

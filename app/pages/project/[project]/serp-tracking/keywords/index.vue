@@ -35,7 +35,16 @@ const router = useRouter();
 /* "?add=1" is how the header search opens the add dialog. The query goes away
    again, so that a reload does not open it a second time. */
 const clearAddQuery = () =>
-  router.replace({ query: { ...route.query, add: undefined } });
+  router.replace({
+    query: { ...route.query, add: undefined, keyword: undefined },
+  });
+/* "?keyword=" fills the dialog, as "Maßnahmen" links it. Read once: the query
+   is gone as soon as the dialog is open. */
+const addKeywords = ref(
+  [route.query.keyword ?? []]
+    .flat()
+    .filter((value): value is string => typeof value === "string"),
+);
 const localePath = useLocalePath();
 const { t } = useI18n();
 const projectId = route.params.project as string;
@@ -439,8 +448,12 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
         <AppTrackKeywordDialog
           :project-id="projectId"
           :default-open="route.query.add === '1'"
+          :initial-keywords="addKeywords"
           @default-opened="clearAddQuery"
-          @tracked="refresh"
+          @tracked="
+            addKeywords = [];
+            refresh();
+          "
         />
       </template>
     </RhPageHeader>

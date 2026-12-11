@@ -15,6 +15,6 @@ export function fixNoindexWithTraffic(facts: RuleFacts): RuleOutput {
       url: found.exampleUrl ?? "",
       clicks: found.exampleClicks ?? 0,
     },
-    path: "/onpage/pages",
+    path: "/onpage/pages?problem=noindex",
   };
 }

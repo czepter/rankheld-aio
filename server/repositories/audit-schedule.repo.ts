@@ -1,7 +1,7 @@
 import { and, eq, lte } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { auditSchedules, projects } from "#server/db/schema.postgres";
+import { auditSchedules, projects, user } from "#server/db/schema.postgres";
 
 export type AuditScheduleRow = typeof auditSchedules.$inferSelect;
 
@@ -58,4 +58,22 @@ export async function markTried(
     .update(auditSchedules)
     .set({ ...values, updatedAt: new Date() })
     .where(eq(auditSchedules.projectId, projectId));
+}
+
+/** Whether a project's schedule mails, and who would read it. */
+export async function findNotificationContext(projectId: number) {
+  const rows = await db
+    .select({
+      notifyOnNewCritical: auditSchedules.notifyOnNewCritical,
+      projectCuid: projects.cuid,
+      projectName: projects.name,
+      ownerEmail: user.email,
+      ownerLocale: user.locale,
+    })
+    .from(auditSchedules)
+    .innerJoin(projects, eq(projects.id, auditSchedules.projectId))
+    .innerJoin(user, eq(user.id, projects.userId))
+    .where(eq(auditSchedules.projectId, projectId))
+    .limit(1);
+  return rows[0] ?? null;
 }

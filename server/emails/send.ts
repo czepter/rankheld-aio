@@ -29,6 +29,10 @@ import {
   type RankingSummaryProps,
 } from "./templates/rankingSummary";
 import { rankingAlert, type RankingAlertProps } from "./templates/rankingAlert";
+import {
+  auditCritical,
+  type AuditCriticalProps,
+} from "./templates/auditCritical";
 import { emailStrings, type EmailLocale } from "./i18n";
 import { componentLogger } from "#server/infra/logger";
 
@@ -57,6 +61,10 @@ type TemplateMap = {
     props: RankingAlertProps;
     subjectKey: "rankingAlert";
   };
+  AuditCritical: {
+    props: AuditCriticalProps;
+    subjectKey: "auditCritical";
+  };
 };
 
 type TemplateName = keyof TemplateMap;
@@ -73,6 +81,7 @@ const renderers: {
   GscAuthExpired: gscAuthExpired,
   RankingSummary: rankingSummary,
   RankingAlert: rankingAlert,
+  AuditCritical: auditCritical,
 };
 
 const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
@@ -83,6 +92,7 @@ const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
   GscAuthExpired: "gscAuthExpired",
   RankingSummary: "rankingSummary",
   RankingAlert: "rankingAlert",
+  AuditCritical: "auditCritical",
 };
 
 let cachedTransporter: Transporter | null = null;

@@ -223,6 +223,12 @@ const MOVERS_BASIS = `${formatDayRange(
   <div class="px-[34px] pt-[30px] pb-14">
     <RhPageHeader title="Übersicht">
       <template #actions>
+        <RhButton
+          variant="secondary"
+          :to="localePath(`${projectBase}/recommendations`)"
+        >
+          {{ t("recommendations.title") }}
+        </RhButton>
         <RhButton variant="secondary" :to="newNotePath">
           <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
           Notiz

@@ -56,6 +56,17 @@ export const emailStrings = {
       cta: "Google Search Console neu verbinden",
       note: "Nach dem erneuten Verbinden laufen die geplanten Synchronisierungen wieder an.",
     },
+    auditCritical: {
+      subject: "{projectName}: {headline}",
+      headlineOne: "1 neues kritisches Problem",
+      headlineMany: "{count} neue kritische Probleme",
+      intro:
+        "Der geplante Site-Audit für {projectName} vom {date} hat gefunden, was im Lauf davor nicht da war.",
+      pagesOne: "1 Seite",
+      pagesMany: "{count} Seiten",
+      cta: "Probleme ansehen",
+      note: "Abschalten lässt sich diese Mail im Zeitplan des Site-Audits.",
+    },
     rankingSummary: {
       subject: "Wochenbericht {projectName}: {headline}",
       eyebrow: "Wochenbericht · KW {week}",
@@ -204,6 +215,17 @@ export const emailStrings = {
       googleAccount: "Google account",
       cta: "Reconnect Google Search Console",
       note: "Scheduled syncs will continue after the connection is refreshed.",
+    },
+    auditCritical: {
+      subject: "{projectName}: {headline}",
+      headlineOne: "1 new critical issue",
+      headlineMany: "{count} new critical issues",
+      intro:
+        "The scheduled site audit of {projectName} on {date} found what was not there in the run before.",
+      pagesOne: "1 page",
+      pagesMany: "{count} pages",
+      cta: "View issues",
+      note: "You can switch this email off in the site audit schedule.",
     },
     rankingSummary: {
       subject: "Weekly report {projectName}: {headline}",

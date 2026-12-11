@@ -217,7 +217,9 @@ export async function evaluateRun(run: AuditRunRow): Promise<Evaluation> {
   const facts = await runFacts(run);
 
   await findingRepo.replaceByRun(run.id, async (tx) => {
+    await findingRepo.analyzeCrawl(tx);
     await writeFindings(run, facts, tx);
+    await findingRepo.analyzeFindings(tx);
     if (previous) await findingRepo.markNew(run.id, previous.id, tx);
   });
 

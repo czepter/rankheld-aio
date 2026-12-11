@@ -629,6 +629,7 @@ export default {
       removePattern: "Remove pattern {pattern}",
     },
     schedule: {
+      notify: "Email me about new critical issues",
       title: "Schedule",
       off: "Off",
       weekly: "Weekly",
@@ -1273,6 +1274,19 @@ export default {
       metaRobots: "Meta robots",
       clickDepth: "Click depth",
       inboundLinks: "Inbound links",
+      query: "Query",
+      page: "Page",
+      group: "Group",
+      keywords: "Keywords",
+      clicks: "Clicks",
+      impressions: "Impressions",
+      ctr: "CTR (%)",
+      position: "Avg. position",
+      change7d: "Change (7 d)",
+      targetPage: "Target page",
+      targetStatus: "Target status",
+      firstSeen: "First data",
+      lastSeen: "Last data",
     },
   },
   common: {
@@ -1489,6 +1503,7 @@ export default {
       localOut: "not listed",
     },
     audit: {
+      start: "Start an audit",
       none: "No site audit has run yet.",
       notFetched: "Not fetched in the audit of {date}.",
       title: "Title",
@@ -1810,6 +1825,7 @@ export default {
         top3: "Rank 1–3",
         top10: "Rank 4–10",
         top100: "Rank 11–100",
+        leftTop10: "Left the top 10",
         winners: "Winners",
         losers: "Losers",
         clear: "Remove filter: {view}",
@@ -2308,6 +2324,11 @@ export default {
     },
     competitors: {
       suggestionsFailed: "The suggestions could not be loaded.",
+    },
+    pages: {
+      filterNoindex: "noindex, with clicks",
+      filterCanonicalElsewhere: "Canonical to another URL, with clicks",
+      removeFilter: "Remove filter: {filter}",
     },
     opportunities: {
       shownTotal: "{count} shown",

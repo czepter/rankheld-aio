@@ -2184,6 +2184,10 @@ export const auditSchedules = pgTable("audit_schedules", {
   options: jsonb("options").$type<AuditOptions>().notNull(),
   nextRunAt: timestamp("next_run_at").notNull(),
   enabled: boolean("enabled").notNull().default(true),
+  /** Mail the owner when a scheduled run finds new critical problems. */
+  notifyOnNewCritical: boolean("notify_on_new_critical")
+    .notNull()
+    .default(true),
   /** Why the last due run did not start. */
   lastSkipReason: text("last_skip_reason"),
   lastSkippedAt: timestamp("last_skipped_at"),
