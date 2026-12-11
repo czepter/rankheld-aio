@@ -545,7 +545,6 @@ export async function computeProjectRecommendations(
 
   const plan = planCards<CardCandidate>({
     maxOpenCards: MAX_OPEN_CARDS,
-    today,
     existingOpen: existingOpen.map((card) => ({
       id: card.id,
       pageUrl: card.pageUrl,
