@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { UnrecoverableError } from "bullmq";
 
 import { getRedis } from "#server/infra/redis";
@@ -12,6 +14,18 @@ import {
 } from "#server/services/events/project-events";
 import { jobLogger } from "./job-logger";
 import { notifyGaAuthExpired } from "./ga-auth-expired-notification";
+
+/** Deletes the lock only while it still holds this job's token. */
+const RELEASE_LOCK_SCRIPT = `
+if redis.call("get", KEYS[1]) == ARGV[1] then
+  return redis.call("del", KEYS[1])
+end
+return 0
+`;
+
+export async function releaseGaLock(lockKey: string, token: string) {
+  await getRedis().eval(RELEASE_LOCK_SCRIPT, 1, lockKey, token);
+}
 
 export interface GaJob {
   data: {
@@ -31,11 +45,14 @@ export async function processGaJob(kind: GaJobKind, job: GaJob) {
   const { projectGaPropertyId, projectId } = job.data;
   const log = jobLogger(job).child({ projectGaPropertyId, projectId, kind });
   const lockKey = `ga-sync-lock:${projectGaPropertyId}`;
+  // A token of its own: a lock that expired and was taken by another job must
+  // not be deleted by this one when it finally finishes.
+  const lockToken = `${job.id}:${randomUUID()}`;
   let holdsLock = false;
 
   try {
     // Backfill and nightly run of one property must not overlap.
-    const acquired = await getRedis().set(lockKey, job.id, "NX", "EX", 1800);
+    const acquired = await getRedis().set(lockKey, lockToken, "NX", "EX", 1800);
     holdsLock = Boolean(acquired);
     if (!acquired) {
       log.info("another analytics sync holds the lock; skipping");
@@ -96,6 +113,6 @@ export async function processGaJob(kind: GaJobKind, job: GaJob) {
     );
     throw error;
   } finally {
-    if (holdsLock) await getRedis().del(lockKey);
+    if (holdsLock) await releaseGaLock(lockKey, lockToken);
   }
 }

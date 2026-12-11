@@ -1,3 +1,7 @@
+import {
+  requeueGaBackfill,
+  shouldRequeueBackfill,
+} from "#server/services/analytics/jobs";
 import type { Cron as CronSchedule } from "croner";
 import { Cron } from "croner";
 import {
@@ -1136,6 +1140,26 @@ export async function scheduleGaIncremental() {
           property.gaConnection.reauthRequiredAt
         ) {
           skipped++;
+          continue;
+        }
+
+        // The nightly run waits for the backfill. A backfill that failed or
+        // got lost would keep it waiting for ever, so queue it again.
+        if (property.backfillStatus !== "completed") {
+          if (shouldRequeueBackfill(property)) {
+            try {
+              await requeueGaBackfill(property);
+              queued++;
+            } catch (error) {
+              log.error(
+                { err: error, projectGaPropertyId: property.id },
+                "failed to queue the analytics backfill again",
+              );
+              failed++;
+            }
+          } else {
+            skipped++;
+          }
           continue;
         }
 

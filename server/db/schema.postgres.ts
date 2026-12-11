@@ -348,7 +348,7 @@ export const gaConnections = pgTable("ga_connections", {
   ...idColumns("ga_connections"),
   userId: text("user_id")
     .notNull()
-    .references(() => user.id),
+    .references(() => user.id, { onDelete: "cascade" }),
   googleAccountEmail: text("google_account_email").notNull(),
   accessTokenEncrypted: text("access_token_encrypted").notNull(),
   refreshTokenEncrypted: text("refresh_token_encrypted").notNull(),

@@ -24,6 +24,7 @@ import {
   type GaTransport,
 } from "./ga-transport";
 import { gateOfProperty } from "./gate";
+import { ANALYTICS_MESSAGES, analyticsMessageData } from "./messages";
 
 export const ANALYTICS_REPORT_KEYS = [
   "page_performance",
@@ -456,8 +457,9 @@ export function mergeMetadata(items: GaReportMetadata[]): string[] {
   return codes;
 }
 
+/** Keyed by the project's property row, not by Google's property id. */
 function cacheKey(
-  propertyId: string,
+  propertyRowId: number,
   report: AnalyticsReportKey,
   params: AnalyticsReportParams,
 ) {
@@ -474,7 +476,7 @@ function cacheKey(
     )
     .digest("hex")
     .slice(0, 24);
-  return `ga:report:${propertyId}:${report}:${hash}`;
+  return `ga:report:${propertyRowId}:${report}:${hash}`;
 }
 
 export type RunReportDeps = {
@@ -517,7 +519,7 @@ export async function runAnalyticsReport(
   }
 
   const cache = deps.cache ?? redisCache;
-  const key = cacheKey(property.propertyId, report, params);
+  const key = cacheKey(property.id, report, params);
   const hit = await cache.get(key).catch(() => null);
   if (hit) {
     return { ...(JSON.parse(hit) as AnalyticsReportResult), cached: true };
@@ -546,11 +548,20 @@ export async function runAnalyticsReport(
     return answer;
   } catch (error) {
     if (error instanceof GaClientError) {
-      if (error.code === "QUOTA_ERROR" || error.code === "RATE_LIMIT") {
+      // Google's own quota and our per-property limiter are different
+      // problems: the first one needs a pause, the second one a retry soon.
+      if (error.code === "QUOTA_ERROR") {
         throw new ServiceError(
           429,
-          "Analytics-Kontingent erreicht, bitte später erneut",
-          { code: "analytics_quota_exceeded" },
+          ANALYTICS_MESSAGES.quotaExceeded.en,
+          analyticsMessageData("quotaExceeded", "analytics_quota_exceeded"),
+        );
+      }
+      if (error.code === "RATE_LIMIT") {
+        throw new ServiceError(
+          429,
+          ANALYTICS_MESSAGES.rateLimited.en,
+          analyticsMessageData("rateLimited", "analytics_rate_limited"),
         );
       }
       if (error.code === "AUTH_ERROR") {

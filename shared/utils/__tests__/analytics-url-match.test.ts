@@ -36,6 +36,16 @@ describe("matchLandingPage", () => {
     expect(matchLandingPage("", "/blog/post", pages)).toBeNull();
   });
 
+  it("decodes percent-encoding on both sides", () => {
+    const umlaut = [{ id: 7, url: "https://example.com/%C3%BCber-uns" }];
+    expect(matchLandingPage("example.com", "/über-uns", umlaut)).toBe(7);
+    expect(matchLandingPage("example.com", "/%C3%9Cber-uns/", umlaut)).toBe(7);
+    const decoded = [{ id: 8, url: "https://example.com/über-uns" }];
+    expect(matchLandingPage("example.com", "/%C3%BCber-uns", decoded)).toBe(8);
+    // An invalid sequence does not throw and does not match by accident.
+    expect(matchLandingPage("example.com", "/%E0%A4%A", umlaut)).toBeNull();
+  });
+
   it("does not match another host", () => {
     expect(
       matchLandingPage("shop.example.com", "/blog/post", pages),

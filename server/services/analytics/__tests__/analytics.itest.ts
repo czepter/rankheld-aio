@@ -9,14 +9,22 @@ import {
   projectGaProperties,
 } from "#server/db/schema.postgres";
 import { describeIntegration, truncateAll } from "#server/test/harness";
-import { makePage, makeProject, makeUser } from "#server/test/factories";
-import { ServiceError } from "#server/services/errors";
-import { getAnalyticsGate } from "#server/services/analytics/gate";
 import {
+  makeGscProperty,
+  makePage,
+  makeProject,
+  makeUser,
+} from "#server/test/factories";
+import { ServiceError } from "#server/services/errors";
+import { completeGaOauth,
   connectGaProperty,
-  disconnectProjectAnalytics,
-} from "#server/services/analytics/connect";
-import { runGaSyncJob } from "#server/services/analytics/jobs";
+  disconnectProjectAnalytics } from "#server/services/analytics/connect";
+import {
+  requeueGaBackfill,
+  shouldRequeueBackfill, runGaSyncJob 
+} from "#server/services/analytics/jobs";
+import { enqueueGaBackfill } from "#server/utils/ga-sync";
+import { getAnalyticsGate } from "#server/services/analytics/gate";
 import {
   getAnalyticsSummary,
   getPageAnalytics,
@@ -46,6 +54,22 @@ vi.mock("#server/utils/ga-sync", () => ({
   enqueueGaIncremental: vi.fn(),
 }));
 
+const oauthState = vi.hoisted(() => ({ projectCuid: "" }));
+
+vi.mock("#server/utils/ga-oauth", () => ({
+  getGaOAuthClient: async () => ({
+    getToken: async () => ({
+      tokens: {
+        access_token: "access",
+        refresh_token: "refresh",
+        scope: "https://www.googleapis.com/auth/userinfo.email",
+      },
+    }),
+  }),
+  verifyGaOAuthState: () => ({ projectCuid: oauthState.projectCuid }),
+  createGaOAuthState: () => "state",
+}));
+
 vi.mock("#server/services/events/project-events", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("#server/services/events/project-events")
@@ -59,7 +83,16 @@ type FakeOptions = {
   /** Multiplies the sessions of every day, to prove an update in place. */
   sessionsOf?: (date: string) => number;
   skipDates?: Set<string>;
+  /** Landing paths Google leaves out of the answer. */
+  omitLanding?: Set<string>;
+  thresholded?: boolean;
+  /** Fails with this error on the n-th report request (1-based). */
+  failOnCall?: number;
 };
+
+function gaDateToIso(value: string) {
+  return `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`;
+}
 
 function gaDate(iso: string) {
   return iso.replaceAll("-", "");
@@ -83,6 +116,9 @@ function fakeTransport(options: FakeOptions = {}) {
   const transport: GaTransport = {
     async runReport(_propertyId, request) {
       requests.push(request);
+      if (options.failOnCall && requests.length === options.failOnCall) {
+        throw new GaClientError("boom", "QUERY_ERROR");
+      }
       const hasHost = request.dimensions.includes("hostName");
       const isDaily =
         request.dimensions.length === 1 && request.dimensions[0] === "date";
@@ -113,7 +149,7 @@ function fakeTransport(options: FakeOptions = {}) {
         if (isDaily) {
           rows.push({ dimensions: [gaDate(day)], metrics: values(1) });
         } else {
-          rows.push(
+          const landingRows = [
             {
               dimensions: [gaDate(day), "www.example.com", "/Blog/Post/?utm=x"],
               metrics: values(0.5),
@@ -130,6 +166,14 @@ function fakeTransport(options: FakeOptions = {}) {
               dimensions: [gaDate(day), "www.example.com", "/unknown"],
               metrics: values(0.25),
             },
+          ];
+          rows.push(
+            ...landingRows.filter(
+              (row) =>
+                !options.omitLanding?.has(
+                  `${gaDateToIso(row.dimensions[0]!)}${row.dimensions[2]!.split("?")[0]}`,
+                ),
+            ),
           );
         }
       }
@@ -137,7 +181,11 @@ function fakeTransport(options: FakeOptions = {}) {
         rows,
         rowCount: rows.length,
         totals: null,
-        metadata: { sampled: false, thresholded: true, otherRow: false },
+        metadata: {
+          sampled: false,
+          thresholded: options.thresholded ?? true,
+          otherRow: false,
+        },
       };
     },
     async getProperty(propertyId) {
@@ -173,6 +221,7 @@ describeIntegration("Google Analytics 4 backend", () => {
     const project = await makeProject({ userId });
     projectId = project.id;
     projectCuid = project.cuid;
+    oauthState.projectCuid = project.cuid;
     const page = await makePage({
       projectId,
       url: "https://example.com/blog/post",
@@ -484,6 +533,307 @@ describeIntegration("Google Analytics 4 backend", () => {
     ).rejects.toBeInstanceOf(ServiceError);
   });
 
+  async function addConnection(ownerId = userId, createdAt: Date = new Date()) {
+    const [row] = await db
+      .insert(gaConnections)
+      .values({
+        userId: ownerId,
+        googleAccountEmail: "ga@example.com",
+        accessTokenEncrypted: "enc-access",
+        refreshTokenEncrypted: "enc-refresh",
+        scopes: ["https://www.googleapis.com/auth/analytics.readonly"],
+        expiresAt: new Date(NOW.getTime() + 3_600_000),
+        createdAt,
+      })
+      .returning({ id: gaConnections.id });
+    return row!.id;
+  }
+
+  async function connectionIds() {
+    const rows = await db.select({ id: gaConnections.id }).from(gaConnections);
+    return rows.map((row) => row.id).sort((a, b) => a - b);
+  }
+
+  describe("revoking the Google grant", () => {
+    it("does not revoke while the user still has Search Console connected", async () => {
+      const fake = fakeTransport();
+      __setGaTransportFactoryForTests(async () => fake.transport);
+      await makeGscProperty({ projectId, userId });
+
+      const result = await disconnectProjectAnalytics({
+        userId,
+        projectCuid,
+        deleteData: false,
+      });
+
+      expect(fake.revoke).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ deletedConnection: true, revoked: false });
+      // The tokens are gone locally all the same.
+      expect(await connectionIds()).toEqual([]);
+    });
+
+    it("does not revoke while another analytics connection is in use", async () => {
+      const fake = fakeTransport();
+      __setGaTransportFactoryForTests(async () => fake.transport);
+      const otherProject = await makeProject({ userId });
+      const otherConnection = await addConnection();
+      await db.insert(projectGaProperties).values({
+        projectId: otherProject.id,
+        gaConnectionId: otherConnection,
+        propertyId: "777",
+        propertyName: "Other",
+      });
+
+      await disconnectProjectAnalytics({
+        userId,
+        projectCuid,
+        deleteData: true,
+      });
+
+      expect(fake.revoke).not.toHaveBeenCalled();
+      expect(await connectionIds()).toEqual([otherConnection]);
+    });
+
+    it("revokes when nothing else of the user depends on the grant", async () => {
+      const fake = fakeTransport();
+      __setGaTransportFactoryForTests(async () => fake.transport);
+      const result = await disconnectProjectAnalytics({
+        userId,
+        projectCuid,
+        deleteData: true,
+      });
+      expect(fake.revoke).toHaveBeenCalledTimes(1);
+      expect(result.revoked).toBe(true);
+    });
+
+    it("keeps a connection that a second project of the user still uses", async () => {
+      const fake = fakeTransport();
+      __setGaTransportFactoryForTests(async () => fake.transport);
+      const otherProject = await makeProject({ userId });
+      await db.insert(projectGaProperties).values({
+        projectId: otherProject.id,
+        gaConnectionId: connectionId,
+        propertyId: "888",
+        propertyName: "Shared",
+      });
+
+      const result = await disconnectProjectAnalytics({
+        userId,
+        projectCuid,
+        deleteData: true,
+      });
+
+      expect(result).toMatchObject({
+        deletedConnection: false,
+        revoked: false,
+      });
+      expect(fake.revoke).not.toHaveBeenCalled();
+      expect(await connectionIds()).toEqual([connectionId]);
+    });
+
+    it("on a missing analytics scope revokes the received token only when allowed", async () => {
+      const fake = fakeTransport();
+      __setGaTransportFactoryForTests(async () => fake.transport);
+      // The other connection of the user is in use: no revoke.
+      const outcome = await completeGaOauth(userId, "state", "code", "a@b.c");
+      expect(outcome.kind).toBe("missing-scope");
+      expect(fake.revoke).not.toHaveBeenCalled();
+
+      // Nothing depends on the grant any more: the unused token is revoked.
+      await db.delete(projectGaProperties);
+      await db.delete(gaConnections);
+      await completeGaOauth(userId, "state", "code", "a@b.c");
+      expect(fake.revoke).toHaveBeenCalledTimes(1);
+      // And nothing was stored.
+      expect(await connectionIds()).toEqual([]);
+    });
+  });
+
+  describe("reconnecting", () => {
+    it("deletes the replaced and the abandoned connections and keeps the data", async () => {
+      const fake = fakeTransport();
+      await backfill(fake);
+      __setGaTransportFactoryForTests(async () => fake.transport);
+
+      const abandoned = await addConnection(
+        userId,
+        new Date(NOW.getTime() - 3 * 3_600_000),
+      );
+      const waiting = await addConnection(userId, new Date());
+      const fresh = await addConnection();
+
+      await connectGaProperty(userId, projectCuid, {
+        gaConnectionId: fresh,
+        propertyId: "123456",
+        reconnect: true,
+      });
+
+      // The consent the property used before and the abandoned one are gone;
+      // the one the user is still choosing a property for stays.
+      expect(await connectionIds()).toEqual([waiting, fresh]);
+      expect(fake.revoke).not.toHaveBeenCalled();
+      const [{ count }] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(gaDaily)
+        .where(eq(gaDaily.projectGaPropertyId, propertyRowId));
+      expect(count).toBeGreaterThan(0);
+      expect(abandoned).not.toBe(fresh);
+      expect(vi.mocked(enqueueGaBackfill)).toHaveBeenCalled();
+    });
+
+    it("then backfills only the months that are missing", async () => {
+      await backfill();
+      await db
+        .update(projectGaProperties)
+        .set({ backfillStatus: "queued" })
+        .where(eq(projectGaProperties.id, propertyRowId));
+
+      const again = fakeTransport();
+      await runGaSyncJob(
+        "backfill",
+        { projectGaPropertyId: propertyRowId, projectId },
+        { transport: again.transport, now: NOW },
+      );
+
+      // Data ends on 2026-07-15, so only July is fetched again.
+      expect(again.requests.length).toBeGreaterThan(0);
+      for (const request of again.requests) {
+        expect(request.startDate).toBe("2026-07-01");
+      }
+    });
+  });
+
+  describe("recovering a backfill", () => {
+    it("resumes from the last stored month after a failure", async () => {
+      const failing = fakeTransport({ failOnCall: 7 });
+      await expect(
+        runGaSyncJob(
+          "backfill",
+          { projectGaPropertyId: propertyRowId, projectId },
+          { transport: failing.transport, now: NOW },
+        ),
+      ).rejects.toThrow("boom");
+
+      const [failed] = await db
+        .select()
+        .from(projectGaProperties)
+        .where(eq(projectGaProperties.id, propertyRowId));
+      expect(failed!.backfillStatus).toBe("failed");
+      expect(shouldRequeueBackfill(failed!, new Date())).toBe(true);
+
+      // The nightly run queues it again.
+      await requeueGaBackfill({ id: propertyRowId, projectId });
+      expect(vi.mocked(enqueueGaBackfill)).toHaveBeenCalledWith({
+        projectGaPropertyId: propertyRowId,
+        projectId,
+      });
+      const [queued] = await db
+        .select()
+        .from(projectGaProperties)
+        .where(eq(projectGaProperties.id, propertyRowId));
+      expect(queued!.backfillStatus).toBe("queued");
+
+      const windows = backfillWindows(NOW, 14);
+      const resumed = fakeTransport();
+      const outcome = await runGaSyncJob(
+        "backfill",
+        { projectGaPropertyId: propertyRowId, projectId },
+        { transport: resumed.transport, now: NOW },
+      );
+      expect(outcome.status).toBe("completed");
+      // Three months were stored before the failure; the third is fetched again.
+      expect(resumed.requests[0]!.startDate).toBe(windows[2]!.from);
+      expect(resumed.requests.length).toBeLessThan(windows.length * 2);
+
+      const [{ count }] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(gaDaily)
+        .where(eq(gaDaily.projectGaPropertyId, propertyRowId));
+      expect(count).toBe(eachDay(windows[0]!.from, windows.at(-1)!.to).length);
+    });
+
+    it("treats a stale queued backfill as lost and a fresh one as running", () => {
+      const now = new Date("2026-07-15T12:00:00Z");
+      const ago = (hours: number) =>
+        new Date(now.getTime() - hours * 3_600_000);
+      expect(
+        shouldRequeueBackfill(
+          { backfillStatus: "queued", updatedAt: ago(0.2) },
+          now,
+        ),
+      ).toBe(false);
+      expect(
+        shouldRequeueBackfill(
+          { backfillStatus: "queued", updatedAt: ago(2) },
+          now,
+        ),
+      ).toBe(true);
+      expect(
+        shouldRequeueBackfill(
+          { backfillStatus: "running", updatedAt: ago(2) },
+          now,
+        ),
+      ).toBe(false);
+      expect(
+        shouldRequeueBackfill(
+          { backfillStatus: "running", updatedAt: ago(4) },
+          now,
+        ),
+      ).toBe(true);
+      expect(
+        shouldRequeueBackfill(
+          { backfillStatus: "completed", updatedAt: ago(99) },
+          now,
+        ),
+      ).toBe(false);
+    });
+  });
+
+  describe("incremental runs", () => {
+    it("deletes landing page rows Google no longer returns for a refetched day", async () => {
+      await backfill();
+      const fake = fakeTransport({
+        omitLanding: new Set(["2026-07-14/unknown"]),
+      });
+      await runGaSyncJob(
+        "incremental",
+        { projectGaPropertyId: propertyRowId, projectId },
+        { transport: fake.transport, now: NOW },
+      );
+      const rows = await db
+        .select()
+        .from(gaDailyLandingPage)
+        .where(
+          and(
+            eq(gaDailyLandingPage.projectGaPropertyId, propertyRowId),
+            eq(gaDailyLandingPage.landingPath, "/unknown"),
+          ),
+        );
+      const dates = new Set(rows.map((row) => row.date));
+      expect(dates.has("2026-07-14")).toBe(false);
+      expect(dates.has("2026-07-13")).toBe(true);
+      // Outside the refetched window nothing is removed.
+      expect(dates.has("2026-07-10")).toBe(true);
+    });
+
+    it("keeps the thresholding flag the backfill found", async () => {
+      await backfill(fakeTransport({ thresholded: true }));
+      await runGaSyncJob(
+        "incremental",
+        { projectGaPropertyId: propertyRowId, projectId },
+        {
+          transport: fakeTransport({ thresholded: false }).transport,
+          now: NOW,
+        },
+      );
+      const [property] = await db
+        .select()
+        .from(projectGaProperties)
+        .where(eq(projectGaProperties.id, propertyRowId));
+      expect(property!.lastSyncNotes).toMatchObject({ thresholded: true });
+    });
+  });
+
   describe("live reports", () => {
     function memoryCache(): ReportCache & { size: () => number } {
       const store = new Map<string, string>();
@@ -566,8 +916,54 @@ describeIntegration("Google Analytics 4 backend", () => {
         }),
       ).rejects.toMatchObject({
         statusCode: 429,
-        message: "Analytics-Kontingent erreicht, bitte später erneut",
+        data: {
+          code: "analytics_quota_exceeded",
+          messages: {
+            de: "Analytics-Kontingent erreicht, bitte später erneut",
+          },
+        },
       });
+    });
+
+    it("tells our own limiter apart from Google's quota", async () => {
+      const fake = fakeTransport();
+      __setGaTransportFactoryForTests(async () => fake.transport);
+      await expect(
+        runAnalyticsReport(userId, projectCuid, "acquisition", params, {
+          cache: memoryCache(),
+          limiter: async () => ({ allowed: false, resetAt: 0 }),
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 429,
+        data: { code: "analytics_rate_limited" },
+      });
+      expect(fake.requests).toHaveLength(0);
+    });
+
+    it("keys the cache by the property row of the project", async () => {
+      const fake = fakeTransport();
+      __setGaTransportFactoryForTests(async () => fake.transport);
+      const keys: string[] = [];
+      const cache: ReportCache = {
+        async get() {
+          return null;
+        },
+        async set(key) {
+          keys.push(key);
+        },
+      };
+      await runAnalyticsReport(
+        userId,
+        projectCuid,
+        "page_performance",
+        params,
+        { cache, limiter },
+      );
+      expect(keys.length).toBeGreaterThan(0);
+      for (const key of keys) {
+        expect(key.startsWith(`ga:report:${propertyRowId}:`)).toBe(true);
+        expect(key).not.toContain("123456");
+      }
     });
 
     it("marks the connection when Google refuses the token during a report", async () => {

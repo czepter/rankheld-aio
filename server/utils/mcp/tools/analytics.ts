@@ -8,6 +8,10 @@ import {
   type AnalyticsReportKey,
 } from "#server/services/analytics/reports";
 
+import {
+  isReportRangeOrdered,
+  isReportRangeWithinCap,
+} from "#server/utils/ga-input";
 import type { McpRequestAuth } from "../auth";
 
 /** Reports answered from the stored archive instead of asking Google. */
@@ -86,8 +90,11 @@ async function readReport(
   const offset = Math.max(input.offset ?? 0, 0);
   const startDate = input.date_range.from;
   const endDate = input.date_range.to;
-  if (startDate > endDate) {
+  if (!isReportRangeOrdered(startDate, endDate)) {
     throw new ServiceError(400, "date_range.from must not be after to");
+  }
+  if (!isReportRangeWithinCap(startDate, endDate)) {
+    throw new ServiceError(400, "The range is longer than three years");
   }
 
   if (

@@ -5,6 +5,8 @@ import {
   dailyRequest,
   incrementalWindow,
   landingPageRequest,
+  todayInZone,
+  windowsToFetch,
 } from "../sync";
 import {
   disallowedFields,
@@ -76,5 +78,50 @@ describe("disallowedFields", () => {
         offset: 0,
       }),
     ).toEqual(["userId"]);
+  });
+});
+
+describe("time zones", () => {
+  it("uses the day of the property's zone for today", () => {
+    // 23:30 UTC on 11 December is already the 12th in Auckland, still the 11th in Berlin.
+    const now = new Date("2026-12-11T23:30:00Z");
+    expect(todayInZone(now, "Pacific/Auckland")).toBe("2026-12-12");
+    expect(todayInZone(now, "Europe/Berlin")).toBe("2026-12-12");
+    expect(todayInZone(now, "America/Los_Angeles")).toBe("2026-12-11");
+    expect(todayInZone(now, null)).toBe("2026-12-11");
+    expect(todayInZone(now, "Not/AZone")).toBe("2026-12-11");
+  });
+
+  it("moves both windows with the zone", () => {
+    const now = new Date("2026-12-11T00:30:00Z");
+    expect(incrementalWindow(now, "America/Los_Angeles")).toEqual({
+      from: "2026-12-07",
+      to: "2026-12-10",
+    });
+    expect(backfillWindows(now, 1, "America/Los_Angeles").at(-1)!.to).toBe(
+      "2026-12-10",
+    );
+  });
+});
+
+describe("windowsToFetch", () => {
+  const windows = backfillWindows(new Date("2026-07-15T12:00:00Z"), 4);
+
+  it("fetches everything when nothing is stored", () => {
+    expect(windowsToFetch(windows, null)).toEqual(windows);
+  });
+
+  it("skips months before the last stored month and keeps that month", () => {
+    const stored = { first: windows[0]!.from, last: windows[3]!.to };
+    expect(windowsToFetch(windows, stored)).toEqual(windows.slice(3));
+  });
+
+  it("still fetches months older than the first stored day", () => {
+    const stored = { first: windows[2]!.from, last: windows[3]!.to };
+    expect(windowsToFetch(windows, stored)).toEqual([
+      windows[0],
+      windows[1],
+      ...windows.slice(3),
+    ]);
   });
 });

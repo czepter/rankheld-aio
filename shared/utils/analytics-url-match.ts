@@ -6,8 +6,8 @@
  *
  * 1. `(not set)` and empty paths never match.
  * 2. The host is lower-cased and a leading `www.` is dropped on both sides;
- *    fragment and query string are dropped, the path is lower-cased and a
- *    trailing slash counts as none.
+ *    fragment and query string are dropped, the path is percent-decoded and
+ *    lower-cased and a trailing slash counts as none.
  * 3. Host and path must be equal to those of `pages.url`. No prefix, pattern
  *    or fuzzy match, and the scheme is not part of the comparison.
  */
@@ -23,10 +23,24 @@ function normalizeHost(host: string): string {
     .replace(/^www\./, "");
 }
 
-/** Path without query string and fragment, lower-case, no trailing slash. */
+/**
+ * Google reports a path as it was requested (`/%C3%BCber-uns` or
+ * `/über-uns`) and `pages.url` is percent-encoded by the URL parser, so both
+ * sides are decoded before they are compared. An invalid sequence is kept as
+ * it is.
+ */
+function decodePath(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
+/** Path without query string and fragment, decoded, lower-case, no trailing slash. */
 function normalizePath(path: string): string {
   const withoutQuery = path.split("#")[0]!.split("?")[0]!;
-  const lower = withoutQuery.toLowerCase();
+  const lower = decodePath(withoutQuery).toLowerCase();
   const trimmed = lower.replace(/\/+$/, "");
   return trimmed;
 }

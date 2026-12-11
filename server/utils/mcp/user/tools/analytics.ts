@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  calendarIsoDate,
+  isReportRangeOrdered,
+  isReportRangeWithinCap,
+} from "#server/utils/ga-input";
 import { ANALYTICS_MCP_REPORT_KEYS } from "#server/utils/mcp/tools/analytics";
 import {
   REPORT_DEFAULT_LIMIT,
@@ -10,12 +15,19 @@ import { userAuthFromCtx } from "../scope-guard";
 
 const handlers = createRankheldMcpToolHandlers();
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
-
 const analyticsReportInput = z.object({
   project_cuid: z.string().min(1),
   report: z.enum(ANALYTICS_MCP_REPORT_KEYS),
-  date_range: z.object({ from: isoDate, to: isoDate }),
+  // The same rules as the REST route: real calendar days, in order, at most
+  // three years.
+  date_range: z
+    .object({ from: calendarIsoDate, to: calendarIsoDate })
+    .refine((range) => isReportRangeOrdered(range.from, range.to), {
+      message: "from must not be after to",
+    })
+    .refine((range) => isReportRangeWithinCap(range.from, range.to), {
+      message: "The range is longer than three years",
+    }),
   limit: z.number().int().min(1).max(REPORT_MAX_LIMIT).optional(),
   offset: z.number().int().min(0).optional(),
 });

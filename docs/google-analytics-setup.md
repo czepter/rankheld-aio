@@ -51,14 +51,15 @@ Stored per day (hypertables `ga_daily` and `ga_daily_landing_page`):
 
 The engagement rate is never stored: it is engaged sessions divided by sessions, computed when read.
 
-The first sync backfills 14 months, month by month. After that a daily job at 04:30 refetches the last four days, because recent days still change in Google. Rows older than that are not touched again.
+The first sync backfills 14 months, month by month. A backfill that failed or got lost is queued again by the nightly run (status `failed`, or `queued` for more than an hour, or `running` for more than three hours), and it resumes: months already stored are not fetched again, only the month of the last stored day and everything after it. A reconnect of the same property works the same way, so it keeps the stored days and fetches only the missing months. After that a daily job at 04:30 refetches the last four days, because recent days still change in Google. Rows older than that are not touched again.
 
 Seven further reports are fetched live from Google and kept for an hour in Redis: page performance, key events, acquisition, ecommerce, site search, audience and measurement health. They are not stored.
 
 ## 5. Limits To Expect
 
-- **Quota:** the Data API limits requests per property and per hour. Rankheld spends at most 200 requests per hour per property and shows "Analytics-Kontingent erreicht, bitte später erneut" when Google answers with a quota error.
+- **Quota:** the Data API limits requests per property and per hour. Rankheld spends at most 200 requests per hour per property. Google's own quota error and Rankheld's per-property limit are told apart: `analytics_quota_exceeded` ("Analytics-Kontingent erreicht, bitte später erneut") for Google, `analytics_rate_limited` for the local limit. Both carry the text in German and English in `data.messages`.
 - **Sampling, thresholds and the "(other)" row:** Google may sample large requests, hide small counts for privacy (thresholding) and fold rare values into one `(other)` row. Rankheld records which of these happened in the last sync and shows it next to the figures.
+- **Time zone:** Google reports days in the property's time zone. "Today" for the sync windows is the day in that zone, not in UTC.
 - **Delay:** Google needs up to about a day to finalise a day's data, so the latest figures can change. That is why the daily job refetches four days.
 - **Landing pages:** Google reports a host and a path, not a URL. Rankheld lowercases both, drops `www.`, the query string and a trailing slash, then matches the result to a known page. Rows that match nothing stay listed as unmatched and are re-matched after page discovery.
 
@@ -68,7 +69,17 @@ Seven further reports are fetched live from Google and kept for an hour in Redis
 
 - `deleteData: true` removes the stored rows and the property link.
 - `deleteData: false` keeps the stored rows, marks the project disconnected and stops the sync.
-- In both cases the token is revoked at Google and deleted when no other project uses the same connection. Deleting a project, or the user, removes the token and the data.
+- In both cases the tokens are deleted when no other project uses the same connection. Deleting a project, or the user, removes the token and the data.
+
+**The grant at Google is revoked only when nothing else of the user depends on it.** Analytics and Search Console share one OAuth client, and Google's revoke ends the user's whole grant to that client, so revoking for an analytics disconnect would cut off Search Console too. Rankheld therefore calls Google's revoke only when the user has no Search Console connection and no other analytics connection that a project uses. Otherwise the tokens are only deleted on our side, and the user can remove the app's access on their Google account page.
+
+The same rule applies when a consent ends without a property: a consent that lacks the analytics scope is not stored, and its token is revoked only if the rule allows it.
+
+Old consents do not pile up. When a project is reconnected, the consent the property used before is deleted, and so is every consent of the user that was never bound to a property and is older than an hour. A consent younger than that may still be waiting for the user to pick a property.
+
+## Storage Notes
+
+The two hypertables are compressed after 30 days. The sync upserts and deletes days that may already lie in a compressed chunk. TimescaleDB supports that from 2.11 on (check the version of the production database), so the code has no special handling; they are slower than writes into uncompressed chunks, which only matters for a long backfill that rewrites old months.
 
 ## 7. Authorization Expired
 

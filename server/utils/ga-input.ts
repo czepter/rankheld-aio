@@ -24,17 +24,33 @@ export const gaDisconnectBodySchema = z
   .object({ deleteData: z.boolean() })
   .strict();
 
-const isoDate = z
+/** A real calendar day, `YYYY-MM-DD`. */
+export const calendarIsoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine(
-    (value) => new Date(`${value}T00:00:00Z`).toISOString().startsWith(value),
-    {
-      message: "Invalid date",
+    (value) => {
+      const parsed = new Date(`${value}T00:00:00Z`);
+      return (
+        !Number.isNaN(parsed.getTime()) &&
+        parsed.toISOString().startsWith(value)
+      );
     },
+    { message: "Invalid date" },
   );
+const isoDate = calendarIsoDate;
 
-const MAX_RANGE_DAYS = 3 * 366;
+export const MAX_RANGE_DAYS = 3 * 366;
+
+/** The range rules of every report entry point (REST and MCP). */
+export function isReportRangeOrdered(startDate: string, endDate: string) {
+  return startDate <= endDate;
+}
+export function isReportRangeWithinCap(startDate: string, endDate: string) {
+  return (
+    (Date.parse(endDate) - Date.parse(startDate)) / 86_400_000 <= MAX_RANGE_DAYS
+  );
+}
 
 /** Body of POST /api/projects/[cuid]/analytics/reports/[report]. */
 export const analyticsReportBodySchema = z
@@ -51,15 +67,12 @@ export const analyticsReportBodySchema = z
     organicOnly: z.boolean().default(true),
   })
   .strict()
-  .refine((body) => body.startDate <= body.endDate, {
+  .refine((body) => isReportRangeOrdered(body.startDate, body.endDate), {
     message: "startDate must not be after endDate",
   })
-  .refine(
-    (body) =>
-      (Date.parse(body.endDate) - Date.parse(body.startDate)) / 86_400_000 <=
-      MAX_RANGE_DAYS,
-    { message: "The range is longer than three years" },
-  );
+  .refine((body) => isReportRangeWithinCap(body.startDate, body.endDate), {
+    message: "The range is longer than three years",
+  });
 
 export const unmatchedQuerySchema = z.object({
   startDate: isoDate,

@@ -29,6 +29,8 @@ export type GaSyncProperty = {
   projectId: number;
   propertyId: string;
   backfillMonths: number;
+  /** IANA zone of the property; "today" is the day in this zone. */
+  timeZone?: string | null;
 };
 
 export type GaSyncWindow = { from: string; to: string };
@@ -44,12 +46,36 @@ function addDays(day: string, days: number): string {
 }
 
 /**
+ * The calendar day of `now` in the property's time zone. Google reports days
+ * in that zone, so "today" in UTC can be a day ahead of (or behind) the newest
+ * day the property has. Falls back to UTC for a missing or unknown zone.
+ */
+export function todayInZone(now: Date, timeZone?: string | null): string {
+  if (timeZone) {
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(now);
+    } catch {
+      // Unknown zone: UTC below.
+    }
+  }
+  return isoDay(now);
+}
+
+/**
  * The window an incremental run refetches: the last four days including today.
  * Analytics numbers for recent days still change, so they are fetched again
  * on every run and the stored values are replaced.
  */
-export function incrementalWindow(now: Date): GaSyncWindow {
-  const to = isoDay(now);
+export function incrementalWindow(
+  now: Date,
+  timeZone?: string | null,
+): GaSyncWindow {
+  const to = todayInZone(now, timeZone);
   return { from: addDays(to, -(GA_INCREMENTAL_DAYS - 1)), to };
 }
 
@@ -57,18 +83,18 @@ export function incrementalWindow(now: Date): GaSyncWindow {
 export function backfillWindows(
   now: Date,
   backfillMonths: number,
+  timeZone?: string | null,
 ): GaSyncWindow[] {
-  const today = isoDay(now);
-  const start = new Date(
-    Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth() - backfillMonths,
-      now.getUTCDate(),
-    ),
-  );
+  const today = todayInZone(now, timeZone);
+  const [year, month, day] = today.split("-").map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  const start = new Date(Date.UTC(year, month - 1 - backfillMonths, day));
   // `31 March - 1 month` rolls into March of the same year in JS; clamp to the
   // last day of the intended month so a window never starts after its month.
-  const expectedMonth = (((now.getUTCMonth() - backfillMonths) % 12) + 12) % 12;
+  const expectedMonth = (((month - 1 - backfillMonths) % 12) + 12) % 12;
   if (start.getUTCMonth() !== expectedMonth) {
     start.setUTCDate(0);
   }
@@ -76,13 +102,32 @@ export function backfillWindows(
   const windows: GaSyncWindow[] = [];
   let from = isoDay(start);
   while (from <= today) {
-    const [year, month] = from.split("-").map(Number) as [number, number];
-    const lastOfMonth = isoDay(new Date(Date.UTC(year, month, 0)));
+    const [y, m] = from.split("-").map(Number) as [number, number];
+    const lastOfMonth = isoDay(new Date(Date.UTC(y, m, 0)));
     const to = lastOfMonth < today ? lastOfMonth : today;
     windows.push({ from, to });
     from = addDays(to, 1);
   }
   return windows;
+}
+
+/**
+ * Drops the windows an earlier run already stored, so a failed backfill resumes
+ * where it stopped and a reconnect fetches only the missing months. Months
+ * strictly between the first and the last stored month are taken as complete
+ * (a backfill runs oldest to newest); the month of the last stored day is
+ * fetched again because it may be partial, and so is everything after it.
+ */
+export function windowsToFetch(
+  windows: GaSyncWindow[],
+  stored: { first: string; last: string } | null,
+): GaSyncWindow[] {
+  if (!stored) return windows;
+  const firstMonthStart = `${stored.first.slice(0, 7)}-01`;
+  const lastMonthStart = `${stored.last.slice(0, 7)}-01`;
+  return windows.filter(
+    (window) => !(window.to < lastMonthStart && window.from >= firstMonthStart),
+  );
 }
 
 export function dailyRequest(
@@ -269,10 +314,15 @@ export async function runGaBackfill(args: {
   property: GaSyncProperty;
   transport: GaTransport;
   now?: Date;
+  /** Days already stored; their months are not fetched again. */
+  stored?: { first: string; last: string } | null;
   onProgress?: (done: number, total: number) => Promise<void> | void;
 }): Promise<GaSyncResult> {
   const now = args.now ?? new Date();
-  const windows = backfillWindows(now, args.property.backfillMonths);
+  const windows = windowsToFetch(
+    backfillWindows(now, args.property.backfillMonths, args.property.timeZone),
+    args.stored ?? null,
+  );
   const matchPage = await loadMatcher(args.property.projectId);
   const notes = { ...EMPTY_GA_SYNC_NOTES };
   let dailyRows = 0;
@@ -306,7 +356,7 @@ export async function runGaIncremental(args: {
   now?: Date;
 }): Promise<GaSyncResult> {
   const now = args.now ?? new Date();
-  const window = incrementalWindow(now);
+  const window = incrementalWindow(now, args.property.timeZone);
   const matchPage = await loadMatcher(args.property.projectId);
   const notes = { ...EMPTY_GA_SYNC_NOTES };
   const counts = await syncGaWindow({

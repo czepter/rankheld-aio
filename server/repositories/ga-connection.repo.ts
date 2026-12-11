@@ -1,7 +1,15 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  notExists,
+  notInArray,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
-import { gaConnections } from "#server/db/schema.postgres";
+import { gaConnections, projectGaProperties } from "#server/db/schema.postgres";
 
 export type GaConnectionRow = typeof gaConnections.$inferSelect;
 export type NewGaConnection = typeof gaConnections.$inferInsert;
@@ -73,4 +81,60 @@ export async function clearReauthRequired(id: number): Promise<void> {
     .set({ reauthRequiredAt: null })
     .where(eq(gaConnections.id, id))
     .execute();
+}
+
+/**
+ * Connections of the user that no property references: consents that were
+ * never bound to a property, or that a reconnect replaced. `createdBefore`
+ * keeps a consent that is still waiting for the user to pick a property.
+ */
+export async function listUnusedByUser(
+  userId: string,
+  options: { createdBefore?: Date; excludeIds?: number[] } = {},
+): Promise<GaConnectionRow[]> {
+  return db
+    .select()
+    .from(gaConnections)
+    .where(
+      and(
+        eq(gaConnections.userId, userId),
+        notExists(
+          db
+            .select({ one: projectGaProperties.id })
+            .from(projectGaProperties)
+            .where(eq(projectGaProperties.gaConnectionId, gaConnections.id)),
+        ),
+        options.createdBefore
+          ? lt(gaConnections.createdAt, options.createdBefore)
+          : undefined,
+        options.excludeIds?.length
+          ? notInArray(gaConnections.id, options.excludeIds)
+          : undefined,
+      ),
+    )
+    .execute();
+}
+
+/** Whether another connection of the user is bound to a property. */
+export async function hasOtherInUse(
+  userId: string,
+  excludeIds: number[],
+): Promise<boolean> {
+  const rows = await db
+    .select({ id: gaConnections.id })
+    .from(gaConnections)
+    .innerJoin(
+      projectGaProperties,
+      eq(projectGaProperties.gaConnectionId, gaConnections.id),
+    )
+    .where(
+      and(
+        eq(gaConnections.userId, userId),
+        excludeIds.length
+          ? notInArray(gaConnections.id, excludeIds)
+          : undefined,
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
 }

@@ -1,9 +1,12 @@
+import * as gaDailyRepo from "#server/repositories/ga-daily.repo";
 import * as gaPropertyRepo from "#server/repositories/ga-property.repo";
+import { enqueueGaBackfill } from "#server/utils/ga-sync";
 import {
   createGaSyncCompleteEvent,
   publishProjectEvent,
 } from "#server/services/events/project-events";
 
+import type { GaSyncNotes } from "~~/shared/utils/analytics-metrics";
 import {
   getGaTransport,
   withGaRateLimit,
@@ -69,7 +72,11 @@ export async function runGaSyncJob(
     projectId: property.projectId,
     propertyId: property.propertyId,
     backfillMonths: property.backfillMonths,
+    timeZone: property.timeZone,
   };
+  // A resumed or reconnected backfill fetches only the months not stored yet.
+  const stored =
+    kind === "backfill" ? await gaDailyRepo.dateBounds(property.id) : null;
 
   if (kind === "backfill") {
     await gaPropertyRepo.setBackfillStatus(property.id, "running", "running");
@@ -88,6 +95,7 @@ export async function runGaSyncJob(
             property: syncProperty,
             transport,
             now: deps.now,
+            stored: stored ? { first: stored.first, last: stored.last } : null,
           })
         : await runGaIncremental({
             property: syncProperty,
@@ -98,7 +106,12 @@ export async function runGaSyncJob(
     await gaPropertyRepo.markSyncCompleted(property.id, {
       lastSyncAt: new Date(),
       lastSyncStatus: "completed",
-      lastSyncNotes: result.notes,
+      // A short run must not hide what the longer one found: sampled and
+      // thresholded history stays flagged until a full backfill replaces it.
+      lastSyncNotes:
+        kind === "backfill" && !stored
+          ? result.notes
+          : mergeSyncNotes(property.lastSyncNotes, result.notes),
       ...(kind === "backfill" ? { backfillStatus: "completed" } : {}),
     });
     await publishProjectEvent(
@@ -119,4 +132,54 @@ export async function runGaSyncJob(
     }
     throw error;
   }
+}
+
+function mergeSyncNotes(
+  previous: GaSyncNotes | null,
+  next: GaSyncNotes,
+): GaSyncNotes {
+  return {
+    sampled: Boolean(previous?.sampled) || next.sampled,
+    thresholded: Boolean(previous?.thresholded) || next.thresholded,
+    otherRow: Boolean(previous?.otherRow) || next.otherRow,
+  };
+}
+
+/** How long a backfill may sit in `queued` / `running` before it is stale. */
+export const GA_BACKFILL_QUEUED_STALE_MS = 60 * 60 * 1000;
+export const GA_BACKFILL_RUNNING_STALE_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * Whether the nightly run should queue the backfill of a property again: it
+ * failed, or it was queued (or started) long ago and nothing finished it.
+ * Without this a failed or lost backfill would keep the nightly run waiting
+ * for ever.
+ */
+export function shouldRequeueBackfill(
+  property: { backfillStatus: string; updatedAt: Date },
+  now: Date = new Date(),
+): boolean {
+  const age = now.getTime() - property.updatedAt.getTime();
+  switch (property.backfillStatus) {
+    case "failed":
+      return true;
+    case "queued":
+      return age > GA_BACKFILL_QUEUED_STALE_MS;
+    case "running":
+      return age > GA_BACKFILL_RUNNING_STALE_MS;
+    default:
+      return false;
+  }
+}
+
+/** Marks the backfill queued again and puts a job on the queue. */
+export async function requeueGaBackfill(property: {
+  id: number;
+  projectId: number;
+}): Promise<void> {
+  await gaPropertyRepo.setBackfillStatus(property.id, "queued", "queued");
+  await enqueueGaBackfill({
+    projectGaPropertyId: property.id,
+    projectId: property.projectId,
+  });
 }

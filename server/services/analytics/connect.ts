@@ -16,7 +16,14 @@ import {
   encryptToken,
   isGoogleOAuthConfigured,
 } from "#server/utils/google-oauth";
-import { isoDay } from "./sync";
+import { todayInZone } from "./sync";
+import {
+  pruneAbandonedGaConnections,
+  releaseGaConnections,
+  mayRevokeGrant,
+  revokeTokens,
+} from "./grants";
+import { analyticsMessageData, ANALYTICS_MESSAGES } from "./messages";
 import { gateOfProperty } from "./gate";
 import {
   GA_DEFAULT_BACKFILL_MONTHS,
@@ -67,6 +74,11 @@ export async function startGaOauth(
   await requireOwnedProject(userId, projectCuid);
   if (!isGoogleOAuthConfigured()) throw notConfigured();
 
+  // Consents nobody finished must not keep refresh tokens around.
+  await pruneAbandonedGaConnections(userId).catch((error) =>
+    log.warn({ err: error }, "could not prune abandoned analytics consents"),
+  );
+
   const client = await getGaOAuthClient();
   return client.generateAuthUrl({
     access_type: "offline",
@@ -100,6 +112,14 @@ export async function completeGaOauth(
   const scopes = (tokens.scope ?? "").split(/\s+/).filter(Boolean);
   // A sensitive scope can be left unticked on the consent screen.
   if (!scopes.includes(GA_SCOPE)) {
+    // The tokens are not stored. Revoking them ends the user's whole grant, so
+    // it only happens when nothing else of this user depends on it.
+    if (await mayRevokeGrant(userId, [])) {
+      await revokeTokens({
+        accessTokenEncrypted: await encryptToken(tokens.access_token),
+        refreshTokenEncrypted: await encryptToken(tokens.refresh_token),
+      });
+    }
     return { kind: "missing-scope", projectCuid: project.cuid, returnTo };
   }
 
@@ -146,10 +166,15 @@ function mapTransportError(error: unknown): never {
     if (error.code === "QUOTA_ERROR") {
       throw new ServiceError(
         429,
-        "Analytics-Kontingent erreicht, bitte später erneut",
-        {
-          code: "analytics_quota_exceeded",
-        },
+        ANALYTICS_MESSAGES.quotaExceeded.en,
+        analyticsMessageData("quotaExceeded", "analytics_quota_exceeded"),
+      );
+    }
+    if (error.code === "RATE_LIMIT") {
+      throw new ServiceError(
+        429,
+        ANALYTICS_MESSAGES.rateLimited.en,
+        analyticsMessageData("rateLimited", "analytics_rate_limited"),
       );
     }
   }
@@ -245,6 +270,8 @@ export async function connectGaProperty(
   // carried is stale.
   await gaConnectionRepo.clearReauthRequired(connection.id);
 
+  const previousConnectionId = target?.gaConnectionId ?? null;
+
   const values = {
     gaConnectionId: connection.id,
     propertyId: input.propertyId,
@@ -269,6 +296,24 @@ export async function connectGaProperty(
     throw new ServiceError(500, "Failed to save the analytics property");
   }
 
+  // A reconnect leaves the old consent behind, and abandoned consents of
+  // earlier attempts never got a property. Neither may keep a refresh token.
+  try {
+    if (previousConnectionId && previousConnectionId !== connection.id) {
+      const stillUsed = await gaPropertyRepo.findByConnectionIds([
+        previousConnectionId,
+      ]);
+      const previous = stillUsed.length
+        ? null
+        : await gaConnectionRepo.findByIdForUser(previousConnectionId, userId);
+      if (previous) await releaseGaConnections(userId, [previous]);
+    }
+    await pruneAbandonedGaConnections(userId, { excludeIds: [connection.id] });
+  } catch (error) {
+    log.warn({ err: error }, "could not clean up old analytics connections");
+  }
+
+  // The backfill resumes: months that are already stored are not fetched again.
   await enqueueGaBackfill({
     projectGaPropertyId: property.id,
     projectId: project.id,
@@ -285,7 +330,8 @@ export async function connectGaProperty(
  * Removes the connection. `deleteData: false` keeps the property row with
  * `disconnected_at` set so the stored days stay readable; `true` deletes the
  * row and the hypertables follow by cascade. Either way the tokens go when no
- * other project uses the connection, and the grant is revoked at Google.
+ * other project uses the connection. The grant is revoked at Google only when
+ * nothing else of the user depends on it.
  */
 export async function disconnectProjectAnalytics(args: {
   userId: string;
@@ -309,22 +355,6 @@ export async function disconnectProjectAnalytics(args: {
     connectionOrphaned = users.every((row) => row.id === property.id);
   }
 
-  // The revoke needs the tokens, so it runs before they are deleted. A failure
-  // must not keep the user from disconnecting.
-  let revoked = false;
-  if (connection && connectionOrphaned) {
-    try {
-      const transport = await getGaTransport(connection);
-      await transport.revoke();
-      revoked = true;
-    } catch (error) {
-      log.warn(
-        { err: error, projectGaPropertyId: property.id },
-        "could not revoke the analytics grant at Google",
-      );
-    }
-  }
-
   if (args.deleteData) {
     await gaPropertyRepo.deleteByProjectIdReturning(project.id);
   } else {
@@ -334,14 +364,19 @@ export async function disconnectProjectAnalytics(args: {
     });
   }
 
+  // Tokens go when no other project uses the connection. The grant at Google
+  // is revoked only when nothing else of the user depends on it (shared with
+  // Search Console); the release decides, with the tokens still in hand.
   let deletedConnection = false;
+  let revoked = false;
   if (connection && connectionOrphaned) {
-    const deleted = await gaConnectionRepo.deleteByIdsForUserReturning(
-      [connection.id],
-      args.userId,
-    );
-    deletedConnection = deleted.length > 0;
+    const released = await releaseGaConnections(args.userId, [connection]);
+    deletedConnection = released.deleted > 0;
+    revoked = released.revoked;
   }
+  await pruneAbandonedGaConnections(args.userId).catch((error) =>
+    log.warn({ err: error }, "could not prune abandoned analytics consents"),
+  );
 
   return {
     disconnected: true,
@@ -367,7 +402,7 @@ export async function getGaConnectionStatus(
   }
 
   const bounds = await gaDailyRepo.dateBounds(property.id);
-  const today = isoDay(new Date());
+  const today = todayInZone(new Date(), property.timeZone);
   const unmatched = bounds
     ? await gaDailyRepo.unmatchedSummary(property.id, bounds.first, today)
     : { count: 0, sessions: 0, totalSessions: 0 };

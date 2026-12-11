@@ -1,6 +1,14 @@
 import { queues } from "#server/workers/queues";
 
-/** One backfill job per property; the job id keeps a double click to one. */
+/**
+ * The job id carries the minute, so a double click makes one job. A finished
+ * job stays in the queue's history for days, so a fixed id would make every
+ * later backfill of the property (a reconnect, a retry) a no-op.
+ */
+function minuteBucket(now: Date = new Date()) {
+  return Math.floor(now.getTime() / 60_000);
+}
+
 export async function enqueueGaBackfill(args: {
   projectGaPropertyId: number;
   projectId: number;
@@ -12,7 +20,10 @@ export async function enqueueGaBackfill(args: {
       projectId: args.projectId,
     },
     // Ordering, not policy: onboarding outranks the routine nightly run.
-    { priority: 10 },
+    {
+      priority: 10,
+      jobId: `ga-backfill-${args.projectGaPropertyId}-${minuteBucket()}`,
+    },
   );
 }
 
@@ -28,6 +39,9 @@ export async function enqueueGaIncremental(args: {
       projectId: args.projectId,
       triggeredBy: args.triggeredBy,
     },
-    { priority: 5 },
+    {
+      priority: 5,
+      jobId: `ga-incremental-${args.projectGaPropertyId}-manual-${minuteBucket()}`,
+    },
   );
 }
