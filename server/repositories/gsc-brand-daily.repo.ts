@@ -7,7 +7,7 @@ import {
   gscDaily,
   gscDailyCountry,
 } from "#server/db/schema.postgres";
-import { buildBrandPredicate } from "#server/repositories/gsc-daily-query.repo";
+import { classifiedQueriesSql } from "#server/repositories/gsc-daily-query.repo";
 import type { BrandMatchSpec } from "~~/shared/utils/brand-match";
 
 /**
@@ -19,7 +19,12 @@ import type { BrandMatchSpec } from "~~/shared/utils/brand-match";
  * a mix of two rule sets.
  */
 
-export type RollupState = { rulesHash: string; status: "building" | "ready" };
+export type RollupState = {
+  rulesHash: string;
+  status: "building" | "ready";
+  /** While building: last day of the last finished month (resume point). */
+  builtThrough: string | null;
+};
 
 export async function findRollupState(
   propertyId: number,
@@ -28,6 +33,7 @@ export async function findRollupState(
     .select({
       rulesHash: gscBrandRollupState.rulesHash,
       status: gscBrandRollupState.status,
+      builtThrough: gscBrandRollupState.builtThrough,
     })
     .from(gscBrandRollupState)
     .where(eq(gscBrandRollupState.projectGscPropertyId, propertyId))
@@ -45,12 +51,14 @@ export async function saveRollupState(
       projectGscPropertyId: propertyId,
       rulesHash: state.rulesHash,
       status: state.status,
+      builtThrough: state.builtThrough,
     })
     .onConflictDoUpdate({
       target: gscBrandRollupState.projectGscPropertyId,
       set: {
         rulesHash: state.rulesHash,
         status: state.status,
+        builtThrough: state.builtThrough,
         updatedAt: new Date(),
       },
     });
@@ -71,14 +79,25 @@ export async function deleteRowsNotMatchingHash(
     );
 }
 
-/** First and last day with query-level data, or null without any. */
+/**
+ * First and last day with query-level data (`gsc_daily_query` or
+ * `gsc_daily_query_country`: a backfill may have written only one of them so
+ * far), or null without any.
+ */
 export async function queryLevelDateBounds(
   propertyId: number,
 ): Promise<{ first: string; last: string } | null> {
   const rows = (await db.execute(sql`
-    SELECT MIN(date)::text AS first, MAX(date)::text AS last
-    FROM gsc_daily_query
-    WHERE project_gsc_property_id = ${propertyId}
+    SELECT MIN(b.first)::text AS first, MAX(b.last)::text AS last
+    FROM (
+      SELECT MIN(date) AS first, MAX(date) AS last
+      FROM gsc_daily_query
+      WHERE project_gsc_property_id = ${propertyId}
+      UNION ALL
+      SELECT MIN(date), MAX(date)
+      FROM gsc_daily_query_country
+      WHERE project_gsc_property_id = ${propertyId}
+    ) b
   `)) as unknown as { first: string | null; last: string | null }[];
   const row = rows[0];
   return row?.first && row.last ? { first: row.first, last: row.last } : null;
@@ -112,17 +131,15 @@ export async function rebuildRange(
         ),
       );
 
-    const isBrand = buildBrandPredicate(sql`d.query`, spec, "brand");
-
     await tx.execute(sql`
-      WITH classified AS (
-        SELECT d.query, ${isBrand} AS is_brand
-        FROM (
+      WITH classified AS (${classifiedQueriesSql(
+        sql`
           SELECT DISTINCT query FROM gsc_daily_query
           WHERE project_gsc_property_id = ${propertyId}
             AND date >= ${startDate}::date AND date <= ${endDate}::date
-        ) d
-      )
+        `,
+        spec,
+      )})
       INSERT INTO gsc_brand_daily (
         project_gsc_property_id, date, country, segment,
         clicks, impressions, position_weight, rules_hash
@@ -144,14 +161,14 @@ export async function rebuildRange(
     `);
 
     await tx.execute(sql`
-      WITH classified AS (
-        SELECT d.query, ${isBrand} AS is_brand
-        FROM (
+      WITH classified AS (${classifiedQueriesSql(
+        sql`
           SELECT DISTINCT query FROM gsc_daily_query_country
           WHERE project_gsc_property_id = ${propertyId}
             AND date >= ${startDate}::date AND date <= ${endDate}::date
-        ) d
-      )
+        `,
+        spec,
+      )})
       INSERT INTO gsc_brand_daily (
         project_gsc_property_id, date, country, segment,
         clicks, impressions, position_weight, rules_hash

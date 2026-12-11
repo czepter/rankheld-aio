@@ -2,7 +2,7 @@ import { inArray, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
-  buildBrandPredicate,
+  brandQueryFilter,
   type BrandScope,
 } from "#server/repositories/gsc-daily-query.repo";
 import {
@@ -47,8 +47,8 @@ export type QueryOpportunityRow = {
  * `queryTexts`, when given, restricts the rollup to those exact query texts.
  * Omitted, nothing changes for the callers that describe the whole property.
  *
- * `brand`, when given, keeps only the brand or the non-brand queries. The
- * predicate sits in HAVING, so it runs once per distinct query, not per day.
+ * `brand`, when given, keeps only the brand or the non-brand queries. Each
+ * distinct query text is classified once (a subquery), not once per daily row.
  */
 function perQueryTotals(
   propertyIds: number[],
@@ -69,7 +69,17 @@ function perQueryTotals(
       : sql``;
 
   const brandFilter = brand
-    ? sql` AND ${buildBrandPredicate(sql`${table.query}`, brand.spec, brand.segment)}`
+    ? sql` AND ${brandQueryFilter(
+        sql`${table.query}`,
+        sql`
+          SELECT DISTINCT ${table.query} AS query
+          FROM ${table}
+          WHERE ${inArray(table.projectGscPropertyId, propertyIds)}
+            AND ${table.date} >= ${startDate}
+            AND ${table.date} <= ${endDate}${countryFilter}
+        `,
+        brand,
+      )}`
     : sql``;
 
   return sql`
@@ -82,9 +92,9 @@ function perQueryTotals(
     FROM ${table}
     WHERE ${inArray(table.projectGscPropertyId, propertyIds)}
       AND ${table.date} >= ${startDate}
-      AND ${table.date} <= ${endDate}${countryFilter}${queryFilter}
+      AND ${table.date} <= ${endDate}${countryFilter}${queryFilter}${brandFilter}
     GROUP BY ${table.query}
-    HAVING SUM(${table.impressions}) > 0${brandFilter}
+    HAVING SUM(${table.impressions}) > 0
   `;
 }
 

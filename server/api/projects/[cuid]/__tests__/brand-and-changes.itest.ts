@@ -237,6 +237,13 @@ describeIntegration("RANKH-62 routes", () => {
     await withCleanDb(async () => {
       const { owner, project } = await seed();
       await mockSession(owner.id);
+      await callEndpoint(handlers.put!, {
+        params: { cuid: project.cuid },
+        method: "PUT",
+        body: {
+          rules: [{ effect: "brand", mode: "contains", term: "routes" }],
+        },
+      });
       const response = await callEndpoint<{ status: string }>(handlers.split!, {
         params: { cuid: project.cuid },
         query: { startDate: "2026-07-01", endDate: "2026-07-28" },

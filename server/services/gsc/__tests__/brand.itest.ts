@@ -1,16 +1,17 @@
 // Brand rules, the brand filter on the stored levels, the rollup and the
 // brand/non-brand chart against a real Postgres. TEST_DATABASE_URL only.
 //
-// Nothing here can reach Google: the rule service and the rollup read stored
-// tables and own no GSC client, so "zero calls to the GSC transport" holds by
-// construction; the tests assert the effect (a stored query changes side
-// without anything being re-synced).
+// Nothing here may reach Google: the rule service and the rollup read stored
+// tables. The GSC client is replaced by a recorder and `fetch` is spied on, and
+// one test asserts both stay untouched across rule changes, the rollup and the
+// chart read.
 
 import { beforeEach, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { gscBrandDaily, gscDailyQuery } from "#server/db/schema.postgres";
+import * as projectBrandRuleRepo from "#server/repositories/project-brand-rule.repo";
 import {
   makeDaily,
   makeDailyCountry,
@@ -23,6 +24,13 @@ import {
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 const enqueue = vi.hoisted(() => vi.fn(async () => undefined));
+const gscClientCalls = vi.hoisted(() => vi.fn());
+vi.mock("#server/workers/lib/gsc-client", () => ({
+  GscClient: vi.fn(function () {
+    gscClientCalls("construct");
+    return { query: (...args: unknown[]) => gscClientCalls("query", ...args) };
+  }),
+}));
 vi.mock("#server/services/gsc/brand-rollup-enqueue", () => ({
   enqueueBrandRollup: enqueue,
 }));
@@ -59,6 +67,16 @@ const seed = async (name: string) => {
     userId: owner.id,
   });
   return { owner, project, property };
+};
+
+/** A project whose brand is its name, as an explicit `brand` rule (RANKH-44 supplies no terms yet). */
+const seedBranded = async (name: string) => {
+  const ctx = await seed(name);
+  const term = name.toLowerCase();
+  await projectBrandRuleRepo.replaceForProject(ctx.project.id, [
+    { effect: "brand", mode: "contains", term, normalizedTerm: term },
+  ]);
+  return ctx;
 };
 
 const q = (
@@ -220,11 +238,12 @@ describeIntegration("brand filter on stored queries", () => {
 
   it("brand Apple with a not_brand rule 'apple pie': 'apple store' is brand, 'apple pie rezept' is not", async () => {
     await withCleanDb(async () => {
-      const { owner, project, property } = await seed("Apple");
+      const { owner, project, property } = await seedBranded("Apple");
       await q(property.id, "apple store", 10);
       await q(property.id, "apple pie rezept", 20);
       await q(property.id, "kuchen", 5);
       await putBrandRules(owner.id, project.cuid, [
+        { effect: "brand", mode: "contains", term: "apple" },
         { effect: "not_brand", mode: "contains", term: "apple pie" },
       ]);
 
@@ -246,7 +265,7 @@ describeIntegration("brand filter on stored queries", () => {
 
   it("takes the cap of 500 after the filter", async () => {
     await withCleanDb(async () => {
-      const { owner, project, property } = await seed("Apple");
+      const { owner, project, property } = await seedBranded("Apple");
       // 600 brand queries with more clicks than 3 non-brand ones: the
       // non-brand list must still contain all 3.
       for (let index = 0; index < 600; index += 1) {
@@ -275,7 +294,7 @@ describeIntegration("brand filter on stored queries", () => {
 
   it("leaves the unfiltered list as it was", async () => {
     await withCleanDb(async () => {
-      const { owner, project, property } = await seed("Apple");
+      const { owner, project, property } = await seedBranded("Apple");
       await q(property.id, "apple store", 10);
       await q(property.id, "kuchen", 5);
 
@@ -294,7 +313,7 @@ describeIntegration("brand filter on stored queries", () => {
 
   it("filters by country and brand together", async () => {
     await withCleanDb(async () => {
-      const { owner, project, property } = await seed("Apple");
+      const { owner, project, property } = await seedBranded("Apple");
       await makeDailyQueryCountry({
         propertyId: property.id,
         date: "2026-07-10",
@@ -336,7 +355,7 @@ describeIntegration("brand filter on stored queries", () => {
 
   it("applies the filter to the position distribution and the low-CTR list", async () => {
     await withCleanDb(async () => {
-      const { owner, project, property } = await seed("Apple");
+      const { owner, project, property } = await seedBranded("Apple");
       await q(property.id, "apple store", 10, "2026-07-10", 2);
       await q(property.id, "kuchen", 5, "2026-07-10", 15);
 
@@ -439,7 +458,7 @@ describeIntegration("brand rule preview", () => {
 
 describeIntegration("brand rollup and split chart", () => {
   const seedSplit = async () => {
-    const ctx = await seed("Apple");
+    const ctx = await seedBranded("Apple");
     // gsc_daily 100 clicks; query level 80: 50 brand, 30 non-brand (20 hidden).
     await makeDaily({
       propertyId: ctx.property.id,
@@ -524,7 +543,7 @@ describeIntegration("brand rollup and split chart", () => {
 
   it("builds per country from the country level and never adds countries up for 'all'", async () => {
     await withCleanDb(async () => {
-      const { owner, project, property } = await seed("Apple");
+      const { owner, project, property } = await seedBranded("Apple");
       await q(property.id, "apple store", 40, "2026-07-10");
       await makeDailyQueryCountry({
         propertyId: property.id,
@@ -560,7 +579,7 @@ describeIntegration("brand rollup and split chart", () => {
 
   it("a sync adds only the synced dates", async () => {
     await withCleanDb(async () => {
-      const { owner, project, property } = await seed("Apple");
+      const { owner, project, property } = await seedBranded("Apple");
       await q(property.id, "apple store", 10, "2026-07-01");
       await q(property.id, "apple store", 10, "2026-07-02");
       await runBrandRollup({
@@ -606,7 +625,7 @@ describeIntegration("brand rollup and split chart", () => {
 
   it("a rule change rebuilds the whole history once, and a second job finds nothing to do", async () => {
     await withCleanDb(async () => {
-      const { owner, project, property } = await seed("Apple");
+      const { owner, project, property } = await seedBranded("Apple");
       await q(property.id, "acme login", 10, "2026-05-02");
       await q(property.id, "apple store", 4, "2026-07-02");
       await runBrandRollup({
@@ -623,6 +642,7 @@ describeIntegration("brand rollup and split chart", () => {
       ).toMatchObject({ brandClicks: 4, nonBrandClicks: 10 });
 
       await putBrandRules(owner.id, project.cuid, [
+        { effect: "brand", mode: "contains", term: "apple" },
         { effect: "brand", mode: "contains", term: "acme" },
       ]);
 
@@ -638,7 +658,7 @@ describeIntegration("brand rollup and split chart", () => {
         projectId: project.id,
         projectGscPropertyId: property.id,
       });
-      expect(first).toEqual({ status: "full", months: 3 });
+      expect(first).toEqual({ status: "full", months: 3, passes: 1 });
       const second = await runBrandRollup({
         projectId: project.id,
         projectGscPropertyId: property.id,
@@ -666,7 +686,7 @@ describeIntegration("brand rollup and split chart", () => {
 
   it("rebuilds an interrupted build in full", async () => {
     await withCleanDb(async () => {
-      const { project, property } = await seed("Apple");
+      const { project, property } = await seedBranded("Apple");
       await q(property.id, "apple store", 10, "2026-07-01");
       const { saveRollupState } =
         await import("#server/repositories/gsc-brand-daily.repo");
@@ -684,9 +704,233 @@ describeIntegration("brand rollup and split chart", () => {
     });
   });
 
+  it("resumes a build after the last finished month and leaves finished months alone", async () => {
+    await withCleanDb(async () => {
+      const { project, property } = await seedBranded("Apple");
+      await q(property.id, "apple store", 10, "2026-05-02");
+      await q(property.id, "apple store", 20, "2026-06-02");
+      await q(property.id, "apple store", 30, "2026-07-02");
+      const args = { projectId: project.id, projectGscPropertyId: property.id };
+      expect(await runBrandRollup(args)).toEqual({
+        status: "full",
+        months: 3,
+        passes: 1,
+      });
+
+      // An interruption after June: July is gone, the state says "building".
+      const { saveRollupState } =
+        await import("#server/repositories/gsc-brand-daily.repo");
+      const { loadBrandSpec } = await import("#server/services/gsc/brand");
+      const { rulesHash } = await loadBrandSpec(project.id);
+      await db
+        .delete(gscBrandDaily)
+        .where(
+          and(
+            eq(gscBrandDaily.projectGscPropertyId, property.id),
+            eq(gscBrandDaily.date, "2026-07-02"),
+          ),
+        );
+      // Marker: a rebuilt May would overwrite it.
+      await db
+        .update(gscBrandDaily)
+        .set({ clicks: 999 })
+        .where(
+          and(
+            eq(gscBrandDaily.projectGscPropertyId, property.id),
+            eq(gscBrandDaily.date, "2026-05-02"),
+          ),
+        );
+      await saveRollupState(property.id, {
+        rulesHash,
+        status: "building",
+        builtThrough: "2026-06-30",
+      });
+
+      expect(await runBrandRollup(args)).toEqual({
+        status: "full",
+        months: 1,
+        passes: 1,
+      });
+      const rows = await db
+        .select({ date: gscBrandDaily.date, clicks: gscBrandDaily.clicks })
+        .from(gscBrandDaily)
+        .where(eq(gscBrandDaily.projectGscPropertyId, property.id));
+      expect(
+        Object.fromEntries(rows.map((row) => [row.date, row.clicks])),
+      ).toEqual({ "2026-05-02": 999, "2026-06-02": 20, "2026-07-02": 30 });
+    });
+  });
+
+  it("a build that fails in month two keeps month one and finishes the rest on retry", async () => {
+    await withCleanDb(async () => {
+      const { project, property } = await seedBranded("Apple");
+      await q(property.id, "apple store", 10, "2026-05-02");
+      await q(property.id, "apple store", 20, "2026-06-02");
+      await q(property.id, "apple store", 30, "2026-07-02");
+      const args = { projectId: project.id, projectGscPropertyId: property.id };
+      const repo = await import("#server/repositories/gsc-brand-daily.repo");
+
+      const original = repo.rebuildRange;
+      let calls = 0;
+      const spy = vi
+        .spyOn(repo, "rebuildRange")
+        .mockImplementation(async (...params) => {
+          calls += 1;
+          if (calls === 2) throw new Error("connection lost");
+          return original(...params);
+        });
+      await expect(runBrandRollup(args)).rejects.toThrow("connection lost");
+      spy.mockRestore();
+
+      expect(await repo.findRollupState(property.id)).toMatchObject({
+        status: "building",
+        builtThrough: "2026-05-31",
+      });
+      expect(await runBrandRollup(args)).toEqual({
+        status: "full",
+        months: 2,
+        passes: 1,
+      });
+      expect(await repo.findRollupState(property.id)).toMatchObject({
+        status: "ready",
+        builtThrough: null,
+      });
+    });
+  });
+
+  it("a rule change during a rebuild is picked up by another pass", async () => {
+    await withCleanDb(async () => {
+      const { owner, project, property } = await seedBranded("Apple");
+      await q(property.id, "apple store", 10, "2026-07-02");
+      await q(property.id, "acme login", 5, "2026-07-03");
+      const args = { projectId: project.id, projectGscPropertyId: property.id };
+      const repo = await import("#server/repositories/gsc-brand-daily.repo");
+
+      const original = repo.rebuildRange;
+      let edited = false;
+      const spy = vi
+        .spyOn(repo, "rebuildRange")
+        .mockImplementation(async (...params) => {
+          await original(...params);
+          if (!edited) {
+            edited = true;
+            // The queue drops the request this edit sends while the job runs.
+            await projectBrandRuleRepo.replaceForProject(project.id, [
+              {
+                effect: "brand",
+                mode: "contains",
+                term: "acme",
+                normalizedTerm: "acme",
+              },
+            ]);
+          }
+        });
+      const result = await runBrandRollup(args);
+      spy.mockRestore();
+
+      expect(result).toEqual({ status: "full", months: 2, passes: 2 });
+      const split = await getBrandSplit(owner.id, project.cuid, RANGE);
+      expect(split.status).toBe("ready");
+      expect(split.totals).toMatchObject({
+        brandClicks: 5,
+        nonBrandClicks: 10,
+      });
+    });
+  });
+
+  it("answers 'no_data' for a property without query rows instead of rebuilding forever", async () => {
+    await withCleanDb(async () => {
+      const { owner, project, property } = await seedBranded("Apple");
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-10",
+        clicks: 12,
+      });
+      const args = { projectId: project.id, projectGscPropertyId: property.id };
+
+      expect(await runBrandRollup(args)).toEqual({
+        status: "skipped",
+        reason: "no-data",
+      });
+      const split = await getBrandSplit(owner.id, project.cuid, RANGE);
+      expect(split.status).toBe("no_data");
+      expect(split.totals.propertyClicks).toBe(12);
+      expect(enqueue).not.toHaveBeenCalled();
+
+      // The first sync with query data refreshes its own days.
+      await q(property.id, "apple store", 4, "2026-07-10");
+      await runBrandRollup({
+        ...args,
+        startDate: "2026-07-10",
+        endDate: "2026-07-10",
+      });
+      const after = await getBrandSplit(owner.id, project.cuid, RANGE);
+      expect(after.status).toBe("ready");
+      expect(after.totals.brandClicks).toBe(4);
+    });
+  });
+
+  it("builds from the country level alone when the query level has no rows yet", async () => {
+    await withCleanDb(async () => {
+      const { owner, project, property } = await seedBranded("Apple");
+      await makeDailyQueryCountry({
+        propertyId: property.id,
+        date: "2026-07-10",
+        query: "apple store",
+        country: "deu",
+        clicks: 6,
+        impressions: 60,
+        position: 3,
+      });
+      const result = await runBrandRollup({
+        projectId: project.id,
+        projectGscPropertyId: property.id,
+      });
+      expect(result).toMatchObject({ status: "full" });
+      const deu = await getBrandSplit(owner.id, project.cuid, {
+        ...RANGE,
+        country: "deu",
+      });
+      expect(deu.totals.brandClicks).toBe(6);
+    });
+  });
+
+  it("reports 'not_connected' for a project without a Search Console property", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser();
+      const project = await makeProject({ userId: owner.id, name: "Solo" });
+      const split = await getBrandSplit(owner.id, project.cuid, RANGE);
+      expect(split.status).toBe("not_connected");
+    });
+  });
+
+  it("never calls Google for rule changes, the rollup or the chart", async () => {
+    await withCleanDb(async () => {
+      const fetchSpy = vi.spyOn(globalThis, "fetch");
+      gscClientCalls.mockClear();
+      const { owner, project, property } = await seedBranded("Apple");
+      await q(property.id, "apple store", 10, "2026-07-02");
+
+      await putBrandRules(owner.id, project.cuid, [
+        { effect: "brand", mode: "contains", term: "apple" },
+        { effect: "not_brand", mode: "contains", term: "store" },
+      ]);
+      await previewBrandRules(owner.id, project.cuid, []);
+      await runBrandRollup({
+        projectId: project.id,
+        projectGscPropertyId: property.id,
+      });
+      await getBrandSplit(owner.id, project.cuid, RANGE);
+
+      expect(gscClientCalls).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      fetchSpy.mockRestore();
+    });
+  });
+
   it("skips a property that belongs to another project", async () => {
     await withCleanDb(async () => {
-      const one = await seed("Apple");
+      const one = await seedBranded("Apple");
       const two = await seed("Pearly");
       expect(
         await runBrandRollup({

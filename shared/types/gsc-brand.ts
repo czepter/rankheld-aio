@@ -42,7 +42,13 @@ export type BrandSplitPoint = {
 };
 
 export type BrandSplitResponse = {
-  status: "ready" | "rebuilding" | "no_terms";
+  /**
+   * `not_connected`: the project has no Search Console property (show the
+   * connect gate). `no_terms`: no brand name or `brand` rule yet. `rebuilding`:
+   * the rollup for the current rules is being built. `no_data`: built, but
+   * the property has no query-level rows in the range.
+   */
+  status: "ready" | "rebuilding" | "no_terms" | "not_connected" | "no_data";
   /** Brand/non-brand series. Empty unless `status` is `ready`. */
   series: BrandSplitPoint[];
   /** The unsplit property series, used while `status` is not `ready`. */

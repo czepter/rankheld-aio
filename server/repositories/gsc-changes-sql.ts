@@ -39,8 +39,12 @@ export type GscChangesSource = {
   country: string;
   /** Selects `MAX(page_id)` per item, for the page level. */
   pageId?: PgColumn;
-  /** A HAVING predicate over the item, e.g. the brand predicate. */
-  having?: SQL;
+  /**
+   * Narrows the items of a window, e.g. to the brand queries. Gets the
+   * distinct items of that window (one column named `query`) so the filter
+   * can classify each text once instead of once per daily row.
+   */
+  itemFilter?: (distinctItems: SQL) => SQL;
 };
 
 function windowCte(
@@ -55,7 +59,15 @@ function windowCte(
   const pageId = source.pageId
     ? sql`, MAX(${source.pageId}) AS page_id`
     : sql`, NULL::int AS page_id`;
-  const having = source.having ? sql` HAVING ${source.having}` : sql``;
+  const itemFilter = source.itemFilter
+    ? sql` AND ${source.itemFilter(sql`
+        SELECT DISTINCT ${source.item} AS query
+        FROM ${source.table}
+        WHERE ${inArray(source.property, propertyIds)}
+          AND ${source.date} >= ${window.startDate}
+          AND ${source.date} <= ${window.endDate}${countryFilter}
+      `)}`
+    : sql``;
 
   return sql`
     SELECT
@@ -67,8 +79,8 @@ function windowCte(
     FROM ${source.table}
     WHERE ${inArray(source.property, propertyIds)}
       AND ${source.date} >= ${window.startDate}
-      AND ${source.date} <= ${window.endDate}${countryFilter}
-    GROUP BY ${source.item}${having}
+      AND ${source.date} <= ${window.endDate}${countryFilter}${itemFilter}
+    GROUP BY ${source.item}
   `;
 }
 

@@ -239,9 +239,17 @@ export type BrandScope = {
   segment: BrandSegment;
 };
 
+/**
+ * JavaScript's `\s` spelled out. Postgres' own `\s` depends on the database
+ * locale and misses NBSP, U+3000 and the byte order mark, which the pure
+ * matcher treats as whitespace; an explicit class keeps both sides identical.
+ */
+const JS_WHITESPACE_RUN =
+  "[ \\t\\n\\v\\f\\r\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+";
+
 /** `normalizeProjectKeywordQuery` in SQL: collapse whitespace, trim, lower-case. */
 function normalizedQuerySql(querySql: SQL): SQL {
-  return sql`lower(btrim(regexp_replace(${querySql}, '\\s+', ' ', 'g')))`;
+  return sql`lower(btrim(regexp_replace(${querySql}, ${JS_WHITESPACE_RUN}::text, ' ', 'g')))`;
 }
 
 /** SQL twin of `containsTerm` in shared/utils/brand-match.ts. */
@@ -269,24 +277,14 @@ function anyOf(parts: SQL[]): SQL {
 }
 
 /**
- * The brand predicate as a SQL boolean over `querySql` (the raw stored query
- * text), the twin of `classifyBrand`: a matching `not_brand` rule wins, then
- * any context term or `brand` rule makes the query a brand query.
- *
- * Meant for HAVING or for a DISTINCT-query CTE, so it runs once per distinct
- * query, not once per daily row. The same case table runs against this and
- * against `classifyBrand` (server/repositories/__tests__/brand-predicate.itest.ts).
+ * `classifyBrand` as a SQL boolean over an already normalised query text: a
+ * matching `not_brand` rule wins, then any context term or `brand` rule makes
+ * the query a brand query. The empty spec matches nothing (every query is
+ * non-brand).
  */
-export function buildBrandPredicate(
-  querySql: SQL,
-  spec: BrandMatchSpec,
-  segment: BrandSegment,
-): SQL {
-  if (isBrandSpecEmpty(spec)) {
-    return segment === "brand" ? sql`false` : sql`true`;
-  }
+function isBrandSql(normalized: SQL, spec: BrandMatchSpec): SQL {
+  if (isBrandSpecEmpty(spec)) return sql`false`;
 
-  const normalized = normalizedQuerySql(querySql);
   const notBrand = anyOf(
     spec.rules
       .filter((rule) => rule.effect === "not_brand")
@@ -298,9 +296,56 @@ export function buildBrandPredicate(
       .filter((rule) => rule.effect === "brand")
       .map((rule) => ruleSql(normalized, rule)),
   ]);
-  const isBrand = sql`(NOT ${notBrand} AND ${brandMatches})`;
+  return sql`(NOT ${notBrand} AND ${brandMatches})`;
+}
 
-  return segment === "brand" ? isBrand : sql`(NOT ${isBrand})`;
+/**
+ * `SELECT query, is_brand`: the brand class of every distinct query text that
+ * `distinctQueries` returns (a statement with one column named `query`, one
+ * row per distinct text).
+ *
+ * The query text is normalised once per distinct text, in its own subquery,
+ * and every rule compares against that column. Putting the predicate straight
+ * into a HAVING or WHERE of the daily table would run it for each stored
+ * daily row (a HAVING without aggregates is pushed into the WHERE) and repeat
+ * the normalisation for each term.
+ *
+ * The same case table runs against this and against `classifyBrand`
+ * (server/repositories/__tests__/brand-predicate.itest.ts).
+ */
+export function classifiedQueriesSql(
+  distinctQueries: SQL,
+  spec: BrandMatchSpec,
+): SQL {
+  return sql`
+    SELECT n.query, ${isBrandSql(sql`n.nq`, spec)} AS is_brand
+    FROM (
+      SELECT d.query, ${normalizedQuerySql(sql`d.query`)} AS nq
+      FROM (${distinctQueries}) d
+    ) n
+  `;
+}
+
+/**
+ * A WHERE predicate keeping the rows of `queryColumn` whose query text is of
+ * the wanted side. `distinctQueries` selects the distinct texts of the same
+ * rows the outer statement reads (same property, dates and country), so only
+ * those are classified, once each.
+ */
+export function brandQueryFilter(
+  queryColumn: SQL,
+  distinctQueries: SQL,
+  scope: BrandScope,
+): SQL {
+  if (isBrandSpecEmpty(scope.spec)) {
+    return scope.segment === "brand" ? sql`false` : sql`true`;
+  }
+  const wanted =
+    scope.segment === "brand" ? sql`c.is_brand` : sql`NOT c.is_brand`;
+  return sql`${queryColumn} IN (
+    SELECT c.query FROM (${classifiedQueriesSql(distinctQueries, scope.spec)}) c
+    WHERE ${wanted}
+  )`;
 }
 
 export type AggregatedQueryRow = {
@@ -355,18 +400,22 @@ export async function aggregatedQueriesByDateRange(
           inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
           gte(gscDailyQuery.date, startDate),
           lte(gscDailyQuery.date, endDate),
+          brand
+            ? brandQueryFilter(
+                sql`${gscDailyQuery.query}`,
+                sql`
+                  SELECT DISTINCT ${gscDailyQuery.query} AS query
+                  FROM ${gscDailyQuery}
+                  WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+                    AND ${gscDailyQuery.date} >= ${startDate}
+                    AND ${gscDailyQuery.date} <= ${endDate}
+                `,
+                brand,
+              )
+            : undefined,
         ),
       )
       .groupBy(sql`${gscDailyQuery.query}`)
-      .having(
-        brand
-          ? buildBrandPredicate(
-              sql`${gscDailyQuery.query}`,
-              brand.spec,
-              brand.segment,
-            )
-          : undefined,
-      )
       .orderBy(desc(sql`SUM(${gscDailyQuery.clicks})`))
       .limit(500)
       .execute()) as AggregatedQueryRow[];
@@ -397,18 +446,23 @@ export async function aggregatedQueriesByDateRange(
         gte(gscDailyQueryCountry.date, startDate),
         lte(gscDailyQueryCountry.date, endDate),
         eq(gscDailyQueryCountry.country, country),
+        brand
+          ? brandQueryFilter(
+              sql`${gscDailyQueryCountry.query}`,
+              sql`
+                SELECT DISTINCT ${gscDailyQueryCountry.query} AS query
+                FROM ${gscDailyQueryCountry}
+                WHERE ${inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds)}
+                  AND ${gscDailyQueryCountry.date} >= ${startDate}
+                  AND ${gscDailyQueryCountry.date} <= ${endDate}
+                  AND ${gscDailyQueryCountry.country} = ${country}
+              `,
+              brand,
+            )
+          : undefined,
       ),
     )
     .groupBy(sql`${gscDailyQueryCountry.query}`)
-    .having(
-      brand
-        ? buildBrandPredicate(
-            sql`${gscDailyQueryCountry.query}`,
-            brand.spec,
-            brand.segment,
-          )
-        : undefined,
-    )
     .orderBy(desc(sql`SUM(${gscDailyQueryCountry.clicks})`))
     .limit(500)
     .execute()) as AggregatedQueryRow[];
@@ -1625,8 +1679,9 @@ export async function biggestQueryChanges(
       position: table.position,
       countryColumn: byCountry ? gscDailyQueryCountry.country : undefined,
       country,
-      having: brand
-        ? buildBrandPredicate(sql`${table.query}`, brand.spec, brand.segment)
+      itemFilter: brand
+        ? (distinctItems) =>
+            brandQueryFilter(sql`${table.query}`, distinctItems, brand)
         : undefined,
     },
     propertyIds,
@@ -1665,7 +1720,13 @@ export async function previewBrandMatches(
     return { queries: [], matchedQueries: 0, matchedClicks: 0, totalClicks: 0 };
   }
 
-  const predicate = buildBrandPredicate(sql`totals.query`, spec, "brand");
+  const distinctQueries = sql`
+    SELECT DISTINCT ${gscDailyQuery.query} AS query
+    FROM ${gscDailyQuery}
+    WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+      AND ${gscDailyQuery.date} >= ${startDate}
+      AND ${gscDailyQuery.date} <= ${endDate}
+  `;
 
   const rows = (await db.execute(sql`
     WITH totals AS (
@@ -1679,7 +1740,12 @@ export async function previewBrandMatches(
         AND ${gscDailyQuery.date} <= ${endDate}
       GROUP BY ${gscDailyQuery.query}
     ),
-    matched AS (SELECT * FROM totals WHERE ${predicate})
+    classified AS (${classifiedQueriesSql(distinctQueries, spec)}),
+    matched AS (
+      SELECT t.* FROM totals t
+      JOIN classified c ON c.query = t.query
+      WHERE c.is_brand
+    )
     SELECT
       query,
       clicks,

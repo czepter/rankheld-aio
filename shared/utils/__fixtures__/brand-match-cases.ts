@@ -3,7 +3,7 @@ import type { BrandMatchSpec, BrandSegment } from "../brand-match";
 /**
  * One case table for both implementations of the brand matcher: the pure
  * `classifyBrand` (shared/utils/brand-match.ts) and the SQL predicate
- * `buildBrandPredicate` (server/repositories/gsc-daily-query.repo.ts). The unit
+ * `classifiedQueriesSql` (server/repositories/gsc-daily-query.repo.ts). The unit
  * test runs the first, the integration test the second, against the same rows.
  * A row that passes in one and fails in the other is a bug in the twin that
  * drifted.
@@ -195,5 +195,40 @@ export const BRAND_MATCH_CASES: BrandMatchCase[] = [
     spec: { terms: ["100%pure"], rules: [] },
     query: "100 anything pure",
     expected: "non_brand",
+  },
+  {
+    name: "no-break space between the words of an exact rule",
+    spec: {
+      terms: [],
+      rules: [{ effect: "brand", mode: "exact", term: "acme shop" }],
+    },
+    query: "acme\u00a0shop",
+    expected: "brand",
+  },
+  {
+    name: "ideographic space and byte order mark around an exact rule",
+    spec: {
+      terms: [],
+      rules: [{ effect: "brand", mode: "exact", term: "acme shop" }],
+    },
+    query: "\ufeff\u3000acme\u3000\u3000shop\u3000",
+    expected: "brand",
+  },
+  {
+    name: "narrow no-break space and line separator inside a starts_with rule",
+    spec: {
+      terms: [],
+      rules: [
+        { effect: "brand", mode: "starts_with", term: "acme shop login" },
+      ],
+    },
+    query: "acme\u202fshop\u2028login now",
+    expected: "brand",
+  },
+  {
+    name: "tab and newline between the words of a context term",
+    spec: { terms: ["acme shop"], rules: [] },
+    query: "acme\t\nshop gutschein",
+    expected: "brand",
   },
 ];

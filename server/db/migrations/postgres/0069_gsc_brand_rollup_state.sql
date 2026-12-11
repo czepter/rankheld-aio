@@ -2,6 +2,7 @@ CREATE TABLE "gsc_brand_rollup_state" (
 	"project_gsc_property_id" integer PRIMARY KEY NOT NULL,
 	"rules_hash" text NOT NULL,
 	"status" text NOT NULL,
+	"built_through" date,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint

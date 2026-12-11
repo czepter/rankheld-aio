@@ -691,6 +691,11 @@ export const gscBrandRollupState = pgTable("gsc_brand_rollup_state", {
     .references(() => projectGscProperties.id, { onDelete: "cascade" }),
   rulesHash: text("rules_hash").notNull(),
   status: text("status", { enum: ["building", "ready"] }).notNull(),
+  /**
+   * While `building`: the last day of the last month that is rebuilt for
+   * `rules_hash`. A retry resumes after it instead of starting over.
+   */
+  builtThrough: date("built_through"),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

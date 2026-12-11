@@ -279,7 +279,7 @@ export async function getBrandSplit(
 
   if (!property) {
     return {
-      status: "no_terms",
+      status: "not_connected",
       series: [],
       unsplit: [],
       totals: { brandClicks: 0, nonBrandClicks: 0, propertyClicks: 0 },
@@ -360,6 +360,16 @@ export async function getBrandSplit(
       nonBrandClicks += row.clicks;
     }
     byDate.set(row.date, point);
+  }
+
+  if (rows.length === 0) {
+    return {
+      status: "no_data",
+      series: [],
+      unsplit,
+      totals: { brandClicks: 0, nonBrandClicks: 0, propertyClicks },
+      hiddenQueriesNote: false,
+    };
   }
 
   return {

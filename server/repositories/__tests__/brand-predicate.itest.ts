@@ -1,4 +1,4 @@
-// The SQL brand predicate against the same case table as the pure
+// The SQL brand classifier against the same case table as the pure
 // `classifyBrand` (shared/utils/__fixtures__/brand-match-cases.ts): the two
 // implementations must agree on every row. Runs against TEST_DATABASE_URL only.
 
@@ -6,7 +6,7 @@ import { sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 
 import { db } from "#server/db";
-import { buildBrandPredicate } from "#server/repositories/gsc-daily-query.repo";
+import { classifiedQueriesSql } from "#server/repositories/gsc-daily-query.repo";
 import { describeIntegration } from "#server/test/harness";
 import {
   canonicalBrandSpec,
@@ -21,13 +21,14 @@ async function sqlSegment(
   segment: BrandSegment,
 ): Promise<boolean> {
   const rows = (await db.execute(sql`
-    SELECT ${buildBrandPredicate(sql`v.query`, spec, segment)} AS matched
-    FROM (SELECT ${query}::text AS query) v
-  `)) as unknown as { matched: boolean }[];
-  return rows[0]!.matched;
+    SELECT c.is_brand AS "isBrand"
+    FROM (${classifiedQueriesSql(sql`SELECT ${query}::text AS query`, spec)}) c
+  `)) as unknown as { isBrand: boolean }[];
+  const isBrand = rows[0]!.isBrand;
+  return segment === "brand" ? isBrand : !isBrand;
 }
 
-describeIntegration("buildBrandPredicate", () => {
+describeIntegration("classifiedQueriesSql", () => {
   for (const testCase of BRAND_MATCH_CASES) {
     it(`${testCase.name}: SQL and classifyBrand agree`, async () => {
       const spec = canonicalBrandSpec(testCase.spec);

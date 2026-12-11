@@ -16,6 +16,7 @@ import {
   makeProject,
   makeUser,
 } from "#server/test/factories";
+import * as projectBrandRuleRepo from "#server/repositories/project-brand-rule.repo";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 import { getProjectChanges } from "#server/services/performance/changes";
 import { getProjectCountries } from "#server/services/performance/countries";
@@ -203,6 +204,14 @@ describeIntegration("getProjectChanges (queries)", () => {
   it("respects the brand filter and leaves pages alone", async () => {
     await withCleanDb(async () => {
       const { owner, project, property } = await seed();
+      await projectBrandRuleRepo.replaceForProject(project.id, [
+        {
+          effect: "brand",
+          mode: "contains",
+          term: "changes",
+          normalizedTerm: "changes",
+        },
+      ]);
       await query(property.id, "changes shop", NOW.startDate, 50);
       await query(property.id, "kuchen", NOW.startDate, 20);
 
