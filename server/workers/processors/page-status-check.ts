@@ -19,6 +19,7 @@ import {
   type PageSignals,
 } from "#server/services/crawl/extract-page-signals";
 import {
+  clearedPageSignalColumns,
   mergeRenderedSignals,
   pageSignalColumns,
 } from "#server/services/crawl/page-signal-columns";
@@ -103,6 +104,8 @@ interface PageFetchResult {
   finalUrl: string;
   redirectChain: SafeFetchHop[];
   redirectCount: number;
+  /** The URL answered with a redirect, so it has no document of its own. */
+  redirected: boolean;
   /** Only when the page was really read: 2xx, HTML, body parsed. */
   signals: PageSignals | null;
   /** Of every check that got a response; `null` without one. */
@@ -130,8 +133,11 @@ async function fetchPage(url: string): Promise<PageFetchResult> {
   const statusCode = normalizeWebsiteStatusCode(result.firstStatus);
   const finalStatusCode = normalizeWebsiteStatusCode(result.finalStatus);
   const answered = result.error === null && finalStatusCode !== null;
+  const redirected = result.hops.length > 1;
+  // The document at the end of a redirect is the target's, not this URL's.
   const read =
     answered &&
+    !redirected &&
     isSuccessStatus(finalStatusCode) &&
     isHtmlContentType(result.contentType) &&
     result.body !== null;
@@ -152,6 +158,7 @@ async function fetchPage(url: string): Promise<PageFetchResult> {
     finalUrl: result.finalUrl,
     redirectChain: result.hops.length > 1 ? result.hops : [],
     redirectCount: Math.max(result.hops.length - 1, 0),
+    redirected,
     // A document nothing could be read from must not erase stored signals.
     signals: signals?.parseFailed ? null : signals,
     transport:
@@ -284,6 +291,8 @@ export async function processPageStatusCheck(job: {
         ...pageSignalColumns(signals),
         signalsCheckedAt: now,
       }),
+      // What an earlier check read here, or read at the target, goes.
+      ...(direct.redirected && clearedPageSignalColumns()),
       ...direct.transport,
       ...(robotsBlocked !== null && { robotsBlocked }),
       lastStatusCheckAt: now,
