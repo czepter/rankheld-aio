@@ -1,0 +1,83 @@
+# Google Analytics 4 Setup
+
+Rankheld can read the organic-search part of a Google Analytics 4 property. The connection is separate from the Search Console connection: it has its own consent screen, its own redirect URI and its own stored token. A project can have Search Console without Analytics and the other way round.
+
+Official references:
+
+- Analytics Data API: <https://developers.google.com/analytics/devguides/reporting/data/v1>
+- Analytics Admin API: <https://developers.google.com/analytics/devguides/config/admin/v1>
+- Google OAuth web server flow: <https://developers.google.com/identity/protocols/oauth2/web-server>
+- OAuth app verification: <https://support.google.com/cloud/answer/13463073>
+
+## 1. Enable The APIs
+
+In the same Google Cloud project that holds the Search Console OAuth client, open **APIs & Services > Library** and enable both:
+
+- **Google Analytics Data API** (reports)
+- **Google Analytics Admin API** (listing the properties of the connected account)
+
+## 2. Add The Scope To The Consent Screen
+
+Add the read-only Analytics scope next to the existing ones:
+
+```text
+https://www.googleapis.com/auth/analytics.readonly
+https://www.googleapis.com/auth/userinfo.email
+```
+
+**Unverified:** whether Google treats `analytics.readonly` as a sensitive scope and whether adding it to an already verified OAuth client triggers a new verification review (privacy policy text, a demo video of the consent flow, justification of the scope) was not confirmed from an official page when this was written. Check the scope's classification on the consent screen's **Data access** page and in the verification centre before the first production consent. Until the app is verified, only listed test users can connect Analytics.
+
+The Search Console consent keeps asking for `webmasters.readonly` only. The two flows never share a scope list, and a state signed for one flow is refused by the other.
+
+## 3. Add The Redirect URI
+
+Add a second authorized redirect URI to the existing web OAuth client:
+
+```text
+http://localhost:9999/api/analytics/oauth-callback
+https://YOUR_APP_DOMAIN/api/analytics/oauth-callback
+```
+
+The client id, the client secret, `GSC_TOKEN_ENC_KEY` and `OAUTH_STATE_SECRET` are the ones used for Search Console. Refresh tokens are encrypted with the same AES-256-GCM format.
+
+## 4. What Is Read And Stored
+
+Only aggregated, organic-search data. The channel group `Organic Search` is the only one ever requested for the stored data. Nothing at user level is read: no user ids, client ids, user properties, demographics or per-visitor events. A test checks every request the sync and the reports can send against an allow-list of dimensions and metrics.
+
+Stored per day (hypertables `ga_daily` and `ga_daily_landing_page`):
+
+- sessions, active users, engaged sessions, key events and revenue per day
+- the same per host and landing page, matched to the pages Rankheld knows
+
+The engagement rate is never stored: it is engaged sessions divided by sessions, computed when read.
+
+The first sync backfills 14 months, month by month. After that a daily job at 04:30 refetches the last four days, because recent days still change in Google. Rows older than that are not touched again.
+
+Seven further reports are fetched live from Google and kept for an hour in Redis: page performance, key events, acquisition, ecommerce, site search, audience and measurement health. They are not stored.
+
+## 5. Limits To Expect
+
+- **Quota:** the Data API limits requests per property and per hour. Rankheld spends at most 200 requests per hour per property and shows "Analytics-Kontingent erreicht, bitte später erneut" when Google answers with a quota error.
+- **Sampling, thresholds and the "(other)" row:** Google may sample large requests, hide small counts for privacy (thresholding) and fold rare values into one `(other)` row. Rankheld records which of these happened in the last sync and shows it next to the figures.
+- **Delay:** Google needs up to about a day to finalise a day's data, so the latest figures can change. That is why the daily job refetches four days.
+- **Landing pages:** Google reports a host and a path, not a URL. Rankheld lowercases both, drops `www.`, the query string and a trailing slash, then matches the result to a known page. Rows that match nothing stay listed as unmatched and are re-matched after page discovery.
+
+## 6. Disconnecting
+
+`DELETE /api/projects/[cuid]/analytics-connect` with `{ "deleteData": true | false }`.
+
+- `deleteData: true` removes the stored rows and the property link.
+- `deleteData: false` keeps the stored rows, marks the project disconnected and stops the sync.
+- In both cases the token is revoked at Google and deleted when no other project uses the same connection. Deleting a project, or the user, removes the token and the data.
+
+## 7. Authorization Expired
+
+When Google refuses the refresh token, the connection is marked as needing re-authorization, syncs stop for it and one mail goes to the owner. The mail repeats at most once every 30 days per connection. Reconnecting through the same consent flow clears the mark.
+
+## Troubleshooting
+
+No refresh token: the flow requests `access_type=offline` and `prompt=consent`. If Google still returns none, remove the app's access on the Google account permissions page and connect again.
+
+The property list is empty: the Google account needs access to at least one GA4 property, and the Admin API must be enabled in the project.
+
+A quota message appears often: lower the date range or the number of reports, or wait; cached answers are reused for an hour.

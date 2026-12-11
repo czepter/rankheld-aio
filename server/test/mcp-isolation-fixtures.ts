@@ -87,6 +87,13 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
     }),
   },
   rankheld_list_recommendations: { input: onlyProject },
+  rankheld_analytics_report: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      report: "organic_summary",
+      date_range: { from: "2026-01-01", to: "2026-01-31" },
+    }),
+  },
   rankheld_get_annotation_timeline: { input: onlyProject },
   rankheld_get_measure_board: { input: onlyProject },
   rankheld_create_annotation: {
