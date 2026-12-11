@@ -48,6 +48,7 @@ afterAll(async () => {
 
 const get = (path: string, ip = "127.0.0.1") =>
   pinnedRequest(new URL(`http://pinned.invalid:${port}${path}`), ip, {
+    method: "GET",
     headers: { "user-agent": "Test/1" },
     signal: AbortSignal.timeout(2000),
   });
