@@ -408,7 +408,6 @@ export async function runT2Derive(
       avg_lcp: cwvAvgs.avgLcp,
       avg_fid: cwvAvgs.avgFid,
       avg_cls: cwvAvgs.avgCls,
-      avg_inp: cwvAvgs.avgInp,
       performance_score: cwvAvgs.avgPerformanceScore,
     },
     vs30dAgo: {

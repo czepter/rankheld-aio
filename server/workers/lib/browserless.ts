@@ -2,6 +2,8 @@ import pLimit from "p-limit";
 
 import { checkUrl } from "#server/infra/outbound/url-policy";
 
+import type { LighthouseDevice } from "~~/shared/types/lighthouse";
+
 import { renderPage, type RenderRequest } from "./browser-render";
 import { runInLighthouseProcess } from "./lighthouse-process";
 
@@ -160,13 +162,46 @@ function mergeUniquePatterns(
   return Array.from(new Set([...(existing ?? []), ...defaults]));
 }
 
-export function createLighthouseConfig(config: LighthouseConfig = {}) {
+/**
+ * What Lighthouse's own desktop preset (`core/config/desktop-config.js`)
+ * sets, copied from Lighthouse 13.7.0 so that the worker need not load
+ * Lighthouse. Re-read it when the dependency moves a major version.
+ */
+const DESKTOP_SETTINGS = {
+  formFactor: "desktop",
+  throttling: {
+    rttMs: 40,
+    throughputKbps: 10 * 1024,
+    cpuSlowdownMultiplier: 1,
+    requestLatencyMs: 0,
+    downloadThroughputKbps: 0,
+    uploadThroughputKbps: 0,
+  },
+  screenEmulation: {
+    mobile: false,
+    width: 1350,
+    height: 940,
+    deviceScaleFactor: 1,
+    disabled: false,
+  },
+  emulatedUserAgent:
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
+} as const;
+
+/** Mobile is Lighthouse's default; saying so keeps it from being an accident. */
+const MOBILE_SETTINGS = { formFactor: "mobile" } as const;
+
+export function createLighthouseConfig(
+  config: LighthouseConfig = {},
+  device: LighthouseDevice = "mobile",
+) {
   const { settings, ...configRest } = config;
 
   return {
     extends: "lighthouse:default",
     ...configRest,
     settings: {
+      ...(device === "desktop" ? DESKTOP_SETTINGS : MOBILE_SETTINGS),
       ...(settings ?? {}),
       blockedUrlPatterns: mergeUniquePatterns(
         settings?.blockedUrlPatterns,
@@ -192,6 +227,10 @@ export type BrowserlessPerformanceMetrics = {
   fcp: number | null;
   /** milliseconds */
   si: number | null;
+  /** milliseconds, `total-blocking-time` */
+  tbt: number | null;
+  /** milliseconds, `interactive`; null when Lighthouse no longer reports it */
+  tti: number | null;
 };
 
 export type BrowserlessLighthouseScores = {
@@ -273,6 +312,8 @@ export function extractBrowserlessPerformance(response: unknown): {
         ttfb: numeric(legacyMetrics?.ttfb),
         fcp: numeric(legacyMetrics?.fcp),
         si: numeric(legacyMetrics?.si),
+        tbt: numeric(legacyMetrics?.tbt),
+        tti: numeric(legacyMetrics?.tti),
       },
       scores: {
         performanceScore: numeric(legacyScores?.performance),
@@ -299,6 +340,8 @@ export function extractBrowserlessPerformance(response: unknown): {
       ttfb: auditValue(audits, ["server-response-time"]),
       fcp: toSeconds(auditValue(audits, ["first-contentful-paint"])),
       si: auditValue(audits, ["speed-index"]),
+      tbt: auditValue(audits, ["total-blocking-time"]),
+      tti: auditValue(audits, ["interactive"]),
     },
     scores: {
       performanceScore: categoryScore(categories, "performance"),
@@ -405,6 +448,7 @@ export async function renderContent(
  */
 export async function runLighthouse(
   url: string,
+  device: LighthouseDevice = "mobile",
   options: BrowserCallOptions = {},
 ): Promise<unknown> {
   await assertCallable(url);
@@ -419,7 +463,7 @@ export async function runLighthouse(
           endpoint: endpoint.replace(/^http/, "ws"),
           headers,
           url,
-          config: createLighthouseConfig(),
+          config: createLighthouseConfig({}, device),
         },
         abort.signal,
       );

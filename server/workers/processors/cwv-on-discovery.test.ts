@@ -135,6 +135,7 @@ describe("processCwvOnDiscovery", () => {
         url: "https://example.com/",
         config: expect.objectContaining({
           settings: {
+            formFactor: "mobile",
             blockedUrlPatterns: expect.arrayContaining([
               "*.google-analytics.com/*",
               "*.googletagmanager.com/*",

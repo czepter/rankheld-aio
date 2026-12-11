@@ -379,7 +379,8 @@ describeIntegration(
         });
         expect(withCwv.cwv).toEqual({
           lcp: { value: 1.8, status: "good" },
-          inp: { value: 150, status: "good" },
+          // The run stores a lab INP of 150; it is not reported.
+          inp: null,
           cls: { value: 0.05, status: "good" },
           capturedAt: "2026-07-01T00:00:00.000Z",
           device: "mobile",

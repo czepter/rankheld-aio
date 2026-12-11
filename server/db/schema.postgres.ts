@@ -15,6 +15,7 @@ import {
   index,
   primaryKey,
   serial,
+  customType,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
@@ -31,6 +32,12 @@ import type {
   AuditSummary,
   AuditTrigger,
 } from "../../shared/types/audit";
+import type {
+  AuditLighthouseReason,
+  AuditLighthouseStatus,
+  LighthouseDevice,
+  LighthouseFailedAudit,
+} from "../../shared/types/lighthouse";
 import type { RichResultIssue } from "../../shared/types/inspection";
 import type { StructuredDataSummary } from "../../shared/types/structured-data";
 
@@ -192,7 +199,6 @@ export const projects = pgTable(
       .references(() => user.id),
     name: text("name").notNull(),
     rootUrl: text("root_url").notNull(),
-    cwvDeviceProfile: text("cwv_device_profile").notNull().default("mobile"),
     cwvEnabled: boolean("cwv_enabled").notNull().default(true),
     renderingMode: text("rendering_mode").notNull().default("auto"),
     renderingDetectedAt: timestamp("rendering_detected_at"),
@@ -1220,6 +1226,14 @@ export const cwvRuns = pgTable(
     inp: real("inp"),
     cls: real("cls"),
     fcp: real("fcp"),
+    /** Milliseconds, `server-response-time`. */
+    ttfb: real("ttfb"),
+    /** Milliseconds, `speed-index`. */
+    speedIndex: real("speed_index"),
+    /** Milliseconds, `total-blocking-time`: the lab metric for responsiveness. */
+    tbt: real("tbt"),
+    /** Milliseconds, `interactive`; null when Lighthouse no longer reports it. */
+    tti: real("tti"),
     performanceScore: integer("performance_score"),
     accessibilityScore: integer("accessibility_score"),
     bestPracticesScore: integer("best_practices_score"),
@@ -1235,6 +1249,38 @@ export const cwvRuns = pgTable(
       table.pageId,
       table.capturedAt.desc(),
     ),
+  }),
+);
+
+/**
+ * The failed audits of the latest successful run of a page and device. One
+ * row per pair, replaced by the next run: the audits are what a developer
+ * reads, the history of them is not.
+ */
+export const cwvRunDetails = pgTable(
+  "cwv_run_details",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    device: text("device").$type<LighthouseDevice>().notNull(),
+    /** The `cwv_runs` row these audits belong to. */
+    runCuid: text("run_cuid").notNull(),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+    failedAudits: jsonb("failed_audits")
+      .$type<LighthouseFailedAudit[]>()
+      .notNull()
+      .default([]),
+  },
+  (table) => ({
+    pk: primaryKey({
+      name: "cwv_run_details_pk",
+      columns: [table.pageId, table.device],
+    }),
+    projectIdx: index("cwv_run_details_project_idx").on(table.projectId),
   }),
 );
 
@@ -2205,6 +2251,63 @@ export const auditFindings = pgTable(
       table.runId,
       table.auditPageId,
     ),
+  }),
+);
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "bytea",
+});
+
+/**
+ * Lighthouse measurements of an audit run: at most 10 pages, each for mobile
+ * and desktop. Rows are written when the pages are chosen (`pending`) and
+ * filled by the `audit-lighthouse` queue. Separate from `cwv_runs` because an
+ * audited URL need not be a known page. Removed together with the run's pages.
+ */
+export const auditLighthouseRuns = pgTable(
+  "audit_lighthouse_runs",
+  {
+    ...idColumns("audit_lighthouse_runs"),
+    runId: bigint("run_id", { mode: "number" })
+      .notNull()
+      .references(() => auditRuns.id, { onDelete: "cascade" }),
+    // No foreign key, like `audit_findings.audit_page_id`.
+    auditPageId: bigint("audit_page_id", { mode: "number" }).notNull(),
+    /** Kept here: the pages of an old run are removed. */
+    url: text("url").notNull(),
+    device: text("device").$type<LighthouseDevice>().notNull(),
+    reason: text("reason").$type<AuditLighthouseReason>().notNull(),
+    /** `/blog/*` when the page stands for a URL pattern. */
+    pattern: text("pattern"),
+    status: text("status")
+      .$type<AuditLighthouseStatus>()
+      .notNull()
+      .default("pending"),
+    lcp: real("lcp"),
+    fid: real("fid"),
+    inp: real("inp"),
+    cls: real("cls"),
+    fcp: real("fcp"),
+    ttfb: real("ttfb"),
+    speedIndex: real("speed_index"),
+    tbt: real("tbt"),
+    tti: real("tti"),
+    performanceScore: integer("performance_score"),
+    accessibilityScore: integer("accessibility_score"),
+    bestPracticesScore: integer("best_practices_score"),
+    seoScore: integer("seo_score"),
+    failedAudits: jsonb("failed_audits").$type<LighthouseFailedAudit[]>(),
+    /** gzip of the Lighthouse result without its screenshots. */
+    payloadGz: bytea("payload_gz"),
+    lighthouseVersion: text("lighthouse_version"),
+    runDurationMs: integer("run_duration_ms"),
+    errorMessage: text("error_message"),
+    measuredAt: timestamp("measured_at"),
+  },
+  (table) => ({
+    runPageDevice: uniqueIndex(
+      "audit_lighthouse_runs_run_page_device_unique",
+    ).on(table.runId, table.auditPageId, table.device),
   }),
 );
 

@@ -1,8 +1,5 @@
-import {
-  findPageForCwvOnDiscovery,
-  insertCwvRun,
-  insertFailedCwvRun,
-} from "#server/services/cwv/on-discovery";
+import { findPageForCwvOnDiscovery } from "#server/services/cwv/on-discovery";
+import { recordCwvRun, recordFailedCwvRun } from "#server/services/cwv/runs";
 import {
   createErrorEvent,
   publishProjectEvent,
@@ -11,11 +8,10 @@ import { missingRow, toJobError } from "../lib/job-failures";
 import { componentLogger } from "#server/infra/logger";
 import { jobLogger } from "../lib/job-logger";
 
-import {
-  extractBrowserlessPerformance,
-  hasAnyPerformanceMetric,
-  runLighthouse,
-} from "../lib/browserless";
+import { durationOf, measureUrl } from "../lib/cwv-measure";
+
+import type { LighthouseDevice } from "~~/shared/types/lighthouse";
+
 /** Module-level for the Browserless helper; rebound per job in the processor. */
 const log = componentLogger("cwvOnDiscovery");
 
@@ -23,6 +19,8 @@ interface CwvOnDiscoveryJob {
   data: {
     pageId: number;
     pageUrl: string;
+    /** Mobile when a job from before desktop existed carries none. */
+    device?: LighthouseDevice;
   };
 }
 
@@ -30,19 +28,20 @@ interface CwvOnDiscoveryJob {
  * Lighthouse run for one page. The client checks the URL before the browser
  * sees it.
  */
-async function fetchBrowserlessPerformance(pageUrl: string): Promise<unknown> {
+async function measure(pageUrl: string, device: LighthouseDevice) {
   try {
-    return await runLighthouse(pageUrl);
+    return await measureUrl(pageUrl, device);
   } catch (error) {
-    log.warn({ err: error, pageUrl }, "Lighthouse run failed");
+    log.warn({ err: error, pageUrl, device }, "Lighthouse run failed");
     throw error;
   }
 }
 
 export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
   const { pageId, pageUrl } = job.data;
+  const device = job.data.device ?? "mobile";
 
-  const log = jobLogger(job).child({ pageId, pageUrl });
+  const log = jobLogger(job).child({ pageId, pageUrl, device });
 
   // Captured as soon as the page resolves so the failure path below can write
   // a `cwv_runs` row: the projectId is a NOT NULL column there, and the only
@@ -64,45 +63,30 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     effectiveProjectId = projectId;
 
     log.debug("running Lighthouse");
-    const lighthouseResult = await fetchBrowserlessPerformance(pageUrl);
+    const measurement = await measure(pageUrl, device);
+    const { metrics, scores } = measurement;
 
-    // Extract metrics and scores
-    const { metrics, scores } = extractBrowserlessPerformance(lighthouseResult);
-
-    // A response we cannot read a single metric out of is a failed run, not a
-    // measurement of nothing: stored as null columns it is indistinguishable
-    // from a page that was never measured, and the CWV report used to read
-    // those nulls as 0 — which scores "good" on every vital. Falls through to
-    // the catch below, which writes the row with an `errorMessage` on it.
-    if (!hasAnyPerformanceMetric(metrics)) {
-      throw new Error("Lighthouse returned no metrics");
-    }
-
-    // Upsert into cwv_runs
-    const cwvRun = await insertCwvRun({
+    const cwvRun = await recordCwvRun({
       pageId,
       projectId,
-      device: "mobile",
-      lcp: metrics.lcp ?? null,
-      fid: metrics.fid ?? null,
-      inp: metrics.inp ?? null,
-      cls: metrics.cls ?? null,
-      fcp: metrics.fcp ?? null,
-      performanceScore: scores.performanceScore,
-      accessibilityScore: scores.accessibilityScore,
-      bestPracticesScore: scores.bestPracticesScore,
-      seoScore: scores.seoScore,
+      device,
+      metrics,
+      scores,
+      failedAudits: measurement.failedAudits,
+      lighthouseVersion: measurement.lighthouseVersion,
+      runDurationMs: measurement.durationMs,
     });
 
     log.info(
       {
         projectId,
-        cwvRunCuid: cwvRun[0]?.cuid,
+        cwvRunCuid: cwvRun.cuid,
         lcp: metrics.lcp,
         fid: metrics.fid,
         cls: metrics.cls,
-        inp: metrics.inp,
+        tbt: metrics.tbt,
         performanceScore: scores.performanceScore,
+        durationMs: measurement.durationMs,
       },
       "stored CWV run",
     );
@@ -113,6 +97,7 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
       timestamp: new Date().toISOString(),
       metadata: {
         page_url: pageUrl,
+        device,
         metrics,
         scores: {
           performance: scores.performanceScore,
@@ -128,7 +113,8 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
       status: "success",
       pageId,
       pageUrl,
-      cwvRunId: cwvRun[0]?.cuid,
+      device,
+      cwvRunId: cwvRun.cuid,
       metrics,
       scores,
     };
@@ -158,10 +144,12 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     // exists to record.
     if (effectiveProjectId !== undefined) {
       try {
-        await insertFailedCwvRun({
+        await recordFailedCwvRun({
           pageId,
           projectId: effectiveProjectId,
+          device,
           errorMessage,
+          runDurationMs: durationOf(error),
         });
       } catch (writeError) {
         log.error({ err: writeError }, "failed to record the failed CWV run");

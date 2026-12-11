@@ -96,9 +96,9 @@ describe("Browserless calls", () => {
     );
 
     const outcomes = Promise.allSettled([
-      runLighthouse("https://example.com/", { timeoutMs: 300 }),
+      runLighthouse("https://example.com/", "mobile", { timeoutMs: 300 }),
       renderContent("https://example.com/", { timeoutMs: 300 }),
-      runLighthouse("https://example.com/", { timeoutMs: 300 }),
+      runLighthouse("https://example.com/", "mobile", { timeoutMs: 300 }),
     ]);
     await vi.waitFor(() => expect(lighthouseMock).toHaveBeenCalledTimes(1));
     expect(renderPageMock).not.toHaveBeenCalled();
@@ -118,7 +118,9 @@ describe("Browserless calls", () => {
 
   it("lets a caller give up while it waits for the browser", async () => {
     lighthouseMock.mockImplementation(untilAborted);
-    const first = runLighthouse("https://example.com/", { timeoutMs: 300 });
+    const first = runLighthouse("https://example.com/", "mobile", {
+      timeoutMs: 300,
+    });
     first.catch(() => {});
     await vi.waitFor(() => expect(lighthouseMock).toHaveBeenCalledTimes(1));
 
