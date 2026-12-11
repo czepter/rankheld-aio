@@ -52,6 +52,16 @@ import {
   saveAsGroupDraft,
   type KeywordGroupPrefill,
 } from "~/utils/save-as-group";
+import { downloadFile } from "~/utils/download-file";
+import {
+  gscQueriesTable,
+  gscQueryGroupsTable,
+} from "~~/shared/exports/search-console";
+import {
+  exportFileName,
+  serializeCsv,
+  type ExportTable,
+} from "~~/shared/utils/table-export";
 
 // Vue's ESLint template parser reads a bare `|` in a template as a filter.
 type NullableNumber = number | null;
@@ -61,6 +71,7 @@ definePageMeta({ middleware: "auth", layout: "app", title: "Suchanfragen" });
 const route = useRoute();
 const router = useRouter();
 const localePath = useLocalePath();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 const performanceFilters = computed(() =>
   normalizeProjectPerformanceFilters(
@@ -162,7 +173,9 @@ const keywordPath = (query: ProjectKeywordQueryPathRow) =>
 const maxClicks = computed(() => largest(queries.value.map((q) => q.clicks)));
 
 const queryRows = computed(() =>
-  filtered.value.map((q) => ({
+  filtered.value.map((q, index) => ({
+    /* Which entry of `filtered` this is, for the export. */
+    index,
     query: q.query,
     clicksSort: q.clicks,
     clicksShare: barPercent(q.clicks, maxClicks.value),
@@ -252,9 +265,69 @@ function formatOptionalDate(value: string | null) {
     : dateLabelFormatter.format(date);
 }
 
-const queriesExportPath = computed(
-  () =>
-    `/api/projects/${encodeURIComponent(projectId)}/queries?${filterQueryString.value}`,
+const listTable = ref<{
+  sortedRows: () => Array<Record<string, TableCellValue>>;
+}>();
+
+function download<Row>(table: ExportTable<Row>, rows: Row[]) {
+  const project = projects.value.find((item) => item.id === projectId);
+  downloadFile(
+    new Blob([serializeCsv(table.columns, rows, (key) => t(key))], {
+      type: "text/csv;charset=utf-8",
+    }),
+    exportFileName(
+      project?.name ?? "",
+      table.key,
+      performanceFilters.value.startDate,
+      performanceFilters.value.endDate,
+      "csv",
+    ),
+  );
+}
+
+/* The table on screen: its filters, its sort, all of its pages. */
+function exportCsv() {
+  const rows = listTable.value?.sortedRows() ?? [];
+  if (groupByEnabled.value) {
+    download(
+      gscQueryGroupsTable,
+      rows.map((row) => ({
+        name: String(row.name),
+        keywords: Number(row.keywordsSort),
+        clicks: Number(row.clicksSort),
+        impressions: Number(row.impressionsSort),
+        ctr: Math.round(Number(row.ctrSort) * 100) / 100,
+        position:
+          row.positionSort === positionSortValue(null)
+            ? null
+            : Math.round(Number(row.positionSort) * 100) / 100,
+        change: row.trend as NullableNumber,
+      })),
+    );
+    return;
+  }
+  download(
+    gscQueriesTable,
+    rows.map((row) => {
+      const q = filtered.value[Number(row.index)]!;
+      return {
+        query: q.query,
+        clicks: q.clicks,
+        impressions: q.impressions,
+        ctr: q.ctr,
+        position: q.position,
+        change: knownChange(q.change),
+        targetPageUrl: q.targetPage?.url ?? null,
+        targetStatus: targetStatusLabel(q.targetStatus),
+        firstSeenDate: q.firstSeenDate,
+        lastSeenDate: q.lastSeenDate,
+      };
+    }),
+  );
+}
+
+const exportState = computed(() =>
+  groupByEnabled.value ? groupedState.value : queriesState.value,
 );
 
 /* ── "Als Gruppe speichern" ────────────────────────────────────────────── */
@@ -531,7 +604,11 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
           @update:filters="updatePerformanceFilters"
         />
-        <RhButton variant="secondary" :href="queriesExportPath" download>
+        <RhButton
+          variant="secondary"
+          :disabled="exportState !== 'ready'"
+          @click="exportCsv"
+        >
           Export
         </RhButton>
         <RhButton
@@ -610,6 +687,7 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
     <RhListTable
       v-if="groupByEnabled"
       key="grouped"
+      ref="listTable"
       class="mt-3.5"
       :columns="groupedColumns"
       :rows="groupedRows"
@@ -639,6 +717,7 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
     <RhListTable
       v-else
       key="queries"
+      ref="listTable"
       class="mt-3.5 [--rh-clip-max:16rem]"
       :columns="queryColumns"
       :rows="queryRows"

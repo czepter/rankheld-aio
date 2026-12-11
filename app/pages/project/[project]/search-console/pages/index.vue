@@ -35,6 +35,9 @@ import {
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
+import { downloadFile } from "~/utils/download-file";
+import { gscPagesTable } from "~~/shared/exports/search-console";
+import { exportFileName, serializeCsv } from "~~/shared/utils/table-export";
 
 // Vue's ESLint template parser reads a bare `|` in a template as a filter.
 type NullableNumber = number | null;
@@ -43,6 +46,7 @@ definePageMeta({ middleware: "auth", layout: "app", title: "Seiten" });
 
 const route = useRoute();
 const localePath = useLocalePath();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 const performanceFilters = computed(() =>
   normalizeProjectPerformanceFilters(
@@ -76,7 +80,7 @@ const projectDataFilters = computed(() => ({
     ? { httpStatus: activeHttpStatusFilter.value }
     : {}),
 }));
-const { pages, pagesSummary, pagesStatus } = await useProjectData(
+const { pages, pagesSummary, pagesStatus, projects } = await useProjectData(
   projectId,
   projectDataFilters,
 );
@@ -100,7 +104,9 @@ const filtered = computed(() => {
 const maxClicks = computed(() => largest(pages.value.map((p) => p.clicks)));
 
 const pageRows = computed(() =>
-  filtered.value.map((p) => ({
+  filtered.value.map((p, index) => ({
+    /* Which entry of `filtered` this is, for the export. */
+    index,
     page: pageTitle(p.url, p.title),
     clicksSort: p.clicks,
     clicksShare: barPercent(p.clicks, maxClicks.value),
@@ -197,17 +203,38 @@ const pagePath = (page: ProjectPageListItem) =>
 
 const pageTitle = (url: string, title?: string) => title ?? displayUrl(url);
 
-const pagesExportPath = computed(
-  () =>
-    `/api/projects/${encodeURIComponent(projectId)}/pages?${new URLSearchParams(
-      {
-        ...normalizedFilterQuery.value,
-        ...(activeHttpStatusFilter.value
-          ? { httpStatus: activeHttpStatusFilter.value }
-          : {}),
-      },
-    ).toString()}`,
-);
+const listTable = ref<{
+  sortedRows: () => Array<Record<string, TableCellValue>>;
+}>();
+
+/* The table on screen: its filters, its sort, all of its pages. */
+function exportCsv() {
+  const rows = (listTable.value?.sortedRows() ?? []).map((row) => {
+    const p = filtered.value[Number(row.index)]!;
+    return {
+      title: pageTitle(p.url, p.title),
+      url: p.url,
+      clicks: p.clicks,
+      impressions: p.impressions,
+      ctr: p.ctr,
+      position: p.position,
+      change: knownChange(p.change),
+    };
+  });
+  const project = projects.value.find((item) => item.id === projectId);
+  downloadFile(
+    new Blob([serializeCsv(gscPagesTable.columns, rows, (key) => t(key))], {
+      type: "text/csv;charset=utf-8",
+    }),
+    exportFileName(
+      project?.name ?? "",
+      gscPagesTable.key,
+      performanceFilters.value.startDate,
+      performanceFilters.value.endDate,
+      "csv",
+    ),
+  );
+}
 
 const statusDistribution = computed(
   () => pagesSummary.value.httpStatusDistribution,
@@ -264,7 +291,11 @@ const stripItems = computed(() => [
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
           @update:filters="updatePerformanceFilters"
         />
-        <RhButton variant="secondary" :href="pagesExportPath" download>
+        <RhButton
+          variant="secondary"
+          :disabled="pagesState !== 'ready'"
+          @click="exportCsv"
+        >
           Export
         </RhButton>
       </template>
@@ -300,6 +331,7 @@ const stripItems = computed(() => [
     </RhFilterBar>
 
     <RhListTable
+      ref="listTable"
       class="mt-3.5"
       :columns="pageColumns"
       :rows="pageRows"
