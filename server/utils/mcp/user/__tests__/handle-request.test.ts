@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { requireMcpBearerAuth } from "#server/utils/mcp/auth";
+import { mcpRetryAfterSeconds } from "#server/utils/mcp/user/rate-limit";
 import { handleUserMcpRequest, __setUserMcpManagerForTests } from "../session";
 
 vi.mock("#server/utils/mcp/auth", () => ({ requireMcpBearerAuth: vi.fn() }));
+vi.mock("#server/utils/mcp/user/rate-limit", () => ({
+  mcpRetryAfterSeconds: vi.fn(async () => null),
+}));
 vi.mock("#server/utils/mcp/oauth-store", () => ({
   createPostgresMcpOAuthStore: vi.fn(() => ({ kind: "store" })),
 }));
@@ -42,6 +46,28 @@ beforeEach(() => {
 });
 
 describe("handleUserMcpRequest", () => {
+  it("429 with Retry-After when the user is over the request limit", async () => {
+    (requireMcpBearerAuth as ReturnType<typeof vi.fn>).mockResolvedValue({
+      userId: "busy",
+      clientId: "c1",
+      scopes: [],
+      resource: "r",
+      tokenId: "t1",
+    });
+    vi.mocked(mcpRetryAfterSeconds).mockResolvedValueOnce(1);
+    const setResponseHeader = vi.fn();
+    vi.stubGlobal("setResponseHeader", setResponseHeader);
+    const getOrCreateTransport = vi.fn();
+    __setUserMcpManagerForTests({ getOrCreateTransport } as never);
+    const res = ev("POST", {}, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+
+    await handleUserMcpRequest(res);
+
+    expect(res.node.res.statusCode).toBe(429);
+    expect(setResponseHeader).toHaveBeenCalledWith(res, "retry-after", 1);
+    expect(getOrCreateTransport).not.toHaveBeenCalled();
+  });
+
   it("propagates a 401 (with WWW-Authenticate) when auth fails", async () => {
     (requireMcpBearerAuth as ReturnType<typeof vi.fn>).mockRejectedValue(
       Object.assign(new Error("Missing MCP bearer token"), {

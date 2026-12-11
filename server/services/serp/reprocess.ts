@@ -109,8 +109,10 @@ export async function reprocessStoredRawPayload(
   }
 
   if (!options.dryRun) {
+    // A newer crawl may have taken over the day since the batch was read.
     await serpRankingRepo.updateRankingPayloadExtras(
       payloadExtras(row.serpKeywordId, row.date, parsed),
+      { rawStorageKey: row.rawStorageKey },
     );
   }
 

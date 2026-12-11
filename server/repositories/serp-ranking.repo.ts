@@ -101,6 +101,8 @@ export type RankingPayloadExtras = {
  */
 export async function updateRankingPayloadExtras(
   row: RankingPayloadExtras,
+  /** Write only while the row still belongs to the copy that was parsed. */
+  parsedFrom?: { rawStorageKey: string },
 ): Promise<void> {
   await db
     .update(serpRankings)
@@ -121,6 +123,9 @@ export async function updateRankingPayloadExtras(
       and(
         eq(serpRankings.serpKeywordId, row.serpKeywordId),
         eq(serpRankings.date, row.date),
+        parsedFrom
+          ? eq(serpRankings.rawStorageKey, parsedFrom.rawStorageKey)
+          : undefined,
       ),
     );
 }

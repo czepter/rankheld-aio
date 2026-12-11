@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
         lastRowDate: string | null;
       }[],
   ),
+  markRetrieved: vi.fn(),
   findEnqueuedAt: vi.fn(async () => null as Date | null),
   listProjectIdsBySerpKeywordId: vi.fn(async () => [{ projectId: 9 }]),
   recordWorkerTaskEvent: vi.fn(async () => true),
@@ -28,6 +29,7 @@ vi.mock("#server/repositories/serp-measurement.repo", () => ({
 }));
 vi.mock("#server/repositories/serp-task-log.repo", () => ({
   findEnqueuedAt: mocks.findEnqueuedAt,
+  markRetrieved: mocks.markRetrieved,
 }));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listProjectIdsBySerpKeywordId: mocks.listProjectIdsBySerpKeywordId,
@@ -258,6 +260,7 @@ describe("recordTaskFailure", () => {
       statusMessage: "boom",
     });
     expect(mocks.recordFailedResult).not.toHaveBeenCalled();
+    expect(mocks.markRetrieved).toHaveBeenCalledWith(base.providerTaskId);
   });
 });
 

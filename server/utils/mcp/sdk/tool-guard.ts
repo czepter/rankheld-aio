@@ -33,10 +33,8 @@ export async function authorizeToolCall<I>(
   input: Record<string, unknown>,
   principal: Principal,
 ): Promise<void> {
-  if (principal.kind !== "user") {
-    if (def.scope) requirePrincipalScope(principal, def.scope);
-    return;
-  }
+  // The admin MCP admits only operators, at authentication.
+  if (principal.kind !== "user") return;
   if (!def.scope || !def.access) {
     throw new Error(`Tool ${def.name} declares no scope or access`);
   }

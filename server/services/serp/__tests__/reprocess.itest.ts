@@ -157,6 +157,22 @@ describeIntegration("reprocess stored raw SERP payloads", () => {
     });
   });
 
+  it("leaves a day alone that a newer crawl has taken over", async () => {
+    await withCleanDb(async () => {
+      const { id } = await unit();
+      const row = await storedRow(id, "2026-09-01");
+      await db
+        .update(serpRankings)
+        .set({ rawStorageKey: `${id}/2026-09-01/task-2.json` })
+        .where(eq(serpRankings.serpKeywordId, id));
+      const before = await snapshot(id);
+
+      await reprocessStoredRawPayload(row);
+
+      expect(await snapshot(id)).toEqual(before);
+    });
+  });
+
   it("never blanks a stored SERP from a copy without results", async () => {
     await withCleanDb(async () => {
       const { id } = await unit();

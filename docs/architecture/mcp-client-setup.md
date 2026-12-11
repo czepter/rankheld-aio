@@ -120,6 +120,12 @@ claude mcp add --transport http rankheld https://rankheld.example.com/api/mcp \
 - A revoked or expired key gets 401 on the next request. Banning or deleting the
   account ends its keys.
 
+## Request limit
+
+`/api/mcp` accepts 300 requests per user and minute, counted across all of that
+user's keys and connected clients. Over the limit it answers 429 with
+`Retry-After`.
+
 ## Admin MCP (operator connector)
 
 The operator-only admin MCP at `https://aio.rankheld.de/api/admin/mcp` is a

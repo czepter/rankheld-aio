@@ -1,5 +1,6 @@
 import type { H3Event } from "h3";
 
+import { mcpRetryAfterSeconds } from "#server/utils/mcp/user/rate-limit";
 import { getRedis } from "#server/infra/redis";
 import {
   McpSessionManager,
@@ -82,6 +83,16 @@ export async function handleUserMcpRequest(event: H3Event): Promise<void> {
     isActiveUser,
     authenticateApiKey,
   );
+
+  // Only POST carries calls; GET holds the stream and DELETE ends a session.
+  if (event.method === "POST") {
+    const retryAfter = await mcpRetryAfterSeconds(auth.userId);
+    if (retryAfter !== null) {
+      setResponseHeader(event, "retry-after", retryAfter);
+      setResponseStatus(event, 429);
+      return;
+    }
+  }
 
   const mgr = userMcpSessionManager();
   const sessionId = getHeader(event, "mcp-session-id") ?? undefined;

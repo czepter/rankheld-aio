@@ -69,7 +69,7 @@ export async function insertMany(
  * comparison once per row of the other, which takes minutes at 10,000 pages.
  */
 export async function analyzeCrawl(
-  executor: AuditFindingExecutor,
+  executor: AuditFindingExecutor = db,
 ): Promise<void> {
   await executor.execute(sql`analyze ${auditPages}, ${auditLinks}`);
 }
