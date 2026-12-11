@@ -31,6 +31,7 @@ import { processDataForSeoLocationsSync } from "./processors/dataforseo-location
 import { processSerpReconcile } from "./processors/serp-reconcile";
 import { processSiteAudit } from "./processors/site-audit";
 import { processSiteAuditTick } from "./processors/site-audit-tick";
+import { processAuditLighthouse } from "./processors/audit-lighthouse";
 import { MAX_RESUMES, maxConcurrentRuns } from "#server/services/audit/limits";
 import {
   scheduleDailyPageDiscovery,
@@ -132,6 +133,11 @@ export async function startWorkers() {
   );
 
   queueWorkers.push(createWorker("site-audit-tick", processSiteAuditTick, 1));
+
+  // One at a time: the routine CWV jobs keep two of Browserless' three slots.
+  queueWorkers.push(
+    createWorker("audit-lighthouse", processAuditLighthouse, 1),
+  );
 
   log.info({ workers: queueWorkers.length }, "queue processors registered");
 

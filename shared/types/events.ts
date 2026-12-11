@@ -15,7 +15,8 @@ export type EventType =
   | "serp-measurement-partial"
   | "serp-measurement-failed"
   | "audit-run-progress"
-  | "audit-run-finished";
+  | "audit-run-finished"
+  | "audit-lighthouse-progress";
 
 export interface PageDiscoveryEvent {
   type: "page-discovery";
@@ -195,6 +196,18 @@ export interface AuditRunFinishedEvent {
   };
 }
 
+/** Lighthouse measurements of an audit run, after one more has ended. */
+export interface AuditLighthouseProgressEvent {
+  type: "audit-lighthouse-progress";
+  timestamp: string;
+  metadata: {
+    run_cuid: string;
+    pending: number;
+    done: number;
+    failed: number;
+  };
+}
+
 export type ProjectEvent =
   | PageDiscoveryEvent
   | CwvRunEvent
@@ -210,4 +223,5 @@ export type ProjectEvent =
   | SerpMeasurementPartialEvent
   | SerpMeasurementFailedEvent
   | AuditRunProgressEvent
-  | AuditRunFinishedEvent;
+  | AuditRunFinishedEvent
+  | AuditLighthouseProgressEvent;

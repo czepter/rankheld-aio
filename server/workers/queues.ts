@@ -243,6 +243,21 @@ const QUEUE_DEFINITIONS = {
   siteAudit: { name: "site-audit", jobOptions: {} },
   /** Starts due schedules; apart, so that long runs cannot hold it back. */
   siteAuditTick: { name: "site-audit-tick", jobOptions: {} },
+  /**
+   * One Lighthouse measurement of a page of an audit run, at most 20 a run.
+   * Runs one at a time (concurrency 1, see workers/index.ts) so that the
+   * routine CWV jobs keep two of the three Browserless slots. A measurement
+   * that failed is tried once more, later: the page may only have been busy.
+   */
+  auditLighthouse: {
+    name: "audit-lighthouse",
+    jobOptions: {
+      attempts: 2,
+      backoff: { type: "exponential", delay: 30_000 },
+      removeOnComplete: { age: 6 * HOUR, count: 200 },
+      removeOnFail: { age: 7 * DAY, count: 500 },
+    },
+  },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }
