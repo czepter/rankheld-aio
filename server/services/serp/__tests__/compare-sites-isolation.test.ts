@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
   }[],
 }));
 
+vi.mock("#server/repositories/dataforseo-location.repo", () => ({
+  listByCodes: async () => [],
+}));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   findLatestBySerpKeywordId: async () => mocks.rows.at(-1),
   listBySerpKeywordIdInRange: async (
