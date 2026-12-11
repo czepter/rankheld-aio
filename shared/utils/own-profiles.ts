@@ -110,6 +110,20 @@ export function findOwnProfile(
   return profiles.find((p) => urlMatchesOwnProfile(resultUrl, p)) ?? null;
 }
 
+/**
+ * Whether a SERP feature entry's source is the project: its own domain (or a
+ * subdomain) or one of its own profiles.
+ */
+export function isOwnSerpSource(
+  source: { domain: string | null; url: string | null },
+  ownDomain: string,
+  profiles: readonly string[],
+): boolean {
+  const host = source.domain ? stripPrefixHost(source.domain) : "";
+  if (host && isOwnDomainHost(host, ownDomain)) return true;
+  return source.url !== null && findOwnProfile(source.url, profiles) !== null;
+}
+
 /** Platform name for a profile (or any URL): Instagram, Facebook, …; the host otherwise. */
 export function ownProfileLabel(profile: string): string {
   const parts = splitUrl(profile);

@@ -18,6 +18,8 @@ vi.mock("#server/utils/mcp/tools/handlers", () => ({
     rankheld_get_serp_keyword_history: vi
       .fn()
       .mockResolvedValue({ status: "not_found" }),
+    rankheld_list_paa_questions: vi.fn().mockResolvedValue({ questions: [] }),
+    rankheld_fetch_paa: vi.fn().mockResolvedValue({ questions: [] }),
     rankheld_search_serp_locations: vi.fn().mockResolvedValue({}),
     rankheld_list_serp_keywords: vi.fn().mockResolvedValue({ keywords: [] }),
     rankheld_add_serp_keywords: vi.fn().mockResolvedValue({}),
@@ -102,6 +104,8 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_list_own_profiles: { project_cuid: "p1" },
     rankheld_add_own_profiles: { project_cuid: "p1", urls: ["x.com/a"] },
     rankheld_remove_own_profiles: { project_cuid: "p1", urls: ["x.com/a"] },
+    rankheld_list_paa_questions: { project_cuid: "p1" },
+    rankheld_fetch_paa: { project_cuid: "p1", keyword: "k" },
     rankheld_list_recommendations: { project_cuid: "p1" },
     rankheld_list_sync_events: { project_cuid: "p1" },
     rankheld_get_annotation_timeline: { project_cuid: "p1" },
@@ -133,6 +137,8 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_get_project_context: "rankheld:project:read",
     rankheld_analyze_performance: "rankheld:analysis:read",
     rankheld_get_serp_keyword_history: "rankheld:analysis:read",
+    rankheld_list_paa_questions: "rankheld:analysis:read",
+    rankheld_fetch_paa: "rankheld:keyword:write",
     rankheld_search_serp_locations: "rankheld:analysis:read",
     rankheld_list_serp_keywords: "rankheld:analysis:read",
     rankheld_add_serp_keywords: "rankheld:keyword:write",

@@ -25,17 +25,17 @@ const record: McpSessionRecord = {
 };
 
 describe("buildUserMcpServer", () => {
-  it("registers the 18 user tools on a rankheld-named server", () => {
+  it("registers the 20 user tools on a rankheld-named server", () => {
     const server = buildUserMcpServer(record, "s1");
     const names = Object.keys(
       (server as unknown as { _registeredTools: Record<string, unknown> })
         ._registeredTools,
     );
     expect(names).toContain("rankheld_list_projects");
-    expect(names).toHaveLength(18);
+    expect(names).toHaveLength(20);
   });
 
-  it("demands a human approval for adding billed SERP keywords only", async () => {
+  it("demands a human approval for the billed tools only", async () => {
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await buildUserMcpServer(record, "s1").connect(serverSide);
     const client = new Client({ name: "test", version: "0" });
@@ -46,7 +46,10 @@ describe("buildUserMcpServer", () => {
       (t) => t._meta?.["anthropic/requiresUserInteraction"] === true,
     );
 
-    expect(flagged.map((t) => t.name)).toEqual(["rankheld_add_serp_keywords"]);
+    expect(flagged.map((t) => t.name).sort()).toEqual([
+      "rankheld_add_serp_keywords",
+      "rankheld_fetch_paa",
+    ]);
     await client.close();
   });
 

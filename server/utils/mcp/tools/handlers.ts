@@ -14,6 +14,8 @@ import {
 import { setKeywordQueryTargetPageForUser } from "#server/services/performance/target-pages";
 import { getProjectRecommendations } from "#server/services/recommendations/report";
 import { getSerpKeywordHistoryForMcp } from "#server/services/serp/mcp-history";
+import { fetchPaaForMcp } from "#server/services/serp/paa-live";
+import { listPaaQuestionsForMcp } from "#server/services/serp/paa-questions";
 import {
   addSerpKeywordsForMcp,
   listSerpKeywordsForMcp,
@@ -29,6 +31,7 @@ import {
 } from "./annotations";
 import { rankheldAnalyzePerformance } from "./performance";
 import { rankheldGetSerpKeywordHistory } from "./serp-history";
+import { rankheldListPaaQuestions } from "./paa-questions";
 import { rankheldAddSerpKeywords } from "./serp-keywords";
 import { rankheldGetProjectContext, rankheldListProjects } from "./projects";
 import { rankheldSetProjectContext } from "./project-context";
@@ -194,6 +197,22 @@ export function createRankheldMcpToolHandlers() {
         auth,
         serpHistoryRepository,
       ),
+    rankheld_list_paa_questions: ({ input, auth }: ToolHandlerInput) =>
+      rankheldListPaaQuestions(
+        input as Parameters<typeof rankheldListPaaQuestions>[0],
+        auth,
+        { listPaaQuestionsForUser: listPaaQuestionsForMcp },
+      ),
+    rankheld_fetch_paa: ({ input, auth }: ToolHandlerInput) =>
+      fetchPaaForMcp({
+        userId: auth.userId,
+        projectCuid: input.project_cuid as string,
+        keyword: input.keyword as string,
+        locationCode: input.location_code as number | undefined,
+        languageCode: input.language_code as string | undefined,
+        device: input.device as "desktop" | "mobile" | undefined,
+        clickDepth: (input.click_depth as number | undefined) ?? 4,
+      }),
     rankheld_search_serp_locations: ({ input }: ToolHandlerInput) =>
       searchSerpLocationsForMcp({
         countryIsoCode: input.country_iso_code as string | undefined,
