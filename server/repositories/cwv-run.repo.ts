@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lt, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { sqlList } from "#server/repositories/sql-list";
@@ -459,6 +459,10 @@ export async function findLatestFailed(
 /**
  * Of these pages, the ones without a successful run for the device since
  * `since`: those are due for a measurement.
+ *
+ * Reads the project's measured pages and filters the given ones here, so the
+ * query has the same few parameters however many pages are asked about (one
+ * parameter per page fails above about 65,000).
  */
 export async function pageIdsWithoutSuccessSince(
   projectId: number,
@@ -473,7 +477,6 @@ export async function pageIdsWithoutSuccessSince(
     .where(
       and(
         eq(cwvRuns.projectId, projectId),
-        inArray(cwvRuns.pageId, pageIds),
         eq(cwvRuns.device, device),
         isNull(cwvRuns.errorMessage),
         gte(cwvRuns.capturedAt, since),
@@ -481,4 +484,23 @@ export async function pageIdsWithoutSuccessSince(
     );
   const done = new Set(measured.map((row) => row.pageId));
   return pageIds.filter((id) => !done.has(id));
+}
+
+/** Runs of a project for a device since `since`, failed ones included. */
+export async function countRunsSince(
+  projectId: number,
+  device: string,
+  since: Date,
+): Promise<number> {
+  const rows = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(cwvRuns)
+    .where(
+      and(
+        eq(cwvRuns.projectId, projectId),
+        eq(cwvRuns.device, device),
+        gte(cwvRuns.capturedAt, since),
+      ),
+    );
+  return rows[0]?.count ?? 0;
 }

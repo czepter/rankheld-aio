@@ -33,6 +33,8 @@ export interface CwvRunEvent {
   timestamp: string;
   metadata: {
     page_url: string;
+    device: "mobile" | "desktop";
+    /** Carries no INP: a lab run has none (see LighthouseMetrics). */
     metrics: {
       LCP: number;
       FID: number;

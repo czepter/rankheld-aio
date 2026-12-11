@@ -385,6 +385,8 @@ describeIntegration("processPageDiscovery", () => {
         pageUrl: "https://example.com/pricing",
         device: "desktop",
       },
+      // One desktop job per page at a time, however often discovery runs.
+      { jobId: `cwv-desktop-${pricingPage.id}` },
     );
 
     const events = await db

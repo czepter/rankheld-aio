@@ -11,7 +11,7 @@ import { missingRow, toJobError } from "../lib/job-failures";
 import { componentLogger } from "#server/infra/logger";
 import { jobLogger } from "../lib/job-logger";
 
-import { durationOf, measureUrl } from "../lib/cwv-measure";
+import { durationOf, eventMetrics, measureUrl } from "../lib/cwv-measure";
 /** Module-level for the Browserless helper; rebound per job in the processor. */
 const log = componentLogger("cwvScheduled");
 
@@ -121,7 +121,8 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
           timestamp: new Date().toISOString(),
           metadata: {
             page_url: page.url,
-            metrics,
+            device: "mobile",
+            metrics: eventMetrics(metrics),
             scores: {
               performance: scores.performanceScore,
               accessibility: scores.accessibilityScore,

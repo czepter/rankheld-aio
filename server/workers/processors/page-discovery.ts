@@ -592,7 +592,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     }
 
     // Desktop is measured on a page when its last desktop run is old, not on
-    // every discovery: the browser has three slots and mobile already uses them.
+    // every discovery: the worker has one browser slot and mobile already uses it.
     if (measuredPages.length > 0) {
       try {
         const due = new Set(
@@ -603,9 +603,11 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
         );
         for (const { pageId, pageUrl } of measuredPages) {
           if (!due.has(pageId)) continue;
+          // One job per page at a time, however often discovery runs.
           await queues.cwvOnDiscovery.add(
             `cwv-on-discovery-desktop-${pageId}`,
             { pageId, pageUrl, device: "desktop" },
+            { jobId: `cwv-desktop-${pageId}` },
           );
         }
       } catch (error) {

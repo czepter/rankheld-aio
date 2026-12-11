@@ -18,6 +18,13 @@ const log = componentLogger("cwvRuns");
 /** A page is measured for desktop when its last desktop run is older. */
 export const CWV_DESKTOP_INTERVAL_DAYS = 28;
 
+/**
+ * Desktop runs one project may be given in a day (24 hours, runs of any
+ * outcome counted). A project of many thousand pages is measured over days
+ * rather than flooding the one browser slot.
+ */
+export const CWV_DESKTOP_DAILY_CAP = 500;
+
 export type CwvRunMetrics = {
   /** Seconds. */
   lcp: number | null;
@@ -116,7 +123,11 @@ export async function recordFailedCwvRun(input: {
   });
 }
 
-/** Of these pages, the ones whose last successful desktop run is too old. */
+/**
+ * Of these pages, the ones whose last successful desktop run is too old, as
+ * many as the project's daily cap leaves room for. The rest are due again at
+ * the next discovery.
+ */
 export async function pagesDueForDesktop(
   projectId: number,
   pageIds: number[],
@@ -125,10 +136,17 @@ export async function pagesDueForDesktop(
   const since = new Date(
     now.getTime() - CWV_DESKTOP_INTERVAL_DAYS * 24 * 3_600_000,
   );
-  return cwvRunRepo.pageIdsWithoutSuccessSince(
+  const due = await cwvRunRepo.pageIdsWithoutSuccessSince(
     projectId,
     pageIds,
     "desktop",
     since,
   );
+  if (due.length === 0) return due;
+  const today = await cwvRunRepo.countRunsSince(
+    projectId,
+    "desktop",
+    new Date(now.getTime() - 24 * 3_600_000),
+  );
+  return due.slice(0, Math.max(0, CWV_DESKTOP_DAILY_CAP - today));
 }

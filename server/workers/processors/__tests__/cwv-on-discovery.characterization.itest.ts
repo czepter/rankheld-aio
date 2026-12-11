@@ -229,8 +229,9 @@ describeIntegration("processCwvOnDiscovery", () => {
         seoScore: 100,
       }),
     );
-    // ttfb/si and pwaScore are extracted but never stored on cwv_runs at all
-    // (no ttfb/si/pwa_score columns are written by the insert).
+    // The run row also keeps ttfb, speed index, tbt and tti (RANKH-61); the
+    // pwa score is extracted but not stored.
+    expect(rows[0]).toMatchObject({ ttfb: 200, speedIndex: 1500 });
 
     const syncRows = await db
       .select()
@@ -242,15 +243,20 @@ describeIntegration("processCwvOnDiscovery", () => {
         type: "cwv-run",
         metadata: expect.objectContaining({
           page_url: "https://example.com/discovered",
+          device: "mobile",
           metrics: expect.objectContaining({
             lcp: 1200,
             fid: 12,
             cls: 0.02,
-            inp: 80,
           }),
         }),
       }),
     );
+    // The lab INP of 80 is stored on the run but never published.
+    const published = syncRows[0]?.metadata as {
+      metrics: Record<string, unknown>;
+    };
+    expect(published.metrics).not.toHaveProperty("inp");
     expect(redisMocks.publish).toHaveBeenCalledWith(
       `projects:${projectId}:events`,
       expect.stringContaining("cwv-run"),

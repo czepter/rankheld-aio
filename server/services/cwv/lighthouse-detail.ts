@@ -9,6 +9,7 @@ import * as pageRepo from "#server/repositories/page.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
+import { resolveCanonicalProjectPageIdentity } from "#server/utils/project-pages";
 
 import {
   LIGHTHOUSE_CATEGORIES,
@@ -118,6 +119,8 @@ export function groupByCategory(
 export type PageLighthouse = {
   device: LighthouseDevice;
   page: { cuid: string; url: string };
+  /** The page the runs belong to: the canonical one, which may be another. */
+  measuredPage: { cuid: string; url: string };
   /** No successful run for this device yet. */
   measured: boolean;
   capturedAt: string | null;
@@ -132,16 +135,61 @@ export type PageLighthouse = {
    * responsiveness.
    */
   inp: { available: false; reason: "lab-only" };
-  failedAudits: FailedAuditGroup[];
+  /**
+   * `null`: the audits of this run are not available (nothing measured, or
+   * they could not be stored); an empty list is a run that failed none.
+   */
+  failedAudits: FailedAuditGroup[] | null;
   /** The latest run of this device failed after the last success. */
   error: { message: string; at: string } | null;
 };
 
+/**
+ * The page asked for and the page whose runs describe it: like the page
+ * detail, a page whose canonical is another page of the project is measured
+ * as that page.
+ */
 async function findPage(actor: Actor, projectCuid: string, pageCuid: string) {
   const project = await requireOwnedProject(actor, projectCuid);
-  const page = await pageRepo.findByProjectAndCuid(project.id, pageCuid);
+  const rows = await pageRepo.listByProjectId(project.id);
+  const page = rows.find((row) => row.cuid === pageCuid);
   if (!page) throw new ServiceError(404, "Page not found");
-  return { project, page };
+  const canonical = resolveCanonicalProjectPageIdentity(
+    toIdentity(page),
+    rows.map(toIdentity),
+  );
+  const measured = rows.find((row) => row.id === canonical.id) ?? page;
+  return { project, page, measured };
+}
+
+const toIdentity = (row: {
+  id: number;
+  cuid: string;
+  url: string;
+  canonicalUrl: string | null;
+  statusCode: number | null;
+}) => ({
+  id: row.id,
+  cuid: row.cuid,
+  url: row.url,
+  canonicalUrl: row.canonicalUrl,
+  statusCode: row.statusCode,
+});
+
+/**
+ * The audits stored for the latest run of a page and device, or `null` when
+ * they are not those of that run (a run whose audits could not be stored
+ * leaves the ones of an older run behind).
+ */
+async function failedAuditsOf(
+  projectId: number,
+  pageId: number,
+  device: LighthouseDevice,
+  run: { cuid: string } | null,
+): Promise<LighthouseFailedAudit[] | null> {
+  if (!run) return null;
+  const detail = await cwvRunDetailRepo.find(projectId, pageId, device);
+  return detail && detail.runCuid === run.cuid ? detail.failedAudits : null;
 }
 
 export async function getPageLighthouse(
@@ -151,15 +199,22 @@ export async function getPageLighthouse(
   deviceInput: unknown,
 ): Promise<PageLighthouse> {
   const device = parseDevice(deviceInput);
-  const { project, page } = await findPage(actor, projectCuid, pageCuid);
+  const { project, page, measured } = await findPage(
+    actor,
+    projectCuid,
+    pageCuid,
+  );
 
   const [run, failure] = await Promise.all([
-    cwvRunRepo.findLatestSuccessful(project.id, page.id, device),
-    cwvRunRepo.findLatestFailed(project.id, page.id, device),
+    cwvRunRepo.findLatestSuccessful(project.id, measured.id, device),
+    cwvRunRepo.findLatestFailed(project.id, measured.id, device),
   ]);
-  const detail = run
-    ? await cwvRunDetailRepo.find(project.id, page.id, device)
-    : null;
+  const failedAudits = await failedAuditsOf(
+    project.id,
+    measured.id,
+    device,
+    run,
+  );
 
   // A failure counts while it is the latest thing that happened.
   const error =
@@ -174,6 +229,7 @@ export async function getPageLighthouse(
   return {
     device,
     page: { cuid: page.cuid, url: page.url },
+    measuredPage: { cuid: measured.cuid, url: measured.url },
     measured: run !== null,
     capturedAt: run?.capturedAt.toISOString() ?? null,
     lighthouseVersion: run?.lighthouseVersion ?? null,
@@ -182,7 +238,7 @@ export async function getPageLighthouse(
     metrics,
     ratings: metrics ? ratingsOf(metrics) : {},
     inp: { available: false, reason: "lab-only" },
-    failedAudits: groupByCategory(detail?.failedAudits ?? []),
+    failedAudits: failedAudits ? groupByCategory(failedAudits) : null,
     error,
   };
 }
@@ -204,21 +260,24 @@ export async function exportPageLighthouse(
 ): Promise<{ body: string; fileName: string }> {
   const device = parseDevice(options.device);
   const category = parseCategory(options.category);
-  const { project, page } = await findPage(actor, projectCuid, pageCuid);
+  const { project, measured } = await findPage(actor, projectCuid, pageCuid);
 
   const run = await cwvRunRepo.findLatestSuccessful(
     project.id,
-    page.id,
+    measured.id,
     device,
   );
-  const detail = run
-    ? await cwvRunDetailRepo.find(project.id, page.id, device)
-    : null;
-  const audits = onlyCategory(detail?.failedAudits ?? [], category);
+  const failedAudits = await failedAuditsOf(
+    project.id,
+    measured.id,
+    device,
+    run,
+  );
+  const audits = onlyCategory(failedAudits ?? [], category);
 
   let path = "";
   try {
-    path = new URL(page.url).pathname;
+    path = new URL(measured.url).pathname;
   } catch {
     // The key then names the page by its id alone.
   }
@@ -230,11 +289,12 @@ export async function exportPageLighthouse(
   return {
     body: JSON.stringify(
       {
-        url: page.url,
+        url: measured.url,
         device,
         category: category ?? null,
         capturedAt: run?.capturedAt.toISOString() ?? null,
         lighthouseVersion: run?.lighthouseVersion ?? null,
+        auditsAvailable: failedAudits !== null,
         audits,
       },
       null,

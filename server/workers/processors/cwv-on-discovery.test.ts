@@ -4,8 +4,11 @@ const mocks = vi.hoisted(() => {
   class MockUrlValidationError extends Error {
     code = "PRIVATE_IP";
   }
-  const returning = vi.fn(async () => [{ cuid: "cwv_123" }]);
-  const values = vi.fn(() => ({ returning }));
+  const returning = vi.fn(async () => [
+    { cuid: "cwv_123", capturedAt: new Date("2026-12-11T10:00:00.000Z") },
+  ]);
+  const onConflictDoUpdate = vi.fn(async () => undefined);
+  const values = vi.fn(() => ({ returning, onConflictDoUpdate }));
   const insert = vi.fn(() => ({ values }));
   const publishProjectEvent = vi.fn(async () => undefined);
   const validateUrl = vi.fn(async () => undefined);
@@ -42,6 +45,7 @@ const mocks = vi.hoisted(() => {
       insert,
     },
     insert,
+    onConflictDoUpdate,
     publishProjectEvent,
     returning,
     runInLighthouseProcess,
@@ -59,6 +63,10 @@ vi.mock("#server/db", () => ({
 
 vi.mock("#server/db/schema.postgres", () => ({
   cwvRuns: {},
+  cwvRunDetails: {
+    pageId: "cwv_run_details.page_id",
+    device: "cwv_run_details.device",
+  },
   pages: {
     id: "pages.id",
   },
@@ -145,6 +153,54 @@ describe("processCwvOnDiscovery", () => {
       }),
       expect.any(AbortSignal),
     );
+  });
+
+  it("stores the failed audits of a run in the detail row of its device", async () => {
+    mocks.runInLighthouseProcess.mockResolvedValue({
+      data: {
+        metrics: { lcp: 1200, cls: 0.02, inp: 80, fcp: 700 },
+        lighthouseVersion: "13.7.0",
+        categories: {
+          performance: { auditRefs: [{ id: "unused-javascript" }] },
+        },
+        audits: {
+          "unused-javascript": {
+            title: "Reduce unused JavaScript",
+            score: 0.3,
+            scoreDisplayMode: "metricSavings",
+            details: { overallSavingsMs: 300 },
+          },
+        },
+        lighthouse: { scores: { performance: 0.9 } },
+      },
+    });
+    const { processCwvOnDiscovery } = await import("./cwv-on-discovery");
+
+    await processCwvOnDiscovery({
+      data: { pageId: 42, pageUrl: "https://example.com/", device: "desktop" },
+    });
+
+    // The run row, then its detail row.
+    expect(mocks.values).toHaveBeenCalledTimes(2);
+    expect(mocks.values.mock.calls[0]?.[0]).toMatchObject({
+      pageId: 42,
+      device: "desktop",
+      lighthouseVersion: "13.7.0",
+    });
+    expect(mocks.values.mock.calls[1]?.[0]).toMatchObject({
+      pageId: 42,
+      projectId: 17,
+      device: "desktop",
+      runCuid: "cwv_123",
+      failedAudits: [expect.objectContaining({ id: "unused-javascript" })],
+    });
+    expect(mocks.onConflictDoUpdate).toHaveBeenCalledTimes(1);
+    // The published event carries no lab INP.
+    const event = mocks.publishProjectEvent.mock.calls.at(-1)?.[1] as {
+      metadata: { device: string; metrics: Record<string, unknown> };
+    };
+    expect(event.metadata.device).toBe("desktop");
+    expect(event.metadata.metrics).not.toHaveProperty("inp");
   });
 
   // RE-RECORDED (spec 3.2). This used to assert that a rejected URL wrote

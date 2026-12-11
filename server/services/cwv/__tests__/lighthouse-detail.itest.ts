@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "vitest";
 
 import { db } from "#server/db";
-import { cwvRunDetails, cwvRuns } from "#server/db/schema.postgres";
+import { cwvRunDetails, cwvRuns, pages } from "#server/db/schema.postgres";
 import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import {
   exportPageLighthouse,
@@ -9,6 +9,7 @@ import {
 } from "#server/services/cwv/lighthouse-detail";
 import { getCwvReport } from "#server/services/cwv/report";
 import {
+  CWV_DESKTOP_DAILY_CAP,
   pagesDueForDesktop,
   recordCwvRun,
   recordFailedCwvRun,
@@ -332,7 +333,7 @@ describeIntegration("Lighthouse detail", () => {
       measured: false,
       scores: null,
       metrics: null,
-      failedAudits: [],
+      failedAudits: null,
       error: null,
     });
   });
@@ -431,5 +432,127 @@ describeIntegration("Lighthouse detail", () => {
         device: "mobile",
       }),
     ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("gives no audits when the stored ones belong to an older run", async () => {
+    await recordCwvRun({
+      pageId,
+      projectId,
+      device: "mobile",
+      metrics: { ...emptyMetrics, lcp: 2 },
+      scores: { ...emptyScores, performanceScore: 60 },
+      failedAudits: [audit("unused-javascript", "performance", 300)],
+      lighthouseVersion: "13.7.0",
+      runDurationMs: 1_000,
+    });
+    // A newer run whose audits were not stored: the detail row stays behind.
+    await makeCwvRun({
+      pageId,
+      projectId,
+      device: "mobile",
+      capturedAt: new Date(Date.now() + 1_000),
+      lcp: 2.2,
+      performanceScore: 61,
+    });
+
+    const detail = await getPageLighthouse(
+      userId,
+      projectCuid,
+      pageCuid,
+      "mobile",
+    );
+    expect(detail.measured).toBe(true);
+    expect(detail.scores).toMatchObject({ performance: 61 });
+    expect(detail.failedAudits).toBeNull();
+
+    const exported = await exportPageLighthouse(userId, projectCuid, pageCuid, {
+      device: "mobile",
+    });
+    expect(JSON.parse(exported.body)).toMatchObject({
+      auditsAvailable: false,
+      audits: [],
+    });
+  });
+
+  it("describes a page by its canonical page, like the page detail", async () => {
+    const canonical = await makePage({
+      projectId,
+      url: "https://example.com/blog/canonical",
+    });
+    const duplicate = await makePage({
+      projectId,
+      url: "https://example.com/blog/post?utm=1",
+      canonicalUrl: canonical.url,
+      statusCode: 200,
+    });
+    await recordCwvRun({
+      pageId: canonical.id,
+      projectId,
+      device: "mobile",
+      metrics: { ...emptyMetrics, lcp: 2 },
+      scores: { ...emptyScores, performanceScore: 66 },
+      failedAudits: [audit("unused-javascript", "performance", 300)],
+      lighthouseVersion: "13.7.0",
+      runDurationMs: 1_000,
+    });
+
+    const detail = await getPageLighthouse(
+      userId,
+      projectCuid,
+      duplicate.cuid,
+      "mobile",
+    );
+
+    expect(detail.page).toEqual({ cuid: duplicate.cuid, url: duplicate.url });
+    expect(detail.measuredPage).toEqual({
+      cuid: canonical.cuid,
+      url: canonical.url,
+    });
+    expect(detail.scores).toMatchObject({ performance: 66 });
+    expect(detail.failedAudits?.[0]?.audits[0]?.id).toBe("unused-javascript");
+  });
+
+  it("asks about any number of pages with the same query, up to the daily cap", async () => {
+    // One bind parameter per page would fail above about 65,000.
+    const many = Array.from(
+      { length: 70_000 },
+      (_, index) => index + 1_000_000,
+    );
+
+    const due = await pagesDueForDesktop(projectId, many);
+
+    expect(due).toHaveLength(CWV_DESKTOP_DAILY_CAP);
+    expect(due).toEqual(many.slice(0, CWV_DESKTOP_DAILY_CAP));
+  });
+
+  it("gives a project no desktop job once the day's cap is spent", async () => {
+    const inserted = await db
+      .insert(pages)
+      .values(
+        Array.from({ length: CWV_DESKTOP_DAILY_CAP }, (_, index) => ({
+          projectId,
+          url: `https://example.com/cap/${index}`,
+        })),
+      )
+      .returning({ id: pages.id });
+    await db.insert(cwvRuns).values(
+      inserted.map((page) => ({
+        pageId: page.id,
+        projectId,
+        device: "desktop",
+        capturedAt: daysAgo(0.1),
+        errorMessage: "timeout",
+      })),
+    );
+    const other = (await makePage({ projectId, url: "https://example.com/z" }))
+      .id;
+
+    expect(await pagesDueForDesktop(projectId, [other])).toEqual([]);
+    // Another project is not held back by it.
+    const second = await makeProject({ userId });
+    const foreign = (
+      await makePage({ projectId: second.id, url: "https://other.example/" })
+    ).id;
+    expect(await pagesDueForDesktop(second.id, [foreign])).toEqual([foreign]);
   });
 });

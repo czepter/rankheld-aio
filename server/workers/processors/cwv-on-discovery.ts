@@ -8,7 +8,7 @@ import { missingRow, toJobError } from "../lib/job-failures";
 import { componentLogger } from "#server/infra/logger";
 import { jobLogger } from "../lib/job-logger";
 
-import { durationOf, measureUrl } from "../lib/cwv-measure";
+import { durationOf, eventMetrics, measureUrl } from "../lib/cwv-measure";
 
 import type { LighthouseDevice } from "~~/shared/types/lighthouse";
 
@@ -98,7 +98,7 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
       metadata: {
         page_url: pageUrl,
         device,
-        metrics,
+        metrics: eventMetrics(metrics),
         scores: {
           performance: scores.performanceScore,
           accessibility: scores.accessibilityScore,
