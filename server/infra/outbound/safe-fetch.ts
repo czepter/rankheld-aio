@@ -73,7 +73,8 @@ export type SafeFetchOptions = {
   method?: "GET" | "POST";
   /**
    * Sent with a POST. A 301, 302 or 303 answer is followed as a GET without
-   * it, a 307 or 308 as the same POST.
+   * it, a 307 or 308 as the same POST, unless it leads to another host, where
+   * it is a GET without the body as well.
    */
   body?: string | Buffer;
   signal?: AbortSignal;
@@ -191,7 +192,7 @@ export function createSafeFetch({
           connect(url, address, {
             method,
             headers: { "user-agent": userAgent, ...options.headers },
-            ...(body ? { body } : {}),
+            ...(body && method === "POST" ? { body } : {}),
             signal,
           }),
           signal,
@@ -222,7 +223,14 @@ export function createSafeFetch({
             result.finalStatus = status;
             return fail("TOO_MANY_REDIRECTS", "Too many redirects");
           }
-          if (method === "POST" && REDIRECT_TO_GET_STATUS_CODES.has(status)) {
+          // A 301, 302 or 303 turns the POST into a GET. A 307 or 308 keeps it,
+          // but only toward the same host: the body may carry a secret that
+          // belongs to the host it was addressed to.
+          if (
+            method === "POST" &&
+            (REDIRECT_TO_GET_STATUS_CODES.has(status) ||
+              new URL(next).host !== url.host)
+          ) {
             method = "GET";
             body = undefined;
           }

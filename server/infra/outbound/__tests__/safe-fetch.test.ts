@@ -48,6 +48,8 @@ beforeAll(async () => {
           res.writeHead(301, { location: "/after" });
         } else if (url === "/post-307") {
           res.writeHead(307, { location: "/after-post" });
+        } else if (url === "/post-307-away") {
+          res.writeHead(307, { location: "http://other.test/after-post" });
         } else {
           res.writeHead(200, { "content-type": "text/plain" });
           res.write("posted");
@@ -452,6 +454,25 @@ describe("safeFetch", () => {
         ["POST", "/after-post"],
       ]);
       expect(sent[1]?.body).toBe('{"host":"site.test"}');
+    });
+
+    it("follows a 307 to another host as a GET without the body", async () => {
+      const result = await post("/post-307-away");
+
+      expect(result.finalStatus).toBe(200);
+      expect(sent.map((request) => [request.method, request.url])).toEqual([
+        ["POST", "/post-307-away"],
+      ]);
+      expect(requests.map((request) => [request.host, request.url])).toEqual([
+        [expect.stringContaining("other.test"), "/after-post"],
+      ]);
+    });
+
+    it("never sends a body with a GET", async () => {
+      await safeFetch("http://site.test/plain", { body: "secret" });
+
+      expect(requests.map((request) => request.url)).toEqual(["/plain"]);
+      expect(sent).toHaveLength(0);
     });
 
     it("still refuses an internal address", async () => {
