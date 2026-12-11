@@ -138,7 +138,6 @@ export const emailStrings = {
       stepExpandContent: "Inhalt ausbauen",
       stepAddAltTexts: "Alt-Texte ergänzen",
       stepFixLcp: "Ladezeit des größten Elements (LCP) verbessern",
-      stepFixInp: "Reaktionszeit (INP) verbessern",
       stepFixCls: "Layout-Verschiebungen (CLS) beheben",
     },
     rankingAlert: {
@@ -298,7 +297,6 @@ export const emailStrings = {
       stepExpandContent: "Expand the content",
       stepAddAltTexts: "Add alt texts",
       stepFixLcp: "Improve the largest element's load time (LCP)",
-      stepFixInp: "Improve responsiveness (INP)",
       stepFixCls: "Fix layout shifts (CLS)",
     },
     rankingAlert: {

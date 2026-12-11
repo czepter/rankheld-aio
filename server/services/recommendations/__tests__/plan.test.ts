@@ -247,11 +247,7 @@ describe("planCards", () => {
       existingOpen: [
         { id: 1, pageUrl: "/old", steps: [stored("shorten-title", "open")] },
       ],
-      candidates: [
-        candidate("/new1"),
-        candidate("/old"),
-        candidate("/new2"),
-      ],
+      candidates: [candidate("/new1"), candidate("/old"), candidate("/new2")],
     });
     expect(plan.map((entry) => [entry.kind, entry.pageUrl])).toEqual([
       ["insert", "/new1"],
@@ -306,5 +302,65 @@ describe("planCards", () => {
       entry?.kind === "update" &&
         entry.steps.find((step) => step.key === "query-in-title")?.doneAt,
     ).toBe("2026-12-09");
+  });
+
+  it("closes a retired step that is still open, so the card can finish", () => {
+    const plan = planCards({
+      today: "2026-12-11",
+      existingOpen: [
+        {
+          id: 1,
+          pageUrl: "/a",
+          steps: [
+            stored("fix-inp", "open"),
+            stored("expand-content", "done", "2026-12-05"),
+          ],
+        },
+      ],
+      candidates: [
+        {
+          pageUrl: "/a",
+          candidate: "c",
+          judged: [judged("expand-content", evaluation(false, "2026-12-05"))],
+        },
+      ],
+    });
+    const entry = plan[0];
+    expect(entry?.kind).toBe("update");
+    if (entry?.kind !== "update") return;
+    expect(entry.steps.find((step) => step.key === "fix-inp")).toMatchObject({
+      status: "done",
+      doneAt: "2026-12-11",
+      nextCheck: null,
+    });
+    expect(entry.outcome).toEqual({ state: "done", doneAt: "2026-12-11" });
+  });
+
+  it("leaves a done retired step as it was", () => {
+    const plan = planCards({
+      today: "2026-12-11",
+      existingOpen: [
+        {
+          id: 1,
+          pageUrl: "/a",
+          steps: [
+            stored("fix-inp", "done", "2026-11-01"),
+            stored("expand-content", "open"),
+          ],
+        },
+      ],
+      candidates: [
+        {
+          pageUrl: "/a",
+          candidate: "c",
+          judged: [judged("expand-content", evaluation(true))],
+        },
+      ],
+    });
+    const entry = plan[0];
+    expect(
+      entry?.kind === "update" &&
+        entry.steps.find((step) => step.key === "fix-inp")?.doneAt,
+    ).toBe("2026-11-01");
   });
 });

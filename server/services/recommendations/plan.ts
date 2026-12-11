@@ -1,7 +1,8 @@
-import type {
-  RecommendationNextCheck,
-  RecommendationSource,
-  RecommendationStepKey,
+import {
+  RETIRED_STEP_KEYS,
+  type RecommendationNextCheck,
+  type RecommendationSource,
+  type RecommendationStepKey,
 } from "~~/shared/types/recommendations";
 
 import type { StepEvaluation } from "./types";
@@ -43,6 +44,8 @@ export type PlanInput<Candidate> = {
    * existing card whose page is still a candidate always stays.
    */
   maxOpenCards?: number;
+  /** ISO date of the run; dates the closing of a retired step. */
+  today?: string;
 };
 
 export type CardOutcome = { state: "open" | "done"; doneAt: string | null };
@@ -93,6 +96,16 @@ const toWrite = (
 /** A step cannot be done before it existed on the card. */
 const clampDoneAt = (evidenceDate: string, firstSeenDate?: string): string =>
   firstSeenDate && evidenceDate < firstSeenDate ? firstSeenDate : evidenceDate;
+
+/** An open step of a retired key, done as of `today`; otherwise `null`. */
+function closeRetired(step: StoredStep, today?: string): StepWrite | null {
+  if (step.status !== "open" || !RETIRED_STEP_KEYS.includes(step.key)) {
+    return null;
+  }
+  const doneAt = today ?? step.firstSeenDate ?? null;
+  if (!doneAt) return null;
+  return { ...step, status: "done", nextCheck: null, doneAt };
+}
 
 /** A card is done when it has steps and every one is done. */
 function outcomeOf(steps: readonly StepWrite[]): CardOutcome {
@@ -189,8 +202,12 @@ export function planCards<Candidate>(
       }
     }
 
-    // Steps of a definition that no longer exists stay as they were.
-    for (const leftover of stored.values()) steps.push({ ...leftover });
+    // Steps of a definition that no longer exists stay as they were, except a
+    // retired one that is still open: nothing can ever tick it, and it would
+    // keep the card open for good. It is closed, not deleted.
+    for (const leftover of stored.values()) {
+      steps.push(closeRetired(leftover, input.today) ?? { ...leftover });
+    }
 
     entries.push({
       kind: "update",
