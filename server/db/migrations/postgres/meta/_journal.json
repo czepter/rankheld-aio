@@ -421,6 +421,34 @@
       "when": 1788200000024,
       "tag": "0059_serp_ai_overview_sections",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1789000074000,
+      "tag": "0074_ga_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1789000075000,
+      "tag": "0075_project_ga_properties",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1789000076000,
+      "tag": "0076_ga_daily",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1789000077000,
+      "tag": "0077_ga_daily_landing_page",
+      "breakpoints": true
     }
   ]
 }
