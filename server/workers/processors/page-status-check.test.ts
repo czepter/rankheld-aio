@@ -341,15 +341,23 @@ describe("processPageStatusCheck", () => {
       processPageStatusCheck({ data: { pageId: 191 } }),
     ).resolves.toEqual({ success: true });
 
+    // The target's document is the target's: its title is not this URL's,
+    // and whatever an earlier check stored here is cleared.
     expect(mocks.updatePageAfterStatusCheck).toHaveBeenCalledWith(
       191,
       expect.objectContaining({
         statusCode: 301,
+        title: null,
+        wordCount: null,
+        h1Texts: null,
+        contentHash: null,
       }),
     );
     expect(mocks.recordPageStatusEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: 301,
+        title: null,
+        wordCount: null,
         finalStatusCode: 200,
         redirectCount: 1,
         finalUrl: "https://50mm-freunde.de/story/redirect-target/",
