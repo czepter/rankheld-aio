@@ -132,18 +132,6 @@ const counters = computed(() => [
         </dl>
       </RhCard>
 
-      <!-- The problems are judged once the crawl has ended. -->
-      <ul class="-mb-3 flex flex-wrap gap-5 border-b border-line text-sm">
-        <li class="-mb-px border-b-2 border-fg px-1 py-2.5 text-fg">
-          {{ $t("audit.run.tabs.pages") }}
-          <span class="text-fg-3">{{ formatCount(run.pagesCrawled) }}</span>
-        </li>
-        <li class="px-1 py-2.5 text-fg-3">
-          {{ $t("audit.run.tabs.issues") }}
-          <span class="text-[12.5px]">{{ $t("audit.live.afterwards") }}</span>
-        </li>
-      </ul>
-
       <div class="overflow-hidden rounded-xl bg-card shadow-card">
         <AppAuditPageTable
           v-if="pages.length"

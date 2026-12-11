@@ -660,7 +660,6 @@ export default {
       latest: "Latest:",
       newestFirst: "The newest {count} pages",
       noPagesYet: "No page checked yet.",
-      afterwards: "· judged when the run ends",
     },
     run: {
       title: "Audit of {date}",
