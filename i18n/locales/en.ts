@@ -1015,6 +1015,7 @@ export default {
         redirect: "a redirect",
       },
       measuredText: "“{text}” ({length} characters)",
+      overLimit: "{length} characters, {over} get cut off",
       headingSkip: "H{from} → H{to}",
       milliseconds: "{ms} ms",
       noindex: "{directive} ({source})",
