@@ -1,9 +1,10 @@
 /**
  * A user's own bearer keys for MCP clients that cannot do OAuth.
  *
- * A key is 256 random bits behind the `rh_` prefix. Only its SHA-256 is stored:
+ * A key is 256 random bits behind the `rh_` prefix. It is stored as its SHA-256:
  * with that much entropy a slow password hash adds nothing, and the plain hash
- * is what lets one indexed lookup find the key.
+ * is what lets one indexed lookup find the key. Next to the hash sit the first
+ * four characters after the prefix, so the user can tell keys apart.
  */
 import * as mcpApiKeyRepo from "#server/repositories/mcp-api-key.repo";
 import * as projectRepo from "#server/repositories/project.repo";
@@ -14,6 +15,7 @@ import { createOpaqueToken, hashToken } from "#server/utils/mcp/crypto";
 import { MCP_SCOPES, type McpScope } from "#server/utils/mcp/metadata";
 import {
   MCP_API_KEY_DEFAULT_EXPIRY_DAYS,
+  MCP_API_KEY_HINT_LENGTH,
   MCP_API_KEY_MAX_EXPIRY_DAYS,
   MCP_API_KEY_MAX_NAME_LENGTH,
   MCP_API_KEY_PREFIX,
@@ -55,6 +57,7 @@ function toDto(
   return {
     id: row.cuid,
     name: row.name,
+    keyHint: row.keyHint,
     scopes: row.scopes,
     allProjects: row.projectIds === null,
     projects: owned
@@ -136,6 +139,10 @@ export async function createApiKey(
     userId,
     name,
     keyHash: hashToken(key),
+    keyHint: key.slice(
+      MCP_API_KEY_PREFIX.length,
+      MCP_API_KEY_PREFIX.length + MCP_API_KEY_HINT_LENGTH,
+    ),
     scopes,
     projectIds,
     createdAt: now,

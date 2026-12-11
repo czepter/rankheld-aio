@@ -64,6 +64,7 @@ describeIntegration("/api/account/mcp/keys", () => {
     expect(listed.keys[0]).toEqual({
       id: expect.any(String),
       name: "CI",
+      keyHint: created.body.key.slice(3, 7),
       scopes: ["rankheld:project:read"],
       allProjects: false,
       projects: [{ cuid: "route-p", name: "P" }],

@@ -8,7 +8,10 @@ import { __createLoggerForTests, scrubMessage } from "#server/infra/logger";
 import { scrubEvent } from "#server/infra/sentry";
 import { createOpaqueToken } from "#server/utils/mcp/crypto";
 import { buildMcpToolInvocationAudit } from "#server/utils/mcp/audit";
-import { MCP_API_KEY_PREFIX } from "~~/shared/utils/mcp-api-keys";
+import {
+  MCP_API_KEY_HINT_LENGTH,
+  MCP_API_KEY_PREFIX,
+} from "~~/shared/utils/mcp-api-keys";
 
 // Generated as the service generates them, many times: the alphabet includes
 // `-` and `_`, which a narrower pattern would stop at.
@@ -58,6 +61,13 @@ describe("API key scrubbing: logs", () => {
     expect(output).not.toContain(SECRET_PART);
     // Still one parseable JSON object per line.
     for (const line of output.trim().split("\n")) JSON.parse(line);
+  });
+
+  it("keeps the stored hint readable but not a key behind it", () => {
+    const hint = `rh_${SECRET_PART.slice(0, MCP_API_KEY_HINT_LENGTH)}…`;
+    expect(scrubMessage(`${hint} was ${KEY}`)).toBe(
+      `${hint} was rh_[REDACTED]`,
+    );
   });
 
   it("leaves ordinary text alone", () => {

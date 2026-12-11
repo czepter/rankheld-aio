@@ -4,6 +4,7 @@ CREATE TABLE "mcp_api_keys" (
 	"user_id" text NOT NULL,
 	"name" text NOT NULL,
 	"key_hash" text NOT NULL,
+	"key_hint" text NOT NULL,
 	"scopes" text[] NOT NULL,
 	"project_ids" bigint[],
 	"expires_at" timestamp with time zone NOT NULL,

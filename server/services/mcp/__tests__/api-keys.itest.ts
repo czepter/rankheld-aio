@@ -70,6 +70,19 @@ describeIntegration("MCP API keys", () => {
     expect(JSON.stringify(apiKey)).not.toContain(key.slice(3));
   });
 
+  it("keeps four characters after the prefix to tell keys apart", async () => {
+    const { key, apiKey } = await create();
+
+    expect(apiKey.keyHint).toBe(key.slice(3, 7));
+    expect((await listApiKeys(userId, NOW)).keys[0]?.keyHint).toBe(
+      key.slice(3, 7),
+    );
+    const [row] = await db.select().from(mcpApiKeys);
+    expect(row?.keyHint).toBe(key.slice(3, 7));
+    expect(JSON.stringify(row)).not.toContain(key.slice(3, 11));
+    expect(await authenticateApiKey(`rh_${apiKey.keyHint}`, NOW)).toBeNull();
+  });
+
   it("expires after 90 days unless told otherwise", async () => {
     const { key, apiKey } = await create();
     expect(apiKey.expiresAt).toBe(later(90 * DAY_MS).toISOString());

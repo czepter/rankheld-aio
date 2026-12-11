@@ -291,6 +291,8 @@ const revokeConsent = async (id: number) => {
           </div>
         </CardContent>
       </Card>
+
+      <AppMcpApiKeys />
     </div>
   </AppAccountSettingsShell>
 </template>
