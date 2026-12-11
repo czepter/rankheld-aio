@@ -2,6 +2,7 @@ import { addDaysIso } from "#server/utils/date-window";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import type {
   RankHistoryPoint,
+  SerpAiOverviewSection,
   SerpFeatureFlag,
   SerpFeatureItem,
   SerpResultItem,
@@ -247,6 +248,7 @@ export function buildSnapshotFromRanking(
     items: unknown;
     features: unknown;
     featureItems?: unknown;
+    aiOverviewSections?: unknown;
     fetchedAt: Date;
     seResultsCount?: number | null;
     checkUrl?: string | null;
@@ -284,6 +286,9 @@ export function buildSnapshotFromRanking(
         ? [...features, "paid"]
         : features,
     featureItems,
+    aiOverviewSections: Array.isArray(ranking.aiOverviewSections)
+      ? (ranking.aiOverviewSections as SerpAiOverviewSection[])
+      : [],
     featureOwnership: buildFeatureOwnership(featureItems, domain),
     previousMeasuredAt: previous?.date ?? null,
     previousItems: previous ? toItems(previous.items) : [],

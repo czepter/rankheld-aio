@@ -31,6 +31,7 @@ function payloadExtras(
     items: parsed.items,
     features: parsed.features,
     featureItems: parsed.featureItems,
+    aiOverviewSections: parsed.aiOverviewSections,
     resultCount: parsed.resultCount,
     seResultsCount: parsed.seResultsCount,
     checkUrl: parsed.checkUrl,

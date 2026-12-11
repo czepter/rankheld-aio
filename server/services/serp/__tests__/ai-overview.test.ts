@@ -30,6 +30,7 @@ describe("summarizeAiOverview", () => {
       measuredDays: 4,
       onPageDays: 3,
       ownDays: 2,
+      sourceDays: { "other.de": 1, "acme.de": 1, "shop.acme.de": 1 },
     });
   });
 
@@ -48,6 +49,7 @@ describe("summarizeAiOverview", () => {
       measuredDays: 1,
       onPageDays: 1,
       ownDays: 0,
+      sourceDays: { "notacme.de": 1 },
     });
   });
 
@@ -56,6 +58,7 @@ describe("summarizeAiOverview", () => {
       measuredDays: 0,
       onPageDays: 0,
       ownDays: 0,
+      sourceDays: {},
     });
   });
 });

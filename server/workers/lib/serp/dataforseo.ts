@@ -2,10 +2,12 @@ import { domainToASCII } from "node:url";
 
 import type {
   SerpFeatureFlag,
+  SerpAiOverviewSection,
   SerpFeatureItem,
   SerpResultItem,
   SerpSitelink,
 } from "~~/shared/types/serp-rankings";
+import { aiOverviewCitations, aiOverviewSections } from "./ai-overview-payload";
 import type {
   KeywordVolumeProvider,
   SerpFetchInput,
@@ -319,15 +321,10 @@ function parseFeatureItems(
   }
 
   if (type === "ai_overview") {
-    const citations = [
-      ...(Array.isArray(rawItem.references) ? rawItem.references : []),
-      ...(Array.isArray(rawItem.items) ? rawItem.items : []),
-    ];
     const out: SerpFeatureItem[] = [];
-    citations.forEach((citation, index) => {
-      if (!isRecord(citation)) return;
-      const item = toFeatureItem(type, index + 1, citation, blockRankAbsolute);
-      if (item) out.push(item);
+    aiOverviewCitations(rawItem).forEach(({ entry, passage }, index) => {
+      const item = toFeatureItem(type, index + 1, entry, blockRankAbsolute);
+      if (item) out.push(passage ? { ...item, passage } : item);
     });
     return out;
   }
@@ -479,6 +476,7 @@ export function parseSerpPayload(payload: unknown): SerpResult {
   const items: SerpResultItem[] = [];
   const features = new Set<SerpFeatureFlag>();
   const featureItems: SerpFeatureItem[] = [];
+  const aiSections: SerpAiOverviewSection[] = [];
   let seResultsCount: number | null = null;
   let checkUrl: string | null = null;
   const itemTypes = new Set<string>();
@@ -520,6 +518,9 @@ export function parseSerpPayload(payload: unknown): SerpResult {
       }
 
       const feature = FEATURE_TYPE_MAP[type];
+      if (feature === "ai_overview") {
+        aiSections.push(...aiOverviewSections(rawItem));
+      }
       if (feature) {
         features.add(feature);
         if (FEATURE_ITEM_BLOCK_TYPES.has(feature)) {
@@ -557,6 +558,7 @@ export function parseSerpPayload(payload: unknown): SerpResult {
     items,
     features: [...features].sort(),
     featureItems,
+    aiOverviewSections: aiSections,
     resultCount: items.length,
     seResultsCount,
     checkUrl,

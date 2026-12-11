@@ -160,6 +160,7 @@ describe("getTrackedKeywordDetail — keyword data and AI overview", () => {
       measuredDays: 3,
       onPageDays: 2,
       ownDays: 1,
+      sourceDays: { "acme.de": 1 },
     });
   });
 });

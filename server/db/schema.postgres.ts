@@ -1657,6 +1657,9 @@ export const serpRankings = pgTable(
     // fetched before this was added. See parseSerpPayload for what's captured
     // per feature type.
     featureItems: jsonb("feature_items").notNull().default([]),
+    // The AI overview's answer: [{ title, text, sourceUrls }]. Null = not read
+    // (rows written before this column and not reprocessed since).
+    aiOverviewSections: jsonb("ai_overview_sections"),
     resultCount: integer("result_count").notNull().default(0),
     // SERP-level metadata straight off the task result row.
     seResultsCount: integer("se_results_count"),

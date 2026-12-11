@@ -47,6 +47,7 @@ const snapshot = (extra: Partial<SerpSnapshot> = {}): SerpSnapshot =>
     ownDomain: "me.de",
     items: [organic(1, 4), organic(2, 5)],
     features: [],
+    aiOverviewSections: [],
     featureItems: [],
     adsPresent: false,
     ...extra,
@@ -199,11 +200,56 @@ describe("ai overview summary", () => {
       }),
       matchers,
     )!;
-    expect(summary.sources).toEqual([
-      { domain: "a.de", own: false, competitor: false },
+    expect(
+      summary.sources.map(({ domain, own, competitor }) => ({
+        domain,
+        own,
+        competitor,
+      })),
+    ).toEqual([
       { domain: "rival.de", own: false, competitor: true },
+      { domain: "a.de", own: false, competitor: false },
     ]);
     expect(summary.citesOwn).toBe(false);
+  });
+
+  it("joins pages with their organic position and the answer's parts", () => {
+    const summary = summarizeAiOverview(
+      snapshot({
+        items: [organic(3, null, "a.de"), organic(14, null, "me.de")],
+        featureItems: [
+          feature("ai_overview", {
+            domain: "www.a.de",
+            url: "https://www.a.de/3/#:~:text=x",
+            passage: "Passage",
+          }),
+          feature("ai_overview", {
+            domain: "www.google.com",
+            url: "https://www.google.com/searchviewer/10?svid=1",
+          }),
+        ],
+        aiOverviewSections: [
+          {
+            title: null,
+            text: "Antwort",
+            sourceUrls: ["https://www.a.de/3/#:~:text=x", "https://gone.de/"],
+          },
+        ],
+      }),
+      matchers,
+    )!;
+    expect(summary.sources[0]).toMatchObject({ domain: "a.de", position: 3 });
+    expect(summary.sources[1]).toMatchObject({
+      googleEntry: true,
+      position: null,
+    });
+    expect(summary.parts[0]!.sources.map((s) => s.page.passage)).toEqual([
+      "Passage",
+    ]);
+    expect(summary.ownResult).toMatchObject({
+      domain: "me.de",
+      page: { position: 14 },
+    });
   });
 
   it("notices a citation of the own domain", () => {
