@@ -36,6 +36,9 @@ const db = vi.hoisted(() => ({
   openTaskUnits: new Set<number>(),
 }));
 
+vi.mock("#server/repositories/dataforseo-location.repo", () => ({
+  listByCodes: async () => [],
+}));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listByProjectOrderedByCreatedAtDesc: async () =>
     db.trackings.map((t) => ({

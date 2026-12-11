@@ -121,6 +121,8 @@ export type TrackedKeywordDto = {
   keyword: string;
   device: SerpKeywordDevice;
   locationCode: number;
+  /** Full cached name, e.g. "Jena,Thuringia,Germany"; null for a code the location cache does not hold. */
+  locationName: string | null;
   languageCode: string;
   source: "manual" | "gsc";
   targetPageUrl: string | null;

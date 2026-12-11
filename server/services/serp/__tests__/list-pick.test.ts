@@ -38,6 +38,13 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
     })),
   findVolumesByNormalizedKeywords: async () => [],
 }));
+vi.mock("#server/repositories/dataforseo-location.repo", () => ({
+  listByCodes: async (codes: number[]) =>
+    codes.map((locationCode) => ({
+      locationCode,
+      locationName: "Jena,Thuringia,Germany",
+    })),
+}));
 vi.mock("#server/repositories/tracked-competitor.repo", () => ({
   listByProject: async () => [],
 }));

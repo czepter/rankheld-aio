@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, ne, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, ne, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { dataforseoLocations } from "#server/db/schema.postgres";
@@ -30,6 +30,18 @@ export async function findByCode(
     .limit(1);
 
   return row;
+}
+
+/** The cached locations among `locationCodes`; unknown codes are left out. */
+export async function listByCodes(
+  locationCodes: number[],
+): Promise<DataForSeoLocationRow[]> {
+  if (locationCodes.length === 0) return [];
+
+  return db
+    .select(SELECTION)
+    .from(dataforseoLocations)
+    .where(inArray(dataforseoLocations.locationCode, locationCodes));
 }
 
 /** Every cached location whose type is exactly "Country", alphabetical by name. */
