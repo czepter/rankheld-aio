@@ -24,6 +24,7 @@ import {
   adjustPostedSerpTaskCost,
   recordPostedSerpTasks,
   recordPostedVolumeTasks,
+  recordUnconfirmedSerpTasks,
 } from "../task-ledger";
 
 const DEPTH = 20;
@@ -240,8 +241,99 @@ describeIntegration("task ledger: SERP tasks", () => {
       });
       await expect(
         recordPostedSerpTasks([serpTask(unit.id, "task-boom", 1e12)]),
-      ).resolves.toBeUndefined();
+      ).resolves.toEqual({ complete: false });
       expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+    });
+  });
+
+  it("keeps the other tasks of a batch when one cannot be written, and says it is incomplete", async () => {
+    await withCleanDb(async () => {
+      const { unit } = await twoProjectsOnOneUnit();
+      const other = await makeSerpKeyword({
+        keyword: "other",
+        normalizedKeyword: "other",
+      });
+
+      const result = await recordPostedSerpTasks([
+        serpTask(unit.id, "task-ok-1", 0.0012),
+        serpTask(other.id, "task-boom", 1e12),
+        serpTask(unit.id, "task-ok-2", 0.0012),
+      ]);
+
+      expect(result).toEqual({ complete: false });
+      const entries = await db.select().from(providerCostEntries);
+      expect(entries.map((entry) => entry.externalTaskId).sort()).toEqual([
+        "task-ok-1",
+        "task-ok-2",
+      ]);
+    });
+  });
+
+  it("records the provider cost of a batch that names a project deleted while it was posted", async () => {
+    await withCleanDb(async () => {
+      const { a, b, unit } = await twoProjectsOnOneUnit();
+      const price = serpTaskUsd({ depth: DEPTH, hasOperator: false });
+      const other = await makeSerpKeyword({
+        keyword: "other",
+        normalizedKeyword: "other",
+      });
+      const deletedId = b.id + 10_000;
+      const recordedBy: number[] = [];
+
+      const result = await recordPostedSerpTasks(
+        [
+          serpTask(unit.id, "task-1", 0.0012),
+          serpTask(other.id, "task-2", 0.0012),
+        ],
+        new Map([
+          [unit.id, [a.id, deletedId]],
+          [other.id, [deletedId]],
+        ]),
+        async ({ chargedByProject, actualUsd }) => {
+          recordedBy.push(...chargedByProject.keys());
+          expect(actualUsd).toBeCloseTo(0.0024, 8);
+        },
+      );
+
+      expect(result).toEqual({ complete: true });
+      // Both tasks reached the ledger, with their actual cost.
+      const entries = await db.select().from(providerCostEntries);
+      expect(entries).toHaveLength(2);
+      const actualRows = await db.select().from(providerActualDaily);
+      expect(actualRows.reduce((sum, row) => sum + row.costUsd, 0)).toBeCloseTo(
+        0.0024,
+        8,
+      );
+      // The live project is charged; the deleted one is skipped.
+      const charges = await db.select().from(providerCharges);
+      expect(
+        charges.map((charge) => [charge.projectId, charge.chargedUsd]),
+      ).toEqual([[a.id, price]]);
+      expect(recordedBy).toEqual([a.id]);
+    });
+  });
+
+  it("writes entries without a task id for a batch that may have been billed", async () => {
+    await withCleanDb(async () => {
+      const { a, b, unit } = await twoProjectsOnOneUnit();
+      const price = serpTaskUsd({ depth: DEPTH, hasOperator: false });
+
+      const result = await recordUnconfirmedSerpTasks([
+        serpTask(unit.id, "ignored", null),
+      ]);
+
+      expect(result).toEqual({ complete: true });
+      const entries = await db.select().from(providerCostEntries);
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({
+        externalTaskId: null,
+        endpoint: expect.stringMatching(/#unconfirmed$/),
+      });
+      expect(entries[0]?.costUsd).toBeCloseTo(price, 8);
+      const charges = await db.select().from(providerCharges);
+      expect(charges.map((charge) => charge.projectId).sort()).toEqual(
+        [a.id, b.id].sort(),
+      );
     });
   });
 });

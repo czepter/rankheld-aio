@@ -11,6 +11,7 @@ import {
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
 import {
+  DataForSeoTransportError,
   setDataForSeoTransport,
   type DataForSeoTransport,
 } from "#server/infra/provider/dataforseo-http";
@@ -436,18 +437,81 @@ describeIntegration("provider gateway", () => {
       });
     });
 
-    it("retries a connection failure once, then gives up", async () => {
+    it("retries a failure from before the request was sent, once, then gives up", async () => {
       await withCleanDb(async () => {
         const { ctx } = await setup();
         setDataForSeoTransport(async (request) => {
           sent.push({ url: request.url, body: request.body });
-          throw new Error("ECONNRESET");
+          throw new Error("connect ECONNREFUSED 127.0.0.1:443");
         });
 
         await expect(fetchPaaLive(ctx, params)).rejects.toMatchObject({
           code: "provider_failed",
+          possiblyBilled: false,
         });
         expect(sent).toHaveLength(2);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+      });
+    });
+
+    it("does not repeat a request whose connection broke after sending, and counts it", async () => {
+      await withCleanDb(async () => {
+        const { ctx, project } = await setup();
+        const guard = new RecordingGuard();
+        setSpendGuard(guard);
+        setDataForSeoTransport(async (request) => {
+          sent.push({ url: request.url, body: request.body });
+          throw new Error("read ECONNRESET");
+        });
+
+        await expect(fetchPaaLive(ctx, params)).rejects.toMatchObject({
+          code: "provider_failed",
+          possiblyBilled: true,
+        });
+
+        expect(sent).toHaveLength(1);
+        expect(guard.events).toEqual(["reserve", "settle"]);
+        const entries = await db.select().from(providerCostEntries);
+        expect(entries).toHaveLength(1);
+        expect(entries[0]?.endpoint).toMatch(/#unconfirmed$/);
+        expect(entries[0]?.costUsd).toBeCloseTo(PAA_ESTIMATE, 6);
+        const charges = await db.select().from(providerCharges);
+        expect(charges.map((charge) => charge.projectId)).toEqual([project.id]);
+        expect(await db.select().from(providerResponseCache)).toHaveLength(0);
+      });
+    });
+
+    it("keeps a timed-out request as spend and does not let ten waiters call again", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        const guard = new RecordingGuard();
+        setSpendGuard(guard);
+        setDataForSeoTransport(async (request) => {
+          sent.push({ url: request.url, body: request.body });
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          throw new DataForSeoTransportError("timeout", "slow", null);
+        });
+
+        const outcomes = await Promise.allSettled(
+          Array.from({ length: 10 }, () => fetchPaaLive(ctx, params)),
+        );
+
+        expect(sent).toHaveLength(1);
+        expect(outcomes.every((outcome) => outcome.status === "rejected")).toBe(
+          true,
+        );
+        for (const outcome of outcomes) {
+          expect((outcome as PromiseRejectedResult).reason).toMatchObject({
+            code: "provider_timeout",
+          });
+        }
+        const entries = await db.select().from(providerCostEntries);
+        expect(entries).toHaveLength(1);
+        expect(entries[0]?.endpoint).toMatch(/#unconfirmed$/);
+        expect(guard.events.filter((event) => event === "release")).toEqual([]);
+        expect(guard.events.filter((event) => event === "settle")).toHaveLength(
+          1,
+        );
       });
     });
 

@@ -139,7 +139,17 @@ export async function rememberCachedAnswer(
   await writeHot(scope, cacheKey, answer, now);
 }
 
-export type RequestLock = { release: () => Promise<void> };
+export type RequestLock = {
+  release: () => Promise<void>;
+  /**
+   * The request may have been billed without an answer. The lock stays until
+   * its TTL runs out and says so, so waiters answer at once instead of paying
+   * for the same question again.
+   */
+  keepAfterPossibleBill: () => Promise<void>;
+};
+
+const BILLED_LOCK_VALUE = "possibly-billed";
 
 const RELEASE_SCRIPT =
   "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
@@ -168,9 +178,30 @@ export async function tryAcquireRequestLock(
           log.warn({ err: error }, "provider lock release failed");
         }
       },
+      keepAfterPossibleBill: async () => {
+        try {
+          await redis.set(key, BILLED_LOCK_VALUE, "KEEPTTL");
+        } catch (error) {
+          log.warn({ err: error }, "provider lock could not be marked");
+        }
+      },
     };
   } catch (error) {
     log.warn({ err: error }, "provider lock unavailable; calling without it");
-    return { release: async () => {} };
+    return { release: async () => {}, keepAfterPossibleBill: async () => {} };
+  }
+}
+
+/** True while the holder of the lock ended without an answer but maybe billed. */
+export async function isLockHeldAfterPossibleBill(
+  scope: CacheScope,
+  cacheKey: string,
+): Promise<boolean> {
+  try {
+    return (
+      (await getRedis().get(lockKey(scope, cacheKey))) === BILLED_LOCK_VALUE
+    );
+  } catch {
+    return false;
   }
 }
