@@ -14,6 +14,7 @@ import type {
   SerpProvider,
   SerpResult,
   SerpTaskPost,
+  RejectedVolumeGroup,
   VolumeFetchInput,
   VolumeResult,
   VolumeTaskPost,
@@ -931,16 +932,13 @@ export function buildVolumeTaskPostBody(
  * come back without an id. `costUsd` is the `cost` of the task_post answer,
  * null when the provider left it out.
  *
- * Every task carries its own `status_code`. A task outside 2xxxx was refused
+ * Exported so every feature that posts paid tasks reads the answer the same
+ * way. Every task carries its own `status_code`. A task outside 2xxxx was refused
  * (40210 for an empty balance, 40501 for a bad parameter): it has no accepted
  * task id for us, whatever the envelope says, and is reported through
  * `rejectedStatusCode`. A task without a `status_code` counts as accepted.
  */
-function extractSerpTaskIdsAligned(payload: unknown): {
-  providerTaskId: string | null;
-  costUsd: number | null;
-  rejectedStatusCode?: number;
-}[] {
+export function extractTaskPosts(payload: unknown): SerpTaskPost[] {
   const task =
     isRecord(payload) && Array.isArray(payload.tasks) ? payload : null;
   if (!task) return [];
@@ -995,22 +993,45 @@ export class DataForSeoSerpProvider
     if (inputs.length === 0) return [];
     const body = buildSerpTaskPostBody(inputs, this.config.postbackUrl);
     const payload = await this.post(SERP_TASK_POST_PATH, body);
-    return extractSerpTaskIdsAligned(payload);
+    return extractTaskPosts(payload);
   }
 
   parse(payload: unknown): SerpResult {
     return parseSerpPayload(payload);
   }
 
+  /** The accepted volume tasks. Use `enqueueVolumeDetailed` to see the refused groups. */
   async enqueueVolume(inputs: VolumeFetchInput[]): Promise<VolumeTaskPost[]> {
-    if (inputs.length === 0) return [];
+    return (await this.enqueueVolumeDetailed(inputs)).tasks;
+  }
+
+  /**
+   * Posts the volume groups and reports both sides: the accepted tasks (to
+   * record and charge) and the groups the provider refused inside an otherwise
+   * fine answer, with the task's own status code. A refused group costs nothing.
+   */
+  async enqueueVolumeDetailed(inputs: VolumeFetchInput[]): Promise<{
+    tasks: VolumeTaskPost[];
+    rejected: RejectedVolumeGroup[];
+  }> {
+    if (inputs.length === 0) return { tasks: [], rejected: [] };
     const body = buildVolumeTaskPostBody(inputs, this.config.postbackUrl);
     const payload = await this.post(VOLUME_TASK_POST_PATH, body);
-    const answers = extractSerpTaskIdsAligned(payload);
+    const answers = extractTaskPosts(payload);
     // One task per location/language group, answered in request order.
     const tasks: VolumeTaskPost[] = [];
+    const rejected: RejectedVolumeGroup[] = [];
     body.forEach((group, index) => {
       const answer = answers[index];
+      if (answer?.rejectedStatusCode !== undefined) {
+        rejected.push({
+          locationCode: group.location_code as number,
+          languageCode: group.language_code as string,
+          keywords: group.keywords as string[],
+          statusCode: answer.rejectedStatusCode,
+        });
+        return;
+      }
       if (!answer?.providerTaskId) return;
       tasks.push({
         providerTaskId: answer.providerTaskId,
@@ -1020,7 +1041,7 @@ export class DataForSeoSerpProvider
         keywords: group.keywords as string[],
       });
     });
-    return tasks;
+    return { tasks, rejected };
   }
 
   parseVolume(payload: unknown): VolumeResult[] {

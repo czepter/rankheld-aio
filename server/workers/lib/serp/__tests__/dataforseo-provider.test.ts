@@ -212,4 +212,39 @@ describe("DataForSeoSerpProvider.enqueue — tasks the provider refused", () => 
     expect(tasks.map((task) => task.providerTaskId)).toEqual(["vol-1"]);
     vi.unstubAllGlobals();
   });
+
+  it("tells the detailed volume post which group was refused and with which code", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          status_code: 20000,
+          tasks: [
+            { id: "vol-1", status_code: 20100, cost: 0.06 },
+            { id: "vol-2", status_code: 40210, cost: 0 },
+          ],
+        }),
+      ),
+    );
+    process.env.DATAFORSEO_LOGIN = "user";
+    process.env.DATAFORSEO_PASSWORD = "pass";
+    process.env.DATAFORSEO_BASE_URL = "https://api.dataforseo.com";
+
+    const { tasks, rejected } =
+      await new DataForSeoSerpProvider().enqueueVolumeDetailed([
+        { keyword: "a", locationCode: 1, languageCode: "de" },
+        { keyword: "b", locationCode: 2, languageCode: "de" },
+      ]);
+
+    expect(tasks).toHaveLength(1);
+    expect(rejected).toEqual([
+      {
+        locationCode: 2,
+        languageCode: "de",
+        keywords: ["b"],
+        statusCode: 40210,
+      },
+    ]);
+    vi.unstubAllGlobals();
+  });
 });

@@ -123,6 +123,15 @@ export type VolumeTaskPost = {
   keywords: string[];
 };
 
+/** A volume group the provider refused inside an otherwise successful answer. */
+export type RejectedVolumeGroup = {
+  locationCode: number;
+  languageCode: string;
+  keywords: string[];
+  /** The task's own `status_code` (40210 for an empty balance). */
+  statusCode: number;
+};
+
 export interface SerpProvider {
   /** Standard task_post; returns one entry per input in request order, null where DataForSEO omitted an id for that slot. */
   enqueue(inputs: SerpFetchInput[]): Promise<SerpTaskPost[]>;

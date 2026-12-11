@@ -34,9 +34,10 @@ import {
   classifyDataForSeoStatus,
   isTransientDataForSeoStatus,
 } from "./errors";
-import { UNCONFIRMED_ENDPOINT_SUFFIX, writeLedgerEntry } from "./ledger";
+import { writeLedgerEntry } from "./ledger";
 // Registers the Postgres spend guard as the default guard of the port.
 import "#server/services/spend/guard";
+import { recordUnconfirmedSpend } from "./task-recording";
 import { getSpendGuard, type SpendContext } from "./spend-guard";
 import { toProviderError } from "./transport-errors";
 
@@ -370,12 +371,12 @@ async function acquireOrWaitForCache<P, N, D>(
 }
 
 /**
- * Records a request that may have been billed although no answer arrived. The
- * entry carries the expected cost of the estimate; it is not a reported amount.
- * When even that cannot be written, the reservation is kept (it expires on its
- * own), never released: releasing it would make possibly spent money free.
+ * Books a request that may have been billed although no answer arrived, and
+ * settles its reservation with it (see `recordUnconfirmedSpend`). When the
+ * entry cannot be written, the reservation is kept (it expires on its own),
+ * never released: releasing it would make possibly spent money free.
  */
-async function recordUnconfirmedSpend<P, N, D>(
+async function bookUnconfirmedSpend<P, N, D>(
   guard: ReturnType<typeof getSpendGuard>,
   reservation: Awaited<ReturnType<ReturnType<typeof getSpendGuard>["reserve"]>>,
   ctx: ProviderCallContext,
@@ -384,30 +385,27 @@ async function recordUnconfirmedSpend<P, N, D>(
   estimate: CostEstimate,
 ): Promise<void> {
   const costUsd = roundLedgerUsd(estimate.expectedUsd);
-  try {
-    await inTransaction(async () => {
-      const written = await writeLedgerEntry({
-        provider: call.provider,
-        feature: ctx.feature,
-        endpoint: `${call.endpoint}${UNCONFIRMED_ENDPOINT_SUFFIX}`,
-        units: estimate.units,
-        costUsd,
-        cached: false,
-        externalTaskId: null,
-        userId: scope.userId,
-        actorReason: scope.actorReason,
-        charges: chargesFor(scope, costUsd),
-      });
-      if (!written.recorded) throw new Error("ledger entry was not recorded");
-      await guard.settle(
+  const { complete } = await recordUnconfirmedSpend(
+    {
+      provider: call.provider,
+      feature: ctx.feature,
+      endpoint: call.endpoint,
+      units: estimate.units,
+      estimatedUsd: costUsd,
+      userId: scope.userId,
+      actorReason: scope.actorReason,
+      charges: chargesFor(scope, costUsd),
+    },
+    (recorded) =>
+      guard.settle(
         reservation,
-        { chargedUsd: written.chargedUsd, actualUsd: costUsd },
-        written.entryId,
-      );
-    });
-  } catch (error) {
+        { chargedUsd: recorded.chargedUsd, actualUsd: recorded.actualUsd },
+        recorded.entryId,
+      ),
+  );
+  if (!complete) {
     log.error(
-      { err: error, endpoint: call.endpoint, feature: ctx.feature, costUsd },
+      { endpoint: call.endpoint, feature: ctx.feature, costUsd },
       "possibly billed provider call could not be recorded; reservation kept",
     );
   }
@@ -465,7 +463,7 @@ async function requestAndRecord<P, N, D>(
       // A timeout, or a connection that broke after sending: the provider may
       // have billed it. The money stays counted, as an entry at the estimate,
       // so the limits and the admin view see it. Nothing is cached.
-      await recordUnconfirmedSpend(
+      await bookUnconfirmedSpend(
         guard,
         reservation,
         ctx,
