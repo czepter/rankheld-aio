@@ -5,9 +5,10 @@
  * guard (proving the service's own ownership check).
  */
 import { asc } from "drizzle-orm";
-import { beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { db } from "#server/db";
+import { setDataForSeoTransport } from "#server/infra/provider/dataforseo-http";
 import {
   keywordQueries,
   mcpProjectContexts,
@@ -239,6 +240,43 @@ export function runIsolationMatrix(
       const name = def.name;
       let world: IsolationWorld;
       let fixture: IsolationFixture;
+
+      // The live PAA lookup is billed and goes through the provider gateway:
+      // a configured provider and a transport that answers offline.
+      const savedEnv = {
+        login: process.env.DATAFORSEO_LOGIN,
+        password: process.env.DATAFORSEO_PASSWORD,
+      };
+      beforeAll(() => {
+        process.env.DATAFORSEO_LOGIN = "isolation-login";
+        process.env.DATAFORSEO_PASSWORD = "isolation-password";
+        setDataForSeoTransport(async () => ({
+          status: 200,
+          json: {
+            status_code: 20000,
+            cost: 0,
+            tasks: [
+              {
+                id: "offline",
+                status_code: 20000,
+                status_message: "Ok.",
+                cost: 0,
+                result: [{ items: [] }],
+              },
+            ],
+          },
+        }));
+      });
+      afterAll(() => {
+        setDataForSeoTransport(null);
+        for (const [key, value] of [
+          ["DATAFORSEO_LOGIN", savedEnv.login],
+          ["DATAFORSEO_PASSWORD", savedEnv.password],
+        ] as const) {
+          if (value === undefined) Reflect.deleteProperty(process.env, key);
+          else process.env[key] = value;
+        }
+      });
 
       beforeAll(async () => {
         expect(

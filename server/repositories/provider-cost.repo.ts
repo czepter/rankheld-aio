@@ -1,13 +1,4 @@
-import {
-  and,
-  asc,
-  eq,
-  gte,
-  inArray,
-  lt,
-  lte,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -311,4 +302,28 @@ export async function sumActualTotal(
       ),
     );
   return Number(rows[0]?.total ?? 0);
+}
+
+/** What each of the given projects was charged over `[fromDay, toDay]`. */
+export async function sumChargedByProject(
+  projectIds: number[],
+  fromDay: string,
+  toDay: string,
+): Promise<Map<number, number>> {
+  if (projectIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      projectId: providerCostDaily.projectId,
+      total: sql<string>`coalesce(sum(${providerCostDaily.chargedUsd}), 0)`,
+    })
+    .from(providerCostDaily)
+    .where(
+      and(
+        inArray(providerCostDaily.projectId, projectIds),
+        gte(providerCostDaily.day, fromDay),
+        lte(providerCostDaily.day, toDay),
+      ),
+    )
+    .groupBy(providerCostDaily.projectId);
+  return new Map(rows.map((row) => [row.projectId!, Number(row.total)]));
 }

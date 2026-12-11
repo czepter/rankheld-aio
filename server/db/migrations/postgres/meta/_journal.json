@@ -435,6 +435,27 @@
       "when": 1789000061000,
       "tag": "0061_serp_task_log_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1789000062000,
+      "tag": "0062_spend_settings_and_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1789000063000,
+      "tag": "0063_spend_reservations_and_skips",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1789000064000,
+      "tag": "0064_serp_day_withheld",
+      "breakpoints": true
     }
   ]
 }

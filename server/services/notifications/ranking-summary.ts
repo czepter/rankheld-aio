@@ -69,6 +69,7 @@ export async function loadKeywordWeeks(
       serpKeywordIds,
       previous.startDate,
       current.endDate,
+      projectId,
     ),
   ]);
 

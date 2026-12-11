@@ -1,6 +1,7 @@
 import { componentLogger } from "#server/infra/logger";
 import * as providerCacheRepo from "#server/repositories/provider-cache.repo";
 import * as providerCostRepo from "#server/repositories/provider-cost.repo";
+import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
 
 const log = componentLogger("providerMaintenance");
 
@@ -10,6 +11,8 @@ export const LEDGER_RETENTION_MONTHS = 24;
 export type DailyMaintenanceSummary = {
   expiredCacheRows: number;
   deletedLedgerEntries: number;
+  /** Spend reservations still open after their expiry, marked `expired`. */
+  expiredReservations: number;
 };
 
 /** The retention cutoff: `months` calendar months before `now`. */
@@ -22,7 +25,8 @@ export function ledgerCutoff(now: Date, months = LEDGER_RETENTION_MONTHS) {
 /**
  * The daily housekeeping of the provider gateway (job `daily-maintenance`):
  * expired cache rows go, and so do ledger entries older than 24 months (their
- * charges and adjustments follow by cascade). The daily rollups are kept: every
+ * charges and adjustments follow by cascade). Reservations a crashed worker left
+ * open are marked expired (the sums already ignore them after 15 minutes). The daily rollups are kept: every
  * sum reads them, so deleting old ledger rows changes no figure.
  */
 export async function runDailyMaintenance(
@@ -32,7 +36,12 @@ export async function runDailyMaintenance(
   const deletedLedgerEntries = await providerCostRepo.deleteEntriesOlderThan(
     ledgerCutoff(now),
   );
-  const summary = { expiredCacheRows, deletedLedgerEntries };
+  const expiredReservations = await spendReservationRepo.sweepExpired(now);
+  const summary = {
+    expiredCacheRows,
+    deletedLedgerEntries,
+    expiredReservations,
+  };
   log.info(summary, "daily provider maintenance done");
   return summary;
 }

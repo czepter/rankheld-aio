@@ -8,7 +8,9 @@ import type { ProviderFeatureKey } from "~~/shared/utils/provider-features";
  * transaction that writes the ledger entry, and `release` when the request
  * failed before a billed answer. There is no code path in the gateway that
  * skips these calls; what the guard does with them is the guard's business.
- * This file ships the no-op guard; `server/services/spend/guard.ts` replaces it.
+ * This file ships the no-op guard for tests and the port itself; without a
+ * guard installed, `getSpendGuard()` returns the Postgres guard of
+ * `server/services/spend/guard.ts`.
  */
 export type SpendClass = "scheduled" | "adhoc";
 
@@ -30,8 +32,15 @@ export type SpendReserveOptions = {
   class: SpendClass;
 };
 
-/** What `reserve` hands back; opaque to the gateway. */
-export type SpendReservation = { id: number | null };
+/**
+ * What `reserve` hands back; opaque to the gateway. `id` is null when no limit
+ * applied to the request, so nothing was held.
+ */
+export type SpendReservation = {
+  id: number | null;
+  /** The paying project, passed back to `afterCommit` for the notification. */
+  projectId?: number | null;
+};
 
 export type SpendSettlement = {
   /** What the project is charged. */
@@ -63,6 +72,12 @@ export interface SpendGuard {
   ): Promise<void>;
   /** The request failed before a billed answer: give the reservation back. */
   release(reservation: SpendReservation): Promise<void>;
+  /**
+   * Called after the transaction that settled the reservation has committed.
+   * Must not throw: the money is spent whatever this does. The guard uses it
+   * to send the 80 % and 100 % mails once the new figures are readable.
+   */
+  afterCommit?(reservation: SpendReservation): Promise<void>;
 }
 
 export const noopSpendGuard: SpendGuard = {
@@ -73,13 +88,23 @@ export const noopSpendGuard: SpendGuard = {
   async release() {},
 };
 
-let activeGuard: SpendGuard = noopSpendGuard;
+let activeGuard: SpendGuard | null = null;
+let defaultGuard: SpendGuard | null = null;
 
+/**
+ * The guard the gateway uses. The default (the Postgres guard) is registered by
+ * `registerDefaultSpendGuard` when `server/services/spend/guard.ts` loads, so
+ * this port stays free of an import of its own implementation.
+ */
 export function getSpendGuard(): SpendGuard {
-  return activeGuard;
+  return activeGuard ?? defaultGuard ?? noopSpendGuard;
 }
 
-/** Installs a guard. Tests use it to inject a fake. */
+/** Installs a guard. Tests use it to inject a fake; `null` restores the default. */
 export function setSpendGuard(guard: SpendGuard | null): void {
-  activeGuard = guard ?? noopSpendGuard;
+  activeGuard = guard;
+}
+
+export function registerDefaultSpendGuard(guard: SpendGuard): void {
+  defaultGuard = guard;
 }

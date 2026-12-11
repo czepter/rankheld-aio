@@ -40,7 +40,8 @@ Rank tracking and search volume stay on queue and postback.
 3. Looks up the cache. A hit returns the stored answer with cost 0.
 4. Refuses a call whose estimated worst case is above the caller's
    `maxCostUsd` (`cost_above_max`, 422).
-5. Reserves the estimate at the spend guard (a port; RANKH-43 fills it).
+5. Reserves the estimate at the spend guard (a port; the Postgres guard of
+   RANKH-43 fills it, see "Spend limits" below).
 6. Sends the request through the transport. At most one retry, and only when
    the call is `repeatable` and the failure cannot have been billed: a
    connection error before any response, or a transient provider error whose
@@ -85,6 +86,57 @@ provider's message stays internal. `classifyDataForSeoStatus` is the one
 mapping from provider status codes (checked against the provider's error list
 on 2026-12-11).
 
+## Spend limits (RANKH-43)
+
+Three limits, all unset on a fresh instance, which refuses nothing:
+
+| Scope            | Counts                                                  | Set in                                   |
+| ---------------- | ------------------------------------------------------- | ---------------------------------------- |
+| `project_month`  | what the project was **charged** this UTC month         | `project_spend_limits`, else the default |
+| `instance_day`   | the provider's **actual** cost this UTC day, all scopes | `instance_settings`                      |
+| `instance_month` | the provider's actual cost this UTC month, all scopes   | `instance_settings`                      |
+
+- A task shared by several projects is charged in full to each of them but costs
+  the provider once. The project limit therefore counts charges and the
+  instance limits count actual cost, so a shared task is counted once there.
+- `reserve` runs in one transaction behind `pg_advisory_xact_lock(4300043)`. It
+  reads the committed sums, adds the open reservations and inserts its own, so
+  two parallel requests never both see the same remaining budget. With no limit
+  that applies, it takes no lock and stores nothing.
+- A reservation lives 15 minutes (`RESERVATION_TTL_MS`); an older one no longer
+  counts, and `daily-maintenance` sweeps it. `settle` runs inside the ledger
+  transaction, so spent and reserved never count the same money twice.
+- Two request classes. `adhoc` (a person asked) stops at the ceiling
+  (`spend.adhocCeilingPercent`, default 90 %) of every limit; `scheduled` (the
+  nightly rank checks) may use all of it, so a person cannot starve the nightly
+  run and the nightly run cannot lock people out of the last 10 %.
+- Rank checks are decided per tracker. A project over its limit is left out of a
+  unit's payers; the unit is still posted when another tracker is within its
+  limit, and the project's day is stored in `serp_day_withheld` so it does not
+  see a result it did not pay for (reads filter it before carry-forward). A
+  unit nobody can pay for is not posted and not stamped, so the first run that
+  fits posts it; the reason is counted in `spend_skips`.
+- Mail to the admins at 80 % and 100 % of each limit, once per scope and period
+  (`spend:notify:{scope}:{id}:{period}:{threshold}` in Redis). It runs after the
+  transaction commits, through the optional `afterCommit` hook of the port.
+- Owners see a state (`ok`, `warning`, `reached`) and a scope, and their own
+  month's total and limit while `spend.ownersSeeAmounts` is on. Never an
+  instance amount.
+- `spend_limit_reached` is a 402 with `{ code, scope, limitUsd, committedUsd,
+requestedUsd }`. The MCP boundary answers with a fixed message per scope and no
+  amounts.
+
+### Relation to the owner's monthly SERP budget (PR #133)
+
+The budget of `server/services/serp/budget.ts` (`monthlyBudgetUsd`, answer 409
+`serp_budget_exceeded`) is a forecast gate: when the owner adds keywords, or
+reactivates or speeds up rows, it compares the typical monthly forecast with
+the owner's figure. The spend limits are the other half: realized spend, held
+at execution time, per project and for the whole instance, answer 402
+`spend_limit_reached`. The owner budget says "this plan is too expensive", a
+spend limit says "no more money is spent this period". Both stay; neither
+replaces the other.
+
 ## Consequences
 
 - A new paid feature is one definition plus one feature key. Caching, cost
@@ -100,6 +152,5 @@ on 2026-12-11).
 
 ## Not decided here
 
-- Spend limits, reservations and the confirm step: RANKH-43 (ADR-010 only
-  defines the port).
+- The confirm step in the UI (RANKH-43 delivers the `CostEstimate` it needs).
 - User-facing prices and billing (RANKH-12 stays cancelled).

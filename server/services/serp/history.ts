@@ -52,6 +52,7 @@ export async function getTrackedKeywordHistory(
     unit.id,
     subtractDaysIso(startDate, ROLLING_RANK_WINDOW_DAYS - 1),
     endDate,
+    projectId,
   );
 
   const days = rankingRows.map((row) => {

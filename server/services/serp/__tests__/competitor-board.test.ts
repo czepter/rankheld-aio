@@ -382,6 +382,7 @@ describe("buildCompetitorBoard similar-sites block", () => {
       // 31 days before the period: a monthly result can still count in it.
       "2026-03-31",
       FILTERS.endDate,
+      1,
     );
   });
 

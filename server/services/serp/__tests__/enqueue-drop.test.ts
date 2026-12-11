@@ -10,6 +10,23 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // The real logger validates the whole server env on first use.
+// The spend guard has its own tests; here it lets every unit through.
+vi.mock("#server/services/serp/enqueue-spend", () => ({
+  createSkipCollector: () => ({
+    unitsSkipped: 0,
+    add: vi.fn(),
+    countUnit: vi.fn(),
+    flush: vi.fn(async () => undefined),
+  }),
+  planRankCheckBatch: async (batch: unknown[]) => ({
+    postable: batch,
+    payingProjects: undefined,
+    accepted: async () => undefined,
+    settle: async () => undefined,
+    finish: async () => undefined,
+  }),
+}));
+
 vi.mock("#server/infra/logger", () => ({
   componentLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
@@ -80,6 +97,7 @@ describe("enqueueSerpTasks — units without a provider task id", () => {
       enqueued: 1,
       skippedInFlight: 0,
       droppedNoTaskId: 1,
+      skippedSpendLimit: 0,
     });
     // Unit 11 is NOT stamped, so it stays due and the next run retries it.
     expect(mocks.updateLastEnqueuedAtByIds).toHaveBeenCalledTimes(1);
@@ -97,6 +115,7 @@ describe("enqueueSerpTasks — units without a provider task id", () => {
       enqueued: 0,
       skippedInFlight: 0,
       droppedNoTaskId: 1,
+      skippedSpendLimit: 0,
     });
     expect(mocks.updateLastEnqueuedAtByIds).not.toHaveBeenCalled();
     expect(mocks.insertLogRowsIgnoringDuplicates).not.toHaveBeenCalled();
@@ -116,6 +135,7 @@ describe("enqueueSerpTasks — units without a provider task id", () => {
       enqueued: 2,
       skippedInFlight: 0,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
     });
     expect(mocks.updateLastEnqueuedAtByIds.mock.calls[0]![0]).toEqual([10, 11]);
   });
@@ -144,6 +164,7 @@ describe("enqueueSerpTasks — units without an active tracking", () => {
       enqueued: 0,
       skippedInFlight: 0,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
     });
     expect(mocks.enqueue).not.toHaveBeenCalled();
     expect(mocks.updateLastEnqueuedAtByIds).not.toHaveBeenCalled();

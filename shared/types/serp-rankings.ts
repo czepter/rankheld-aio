@@ -168,6 +168,12 @@ export type CreateTrackedKeywordsRequest = {
   locationCode?: number;
   languageCode?: string;
   fetchFrequency?: SerpFetchFrequency;
+  /**
+   * The most the caller agrees to pay for the first measurement, normally the
+   * `estimate.maxUsd` it was shown. Above it the request is refused (422
+   * `cost_above_max`) and nothing is created.
+   */
+  maxCostUsd?: number;
 };
 
 export type CreateTrackedKeywordsResponse = {

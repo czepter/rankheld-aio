@@ -50,6 +50,7 @@ export async function latestSerpItemsByKeyword(
     serpRankingRepo.listBySerpKeywordIds(
       serpKeywordIds,
       serpRankingRepo.recentRankingsLowerBound(),
+      projectId,
     ),
     serpKeywordRepo.findByIds(serpKeywordIds),
   ]);

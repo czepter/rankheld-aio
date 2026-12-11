@@ -5,6 +5,7 @@ import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import { DEFAULT_SERP_DEPTH } from "#server/services/serp/constants";
 import { recordPostedSerpTasks } from "#server/services/provider/task-ledger";
 import { hasSerpOperator } from "~~/shared/utils/serp-cost-estimate";
+import { createSkipCollector, planRankCheckBatch } from "./enqueue-spend";
 import { isSerpKeywordDue } from "~~/shared/utils/serp-fetch-frequency";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 
@@ -31,6 +32,12 @@ export type SerpEnqueueResult = {
    * being measured while every counter still added up.
    */
   droppedNoTaskId: number;
+  /**
+   * Units not posted because every project that tracks them was over its
+   * limit, or an instance limit held (RANKH-43). They are not stamped, so the
+   * first run that fits posts them; the reason is stored in `spend_skips`.
+   */
+  skippedSpendLimit: number;
 };
 
 /**
@@ -74,7 +81,12 @@ export async function enqueueSerpTasks(
       );
 
   if (rows.length === 0)
-    return { enqueued: 0, skippedInFlight: 0, droppedNoTaskId: 0 };
+    return {
+      enqueued: 0,
+      skippedInFlight: 0,
+      droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
+    };
 
   // In-flight dedup: skip units that already have an open task (posted, not
   // yet retrieved, not abandoned). Without this a manual/first-measurement
@@ -91,7 +103,12 @@ export async function enqueueSerpTasks(
   const skippedInFlight = rows.length - enqueueableRows.length;
 
   if (enqueueableRows.length === 0)
-    return { enqueued: 0, skippedInFlight, droppedNoTaskId: 0 };
+    return {
+      enqueued: 0,
+      skippedInFlight,
+      droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
+    };
 
   const runCuid = createId();
   const provider = new DataForSeoSerpProvider();
@@ -112,64 +129,84 @@ export async function enqueueSerpTasks(
   const droppedIds: number[] = [];
   const acceptedIds: number[] = [];
 
+  const skips = createSkipCollector();
+
   for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
     const batch = inputs.slice(i, i + BATCH_SIZE);
-    const results = await provider.enqueue(batch);
+    // Hold the batch against the limits before anything is posted. A unit that
+    // nobody can pay for stays out and is not stamped below.
+    const plan = await planRankCheckBatch(batch, skips);
+    try {
+      if (plan.postable.length === 0) continue;
+      const results = await provider.enqueue(plan.postable);
 
-    const outcomes = batch.map((input, index) => ({
-      serpKeywordId: Number(input.tag.split(":")[1]),
-      providerTaskId: results[index]?.providerTaskId ?? null,
-      costUsd: results[index]?.costUsd ?? null,
-      hasOperator: hasSerpOperator(input.keyword),
-      depth: input.depth,
-    }));
+      const outcomes = plan.postable.map((input, index) => ({
+        serpKeywordId: Number(input.tag.split(":")[1]),
+        providerTaskId: results[index]?.providerTaskId ?? null,
+        costUsd: results[index]?.costUsd ?? null,
+        hasOperator: hasSerpOperator(input.keyword),
+        depth: input.depth,
+      }));
 
-    const logRows = outcomes.filter(
-      (
-        row,
-      ): row is typeof row & {
-        serpKeywordId: number;
-        providerTaskId: string;
-      } => row.providerTaskId !== null && Number.isFinite(row.serpKeywordId),
-    );
-    if (logRows.length > 0) {
-      // A retried BullMQ job could re-enqueue the same provider task; the
-      // unique index on provider_task_id would otherwise throw and abort
-      // the whole job.
-      await serpTaskLogRepo.insertLogRowsIgnoringDuplicates(
-        logRows.map((row) => ({
-          serpKeywordId: row.serpKeywordId,
-          providerTaskId: row.providerTaskId,
-          costUsd: row.costUsd,
-        })),
+      const logRows = outcomes.filter(
+        (
+          row,
+        ): row is typeof row & {
+          serpKeywordId: number;
+          providerTaskId: string;
+        } => row.providerTaskId !== null && Number.isFinite(row.serpKeywordId),
       );
-      // The tasks are posted and billed: one ledger entry with the provider's
-      // cost, and a charge for every project that tracks the unit right now.
-      await recordPostedSerpTasks(
-        logRows.map((row) => ({
-          providerTaskId: row.providerTaskId,
-          costUsd: row.costUsd,
-          serpKeywordId: row.serpKeywordId,
-          hasOperator: row.hasOperator,
-          // One instance depth for every project until RANKH-46.
-          depthForProject: () => row.depth,
-        })),
-      );
-    }
-
-    for (const outcome of outcomes) {
-      if (
-        outcome.providerTaskId !== null &&
-        Number.isFinite(outcome.serpKeywordId)
-      ) {
-        acceptedIds.push(outcome.serpKeywordId);
-      } else if (Number.isFinite(outcome.serpKeywordId)) {
-        droppedIds.push(outcome.serpKeywordId);
+      if (logRows.length > 0) {
+        // A retried BullMQ job could re-enqueue the same provider task; the
+        // unique index on provider_task_id would otherwise throw and abort
+        // the whole job.
+        await serpTaskLogRepo.insertLogRowsIgnoringDuplicates(
+          logRows.map((row) => ({
+            serpKeywordId: row.serpKeywordId,
+            providerTaskId: row.providerTaskId,
+            costUsd: row.costUsd,
+          })),
+        );
+        // The tasks are posted and billed: one ledger entry with the
+        // provider's cost, and a charge for every project that pays for the
+        // unit (the ones within their limit). The batch's reservations settle
+        // in the same transaction.
+        await recordPostedSerpTasks(
+          logRows.map((row) => ({
+            providerTaskId: row.providerTaskId,
+            costUsd: row.costUsd,
+            serpKeywordId: row.serpKeywordId,
+            hasOperator: row.hasOperator,
+            // One instance depth for every project until RANKH-46.
+            depthForProject: () => row.depth,
+          })),
+          plan.payingProjects,
+          plan.settle,
+        );
+        await plan.accepted(
+          logRows.map((row) => row.serpKeywordId),
+          new Date(),
+        );
       }
-    }
 
-    enqueued += logRows.length;
+      for (const outcome of outcomes) {
+        if (
+          outcome.providerTaskId !== null &&
+          Number.isFinite(outcome.serpKeywordId)
+        ) {
+          acceptedIds.push(outcome.serpKeywordId);
+        } else if (Number.isFinite(outcome.serpKeywordId)) {
+          droppedIds.push(outcome.serpKeywordId);
+        }
+      }
+
+      enqueued += logRows.length;
+    } finally {
+      await plan.finish();
+    }
   }
+
+  await skips.flush(new Date());
 
   if (droppedIds.length > 0) {
     log.warn(
@@ -192,5 +229,6 @@ export async function enqueueSerpTasks(
     enqueued,
     skippedInFlight,
     droppedNoTaskId: droppedIds.length,
+    skippedSpendLimit: skips.unitsSkipped,
   };
 }

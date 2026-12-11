@@ -1,4 +1,5 @@
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
+import * as serpDayWithheldRepo from "#server/repositories/serp-day-withheld.repo";
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import {
@@ -320,6 +321,15 @@ export async function importSerpResult(
       restoredFromWeb: parsed.restoredFromWeb,
     },
   );
+
+  // A project that was not charged for this task has its day withheld under the
+  // posting day (`startedAt` is when the task was posted). A result stored under
+  // another date (a late or recovered task) carries the same withheld days
+  // along, before it can be read.
+  const postingDay = startedAt.toISOString().slice(0, 10);
+  if (postingDay !== date) {
+    await serpDayWithheldRepo.copyToDate(serpKeywordId, postingDay, date);
+  }
 
   if (ranking) {
     await serpMeasurementRepo.recordMeasuredResult({

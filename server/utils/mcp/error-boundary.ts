@@ -4,6 +4,11 @@ import {
   ProviderError,
   type ProviderErrorCode,
 } from "#server/services/provider/errors";
+import {
+  SPEND_LIMIT_REACHED_CODE,
+  SpendLimitReachedError,
+  type SpendScope,
+} from "#server/services/spend/errors";
 import { componentLogger } from "#server/infra/logger";
 import { SERP_BUDGET_EXCEEDED_CODE } from "~~/shared/utils/account-tracking";
 
@@ -52,6 +57,19 @@ const PROVIDER_MESSAGES: Record<ProviderErrorCode, string> = {
     "The data provider could not answer this request. Try again later.",
 };
 
+/**
+ * A spend limit says which one it was, so an agent can tell "wait" from "ask the
+ * operator". No amounts: the instance limits are the operator's figures.
+ */
+const SPEND_LIMIT_MESSAGES: Record<SpendScope, string> = {
+  project_month:
+    "The monthly spend limit of this project is reached, so nothing was requested. Ask the operator to raise the limit, or wait for the next month (UTC).",
+  instance_day:
+    "The daily spend limit of the instance is reached, so nothing was requested. It resets at 00:00 UTC.",
+  instance_month:
+    "The monthly spend limit of the instance is reached, so nothing was requested. Ask the operator to raise the limit, or wait for the next month (UTC).",
+};
+
 const COST_ABOVE_MAX_MESSAGE =
   "The estimated maximum cost is above the maxCostUsd you passed, so nothing was requested. Raise maxCostUsd or ask the user to confirm the price.";
 
@@ -86,6 +104,17 @@ export function toSafeMcpServiceError(error: unknown): SafeMcpError | null {
     return {
       statusCode: error.statusCode,
       message: PROVIDER_MESSAGES[error.code],
+    };
+  }
+  if (
+    error instanceof SpendLimitReachedError ||
+    error.data?.code === SPEND_LIMIT_REACHED_CODE
+  ) {
+    const scope = (error.data?.scope ?? "project_month") as SpendScope;
+    return {
+      statusCode: error.statusCode,
+      message:
+        SPEND_LIMIT_MESSAGES[scope] ?? SPEND_LIMIT_MESSAGES.project_month,
     };
   }
   if (error.data?.code === COST_ABOVE_MAX_CODE) {

@@ -34,6 +34,8 @@ import {
   isTransientDataForSeoStatus,
 } from "./errors";
 import { writeLedgerEntry } from "./ledger";
+// Registers the Postgres spend guard as the default guard of the port.
+import "#server/services/spend/guard";
 import { getSpendGuard, type SpendContext } from "./spend-guard";
 import { toProviderError } from "./transport-errors";
 
@@ -153,6 +155,18 @@ function readAnswerStatus(
     statusCode: numberOrNull(rows[0]?.status_code),
     statusMessage: "",
   };
+}
+
+/** After the settling transaction has committed; the guard must not break the call. */
+async function runAfterCommit(
+  guard: ReturnType<typeof getSpendGuard>,
+  reservation: Awaited<ReturnType<ReturnType<typeof getSpendGuard>["reserve"]>>,
+): Promise<void> {
+  try {
+    await guard.afterCommit?.(reservation);
+  } catch (error) {
+    log.warn({ err: error }, "spend guard afterCommit failed");
+  }
 }
 
 /** A failed answer that the provider may still have billed. */
@@ -386,6 +400,7 @@ async function requestAndRecord<P, N, D>(
           await guard.release(reservation);
         }
       });
+      await runAfterCommit(guard, reservation);
       throw error.providerError;
     }
     await guard.release(reservation);
@@ -494,6 +509,8 @@ async function requestAndRecord<P, N, D>(
     );
     throw error;
   }
+
+  await runAfterCommit(guard, reservation);
 
   if (parseError !== null) {
     log.error(

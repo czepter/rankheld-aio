@@ -2531,3 +2531,167 @@ export const providerResponseCache = pgTable(
     ),
   }),
 );
+
+// ---------------------------------------------------------------------------
+// Spend limits (RANKH-43): instance settings, project limits, reservations,
+// stored skip reasons and the per-project visibility of shared rankings.
+// ---------------------------------------------------------------------------
+
+/**
+ * The instance settings store. One typed registry of keys
+ * (`shared/utils/instance-settings.ts`) validates every value; a missing row
+ * means the registry's default. No secrets in here.
+ */
+export const instanceSettings = pgTable("instance_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").$type<unknown>().notNull(),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * A project's own monthly limit. No row: the instance default applies. A row
+ * with a value: that limit. A row with null: explicitly unlimited.
+ */
+export const projectSpendLimits = pgTable("project_spend_limits", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  monthlyUsd: numeric("monthly_usd", {
+    precision: 12,
+    scale: 2,
+    mode: "number",
+  }),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * Money held for a request that has not finished. `reserved_usd` is the paying
+ * project's worst-case charge (counts against project limits),
+ * `reserved_actual_usd` the worst-case provider cost (counts against the
+ * instance limits). An `open` reservation older than `expires_at` is ignored
+ * by every sum and swept by `daily-maintenance`.
+ */
+export const spendReservations = pgTable(
+  "spend_reservations",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    projectId: integer("project_id").references(() => projects.id, {
+      onDelete: "cascade",
+    }),
+    userId: text("user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    feature: text("feature").notNull(),
+    class: text("class").$type<"scheduled" | "adhoc">().notNull(),
+    reservedUsd: numeric("reserved_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }).notNull(),
+    reservedActualUsd: numeric("reserved_actual_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }).notNull(),
+    state: text("state")
+      .$type<"open" | "settled" | "released" | "expired">()
+      .notNull()
+      .default("open"),
+    settledUsd: numeric("settled_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }),
+    settledActualUsd: numeric("settled_actual_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }),
+    ledgerEntryId: bigint("ledger_entry_id", { mode: "number" }).references(
+      () => providerCostEntries.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (table) => ({
+    openProjectIdx: index("spend_reservations_open_project_idx")
+      .on(table.projectId)
+      .where(sql`${table.state} = 'open'`),
+    openExpiresIdx: index("spend_reservations_open_expires_idx")
+      .on(table.expiresAt)
+      .where(sql`${table.state} = 'open'`),
+  }),
+);
+
+/**
+ * Why work did not run: one row per project, feature, scope and period, counted
+ * up on every skipped run. `units` is what the latest run skipped, not a
+ * running total.
+ */
+export const spendSkips = pgTable(
+  "spend_skips",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id").references(() => projects.id, {
+      onDelete: "cascade",
+    }),
+    feature: text("feature").notNull(),
+    scope: text("scope").notNull(),
+    periodStart: date("period_start").notNull(),
+    units: integer("units").notNull(),
+    occurrences: integer("occurrences").notNull().default(1),
+    firstAt: timestamp("first_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastAt: timestamp("last_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    uniquePeriod: unique("spend_skips_project_feature_scope_period_unique")
+      .on(table.projectId, table.feature, table.scope, table.periodStart)
+      .nullsNotDistinct(),
+  }),
+);
+
+/**
+ * A unit's result that a project does not see for a day, because the project
+ * was over its limit when the task was posted. No row means visible. Every
+ * project-scoped read of `serp_measurements` and `serp_rankings` filters on it.
+ */
+export const serpDayWithheld = pgTable(
+  "serp_day_withheld",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    serpKeywordId: integer("serp_keyword_id")
+      .notNull()
+      .references(() => serpKeywords.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    pk: primaryKey({
+      columns: [table.projectId, table.serpKeywordId, table.date],
+    }),
+    unitDateIdx: index("serp_day_withheld_unit_date_idx").on(
+      table.serpKeywordId,
+      table.date,
+    ),
+  }),
+);

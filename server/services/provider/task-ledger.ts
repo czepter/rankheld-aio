@@ -72,6 +72,14 @@ export function serpTaskCharges(
 export async function recordPostedSerpTasks(
   tasks: readonly PostedSerpTask[],
   payingProjects?: ReadonlyMap<number, readonly number[]>,
+  /**
+   * Runs inside the ledger transaction with what was recorded, so the spend
+   * reservations of the batch are settled in the same commit as the entries.
+   */
+  onRecorded?: (recorded: {
+    chargedByProject: ReadonlyMap<number, number>;
+    actualUsd: number;
+  }) => Promise<void>,
 ): Promise<void> {
   if (tasks.length === 0) return;
   try {
@@ -94,9 +102,12 @@ export async function recordPostedSerpTasks(
     }
 
     await inTransaction(async () => {
+      const chargedByProject = new Map<number, number>();
+      let actualUsd = 0;
       for (const task of tasks) {
         const projectIds = projectsByUnit.get(task.serpKeywordId) ?? [];
-        await writeLedgerEntry({
+        const charges = serpTaskCharges(task, projectIds);
+        const written = await writeLedgerEntry({
           provider: PROVIDER,
           feature: "rank_tracking",
           endpoint: SERP_TASK_POST_PATH,
@@ -106,9 +117,18 @@ export async function recordPostedSerpTasks(
           externalTaskId: task.providerTaskId,
           userId: null,
           actorReason: "serp-enqueue",
-          charges: serpTaskCharges(task, projectIds),
+          charges,
         });
+        if (!written.recorded) continue;
+        actualUsd += task.costUsd ?? 0;
+        for (const charge of charges) {
+          chargedByProject.set(
+            charge.projectId,
+            (chargedByProject.get(charge.projectId) ?? 0) + charge.chargedUsd,
+          );
+        }
       }
+      await onRecorded?.({ chargedByProject, actualUsd });
     });
   } catch (error) {
     log.error(

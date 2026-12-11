@@ -45,6 +45,9 @@ vi.mock("#server/services/events/project-events", () => ({
 vi.mock("#server/repositories/serp-task-log.repo", () => ({
   existsByProviderTaskId: mocks.existsByProviderTaskId,
 }));
+vi.mock("#server/repositories/serp-day-withheld.repo", () => ({
+  copyToDate: vi.fn(async () => undefined),
+}));
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findByUnit: mocks.findByUnit,
 }));

@@ -33,6 +33,7 @@ import {
   auditCritical,
   type AuditCriticalProps,
 } from "./templates/auditCritical";
+import { spendLimit, type SpendLimitProps } from "./templates/spendLimit";
 import { emailStrings, type EmailLocale } from "./i18n";
 import { componentLogger } from "#server/infra/logger";
 
@@ -65,6 +66,10 @@ type TemplateMap = {
     props: AuditCriticalProps;
     subjectKey: "auditCritical";
   };
+  SpendLimit: {
+    props: SpendLimitProps;
+    subjectKey: "spendLimit";
+  };
 };
 
 type TemplateName = keyof TemplateMap;
@@ -82,6 +87,7 @@ const renderers: {
   RankingSummary: rankingSummary,
   RankingAlert: rankingAlert,
   AuditCritical: auditCritical,
+  SpendLimit: spendLimit,
 };
 
 const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
@@ -93,6 +99,7 @@ const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
   RankingSummary: "rankingSummary",
   RankingAlert: "rankingAlert",
   AuditCritical: "auditCritical",
+  SpendLimit: "spendLimit",
 };
 
 let cachedTransporter: Transporter | null = null;

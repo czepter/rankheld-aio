@@ -7,6 +7,23 @@ const mocks = vi.hoisted(() => ({
   enqueue: vi.fn(),
 }));
 
+// The spend guard has its own tests; here it lets every unit through.
+vi.mock("#server/services/serp/enqueue-spend", () => ({
+  createSkipCollector: () => ({
+    unitsSkipped: 0,
+    add: vi.fn(),
+    countUnit: vi.fn(),
+    flush: vi.fn(async () => undefined),
+  }),
+  planRankCheckBatch: async (batch: unknown[]) => ({
+    postable: batch,
+    payingProjects: undefined,
+    accepted: async () => undefined,
+    settle: async () => undefined,
+    finish: async () => undefined,
+  }),
+}));
+
 vi.mock("#server/db", () => ({ db: mocks.db }));
 // The cost ledger has its own integration test; here it must not touch the mocked db.
 vi.mock("#server/services/provider/task-ledger", () => ({
@@ -229,6 +246,7 @@ describe("processSerpEnqueue in-flight dedup", () => {
       enqueued: 1,
       skippedInFlight: 0,
       droppedNoTaskId: 1,
+      skippedSpendLimit: 0,
     });
 
     // Only the unit that actually reached the provider is logged. The
@@ -269,6 +287,7 @@ describe("processSerpEnqueue in-flight dedup", () => {
       enqueued: 1,
       skippedInFlight: 1,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
     });
   });
 
@@ -290,6 +309,7 @@ describe("processSerpEnqueue in-flight dedup", () => {
       enqueued: 0,
       skippedInFlight: 1,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
     });
   });
 });

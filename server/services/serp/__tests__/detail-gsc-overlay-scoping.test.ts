@@ -369,6 +369,7 @@ describe("getTrackedKeywordDetail — found rate", () => {
       7,
       FILTERS.startDate,
       FILTERS.endDate,
+      PROJECT_ID,
     );
     expect(detail?.measuredDays).toBe(3);
     expect(detail?.foundDays).toBe(1);

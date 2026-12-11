@@ -8,7 +8,27 @@ const mocks = vi.hoisted(() => ({
   enqueue: vi.fn(),
 }));
 
+// The spend guard has its own tests; here it lets every unit through.
+vi.mock("#server/services/serp/enqueue-spend", () => ({
+  createSkipCollector: () => ({
+    unitsSkipped: 0,
+    add: vi.fn(),
+    countUnit: vi.fn(),
+    flush: vi.fn(async () => undefined),
+  }),
+  planRankCheckBatch: async (batch: unknown[]) => ({
+    postable: batch,
+    payingProjects: undefined,
+    accepted: async () => undefined,
+    settle: async () => undefined,
+    finish: async () => undefined,
+  }),
+}));
+
 vi.mock("#server/db", () => ({ db: mocks.db }));
+vi.mock("#server/services/provider/task-ledger", () => ({
+  recordPostedSerpTasks: vi.fn(async () => undefined),
+}));
 vi.mock("../../lib/serp/dataforseo", () => ({
   DataForSeoSerpProvider: vi.fn(function () {
     return {

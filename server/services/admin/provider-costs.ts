@@ -1,5 +1,11 @@
 import * as projectRepo from "#server/repositories/project.repo";
 import * as providerCostRepo from "#server/repositories/provider-cost.repo";
+import {
+  loadSpendSettings,
+  resolveProjectLimits,
+  spendPeriods,
+  type ProjectLimit,
+} from "#server/services/spend/limits";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 
 /**
@@ -34,6 +40,10 @@ export type ProviderCostProjectRow = {
   name: string | null;
   deleted: boolean;
   chargedUsd: number;
+  /** The project's own limit or the instance default (RANKH-43); null for deleted projects. */
+  limit: ProjectLimit | null;
+  /** What the project was charged this UTC month, whatever the report's period is. */
+  monthChargedUsd: number | null;
   byFeature: {
     feature: string;
     chargedUsd: number;
@@ -158,6 +168,8 @@ export async function getProviderCosts(
         name: identity?.name ?? null,
         deleted: !identity,
         chargedUsd: 0,
+        limit: null,
+        monthChargedUsd: null,
         byFeature: [],
       };
       rowsByKey.set(key, target);
@@ -177,6 +189,28 @@ export async function getProviderCosts(
       });
     }
   }
+  // Limit and month-to-date per project: the report's period may be longer or
+  // shorter than the month the limit counts over.
+  const { day, monthStart } = spendPeriods(now);
+  const [settings, monthCharged] = await Promise.all([
+    loadSpendSettings(),
+    providerCostRepo.sumChargedByProject(
+      [...identities.keys()],
+      monthStart,
+      day,
+    ),
+  ]);
+  const limits = await resolveProjectLimits(
+    [...identities.keys()],
+    settings.projectMonthlyDefaultUsd,
+  );
+  for (const [projectId, identity] of identities) {
+    const row = rowsByKey.get(identity.cuid);
+    if (!row) continue;
+    row.limit = limits.get(projectId) ?? null;
+    row.monthChargedUsd = roundLedgerUsd(monthCharged.get(projectId) ?? 0);
+  }
+
   const projects = [...rowsByKey.values()]
     .map((row) => ({
       ...row,

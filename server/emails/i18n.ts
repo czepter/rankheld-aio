@@ -56,6 +56,25 @@ export const emailStrings = {
       cta: "Google Search Console neu verbinden",
       note: "Nach dem erneuten Verbinden laufen die geplanten Synchronisierungen wieder an.",
     },
+    spendLimit: {
+      subject: "Kostenlimit {level}: {scopeLabel}",
+      heading: "Kostenlimit zu {percent} % erreicht",
+      intro:
+        "Der Verbrauch hat {percent} % des Limits erreicht: {scopeLabel}, Zeitraum {period}.",
+      levelWarning: "80 %",
+      levelReached: "100 %",
+      scopeProjectMonth: "Monatslimit des Projekts {projectName}",
+      scopeInstanceDay: "Tageslimit der Instanz",
+      scopeInstanceMonth: "Monatslimit der Instanz",
+      limit: "Limit",
+      used: "Verbraucht",
+      period: "Zeitraum",
+      cta: "Kostenlimits ansehen",
+      noteReached:
+        "Neue Prüfungen und Abfragen, die das Limit überschreiten würden, werden ausgesetzt, bis der Zeitraum endet oder das Limit angehoben wird.",
+      noteWarning:
+        "Ab 90 % des Limits werden nur noch bereits eingerichtete Prüfungen ausgeführt, manuelle Abfragen werden abgelehnt.",
+    },
     auditCritical: {
       subject: "{projectName}: {headline}",
       headlineOne: "1 neues kritisches Problem",
@@ -215,6 +234,25 @@ export const emailStrings = {
       googleAccount: "Google account",
       cta: "Reconnect Google Search Console",
       note: "Scheduled syncs will continue after the connection is refreshed.",
+    },
+    spendLimit: {
+      subject: "Spend limit {level}: {scopeLabel}",
+      heading: "Spend limit {percent}% reached",
+      intro:
+        "Spending has reached {percent}% of the limit: {scopeLabel}, period {period}.",
+      levelWarning: "80%",
+      levelReached: "100%",
+      scopeProjectMonth: "Monthly limit of project {projectName}",
+      scopeInstanceDay: "Daily limit of the instance",
+      scopeInstanceMonth: "Monthly limit of the instance",
+      limit: "Limit",
+      used: "Used",
+      period: "Period",
+      cta: "View spend limits",
+      noteReached:
+        "New checks and lookups that would pass the limit are held back until the period ends or the limit is raised.",
+      noteWarning:
+        "From 90% of the limit on, only checks that are already set up run; manual lookups are refused.",
     },
     auditCritical: {
       subject: "{projectName}: {headline}",

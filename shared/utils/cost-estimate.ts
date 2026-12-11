@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import type { UsdRange } from "./serp-cost-estimate";
 
 /**
@@ -25,6 +27,12 @@ export type CostEstimate = {
   /** Date the prices were last checked, `YYYY-MM-DD`. Null when no price table applies. */
   pricesAsOf?: string | null;
 };
+
+/**
+ * A rank-tracking estimate response with the shared `estimate` field added. The
+ * old fields stay as they are; new callers read `estimate`.
+ */
+export type WithEstimate<T> = T & { estimate: CostEstimate };
 
 /** An estimate that costs nothing: a cache hit, an empty selection, a free call. */
 export const ZERO_COST_ESTIMATE: CostEstimate = {
@@ -58,3 +66,11 @@ export function toCostEstimate(
 export function roundLedgerUsd(value: number): number {
   return Math.round(value * 100_000_000) / 100_000_000;
 }
+
+/**
+ * The field every paid route and tool accepts: the most the caller agrees to
+ * pay, normally the `maxUsd` of the estimate it showed. A request whose worst
+ * case is above it is refused with `cost_above_max` before anything is sent.
+ * Omitted: no ceiling from the caller (spend limits still apply).
+ */
+export const maxCostUsdInput = z.number().min(0).max(1_000_000).optional();

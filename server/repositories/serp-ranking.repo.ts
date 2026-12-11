@@ -14,6 +14,7 @@ import {
 
 import { db } from "#server/db";
 import { serpRankings } from "#server/db/schema.postgres";
+import { visibleTo } from "#server/repositories/serp-day-withheld.repo";
 import { subtractDaysIso } from "#server/utils/date-window";
 
 export type SerpRankingRow = typeof serpRankings.$inferSelect;
@@ -187,11 +188,21 @@ export function recentRankingsLowerBound(): string {
 /** Most recent measured day for a technical unit. Consumed by `getTrackedKeywordSnapshot`. */
 export async function findLatestBySerpKeywordId(
   serpKeywordId: number,
+  visibleToProject?: number,
 ): Promise<SerpRankingRow | undefined> {
   const rows = await db
     .select()
     .from(serpRankings)
-    .where(eq(serpRankings.serpKeywordId, serpKeywordId))
+    .where(
+      and(
+        eq(serpRankings.serpKeywordId, serpKeywordId),
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
+      ),
+    )
     .orderBy(desc(serpRankings.date))
     .limit(1);
 
@@ -230,11 +241,21 @@ export async function findLatestBefore(
 export async function listRecentBySerpKeywordId(
   serpKeywordId: number,
   limit: number,
+  visibleToProject?: number,
 ): Promise<SerpRankingRow[]> {
   return db
     .select()
     .from(serpRankings)
-    .where(eq(serpRankings.serpKeywordId, serpKeywordId))
+    .where(
+      and(
+        eq(serpRankings.serpKeywordId, serpKeywordId),
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
+      ),
+    )
     .orderBy(desc(serpRankings.date))
     .limit(limit);
 }
@@ -243,12 +264,18 @@ export async function listRecentBySerpKeywordId(
 export async function listBySerpKeywordIdSinceDate(
   serpKeywordId: number,
   sinceDate: string,
+  visibleToProject?: number,
 ): Promise<SerpRankingRow[]> {
   return db
     .select()
     .from(serpRankings)
     .where(
       and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
         eq(serpRankings.serpKeywordId, serpKeywordId),
         gte(serpRankings.date, sinceDate),
       ),
@@ -265,12 +292,18 @@ export async function listBySerpKeywordIdInRange(
   serpKeywordId: number,
   startDate: string,
   endDate: string,
+  visibleToProject?: number,
 ): Promise<SerpRankingRow[]> {
   return db
     .select()
     .from(serpRankings)
     .where(
       and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
         eq(serpRankings.serpKeywordId, serpKeywordId),
         gte(serpRankings.date, startDate),
         lte(serpRankings.date, endDate),
@@ -303,6 +336,7 @@ export async function listBySerpKeywordIdInRange(
 export async function listBySerpKeywordIds(
   serpKeywordIds: number[],
   sinceDate: string,
+  visibleToProject?: number,
 ): Promise<SerpRankingRow[]> {
   if (serpKeywordIds.length === 0) return [];
   return db
@@ -310,6 +344,11 @@ export async function listBySerpKeywordIds(
     .from(serpRankings)
     .where(
       and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
         inArray(serpRankings.serpKeywordId, serpKeywordIds),
         gte(serpRankings.date, sinceDate),
       ),
@@ -328,6 +367,7 @@ export type DateItemsRow = { date: string; items: unknown };
 export async function listDateItemsBySerpKeywordIdsSinceDate(
   serpKeywordIds: number[],
   sinceDate: string,
+  visibleToProject?: number,
 ): Promise<DateItemsRow[]> {
   if (serpKeywordIds.length === 0) return [];
   return db
@@ -335,6 +375,11 @@ export async function listDateItemsBySerpKeywordIdsSinceDate(
     .from(serpRankings)
     .where(
       and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
         inArray(serpRankings.serpKeywordId, serpKeywordIds),
         gte(serpRankings.date, sinceDate),
       ),
@@ -359,6 +404,7 @@ export async function listDateItemsBySerpKeywordIdsInRange(
   serpKeywordIds: number[],
   startDate: string,
   endDate: string,
+  visibleToProject?: number,
 ): Promise<DateItemsWithKeywordRow[]> {
   if (serpKeywordIds.length === 0) return [];
   return db
@@ -370,6 +416,11 @@ export async function listDateItemsBySerpKeywordIdsInRange(
     .from(serpRankings)
     .where(
       and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
         inArray(serpRankings.serpKeywordId, serpKeywordIds),
         gte(serpRankings.date, startDate),
         lte(serpRankings.date, endDate),
@@ -386,6 +437,7 @@ export async function listDateItemsAndFeaturesBySerpKeywordIdsInRange(
   serpKeywordIds: number[],
   startDate: string,
   endDate: string,
+  visibleToProject?: number,
 ): Promise<(DateItemsWithKeywordRow & { features: string[] })[]> {
   if (serpKeywordIds.length === 0) return [];
   return db
@@ -398,6 +450,11 @@ export async function listDateItemsAndFeaturesBySerpKeywordIdsInRange(
     .from(serpRankings)
     .where(
       and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
         inArray(serpRankings.serpKeywordId, serpKeywordIds),
         gte(serpRankings.date, startDate),
         lte(serpRankings.date, endDate),
@@ -419,6 +476,7 @@ export async function listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
   serpKeywordIds: number[],
   startDate: string,
   endDate: string,
+  visibleToProject?: number,
 ): Promise<DateItemsFeatureItemsRow[]> {
   if (serpKeywordIds.length === 0) return [];
   return db
@@ -431,6 +489,11 @@ export async function listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
     .from(serpRankings)
     .where(
       and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
         inArray(serpRankings.serpKeywordId, serpKeywordIds),
         gte(serpRankings.date, startDate),
         lte(serpRankings.date, endDate),
@@ -448,6 +511,7 @@ export async function listFeatureItemsBySerpKeywordIdsInRange(
   serpKeywordIds: number[],
   startDate: string,
   endDate: string,
+  visibleToProject?: number,
 ) {
   if (serpKeywordIds.length === 0) return [];
   return db
@@ -459,6 +523,11 @@ export async function listFeatureItemsBySerpKeywordIdsInRange(
     .from(serpRankings)
     .where(
       and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
         inArray(serpRankings.serpKeywordId, serpKeywordIds),
         gte(serpRankings.date, startDate),
         lte(serpRankings.date, endDate),
@@ -487,6 +556,7 @@ export async function listLatestDayBySerpKeywordIds(
   serpKeywordIds: number[],
   startDate: string,
   endDate: string,
+  visibleToProject?: number,
 ): Promise<{ measuredOn: string | null; rows: LatestDayRankingRow[] }> {
   if (serpKeywordIds.length === 0) return { measuredOn: null, rows: [] };
 
@@ -495,6 +565,11 @@ export async function listLatestDayBySerpKeywordIds(
     .from(serpRankings)
     .where(
       and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
         inArray(serpRankings.serpKeywordId, serpKeywordIds),
         gte(serpRankings.date, startDate),
         lte(serpRankings.date, endDate),
@@ -514,6 +589,11 @@ export async function listLatestDayBySerpKeywordIds(
     .from(serpRankings)
     .where(
       and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
         inArray(serpRankings.serpKeywordId, serpKeywordIds),
         eq(serpRankings.date, latest.date),
       ),

@@ -1,4 +1,4 @@
-import { count, desc, eq, gte, like, or } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, like, or } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { user } from "#server/db/schema.postgres";
@@ -197,4 +197,24 @@ export async function findBannedAtById(id: string): Promise<Date | null> {
     .where(eq(user.id, id))
     .limit(1);
   return rows[0]?.bannedAt ?? null;
+}
+
+export type AdminRecipientRow = {
+  email: string;
+  name: string;
+  locale: "de" | "en" | null;
+};
+
+/** Admins who can receive mail: not banned and with a verified address. */
+export async function listAdminRecipients(): Promise<AdminRecipientRow[]> {
+  return db
+    .select({ email: user.email, name: user.name, locale: user.locale })
+    .from(user)
+    .where(
+      and(
+        eq(user.role, "admin"),
+        isNull(user.bannedAt),
+        eq(user.emailVerified, true),
+      ),
+    );
 }

@@ -63,16 +63,18 @@ export async function getTrackedKeywordDetail(
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
 
   const [latest, windowRows, comparisonRows, groups] = await Promise.all([
-    serpRankingRepo.findLatestBySerpKeywordId(unit.id),
+    serpRankingRepo.findLatestBySerpKeywordId(unit.id, projectId),
     serpRankingRepo.listBySerpKeywordIdInRange(
       unit.id,
       filters.startDate,
       filters.endDate,
+      projectId,
     ),
     serpRankingRepo.listBySerpKeywordIdInRange(
       unit.id,
       comparisonRange.startDate,
       comparisonRange.endDate,
+      projectId,
     ),
     loadTrackedKeywordGroupsWithRules(projectId),
   ]);
