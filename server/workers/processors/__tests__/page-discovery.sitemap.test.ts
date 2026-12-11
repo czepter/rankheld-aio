@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   loadPropertyForDiscovery: vi.fn(),
   recordSuccessfulSitemapCrawl: vi.fn(async () => undefined),
   recordFailedSitemapCrawl: vi.fn(async () => undefined),
+  recordSitemapCrawl: vi.fn(async () => ({ recorded: 0, queued: false })),
 }));
 
 vi.mock("#server/infra/outbound/safe-fetch", async (importActual) => {
@@ -28,6 +29,9 @@ vi.mock("#server/services/pages/discovery", () => ({
 vi.mock("#server/services/sitemaps/write", () => ({
   recordSuccessfulSitemapCrawl: mocks.recordSuccessfulSitemapCrawl,
   recordFailedSitemapCrawl: mocks.recordFailedSitemapCrawl,
+}));
+vi.mock("#server/services/indexnow/sitemap-state", () => ({
+  recordSitemapCrawl: mocks.recordSitemapCrawl,
 }));
 vi.mock("#server/services/events/project-events", () => ({
   publishProjectEvent: vi.fn(async () => undefined),
@@ -114,5 +118,51 @@ describe("processPageDiscovery sitemap fetches", () => {
       "https://example.com/sitemap.xml",
       "Sitemap is larger than 10 MB",
     );
+  });
+
+  it("keeps each <lastmod> and hands the entries to the sitemap record and to IndexNow", async () => {
+    mocks.safeFetch.mockResolvedValue(
+      sitemapResult({
+        body: Buffer.from(
+          "<urlset>" +
+            "<url><loc>https://example.com/a</loc><lastmod>2026-12-01</lastmod></url>" +
+            "<url><loc>https://example.com/b</loc></url>" +
+            "<url><loc>https://other.test/c</loc><lastmod>2026-12-02</lastmod></url>" +
+            "</urlset>",
+        ),
+      }),
+    );
+
+    await discover();
+
+    const expected = [
+      { url: "https://example.com/a", lastmod: "2026-12-01" },
+      { url: "https://example.com/b", lastmod: null },
+    ];
+    expect(mocks.recordSuccessfulSitemapCrawl).toHaveBeenCalledWith(
+      3,
+      "https://example.com/sitemap.xml",
+      expected,
+    );
+    // Both guessed paths answer with the same body here; the entries are one
+    // set, and only URLs of the project's own domain are in it.
+    expect(mocks.recordSitemapCrawl).toHaveBeenCalledTimes(1);
+    const [, projectId, entries] = mocks.recordSitemapCrawl.mock
+      .calls[0] as unknown as [unknown, number, typeof expected];
+    expect(projectId).toBe(3);
+    expect(entries).toEqual(expected);
+  });
+
+  it("does not fail the discovery when IndexNow cannot record the entries", async () => {
+    mocks.recordSitemapCrawl.mockRejectedValueOnce(new Error("db down"));
+    mocks.safeFetch.mockResolvedValue(
+      sitemapResult({
+        body: Buffer.from(
+          "<urlset><url><loc>https://example.com/a</loc></url></urlset>",
+        ),
+      }),
+    );
+
+    await expect(discover()).resolves.toMatchObject({ success: true });
   });
 });

@@ -243,6 +243,12 @@ const QUEUE_DEFINITIONS = {
   siteAudit: { name: "site-audit", jobOptions: {} },
   /** Starts due schedules; apart, so that long runs cannot hold it back. */
   siteAuditTick: { name: "site-audit-tick", jobOptions: {} },
+  /**
+   * Tells the search engines about a project's new and changed sitemap URLs,
+   * once per crawl. The default retry is safe: what was accepted is recorded
+   * per URL, so a retry sends only what is still pending.
+   */
+  indexnowAutoSubmit: { name: "indexnow-auto-submit", jobOptions: {} },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }
