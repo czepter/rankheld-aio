@@ -1,0 +1,161 @@
+import type { CostEstimate } from "../utils/cost-estimate";
+import type { SearchIntent } from "../utils/search-intent";
+
+/** Where the ideas of a search come from (RANKH-49). */
+export const KEYWORD_RESEARCH_SOURCES = [
+  "auto",
+  "phrase",
+  "ideas",
+  "related",
+] as const;
+export type KeywordResearchSource = (typeof KEYWORD_RESEARCH_SOURCES)[number];
+
+/** Rows per seed a search may ask for. */
+export const KEYWORD_RESEARCH_LIMITS = [150, 300, 500] as const;
+export type KeywordResearchLimit = (typeof KEYWORD_RESEARCH_LIMITS)[number];
+
+export const MAX_RESEARCH_SEEDS = 5;
+export const MAX_RESEARCH_SEED_LENGTH = 200;
+
+/**
+ * `full`: the provider's research data covers the market (volume, difficulty,
+ * intent). `basic`: only the Google Ads fallback answers (volume, CPC,
+ * competition).
+ */
+export type KeywordResearchCoverage = "full" | "basic";
+
+export type MonthlySearch = { year: number; month: number; searchVolume: number };
+
+/**
+ * One keyword of a result. Every metric the provider omits is `null` (an empty
+ * cell), a real 0 stays 0.
+ */
+export type KeywordResearchRow = {
+  keyword: string;
+  normalizedKeyword: string;
+  volume: number | null;
+  cpc: number | null;
+  /** 0 to 1. */
+  competition: number | null;
+  /** 0 to 100. */
+  difficulty: number | null;
+  intent: SearchIntent | null;
+  monthlySearches: MonthlySearch[] | null;
+  /** Rows whose words are the same in another order; only on the top row of a group. */
+  variants?: KeywordResearchRow[];
+  isTracked: boolean;
+  isSaved: boolean;
+};
+
+/** What the request body of estimate and run carries. */
+export type KeywordResearchInput = {
+  /** Lines or commas in a string, or an array. */
+  seeds: unknown;
+  /** Country, region or city. Default: the project's own. */
+  locationCode?: number;
+  languageCode?: string;
+  limit?: number;
+  source?: KeywordResearchSource;
+  clickstream?: boolean;
+  groupVariants?: boolean;
+};
+
+export type KeywordResearchMarket = {
+  /** What the user picked; a city or region when it is not a country. */
+  locationCode: number;
+  locationName: string | null;
+  languageCode: string;
+  /** The country the research data (difficulty, intent) comes from. */
+  nationalLocationCode: number;
+  nationalLocationName: string | null;
+  /** True when volume, CPC and competition are local values. */
+  isLocal: boolean;
+};
+
+export type KeywordResearchEstimate = CostEstimate & {
+  seeds: { seed: string; cached: boolean }[];
+  coverage: KeywordResearchCoverage;
+  market: KeywordResearchMarket;
+};
+
+export type KeywordSeedOverview = {
+  volume: number | null;
+  cpc: number | null;
+  competition: number | null;
+  difficulty: number | null;
+  intent: SearchIntent | null;
+  monthlySearches: MonthlySearch[] | null;
+};
+
+export type KeywordSeedResult = {
+  seed: string;
+  overview: KeywordSeedOverview | null;
+  rows: KeywordResearchRow[];
+  requested: number;
+  returned: number;
+  cached: boolean;
+  costUsd: number;
+  fetchedAt: string | null;
+  /** `wildcard_filtered` | `few_results` */
+  notice?: string;
+  /** Set when this seed failed; the other seeds are unaffected. */
+  error?: { code: string; message: string };
+};
+
+export type KeywordResearchResult = {
+  search: { cuid: string };
+  coverage: KeywordResearchCoverage;
+  market: KeywordResearchMarket;
+  /** The search asked for refined (clickstream) volumes. */
+  clickstream: boolean;
+  /** Total of all calls of this run; 0 when everything came from the cache. */
+  costUsd: number;
+  seeds: KeywordSeedResult[];
+  /** The seed overview call failed; the seeds' rows are unaffected. */
+  overviewError?: { code: string; message: string };
+  /**
+   * The local volume calls of a city search failed: volume, CPC and
+   * competition are empty, never the national values.
+   */
+  localVolumeError?: { code: string; message: string };
+};
+
+export type KeywordResearchSearchSummary = {
+  cuid: string;
+  seeds: string[];
+  locationCode: number;
+  languageCode: string;
+  limit: number;
+  source: KeywordResearchSource;
+  clickstream: boolean;
+  groupVariants: boolean;
+  resultRows: number;
+  costUsd: number;
+  createdAt: string;
+  lastOpenedAt: string;
+  /** Latest moment all cached answers of this search are still valid; null when none is. */
+  cachedUntil: string | null;
+};
+
+export type SuggestedSeed = { keyword: string; source: "gsc" | "context" };
+
+/** The tracked keyword filter of `filterRows` (names as in the list URLs). */
+export type KeywordResearchFilter = {
+  q?: string;
+  exclude?: string;
+  volumeMin?: number;
+  volumeMax?: number;
+  cpcMin?: number;
+  cpcMax?: number;
+  difficultyMin?: number;
+  difficultyMax?: number;
+  intent?: SearchIntent[];
+};
+
+export type KeywordResearchSortKey =
+  | "keyword"
+  | "volume"
+  | "cpc"
+  | "competition"
+  | "difficulty"
+  | "intent";

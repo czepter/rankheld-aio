@@ -37,6 +37,15 @@ export type ProviderCallResult<D> = {
   ledgerEntryId: number;
 };
 
+/** What `peek` finds in the cache: the answer and when it was paid for. */
+export type ProviderCachedResult<D> = {
+  data: D;
+  /** What the answer cost when it was fetched. */
+  costUsd: number;
+  fetchedAt: Date;
+  expiresAt: Date;
+};
+
 /** The estimate of RANKH-43, plus whether the answer would come from the cache. */
 export type ProviderCallEstimate = CostEstimate & { cached: boolean };
 

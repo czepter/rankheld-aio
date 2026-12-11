@@ -29,6 +29,8 @@ export const PROVIDER_FEATURES = {
   account: { ttlSeconds: 0, scheduled: false },
   /** "People also ask" lookup an agent starts through MCP. */
   paa_live: { ttlSeconds: 24 * HOUR, scheduled: false },
+  /** Keyword research (RANKH-49): ideas, overview, local volume. Results live 24 h. */
+  keyword_research: { ttlSeconds: 24 * HOUR, scheduled: false },
 } as const satisfies Record<string, ProviderFeatureDefinition>;
 
 export type ProviderFeatureKey = keyof typeof PROVIDER_FEATURES;

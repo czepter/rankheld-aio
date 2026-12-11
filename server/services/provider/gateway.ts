@@ -40,6 +40,7 @@ import { getSpendGuard, type SpendContext } from "./spend-guard";
 import { toProviderError } from "./transport-errors";
 
 import type {
+  ProviderCachedResult,
   ProviderCall,
   ProviderCallContext,
   ProviderCallEstimate,
@@ -648,4 +649,32 @@ export async function estimateProviderCall<P, N, D>(
     }
   }
   return { ...estimate, cached: false };
+}
+
+/**
+ * The answer the cache holds right now, or null. Reads only: no request, no
+ * ledger entry, no reservation, and no credentials needed. Resolves ownership
+ * like the call itself. For pages that reopen a paid result ("a read never
+ * pays") and for planners that need to know what a repeat would cost.
+ */
+export async function peekProviderCall<P, N, D>(
+  ctx: ProviderCallContext,
+  call: ProviderCall<P, N, D>,
+  params: P,
+): Promise<ProviderCachedResult<D> | null> {
+  const scope = await resolveCallScope(ctx);
+  if (PROVIDER_FEATURES[ctx.feature].ttlSeconds <= 0) return null;
+  const normalized = call.normalize(params);
+  const hit = await readCachedAnswer(
+    { projectId: scope.projectId },
+    buildCacheKey(call.provider, call.endpoint, normalized),
+    new Date(),
+  );
+  if (!hit) return null;
+  return {
+    data: call.parse(hit.payload),
+    costUsd: hit.costUsd,
+    fetchedAt: hit.fetchedAt,
+    expiresAt: hit.expiresAt,
+  };
 }

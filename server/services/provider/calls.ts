@@ -1,6 +1,11 @@
-import { callProvider, estimateProviderCall } from "./gateway";
+import {
+  callProvider,
+  estimateProviderCall,
+  peekProviderCall,
+} from "./gateway";
 
 import type {
+  ProviderCachedResult,
   ProviderCall,
   ProviderCallContext,
   ProviderCallEstimate,
@@ -29,6 +34,11 @@ export type ProviderCallFunction<P, D> = {
   ): Promise<ProviderCallResult<D>>;
   /** What the call would cost now; 0 when the cache would answer. */
   estimate(ctx: ProviderCallContext, params: P): Promise<ProviderCallEstimate>;
+  /** The cached answer, or null. Reads only: never pays, writes no ledger entry. */
+  peek(
+    ctx: ProviderCallContext,
+    params: P,
+  ): Promise<ProviderCachedResult<D> | null>;
 };
 
 export type ProviderCallDefinition<P, N, D> = Omit<
@@ -53,5 +63,6 @@ export function defineProviderCall<P, N, D>(
   const run = ((ctx, params, options) =>
     callProvider(ctx, call, params, options)) as ProviderCallFunction<P, D>;
   run.estimate = (ctx, params) => estimateProviderCall(ctx, call, params);
+  run.peek = (ctx, params) => peekProviderCall(ctx, call, params);
   return run;
 }
