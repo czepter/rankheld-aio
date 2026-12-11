@@ -21,7 +21,7 @@ export type CwvMeasurement = {
   scores: BrowserlessLighthouseScores;
   failedAudits: LighthouseFailedAudit[];
   lighthouseVersion: string | null;
-  /** Around the Browserless call, queue wait excluded. */
+  /** The run inside the browser slot; the wait for the slot is not in it. */
   durationMs: number;
   /** The Lighthouse result, for callers that keep it. */
   result: unknown;
@@ -38,9 +38,17 @@ export async function measureUrl(
   device: LighthouseDevice,
   options: { signal?: AbortSignal } = {},
 ): Promise<CwvMeasurement> {
-  const startedAt = Date.now();
+  // Starts when the run gets the browser slot: the worker runs one browser at
+  // a time, so the wait behind other renders is not part of a run.
+  let startedAt: number | null = null;
+  const elapsed = () => (startedAt === null ? null : Date.now() - startedAt);
   try {
-    const result = await runLighthouse(url, device, options);
+    const result = await runLighthouse(url, device, {
+      ...options,
+      onStart: () => {
+        startedAt = Date.now();
+      },
+    });
     const { metrics, scores } = extractBrowserlessPerformance(result);
     // A result without a single metric is a failed run, not a measurement of
     // nothing: stored as nulls it cannot be told from a page never measured.
@@ -52,12 +60,13 @@ export async function measureUrl(
       scores,
       failedAudits: extractFailedAudits(result),
       lighthouseVersion: lighthouseVersionOf(result),
-      durationMs: Date.now() - startedAt,
+      durationMs: elapsed() ?? 0,
       result,
     };
   } catch (error) {
-    if (typeof error === "object" && error !== null) {
-      failedDurations.set(error, Date.now() - startedAt);
+    const duration = elapsed();
+    if (typeof error === "object" && error !== null && duration !== null) {
+      failedDurations.set(error, duration);
     }
     throw error;
   }
@@ -67,3 +76,9 @@ export const durationOf = (error: unknown): number | null =>
   typeof error === "object" && error !== null
     ? (failedDurations.get(error) ?? null)
     : null;
+
+/** The metrics a published event carries: a lab run has no INP to report. */
+export function eventMetrics(metrics: BrowserlessPerformanceMetrics) {
+  const { inp: _inp, ...rest } = metrics;
+  return rest;
+}

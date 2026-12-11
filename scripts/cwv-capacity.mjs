@@ -2,7 +2,7 @@
 // Capacity of the Lighthouse measurements. READ-ONLY.
 //
 // Usage:
-//   node scripts/cwv-capacity.mjs [--days=30] [--concurrent=3]
+//   node scripts/cwv-capacity.mjs [--days=30] [--concurrent=1]
 //
 // Reports, from the runs of the last N days: runs per day, the mean and p95
 // duration of a successful run (run_duration_ms, mobile and desktop apart),
@@ -12,8 +12,9 @@
 // Safety, as in serp-quality-report.mjs:
 //   1. Reads AGENT_DATABASE_URL only, no fallback. Without it the script stops
 //      before any connection is attempted.
-//   2. Runs one read-only transaction of SELECTs.
-//   3. Imports nothing from server/, so no application pool can open.
+//   2. Checks current_user and write privileges before the first data query.
+//   3. Runs one read-only transaction of SELECTs.
+//   4. Imports nothing from server/, so no application pool can open.
 //
 // Rows written before run_duration_ms existed carry no duration and are left
 // out of the duration figures. The report goes to stdout; no file is written.
@@ -22,11 +23,20 @@ import { fileURLToPath } from "node:url";
 
 import { config } from "dotenv";
 
+import {
+  EXPECTED_ROLE,
+  WRITE_PRIVILEGES,
+  evaluateRoleCheck,
+} from "./lib/serp-quality-metrics.mjs";
+
 const USAGE =
-  "Aufruf: node scripts/cwv-capacity.mjs [--days=30] [--concurrent=3]";
+  "Aufruf: node scripts/cwv-capacity.mjs [--days=30] [--concurrent=1]";
+
+/** The worker's browser slot (`browserSlot = pLimit(1)` in browserless.ts). */
+export const BROWSER_SLOTS = 1;
 
 export function parseArgs(argv) {
-  const options = { days: 30, concurrent: 3 };
+  const options = { days: 30, concurrent: BROWSER_SLOTS };
   for (const arg of argv) {
     const match = /^--(days|concurrent)=(\d+)$/.exec(arg);
     if (!match || Number(match[2]) < 1) {
@@ -52,8 +62,29 @@ export function capacityPerDay(meanMs, concurrent) {
 
 const round = (value) => (value === null ? null : Math.round(Number(value)));
 
+/** The role must be rankheld_agent_ro and hold no write privilege on what is read. */
+export async function checkReadOnlyRole(tx) {
+  const [row] = await tx`
+    select
+      current_user::text as role,
+      bool_or(has_table_privilege(current_user, t, ${WRITE_PRIVILEGES})) as can_write
+    from unnest(array['cwv_runs', 'pages']) as t
+  `;
+  const verdict = evaluateRoleCheck({
+    role: row?.role,
+    canWrite: row?.can_write,
+  });
+  if (!verdict.ok) {
+    throw new Error(
+      `Abbruch vor der ersten Datenabfrage: ${verdict.reason} ` +
+        `AGENT_DATABASE_URL muss auf ${EXPECTED_ROLE} zeigen (pnpm db:agent-role).`,
+    );
+  }
+}
+
 async function load(sql, { days, concurrent }) {
   return sql.begin("read only", async (tx) => {
+    await checkReadOnlyRole(tx);
     const perDevice = await tx`
       select
         device,

@@ -245,8 +245,8 @@ const QUEUE_DEFINITIONS = {
   siteAuditTick: { name: "site-audit-tick", jobOptions: {} },
   /**
    * One Lighthouse measurement of a page of an audit run, at most 20 a run.
-   * Runs one at a time (concurrency 1, see workers/index.ts) so that the
-   * routine CWV jobs keep two of the three Browserless slots. A measurement
+   * Runs one at a time (concurrency 1, see workers/index.ts), as does every
+   * browser call of the worker (one browser slot). A measurement
    * that failed is tried once more, later: the page may only have been busy.
    */
   auditLighthouse: {

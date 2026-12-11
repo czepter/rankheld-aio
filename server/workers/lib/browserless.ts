@@ -379,7 +379,12 @@ async function assertCallable(pageUrl: string): Promise<void> {
   await checkUrl(pageUrl);
 }
 
-type BrowserCallOptions = { signal?: AbortSignal; timeoutMs?: number };
+type BrowserCallOptions = {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  /** Called when the call has the browser slot, i.e. when the run starts. */
+  onStart?: () => void;
+};
 
 function abortSignal(
   { signal, timeoutMs }: BrowserCallOptions,
@@ -454,6 +459,7 @@ export async function runLighthouse(
   await assertCallable(url);
 
   return inBrowserSlot(options.signal, async () => {
+    options.onStart?.();
     const timeoutMs = options.timeoutMs ?? BROWSERLESS_PERFORMANCE_TIMEOUT_MS;
     const abort = abortSignal(options, timeoutMs);
     const { url: endpoint, headers } = createBrowserlessRequest("/");

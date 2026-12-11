@@ -134,7 +134,7 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("site-audit-tick", processSiteAuditTick, 1));
 
-  // One at a time: the routine CWV jobs keep two of Browserless' three slots.
+  // One at a time, like every browser call of this worker (one browser slot).
   queueWorkers.push(
     createWorker("audit-lighthouse", processAuditLighthouse, 1),
   );
