@@ -95,6 +95,7 @@ describe("oauth-consent page", () => {
       "rankheld:annotation:write",
       "rankheld:context:write",
       "rankheld:keyword:write",
+      "rankheld:indexing:write",
       "offline_access",
     ]) {
       expect(page).toContain(scope);

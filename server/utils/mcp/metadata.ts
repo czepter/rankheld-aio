@@ -4,6 +4,7 @@ export const MCP_SCOPES = [
   "rankheld:annotation:write",
   "rankheld:context:write",
   "rankheld:keyword:write",
+  "rankheld:indexing:write",
   "offline_access",
 ] as const;
 

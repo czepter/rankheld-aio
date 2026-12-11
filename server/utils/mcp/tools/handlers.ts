@@ -1,5 +1,9 @@
 import * as annotationsMcpService from "#server/services/annotations/mcp";
 import { ServiceError } from "#server/services/errors";
+import {
+  inspectUrls,
+  listUrlInspections,
+} from "#server/services/gsc/url-inspection";
 import { analyzeProjectPerformanceForMcp } from "#server/services/performance/mcp-analyze";
 import {
   getProjectContext,
@@ -285,6 +289,32 @@ export function createRankheldMcpToolHandlers() {
         auth,
         projectContextRepository,
       ),
+    rankheld_inspect_urls: async ({ input, auth }: ToolHandlerInput) => {
+      try {
+        return await inspectUrls(auth.userId, input.project_cuid as string, {
+          urls: input.urls as string[] | undefined,
+          pageIds: input.page_cuids as string[] | undefined,
+          source: "mcp",
+        });
+      } catch (error) {
+        // An answer an agent can act on, not an error.
+        if (
+          error instanceof ServiceError &&
+          error.data?.code === "gsc_not_connected"
+        ) {
+          return {
+            status: "gsc_not_connected",
+            message: "Google Search Console is not connected to this project.",
+          };
+        }
+        throw error;
+      }
+    },
+    rankheld_get_url_inspections: ({ input, auth }: ToolHandlerInput) =>
+      listUrlInspections(auth.userId, input.project_cuid as string, {
+        pageId: input.page_cuid as string | undefined,
+        limit: input.limit as number | undefined,
+      }),
     rankheld_set_keyword_target_page: ({ input, auth }: ToolHandlerInput) =>
       rankheldSetKeywordTargetPage(
         input as Parameters<typeof rankheldSetKeywordTargetPage>[0],

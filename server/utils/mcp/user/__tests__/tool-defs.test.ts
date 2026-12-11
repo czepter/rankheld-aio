@@ -36,6 +36,8 @@ vi.mock("#server/utils/mcp/tools/handlers", () => ({
     rankheld_update_annotation: vi.fn().mockResolvedValue({ cuid: "a1" }),
     rankheld_set_project_context: vi.fn().mockResolvedValue({}),
     rankheld_set_keyword_target_page: vi.fn().mockResolvedValue({}),
+    rankheld_inspect_urls: vi.fn().mockResolvedValue({ results: [] }),
+    rankheld_get_url_inspections: vi.fn().mockResolvedValue({ items: [] }),
   }),
 }));
 
@@ -128,6 +130,11 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
       project_cuid: "p1",
       target_page_cuid: "t1",
     },
+    rankheld_inspect_urls: {
+      project_cuid: "p1",
+      urls: ["https://example.com/a"],
+    },
+    rankheld_get_url_inspections: { project_cuid: "p1" },
   };
 
   // Expected scope→tool mapping. This test locks each def's `scope` so a
@@ -153,6 +160,8 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_update_annotation: "rankheld:annotation:write",
     rankheld_set_project_context: "rankheld:context:write",
     rankheld_set_keyword_target_page: "rankheld:keyword:write",
+    rankheld_inspect_urls: "rankheld:indexing:write",
+    rankheld_get_url_inspections: "rankheld:project:read",
   };
 
   it.each(RANKHELD_USER_TOOL_DEFS.map((def) => [def.name, def] as const))(
