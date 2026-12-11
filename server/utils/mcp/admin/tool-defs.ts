@@ -17,6 +17,7 @@ import {
 } from "./tools/stats";
 import { adminRecoverSerpTasksDef } from "./tools/dataforseo-recover";
 import { adminRepairGotoRankingsDef } from "./tools/dataforseo-repair-goto";
+import { adminReprocessSerpRawDef } from "./tools/serp-reprocess-raw";
 import { adminGetRawSerpRankingDef } from "./tools/serp-raw";
 import { adminDiagnoseSerpCoverageDef } from "./tools/serp-coverage";
 import {
@@ -41,6 +42,7 @@ export const ADMIN_MCP_TOOL_DEFS: ToolDef<any>[] = [
   adminDataForSeoStatusDef,
   adminRecoverSerpTasksDef,
   adminRepairGotoRankingsDef,
+  adminReprocessSerpRawDef,
   adminGetRawSerpRankingDef,
   adminDiagnoseSerpCoverageDef,
   adminInspectSerpMeasurementsDef,
@@ -49,4 +51,4 @@ export const ADMIN_MCP_TOOL_DEFS: ToolDef<any>[] = [
 ];
 
 export const ADMIN_MCP_INSTRUCTIONS =
-  "Operator-only Rankheld admin MCP. Read tools inspect schedules, task-event logs, BullMQ queues, system/user stats, and raw SERP ranking rows (by serp_keyword_id or by project + keyword), per-day SERP coverage for a project (why keywords drop out of the ranking count), and SERP measurement diagnostics (raw per-measurement status/depth, a measurement-problem-vs-SERP-movement verdict per keyword, daily measurement health). Destructive tools (trigger schedule, retry/drain queue, reveal user emails, recover SERP tasks, repair goto rankings) return a confirmToken on first call; re-invoke with the token to execute. Never expose raw user emails without an explicit reveal.";
+  "Operator-only Rankheld admin MCP. Read tools inspect schedules, task-event logs, BullMQ queues, system/user stats, and raw SERP ranking rows (by serp_keyword_id or by project + keyword), per-day SERP coverage for a project (why keywords drop out of the ranking count), and SERP measurement diagnostics (raw per-measurement status/depth, a measurement-problem-vs-SERP-movement verdict per keyword, daily measurement health). Destructive tools (trigger schedule, retry/drain queue, reveal user emails, recover SERP tasks, repair goto rankings, reprocess stored raw SERP payloads) return a confirmToken on first call; re-invoke with the token to execute. Never expose raw user emails without an explicit reveal.";
