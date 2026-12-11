@@ -1,8 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { collectPaaQuestions, type PaaKeyword } from "../paa-questions";
+import {
+  collectPaaQuestions,
+  listPaaQuestionsForMcp,
+  type PaaKeyword,
+} from "../paa-questions";
 
 vi.mock("#server/db", () => ({ db: {} }));
+vi.mock("#server/services/projects/ownership", () => ({
+  requireOwnedProject: async () => ({ id: 1, rootUrl: "https://me.de" }),
+}));
+vi.mock("#server/repositories/tracked-keyword.repo", () => ({
+  listByProjectOrderedByCreatedAtDesc: async () => [
+    { cuid: "mine", serpKeywordId: 1, keyword: "k" },
+  ],
+}));
 
 const keyword = (id: string): PaaKeyword => ({
   trackedKeywordCuid: id,
@@ -34,6 +46,21 @@ const day = (serpKeywordId: number, date: string, ...items: unknown[]) => ({
 });
 
 const isOwn = (source: { domain: string | null }) => source.domain === "me.de";
+
+describe("listPaaQuestionsForMcp", () => {
+  it("answers not_found for a keyword the project does not track", async () => {
+    await expect(
+      listPaaQuestionsForMcp({
+        userId: "u1",
+        projectCuid: "p1",
+        trackedKeywordCuid: "someone-elses",
+        from: "2026-01-01",
+        to: "2026-01-31",
+        limit: 10,
+      }),
+    ).resolves.toEqual({ status: "not_found" });
+  });
+});
 
 describe("collectPaaQuestions", () => {
   it("merges a question across keywords and days, widest first", () => {

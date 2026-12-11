@@ -133,6 +133,10 @@ export async function listPaaQuestionsForMcp(input: {
   const tracked = input.trackedKeywordCuid
     ? all.filter((row) => row.cuid === input.trackedKeywordCuid)
     : all;
+  // An id of another project and an unknown one get the same answer.
+  if (input.trackedKeywordCuid && tracked.length === 0) {
+    return { status: "not_found" as const };
+  }
   const unitIds = tracked.map((row) => row.serpKeywordId);
 
   const [units, days, ownProfiles] = await Promise.all([
