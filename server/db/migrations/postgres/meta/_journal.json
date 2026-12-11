@@ -421,6 +421,20 @@
       "when": 1788200000024,
       "tag": "0059_serp_ai_overview_sections",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1789000060000,
+      "tag": "0060_provider_gateway",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1789000061000,
+      "tag": "0061_serp_task_log_cost",
+      "breakpoints": true
     }
   ]
 }

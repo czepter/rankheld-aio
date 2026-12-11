@@ -4,7 +4,7 @@
 
 Accepted (2026-12-04)
 
-ADR-010 is reserved for other work.
+ADR-010 covers live calls to the data provider.
 
 ## Context
 
@@ -23,8 +23,8 @@ on ports 80 and 443 only, no user name or password in the URL, every resolved
 address must be public, the connection goes to the address that was checked,
 redirects are followed by hand and checked hop by hop, and the body is capped
 after decompression. A lint rule bans global `fetch` and `$fetch` under
-`server/`, except for one file: `server/workers/lib/serp/dataforseo.ts`, the
-client of a fixed first-party endpoint. The Browserless client needs no entry
+`server/`, except for one file: `server/infra/provider/dataforseo-http.ts`, the
+transport to a fixed first-party endpoint (see ADR-010). The Browserless client needs no entry
 because it does not call `fetch`; it talks over a DevTools WebSocket (see
 Rendering).
 

@@ -1,0 +1,48 @@
+/**
+ * Feature keys of the provider gateway (ADR-010).
+ *
+ * Every paid call carries one of these keys. The key decides how long an answer
+ * may be reused (`ttlSeconds`) and which budget class a call falls into
+ * (`scheduled`: started by a cron, so it may use the last tenth of a limit that
+ * ad-hoc requests may not). The ledger, the daily rollups and the admin views
+ * group by this key, so a new paid feature adds its key here and nowhere else.
+ *
+ * `ttlSeconds: 0` means "never cached": the call is measured data (rank
+ * tracking, search volume) or a free account call, and reusing an answer would
+ * be wrong or pointless.
+ */
+export type ProviderFeatureDefinition = {
+  /** How long a paid answer is served again without a new request. */
+  ttlSeconds: number;
+  /** Started by a cron (true) or by a user or agent (false). */
+  scheduled: boolean;
+};
+
+const HOUR = 60 * 60;
+
+export const PROVIDER_FEATURES = {
+  /** Nightly SERP tasks. Queue and postback, never a live call. */
+  rank_tracking: { ttlSeconds: 0, scheduled: true },
+  /** Monthly search-volume refresh. Queue and postback. */
+  search_volume: { ttlSeconds: 0, scheduled: true },
+  /** Free account calls (balance, reference lists). */
+  account: { ttlSeconds: 0, scheduled: false },
+  /** "People also ask" lookup an agent starts through MCP. */
+  paa_live: { ttlSeconds: 24 * HOUR, scheduled: false },
+} as const satisfies Record<string, ProviderFeatureDefinition>;
+
+export type ProviderFeatureKey = keyof typeof PROVIDER_FEATURES;
+
+export const PROVIDER_FEATURE_KEYS = Object.keys(
+  PROVIDER_FEATURES,
+) as ProviderFeatureKey[];
+
+export function isProviderFeatureKey(
+  value: unknown,
+): value is ProviderFeatureKey {
+  return typeof value === "string" && value in PROVIDER_FEATURES;
+}
+
+/** Providers the ledger knows. A second provider adds its name here. */
+export const PROVIDERS = ["dataforseo"] as const;
+export type ProviderName = (typeof PROVIDERS)[number];

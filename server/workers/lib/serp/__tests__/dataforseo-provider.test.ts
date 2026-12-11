@@ -139,9 +139,9 @@ describe("DataForSeoSerpProvider.enqueue — aligned return", () => {
     ]);
 
     expect(result).toEqual([
-      { providerTaskId: "id-1" },
-      { providerTaskId: null },
-      { providerTaskId: "id-3" },
+      { providerTaskId: "id-1", costUsd: null },
+      { providerTaskId: null, costUsd: null },
+      { providerTaskId: "id-3", costUsd: null },
     ]);
     vi.unstubAllGlobals();
   });

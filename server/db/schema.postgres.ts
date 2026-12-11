@@ -12,9 +12,13 @@ import {
   uniqueIndex,
   date,
   real,
+  doublePrecision,
   index,
   primaryKey,
   serial,
+  numeric,
+  type AnyPgColumn,
+  unique,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
@@ -1487,6 +1491,10 @@ export const serpTaskLog = pgTable(
     // task never delivered a result. Presence removes the row from the open
     // index and from the stale-row sweep so it stops being re-task_get'd.
     abandonedAt: timestamp("abandoned_at", { withTimezone: true }),
+    // What the provider reported for this task: the `cost` of the task_post
+    // answer, overwritten by the cost of the retrieved result when that is
+    // non-null. Null for tasks posted before the ledger existed.
+    costUsd: doublePrecision("cost_usd"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -2328,5 +2336,198 @@ export const recommendationSteps = pgTable(
   },
   (table) => ({
     pk: primaryKey({ columns: [table.cardId, table.stepKey] }),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Provider gateway (ADR-010): response cache and cost ledger.
+// ---------------------------------------------------------------------------
+
+/**
+ * The actual provider cost: what the instance pays, once per billed call or
+ * task. What a project is charged lives in `provider_charges`.
+ */
+export const providerCostEntries = pgTable(
+  "provider_cost_entries",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    /** `project` when at least one charge belongs to it, `system` when none does. */
+    scope: text("scope").$type<"project" | "system">().notNull(),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    /** The `asSystem(...)` reason, or null for a user actor. */
+    actorReason: text("actor_reason"),
+    provider: text("provider").notNull(),
+    feature: text("feature").notNull(),
+    endpoint: text("endpoint").notNull(),
+    units: integer("units").notNull().default(1),
+    /** Exactly what the provider reported; never a price from the price table. */
+    costUsd: numeric("cost_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }).notNull(),
+    cached: boolean("cached").notNull().default(false),
+    externalTaskId: text("external_task_id"),
+    /** Set on an adjustment: the entry whose cost this one corrects. */
+    adjustsEntryId: bigint("adjusts_entry_id", { mode: "number" }).references(
+      (): AnyPgColumn => providerCostEntries.id,
+      { onDelete: "cascade" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    // A re-delivered or re-imported task is a no-op.
+    externalTaskUnique: uniqueIndex(
+      "provider_cost_entries_external_task_unique",
+    )
+      .on(table.provider, table.externalTaskId)
+      .where(
+        sql`${table.externalTaskId} is not null and ${table.cached} = false and ${table.adjustsEntryId} is null`,
+      ),
+    createdIdx: index("provider_cost_entries_created_idx").on(
+      table.createdAt.desc(),
+    ),
+    adjustsIdx: index("provider_cost_entries_adjusts_idx")
+      .on(table.adjustsEntryId)
+      .where(sql`${table.adjustsEntryId} is not null`),
+  }),
+);
+
+/**
+ * What one project is charged for an entry: the full price of the task for that
+ * project alone. `project_id` is set to null when the project is deleted, so
+ * cost history survives.
+ *
+ * Deliberately NOT `NULLS NOT DISTINCT` (unlike the draft in RANKH-42): two
+ * deleted projects charged for the same shared task would both become null and
+ * the second deletion would fail on the unique key.
+ */
+export const providerCharges = pgTable(
+  "provider_charges",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    entryId: bigint("entry_id", { mode: "number" })
+      .notNull()
+      .references(() => providerCostEntries.id, { onDelete: "cascade" }),
+    projectId: integer("project_id").references(() => projects.id, {
+      onDelete: "set null",
+    }),
+    feature: text("feature").notNull(),
+    chargedUsd: numeric("charged_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    entryProjectUnique: uniqueIndex("provider_charges_entry_project_unique").on(
+      table.entryId,
+      table.projectId,
+    ),
+    projectCreatedIdx: index("provider_charges_project_created_idx").on(
+      table.projectId,
+      table.createdAt.desc(),
+    ),
+    createdIdx: index("provider_charges_created_idx").on(
+      table.createdAt.desc(),
+    ),
+  }),
+);
+
+/**
+ * The charged amount per day, project, provider and feature. Every sum the
+ * admin views and the spend limits read comes from here, never from the ledger.
+ * `project_id` has no foreign key on purpose: a deleted project keeps its rows,
+ * and a set-null cascade would merge rows of different projects into one key.
+ * Days are UTC.
+ */
+export const providerCostDaily = pgTable(
+  "provider_cost_daily",
+  {
+    day: date("day").notNull(),
+    projectId: integer("project_id"),
+    provider: text("provider").notNull(),
+    feature: text("feature").notNull(),
+    chargedUsd: numeric("charged_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    calls: integer("calls").notNull().default(0),
+    cachedCalls: integer("cached_calls").notNull().default(0),
+  },
+  (table) => ({
+    unique: unique("provider_cost_daily_unique")
+      .on(table.day, table.projectId, table.provider, table.feature)
+      .nullsNotDistinct(),
+  }),
+);
+
+/** The actual provider cost per day, scope, provider and feature (UTC days). */
+export const providerActualDaily = pgTable(
+  "provider_actual_daily",
+  {
+    day: date("day").notNull(),
+    scope: text("scope").$type<"project" | "system">().notNull(),
+    provider: text("provider").notNull(),
+    feature: text("feature").notNull(),
+    costUsd: numeric("cost_usd", { precision: 14, scale: 8, mode: "number" })
+      .notNull()
+      .default(0),
+    calls: integer("calls").notNull().default(0),
+    cachedCalls: integer("cached_calls").notNull().default(0),
+  },
+  (table) => ({
+    pk: primaryKey({
+      columns: [table.day, table.scope, table.provider, table.feature],
+    }),
+  }),
+);
+
+/**
+ * A paid answer kept for reuse. Always scoped to one project (or the system
+ * scope): a cache hit is instant and costs nothing, which would tell one
+ * project what another one researched.
+ */
+export const providerResponseCache = pgTable(
+  "provider_response_cache",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    projectId: integer("project_id").references(() => projects.id, {
+      onDelete: "cascade",
+    }),
+    cacheKey: text("cache_key").notNull(),
+    provider: text("provider").notNull(),
+    endpoint: text("endpoint").notNull(),
+    feature: text("feature").notNull(),
+    params: jsonb("params").$type<unknown>().notNull(),
+    /** The provider's response, so a parser fix applies to cached rows too. */
+    payload: jsonb("payload").$type<unknown>().notNull(),
+    costUsd: numeric("cost_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }).notNull(),
+    ledgerEntryId: bigint("ledger_entry_id", { mode: "number" }).references(
+      () => providerCostEntries.id,
+      { onDelete: "set null" },
+    ),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => ({
+    scopeKeyUnique: unique("provider_response_cache_scope_key_unique")
+      .on(table.projectId, table.cacheKey)
+      .nullsNotDistinct(),
+    expiresIdx: index("provider_response_cache_expires_idx").on(
+      table.expiresAt,
+    ),
   }),
 );

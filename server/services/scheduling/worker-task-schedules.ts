@@ -29,6 +29,7 @@ type WorkerQueues = {
   rankingSummary: QueueAddOnly;
   rankingAlerts: QueueAddOnly;
   recommendations: QueueAddOnly;
+  maintenance: QueueAddOnly;
 };
 
 export const workerTaskScheduleDefinitions = [
@@ -115,6 +116,12 @@ export const workerTaskScheduleDefinitions = [
     taskName: "gsc-site-health",
     cronExpression: "30 3 * * *",
   },
+  {
+    id: "daily-maintenance",
+    label: "Daily provider cache and ledger maintenance",
+    taskName: "daily-maintenance",
+    cronExpression: "30 3 * * *",
+  },
 ] as const;
 
 export type WorkerTaskScheduleId =
@@ -173,6 +180,7 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "gsc-site-health": ["gsc-site-health"],
   "daily-recommendations": ["recommendations"],
   "weekly-ranking-summary": ["ranking-summary"],
+  "daily-maintenance": ["maintenance"],
 };
 
 /**
@@ -604,7 +612,8 @@ export async function triggerWorkerTaskSchedule(
       schedule.id === "daily-onpage-rollup" ||
       schedule.id === "daily-ranking-alerts" ||
       schedule.id === "daily-recommendations" ||
-      schedule.id === "weekly-ranking-summary"
+      schedule.id === "weekly-ranking-summary" ||
+      schedule.id === "daily-maintenance"
     ) {
       const fanOutConfig =
         schedule.id === "daily-serp-tracking"
@@ -643,11 +652,17 @@ export async function triggerWorkerTaskSchedule(
                         queueName: "recommendations",
                         jobPrefix: "recommendations-manual",
                       }
-                    : {
-                        queue: taskQueues.rankingSummary,
-                        queueName: "ranking-summary",
-                        jobPrefix: "ranking-summary-manual",
-                      };
+                    : schedule.id === "daily-maintenance"
+                      ? {
+                          queue: taskQueues.maintenance,
+                          queueName: "maintenance",
+                          jobPrefix: "maintenance-manual",
+                        }
+                      : {
+                          queue: taskQueues.rankingSummary,
+                          queueName: "ranking-summary",
+                          jobPrefix: "ranking-summary-manual",
+                        };
 
       const jobId = `${fanOutConfig.jobPrefix}-${now()}`;
       await fanOutConfig.queue.add(jobId, { triggeredBy });

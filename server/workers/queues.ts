@@ -243,6 +243,13 @@ const QUEUE_DEFINITIONS = {
   siteAudit: { name: "site-audit", jobOptions: {} },
   /** Starts due schedules; apart, so that long runs cannot hold it back. */
   siteAuditTick: { name: "site-audit-tick", jobOptions: {} },
+
+  /**
+   * Daily housekeeping that belongs to no feature: expired provider cache rows,
+   * old cost-ledger entries (and, with the spend limits, expired reservations).
+   * Idempotent deletes, so the default retry policy fits.
+   */
+  maintenance: { name: "maintenance", jobOptions: {} },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }

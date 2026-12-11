@@ -1,5 +1,8 @@
 # DataForSEO als SERP-Datenquelle — Integrations-Spec
 
+> **Update (ADR-010):** Rank tracking stays on queue and postback as described below. Live (synchronous) calls are now allowed for research and on-demand features, but only through the provider gateway (`server/services/provider/`) with response cache and cost ledger. Wherever this document says "kein Live", it means the tracking path.
+
+
 **Datum:** 2026-07-15
 **Status:** Vorschlag / Planung
 **Kontext:** konkretisiert die Entscheidung §5 aus
@@ -133,7 +136,8 @@ export interface SerpProvider {
   enqueue(inputs: SerpFetchInput[]): Promise<{ providerTaskId: string }[]>; // task_post (Standard)
   parse(payload: unknown): SerpResult; // postback-Body → normalisiert
 }
-// Kein fetchLive() — der Live-Endpoint wird bewusst nicht angebunden.
+// Kein fetchLive() im Tracking-Provider. Live-Aufrufe gibt es nur hinter dem
+// Provider-Gateway (ADR-010), mit Cache und Kostenbuch.
 
 // Suchvolumen (Keywords Data API), device-unabhängig, monatlich:
 export interface VolumeFetchInput {

@@ -36,6 +36,8 @@ const DAILY_RECOMMENDATIONS_CRON = "40 6 * * *";
 const WEEKLY_RANKING_SUMMARY_CRON = "0 7 * * 1";
 /** After page discovery at 02:00, so new pages are inspected on day one. */
 const GSC_SITE_HEALTH_CRON = "30 3 * * *";
+/** Cache and ledger housekeeping, before the 04:00 SERP dispatch writes new rows. */
+const DAILY_MAINTENANCE_CRON = "30 3 * * *";
 
 /**
  * One logger per schedule, bound to the task name and the cron expression.
@@ -142,6 +144,17 @@ export async function scheduleDailyRankingAlerts() {
     triggeredBy: "daily-cron",
     queue: queues.rankingAlerts,
     jobPrefix: "ranking-alerts",
+  });
+}
+
+/** Expired provider cache rows and old ledger entries. */
+export async function scheduleDailyMaintenance() {
+  return scheduleSingleFanoutJob({
+    taskName: "daily-maintenance",
+    cronExpression: DAILY_MAINTENANCE_CRON,
+    triggeredBy: "daily-cron",
+    queue: queues.maintenance,
+    jobPrefix: "maintenance",
   });
 }
 

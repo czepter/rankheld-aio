@@ -1,0 +1,176 @@
+import { randomUUID } from "node:crypto";
+
+import { componentLogger } from "#server/infra/logger";
+import { getRedis } from "#server/infra/redis";
+import * as providerCacheRepo from "#server/repositories/provider-cache.repo";
+
+const log = componentLogger("providerCache");
+
+/** Largest payload kept in Redis (bytes of JSON). Bigger ones live in Postgres only. */
+export const HOT_COPY_MAX_BYTES = 256 * 1024;
+/** Longest a hot copy lives, whatever the entry's own lifetime. */
+export const HOT_COPY_MAX_TTL_SECONDS = 60 * 60;
+/** Payloads above this are returned to the caller but not stored at all. */
+export const CACHE_MAX_PAYLOAD_BYTES = 5 * 1024 * 1024;
+/** Lifetime of the lock that makes parallel duplicates one call. */
+export const LOCK_TTL_SECONDS = 60;
+
+export type CacheScope = { projectId: number | null };
+
+export type CachedAnswer = {
+  payload: unknown;
+  costUsd: number;
+  fetchedAt: Date;
+  expiresAt: Date;
+  ledgerEntryId: number | null;
+};
+
+function scopeKey(scope: CacheScope): string {
+  return scope.projectId === null ? "system" : String(scope.projectId);
+}
+
+function hotKey(scope: CacheScope, cacheKey: string): string {
+  return `provider:cache:${scopeKey(scope)}:${cacheKey}`;
+}
+
+function lockKey(scope: CacheScope, cacheKey: string): string {
+  return `provider:lock:${scopeKey(scope)}:${cacheKey}`;
+}
+
+type HotValue = {
+  payload: unknown;
+  costUsd: number;
+  fetchedAt: string;
+  expiresAt: string;
+  ledgerEntryId: number | null;
+};
+
+async function readHot(
+  scope: CacheScope,
+  cacheKey: string,
+  now: Date,
+): Promise<CachedAnswer | null> {
+  try {
+    const raw = await getRedis().get(hotKey(scope, cacheKey));
+    if (!raw) return null;
+    const value = JSON.parse(raw) as HotValue;
+    const expiresAt = new Date(value.expiresAt);
+    // The Redis TTL is the cap; the stored date is the truth.
+    if (!(expiresAt.getTime() > now.getTime())) return null;
+    return {
+      payload: value.payload,
+      costUsd: value.costUsd,
+      fetchedAt: new Date(value.fetchedAt),
+      expiresAt,
+      ledgerEntryId: value.ledgerEntryId,
+    };
+  } catch (error) {
+    // Redis being down or the key evicted falls through to Postgres.
+    log.warn({ err: error }, "provider cache hot read failed");
+    return null;
+  }
+}
+
+async function writeHot(
+  scope: CacheScope,
+  cacheKey: string,
+  answer: CachedAnswer,
+  now: Date,
+): Promise<void> {
+  try {
+    const text = JSON.stringify({
+      payload: answer.payload,
+      costUsd: answer.costUsd,
+      fetchedAt: answer.fetchedAt.toISOString(),
+      expiresAt: answer.expiresAt.toISOString(),
+      ledgerEntryId: answer.ledgerEntryId,
+    } satisfies HotValue);
+    if (Buffer.byteLength(text) > HOT_COPY_MAX_BYTES) return;
+    const remaining = Math.floor(
+      (answer.expiresAt.getTime() - now.getTime()) / 1000,
+    );
+    const ttl = Math.min(remaining, HOT_COPY_MAX_TTL_SECONDS);
+    if (ttl <= 0) return;
+    await getRedis().set(hotKey(scope, cacheKey), text, "EX", ttl);
+  } catch (error) {
+    log.warn({ err: error }, "provider cache hot write failed");
+  }
+}
+
+/**
+ * The cached answer of a scope, hot copy first. `newerThan` rejects answers
+ * fetched before that moment: a `refresh` request, and the callers waiting for
+ * it, must not be served the entry being replaced.
+ */
+export async function readCachedAnswer(
+  scope: CacheScope,
+  cacheKey: string,
+  now: Date,
+  newerThan?: Date,
+): Promise<CachedAnswer | null> {
+  const fresh = (answer: CachedAnswer | null) =>
+    answer && (!newerThan || answer.fetchedAt >= newerThan) ? answer : null;
+
+  const hot = fresh(await readHot(scope, cacheKey, now));
+  if (hot) return hot;
+
+  const row = await providerCacheRepo.findValid(scope.projectId, cacheKey, now);
+  if (!row) return null;
+  const answer: CachedAnswer = {
+    payload: row.payload,
+    costUsd: row.costUsd,
+    fetchedAt: row.fetchedAt,
+    expiresAt: row.expiresAt,
+    ledgerEntryId: row.ledgerEntryId,
+  };
+  const result = fresh(answer);
+  // A Redis miss with a Postgres hit refills the hot copy.
+  if (result) await writeHot(scope, cacheKey, result, now);
+  return result;
+}
+
+/** Warms the Redis copy after the Postgres row has committed. */
+export async function rememberCachedAnswer(
+  scope: CacheScope,
+  cacheKey: string,
+  answer: CachedAnswer,
+  now: Date,
+): Promise<void> {
+  await writeHot(scope, cacheKey, answer, now);
+}
+
+export type RequestLock = { release: () => Promise<void> };
+
+const RELEASE_SCRIPT =
+  "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+
+/**
+ * `SET NX EX 60`: the first of several identical requests gets the lock and
+ * calls the provider, the others wait. Returns `null` when somebody else holds
+ * it. Redis being unavailable returns a lock that does nothing: the call goes
+ * ahead (a duplicate call is cheaper than a failed request).
+ */
+export async function tryAcquireRequestLock(
+  scope: CacheScope,
+  cacheKey: string,
+): Promise<RequestLock | null> {
+  const key = lockKey(scope, cacheKey);
+  const token = randomUUID();
+  try {
+    const redis = getRedis();
+    const ok = await redis.set(key, token, "EX", LOCK_TTL_SECONDS, "NX");
+    if (ok !== "OK") return null;
+    return {
+      release: async () => {
+        try {
+          await redis.eval(RELEASE_SCRIPT, 1, key, token);
+        } catch (error) {
+          log.warn({ err: error }, "provider lock release failed");
+        }
+      },
+    };
+  } catch (error) {
+    log.warn({ err: error }, "provider lock unavailable; calling without it");
+    return { release: async () => {} };
+  }
+}

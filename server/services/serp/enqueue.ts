@@ -3,6 +3,8 @@ import { createId } from "@paralleldrive/cuid2";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import { DEFAULT_SERP_DEPTH } from "#server/services/serp/constants";
+import { recordPostedSerpTasks } from "#server/services/provider/task-ledger";
+import { hasSerpOperator } from "~~/shared/utils/serp-cost-estimate";
 import { isSerpKeywordDue } from "~~/shared/utils/serp-fetch-frequency";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 
@@ -117,17 +119,42 @@ export async function enqueueSerpTasks(
     const outcomes = batch.map((input, index) => ({
       serpKeywordId: Number(input.tag.split(":")[1]),
       providerTaskId: results[index]?.providerTaskId ?? null,
+      costUsd: results[index]?.costUsd ?? null,
+      hasOperator: hasSerpOperator(input.keyword),
+      depth: input.depth,
     }));
 
     const logRows = outcomes.filter(
-      (row): row is { serpKeywordId: number; providerTaskId: string } =>
-        row.providerTaskId !== null && Number.isFinite(row.serpKeywordId),
+      (
+        row,
+      ): row is typeof row & {
+        serpKeywordId: number;
+        providerTaskId: string;
+      } => row.providerTaskId !== null && Number.isFinite(row.serpKeywordId),
     );
     if (logRows.length > 0) {
       // A retried BullMQ job could re-enqueue the same provider task; the
       // unique index on provider_task_id would otherwise throw and abort
       // the whole job.
-      await serpTaskLogRepo.insertLogRowsIgnoringDuplicates(logRows);
+      await serpTaskLogRepo.insertLogRowsIgnoringDuplicates(
+        logRows.map((row) => ({
+          serpKeywordId: row.serpKeywordId,
+          providerTaskId: row.providerTaskId,
+          costUsd: row.costUsd,
+        })),
+      );
+      // The tasks are posted and billed: one ledger entry with the provider's
+      // cost, and a charge for every project that tracks the unit right now.
+      await recordPostedSerpTasks(
+        logRows.map((row) => ({
+          providerTaskId: row.providerTaskId,
+          costUsd: row.costUsd,
+          serpKeywordId: row.serpKeywordId,
+          hasOperator: row.hasOperator,
+          // One instance depth for every project until RANKH-46.
+          depthForProject: () => row.depth,
+        })),
+      );
     }
 
     for (const outcome of outcomes) {

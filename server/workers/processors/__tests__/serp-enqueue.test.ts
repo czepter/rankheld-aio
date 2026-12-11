@@ -8,6 +8,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
+// The cost ledger has its own integration test; here it must not touch the mocked db.
+vi.mock("#server/services/provider/task-ledger", () => ({
+  recordPostedSerpTasks: vi.fn(async () => undefined),
+}));
 vi.mock("../../lib/serp/dataforseo", () => ({
   DataForSeoSerpProvider: vi.fn(function () {
     return {
@@ -169,7 +173,7 @@ describe("processSerpEnqueue serp_task_log insert", () => {
 
     expect(insertMock).toHaveBeenCalledTimes(1);
     expect(insertValuesMock).toHaveBeenCalledWith([
-      { serpKeywordId: 10, providerTaskId: "task-1" },
+      { serpKeywordId: 10, providerTaskId: "task-1", costUsd: null },
     ]);
     // A retried BullMQ job could re-dispatch the same provider task; without
     // onConflictDoNothing the unique index on provider_task_id would throw
@@ -232,7 +236,7 @@ describe("processSerpEnqueue in-flight dedup", () => {
     // serp-enqueue-drop.test.ts, which mocks the repository so it can read
     // the id list directly rather than through a Drizzle SQL object.
     expect(insertValuesMock).toHaveBeenCalledWith([
-      { serpKeywordId: 10, providerTaskId: "task-10" },
+      { serpKeywordId: 10, providerTaskId: "task-10", costUsd: null },
     ]);
     expect(updateSetMock).toHaveBeenCalledTimes(1);
   });

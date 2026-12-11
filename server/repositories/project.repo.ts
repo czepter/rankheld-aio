@@ -278,3 +278,17 @@ export async function findTrackingContextById(
     .limit(1);
   return rows[0] ?? null;
 }
+
+/**
+ * Identity (cuid and name) of projects by internal id, for admin views that
+ * list ids from the cost rollups. A deleted project is simply absent.
+ */
+export async function listIdentityByIds(
+  ids: number[],
+): Promise<{ id: number; cuid: string; name: string }[]> {
+  if (ids.length === 0) return [];
+  return db
+    .select({ id: projects.id, cuid: projects.cuid, name: projects.name })
+    .from(projects)
+    .where(inArray(projects.id, ids));
+}

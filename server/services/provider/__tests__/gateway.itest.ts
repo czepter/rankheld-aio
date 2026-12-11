@@ -1,0 +1,588 @@
+import { eq, sql } from "drizzle-orm";
+import { afterEach, beforeEach, expect, it } from "vitest";
+
+import { db } from "#server/db";
+import {
+  providerActualDaily,
+  providerCharges,
+  providerCostDaily,
+  providerCostEntries,
+  providerResponseCache,
+} from "#server/db/schema.postgres";
+import { getRedis } from "#server/infra/redis";
+import {
+  setDataForSeoTransport,
+  type DataForSeoTransport,
+} from "#server/infra/provider/dataforseo-http";
+import { asSystem } from "#server/services/context";
+import { ServiceError } from "#server/services/errors";
+import { makeProject, makeUser } from "#server/test/factories";
+import { describeIntegration, withCleanDb } from "#server/test/harness";
+
+import { fetchPaaLive } from "../calls/serp";
+import { CostAboveMaxError, ProviderError } from "../errors";
+import { runDailyMaintenance } from "../maintenance";
+import {
+  setSpendGuard,
+  type SpendGuard,
+  type SpendReservation,
+} from "../spend-guard";
+
+type Sent = { url: string; body: string | undefined };
+
+const PAA_ESTIMATE = 0.004 + 0; // two live pages, no clicks
+
+function answerBody(options: {
+  cost?: number;
+  id?: string;
+  status?: number;
+}): unknown {
+  return {
+    status_code: 20000,
+    cost: options.cost ?? 0.0123,
+    tasks: [
+      {
+        id: options.id ?? "live-1",
+        status_code: options.status ?? 20000,
+        status_message: options.status === undefined ? "Ok." : "failed",
+        cost: options.cost ?? 0.0123,
+        result: [{ items: [] }],
+      },
+    ],
+  };
+}
+
+let sent: Sent[] = [];
+let respond: (index: number) => Promise<unknown> | unknown = () =>
+  answerBody({});
+
+const transport: DataForSeoTransport = async (request) => {
+  sent.push({ url: request.url, body: request.body });
+  const json = await respond(sent.length - 1);
+  return { status: 200, json };
+};
+
+class RecordingGuard implements SpendGuard {
+  readonly events: string[] = [];
+  refuse: Error | null = null;
+  async reserve(): Promise<SpendReservation> {
+    this.events.push("reserve");
+    if (this.refuse) throw this.refuse;
+    return { id: 7 };
+  }
+  async settle() {
+    this.events.push("settle");
+  }
+  async release() {
+    this.events.push("release");
+  }
+}
+
+const params = {
+  keyword: "hochzeitslocation thüringen",
+  locationCode: 2276,
+  languageCode: "de",
+  clickDepth: 0,
+};
+
+async function clearRedis() {
+  const redis = getRedis();
+  const keys = await redis.keys("provider:*");
+  if (keys.length > 0) await redis.del(...keys);
+}
+
+async function setup() {
+  const owner = await makeUser();
+  const project = await makeProject({ userId: owner.id });
+  return {
+    owner,
+    project,
+    ctx: {
+      actor: owner.id,
+      projectCuid: project.cuid,
+      feature: "paa_live",
+    } as const,
+  };
+}
+
+const savedEnv = {
+  login: process.env.DATAFORSEO_LOGIN,
+  password: process.env.DATAFORSEO_PASSWORD,
+};
+
+beforeEach(async () => {
+  sent = [];
+  respond = () => answerBody({});
+  process.env.DATAFORSEO_LOGIN = "test-login";
+  process.env.DATAFORSEO_PASSWORD = "test-password";
+  setDataForSeoTransport(transport);
+  await clearRedis();
+});
+
+afterEach(() => {
+  setDataForSeoTransport(null);
+  setSpendGuard(null);
+  for (const [name, value] of [
+    ["DATAFORSEO_LOGIN", savedEnv.login],
+    ["DATAFORSEO_PASSWORD", savedEnv.password],
+  ] as const) {
+    if (value === undefined) Reflect.deleteProperty(process.env, name);
+    else process.env[name] = value;
+  }
+});
+
+describeIntegration("provider gateway", () => {
+  it("records a billed call: entry, charge and both rollups carry the reported cost", async () => {
+    await withCleanDb(async () => {
+      const { project, ctx } = await setup();
+
+      const result = await fetchPaaLive(ctx, params);
+
+      expect(result.cached).toBe(false);
+      expect(result.costUsd).toBe(0.0123);
+      expect(sent).toHaveLength(1);
+
+      const entries = await db.select().from(providerCostEntries);
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({
+        scope: "project",
+        feature: "paa_live",
+        costUsd: 0.0123,
+        cached: false,
+        externalTaskId: "live-1",
+      });
+      const charges = await db.select().from(providerCharges);
+      expect(charges).toHaveLength(1);
+      expect(charges[0]).toMatchObject({
+        projectId: project.id,
+        chargedUsd: 0.0123,
+      });
+      const actual = await db.select().from(providerActualDaily);
+      expect(actual).toHaveLength(1);
+      expect(actual[0]).toMatchObject({
+        scope: "project",
+        costUsd: 0.0123,
+        calls: 1,
+        cachedCalls: 0,
+      });
+      const charged = await db.select().from(providerCostDaily);
+      expect(charged[0]).toMatchObject({
+        projectId: project.id,
+        chargedUsd: 0.0123,
+        calls: 1,
+      });
+      expect(await db.select().from(providerResponseCache)).toHaveLength(1);
+    });
+  });
+
+  it("serves the repeat from the cache for 0, and says so in the ledger", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+
+      const first = await fetchPaaLive(ctx, params);
+      const second = await fetchPaaLive(ctx, {
+        ...params,
+        keyword: "  Hochzeitslocation Thüringen ",
+      });
+
+      expect(sent).toHaveLength(1);
+      expect(second.cached).toBe(true);
+      expect(second.costUsd).toBe(0);
+      expect(second.fetchedAt).toEqual(first.fetchedAt);
+
+      const [actual] = await db.select().from(providerActualDaily);
+      expect(actual).toMatchObject({
+        costUsd: 0.0123,
+        calls: 2,
+        cachedCalls: 1,
+      });
+      const entries = await db.select().from(providerCostEntries);
+      expect(entries.map((entry) => entry.cached).sort()).toEqual([
+        false,
+        true,
+      ]);
+    });
+  });
+
+  it("answers from Postgres when Redis lost the copy", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+      await fetchPaaLive(ctx, params);
+      await clearRedis();
+
+      const again = await fetchPaaLive(ctx, params);
+
+      expect(again.cached).toBe(true);
+      expect(sent).toHaveLength(1);
+    });
+  });
+
+  it("does not share answers between projects", async () => {
+    await withCleanDb(async () => {
+      const a = await setup();
+      const b = await setup();
+
+      await fetchPaaLive(a.ctx, params);
+      const other = await fetchPaaLive(b.ctx, params);
+
+      expect(other.cached).toBe(false);
+      expect(sent).toHaveLength(2);
+      const charges = await db.select().from(providerCharges);
+      expect(charges.map((charge) => charge.projectId).sort()).toEqual(
+        [a.project.id, b.project.id].sort(),
+      );
+    });
+  });
+
+  it("makes ten identical parallel requests one call", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+      respond = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        return answerBody({});
+      };
+
+      const results = await Promise.all(
+        Array.from({ length: 10 }, () => fetchPaaLive(ctx, params)),
+      );
+
+      expect(sent).toHaveLength(1);
+      expect(results.filter((result) => !result.cached)).toHaveLength(1);
+      expect(results.filter((result) => result.cached)).toHaveLength(9);
+      const [actual] = await db.select().from(providerActualDaily);
+      expect(actual).toMatchObject({
+        costUsd: 0.0123,
+        calls: 10,
+        cachedCalls: 9,
+      });
+    });
+  });
+
+  it("`refresh` skips the cache and replaces the stored answer", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+      await fetchPaaLive(ctx, params);
+      respond = () => answerBody({ id: "live-2", cost: 0.02 });
+
+      const refreshed = await fetchPaaLive(ctx, params, { cache: "refresh" });
+
+      expect(refreshed.cached).toBe(false);
+      expect(refreshed.costUsd).toBe(0.02);
+      expect(sent).toHaveLength(2);
+      const rows = await db.select().from(providerResponseCache);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.costUsd).toBe(0.02);
+      expect((await fetchPaaLive(ctx, params)).costUsd).toBe(0);
+    });
+  });
+
+  it("refuses a call whose worst case is above maxCostUsd, before anything is sent", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+      const guard = new RecordingGuard();
+      setSpendGuard(guard);
+
+      const error = await fetchPaaLive(ctx, params, {
+        maxCostUsd: PAA_ESTIMATE / 2,
+      }).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(CostAboveMaxError);
+      expect((error as CostAboveMaxError).statusCode).toBe(422);
+      expect(sent).toHaveLength(0);
+      expect(guard.events).toEqual([]);
+      expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+    });
+  });
+
+  it("lets a call through whose worst case equals maxCostUsd", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+      const estimate = await fetchPaaLive.estimate(ctx, params);
+
+      const result = await fetchPaaLive(ctx, params, {
+        maxCostUsd: estimate.maxUsd,
+      });
+
+      expect(result.cached).toBe(false);
+      expect(sent).toHaveLength(1);
+    });
+  });
+
+  it("estimates 0 for an answer the cache holds", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+      const before = await fetchPaaLive.estimate(ctx, params);
+      expect(before.cached).toBe(false);
+      expect(before.maxUsd).toBeGreaterThan(0);
+
+      await fetchPaaLive(ctx, params);
+
+      const after = await fetchPaaLive.estimate(ctx, params);
+      expect(after).toMatchObject({ cached: true, expectedUsd: 0, maxUsd: 0 });
+    });
+  });
+
+  it("sends nothing when the provider is not configured", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+      process.env.DATAFORSEO_PASSWORD = "";
+
+      await expect(fetchPaaLive(ctx, params)).rejects.toMatchObject({
+        code: "provider_not_configured",
+      });
+      expect(sent).toHaveLength(0);
+      expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+    });
+  });
+
+  it("answers 404 for a project that is not the caller's, and sends nothing", async () => {
+    await withCleanDb(async () => {
+      const { project } = await setup();
+      const stranger = await makeUser();
+
+      const error = await fetchPaaLive(
+        { actor: stranger.id, projectCuid: project.cuid, feature: "paa_live" },
+        params,
+      ).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ServiceError);
+      expect((error as ServiceError).statusCode).toBe(404);
+      expect(sent).toHaveLength(0);
+    });
+  });
+
+  it("records an account-level system call without a charge", async () => {
+    await withCleanDb(async () => {
+      await setup();
+      const result = await fetchPaaLive(
+        {
+          actor: asSystem("gateway-test"),
+          projectCuid: null,
+          feature: "paa_live",
+        },
+        params,
+      );
+
+      expect(result.costUsd).toBe(0.0123);
+      const [entry] = await db.select().from(providerCostEntries);
+      expect(entry).toMatchObject({
+        scope: "system",
+        actorReason: "gateway-test",
+      });
+      expect(await db.select().from(providerCharges)).toHaveLength(0);
+      const [actual] = await db.select().from(providerActualDaily);
+      expect(actual?.scope).toBe("system");
+      expect(await db.select().from(providerCostDaily)).toHaveLength(0);
+    });
+  });
+
+  describe("failures", () => {
+    it("gives the reservation back and writes nothing when the request fails", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        const guard = new RecordingGuard();
+        setSpendGuard(guard);
+        respond = () => answerBody({ status: 40501, cost: 0 });
+
+        const error = await fetchPaaLive(ctx, params).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ProviderError);
+        expect((error as ProviderError).code).toBe("provider_failed");
+        expect((error as ProviderError).providerStatusCode).toBe(40501);
+        expect(guard.events).toEqual(["reserve", "release"]);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+        expect(await db.select().from(providerResponseCache)).toHaveLength(0);
+      });
+    });
+
+    it("records and charges a failed answer the provider billed, and caches nothing", async () => {
+      await withCleanDb(async () => {
+        const { project, ctx } = await setup();
+        const guard = new RecordingGuard();
+        setSpendGuard(guard);
+        respond = () =>
+          answerBody({ status: 40501, cost: 0.002, id: "bill-1" });
+
+        await expect(fetchPaaLive(ctx, params)).rejects.toMatchObject({
+          code: "provider_failed",
+        });
+
+        expect(guard.events).toEqual(["reserve", "settle"]);
+        const [entry] = await db.select().from(providerCostEntries);
+        expect(entry).toMatchObject({
+          costUsd: 0.002,
+          externalTaskId: "bill-1",
+        });
+        const [charge] = await db.select().from(providerCharges);
+        expect(charge).toMatchObject({
+          projectId: project.id,
+          chargedUsd: 0.002,
+        });
+        expect(await db.select().from(providerResponseCache)).toHaveLength(0);
+      });
+    });
+
+    it("retries a transient provider error that cost nothing, once", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        respond = (index) =>
+          index === 0 ? answerBody({ status: 50000, cost: 0 }) : answerBody({});
+
+        const result = await fetchPaaLive(ctx, params);
+
+        expect(result.cached).toBe(false);
+        expect(sent).toHaveLength(2);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(1);
+      });
+    });
+
+    it("retries a connection failure once, then gives up", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        setDataForSeoTransport(async (request) => {
+          sent.push({ url: request.url, body: request.body });
+          throw new Error("ECONNRESET");
+        });
+
+        await expect(fetchPaaLive(ctx, params)).rejects.toMatchObject({
+          code: "provider_failed",
+        });
+        expect(sent).toHaveLength(2);
+      });
+    });
+
+    it("does not retry a transient error that was billed", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        respond = () => answerBody({ status: 50000, cost: 0.002 });
+
+        await expect(fetchPaaLive(ctx, params)).rejects.toMatchObject({
+          code: "provider_failed",
+        });
+        expect(sent).toHaveLength(1);
+      });
+    });
+
+    it("maps an empty balance to its own code", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        respond = () => answerBody({ status: 40210, cost: 0 });
+
+        await expect(fetchPaaLive(ctx, params)).rejects.toMatchObject({
+          code: "provider_out_of_balance",
+          statusCode: 503,
+        });
+      });
+    });
+
+    it("sends nothing when the spend guard refuses", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        const guard = new RecordingGuard();
+        guard.refuse = new ServiceError(402, "limit reached");
+        setSpendGuard(guard);
+
+        await expect(fetchPaaLive(ctx, params)).rejects.toMatchObject({
+          statusCode: 402,
+        });
+        expect(sent).toHaveLength(0);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+      });
+    });
+  });
+
+  describe("guard order", () => {
+    it("reserves before the request and settles in the same call", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        const guard = new RecordingGuard();
+        setSpendGuard(guard);
+
+        await fetchPaaLive(ctx, params);
+
+        expect(guard.events).toEqual(["reserve", "settle"]);
+      });
+    });
+
+    it("does not touch the guard for a cache hit", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        await fetchPaaLive(ctx, params);
+        const guard = new RecordingGuard();
+        setSpendGuard(guard);
+
+        await fetchPaaLive(ctx, params);
+
+        expect(guard.events).toEqual([]);
+      });
+    });
+  });
+
+  describe("daily maintenance", () => {
+    it("deletes expired cache rows and ledger entries older than 24 months, keeps the rollups", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        await fetchPaaLive(ctx, params);
+
+        const future = new Date(Date.now() + 3 * 365 * 24 * 3600 * 1000);
+        const summary = await runDailyMaintenance(future);
+
+        expect(summary).toEqual({
+          expiredCacheRows: 1,
+          deletedLedgerEntries: 1,
+        });
+        expect(await db.select().from(providerResponseCache)).toHaveLength(0);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+        expect(await db.select().from(providerCharges)).toHaveLength(0);
+        const [actual] = await db.select().from(providerActualDaily);
+        expect(actual?.costUsd).toBe(0.0123);
+      });
+    });
+
+    it("leaves a valid cache row and recent entries alone", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        await fetchPaaLive(ctx, params);
+
+        const summary = await runDailyMaintenance(new Date());
+
+        expect(summary).toEqual({
+          expiredCacheRows: 0,
+          deletedLedgerEntries: 0,
+        });
+      });
+    });
+
+    it("an expired cache row no longer answers", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        await fetchPaaLive(ctx, params);
+        await db
+          .update(providerResponseCache)
+          .set({ expiresAt: sql`now() - interval '1 minute'` });
+        await clearRedis();
+
+        const again = await fetchPaaLive(ctx, params);
+
+        expect(again.cached).toBe(false);
+        expect(sent).toHaveLength(2);
+      });
+    });
+  });
+
+  it("deleting the project keeps the ledger entry as a record without a project", async () => {
+    await withCleanDb(async () => {
+      const { project, ctx } = await setup();
+      await fetchPaaLive(ctx, params);
+      await db.execute(sql`delete from projects where id = ${project.id}`);
+
+      expect(await db.select().from(providerCostEntries)).toHaveLength(1);
+      const charges = await db
+        .select()
+        .from(providerCharges)
+        .where(eq(providerCharges.entryId, 1));
+      expect(charges[0]?.projectId).toBeNull();
+      expect(await db.select().from(providerResponseCache)).toHaveLength(0);
+    });
+  });
+});

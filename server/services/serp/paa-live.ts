@@ -2,14 +2,9 @@ import { componentLogger } from "#server/infra/logger";
 import { getRedis } from "#server/infra/redis";
 import * as projectRepo from "#server/repositories/project.repo";
 import { getLocationByCode } from "#server/services/dataforseo/reference-data";
+import { fetchPaaLive } from "#server/services/provider/calls/serp";
+import { ProviderError } from "#server/services/provider/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
-import {
-  DataForSeoSerpProvider,
-  applyGotoResolutions,
-  collectGotoUrls,
-  getTaskStatus,
-  parseSerpPayload,
-} from "#server/workers/lib/serp/dataforseo";
 import { isOwnSerpSource } from "~~/shared/utils/own-profiles";
 import {
   normalizeSerpKeyword,
@@ -20,11 +15,12 @@ import { resolveMcpSerpUnit } from "./mcp-keywords";
 
 const log = componentLogger("paaLive");
 
-/** Billed live lookups per user and UTC day. */
+/** Billed live lookups per user and UTC day. A cached answer is not billed. */
 export const PAA_DAILY_LIMIT = 100;
 
-const TASK_OK = 20000;
-const TASK_NO_RESULTS = 40102;
+function lookupKey(userId: string): string {
+  return `paa-live:${userId}:${new Date().toISOString().slice(0, 10)}`;
+}
 
 /**
  * Takes one lookup out of today's allowance and returns how many are used.
@@ -32,33 +28,24 @@ const TASK_NO_RESULTS = 40102;
  * request counts too. Without Redis this throws: no counter, no spending.
  */
 async function reserveLookup(userId: string): Promise<number> {
-  const key = `paa-live:${userId}:${new Date().toISOString().slice(0, 10)}`;
+  const key = lookupKey(userId);
   const redis = getRedis();
   const used = await redis.incr(key);
   await redis.expire(key, 2 * 24 * 60 * 60);
   return used;
 }
 
-/** Google's redirect links name google.com as the source; resolving is free. */
-async function resolveRedirects(
-  provider: DataForSeoSerpProvider,
-  payload: unknown,
-): Promise<unknown> {
-  const urls = collectGotoUrls(payload);
-  if (urls.length === 0) return payload;
-  try {
-    return applyGotoResolutions(payload, await provider.resolveGotoUrls(urls))
-      .payload;
-  } catch (error) {
-    // The questions are paid for; unresolved sources are better than none.
-    log.warn({ err: error }, "could not resolve PAA source redirects");
-    return payload;
-  }
+/** Today's count without using a lookup: what an answer from the cache reports. */
+async function readLookups(userId: string): Promise<number> {
+  const raw = await getRedis().get(lookupKey(userId));
+  return raw === null ? 0 : Number(raw) || 0;
 }
 
 /**
- * The "people also ask" questions of one search term, fetched now. Nothing is
- * tracked or stored.
+ * The "people also ask" questions of one search term, fetched now through the
+ * provider gateway: the answer is cached for the project (a repeat inside the
+ * lifetime costs nothing and is marked `cached`), and every billed lookup is
+ * written to the cost ledger. Nothing is tracked or stored beyond that.
  */
 export async function fetchPaaForMcp(input: {
   userId: string;
@@ -68,45 +55,73 @@ export async function fetchPaaForMcp(input: {
   languageCode?: string;
   device?: SerpKeywordDevice;
   clickDepth: number;
+  /** Refuse when the estimated worst case is above this amount. */
+  maxCostUsd?: number;
 }) {
   const project = await requireOwnedProject(input.userId, input.projectCuid);
   const resolved = await resolveMcpSerpUnit(project, input);
   if (resolved.status !== "ok") return resolved;
   const { unit } = resolved;
 
-  const used = await reserveLookup(input.userId);
-  if (used > PAA_DAILY_LIMIT) {
-    return {
-      status: "daily_limit_reached" as const,
-      dailyLimit: PAA_DAILY_LIMIT,
-      note: "The allowance resets at 00:00 UTC.",
-    };
-  }
-
   const keyword = normalizeSerpKeyword(input.keyword);
-  const provider = new DataForSeoSerpProvider();
-  const payload = await provider.fetchPaaLive({
+  const ctx = {
+    actor: input.userId,
+    projectCuid: input.projectCuid,
+    feature: "paa_live",
+  } as const;
+  const params = {
     keyword,
     locationCode: unit.locationCode,
     languageCode: unit.languageCode,
     device: unit.device,
     clickDepth: input.clickDepth,
-  });
+  };
 
-  const task = getTaskStatus(payload);
-  if (task.statusCode !== TASK_OK && task.statusCode !== TASK_NO_RESULTS) {
-    log.warn({ ...task }, "PAA live lookup failed");
-    return {
-      status: "provider_error" as const,
-      providerStatusCode: task.statusCode,
-      usedToday: used,
-      dailyLimit: PAA_DAILY_LIMIT,
-    };
+  // The allowance counts billed lookups. An answer the cache holds is free, so
+  // it neither uses a lookup nor is refused by the limit.
+  const preview = await fetchPaaLive.estimate(ctx, params);
+  let used: number;
+  if (preview.cached) {
+    used = await readLookups(input.userId);
+  } else {
+    used = await reserveLookup(input.userId);
+    if (used > PAA_DAILY_LIMIT) {
+      return {
+        status: "daily_limit_reached" as const,
+        dailyLimit: PAA_DAILY_LIMIT,
+        note: "The allowance resets at 00:00 UTC.",
+      };
+    }
   }
 
-  const serp = parseSerpPayload(await resolveRedirects(provider, payload));
+  let result;
+  try {
+    result = await fetchPaaLive(ctx, params, {
+      ...(input.maxCostUsd !== undefined
+        ? { maxCostUsd: input.maxCostUsd }
+        : {}),
+    });
+  } catch (error) {
+    if (error instanceof ProviderError && error.code === "provider_failed") {
+      log.warn({ err: error }, "PAA live lookup failed");
+      return {
+        status: "provider_error" as const,
+        providerStatusCode: error.providerStatusCode,
+        usedToday: used,
+        dailyLimit: PAA_DAILY_LIMIT,
+      };
+    }
+    throw error;
+  }
+
+  const serp = result.data;
   log.info(
-    { userId: input.userId, costUsd: serp.cost, usedToday: used },
+    {
+      userId: input.userId,
+      costUsd: result.costUsd,
+      cached: result.cached,
+      usedToday: used,
+    },
     "PAA live lookup",
   );
 
@@ -138,7 +153,9 @@ export async function fetchPaaForMcp(input: {
         },
       ];
     }),
-    costUsd: serp.cost,
+    costUsd: result.costUsd,
+    cached: result.cached,
+    fetchedAt: result.fetchedAt.toISOString(),
     usedToday: used,
     dailyLimit: PAA_DAILY_LIMIT,
   };

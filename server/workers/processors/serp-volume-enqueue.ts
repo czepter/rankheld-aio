@@ -1,5 +1,6 @@
 import { DataForSeoSerpProvider } from "../lib/serp/dataforseo";
-import type { VolumeFetchInput } from "../lib/serp/provider";
+import type { VolumeFetchInput, VolumeTaskPost } from "../lib/serp/provider";
+import { recordPostedVolumeTasks } from "#server/services/provider/task-ledger";
 import { selectPendingVolumeUnits as defaultSelectPending } from "#server/services/serp/volume-pending";
 
 // Keywords Data supports up to 1000 keywords per task. A flat 1000-input batch
@@ -15,9 +16,7 @@ export type SerpVolumeEnqueueJob = {
 };
 
 type VolumeProvider = {
-  enqueueVolume: (
-    inputs: VolumeFetchInput[],
-  ) => Promise<{ providerTaskId: string }[]>;
+  enqueueVolume: (inputs: VolumeFetchInput[]) => Promise<VolumeTaskPost[]>;
 };
 
 export type SerpVolumeEnqueueDeps = {
@@ -53,7 +52,10 @@ export async function processSerpVolumeEnqueue(
   let enqueued = 0;
   for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
     const batch = inputs.slice(i, i + BATCH_SIZE);
-    await provider.enqueueVolume(batch);
+    const tasks = await provider.enqueueVolume(batch);
+    // Posted and billed: one ledger entry per task, charged to the projects
+    // that track its keywords.
+    await recordPostedVolumeTasks(tasks);
     enqueued += batch.length;
   }
 

@@ -12,6 +12,7 @@ import {
   taskEchoedTag,
 } from "#server/workers/lib/serp/dataforseo";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
+import { adjustPostedSerpTaskCost } from "#server/services/provider/task-ledger";
 import {
   announceMeasurement,
   buildMeasurementRow,
@@ -326,12 +327,20 @@ export async function importSerpResult(
       measurement,
       providerTaskId: parsed.providerTaskId,
       measuredAt: finishedAt,
+      costUsd: parsed.cost,
     });
   } else {
     await serpMeasurementRepo.recordFailedResult({
       measurement,
       providerTaskId: parsed.providerTaskId,
+      costUsd: parsed.cost,
     });
+  }
+
+  // A result that reports another cost than the post answer: the ledger's
+  // actual cost follows it (once; a re-import finds nothing left to adjust).
+  if (parsed.providerTaskId) {
+    await adjustPostedSerpTaskCost(parsed.providerTaskId, parsed.cost);
   }
 
   await announceMeasurement({

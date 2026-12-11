@@ -23,6 +23,7 @@ describe("worker task schedules", () => {
       "daily-search-volume",
       "daily-onpage-rollup",
       "gsc-site-health",
+      "daily-maintenance",
     ]);
     expect(schedules[0]).toMatchObject({
       id: "daily-page-discovery",

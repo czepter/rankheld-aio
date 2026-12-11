@@ -305,6 +305,55 @@ export async function listProjectIdsBySerpKeywordId(
     .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
 }
 
+/**
+ * Projects that actively track each of the given units, right now. Consumed by
+ * the cost ledger when a task is posted: every project listed here is charged
+ * for the task. A paused tracking is not listed.
+ */
+export async function listActiveTrackersBySerpKeywordIds(
+  serpKeywordIds: number[],
+): Promise<{ serpKeywordId: number; projectId: number }[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .selectDistinct({
+      serpKeywordId: trackedKeywords.serpKeywordId,
+      projectId: trackedKeywords.projectId,
+    })
+    .from(trackedKeywords)
+    .where(
+      and(
+        inArray(trackedKeywords.serpKeywordId, serpKeywordIds),
+        eq(trackedKeywords.active, true),
+      ),
+    );
+}
+
+/**
+ * Projects that actively track a keyword in one location and language, on any
+ * device. A search-volume task covers exactly these.
+ */
+export async function listActiveTrackersByKeywordUnit(
+  unit: { locationCode: number; languageCode: string },
+  normalizedKeywords: string[],
+): Promise<{ normalizedKeyword: string; projectId: number }[]> {
+  if (normalizedKeywords.length === 0) return [];
+  return db
+    .selectDistinct({
+      normalizedKeyword: serpKeywords.normalizedKeyword,
+      projectId: trackedKeywords.projectId,
+    })
+    .from(trackedKeywords)
+    .innerJoin(serpKeywords, eq(trackedKeywords.serpKeywordId, serpKeywords.id))
+    .where(
+      and(
+        eq(serpKeywords.locationCode, unit.locationCode),
+        eq(serpKeywords.languageCode, unit.languageCode),
+        inArray(serpKeywords.normalizedKeyword, normalizedKeywords),
+        eq(trackedKeywords.active, true),
+      ),
+    );
+}
+
 export async function listWithProjectBySerpKeywordId(
   serpKeywordId: number,
 ): Promise<TrackedKeywordWithProjectRow[]> {

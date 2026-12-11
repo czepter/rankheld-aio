@@ -35,7 +35,12 @@ export async function findOpenSerpKeywordIds(
  * conflicts are swallowed here rather than surfaced.
  */
 export async function insertLogRowsIgnoringDuplicates(
-  rows: { serpKeywordId: number; providerTaskId: string }[],
+  rows: {
+    serpKeywordId: number;
+    providerTaskId: string;
+    /** The `cost` of the task_post answer; null when the provider omitted it. */
+    costUsd?: number | null;
+  }[],
 ): Promise<void> {
   if (rows.length === 0) return;
   await db.insert(serpTaskLog).values(rows).onConflictDoNothing();
@@ -45,14 +50,22 @@ export async function insertLogRowsIgnoringDuplicates(
  * Marks the row for a delivered provider task id retrieved. Unconditional —
  * matches the original inline query verbatim, no `isNull` guard on
  * `retrievedAt`/`abandonedAt` (a no-op if no row matches the task id).
+ *
+ * `costUsd` is the cost the retrieved result reported. It replaces the cost
+ * stored at `task_post` only when it is non-null: a result without a cost
+ * field must not erase what the post answer said.
  */
 export async function markRetrieved(
   providerTaskId: string,
   executor: Omit<typeof db, "$client"> = db,
+  costUsd: number | null = null,
 ): Promise<void> {
   await executor
     .update(serpTaskLog)
-    .set({ retrievedAt: new Date() })
+    .set({
+      retrievedAt: new Date(),
+      ...(costUsd !== null ? { costUsd } : {}),
+    })
     .where(eq(serpTaskLog.providerTaskId, providerTaskId));
 }
 

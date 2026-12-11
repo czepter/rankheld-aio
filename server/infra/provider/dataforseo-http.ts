@@ -1,0 +1,198 @@
+/**
+ * The only place that holds DataForSEO credentials and sends requests to it.
+ *
+ * The queue path (`server/workers/lib/serp/dataforseo.ts`) and the live path
+ * (the provider gateway, `server/services/provider/`) both send through
+ * `dataForSeoRequest`, so "is the provider configured" has one answer and one
+ * timeout policy. Credentials come from the environment because the worker
+ * runs as a standalone bundle without Nuxt runtimeConfig.
+ *
+ * This module knows nothing about services or the database (it sits in
+ * `server/infra`). It throws `DataForSeoTransportError`; the callers translate
+ * that into `ProviderError` (`server/services/provider/errors.ts`).
+ */
+
+export type DataForSeoConfig = {
+  login: string;
+  password: string;
+  baseUrl: string;
+};
+
+export type DataForSeoMethod = "GET" | "POST";
+
+export type DataForSeoRequestOptions = {
+  /** Aborts the request after this many ms. Default per method, see below. */
+  timeoutMs?: number;
+};
+
+/** Live and read calls: the answer is waited for, so the wait is bounded. */
+export const DATAFORSEO_LIVE_TIMEOUT_MS = 30_000;
+/** `task_post` can carry up to 100 tasks and is slower to acknowledge. */
+export const DATAFORSEO_TASK_POST_TIMEOUT_MS = 60_000;
+
+export type DataForSeoTransportErrorKind =
+  /** Login or password missing; nothing was sent. */
+  | "not_configured"
+  /** No answer within the timeout. The request may still have been billed. */
+  | "timeout"
+  /** The connection failed before any response. Cannot have been billed. */
+  | "connection"
+  /** The provider answered with an HTTP error status. */
+  | "http";
+
+export class DataForSeoTransportError extends Error {
+  constructor(
+    readonly kind: DataForSeoTransportErrorKind,
+    message: string,
+    /** HTTP status, for `kind: "http"`. */
+    readonly httpStatus: number | null = null,
+    readonly path: string | null = null,
+  ) {
+    super(message);
+    this.name = "DataForSeoTransportError";
+  }
+}
+
+export function readDataForSeoConfig(): DataForSeoConfig {
+  return {
+    login: process.env.DATAFORSEO_LOGIN ?? "",
+    password: process.env.DATAFORSEO_PASSWORD ?? "",
+    baseUrl: process.env.DATAFORSEO_BASE_URL ?? "https://api.dataforseo.com",
+  };
+}
+
+/** Login and password both non-empty. */
+export function isDataForSeoConfigured(
+  config: Pick<DataForSeoConfig, "login" | "password"> = readDataForSeoConfig(),
+): boolean {
+  return config.login.trim() !== "" && config.password.trim() !== "";
+}
+
+function authHeader(config: DataForSeoConfig): string {
+  return `Basic ${Buffer.from(`${config.login}:${config.password}`).toString("base64")}`;
+}
+
+/** What a transport hands back: the HTTP status and the parsed JSON body. */
+export type DataForSeoRawResponse = { status: number; json: unknown };
+
+export type DataForSeoTransport = (request: {
+  method: DataForSeoMethod;
+  url: string;
+  headers: Record<string, string>;
+  body: string | undefined;
+  signal: AbortSignal;
+}) => Promise<DataForSeoRawResponse>;
+
+const fetchTransport: DataForSeoTransport = async (request) => {
+  const response = await fetch(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body: request.body,
+    signal: request.signal,
+  });
+  let json: unknown = null;
+  try {
+    json = await response.json();
+  } catch {
+    // A non-JSON body is reported by status alone.
+  }
+  return { status: response.status, json };
+};
+
+let transport: DataForSeoTransport = fetchTransport;
+
+/**
+ * Test seam: swaps the function that actually touches the network. Tests pass a
+ * fake that records its calls (no test makes a paid request); `null` restores
+ * the real one. Never called from production code.
+ */
+export function setDataForSeoTransport(next: DataForSeoTransport | null): void {
+  transport = next ?? fetchTransport;
+}
+
+function isAbort(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    ((error as { name?: unknown }).name === "AbortError" ||
+      (error as { name?: unknown }).name === "TimeoutError")
+  );
+}
+
+/**
+ * Sends one request and returns the parsed JSON body.
+ *
+ * - No credentials: throws `not_configured` without sending anything.
+ * - Timeout: throws `timeout`. Never retried by anything; a request that timed
+ *   out may still be billed.
+ * - Failure before a response: `connection` (safe to repeat).
+ * - HTTP status >= 400: `http`, with the status.
+ *
+ * The provider also reports errors inside a 200 response (`status_code` in the
+ * body); reading that is the caller's job, because only the caller knows which
+ * codes are acceptable for its endpoint.
+ */
+export async function dataForSeoRequest(
+  method: DataForSeoMethod,
+  path: string,
+  body?: unknown,
+  options: DataForSeoRequestOptions = {},
+  config: DataForSeoConfig = readDataForSeoConfig(),
+): Promise<unknown> {
+  if (!isDataForSeoConfigured(config)) {
+    throw new DataForSeoTransportError(
+      "not_configured",
+      "DataForSEO credentials are not configured",
+      null,
+      path,
+    );
+  }
+
+  const timeoutMs =
+    options.timeoutMs ??
+    (path.endsWith("/task_post")
+      ? DATAFORSEO_TASK_POST_TIMEOUT_MS
+      : DATAFORSEO_LIVE_TIMEOUT_MS);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await transport({
+      method,
+      url: `${config.baseUrl}${path}`,
+      headers: {
+        Authorization: authHeader(config),
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (response.status >= 400) {
+      throw new DataForSeoTransportError(
+        "http",
+        `DataForSEO ${path} failed: HTTP ${response.status}`,
+        response.status,
+        path,
+      );
+    }
+    return response.json;
+  } catch (error) {
+    if (error instanceof DataForSeoTransportError) throw error;
+    if (isAbort(error) || controller.signal.aborted) {
+      throw new DataForSeoTransportError(
+        "timeout",
+        `DataForSEO ${path} timed out after ${timeoutMs} ms`,
+        null,
+        path,
+      );
+    }
+    throw new DataForSeoTransportError(
+      "connection",
+      `DataForSEO ${path} connection failed: ${error instanceof Error ? error.message : String(error)}`,
+      null,
+      path,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}

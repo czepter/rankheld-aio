@@ -1,4 +1,9 @@
 import { ServiceError } from "#server/services/errors";
+import {
+  COST_ABOVE_MAX_CODE,
+  ProviderError,
+  type ProviderErrorCode,
+} from "#server/services/provider/errors";
 import { componentLogger } from "#server/infra/logger";
 import { SERP_BUDGET_EXCEEDED_CODE } from "~~/shared/utils/account-tracking";
 
@@ -30,6 +35,26 @@ const SAFE_SERVICE_ERROR_MESSAGES: Partial<Record<number, string>> = {
 const SERP_BUDGET_MESSAGE =
   "Monthly SERP budget exceeded: this change would raise the forecast above the monthly SERP budget of the account, so nothing was saved. Add fewer keywords, use a lower fetch_frequency, or ask the user to raise the budget in the account settings.";
 
+/**
+ * Fixed texts for the provider gateway's codes (ADR-010). The code is a public
+ * enum, so an agent can act on it; the provider's own message stays in the log.
+ */
+const PROVIDER_MESSAGES: Record<ProviderErrorCode, string> = {
+  provider_not_configured:
+    "The data provider is not configured on this instance. Ask the operator to add the provider credentials.",
+  provider_out_of_balance:
+    "The data provider account has no balance left. Ask the operator to top it up.",
+  provider_rate_limited:
+    "The data provider is rate limiting requests. Try again in a minute.",
+  provider_timeout:
+    "The data provider did not answer in time. The request may still have been charged; do not repeat it in a loop.",
+  provider_failed:
+    "The data provider could not answer this request. Try again later.",
+};
+
+const COST_ABOVE_MAX_MESSAGE =
+  "The estimated maximum cost is above the maxCostUsd you passed, so nothing was requested. Raise maxCostUsd or ask the user to confirm the price.";
+
 const GENERIC_MESSAGE = "An unexpected error occurred.";
 
 export type SafeMcpError = {
@@ -55,6 +80,16 @@ export function toSafeMcpServiceError(error: unknown): SafeMcpError | null {
 
   if (error.data?.code === SERP_BUDGET_EXCEEDED_CODE) {
     return { statusCode: error.statusCode, message: SERP_BUDGET_MESSAGE };
+  }
+
+  if (error instanceof ProviderError) {
+    return {
+      statusCode: error.statusCode,
+      message: PROVIDER_MESSAGES[error.code],
+    };
+  }
+  if (error.data?.code === COST_ABOVE_MAX_CODE) {
+    return { statusCode: error.statusCode, message: COST_ABOVE_MAX_MESSAGE };
   }
 
   const message = SAFE_SERVICE_ERROR_MESSAGES[error.statusCode];

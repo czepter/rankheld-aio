@@ -22,6 +22,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
+// The cost ledger has its own integration test; here it must not touch the mocked db.
+vi.mock("#server/services/provider/task-ledger", () => ({
+  adjustPostedSerpTaskCost: vi.fn(async () => undefined),
+}));
 // The real logger validates the whole server env on first use.
 vi.mock("#server/infra/logger", () => ({
   componentLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),

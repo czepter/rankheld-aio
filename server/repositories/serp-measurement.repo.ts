@@ -94,6 +94,8 @@ export async function recordMeasuredResult(input: {
   measurement: NewSerpMeasurementRow;
   providerTaskId: string | null;
   measuredAt: Date;
+  /** The cost the retrieved result reported; null keeps the posted cost. */
+  costUsd?: number | null;
 }): Promise<void> {
   await db.transaction(async (tx) => {
     const accepted = await upsertMeasurement(input.measurement, tx);
@@ -106,7 +108,11 @@ export async function recordMeasuredResult(input: {
       tx,
     );
     if (input.providerTaskId) {
-      await serpTaskLogRepo.markRetrieved(input.providerTaskId, tx);
+      await serpTaskLogRepo.markRetrieved(
+        input.providerTaskId,
+        tx,
+        input.costUsd ?? null,
+      );
     }
   });
 }
@@ -119,11 +125,17 @@ export async function recordMeasuredResult(input: {
 export async function recordFailedResult(input: {
   measurement: NewSerpMeasurementRow;
   providerTaskId: string | null;
+  /** The cost the retrieved result reported; null keeps the posted cost. */
+  costUsd?: number | null;
 }): Promise<void> {
   await db.transaction(async (tx) => {
     await upsertMeasurement(input.measurement, tx);
     if (input.providerTaskId) {
-      await serpTaskLogRepo.markRetrieved(input.providerTaskId, tx);
+      await serpTaskLogRepo.markRetrieved(
+        input.providerTaskId,
+        tx,
+        input.costUsd ?? null,
+      );
     }
   });
 }

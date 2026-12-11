@@ -17,6 +17,11 @@
  *   https://dataforseo.com/pricing/keywords-data/google-ads — $0.06 per task.
  * - Poisoned-SERP check: one extra page per task, see SERP_POISON_CHECK_PAGES
  *   (DataForSEO pricing notice, 2026-12-07).
+ * - Live mode (one request, answered at once), checked 2026-12-11 on the same
+ *   pricing page: "Live mode ... Per SERP 10 results $0.002". Resolving poisoned
+ *   results adds one base price (the page: "+1 base price, total = 2x base
+ *   price"), expanding "people also ask" questions adds "+$0.00015 per click"
+ *   (the live endpoint accepts a click depth of 1 to 4).
  * - The device adds no surcharge.
  *
  * Prices change. Update the values AND `SERP_COST_PRICES_AS_OF` together; the
@@ -36,6 +41,12 @@ export const SERP_RESULTS_PER_PAGE = 10;
  * $0.0024, Live normal $0.002 → $0.004 (each for a 10-result task).
  */
 export const SERP_POISON_CHECK_PAGES = 1;
+
+/** USD per page of 10 organic results in Live mode (answered in the same request). */
+export const SERP_LIVE_PAGE_USD = 0.002;
+
+/** USD per expanded "people also ask" question on a live SERP request. */
+export const PAA_CLICK_USD = 0.00015;
 
 /** Task price factor when the keyword uses a search operator. */
 export const SERP_OPERATOR_MULTIPLIER = 5;

@@ -108,6 +108,14 @@ const TABLES = [
   "admin_mcp_invocations",
   // Cascades from "user"; named so a key never survives into another test.
   "mcp_api_keys",
+  // Provider gateway (ADR-010). The two rollups have no foreign key at all and
+  // the other three cascade from projects/user; all five are named so a ledger
+  // row never survives into another test.
+  "provider_charges",
+  "provider_cost_entries",
+  "provider_cost_daily",
+  "provider_actual_daily",
+  "provider_response_cache",
 ] as const;
 
 /**
