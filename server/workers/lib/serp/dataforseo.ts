@@ -25,12 +25,14 @@ const log = componentLogger("serp");
 
 /**
  * DataForSEO backend — the only vendor-specific file (see the DataForSEO spec).
- * Standard queue + postback only; no live endpoint. Credentials are account-wide
- * (HTTP Basic), read from the environment because the worker runs as a
- * standalone bundle without Nuxt runtimeConfig.
+ * Tracking uses the standard queue + postback; the live endpoint serves only
+ * on-demand PAA research. Credentials are account-wide (HTTP Basic), read from
+ * the environment because the worker runs as a standalone bundle without Nuxt
+ * runtimeConfig.
  */
 
 const SERP_TASK_POST_PATH = "/v3/serp/google/organic/task_post";
+const SERP_LIVE_PATH = "/v3/serp/google/organic/live/advanced";
 const VOLUME_TASK_POST_PATH =
   "/v3/keywords_data/google_ads/search_volume/task_post";
 const SERP_TASKS_READY_PATH = "/v3/serp/google/organic/tasks_ready";
@@ -865,6 +867,35 @@ export function buildSerpTaskPostBody(
   }));
 }
 
+export type PaaLiveInput = {
+  keyword: string;
+  locationCode: number;
+  languageCode: string;
+  device: SerpFetchInput["device"];
+  /** Questions Google is made to open, 0-4; each click is billed. */
+  clickDepth: number;
+};
+
+export function buildPaaLiveBody(
+  input: PaaLiveInput,
+): Record<string, unknown>[] {
+  return [
+    {
+      keyword: input.keyword,
+      location_code: input.locationCode,
+      language_code: input.languageCode,
+      device: input.device,
+      os: input.device === "mobile" ? "android" : "windows",
+      // One result page is the cheapest billing unit and already has the block.
+      depth: 10,
+      resolve_poisoned_results: true,
+      ...(input.clickDepth > 0
+        ? { people_also_ask_click_depth: input.clickDepth }
+        : {}),
+    },
+  ];
+}
+
 export function buildVolumeTaskPostBody(
   inputs: readonly VolumeFetchInput[],
   postbackUrl: string | null,
@@ -969,6 +1000,11 @@ export class DataForSeoSerpProvider
 
   parse(payload: unknown): SerpResult {
     return parseSerpPayload(payload);
+  }
+
+  /** One-off SERP for PAA research, answered in the same request. */
+  async fetchPaaLive(input: PaaLiveInput): Promise<unknown> {
+    return this.post(SERP_LIVE_PATH, buildPaaLiveBody(input));
   }
 
   async enqueueVolume(

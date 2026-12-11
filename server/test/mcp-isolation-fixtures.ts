@@ -53,6 +53,18 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
       date_range: range,
     }),
   },
+  rankheld_list_paa_questions: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      tracked_keyword_cuid: ids.children.tracked_keyword,
+    }),
+  },
+  rankheld_fetch_paa: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      keyword: "isolation probe",
+    }),
+  },
   rankheld_search_serp_locations: { input: () => ({}) },
   rankheld_list_serp_keywords: { input: onlyProject },
   rankheld_add_serp_keywords: {

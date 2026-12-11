@@ -435,6 +435,34 @@ export async function listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
     .orderBy(serpRankings.date);
 }
 
+/**
+ * Only the feature items of each measured day in `[startDate, endDate]`,
+ * oldest first. Consumed by the MCP PAA research list, which has no use for
+ * the much larger organic `items` payload.
+ */
+export async function listFeatureItemsBySerpKeywordIdsInRange(
+  serpKeywordIds: number[],
+  startDate: string,
+  endDate: string,
+) {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select({
+      serpKeywordId: serpRankings.serpKeywordId,
+      date: serpRankings.date,
+      featureItems: serpRankings.featureItems,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        gte(serpRankings.date, startDate),
+        lte(serpRankings.date, endDate),
+      ),
+    )
+    .orderBy(serpRankings.date);
+}
+
 export type LatestDayRankingRow = {
   serpKeywordId: number;
   items: unknown;

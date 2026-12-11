@@ -29,6 +29,20 @@ vi.mock("#server/utils/mcp/tools/handlers", async (importOriginal) => {
   };
 });
 
+// The live PAA lookup is billed: never call the provider from a test.
+vi.mock("#server/workers/lib/serp/dataforseo", async (importOriginal) => {
+  const original =
+    await importOriginal<
+      typeof import("#server/workers/lib/serp/dataforseo")
+    >();
+  class OfflineProvider extends original.DataForSeoSerpProvider {
+    override async fetchPaaLive() {
+      return { tasks: [{ status_code: 20000, result: [] }] };
+    }
+  }
+  return { ...original, DataForSeoSerpProvider: OfflineProvider };
+});
+
 // No queues in this suite: only the rows matter.
 vi.mock("#server/utils/serp-keyword-added", () => ({
   afterTrackedKeywordsAdded: async () => {},

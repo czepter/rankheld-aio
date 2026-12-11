@@ -14,7 +14,8 @@ import type {
  * interfaces (hypertable writes, UI, alerts) stays vendor-neutral so a second
  * backend (self-scrape) can be swapped in without touching callers.
  *
- * Standard queue + postback only — NO live endpoint (decision in the spec).
+ * Tracking is standard queue + postback only (decision in the spec). On-demand
+ * PAA research uses the live endpoint and is not part of these interfaces.
  */
 
 export type SerpFetchInput = {

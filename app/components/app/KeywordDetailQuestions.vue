@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import type { SerpFeatureItem, SerpSnapshot } from "~~/shared/types/serp-rankings";
-import { findOwnProfile } from "~~/shared/utils/own-profiles";
+import type {
+  SerpFeatureItem,
+  SerpSnapshot,
+} from "~~/shared/types/serp-rankings";
+import { isOwnSerpSource } from "~~/shared/utils/own-profiles";
 import { serpQuestions } from "~/utils/serp-snapshot-insights";
 
 /* The "people also ask" questions of this SERP and who answers each. Whether
@@ -13,28 +16,18 @@ const props = withDefaults(
   { ownProfileUrls: () => [] },
 );
 
-const ownNeedle = computed(() =>
-  props.snapshot.ownDomain.replace(/^www\./, "").toLowerCase(),
-);
-
 function isOwnSource(item: SerpFeatureItem): boolean {
-  const domain = item.domain?.replace(/^www\./, "").toLowerCase();
-  if (
-    domain &&
-    (domain === ownNeedle.value || domain.endsWith(`.${ownNeedle.value}`))
-  ) {
-    return true;
-  }
-  return (
-    item.url !== null && findOwnProfile(item.url, props.ownProfileUrls) !== null
-  );
+  return isOwnSerpSource(item, props.snapshot.ownDomain, props.ownProfileUrls);
 }
 
 const questions = computed(() => serpQuestions(props.snapshot, isOwnSource));
 </script>
 
 <template>
-  <RhRowList v-if="questions.length > 0" :title="$t('serp.detail.questions.title')">
+  <RhRowList
+    v-if="questions.length > 0"
+    :title="$t('serp.detail.questions.title')"
+  >
     <ul class="divide-y divide-line-soft">
       <li v-for="item in questions" :key="item.question" class="py-2.5">
         <p class="text-sm text-fg">{{ item.question }}</p>

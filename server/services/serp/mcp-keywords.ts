@@ -118,21 +118,24 @@ export type McpAddSerpKeywordsResult =
     };
 
 /**
- * Same write as the web UI's "add keywords". Unlike the UI, which can only
- * send codes from its pickers, an MCP client can send any code, so explicit
- * ones are checked against the reference lists before anything is billed.
+ * Where and how to search, for MCP calls that cost money. Unlike the UI, which
+ * can only send codes from its pickers, an MCP client can send any code, so
+ * explicit ones are checked against the reference lists before anything is
+ * billed.
  */
-export async function addSerpKeywordsForMcp(
-  input: McpAddSerpKeywordsInput,
-): Promise<McpAddSerpKeywordsResult> {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
-
+export async function resolveMcpSerpUnit(
+  project: Awaited<ReturnType<typeof requireOwnedProject>>,
+  input: Pick<
+    McpAddSerpKeywordsInput,
+    "locationCode" | "languageCode" | "device" | "fetchFrequency"
+  >,
+) {
   let location: DataForSeoLocationDto | null = null;
   if (input.locationCode !== undefined) {
     location = await getLocationByCode(input.locationCode);
     if (!location) {
       return {
-        status: "unknown_location_code",
+        status: "unknown_location_code" as const,
         locationCode: input.locationCode,
       };
     }
@@ -142,7 +145,7 @@ export async function addSerpKeywordsForMcp(
     const languages = await listLanguages();
     if (!languages.some((l) => l.languageCode === input.languageCode)) {
       return {
-        status: "unknown_language_code",
+        status: "unknown_language_code" as const,
         languageCode: input.languageCode,
       };
     }
@@ -168,6 +171,19 @@ export async function addSerpKeywordsForMcp(
     device: input.device,
     fetchFrequency: input.fetchFrequency,
   });
+
+  return { status: "ok" as const, unit, fetchFrequency, location };
+}
+
+/** Same write as the web UI's "add keywords". */
+export async function addSerpKeywordsForMcp(
+  input: McpAddSerpKeywordsInput,
+): Promise<McpAddSerpKeywordsResult> {
+  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const resolved = await resolveMcpSerpUnit(project, input);
+  if (resolved.status !== "ok") return resolved;
+  const { unit, fetchFrequency } = resolved;
+  let { location } = resolved;
 
   const result = await createTrackedKeywords(project.id, input.keywords, {
     ...unit,
