@@ -27,6 +27,7 @@ export type UpsertRankingInput = {
   items: unknown;
   features: string[];
   featureItems: unknown;
+  aiOverviewSections: unknown;
   resultCount: number;
   seResultsCount: number | null;
   checkUrl: string | null;
@@ -59,6 +60,7 @@ export async function upsertRanking(
         items: row.items,
         features: row.features,
         featureItems: row.featureItems,
+        aiOverviewSections: row.aiOverviewSections,
         resultCount: row.resultCount,
         seResultsCount: row.seResultsCount,
         checkUrl: row.checkUrl,
@@ -80,6 +82,7 @@ export type RankingPayloadExtras = {
   items: unknown;
   features: string[];
   featureItems: unknown;
+  aiOverviewSections: unknown;
   resultCount: number;
   seResultsCount: number | null;
   checkUrl: string | null;
@@ -110,6 +113,7 @@ export async function updateRankingPayloadExtras(
       items: row.items,
       features: row.features,
       featureItems: row.featureItems,
+      aiOverviewSections: row.aiOverviewSections,
       resultCount: row.resultCount,
       seResultsCount: row.seResultsCount,
       checkUrl: row.checkUrl,

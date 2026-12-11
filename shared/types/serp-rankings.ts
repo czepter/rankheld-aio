@@ -88,6 +88,17 @@ export type SerpFeatureItem = {
    * on rows parsed before it was captured. For related_searches the query
    * text is carried in `title`. */
   question?: string | null;
+  /** On ai_overview citations: the text of the cited page the answer was built
+   * from. Absent on other types, on rows parsed before it was captured and
+   * when the provider sent none. */
+  passage?: string | null;
+};
+
+/** One part of an AI overview's answer and the pages it names for it. */
+export type SerpAiOverviewSection = {
+  title: string | null;
+  text: string;
+  sourceUrls: string[];
 };
 
 /** Per-keyword competitor rollup carried on the tracked-keywords listing. */
@@ -240,6 +251,8 @@ export type KeywordRankingDetail = {
     measuredDays: number;
     onPageDays: number;
     ownDays: number;
+    /** Days each cited domain (without www) was among the sources. */
+    sourceDays: Record<string, number>;
   };
   /** GSC average position for the matching normalized query. Always covers the last 28 days up to today, independent of the selected date range; null if no GSC match. */
   gscAvgPosition: number | null;
@@ -433,6 +446,9 @@ export type SerpSnapshot = {
   features: SerpFeatureFlag[];
   /** Non-organic feature-block entries with position + owner, see SerpFeatureItem. */
   featureItems: SerpFeatureItem[];
+  /** The day's AI overview answer; empty without one, or for rows measured
+   * before the text was stored. */
+  aiOverviewSections: SerpAiOverviewSection[];
   /** Per-feature ownership derived from featureItems; a flag absent here just means no item-level data (older row or an itemless feature type), not "not owned". */
   featureOwnership: Partial<Record<SerpFeatureFlag, "owned" | "present">>;
   /** null when there's no earlier measured day to diff against. */

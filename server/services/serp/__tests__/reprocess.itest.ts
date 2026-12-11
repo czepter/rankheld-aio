@@ -133,6 +133,50 @@ describeIntegration("reprocess stored raw SERP payloads", () => {
     });
   });
 
+  it("fills in the AI overview's wording from the stored copy", async () => {
+    await withCleanDb(async () => {
+      const { id } = await unit();
+      const withOverview = structuredClone(payload);
+      (withOverview.tasks[0]!.result[0]!.items as unknown[]).push({
+        type: "ai_overview",
+        items: [
+          {
+            type: "ai_overview_element",
+            text: "Antwort",
+            references: [
+              {
+                url: "https://rival.example/p",
+                domain: "rival.example",
+                text: "Passage",
+              },
+            ],
+          },
+        ],
+      });
+      const row = await storedRow(id, "2026-09-01", withOverview);
+
+      await reprocessStoredRawPayload(row);
+
+      const [after] = await db
+        .select({
+          sections: serpRankings.aiOverviewSections,
+          featureItems: serpRankings.featureItems,
+        })
+        .from(serpRankings)
+        .where(eq(serpRankings.serpKeywordId, id));
+      expect(after!.sections).toEqual([
+        {
+          title: null,
+          text: "Antwort",
+          sourceUrls: ["https://rival.example/p"],
+        },
+      ]);
+      expect(after!.featureItems).toContainEqual(
+        expect.objectContaining({ type: "ai_overview", passage: "Passage" }),
+      );
+    });
+  });
+
   it("writes nothing in a dry run and reports what it would do", async () => {
     await withCleanDb(async () => {
       const { id } = await unit();

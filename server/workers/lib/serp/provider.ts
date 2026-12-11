@@ -1,4 +1,5 @@
 import type {
+  SerpAiOverviewSection,
   SerpFeatureFlag,
   SerpFeatureItem,
   SerpResultItem,
@@ -35,6 +36,8 @@ export type SerpResult = {
   features: SerpFeatureFlag[];
   /** Non-organic feature-block entries with position + owner, see SerpFeatureItem. */
   featureItems: SerpFeatureItem[];
+  /** The AI overview's answer; empty when the page has none. */
+  aiOverviewSections: SerpAiOverviewSection[];
   resultCount: number;
   /** SERP-level metadata straight off the result row; null/empty when absent. */
   seResultsCount: number | null;

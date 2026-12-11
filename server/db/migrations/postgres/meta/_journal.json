@@ -414,6 +414,13 @@
       "when": 1788200000023,
       "tag": "0058_mcp_api_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1788200000024,
+      "tag": "0059_serp_ai_overview_sections",
+      "breakpoints": true
     }
   ]
 }
