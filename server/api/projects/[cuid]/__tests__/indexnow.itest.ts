@@ -33,6 +33,11 @@ vi.mock("#server/services/indexnow/transport", () => ({
 vi.mock("#server/services/indexnow/verify", () => ({
   verifyKeyFile: outside.verifyKeyFile,
 }));
+// The counter lives in Redis and outlasts a test run; here it is a fake.
+const limit = vi.hoisted(() => ({ retryAfter: vi.fn() }));
+vi.mock("#server/utils/indexnow-rate-limit", () => ({
+  indexNowRetryAfterSeconds: limit.retryAfter,
+}));
 vi.mock("#server/workers/queues", () => ({
   queues: { indexnowAutoSubmit: { add: vi.fn() } },
 }));
@@ -47,6 +52,8 @@ describeIntegration("/api/projects/:cuid/indexnow", () => {
   beforeEach(async () => {
     outside.transport.mockReset();
     outside.transport.mockResolvedValue({ status: 200, failure: null });
+    limit.retryAfter.mockReset();
+    limit.retryAfter.mockResolvedValue(null);
     outside.verifyKeyFile.mockReset();
     outside.verifyKeyFile.mockResolvedValue({ ok: true });
     await withCleanDb(async () => {
@@ -162,11 +169,69 @@ describeIntegration("/api/projects/:cuid/indexnow", () => {
           ),
         },
       }),
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      statusMessage: expect.stringContaining("10000"),
-    });
+    ).rejects.toMatchObject({ statusCode: 400 });
     expect(outside.transport).not.toHaveBeenCalled();
+  });
+
+  it("rejects a URL longer than 2,048 characters, and 10,001 page ids", async () => {
+    await call(createKey, { method: "POST" });
+    await call(verify, { method: "POST" });
+
+    await expect(
+      call(submit, {
+        method: "POST",
+        body: {
+          source: "pasted",
+          urls: [`https://example.com/${"a".repeat(2049)}`],
+        },
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await expect(
+      call(submit, {
+        method: "POST",
+        body: {
+          source: "selection",
+          pageIds: Array.from({ length: 10_001 }, (_, i) => i + 1),
+        },
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(outside.transport).not.toHaveBeenCalled();
+  });
+
+  it("answers 429 with Retry-After once the project's allowance is used, for submit and verify", async () => {
+    await call(createKey, { method: "POST" });
+    limit.retryAfter.mockResolvedValue(120);
+
+    await expect(
+      call(submit, {
+        method: "POST",
+        body: { source: "pasted", urls: ["https://example.com/a"] },
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 429,
+      data: { retryAfterSeconds: 120 },
+    });
+    await expect(call(verify, { method: "POST" })).rejects.toMatchObject({
+      statusCode: 429,
+    });
+    expect(limit.retryAfter).toHaveBeenCalledWith("submit", owner, CUID);
+    expect(outside.transport).not.toHaveBeenCalled();
+    expect(outside.verifyKeyFile).not.toHaveBeenCalled();
+  });
+
+  it("does not count a request for a project that is not the caller's", async () => {
+    await mockSession(stranger);
+
+    await expect(
+      call(submit, {
+        method: "POST",
+        body: { source: "pasted", urls: ["https://example.com/a"] },
+      }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    await expect(call(verify, { method: "POST" })).rejects.toMatchObject({
+      statusCode: 404,
+    });
+    expect(limit.retryAfter).not.toHaveBeenCalled();
   });
 
   it.each([

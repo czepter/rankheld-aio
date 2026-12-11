@@ -6,6 +6,7 @@ import {
   previewSubmission,
   submitUrls,
 } from "#server/services/indexnow/submit";
+import { indexNowRetryAfterSeconds } from "#server/utils/indexnow-rate-limit";
 import type { UserToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 import { INDEXNOW_MAX_URLS_PER_REQUEST } from "~~/shared/utils/indexnow";
 
@@ -38,7 +39,7 @@ export const rankheldSubmitIndexNowDef: UserToolDef<SubmitInput> = {
   inputSchema: submitInput,
   outputSchema: z.looseObject({}),
   destructive: true,
-  annotations: { destructiveHint: false, idempotentHint: true },
+  annotations: { destructiveHint: false, idempotentHint: false },
   scope: "rankheld:indexing:write",
   access: { project: { param: "project_cuid" } },
   dryRun: async ({ input, ctx }) =>
@@ -48,9 +49,22 @@ export const rankheldSubmitIndexNowDef: UserToolDef<SubmitInput> = {
       toServiceInput(input),
     ),
   run: async ({ input, ctx }) => {
+    const userId = userAuthFromCtx(ctx).userId;
+    const retryAfter = await indexNowRetryAfterSeconds(
+      "submit",
+      userId,
+      input.project_cuid,
+    );
+    if (retryAfter !== null) {
+      return {
+        status: "rate_limited",
+        message: "Too many submissions for this project, try again later",
+        retryAfterSeconds: retryAfter,
+      };
+    }
     try {
       const result = await submitUrls(
-        userAuthFromCtx(ctx).userId,
+        userId,
         input.project_cuid,
         toServiceInput(input),
       );
