@@ -666,7 +666,6 @@ export default {
       latest: "Zuletzt:",
       newestFirst: "Die neuesten {count} Seiten",
       noPagesYet: "Noch keine Seite geprüft.",
-      afterwards: "· Auswertung nach Abschluss",
     },
     run: {
       title: "Audit vom {date}",
