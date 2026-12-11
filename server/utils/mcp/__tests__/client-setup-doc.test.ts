@@ -29,6 +29,12 @@ describe("MCP client setup guide", () => {
     );
   });
 
+  it("documents API keys for clients without OAuth", () => {
+    expect(setupGuide).toContain("## API keys");
+    expect(setupGuide).toContain("is shown once");
+    expect(setupGuide).toContain('bearer_token_env_var = "RANKHELD_MCP_TOKEN"');
+  });
+
   it("does not document private local MCP connector configuration", () => {
     expect(setupGuide).not.toContain("/Users/christian");
     expect(setupGuide).not.toContain("n8n.czpt.de");

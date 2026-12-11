@@ -12,5 +12,6 @@ export function userAuthFromCtx(ctx: ToolRunContext): McpRequestAuth {
     scopes: p.scopes as McpScope[],
     resource: "",
     tokenId: "",
+    projectCuids: p.projectCuids,
   };
 }

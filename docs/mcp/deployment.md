@@ -26,7 +26,7 @@ All `/api/mcp*` requests must be sticky-routed based on the `Mcp-Session-Id` hea
 
 ## Mis-Route Fallback: 404 Re-initialization
 
-The same 404 answers a request whose token carries other scopes than the session was initialised with (for example after the user narrowed the consent). The session is closed first.
+The same 404 answers a request whose token carries other scopes than the session was initialised with (for example after the user narrowed the consent), or an API key whose project selection changed. The session is closed first.
 
 If a request for an existing session lands on a non-owner instance (e.g. due to a load balancer miss or instance restart), the session manager throws `SessionNotFoundHere` and returns HTTP 404.
 
@@ -50,7 +50,7 @@ REDIS_URL=redis://redis-host:6379
 
 Each session record is stored at `mcp:user:session:{sessionId}` and contains:
 
-- `principal`: authenticated user identity (userId, clientId, scopes)
+- `principal`: authenticated user identity (userId, clientId, scopes, and for a limited API key its projectCuids). The key itself is never stored here
 - `ownerInstanceId`: the instance ID holding the live transport
 - `createdAt`: session initialization timestamp
 - `lastSeenAt`: last request timestamp

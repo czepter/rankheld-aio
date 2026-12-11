@@ -1,3 +1,6 @@
+import type { ApiKeyGrant } from "#server/services/mcp/api-keys";
+import { MCP_API_KEY_PREFIX } from "~~/shared/utils/mcp-api-keys";
+
 import type { McpScope } from "./metadata";
 import type { McpOAuthStore, McpTokenIssuerOptions } from "./oauth";
 import { parseScopes } from "./scope";
@@ -9,6 +12,8 @@ export type McpRequestAuth = {
   scopes: McpScope[];
   resource: string;
   tokenId: string;
+  /** Set when the credential is limited to these projects. */
+  projectCuids?: readonly string[] | null;
 };
 
 export type McpHttpError = Error & {
@@ -49,6 +54,8 @@ export async function requireMcpBearerAuth(
   tokenOptions: McpTokenIssuerOptions,
   metadataUrl: string,
   isActiveUser: (userId: string) => Promise<boolean>,
+  /** Resources that accept user API keys pass this; the others never do. */
+  authenticateApiKey?: (key: string) => Promise<ApiKeyGrant | null>,
 ): Promise<McpRequestAuth> {
   const token = bearerToken(authorization);
   if (!token) {
@@ -56,6 +63,28 @@ export async function requireMcpBearerAuth(
   }
 
   try {
+    if (authenticateApiKey && token.startsWith(MCP_API_KEY_PREFIX)) {
+      const grant = await authenticateApiKey(token);
+      // Same answer as for any other bad token: unknown, revoked, expired
+      // and banned look alike.
+      if (!grant) {
+        throw mcpAuthError(
+          401,
+          "Invalid MCP bearer token",
+          metadataUrl,
+          "invalid_token",
+        );
+      }
+      return {
+        userId: grant.userId,
+        clientId: grant.clientId,
+        scopes: grant.scopes,
+        resource: tokenOptions.audience,
+        tokenId: grant.keyId,
+        projectCuids: grant.projectCuids,
+      };
+    }
+
     const claims = await verifyMcpAccessToken(token, tokenOptions);
     const client = await store.findClient(claims.client_id);
     if (!client || client.revokedAt) {

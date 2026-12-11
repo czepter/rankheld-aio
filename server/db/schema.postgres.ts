@@ -538,6 +538,33 @@ export const mcpToolInvocations = pgTable(
   }),
 );
 
+// A user's own bearer keys for MCP clients without OAuth. Only the SHA-256 of
+// a key is stored. `projectIds` null means every project of the user; an array
+// is the selection, and a deleted project simply stops matching.
+export const mcpApiKeys = pgTable(
+  "mcp_api_keys",
+  {
+    ...idColumns("mcp_api_keys"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    keyHash: text("key_hash").notNull(),
+    scopes: text("scopes").array().notNull(),
+    projectIds: bigint("project_ids", { mode: "number" }).array(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    keyHashIdx: uniqueIndex("mcp_api_keys_key_hash_idx").on(table.keyHash),
+    userIdIdx: index("mcp_api_keys_user_id_idx").on(table.userId),
+  }),
+);
+
 export const adminMcpInvocations = pgTable(
   "admin_mcp_invocations",
   {

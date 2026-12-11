@@ -8,7 +8,7 @@ Rankheld is a self-hosted SEO tool. It archives Google Search Console data, meas
 - **OnPage.** Page discovery from Search Console data and sitemaps, a per-page status check (status code, redirect chain, canonical, meta robots, robots.txt, title), sitemap membership over time, page groups, and Lighthouse runs through Browserless.
 - **SERP tracking.** Tracked keywords and keyword groups, competitors, search volume, ranking history per keyword, alert mails and a weekly summary mail. Needs a DataForSEO account.
 - **Annotations.** Dated notes on a project's timeline.
-- **MCP.** An MCP server with user tools (projects, performance, annotations, SERP history, keyword target pages, sync events) and admin tools (queues, schedules, DataForSEO recovery, SERP diagnostics). OAuth for clients, optional static bearer token for the admin tools. See [docs/architecture/mcp-client-setup.md](docs/architecture/mcp-client-setup.md) and [docs/architecture/mcp-runbook.md](docs/architecture/mcp-runbook.md).
+- **MCP.** An MCP server with user tools (projects, performance, annotations, SERP history, keyword target pages, sync events) and admin tools (queues, schedules, DataForSEO recovery, SERP diagnostics). OAuth for clients, user API keys for clients without OAuth, optional static bearer token for the admin tools. See [docs/architecture/mcp-client-setup.md](docs/architecture/mcp-client-setup.md) and [docs/architecture/mcp-runbook.md](docs/architecture/mcp-runbook.md).
 - **Admin.** User management, worker and queue overview at `/admin/workers`, DataForSEO console at `/admin/dataforseo`.
 - **Languages.** German (default) and English.
 

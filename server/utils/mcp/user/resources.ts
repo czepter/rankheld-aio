@@ -24,6 +24,7 @@ function authFromPrincipal(principal: OAuthUserPrincipal): McpRequestAuth {
     scopes: principal.scopes as McpScope[],
     resource: "",
     tokenId: "",
+    projectCuids: principal.projectCuids,
   };
 }
 
