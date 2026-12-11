@@ -13,6 +13,7 @@ import type {
   SerpFetchInput,
   SerpProvider,
   SerpResult,
+  SerpTaskPost,
   VolumeFetchInput,
   VolumeResult,
   VolumeTaskPost,
@@ -929,15 +930,30 @@ export function buildVolumeTaskPostBody(
  * provider_task_id per dispatched unit even when some tasks in the batch
  * come back without an id. `costUsd` is the `cost` of the task_post answer,
  * null when the provider left it out.
+ *
+ * Every task carries its own `status_code`. A task outside 2xxxx was refused
+ * (40210 for an empty balance, 40501 for a bad parameter): it has no accepted
+ * task id for us, whatever the envelope says, and is reported through
+ * `rejectedStatusCode`. A task without a `status_code` counts as accepted.
  */
-function extractSerpTaskIdsAligned(
-  payload: unknown,
-): { providerTaskId: string | null; costUsd: number | null }[] {
+function extractSerpTaskIdsAligned(payload: unknown): {
+  providerTaskId: string | null;
+  costUsd: number | null;
+  rejectedStatusCode?: number;
+}[] {
   const task =
     isRecord(payload) && Array.isArray(payload.tasks) ? payload : null;
   if (!task) return [];
   return (task.tasks as unknown[]).map((t) => {
     const id = isRecord(t) ? asString(t.id) : "";
+    const statusCode = isRecord(t) ? asNumberOrNull(t.status_code) : null;
+    if (statusCode !== null && (statusCode < 20000 || statusCode >= 30000)) {
+      return {
+        providerTaskId: null,
+        costUsd: null,
+        rejectedStatusCode: statusCode,
+      };
+    }
     return {
       providerTaskId: id.length > 0 ? id : null,
       costUsd: isRecord(t) ? asNumberOrNull(t.cost) : null,
@@ -975,9 +991,7 @@ export class DataForSeoSerpProvider
     }
   }
 
-  async enqueue(
-    inputs: SerpFetchInput[],
-  ): Promise<{ providerTaskId: string | null; costUsd: number | null }[]> {
+  async enqueue(inputs: SerpFetchInput[]): Promise<SerpTaskPost[]> {
     if (inputs.length === 0) return [];
     const body = buildSerpTaskPostBody(inputs, this.config.postbackUrl);
     const payload = await this.post(SERP_TASK_POST_PATH, body);

@@ -18,6 +18,13 @@ import type { ProviderName } from "~~/shared/utils/provider-features";
  * transaction is open.
  */
 
+/**
+ * Appended to the endpoint of an entry that records money the provider MAY have
+ * billed (a timeout, a connection that broke after sending). Its cost is the
+ * estimate, not a reported amount. Limits count it like any other cost.
+ */
+export const UNCONFIRMED_ENDPOINT_SUFFIX = "#unconfirmed";
+
 export type LedgerEntryInput = {
   provider: ProviderName;
   feature: string;
