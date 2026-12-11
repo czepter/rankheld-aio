@@ -30,6 +30,7 @@ import {
   rankheldGetMeasureBoard,
 } from "./annotations";
 import { rankheldAnalyticsReport } from "./analytics";
+import { rankheldListPageOpportunities } from "./page-opportunities";
 import { rankheldAnalyzePerformance } from "./performance";
 import { rankheldGetSerpKeywordHistory } from "./serp-history";
 import { rankheldListPaaQuestions } from "./paa-questions";
@@ -247,6 +248,11 @@ export function createRankheldMcpToolHandlers() {
     rankheld_analytics_report: ({ input, auth }: ToolHandlerInput) =>
       rankheldAnalyticsReport(
         input as Parameters<typeof rankheldAnalyticsReport>[0],
+        auth,
+      ),
+    rankheld_list_page_opportunities: ({ input, auth }: ToolHandlerInput) =>
+      rankheldListPageOpportunities(
+        input as Parameters<typeof rankheldListPageOpportunities>[0],
         auth,
       ),
     rankheld_list_recommendations: ({ input, auth }: ToolHandlerInput) =>

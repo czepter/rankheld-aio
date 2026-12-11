@@ -28,6 +28,7 @@ vi.mock("#server/utils/mcp/tools/handlers", () => ({
     rankheld_remove_own_profiles: vi.fn().mockResolvedValue({}),
     rankheld_list_recommendations: vi.fn().mockResolvedValue({ cards: [] }),
     rankheld_analytics_report: vi.fn().mockResolvedValue({ rows: [] }),
+    rankheld_list_page_opportunities: vi.fn().mockResolvedValue({ rows: [] }),
     rankheld_list_sync_events: vi.fn().mockResolvedValue({ events: [] }),
     rankheld_get_annotation_timeline: vi
       .fn()
@@ -113,6 +114,7 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
       report: "organic_summary",
       date_range: { from: "2026-01-01", to: "2026-01-31" },
     },
+    rankheld_list_page_opportunities: { project_cuid: "p1" },
     rankheld_list_sync_events: { project_cuid: "p1" },
     rankheld_get_annotation_timeline: { project_cuid: "p1" },
     rankheld_get_measure_board: { project_cuid: "p1" },
@@ -153,6 +155,7 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_remove_own_profiles: "rankheld:keyword:write",
     rankheld_list_recommendations: "rankheld:analysis:read",
     rankheld_analytics_report: "rankheld:analytics:read",
+    rankheld_list_page_opportunities: "rankheld:analytics:read",
     rankheld_list_sync_events: "rankheld:analysis:read",
     rankheld_get_annotation_timeline: "rankheld:analysis:read",
     rankheld_get_measure_board: "rankheld:analysis:read",
