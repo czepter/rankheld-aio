@@ -36,6 +36,32 @@ export function formatSyncDate(value: string | null | undefined) {
   return match ? `${match[3]}.${match[2]}.${match[1]}` : "-";
 }
 
+const MS_PER_DAY = 86_400_000;
+const DAYS_PER_MONTH = 30.44;
+
+/**
+ * The span of the stored data across all levels. It grows past the configured
+ * import window, because every sync adds days and none are removed.
+ */
+export function storedDataRange(
+  levels: { firstDate: string | null; lastDate: string | null }[],
+) {
+  const firstDate = levels.flatMap((l) => l.firstDate ?? []).sort()[0];
+  const lastDate = levels
+    .flatMap((l) => l.lastDate ?? [])
+    .sort()
+    .at(-1);
+  if (!firstDate || !lastDate) return null;
+
+  const days =
+    Math.round((Date.parse(lastDate) - Date.parse(firstDate)) / MS_PER_DAY) + 1;
+  const months = Math.round(days / DAYS_PER_MONTH);
+  const length =
+    months >= 2 ? `${months} Monate` : days === 1 ? "1 Tag" : `${days} Tage`;
+
+  return { firstDate, lastDate, length };
+}
+
 export type SyncLevelChip = {
   tone: "ok" | "blue" | "neutral" | "bad";
   label: string;

@@ -8,6 +8,7 @@ import {
   isNotNull,
   like,
   lt,
+  ne,
   or,
   sql,
 } from "drizzle-orm";
@@ -67,7 +68,7 @@ export async function listByProjectPaged(
 
 /**
  * ADDITIVE (server/utils/project-gsc-sync split): a project's GSC-scoped
- * sync events (backfill/incremental progress + completion), newest-id-first,
+ * sync events (queued, completion, error), newest-id-first,
  * optionally starting strictly older than `cursor`. Moved verbatim (query
  * shape, including the `limit` the caller passes) from `listProjectSyncEvents`
  * in server/utils/project-gsc-sync.ts — the caller decides how many rows to
@@ -87,6 +88,9 @@ export async function listGscScopedByProjectPaged(
       like(syncEvents.title, "gsc-%"),
       like(syncEvents.title, "Backfill %"),
     )!,
+    // Per-step progress rows are stored from earlier syncs; only "queued"
+    // among the progress events says something the log should show.
+    or(ne(syncEvents.type, "progress"), like(syncEvents.title, "% queued"))!,
   ];
   if (options.cursor) {
     whereParts.push(lt(syncEvents.id, options.cursor));

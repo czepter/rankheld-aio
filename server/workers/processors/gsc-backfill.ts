@@ -168,7 +168,7 @@ export async function processGscBackfill(job: GscBackfillJob) {
     await publishProjectEvent(
       projectId,
       createProgressEvent(`gsc-backfill ${level}`, 0, 0, level),
-      { projectGscPropertyId },
+      { projectGscPropertyId, persist: false },
     );
 
     // Paginate through results
@@ -222,6 +222,7 @@ export async function processGscBackfill(job: GscBackfillJob) {
         });
         await publishProjectEvent(projectId, progressEvent, {
           projectGscPropertyId,
+          persist: false,
         });
         log.debug(
           { percentComplete, etaSeconds, rows: allRows },

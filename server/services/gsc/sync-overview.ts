@@ -61,13 +61,20 @@ export type SyncLogEvent = {
   createdAt: string;
 };
 
+const QUEUED_EVENT_TITLES: Record<string, string> = {
+  "gsc-incremental queued": "GSC Incremental Sync eingereiht",
+  "gsc-backfill queued": "Backfill eingereiht",
+};
+
 function mapSyncEvent(row: syncEventRepo.SyncEventRow): SyncLogEvent {
+  const queuedTitle =
+    row.type === "progress" ? QUEUED_EVENT_TITLES[row.title] : undefined;
   return {
     id: row.id,
     cuid: row.cuid,
     type: row.type,
-    title: row.title,
-    detail: row.detail,
+    title: queuedTitle ?? row.title,
+    detail: queuedTitle ? null : row.detail,
     metadata: (row.metadata as Record<string, unknown> | null) ?? null,
     createdAt: row.createdAt.toISOString(),
   };

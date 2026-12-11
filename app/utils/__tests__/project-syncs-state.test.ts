@@ -8,6 +8,7 @@ import {
   shouldShowReconnectAction,
   syncLevelChip,
   syncNavDot,
+  storedDataRange,
 } from "../project-syncs-state";
 
 describe("project syncs state", () => {
@@ -73,5 +74,34 @@ describe("project syncs display helpers", () => {
     expect(syncNavDot({ reauthRequiredAt: "2026-07-01T00:00:00Z" })).toBe(
       "warn",
     );
+  });
+});
+
+describe("storedDataRange", () => {
+  it("spans all levels, also past the configured import window", () => {
+    expect(
+      storedDataRange([
+        { firstDate: "2025-02-11", lastDate: "2026-12-10" },
+        { firstDate: "2025-03-01", lastDate: "2026-12-09" },
+        { firstDate: null, lastDate: null },
+      ]),
+    ).toEqual({
+      firstDate: "2025-02-11",
+      lastDate: "2026-12-10",
+      length: "22 Monate",
+    });
+  });
+
+  it("counts a short span in days", () => {
+    expect(
+      storedDataRange([{ firstDate: "2026-12-01", lastDate: "2026-12-01" }]),
+    ).toMatchObject({ length: "1 Tag" });
+    expect(
+      storedDataRange([{ firstDate: "2026-12-01", lastDate: "2026-12-10" }]),
+    ).toMatchObject({ length: "10 Tage" });
+  });
+
+  it("is null before anything is stored", () => {
+    expect(storedDataRange([{ firstDate: null, lastDate: null }])).toBeNull();
   });
 });
