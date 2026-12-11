@@ -1384,3 +1384,20 @@ export async function countNotInAnySitemap(
 
   return rows[0] ?? { count: 0, exampleUrl: null };
 }
+
+/**
+ * The URLs of some of a project's pages, by id. An id of another project's
+ * page is absent from the result, as one that does not exist.
+ */
+export async function findUrlsByIds(
+  projectId: number,
+  pageIds: number[],
+): Promise<string[]> {
+  if (pageIds.length === 0) return [];
+  const rows = await db
+    .select({ url: pages.url })
+    .from(pages)
+    .where(and(eq(pages.projectId, projectId), inArray(pages.id, pageIds)))
+    .orderBy(asc(pages.url));
+  return rows.map((row) => row.url);
+}

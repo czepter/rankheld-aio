@@ -108,6 +108,11 @@ const TABLES = [
   "admin_mcp_invocations",
   // Cascades from "user"; named so a key never survives into another test.
   "mcp_api_keys",
+  // Cascade from "projects"; named so a key or its log never survives into
+  // another test.
+  "indexnow_url_state",
+  "indexnow_submissions",
+  "indexnow_keys",
 ] as const;
 
 /**
