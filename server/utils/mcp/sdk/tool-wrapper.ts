@@ -5,7 +5,9 @@ import {
 } from "#server/utils/mcp/admin/confirm-token";
 import type { AdminMcpAuditRepository } from "#server/utils/mcp/admin/audit";
 import { toSafeMcpServiceError } from "#server/utils/mcp/error-boundary";
+import type { McpScope } from "#server/utils/mcp/metadata";
 import type { Principal } from "./principal";
+import { authorizeToolCall, McpScopeError } from "./tool-guard";
 
 /**
  * Shape of the dry-run envelope `wrapTool` returns for a destructive tool's
@@ -39,6 +41,17 @@ export type ToolRunContext = {
   }) => Promise<void>;
 };
 
+/** Things inside a project that a tool input can name by id. */
+export type McpChildKind =
+  "annotation" | "tracked_keyword" | "keyword_query" | "page";
+
+export type McpToolAccess = {
+  /** The input field holding the project cuid, if the tool has one. */
+  project: "none" | { param: string };
+  /** Every other input field holding an id of something inside a project. */
+  children?: Array<{ param: string; kind: McpChildKind }>;
+};
+
 export type ToolDef<I = unknown> = {
   name: string;
   description: string;
@@ -48,7 +61,16 @@ export type ToolDef<I = unknown> = {
   annotations?: Record<string, unknown>;
   /** Sent as the tool's `_meta` in `tools/list`. */
   meta?: Record<string, unknown>;
+  /** Checked by `wrapTool` before anything else happens. */
+  scope?: McpScope;
+  access?: McpToolAccess;
   run(args: { input: I; ctx: ToolRunContext }): Promise<unknown>;
+};
+
+/** A tool of the user MCP: without scope and access it does not typecheck. */
+export type UserToolDef<I = unknown> = ToolDef<I> & {
+  scope: McpScope;
+  access: McpToolAccess;
 };
 
 export type ToolCallResult = {
@@ -88,10 +110,59 @@ export function wrapTool<I>(
 
     const input = parsed.data as Record<string, unknown>;
 
+    // The real detail of a failure (whatever it is) always goes to the audit
+    // log — that's server-side only, and operators need the actual message to
+    // debug. `rawMessage` is written ONLY to that audit row.
+    //
+    // What goes back to the MCP client is narrowed separately: a
+    // `ServiceError` is translated to a client-safe message via the shared
+    // boundary (never its own `.message`), and a missing scope names the
+    // scope. Anything else — a raw driver error (e.g. a Postgres
+    // unique-violation naming an internal table), an unexpected bug — must
+    // NEVER fall back to `rawMessage` for the client-facing response; it
+    // gets a fixed generic message instead.
+    const fail = async (
+      error: unknown,
+      wasConfirmed: boolean,
+    ): Promise<ToolCallResult> => {
+      const rawMessage = error instanceof Error ? error.message : String(error);
+      await deps.audit.insert({
+        sessionId: ctx.sessionId,
+        toolName: def.name,
+        requestId: ctx.requestId,
+        input,
+        status: "error",
+        wasConfirmed,
+        durationMs: ctx.nowMs() - startedAt,
+        errorMessage: rawMessage,
+      });
+      const clientMessage =
+        error instanceof McpScopeError
+          ? error.message
+          : (toSafeMcpServiceError(error)?.message ??
+            "An unexpected error occurred.");
+      return { content: text(clientMessage), isError: true };
+    };
+
+    // Before the dry run: a caller without the scope or without access to the
+    // project gets no confirm token.
+    try {
+      await authorizeToolCall(def, input, ctx.principal);
+    } catch (error) {
+      return fail(error, false);
+    }
+
     if (def.destructive) {
       const { confirmToken, ...normalizedArgs } = input;
       const nowMs = ctx.nowMs();
       const sessionId = ctx.sessionId ?? "";
+      const owner =
+        ctx.principal.kind === "user"
+          ? {
+              userId: ctx.principal.userId,
+              clientId: ctx.principal.clientId,
+            }
+          : undefined;
 
       if (typeof confirmToken !== "string") {
         const token = issueConfirmToken({
@@ -99,6 +170,7 @@ export function wrapTool<I>(
           tool: def.name,
           normalizedArgs,
           sessionId,
+          owner,
           nowMs,
         });
         const envelope = {
@@ -130,6 +202,7 @@ export function wrapTool<I>(
         tool: def.name,
         normalizedArgs,
         sessionId,
+        owner,
         nowMs,
       });
       if (!valid) {
@@ -166,34 +239,7 @@ export function wrapTool<I>(
         structuredContent: result,
       };
     } catch (error) {
-      // The real detail (whatever it is) always goes to the audit log —
-      // that's server-side only, and operators need the actual message to
-      // debug. `rawMessage` below is written ONLY to that audit row.
-      //
-      // What goes back to the MCP client is narrowed separately: a
-      // `ServiceError` is translated to a client-safe message via the shared
-      // boundary (never its own `.message`). Anything else — a raw driver
-      // error (e.g. a Postgres unique-violation naming an internal table), an
-      // unexpected bug, anything not recognized as a `ServiceError` — must
-      // NEVER fall back to `rawMessage` for the client-facing response; it
-      // gets a fixed generic message instead. Only the audit trail keeps the
-      // detail.
-      const rawMessage = error instanceof Error ? error.message : String(error);
-      await deps.audit.insert({
-        sessionId: ctx.sessionId,
-        toolName: def.name,
-        requestId: ctx.requestId,
-        input,
-        status: "error",
-        wasConfirmed: def.destructive,
-        durationMs: ctx.nowMs() - startedAt,
-        errorMessage: rawMessage,
-      });
-      const safe = toSafeMcpServiceError(error);
-      const clientMessage = safe
-        ? safe.message
-        : "An unexpected error occurred.";
-      return { content: text(clientMessage), isError: true };
+      return fail(error, def.destructive);
     }
   };
 }

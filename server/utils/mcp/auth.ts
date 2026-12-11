@@ -83,10 +83,14 @@ export async function requireMcpBearerAuth(
       );
     }
 
+    // A consent replaced by a narrower one takes effect on tokens that were
+    // issued (or are refreshed) under the old one.
+    const consented = new Set(parseScopes(consent.scope));
+
     return {
       userId: claims.sub,
       clientId: claims.client_id,
-      scopes: parseScopes(claims.scope),
+      scopes: parseScopes(claims.scope).filter((scope) => consented.has(scope)),
       resource: tokenOptions.audience,
       tokenId: claims.jti,
     };

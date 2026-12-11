@@ -1,4 +1,4 @@
-import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
+import type { UserToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 import {
   rankheldListProjectsDef,
   rankheldGetProjectContextDef,
@@ -30,12 +30,12 @@ import {
   rankheldSetKeywordTargetPageDef,
 } from "./tools/context-keywords";
 
-export { requireUserScope, userAuthFromCtx } from "./scope-guard";
+export { userAuthFromCtx } from "./scope-guard";
 
-// Heterogeneous tool defs (`ToolDef<I>` for varying `I`) collected into one
+// Heterogeneous tool defs (`UserToolDef<I>` for varying `I`) collected into one
 // array; there is no sound covariant supertype for `I` here.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- heterogeneous ToolDef<I> array, no sound supertype for I
-export const RANKHELD_USER_TOOL_DEFS: ToolDef<any>[] = [
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- heterogeneous UserToolDef<I> array, no sound supertype for I
+export const RANKHELD_USER_TOOL_DEFS: UserToolDef<any>[] = [
   rankheldListProjectsDef,
   rankheldGetProjectContextDef,
   rankheldAnalyzePerformanceDef,

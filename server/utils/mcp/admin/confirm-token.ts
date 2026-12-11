@@ -3,17 +3,23 @@ import { stableJson } from "#server/utils/mcp/audit";
 
 const BUCKET_MS = 60_000;
 
+/** The user MCP also signs who the token was issued to. */
+type Owner = { userId: string; clientId: string };
+
 function sign(args: {
   secret: string;
   tool: string;
   normalizedArgs: unknown;
   sessionId: string;
+  owner?: Owner;
   bucket: number;
 }): string {
   const payload = stableJson({
     tool: args.tool,
     args: args.normalizedArgs,
     sessionId: args.sessionId,
+    userId: args.owner?.userId,
+    clientId: args.owner?.clientId,
     bucket: args.bucket,
   });
   return createHmac("sha256", args.secret)
@@ -26,6 +32,7 @@ export function issueConfirmToken(args: {
   tool: string;
   normalizedArgs: unknown;
   sessionId: string;
+  owner?: Owner;
   nowMs: number;
 }): string {
   const bucket = Math.floor(args.nowMs / BUCKET_MS);
@@ -38,6 +45,7 @@ export function verifyConfirmToken(args: {
   tool: string;
   normalizedArgs: unknown;
   sessionId: string;
+  owner?: Owner;
   nowMs: number;
 }): boolean {
   const currentBucket = Math.floor(args.nowMs / BUCKET_MS);

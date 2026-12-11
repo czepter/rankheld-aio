@@ -26,6 +26,8 @@ All `/api/mcp*` requests must be sticky-routed based on the `Mcp-Session-Id` hea
 
 ## Mis-Route Fallback: 404 Re-initialization
 
+The same 404 answers a request whose token carries other scopes than the session was initialised with (for example after the user narrowed the consent). The session is closed first.
+
 If a request for an existing session lands on a non-owner instance (e.g. due to a load balancer miss or instance restart), the session manager throws `SessionNotFoundHere` and returns HTTP 404.
 
 The client must treat a 404 as a signal to reinitialize the session: send a new `POST /api/mcp` request with NO `Mcp-Session-Id` header (there is no separate `/api/mcp/user/initialize` route). The server will provision a fresh session and return its ID; the new session will be owned by whichever instance handles that request.

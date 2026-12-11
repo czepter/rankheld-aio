@@ -250,4 +250,54 @@ describe("handleUserMcpRequest", () => {
     expect(close).toHaveBeenCalledWith("s1");
     expect(res.node.res.statusCode).toBe(204);
   });
+
+  const session = (scopes: string[]) => ({
+    principal: { kind: "user", userId: "owner", clientId: "c1", scopes },
+  });
+  const token = (scopes: string[]) =>
+    (requireMcpBearerAuth as ReturnType<typeof vi.fn>).mockResolvedValue({
+      userId: "owner",
+      clientId: "c1",
+      scopes,
+      resource: "r",
+      tokenId: "t1",
+    });
+
+  it.each([
+    ["lost a scope", ["a"]],
+    ["gained a scope", ["a", "b", "c"]],
+  ])(
+    "404 + closes the session when the token %s since initialize",
+    async (_label, scopes) => {
+      token(scopes);
+      const close = vi.fn().mockResolvedValue(undefined);
+      const getOrCreateTransport = vi.fn();
+      __setUserMcpManagerForTests({
+        lookupRecord: vi.fn().mockResolvedValue(session(["a", "b"])),
+        getOrCreateTransport,
+        close,
+      } as never);
+      const res = ev("POST", { "mcp-session-id": "s1" }, {});
+      await handleUserMcpRequest(res);
+      expect(close).toHaveBeenCalledWith("s1");
+      expect(getOrCreateTransport).not.toHaveBeenCalled();
+      expect(res.node.res.statusCode).toBe(404);
+    },
+  );
+
+  it("keeps the session when the same scopes arrive in another order", async () => {
+    token(["b", "a"]);
+    const handleRequest = vi.fn();
+    const close = vi.fn();
+    __setUserMcpManagerForTests({
+      lookupRecord: vi.fn().mockResolvedValue(session(["a", "b"])),
+      getOrCreateTransport: vi
+        .fn()
+        .mockResolvedValue({ transport: { handleRequest }, sessionId: "s1" }),
+      close,
+    } as never);
+    await handleUserMcpRequest(ev("POST", { "mcp-session-id": "s1" }, {}));
+    expect(close).not.toHaveBeenCalled();
+    expect(handleRequest).toHaveBeenCalledTimes(1);
+  });
 });

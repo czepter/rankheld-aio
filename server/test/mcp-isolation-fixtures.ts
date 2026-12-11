@@ -1,0 +1,182 @@
+/**
+ * Per-tool inputs of the MCP tenant isolation matrix
+ * (server/utils/mcp/user/__tests__/isolation-matrix.itest.ts). No database
+ * import here: the registry unit test reads this module too.
+ *
+ * Lives in server/test and not next to the matrix because the unit project
+ * collects every file under a `__tests__` directory as a test file.
+ */
+import { z } from "zod";
+
+import type {
+  McpChildKind,
+  UserToolDef,
+} from "#server/utils/mcp/sdk/tool-wrapper";
+
+/** The cuids of one seeded project and of one object of each kind in it. */
+export type IsolationIds = {
+  project: string;
+  children: Record<McpChildKind, string>;
+};
+
+export const ISOLATION_CHILD_KINDS: readonly McpChildKind[] = [
+  "annotation",
+  "tracked_keyword",
+  "keyword_query",
+  "page",
+];
+
+export type IsolationFixture = {
+  /** Minimal input that succeeds on the project the ids belong to. */
+  input(ids: IsolationIds): Record<string, unknown>;
+  /**
+   * Fields to drop when a child param is probed, because they would take
+   * precedence over it.
+   */
+  without?: Record<string, string[]>;
+};
+
+const range = { from: "2026-07-01", to: "2026-07-14" };
+const onlyProject = (ids: IsolationIds) => ({ project_cuid: ids.project });
+
+export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
+  rankheld_list_projects: { input: () => ({}) },
+  rankheld_get_project_context: { input: onlyProject },
+  rankheld_analyze_performance: {
+    input: (ids) => ({ project_cuid: ids.project, date_range: range }),
+  },
+  rankheld_list_sync_events: { input: onlyProject },
+  rankheld_get_serp_keyword_history: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      tracked_keyword_cuid: ids.children.tracked_keyword,
+      date_range: range,
+    }),
+  },
+  rankheld_search_serp_locations: { input: () => ({}) },
+  rankheld_list_serp_keywords: { input: onlyProject },
+  rankheld_add_serp_keywords: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      keywords: ["isolation probe"],
+    }),
+  },
+  rankheld_list_own_profiles: { input: onlyProject },
+  rankheld_add_own_profiles: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      urls: ["instagram.com/isolation-probe"],
+    }),
+  },
+  rankheld_remove_own_profiles: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      urls: ["instagram.com/isolation-probe"],
+    }),
+  },
+  rankheld_list_recommendations: { input: onlyProject },
+  rankheld_get_annotation_timeline: { input: onlyProject },
+  rankheld_get_measure_board: { input: onlyProject },
+  rankheld_create_annotation: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      date: "2026-07-10",
+      note: "isolation probe",
+    }),
+  },
+  rankheld_update_annotation: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      annotation_cuid: ids.children.annotation,
+      note: "isolation probe",
+    }),
+  },
+  rankheld_set_project_context: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      context_key: "isolation",
+      content: "isolation probe",
+    }),
+  },
+  rankheld_set_keyword_target_page: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      keyword_query_cuid: ids.children.keyword_query,
+      target_page_cuid: ids.children.page,
+    }),
+    without: { keyword_query: ["keyword_query_cuid"] },
+  },
+};
+
+/** Field names of an input schema, nested objects included. */
+function fieldNames(schema: unknown): string[] {
+  if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable) {
+    return fieldNames(schema.unwrap());
+  }
+  if (schema instanceof z.ZodArray) return fieldNames(schema.element);
+  if (!(schema instanceof z.ZodObject)) return [];
+  return Object.entries(schema.shape as Record<string, unknown>).flatMap(
+    ([name, field]) => [name, ...fieldNames(field)],
+  );
+}
+
+const ID_FIELD = /_(cuid|id)s?$/;
+
+/**
+ * What keeps a tool out of the matrix or lets an id slip past it. Empty for a
+ * complete registry; every message names the tool.
+ */
+export function isolationRegistryProblems(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- heterogeneous UserToolDef<I> array
+  defs: readonly UserToolDef<any>[],
+  fixtures: Record<string, IsolationFixture> = ISOLATION_FIXTURES,
+): string[] {
+  const problems: string[] = [];
+  const names = new Set(defs.map((def) => def.name));
+
+  for (const name of Object.keys(fixtures)) {
+    if (!names.has(name)) {
+      problems.push(`remove the isolation fixture for ${name}: no such tool`);
+    }
+  }
+
+  for (const def of defs) {
+    if (!fixtures[def.name]) {
+      problems.push(`add an isolation fixture for ${def.name}`);
+    }
+
+    // Also a type error, but nothing typechecks every server file.
+    if (!def.scope || !def.access) {
+      problems.push(`${def.name}: declare scope and access`);
+      continue;
+    }
+
+    const fields = fieldNames(def.inputSchema);
+    const project =
+      def.access.project === "none" ? null : def.access.project.param;
+    const children = def.access.children ?? [];
+
+    for (const { param, kind } of children) {
+      if (!ISOLATION_CHILD_KINDS.includes(kind)) {
+        problems.push(`${def.name}: no fixture id for child kind "${kind}"`);
+      }
+      if (!fields.includes(param)) {
+        problems.push(`${def.name}: access names unknown field "${param}"`);
+      }
+    }
+    if (project !== null && !fields.includes(project)) {
+      problems.push(`${def.name}: access names unknown field "${project}"`);
+    }
+
+    const declared = new Set([project, ...children.map((c) => c.param)]);
+    for (const field of fields) {
+      if (ID_FIELD.test(field) && !declared.has(field)) {
+        problems.push(
+          `${def.name}: field "${field}" is not declared in access`,
+        );
+      }
+    }
+  }
+
+  return problems;
+}

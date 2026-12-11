@@ -50,6 +50,12 @@ export function userPrincipalFromAuth(
   };
 }
 
+function sameScopes(left: readonly string[], right: readonly string[]) {
+  const a = new Set(left);
+  const b = new Set(right);
+  return a.size === b.size && [...a].every((scope) => b.has(scope));
+}
+
 export async function handleUserMcpRequest(event: H3Event): Promise<void> {
   const config = useRuntimeConfig();
   const baseUrl =
@@ -68,6 +74,8 @@ export async function handleUserMcpRequest(event: H3Event): Promise<void> {
 
   const mgr = userMcpSessionManager();
   const sessionId = getHeader(event, "mcp-session-id") ?? undefined;
+
+  let storedScopes: string[] | undefined;
 
   // Owner guard first, for ANY request naming a session (DELETE included) —
   // must run before any session action so a mismatched caller can never
@@ -91,6 +99,7 @@ export async function handleUserMcpRequest(event: H3Event): Promise<void> {
       setResponseStatus(event, 403);
       return;
     }
+    storedScopes = existing.principal.scopes;
   }
 
   if (event.method === "DELETE") {
@@ -100,6 +109,15 @@ export async function handleUserMcpRequest(event: H3Event): Promise<void> {
     }
     await mgr.close(sessionId);
     setResponseStatus(event, 204);
+    return;
+  }
+
+  // The session's server was built with the scopes of `initialize`. A token
+  // with other scopes closes it; the client answers the 404 by initialising
+  // again, which builds a server with the current ones.
+  if (sessionId && storedScopes && !sameScopes(storedScopes, auth.scopes)) {
+    await mgr.close(sessionId);
+    setResponseStatus(event, 404);
     return;
   }
 

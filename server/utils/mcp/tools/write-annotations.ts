@@ -15,7 +15,7 @@ type CreateAnnotationInput = {
 
 type UpdateAnnotationInput = {
   annotation_cuid: string;
-  project_cuid?: string;
+  project_cuid: string;
   date?: string;
   note?: string;
   kind?: "note" | "measure" | "incident" | "experiment";
@@ -50,7 +50,7 @@ export type McpAnnotationWriteRepository = {
     userId: string;
     clientId: string;
     annotationCuid: string;
-    projectCuid?: string;
+    projectCuid: string;
     date?: string;
     note?: string;
     kind?: string;

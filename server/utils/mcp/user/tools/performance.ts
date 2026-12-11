@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
+import type { UserToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
-import { requireUserScope, userAuthFromCtx } from "../scope-guard";
+import { userAuthFromCtx } from "../scope-guard";
 
 const handlers = createRankheldMcpToolHandlers();
 
@@ -16,7 +16,7 @@ const analyzePerformanceInput = z.object({
   focus: z.enum(["queries", "pages", "cwv", "mixed"]).optional(),
 });
 
-export const rankheldAnalyzePerformanceDef: ToolDef<
+export const rankheldAnalyzePerformanceDef: UserToolDef<
   z.infer<typeof analyzePerformanceInput>
 > = {
   name: "rankheld_analyze_performance",
@@ -25,8 +25,9 @@ export const rankheldAnalyzePerformanceDef: ToolDef<
   outputSchema: z.looseObject({}),
   destructive: false,
   annotations: { readOnlyHint: true },
+  scope: "rankheld:analysis:read",
+  access: { project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:analysis:read");
     await ctx.sendProgress?.({ progress: 0, total: 1, message: "Analyzing…" });
     const result = await handlers.rankheld_analyze_performance({
       input,
@@ -43,7 +44,7 @@ const listSyncEventsInput = z.object({
   cursor: z.string().optional(),
 });
 
-export const rankheldListSyncEventsDef: ToolDef<
+export const rankheldListSyncEventsDef: UserToolDef<
   z.infer<typeof listSyncEventsInput>
 > = {
   name: "rankheld_list_sync_events",
@@ -52,8 +53,9 @@ export const rankheldListSyncEventsDef: ToolDef<
   outputSchema: z.looseObject({}),
   destructive: false,
   annotations: { readOnlyHint: true },
+  scope: "rankheld:analysis:read",
+  access: { project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:analysis:read");
     return handlers.rankheld_list_sync_events({
       input,
       auth: userAuthFromCtx(ctx),

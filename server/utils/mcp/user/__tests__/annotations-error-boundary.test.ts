@@ -31,6 +31,11 @@ vi.mock("#server/utils/mcp/tools/handlers", () => ({
   }),
 }));
 
+// Project access is covered against the database by the isolation matrix.
+vi.mock("#server/services/mcp/access", () => ({
+  requireMcpProjectAccess: vi.fn().mockResolvedValue({}),
+}));
+
 const audit = { insert: vi.fn().mockResolvedValue(undefined) };
 
 function ctx() {

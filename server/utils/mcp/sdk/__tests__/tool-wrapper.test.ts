@@ -224,4 +224,57 @@ describe("wrapTool", () => {
     expect(res.content[0].text).not.toContain("internal validation detail");
     expect(res.content[0].text).toBe("An unexpected error occurred.");
   });
+
+  it("tells the client that the monthly SERP budget refused the change", async () => {
+    const wrapped = wrapTool(
+      {
+        ...readDef,
+        run: async () => {
+          throw new ServiceError(409, "Monthly SERP budget exceeded", {
+            code: "serp_budget_exceeded",
+            limitUsd: 12.34,
+            forecastBeforeUsd: 11.11,
+            forecastAfterUsd: 99.99,
+          });
+        },
+      },
+      { audit },
+    );
+    const res = await wrapped({}, ctx());
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toMatch(/^Monthly SERP budget exceeded:/);
+    expect(res.content[0].text).not.toMatch(/\d/);
+  });
+
+  it("keeps the generic text for any other conflict", async () => {
+    const wrapped = wrapTool(
+      {
+        ...readDef,
+        run: async () => {
+          throw new ServiceError(409, "duplicate", { code: "other" });
+        },
+      },
+      { audit },
+    );
+    const res = await wrapped({}, ctx());
+
+    expect(res.content[0].text).toBe(
+      "The request conflicts with existing state.",
+    );
+  });
+
+  it("refuses a user principal on a tool that declares no scope", async () => {
+    const run = vi.fn();
+    const wrapped = wrapTool({ ...readDef, run }, { audit });
+    const res = await wrapped(
+      {},
+      ctx({
+        principal: { kind: "user", userId: "u", clientId: "c", scopes: [] },
+      }),
+    );
+
+    expect(res.isError).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+  });
 });

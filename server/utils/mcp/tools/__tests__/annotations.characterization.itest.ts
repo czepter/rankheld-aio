@@ -532,6 +532,7 @@ describeIntegration(
         const noteOnlyUpdate = await handlers.rankheld_update_annotation({
           input: {
             annotation_cuid: "mcp-update-annotation",
+            project_cuid: "mcp-update-project",
             note: "Patched note only",
           },
           auth,
@@ -553,6 +554,7 @@ describeIntegration(
         const linksUpdate = await handlers.rankheld_update_annotation({
           input: {
             annotation_cuid: "mcp-update-annotation",
+            project_cuid: "mcp-update-project",
             keywords: ["new-keyword"],
             pages: [],
           },
@@ -574,14 +576,21 @@ describeIntegration(
 
         await expect(
           handlers.rankheld_update_annotation({
-            input: { annotation_cuid: "does-not-exist", note: "x" },
+            input: {
+              annotation_cuid: "does-not-exist",
+              project_cuid: "mcp-update-project",
+              note: "x",
+            },
             auth,
           }),
         ).rejects.toMatchObject({ statusCode: 404 });
 
         await expect(
           handlers.rankheld_update_annotation({
-            input: { annotation_cuid: "mcp-update-annotation" },
+            input: {
+              annotation_cuid: "mcp-update-annotation",
+              project_cuid: "mcp-update-project",
+            },
             auth,
           }),
         ).rejects.toMatchObject({ statusCode: 400 });
