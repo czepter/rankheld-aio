@@ -1331,6 +1331,20 @@ export default {
     previous: "Previous",
     next: "Next",
   },
+  urlInspection: {
+    quotaDay:
+      "Google's daily quota for this property is used up. New inspections are possible again tomorrow.",
+    quotaMinute:
+      "Google's per-minute quota for this property is used up. Try again in a minute.",
+    quotaLine: "about {remaining} of {limit} inspections left today",
+    reauthRequired: "Reconnect to read the index status.",
+    outsideProperty:
+      "This address is not part of the connected Search Console property.",
+    unknownPage: "This address is not a page of the project.",
+    failed: "Google could not inspect this address.",
+    notInspected: "Not inspected at Google yet",
+    maxTargets: "at most {max} pages per inspection",
+  },
   costEstimate: {
     oneTime: "One-time now: up to {worst} (typically {typical})",
     monthly: "Then per month: up to {worst} (typically {typical})",

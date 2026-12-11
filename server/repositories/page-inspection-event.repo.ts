@@ -14,6 +14,101 @@ export async function insertInspection(
   await db.insert(pageInspectionEvents).values(values);
 }
 
+/** Appends one inspection and returns the stored row. */
+export async function insertInspectionReturning(
+  values: PageInspectionEventInsert,
+): Promise<PageInspectionEventRow> {
+  const [row] = await db
+    .insert(pageInspectionEvents)
+    .values(values)
+    .returning();
+  return row!;
+}
+
+/** Inspections older than this are deleted by the retention policy. */
+export const INSPECTION_RETENTION_DAYS = 730;
+
+const retentionStart = (now: Date) =>
+  new Date(now.getTime() - INSPECTION_RETENTION_DAYS * 86_400_000);
+
+/**
+ * The successful inspections of one page, newest first: its history. Failed
+ * attempts carry no reading and are left out.
+ */
+export async function listHistoryForPage(
+  pageId: number,
+  limit: number,
+  now: Date = new Date(),
+): Promise<PageInspectionEventRow[]> {
+  return db
+    .select()
+    .from(pageInspectionEvents)
+    .where(
+      and(
+        eq(pageInspectionEvents.pageId, pageId),
+        gte(pageInspectionEvents.capturedAt, retentionStart(now)),
+        sql`${pageInspectionEvents.errorMessage} is null`,
+      ),
+    )
+    .orderBy(desc(pageInspectionEvents.capturedAt))
+    .limit(limit);
+}
+
+/** The newest successful inspections of a project, any page, newest first. */
+export async function listRecentForProject(
+  projectId: number,
+  limit: number,
+  now: Date = new Date(),
+): Promise<PageInspectionEventRow[]> {
+  return db
+    .select()
+    .from(pageInspectionEvents)
+    .where(
+      and(
+        eq(pageInspectionEvents.projectId, projectId),
+        gte(pageInspectionEvents.capturedAt, retentionStart(now)),
+        sql`${pageInspectionEvents.errorMessage} is null`,
+      ),
+    )
+    .orderBy(desc(pageInspectionEvents.capturedAt))
+    .limit(limit);
+}
+
+export type LatestVerdictRow = {
+  pageId: number;
+  verdict: string | null;
+  capturedAt: Date;
+};
+
+/**
+ * Per page, the verdict of its newest successful inspection: one
+ * `DISTINCT ON` pass over the page index. A page never inspected has no row.
+ */
+export async function listLatestVerdictsForProject(
+  projectId: number,
+  now: Date = new Date(),
+): Promise<LatestVerdictRow[]> {
+  const rows = await db.execute<{
+    page_id: number;
+    verdict: string | null;
+    captured_ms: number;
+  }>(sql`
+    select distinct on (e.page_id)
+      e.page_id, e.verdict,
+      (extract(epoch from e.captured_at) * 1000)::float8 as captured_ms
+    from page_inspection_events e
+    where e.project_id = ${projectId}
+      and e.captured_at >= ${retentionStart(now).toISOString()}::timestamptz
+      and e.error_message is null
+    order by e.page_id, e.captured_at desc
+  `);
+  return rows.map((row) => ({
+    pageId: Number(row.page_id),
+    verdict: row.verdict,
+    capturedAt: new Date(Number(row.captured_ms)),
+  }));
+}
+
 /** A page of a project with what the inspection policy needs to rank it. */
 export type InspectionCandidateRow = {
   pageId: number;

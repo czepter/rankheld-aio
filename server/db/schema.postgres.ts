@@ -328,6 +328,10 @@ export const projectGscProperties = pgTable(
     backfillMonths: integer("backfill_months").notNull().default(3),
     lastSyncAt: timestamp("last_sync_at"),
     lastSyncStatus: text("last_sync_status"),
+    /** The nightly site health job re-inspects pages. False: it does not. */
+    urlInspectionRecheck: boolean("url_inspection_recheck")
+      .notNull()
+      .default(true),
     ...timestamps,
   },
   (table) => ({
@@ -1871,6 +1875,31 @@ export const pageInspectionEvents = pgTable(
     richResultsVerdict: text("rich_results_verdict"),
     richResultIssues: jsonb("rich_result_issues").$type<RichResultIssue[]>(),
     errorMessage: text("error_message"),
+    /** `schedule` (nightly job), `user` (UI) or `mcp` (agent). */
+    source: text("source").notNull().default("schedule"),
+    /** The user who asked, for `user` and `mcp`; no FK (hypertable). */
+    requestedBy: text("requested_by"),
+    /** Sitemaps Google found the page in (`indexStatusResult.sitemap`). */
+    referringSitemaps: jsonb("referring_sitemaps").$type<string[]>(),
+    /** Pages Google found a link to this page on. */
+    referringUrls: jsonb("referring_urls").$type<string[]>(),
+    /** Google's mobile usability block; null when it returned none. */
+    mobileUsability: jsonb("mobile_usability").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    /** Link to the page in Search Console. */
+    inspectionLink: text("inspection_link"),
+    /**
+     * Names of the fields that differ from the previous successful reading of
+     * the page; empty on the first one. See `INSPECTION_DIFF_FIELDS`.
+     */
+    changedFields: text("changed_fields")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** Google's `inspectionResult` as received. */
+    raw: jsonb("raw").$type<Record<string, unknown> | null>(),
   },
   (table) => ({
     pageCapturedIdx: index("page_inspection_events_page_captured_idx").on(

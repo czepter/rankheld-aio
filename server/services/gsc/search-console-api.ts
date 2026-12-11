@@ -108,11 +108,25 @@ export type InspectionReading = {
   richResultsVerdict: string | null;
   /** `[]`: Google found none. `null`: the response had no such section. */
   richResultIssues: RichResultIssue[] | null;
+  /** Sitemaps Google found the page in; `[]` when it names none. */
+  referringSitemaps: string[];
+  /** Pages Google found a link to this page on; `[]` when it names none. */
+  referringUrls: string[];
+  /** Google's mobile usability block as sent; null when it sent none. */
+  mobileUsability: Record<string, unknown> | null;
+  /** The page in Search Console. */
+  inspectionLink: string | null;
+  /** The `inspectionResult` object as received; null for an odd body. */
+  raw: Record<string, unknown> | null;
 };
 
 type InspectResponse = {
   inspectionResult?: {
+    inspectionResultLink?: string;
+    mobileUsabilityResult?: Record<string, unknown>;
     indexStatusResult?: {
+      sitemap?: string[];
+      referringUrls?: string[];
       verdict?: string;
       coverageState?: string;
       indexingState?: string;
@@ -176,6 +190,25 @@ export function normalizeRichResultIssues(
   );
 }
 
+/** Distinct non-empty strings of a list, in the order Google sent them. */
+function textList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.map(text).filter((v): v is string => v !== null))];
+}
+
+function plainObject(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/**
+ * The one place that knows the field names of Google's URL Inspection answer.
+ * Unknown enum values pass through as text; a missing section is null (or
+ * `[]` for the two lists), never a guess. Field names follow Google's
+ * documented `urlInspection/index:inspect` response (see the fixture in the
+ * test: it is written from that page, not recorded from a live call).
+ */
 export function normalizeInspection(body: unknown): InspectionReading {
   const result = (body as InspectResponse | null)?.inspectionResult;
   const index = result?.indexStatusResult;
@@ -195,6 +228,11 @@ export function normalizeInspection(body: unknown): InspectionReading {
     richResultIssues: rich
       ? normalizeRichResultIssues(rich.detectedItems)
       : null,
+    referringSitemaps: textList(index?.sitemap),
+    referringUrls: textList(index?.referringUrls),
+    mobileUsability: plainObject(result?.mobileUsabilityResult),
+    inspectionLink: text(result?.inspectionResultLink),
+    raw: plainObject(result),
   };
 }
 
@@ -257,10 +295,19 @@ export function normalizeSitemaps(body: unknown): SitemapReading[] {
 
 /* ── Calls ─────────────────────────────────────────────────────────────── */
 
+/**
+ * Google answers in this language. It stays English on purpose: the stored
+ * coverage state is compared with the previous reading, and the clients word
+ * the English values; a reading in the viewer's language would show up as a
+ * change.
+ */
+export const INSPECTION_LANGUAGE_CODE = "en-US";
+
 export type SearchConsoleClient = {
   inspectUrl(
     inspectionUrl: string,
     siteUrl: string,
+    languageCode?: string,
   ): Promise<InspectionReading>;
   listSitemaps(siteUrl: string): Promise<SitemapReading[]>;
 };
@@ -279,12 +326,16 @@ export async function createSearchConsoleClient(
   });
 
   return {
-    async inspectUrl(inspectionUrl, siteUrl) {
+    async inspectUrl(
+      inspectionUrl,
+      siteUrl,
+      languageCode = INSPECTION_LANGUAGE_CODE,
+    ) {
       try {
         const response = await oauthClient.request<InspectResponse>({
           method: "POST",
           url: INSPECT_URL,
-          data: { inspectionUrl, siteUrl, languageCode: "en-US" },
+          data: { inspectionUrl, siteUrl, languageCode },
         });
         return normalizeInspection(response.data);
       } catch (error) {

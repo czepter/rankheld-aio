@@ -421,6 +421,20 @@
       "when": 1788200000024,
       "tag": "0059_serp_ai_overview_sections",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1789000070000,
+      "tag": "0070_url_inspection_manual",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1789000071000,
+      "tag": "0071_page_inspection_retention",
+      "breakpoints": true
     }
   ]
 }

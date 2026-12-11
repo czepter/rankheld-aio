@@ -76,6 +76,9 @@ const deps = (client: {
 }) => ({
   createClient: async () => client,
   sleep: vi.fn(async () => undefined),
+  // The quota buckets are covered by url-inspection.itest.ts.
+  takeToken: vi.fn(async () => ({ ok: true as const })),
+  drainQuota: vi.fn(async () => undefined),
 });
 
 describeIntegration("runGscSiteHealth", () => {

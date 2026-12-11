@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import fixture from "./fixtures/url-inspection-response.json";
+
 import {
   classifySearchConsoleError,
   normalizeInspection,
@@ -220,5 +222,73 @@ describe("classifySearchConsoleError", () => {
       }).code,
     ).toBe("PERMISSION");
     expect(classifySearchConsoleError(new Error("boom")).code).toBe("REQUEST");
+  });
+});
+
+describe("normalizeInspection on a full response", () => {
+  // Written from Google's documented `urlInspection/index:inspect` response,
+  // not recorded from a live call: nothing in the repo may call Google with
+  // a real key. Replace with a recording when one is at hand.
+  const reading = normalizeInspection(fixture);
+
+  it("maps every index status field", () => {
+    expect(reading).toMatchObject({
+      verdict: "PASS",
+      coverageState: "Submitted and indexed",
+      indexingState: "INDEXING_ALLOWED",
+      robotsTxtState: "ALLOWED",
+      pageFetchState: "SUCCESSFUL",
+      crawledAs: "MOBILE",
+      googleCanonical: "https://example.com/blog/post",
+      userCanonical: "https://example.com/blog/post",
+    });
+    expect(reading.lastCrawlTime?.toISOString()).toBe(
+      "2026-12-01T04:12:09.000Z",
+    );
+  });
+
+  it("maps sitemaps, referring URLs, mobile usability, rich results and the link", () => {
+    expect(reading.referringSitemaps).toEqual([
+      "https://example.com/sitemap.xml",
+      "https://example.com/blog-sitemap.xml",
+    ]);
+    expect(reading.referringUrls).toEqual(["https://example.com/blog/"]);
+    expect(reading.mobileUsability).toEqual({ verdict: "PASS" });
+    expect(reading.richResultsVerdict).toBe("PARTIAL");
+    expect(reading.richResultIssues).toEqual([
+      {
+        type: "Breadcrumbs",
+        severity: "WARNING",
+        message: "Missing field 'name'",
+      },
+    ]);
+    expect(reading.inspectionLink).toContain("search.google.com");
+  });
+
+  it("keeps the answer as received and leaves absent sections null or empty", () => {
+    expect(reading.raw).toEqual(fixture.inspectionResult);
+
+    const bare = normalizeInspection({
+      inspectionResult: { indexStatusResult: { verdict: "NEUTRAL" } },
+    });
+    expect(bare).toMatchObject({
+      verdict: "NEUTRAL",
+      referringSitemaps: [],
+      referringUrls: [],
+      mobileUsability: null,
+      inspectionLink: null,
+      richResultIssues: null,
+    });
+    expect(normalizeInspection(null).raw).toBeNull();
+  });
+
+  it("passes an enum value it does not know through as text", () => {
+    expect(
+      normalizeInspection({
+        inspectionResult: {
+          indexStatusResult: { verdict: "SOMETHING_NEW", pageFetchState: "X" },
+        },
+      }),
+    ).toMatchObject({ verdict: "SOMETHING_NEW", pageFetchState: "X" });
   });
 });

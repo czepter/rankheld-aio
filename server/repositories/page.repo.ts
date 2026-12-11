@@ -174,6 +174,18 @@ export async function findByProjectAndUrl(
   return rows[0] ?? null;
 }
 
+/** A project's pages by cuid; a cuid of another project matches nothing. */
+export async function findByProjectAndCuids(
+  projectId: number,
+  cuids: string[],
+): Promise<PageRow[]> {
+  if (cuids.length === 0) return [];
+  return db
+    .select()
+    .from(pages)
+    .where(and(eq(pages.projectId, projectId), inArray(pages.cuid, cuids)));
+}
+
 /**
  * ADDITIVE (sub-project 5): inserts a newly discovered page. Moved verbatim
  * from the identical `db.insert(pages).values({ projectId, url,

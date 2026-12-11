@@ -1341,6 +1341,20 @@ export default {
     previous: "Zurück",
     next: "Weiter",
   },
+  urlInspection: {
+    quotaDay:
+      "Tageskontingent von Google für diese Property erreicht. Neue Prüfungen sind morgen wieder möglich.",
+    quotaMinute:
+      "Minutenkontingent von Google für diese Property erreicht. In einer Minute geht es weiter.",
+    quotaLine: "ungefähr {remaining} von {limit} Prüfungen heute übrig",
+    reauthRequired: "Erneut verbinden, um den Index-Status abzurufen.",
+    outsideProperty:
+      "Diese Adresse gehört nicht zur verbundenen Search-Console-Property.",
+    unknownPage: "Diese Adresse ist keine Seite des Projekts.",
+    failed: "Google konnte diese Adresse nicht prüfen.",
+    notInspected: "Noch nicht bei Google geprüft",
+    maxTargets: "höchstens {max} Seiten je Prüfung",
+  },
   costEstimate: {
     oneTime: "Einmalig jetzt: höchstens {worst} (üblich {typical})",
     monthly: "Danach pro Monat: höchstens {worst} (üblich {typical})",
