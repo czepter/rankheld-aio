@@ -43,6 +43,11 @@ describe("property overview layout", () => {
     }
   });
 
+  it("links the actions page", () => {
+    expect(page()).toContain("${projectBase}/recommendations`");
+    expect(page()).toContain('t("recommendations.title")');
+  });
+
   it("draws no value that has no data behind it", () => {
     const source = page();
 

@@ -11,6 +11,7 @@ import { componentLogger } from "#server/infra/logger";
 import { evaluateRun } from "./checks/evaluate";
 import { publishFinished, type PublishAuditEvent } from "./events";
 import { fullRunsKept } from "./limits";
+import { mailNewCritical } from "./notify";
 
 import type {
   AuditBlockReason,
@@ -168,6 +169,11 @@ export async function endRun(
   }
   await frontierRepo.removeByRun(run.id);
   await publishFinished(publish, ended);
+  try {
+    await mailNewCritical(ended);
+  } catch (error) {
+    log.error({ err: error, runId }, "mailing new critical findings failed");
+  }
 
   try {
     await pruneRuns(run.projectId, finishedAt);

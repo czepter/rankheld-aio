@@ -1,0 +1,424 @@
+/**
+ * The generated part of the MCP tenant isolation matrix: one block per tool in
+ * the registry. Every refused call is checked twice — through `wrapTool` (the
+ * path a client takes, proving the guard) and through `def.run` without the
+ * guard (proving the service's own ownership check).
+ */
+import { asc } from "drizzle-orm";
+import { beforeAll, expect, it } from "vitest";
+
+import { db } from "#server/db";
+import {
+  keywordQueries,
+  mcpProjectContexts,
+  pages,
+  performanceAnnotationKeywords,
+  performanceAnnotationPages,
+  performanceAnnotations,
+  projects,
+  serpKeywords,
+  syncEvents,
+  trackedKeywords,
+} from "#server/db/schema.postgres";
+import {
+  makeAnnotation,
+  makeAnnotationKeywordLink,
+  makeAnnotationPageLink,
+  makeDataforseoLanguage,
+  makeDataforseoLocation,
+  makeKeywordQuery,
+  makeMcpProjectContext,
+  makePage,
+  makeProject,
+  makeSerpKeyword,
+  makeSyncEvent,
+  makeTrackedKeyword,
+  makeUser,
+} from "#server/test/factories";
+import { describeIntegration, withCleanDb } from "#server/test/harness";
+import {
+  ISOLATION_FIXTURES,
+  type IsolationFixture,
+  type IsolationIds,
+} from "#server/test/mcp-isolation-fixtures";
+import { MCP_SCOPES } from "#server/utils/mcp/metadata";
+import type { OAuthUserPrincipal } from "#server/utils/mcp/sdk/principal";
+import {
+  wrapTool,
+  type ToolCallResult,
+  type ToolRunContext,
+} from "#server/utils/mcp/sdk/tool-wrapper";
+import { RANKHELD_USER_TOOL_DEFS } from "#server/utils/mcp/user/tool-defs";
+
+export const ISOLATION_SECRET = "isolation-matrix-secret-32-characters-x";
+
+type Tenant = IsolationIds & { name: string; rootUrl: string };
+
+export type IsolationWorld = {
+  userA: string;
+  userB: string;
+  A1: Tenant;
+  A2: Tenant;
+  B1: Tenant;
+};
+
+async function seedProject(userId: string, label: string): Promise<Tenant> {
+  const name = `Tenant ${label} project`;
+  const rootUrl = `https://tenant-${label.toLowerCase()}.example`;
+  const project = await makeProject({
+    userId,
+    cuid: `iso-project-${label}`,
+    name,
+    rootUrl,
+  });
+  const text = `tenant ${label.toLowerCase()} keyword`;
+
+  const page = await makePage({
+    projectId: project.id,
+    cuid: `iso-page-${label}`,
+    url: `${rootUrl}/landing`,
+  });
+  const query = await makeKeywordQuery({
+    projectId: project.id,
+    cuid: `iso-query-${label}`,
+    query: text,
+    normalizedQuery: text,
+  });
+  const serpKeyword = await makeSerpKeyword({
+    keyword: text,
+    normalizedKeyword: text,
+  });
+  const tracked = await makeTrackedKeyword({
+    projectId: project.id,
+    serpKeywordId: serpKeyword.id,
+    cuid: `iso-tracked-${label}`,
+    keyword: text,
+    normalizedKeyword: text,
+  });
+  const annotation = await makeAnnotation({
+    projectId: project.id,
+    userId,
+    cuid: `iso-annotation-${label}`,
+    date: "2026-07-05",
+    note: `Tenant ${label} note`,
+    kind: "measure",
+  });
+  await makeAnnotationKeywordLink({
+    annotationId: annotation.id,
+    keyword: text,
+  });
+  await makeAnnotationPageLink({
+    annotationId: annotation.id,
+    page: `${rootUrl}/landing`,
+  });
+  await makeSyncEvent({
+    projectId: project.id,
+    title: `Tenant ${label} sync`,
+  });
+  await makeMcpProjectContext({
+    projectId: project.id,
+    userId,
+    contextKey: "notes",
+    content: `Tenant ${label} context`,
+  });
+
+  return {
+    project: project.cuid,
+    name,
+    rootUrl,
+    children: {
+      annotation: annotation.cuid,
+      tracked_keyword: tracked.cuid,
+      keyword_query: query.cuid,
+      page: page.cuid,
+    },
+  };
+}
+
+/** User A with projects A1 and A2, user B with B1. */
+export async function seedIsolationWorld(): Promise<IsolationWorld> {
+  const userA = (await makeUser({ id: "iso-user-a" })).id;
+  const userB = (await makeUser({ id: "iso-user-b" })).id;
+  await makeDataforseoLocation({
+    locationCode: 2276,
+    locationName: "Germany",
+    countryIsoCode: "DE",
+    locationType: "Country",
+    defaultLanguageCode: "de",
+  });
+  await makeDataforseoLanguage({ languageCode: "de", languageName: "German" });
+
+  return {
+    userA,
+    userB,
+    A1: await seedProject(userA, "A1"),
+    A2: await seedProject(userA, "A2"),
+    B1: await seedProject(userB, "B1"),
+  };
+}
+
+/** Every row a write tool could touch, for "nothing changed" checks. */
+export async function snapshotRows() {
+  return {
+    projects: await db.select().from(projects).orderBy(asc(projects.id)),
+    annotations: await db
+      .select()
+      .from(performanceAnnotations)
+      .orderBy(asc(performanceAnnotations.id)),
+    annotationKeywords: await db
+      .select()
+      .from(performanceAnnotationKeywords)
+      .orderBy(
+        asc(performanceAnnotationKeywords.annotationId),
+        asc(performanceAnnotationKeywords.keyword),
+      ),
+    annotationPages: await db
+      .select()
+      .from(performanceAnnotationPages)
+      .orderBy(
+        asc(performanceAnnotationPages.annotationId),
+        asc(performanceAnnotationPages.page),
+      ),
+    serpKeywords: await db
+      .select()
+      .from(serpKeywords)
+      .orderBy(asc(serpKeywords.id)),
+    trackedKeywords: await db
+      .select()
+      .from(trackedKeywords)
+      .orderBy(asc(trackedKeywords.id)),
+    keywordQueries: await db
+      .select()
+      .from(keywordQueries)
+      .orderBy(asc(keywordQueries.id)),
+    pages: await db.select().from(pages).orderBy(asc(pages.id)),
+    contexts: await db
+      .select()
+      .from(mcpProjectContexts)
+      .orderBy(asc(mcpProjectContexts.id)),
+    syncEvents: await db.select().from(syncEvents).orderBy(asc(syncEvents.id)),
+  };
+}
+
+const audit = { insert: async () => {} };
+
+export type IsolationMatrixOptions = {
+  /** Names of the handlers called, recorded by the caller's `vi.mock`. */
+  handlerCalls: string[];
+  /** The project the principal must not reach. Default: B1. */
+  denied?: (world: IsolationWorld) => IsolationIds;
+  /**
+   * Whether the services refuse that project on their own. False when only
+   * the guard can (a key limited to one of the user's projects).
+   */
+  serviceRefuses?: boolean;
+};
+
+/**
+ * `makePrincipal` builds the caller under test, which must reach A1, from the
+ * requested scopes.
+ */
+export function runIsolationMatrix(
+  makePrincipal: (
+    world: IsolationWorld,
+    scopes: string[],
+  ) => OAuthUserPrincipal,
+  options: IsolationMatrixOptions,
+): void {
+  const denied = options.denied ?? ((world: IsolationWorld) => world.B1);
+  const serviceRefuses = options.serviceRefuses ?? true;
+
+  for (const def of RANKHELD_USER_TOOL_DEFS) {
+    describeToolIsolation(def);
+  }
+
+  function describeToolIsolation(
+    def: (typeof RANKHELD_USER_TOOL_DEFS)[number],
+  ) {
+    describeIntegration(`tenant isolation: ${def.name}`, () => {
+      const name = def.name;
+      let world: IsolationWorld;
+      let fixture: IsolationFixture;
+
+      beforeAll(async () => {
+        expect(
+          ISOLATION_FIXTURES[name],
+          `add an isolation fixture for ${name}`,
+        ).toBeDefined();
+        fixture = ISOLATION_FIXTURES[name]!;
+        world = await withCleanDb(seedIsolationWorld);
+      });
+
+      const projectParam =
+        def.access.project === "none" ? null : def.access.project.param;
+
+      function ctx(scopes: string[] = [def.scope]): ToolRunContext {
+        return {
+          principal: makePrincipal(world, scopes),
+          sessionId: "iso-session",
+          requestId: "iso-request",
+          secret: ISOLATION_SECRET,
+          nowMs: () => 1_800_000_000_000,
+        };
+      }
+
+      function guarded(
+        input: Record<string, unknown>,
+        scopes?: string[],
+      ): Promise<ToolCallResult> {
+        return wrapTool(def, { audit })(input, ctx(scopes));
+      }
+
+      /** A client's whole call: for a write, the dry run and then the confirm. */
+      async function confirmed(
+        input: Record<string, unknown>,
+      ): Promise<ToolCallResult> {
+        const first = await guarded(input);
+        if (!def.destructive || first.isError) return first;
+        const { confirmToken } = first.structuredContent as {
+          confirmToken: string;
+        };
+        return guarded({ ...input, confirmToken });
+      }
+
+      /** `def.run` without the guard, as a comparable outcome. */
+      async function unguarded(input: Record<string, unknown>) {
+        try {
+          const result = await def.run({
+            input: def.inputSchema.parse(input),
+            ctx: ctx(),
+          });
+          return { ok: true as const, result };
+        } catch (error) {
+          const typed = error as Error & { statusCode?: number };
+          return {
+            ok: false as const,
+            message: typed.message,
+            statusCode: typed.statusCode,
+          };
+        }
+      }
+
+      it("succeeds on the principal's own project with the tool's scope", async () => {
+        const input = fixture.input(world.A1);
+        if (def.destructive) {
+          const first = await guarded(input);
+          expect(first.structuredContent).toMatchObject({
+            requiresConfirmation: true,
+          });
+        }
+        const result = await confirmed(input);
+        expect(result.isError, result.content[0]?.text).toBeFalsy();
+        expect(
+          (result.structuredContent as { status?: string }).status,
+        ).not.toBe("not_found");
+      });
+
+      it("refuses every other scope, without a token or a handler call", async () => {
+        const others = MCP_SCOPES.filter((scope) => scope !== def.scope);
+        for (const scopes of [...others.map((s) => [s]), [...others], []]) {
+          options.handlerCalls.length = 0;
+          const result = await guarded(fixture.input(world.A1), scopes);
+          expect(result).toEqual({
+            content: [
+              { type: "text", text: `Missing required scope: ${def.scope}` },
+            ],
+            isError: true,
+          });
+          expect(options.handlerCalls).toEqual([]);
+        }
+      });
+
+      if (projectParam === null) {
+        it("returns nothing of another tenant", async () => {
+          const result = await confirmed(fixture.input(world.A1));
+          expect(result.isError).toBeFalsy();
+          const text = JSON.stringify(result);
+          const other = denied(world) as Tenant;
+          for (const secret of [
+            other.project,
+            other.name,
+            other.rootUrl,
+            ...Object.values(other.children),
+          ]) {
+            expect(text).not.toContain(secret);
+          }
+        });
+        return;
+      }
+
+      const unknownProject = (): IsolationIds => ({
+        ...denied(world),
+        project: "iso-project-does-not-exist",
+      });
+
+      it("refuses a foreign project exactly like an unknown one", async () => {
+        const before = await snapshotRows();
+        const foreignInput = fixture.input(denied(world));
+        const unknownInput = fixture.input(unknownProject());
+
+        const foreign = await guarded(foreignInput);
+        expect(foreign).toEqual({
+          content: [{ type: "text", text: "Project not found" }],
+          isError: true,
+        });
+        expect(await guarded(unknownInput)).toEqual(foreign);
+        // A token does not get past the guard either.
+        expect(
+          await guarded({ ...foreignInput, confirmToken: "forged" }),
+        ).toEqual(foreign);
+        expect(await snapshotRows()).toEqual(before);
+      });
+
+      it.runIf(serviceRefuses)(
+        "is refused by the service itself, without the guard",
+        async () => {
+          const before = await snapshotRows();
+          const foreign = await unguarded(fixture.input(denied(world)));
+          expect(foreign.ok, JSON.stringify(foreign)).toBe(false);
+          expect(await unguarded(fixture.input(unknownProject()))).toEqual(
+            foreign,
+          );
+          expect(await snapshotRows()).toEqual(before);
+        },
+      );
+
+      for (const child of def.access.children ?? []) {
+        const probe = (value: string) => {
+          const dropped = fixture.without?.[child.param] ?? [];
+          return Object.fromEntries(
+            Object.entries({
+              ...fixture.input(world.A1),
+              [child.param]: value,
+            }).filter(([field]) => !dropped.includes(field)),
+          );
+        };
+
+        it(`treats a foreign ${child.param} like a random one`, async () => {
+          const before = await snapshotRows();
+          const foreignInput = probe(denied(world).children[child.kind]);
+          const randomInput = probe("iso-child-does-not-exist");
+
+          const foreign = await confirmed(foreignInput);
+          expect(
+            foreign.isError ||
+              (foreign.structuredContent as { status?: string }).status ===
+                "not_found",
+            JSON.stringify(foreign),
+          ).toBe(true);
+          expect(await confirmed(randomInput)).toEqual(foreign);
+
+          const bare = await unguarded(foreignInput);
+          expect(
+            !bare.ok ||
+              (bare.result as { status?: string }).status === "not_found",
+            JSON.stringify(bare),
+          ).toBe(true);
+          expect(await unguarded(randomInput)).toEqual(bare);
+
+          expect(await snapshotRows()).toEqual(before);
+        });
+      }
+    });
+  }
+}

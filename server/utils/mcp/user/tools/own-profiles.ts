@@ -1,14 +1,14 @@
 import { z } from "zod";
-import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
+import type { UserToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
 import { MAX_OWN_PROFILES } from "~~/shared/utils/own-profiles";
-import { requireUserScope, userAuthFromCtx } from "../scope-guard";
+import { userAuthFromCtx } from "../scope-guard";
 
 const handlers = createRankheldMcpToolHandlers();
 
 const listOwnProfilesInput = z.object({ project_cuid: z.string().min(1) });
 
-export const rankheldListOwnProfilesDef: ToolDef<
+export const rankheldListOwnProfilesDef: UserToolDef<
   z.infer<typeof listOwnProfilesInput>
 > = {
   name: "rankheld_list_own_profiles",
@@ -18,8 +18,9 @@ export const rankheldListOwnProfilesDef: ToolDef<
   outputSchema: z.looseObject({}),
   destructive: false,
   annotations: { readOnlyHint: true },
+  scope: "rankheld:analysis:read",
+  access: { project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:analysis:read");
     return handlers.rankheld_list_own_profiles({
       input,
       auth: userAuthFromCtx(ctx),
@@ -33,7 +34,7 @@ const changeOwnProfilesInput = z.object({
   confirmToken: z.string().optional(),
 });
 
-export const rankheldAddOwnProfilesDef: ToolDef<
+export const rankheldAddOwnProfilesDef: UserToolDef<
   z.infer<typeof changeOwnProfilesInput>
 > = {
   name: "rankheld_add_own_profiles",
@@ -42,8 +43,9 @@ export const rankheldAddOwnProfilesDef: ToolDef<
   outputSchema: z.looseObject({}),
   destructive: true,
   annotations: { destructiveHint: false, idempotentHint: true },
+  scope: "rankheld:keyword:write",
+  access: { project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:keyword:write");
     const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_add_own_profiles({
       input: handlerInput,
@@ -52,7 +54,7 @@ export const rankheldAddOwnProfilesDef: ToolDef<
   },
 };
 
-export const rankheldRemoveOwnProfilesDef: ToolDef<
+export const rankheldRemoveOwnProfilesDef: UserToolDef<
   z.infer<typeof changeOwnProfilesInput>
 > = {
   name: "rankheld_remove_own_profiles",
@@ -62,8 +64,9 @@ export const rankheldRemoveOwnProfilesDef: ToolDef<
   outputSchema: z.looseObject({}),
   destructive: true,
   annotations: { destructiveHint: true, idempotentHint: true },
+  scope: "rankheld:keyword:write",
+  access: { project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:keyword:write");
     const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_remove_own_profiles({
       input: handlerInput,

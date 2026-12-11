@@ -28,6 +28,14 @@ curl -X POST https://rankheld.example.com/api/oauth/revoke \
 
 To revoke a whole client, set `mcp_oauth_clients.revoked_at`. To revoke a user/client session family, set `mcp_oauth_refresh_tokens.revoked_at` for the relevant `family_id`.
 
+## API Keys
+
+User API keys (`rh_...`) live in `mcp_api_keys`, which stores only
+`hashToken(key)`. Users revoke their own in the account area. To cut one off as
+operator, set `mcp_api_keys.revoked_at` (the audit log names a key as
+`api-key:<mcp_api_keys.cuid>`). Banning a user revokes all of that user's keys.
+Rotating `MCP_OAUTH_JWT_SECRET` does not affect them.
+
 ## Refresh-Token Reuse
 
 Refresh tokens rotate on every refresh. If a rotated token is presented again:

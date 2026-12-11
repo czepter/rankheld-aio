@@ -219,6 +219,7 @@ export type AuditScheduleDto = {
   enabled: boolean;
   frequency: AuditScheduleFrequency;
   options: AuditOptions;
+  notifyOnNewCritical: boolean;
   nextRunAt: string;
   lastSkipReason: string | null;
   lastSkippedAt: string | null;

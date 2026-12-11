@@ -6,6 +6,11 @@ import {
 } from "../resources";
 import type { OAuthUserPrincipal } from "#server/utils/mcp/sdk/principal";
 
+// Project access is covered against the database by the isolation matrix.
+vi.mock("#server/services/mcp/access", () => ({
+  requireMcpProjectAccess: vi.fn().mockResolvedValue({}),
+}));
+
 const principal: OAuthUserPrincipal = {
   kind: "user",
   userId: "u1",

@@ -46,10 +46,12 @@ export function createRankheldMcpToolHandlers() {
       userId: string;
       limit: number;
       cursor: number | null;
+      projectCuids?: readonly string[] | null;
     }) {
       const page = await listProjectsPageForUser(input.userId, {
         limit: input.limit,
         cursor: input.cursor,
+        onlyCuids: input.projectCuids,
       });
 
       return {

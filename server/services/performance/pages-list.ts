@@ -2,6 +2,7 @@ import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as pageRepo from "#server/repositories/page.repo";
+import * as recommendationRunRepo from "#server/repositories/recommendation-run.repo";
 import {
   getClsStatus,
   getInpStatus,
@@ -289,6 +290,10 @@ export type ProjectPageTechnicalRow = {
   inSitemap: boolean;
   /** Exact membership is `inSitemap`; this also credits a redirect whose target is listed. */
   sitemapState: SitemapState;
+  /** Counted by the noindex row of "Maßnahmen"; absent otherwise. */
+  noindexWithClicks?: boolean;
+  /** Counted by the canonical row of "Maßnahmen"; absent otherwise. */
+  canonicalElsewhereWithClicks?: boolean;
 };
 
 export type ProjectPagesTechnicalResult = {
@@ -316,6 +321,38 @@ function worstCwvStatus(statuses: Array<CwvStatus | null>): CwvStatus | null {
 }
 
 /**
+ * The URLs the noindex and canonical rows of "Maßnahmen" count, over the
+ * window they were computed on, so the list their links open shows the same.
+ */
+async function pagesFlaggedByRules(projectId: number) {
+  const [run, properties] = await Promise.all([
+    recommendationRunRepo.findByProject(projectId),
+    gscPropertyRepo.findByProjectIds([projectId]),
+  ]);
+  const window =
+    run?.windowStart && run.windowEnd
+      ? { startDate: run.windowStart, endDate: run.windowEnd }
+      : null;
+  const propertyIds = properties.map((property) => property.id);
+  const urls = async (kind: pageRepo.PageRuleKind) =>
+    new Set(
+      window && propertyIds.length > 0
+        ? await pageRepo.listUrlsMatchingRule(
+            projectId,
+            propertyIds,
+            window,
+            kind,
+          )
+        : [],
+    );
+  const [noindex, canonicalElsewhere] = await Promise.all([
+    urls("noindex"),
+    urls("canonical-elsewhere"),
+  ]);
+  return { noindex, canonicalElsewhere };
+}
+
+/**
  * Technical/onpage overview: CWV status, HTTP status/lifecycle state, and
  * sitemap membership per page — independent of GSC connection, date range,
  * or country (unlike `getProjectPages` above, which is GSC-click-driven and
@@ -333,6 +370,7 @@ export async function getProjectPagesTechnicalOverview(
     project.id,
     pageRows,
   );
+  const flagged = await pagesFlaggedByRules(project.id);
 
   const cwvRuns = await cwvRunRepo.listByProjectIdOrderedByCapturedAtDesc(
     project.id,
@@ -411,6 +449,12 @@ export async function getProjectPagesTechnicalOverview(
           null,
         inSitemap,
         sitemapState,
+        ...(variants.some((v) => flagged.noindex.has(v.url)) && {
+          noindexWithClicks: true,
+        }),
+        ...(variants.some((v) => flagged.canonicalElsewhere.has(v.url)) && {
+          canonicalElsewhereWithClicks: true,
+        }),
       };
     })
     .sort((a, b) => a.url.localeCompare(b.url));

@@ -1080,6 +1080,21 @@ describe("ownRankForDomain", () => {
     ];
     expect(ownRankForDomain(items, "acme.com")).toBe(4);
   });
+
+  // The project side comes out of `new URL().hostname`, which is punycode.
+  it.each([
+    ["www.müller.de", "xn--mller-kva.de"],
+    ["xn--mller-kva.de", "müller.de"],
+    ["shop.MÜLLER.de", "xn--mller-kva.de"],
+  ])("matches the internationalised domain %s to %s", (domain, needle) => {
+    const items = [{ rank: 5, url: "https://x/", domain, title: "" }];
+    expect(ownRankForDomain(items, needle)).toBe(5);
+  });
+
+  it("does not match an item without a domain", () => {
+    const items = [{ rank: 1, url: "https://x/", domain: "", title: "" }];
+    expect(ownRankForDomain(items, "acme.com")).toBeNull();
+  });
 });
 
 describe("parseVolumePayload", () => {

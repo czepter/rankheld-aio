@@ -134,6 +134,31 @@ describe("problem pages", () => {
     expect(problemFilter(undefined)).toBeNull();
   });
 
+  it("filters to the pages the noindex and canonical rows count", () => {
+    const list = [
+      { statusCode: 200, cwvStatus: null, inSitemap: true, id: "a" },
+      {
+        statusCode: 200,
+        cwvStatus: null,
+        inSitemap: true,
+        id: "b",
+        noindexWithClicks: true,
+      },
+      {
+        statusCode: 200,
+        cwvStatus: null,
+        inSitemap: true,
+        id: "c",
+        canonicalElsewhereWithClicks: true,
+      },
+    ];
+    const of = (key: string) =>
+      list.filter(problemFilter(key)!.matches).map((p) => p.id);
+
+    expect(of("noindex")).toEqual(["b"]);
+    expect(of("canonicalElsewhere")).toEqual(["c"]);
+  });
+
   it("does not count a redirect whose target is listed as missing from a sitemap", () => {
     const redirect = page({
       statusCode: 301,

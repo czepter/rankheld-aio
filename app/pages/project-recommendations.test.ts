@@ -67,6 +67,17 @@ describe("Maßnahmen-Seite", () => {
     expect(button).toContain("emit('toggle')");
   });
 
+  it("offers to start an audit where no run exists", () => {
+    const source = card();
+    const none = source.slice(
+      source.indexOf("signals.audit.status === 'none'"),
+    );
+    const paragraph = none.slice(0, none.indexOf("</p>"));
+
+    expect(paragraph).toContain("/onpage/audit`");
+    expect(paragraph).toContain("recommendations.audit.start");
+  });
+
   it("shows the four sources and the track step with the dialog prefilled", () => {
     const source = card();
 

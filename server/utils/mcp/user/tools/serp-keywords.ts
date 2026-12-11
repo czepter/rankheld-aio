@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
+import type { UserToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
-import { requireUserScope, userAuthFromCtx } from "../scope-guard";
+import { userAuthFromCtx } from "../scope-guard";
 
 const handlers = createRankheldMcpToolHandlers();
 
@@ -10,7 +10,7 @@ const searchSerpLocationsInput = z.object({
   query: z.string().max(100).optional(),
 });
 
-export const rankheldSearchSerpLocationsDef: ToolDef<
+export const rankheldSearchSerpLocationsDef: UserToolDef<
   z.infer<typeof searchSerpLocationsInput>
 > = {
   name: "rankheld_search_serp_locations",
@@ -20,8 +20,9 @@ export const rankheldSearchSerpLocationsDef: ToolDef<
   outputSchema: z.looseObject({}),
   destructive: false,
   annotations: { readOnlyHint: true },
+  scope: "rankheld:analysis:read",
+  access: { project: "none" },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:analysis:read");
     return handlers.rankheld_search_serp_locations({
       input,
       auth: userAuthFromCtx(ctx),
@@ -31,7 +32,7 @@ export const rankheldSearchSerpLocationsDef: ToolDef<
 
 const listSerpKeywordsInput = z.object({ project_cuid: z.string().min(1) });
 
-export const rankheldListSerpKeywordsDef: ToolDef<
+export const rankheldListSerpKeywordsDef: UserToolDef<
   z.infer<typeof listSerpKeywordsInput>
 > = {
   name: "rankheld_list_serp_keywords",
@@ -41,8 +42,9 @@ export const rankheldListSerpKeywordsDef: ToolDef<
   outputSchema: z.looseObject({}),
   destructive: false,
   annotations: { readOnlyHint: true },
+  scope: "rankheld:analysis:read",
+  access: { project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:analysis:read");
     return handlers.rankheld_list_serp_keywords({
       input,
       auth: userAuthFromCtx(ctx),
@@ -60,7 +62,7 @@ const addSerpKeywordsInput = z.object({
   confirmToken: z.string().optional(),
 });
 
-export const rankheldAddSerpKeywordsDef: ToolDef<
+export const rankheldAddSerpKeywordsDef: UserToolDef<
   z.infer<typeof addSerpKeywordsInput>
 > = {
   name: "rankheld_add_serp_keywords",
@@ -74,8 +76,9 @@ export const rankheldAddSerpKeywordsDef: ToolDef<
   // Makes Claude Code ask the human on every call, whatever its permission
   // mode or allow rules say. The confirmToken alone can be sent by the agent.
   meta: { "anthropic/requiresUserInteraction": true },
+  scope: "rankheld:keyword:write",
+  access: { project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:keyword:write");
     const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_add_serp_keywords({
       input: handlerInput,

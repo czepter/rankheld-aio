@@ -1279,6 +1279,38 @@ const PAGE_RULE_PREDICATES: Record<PageRuleKind, () => SQL> = {
     sql`p.canonical_url IS NOT NULL AND rtrim(p.canonical_url, '/') <> rtrim(p.url, '/') AND COALESCE(c.clicks, 0) > 0`,
 };
 
+/** Window clicks per page URL; no rows without Search Console data. */
+function windowClicks(
+  propertyIds: number[],
+  window: { startDate: string; endDate: string } | null,
+): SQL {
+  return window && propertyIds.length > 0
+    ? sql`SELECT page_url, SUM(clicks)::float AS clicks
+          FROM gsc_daily_page
+          WHERE project_gsc_property_id IN (${sqlList(propertyIds)})
+            AND date >= ${window.startDate} AND date <= ${window.endDate}
+          GROUP BY page_url`
+    : sql`SELECT NULL::text AS page_url, 0::float AS clicks WHERE false`;
+}
+
+/** The URLs of the pages `ruleFacts` counts for a rule. */
+export async function listUrlsMatchingRule(
+  projectId: number,
+  propertyIds: number[],
+  window: { startDate: string; endDate: string },
+  kind: PageRuleKind,
+): Promise<string[]> {
+  const rows = (await db.execute(sql`
+    WITH c AS (${windowClicks(propertyIds, window)})
+    SELECT p.url
+    FROM pages p
+    LEFT JOIN c ON c.page_url = p.url
+    WHERE p.project_id = ${projectId} AND ${PAGE_RULE_PREDICATES[kind]()}
+  `)) as unknown as { url: string }[];
+
+  return rows.map((row) => row.url);
+}
+
 /**
  * Count, window clicks and the largest example of the pages matching a rule,
  * in one statement. `window` is null without Search Console data: click
@@ -1290,17 +1322,8 @@ export async function ruleFacts(
   window: { startDate: string; endDate: string } | null,
   kind: PageRuleKind,
 ): Promise<PageRuleFacts> {
-  const clicks =
-    window && propertyIds.length > 0
-      ? sql`SELECT page_url, SUM(clicks)::float AS clicks
-            FROM gsc_daily_page
-            WHERE project_gsc_property_id IN (${sqlList(propertyIds)})
-              AND date >= ${window.startDate} AND date <= ${window.endDate}
-            GROUP BY page_url`
-      : sql`SELECT NULL::text AS page_url, 0::float AS clicks WHERE false`;
-
   const rows = (await db.execute(sql`
-    WITH c AS (${clicks})
+    WITH c AS (${windowClicks(propertyIds, window)})
     SELECT
       COUNT(*)::int AS count,
       COALESCE(SUM(c.clicks), 0)::float AS clicks,

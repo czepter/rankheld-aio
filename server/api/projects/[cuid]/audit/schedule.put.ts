@@ -18,6 +18,7 @@ const bodySchema = z
     enabled: z.boolean(),
     frequency: z.enum(["weekly", "monthly"]),
     options: auditOptionsSchema,
+    notifyOnNewCritical: z.boolean().optional(),
   })
   .strict();
 

@@ -46,6 +46,7 @@ const REPEATS: Repeat[] = ["off", "weekly", "monthly"];
 const form = ref(formFrom(null, false));
 const pattern = ref("");
 const repeat = ref<Repeat>("off");
+const notify = ref(true);
 const busy = ref<"start" | "schedule" | null>(null);
 const startError = ref<AuditRequestError | null>(null);
 const scheduleError = ref<AuditRequestError | null>(null);
@@ -60,6 +61,7 @@ watch(
       props.renderAvailable,
     );
     repeat.value = props.schedule?.enabled ? props.schedule.frequency : "off";
+    notify.value = props.schedule?.notifyOnNewCritical ?? true;
     pattern.value = "";
     startError.value = null;
     scheduleError.value = null;
@@ -122,6 +124,7 @@ async function saveSchedule() {
               ? (props.schedule?.frequency ?? "weekly")
               : repeat.value,
           options: requestBody(form.value),
+          notifyOnNewCritical: notify.value,
         },
       },
     );
@@ -296,6 +299,12 @@ const inputClass =
             }}
           </template>
         </p>
+        <div v-if="repeat !== 'off'" class="mt-3 flex items-center gap-2.5">
+          <Switch id="audit-notify" v-model="notify" />
+          <label for="audit-notify" class="text-sm font-medium">
+            {{ $t("audit.schedule.notify") }}
+          </label>
+        </div>
         <AppAuditRequestError
           v-if="scheduleError"
           class="mt-3"

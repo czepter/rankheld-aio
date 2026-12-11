@@ -4,8 +4,12 @@ const mocks = vi.hoisted(() => ({
   updateById: vi.fn(),
   deleteByUserId: vi.fn(),
   revokeAllForUser: vi.fn(),
+  revokeAllApiKeys: vi.fn(),
 }));
 
+vi.mock("#server/repositories/mcp-api-key.repo", () => ({
+  revokeAllForUser: mocks.revokeAllApiKeys,
+}));
 vi.mock("#server/repositories/user.repo", () => ({
   updateById: mocks.updateById,
 }));
@@ -21,7 +25,7 @@ const { updateUser } = await import("../users");
 describe("updateUser ban", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("deletes sessions and revokes MCP consents/tokens when banning", async () => {
+  it("deletes sessions and revokes MCP consents/tokens/API keys when banning", async () => {
     await updateUser("u1", { ban: true });
 
     expect(mocks.updateById).toHaveBeenCalledWith(
@@ -30,6 +34,7 @@ describe("updateUser ban", () => {
     );
     expect(mocks.deleteByUserId).toHaveBeenCalledWith("u1");
     expect(mocks.revokeAllForUser).toHaveBeenCalledWith("u1", expect.any(Date));
+    expect(mocks.revokeAllApiKeys).toHaveBeenCalledWith("u1", expect.any(Date));
   });
 
   it("leaves sessions alone for non-ban updates", async () => {
@@ -37,5 +42,6 @@ describe("updateUser ban", () => {
 
     expect(mocks.deleteByUserId).not.toHaveBeenCalled();
     expect(mocks.revokeAllForUser).not.toHaveBeenCalled();
+    expect(mocks.revokeAllApiKeys).not.toHaveBeenCalled();
   });
 });

@@ -53,6 +53,17 @@ export const formatFullDay = (isoDay: string) =>
 export const formatTimestampDay = (value: string) =>
   printed(timestampDayFormatter, new Date(value), value);
 
+const isoTimestampDayFormatter = new Intl.DateTimeFormat("en-CA", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: DISPLAY_TIME_ZONE,
+});
+
+/** The same day as `formatTimestampDay`, as "2026-11-29" for a date field. */
+export const timestampIsoDay = (value: string) =>
+  printed(isoTimestampDayFormatter, new Date(value), value);
+
 /** "29.11.2026, 05:14" */
 export const formatDateTime = (value: string) =>
   printed(dateTimeFormatter, new Date(value), value);

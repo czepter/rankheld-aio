@@ -136,4 +136,24 @@ describe("MCP bearer auth", () => {
       tokenId: "token_1",
     });
   });
+
+  it("drops a token scope that the current consent no longer carries", async () => {
+    const store = await storeWithClient();
+    await store.createConsent({
+      clientId: "client_1",
+      userId: "user_1",
+      resource,
+      scope: "rankheld:analysis:read",
+    });
+
+    await expect(
+      requireMcpBearerAuth(
+        `Bearer ${await validToken()}`,
+        store,
+        { issuer, audience: resource, secret },
+        "https://rankheld.example.com/.well-known/oauth-protected-resource",
+        async () => true,
+      ),
+    ).resolves.toMatchObject({ scopes: [] });
+  });
 });

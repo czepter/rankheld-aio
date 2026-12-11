@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
+import type { UserToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
-import { requireUserScope, userAuthFromCtx } from "../scope-guard";
+import { userAuthFromCtx } from "../scope-guard";
 
 const handlers = createRankheldMcpToolHandlers();
 
@@ -9,7 +9,7 @@ const listRecommendationsInput = z.object({
   project_cuid: z.string().min(1),
 });
 
-export const rankheldListRecommendationsDef: ToolDef<
+export const rankheldListRecommendationsDef: UserToolDef<
   z.infer<typeof listRecommendationsInput>
 > = {
   name: "rankheld_list_recommendations",
@@ -19,8 +19,9 @@ export const rankheldListRecommendationsDef: ToolDef<
   outputSchema: z.looseObject({}),
   destructive: false,
   annotations: { readOnlyHint: true },
+  scope: "rankheld:analysis:read",
+  access: { project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:analysis:read");
     return handlers.rankheld_list_recommendations({
       input,
       auth: userAuthFromCtx(ctx),

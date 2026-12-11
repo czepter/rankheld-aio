@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
+import type { UserToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
-import { requireUserScope, userAuthFromCtx } from "../scope-guard";
+import { userAuthFromCtx } from "../scope-guard";
 
 const handlers = createRankheldMcpToolHandlers();
 
@@ -14,7 +14,7 @@ const annotationTimelineInput = z.object({
   kind: z.string().optional(),
 });
 
-export const rankheldGetAnnotationTimelineDef: ToolDef<
+export const rankheldGetAnnotationTimelineDef: UserToolDef<
   z.infer<typeof annotationTimelineInput>
 > = {
   name: "rankheld_get_annotation_timeline",
@@ -23,8 +23,9 @@ export const rankheldGetAnnotationTimelineDef: ToolDef<
   outputSchema: z.looseObject({}),
   destructive: false,
   annotations: { readOnlyHint: true },
+  scope: "rankheld:analysis:read",
+  access: { project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:analysis:read");
     return handlers.rankheld_get_annotation_timeline({
       input,
       auth: userAuthFromCtx(ctx),
@@ -37,7 +38,7 @@ const measureBoardInput = z.object({
   limit: z.number().int().min(1).max(100).optional(),
 });
 
-export const rankheldGetMeasureBoardDef: ToolDef<
+export const rankheldGetMeasureBoardDef: UserToolDef<
   z.infer<typeof measureBoardInput>
 > = {
   name: "rankheld_get_measure_board",
@@ -46,8 +47,9 @@ export const rankheldGetMeasureBoardDef: ToolDef<
   outputSchema: z.looseObject({}),
   destructive: false,
   annotations: { readOnlyHint: true },
+  scope: "rankheld:analysis:read",
+  access: { project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:analysis:read");
     return handlers.rankheld_get_measure_board({
       input,
       auth: userAuthFromCtx(ctx),
@@ -75,7 +77,7 @@ const createAnnotationInput = z.object({
   confirmToken: z.string().optional(),
 });
 
-export const rankheldCreateAnnotationDef: ToolDef<
+export const rankheldCreateAnnotationDef: UserToolDef<
   z.infer<typeof createAnnotationInput>
 > = {
   name: "rankheld_create_annotation",
@@ -84,8 +86,9 @@ export const rankheldCreateAnnotationDef: ToolDef<
   outputSchema: z.looseObject({}),
   destructive: true,
   annotations: { destructiveHint: true },
+  scope: "rankheld:annotation:write",
+  access: { project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:annotation:write");
     const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_create_annotation({
       input: handlerInput,
@@ -96,7 +99,7 @@ export const rankheldCreateAnnotationDef: ToolDef<
 
 const updateAnnotationInput = z.object({
   annotation_cuid: z.string().min(1),
-  project_cuid: z.string().min(1).optional(),
+  project_cuid: z.string().min(1),
   date: isoDate.optional(),
   note: z.string().optional(),
   kind: z.enum(["note", "measure", "incident", "experiment"]).optional(),
@@ -110,17 +113,22 @@ const updateAnnotationInput = z.object({
   confirmToken: z.string().optional(),
 });
 
-export const rankheldUpdateAnnotationDef: ToolDef<
+export const rankheldUpdateAnnotationDef: UserToolDef<
   z.infer<typeof updateAnnotationInput>
 > = {
   name: "rankheld_update_annotation",
-  description: "Update a performance annotation or measure.",
+  description:
+    "Update a performance annotation or measure. project_cuid is required and must be the project the annotation belongs to.",
   inputSchema: updateAnnotationInput,
   outputSchema: z.looseObject({}),
   destructive: true,
   annotations: { destructiveHint: true, idempotentHint: true },
+  scope: "rankheld:annotation:write",
+  access: {
+    project: { param: "project_cuid" },
+    children: [{ param: "annotation_cuid", kind: "annotation" }],
+  },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:annotation:write");
     const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_update_annotation({
       input: handlerInput,

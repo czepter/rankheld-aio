@@ -1,3 +1,5 @@
+import { downloadFile } from "~/utils/download-file";
+
 /** Downloads or copies a table the server writes. */
 export type TableExportRequest = {
   scope: "all" | "selected";
@@ -13,15 +15,6 @@ export type TableExportNotice = {
 
 const fileName = (disposition: string | null) =>
   disposition?.match(/filename="([^"]+)"/)?.[1] ?? "export.csv";
-
-function download(file: Blob, name: string) {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
-}
 
 export function useTableExport(projectId: string, table: () => string) {
   const { locale } = useI18n();
@@ -62,7 +55,7 @@ export function useTableExport(projectId: string, table: () => string) {
         notice.value = { key: "copied", params: {} };
       } else {
         // The blob keeps the byte order mark a text read would drop.
-        download(
+        downloadFile(
           response._data!,
           fileName(response.headers.get("content-disposition")),
         );

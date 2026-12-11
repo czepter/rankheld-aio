@@ -50,6 +50,9 @@ export type TechnicalPage = {
   inSitemap: boolean;
   /** A redirect whose target is listed needs no sitemap entry of its own. */
   sitemapState?: "listed" | "redirect-target-listed" | "missing";
+  /** Set on pages that had clicks in the window "Maßnahmen" was computed on. */
+  noindexWithClicks?: boolean;
+  canonicalElsewhereWithClicks?: boolean;
 };
 
 export type CwvRow = {
@@ -169,6 +172,19 @@ const LINK_FILTERS = [
     key: SITEMAP_NOT_OK,
     label: "In Sitemap, nicht 2xx",
     matches: (page: TechnicalPage) => page.inSitemap && !answers2xx(page),
+  },
+  {
+    key: "noindex",
+    label: "noindex, mit Klicks",
+    labelKey: "listPages.pages.filterNoindex",
+    matches: (page: TechnicalPage) => page.noindexWithClicks === true,
+  },
+  {
+    key: "canonicalElsewhere",
+    label: "Canonical auf andere URL, mit Klicks",
+    labelKey: "listPages.pages.filterCanonicalElsewhere",
+    matches: (page: TechnicalPage) =>
+      page.canonicalElsewhereWithClicks === true,
   },
 ];
 

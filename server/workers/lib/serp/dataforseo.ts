@@ -1,3 +1,5 @@
+import { domainToASCII } from "node:url";
+
 import type {
   SerpFeatureFlag,
   SerpFeatureItem,
@@ -586,15 +588,23 @@ export function getTaskStatus(payload: unknown): {
   };
 }
 
+/**
+ * A domain as both sides of own-domain matching spell it: punycode (what
+ * `new URL().hostname` gives the project side), lower case, without `www.`.
+ */
+function comparableDomain(domain: string): string {
+  return (domainToASCII(domain) || domain.toLowerCase()).replace(/^www\./, "");
+}
+
 /** Best-ranking organic item of a domain within a parsed SERP; null if not present. */
 export function ownItemForDomain(
   items: readonly SerpResultItem[],
   domain: string,
 ): SerpResultItem | null {
-  const needle = domain.replace(/^www\./, "").toLowerCase();
+  const needle = comparableDomain(domain);
   let best: SerpResultItem | null = null;
   for (const item of items) {
-    const itemDomain = item.domain.replace(/^www\./, "").toLowerCase();
+    const itemDomain = comparableDomain(item.domain);
     if (itemDomain === needle || itemDomain.endsWith(`.${needle}`)) {
       if (best === null || item.rank < best.rank) best = item;
     }

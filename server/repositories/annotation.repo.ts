@@ -432,9 +432,8 @@ export async function updateByCuidProjectUser(
 }
 
 /**
- * Updates an annotation matched by `(cuid, userId)`, optionally narrowed to
- * a project — the MCP `updateAnnotationForUser` write shape, which only
- * checks project ownership when the tool call supplied a `project_cuid`.
+ * Updates an annotation matched by `(cuid, userId, projectId)` — the MCP
+ * `updateAnnotationForUser` write shape.
  * `patch` is the exact partial column set the caller wants changed (already
  * assembled — this repository does not infer which fields to touch), with the
  * one exception of `updatedAt`, which this function stamps itself. The caller
@@ -451,23 +450,21 @@ export async function updateByCuidAndUser(
   input: {
     cuid: string;
     userId: string;
-    projectId?: number | null;
+    projectId: number;
     patch: Partial<NewAnnotationRow>;
   },
   executor: Executor = db,
 ): Promise<AnnotationRow | undefined> {
-  const conditions = [
-    eq(performanceAnnotations.userId, input.userId),
-    eq(performanceAnnotations.cuid, input.cuid),
-  ];
-  if (input.projectId !== undefined && input.projectId !== null) {
-    conditions.push(eq(performanceAnnotations.projectId, input.projectId));
-  }
-
   const rows = await executor
     .update(performanceAnnotations)
     .set({ ...input.patch, updatedAt: sql`now()` })
-    .where(and(...conditions))
+    .where(
+      and(
+        eq(performanceAnnotations.userId, input.userId),
+        eq(performanceAnnotations.cuid, input.cuid),
+        eq(performanceAnnotations.projectId, input.projectId),
+      ),
+    )
     .returning();
 
   return rows[0];

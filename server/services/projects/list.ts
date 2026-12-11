@@ -240,13 +240,29 @@ export type ProjectPage = {
  * Keyset-paginated project list for a user (ascending id), each item's
  * sync-status attached. This is the domain-level shape for MCP-style tools;
  * an adapter maps it into whatever wire shape its transport needs.
+ *
+ * `onlyCuids` narrows the list to a selection (a limited API key); an empty
+ * one lists nothing.
  */
 export async function listProjectsPageForUser(
   userId: string,
-  { limit, cursor }: { limit: number; cursor: number | null },
+  {
+    limit,
+    cursor,
+    onlyCuids,
+  }: {
+    limit: number;
+    cursor: number | null;
+    onlyCuids?: readonly string[] | null;
+  },
   now: Date = new Date(),
 ): Promise<ProjectPage> {
-  const rows = await projectRepo.listByUserAfterId(userId, cursor, limit + 1);
+  const rows = await projectRepo.listByUserAfterId(
+    userId,
+    cursor,
+    limit + 1,
+    onlyCuids,
+  );
   const items = rows.slice(0, limit);
 
   const syncStatuses = await getProjectSyncStatuses(

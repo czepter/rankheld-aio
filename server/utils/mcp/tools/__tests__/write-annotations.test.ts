@@ -141,7 +141,11 @@ describe("MCP annotation write tools", () => {
     };
 
     await expect(
-      rankheldUpdateAnnotation({ annotation_cuid: "ann_1" }, auth, repo),
+      rankheldUpdateAnnotation(
+        { annotation_cuid: "ann_1", project_cuid: "project_1" },
+        auth,
+        repo,
+      ),
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 });

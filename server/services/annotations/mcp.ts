@@ -231,7 +231,7 @@ export async function updateAnnotationForUser(input: {
   userId: string;
   clientId: string;
   annotationCuid: string;
-  projectCuid?: string;
+  projectCuid: string;
   date?: string;
   note?: string;
   kind?: string;
@@ -241,15 +241,7 @@ export async function updateAnnotationForUser(input: {
   keywords?: string[];
   pages?: string[];
 }): Promise<McpAnnotationDto | null> {
-  let projectId: number | undefined;
-  if (input.projectCuid) {
-    const project = await findOwnedProjectOrNull(
-      input.userId,
-      input.projectCuid,
-    );
-    if (!project) return null;
-    projectId = project.id;
-  }
+  const project = await requireOwnedProject(input.userId, input.projectCuid);
 
   // `updatedAt` is stamped by updateByCuidAndUser itself — building `now()`
   // here would mean importing drizzle-orm into the service layer.
@@ -265,7 +257,7 @@ export async function updateAnnotationForUser(input: {
   const annotation = await annotationRepo.updateByCuidAndUser({
     cuid: input.annotationCuid,
     userId: input.userId,
-    projectId,
+    projectId: project.id,
     patch,
   });
   if (!annotation) return null;

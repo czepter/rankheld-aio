@@ -22,11 +22,18 @@ const STATUS_RANK = (column: string) =>
     `CASE ${column} WHEN 'ok' THEN 3 WHEN 'partial' THEN 2 WHEN 'unknown_legacy' THEN 0 ELSE 1 END`,
   );
 
+/**
+ * Whether the row was written; false when the stored outcome is better.
+ *
+ * `retry_count` is the exception: it counts paid tasks, not the outcome, so it
+ * is kept from the rejected row too and never goes down. Dropping it there
+ * would let every further bad answer schedule another retry.
+ */
 async function upsertMeasurement(
   row: NewSerpMeasurementRow,
   executor: Executor,
-): Promise<void> {
-  await executor
+): Promise<boolean> {
+  const written = await executor
     .insert(serpMeasurements)
     .values(row)
     .onConflictDoUpdate({
@@ -42,7 +49,7 @@ async function upsertMeasurement(
         providerTaskId: row.providerTaskId ?? null,
         errorCode: row.errorCode ?? null,
         errorMessage: row.errorMessage ?? null,
-        retryCount: row.retryCount ?? 0,
+        retryCount: sql`GREATEST(${serpMeasurements.retryCount}, excluded.retry_count)`,
         startedAt: row.startedAt,
         finishedAt: row.finishedAt,
         serpFeatures: row.serpFeatures ?? null,
@@ -51,7 +58,21 @@ async function upsertMeasurement(
       setWhere: sql`${STATUS_RANK("excluded.status")} >= ${STATUS_RANK(
         '"serp_measurements"."status"',
       )}`,
-    });
+    })
+    .returning({ id: serpMeasurements.id });
+  if (written.length > 0) return true;
+  await executor
+    .update(serpMeasurements)
+    .set({
+      retryCount: sql`GREATEST(${serpMeasurements.retryCount}, ${row.retryCount ?? 0})`,
+    })
+    .where(
+      and(
+        eq(serpMeasurements.serpKeywordId, row.serpKeywordId),
+        eq(serpMeasurements.date, row.date),
+      ),
+    );
+  return false;
 }
 
 /**
@@ -60,6 +81,10 @@ async function upsertMeasurement(
  * row, the task-log retrieval mark and `last_measured_at`. A crash between
  * them would otherwise leave a ranking row whose measurement says nothing —
  * read as `unknown_legacy` — or the reverse.
+ *
+ * The ranking row follows the measurement: when the day already holds a better
+ * outcome, neither is replaced, so a `partial` crawl cannot swap out the SERP
+ * of an `ok` one. The task is closed either way.
  *
  * The transaction opens here because services may not import `#server/db`
  * (same arrangement as `annotation.repo.ts` `createWithLinks`).
@@ -71,10 +96,10 @@ export async function recordMeasuredResult(input: {
   measuredAt: Date;
 }): Promise<void> {
   await db.transaction(async (tx) => {
-    if (input.ranking) {
+    const accepted = await upsertMeasurement(input.measurement, tx);
+    if (accepted && input.ranking) {
       await serpRankingRepo.upsertRanking(input.ranking, tx);
     }
-    await upsertMeasurement(input.measurement, tx);
     await serpKeywordRepo.updateLastMeasuredAt(
       input.measurement.serpKeywordId,
       input.measuredAt,
