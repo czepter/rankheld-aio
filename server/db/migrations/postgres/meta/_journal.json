@@ -393,6 +393,13 @@
       "when": 1788200000020,
       "tag": "0055_audit_page_structured_data",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1788200000021,
+      "tag": "0056_clear_redirect_page_signals",
+      "breakpoints": true
     }
   ]
 }
