@@ -1,0 +1,103 @@
+import * as projectKeywordMetricRepo from "#server/repositories/project-keyword-metric.repo";
+import type { Actor } from "#server/services/context";
+import { ServiceError } from "#server/services/errors";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import type { KeywordResearchRow } from "~~/shared/types/keyword-research";
+import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
+
+import { openResearchSearch } from "./keyword-research";
+
+export const MAX_KEPT_KEYWORDS_PER_REQUEST = 2000;
+
+export type KeepMetricsInput = {
+  searchCuid: string;
+  seed: string;
+  /** The keywords the project keeps (tracked, saved). */
+  keywords: string[];
+};
+
+export type KeepMetricsResult = {
+  written: number;
+  /** Keywords with no metrics to keep: not in the result, or the result expired. */
+  withoutMetrics: number;
+};
+
+function flatten(rows: readonly KeywordResearchRow[]): KeywordResearchRow[] {
+  return rows.flatMap((row) => [
+    { ...row, variants: undefined },
+    ...flatten(row.variants ?? []),
+  ]);
+}
+
+/**
+ * Writes the metrics a project keeps of researched keywords into
+ * `project_keyword_metrics`: the numbers the research table showed, read from
+ * the provider cache and never sent by the browser. Called after a keyword is
+ * tracked from research (and by the saved list of RANKH-50). It never calls the
+ * provider: when the cached result has expired, nothing is written and the
+ * answer says so.
+ */
+export async function keepResearchMetrics(
+  actor: Actor,
+  projectCuid: string,
+  input: KeepMetricsInput,
+): Promise<KeepMetricsResult> {
+  const project = await requireOwnedProject(actor, projectCuid);
+  const wanted = [
+    ...new Set(input.keywords.map((keyword) => normalizeSerpKeyword(keyword))),
+  ].filter((keyword) => keyword !== "");
+  if (wanted.length === 0) return { written: 0, withoutMetrics: 0 };
+  if (wanted.length > MAX_KEPT_KEYWORDS_PER_REQUEST) {
+    throw new ServiceError(
+      400,
+      `At most ${MAX_KEPT_KEYWORDS_PER_REQUEST} keywords per request`,
+      { code: "too_many_keywords" },
+    );
+  }
+
+  const opened = await openResearchSearch(actor, projectCuid, input.searchCuid);
+  if (opened.expired) return { written: 0, withoutMetrics: wanted.length };
+
+  const seed = opened.result.seeds.find(
+    (candidate) => candidate.seed === normalizeSerpKeyword(input.seed),
+  );
+  if (!seed) throw new ServiceError(404, "Seed not found in this search");
+
+  const rows = new Map<string, Omit<KeywordResearchRow, "isTracked" | "isSaved">>();
+  for (const row of flatten(seed.rows)) rows.set(row.normalizedKeyword, row);
+  if (seed.overview) {
+    rows.set(seed.seed, {
+      keyword: seed.seed,
+      normalizedKeyword: seed.seed,
+      ...seed.overview,
+    });
+  }
+
+  const { market } = opened.result;
+  const fetchedAt = seed.fetchedAt ? new Date(seed.fetchedAt) : new Date();
+  const { clickstream } = opened.result;
+  const writes = wanted.flatMap((keyword) => {
+    const row = rows.get(keyword);
+    if (!row) return [];
+    return [
+      {
+        projectId: project.id,
+        normalizedKeyword: keyword,
+        locationCode: market.locationCode,
+        languageCode: market.languageCode,
+        volume: row.volume,
+        cpc: row.cpc,
+        competition: row.competition,
+        difficulty: row.difficulty,
+        intent: row.intent,
+        intentSource: row.intent === null ? null : "provider",
+        monthlySearches: row.monthlySearches,
+        nationalLocationCode: market.nationalLocationCode,
+        clickstream,
+        fetchedAt,
+      },
+    ];
+  });
+  await projectKeywordMetricRepo.upsertMany(writes);
+  return { written: writes.length, withoutMetrics: wanted.length - writes.length };
+}
