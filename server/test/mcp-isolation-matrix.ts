@@ -9,6 +9,9 @@ import { beforeAll, expect, it } from "vitest";
 
 import { db } from "#server/db";
 import {
+  indexnowKeys,
+  indexnowSubmissions,
+  indexnowUrlState,
   keywordQueries,
   mcpProjectContexts,
   pages,
@@ -197,6 +200,18 @@ export async function snapshotRows() {
       .from(mcpProjectContexts)
       .orderBy(asc(mcpProjectContexts.id)),
     syncEvents: await db.select().from(syncEvents).orderBy(asc(syncEvents.id)),
+    indexnowKeys: await db
+      .select()
+      .from(indexnowKeys)
+      .orderBy(asc(indexnowKeys.projectId)),
+    indexnowSubmissions: await db
+      .select()
+      .from(indexnowSubmissions)
+      .orderBy(asc(indexnowSubmissions.id)),
+    indexnowUrlState: await db
+      .select()
+      .from(indexnowUrlState)
+      .orderBy(asc(indexnowUrlState.projectId), asc(indexnowUrlState.url)),
   };
 }
 

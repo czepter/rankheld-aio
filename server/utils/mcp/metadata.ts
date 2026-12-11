@@ -4,6 +4,8 @@ export const MCP_SCOPES = [
   "rankheld:annotation:write",
   "rankheld:context:write",
   "rankheld:keyword:write",
+  // Tells search engines about changed URLs (IndexNow). No provider cost.
+  "rankheld:indexing:write",
   "offline_access",
 ] as const;
 

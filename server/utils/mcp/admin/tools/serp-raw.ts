@@ -21,7 +21,7 @@ const input = z
 export const adminGetRawSerpRankingDef: ToolDef<z.infer<typeof input>> = {
   name: "admin_get_raw_serp_ranking",
   description:
-    "Raw serp_rankings rows (full stored SERP items JSON, topDomain, resultCount, ...) for one technical unit, newest first — what DataForSEO actually returned on a given night. Standalone by serp_keyword_id, or scoped by project_cuid + keyword (+ optional device to disambiguate desktop/mobile). Returns status: \"ambiguous\" with candidates when the keyword matches more than one tracked keyword.",
+    'Raw serp_rankings rows (full stored SERP items JSON, topDomain, resultCount, ...) for one technical unit, newest first — what DataForSEO actually returned on a given night. Standalone by serp_keyword_id, or scoped by project_cuid + keyword (+ optional device to disambiguate desktop/mobile). Returns status: "ambiguous" with candidates when the keyword matches more than one tracked keyword.',
   inputSchema: input,
   outputSchema: z.looseObject({}),
   destructive: false,

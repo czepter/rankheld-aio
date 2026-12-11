@@ -124,6 +124,11 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
       context_key: "k",
       content: "c",
     },
+    rankheld_submit_indexnow: {
+      project_cuid: "p1",
+      urls: ["https://example.com/a"],
+    },
+    rankheld_get_indexnow_status: { project_cuid: "p1" },
     rankheld_set_keyword_target_page: {
       project_cuid: "p1",
       target_page_cuid: "t1",
@@ -153,6 +158,8 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_update_annotation: "rankheld:annotation:write",
     rankheld_set_project_context: "rankheld:context:write",
     rankheld_set_keyword_target_page: "rankheld:keyword:write",
+    rankheld_submit_indexnow: "rankheld:indexing:write",
+    rankheld_get_indexnow_status: "rankheld:project:read",
   };
 
   it.each(RANKHELD_USER_TOOL_DEFS.map((def) => [def.name, def] as const))(
