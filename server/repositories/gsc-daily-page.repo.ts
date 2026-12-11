@@ -12,6 +12,11 @@ import {
 } from "drizzle-orm";
 
 import { db } from "#server/db";
+import {
+  biggestChanges,
+  type GscChangeSqlRow,
+  type GscChangeWindow,
+} from "#server/repositories/gsc-changes-sql";
 import { sqlList } from "#server/repositories/sql-list";
 import {
   gscDailyPage,
@@ -852,4 +857,40 @@ export async function effectTotals(
   `);
 
   return rows as unknown as EffectTotalsRow[];
+}
+
+/**
+ * The pages that gained and lost the most clicks between two windows, from
+ * `gsc_daily_page` (`country === "all"`) or `gsc_daily_page_country`. A page
+ * present in one window only counts with 0 on the other side and carries
+ * `state` `new` or `dropped`.
+ */
+export async function biggestPageChanges(
+  propertyIds: number[],
+  current: GscChangeWindow,
+  previous: GscChangeWindow,
+  country: string,
+  limit: number,
+): Promise<GscChangeSqlRow[]> {
+  const byCountry = country !== "all";
+  const table = byCountry ? gscDailyPageCountry : gscDailyPage;
+
+  return biggestChanges(
+    {
+      table,
+      property: table.projectGscPropertyId,
+      date: table.date,
+      item: table.pageUrl,
+      clicks: table.clicks,
+      impressions: table.impressions,
+      position: table.position,
+      countryColumn: byCountry ? gscDailyPageCountry.country : undefined,
+      country,
+      pageId: table.pageId,
+    },
+    propertyIds,
+    current,
+    previous,
+    limit,
+  );
 }

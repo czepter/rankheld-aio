@@ -10,10 +10,24 @@ import {
   lte,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 
 import { db } from "#server/db";
+import {
+  biggestChanges,
+  type GscChangeSqlRow,
+  type GscChangeWindow,
+} from "#server/repositories/gsc-changes-sql";
 import { sqlList } from "#server/repositories/sql-list";
+import {
+  compactBrandText,
+  isBrandSpecEmpty,
+  isShortBrandTerm,
+  type BrandMatchSpec,
+  type BrandRule,
+  type BrandSegment,
+} from "~~/shared/utils/brand-match";
 import type { LinkWindow } from "#server/repositories/gsc-daily-page.repo";
 import {
   gscDailyQuery,
@@ -216,6 +230,79 @@ export async function listByDateRange(
     );
 }
 
+/**
+ * A brand filter for a query-level aggregation: the canonical match spec and
+ * which side of it to keep.
+ */
+export type BrandScope = {
+  spec: BrandMatchSpec;
+  segment: BrandSegment;
+};
+
+/** `normalizeProjectKeywordQuery` in SQL: collapse whitespace, trim, lower-case. */
+function normalizedQuerySql(querySql: SQL): SQL {
+  return sql`lower(btrim(regexp_replace(${querySql}, '\\s+', ' ', 'g')))`;
+}
+
+/** SQL twin of `containsTerm` in shared/utils/brand-match.ts. */
+function containsTermSql(normalized: SQL, term: string): SQL {
+  if (isShortBrandTerm(term)) {
+    return sql`position((${" " + term + " "})::text in (' ' || ${normalized} || ' ')) > 0`;
+  }
+  return sql`(position((${term})::text in ${normalized}) > 0 OR position((${compactBrandText(term)})::text in replace(${normalized}, ' ', '')) > 0)`;
+}
+
+/** SQL twin of `matchesRule` in shared/utils/brand-match.ts. */
+function ruleSql(normalized: SQL, rule: BrandRule): SQL {
+  switch (rule.mode) {
+    case "contains":
+      return containsTermSql(normalized, rule.term);
+    case "exact":
+      return sql`${normalized} = (${rule.term})::text`;
+    case "starts_with":
+      return sql`starts_with(${normalized}, (${rule.term})::text)`;
+  }
+}
+
+function anyOf(parts: SQL[]): SQL {
+  return parts.length === 0 ? sql`false` : sql`(${sql.join(parts, sql` OR `)})`;
+}
+
+/**
+ * The brand predicate as a SQL boolean over `querySql` (the raw stored query
+ * text), the twin of `classifyBrand`: a matching `not_brand` rule wins, then
+ * any context term or `brand` rule makes the query a brand query.
+ *
+ * Meant for HAVING or for a DISTINCT-query CTE, so it runs once per distinct
+ * query, not once per daily row. The same case table runs against this and
+ * against `classifyBrand` (server/repositories/__tests__/brand-predicate.itest.ts).
+ */
+export function buildBrandPredicate(
+  querySql: SQL,
+  spec: BrandMatchSpec,
+  segment: BrandSegment,
+): SQL {
+  if (isBrandSpecEmpty(spec)) {
+    return segment === "brand" ? sql`false` : sql`true`;
+  }
+
+  const normalized = normalizedQuerySql(querySql);
+  const notBrand = anyOf(
+    spec.rules
+      .filter((rule) => rule.effect === "not_brand")
+      .map((rule) => ruleSql(normalized, rule)),
+  );
+  const brandMatches = anyOf([
+    ...spec.terms.map((term) => containsTermSql(normalized, term)),
+    ...spec.rules
+      .filter((rule) => rule.effect === "brand")
+      .map((rule) => ruleSql(normalized, rule)),
+  ]);
+  const isBrand = sql`(NOT ${notBrand} AND ${brandMatches})`;
+
+  return segment === "brand" ? isBrand : sql`(NOT ${isBrand})`;
+}
+
 export type AggregatedQueryRow = {
   query: string;
   clicks: unknown;
@@ -239,6 +326,7 @@ export async function aggregatedQueriesByDateRange(
   country: string,
   recentSince: string,
   previousSince: string,
+  brand?: BrandScope,
 ): Promise<AggregatedQueryRow[]> {
   if (propertyIds.length === 0) return [];
 
@@ -270,6 +358,15 @@ export async function aggregatedQueriesByDateRange(
         ),
       )
       .groupBy(sql`${gscDailyQuery.query}`)
+      .having(
+        brand
+          ? buildBrandPredicate(
+              sql`${gscDailyQuery.query}`,
+              brand.spec,
+              brand.segment,
+            )
+          : undefined,
+      )
       .orderBy(desc(sql`SUM(${gscDailyQuery.clicks})`))
       .limit(500)
       .execute()) as AggregatedQueryRow[];
@@ -303,6 +400,15 @@ export async function aggregatedQueriesByDateRange(
       ),
     )
     .groupBy(sql`${gscDailyQueryCountry.query}`)
+    .having(
+      brand
+        ? buildBrandPredicate(
+            sql`${gscDailyQueryCountry.query}`,
+            brand.spec,
+            brand.segment,
+          )
+        : undefined,
+    )
     .orderBy(desc(sql`SUM(${gscDailyQueryCountry.clicks})`))
     .limit(500)
     .execute()) as AggregatedQueryRow[];
@@ -1488,4 +1594,132 @@ export async function topQueriesByClicks(
   `);
 
   return rows as unknown as RecommendationTopQueryRow[];
+}
+
+/**
+ * The queries that gained and lost the most clicks between two windows, from
+ * `gsc_daily_query` (`country === "all"`) or `gsc_daily_query_country`. A query
+ * present in one window only counts with 0 on the other side and carries
+ * `state` `new` or `dropped`. `brand` keeps only the brand or the non-brand
+ * queries.
+ */
+export async function biggestQueryChanges(
+  propertyIds: number[],
+  current: GscChangeWindow,
+  previous: GscChangeWindow,
+  country: string,
+  limit: number,
+  brand?: BrandScope,
+): Promise<GscChangeSqlRow[]> {
+  const byCountry = country !== "all";
+  const table = byCountry ? gscDailyQueryCountry : gscDailyQuery;
+
+  return biggestChanges(
+    {
+      table,
+      property: table.projectGscPropertyId,
+      date: table.date,
+      item: table.query,
+      clicks: table.clicks,
+      impressions: table.impressions,
+      position: table.position,
+      countryColumn: byCountry ? gscDailyQueryCountry.country : undefined,
+      country,
+      having: brand
+        ? buildBrandPredicate(sql`${table.query}`, brand.spec, brand.segment)
+        : undefined,
+    },
+    propertyIds,
+    current,
+    previous,
+    limit,
+  );
+}
+
+export type BrandPreviewQueryRow = {
+  query: string;
+  clicks: number;
+  impressions: number;
+};
+
+export type BrandPreviewResult = {
+  queries: BrandPreviewQueryRow[];
+  matchedQueries: number;
+  matchedClicks: number;
+  totalClicks: number;
+};
+
+/**
+ * What a brand spec would match in the window, on `gsc_daily_query`: the
+ * `limit` matched queries with the most clicks, how many queries matched, and
+ * the matched clicks next to all query-level clicks (the share the UI shows).
+ */
+export async function previewBrandMatches(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  spec: BrandMatchSpec,
+  limit: number,
+): Promise<BrandPreviewResult> {
+  if (propertyIds.length === 0) {
+    return { queries: [], matchedQueries: 0, matchedClicks: 0, totalClicks: 0 };
+  }
+
+  const predicate = buildBrandPredicate(sql`totals.query`, spec, "brand");
+
+  const rows = (await db.execute(sql`
+    WITH totals AS (
+      SELECT
+        ${gscDailyQuery.query} AS query,
+        SUM(${gscDailyQuery.clicks})::float AS clicks,
+        SUM(${gscDailyQuery.impressions})::float AS impressions
+      FROM ${gscDailyQuery}
+      WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+        AND ${gscDailyQuery.date} >= ${startDate}
+        AND ${gscDailyQuery.date} <= ${endDate}
+      GROUP BY ${gscDailyQuery.query}
+    ),
+    matched AS (SELECT * FROM totals WHERE ${predicate})
+    SELECT
+      query,
+      clicks,
+      impressions,
+      (SELECT COUNT(*) FROM matched)::int AS "matchedQueries",
+      (SELECT COALESCE(SUM(clicks), 0) FROM matched)::float AS "matchedClicks",
+      (SELECT COALESCE(SUM(clicks), 0) FROM totals)::float AS "totalClicks"
+    FROM matched
+    ORDER BY clicks DESC, query ASC
+    LIMIT ${limit}
+  `)) as unknown as (BrandPreviewQueryRow & {
+    matchedQueries: number;
+    matchedClicks: number;
+    totalClicks: number;
+  })[];
+
+  if (rows.length === 0) {
+    const [total] = (await db.execute(sql`
+      SELECT COALESCE(SUM(${gscDailyQuery.clicks}), 0)::float AS "totalClicks"
+      FROM ${gscDailyQuery}
+      WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+        AND ${gscDailyQuery.date} >= ${startDate}
+        AND ${gscDailyQuery.date} <= ${endDate}
+    `)) as unknown as { totalClicks: number }[];
+    return {
+      queries: [],
+      matchedQueries: 0,
+      matchedClicks: 0,
+      totalClicks: Number(total?.totalClicks ?? 0),
+    };
+  }
+
+  return {
+    queries: rows.map((row) => ({
+      query: row.query,
+      clicks: Number(row.clicks),
+      impressions: Number(row.impressions),
+    })),
+    matchedQueries: Number(rows[0]!.matchedQueries),
+    matchedClicks: Number(rows[0]!.matchedClicks),
+    totalClicks: Number(rows[0]!.totalClicks),
+  };
 }

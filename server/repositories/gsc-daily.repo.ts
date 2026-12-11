@@ -774,3 +774,43 @@ export async function latestDateInRange(
 
   return rows[0]?.latestDate ?? null;
 }
+
+export type CountryClicksRow = { country: string; clicks: number };
+
+/**
+ * Countries with data in `gsc_daily_country` over the range, most clicks first
+ * (RANKH-62 country select). `limit` caps the list.
+ */
+export async function countriesByClicks(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  limit: number,
+): Promise<CountryClicksRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  const rows = await db
+    .select({
+      country: gscDailyCountry.country,
+      clicks: sql<number>`SUM(${gscDailyCountry.clicks})::float`,
+    })
+    .from(gscDailyCountry)
+    .where(
+      and(
+        inArray(gscDailyCountry.projectGscPropertyId, propertyIds),
+        gte(gscDailyCountry.date, startDate),
+        lte(gscDailyCountry.date, endDate),
+      ),
+    )
+    .groupBy(gscDailyCountry.country)
+    .orderBy(
+      sql`SUM(${gscDailyCountry.clicks}) DESC`,
+      asc(gscDailyCountry.country),
+    )
+    .limit(limit);
+
+  return rows.map((row) => ({
+    country: row.country,
+    clicks: Number(row.clicks),
+  }));
+}

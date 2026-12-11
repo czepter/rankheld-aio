@@ -278,3 +278,21 @@ export async function findTrackingContextById(
     .limit(1);
   return rows[0] ?? null;
 }
+
+export type ProjectBrandSource = { name: string; rootUrl: string };
+
+/**
+ * Name and root URL of a project by internal id: what a brand term can be
+ * derived from when the project context holds no brand name yet. Not an
+ * access check; callers already hold a resolved project id.
+ */
+export async function findBrandSourceById(
+  projectId: number,
+): Promise<ProjectBrandSource | null> {
+  const rows = await db
+    .select({ name: projects.name, rootUrl: projects.rootUrl })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+  return rows[0] ?? null;
+}

@@ -108,6 +108,11 @@ const TABLES = [
   "admin_mcp_invocations",
   // Cascades from "user"; named so a key never survives into another test.
   "mcp_api_keys",
+  // RANKH-62: all three cascade from projects / project_gsc_properties; named
+  // so a rule or rollup row never survives into another test.
+  "project_brand_rules",
+  "gsc_brand_daily",
+  "gsc_brand_rollup_state",
 ] as const;
 
 /**
