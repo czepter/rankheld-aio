@@ -190,6 +190,14 @@ const QUEUE_DEFINITIONS = {
   recommendations: { name: "recommendations", jobOptions: {} },
 
   /**
+   * Page-level search opportunities (RANKH-66): the nightly fan-out and the
+   * per-project ranking. Reads two aggregates, writes one transaction, so the
+   * default retry policy fits (see services/performance/
+   * search-opportunities-enqueue.ts).
+   */
+  searchOpportunities: { name: "search-opportunities", jobOptions: {} },
+
+  /**
    * Cache warming is the one genuinely disposable queue: it recomputes a
    * derived cache that the next t2-derive completion will recompute anyway,
    * and a miss costs a slow dashboard load, not data. Two attempts, and both
@@ -348,6 +356,10 @@ export const processorConfig = {
   rankingSummary: { concurrency: 1, name: "ranking-summary-processor" },
   rankingAlerts: { concurrency: 1, name: "ranking-alerts-processor" },
   recommendations: { concurrency: 2, name: "recommendations-processor" },
+  searchOpportunities: {
+    concurrency: 2,
+    name: "search-opportunities-processor",
+  },
   cacheWarm: { concurrency: 4, name: "cache-warm-processor" },
 };
 

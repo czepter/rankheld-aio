@@ -65,6 +65,8 @@ globalThis.__dbClient = db.$client;
  * re-migration mid-run.
  */
 const TABLES = [
+  // Page-level search opportunities (RANKH-66). Cascades from "projects".
+  "search_opportunities",
   "recommendation_steps",
   "recommendation_cards",
   "recommendation_rules",

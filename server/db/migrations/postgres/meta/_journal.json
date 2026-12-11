@@ -449,6 +449,13 @@
       "when": 1789000077000,
       "tag": "0077_ga_daily_landing_page",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1789000078000,
+      "tag": "0078_search_opportunities",
+      "breakpoints": true
     }
   ]
 }

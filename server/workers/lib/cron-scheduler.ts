@@ -42,6 +42,9 @@ const WEEKLY_RANKING_SUMMARY_CRON = "0 7 * * 1";
 // 04:30 UTC: analytics numbers for the previous day are mostly complete by
 // then, and the search opportunities job (RANKH-66, 06:50) reads the result.
 const GA_INCREMENTAL_CRON = "30 4 * * *";
+// 06:50 UTC: after the analytics sync (04:30), the ranking alerts (06:15) and
+// the recommendations (06:40), so the ranking reads fully synced data.
+const SEARCH_OPPORTUNITIES_CRON = "50 6 * * *";
 /** After page discovery at 02:00, so new pages are inspected on day one. */
 const GSC_SITE_HEALTH_CRON = "30 3 * * *";
 
@@ -161,6 +164,17 @@ export async function scheduleDailyRecommendations() {
     triggeredBy: "daily-cron",
     queue: queues.recommendations,
     jobPrefix: "recommendations",
+  });
+}
+
+/** Nightly page-level search opportunities (RANKH-66) for projects with analytics. */
+export async function scheduleDailySearchOpportunities() {
+  return scheduleSingleFanoutJob({
+    taskName: "daily-search-opportunities",
+    cronExpression: SEARCH_OPPORTUNITIES_CRON,
+    triggeredBy: "daily-cron",
+    queue: queues.searchOpportunities,
+    jobPrefix: "search-opportunities",
   });
 }
 

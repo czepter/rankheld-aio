@@ -420,3 +420,49 @@ export async function landingPageAggregates(
     total: Number(totalRows[0]?.total ?? 0),
   };
 }
+
+export type LandingPathTotals = {
+  host: string;
+  landingPath: string;
+  sessions: number;
+  engagedSessions: number;
+  keyEvents: number;
+};
+
+/**
+ * Every landing page of a range with its summed sessions, engaged sessions
+ * and key events, in ONE grouped query however many pages there are: the
+ * input of the search-opportunities job (RANKH-66), which matches the rows to
+ * Search Console URLs in memory instead of asking once per page.
+ */
+export async function landingPathTotalsInRange(
+  projectGaPropertyId: number,
+  from: string,
+  to: string,
+): Promise<LandingPathTotals[]> {
+  const rows = await db
+    .select({
+      host: gaDailyLandingPage.host,
+      landingPath: gaDailyLandingPage.landingPath,
+      sessions: landingSums.sessions,
+      engagedSessions: landingSums.engagedSessions,
+      keyEvents: landingSums.keyEvents,
+    })
+    .from(gaDailyLandingPage)
+    .where(
+      and(
+        eq(gaDailyLandingPage.projectGaPropertyId, projectGaPropertyId),
+        gte(gaDailyLandingPage.date, from),
+        lte(gaDailyLandingPage.date, to),
+      ),
+    )
+    .groupBy(gaDailyLandingPage.host, gaDailyLandingPage.landingPath);
+
+  return rows.map((row) => ({
+    host: row.host,
+    landingPath: row.landingPath,
+    sessions: Number(row.sessions),
+    engagedSessions: Number(row.engagedSessions),
+    keyEvents: Number(row.keyEvents),
+  }));
+}
