@@ -95,9 +95,16 @@ export function findingValueText(
       });
     case "title-too-long":
     case "title-too-short":
+      return say("measuredText", {
+        text: text(value.title),
+        length: text(value.length),
+      });
     case "meta-description-too-long":
     case "meta-description-too-short":
-      return say("characters", params("length"));
+      return say("measuredText", {
+        text: text(value.description),
+        length: text(value.length),
+      });
     case "heading-order-skip":
       return say("headingSkip", params("from", "to"));
     case "slow-response":
