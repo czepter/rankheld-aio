@@ -1,7 +1,7 @@
 import type * as SentryNode from "@sentry/node";
 
 import { getEnv } from "./env";
-import { componentLogger, scrubMessage } from "./logger";
+import { componentLogger, scrubApiKeys, scrubMessage } from "./logger";
 
 /**
  * Error tracking, pointed at a self-hosted GlitchTip.
@@ -60,15 +60,42 @@ export function isErrorTrackingEnabled(): boolean {
 const SECRET_KEY =
   /(authorization|cookie|password|secret|token|api[-_]?key|dsn|credential|connection[-_]?string)/i;
 
+/**
+ * API keys have no depth limit: stack frame variables sit far below it. Each
+ * object is visited once, so cycles end; class instances are left alone.
+ */
+function scrubApiKeysDeep(
+  value: unknown,
+  seen = new Map<object, unknown>(),
+): unknown {
+  if (typeof value === "string") return scrubApiKeys(value);
+  if (value === null || typeof value !== "object") return value;
+  const done = seen.get(value);
+  if (done) return done;
+
+  const isArray = Array.isArray(value);
+  const prototype = Object.getPrototypeOf(value);
+  if (!isArray && prototype !== Object.prototype && prototype !== null) {
+    return value;
+  }
+  const copy = (isArray ? [] : {}) as Record<string, unknown>;
+  seen.set(value, copy);
+  for (const [key, entry] of Object.entries(value)) {
+    copy[scrubApiKeys(key)] = scrubApiKeysDeep(entry, seen);
+  }
+  return copy;
+}
+
 function scrubValue(value: unknown, depth = 0): unknown {
   if (typeof value === "string") return scrubMessage(value);
-  if (depth >= 4 || value === null || typeof value !== "object") return value;
+  if (value === null || typeof value !== "object") return value;
+  if (depth >= 4) return scrubApiKeysDeep(value);
   if (Array.isArray(value))
     return value.map((item) => scrubValue(item, depth + 1));
 
   const result: Record<string, unknown> = {};
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    result[key] = SECRET_KEY.test(key)
+    result[scrubApiKeys(key)] = SECRET_KEY.test(key)
       ? "[REDACTED]"
       : scrubValue(entry, depth + 1);
   }

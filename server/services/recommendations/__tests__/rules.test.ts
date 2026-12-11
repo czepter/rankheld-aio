@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { problemFilter } from "~/utils/onpage-section";
+import { keywordView } from "~/utils/serp-section";
 
 import { evaluateRules, type RuleFacts } from "../rules";
 
@@ -66,13 +67,15 @@ describe("evaluateRules", () => {
     const result = evaluateRules(
       facts({
         httpErrors: { ...none, count: 1, clientErrors: 1, exampleUrl: "/a" },
+        noindexWithTraffic: { ...none, count: 1, clicks: 3, exampleUrl: "/n" },
+        canonicalElsewhere: { ...none, count: 1, clicks: 2, exampleUrl: "/c" },
         notInSitemap: { count: 1, exampleUrl: "/x" },
       }),
     );
     const filtered = [...result.fix, ...result.tidy].filter((rule) =>
       rule.path.includes("?problem="),
     );
-    expect(filtered).toHaveLength(2);
+    expect(filtered).toHaveLength(4);
     for (const rule of filtered) {
       const key = new URL(rule.path, "http://x").searchParams.get("problem");
       expect(problemFilter(key)).not.toBeNull();
@@ -173,6 +176,34 @@ describe("evaluateRules", () => {
       clicksAtStake: null,
       params: { keyword: "gone", from: 4, to: "100+" },
     });
+  });
+
+  it("links keywords that left the top 10 to that view of the list", () => {
+    const result = evaluateRules(
+      facts({
+        rankStates: [
+          { keyword: "k", measuredAt: "2026-12-09", rank: 12, previousRank: 3 },
+        ],
+      }),
+    );
+    const path = result.fix[0]!.path;
+    expect(path).toBe("/serp-tracking/keywords?view=leftTop10");
+    expect(keywordView("leftTop10")).not.toBeNull();
+  });
+
+  it("opens the track dialog with the untracked queries filled in", () => {
+    const result = evaluateRules(
+      facts({
+        untrackedTopQueries: [
+          { query: "big & loud", clicks: 30 },
+          { query: "small", clicks: 10 },
+        ],
+      }),
+    );
+    const url = new URL(result.tidy[0]!.path, "http://x");
+    expect(url.pathname).toBe("/serp-tracking/keywords");
+    expect(url.searchParams.get("add")).toBe("1");
+    expect(url.searchParams.getAll("keyword")).toEqual(["big & loud", "small"]);
   });
 
   it("links critical audit findings to the run", () => {

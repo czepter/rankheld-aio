@@ -5,6 +5,7 @@ import {
   formatPercentValue,
   formatRankChange,
   formatTimestampDay,
+  timestampIsoDay,
   urlPath,
 } from "./detail-format";
 import { englishT, germanT } from "../test/locale-t";
@@ -20,6 +21,11 @@ describe("detail formatting", () => {
       "29.11.2026, 05:14",
     );
     expect(formatTimestampDay("2026-11-28T23:30:00.000Z")).toBe("29.11.2026");
+  });
+
+  it("gives a date field the day the page prints", () => {
+    expect(timestampIsoDay("2026-11-28T23:30:00.000Z")).toBe("2026-11-29");
+    expect(timestampIsoDay("2026-07-01T12:00:00.000Z")).toBe("2026-07-01");
   });
 
   it("keeps percentages below one", () => {

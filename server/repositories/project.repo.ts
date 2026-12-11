@@ -1,4 +1,4 @@
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { projects, user } from "#server/db/schema.postgres";
@@ -32,16 +32,19 @@ export async function listByUser(userId: string): Promise<ProjectRow[]> {
 /**
  * Keyset pagination by ascending id. `afterId` null starts from the beginning.
  * Returns at most `limit` rows; callers asking for limit+1 detect "more".
+ * `onlyCuids`, when given, restricts the rows to those cuids.
  */
 export async function listByUserAfterId(
   userId: string,
   afterId: number | null,
   limit: number,
+  onlyCuids?: readonly string[] | null,
 ): Promise<ProjectRow[]> {
-  const where =
-    afterId === null
-      ? eq(projects.userId, userId)
-      : and(eq(projects.userId, userId), gt(projects.id, afterId));
+  const where = and(
+    eq(projects.userId, userId),
+    afterId === null ? undefined : gt(projects.id, afterId),
+    onlyCuids ? inArray(projects.cuid, [...onlyCuids]) : undefined,
+  );
 
   return db
     .select()

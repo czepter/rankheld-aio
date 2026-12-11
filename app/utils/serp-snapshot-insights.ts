@@ -206,9 +206,63 @@ export function summarizeAds(
 
 /* ── AI overview ─────────────────────────────────────────────────────── */
 
+export type AiOverviewPage = {
+  /** Null for a citation without a web link. */
+  url: string | null;
+  title: string | null;
+  /** The text of the page the answer was built from. */
+  passage: string | null;
+  /** Organic position of exactly this page on the same SERP. */
+  position: number | null;
+};
+
+export type AiOverviewSource = {
+  /** Without "www."; the title for a citation that names no domain. */
+  domain: string;
+  own: boolean;
+  competitor: boolean;
+  /** An entry Google shows from its own data, not a website. */
+  googleEntry: boolean;
+  pages: AiOverviewPage[];
+  /** Best organic position among the cited pages. */
+  position: number | null;
+};
+
+export type AiOverviewAnswerPart = {
+  title: string | null;
+  text: string;
+  sources: Array<{ source: AiOverviewSource; page: AiOverviewPage }>;
+};
+
 export type AiOverviewSummary = {
-  sources: Array<{ domain: string; competitor: boolean; own: boolean }>;
+  /** Competitors first, otherwise in citation order. */
+  sources: AiOverviewSource[];
   citesOwn: boolean;
+  parts: AiOverviewAnswerPart[];
+  /** The project's best organic result, to compare when it is not cited. */
+  ownResult: { domain: string; page: AiOverviewPage } | null;
+};
+
+const bareDomain = (domain: string) =>
+  domain.toLowerCase().replace(/^www\./, "");
+
+const webUrl = (url: string | null) =>
+  url && /^https?:\/\//i.test(url) ? url : null;
+
+/* The same page, with or without "www.", trailing slash or text fragment. */
+const pageKey = (url: string) =>
+  url
+    .replace(/#.*$/, "")
+    .replace(/^https?:\/\/(www\.)?/i, "")
+    .replace(/\/$/, "");
+
+const isGoogleEntry = (url: string | null) =>
+  url !== null &&
+  /^https?:\/\/(www\.)?google\.[a-z.]+\/searchviewer\//i.test(url);
+
+const best = (positions: Array<number | null>) => {
+  const known = positions.filter((value): value is number => value !== null);
+  return known.length > 0 ? Math.min(...known) : null;
 };
 
 export function summarizeAiOverview(
@@ -219,19 +273,86 @@ export function summarizeAiOverview(
   if (cited.length === 0 && !snapshot.features.includes("ai_overview")) {
     return null;
   }
-  const sources: AiOverviewSummary["sources"] = [];
-  for (const item of cited) {
-    const domain = item.domain ?? item.title;
-    if (!domain || sources.some((source) => source.domain === domain)) {
-      continue;
-    }
-    sources.push({
-      domain,
-      own: matchers.isOwn(item.domain),
-      competitor: matchers.competitor(item.domain) !== null,
-    });
+
+  const positions = new Map<string, number>();
+  for (const item of snapshot.items) {
+    const key = pageKey(item.url);
+    const known = positions.get(key);
+    if (known === undefined || item.rank < known) positions.set(key, item.rank);
   }
-  return { sources, citesOwn: sources.some((source) => source.own) };
+
+  const byDomain = new Map<string, AiOverviewSource>();
+  const byUrl = new Map<
+    string,
+    { source: AiOverviewSource; page: AiOverviewPage }
+  >();
+  for (const item of cited) {
+    const domain = item.domain ? bareDomain(item.domain) : item.title;
+    if (!domain) continue;
+    let source = byDomain.get(domain);
+    if (!source) {
+      source = {
+        domain,
+        own: matchers.isOwn(item.domain),
+        competitor: matchers.competitor(item.domain) !== null,
+        googleEntry: isGoogleEntry(item.url),
+        pages: [],
+        position: null,
+      };
+      byDomain.set(domain, source);
+    }
+    const url = webUrl(item.url);
+    if (url && byUrl.has(url)) continue;
+    const page: AiOverviewPage = {
+      url,
+      title: item.title,
+      passage: item.passage ?? null,
+      position: url ? (positions.get(pageKey(url)) ?? null) : null,
+    };
+    source.pages.push(page);
+    source.position = best([source.position, page.position]);
+    if (url) byUrl.set(url, { source, page });
+  }
+
+  const sources = [...byDomain.values()].sort(
+    (a, b) => Number(b.competitor && !b.own) - Number(a.competitor && !a.own),
+  );
+
+  const parts = snapshot.aiOverviewSections.map((section) => {
+    const named = new Map<string, AiOverviewAnswerPart["sources"][number]>();
+    for (const url of section.sourceUrls) {
+      const hit = byUrl.get(url);
+      if (hit && !named.has(hit.source.domain)) {
+        named.set(hit.source.domain, hit);
+      }
+    }
+    return {
+      title: section.title,
+      text: section.text,
+      sources: [...named.values()],
+    };
+  });
+
+  const ownItem = snapshot.items
+    .filter((item) => matchers.isOwn(item.domain))
+    .sort((a, b) => a.rank - b.rank)[0];
+
+  return {
+    sources,
+    citesOwn: sources.some((source) => source.own),
+    parts,
+    ownResult: ownItem
+      ? {
+          domain: bareDomain(ownItem.domain),
+          page: {
+            url: webUrl(ownItem.url),
+            title: ownItem.title || null,
+            passage: null,
+            position: ownItem.rank,
+          },
+        }
+      : null,
+  };
 }
 
 /* ── Questions ───────────────────────────────────────────────────────── */

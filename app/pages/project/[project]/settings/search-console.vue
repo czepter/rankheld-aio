@@ -6,6 +6,7 @@ import {
   shouldShowConnectAction,
   shouldShowDisconnectedPropertyState,
   shouldShowReconnectAction,
+  storedDataRange,
   syncLevelChip,
   type SyncLevelChip,
 } from "~/utils/project-syncs-state";
@@ -141,11 +142,20 @@ const statusKpi = computed<{ tone: Tone; label: string; note: string }>(() => {
   }
 });
 
-const rangeNote = computed(() =>
-  data.value.backfill.plannedStartDate && data.value.backfill.plannedEndDate
-    ? `${formatSyncDate(data.value.backfill.plannedStartDate)} bis ${formatSyncDate(data.value.backfill.plannedEndDate)}`
-    : "-",
-);
+// What is stored; before the first import, what is about to be fetched.
+const rangeKpi = computed(() => {
+  const { backfill } = data.value;
+  const stored = storedDataRange(backfill.levels);
+  const from = stored?.firstDate ?? backfill.plannedStartDate;
+  const to = stored?.lastDate ?? backfill.plannedEndDate;
+  return {
+    value:
+      stored?.length ??
+      `${formatInt(connectedProperty.value?.backfillMonths ?? 0)} Monate`,
+    note:
+      from && to ? `${formatSyncDate(from)} bis ${formatSyncDate(to)}` : "-",
+  };
+});
 const quotaValue = computed(() =>
   data.value.quota
     ? `${formatInt(data.value.quota.remaining)} / ${formatInt(data.value.quota.limit)}`
@@ -369,10 +379,8 @@ const disconnectGsc = async () => {
           </div>
           <div class="min-w-0">
             <dt class="text-[13.5px] text-fg-2">Zeitraum</dt>
-            <dd class="mt-1 text-[17px] text-fg">
-              {{ formatInt(connectedProperty.backfillMonths) }} Monate
-            </dd>
-            <dd class="mt-0.5 text-[13.5px] text-fg-2">{{ rangeNote }}</dd>
+            <dd class="mt-1 text-[17px] text-fg">{{ rangeKpi.value }}</dd>
+            <dd class="mt-0.5 text-[13.5px] text-fg-2">{{ rangeKpi.note }}</dd>
           </div>
           <div class="min-w-0">
             <dt class="text-[13.5px] text-fg-2">Datenbestand</dt>

@@ -62,6 +62,9 @@ const tableAttrs = () => {
 
 const ready = computed(() => props.state === "ready");
 const shownRows = computed(() => (ready.value ? props.rows : []));
+const table = ref<{ sortedRows: Array<Record<string, TableCellValue>> }>();
+/* Every row of all pages, in the order on screen. */
+defineExpose({ sortedRows: () => table.value?.sortedRows ?? [] });
 const notice = computed(() => {
   if (props.state === "loading") return props.labels.loading;
   if (props.state === "failed") return props.labels.failed;
@@ -106,6 +109,7 @@ const rangeText = computed(() => {
          this the whole page scrolls sideways. -->
     <div class="relative overflow-x-auto">
       <AppPrototypeDataTable
+        ref="table"
         v-bind="tableAttrs()"
         appearance="rh"
         :columns="columns"

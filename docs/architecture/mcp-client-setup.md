@@ -80,9 +80,17 @@ Use either the bearer token environment variable field or the environment
 header fallback, not both, when the client supports both options. OAuth-capable
 clients should prefer the Codex or Claude Code setup above.
 
-## Bearer Fallback
+## API keys
 
-Use only for short-lived test tokens with narrow scopes:
+For scripts and clients that cannot do OAuth. OAuth-capable clients should keep
+using the setups above.
+
+Create a key in the account area under MCP: a name, the scopes, all projects or
+a selection, and an expiry (90 days unless changed, at most 365). The key starts
+with `rh_` and is shown once; Rankheld stores only a hash of it, so a lost key
+is replaced, not recovered.
+
+Send it as a bearer token to `/api/mcp`:
 
 ```toml
 [mcp_servers.rankheld]
@@ -91,10 +99,32 @@ bearer_token_env_var = "RANKHELD_MCP_TOKEN"
 ```
 
 ```bash
-export RANKHELD_MCP_TOKEN='<short-lived-token>'
+export RANKHELD_MCP_TOKEN='rh_...'
 ```
 
-Tokens must be audience-bound to `https://rankheld.example.com/api/mcp`.
+```bash
+claude mcp add --transport http rankheld https://rankheld.example.com/api/mcp \
+  --header "Authorization: Bearer ${RANKHELD_MCP_TOKEN}"
+```
+
+- Scopes are the user MCP scopes: `rankheld:project:read`,
+  `rankheld:analysis:read`, `rankheld:annotation:write`,
+  `rankheld:context:write`, `rankheld:keyword:write`. Nothing is preselected;
+  `rankheld:keyword:write` causes provider costs. A key never gets
+  `rankheld:admin` and does not work on the admin MCP.
+- A key limited to selected projects sees no other project. A project outside
+  the selection answers like one that does not exist. Projects added later are
+  only included with "all projects".
+- Tool checks, confirm tokens, the audit log and the spend limit are the same as
+  with OAuth. The audit log names the key as `api-key:<key id>`.
+- A revoked or expired key gets 401 on the next request. Banning or deleting the
+  account ends its keys.
+
+## Request limit
+
+`/api/mcp` accepts 300 requests per user and minute, counted across all of that
+user's keys and connected clients. Over the limit it answers 429 with
+`Retry-After`.
 
 ## Admin MCP (operator connector)
 

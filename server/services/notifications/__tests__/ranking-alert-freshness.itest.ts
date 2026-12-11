@@ -158,4 +158,55 @@ describeIntegration("ranking alert freshness", () => {
       expect(await markerOf(tracking.id)).toBe("2026-11-02");
     });
   });
+
+  // RANKH-2: the own result is found by domain, not by URL or target page.
+  it("raises no loss alert when another URL of the domain takes over the rank", async () => {
+    await withCleanDb(async () => {
+      const { owner, project, unit, tracking } = await setup();
+      await db
+        .update(trackedKeywords)
+        .set({
+          alertEvaluatedThrough: "2026-11-01",
+          targetPageUrl: `https://${DOMAIN}/alt`,
+        })
+        .where(eq(trackedKeywords.id, tracking.id));
+      for (const [date, url] of [
+        ["2026-11-01", `https://${DOMAIN}/alt`],
+        ["2026-11-02", `https://www.${DOMAIN}/ratgeber/neu`],
+      ] as const) {
+        await makeSerpRanking({
+          serpKeywordId: unit.id,
+          date,
+          items: [{ ...own(4), url }],
+          fetchedAt: new Date(`${date}T04:00:00.000Z`),
+        });
+      }
+
+      const sent: RankingAlertProps[] = [];
+      const result = await runRankingAlertsForProject(
+        {
+          projectId: project.id,
+          projectCuid: project.cuid,
+          projectName: DOMAIN,
+          rootUrl: `https://${DOMAIN}/`,
+          ownerEmail: `${owner.id}@example.com`,
+          ownerName: "Owner",
+          ownerLocale: "de",
+        },
+        {
+          now: () => new Date("2026-11-02T06:15:00.000Z"),
+          reserve: async () => true,
+          release: async () => {},
+          send: (async ({ props }: { props: RankingAlertProps }) => {
+            sent.push(props);
+          }) as never,
+        },
+      );
+
+      expect(result).toEqual({ status: "skipped", reason: "no_alerts" });
+      expect(sent).toHaveLength(0);
+      // Evaluated, not merely skipped: the new day was compared.
+      expect(await markerOf(tracking.id)).toBe("2026-11-02");
+    });
+  });
 });

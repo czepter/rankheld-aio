@@ -263,6 +263,19 @@ describe("audit formatting", () => {
   });
 });
 
+describe("a note from a finding", () => {
+  it("is dated to the run, not to today", () => {
+    const source = readFileSync(
+      fileURLToPath(
+        new URL("../components/app/AuditCheckDetail.vue", import.meta.url),
+      ),
+      "utf8",
+    );
+
+    expect(source).toContain(':default-date="timestampIsoDay(run.createdAt)"');
+  });
+});
+
 describe("audit locale", () => {
   const flatten = (value: unknown, prefix = ""): string[] =>
     value === null || typeof value !== "object"

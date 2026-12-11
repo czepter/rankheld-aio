@@ -35,7 +35,16 @@ const router = useRouter();
 /* "?add=1" is how the header search opens the add dialog. The query goes away
    again, so that a reload does not open it a second time. */
 const clearAddQuery = () =>
-  router.replace({ query: { ...route.query, add: undefined } });
+  router.replace({
+    query: { ...route.query, add: undefined, keyword: undefined },
+  });
+/* "?keyword=" fills the dialog, as "Maßnahmen" links it. Read once: the query
+   is gone as soon as the dialog is open. */
+const addKeywords = ref(
+  [route.query.keyword ?? []]
+    .flat()
+    .filter((value): value is string => typeof value === "string"),
+);
 const localePath = useLocalePath();
 const { t } = useI18n();
 const projectId = route.params.project as string;
@@ -256,6 +265,10 @@ function rowFor(k: TrackedKeywordDto) {
     select: "",
     keyword: k.keyword,
     device: k.device,
+    // The place itself ("Jena"); its region and country go into the tooltip.
+    location: k.locationName?.split(",")[0] ?? String(k.locationCode),
+    locationName: k.locationName?.replaceAll(",", ", ") ?? null,
+    fetchFrequency: k.fetchFrequency,
     active: k.active,
     pending: k.pending,
     position: k.position,
@@ -422,8 +435,7 @@ const onBulkTargetPage = (targetPageId: string | null) =>
   bulkPost("bulk-target-page", { targetPageId });
 const onBulkActive = (active: boolean) => bulkPost("bulk-active", { active });
 
-// Frequency has no column any more, so a bulk write would otherwise land
-// unseen. Switching the filter to the written value makes the result visible.
+// Switching the filter to the written value brings the changed rows together.
 async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
   await bulkPost("bulk-frequency", { fetchFrequency });
   if (bulkStatus.value === null) {
@@ -439,8 +451,12 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
         <AppTrackKeywordDialog
           :project-id="projectId"
           :default-open="route.query.add === '1'"
+          :initial-keywords="addKeywords"
           @default-opened="clearAddQuery"
-          @tracked="refresh"
+          @tracked="
+            addKeywords = [];
+            refresh();
+          "
         />
       </template>
     </RhPageHeader>
@@ -558,23 +574,35 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
           />
         </template>
         <template #cell-keyword="{ row }">
-          <span class="rh-clip-min flex items-center gap-1.5">
-            <span
-              class="rh-clip font-medium text-foreground"
-              :title="row.keyword as string"
-              >{{ row.keyword }}</span
-            >
-            <Icon
-              v-if="row.device === 'mobile'"
-              name="lucide:smartphone"
-              class="size-3 shrink-0 text-muted-foreground"
-              :title="$t('serp.device.mobile')"
-            />
-            <span
-              v-if="showsPausedBadge && (row.active as unknown) === false"
-              class="rounded-full border border-border px-1.5 text-[10px] text-muted-foreground"
-              >{{ $t("serp.keywordsPage.statusFilterPaused") }}</span
-            >
+          <span class="rh-clip-min block">
+            <span class="flex items-center gap-1.5">
+              <span
+                class="rh-clip font-medium text-foreground"
+                :title="row.keyword as string"
+                >{{ row.keyword }}</span
+              >
+              <Icon
+                v-if="row.device === 'mobile'"
+                name="lucide:smartphone"
+                class="size-3 shrink-0 text-muted-foreground"
+                :title="$t('serp.device.mobile')"
+              />
+              <span
+                v-if="showsPausedBadge && (row.active as unknown) === false"
+                class="rounded-full border border-border px-1.5 text-[10px] text-muted-foreground"
+                >{{ $t("serp.keywordsPage.statusFilterPaused") }}</span
+              >
+            </span>
+            <span class="rh-clip text-xs text-muted-foreground">
+              <span
+                :title="(row.locationName as NullableString) ?? undefined"
+                >{{ row.location }}</span
+              >
+              ·
+              {{
+                $t(`serp.keywordsPage.frequencyLabels.${row.fetchFrequency}`)
+              }}
+            </span>
           </span>
         </template>
         <template #cell-position="{ row }">

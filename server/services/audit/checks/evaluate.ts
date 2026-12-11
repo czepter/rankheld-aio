@@ -216,8 +216,13 @@ export async function evaluateRun(run: AuditRunRow): Promise<Evaluation> {
   const previous = await runRepo.findPreviousEvaluated(run.projectId, run.id);
   const facts = await runFacts(run);
 
+  // Outside the transaction: analyze keeps its lock until commit, which would
+  // make runs of other projects wait for this whole evaluation.
+  await findingRepo.analyzeCrawl();
+
   await findingRepo.replaceByRun(run.id, async (tx) => {
     await writeFindings(run, facts, tx);
+    await findingRepo.analyzeFindings(tx);
     if (previous) await findingRepo.markNew(run.id, previous.id, tx);
   });
 

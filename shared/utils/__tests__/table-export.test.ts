@@ -126,6 +126,16 @@ describe("findingValueText", () => {
       },
       "/a (301) → /b",
     ],
+    [
+      "title-too-long",
+      { length: 61, title: "Hochzeitsfotograf" },
+      "„Hochzeitsfotograf“ (61 Zeichen)",
+    ],
+    [
+      "meta-description-too-short",
+      { length: 12, description: "Babybauch" },
+      "„Babybauch“ (12 Zeichen)",
+    ],
     ["missing-title", {}, ""],
   ])("words %s", (checkId, value, expected) => {
     expect(findingValueText(checkId, value, t)).toBe(expected);
@@ -157,7 +167,7 @@ describe("findingValueText", () => {
       ["orphan-page", { source: "start" }],
       ["orphan-page", { source: "link" }],
       ["orphan-page", { source: "redirect" }],
-      ["title-too-long", { length: 70 }],
+      ["title-too-long", { length: 70, title: "A" }],
       ["heading-order-skip", { from: 2, to: 4 }],
       ["slow-response", { ms: 1600 }],
       ["noindex-page", { directive: "noindex", source: "meta" }],

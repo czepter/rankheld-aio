@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
+import type { UserToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
-import { requireUserScope, userAuthFromCtx } from "../scope-guard";
+import { userAuthFromCtx } from "../scope-guard";
 
 const handlers = createRankheldMcpToolHandlers();
 
@@ -17,7 +17,7 @@ const setProjectContextInput = z.object({
   confirmToken: z.string().optional(),
 });
 
-export const rankheldSetProjectContextDef: ToolDef<
+export const rankheldSetProjectContextDef: UserToolDef<
   z.infer<typeof setProjectContextInput>
 > = {
   name: "rankheld_set_project_context",
@@ -26,8 +26,9 @@ export const rankheldSetProjectContextDef: ToolDef<
   outputSchema: z.looseObject({}),
   destructive: true,
   annotations: { destructiveHint: true, idempotentHint: true },
+  scope: "rankheld:context:write",
+  access: { project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:context:write");
     const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_set_project_context({
       input: handlerInput,
@@ -44,7 +45,7 @@ const setKeywordTargetPageInput = z.object({
   confirmToken: z.string().optional(),
 });
 
-export const rankheldSetKeywordTargetPageDef: ToolDef<
+export const rankheldSetKeywordTargetPageDef: UserToolDef<
   z.infer<typeof setKeywordTargetPageInput>
 > = {
   name: "rankheld_set_keyword_target_page",
@@ -53,8 +54,16 @@ export const rankheldSetKeywordTargetPageDef: ToolDef<
   outputSchema: z.looseObject({}),
   destructive: true,
   annotations: { destructiveHint: true, idempotentHint: true },
+  scope: "rankheld:keyword:write",
+  access: {
+    project: { param: "project_cuid" },
+    children: [
+      { param: "keyword_query_cuid", kind: "keyword_query" },
+      { param: "keyword_query", kind: "keyword_query" },
+      { param: "target_page_cuid", kind: "page" },
+    ],
+  },
   run: async ({ input, ctx }) => {
-    requireUserScope(ctx, "rankheld:keyword:write");
     const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_set_keyword_target_page({
       input: handlerInput,

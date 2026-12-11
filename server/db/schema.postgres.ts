@@ -538,6 +538,35 @@ export const mcpToolInvocations = pgTable(
   }),
 );
 
+// A user's own bearer keys for MCP clients without OAuth. Of a key only the
+// SHA-256 and a short hint are stored. `projectIds` null means every project of the user; an array
+// is the selection, and a deleted project simply stops matching.
+export const mcpApiKeys = pgTable(
+  "mcp_api_keys",
+  {
+    ...idColumns("mcp_api_keys"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    keyHash: text("key_hash").notNull(),
+    // The first characters after the prefix, so a user can tell keys apart.
+    keyHint: text("key_hint").notNull(),
+    scopes: text("scopes").array().notNull(),
+    projectIds: bigint("project_ids", { mode: "number" }).array(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    keyHashIdx: uniqueIndex("mcp_api_keys_key_hash_idx").on(table.keyHash),
+    userIdIdx: index("mcp_api_keys_user_id_idx").on(table.userId),
+  }),
+);
+
 export const adminMcpInvocations = pgTable(
   "admin_mcp_invocations",
   {
@@ -1628,6 +1657,9 @@ export const serpRankings = pgTable(
     // fetched before this was added. See parseSerpPayload for what's captured
     // per feature type.
     featureItems: jsonb("feature_items").notNull().default([]),
+    // The AI overview's answer: [{ title, text, sourceUrls }]. Null = not read
+    // (rows written before this column and not reprocessed since).
+    aiOverviewSections: jsonb("ai_overview_sections"),
     resultCount: integer("result_count").notNull().default(0),
     // SERP-level metadata straight off the task result row.
     seResultsCount: integer("se_results_count"),
@@ -2184,6 +2216,10 @@ export const auditSchedules = pgTable("audit_schedules", {
   options: jsonb("options").$type<AuditOptions>().notNull(),
   nextRunAt: timestamp("next_run_at").notNull(),
   enabled: boolean("enabled").notNull().default(true),
+  /** Mail the owner when a scheduled run finds new critical problems. */
+  notifyOnNewCritical: boolean("notify_on_new_critical")
+    .notNull()
+    .default(true),
   /** Why the last due run did not start. */
   lastSkipReason: text("last_skip_reason"),
   lastSkippedAt: timestamp("last_skipped_at"),

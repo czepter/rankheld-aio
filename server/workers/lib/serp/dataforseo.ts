@@ -1,9 +1,13 @@
+import { domainToASCII } from "node:url";
+
 import type {
   SerpFeatureFlag,
+  SerpAiOverviewSection,
   SerpFeatureItem,
   SerpResultItem,
   SerpSitelink,
 } from "~~/shared/types/serp-rankings";
+import { aiOverviewCitations, aiOverviewSections } from "./ai-overview-payload";
 import type {
   KeywordVolumeProvider,
   SerpFetchInput,
@@ -23,12 +27,14 @@ const log = componentLogger("serp");
 
 /**
  * DataForSEO backend — the only vendor-specific file (see the DataForSEO spec).
- * Standard queue + postback only; no live endpoint. Credentials are account-wide
- * (HTTP Basic), read from the environment because the worker runs as a
- * standalone bundle without Nuxt runtimeConfig.
+ * Tracking uses the standard queue + postback; the live endpoint serves only
+ * on-demand PAA research. Credentials are account-wide (HTTP Basic), read from
+ * the environment because the worker runs as a standalone bundle without Nuxt
+ * runtimeConfig.
  */
 
 const SERP_TASK_POST_PATH = "/v3/serp/google/organic/task_post";
+const SERP_LIVE_PATH = "/v3/serp/google/organic/live/advanced";
 const VOLUME_TASK_POST_PATH =
   "/v3/keywords_data/google_ads/search_volume/task_post";
 const SERP_TASKS_READY_PATH = "/v3/serp/google/organic/tasks_ready";
@@ -315,15 +321,10 @@ function parseFeatureItems(
   }
 
   if (type === "ai_overview") {
-    const citations = [
-      ...(Array.isArray(rawItem.references) ? rawItem.references : []),
-      ...(Array.isArray(rawItem.items) ? rawItem.items : []),
-    ];
     const out: SerpFeatureItem[] = [];
-    citations.forEach((citation, index) => {
-      if (!isRecord(citation)) return;
-      const item = toFeatureItem(type, index + 1, citation, blockRankAbsolute);
-      if (item) out.push(item);
+    aiOverviewCitations(rawItem).forEach(({ entry, passage }, index) => {
+      const item = toFeatureItem(type, index + 1, entry, blockRankAbsolute);
+      if (item) out.push(passage ? { ...item, passage } : item);
     });
     return out;
   }
@@ -475,6 +476,7 @@ export function parseSerpPayload(payload: unknown): SerpResult {
   const items: SerpResultItem[] = [];
   const features = new Set<SerpFeatureFlag>();
   const featureItems: SerpFeatureItem[] = [];
+  const aiSections: SerpAiOverviewSection[] = [];
   let seResultsCount: number | null = null;
   let checkUrl: string | null = null;
   const itemTypes = new Set<string>();
@@ -516,6 +518,9 @@ export function parseSerpPayload(payload: unknown): SerpResult {
       }
 
       const feature = FEATURE_TYPE_MAP[type];
+      if (feature === "ai_overview") {
+        aiSections.push(...aiOverviewSections(rawItem));
+      }
       if (feature) {
         features.add(feature);
         if (FEATURE_ITEM_BLOCK_TYPES.has(feature)) {
@@ -553,6 +558,7 @@ export function parseSerpPayload(payload: unknown): SerpResult {
     items,
     features: [...features].sort(),
     featureItems,
+    aiOverviewSections: aiSections,
     resultCount: items.length,
     seResultsCount,
     checkUrl,
@@ -586,15 +592,23 @@ export function getTaskStatus(payload: unknown): {
   };
 }
 
+/**
+ * A domain as both sides of own-domain matching spell it: punycode (what
+ * `new URL().hostname` gives the project side), lower case, without `www.`.
+ */
+function comparableDomain(domain: string): string {
+  return (domainToASCII(domain) || domain.toLowerCase()).replace(/^www\./, "");
+}
+
 /** Best-ranking organic item of a domain within a parsed SERP; null if not present. */
 export function ownItemForDomain(
   items: readonly SerpResultItem[],
   domain: string,
 ): SerpResultItem | null {
-  const needle = domain.replace(/^www\./, "").toLowerCase();
+  const needle = comparableDomain(domain);
   let best: SerpResultItem | null = null;
   for (const item of items) {
-    const itemDomain = item.domain.replace(/^www\./, "").toLowerCase();
+    const itemDomain = comparableDomain(item.domain);
     if (itemDomain === needle || itemDomain.endsWith(`.${needle}`)) {
       if (best === null || item.rank < best.rank) best = item;
     }
@@ -855,6 +869,35 @@ export function buildSerpTaskPostBody(
   }));
 }
 
+export type PaaLiveInput = {
+  keyword: string;
+  locationCode: number;
+  languageCode: string;
+  device: SerpFetchInput["device"];
+  /** Questions Google is made to open, 0-4; each click is billed. */
+  clickDepth: number;
+};
+
+export function buildPaaLiveBody(
+  input: PaaLiveInput,
+): Record<string, unknown>[] {
+  return [
+    {
+      keyword: input.keyword,
+      location_code: input.locationCode,
+      language_code: input.languageCode,
+      device: input.device,
+      os: input.device === "mobile" ? "android" : "windows",
+      // One result page is the cheapest billing unit and already has the block.
+      depth: 10,
+      resolve_poisoned_results: true,
+      ...(input.clickDepth > 0
+        ? { people_also_ask_click_depth: input.clickDepth }
+        : {}),
+    },
+  ];
+}
+
 export function buildVolumeTaskPostBody(
   inputs: readonly VolumeFetchInput[],
   postbackUrl: string | null,
@@ -959,6 +1002,11 @@ export class DataForSeoSerpProvider
 
   parse(payload: unknown): SerpResult {
     return parseSerpPayload(payload);
+  }
+
+  /** One-off SERP for PAA research, answered in the same request. */
+  async fetchPaaLive(input: PaaLiveInput): Promise<unknown> {
+    return this.post(SERP_LIVE_PATH, buildPaaLiveBody(input));
   }
 
   async enqueueVolume(

@@ -227,6 +227,7 @@ describeIntegration("annotation.repo", () => {
       const updated = await repo.updateByCuidAndUser({
         cuid: annotation.cuid,
         userId: user.id,
+        projectId: project.id,
         patch: { note: "relaunch" },
       });
 

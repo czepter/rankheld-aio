@@ -155,11 +155,11 @@ export async function processGscIncremental(job: GscIncrementalJob) {
           payload: { windowDays: 5, percentComplete },
         });
 
-        // Emit progress event
+        // Live stream only: the sync log records outcomes, not steps.
         await publishProjectEvent(
           projectId,
           createProgressEvent("gsc-incremental", percentComplete, 0),
-          { projectGscPropertyId },
+          { projectGscPropertyId, persist: false },
         );
 
         if (rows.length < pageSize) break;

@@ -1,5 +1,9 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
+import { db } from "#server/db";
+import { recommendationRuns } from "#server/db/schema.postgres";
+import type { ProjectPagesTechnicalResult } from "#server/services/performance/pages-list";
+
 import {
   callEndpoint,
   installNitroGlobals,
@@ -7,6 +11,8 @@ import {
 } from "#server/test/endpoint";
 import {
   makeCwvRun,
+  makeDailyPage,
+  makeGscProperty,
   makePage,
   makePageStateEvent,
   makeProject,
@@ -192,6 +198,62 @@ describeIntegration("GET /api/projects/:cuid/pages/technical", () => {
           "5xx": 0,
           unknown: 1,
         },
+      });
+    });
+  });
+
+  it("marks the pages the noindex and canonical rows of the actions count", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "pages-technical-flags" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "char-project-pages-flags",
+        rootUrl: "https://flags.example.com",
+      });
+      const property = await makeGscProperty({ projectId: project.id });
+      const at = (path: string) => `https://flags.example.com${path}`;
+      const noindex = { statusCode: 200, metaRobots: "noindex, follow" };
+      await makePage({ projectId: project.id, url: at("/hit"), ...noindex });
+      await makePage({ projectId: project.id, url: at("/quiet"), ...noindex });
+      await makePage({
+        projectId: project.id,
+        url: at("/copy"),
+        statusCode: 200,
+        canonicalUrl: at("/original"),
+      });
+      for (const path of ["/hit", "/copy"]) {
+        await makeDailyPage({
+          propertyId: property.id,
+          date: "2026-01-10",
+          pageUrl: at(path),
+          clicks: 3,
+        });
+      }
+      await db.insert(recommendationRuns).values({
+        projectId: project.id,
+        computedAt: FIXED_NOW,
+        windowStart: "2026-01-01",
+        windowEnd: "2026-01-28",
+      });
+
+      await mockSession(owner.id);
+      const result = (await callEndpoint(handler, {
+        params: { cuid: project.cuid },
+      })) as ProjectPagesTechnicalResult;
+
+      const flags = Object.fromEntries(
+        result.pages.map((page) => [
+          new URL(page.url).pathname,
+          [
+            page.noindexWithClicks ?? false,
+            page.canonicalElsewhereWithClicks ?? false,
+          ],
+        ]),
+      );
+      expect(flags).toEqual({
+        "/copy": [false, true],
+        "/hit": [true, false],
+        "/quiet": [false, false],
       });
     });
   });

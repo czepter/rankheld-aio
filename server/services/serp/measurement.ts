@@ -273,8 +273,13 @@ export async function recordTaskFailure(input: {
     input.serpKeywordId,
     date,
   );
-  // A real result already stored for the day is never downgraded.
+  // A real result already stored for the day is never downgraded. The task is
+  // still answered: left open it would keep the unit "in flight" and unmeasured
+  // until the reconcile sweep gives up.
   if (existing && (existing.status === "ok" || existing.status === "partial")) {
+    if (input.providerTaskId) {
+      await serpTaskLogRepo.markRetrieved(input.providerTaskId);
+    }
     return;
   }
 

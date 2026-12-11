@@ -3,10 +3,12 @@ import {
   type McpServer,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
 
+import { requireMcpProjectAccess } from "#server/services/mcp/access";
 import type { McpRequestAuth } from "#server/utils/mcp/auth";
 import type { McpScope } from "#server/utils/mcp/metadata";
 import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
 import type { OAuthUserPrincipal } from "#server/utils/mcp/sdk/principal";
+import { requirePrincipalScope } from "#server/utils/mcp/sdk/tool-guard";
 
 type Handlers = ReturnType<typeof createRankheldMcpToolHandlers>;
 
@@ -22,6 +24,7 @@ function authFromPrincipal(principal: OAuthUserPrincipal): McpRequestAuth {
     scopes: principal.scopes as McpScope[],
     resource: "",
     tokenId: "",
+    projectCuids: principal.projectCuids,
   };
 }
 
@@ -29,10 +32,8 @@ function hasProjectReadScope(principal: OAuthUserPrincipal): boolean {
   return principal.scopes.includes(PROJECT_READ_SCOPE);
 }
 
-// Resources/completions run outside `wrapTool` (no `ctx`, so no
-// `requireUserScope` call site), so the scope check that every equivalent
-// tool performs (`requireUserScope(ctx, "rankheld:project:read")`) has to be
-// re-applied here explicitly — otherwise a token scoped to e.g.
+// Resources/completions run outside `wrapTool`, so its scope and project
+// checks have to be re-applied here explicitly — otherwise a token scoped to e.g.
 // `rankheld:annotation:write` only could still enumerate/read projects via
 // resources/completions, bypassing the scope model entirely.
 export function buildProjectCuidCompletion(
@@ -83,10 +84,9 @@ export function registerRankheldResources(
       mimeType: "application/json",
     },
     async (uri: URL, variables: Record<string, string | string[]>) => {
-      if (!hasProjectReadScope(principal)) {
-        throw new Error(`Missing required scope: ${PROJECT_READ_SCOPE}`);
-      }
+      requirePrincipalScope(principal, PROJECT_READ_SCOPE);
       const projectCuid = String(variables.project_cuid);
+      await requireMcpProjectAccess(principal, projectCuid);
       const payload = await handlers.rankheld_get_project_context({
         input: { project_cuid: projectCuid },
         auth,

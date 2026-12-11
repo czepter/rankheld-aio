@@ -145,8 +145,22 @@ const BEARER_TOKEN = /\b(bearer|token)\s+[\w.~+/-]{16,}={0,2}/gi;
 const CREDENTIAL_QUERY_PARAM =
   /([?&](?:token|api[-_]?key|access[-_]?token|secret|password|signature|sig)=)[^&\s#"']+/gi;
 
+/**
+ * A user's MCP API key (`rh_` + 43 characters), cut-off ones included. No word
+ * boundary on purpose: `%20rh_…` and an escaped `\nrh_…` must match too.
+ */
+const MCP_API_KEY = /rh_[A-Za-z0-9_-]{20,}/g;
+
+/** Safe on any string, including a serialized JSON line. */
+export function scrubApiKeys(text: string): string {
+  return text.includes("rh_")
+    ? text.replace(MCP_API_KEY, "rh_[REDACTED]")
+    : text;
+}
+
 /** Exported for the redaction test; not part of the logging API. */
-export function scrubMessage(message: string): string {
+export function scrubMessage(raw: string): string {
+  const message = scrubApiKeys(raw);
   if (
     !message.includes("://") &&
     !/\b(bearer|token)\s/i.test(message) &&
@@ -222,6 +236,9 @@ function buildOptions(): pino.LoggerOptions {
         }
         return method.apply(this, args);
       },
+      // The finished line, so a key is caught wherever it sits: an error's
+      // message or stack, a binding, any field at any depth.
+      streamWrite: scrubApiKeys,
     },
   };
 }

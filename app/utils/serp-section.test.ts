@@ -457,6 +457,29 @@ describe("keyword list views", () => {
     expect(ids("top100")).toEqual(["p11", "p100"]);
   });
 
+  it("lists what left the top 10 since the previous measurement", () => {
+    const moves = [
+      keyword("slipped", { previousPosition: 10, position: 11 }),
+      keyword("gone", { previousPosition: 4, position: null }),
+      keyword("stayed", { previousPosition: 4, position: 10 }),
+      keyword("outside", { previousPosition: 11, position: 30 }),
+      keyword("new", { previousPosition: null, position: 20 }),
+      keyword("waiting", {
+        previousPosition: 3,
+        position: null,
+        pending: true,
+      }),
+      keyword("paused", {
+        previousPosition: 3,
+        position: 30,
+        active: false,
+      }),
+    ];
+    expect(
+      moves.filter(keywordView("leftTop10")!.matches).map((k) => k.id),
+    ).toEqual(["slipped", "gone"]);
+  });
+
   it("counts winners and losers as the overview does, the largest first", () => {
     const losers = keywordView("losers")!;
     expect(

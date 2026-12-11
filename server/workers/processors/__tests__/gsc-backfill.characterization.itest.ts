@@ -275,12 +275,12 @@ describeIntegration("processGscBackfill", () => {
         page_count: 1,
       }),
     );
-    const startEvent = events.find(
-      (e) =>
-        e.type === "progress" &&
-        (e.metadata as Record<string, unknown>).percent_complete === 0,
+    // Progress goes to the live stream only, never into the log.
+    expect(events.filter((e) => e.type === "progress")).toEqual([]);
+    expect(redisMocks.publish).toHaveBeenCalledWith(
+      `projects:${projectId}:events`,
+      expect.stringContaining('"type":"progress"'),
     );
-    expect(startEvent).toBeDefined();
 
     expect(unassignedKeywordDeriveAddMock).not.toHaveBeenCalled();
     expect(pageDiscoveryAddMock).not.toHaveBeenCalled();

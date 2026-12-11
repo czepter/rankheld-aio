@@ -1,3 +1,4 @@
+import * as dataforseoLocationRepo from "#server/repositories/dataforseo-location.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
@@ -132,6 +133,13 @@ export async function buildTrackedKeywordDtos(
     ]),
   );
 
+  const locationRows = await dataforseoLocationRepo.listByCodes([
+    ...new Set(keywordRows.map((k) => k.locationCode)),
+  ]);
+  const locationNameByCode = new Map(
+    locationRows.map((l) => [l.locationCode, l.locationName]),
+  );
+
   // matchKeywordCompetitors also resolves each competitor's project-wide
   // average position. The listing does not render that, so an empty map is
   // passed rather than paying for listCompetitorsWithSummary, which walks
@@ -183,13 +191,16 @@ export async function buildTrackedKeywordDtos(
       groups,
     );
 
+    const locationCode = unit?.locationCode ?? DEFAULT_SERP_LOCATION_CODE;
+
     const dto: TrackedKeywordDto = {
       id: row.cuid,
       keyword: row.keyword,
       device: (unit?.device === "mobile"
         ? "mobile"
         : "desktop") as SerpKeywordDevice,
-      locationCode: unit?.locationCode ?? DEFAULT_SERP_LOCATION_CODE,
+      locationCode,
+      locationName: locationNameByCode.get(locationCode) ?? null,
       languageCode: unit?.languageCode ?? DEFAULT_SERP_LANGUAGE,
       source: row.source === "gsc" ? "gsc" : "manual",
       targetPageUrl: row.targetPageUrl ?? null,

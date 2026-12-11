@@ -1,4 +1,5 @@
 import type {
+  SerpAiOverviewSection,
   SerpFeatureFlag,
   SerpFeatureItem,
   SerpResultItem,
@@ -14,7 +15,8 @@ import type {
  * interfaces (hypertable writes, UI, alerts) stays vendor-neutral so a second
  * backend (self-scrape) can be swapped in without touching callers.
  *
- * Standard queue + postback only — NO live endpoint (decision in the spec).
+ * Tracking is standard queue + postback only (decision in the spec). On-demand
+ * PAA research uses the live endpoint and is not part of these interfaces.
  */
 
 export type SerpFetchInput = {
@@ -35,6 +37,8 @@ export type SerpResult = {
   features: SerpFeatureFlag[];
   /** Non-organic feature-block entries with position + owner, see SerpFeatureItem. */
   featureItems: SerpFeatureItem[];
+  /** The AI overview's answer; empty when the page has none. */
+  aiOverviewSections: SerpAiOverviewSection[];
   resultCount: number;
   /** SERP-level metadata straight off the result row; null/empty when absent. */
   seResultsCount: number | null;

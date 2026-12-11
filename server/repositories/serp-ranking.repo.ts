@@ -27,6 +27,7 @@ export type UpsertRankingInput = {
   items: unknown;
   features: string[];
   featureItems: unknown;
+  aiOverviewSections: unknown;
   resultCount: number;
   seResultsCount: number | null;
   checkUrl: string | null;
@@ -59,6 +60,7 @@ export async function upsertRanking(
         items: row.items,
         features: row.features,
         featureItems: row.featureItems,
+        aiOverviewSections: row.aiOverviewSections,
         resultCount: row.resultCount,
         seResultsCount: row.seResultsCount,
         checkUrl: row.checkUrl,
@@ -80,6 +82,7 @@ export type RankingPayloadExtras = {
   items: unknown;
   features: string[];
   featureItems: unknown;
+  aiOverviewSections: unknown;
   resultCount: number;
   seResultsCount: number | null;
   checkUrl: string | null;
@@ -101,6 +104,8 @@ export type RankingPayloadExtras = {
  */
 export async function updateRankingPayloadExtras(
   row: RankingPayloadExtras,
+  /** Write only while the row still belongs to the copy that was parsed. */
+  parsedFrom?: { rawStorageKey: string },
 ): Promise<void> {
   await db
     .update(serpRankings)
@@ -108,6 +113,7 @@ export async function updateRankingPayloadExtras(
       items: row.items,
       features: row.features,
       featureItems: row.featureItems,
+      aiOverviewSections: row.aiOverviewSections,
       resultCount: row.resultCount,
       seResultsCount: row.seResultsCount,
       checkUrl: row.checkUrl,
@@ -121,6 +127,9 @@ export async function updateRankingPayloadExtras(
       and(
         eq(serpRankings.serpKeywordId, row.serpKeywordId),
         eq(serpRankings.date, row.date),
+        parsedFrom
+          ? eq(serpRankings.rawStorageKey, parsedFrom.rawStorageKey)
+          : undefined,
       ),
     );
 }
@@ -417,6 +426,34 @@ export async function listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
       serpKeywordId: serpRankings.serpKeywordId,
       date: serpRankings.date,
       items: serpRankings.items,
+      featureItems: serpRankings.featureItems,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        gte(serpRankings.date, startDate),
+        lte(serpRankings.date, endDate),
+      ),
+    )
+    .orderBy(serpRankings.date);
+}
+
+/**
+ * Only the feature items of each measured day in `[startDate, endDate]`,
+ * oldest first. Consumed by the MCP PAA research list, which has no use for
+ * the much larger organic `items` payload.
+ */
+export async function listFeatureItemsBySerpKeywordIdsInRange(
+  serpKeywordIds: number[],
+  startDate: string,
+  endDate: string,
+) {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select({
+      serpKeywordId: serpRankings.serpKeywordId,
+      date: serpRankings.date,
       featureItems: serpRankings.featureItems,
     })
     .from(serpRankings)

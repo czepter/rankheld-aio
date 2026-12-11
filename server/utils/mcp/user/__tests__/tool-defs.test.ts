@@ -1,17 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { RANKHELD_USER_TOOL_DEFS, userAuthFromCtx } from "../tool-defs";
 import {
-  RANKHELD_USER_TOOL_DEFS,
-  requireUserScope,
-  userAuthFromCtx,
-} from "../tool-defs";
-import type { ToolRunContext } from "#server/utils/mcp/sdk/tool-wrapper";
+  wrapTool,
+  type ToolRunContext,
+} from "#server/utils/mcp/sdk/tool-wrapper";
 import { MCP_SCOPES, type McpScope } from "#server/utils/mcp/metadata";
 
 // Stub the handler factory so the scope-gate table test below can never
-// reach the DB: every def's run() should reject on the missing-scope check
-// *before* touching a handler, and this mock makes that assumption
-// unmistakable in a failure (a handler call would resolve, not throw).
+// reach the DB: every call should be refused on the missing scope *before*
+// the guard looks up a project or touches a handler.
 vi.mock("#server/utils/mcp/tools/handlers", () => ({
   createRankheldMcpToolHandlers: () => ({
     rankheld_list_projects: vi.fn().mockResolvedValue({ projects: [] }),
@@ -20,6 +18,8 @@ vi.mock("#server/utils/mcp/tools/handlers", () => ({
     rankheld_get_serp_keyword_history: vi
       .fn()
       .mockResolvedValue({ status: "not_found" }),
+    rankheld_list_paa_questions: vi.fn().mockResolvedValue({ questions: [] }),
+    rankheld_fetch_paa: vi.fn().mockResolvedValue({ questions: [] }),
     rankheld_search_serp_locations: vi.fn().mockResolvedValue({}),
     rankheld_list_serp_keywords: vi.fn().mockResolvedValue({ keywords: [] }),
     rankheld_add_serp_keywords: vi.fn().mockResolvedValue({}),
@@ -50,8 +50,8 @@ function ctx(scopes: string[]): ToolRunContext {
 }
 
 describe("RANKHELD_USER_TOOL_DEFS", () => {
-  it("defines all 18 tools; reads non-destructive, writes destructive", () => {
-    expect(RANKHELD_USER_TOOL_DEFS).toHaveLength(18);
+  // Completeness of the registry is checked by isolation-registry.test.ts.
+  it("marks reads non-destructive and writes destructive", () => {
     const byName = Object.fromEntries(
       RANKHELD_USER_TOOL_DEFS.map((d) => [d.name, d]),
     );
@@ -74,40 +74,6 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     expect(def.description).toContain(
       "gscAvgPosition and gscClicks always cover the last 28 days up to today, independent of date_range; features reflect the latest measurement only.",
     );
-  });
-
-  it("requireUserScope throws when the scope is absent", () => {
-    expect(() =>
-      requireUserScope(
-        ctx(["rankheld:project:read"]),
-        "rankheld:annotation:write",
-      ),
-    ).toThrow();
-    expect(() =>
-      requireUserScope(
-        ctx(["rankheld:annotation:write"]),
-        "rankheld:annotation:write",
-      ),
-    ).not.toThrow();
-  });
-
-  it("run() enforces scope before calling the handler", async () => {
-    const def = RANKHELD_USER_TOOL_DEFS.find(
-      (d) => d.name === "rankheld_create_annotation",
-    )!;
-    await expect(
-      def.run({
-        input: {
-          project_cuid: "p",
-          date: "2026-01-01",
-          note: "n",
-          kind: "measure",
-          keywords: [],
-          pages: [],
-        },
-        ctx: ctx(["rankheld:project:read"]),
-      }),
-    ).rejects.toThrow();
   });
 
   it("userAuthFromCtx maps a user principal to McpRequestAuth", () => {
@@ -138,6 +104,8 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_list_own_profiles: { project_cuid: "p1" },
     rankheld_add_own_profiles: { project_cuid: "p1", urls: ["x.com/a"] },
     rankheld_remove_own_profiles: { project_cuid: "p1", urls: ["x.com/a"] },
+    rankheld_list_paa_questions: { project_cuid: "p1" },
+    rankheld_fetch_paa: { project_cuid: "p1", keyword: "k" },
     rankheld_list_recommendations: { project_cuid: "p1" },
     rankheld_list_sync_events: { project_cuid: "p1" },
     rankheld_get_annotation_timeline: { project_cuid: "p1" },
@@ -147,7 +115,10 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
       date: "2026-01-01",
       note: "n",
     },
-    rankheld_update_annotation: { annotation_cuid: "a1" },
+    rankheld_update_annotation: {
+      project_cuid: "p1",
+      annotation_cuid: "a1",
+    },
     rankheld_set_project_context: {
       project_cuid: "p1",
       context_key: "k",
@@ -159,14 +130,15 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     },
   };
 
-  // Expected scope→tool mapping, matched to each tool file's
-  // `requireUserScope(ctx, "...")` call. This test locks that mapping so a
+  // Expected scope→tool mapping. This test locks each def's `scope` so a
   // copy-paste scope swap between tool defs fails.
   const EXPECTED_SCOPE: Record<string, McpScope> = {
     rankheld_list_projects: "rankheld:project:read",
     rankheld_get_project_context: "rankheld:project:read",
     rankheld_analyze_performance: "rankheld:analysis:read",
     rankheld_get_serp_keyword_history: "rankheld:analysis:read",
+    rankheld_list_paa_questions: "rankheld:analysis:read",
+    rankheld_fetch_paa: "rankheld:keyword:write",
     rankheld_search_serp_locations: "rankheld:analysis:read",
     rankheld_list_serp_keywords: "rankheld:analysis:read",
     rankheld_add_serp_keywords: "rankheld:keyword:write",
@@ -195,10 +167,17 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
 
       const input = MINIMAL_INPUT[name];
       expect(input).toBeDefined();
+      expect(def.scope).toBe(requiredScope);
 
-      await expect(
-        def.run({ input, ctx: ctx(scopesWithoutRequired) }),
-      ).rejects.toThrow(`Missing required scope: ${requiredScope}`);
+      const result = await wrapTool(def, {
+        audit: { insert: async () => {} },
+      })(input, ctx(scopesWithoutRequired));
+      expect(result).toEqual({
+        content: [
+          { type: "text", text: `Missing required scope: ${requiredScope}` },
+        ],
+        isError: true,
+      });
     },
   );
 });

@@ -96,7 +96,7 @@ describe("reprocessStoredRawPayload", () => {
       rawStorageKey: "42/2026-07-01/task-1.json",
     });
 
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, compareSites: false });
     expect(mocks.updateRankingPayloadExtras).toHaveBeenCalledTimes(1);
     const call = mocks.updateRankingPayloadExtras.mock.calls[0]![0];
     expect(call).toMatchObject({
@@ -122,7 +122,7 @@ describe("reprocessStoredRawPayload", () => {
       rawStorageKey: "42/2026-07-01/task-1.json",
     });
 
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, compareSites: false });
     expect(mocks.updateRankingPayloadExtras).toHaveBeenCalledTimes(1);
   });
 

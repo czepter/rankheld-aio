@@ -30,6 +30,7 @@ export type McpProjectRepository = {
     userId: string;
     limit: number;
     cursor: number | null;
+    projectCuids?: readonly string[] | null;
   }): Promise<{ items: McpProjectSummary[]; nextCursor: string | null }>;
   getProjectContextForUser(input: {
     userId: string;
@@ -76,6 +77,7 @@ export async function rankheldListProjects(
     userId: auth.userId,
     limit: clampLimit(input.limit),
     cursor: parseCursor(input.cursor),
+    projectCuids: auth.projectCuids,
   });
 
   return {

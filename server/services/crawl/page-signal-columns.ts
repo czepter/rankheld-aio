@@ -54,6 +54,31 @@ export function pageSignalColumns(signals: PageSignals) {
   } satisfies Partial<PageStatusCheckUpdate>;
 }
 
+/**
+ * The same columns, emptied. A URL that redirects has no document of its own:
+ * what the crawl reads at the end of the chain belongs to the target page.
+ */
+export function clearedPageSignalColumns() {
+  return {
+    title: null,
+    canonicalUrl: null,
+    metaRobots: null,
+    xRobotsTag: null,
+    metaDescription: null,
+    h1Count: null,
+    h1Texts: null,
+    headingSequence: null,
+    wordCount: null,
+    contentHash: null,
+    imageCount: null,
+    imagesMissingAlt: null,
+    canonicalHeader: null,
+    internalLinkCount: null,
+    externalLinkCount: null,
+    htmlTruncated: null,
+  } satisfies Record<keyof ReturnType<typeof pageSignalColumns>, null>;
+}
+
 /** What only `audit_pages` holds; the audit's checks read it. */
 export function auditSignalColumns(signals: PageSignals) {
   return {

@@ -362,12 +362,22 @@ const rankBand = (min: number, max: number) => (keyword: TrackedKeywordDto) =>
   keyword.position >= min &&
   keyword.position <= max;
 
-/* The first three are the steps of the distribution chart, the last two the
-   winners and losers; each matches what its overview figure counts. */
+/* The first three are the steps of the distribution chart, then what left the
+   top 10 (linked from "Maßnahmen"), then the winners and losers; each matches
+   what its figure counts. */
 const KEYWORD_VIEWS: KeywordView[] = [
   { key: "top3", matches: rankBand(1, 3) },
   { key: "top10", matches: rankBand(4, 10) },
   { key: "top100", matches: rankBand(11, 100) },
+  {
+    key: "leftTop10",
+    matches: (keyword) =>
+      keyword.active &&
+      !keyword.pending &&
+      keyword.previousPosition !== null &&
+      keyword.previousPosition <= 10 &&
+      (keyword.position === null || keyword.position > 10),
+  },
   {
     key: "winners",
     matches: (keyword) => moved(keyword) && keyword.change > 0,

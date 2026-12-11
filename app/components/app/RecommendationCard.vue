@@ -352,6 +352,12 @@ const chipTone = {
             class="text-[13.5px] text-fg-2"
           >
             {{ t("recommendations.audit.none") }}
+            <NuxtLink
+              :to="localePath(`/project/${projectId}/onpage/audit`)"
+              class="rh-link"
+            >
+              {{ t("recommendations.audit.start") }}
+            </NuxtLink>
           </p>
           <p
             v-else-if="signals.audit.status === 'not_fetched'"

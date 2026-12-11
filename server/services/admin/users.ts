@@ -1,3 +1,4 @@
+import * as mcpApiKeyRepo from "#server/repositories/mcp-api-key.repo";
 import * as mcpOauthRepo from "#server/repositories/mcp-oauth.repo";
 import * as sessionRepo from "#server/repositories/session.repo";
 import * as userRepo from "#server/repositories/user.repo";
@@ -60,12 +61,14 @@ export async function updateUser(
 
   await userRepo.updateById(id, { ...fields, updatedAt: new Date() });
 
-  // Banning must cut off access already granted: browser sessions and MCP
-  // OAuth consents/refresh tokens. Ban lands first so a failure here still
+  // Banning must cut off access already granted: browser sessions, MCP OAuth
+  // consents/refresh tokens and API keys (for good, so an unban does not
+  // revive them). Ban lands first so a failure here still
   // leaves the account banned (guards check bannedAt).
   if (input.ban) {
     await sessionRepo.deleteByUserId(id);
     await mcpOauthRepo.revokeAllForUser(id, new Date());
+    await mcpApiKeyRepo.revokeAllForUser(id, new Date());
   }
   return { ok: true };
 }
@@ -78,7 +81,7 @@ export async function deleteUser(
     throw new ServiceError(400, "Cannot delete yourself");
   }
 
-  // FK cascades from session/account on delete.
+  // FK cascades from session/account/MCP API keys on delete.
   const rows = await userRepo.deleteById(id);
   if (rows.length === 0) throw new ServiceError(404, "Not found");
 

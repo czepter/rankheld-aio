@@ -136,6 +136,9 @@ const sortedRows = computed(() => {
   return rowsWithIndex.map((entry) => entry.row);
 });
 
+/* For an export: every row in the order on screen, not only the drawn page. */
+defineExpose({ sortedRows });
+
 const visibleRows = computed(() => {
   if (!props.pageSize) return sortedRows.value;
   const start = (Math.max(props.page ?? 1, 1) - 1) * props.pageSize;

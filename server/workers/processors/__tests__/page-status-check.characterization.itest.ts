@@ -571,7 +571,7 @@ describeIntegration("processPageStatusCheck", () => {
           statusCode: 302,
           finalUrl: "https://example.com/r2-final",
           redirectCount: 2,
-          title: "", // read, and the document has none
+          title: null, // the document is the target's, not this URL's
           redirectChain: [
             { url: "https://example.com/r2", status: 302 },
             { url: "https://example.com/r2-mid", status: 302 },

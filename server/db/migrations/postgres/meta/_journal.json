@@ -393,6 +393,34 @@
       "when": 1788200000020,
       "tag": "0055_audit_page_structured_data",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1788200000021,
+      "tag": "0056_clear_redirect_page_signals",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1788200000022,
+      "tag": "0057_audit_schedule_notify",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1788200000023,
+      "tag": "0058_mcp_api_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1788200000024,
+      "tag": "0059_serp_ai_overview_sections",
+      "breakpoints": true
     }
   ]
 }

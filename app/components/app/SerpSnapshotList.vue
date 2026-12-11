@@ -6,6 +6,7 @@ import {
   type MergedRow,
 } from "~/utils/serp-snapshot-merge";
 import type {
+  KeywordRankingDetail,
   SerpFeatureFlag,
   SerpFeatureItem,
   SerpSnapshot,
@@ -30,7 +31,7 @@ const props = withDefaults(
     /** The tracked keyword's text, for the spelling-correction line. */
     keyword?: string | null;
     /** AI overview days of the selected range. */
-    aiOverviewDays?: { measuredDays: number; onPageDays: number } | null;
+    aiOverviewDays?: KeywordRankingDetail["aiOverview"] | null;
     /** Saved own profile addresses; lets questions answered on one count as yours. */
     ownProfileUrls?: string[];
   }>(),

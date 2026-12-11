@@ -1,3 +1,5 @@
+import { scrubApiKeys } from "#server/infra/logger";
+
 import { hashToken } from "./crypto";
 
 export type McpToolInvocationAudit = {
@@ -40,7 +42,8 @@ export function stableJson(value: unknown) {
 
 export function summarizeOutput(output: unknown) {
   if (output === undefined) return "";
-  const summary = stableJson(output) ?? "";
+  // Before the cut, which could otherwise leave part of a key unrecognised.
+  const summary = scrubApiKeys(stableJson(output) ?? "");
   return summary.length > 240 ? `${summary.slice(0, 237)}...` : summary;
 }
 
@@ -58,7 +61,7 @@ export function buildMcpToolInvocationAudit(
     durationMs: input.durationMs,
     inputHash: hashToken(stableJson(input.input) ?? ""),
     outputSummary: summarizeOutput(input.output),
-    errorMessage: input.errorMessage,
+    errorMessage: input.errorMessage && scrubApiKeys(input.errorMessage),
   };
 }
 

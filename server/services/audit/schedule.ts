@@ -25,6 +25,7 @@ function viewOfSchedule(row: AuditScheduleRow) {
     enabled: row.enabled,
     frequency: row.frequency,
     options: row.options,
+    notifyOnNewCritical: row.notifyOnNewCritical,
     nextRunAt: row.nextRunAt,
     lastSkipReason: row.lastSkipReason,
     lastSkippedAt: row.lastSkippedAt,
@@ -60,6 +61,8 @@ export async function putAuditSchedule(
     enabled: boolean;
     frequency: AuditScheduleFrequency;
     options: AuditOptionsInput;
+    /** Left out, the stored choice stays; a new schedule mails. */
+    notifyOnNewCritical?: boolean;
   },
   context: { renderAvailable: boolean },
 ) {
@@ -78,6 +81,9 @@ export async function putAuditSchedule(
     frequency: input.frequency,
     options,
     enabled: input.enabled,
+    ...(input.notifyOnNewCritical !== undefined && {
+      notifyOnNewCritical: input.notifyOnNewCritical,
+    }),
     nextRunAt: nextRunAfter(new Date(), input.frequency),
     lastSkipReason: null,
     lastSkippedAt: null,

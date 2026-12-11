@@ -17,7 +17,8 @@ import { componentLogger } from "#server/infra/logger";
 const log = componentLogger("serpReprocess");
 
 export type ReprocessOutcome =
-  { ok: true } | { ok: false; reason: "raw-missing" | "parse-error" };
+  | { ok: true; compareSites: boolean }
+  | { ok: false; reason: "raw-missing" | "parse-error" | "no-results" };
 
 function payloadExtras(
   serpKeywordId: number,
@@ -30,6 +31,7 @@ function payloadExtras(
     items: parsed.items,
     features: parsed.features,
     featureItems: parsed.featureItems,
+    aiOverviewSections: parsed.aiOverviewSections,
     resultCount: parsed.resultCount,
     seResultsCount: parsed.seResultsCount,
     checkUrl: parsed.checkUrl,
@@ -52,14 +54,16 @@ function payloadExtras(
  * (SerpSnapshot reads `fetchedAt` as "when was this actually measured") on
  * every historical row the backfill touches.
  *
- * Driven by scripts/serp-reprocess-raw.ts, a one-time maintenance pass —
- * not a live product flow, so this is a plain function, not a queue job.
+ * A copy that parses to no organic result writes nothing: a row is only ever
+ * stored for a SERP with results, so blanking it would read as a lost rank.
+ *
+ * Driven by `reprocessRawBatch`, a maintenance pass run by an operator — not a
+ * live product flow, so this is a plain function, not a queue job.
  */
-export async function reprocessStoredRawPayload(row: {
-  serpKeywordId: number;
-  date: string;
-  rawStorageKey: string;
-}): Promise<ReprocessOutcome> {
+export async function reprocessStoredRawPayload(
+  row: { serpKeywordId: number; date: string; rawStorageKey: string },
+  options: { dryRun?: boolean } = {},
+): Promise<ReprocessOutcome> {
   const raw = await getSerpRawStorage().getItem(row.rawStorageKey);
   if (raw === null || raw === undefined || raw === "") {
     log.warn(
@@ -92,11 +96,90 @@ export async function reprocessStoredRawPayload(row: {
     return { ok: false, reason: "parse-error" };
   }
 
-  await serpRankingRepo.updateRankingPayloadExtras(
-    payloadExtras(row.serpKeywordId, row.date, parseSerpPayload(payload)),
-  );
+  const parsed = parseSerpPayload(payload);
+  if (parsed.items.length === 0) {
+    log.warn(
+      {
+        serpKeywordId: row.serpKeywordId,
+        date: row.date,
+        key: row.rawStorageKey,
+      },
+      "reprocess: stored raw payload has no organic results",
+    );
+    return { ok: false, reason: "no-results" };
+  }
 
-  return { ok: true };
+  if (!options.dryRun) {
+    // A newer crawl may have taken over the day since the batch was read.
+    await serpRankingRepo.updateRankingPayloadExtras(
+      payloadExtras(row.serpKeywordId, row.date, parsed),
+      { rawStorageKey: row.rawStorageKey },
+    );
+  }
+
+  return { ok: true, compareSites: parsed.features.includes("compare_sites") };
+}
+
+export type RawReprocessBatch = {
+  dryRun: boolean;
+  processed: number;
+  /** Rows rewritten; in a dry run, rows that would be. */
+  updated: number;
+  withCompareSites: number;
+  rawMissing: number;
+  parseError: number;
+  noResults: number;
+  /** Pass back as `cursor` for the next batch; null when nothing is left. */
+  nextCursor: string | null;
+};
+
+/** `<serpKeywordId>:<date>` of the last row a batch handled. */
+function parseCursor(cursor: string) {
+  const [id, date] = cursor.split(":");
+  return { serpKeywordId: Number(id), date: date! };
+}
+
+/**
+ * One bounded pass over the rows that have a raw copy, ordered by unit and
+ * date. Safe to repeat: it only rewrites derived columns by primary key.
+ */
+export async function reprocessRawBatch(options: {
+  dryRun: boolean;
+  limit: number;
+  since?: string;
+  cursor?: string;
+}): Promise<RawReprocessBatch> {
+  const rows = await serpRankingRepo.listWithRawStorageKeyAfter(
+    options.cursor ? parseCursor(options.cursor) : null,
+    options.limit,
+    options.since,
+  );
+  const last = rows.at(-1);
+  const batch: RawReprocessBatch = {
+    dryRun: options.dryRun,
+    processed: rows.length,
+    updated: 0,
+    withCompareSites: 0,
+    rawMissing: 0,
+    parseError: 0,
+    noResults: 0,
+    nextCursor:
+      last && rows.length === options.limit
+        ? `${last.serpKeywordId}:${last.date}`
+        : null,
+  };
+
+  for (const row of rows) {
+    const outcome = await reprocessStoredRawPayload(row, options);
+    if (outcome.ok) {
+      batch.updated += 1;
+      if (outcome.compareSites) batch.withCompareSites += 1;
+    } else if (outcome.reason === "raw-missing") batch.rawMissing += 1;
+    else if (outcome.reason === "no-results") batch.noResults += 1;
+    else batch.parseError += 1;
+  }
+
+  return batch;
 }
 
 const REPAIR_GOTO_CAP = 50;
@@ -137,8 +220,7 @@ export type RepairedGotoRanking = {
  * imported from it still exists.
  *
  * The raw copy is overwritten with the resolved payload, otherwise
- * scripts/serp-reprocess-raw.ts would re-parse the goto payload and undo the
- * repair. That write is best-effort: the row is already correct.
+ * `reprocessRawBatch` would re-parse the goto payload and undo the repair. That write is best-effort: the row is already correct.
  */
 export async function repairGotoRankingsByProviderId(
   taskIds: string[],

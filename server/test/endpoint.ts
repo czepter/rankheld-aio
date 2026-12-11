@@ -69,7 +69,8 @@ function buildEvent(
   const event = {
     method,
     path,
-    headers: new Headers(),
+    // As in h3, where `event.headers` mirrors the request's.
+    headers: new Headers(options.headers ?? {}),
     context: { params: options.params ?? {} },
     _requestBody: options.body,
     node: {

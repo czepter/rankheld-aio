@@ -1,8 +1,6 @@
-// One-time backfill: re-parse every stored raw DataForSEO payload
-// (server/infra/serp-raw-storage.ts) through the current parser and update
-// each serp_rankings row's derived columns (server/services/serp/reprocess.ts).
-// Not a queue job — this is a maintenance pass run by hand, not a live
-// product flow.
+// Local run of the raw-payload backfill (server/services/serp/reprocess.ts):
+// re-parse every stored raw DataForSEO payload and update each serp_rankings
+// row's derived columns.
 //
 // Usage:
 //   pnpm serp:reprocess-raw -- --dry-run
@@ -15,17 +13,13 @@
 // TRUNCATE — but the dump-first discipline still applies since it touches
 // every row in the table.
 //
-// Run via `#server/*` aliases, resolved from this repo's tsconfig/.nuxt —
-// same precedent as `pnpm db:test:migrate` (server/test/migrate-test.ts).
-// Not meant to run from the built production image (no .nuxt there); this is
-// a dev/ops tool invoked from a checkout.
+// Needs a checkout: the production image ships no scripts/ or server sources.
+// Production runs the same service through the admin MCP tool
+// `admin_reprocess_serp_raw`.
 
 import "dotenv/config";
 
-import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
-import { reprocessStoredRawPayload } from "#server/services/serp/reprocess";
-import { getSerpRawStorage } from "#server/infra/serp-raw-storage";
-import { parseSerpPayload } from "#server/workers/lib/serp/dataforseo";
+import { reprocessRawBatch } from "#server/services/serp/reprocess";
 
 const PAGE_SIZE = 200;
 
@@ -49,70 +43,38 @@ async function main() {
     }${since ? `, since=${since}` : ""}`,
   );
 
-  let cursor: { serpKeywordId: number; date: string } | null = null;
-  let updated = 0;
-  let rawMissing = 0;
-  let parseError = 0;
-  let processed = 0;
+  let cursor: string | undefined;
+  const total = {
+    processed: 0,
+    updated: 0,
+    withCompareSites: 0,
+    rawMissing: 0,
+    parseError: 0,
+    noResults: 0,
+  };
 
   for (;;) {
     const remaining =
-      limit === null ? PAGE_SIZE : Math.min(PAGE_SIZE, limit - processed);
+      limit === null ? PAGE_SIZE : Math.min(PAGE_SIZE, limit - total.processed);
     if (remaining <= 0) break;
 
-    const page = await serpRankingRepo.listWithRawStorageKeyAfter(
-      cursor,
-      remaining,
+    const batch = await reprocessRawBatch({
+      dryRun,
+      limit: remaining,
       since,
-    );
-    if (page.length === 0) break;
-
-    for (const row of page) {
-      processed += 1;
-      // Dry run still reads + parses so bad fixtures surface, it just skips
-      // the write (dryRunOutcome mirrors reprocessStoredRawPayload minus the
-      // updateRankingPayloadExtras call).
-      const outcome = dryRun
-        ? await dryRunOutcome(row)
-        : await reprocessStoredRawPayload(row);
-
-      if (outcome.ok) updated += 1;
-      else if (outcome.reason === "raw-missing") rawMissing += 1;
-      else parseError += 1;
+      cursor,
+    });
+    for (const key of Object.keys(total) as (keyof typeof total)[]) {
+      total[key] += batch[key];
     }
+    console.log(`  ...${total.processed} rows processed`);
 
-    const last = page[page.length - 1]!;
-    cursor = { serpKeywordId: last.serpKeywordId, date: last.date };
-
-    console.log(`  ...${processed} rows processed`);
+    if (batch.nextCursor === null) break;
+    cursor = batch.nextCursor;
   }
 
-  console.log("\nserp-reprocess-raw summary");
-  console.table({
-    processed,
-    updated: dryRun ? `${updated} (would update)` : updated,
-    rawMissing,
-    parseError,
-  });
-}
-
-/** Dry-run variant: read + parse to surface bad fixtures, never write. */
-async function dryRunOutcome(row: {
-  serpKeywordId: number;
-  date: string;
-  rawStorageKey: string;
-}) {
-  const raw = await getSerpRawStorage().getItem(row.rawStorageKey);
-  if (raw === null || raw === undefined || raw === "") {
-    return { ok: false as const, reason: "raw-missing" as const };
-  }
-  try {
-    const payload = typeof raw === "string" ? JSON.parse(raw) : raw;
-    parseSerpPayload(payload);
-    return { ok: true as const };
-  } catch {
-    return { ok: false as const, reason: "parse-error" as const };
-  }
+  console.log(`\nserp-reprocess-raw summary${dryRun ? " (dry run)" : ""}`);
+  console.table(total);
 }
 
 main()
