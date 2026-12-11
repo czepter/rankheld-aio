@@ -11,6 +11,12 @@ import { recordWorkerTaskEvent } from "#server/services/observability/worker-tas
 import { captureError } from "#server/infra/sentry";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 import { componentLogger } from "#server/infra/logger";
+import {
+  importSerpPreviewTaskById,
+  listPostedPreviewTaskIds,
+  sweepSerpPreviews,
+} from "#server/services/research/serp-preview";
+import { isSerpPreviewTag } from "~~/shared/utils/serp-preview";
 import { isRankheldSerpTag } from "~~/shared/utils/serp-task-tag";
 
 const log = componentLogger("serpReconcile");
@@ -51,6 +57,12 @@ export type SerpReconcileResult = {
   failures: number;
   /** Ready SERP tasks Rankheld did not post; never fetched. */
   foreignSkipped: number;
+  /** Ready result page preview tasks of this instance, imported through the preview path. */
+  previewImported: number;
+  /** Preview reads posted for over 30 minutes, fetched by id. */
+  previewStale: number;
+  /** Preview reads given up on after 6 hours. */
+  previewAbandoned: number;
   /** Placeholder `failed` rows written for units whose run never happened. */
   missingFilled: number;
 };
@@ -78,16 +90,40 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
   let staleDirect = 0;
   let failures = 0;
   let foreignSkipped = 0;
+  let previewImported = 0;
 
   // Sweep 1a — SERP tasks_ready
   const readySerp = await provider.fetchReadySerpTasks();
   // Outside the per-task try: without this answer the job must fail.
+  const previewTasks = readySerp.filter((task) => isSerpPreviewTag(task.tag));
+  // Preview tasks of this instance: their id is a posted read. A preview tag
+  // without such a row belongs to another instance on the same account and
+  // stays unfetched.
+  const ownPreviewIds = await listPostedPreviewTaskIds(
+    previewTasks.map((task) => task.id),
+  );
   const loggedTaskIds = await serpTaskLogRepo.listExistingProviderTaskIds(
     readySerp
-      .filter((task) => !isRankheldSerpTag(task.tag))
+      .filter(
+        (task) => !isRankheldSerpTag(task.tag) && !isSerpPreviewTag(task.tag),
+      )
       .map((task) => task.id),
   );
   for (const task of readySerp) {
+    if (isSerpPreviewTag(task.tag)) {
+      if (!ownPreviewIds.has(task.id)) {
+        foreignSkipped += 1;
+        continue;
+      }
+      try {
+        const outcome = await importSerpPreviewTaskById(task.id);
+        if (outcome.ok) previewImported += 1;
+      } catch (error) {
+        failures += 1;
+        await logFailure("serp-reconcile-preview", task.id, error);
+      }
+      continue;
+    }
     if (!isRankheldSerpTag(task.tag) && !loggedTaskIds.has(task.id)) {
       foreignSkipped += 1;
       continue;
@@ -162,6 +198,24 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
     });
   }
 
+  // Sweep 3b — result page previews: reads posted over 30 minutes ago are
+  // fetched by id, reads still open after 6 hours are abandoned and their
+  // previews close. Apart from the measurement sweeps: no serp_task_log row,
+  // no abandonment record, no alert.
+  let previewStale = 0;
+  let previewAbandoned = 0;
+  try {
+    const sweep = await sweepSerpPreviews(new Date(), (taskId, error) =>
+      logFailure("serp-reconcile-preview-stale", taskId, error),
+    );
+    previewStale = sweep.stale;
+    previewAbandoned = sweep.abandoned;
+    failures += sweep.failures;
+  } catch (error) {
+    failures += 1;
+    await logFailure("serp-reconcile-preview-sweep", "n/a", error);
+  }
+
   // Sweep 4 — "measurement did not happen". Runs after the import sweeps so a
   // result that was merely late has already landed and is never overwritten.
   let missingFilled = 0;
@@ -179,6 +233,9 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
     abandoned,
     failures,
     foreignSkipped,
+    previewImported,
+    previewStale,
+    previewAbandoned,
     missingFilled,
   };
 }

@@ -31,6 +31,11 @@ export const INSTANCE_SETTINGS = {
   },
   /** Whether project owners see amounts (their monthly total and limit). */
   "spend.ownersSeeAmounts": { schema: z.boolean(), default: true },
+  /** Most reads one result page preview may fuse (RANKH-51). The panel offers 1 and this. */
+  "research.serpPreview.maxReads": {
+    schema: z.number().int().min(1).max(3),
+    default: 3,
+  },
 } as const;
 
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;

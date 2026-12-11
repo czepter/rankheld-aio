@@ -21,12 +21,28 @@ const mocks = vi.hoisted(() => ({
   captureError: vi.fn(),
   fillMissingMeasurements: vi.fn(async () => ({ dates: [], inserted: 0 })),
   recordAbandonedTasks: vi.fn(async () => undefined),
+  importSerpPreviewTaskById: vi.fn(async (_id: string) => ({
+    ok: true as const,
+    state: "ok" as const,
+  })),
+  listPostedPreviewTaskIds: vi.fn(async (_ids: string[]) => new Set<string>()),
+  sweepSerpPreviews: vi.fn(async () => ({
+    stale: 0,
+    abandoned: 0,
+    closed: 0,
+    failures: 0,
+  })),
 }));
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
 vi.mock("#server/services/serp/import", () => ({
   importSerpResult: mocks.importSerpResult,
   importVolumeResult: mocks.importVolumeResult,
+}));
+vi.mock("#server/services/research/serp-preview", () => ({
+  importSerpPreviewTaskById: mocks.importSerpPreviewTaskById,
+  listPostedPreviewTaskIds: mocks.listPostedPreviewTaskIds,
+  sweepSerpPreviews: mocks.sweepSerpPreviews,
 }));
 vi.mock("#server/services/serp/measurement", () => ({
   fillMissingMeasurements: mocks.fillMissingMeasurements,
@@ -114,6 +130,64 @@ describe("processSerpReconcile", () => {
         }),
       }),
     );
+  });
+
+  it("imports a ready preview task of this instance through the preview path only", async () => {
+    mocks.fetchReadySerpTasks.mockResolvedValueOnce([
+      { id: "pv-1", tag: "rhpv|abc123|1" },
+    ]);
+    mocks.listPostedPreviewTaskIds.mockResolvedValueOnce(new Set(["pv-1"]));
+
+    const { processSerpReconcile } = await import("../serp-reconcile");
+    const result = await processSerpReconcile({ data: {} });
+
+    expect(mocks.importSerpPreviewTaskById).toHaveBeenCalledWith("pv-1");
+    expect(mocks.importSerpResult).not.toHaveBeenCalled();
+    expect(mocks.fetchSerpTaskResult).not.toHaveBeenCalled();
+    expect(result.previewImported).toBe(1);
+    expect(result.foreignSkipped).toBe(0);
+  });
+
+  it("leaves a preview-tagged task without a posted read unfetched", async () => {
+    mocks.fetchReadySerpTasks.mockResolvedValueOnce([
+      { id: "pv-other", tag: "rhpv|zzz999|2" },
+    ]);
+
+    const { processSerpReconcile } = await import("../serp-reconcile");
+    const result = await processSerpReconcile({ data: {} });
+
+    expect(mocks.importSerpPreviewTaskById).not.toHaveBeenCalled();
+    expect(mocks.importSerpResult).not.toHaveBeenCalled();
+    expect(mocks.fetchSerpTaskResult).not.toHaveBeenCalled();
+    expect(result.previewImported).toBe(0);
+    expect(result.foreignSkipped).toBe(1);
+  });
+
+  it("still skips a foreign task that is neither Rankheld nor preview form", async () => {
+    mocks.fetchReadySerpTasks.mockResolvedValueOnce([
+      { id: "other-tool", tag: "someone-else" },
+    ]);
+
+    const { processSerpReconcile } = await import("../serp-reconcile");
+    const result = await processSerpReconcile({ data: {} });
+
+    expect(mocks.fetchSerpTaskResult).not.toHaveBeenCalled();
+    expect(result.foreignSkipped).toBe(1);
+  });
+
+  it("reports the preview sweep of stale and abandoned reads", async () => {
+    mocks.sweepSerpPreviews.mockResolvedValueOnce({
+      stale: 2,
+      abandoned: 1,
+      closed: 1,
+      failures: 0,
+    });
+
+    const { processSerpReconcile } = await import("../serp-reconcile");
+    const result = await processSerpReconcile({ data: {} });
+
+    expect(result.previewStale).toBe(2);
+    expect(result.previewAbandoned).toBe(1);
   });
 
   it("directly task_gets stale serp_task_log rows (sweep 2)", async () => {

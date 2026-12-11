@@ -124,6 +124,10 @@ const TABLES = [
   "spend_reservations",
   "spend_skips",
   "serp_day_withheld",
+  // On-demand result page previews (RANKH-51). Both cascade from projects; named
+  // so a preview never survives into another test.
+  "serp_previews",
+  "serp_preview_reads",
 ] as const;
 
 /**

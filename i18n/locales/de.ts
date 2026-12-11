@@ -1301,6 +1301,8 @@ export default {
       failed: "Der Export ist nicht gelungen.",
     },
     columns: {
+      rank: "Platz",
+      domain: "Domain",
       severity: "Schweregrad",
       checkId: "Prüfung-ID",
       check: "Prüfung",
@@ -1340,6 +1342,15 @@ export default {
     loading: "Lädt …",
     previous: "Zurück",
     next: "Weiter",
+  },
+  cost: {
+    assumptions: {
+      serpPreviewReads: "{reads} Abruf | {reads} Abrufe",
+      depth: "Tiefe {depth}",
+      searchOperator: "Suchoperator: fünffacher Preis",
+      cached: "Gespeichert, kein neuer Abruf",
+      pending: "Abruf läuft bereits",
+    },
   },
   costEstimate: {
     oneTime: "Einmalig jetzt: höchstens {worst} (üblich {typical})",

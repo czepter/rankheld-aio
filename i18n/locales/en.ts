@@ -1291,6 +1291,8 @@ export default {
       failed: "The export failed.",
     },
     columns: {
+      rank: "Rank",
+      domain: "Domain",
       severity: "Severity",
       checkId: "Check ID",
       check: "Check",
@@ -1330,6 +1332,15 @@ export default {
     loading: "Loading …",
     previous: "Previous",
     next: "Next",
+  },
+  cost: {
+    assumptions: {
+      serpPreviewReads: "{reads} read | {reads} reads",
+      depth: "Depth {depth}",
+      searchOperator: "Search operator: five times the price",
+      cached: "Stored, no new request",
+      pending: "A request is already running",
+    },
   },
   costEstimate: {
     oneTime: "One-time now: up to {worst} (typically {typical})",

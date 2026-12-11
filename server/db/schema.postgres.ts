@@ -2695,3 +2695,132 @@ export const serpDayWithheld = pgTable(
     ),
   }),
 );
+
+/**
+ * An on-demand result page preview of a keyword the project may not track
+ * (RANKH-51). Its own object: no `serp_keywords` row, no `serp_task_log` row,
+ * nothing in `serp_rankings` or `serp_measurements`. The stored row is also the
+ * 12-hour cache of the same request.
+ *
+ * At most one `pending` preview per project and request key; the partial unique
+ * index makes two parallel requests post once.
+ */
+export const serpPreviews = pgTable(
+  "serp_previews",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    cuid: text("cuid")
+      .notNull()
+      .unique("serp_previews_cuid_unique")
+      .$defaultFn(() => createId()),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    requestedByUserId: text("requested_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    source: text("source").$type<"ui" | "mcp">().notNull(),
+    keyword: text("keyword").notNull(),
+    normalizedKeyword: text("normalized_keyword").notNull(),
+    locationCode: integer("location_code").notNull(),
+    languageCode: text("language_code").notNull(),
+    device: text("device").$type<"desktop" | "mobile">().notNull(),
+    /** 10 or 100. */
+    depth: integer("depth").notNull(),
+    readsRequested: integer("reads_requested").notNull(),
+    readsOk: integer("reads_ok").notNull().default(0),
+    readsFailed: integer("reads_failed").notNull().default(0),
+    state: text("state")
+      .$type<"pending" | "done" | "partial" | "failed">()
+      .notNull()
+      .default("pending"),
+    /** The fused rows, the features and feature items of the first usable read. Set when the preview closes. */
+    result: jsonb("result"),
+    expectedUsd: numeric("expected_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }).notNull(),
+    /** What the posted reads cost, as the provider reported it. */
+    costUsd: numeric("cost_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    spendReservationId: bigint("spend_reservation_id", {
+      mode: "number",
+    }).references(() => spendReservations.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    /** Completion plus the feature's cache lifetime. Null while pending. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+  },
+  (table) => ({
+    pendingKeyUnique: uniqueIndex("serp_previews_pending_key_unique")
+      .on(
+        table.projectId,
+        table.normalizedKeyword,
+        table.locationCode,
+        table.languageCode,
+        table.device,
+        table.depth,
+      )
+      .where(sql`${table.state} = 'pending'`),
+    projectCreatedIdx: index("serp_previews_project_created_idx").on(
+      table.projectId,
+      sql`${table.createdAt} DESC`,
+    ),
+    createdIdx: index("serp_previews_created_idx").on(table.createdAt),
+  }),
+);
+
+/**
+ * One provider task of a preview. `provider_task_id` is null for a slot the
+ * provider accepted without an id (recorded as `failed`).
+ */
+export const serpPreviewReads = pgTable(
+  "serp_preview_reads",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    previewId: bigint("preview_id", { mode: "number" })
+      .notNull()
+      .references(() => serpPreviews.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    providerTaskId: text("provider_task_id"),
+    state: text("state")
+      .$type<"posted" | "ok" | "partial" | "empty" | "failed" | "abandoned">()
+      .notNull()
+      .default("posted"),
+    items: jsonb("items"),
+    features: jsonb("features"),
+    featureItems: jsonb("feature_items"),
+    depthFetched: integer("depth_fetched"),
+    costUsd: numeric("cost_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    postedAt: timestamp("posted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    retrievedAt: timestamp("retrieved_at", { withTimezone: true }),
+  },
+  (table) => ({
+    providerTaskUnique: uniqueIndex(
+      "serp_preview_reads_provider_task_unique",
+    ).on(table.providerTaskId),
+    previewSeqUnique: uniqueIndex("serp_preview_reads_preview_seq_unique").on(
+      table.previewId,
+      table.seq,
+    ),
+    postedIdx: index("serp_preview_reads_posted_idx")
+      .on(table.postedAt)
+      .where(sql`${table.state} = 'posted'`),
+  }),
+);

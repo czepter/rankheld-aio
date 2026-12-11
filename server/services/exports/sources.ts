@@ -6,6 +6,8 @@ import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 
 import { auditIssuesTable, auditPagesTable } from "~~/shared/exports/audit";
+import { serpPreviewTable } from "~~/shared/exports/serp-preview";
+import { exportSerpPreviewRows } from "#server/services/research/serp-preview";
 import type { Translate } from "~~/shared/utils/messages";
 import {
   serializeCsv,
@@ -98,5 +100,20 @@ export const SOURCES: Record<string, Source | undefined> = {
       limit: cap,
     });
     return filled(auditPagesTable(t), found, t);
+  },
+  /**
+   * The stored result of one result page preview (RANKH-51); the preview is the
+   * first selected id. Reads stored rows only and never calls the provider.
+   */
+  "serp-preview": async (actor, projectCuid, request, _cap, t) => {
+    const previewCuid = request.ids?.[0];
+    if (previewCuid === undefined) {
+      throw new ServiceError(400, "A preview is required");
+    }
+    return filled(
+      serpPreviewTable(),
+      await exportSerpPreviewRows(actor, projectCuid, String(previewCuid)),
+      t,
+    );
   },
 };

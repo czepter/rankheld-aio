@@ -29,6 +29,7 @@ import { processSerpEnqueue } from "./processors/serp-enqueue";
 import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
 import { processDataForSeoLocationsSync } from "./processors/dataforseo-locations-sync";
 import { processSerpReconcile } from "./processors/serp-reconcile";
+import { processSerpPreviewImport } from "./processors/serp-preview-import";
 import { processSiteAudit } from "./processors/site-audit";
 import { processSiteAuditTick } from "./processors/site-audit-tick";
 import { processDailyMaintenance } from "./processors/daily-maintenance";
@@ -123,6 +124,10 @@ export async function startWorkers() {
   );
 
   queueWorkers.push(createWorker("serp-reconcile", processSerpReconcile, 1));
+
+  queueWorkers.push(
+    createWorker("serp-preview-import", processSerpPreviewImport, 2),
+  );
 
   queueWorkers.push();
 
