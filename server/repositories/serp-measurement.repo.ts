@@ -22,7 +22,13 @@ const STATUS_RANK = (column: string) =>
     `CASE ${column} WHEN 'ok' THEN 3 WHEN 'partial' THEN 2 WHEN 'unknown_legacy' THEN 0 ELSE 1 END`,
   );
 
-/** Whether the row was written; false when the stored outcome is better. */
+/**
+ * Whether the row was written; false when the stored outcome is better.
+ *
+ * `retry_count` is the exception: it counts paid tasks, not the outcome, so it
+ * is kept from the rejected row too and never goes down. Dropping it there
+ * would let every further bad answer schedule another retry.
+ */
 async function upsertMeasurement(
   row: NewSerpMeasurementRow,
   executor: Executor,
@@ -43,7 +49,7 @@ async function upsertMeasurement(
         providerTaskId: row.providerTaskId ?? null,
         errorCode: row.errorCode ?? null,
         errorMessage: row.errorMessage ?? null,
-        retryCount: row.retryCount ?? 0,
+        retryCount: sql`GREATEST(${serpMeasurements.retryCount}, excluded.retry_count)`,
         startedAt: row.startedAt,
         finishedAt: row.finishedAt,
         serpFeatures: row.serpFeatures ?? null,
@@ -54,7 +60,19 @@ async function upsertMeasurement(
       )}`,
     })
     .returning({ id: serpMeasurements.id });
-  return written.length > 0;
+  if (written.length > 0) return true;
+  await executor
+    .update(serpMeasurements)
+    .set({
+      retryCount: sql`GREATEST(${serpMeasurements.retryCount}, ${row.retryCount ?? 0})`,
+    })
+    .where(
+      and(
+        eq(serpMeasurements.serpKeywordId, row.serpKeywordId),
+        eq(serpMeasurements.date, row.date),
+      ),
+    );
+  return false;
 }
 
 /**
