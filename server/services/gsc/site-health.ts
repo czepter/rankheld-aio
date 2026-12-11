@@ -163,7 +163,7 @@ export async function runGscSiteHealth(
     first = false;
 
     /* Background runs leave a share of the day for people (see the quota). */
-    const decision = await takeToken(projectGscPropertyId, "background");
+    const decision = await takeToken(propertyUrl, "background");
     if (!decision.ok) return { status: "quota", ...result };
 
     try {
@@ -190,7 +190,7 @@ export async function runGscSiteHealth(
       }
       if (error.code === "QUOTA") {
         await drainQuota(
-          projectGscPropertyId,
+          propertyUrl,
           /minute/i.test(error.message) ? "minute" : "day",
         );
         return { status: "quota", ...result };

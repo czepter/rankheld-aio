@@ -1,7 +1,10 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
-import { recommendationRuns } from "#server/db/schema.postgres";
+import {
+  pageInspectionEvents,
+  recommendationRuns,
+} from "#server/db/schema.postgres";
 import type { ProjectPagesTechnicalResult } from "#server/services/performance/pages-list";
 
 import {
@@ -254,6 +257,88 @@ describeIntegration("GET /api/projects/:cuid/pages/technical", () => {
         "/copy": [false, true],
         "/hit": [true, false],
         "/quiet": [false, false],
+      });
+    });
+  });
+
+  it("shows the newest successful URL inspection of each page, not older than 90 days", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "pages-technical-owner-google" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "char-project-pages-technical-google",
+        rootUrl: "https://pages-google.example.com",
+      });
+      const inspected = await makePage({
+        projectId: project.id,
+        url: "https://pages-google.example.com/inspected",
+        statusCode: 200,
+      });
+      const stale = await makePage({
+        projectId: project.id,
+        url: "https://pages-google.example.com/stale",
+        statusCode: 200,
+      });
+      await makePage({
+        projectId: project.id,
+        url: "https://pages-google.example.com/never",
+        statusCode: 200,
+      });
+
+      const day = 86_400_000;
+      const at = (daysAgo: number) =>
+        new Date(FIXED_NOW.getTime() - daysAgo * day);
+      await db.insert(pageInspectionEvents).values([
+        {
+          pageId: inspected.id,
+          projectId: project.id,
+          capturedAt: at(20),
+          verdict: "FAIL",
+        },
+        {
+          pageId: inspected.id,
+          projectId: project.id,
+          capturedAt: at(3),
+          verdict: "PASS",
+        },
+        // A failed attempt is newer, but it read nothing.
+        {
+          pageId: inspected.id,
+          projectId: project.id,
+          capturedAt: at(1),
+          errorMessage: "Bad URL",
+        },
+        {
+          pageId: stale.id,
+          projectId: project.id,
+          capturedAt: at(120),
+          verdict: "PASS",
+        },
+      ]);
+
+      await mockSession(owner.id);
+      const result = await callEndpoint<{
+        pages: Array<{
+          url: string;
+          googleVerdict: string | null;
+          googleInspectedAt: string | null;
+        }>;
+      }>(handler, { params: { cuid: project.cuid } });
+      const byUrl = Object.fromEntries(result.pages.map((p) => [p.url, p]));
+
+      expect(byUrl["https://pages-google.example.com/inspected"]).toMatchObject(
+        {
+          googleVerdict: "PASS",
+          googleInspectedAt: at(3).toISOString(),
+        },
+      );
+      expect(byUrl["https://pages-google.example.com/stale"]).toMatchObject({
+        googleVerdict: null,
+        googleInspectedAt: null,
+      });
+      expect(byUrl["https://pages-google.example.com/never"]).toMatchObject({
+        googleVerdict: null,
+        googleInspectedAt: null,
       });
     });
   });

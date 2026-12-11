@@ -18,7 +18,10 @@ const SITES_URL = "https://www.googleapis.com/webmasters/v3/sites";
  * call failed.
  */
 export type SearchConsoleErrorCode =
-  "AUTH" | "PERMISSION" | "QUOTA" | "REQUEST";
+  "AUTH" | "PERMISSION" | "QUOTA" | "REQUEST" | "TIMEOUT";
+
+/** How long one call to Google may take before the client gives up. */
+const REQUEST_TIMEOUT_MS = 20_000;
 
 export class SearchConsoleApiError extends Error {
   constructor(
@@ -236,6 +239,16 @@ export function normalizeInspection(body: unknown): InspectionReading {
   };
 }
 
+/**
+ * Google answered 200 but without an index status: nothing was read, so it
+ * is not a reading. Storing it would show up as "no verdict" and as a change.
+ */
+export function isEmptyInspection(body: unknown): boolean {
+  const index = (body as InspectResponse | null)?.inspectionResult
+    ?.indexStatusResult;
+  return !index || typeof index !== "object" || Object.keys(index).length === 0;
+}
+
 export type SitemapReading = {
   path: string;
   lastSubmitted: Date | null;
@@ -336,7 +349,15 @@ export async function createSearchConsoleClient(
           method: "POST",
           url: INSPECT_URL,
           data: { inspectionUrl, siteUrl, languageCode },
+          timeout: REQUEST_TIMEOUT_MS,
         });
+        if (isEmptyInspection(response.data)) {
+          throw new SearchConsoleApiError(
+            "Google returned no index status for this address",
+            "REQUEST",
+            response.status ?? null,
+          );
+        }
         return normalizeInspection(response.data);
       } catch (error) {
         throw classifySearchConsoleError(error);

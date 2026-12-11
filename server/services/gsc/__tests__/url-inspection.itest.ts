@@ -7,6 +7,7 @@ import {
   pageInspectionEvents,
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
+import { dayKey, minuteKey } from "#server/services/gsc/inspection-quota";
 import { SearchConsoleApiError } from "#server/services/gsc/search-console-api";
 import { runGscSiteHealth } from "#server/services/gsc/site-health";
 import {
@@ -56,6 +57,9 @@ const reading = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+/** What `setup` connects unless told otherwise. */
+const PROPERTY_URL = "sc-domain:example.com";
+
 async function setup(
   options: {
     propertyUrl?: string;
@@ -68,7 +72,7 @@ async function setup(
   const property = await makeGscProperty({
     projectId: project.id,
     userId: user.id,
-    propertyUrl: options.propertyUrl ?? "sc-domain:example.com",
+    propertyUrl: options.propertyUrl ?? PROPERTY_URL,
     propertyType: options.propertyType ?? "domain",
   });
   const pages = [];
@@ -353,11 +357,11 @@ describeIntegration("inspectUrls", () => {
   describe("quota", () => {
     it("answers quota_exceeded with the day bucket at 0 and makes no call", async () => {
       await withCleanDb(async () => {
-        const { user, project, property } = await setup({
+        const { user, project } = await setup({
           urls: ["https://example.com/a", "https://example.com/b"],
         });
         const limiter = await getRateLimiter();
-        await limiter.drain(`inspect:day:${property.id}`, 86_400);
+        await limiter.drain(dayKey(PROPERTY_URL), 86_400);
 
         const client = fakeClient([reading()]);
         const { results } = await inspectUrls(
@@ -413,17 +417,120 @@ describeIntegration("inspectUrls", () => {
       });
     });
 
+    it("shares one bucket between projects that use the same property", async () => {
+      await withCleanDb(async () => {
+        const first = await setup({ urls: ["https://example.com/a"] });
+        const secondProject = await makeProject({ userId: first.user.id });
+        await makeGscProperty({
+          projectId: secondProject.id,
+          userId: first.user.id,
+          propertyUrl: PROPERTY_URL,
+          propertyType: "domain",
+        });
+        const secondPage = await makePage({
+          projectId: secondProject.id,
+          url: "https://example.com/b",
+          statusCode: 200,
+        });
+
+        const client = fakeClient([reading()]);
+        await inspectUrls(
+          first.user.id,
+          first.project.cuid,
+          { urls: ["https://example.com/a"], source: "user" },
+          deps(client),
+        );
+        await inspectUrls(
+          first.user.id,
+          secondProject.cuid,
+          { pageIds: [secondPage.cuid], source: "user" },
+          deps(client),
+        );
+
+        const one = await getUrlInspectionQuota(
+          first.user.id,
+          first.project.cuid,
+        );
+        const two = await getUrlInspectionQuota(
+          first.user.id,
+          secondProject.cuid,
+        );
+        expect(one.dayRemaining).toBe(1998);
+        expect(two.dayRemaining).toBe(1998);
+
+        // The first project's empty bucket stops the second project too.
+        const limiter = await getRateLimiter();
+        await limiter.drain(dayKey(PROPERTY_URL), 86_400);
+        const refused = await inspectUrls(
+          first.user.id,
+          secondProject.cuid,
+          { pageIds: [secondPage.cuid], source: "user" },
+          deps(client),
+        );
+        expect(refused.results[0]).toMatchObject({ status: "quota_exceeded" });
+      });
+    });
+
+    it("treats a per-minute 429 as the minute message and leaves the day bucket alone", async () => {
+      await withCleanDb(async () => {
+        const { user, project } = await setup({
+          urls: ["https://example.com/a", "https://example.com/b"],
+        });
+        const client = fakeClient([
+          new SearchConsoleApiError(
+            "Quota exceeded for quota metric per minute",
+            "QUOTA",
+            429,
+          ),
+        ]);
+        const { results } = await inspectUrls(
+          user.id,
+          project.cuid,
+          {
+            urls: ["https://example.com/a", "https://example.com/b"],
+            source: "user",
+          },
+          deps(client),
+        );
+        expect(results.map((r) => r.messageKey)).toEqual([
+          "urlInspection.quotaMinute",
+          "urlInspection.quotaMinute",
+        ]);
+        expect(results[0]!.message).not.toMatch(/tomorrow/i);
+        const quota = await getUrlInspectionQuota(user.id, project.cuid);
+        expect(quota.minuteRemaining).toBe(0);
+        expect(quota.dayRemaining).toBeGreaterThan(1000);
+      });
+    });
+
+    it("does not spend a day token when the minute bucket is empty", async () => {
+      await withCleanDb(async () => {
+        const { user, project } = await setup();
+        const limiter = await getRateLimiter();
+        await limiter.drain(minuteKey(PROPERTY_URL), 60);
+        const client = fakeClient([reading()]);
+        const { results } = await inspectUrls(
+          user.id,
+          project.cuid,
+          { urls: ["https://example.com/a"], source: "user" },
+          deps(client),
+        );
+        expect(results[0]).toMatchObject({
+          status: "quota_exceeded",
+          messageKey: "urlInspection.quotaMinute",
+        });
+        expect(
+          (await getUrlInspectionQuota(user.id, project.cuid)).dayRemaining,
+        ).toBe(2000);
+      });
+    });
+
     it("lets a user through at 500 left while a scheduled run inspects nothing", async () => {
       await withCleanDb(async () => {
         const { user, project, property } = await setup();
         const limiter = await getRateLimiter();
         // Leave exactly 500 of 2000.
-        await limiter.checkRateLimit(
-          `inspect:day:${property.id}`,
-          1500,
-          2000,
-          86_400,
-        );
+        await limiter.checkRateLimit(dayKey(PROPERTY_URL), 1500, 2000, 86_400);
         expect(
           (await getUrlInspectionQuota(user.id, project.cuid)).dayRemaining,
         ).toBe(500);
@@ -497,6 +604,107 @@ describeIntegration("inspectUrls", () => {
         expect(results[0]).toMatchObject({ status: "reauth_required" });
         expect(client.inspectUrl).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  it("asks Google once when a cuid and its address name the same page", async () => {
+    await withCleanDb(async () => {
+      const { user, project, pages } = await setup();
+      const client = fakeClient([reading()]);
+      const { results } = await inspectUrls(
+        user.id,
+        project.cuid,
+        {
+          pageIds: [pages[0]!.cuid],
+          urls: ["https://example.com/a", "https://example.com/a/"],
+          source: "user",
+        },
+        deps(client),
+      );
+      expect(results).toHaveLength(1);
+      expect(client.inspectUrl).toHaveBeenCalledTimes(1);
+      expect(
+        (await getUrlInspectionQuota(user.id, project.cuid)).dayRemaining,
+      ).toBe(1999);
+    });
+  });
+
+  it("gives up on a request that Google does not answer and carries on", async () => {
+    await withCleanDb(async () => {
+      const { user, project } = await setup({
+        urls: ["https://example.com/a", "https://example.com/b"],
+      });
+      const inspectUrl = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise(() => undefined))
+        .mockResolvedValueOnce(reading());
+      const client = { inspectUrl, listSitemaps: vi.fn() };
+      const { results } = await inspectUrls(
+        user.id,
+        project.cuid,
+        {
+          urls: ["https://example.com/a", "https://example.com/b"],
+          source: "user",
+        },
+        { ...deps(client), requestTimeoutMs: 20 },
+      );
+      expect(results.map((r) => r.status)).toEqual(["failed", "ok"]);
+      expect(results[0]).toMatchObject({ messageKey: "urlInspection.timeout" });
+    });
+  });
+
+  it("fails the targets left when the whole call runs past its deadline", async () => {
+    await withCleanDb(async () => {
+      const { user, project } = await setup({
+        urls: ["https://example.com/a", "https://example.com/b"],
+      });
+      let clock = FIXED_NOW.getTime();
+      const inspectUrl = vi.fn(async () => {
+        clock += 70_000;
+        return reading();
+      });
+      const client = { inspectUrl, listSitemaps: vi.fn() };
+      const { results } = await inspectUrls(
+        user.id,
+        project.cuid,
+        {
+          urls: ["https://example.com/a", "https://example.com/b"],
+          source: "user",
+        },
+        { ...deps(client), now: () => new Date(clock), deadlineMs: 60_000 },
+      );
+      expect(results.map((r) => r.status)).toEqual(["ok", "failed"]);
+      expect(results[1]).toMatchObject({ messageKey: "urlInspection.timeout" });
+      expect(inspectUrl).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("answers a permission error with its own message key and stops asking", async () => {
+    await withCleanDb(async () => {
+      const { user, project } = await setup({
+        urls: ["https://example.com/a", "https://example.com/b"],
+      });
+      const client = fakeClient([
+        new SearchConsoleApiError(
+          "User does not have access",
+          "PERMISSION",
+          403,
+        ),
+      ]);
+      const { results } = await inspectUrls(
+        user.id,
+        project.cuid,
+        {
+          urls: ["https://example.com/a", "https://example.com/b"],
+          source: "user",
+        },
+        deps(client),
+      );
+      expect(results.map((r) => r.messageKey)).toEqual([
+        "urlInspection.permissionDenied",
+        "urlInspection.permissionDenied",
+      ]);
+      expect(client.inspectUrl).toHaveBeenCalledTimes(1);
     });
   });
 

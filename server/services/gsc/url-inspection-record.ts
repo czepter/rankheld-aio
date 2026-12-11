@@ -1,4 +1,4 @@
-import type { PageInspectionEventRow } from "#server/repositories/page-inspection-event.repo";
+import type { PageInspectionRecordRow } from "#server/repositories/page-inspection-event.repo";
 import type {
   InspectionDiffField,
   InspectionSource,
@@ -10,7 +10,7 @@ import { INSPECTION_DIFF_FIELDS } from "./inspection-diff";
 const SOURCES: ReadonlySet<string> = new Set(["user", "mcp", "schedule"]);
 
 function richResultsOf(
-  row: PageInspectionEventRow,
+  row: PageInspectionRecordRow,
 ): UrlInspectionRecord["richResults"] {
   // Neither a verdict nor an issue list: the answer had no such section.
   if (row.richResultsVerdict === null && row.richResultIssues === null) {
@@ -35,7 +35,7 @@ function richResultsOf(
 
 /** A stored inspection as the API and the MCP tools show it. */
 export function toUrlInspectionRecord(
-  row: PageInspectionEventRow,
+  row: PageInspectionRecordRow,
   page: { cuid: string; url: string } | null,
   fallbackUrl = "",
 ): UrlInspectionRecord {

@@ -53,7 +53,30 @@ export type UrlInspectionDependencies = {
   takeToken?: typeof takeInspectionToken;
   drainQuota?: typeof drainInspectionQuota;
   notifyAuthExpired?: typeof notifyGscAuthExpired;
+  /** How long one request to Google may take. */
+  requestTimeoutMs?: number;
+  /** How long the whole call may take; targets after it come back failed. */
+  deadlineMs?: number;
 };
+
+/** How far back the previous reading of a page is looked for. */
+const DIFF_LOOKBACK_DAYS = 365;
+
+export const REQUEST_TIMEOUT_MS = 20_000;
+export const CALL_DEADLINE_MS = 60_000;
+
+/** Rejects with `onTimeout()` when `work` is not done in `ms`. */
+function withTimeout<T>(
+  work: Promise<T>,
+  ms: number,
+  onTimeout: () => Error,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(onTimeout()), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
 
 /* ── Recording ─────────────────────────────────────────────────────────── */
 
@@ -72,10 +95,7 @@ export async function recordInspection(args: {
 }) {
   const previous = await pageInspectionRepo.findLatestSuccessfulForPage(
     args.pageId,
-    new Date(
-      args.capturedAt.getTime() -
-        pageInspectionRepo.INSPECTION_RETENTION_DAYS * 86_400_000,
-    ),
+    new Date(args.capturedAt.getTime() - DIFF_LOOKBACK_DAYS * 86_400_000),
   );
   return pageInspectionRepo.insertInspectionReturning({
     pageId: args.pageId,
@@ -133,6 +153,9 @@ export async function inspectUrls(
   const drainQuota = dependencies.drainQuota ?? drainInspectionQuota;
   const notifyAuthExpired =
     dependencies.notifyAuthExpired ?? notifyGscAuthExpired;
+  const requestTimeoutMs = dependencies.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
+  const deadlineMs = dependencies.deadlineMs ?? CALL_DEADLINE_MS;
+  const startedAt = now().getTime();
 
   const project = await requireOwnedProject(actor, projectCuid);
 
@@ -181,7 +204,7 @@ export async function inspectUrls(
     for (const page of found) knownByUrl.set(page.url, page);
   }
 
-  const targets: Target[] = [
+  const resolved: Target[] = [
     ...pageCuids.map((cuid): Target => {
       const page = pagesByCuid.get(cuid)!;
       return { page, url: page.url };
@@ -196,6 +219,17 @@ export async function inspectUrls(
       return { page, url: page?.url ?? url };
     }),
   ];
+  // A cuid and an address (or two spellings of one address) can name the
+  // same page: ask Google once.
+  const seen = new Set<string>();
+  const targets = resolved.filter((target) => {
+    const identity = target.page
+      ? `page:${target.page.id}`
+      : `url:${target.url}`;
+    if (seen.has(identity)) return false;
+    seen.add(identity);
+    return true;
+  });
   for (const target of targets) {
     const base = { pageId: target.page?.cuid ?? null, url: target.url };
     if (!inProperty(target.url)) {
@@ -220,7 +254,6 @@ export async function inspectUrls(
   const reauthNeeded = property.gscConnection.reauthRequiredAt !== null;
   let stop: "quota-day" | "quota-minute" | "reauth" | "permission" | null =
     reauthNeeded ? "reauth" : null;
-  let stopMessage = "";
   let client: SearchConsoleClient | null = null;
   const results: InspectionTargetResult[] = [];
 
@@ -253,11 +286,26 @@ export async function inspectUrls(
       continue;
     }
     if (stop === "permission") {
-      results.push({ ...base, status: "failed", message: stopMessage });
+      results.push({
+        ...base,
+        status: "failed",
+        message: MESSAGES.permission.text,
+        messageKey: MESSAGES.permission.key,
+      });
       continue;
     }
 
-    const decision = await takeToken(property.id, "user");
+    if (now().getTime() - startedAt >= deadlineMs) {
+      results.push({
+        ...base,
+        status: "failed",
+        message: MESSAGES.timeout.text,
+        messageKey: MESSAGES.timeout.key,
+      });
+      continue;
+    }
+
+    const decision = await takeToken(property.propertyUrl, "user");
     if (!decision.ok) {
       stop = decision.reason === "minute" ? "quota-minute" : "quota-day";
       const message =
@@ -273,10 +321,14 @@ export async function inspectUrls(
 
     try {
       client ??= await createClient(property.gscConnection);
-      const reading = await client.inspectUrl(
-        page.url,
-        property.propertyUrl,
-        INSPECTION_LANGUAGE_CODE,
+      const reading = await withTimeout(
+        client.inspectUrl(
+          page.url,
+          property.propertyUrl,
+          INSPECTION_LANGUAGE_CODE,
+        ),
+        requestTimeoutMs,
+        () => new SearchConsoleApiError(MESSAGES.timeout.text, "TIMEOUT"),
       );
       const row = await recordInspection({
         projectId: project.id,
@@ -322,7 +374,7 @@ export async function inspectUrls(
         // Google's 429 is the authority: it empties the bucket it concerns.
         const perMinute = /minute/i.test(error.message);
         stop = perMinute ? "quota-minute" : "quota-day";
-        await drainQuota(property.id, perMinute ? "minute" : "day");
+        await drainQuota(property.propertyUrl, perMinute ? "minute" : "day");
         const message = perMinute ? MESSAGES.quotaMinute : MESSAGES.quotaDay;
         results.push({
           ...base,
@@ -332,10 +384,27 @@ export async function inspectUrls(
         });
       } else if (error.code === "PERMISSION") {
         stop = "permission";
-        stopMessage = error.message;
-        results.push({ ...base, status: "failed", message: error.message });
+        results.push({
+          ...base,
+          status: "failed",
+          message: MESSAGES.permission.text,
+          messageKey: MESSAGES.permission.key,
+        });
+      } else if (error.code === "TIMEOUT") {
+        results.push({
+          ...base,
+          status: "failed",
+          message: MESSAGES.timeout.text,
+          messageKey: MESSAGES.timeout.key,
+        });
       } else {
-        results.push({ ...base, status: "failed", message: error.message });
+        // Google's own words are external data: the message, not the key.
+        results.push({
+          ...base,
+          status: "failed",
+          message: error.message,
+          messageKey: MESSAGES.failed.key,
+        });
       }
     }
   }
@@ -355,7 +424,6 @@ export async function listUrlInspections(
   actor: Actor,
   projectCuid: string,
   options: { pageId?: string; limit?: number } = {},
-  now: Date = new Date(),
 ): Promise<UrlInspectionHistory> {
   const project = await requireOwnedProject(actor, projectCuid);
   const limit = Math.min(
@@ -368,19 +436,11 @@ export async function listUrlInspections(
       options.pageId,
     ]);
     if (!page) throw new ServiceError(404, "Page not found");
-    const rows = await pageInspectionRepo.listHistoryForPage(
-      page.id,
-      limit,
-      now,
-    );
+    const rows = await pageInspectionRepo.listHistoryForPage(page.id, limit);
     return { items: rows.map((row) => toUrlInspectionRecord(row, page)) };
   }
 
-  const rows = await pageInspectionRepo.listRecentForProject(
-    project.id,
-    limit,
-    now,
-  );
+  const rows = await pageInspectionRepo.listRecentForProject(project.id, limit);
   const pages = await pageRepo.findByProjectAndIdentifiers(
     project.id,
     unique(rows.map((row) => row.pageId)),
@@ -411,7 +471,7 @@ export async function getUrlInspectionQuota(
   const project = await requireOwnedProject(actor, projectCuid);
   const property = await requireProperty(project.id);
   return {
-    ...(await getInspectionQuota(property.id)),
+    ...(await getInspectionQuota(property.propertyUrl)),
     recheckEnabled: property.urlInspectionRecheck,
   };
 }

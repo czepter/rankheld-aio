@@ -198,4 +198,21 @@ describe("RateLimiter", () => {
     );
     expect(later.allowed).toBe(true);
   });
+
+  it("should hand tokens back with a refund, up to the rate", async () => {
+    const start = 1_800_000_000;
+    await rateLimiter.checkRateLimit("user9", 3, 10, 100, start);
+    await rateLimiter.refund("user9", 2, 10, 100);
+    expect((await rateLimiter.getStatus("user9", 10, 100)).remaining).toBe(9);
+
+    await rateLimiter.refund("user9", 50, 10, 100);
+    expect((await rateLimiter.getStatus("user9", 10, 100)).remaining).toBe(10);
+  });
+
+  it("should ignore a refund for a bucket that does not exist", async () => {
+    await rateLimiter.refund("user-never-used", 1, 10, 100);
+    expect(
+      (await rateLimiter.getStatus("user-never-used", 10, 100)).remaining,
+    ).toBe(10);
+  });
 });

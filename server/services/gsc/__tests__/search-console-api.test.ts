@@ -4,9 +4,34 @@ import fixture from "./fixtures/url-inspection-response.json";
 
 import {
   classifySearchConsoleError,
+  isEmptyInspection,
   normalizeInspection,
   normalizeSitemaps,
 } from "../search-console-api";
+
+describe("isEmptyInspection", () => {
+  it("is true for an answer without an index status", () => {
+    expect(isEmptyInspection(null)).toBe(true);
+    expect(isEmptyInspection({})).toBe(true);
+    expect(isEmptyInspection({ inspectionResult: {} })).toBe(true);
+    expect(
+      isEmptyInspection({ inspectionResult: { indexStatusResult: {} } }),
+    ).toBe(true);
+    expect(
+      isEmptyInspection({
+        inspectionResult: { inspectionResultLink: "https://x.example/" },
+      }),
+    ).toBe(true);
+  });
+
+  it("is false once the index status has anything in it", () => {
+    expect(
+      isEmptyInspection({
+        inspectionResult: { indexStatusResult: { verdict: "PASS" } },
+      }),
+    ).toBe(false);
+  });
+});
 
 describe("normalizeInspection", () => {
   it("reads the index status and the rich results of a response", () => {

@@ -1342,6 +1342,9 @@ export default {
       "This address is not part of the connected Search Console property.",
     unknownPage: "This address is not a page of the project.",
     failed: "Google could not inspect this address.",
+    permissionDenied:
+      "Google denied access to this property. Check that the connected account still has access to it in Search Console.",
+    timeout: "Google did not answer in time. Try again later.",
     notInspected: "Not inspected at Google yet",
     maxTargets: "at most {max} pages per inspection",
   },

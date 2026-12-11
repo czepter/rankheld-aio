@@ -24,6 +24,14 @@ export const MESSAGES = {
     key: "urlInspection.failed",
     text: "Google could not inspect this address.",
   },
+  permission: {
+    key: "urlInspection.permissionDenied",
+    text: "Google denied access to this property. Check that the connected account still has access to it in Search Console.",
+  },
+  timeout: {
+    key: "urlInspection.timeout",
+    text: "Google did not answer in time. Try again later.",
+  },
 } as const;
 
 /** The `messageKey`s of a result; the UI words them in `urlInspection.*`. */

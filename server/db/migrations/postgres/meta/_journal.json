@@ -428,13 +428,6 @@
       "when": 1789000070000,
       "tag": "0070_url_inspection_manual",
       "breakpoints": true
-    },
-    {
-      "idx": 71,
-      "version": "7",
-      "when": 1789000071000,
-      "tag": "0071_page_inspection_retention",
-      "breakpoints": true
     }
   ]
 }

@@ -20,11 +20,7 @@ export async function getPageGoogleIndex(
   if (!row) return null;
 
   // The inspection before the newest, for "was X, is Y" on the page.
-  const [, before] = await pageInspectionRepo.listHistoryForPage(
-    page.id,
-    2,
-    now,
-  );
+  const [, before] = await pageInspectionRepo.listHistoryForPage(page.id, 2);
 
   const byType = new Map<string, { errors: number; warnings: number }>();
   for (const issue of row.richResultIssues ?? []) {

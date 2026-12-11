@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { getRateLimiter, type RateLimiter } from "#server/utils/rate-limiter";
 
 /**
@@ -23,10 +25,25 @@ export const URL_INSPECTION_QUOTA = {
 const DAY_SECONDS = 86_400;
 const MINUTE_SECONDS = 60;
 
-const dayKey = (propertyId: number) => `inspect:day:${propertyId}`;
-const minuteKey = (propertyId: number) => `inspect:minute:${propertyId}`;
+/**
+ * Google counts per Search Console property, and several projects (or the
+ * same project after a reconnect) can use one property. So the buckets are
+ * named after the property address, not after a Rankheld row.
+ */
+const propertyKey = (propertyUrl: string) =>
+  createHash("sha256")
+    .update(propertyUrl.trim().toLowerCase())
+    .digest("hex")
+    .slice(0, 24);
+export const dayKey = (propertyUrl: string) =>
+  `inspect:day:${propertyKey(propertyUrl)}`;
+export const minuteKey = (propertyUrl: string) =>
+  `inspect:minute:${propertyKey(propertyUrl)}`;
 
-type Limiter = Pick<RateLimiter, "checkRateLimit" | "getStatus" | "drain">;
+type Limiter = Pick<
+  RateLimiter,
+  "checkRateLimit" | "getStatus" | "drain" | "refund"
+>;
 
 /** `user`: a person or an agent asked. `background`: a scheduled run. */
 export type InspectionRequester = "user" | "background";
@@ -39,7 +56,7 @@ export type QuotaDecision =
  * needs the buckets to hold more than the reserve kept for people.
  */
 export async function takeInspectionToken(
-  propertyId: number,
+  propertyUrl: string,
   requester: InspectionRequester,
   limiter?: Limiter,
 ): Promise<QuotaDecision> {
@@ -47,9 +64,9 @@ export async function takeInspectionToken(
   const limits = URL_INSPECTION_QUOTA;
 
   const [day, minute] = await Promise.all([
-    bucket.getStatus(dayKey(propertyId), limits.dailyLimit, DAY_SECONDS),
+    bucket.getStatus(dayKey(propertyUrl), limits.dailyLimit, DAY_SECONDS),
     bucket.getStatus(
-      minuteKey(propertyId),
+      minuteKey(propertyUrl),
       limits.perMinuteLimit,
       MINUTE_SECONDS,
     ),
@@ -66,35 +83,45 @@ export async function takeInspectionToken(
     }
   }
 
-  // The check above was a read; the take is the atomic part.
-  const tookDay = await bucket.checkRateLimit(
-    dayKey(propertyId),
-    1,
-    limits.dailyLimit,
-    DAY_SECONDS,
-  );
-  if (!tookDay.allowed) return { ok: false, reason: "day" };
+  // The check above was a read; the takes are the atomic part. The minute
+  // bucket goes first: if it refuses, the day's token is not spent, and if
+  // the day then refuses, the minute token is handed back.
   const tookMinute = await bucket.checkRateLimit(
-    minuteKey(propertyId),
+    minuteKey(propertyUrl),
     1,
     limits.perMinuteLimit,
     MINUTE_SECONDS,
   );
   if (!tookMinute.allowed) return { ok: false, reason: "minute" };
+  const tookDay = await bucket.checkRateLimit(
+    dayKey(propertyUrl),
+    1,
+    limits.dailyLimit,
+    DAY_SECONDS,
+  );
+  if (!tookDay.allowed) {
+    await bucket.refund(
+      minuteKey(propertyUrl),
+      1,
+      limits.perMinuteLimit,
+      MINUTE_SECONDS,
+    );
+    return { ok: false, reason: "day" };
+  }
   return { ok: true };
 }
 
 /** Google said the quota is used up: nothing more until the bucket refills. */
 export async function drainInspectionQuota(
-  propertyId: number,
+  propertyUrl: string,
   bucket: "day" | "minute",
   limiter?: Limiter,
 ): Promise<void> {
   const target = limiter ?? (await getRateLimiter());
   if (bucket === "day") {
-    await target.drain(dayKey(propertyId), DAY_SECONDS);
+    await target.drain(dayKey(propertyUrl), DAY_SECONDS);
   } else {
-    await target.drain(minuteKey(propertyId), MINUTE_SECONDS);
+    await target.drain(minuteKey(propertyUrl), MINUTE_SECONDS);
   }
 }
 
@@ -108,15 +135,15 @@ export type InspectionQuota = {
 
 /** Rankheld's own count: it refills evenly and can be lost with Redis. */
 export async function getInspectionQuota(
-  propertyId: number,
+  propertyUrl: string,
   limiter?: Limiter,
 ): Promise<InspectionQuota> {
   const bucket = limiter ?? (await getRateLimiter());
   const limits = URL_INSPECTION_QUOTA;
   const [day, minute] = await Promise.all([
-    bucket.getStatus(dayKey(propertyId), limits.dailyLimit, DAY_SECONDS),
+    bucket.getStatus(dayKey(propertyUrl), limits.dailyLimit, DAY_SECONDS),
     bucket.getStatus(
-      minuteKey(propertyId),
+      minuteKey(propertyUrl),
       limits.perMinuteLimit,
       MINUTE_SECONDS,
     ),

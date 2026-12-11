@@ -6,11 +6,13 @@
  */
 import { asc } from "drizzle-orm";
 import { beforeAll, expect, it } from "vitest";
+import { z } from "zod";
 
 import { db } from "#server/db";
 import {
   keywordQueries,
   mcpProjectContexts,
+  pageInspectionEvents,
   pages,
   performanceAnnotationKeywords,
   performanceAnnotationPages,
@@ -157,10 +159,33 @@ export async function seedIsolationWorld(): Promise<IsolationWorld> {
   };
 }
 
+/** Whether a tool's input schema declares `param` as an array. */
+function isListField(schema: z.ZodType, param: string): boolean {
+  const property = (
+    z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as {
+      properties?: Record<
+        string,
+        { type?: string; anyOf?: Array<{ type?: string }> }
+      >;
+    }
+  ).properties?.[param];
+  return (
+    property?.type === "array" ||
+    (property?.anyOf ?? []).some((option) => option.type === "array")
+  );
+}
+
 /** Every row a write tool could touch, for "nothing changed" checks. */
 export async function snapshotRows() {
   return {
     projects: await db.select().from(projects).orderBy(asc(projects.id)),
+    pageInspectionEvents: await db
+      .select()
+      .from(pageInspectionEvents)
+      .orderBy(
+        asc(pageInspectionEvents.pageId),
+        asc(pageInspectionEvents.capturedAt),
+      ),
     annotations: await db
       .select()
       .from(performanceAnnotations)
@@ -384,12 +409,15 @@ export function runIsolationMatrix(
       );
 
       for (const child of def.access.children ?? []) {
+        // A field that takes a list gets the id inside a list: a bare string
+        // would fail the input schema and never reach the ownership check.
+        const takesList = isListField(def.inputSchema, child.param);
         const probe = (value: string) => {
           const dropped = fixture.without?.[child.param] ?? [];
           return Object.fromEntries(
             Object.entries({
               ...fixture.input(world.A1),
-              [child.param]: value,
+              [child.param]: takesList ? [value] : value,
             }).filter(([field]) => !dropped.includes(field)),
           );
         };

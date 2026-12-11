@@ -1352,6 +1352,10 @@ export default {
       "Diese Adresse gehört nicht zur verbundenen Search-Console-Property.",
     unknownPage: "Diese Adresse ist keine Seite des Projekts.",
     failed: "Google konnte diese Adresse nicht prüfen.",
+    permissionDenied:
+      "Google verweigert den Zugriff auf diese Property. Prüfe in der Search Console, ob das verbundene Konto noch Zugriff hat.",
+    timeout:
+      "Google hat nicht rechtzeitig geantwortet. Versuche es später erneut.",
     notInspected: "Noch nicht bei Google geprüft",
     maxTargets: "höchstens {max} Seiten je Prüfung",
   },
