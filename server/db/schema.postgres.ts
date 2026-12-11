@@ -823,18 +823,33 @@ export const searchOpportunities = pgTable(
     demandPct: real("demand_pct").notNull(),
     /** Null while `value_raw` is null; the value part then counts as 0. */
     valuePct: real("value_pct"),
+    /** `no_landing_page` | `too_few_sessions`; null while `value_raw` is set. */
+    valueMissingReason: text("value_missing_reason"),
     reachPct: real("reach_pct").notNull(),
     score: integer("score").notNull(),
     topQueries: jsonb("top_queries")
       .$type<SearchOpportunityTopQuery[]>()
       .notNull(),
+    /**
+     * How much analytics data the window holds, so a sparse window can be
+     * labelled: first and last day with a landing-page row, and how many
+     * days of the window have one. Null dates and 0 days: none.
+     */
+    gaFirstDay: date("ga_first_day"),
+    gaLastDay: date("ga_last_day"),
+    gaDaysWithData: integer("ga_days_with_data").notNull(),
     computedAt: timestamp("computed_at", { withTimezone: true }).notNull(),
   },
   (table) => ({
     pk: primaryKey({ columns: [table.projectId, table.pageUrl] }),
+    // Matches the read order (score, demand, URL) so a page of the list is an
+    // index scan; every column is NOT NULL, NULLS LAST is only spelled out so
+    // the query and the index agree.
     scoreIdx: index("search_opportunities_project_score_idx").on(
       table.projectId,
       table.score.desc(),
+      table.demandImpressions.desc(),
+      table.pageUrl,
     ),
   }),
 );

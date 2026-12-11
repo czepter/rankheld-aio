@@ -32,9 +32,10 @@ export async function enqueueProjectSearchOpportunities(
 
 /**
  * The nightly fan-out: one job per project that has an analytics property
- * connected and synced, plus every project that still holds rows, so the rows
- * of a project that lost its analytics are removed by the job instead of
- * lingering. Search Console is checked by the job itself.
+ * connected and synced, plus every project that still holds rows, so the job
+ * can remove the rows of a project that lost its analytics. The job decides
+ * what to do: it leaves a ranking alone while analytics is only temporarily
+ * unavailable (reauth, failed sync, backfill) and checks Search Console itself.
  */
 export async function enqueueAllProjectSearchOpportunities(
   triggeredBy: string,

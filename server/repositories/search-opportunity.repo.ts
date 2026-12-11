@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { pages, searchOpportunities } from "#server/db/schema.postgres";
@@ -11,9 +11,9 @@ export type SearchOpportunityListRow = SearchOpportunityRow & {
 };
 export type NewSearchOpportunity = typeof searchOpportunities.$inferInsert;
 
-// 15 columns per row against the driver's 65,534 bound parameters: one INSERT
-// holds up to 4,000 pages, so a normal project is written in one statement.
-const CHUNK = 4000;
+// 19 columns per row against the driver's 65,534 bound parameters: one INSERT
+// holds up to 3,000 pages, so a normal project is written in one statement.
+const CHUNK = 3000;
 
 /**
  * Replaces every row of a project in ONE transaction, so a reader sees either
@@ -56,74 +56,105 @@ export type ListSearchOpportunitiesOptions = {
   valueMissingOnly: boolean;
 };
 
-/** Score, then demand, then URL: the order the job ranked them in. */
-export async function listByProject(
-  projectId: number,
-  options: ListSearchOpportunitiesOptions,
-): Promise<SearchOpportunityListRow[]> {
-  const rows = await db
-    .select({
-      opportunity: searchOpportunities,
-      pageCuid: pages.cuid,
-      pageTitle: pages.title,
-    })
-    .from(searchOpportunities)
-    .leftJoin(pages, eq(pages.id, searchOpportunities.pageId))
-    .where(
-      and(
-        eq(searchOpportunities.projectId, projectId),
-        options.valueMissingOnly
-          ? isNull(searchOpportunities.valueRaw)
-          : undefined,
-      ),
-    )
-    .orderBy(
-      desc(searchOpportunities.score),
-      desc(searchOpportunities.demandImpressions),
-      asc(searchOpportunities.pageUrl),
-    )
-    .limit(options.limit)
-    .offset(options.offset);
-
-  return rows.map((row) => ({
-    ...row.opportunity,
-    pageCuid: row.pageCuid,
-    pageTitle: row.pageTitle,
-  }));
-}
-
 export type SearchOpportunitySummary = {
   total: number;
   valueMissingCount: number;
   valueBasis: string | null;
   windowStart: string | null;
   windowEnd: string | null;
+  gaFirstDay: string | null;
+  gaLastDay: string | null;
+  gaDaysWithData: number | null;
   computedAt: Date | null;
 };
 
-/** Counts and run metadata of a project's rows, in one aggregate. */
-export async function summaryForProject(
+/**
+ * One page of a project's ranking together with its counts and run metadata,
+ * read in ONE repeatable-read transaction so the rows and the totals come
+ * from the same run even when the nightly job replaces them in between.
+ *
+ * Order: score, then demand, then URL, spelled with the same NULLS LAST as
+ * the index so the read is an index scan.
+ */
+export async function readForProject(
   projectId: number,
-): Promise<SearchOpportunitySummary> {
-  const rows = await db
-    .select({
-      total: sql<string>`count(*)`,
-      valueMissingCount: sql<string>`count(*) filter (where ${searchOpportunities.valueRaw} is null)`,
-      valueBasis: sql<string | null>`max(${searchOpportunities.valueBasis})`,
-      windowStart: sql<string | null>`min(${searchOpportunities.windowStart})`,
-      windowEnd: sql<string | null>`max(${searchOpportunities.windowEnd})`,
-      computedAt: sql<string | null>`max(${searchOpportunities.computedAt})`,
-    })
-    .from(searchOpportunities)
-    .where(eq(searchOpportunities.projectId, projectId));
+  options: ListSearchOpportunitiesOptions,
+): Promise<{
+  rows: SearchOpportunityListRow[];
+  summary: SearchOpportunitySummary;
+}> {
+  return db.transaction(
+    async (tx) => {
+      const summaryRows = await tx
+        .select({
+          total: sql<string>`count(*)`,
+          valueMissingCount: sql<string>`count(*) filter (where ${searchOpportunities.valueRaw} is null)`,
+          valueBasis: sql<
+            string | null
+          >`max(${searchOpportunities.valueBasis})`,
+          windowStart: sql<
+            string | null
+          >`min(${searchOpportunities.windowStart})`,
+          windowEnd: sql<string | null>`max(${searchOpportunities.windowEnd})`,
+          gaFirstDay: sql<
+            string | null
+          >`min(${searchOpportunities.gaFirstDay})`,
+          gaLastDay: sql<string | null>`max(${searchOpportunities.gaLastDay})`,
+          gaDaysWithData: sql<
+            string | null
+          >`max(${searchOpportunities.gaDaysWithData})`,
+          computedAt: sql<
+            string | null
+          >`max(${searchOpportunities.computedAt})`,
+        })
+        .from(searchOpportunities)
+        .where(eq(searchOpportunities.projectId, projectId));
 
-  const row = rows[0];
-  return {
-    total: Number(row?.total ?? 0),
-    valueMissingCount: Number(row?.valueMissingCount ?? 0),
-    valueBasis: row?.valueBasis ?? null,
-    windowStart: row?.windowStart ?? null,
-    windowEnd: row?.windowEnd ?? null,
-    computedAt: row?.computedAt ? new Date(row.computedAt) : null,
-  };
+      const rows = await tx
+        .select({
+          opportunity: searchOpportunities,
+          pageCuid: pages.cuid,
+          pageTitle: pages.title,
+        })
+        .from(searchOpportunities)
+        .leftJoin(pages, eq(pages.id, searchOpportunities.pageId))
+        .where(
+          and(
+            eq(searchOpportunities.projectId, projectId),
+            options.valueMissingOnly
+              ? isNull(searchOpportunities.valueRaw)
+              : undefined,
+          ),
+        )
+        .orderBy(
+          sql`${searchOpportunities.score} DESC NULLS LAST`,
+          sql`${searchOpportunities.demandImpressions} DESC NULLS LAST`,
+          asc(searchOpportunities.pageUrl),
+        )
+        .limit(options.limit)
+        .offset(options.offset);
+
+      const row = summaryRows[0];
+      return {
+        rows: rows.map((entry) => ({
+          ...entry.opportunity,
+          pageCuid: entry.pageCuid,
+          pageTitle: entry.pageTitle,
+        })),
+        summary: {
+          total: Number(row?.total ?? 0),
+          valueMissingCount: Number(row?.valueMissingCount ?? 0),
+          valueBasis: row?.valueBasis ?? null,
+          windowStart: row?.windowStart ?? null,
+          windowEnd: row?.windowEnd ?? null,
+          gaFirstDay: row?.gaFirstDay ?? null,
+          gaLastDay: row?.gaLastDay ?? null,
+          gaDaysWithData:
+            row?.gaDaysWithData == null ? null : Number(row.gaDaysWithData),
+          computedAt: row?.computedAt ? new Date(row.computedAt) : null,
+        },
+      };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
 }

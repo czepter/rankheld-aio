@@ -10,6 +10,11 @@ import {
   projects,
   searchOpportunities,
 } from "#server/db/schema.postgres";
+import { disconnectProjectAnalytics } from "#server/services/analytics/connect";
+import {
+  __setGaTransportFactoryForTests,
+  type GaTransport,
+} from "#server/services/analytics/ga-transport";
 import { ServiceError } from "#server/services/errors";
 import {
   computeProjectSearchOpportunities,
@@ -446,6 +451,272 @@ describeIntegration("search opportunities (RANKH-66)", () => {
     });
     expect(response.analytics.status).toBe("reauth");
     expect(response.rows).toHaveLength(1);
+  });
+
+  describe("a good ranking survives a bad night", () => {
+    async function rankOnce() {
+      await addPairs([
+        { page: "/a", query: "a", impressions: 100, position: 10 },
+        { page: "/b", query: "b", impressions: 50, position: 6 },
+      ]);
+      await computeProjectSearchOpportunities(projectId, FIXED_NOW);
+      expect(await stored()).toHaveLength(2);
+      // The Search Console side changes, so a recompute would show it.
+      await db.delete(gscDailyQueryPage);
+    }
+
+    it("keeps the rows while the connection needs a new grant", async () => {
+      await rankOnce();
+      await db.update(gaConnections).set({ reauthRequiredAt: new Date() });
+
+      expect(
+        await computeProjectSearchOpportunities(projectId, FIXED_NOW),
+      ).toMatchObject({ status: "analytics_reauth_required", pages: 0 });
+      expect(await stored()).toHaveLength(2);
+    });
+
+    it("keeps the rows when the last sync failed", async () => {
+      await rankOnce();
+      await db
+        .update(projectGaProperties)
+        .set({ lastSyncStatus: "failed" })
+        .where(eq(projectGaProperties.id, gaPropertyRowId));
+
+      expect(
+        await computeProjectSearchOpportunities(projectId, FIXED_NOW),
+      ).toMatchObject({ status: "analytics_not_synced" });
+      expect(await stored()).toHaveLength(2);
+    });
+
+    it("keeps the rows while a backfill is running or has failed", async () => {
+      await rankOnce();
+      for (const backfillStatus of ["queued", "running", "failed"]) {
+        await db
+          .update(projectGaProperties)
+          .set({ backfillStatus, lastSyncStatus: backfillStatus })
+          .where(eq(projectGaProperties.id, gaPropertyRowId));
+        expect(
+          await computeProjectSearchOpportunities(projectId, FIXED_NOW),
+        ).toMatchObject({ status: "analytics_not_synced" });
+        expect(await stored()).toHaveLength(2);
+      }
+    });
+
+    it("keeps the rows when Search Console has had no data for 90 days", async () => {
+      await rankOnce();
+      expect(
+        await computeProjectSearchOpportunities(
+          projectId,
+          new Date("2027-01-15T12:00:00.000Z"),
+        ),
+      ).toMatchObject({ status: "no_search_console_data" });
+      expect(await stored()).toHaveLength(2);
+    });
+
+    it("recomputes as soon as the state is healthy again", async () => {
+      await rankOnce();
+      await db.update(gaConnections).set({ reauthRequiredAt: new Date() });
+      await computeProjectSearchOpportunities(projectId, FIXED_NOW);
+      await db.update(gaConnections).set({ reauthRequiredAt: null });
+
+      expect(
+        await computeProjectSearchOpportunities(projectId, FIXED_NOW),
+      ).toMatchObject({ status: "no_candidates" });
+      expect(await stored()).toHaveLength(0);
+    });
+  });
+
+  describe("after disconnecting analytics", () => {
+    const noopTransport: GaTransport = {
+      async runReport() {
+        throw new Error("not used");
+      },
+      async getMetadata() {
+        throw new Error("not used");
+      },
+      async listProperties() {
+        return [];
+      },
+      async revoke() {},
+    } as unknown as GaTransport;
+
+    for (const deleteData of [false, true]) {
+      it(`returns no rows and removes them (deleteData ${deleteData})`, async () => {
+        __setGaTransportFactoryForTests(async () => noopTransport);
+        await addPairs([
+          { page: "/a", query: "a", impressions: 100, position: 10 },
+        ]);
+        await computeProjectSearchOpportunities(projectId, FIXED_NOW);
+        expect(await stored()).toHaveLength(1);
+
+        await disconnectProjectAnalytics({ userId, projectCuid, deleteData });
+        __setGaTransportFactoryForTests();
+
+        expect(await stored()).toHaveLength(0);
+        expect(
+          await getProjectSearchOpportunities(userId, projectCuid, {
+            limit: 50,
+            offset: 0,
+            valueMissingOnly: false,
+          }),
+        ).toMatchObject({
+          rows: [],
+          total: 0,
+          analytics: { status: "missing" },
+        });
+      });
+    }
+
+    it("returns no rows for a missing gate even if rows are left behind", async () => {
+      await addPairs([
+        { page: "/a", query: "a", impressions: 100, position: 10 },
+      ]);
+      await computeProjectSearchOpportunities(projectId, FIXED_NOW);
+      await db
+        .update(projectGaProperties)
+        .set({ disconnectedAt: new Date(), gaConnectionId: null });
+
+      expect(await stored()).toHaveLength(1);
+      const response = await getProjectSearchOpportunities(
+        userId,
+        projectCuid,
+        {
+          limit: 50,
+          offset: 0,
+          valueMissingOnly: false,
+        },
+      );
+      expect(response.rows).toEqual([]);
+      expect(response.valueMissingCount).toBe(0);
+    });
+  });
+
+  it("explains a missing value and reports how many days of analytics the window has", async () => {
+    await addPairs([
+      { page: "/matched", query: "m", impressions: 100, position: 10 },
+      { page: "/few", query: "f", impressions: 100, position: 10 },
+      { page: "/none", query: "n", impressions: 100, position: 10 },
+    ]);
+    await addLanding([
+      { path: "/matched", sessions: 100, engaged: 50, date: "2026-07-01" },
+      { path: "/few", sessions: 5, engaged: 5, date: "2026-07-03" },
+      { path: "/unrelated", sessions: 20, date: "2026-07-10" },
+    ]);
+
+    await computeProjectSearchOpportunities(projectId, FIXED_NOW);
+    const response = await getProjectSearchOpportunities(userId, projectCuid, {
+      limit: 50,
+      offset: 0,
+      valueMissingOnly: false,
+    });
+
+    // No key event anywhere: the engagement-rate fallback, which needs 10 sessions.
+    expect(response.valueBasis).toBe("engagement_rate");
+    const reasons = Object.fromEntries(
+      response.rows.map((row) => [row.pageUrl, row.valueMissingReason]),
+    );
+    expect(reasons).toEqual({
+      [`${HOST}/matched`]: null,
+      [`${HOST}/few`]: "too_few_sessions",
+      [`${HOST}/none`]: "no_landing_page",
+    });
+    expect(response.analyticsCoverage).toEqual({
+      firstDay: "2026-07-01",
+      lastDay: "2026-07-10",
+      daysWithData: 3,
+      windowDays: 28,
+    });
+  });
+
+  describe("URL variants", () => {
+    it("collapses scheme, www, trailing slash, host case and fragment into one page", async () => {
+      await addPairs([
+        {
+          page: "/blog/post",
+          query: "shared",
+          impressions: 40,
+          position: 8,
+          clicks: 2,
+        },
+        {
+          page: "/blog/post/",
+          query: "shared",
+          impressions: 20,
+          position: 14,
+          clicks: 1,
+        },
+        {
+          page: "/blog/post#comments",
+          query: "only-fragment",
+          impressions: 15,
+          position: 9,
+        },
+      ]);
+      // Variants on other hosts and schemes need a raw insert.
+      await db.insert(gscDailyQueryPage).values([
+        {
+          projectGscPropertyId: gscPropertyId,
+          date: "2026-07-01",
+          query: "shared",
+          pageUrl: "http://www.EXAMPLE.com/blog/post",
+          clicks: 1,
+          impressions: 10,
+          ctr: 0,
+          position: 11,
+          fetchedAt: FIXED_NOW,
+        },
+      ]);
+
+      await computeProjectSearchOpportunities(projectId, FIXED_NOW);
+      const rows = await stored();
+      expect(rows).toHaveLength(1);
+      const [row] = rows;
+      // The variant with the most impressions represents the page.
+      expect(row!.pageUrl).toBe(`${HOST}/blog/post`);
+      expect(row!.demandImpressions).toBe(40 + 20 + 10 + 15);
+      // Two pairs: "shared" (summed over three variants) and "only-fragment".
+      expect(row!.candidateQueries).toBe(2);
+      const shared = row!.topQueries.find((query) => query.query === "shared")!;
+      expect(shared).toMatchObject({ impressions: 70, clicks: 4 });
+      // Impression-weighted: (40×8 + 20×14 + 10×11) / 70.
+      expect(shared.position).toBeCloseTo((40 * 8 + 20 * 14 + 10 * 11) / 70, 4);
+    });
+
+    it("applies the band to the merged pair", async () => {
+      // 6 impressions each: neither variant reaches 10 alone, together they do.
+      await addPairs([
+        { page: "/p", query: "q", impressions: 6, position: 9 },
+        { page: "/p/", query: "q", impressions: 6, position: 9 },
+      ]);
+      await computeProjectSearchOpportunities(projectId, FIXED_NOW);
+      expect(await stored()).toHaveLength(1);
+    });
+
+    it("keeps ?query variants separate", async () => {
+      await addPairs([
+        { page: "/p?a=1", query: "q", impressions: 30, position: 9 },
+        { page: "/p?a=2", query: "q", impressions: 30, position: 9 },
+        { page: "/p", query: "q", impressions: 30, position: 9 },
+      ]);
+      await computeProjectSearchOpportunities(projectId, FIXED_NOW);
+      expect((await stored()).map((row) => row.pageUrl).sort()).toEqual([
+        `${HOST}/p`,
+        `${HOST}/p?a=1`,
+        `${HOST}/p?a=2`,
+      ]);
+    });
+
+    it("matches the analytics rows of the page whatever variant represents it", async () => {
+      await addPairs([
+        { page: "/blog/post/", query: "q", impressions: 50, position: 9 },
+      ]);
+      await addLanding([{ path: "/blog/post", sessions: 20, keyEvents: 4 }]);
+      await computeProjectSearchOpportunities(projectId, FIXED_NOW);
+      expect((await stored())[0]).toMatchObject({
+        pageUrl: `${HOST}/blog/post/`,
+        valueRaw: 4,
+      });
+    });
   });
 
   it("answers 404 for a project of another user", async () => {

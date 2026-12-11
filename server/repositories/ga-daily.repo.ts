@@ -466,3 +466,38 @@ export async function landingPathTotalsInRange(
     keyEvents: Number(row.keyEvents),
   }));
 }
+
+export type LandingCoverage = {
+  firstDay: string | null;
+  lastDay: string | null;
+  /** Distinct days of the range that have at least one landing-page row. */
+  daysWithData: number;
+};
+
+/** Which days of a range the landing-page archive actually covers. */
+export async function landingCoverageInRange(
+  projectGaPropertyId: number,
+  from: string,
+  to: string,
+): Promise<LandingCoverage> {
+  const rows = await db
+    .select({
+      firstDay: sql<string | null>`min(${gaDailyLandingPage.date})`,
+      lastDay: sql<string | null>`max(${gaDailyLandingPage.date})`,
+      daysWithData: sql<string>`count(distinct ${gaDailyLandingPage.date})`,
+    })
+    .from(gaDailyLandingPage)
+    .where(
+      and(
+        eq(gaDailyLandingPage.projectGaPropertyId, projectGaPropertyId),
+        gte(gaDailyLandingPage.date, from),
+        lte(gaDailyLandingPage.date, to),
+      ),
+    );
+  const row = rows[0];
+  return {
+    firstDay: row?.firstDay ?? null,
+    lastDay: row?.lastDay ?? null,
+    daysWithData: Number(row?.daysWithData ?? 0),
+  };
+}

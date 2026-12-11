@@ -4,7 +4,10 @@ import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as opportunityRepo from "#server/repositories/search-opportunity.repo";
-import { getAnalyticsGate } from "#server/services/analytics/gate";
+import {
+  gateOfProperty,
+  getAnalyticsGate,
+} from "#server/services/analytics/gate";
 import { asSystem } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import {
@@ -34,18 +37,25 @@ import {
   scoreOpportunities,
   type OpportunityCandidate,
   type OpportunityLandingTotals,
+  type OpportunityValueMissingReason,
   type OpportunityValueBasis,
 } from "~~/shared/utils/opportunity-score";
 import { STRIKING_DISTANCE_MAX_WINDOW_DAYS } from "~~/shared/utils/striking-distance";
 
 export type SearchOpportunitiesComputeSummary = {
-  /** Why nothing was ranked, or `ranked` when rows were stored. */
+  /**
+   * `ranked` and `no_candidates` wrote the project's rows. `no_analytics` and
+   * `no_search_console` removed them, because the data they came from is gone.
+   * The other states left an existing ranking untouched.
+   */
   status:
     | "ranked"
+    | "no_candidates"
     | "no_analytics"
     | "no_search_console"
-    | "no_search_console_data"
-    | "no_candidates";
+    | "analytics_reauth_required"
+    | "analytics_not_synced"
+    | "no_search_console_data";
   pages: number;
   valueBasis: OpportunityValueBasis | null;
   window: { startDate: string; endDate: string } | null;
@@ -63,12 +73,14 @@ const EMPTY_SUMMARY = {
  *
  * The number of statements does not depend on how many pages the project has:
  * one aggregate over `gsc_daily_query_page`, one over
- * `ga_daily_landing_page`, the pure scoring function and one replace.
+ * `ga_daily_landing_page` (plus one for its day coverage), the pure scoring
+ * function and one replace.
  *
- * A project that has no analytics (no property, disconnected, never synced)
- * gets no rows, and rows of an earlier run are removed with it, so a page of
- * numbers never outlives the data it was computed from. Stored days of a
- * disconnected property do not count: the list is only offered with analytics.
+ * A good ranking is never destroyed by a bad night. Rows are removed only when
+ * the data they stand on is gone: no analytics property, a disconnected one,
+ * or no Search Console property. While analytics is connected but cannot
+ * deliver (the connection needs a new grant, a sync or the backfill has not
+ * completed), the job returns early and the last ranking stays.
  *
  * This is NOT the striking-distance list: that one scores queries and keeps
  * its own band (5 to 20). The band here starts at 4, and the pair is a
@@ -85,18 +97,26 @@ export async function computeProjectSearchOpportunities(
   if (!project) throw new ServiceError(404, "Project not found");
 
   const [gaProperty, gscProperties] = await Promise.all([
-    gaPropertyRepo.findByProjectId(projectId),
+    gaPropertyRepo.findByProjectIdWithConnection(projectId),
     gscPropertyRepo.findByProjectIds([projectId]),
   ]);
 
-  const hasAnalytics =
-    gaProperty !== null &&
-    gaProperty.disconnectedAt === null &&
-    gaProperty.gaConnectionId !== null &&
-    gaProperty.lastSyncAt !== null;
-  if (!hasAnalytics) {
+  // Same reading of the state as the gate: no property, a disconnected one or
+  // no connection is `missing`; the rows are removed with it.
+  const gate = gateOfProperty(gaProperty);
+  if (gate === "missing" || !gaProperty) {
     await opportunityRepo.deleteForProject(projectId);
     return { status: "no_analytics", ...EMPTY_SUMMARY };
+  }
+  if (gate === "reauth") {
+    return { status: "analytics_reauth_required", ...EMPTY_SUMMARY };
+  }
+  if (
+    gaProperty.backfillStatus !== "completed" ||
+    gaProperty.lastSyncStatus !== "completed" ||
+    gaProperty.lastSyncAt === null
+  ) {
+    return { status: "analytics_not_synced", ...EMPTY_SUMMARY };
   }
 
   const propertyIds = gscProperties.map((property) => property.id);
@@ -115,8 +135,9 @@ export async function computeProjectSearchOpportunities(
       today,
     ),
   );
+  // No Search Console day in 90 days is a sync problem, not an answer: the
+  // last ranking stays rather than being replaced by nothing.
   if (!latestDate) {
-    await opportunityRepo.deleteForProject(projectId);
     return { status: "no_search_console_data", ...EMPTY_SUMMARY };
   }
 
@@ -125,7 +146,7 @@ export async function computeProjectSearchOpportunities(
     endDate: latestDate,
   };
 
-  const [pairs, landingTotals] = await withDbRetry(() =>
+  const [pairs, landingTotals, coverage] = await withDbRetry(() =>
     Promise.all([
       gscDailyQueryRepo.opportunityPairs(
         propertyIds,
@@ -139,6 +160,11 @@ export async function computeProjectSearchOpportunities(
         },
       ),
       gaDailyRepo.landingPathTotalsInRange(
+        gaProperty.id,
+        window.startDate,
+        window.endDate,
+      ),
+      gaDailyRepo.landingCoverageInRange(
         gaProperty.id,
         window.startDate,
         window.endDate,
@@ -227,9 +253,13 @@ export async function computeProjectSearchOpportunities(
         valueRaw: page.valueRaw,
         demandPct: page.demandPct,
         valuePct: page.valuePct,
+        valueMissingReason: page.valueMissingReason,
         reachPct: page.reachPct,
         score: page.score,
         topQueries: entry.topQueries,
+        gaFirstDay: coverage.firstDay,
+        gaLastDay: coverage.lastDay,
+        gaDaysWithData: coverage.daysWithData,
         computedAt: now,
       };
     }),
@@ -253,6 +283,10 @@ export type SearchOpportunitiesFilters = {
  * The stored ranking of a project. Reads `search_opportunities` only, never
  * the Search Console or analytics archives, so a page view costs a single
  * indexed read however large those tables are.
+ *
+ * Without a connected analytics property (gate `missing`) nothing is returned,
+ * whatever rows an earlier run left behind. A property that needs a new grant
+ * (`reauth`) still shows its last ranking; the gate says it is stale.
  */
 export async function getProjectSearchOpportunities(
   userId: string,
@@ -260,12 +294,27 @@ export async function getProjectSearchOpportunities(
   filters: SearchOpportunitiesFilters,
 ): Promise<SearchOpportunitiesResponse> {
   const project = await requireOwnedProject(userId, projectCuid);
+  const gate = await getAnalyticsGate(project.id);
+  const analytics = { status: gate.status, configured: gate.configured };
 
-  const [summary, rows, gate] = await Promise.all([
-    opportunityRepo.summaryForProject(project.id),
-    opportunityRepo.listByProject(project.id, filters),
-    getAnalyticsGate(project.id),
-  ]);
+  if (gate.status === "missing") {
+    return {
+      rows: [],
+      total: 0,
+      valueBasis: null,
+      valueMissingCount: 0,
+      window: null,
+      analyticsCoverage: null,
+      computedAt: null,
+      weights: OPPORTUNITY_WEIGHTS,
+      analytics,
+    };
+  }
+
+  const { rows, summary } = await opportunityRepo.readForProject(
+    project.id,
+    filters,
+  );
 
   return {
     rows: rows.map(shapeRow),
@@ -276,9 +325,18 @@ export async function getProjectSearchOpportunities(
       summary.windowStart && summary.windowEnd
         ? { startDate: summary.windowStart, endDate: summary.windowEnd }
         : null,
+    analyticsCoverage:
+      summary.windowStart && summary.windowEnd
+        ? {
+            firstDay: summary.gaFirstDay,
+            lastDay: summary.gaLastDay,
+            daysWithData: summary.gaDaysWithData ?? 0,
+            windowDays: OPPORTUNITY_WINDOW_DAYS,
+          }
+        : null,
     computedAt: summary.computedAt?.toISOString() ?? null,
     weights: OPPORTUNITY_WEIGHTS,
-    analytics: { status: gate.status, configured: gate.configured },
+    analytics,
   };
 }
 
@@ -288,6 +346,14 @@ export async function getProjectSearchOpportunities(
  * the page or an agent could show.
  */
 const round4 = (value: number) => Math.round(value * 10_000) / 10_000;
+
+function reason(
+  row: opportunityRepo.SearchOpportunityListRow,
+): OpportunityValueMissingReason {
+  return row.valueMissingReason === "too_few_sessions"
+    ? "too_few_sessions"
+    : "no_landing_page";
+}
 
 function shapeRow(
   row: opportunityRepo.SearchOpportunityListRow,
@@ -315,6 +381,7 @@ function shapeRow(
       avgPosition: round4(row.avgPosition),
     },
     valueMissing: row.valueRaw === null,
+    valueMissingReason: row.valueRaw === null ? reason(row) : null,
     topQueries: row.topQueries.map((query) => ({
       ...query,
       position: round4(query.position),
