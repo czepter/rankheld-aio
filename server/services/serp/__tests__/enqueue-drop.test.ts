@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ProviderError } from "#server/services/provider/errors";
+
 const mocks = vi.hoisted(() => ({
   findMeasurableByIds: vi.fn(),
   findAllMeasurable: vi.fn(),
@@ -7,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   findOpenSerpKeywordIds: vi.fn(async () => []),
   insertLogRowsIgnoringDuplicates: vi.fn(async () => undefined),
   enqueue: vi.fn(),
+  recordPosted: vi.fn(async () => ({ complete: true })),
+  recordUnconfirmed: vi.fn(async () => ({ complete: true })),
 }));
 
 // The real logger validates the whole server env on first use.
@@ -21,7 +25,8 @@ vi.mock("#server/services/serp/enqueue-spend", () => ({
   planRankCheckBatch: async (batch: unknown[]) => ({
     postable: batch,
     payingProjects: undefined,
-    accepted: async () => undefined,
+    withhold: async () => undefined,
+    markPosted: () => undefined,
     settle: async () => undefined,
     finish: async () => undefined,
   }),
@@ -40,6 +45,11 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
 vi.mock("#server/repositories/serp-task-log.repo", () => ({
   findOpenSerpKeywordIds: mocks.findOpenSerpKeywordIds,
   insertLogRowsIgnoringDuplicates: mocks.insertLogRowsIgnoringDuplicates,
+}));
+
+vi.mock("#server/services/provider/task-ledger", () => ({
+  recordPostedSerpTasks: mocks.recordPosted,
+  recordUnconfirmedSerpTasks: mocks.recordUnconfirmed,
 }));
 
 vi.mock("#server/workers/lib/serp/dataforseo", () => ({
@@ -180,5 +190,85 @@ describe("enqueueSerpTasks — units without an active tracking", () => {
     expect(mocks.findMeasurableByIds).not.toHaveBeenCalled();
     expect(result.enqueued).toBe(0);
     expect(mocks.enqueue).not.toHaveBeenCalled();
+  });
+});
+
+describe("enqueueSerpTasks — tasks the provider refused", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.findOpenSerpKeywordIds.mockResolvedValue([]);
+    mocks.insertLogRowsIgnoringDuplicates.mockResolvedValue(undefined);
+    mocks.updateLastEnqueuedAtByIds.mockResolvedValue(undefined);
+    mocks.recordPosted.mockResolvedValue({ complete: true });
+    mocks.recordUnconfirmed.mockResolvedValue({ complete: true });
+  });
+
+  it("neither logs, charges nor stamps a task with a failing status_code", async () => {
+    mocks.findMeasurableByIds.mockResolvedValue([unit(10, "a"), unit(11, "b")]);
+    mocks.enqueue.mockResolvedValue([
+      { providerTaskId: "task-10", costUsd: 0.0018 },
+      { providerTaskId: null, costUsd: null, rejectedStatusCode: 40210 },
+    ]);
+
+    const { enqueueSerpTasks } = await import("../enqueue");
+    const result = await enqueueSerpTasks([10, 11]);
+
+    expect(result.droppedNoTaskId).toBe(1);
+    expect(mocks.insertLogRowsIgnoringDuplicates.mock.calls[0]![0]).toEqual([
+      { serpKeywordId: 10, providerTaskId: "task-10", costUsd: 0.0018 },
+    ]);
+    expect(mocks.recordPosted.mock.calls[0]![0]).toHaveLength(1);
+    expect(mocks.updateLastEnqueuedAtByIds.mock.calls[0]![0]).toEqual([10]);
+  });
+
+  it("stamps a posted batch before the next batch is sent", async () => {
+    const units = Array.from({ length: 101 }, (_value, index) =>
+      unit(100 + index, `k${index}`),
+    );
+    mocks.findMeasurableByIds.mockResolvedValue(units);
+    mocks.enqueue
+      .mockImplementationOnce(async (batch: unknown[]) =>
+        batch.map((_input, index) => ({ providerTaskId: `task-${index}` })),
+      )
+      .mockRejectedValueOnce(new Error("redis down"));
+
+    const { enqueueSerpTasks } = await import("../enqueue");
+    await expect(enqueueSerpTasks(units.map((u) => u.id))).rejects.toThrow(
+      "redis down",
+    );
+
+    // The first hundred were posted: they are stamped even though the run threw.
+    expect(mocks.updateLastEnqueuedAtByIds).toHaveBeenCalledTimes(1);
+    expect(mocks.updateLastEnqueuedAtByIds.mock.calls[0]![0]).toHaveLength(100);
+  });
+
+  it("counts a batch that timed out as spend, stamps it and rethrows", async () => {
+    mocks.findMeasurableByIds.mockResolvedValue([unit(10, "a"), unit(11, "b")]);
+    mocks.enqueue.mockRejectedValue(
+      new ProviderError("provider_timeout", "timed out", null, true),
+    );
+
+    const { enqueueSerpTasks } = await import("../enqueue");
+    await expect(enqueueSerpTasks([10, 11])).rejects.toMatchObject({
+      code: "provider_timeout",
+    });
+
+    expect(mocks.updateLastEnqueuedAtByIds.mock.calls[0]![0]).toEqual([10, 11]);
+    expect(mocks.recordUnconfirmed).toHaveBeenCalledTimes(1);
+    expect(mocks.recordUnconfirmed.mock.calls[0]![0]).toHaveLength(2);
+    expect(mocks.insertLogRowsIgnoringDuplicates).not.toHaveBeenCalled();
+  });
+
+  it("does not count a failure that cannot have been billed", async () => {
+    mocks.findMeasurableByIds.mockResolvedValue([unit(10, "a")]);
+    mocks.enqueue.mockRejectedValue(
+      new ProviderError("provider_failed", "refused", null, false),
+    );
+
+    const { enqueueSerpTasks } = await import("../enqueue");
+    await expect(enqueueSerpTasks([10])).rejects.toBeInstanceOf(ProviderError);
+
+    expect(mocks.recordUnconfirmed).not.toHaveBeenCalled();
+    expect(mocks.updateLastEnqueuedAtByIds).not.toHaveBeenCalled();
   });
 });
