@@ -17,13 +17,14 @@ describe("indexnow i18n namespace", () => {
 
   it("names every skip reason, error code and result the server can store", () => {
     expect(Object.keys(en.indexnow.reason).sort()).toEqual(
-      ["daily_cap", "foreign_host", "host_not_verified", "invalid_url"].sort(),
+      ["foreign_host", "host_not_verified", "invalid_url"].sort(),
     );
     expect(Object.keys(en.indexnow.error).sort()).toEqual(
       [
         "bad_request",
         "key_invalid",
         "network_error",
+        "no_verified_host",
         "rejected",
         "server_error",
         "timeout",
@@ -36,6 +37,7 @@ describe("indexnow i18n namespace", () => {
       "accepted",
       "failed",
       "rejected",
+      "skipped",
     ]);
   });
 

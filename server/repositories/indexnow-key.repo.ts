@@ -44,7 +44,11 @@ export async function updateHosts(
 
 export async function updateSettings(
   projectId: number,
-  settings: { autoSubmit?: boolean; autoDailyCap?: number },
+  settings: {
+    autoSubmit?: boolean;
+    autoDailyCap?: number;
+    baselinePending?: boolean;
+  },
 ): Promise<IndexNowKeyRow | null> {
   const [row] = await db
     .update(indexnowKeys)
@@ -60,4 +64,11 @@ export async function deleteByProjectId(projectId: number): Promise<boolean> {
     .where(eq(indexnowKeys.projectId, projectId))
     .returning({ projectId: indexnowKeys.projectId });
   return rows.length > 0;
+}
+
+export async function clearBaselinePending(projectId: number): Promise<void> {
+  await db
+    .update(indexnowKeys)
+    .set({ baselinePending: false, updatedAt: new Date() })
+    .where(eq(indexnowKeys.projectId, projectId));
 }

@@ -2,13 +2,22 @@ import * as keyRepo from "#server/repositories/indexnow-key.repo";
 import * as urlStateRepo from "#server/repositories/indexnow-url-state.repo";
 import * as sitemapEventRepo from "#server/repositories/sitemap-event.repo";
 import type { SystemContext } from "#server/services/context";
+import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
 import { queues } from "#server/workers/queues";
 import {
   normalizeIndexNowUrl,
   parseSitemapLastmod,
 } from "~~/shared/utils/indexnow";
 
-export type SitemapEntry = { url: string; lastmod: string | null };
+import { dropBuildStampedLastmods } from "./build-stamp";
+import { projectHosts } from "./hosts";
+
+export type SitemapEntry = {
+  url: string;
+  lastmod: string | null;
+  /** Which sitemap listed it; build stamps are judged per sitemap. */
+  sitemap?: string;
+};
 
 /** The URLs the latest crawls found in the project's sitemaps. */
 export async function listLiveSitemapUrls(
@@ -34,27 +43,44 @@ export async function listLiveSitemapUrls(
 
 /**
  * Called by page discovery after it read a project's sitemaps. A project
- * without a key is left alone. With automatic submit on, the daily job is
- * queued; it works from what was just recorded.
+ * without a key is left alone. Only URLs of the project's own hosts are kept:
+ * a URL on any other host can never be sent. With automatic submit on, the
+ * daily job is queued; it works from what was just recorded.
+ *
+ * `complete` says every sitemap was read; only then are URLs the crawl no
+ * longer lists forgotten.
  */
 export async function recordSitemapCrawl(
-  _system: SystemContext,
+  system: SystemContext,
   projectId: number,
   entries: SitemapEntry[],
-  now: Date = new Date(),
+  { now = new Date(), complete = false }: { now?: Date; complete?: boolean } = {},
 ): Promise<{ recorded: number; queued: boolean }> {
   const row = await keyRepo.findByProjectId(projectId);
   if (!row || entries.length === 0) return { recorded: 0, queued: false };
+  const project = await findProjectByIdAsSystem(system, projectId);
+  if (!project) return { recorded: 0, queued: false };
+
+  const own = new Set(projectHosts(project.rootUrl));
+  const parsed = entries.flatMap((entry) => {
+    const normalized = normalizeIndexNowUrl(entry.url);
+    if (!normalized.ok || !own.has(normalized.host)) return [];
+    return [
+      {
+        url: normalized.url,
+        lastmod: parseSitemapLastmod(entry.lastmod),
+        sitemap: entry.sitemap,
+      },
+    ];
+  });
+  if (parsed.length === 0) return { recorded: 0, queued: false };
 
   const byUrl = new Map<string, Date | null>();
-  for (const entry of entries) {
-    const normalized = normalizeIndexNowUrl(entry.url);
-    if (!normalized.ok) continue;
-    const lastmod = parseSitemapLastmod(entry.lastmod);
+  for (const entry of dropBuildStampedLastmods(parsed)) {
     // The latest date wins when a URL is listed twice.
-    const previous = byUrl.get(normalized.url);
-    if (!previous || (lastmod && lastmod > previous)) {
-      byUrl.set(normalized.url, lastmod ?? previous ?? null);
+    const previous = byUrl.get(entry.url);
+    if (!previous || (entry.lastmod && entry.lastmod > previous)) {
+      byUrl.set(entry.url, entry.lastmod ?? previous ?? null);
     }
   }
 
@@ -62,8 +88,16 @@ export async function recordSitemapCrawl(
     projectId,
     [...byUrl].map(([url, lastmod]) => ({ url, lastmod })),
     now,
+    { asBaseline: row.baselinePending },
   );
+  if (complete) await urlStateRepo.deleteNotSeenSince(projectId, now);
 
+  // Switched on before there was anything to compare with: this crawl is the
+  // starting point, nothing is announced from it.
+  if (row.baselinePending) {
+    await keyRepo.clearBaselinePending(projectId);
+    return { recorded: byUrl.size, queued: false };
+  }
   if (!row.autoSubmit) return { recorded: byUrl.size, queued: false };
 
   // Several crawls of one project in an hour (one per Search Console

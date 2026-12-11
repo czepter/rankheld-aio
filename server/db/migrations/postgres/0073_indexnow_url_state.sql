@@ -1,6 +1,7 @@
 CREATE TABLE "indexnow_url_state" (
 	"project_id" integer NOT NULL,
 	"url" text NOT NULL,
+	"host" text GENERATED ALWAYS AS (lower(substring("url" from '^https?://([^/?#]+)'))) STORED,
 	"last_submitted_at" timestamp with time zone,
 	"last_lastmod" timestamp with time zone,
 	"sitemap_lastmod" timestamp with time zone,

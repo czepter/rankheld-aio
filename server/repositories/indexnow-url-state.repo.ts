@@ -7,6 +7,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   or,
   sql,
 } from "drizzle-orm";
@@ -42,6 +43,7 @@ function pendingWhere(
   projectId: number,
   freshSince: Date,
   kinds: "new" | "new_and_changed",
+  hosts: readonly string[],
 ) {
   const isNew = and(isNull(s.lastSubmittedAt), eq(s.baseline, false));
   const isChanged = and(
@@ -58,6 +60,9 @@ function pendingWhere(
   );
   return and(
     eq(s.projectId, projectId),
+    // Only hosts a search engine can be told about; the rest would stay
+    // pending for ever and take room from the others.
+    inArray(s.host, [...hosts]),
     gte(s.seenAt, freshSince),
     kinds === "new" ? isNew : or(isNew, isChanged),
   );
@@ -69,7 +74,9 @@ export async function listPending(
   freshSince: Date,
   kinds: "new" | "new_and_changed",
   limit: number,
+  hosts: readonly string[],
 ): Promise<PendingUrl[]> {
+  if (hosts.length === 0) return [];
   const rows = await db
     .select({
       url: s.url,
@@ -78,7 +85,7 @@ export async function listPending(
       baseline: s.baseline,
     })
     .from(s)
-    .where(pendingWhere(projectId, freshSince, kinds))
+    .where(pendingWhere(projectId, freshSince, kinds, hosts))
     .orderBy(sql`${s.sitemapLastmod} asc nulls last`, asc(s.url))
     .limit(limit);
   return rows.map((row) => ({
@@ -91,14 +98,16 @@ export async function listPending(
 export async function countPending(
   projectId: number,
   freshSince: Date,
+  hosts: readonly string[],
 ): Promise<{ new: number; changed: number }> {
+  if (hosts.length === 0) return { new: 0, changed: 0 };
   const [row] = await db
     .select({
       newCount: sql<number>`count(*) filter (where ${s.lastSubmittedAt} is null and not ${s.baseline})::int`,
       changedCount: sql<number>`count(*) filter (where ${s.lastSubmittedAt} is not null or ${s.baseline})::int`,
     })
     .from(s)
-    .where(pendingWhere(projectId, freshSince, "new_and_changed"));
+    .where(pendingWhere(projectId, freshSince, "new_and_changed", hosts));
   return { new: row?.newCount ?? 0, changed: row?.changedCount ?? 0 };
 }
 
@@ -106,13 +115,16 @@ export async function countPending(
 export async function hasRecentLastmod(
   projectId: number,
   freshSince: Date,
+  hosts: readonly string[],
 ): Promise<boolean> {
+  if (hosts.length === 0) return false;
   const [row] = await db
     .select({ total: count() })
     .from(s)
     .where(
       and(
         eq(s.projectId, projectId),
+        inArray(s.host, [...hosts]),
         gte(s.seenAt, freshSince),
         isNotNull(s.sitemapLastmod),
       ),
@@ -129,6 +141,7 @@ export async function upsertSitemapEntries(
   projectId: number,
   entries: Array<{ url: string; lastmod: Date | null }>,
   seenAt: Date,
+  { asBaseline = false }: { asBaseline?: boolean } = {},
 ): Promise<void> {
   for (const batch of chunks(entries)) {
     await db
@@ -139,6 +152,7 @@ export async function upsertSitemapEntries(
           url: entry.url,
           sitemapLastmod: entry.lastmod,
           seenAt,
+          ...(asBaseline && { baseline: true, lastLastmod: entry.lastmod }),
         })),
       )
       .onConflictDoUpdate({
@@ -146,10 +160,50 @@ export async function upsertSitemapEntries(
         set: {
           sitemapLastmod: sql`excluded.sitemap_lastmod`,
           seenAt: sql`excluded.seen_at`,
-          lastLastmod: sql`case when ${s.baseline} and ${s.lastLastmod} is null then excluded.sitemap_lastmod else ${s.lastLastmod} end`,
+          // A baseline crawl takes what is listed as the starting point for
+          // every URL that was never sent; sent ones keep what they announced.
+          ...(asBaseline
+            ? {
+                baseline: sql`case when ${s.lastSubmittedAt} is null then true else ${s.baseline} end`,
+                lastLastmod: sql`case when ${s.lastSubmittedAt} is null then excluded.sitemap_lastmod else ${s.lastLastmod} end`,
+              }
+            : {
+                lastLastmod: sql`case when ${s.baseline} and ${s.lastLastmod} is null then excluded.sitemap_lastmod else ${s.lastLastmod} end`,
+              }),
         },
       });
   }
+}
+
+/**
+ * Forgets URLs a complete crawl no longer listed: rows an earlier crawl saw
+ * (`seen_at` set) and this one did not (`seen_at` older than `crawledAt`).
+ * URLs that were only ever pasted have no `seen_at` and stay.
+ */
+export async function deleteNotSeenSince(
+  projectId: number,
+  crawledAt: Date,
+): Promise<number> {
+  const rows = await db
+    .delete(s)
+    .where(
+      and(
+        eq(s.projectId, projectId),
+        isNotNull(s.seenAt),
+        lt(s.seenAt, crawledAt),
+      ),
+    )
+    .returning({ url: s.url });
+  return rows.length;
+}
+
+/** Whether the project has any URL state at all. */
+export async function hasAny(projectId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(s)
+    .where(eq(s.projectId, projectId));
+  return (row?.total ?? 0) > 0;
 }
 
 /** URLs the search engines accepted. `lastmod` is what was announced. */

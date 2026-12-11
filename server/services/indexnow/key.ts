@@ -16,7 +16,7 @@ import {
   type IndexNowHostState,
 } from "~~/shared/utils/indexnow";
 
-import { hostsFor } from "./hosts";
+import { hostsFor, projectHosts } from "./hosts";
 import { listLiveSitemapUrls } from "./sitemap-state";
 import {
   defaultDeps,
@@ -76,7 +76,12 @@ export async function getOverview(
   }
 
   const since = freshSitemapSince(deps.now());
-  const counts = await urlStateRepo.countPending(project.id, since);
+  const hostNames = hostsFor(project.rootUrl, row).map((state) => state.host);
+  const counts = await urlStateRepo.countPending(
+    project.id,
+    since,
+    hostNames,
+  );
   return {
     configured: true,
     key: row.key,
@@ -86,7 +91,11 @@ export async function getOverview(
     settings: { autoSubmit: row.autoSubmit, autoDailyCap: row.autoDailyCap },
     pending: {
       ...counts,
-      sitemapHasLastmod: await urlStateRepo.hasRecentLastmod(project.id, since),
+      sitemapHasLastmod: await urlStateRepo.hasRecentLastmod(
+        project.id,
+        since,
+        hostNames,
+      ),
     },
     limits: { maxUrlsPerRequest: INDEXNOW_MAX_URLS_PER_REQUEST },
   };
@@ -197,9 +206,16 @@ export async function updateSettings(
   }
 
   const switchedOn = input.autoSubmit === true && !row.autoSubmit;
-  if (switchedOn) await seedBaseline(project.id);
+  // With nothing crawled yet there is nothing to seed from; the first crawl
+  // after switching on then sets the baseline instead.
+  const baselinePending = switchedOn
+    ? !(await seedBaseline(project.id, project.rootUrl))
+    : input.autoSubmit === false
+      ? false
+      : undefined;
 
   await keyRepo.updateSettings(project.id, {
+    ...(baselinePending !== undefined && { baselinePending }),
     ...(input.autoSubmit !== undefined && { autoSubmit: input.autoSubmit }),
     ...(input.autoDailyCap !== undefined && {
       autoDailyCap: input.autoDailyCap,
@@ -208,17 +224,26 @@ export async function updateSettings(
   return getOverview(actor, projectCuid);
 }
 
-async function seedBaseline(projectId: number): Promise<void> {
+/** Whether there was a crawl to seed from. */
+async function seedBaseline(
+  projectId: number,
+  rootUrl: string,
+): Promise<boolean> {
+  const own = new Set(projectHosts(rootUrl));
   const live = await listLiveSitemapUrls(projectId);
   const urls = [
     ...new Set(
       live.flatMap((url) => {
         const normalized = normalizeIndexNowUrl(url);
-        return normalized.ok ? [normalized.url] : [];
+        return normalized.ok && own.has(normalized.host)
+          ? [normalized.url]
+          : [];
       }),
     ),
   ];
-  await urlStateRepo.seedBaseline(projectId, urls, new Date());
+  const known = urls.length > 0 || (await urlStateRepo.hasAny(projectId));
+  if (known) await urlStateRepo.seedBaseline(projectId, urls, new Date());
+  return known;
 }
 
 /** Pager of the log. */

@@ -2353,6 +2353,11 @@ export const indexnowKeys = pgTable("indexnow_keys", {
   autoSubmit: boolean("auto_submit").notNull().default(false),
   // 1 to 10,000 (CHECK in the migration).
   autoDailyCap: integer("auto_daily_cap").notNull().default(500),
+  /**
+   * Automatic submit was switched on before any sitemap crawl existed. The
+   * first crawl after that only records what is there as the baseline.
+   */
+  baselinePending: boolean("baseline_pending").notNull().default(false),
   createdBy: text("created_by").references(() => user.id, {
     onDelete: "set null",
   }),
@@ -2423,6 +2428,10 @@ export const indexnowUrlState = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     url: text("url").notNull(),
+    /** The URL's host with its port, lower case; always derived from `url`. */
+    host: text("host").generatedAlwaysAs(
+      sql`lower(substring("url" from '^https?://([^/?#]+)'))`,
+    ),
     lastSubmittedAt: timestamp("last_submitted_at", { withTimezone: true }),
     /** The `lastmod` sent last. */
     lastLastmod: timestamp("last_lastmod", { withTimezone: true }),

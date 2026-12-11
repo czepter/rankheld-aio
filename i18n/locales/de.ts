@@ -1299,7 +1299,6 @@ export default {
       foreign_host: "Gehört nicht zu diesem Projekt",
       host_not_verified: "Schlüsseldatei dieses Hosts nicht bestätigt",
       invalid_url: "Keine gültige http(s)-URL",
-      daily_cap: "Wegen des Tageslimits verschoben",
     },
     error: {
       bad_request: "Die Suchmaschine hat die Anfrage nicht verstanden (400)",
@@ -1314,6 +1313,8 @@ export default {
       server_error: "Die Suchmaschine hatte einen Fehler (5xx)",
       network_error: "Die Suchmaschine war nicht erreichbar",
       timeout: "Die Suchmaschine hat nicht rechtzeitig geantwortet",
+      no_verified_host:
+        "Nichts gesendet: Für keinen Host dieses Projekts ist die Schlüsseldatei bestätigt",
     },
     hostState: {
       verified: "{host}: gefunden",
@@ -1331,6 +1332,7 @@ export default {
       accepted: "Angenommen",
       rejected: "Abgelehnt",
       failed: "Fehlgeschlagen",
+      skipped: "Nicht gesendet",
     },
     source: {
       selection: "Auswahl",

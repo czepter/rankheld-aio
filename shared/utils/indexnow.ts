@@ -7,9 +7,8 @@
  * key, status 200/202 accepted, 400 invalid format, 403 key not valid, 422 URLs
  * do not belong to the host, 429 too many requests.
  *
- * The description names no engine addresses. The two below come from the shared
- * protocol address and Bing's own endpoint as they are widely documented.
- * UNVERIFIED against the engines' own pages: change them here and nowhere else.
+ * The protocol description names no engine addresses; both addresses below are
+ * listed in the indexnow.org FAQ. Change them here and nowhere else.
  */
 
 /** The shared endpoint: one POST reaches every participating engine. */
@@ -54,10 +53,11 @@ export const INDEXNOW_CLIENT_SOURCES = [
   "sitemap",
 ] as const;
 
-export type IndexNowResult = "accepted" | "rejected" | "failed";
+/** `skipped`: nothing was sent, `error` says why (a log row with no URLs). */
+export type IndexNowResult = "accepted" | "rejected" | "failed" | "skipped";
 
 export type IndexNowSkipReason =
-  "foreign_host" | "host_not_verified" | "invalid_url" | "daily_cap";
+  "foreign_host" | "host_not_verified" | "invalid_url";
 
 export type IndexNowSkippedUrl = {
   url: string;
@@ -74,7 +74,8 @@ export type IndexNowErrorCode =
   | "unexpected_redirect"
   | "server_error"
   | "network_error"
-  | "timeout";
+  | "timeout"
+  | "no_verified_host";
 
 export type IndexNowHostState = {
   host: string;

@@ -187,7 +187,12 @@ async function parseSitemapXml(xmlContent: string): Promise<SitemapEntry[]> {
  * our crawler therefore reported the same sitemap coverage as a site with no
  * sitemap at all — every page "fehlt", no record of an attempt anywhere.
  */
-type SitemapCrawlResult = { entries: SitemapEntry[]; error?: string };
+type SitemapCrawlResult = {
+  entries: SitemapEntry[];
+  error?: string;
+  /** Some child of an index failed, so `entries` is not the whole sitemap. */
+  incomplete?: boolean;
+};
 
 /** Both sitemap paths this worker tries are guesses, so a 404 on one of them
  *  is the normal case, not a failure worth recording every day. */
@@ -258,6 +263,7 @@ async function fetchAllSitemapUrls(
       // children all fail yields nothing, and "sitemap_pages.xml: HTTP 403" is
       // the sentence that explains it — the index itself fetched fine.
       let childError: string | undefined;
+      let incomplete = false;
 
       for (const url of urls) {
         const child = await fetchAllSitemapUrls(
@@ -267,19 +273,25 @@ async function fetchAllSitemapUrls(
           allowedDomain,
         );
         allEntries.push(...child.entries);
+        if (child.error || child.incomplete) incomplete = true;
         if (childError === undefined && child.error) {
           childError = `${url}: ${child.error}`;
         }
       }
 
       return allEntries.length > 0
-        ? { entries: allEntries }
+        ? { entries: allEntries, ...(incomplete && { incomplete }) }
         : { entries: [], error: childError ?? `no URLs in ${sitemapUrl}` };
     }
 
     // Otherwise, these are page URLs
     return parsedEntries.length > 0
-      ? { entries: parsedEntries }
+      ? {
+          entries: parsedEntries.map((entry) => ({
+            ...entry,
+            sitemap: sitemapUrl,
+          })),
+        }
       : { entries: [], error: `no <loc> entries in ${sitemapUrl}` };
   } catch (error) {
     if (error instanceof UrlValidationError) {
@@ -413,15 +425,29 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       const isGuess = (url: string) =>
         !onlySitemapUrls && guessedSitemapUrls.includes(url);
 
+      // Whether every sitemap was read whole; only then may IndexNow forget
+      // URLs that are no longer listed. A refresh of chosen sitemaps never is.
+      let crawlComplete = !onlySitemapUrls;
+
       for (const sitemapUrl of sitemapUrls) {
         try {
-          const { entries: fetchedEntries, error: sitemapError } =
-            await fetchAllSitemapUrls(
-              sitemapUrl,
-              3,
-              0,
-              allowedRegistrableDomain,
-            );
+          const {
+            entries: fetchedEntries,
+            error: sitemapError,
+            incomplete: sitemapIncomplete,
+          } = await fetchAllSitemapUrls(
+            sitemapUrl,
+            3,
+            0,
+            allowedRegistrableDomain,
+          );
+          if (
+            sitemapIncomplete ||
+            (sitemapError &&
+              !(isGuess(sitemapUrl) && isMissingSitemap(sitemapError)))
+          ) {
+            crawlComplete = false;
+          }
           const fetchedSitemapUrls = fetchedEntries.map((entry) => entry.url);
           log.debug(
             { sitemapUrl, urls: fetchedSitemapUrls.length, sitemapError },
@@ -509,6 +535,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
             }
           }
         } catch (error) {
+          crawlComplete = false;
           if (error instanceof UrlValidationError) {
             log.debug(
               { sitemapUrl, reason: error.message },
@@ -525,9 +552,12 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       // IndexNow learns what the sitemaps now say. Its own failure must not
       // fail the discovery.
       try {
-        await recordSitemapCrawl(asSystem("page-discovery"), projectId, [
-          ...sitemapEntriesByUrl.values(),
-        ]);
+        await recordSitemapCrawl(
+          asSystem("page-discovery"),
+          projectId,
+          [...sitemapEntriesByUrl.values()],
+          { complete: crawlComplete },
+        );
       } catch (error) {
         log.warn(
           { err: error },

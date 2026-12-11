@@ -4,6 +4,7 @@ CREATE TABLE "indexnow_keys" (
 	"hosts" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"auto_submit" boolean DEFAULT false NOT NULL,
 	"auto_daily_cap" integer DEFAULT 500 NOT NULL,
+	"baseline_pending" boolean DEFAULT false NOT NULL,
 	"created_by" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,

@@ -1288,7 +1288,6 @@ export default {
       foreign_host: "Not a host of this project",
       host_not_verified: "Key file of this host not confirmed",
       invalid_url: "Not a valid http(s) URL",
-      daily_cap: "Postponed because of the daily limit",
     },
     error: {
       bad_request: "The search engine did not understand the request (400)",
@@ -1302,6 +1301,8 @@ export default {
       server_error: "The search engine had an error (5xx)",
       network_error: "The search engine could not be reached",
       timeout: "The search engine did not answer in time",
+      no_verified_host:
+        "Nothing sent: the key file is not confirmed for any host of this project",
     },
     hostState: {
       verified: "{host}: found",
@@ -1319,6 +1320,7 @@ export default {
       accepted: "Accepted",
       rejected: "Refused",
       failed: "Failed",
+      skipped: "Not sent",
     },
     source: {
       selection: "Selection",

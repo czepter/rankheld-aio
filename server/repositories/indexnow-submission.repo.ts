@@ -34,8 +34,12 @@ export async function countByProjectId(projectId: number): Promise<number> {
   return row?.total ?? 0;
 }
 
-/** URLs an automatic run got accepted since `since` (the start of the UTC day). */
-export async function sumAcceptedAutoUrlsSince(
+/**
+ * URLs automatic runs sent since `since` (the start of the UTC day), whatever
+ * the answer was: a request that failed may have reached the engine, and an
+ * outage must not turn into an unbounded stream of retries.
+ */
+export async function sumAutoUrlsSince(
   projectId: number,
   since: Date,
 ): Promise<number> {
@@ -48,7 +52,6 @@ export async function sumAcceptedAutoUrlsSince(
       and(
         eq(indexnowSubmissions.projectId, projectId),
         eq(indexnowSubmissions.source, "auto"),
-        eq(indexnowSubmissions.result, "accepted"),
         gte(indexnowSubmissions.createdAt, since),
       ),
     );

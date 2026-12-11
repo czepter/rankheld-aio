@@ -296,6 +296,70 @@ describeIntegration("IndexNow", () => {
       });
     });
 
+    it.each([
+      ["a timeout", "timeout"],
+      ["a failed fetch", "fetch_failed"],
+      ["a 5xx", "http_503"],
+      ["too many requests", "http_429"],
+    ])(
+      "keeps a verification when the re-check meets %s, and tries again next time",
+      async (_label, error) => {
+        const f = fakes();
+        await readyProject(f);
+        f.advanceDays(2);
+        f.broken.set("example.com", { ok: false, error } as KeyFileCheck);
+
+        const result = await submitUrls(
+          userA,
+          A.cuid,
+          { source: "pasted", urls: urls(1) },
+          f.deps,
+        );
+
+        expect(result.sent).toBe(1);
+        const host = (await getOverview(userA, A.cuid)).hosts[0];
+        expect(host?.verifiedAt).not.toBeNull();
+        expect(host?.lastError).toBe(error);
+
+        // The check is still due: a file that is back clears the note.
+        f.broken.clear();
+        await submitUrls(
+          userA,
+          A.cuid,
+          { source: "pasted", urls: urls(1, "example.com", "q") },
+          f.deps,
+        );
+        expect(f.checks).toEqual(["example.com", "example.com"]);
+        expect(
+          (await getOverview(userA, A.cuid)).hosts[0]?.lastError,
+        ).toBeNull();
+      },
+    );
+
+    it.each(["http_404", "http_403", "key_mismatch", "not_text_plain"])(
+      "drops a verification when the re-check finds %s",
+      async (error) => {
+        const f = fakes();
+        await readyProject(f);
+        f.advanceDays(2);
+        f.broken.set("example.com", { ok: false, error } as KeyFileCheck);
+
+        const refused = await reject(
+          submitUrls(
+            userA,
+            A.cuid,
+            { source: "pasted", urls: urls(1) },
+            f.deps,
+          ),
+        );
+
+        expect(refused.statusCode).toBe(409);
+        expect(
+          (await getOverview(userA, A.cuid)).hosts[0]?.verifiedAt,
+        ).toBeNull();
+      },
+    );
+
     it("does not look at the key file again within 24 hours", async () => {
       const f = fakes();
       await readyProject(f);
@@ -668,14 +732,18 @@ describeIntegration("IndexNow", () => {
     /** What a daily crawl does with a project's sitemap. */
     async function crawl(
       f: ReturnType<typeof fakes>,
-      entries: Array<{ url: string; lastmod: string | null }>,
+      entries: Array<{ url: string; lastmod: string | null; sitemap?: string }>,
+      { complete = false }: { complete?: boolean } = {},
     ) {
       await recordSuccessfulSitemapCrawl(
         A.id,
         "https://example.com/sitemap.xml",
         entries,
       );
-      return recordSitemapCrawl(asSystem("test"), A.id, entries, f.deps.now());
+      return recordSitemapCrawl(asSystem("test"), A.id, entries, {
+        now: f.deps.now(),
+        complete,
+      });
     }
 
     async function autoRun(f: ReturnType<typeof fakes>) {
@@ -736,23 +804,31 @@ describeIntegration("IndexNow", () => {
       const f = fakes();
       await readyProject(f);
       await updateSettings(userA, A.cuid, { autoSubmit: true });
-      await crawl(f, [entry("a", "2026-12-01")]);
+      await crawl(f, [entry("a", "2026-12-01")]); // the baseline
       await autoRun(f);
-      expect(f.calls).toHaveLength(1);
+      expect(f.calls).toHaveLength(0);
 
       f.advanceDays(1);
-      await crawl(f, [entry("a", "2026-12-01")]);
+      await crawl(f, [entry("a", "2026-12-01")]); // same date: no change
       await autoRun(f);
       f.advanceDays(1);
       await crawl(f, [entry("a", "2026-11-15")]); // earlier: no change
       await autoRun(f);
-      expect(f.calls).toHaveLength(1);
+      expect(f.calls).toHaveLength(0);
 
       f.advanceDays(1);
       await crawl(f, [entry("a", "2026-12-05")]);
       await autoRun(f);
+      expect(f.calls).toHaveLength(1);
+      expect(f.calls[0]?.body.urlList).toEqual(["https://example.com/a"]);
+
+      f.advanceDays(1);
+      await crawl(f, [entry("a", "2026-12-05")]); // sent already
+      await autoRun(f);
+      f.advanceDays(1);
+      await crawl(f, [entry("a", "2026-12-08")]);
+      await autoRun(f);
       expect(f.calls).toHaveLength(2);
-      expect(f.calls[1]?.body.urlList).toEqual(["https://example.com/a"]);
     });
 
     it("does not treat a sitemap that gains dates as all changed", async () => {
@@ -772,14 +848,13 @@ describeIntegration("IndexNow", () => {
       const f = fakes();
       await readyProject(f);
       await updateSettings(userA, A.cuid, { autoSubmit: true });
-      await crawl(f, [entry("a")]);
+      await crawl(f, [entry("a")]); // the baseline
       await autoRun(f);
       f.advanceDays(1);
       await crawl(f, [entry("a"), entry("b")]);
       await autoRun(f);
 
       expect(f.calls.map((call) => call.body.urlList)).toEqual([
-        ["https://example.com/a"],
         ["https://example.com/b"],
       ]);
       const overview = await getOverview(userA, A.cuid, f.deps);
@@ -832,9 +907,10 @@ describeIntegration("IndexNow", () => {
       const f = fakes();
       await readyProject(f);
       await updateSettings(userA, A.cuid, { autoSubmit: true });
+      // Switched on before any crawl: this one only sets the baseline.
       await crawl(f, [entry("c1", "2026-11-01"), entry("c2", "2026-11-01")]);
-      await autoRun(f); // two new URLs, still the first run: sent
-      f.calls.length = 0;
+      expect(await autoRun(f)).toMatchObject({ status: "done", sent: 0 });
+      expect(f.calls).toHaveLength(0);
       await updateSettings(userA, A.cuid, { autoDailyCap: 2 });
 
       const sitemap = [
@@ -873,21 +949,224 @@ describeIntegration("IndexNow", () => {
       ]);
     });
 
-    it("counts only accepted URLs against the daily limit", async () => {
+    it("counts every automatic URL of the day against the limit, accepted or not", async () => {
       const f = fakes();
       await readyProject(f);
       await updateSettings(userA, A.cuid, {
         autoSubmit: true,
         autoDailyCap: 2,
       });
+      await crawl(f, [entry("seed")]); // the baseline
+      await crawl(f, [entry("seed"), entry("a"), entry("b")]);
       f.answers.push(
         { status: 403, failure: null }, // key refused: nothing was taken
       );
-      await crawl(f, [entry("a"), entry("b")]);
       expect(await autoRun(f)).toMatchObject({ status: "done", sent: 0 });
 
-      // Pending again, and the limit is still whole.
+      // Still pending, but the day's two URLs are used up: an outage is not
+      // retried without end.
+      expect(await autoRun(f)).toMatchObject({
+        status: "done",
+        sent: 0,
+        deferred: 2,
+      });
+      expect(f.calls).toHaveLength(1);
+
+      f.advanceDays(1);
+      await crawl(f, [entry("seed"), entry("a"), entry("b")]);
       expect(await autoRun(f)).toMatchObject({ status: "done", sent: 2 });
+    });
+
+    it("sends nothing when automatic submit is switched on before the first crawl of 800 URLs", async () => {
+      const f = fakes();
+      await readyProject(f);
+      await updateSettings(userA, A.cuid, { autoSubmit: true });
+      const all = Array.from({ length: 800 }, (_, i) =>
+        entry(`s${i}`, "2026-11-01"),
+      );
+
+      const first = await crawl(f, all);
+      expect(first).toEqual({ recorded: 800, queued: false });
+      expect(await autoRun(f)).toMatchObject({ status: "done", sent: 0 });
+      f.advanceDays(1);
+      await crawl(f, all);
+      expect(await autoRun(f)).toMatchObject({ status: "done", sent: 0 });
+      expect(f.calls).toHaveLength(0);
+      expect(await submissionsOf(A.id)).toHaveLength(0);
+
+      // The baseline is set once; what comes after it is announced.
+      f.advanceDays(1);
+      await crawl(f, [...all, entry("fresh")]);
+      expect(await autoRun(f)).toMatchObject({ status: "done", sent: 1 });
+      expect(f.calls[0]?.body.urlList).toEqual(["https://example.com/fresh"]);
+    });
+
+    it("keeps the baseline pending until a crawl, and drops it when switched off", async () => {
+      const f = fakes();
+      await readyProject(f);
+      const pending = async () =>
+        (
+          await db
+            .select()
+            .from(indexnowKeys)
+            .where(eq(indexnowKeys.projectId, A.id))
+        )[0]?.baselinePending;
+
+      await updateSettings(userA, A.cuid, { autoSubmit: true });
+      expect(await pending()).toBe(true);
+      await updateSettings(userA, A.cuid, { autoSubmit: false });
+      expect(await pending()).toBe(false);
+      await updateSettings(userA, A.cuid, { autoSubmit: true });
+      await crawl(f, [entry("a")]);
+      expect(await pending()).toBe(false);
+    });
+
+    it("records only the project's own hosts, so foreign sitemap URLs never take room", async () => {
+      const f = fakes();
+      await readyProject(f);
+      await updateSettings(userA, A.cuid, {
+        autoSubmit: true,
+        autoDailyCap: 500,
+      });
+      await crawl(f, [entry("seed")]); // the baseline
+      const foreign = Array.from({ length: 600 }, (_, i) => ({
+        url: `https://shop.example.com/p${i}`,
+        lastmod: null,
+      }));
+      const own = Array.from({ length: 10 }, (_, i) => entry(`own${i}`));
+
+      await crawl(f, [entry("seed"), ...foreign, ...own]);
+
+      const rows = await db
+        .select()
+        .from(indexnowUrlState)
+        .where(eq(indexnowUrlState.projectId, A.id));
+      expect(rows.some((row) => row.url.includes("shop."))).toBe(false);
+      expect(await autoRun(f)).toMatchObject({
+        status: "done",
+        sent: 10,
+        deferred: 0,
+        dailyCap: 500,
+      });
+      expect(f.calls[0]?.body.urlList).toHaveLength(10);
+    });
+
+    it("leaves URLs of an unconfirmed host out of the room and the counts", async () => {
+      const f = fakes();
+      await readyProject(f); // only example.com is confirmed, www is not
+      await updateSettings(userA, A.cuid, {
+        autoSubmit: true,
+        autoDailyCap: 5,
+      });
+      await crawl(f, [entry("seed")]);
+      const www = Array.from({ length: 20 }, (_, i) => ({
+        url: `https://www.example.com/w${i}`,
+        lastmod: null,
+      }));
+      await crawl(f, [entry("seed"), ...www, entry("bare1"), entry("bare2")]);
+
+      expect(await autoRun(f)).toMatchObject({
+        status: "done",
+        sent: 2,
+        deferred: 0,
+      });
+      expect(f.calls[0]?.body.urlList.sort()).toEqual([
+        "https://example.com/bare1",
+        "https://example.com/bare2",
+      ]);
+      // The page still shows what waits on both hosts.
+      expect((await getOverview(userA, A.cuid, f.deps)).pending.new).toBe(20);
+    });
+
+    it("forgets URLs a complete crawl no longer lists, but not pasted ones", async () => {
+      const f = fakes();
+      await readyProject(f);
+      await crawl(f, [entry("stays"), entry("leaves")]);
+      await submitUrls(
+        userA,
+        A.cuid,
+        { source: "pasted", urls: ["https://example.com/pasted"] },
+        f.deps,
+      );
+      f.advanceDays(1);
+
+      await crawl(f, [entry("stays")]); // not complete: nothing is forgotten
+      expect(await stateOf(A.id, "https://example.com/leaves")).toBeDefined();
+
+      f.advanceDays(1);
+      await crawl(f, [entry("stays")], { complete: true });
+      expect(await stateOf(A.id, "https://example.com/leaves")).toBeUndefined();
+      expect(await stateOf(A.id, "https://example.com/stays")).toBeDefined();
+      expect(await stateOf(A.id, "https://example.com/pasted")).toBeDefined();
+    });
+
+    describe("a sitemap that stamps every URL with the build time", () => {
+      const stamped = (count: number, stamp: (i: number) => string) =>
+        Array.from({ length: count }, (_, i) => entry(`b${i}`, stamp(i)));
+
+      it("announces only new URLs after a rebuild, not the whole site", async () => {
+        const f = fakes();
+        await readyProject(f);
+        await updateSettings(userA, A.cuid, { autoSubmit: true });
+        const minutes = (base: string) => (i: number) =>
+          `${base}T10:${String(i % 50).padStart(2, "0")}:00Z`;
+        await crawl(f, stamped(100, minutes("2026-11-01"))); // baseline
+        f.advanceDays(1);
+        // A rebuild: every URL carries a later stamp, and one page is new.
+        await crawl(f, [
+          ...stamped(100, minutes("2026-11-02")),
+          entry("brand-new", "2026-11-02T10:00:00Z"),
+        ]);
+
+        expect(await autoRun(f)).toMatchObject({ status: "done", sent: 1 });
+        expect(f.calls[0]?.body.urlList).toEqual([
+          "https://example.com/brand-new",
+        ]);
+        expect(
+          (await getOverview(userA, A.cuid, f.deps)).pending.sitemapHasLastmod,
+        ).toBe(false);
+      });
+
+      it("keeps real dates: a sitemap with spread-out dates still reports changes", async () => {
+        const f = fakes();
+        await readyProject(f);
+        await updateSettings(userA, A.cuid, { autoSubmit: true });
+        const day = (i: number) =>
+          `2026-10-${String((i % 28) + 1).padStart(2, "0")}`;
+        await crawl(f, stamped(40, day)); // baseline
+        f.advanceDays(1);
+        await crawl(f, [
+          ...stamped(39, day),
+          entry("b39", "2026-12-01"), // the one page that changed
+        ]);
+
+        expect(await autoRun(f)).toMatchObject({ status: "done", sent: 1 });
+        expect(f.calls[0]?.body.urlList).toEqual(["https://example.com/b39"]);
+      });
+
+      it("judges each sitemap on its own", async () => {
+        const f = fakes();
+        await readyProject(f);
+        await updateSettings(userA, A.cuid, { autoSubmit: true });
+        const real = (i: number) =>
+          `2026-09-${String((i % 28) + 1).padStart(2, "0")}`;
+        const mixed = (stamp: string, realDate: string) => [
+          ...Array.from({ length: 30 }, (_, i) => ({
+            ...entry(`built${i}`, stamp),
+            sitemap: "https://example.com/built.xml",
+          })),
+          ...Array.from({ length: 30 }, (_, i) => ({
+            ...entry(`real${i}`, i === 0 ? realDate : real(i)),
+            sitemap: "https://example.com/real.xml",
+          })),
+        ];
+        await crawl(f, mixed("2026-11-01T10:00:00Z", "2026-09-01"));
+        f.advanceDays(1);
+        await crawl(f, mixed("2026-11-02T10:00:00Z", "2026-12-01"));
+
+        expect(await autoRun(f)).toMatchObject({ status: "done", sent: 1 });
+        expect(f.calls[0]?.body.urlList).toEqual(["https://example.com/real0"]);
+      });
     });
 
     it("queues the daily job after a crawl only when automatic submit is on", async () => {
@@ -924,12 +1203,28 @@ describeIntegration("IndexNow", () => {
       expect(await autoRun(f)).toEqual({ status: "skipped", reason: "off" });
 
       await updateSettings(userA, A.cuid, { autoSubmit: true });
-      await crawl(f, [entry("a")]);
+      await crawl(f, [entry("a")]); // the baseline
+      expect(await autoRun(f)).toEqual({
+        status: "skipped",
+        reason: "no_verified_host",
+      });
+      expect(await submissionsOf(A.id)).toHaveLength(0); // nothing waits yet
+
+      await crawl(f, [entry("a"), entry("b")]);
       expect(await autoRun(f)).toEqual({
         status: "skipped",
         reason: "no_verified_host",
       });
       expect(f.calls).toHaveLength(0);
+      // The log says why nothing went out, so the page can show it.
+      const [row] = await submissionsOf(A.id);
+      expect(row).toMatchObject({
+        source: "auto",
+        result: "skipped",
+        error: "no_verified_host",
+        urlCount: 0,
+        deferredCount: 1,
+      });
 
       expect(await runAutoSubmit(asSystem("test"), 987_654, f.deps)).toEqual({
         status: "skipped",

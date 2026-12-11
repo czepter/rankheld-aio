@@ -25,7 +25,13 @@ import {
   normalizeIndexNowUrl,
 } from "~~/shared/utils/indexnow";
 
-import { hostsFor, isStale } from "./hosts";
+import {
+  hostsFor,
+  isStale,
+  isTransientKeyFileError,
+  projectHosts,
+  verifiedHosts,
+} from "./hosts";
 import { safeFetchTransport, type IndexNowTransport } from "./transport";
 import { verifyKeyFile, type KeyFileVerifier } from "./verify";
 
@@ -88,9 +94,11 @@ function refuse409(hosts: IndexNowHostState[]): never {
 
 /**
  * Checks every verified host whose last check is old, and stores what it finds.
- * A host that fails loses its verification.
+ * A host loses its verification when its key file is gone or wrong. A check
+ * that could not reach the file (no answer, a 5xx) keeps it, notes the error
+ * and leaves the check due, so the next run tries again.
  */
-async function recheckStaleHosts(
+export async function recheckStaleHosts(
   project: ProjectRow,
   row: keyRepo.IndexNowKeyRow,
   deps: IndexNowDeps,
@@ -107,16 +115,18 @@ async function recheckStaleHosts(
     }
     changed = true;
     const check = await deps.verifyKeyFile(state.host, row.key);
-    next.push(
-      check.ok
-        ? { ...state, lastCheckedAt: now.toISOString(), lastError: null }
-        : {
-            ...state,
-            verifiedAt: null,
-            lastCheckedAt: now.toISOString(),
-            lastError: check.error,
-          },
-    );
+    if (check.ok) {
+      next.push({ ...state, lastCheckedAt: now.toISOString(), lastError: null });
+    } else if (isTransientKeyFileError(check.error)) {
+      next.push({ ...state, lastError: check.error });
+    } else {
+      next.push({
+        ...state,
+        verifiedAt: null,
+        lastCheckedAt: now.toISOString(),
+        lastError: check.error,
+      });
+    }
   }
 
   if (changed) await keyRepo.updateHosts(project.id, next);
@@ -187,17 +197,18 @@ export type DispatchMeta = {
 };
 
 /**
- * Sends candidates for one project, one request per verified host. Throws 409
- * when no host is verified, before anything is sent.
+ * Sends candidates for one project, one request per verified host. `hosts` is
+ * the state after `recheckStaleHosts`. Throws 409 when no host is verified,
+ * before anything is sent.
  */
 export async function dispatchCandidates(
   project: ProjectRow,
   row: keyRepo.IndexNowKeyRow,
+  hosts: IndexNowHostState[],
   candidates: Candidate[],
   meta: DispatchMeta,
   deps: IndexNowDeps,
 ): Promise<Omit<SubmitResult, "remaining">> {
-  const hosts = await recheckStaleHosts(project, row, deps);
   const verified = new Set(
     hosts.filter((state) => state.verifiedAt).map((state) => state.host),
   );
@@ -302,6 +313,8 @@ async function expand(
   project: ProjectRow,
   input: SubmitInput,
   now: Date,
+  /** The hosts whose sitemap URLs a search engine can be told about. */
+  hosts: string[],
 ): Promise<{ candidates: Candidate[]; remaining: number }> {
   const candidates: Candidate[] = [];
   for (const url of input.urls ?? []) candidates.push({ url, lastmod: null });
@@ -324,11 +337,16 @@ async function expand(
       since,
       input.sitemap,
       room,
+      hosts,
     );
     for (const entry of pending) {
       candidates.push({ url: entry.url, lastmod: entry.sitemapLastmod });
     }
-    const counts = await urlStateRepo.countPending(project.id, since);
+    const counts = await urlStateRepo.countPending(
+      project.id,
+      since,
+      hosts,
+    );
     const total =
       input.sitemap === "new" ? counts.new : counts.new + counts.changed;
     remaining = Math.max(0, total - pending.length);
@@ -364,19 +382,22 @@ export async function previewSubmission(
   deps: Pick<IndexNowDeps, "now"> = defaultDeps,
 ): Promise<SubmitPreview> {
   const project = await requireOwnedProject(actor, projectCuid);
-  const { candidates, remaining } = await expand(project, input, deps.now());
+  const row = await keyRepo.findByProjectId(project.id);
+  const hosts = row ? hostsFor(project.rootUrl, row) : [];
+  const { candidates, remaining } = await expand(
+    project,
+    input,
+    deps.now(),
+    row ? verifiedHosts(hosts) : projectHosts(project.rootUrl),
+  );
   if (candidates.length === 0 && remaining === 0) {
     throw new ServiceError(400, "No URLs to submit");
   }
 
-  const row = await keyRepo.findByProjectId(project.id);
   if (!row) {
     return emptyPreview("no_key", remaining);
   }
-  const hosts = hostsFor(project.rootUrl, row);
-  const verified = new Set(
-    hosts.filter((state) => state.verifiedAt).map((state) => state.host),
-  );
+  const verified = new Set(verifiedHosts(hosts));
   if (verified.size === 0) return emptyPreview("no_verified_host", remaining);
 
   const known = new Set(hosts.map((state) => state.host));
@@ -437,7 +458,16 @@ export async function submitUrls(
   const project = await requireOwnedProject(actor, projectCuid);
   const row = await requireKey(project);
 
-  const { candidates, remaining } = await expand(project, input, deps.now());
+  // A stale host is checked first, so a key file that is gone is not used and
+  // sitemap URLs are only taken from hosts that can be sent to.
+  const hosts = await recheckStaleHosts(project, row, deps);
+  if (verifiedHosts(hosts).length === 0) refuse409(hosts);
+  const { candidates, remaining } = await expand(
+    project,
+    input,
+    deps.now(),
+    verifiedHosts(hosts),
+  );
   if (candidates.length === 0) {
     throw new ServiceError(400, "No URLs to submit");
   }
@@ -445,6 +475,7 @@ export async function submitUrls(
   const result = await dispatchCandidates(
     project,
     row,
+    hosts,
     candidates,
     {
       source: input.source,

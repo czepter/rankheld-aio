@@ -142,15 +142,29 @@ describe("processPageDiscovery sitemap fetches", () => {
     expect(mocks.recordSuccessfulSitemapCrawl).toHaveBeenCalledWith(
       3,
       "https://example.com/sitemap.xml",
-      expected,
+      expected.map((entry) => ({
+        ...entry,
+        sitemap: "https://example.com/sitemap.xml",
+      })),
     );
     // Both guessed paths answer with the same body here; the entries are one
     // set, and only URLs of the project's own domain are in it.
     expect(mocks.recordSitemapCrawl).toHaveBeenCalledTimes(1);
-    const [, projectId, entries] = mocks.recordSitemapCrawl.mock
-      .calls[0] as unknown as [unknown, number, typeof expected];
+    const [, projectId, entries, options] = mocks.recordSitemapCrawl.mock
+      .calls[0] as unknown as [
+      unknown,
+      number,
+      Array<(typeof expected)[number] & { sitemap?: string }>,
+      { complete: boolean },
+    ];
     expect(projectId).toBe(3);
-    expect(entries).toEqual(expected);
+    // Each entry says which sitemap listed it, for the build-stamp check.
+    expect(entries.map(({ url, lastmod }) => ({ url, lastmod }))).toEqual(
+      expected,
+    );
+    expect(entries.every((entry) => entry.sitemap)).toBe(true);
+    // Both guesses answered with a sitemap, none failed: the crawl is whole.
+    expect(options).toEqual({ complete: true });
   });
 
   it("does not fail the discovery when IndexNow cannot record the entries", async () => {
