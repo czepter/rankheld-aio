@@ -77,6 +77,7 @@ describe("serp-rankings detail DTOs", () => {
       keyword: "seo tool",
       device: "desktop",
       locationCode: 2276,
+      locationName: "Germany",
       languageCode: "de",
       source: "manual",
       targetPageUrl: null,
