@@ -1,6 +1,7 @@
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import * as queryInsightsRepo from "#server/repositories/query-insights.repo";
+import { resolveBrandScope } from "#server/services/gsc/brand";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { withDbRetry } from "#server/utils/db-retry";
 import { subtractDaysIso } from "#server/utils/date-window";
@@ -96,6 +97,8 @@ export async function getProjectQueryInsights(
     };
   }
 
+  const brandScope = await resolveBrandScope(project.id, filters.brand);
+
   const [buckets, opportunities] = await withDbRetry(() =>
     Promise.all([
       queryInsightsRepo.queryPositionBuckets(
@@ -103,6 +106,7 @@ export async function getProjectQueryInsights(
         scannedFrom,
         filters.endDate,
         filters.country,
+        brandScope,
       ),
       queryInsightsRepo.queryCtrOpportunities(
         propertyIds,
@@ -110,6 +114,7 @@ export async function getProjectQueryInsights(
         filters.endDate,
         filters.country,
         OPPORTUNITY_LIMIT,
+        brandScope,
       ),
     ]),
   );

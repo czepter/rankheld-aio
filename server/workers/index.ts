@@ -18,6 +18,7 @@ import { processRenderingDetection } from "./processors/rendering-detect";
 import { processPageStatusCheck } from "./processors/page-status-check";
 import { processCwvOnDiscovery } from "./processors/cwv-on-discovery";
 import { processCwvScheduled } from "./processors/cwv-scheduled";
+import { processBrandRollup } from "./processors/brand-rollup";
 import { processUnassignedKeywordDerive } from "./processors/unassigned-keyword-derive";
 import { processT2Derive } from "./processors/t2-derive";
 import { processOnpageRollup } from "./processors/onpage-rollup";
@@ -97,6 +98,8 @@ export async function startWorkers() {
   );
 
   queueWorkers.push(createWorker("t2-derive", processT2Derive, 4));
+
+  queueWorkers.push(createWorker("brand-rollup", processBrandRollup, 1));
 
   queueWorkers.push(createWorker("onpage-rollup", processOnpageRollup, 1));
 

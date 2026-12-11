@@ -103,6 +103,8 @@ describe("getProjectStrikingDistance", () => {
       "2026-11-07",
       "all",
       { minPosition: 5, maxPosition: 20, minImpressions: 10, limit: 100 },
+      // No brand filter: no scope reaches the repository.
+      undefined,
     );
   });
 

@@ -43,12 +43,14 @@ export function explicitStrikingDistanceRange(
 export function getStrikingDistanceRequestFilters(
   event: H3Event,
 ): StrikingDistanceFilters {
-  const { country, compare } = getProjectPerformanceRequestFilters(event);
+  const { country, compare, brand } =
+    getProjectPerformanceRequestFilters(event);
   const query = getQuery(event);
 
   return {
     country,
     compare,
+    brand,
     ...explicitStrikingDistanceRange(
       firstString(query.startDate),
       firstString(query.endDate),
