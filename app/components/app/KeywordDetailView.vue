@@ -32,6 +32,7 @@ const props = defineProps<{ source: KeywordDetailSource; routeId: string }>();
 
 const route = useRoute();
 const localePath = useLocalePath();
+const { $toast } = useNuxtApp();
 const { t } = useI18n();
 const projectId = route.params.project as string;
 const base = `/api/projects/${encodeURIComponent(projectId)}`;
@@ -424,8 +425,10 @@ async function onTrackCompetitor(domain: string) {
   try {
     await $fetch(`${base}/competitors`, { method: "POST", body: { domain } });
     await Promise.all([ranking.refresh(), competitorList.refresh()]);
+    $toast.success(t("serp.competitors.added", { domain }));
   } catch {
     trackCompetitorError.value = t("serp.detail.snapshot.trackCompetitorError");
+    $toast.error(t("serp.detail.snapshot.trackCompetitorError"));
   }
 }
 
