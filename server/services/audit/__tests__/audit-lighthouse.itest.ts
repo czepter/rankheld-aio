@@ -2,7 +2,11 @@ import { eq } from "drizzle-orm";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
-import { auditPages, auditRuns } from "#server/db/schema.postgres";
+import {
+  auditLighthouseRuns,
+  auditPages,
+  auditRuns,
+} from "#server/db/schema.postgres";
 import * as lighthouseRepo from "#server/repositories/audit-lighthouse-run.repo";
 import {
   makeDailyPage,
@@ -448,5 +452,57 @@ describeIntegration("audit Lighthouse", () => {
     await removeRunData(runId);
 
     expect(await lighthouseRepo.listByRun(runId)).toHaveLength(0);
+  });
+
+  it("fails measurements left pending for too long, and only those", async () => {
+    await insertPages([startPage(), ...pagesBelow("blog", 1)]);
+    await lighthouse.planAuditLighthouse(await fullRun(), publish);
+    const rows = await lighthouseRepo.listByRun(runId);
+    expect(rows).toHaveLength(4);
+
+    // Two rows lost their job: one row of a page that was never queued, one
+    // whose job was flushed. Two are recent and one of them is already done.
+    const old = new Date(Date.now() - 7 * 3_600_000);
+    for (const row of rows.slice(0, 2)) {
+      await db
+        .update(auditLighthouseRuns)
+        .set({ createdAt: old })
+        .where(eq(auditLighthouseRuns.id, row.id));
+    }
+    await lighthouse.recordMeasurement(
+      rows[3]!.id,
+      runId,
+      { performanceScore: 90, runDurationMs: 1_000 },
+      publish,
+    );
+    publish.mockClear();
+
+    const failed = await lighthouse.sweepStaleLighthouse(new Date(), publish);
+
+    expect(failed).toBe(2);
+    const after = await lighthouseRepo.listByRun(runId);
+    expect(after.map((row) => row.status)).toEqual([
+      "failed",
+      "failed",
+      "pending",
+      "done",
+    ]);
+    expect(after[0]).toMatchObject({
+      errorMessage: "STALE_PENDING",
+      runDurationMs: 0,
+    });
+    expect((await fullRun()).summary?.lighthouse).toMatchObject({
+      pending: 1,
+      done: 1,
+      failed: 2,
+    });
+    expect(publish).toHaveBeenCalledTimes(1);
+
+    // Nothing left to sweep.
+    expect(await lighthouse.sweepStaleLighthouse(new Date(), publish)).toBe(0);
+  });
+
+  it("sweeps nothing when nothing is pending", async () => {
+    expect(await lighthouse.sweepStaleLighthouse(new Date(), publish)).toBe(0);
   });
 });

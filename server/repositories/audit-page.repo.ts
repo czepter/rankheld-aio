@@ -541,7 +541,9 @@ export type LighthousePatternPage = LighthouseCandidate & {
  * pages first, each with the page that stands for it: the measurable page with
  * the most clicks since `clicksSince`, else the one the fewest links away from
  * the start, else the shortest URL. `exceptId` (the start page) stands for
- * nothing else. Pages without a path segment belong to no pattern.
+ * nothing else. Pages without a path segment belong to no pattern, nor do
+ * files at the root (`/index.html`, `/sitemap.xml`): a name with a dot is not
+ * a section.
  */
 export async function listLighthousePatterns(input: {
   runId: number;
@@ -561,7 +563,7 @@ export async function listLighthousePatterns(input: {
         ${auditPages.pageId} as page_id,
         ${auditPages.clickDepth} as click_depth,
         (${MEASURABLE}) as measurable,
-        substring(${auditPages.url} from '^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*(/[^/?#]+)') as segment
+        substring(${auditPages.url} from '^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*(/[^/?#.]+)(?:[/?#]|$)') as segment
       from ${auditPages}
       where ${auditPages.runId} = ${input.runId}
     ),

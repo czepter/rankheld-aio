@@ -84,8 +84,10 @@ export async function processAuditLighthouse(job: AuditLighthouseJob) {
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
     jobLog.warn({ err: error, url: row.url }, "audit Lighthouse run failed");
+    const jobError = toJobError(error);
     // Only the last attempt settles the row: an earlier one may still succeed.
-    if (isLastAttempt(job)) {
+    // A permanent error stops BullMQ after this attempt, so it settles too.
+    if (isLastAttempt(job) || jobError instanceof UnrecoverableError) {
       try {
         await recordFailedMeasurement(row.id, runId, {
           errorMessage,
@@ -98,6 +100,6 @@ export async function processAuditLighthouse(job: AuditLighthouseJob) {
         );
       }
     }
-    throw toJobError(error);
+    throw jobError;
   }
 }

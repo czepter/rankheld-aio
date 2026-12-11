@@ -159,6 +159,35 @@ export async function planAuditLighthouse(
   return { chosen: chosen.length, queued };
 }
 
+/**
+ * A measurement is settled within an hour or two of its run; one still pending
+ * after this long has lost its job (a crash between inserting the row and
+ * queuing it, or a queue that was flushed).
+ */
+export const LIGHTHOUSE_PENDING_MAX_AGE_HOURS = 6;
+
+/**
+ * Fails the measurements that are pending for too long and updates their
+ * runs. Returns how many measurements it failed.
+ */
+export async function sweepStaleLighthouse(
+  now: Date = new Date(),
+  publish: PublishAuditEvent = publishProjectEvent,
+): Promise<number> {
+  const before = new Date(
+    now.getTime() - LIGHTHOUSE_PENDING_MAX_AGE_HOURS * 3_600_000,
+  );
+  const failedRunIds = await lighthouseRepo.failStalePending(
+    before,
+    "STALE_PENDING",
+  );
+  for (const runId of new Set(failedRunIds)) {
+    const run = await runRepo.findById(runId);
+    if (run) await refreshSummary(run, publish);
+  }
+  return failedRunIds.length;
+}
+
 /* ── The Lighthouse job ─────────────────────────────────────────────────── */
 
 export async function findMeasurement(id: number) {
@@ -282,7 +311,15 @@ export async function exportAuditLighthouse(
       : parseDevice(options.device);
   const category = parseCategory(options.category);
 
-  const rows = (await lighthouseRepo.listWithPayloads(run.id)).filter(
+  // The payloads are the bulk of the rows: read them only when asked for.
+  const listed: Array<
+    Omit<lighthouseRepo.AuditLighthouseRunListed, "hasPayload"> & {
+      payloadGz?: Buffer | null;
+    }
+  > = options.payload
+    ? await lighthouseRepo.listWithPayloads(run.id)
+    : await lighthouseRepo.listByRun(run.id);
+  const rows = listed.filter(
     (row) =>
       row.status === "done" &&
       (!device || row.device === device) &&

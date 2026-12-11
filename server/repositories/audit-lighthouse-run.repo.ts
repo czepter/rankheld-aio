@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, lt, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { auditLighthouseRuns } from "#server/db/schema.postgres";
@@ -126,6 +126,33 @@ export async function markFailed(
       measuredAt: new Date(),
     })
     .where(eq(auditLighthouseRuns.id, id));
+}
+
+/**
+ * Settles the rows still pending since before `before` as failed and returns
+ * the run of each, one entry per row. Such a row has no job left that will fill it in: its
+ * job was lost, or it was never queued.
+ */
+export async function failStalePending(
+  before: Date,
+  errorMessage: string,
+): Promise<number[]> {
+  const rows = await db
+    .update(auditLighthouseRuns)
+    .set({
+      status: "failed",
+      errorMessage,
+      runDurationMs: 0,
+      measuredAt: new Date(),
+    })
+    .where(
+      and(
+        eq(auditLighthouseRuns.status, "pending"),
+        lt(auditLighthouseRuns.createdAt, before),
+      ),
+    )
+    .returning({ runId: auditLighthouseRuns.runId });
+  return rows.map((row) => row.runId);
 }
 
 export type AuditLighthouseCounts = {

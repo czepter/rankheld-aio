@@ -26,7 +26,8 @@ CREATE TABLE "audit_lighthouse_runs" (
 	"lighthouse_version" text,
 	"run_duration_ms" integer,
 	"error_message" text,
-	"measured_at" timestamp,
+	"measured_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "audit_lighthouse_runs_cuid_unique" UNIQUE("cuid"),
 	CONSTRAINT "audit_lighthouse_runs_run_id_audit_runs_id_fk" FOREIGN KEY ("run_id") REFERENCES "public"."audit_runs"("id") ON DELETE cascade
 );--> statement-breakpoint

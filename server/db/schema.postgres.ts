@@ -2302,7 +2302,10 @@ export const auditLighthouseRuns = pgTable(
     lighthouseVersion: text("lighthouse_version"),
     runDurationMs: integer("run_duration_ms"),
     errorMessage: text("error_message"),
-    measuredAt: timestamp("measured_at"),
+    measuredAt: timestamp("measured_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => ({
     runPageDevice: uniqueIndex(
