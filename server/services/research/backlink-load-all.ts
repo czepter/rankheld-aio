@@ -170,6 +170,7 @@ export async function estimateLoadAll(
   let expected = 0;
   let max = 0;
   let cachedBlocks = 0;
+  let held = false;
   let token: string | undefined;
   let tokenKnown = true;
   for (let index = 0; index < plan.blocks; index += 1) {
@@ -193,6 +194,8 @@ export async function estimateLoadAll(
       }
     } else {
       tokenKnown = false;
+      // A retry held back after a billed failure is not sent: say so.
+      held ||= await plan.prepared.blocked(r.ctx, window);
     }
   }
   return {
@@ -204,6 +207,7 @@ export async function estimateLoadAll(
         key: "backlinkBlocks",
         params: { blocks: plan.blocks, rows: plan.rows },
       },
+      ...(held ? [{ key: "retryBlocked" }] : []),
     ],
     pricesAsOf: BACKLINK_PRICES.asOf,
     cached: cachedBlocks === plan.blocks,

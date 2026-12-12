@@ -220,7 +220,16 @@ export async function estimateBacklinkTableRequest(
     });
   }
   const prepared = prepareTable(r, table, input);
-  return prepared.estimate(r.ctx, pageWindow(prepared));
+  const window = pageWindow(prepared);
+  const estimate = await prepared.estimate(r.ctx, window);
+  // A retry held back after a billed failure is not sent: say so.
+  if (!estimate.cached && (await prepared.blocked(r.ctx, window))) {
+    return {
+      ...estimate,
+      assumptions: [...estimate.assumptions, { key: "retryBlocked" }],
+    };
+  }
+  return estimate;
 }
 
 /**

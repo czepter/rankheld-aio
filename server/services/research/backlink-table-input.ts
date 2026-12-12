@@ -103,6 +103,8 @@ export type PreparedTable = {
     ctx: ProviderCallContext,
     window: TableWindow,
   ): Promise<ProviderCachedResult<BacklinkTableData> | null>;
+  /** Whether a retry is held back after a billed failure, so the call would not be sent. */
+  blocked(ctx: ProviderCallContext, window: TableWindow): Promise<boolean>;
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -427,6 +429,7 @@ export function prepareLinks(
     call: (ctx, w, options) => fetchBacklinkLinks(ctx, at(w), options),
     estimate: (ctx, w) => fetchBacklinkLinks.estimate(ctx, at(w)),
     peek: (ctx, w) => fetchBacklinkLinks.peek(ctx, at(w)),
+    blocked: (ctx, w) => fetchBacklinkLinks.blocked(ctx, at(w)),
   };
 }
 
@@ -490,6 +493,7 @@ export function prepareDomains(
     call: (ctx, w, options) => fetchBacklinkDomains(ctx, at(w), options),
     estimate: (ctx, w) => fetchBacklinkDomains.estimate(ctx, at(w)),
     peek: (ctx, w) => fetchBacklinkDomains.peek(ctx, at(w)),
+    blocked: (ctx, w) => fetchBacklinkDomains.blocked(ctx, at(w)),
   };
 }
 
@@ -552,6 +556,7 @@ export function preparePages(
     call: (ctx, w, options) => fetchBacklinkPages(ctx, at(w), options),
     estimate: (ctx, w) => fetchBacklinkPages.estimate(ctx, at(w)),
     peek: (ctx, w) => fetchBacklinkPages.peek(ctx, at(w)),
+    blocked: (ctx, w) => fetchBacklinkPages.blocked(ctx, at(w)),
   };
 }
 

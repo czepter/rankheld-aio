@@ -548,3 +548,39 @@ describeIntegration("'Alle laden' only runs when confirmed and watched", () => {
     });
   });
 });
+
+describeIntegration("a retry the gateway holds back", () => {
+  const held = { key: "retryBlocked" };
+
+  it("is marked on the estimate of a page and of 'Alle laden'", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      fake.links = tiedLinks(1200);
+      const page = { ...TARGET, kind: "links" as const };
+      const all = {
+        ...TARGET,
+        kind: "load_all" as const,
+        table: "links" as const,
+        rows: 1200,
+        mode: "all",
+      };
+      const estimate = (input: typeof page | typeof all) =>
+        tables.estimateBacklinkTableRequest(owner.id, project.cuid, input);
+      expect((await estimate(page)).assumptions).not.toContainEqual(held);
+      expect((await estimate(all)).assumptions).not.toContainEqual(held);
+
+      // The first page fails after being billed.
+      fake.failCall = { 0: 50000 };
+      await failure(() => tables.listBacklinks(owner.id, project.cuid, TARGET));
+      expect((await estimate(page)).assumptions).toContainEqual(held);
+
+      // So does the second block of a run.
+      fake.failCall = { 2: 50000 };
+      await exporter.exportBacklinkTable(owner.id, project.cuid, {
+        ...ALL,
+        rows: 1200,
+      });
+      expect((await estimate(all)).assumptions).toContainEqual(held);
+    });
+  });
+});
