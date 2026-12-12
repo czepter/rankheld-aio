@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  UMAMI_ORGANIC_REFERRER,
-  UMAMI_SEARCH_DOMAINS,
-} from "../providers/umami-fields";
+import { UMAMI_ORGANIC_REFERRER } from "../providers/umami-fields";
 import { dayRangeInZone } from "../providers/windows";
 
 const iso = ({ startAt, endAt }: { startAt: number; endAt: number }) => [
@@ -34,18 +31,83 @@ describe("a day in the website's time zone", () => {
   });
 });
 
+describe("zones that change their clocks at midnight", () => {
+  const dayIn = (timeZone: string, time: number) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone }).format(time);
+
+  it.each(["America/Santiago", "America/Havana", "Atlantic/Azores"])(
+    "%s: every day starts with its first instant",
+    (timeZone) => {
+      const wrong: string[] = [];
+      for (
+        let time = Date.parse("2026-01-01T12:00:00Z");
+        time < Date.parse("2027-01-01T00:00:00Z");
+        time += 86_400_000
+      ) {
+        const day = new Date(time).toISOString().slice(0, 10);
+        const { startAt, endAt } = dayRangeInZone(day, timeZone);
+        if (
+          dayIn(timeZone, startAt) !== day ||
+          dayIn(timeZone, startAt - 1) >= day ||
+          dayIn(timeZone, endAt) !== day ||
+          dayIn(timeZone, endAt + 1) <= day
+        ) {
+          wrong.push(day);
+        }
+      }
+      expect(wrong).toEqual([]);
+    },
+  );
+
+  it("starts a Santiago day at one o'clock when midnight is skipped", () => {
+    expect(iso(dayRangeInZone("2026-09-06", "America/Santiago"))).toEqual([
+      "2026-09-06T04:00:00.000Z",
+      "2026-09-07T02:59:59.999Z",
+    ]);
+  });
+});
+
 describe("the organic search filter", () => {
   const expression = new RegExp(UMAMI_ORGANIC_REFERRER.slice(3), "i");
 
-  it("matches every listed search engine and country domain", () => {
-    for (const domain of [...UMAMI_SEARCH_DOMAINS, "google.de", "yandex.ru"]) {
-      expect(expression.test(domain)).toBe(true);
+  it("matches every search engine, its country domains and subdomains", () => {
+    for (const domain of [
+      "baidu.com",
+      "bing.com",
+      "cn.bing.com",
+      "duckduckgo.com",
+      "ecosia.org",
+      "google.com",
+      "google.de",
+      "google.co.uk",
+      "google.com.br",
+      "news.google.com",
+      "msn.com",
+      "search.brave.com",
+      "yandex.ru",
+      "yandex.com.tr",
+    ]) {
+      expect([domain, expression.test(domain)]).toEqual([domain, true]);
     }
   });
 
-  it("leaves other referrers out", () => {
-    for (const domain of ["example.test", "bingXcom", "chatgpt.com"]) {
-      expect(expression.test(domain)).toBe(false);
+  it("leaves other referrers out, also ones that only contain a name", () => {
+    for (const domain of [
+      "example.test",
+      "bingXcom",
+      "chatgpt.com",
+      "notgoogle.de",
+      "climbing.com",
+      "google.example.test",
+      "bing.com.example.test",
+      "notsearch.brave.com",
+      "myyandex.ru",
+    ]) {
+      expect([domain, expression.test(domain)]).toEqual([domain, false]);
     }
+  });
+
+  it("holds no comma, which would read as a list of values", () => {
+    expect(UMAMI_ORGANIC_REFERRER).not.toContain(",");
   });
 });

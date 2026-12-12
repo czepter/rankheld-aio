@@ -37,7 +37,14 @@ export const UMAMI_SEARCH_DOMAINS = [
   "yandex.",
 ] as const;
 
+/**
+ * A name ending in a dot stands for every country domain of it: `google.de`,
+ * `google.co.uk`. Written without commas, which would split the filter value.
+ */
+const COUNTRY_DOMAIN = "([a-z][a-z][a-z]?|com?\\.[a-z][a-z])";
+
+const anchored = (domain: string) =>
+  `(^|\\.)${domain.replaceAll(".", "\\.")}${domain.endsWith(".") ? COUNTRY_DOMAIN : ""}$`;
+
 /** The value of the `referrer` filter: `re.` marks a regular expression. */
-export const UMAMI_ORGANIC_REFERRER = `re.${UMAMI_SEARCH_DOMAINS.map((domain) =>
-  domain.replaceAll(".", "\\."),
-).join("|")}`;
+export const UMAMI_ORGANIC_REFERRER = `re.${UMAMI_SEARCH_DOMAINS.map(anchored).join("|")}`;

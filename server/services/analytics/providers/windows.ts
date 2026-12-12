@@ -67,11 +67,18 @@ export function dayRangeInZone(
     minute: "2-digit",
     second: "2-digit",
   });
-  const midnight = (utcMidnight: number) => {
-    const guess = utcMidnight - zoneOffset(utcMidnight, format);
-    // The offset at the guess is the one that applies when they differ.
-    return utcMidnight - zoneOffset(guess, format);
+  // The first instant of a day. Midnight is read with the offset from before
+  // and from after it; the earliest reading that falls on the day is its start.
+  // That covers a midnight the clock skips and one it shows twice.
+  const startOf = (utcMidnight: number) => {
+    const readings = [-DAY_MS, DAY_MS]
+      .map((shift) => utcMidnight - zoneOffset(utcMidnight + shift, format))
+      .sort((a, b) => a - b);
+    const onTheDay = readings.find(
+      (time) => time + zoneOffset(time, format) >= utcMidnight,
+    );
+    return onTheDay ?? readings.at(-1)!;
   };
   const utc = Date.parse(`${day}T00:00:00Z`);
-  return { startAt: midnight(utc), endAt: midnight(utc + DAY_MS) - 1 };
+  return { startAt: startOf(utc), endAt: startOf(utc + DAY_MS) - 1 };
 }
