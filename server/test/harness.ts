@@ -128,6 +128,10 @@ const TABLES = [
   // metric or a history row never survives into another test.
   "project_keyword_metrics",
   "research_searches",
+  // Backlink archive (RANKH-54). Both cascade from projects; named so a
+  // snapshot or a claim never survives into another test.
+  "backlink_snapshots",
+  "backlink_archive_runs",
 ] as const;
 
 /**

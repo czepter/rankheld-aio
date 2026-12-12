@@ -208,6 +208,12 @@ export const projects = pgTable(
     // (`instagram.com/brand`, see shared/utils/own-profiles.ts). Organic
     // results on them count as the project's own; matched at read time.
     ownProfileUrls: text("own_profile_urls").array().notNull().default([]),
+    // The own-domain backlink archive (RANKH-54): off | weekly | daily. Paid and
+    // scheduled, so it starts only when the user switches it on.
+    backlinkArchiveInterval: text("backlink_archive_interval")
+      .$type<"off" | "weekly" | "daily">()
+      .notNull()
+      .default("off"),
     ...timestamps,
   },
   (table) => ({
@@ -2783,5 +2789,83 @@ export const researchSearches = pgTable(
       table.kind,
       table.lastRunAt.desc(),
     ),
+  }),
+);
+
+/**
+ * One row per project and UTC day with the backlink figures of the project's
+ * own domain (RANKH-54), always for all links (the spam switch off) and the
+ * scope `subdomains`, so the archive does not depend on a display setting.
+ * Plain table: at most one row a day, kept for good (no retention).
+ */
+export const backlinkSnapshots = pgTable(
+  "backlink_snapshots",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    // scheduled | manual | provider_history
+    source: text("source").notNull(),
+    backlinks: integer("backlinks"),
+    referringDomains: integer("referring_domains"),
+    referringPages: integer("referring_pages"),
+    rank: integer("rank"),
+    backlinksSpamScore: integer("backlinks_spam_score"),
+    targetSpamScore: integer("target_spam_score"),
+    brokenBacklinks: integer("broken_backlinks"),
+    brokenPages: integer("broken_pages"),
+    newBacklinks: integer("new_backlinks"),
+    lostBacklinks: integer("lost_backlinks"),
+    newReferringDomains: integer("new_referring_domains"),
+    lostReferringDomains: integer("lost_referring_domains"),
+    ledgerEntryId: bigint("ledger_entry_id", { mode: "number" }).references(
+      () => providerCostEntries.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    projectDayUnique: uniqueIndex("backlink_snapshots_project_day_unique").on(
+      table.projectId,
+      table.day,
+    ),
+  }),
+);
+
+/**
+ * One row per project and UTC day for the archive cron (RANKH-54). Inserted
+ * before the paid request is sent, so a retry of the same job, a stalled job
+ * that runs again or a second cron run finds it and sends nothing: the
+ * request may have been billed even when its job did not finish. A run that
+ * is known to have cost nothing (a skip, a refused request) removes its claim
+ * or leaves a `skipped_*` state that the next run of the day may replace.
+ */
+export const backlinkArchiveRuns = pgTable(
+  "backlink_archive_runs",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    // started | done | failed | skipped_disabled | skipped_spend | skipped_not_activated | skipped_provider
+    state: text("state").notNull(),
+    // A public reason code of the outcome, for example `spend_limit_reached`.
+    code: text("code"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    projectDayUnique: uniqueIndex(
+      "backlink_archive_runs_project_day_unique",
+    ).on(table.projectId, table.day),
   }),
 );

@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, ne } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { projects, user } from "#server/db/schema.postgres";
@@ -291,4 +291,37 @@ export async function listIdentityByIds(
     .select({ id: projects.id, cuid: projects.cuid, name: projects.name })
     .from(projects)
     .where(inArray(projects.id, ids));
+}
+
+export type BacklinkArchiveInterval = "off" | "weekly" | "daily";
+
+export async function updateBacklinkArchiveIntervalById(
+  projectId: number,
+  interval: BacklinkArchiveInterval,
+): Promise<void> {
+  await db
+    .update(projects)
+    .set({ backlinkArchiveInterval: interval })
+    .where(eq(projects.id, projectId));
+}
+
+/** Projects that record their backlink figures (RANKH-54): the cron's candidates, `interval` not `off`. */
+export async function listWithBacklinkArchive(): Promise<
+  {
+    id: number;
+    cuid: string;
+    rootUrl: string;
+    interval: BacklinkArchiveInterval;
+  }[]
+> {
+  const rows = await db
+    .select({
+      id: projects.id,
+      cuid: projects.cuid,
+      rootUrl: projects.rootUrl,
+      interval: projects.backlinkArchiveInterval,
+    })
+    .from(projects)
+    .where(ne(projects.backlinkArchiveInterval, "off"));
+  return rows;
 }
