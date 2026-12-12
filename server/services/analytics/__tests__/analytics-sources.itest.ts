@@ -637,6 +637,73 @@ describeIntegration("analytics sources reached with a token", () => {
     });
   });
 
+  it("fetches the whole history again when an Umami site gets another time zone", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+    try {
+      fakeAnalyticsServer(fakeUmami({ token: TOKEN, days: days() }));
+      const created = await createTokenConnection(userId, {
+        provider: "umami",
+        hosting: "own",
+        baseUrl: "https://umami.example.test",
+        token: TOKEN,
+      });
+      const connect = (timeZone: string, reconnect?: boolean) =>
+        connectAnalyticsSource(userId, projectCuid, {
+          provider: "umami",
+          connectionId: created.id,
+          siteId: FAKE_UMAMI_WEBSITE,
+          timeZone,
+          reconnect,
+        });
+      const backfill = async () => {
+        const [row] = await db.select().from(projectAnalyticsSources);
+        await runAnalyticsSyncJob(
+          "backfill",
+          { analyticsSourceId: row!.id, projectId },
+          { now: NOW },
+        );
+      };
+      const stored = async () =>
+        (
+          await db
+            .select()
+            .from(analyticsDaily)
+            .orderBy(asc(analyticsDaily.date))
+        ).map((row) => [row.date, row.sessions]);
+
+      await connect("Europe/Berlin");
+      await backfill();
+      // A day older than the backfill reaches: it cannot be fetched again.
+      const [first] = await db.select().from(analyticsDaily).limit(1);
+      await db
+        .insert(analyticsDaily)
+        .values({ ...first!, date: "2024-03-01", sessions: 7 });
+
+      // The same zone keeps what is stored.
+      await connect("Europe/Berlin", true);
+      expect(await stored()).toHaveLength(4);
+
+      const recut = days();
+      recut["2025-06-10"]!.visits = 77;
+      fakeAnalyticsServer(
+        fakeUmami({ token: TOKEN, days: recut, timeZone: "Asia/Tokyo" }),
+      );
+      await connect("Asia/Tokyo", true);
+      expect(await stored()).toEqual([["2024-03-01", 7]]);
+      expect(await db.select().from(analyticsDailyLandingPage)).toEqual([]);
+
+      await backfill();
+      expect(await stored()).toEqual([
+        ["2024-03-01", 7],
+        ["2025-06-10", 77],
+        ["2026-07-13", 20],
+        ["2026-07-14", 30],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("never stores Matomo's row of everything past its limit, and notes it", async () => {
     fakeAnalyticsServer(
       fakeMatomo({ token: TOKEN, days: days(), othersRow: true }),

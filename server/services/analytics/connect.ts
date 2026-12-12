@@ -23,7 +23,7 @@ import type {
   AnalyticsTokenProviderId,
 } from "~~/shared/utils/analytics-sources";
 
-import { todayInZone } from "./sync";
+import { backfillWindows, todayInZone } from "./sync";
 import {
   pruneAbandonedGaConnections,
   pruneAbandonedTokenConnections,
@@ -389,6 +389,16 @@ export async function connectAnalyticsSource(
   const previousGaConnectionId = existing?.gaConnectionId ?? null;
   const previousTokenConnectionId = existing?.tokenConnectionId ?? null;
 
+  const timeZone = source.needsTimeZone
+    ? input.timeZone!
+    : (details.timeZone ?? input.timeZone ?? null);
+  // The stored days were cut in the old zone: the backfill must not skip them.
+  // Days older than it reaches stay, as they cannot be fetched again.
+  if (target && source.needsTimeZone && target.timeZone !== timeZone) {
+    const [oldest] = backfillWindows(new Date(), backfillMonths, timeZone);
+    await analyticsDailyRepo.deleteRowsFrom(target.id, oldest!.from);
+  }
+
   const values = {
     provider,
     gaConnectionId: connection.gaConnectionId,
@@ -398,9 +408,7 @@ export async function connectAnalyticsSource(
     siteName: details.siteName,
     accountName: details.accountName,
     currency: details.currency,
-    timeZone: source.needsTimeZone
-      ? input.timeZone!
-      : (details.timeZone ?? input.timeZone ?? null),
+    timeZone,
     backfillMonths,
     backfillStatus: "queued",
     lastSyncStatus: "queued",

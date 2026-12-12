@@ -169,6 +169,31 @@ export async function deleteStaleLandingPageRows(
     .execute();
 }
 
+/** Removes both levels from `from` on, ahead of fetching those days anew. */
+export async function deleteRowsFrom(
+  analyticsSourceId: number,
+  from: string,
+): Promise<void> {
+  await db
+    .delete(analyticsDaily)
+    .where(
+      and(
+        eq(analyticsDaily.analyticsSourceId, analyticsSourceId),
+        gte(analyticsDaily.date, from),
+      ),
+    )
+    .execute();
+  await db
+    .delete(analyticsDailyLandingPage)
+    .where(
+      and(
+        eq(analyticsDailyLandingPage.analyticsSourceId, analyticsSourceId),
+        gte(analyticsDailyLandingPage.date, from),
+      ),
+    )
+    .execute();
+}
+
 /** First and last stored day of `analytics_daily`, or null without data. */
 export async function dateBounds(
   analyticsSourceId: number,
