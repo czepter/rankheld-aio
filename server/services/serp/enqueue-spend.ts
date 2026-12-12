@@ -41,6 +41,12 @@ export type RankCheckBatchPlan = {
    * (`serp_day_withheld`). Call it before posting.
    */
   withhold(postedOn: Date): Promise<void>;
+  /**
+   * The projects that paid for these units' tasks now see the day: removes a
+   * withheld row an earlier check of the same day left behind. Call it once the
+   * ledger holds the charges.
+   */
+  charged(unitIds: readonly number[], postedOn: Date): Promise<void>;
   /** The provider took at least one task: the money is spent, `finish` must not give it back unsettled. */
   markPosted(): void;
   /** Settles the reservations from what the ledger recorded. Passed to `recordPostedSerpTasks`. */
@@ -60,15 +66,18 @@ export type RankCheckBatchPlan = {
 export type SkipCollector = {
   /** Units the limits kept out of the batch entirely. */
   readonly unitsSkipped: number;
-  add(projectId: number, scope: SpendScope, unitId: number): void;
+  /** `projectId` null: nobody tracks the unit, only an instance limit held it back. */
+  add(projectId: number | null, scope: SpendScope, unitId: number): void;
   countUnit(): void;
   flush(now: Date): Promise<void>;
 };
 
-export function createSkipCollector(): SkipCollector {
+export function createSkipCollector(
+  feature: "rank_tracking" | "search_volume" = "rank_tracking",
+): SkipCollector {
   const byKey = new Map<
     string,
-    { projectId: number; scope: SpendScope; units: Set<number> }
+    { projectId: number | null; scope: SpendScope; units: Set<number> }
   >();
   let unitsSkipped = 0;
   return {
@@ -93,7 +102,7 @@ export function createSkipCollector(): SkipCollector {
       await spendSkipRepo.recordSkips(
         [...byKey.values()].map((entry) => ({
           projectId: entry.projectId,
-          feature: "rank_tracking",
+          feature,
           scope: entry.scope,
           periodStart: monthStart,
           units: entry.units.size,
@@ -149,7 +158,7 @@ export async function planRankCheckBatch(
   for (const input of batch) {
     const unitId = unitIdOf(input);
     const decision = reservation.decisions.get(unitId);
-    if (!decision || decision.payers.length === 0) {
+    if (!decision || !decision.admitted) {
       // Nobody can pay: not posted, and the reason is kept for every tracker.
       if (decision && decision.refused.length > 0) {
         skips.countUnit();
@@ -172,8 +181,7 @@ export async function planRankCheckBatch(
     }
   }
 
-  let posted = false;
-  let settled = false;
+  const lifecycle = reservationLifecycle(reservation);
   return {
     postable,
     payingProjects,
@@ -187,9 +195,41 @@ export async function planRankCheckBatch(
           date: day,
         }));
       });
-      // A project that was not charged for the task does not see its result.
-      await serpDayWithheldRepo.insertIgnoringDuplicates(rows);
+      // A project that was not charged for the task does not see its result
+      // (unless it was charged for this unit earlier the same day).
+      await serpDayWithheldRepo.insertUnlessCharged(rows);
     },
+    async charged(unitIds, postedOn) {
+      const day = postedOn.toISOString().slice(0, 10);
+      await serpDayWithheldRepo.deleteDays(
+        unitIds.flatMap((unitId) =>
+          (payingProjects.get(unitId) ?? []).map((projectId) => ({
+            projectId,
+            serpKeywordId: unitId,
+            date: day,
+          })),
+        ),
+      );
+    },
+    ...lifecycle,
+  };
+}
+
+/**
+ * What happens to a batch's reservations once the provider has been asked.
+ * Shared by every batch of scheduled paid tasks (rank checks, search volume).
+ */
+export function reservationLifecycle(reservation: RankCheckReservation): {
+  markPosted(): void;
+  settle(recorded: {
+    chargedByProject: ReadonlyMap<number, number>;
+    actualUsd: number;
+  }): Promise<void>;
+  finish(): Promise<void>;
+} {
+  let posted = false;
+  let settled = false;
+  return {
     markPosted() {
       posted = true;
     },
@@ -199,12 +239,14 @@ export async function planRankCheckBatch(
     },
     async finish() {
       try {
+        // After a post without a successful settle nothing is given back: the
+        // reservations expire on their own, so spent money is never freed.
         if (!posted || settled) {
           await spendGuard.releaseRankChecks(reservation);
         }
         await spendGuard.notifyRankChecks(reservation);
       } catch (error) {
-        log.warn({ err: error }, "rank check reservation cleanup failed");
+        log.warn({ err: error }, "reservation cleanup failed");
       }
     },
   };

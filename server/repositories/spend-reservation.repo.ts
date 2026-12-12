@@ -122,3 +122,79 @@ export async function sweepExpired(now: Date): Promise<number> {
     .returning({ id: spendReservations.id });
   return rows.length;
 }
+
+/**
+ * What counts against the limits right now, read in ONE statement (one
+ * snapshot): the charges and actual cost already booked plus the open
+ * reservations. Reading them one after the other lets a settle commit in
+ * between (the reservation closes and the booking appears), and that money
+ * would count in neither read.
+ */
+export async function readCommittedSnapshot(
+  projectIds: number[],
+  period: { monthStart: string; day: string },
+  now: Date,
+): Promise<{
+  /** Charged this month plus open reservations, per project. */
+  projectMonth: Map<number, number>;
+  /** Actual provider cost of the day plus open worst-case provider cost. */
+  instanceDay: number;
+  instanceMonth: number;
+}> {
+  const ids =
+    projectIds.length === 0
+      ? sql`null`
+      : sql.join(
+          projectIds.map((id) => sql`${id}`),
+          sql`, `,
+        );
+  const nowText = now.toISOString();
+  const rows = await db.execute<{
+    projects: { project_id: number; usd: string }[];
+    actual_day: string;
+    actual_month: string;
+    reserved_actual: string;
+  }>(sql`
+    select
+      coalesce((
+        select json_agg(json_build_object('project_id', p.project_id, 'usd', p.usd))
+        from (
+          select project_id, sum(usd) as usd
+          from (
+            select project_id, charged_usd as usd
+              from provider_cost_daily
+             where project_id in (${ids})
+               and day >= ${period.monthStart}::date
+               and day <= ${period.day}::date
+            union all
+            select project_id, reserved_usd as usd
+              from spend_reservations
+             where state = 'open'
+               and expires_at > ${nowText}::timestamptz
+               and project_id in (${ids})
+          ) x
+          group by project_id
+        ) p
+      ), '[]'::json) as projects,
+      (select coalesce(sum(cost_usd), 0) from provider_actual_daily
+        where day = ${period.day}::date) as actual_day,
+      (select coalesce(sum(cost_usd), 0) from provider_actual_daily
+        where day >= ${period.monthStart}::date
+          and day <= ${period.day}::date) as actual_month,
+      (select coalesce(sum(reserved_actual_usd), 0) from spend_reservations
+        where state = 'open'
+          and expires_at > ${nowText}::timestamptz) as reserved_actual
+  `);
+  const row = rows[0];
+  const reservedActual = Number(row?.reserved_actual ?? 0);
+  return {
+    projectMonth: new Map(
+      (row?.projects ?? []).map((entry) => [
+        entry.project_id,
+        Number(entry.usd),
+      ]),
+    ),
+    instanceDay: Number(row?.actual_day ?? 0) + reservedActual,
+    instanceMonth: Number(row?.actual_month ?? 0) + reservedActual,
+  };
+}

@@ -1,5 +1,4 @@
 import * as projectSpendLimitRepo from "#server/repositories/project-spend-limit.repo";
-import * as providerCostRepo from "#server/repositories/provider-cost.repo";
 import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
 import { getInstanceSettings } from "#server/services/settings/instance-settings";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
@@ -89,31 +88,28 @@ export type Committed = {
   instanceMonth: number;
 };
 
-/** Spent plus open reservations, per the rules in the header. */
+/**
+ * Spent plus open reservations, per the rules in the header. Both are read in
+ * one statement: a settle that commits between two reads would close the
+ * reservation and book the spend, and the money would count in neither.
+ */
 export async function loadCommitted(
   projectIds: number[],
   now: Date,
 ): Promise<Committed> {
-  const { day, monthStart } = spendPeriods(now);
-  const [charged, reservedByProject, actualDay, actualMonth, reservedActual] =
-    await Promise.all([
-      providerCostRepo.sumChargedByProject(projectIds, monthStart, day),
-      spendReservationRepo.sumOpenReservedUsd(projectIds, now),
-      providerCostRepo.sumActualTotal(day, day),
-      providerCostRepo.sumActualTotal(monthStart, day),
-      spendReservationRepo.sumOpenReservedActualUsd(now),
-    ]);
+  const snapshot = await spendReservationRepo.readCommittedSnapshot(
+    projectIds,
+    spendPeriods(now),
+    now,
+  );
   const projectMonth = new Map<number, number>();
   for (const projectId of projectIds) {
-    projectMonth.set(
-      projectId,
-      (charged.get(projectId) ?? 0) + (reservedByProject.get(projectId) ?? 0),
-    );
+    projectMonth.set(projectId, snapshot.projectMonth.get(projectId) ?? 0);
   }
   return {
     projectMonth,
-    instanceDay: actualDay + reservedActual,
-    instanceMonth: actualMonth + reservedActual,
+    instanceDay: snapshot.instanceDay,
+    instanceMonth: snapshot.instanceMonth,
   };
 }
 

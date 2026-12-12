@@ -317,6 +317,11 @@ export async function recordUnconfirmedSerpTasks(
 export async function recordPostedVolumeTasks(
   tasks: readonly VolumeTaskPost[],
   onRecorded?: (recorded: RecordedSerpTasks) => Promise<void>,
+  /**
+   * `locationCode:languageCode` → the projects that pay for that task (what the
+   * spend guard admitted). Without it every project that tracks a keyword pays.
+   */
+  payersByGroup?: ReadonlyMap<string, ReadonlySet<number>>,
 ): Promise<{ complete: boolean }> {
   if (tasks.length === 0) return { complete: true };
   const total = emptyTotal();
@@ -333,8 +338,13 @@ export async function recordPostedVolumeTasks(
       );
       const keywordsByProject = new Map<number, Set<string>>();
       const trackedKeywords = new Set<string>();
+      const payers = payersByGroup?.get(
+        `${task.locationCode}:${task.languageCode}`,
+      );
       for (const tracker of trackers) {
         trackedKeywords.add(tracker.normalizedKeyword);
+        // A project the spend guard left out is not charged for the task.
+        if (payers && !payers.has(tracker.projectId)) continue;
         const set =
           keywordsByProject.get(tracker.projectId) ?? new Set<string>();
         set.add(tracker.normalizedKeyword);

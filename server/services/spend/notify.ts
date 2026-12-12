@@ -19,6 +19,7 @@ import {
 } from "./limits";
 
 import type { EmailLocale } from "#server/emails/i18n";
+import type { SpendScope } from "./errors";
 
 const log = componentLogger("spendNotify");
 
@@ -52,17 +53,10 @@ async function reserveKey(key: string, ttlSeconds: number): Promise<boolean> {
   }
 }
 
-/**
- * After a settle: compares committed spend with each limit that applies and
- * sends one mail per scope and period to every admin when it crosses 80 % or
- * 100 %. `projectId` is the project that just spent, or null for system work.
- * The dedupe key is `spend:notify:{scope}:{id}:{period}:{threshold}`, so ten
- * more settles in the same period send nothing.
- */
-export async function notifyThresholds(
+async function buildCandidates(
   projectId: number | null,
-  now: Date = new Date(),
-): Promise<void> {
+  now: Date,
+): Promise<Candidate[]> {
   const settings = await loadSpendSettings();
   const { day, monthStart } = spendPeriods(now);
   const month = monthStart.slice(0, 7);
@@ -75,7 +69,7 @@ export async function notifyThresholds(
     projectId === null ? null : (limits.get(projectId)?.limitUsd ?? null);
   const hasInstanceLimit =
     settings.instanceDailyUsd !== null || settings.instanceMonthlyUsd !== null;
-  if (projectLimit === null && !hasInstanceLimit) return;
+  if (projectLimit === null && !hasInstanceLimit) return [];
 
   const committed = await loadCommitted(involved, now);
   const candidates: Candidate[] = [];
@@ -112,41 +106,88 @@ export async function notifyThresholds(
       projectId: null,
     });
   }
+  return candidates;
+}
 
-  for (const candidate of candidates) {
+/**
+ * Takes the keys of the given thresholds and sends one mail for the highest one
+ * that was still free. The lower keys are taken too, so they do not send later.
+ */
+async function sendOnce(
+  candidate: Candidate,
+  thresholds: readonly (typeof THRESHOLDS)[number][],
+): Promise<void> {
+  let sendFor: (typeof THRESHOLDS)[number] | null = null;
+  const taken: string[] = [];
+  for (const threshold of thresholds) {
+    const key = `spend:notify:${candidate.scope}:${candidate.id}:${candidate.period}:${threshold}`;
+    if (await reserveKey(key, candidate.ttlSeconds)) {
+      taken.push(key);
+      if (sendFor === null) sendFor = threshold;
+    }
+  }
+  if (sendFor === null) return;
+
+  try {
+    const delivered = await sendToAdmins(candidate, sendFor);
+    // Nobody got it: let the next run try again. When at least one admin did,
+    // the keys stay, so the others are not mailed a second time.
+    if (!delivered) {
+      for (const key of taken) await releaseNotification(key).catch(() => {});
+    }
+  } catch (error) {
+    log.error({ err: error, scope: candidate.scope }, "spend mail failed");
+    for (const key of taken) await releaseNotification(key).catch(() => {});
+  }
+}
+
+/**
+ * After a settle: compares committed spend with each limit that applies and
+ * sends one mail per scope and period to every admin when it crosses 80 % or
+ * 100 %. `projectId` is the project that just spent, or null for system work.
+ * The dedupe key is `spend:notify:{scope}:{id}:{period}:{threshold}`, so ten
+ * more settles in the same period send nothing.
+ */
+export async function notifyThresholds(
+  projectId: number | null,
+  now: Date = new Date(),
+): Promise<void> {
+  for (const candidate of await buildCandidates(projectId, now)) {
     if (candidate.limitUsd <= 0) continue;
     const percent = (candidate.usedUsd / candidate.limitUsd) * 100;
     const crossed = THRESHOLDS.filter((threshold) => percent >= threshold);
     if (crossed.length === 0) continue;
-
-    // Both keys are taken so the lower threshold does not send later; the mail
-    // names the highest one crossed.
-    let sendFor: (typeof THRESHOLDS)[number] | null = null;
-    const taken: string[] = [];
-    for (const threshold of crossed) {
-      const key = `spend:notify:${candidate.scope}:${candidate.id}:${candidate.period}:${threshold}`;
-      if (await reserveKey(key, candidate.ttlSeconds)) {
-        taken.push(key);
-        if (sendFor === null) sendFor = threshold;
-      }
-    }
-    if (sendFor === null) continue;
-
-    try {
-      await sendToAdmins(candidate, sendFor);
-    } catch (error) {
-      log.error({ err: error, scope: candidate.scope }, "spend mail failed");
-      for (const key of taken) await releaseNotification(key).catch(() => {});
-    }
+    await sendOnce(candidate, crossed);
   }
 }
 
+/**
+ * A request or task was refused by `scope`. The guard stops requests before
+ * the spend reaches the limit (ad-hoc work at its ceiling, scheduled work when
+ * the next task would not fit), so the 100 % figure of `notifyThresholds` is
+ * almost never reached. The first refusal of a scope in a period is the
+ * moment the limit starts to hold, so it sends the 100 % mail (once per scope
+ * and period, sharing the key of the 100 % threshold).
+ */
+export async function notifyRefusal(
+  scope: SpendScope,
+  projectId: number | null,
+  now: Date = new Date(),
+): Promise<void> {
+  const candidate = (await buildCandidates(projectId, now)).find(
+    (entry) => entry.scope === scope,
+  );
+  if (!candidate) return;
+  await sendOnce(candidate, [100]);
+}
+
+/** Mails every admin. Returns whether at least one mail was sent. */
 async function sendToAdmins(
   candidate: Candidate,
   threshold: 80 | 100,
-): Promise<void> {
+): Promise<boolean> {
   const admins = await userRepo.listAdminRecipients();
-  if (admins.length === 0) return;
+  if (admins.length === 0) return true;
   const identity =
     candidate.projectId === null
       ? null
@@ -164,14 +205,25 @@ async function sendToAdmins(
     period: candidate.period,
     link: `${base}/admin/settings`,
   };
+  let delivered = false;
   for (const admin of admins) {
     const locale: EmailLocale = admin.locale ?? "en";
-    await sendEmail({
-      template: "SpendLimit",
-      to: admin.email,
-      locale,
-      subject: spendLimitSubject(props, locale),
-      props,
-    });
+    try {
+      await sendEmail({
+        template: "SpendLimit",
+        to: admin.email,
+        locale,
+        subject: spendLimitSubject(props, locale),
+        props,
+      });
+      delivered = true;
+    } catch (error) {
+      // One address failing must not make the others receive the mail again.
+      log.error(
+        { err: error, scope: candidate.scope },
+        "spend mail to one admin failed",
+      );
+    }
   }
+  return delivered;
 }
