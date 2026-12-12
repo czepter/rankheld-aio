@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { MCP_SCOPES } from "../../server/utils/mcp/metadata";
+
 const read = (path: string) => readFileSync(path, "utf8");
 
 describe("oauth-consent page", () => {
@@ -89,16 +91,16 @@ describe("oauth-consent page", () => {
 
   it("renders human-readable scope labels, not raw scope strings, for every known scope", () => {
     const page = read("app/pages/oauth-consent.vue");
-    for (const scope of [
-      "rankheld:project:read",
-      "rankheld:analysis:read",
-      "rankheld:annotation:write",
-      "rankheld:context:write",
-      "rankheld:keyword:write",
-      "rankheld:indexing:write",
-      "offline_access",
-    ]) {
-      expect(page).toContain(scope);
+    // Every scope the user-facing MCP can ask for, taken from the server's list.
+    for (const scope of MCP_SCOPES) {
+      expect(page).toContain(`"${scope}":`);
+    }
+  });
+
+  it("offers every user scope in the client configuration of the account page", () => {
+    const page = read("app/pages/account/mcp/index.vue");
+    for (const scope of MCP_SCOPES) {
+      expect(page).toContain(`"${scope}",`);
     }
   });
 });

@@ -23,6 +23,7 @@ const registerUrl = computed(() => `${origin.value}/api/oauth/register`);
 const scopes = [
   "rankheld:project:read",
   "rankheld:analysis:read",
+  "rankheld:analytics:read",
   "rankheld:annotation:write",
   "rankheld:context:write",
   "rankheld:keyword:write",
