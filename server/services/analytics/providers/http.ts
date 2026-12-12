@@ -18,6 +18,10 @@ import type { AnalyticsRateLimit } from "./types";
 
 export const ANALYTICS_HTTP_TIMEOUT_MS = 30_000;
 export const ANALYTICS_HTTP_MAX_BYTES = 10 * 1024 * 1024;
+/** The longest wait for a 429, whatever it asks for. */
+const RETRY_AFTER_MAX_SECONDS = 60;
+/** The wait for a 429 that names no time and has no budget to go by. */
+const RETRY_AFTER_DEFAULT_SECONDS = 15;
 
 export type AnalyticsHttpRequest = {
   url: string;
@@ -151,6 +155,21 @@ async function takeTurn(options: AnalyticsHttpOptions): Promise<void> {
   }
 }
 
+/** How long a 429 asks to wait: `Retry-After` in seconds or as a date. */
+function retryAfterSeconds(
+  headers: Headers,
+  budget: AnalyticsRateLimit | undefined,
+): number {
+  const value = headers.get("retry-after")?.trim() ?? "";
+  const asked = /^\d+$/.test(value)
+    ? Number(value)
+    : Math.ceil((Date.parse(value) - Date.now()) / 1000);
+  const wait = Number.isFinite(asked)
+    ? Math.max(1, asked)
+    : (budget?.windowSeconds ?? RETRY_AFTER_DEFAULT_SECONDS);
+  return Math.min(wait, RETRY_AFTER_MAX_SECONDS);
+}
+
 /** A client that answers with the parsed JSON of a successful request. */
 export function createAnalyticsHttp(
   options: AnalyticsHttpOptions = {},
@@ -163,30 +182,38 @@ export function createAnalyticsHttp(
         "BASE_URL_NOT_ALLOWED",
       );
     }
-    await takeTurn(options);
-
     const body = form
       ? new URLSearchParams(form).toString()
       : json === undefined
         ? undefined
         : JSON.stringify(json);
-    const result = await fetchImpl(url, {
-      method: body === undefined ? "GET" : "POST",
-      headers: {
-        accept: "application/json",
-        ...(form
-          ? { "content-type": "application/x-www-form-urlencoded" }
-          : json === undefined
-            ? {}
-            : { "content-type": "application/json" }),
-        ...headers,
-      },
-      ...(body === undefined ? {} : { body }),
-      maxRedirects: 0,
-      timeoutMs: ANALYTICS_HTTP_TIMEOUT_MS,
-      maxBytes: ANALYTICS_HTTP_MAX_BYTES,
-      readBody: () => true,
-    });
+    const send = async () => {
+      await takeTurn(options);
+      return fetchImpl(url, {
+        method: body === undefined ? "GET" : "POST",
+        headers: {
+          accept: "application/json",
+          ...(form
+            ? { "content-type": "application/x-www-form-urlencoded" }
+            : json === undefined
+              ? {}
+              : { "content-type": "application/json" }),
+          ...headers,
+        },
+        ...(body === undefined ? {} : { body }),
+        maxRedirects: 0,
+        timeoutMs: ANALYTICS_HTTP_TIMEOUT_MS,
+        maxBytes: ANALYTICS_HTTP_MAX_BYTES,
+        readBody: () => true,
+      });
+    };
+
+    let result = await send();
+    // Once more after a 429: a long backfill would otherwise never get past it.
+    if (result.finalStatus === 429) {
+      await sleepImpl(retryAfterSeconds(result.headers, options.budget) * 1000);
+      result = await send();
+    }
 
     if (result.error) {
       if (NOT_ALLOWED_CODES.has(result.error.code)) {

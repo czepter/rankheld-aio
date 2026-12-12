@@ -11,6 +11,7 @@ import {
   ANALYTICS_HTTP_MAX_BYTES,
   createAnalyticsHttp,
 } from "../providers/http";
+import { ANALYTICS_SOURCES } from "../providers/registry";
 
 vi.mock("#server/utils/rate-limiter", () => ({ getRateLimiter: vi.fn() }));
 
@@ -100,7 +101,6 @@ describe("analytics http", () => {
     [403, "AUTH_ERROR"],
     [402, "PLAN_REQUIRED"],
     [404, "PROPERTY_NOT_FOUND"],
-    [429, "RATE_LIMIT"],
     [500, "QUERY_ERROR"],
   ])(
     "reads status %i as %s, without the source's words",
@@ -109,6 +109,53 @@ describe("analytics http", () => {
       expect((await failure()).code).toBe(code);
     },
   );
+
+  /** A source that answers 429 the given number of times, then succeeds. */
+  function busy(times: number, headers: Record<string, string> = {}) {
+    let calls = 0;
+    const sleep = vi.fn(async (_ms: number) => {});
+    const connect = vi.fn<Connect>(async () => ({
+      status: ++calls > times ? 200 : 429,
+      headers: new Headers(calls > times ? {} : headers),
+      body: Readable.from([Buffer.from("{}")]),
+    }));
+    __setAnalyticsTransportForTests({
+      fetch: createSafeFetch({
+        resolve: async () => ["93.184.216.34"],
+        connect,
+      }),
+      sleep,
+    });
+    const request = () =>
+      createAnalyticsHttp()({ url: "https://stats.example.test/x" });
+    return { connect, sleep, request };
+  }
+
+  it("waits as long as a 429 says and asks once more", async () => {
+    const { connect, sleep, request } = busy(1, { "retry-after": "12" });
+    await expect(request()).resolves.toEqual({});
+    expect(sleep.mock.calls).toEqual([[12_000]]);
+    expect(connect).toHaveBeenCalledTimes(2);
+  });
+
+  it("caps the wait a 429 asks for", async () => {
+    const { sleep, request } = busy(1, { "retry-after": "3600" });
+    await request();
+    expect(sleep.mock.calls).toEqual([[60_000]]);
+  });
+
+  it("waits a while after a 429 that names no time", async () => {
+    const { sleep, request } = busy(1);
+    await request();
+    expect(sleep.mock.calls).toEqual([[15_000]]);
+  });
+
+  it("fails after a second 429", async () => {
+    const { connect, sleep, request } = busy(2, { "retry-after": "1" });
+    await expect(request()).rejects.toMatchObject({ code: "RATE_LIMIT" });
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(connect).toHaveBeenCalledTimes(2);
+  });
 
   it("lets a source read a status its own way", async () => {
     serve(() => ({ status: 403 }));
@@ -165,4 +212,20 @@ describe("analytics http", () => {
     ).rejects.toMatchObject({ code: "RATE_LIMIT" });
     expect(connect).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("request budgets of the hosted services", () => {
+  // The limiter is a token bucket: a full bucket can be spent at once and
+  // then refills, so one window can see twice the budget.
+  it.each([
+    ["umami", 50, 15],
+    ["plausible", 600, 3600],
+  ] as const)(
+    "%s stays within %i requests in %i seconds",
+    (provider, allowed, seconds) => {
+      const { budget } = ANALYTICS_SOURCES[provider].tokenAccess!;
+      expect(budget.windowSeconds).toBe(seconds);
+      expect(2 * budget.limit).toBeLessThanOrEqual(allowed);
+    },
+  );
 });

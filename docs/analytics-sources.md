@@ -44,6 +44,8 @@ Umami has no channel filter. Rankheld filters the referrer by the domains Umami 
 - **Token:** stored encrypted (AES-256-GCM). No answer, log, job payload or error contains it. It travels in a header or, for Matomo, in the body of a POST, never in an address. It is deleted when no project uses it any more; one that was never bound to a project is removed by the next cleanup once it is an hour old.
 - **What is read:** aggregated numbers per day and per landing page. No visitor, session or event records. A test checks every request of the three sources against a list.
 - **Sync:** 14 months are backfilled, then the last four days are fetched again every night.
+- **Too many requests:** a request answered with 429 waits as long as `Retry-After` says, at most a minute, and is sent once more.
+- **Request budgets:** each connection has a budget that may be spent at once and then refills over the window, so one window can see up to twice the budget.
 - **Refused token:** the connection is marked, its syncs stop and one mail goes to the owner, at most once every 30 days. Entering a new token (`POST /api/analytics/token-connections/[id]/token`) fetches the missed days.
 
 ## Matomo
@@ -59,7 +61,7 @@ Umami has no channel filter. Rankheld filters the referrer by the domains Umami 
 - An installation keeps a limited number of pages per day (500 by default) and folds the rest into one "Others" row. That row is not stored; the source shows the note `other_row`.
 - An installation can be set up to not compute a filtered view on demand. It then answers with nothing. If the whole first period has visits but none from search, the note `segment_empty` is shown.
 - Unique visitors must be available for single days.
-- Rankheld sends at most 120 requests a minute per connection.
+- The budget is 120 requests a minute per connection, so at most 240 in any minute.
 
 ## Plausible
 
@@ -71,7 +73,7 @@ Umami has no channel filter. Rankheld filters the referrer by the domains Umami 
 
 **Limits:**
 
-- The hosted service allows 600 requests an hour for a whole team. Rankheld uses at most 500 an hour per connection; a long backfill continues where it stopped.
+- The hosted service allows 600 requests an hour for a whole team. The budget is 280 an hour per connection, so at most 560 in any hour; a long backfill continues where it stopped.
 - Conversions and revenue are not read.
 
 ## Umami
@@ -85,5 +87,5 @@ Umami has no channel filter. Rankheld filters the referrer by the domains Umami 
 **Limits:**
 
 - Every day is asked on its own, so a backfill is a few hundred requests.
-- The hosted service allows 50 calls in 15 seconds; Rankheld uses at most 45.
+- The hosted service allows 50 calls in 15 seconds. The budget is 25 per 15 seconds, so at most 50 in any 15 seconds.
 - No engaged visits, conversions or revenue.

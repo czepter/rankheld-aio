@@ -126,8 +126,9 @@ export const ANALYTICS_SOURCES: Record<
       cloudBaseUrl: "https://plausible.io",
       cloudHosts: ["plausible.io"],
       pathSuffixes: ["/api"],
-      // The hosted service allows 600 an hour for a whole team.
-      budget: { limit: 500, windowSeconds: 3600 },
+      // The hosted service allows 600 an hour for a whole team. The budget is
+      // a token bucket: a full one plus its refill is twice the limit.
+      budget: { limit: 280, windowSeconds: 3600 },
       maxWaitSeconds: 0,
     },
     capabilities: {
@@ -157,8 +158,9 @@ export const ANALYTICS_SOURCES: Record<
       cloudBaseUrl: "https://api.umami.is/v1",
       cloudHosts: ["api.umami.is", "cloud.umami.is"],
       pathSuffixes: ["/api"],
-      // The hosted service allows 50 calls in 15 seconds.
-      budget: { limit: 45, windowSeconds: 15 },
+      // The hosted service allows 50 calls in 15 seconds; half of it, as a
+      // full bucket plus its refill is twice the limit.
+      budget: { limit: 25, windowSeconds: 15 },
       maxWaitSeconds: 61,
     },
     capabilities: {
