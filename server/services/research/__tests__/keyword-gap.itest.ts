@@ -11,7 +11,10 @@ import {
   user,
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
-import { setDataForSeoTransport } from "#server/infra/provider/dataforseo-http";
+import {
+  DataForSeoTransportError,
+  setDataForSeoTransport,
+} from "#server/infra/provider/dataforseo-http";
 import {
   makeDaily,
   makeDailyQuery,
@@ -439,6 +442,24 @@ describeIntegration("keyword gap", () => {
   });
 
   describe("money", () => {
+    it("names a held-back retry in the estimate after a timeout, and only then", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const keys = async () =>
+          (
+            await gap.estimateKeywordGap(owner.id, project.cuid, input())
+          ).assumptions.map((a) => a.key);
+        expect(await keys()).not.toContain("retryBlocked");
+        setDataForSeoTransport(async () => {
+          throw new DataForSeoTransportError("timeout", "slow", null);
+        });
+        await gap
+          .runKeywordGap(owner.id, project.cuid, input())
+          .catch(() => undefined);
+        expect(await keys()).toContain("retryBlocked");
+      });
+    });
+
     it("estimates the whole run without a call, and 0 once it is cached", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();

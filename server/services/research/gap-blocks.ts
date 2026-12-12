@@ -52,6 +52,8 @@ export type BlockOutcome =
   | {
       kind: "missing";
       limit: number;
+      /** A retry held back after a billed or timed-out request: not sent until it ends. */
+      blocked: boolean;
       expectedUsd: number;
       maxUsd: number;
     }
@@ -313,6 +315,7 @@ export function peekFetcher(
     return {
       kind: "missing",
       limit,
+      blocked: await fetchRankedKeywords.blocked(ctx, params),
       expectedUsd: price.expectedUsd,
       maxUsd: price.maxUsd,
     };

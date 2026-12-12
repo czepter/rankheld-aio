@@ -316,6 +316,13 @@ function toEstimate(
           )
             ? [{ key: "gapTotalUnknown" }]
             : []),
+          ...(loads.some((load) =>
+            load.blocks.some(
+              (block) => block?.kind === "missing" && block.blocked,
+            ),
+          )
+            ? [{ key: "retryBlocked" }]
+            : []),
         ],
     pricesAsOf: DOMAIN_RESEARCH_PRICES.asOf,
     cached: allCached,
@@ -631,7 +638,8 @@ async function recordGap(
       params,
       identity,
       label: searchLabel(r),
-      resultRows,
+      // A run that loaded nothing keeps the count of the earlier one.
+      resultRows: resultRows > 0 ? resultRows : undefined,
       costUsd,
     });
     return saved.cuid;

@@ -10,7 +10,10 @@ import {
   user,
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
-import { setDataForSeoTransport } from "#server/infra/provider/dataforseo-http";
+import {
+  DataForSeoTransportError,
+  setDataForSeoTransport,
+} from "#server/infra/provider/dataforseo-http";
 import {
   makeProject,
   makeTrackedCompetitor,
@@ -499,6 +502,28 @@ describeIntegration("competitor discovery", () => {
         const entries = await db.select().from(providerCostEntries);
         expect(entries.filter((e) => !e.cached)).toHaveLength(1);
       });
+    });
+  });
+
+  it("names a held-back retry in the estimate after a timeout, and only then", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      const keys = async () =>
+        (
+          await discovery.estimateCompetitorDiscovery(
+            owner.id,
+            project.cuid,
+            input(),
+          )
+        ).assumptions.map((a) => a.key);
+      expect(await keys()).not.toContain("retryBlocked");
+      setDataForSeoTransport(async () => {
+        throw new DataForSeoTransportError("timeout", "slow", null);
+      });
+      await expect(
+        discovery.runCompetitorDiscovery(owner.id, project.cuid, input()),
+      ).rejects.toMatchObject({ code: expect.stringMatching(/^provider_/) });
+      expect(await keys()).toContain("retryBlocked");
     });
   });
 

@@ -151,6 +151,18 @@ function toEstimate(
   };
 }
 
+/** The price of the request; a retry held back after a billed failure is not sent, and the estimate says so. */
+async function priced(r: Resolved): Promise<ProviderCallEstimate> {
+  const estimate = await fetchSerpCompetitors.estimate(r.ctx, r.call);
+  if (!estimate.cached && (await fetchSerpCompetitors.blocked(r.ctx, r.call))) {
+    return {
+      ...estimate,
+      assumptions: [...estimate.assumptions, { key: "retryBlocked" }],
+    };
+  }
+  return estimate;
+}
+
 /** What a search would cost: no provider call, no write. 0 when the cache would answer. */
 export async function estimateCompetitorDiscovery(
   actor: Actor,
@@ -160,10 +172,7 @@ export async function estimateCompetitorDiscovery(
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveDiscovery(actor, project, input);
   const visible = await ownerAmountsVisible(actor);
-  return toEstimate(
-    await fetchSerpCompetitors.estimate(r.ctx, r.call),
-    visible,
-  );
+  return toEstimate(await priced(r), visible);
 }
 
 const BLOCKLIST_HOSTS = AGGREGATOR_DOMAIN_BLOCKLIST.map((domain) =>
@@ -362,7 +371,8 @@ async function recordDiscovery(
       params: r.params,
       identity,
       label: searchLabel(r),
-      resultRows: rows,
+      // A failed run (0 rows) keeps the count of the earlier one.
+      resultRows: rows > 0 ? rows : undefined,
       costUsd,
     });
     return saved.cuid;
@@ -479,10 +489,7 @@ export async function openCompetitorDiscovery(
     return {
       expired: true,
       search: { cuid: row.cuid },
-      estimate: toEstimate(
-        await fetchSerpCompetitors.estimate(r.ctx, r.call),
-        visible,
-      ),
+      estimate: toEstimate(await priced(r), visible),
     };
   }
   if (options.touch !== false) await researchSearchRepo.touch(row.id);
