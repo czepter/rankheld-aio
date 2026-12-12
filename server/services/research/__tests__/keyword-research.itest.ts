@@ -44,6 +44,7 @@ const { fetchAdsSearchVolume, fetchKeywordOverview, KEYWORD_RESEARCH_TIMEOUT_MS 
   await import("#server/services/provider/calls/keyword-research");
 const { LOCK_TTL_SECONDS } = await import("#server/services/provider/cache");
 const research = await import("../keyword-research");
+const history = await import("../history");
 const metrics = await import("../keyword-metrics");
 const exporter = await import("../keyword-research-export");
 
@@ -1438,12 +1439,74 @@ describeIntegration("keyword research", () => {
         return transport(request);
       });
 
+    /** Both list calls of one seed fail without a bill. */
+    const failListsOf = (seed: string) =>
+      setDataForSeoTransport(async (request) => {
+        const body = JSON.parse(request.body ?? "[]")[0] as Record<string, unknown>;
+        const keyword = body.keyword ?? (body.keywords as string[])[0];
+        if (/keyword_(ideas|suggestions)/.test(request.url) && keyword === seed) {
+          return { status: 200, json: { status_code: 20000, tasks: [{ status_code: 50000, status_message: "boom", cost: 0 }] } };
+        }
+        return transport(request);
+      });
+
+    it("opens a seed with only some stored answers as partial, with its rows", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        failIdeasOf("seed a");
+        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "seed a" }));
+        expect(run.seeds[0]!.notice).toBe("partial");
+        await ageAnswers();
+        const calls = sent.length;
+
+        const [listed] = await research.listResearchSearches(owner.id, project.cuid);
+        const [generic] = await history.listSearches(owner.id, project.cuid, "keyword_ideas");
+        const opened = await research.openResearchSearch(owner.id, project.cuid, run.search.cuid);
+
+        expect(listed!.viewable).toBe(true);
+        expect(generic!.viewable).toBe(true);
+        if (opened.expired) throw new Error("expected a result");
+        expect(opened.result.seeds).toHaveLength(1);
+        expect(opened.result.seeds[0]).toMatchObject({ seed: "seed a", notice: "partial", stale: true });
+        expect(opened.result.seeds[0]!.rows).toEqual(run.seeds[0]!.rows);
+        expect(opened.missing).toMatchObject({ seeds: [], partial: ["seed a"], localVolumes: [] });
+        expect(opened.missing!.estimate.expectedUsd).toBeGreaterThan(0);
+        const file = await exporter.exportKeywordResearch(owner.id, project.cuid, {
+          searchCuid: run.search.cuid,
+          seed: "seed a",
+          format: "csv",
+          locale: "en",
+        });
+        expect(file.rows).toBe(run.seeds[0]!.rows.length);
+        expect(sent).toHaveLength(calls);
+      });
+    });
+
+    it("is not viewable when only the overview of a search is stored", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        failListsOf("seed a");
+        // The overview answered and was paid for, so the search is recorded.
+        await expect(
+          research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "seed a" })),
+        ).rejects.toThrow();
+
+        const [listed] = await research.listResearchSearches(owner.id, project.cuid);
+        const [generic] = await history.listSearches(owner.id, project.cuid, "keyword_ideas");
+        const opened = await research.openResearchSearch(owner.id, project.cuid, listed!.cuid);
+
+        expect(opened.expired).toBe(true);
+        expect(listed!.viewable).toBe(false);
+        expect(generic!.viewable).toBe(false);
+      });
+    });
+
     it("reopens, exports and keeps the seeds that answered, and lists what is missing", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        failIdeasOf("seed b");
+        failListsOf("seed b");
         const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "seed a\nseed b" }));
-        expect(run.seeds[1]!.notice).toBe("partial");
+        expect(run.seeds[1]!.error).toBeDefined();
         const calls = sent.length;
 
         const opened = await research.openResearchSearch(owner.id, project.cuid, run.search.cuid);

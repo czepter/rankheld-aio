@@ -587,6 +587,8 @@ async function assembleSeed(
   // (`assembleLocalBatches`), because a batch spans the seeds.
   const primaryComplete =
     outcomes.every((o) => o.kind !== "missing") && !relatedPossible;
+  // A read with some of the answers stored shows what they hold.
+  if (hasAnswer && !primaryComplete) notice = notice ?? "partial";
 
   return {
     seed,

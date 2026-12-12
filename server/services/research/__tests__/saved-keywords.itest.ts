@@ -11,6 +11,8 @@ import {
   savedKeywords,
   savedKeywordTags,
   projects,
+  researchSearchAnswers,
+  researchSearches,
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
 import {
@@ -26,6 +28,7 @@ import {
   makeUser,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
+import { refusingAnswerLinks } from "#server/test/refuse-answer-links";
 
 const mocks = vi.hoisted(() => ({
   sendEmail: vi.fn(async () => undefined),
@@ -285,6 +288,44 @@ describeIntegration("saved keywords", () => {
         });
         expect(list.items.every((i) => i.volume !== null)).toBe(true);
         expect(list.items.every((i) => i.metricsFetchedAt !== null)).toBe(true);
+      });
+    });
+
+    it("saves from research while no answer link can be written, and reads without keeping or moving the search", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await research.runKeywordResearch(owner.id, project.cuid, {
+          seeds: "hochzeit",
+          locationCode: DE,
+          languageCode: "de",
+        });
+        await db.delete(researchSearchAnswers);
+        const [before] = await db.select().from(researchSearches);
+
+        const result = await refusingAnswerLinks(() =>
+          saved.saveKeywords(owner.id, project.cuid, {
+            from: {
+              kind: "research",
+              searchCuid: run.search.cuid,
+              seed: "hochzeit",
+            },
+            keywords: ["hochzeit idea0"],
+          }),
+        );
+
+        expect(result).toEqual({ created: 1, updated: 0, withoutMetrics: 0 });
+        expect(await db.select().from(projectKeywordMetrics)).toHaveLength(1);
+        await saved.saveKeywords(owner.id, project.cuid, {
+          from: {
+            kind: "research",
+            searchCuid: run.search.cuid,
+            seed: "hochzeit",
+          },
+          keywords: ["hochzeit idea1"],
+        });
+        expect(await db.select().from(researchSearchAnswers)).toEqual([]);
+        const [after] = await db.select().from(researchSearches);
+        expect(after!.lastRunAt).toEqual(before!.lastRunAt);
       });
     });
 

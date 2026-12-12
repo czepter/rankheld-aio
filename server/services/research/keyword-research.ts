@@ -527,7 +527,13 @@ async function recordKeywordSearch(
     label: params.seeds.join(", "),
     resultRows: built.seeds.reduce((sum, seed) => sum + seed.returned, 0),
     costUsd: built.costUsd,
-    answerKeys: answerKeysOf(assembly),
+    // Without a stored answer of some seed there is nothing to open: keeping
+    // the overview alone would list the search as viewable.
+    answerKeys: assembly.seeds.some((seed) =>
+      okOf(seed.outcomes).some((o) => o.answerKey !== null),
+    )
+      ? answerKeysOf(assembly)
+      : [],
   });
   return row.cuid;
 }
@@ -664,6 +670,8 @@ export type OpenedSearch =
        *
        * - `seeds`: seeds with no answer stored (they failed, or their answers
        *   are gone); not in `result`.
+       * - `partial`: seeds that are shown with the rows of the answers that
+       *   are stored, while another of their calls has none.
        * - `localVolumes`: seeds that are shown with their national rows, but
        *   whose local volumes (city or region search) are missing, for example
        *   because that call failed: their local cells are empty.
@@ -671,6 +679,7 @@ export type OpenedSearch =
        */
       missing: {
         seeds: string[];
+        partial: string[];
         localVolumes: string[];
         overview: boolean;
         estimate: ShownAmounts<KeywordResearchEstimate>;
@@ -684,23 +693,28 @@ export type OpenedSearch =
 
 /**
  * Reopens a search from its stored answers, also after their cache time (then
- * the seed says `stale`). Judged seed by seed: every seed whose own calls are
- * all still stored is shown, `cached` and free, also when its local volumes are
- * missing (then with empty local cells, listed in `missing.localVolumes`); the
+ * the seed says `stale`). Judged seed by seed: every seed with a stored answer
+ * of its own calls is shown, `cached` and free; with notice `partial` when
+ * another of those calls has none (listed in `missing.partial`), and with empty
+ * local cells when its local volumes are missing (`missing.localVolumes`). The
  * others are listed in `missing.seeds`, and a missing overview in
  * `missing.overview`, with the price of asking again. Only when no seed can be
- * shown the answer is `expired`: nothing is stored any more. A read never pays
- * and never calls the provider.
+ * shown the answer is `expired`. A read never pays and never calls the
+ * provider.
  *
  * `onlySeed` asks for one seed alone (export, kept metrics): the other seeds
  * of the search are not looked at (but those of its local batch, which carries
  * its volumes), and when that seed has no answer the result is `expired`.
+ *
+ * `readOnly` neither keeps the answers under the search nor moves it up the
+ * history, for a read inside another write: a link that cannot be written
+ * would abort the surrounding transaction.
  */
 export async function openResearchSearch(
   actor: Actor,
   projectCuid: string,
   searchCuid: string,
-  options: { onlySeed?: string } = {},
+  options: { onlySeed?: string; readOnly?: boolean } = {},
 ): Promise<OpenedSearch> {
   const project = await requireOwnedProject(actor, projectCuid);
   // An id that cannot be one (control characters, a NUL byte Postgres refuses)
@@ -749,10 +763,12 @@ export async function openResearchSearch(
       }),
     );
   };
-  // A seed is shown once its own answers are there; its local volumes may
-  // still be missing (the call failed): the rows were paid for.
-  const shown = assembly.seeds.filter((seed) => seed.primaryComplete);
-  const missingSeeds = assembly.seeds.filter((seed) => !seed.primaryComplete);
+  // A seed is shown once any of its own answers is there: its rows were paid
+  // for. Other calls and local volumes may still be missing (a call failed).
+  const isShown = (seed: SeedAssembly) =>
+    seed.primaryComplete || okOf(seed.outcomes).length > 0;
+  const shown = assembly.seeds.filter(isShown);
+  const missingSeeds = assembly.seeds.filter((seed) => !isShown(seed));
   if (shown.length === 0) {
     return {
       expired: true,
@@ -760,13 +776,22 @@ export async function openResearchSearch(
       estimate: await priceOf("all"),
     };
   }
-  await researchSearchRepo.touch(row.id);
-  await linkSearchAnswers(project.id, row.id, answerKeysOf(assembly));
+  if (!options.readOnly) {
+    await researchSearchRepo.touch(row.id);
+    await linkSearchAnswers(project.id, row.id, answerKeysOf(assembly));
+  }
   const built = await buildSeeds(r, { ...assembly, seeds: shown });
-  const localMissing = shown.filter((seed) => !seed.complete);
+  const partial = shown.filter((seed) => !seed.primaryComplete);
+  // A country search has no local volumes to miss.
+  const localMissing = shown.filter(
+    (seed) => !seed.complete && (seed.primaryComplete || seed.local !== null),
+  );
   const overviewMissing = assembly.overview?.outcome.kind === "missing";
   const nothingMissing =
-    missingSeeds.length === 0 && localMissing.length === 0 && !overviewMissing;
+    missingSeeds.length === 0 &&
+    partial.length === 0 &&
+    localMissing.length === 0 &&
+    !overviewMissing;
   return {
     expired: false,
     result: {
@@ -777,9 +802,14 @@ export async function openResearchSearch(
       ? null
       : {
           seeds: missingSeeds.map((seed) => seed.seed),
+          partial: partial.map((seed) => seed.seed),
           localVolumes: localMissing.map((seed) => seed.seed),
           overview: overviewMissing,
-          estimate: await priceOf([...missingSeeds, ...localMissing]),
+          estimate: await priceOf([
+            ...missingSeeds,
+            ...partial,
+            ...localMissing,
+          ]),
         },
   };
 }

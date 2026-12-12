@@ -7,10 +7,12 @@ import {
   researchSearchAnswers,
   researchSearches,
 } from "#server/db/schema.postgres";
+import * as answerRepo from "#server/repositories/research-search-answer.repo";
 import { asSystem } from "#server/services/context";
 import { runDailyMaintenance } from "#server/services/provider/maintenance";
 import { makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
+import { refusingAnswerLinks } from "#server/test/refuse-answer-links";
 
 const history = await import("../history");
 const answers = await import("../search-answers");
@@ -140,15 +142,23 @@ describeIntegration("answers kept by a search", () => {
   it("does not fail the record when a link cannot be written", async () => {
     await withCleanDb(async () => {
       const { project } = await setup();
-      await expect(
-        answers.linkSearchAnswers(project.id, 999_999, ["nothing"]),
-      ).resolves.toBeUndefined();
       await answer(project.id, "a");
-      // A search id that does not exist: the insert is refused and only logged.
-      await expect(
-        answers.linkSearchAnswers(project.id, 999_999, ["a"]),
-      ).resolves.toBeUndefined();
-      expect(await db.select().from(researchSearchAnswers)).toHaveLength(0);
+      const row = await record(project.id, "one", []);
+
+      await refusingAnswerLinks(async () => {
+        // The search and the answer exist, so the insert is reached and fails.
+        await expect(
+          answerRepo.link(project.id, row.id, ["a"]),
+        ).rejects.toThrow();
+        await expect(
+          answers.linkSearchAnswers(project.id, row.id, ["a"]),
+        ).resolves.toBeUndefined();
+        await expect(record(project.id, "one", ["a"])).resolves.toMatchObject({
+          id: row.id,
+        });
+      });
+
+      expect(await linkedKeys(row.id)).toEqual([]);
     });
   });
 
