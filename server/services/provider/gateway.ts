@@ -787,3 +787,24 @@ export async function peekProviderCall<P, N, D>(
     expiresAt: hit.expiresAt,
   };
 }
+
+/**
+ * True while an identical request may still be billed: an earlier one timed
+ * out or failed after the provider may have charged for it, and the gateway
+ * keeps the request marked for a few minutes instead of paying twice. A call
+ * made now would be refused (`provider_timeout`), so a planner that knows this
+ * can say so instead of offering a retry that buys nothing. Reads only.
+ */
+export async function isProviderCallBlocked<P, N, D>(
+  ctx: ProviderCallContext,
+  call: ProviderCall<P, N, D>,
+  params: P,
+): Promise<boolean> {
+  const scope = await resolveCallScope(ctx);
+  if (PROVIDER_FEATURES[ctx.feature].ttlSeconds <= 0) return false;
+  const normalized = call.normalize(params);
+  return isLockHeldAfterPossibleBill(
+    { projectId: scope.projectId },
+    buildCacheKey(call.provider, call.endpoint, normalized),
+  );
+}
