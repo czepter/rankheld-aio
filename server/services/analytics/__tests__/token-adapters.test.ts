@@ -208,6 +208,23 @@ describe("answers of an unexpected shape", () => {
     expect(rows[0]).toMatchObject({ keyEvents: null, revenue: null });
   });
 
+  it("stores Matomo goals as unknown when only that report is forbidden", async () => {
+    serve(({ params }) => {
+      const method = params.get("method");
+      if (method === "Goals.get") return { status: 403 };
+      if (method === "SitesManager.getSitesWithAtLeastViewAccess") {
+        return { body: [{ idsite: "3", name: "Shop" }] };
+      }
+      return { body: visits };
+    });
+    const { rows } = await daily();
+    expect(rows[0]).toMatchObject({
+      sessions: 5,
+      keyEvents: null,
+      revenue: null,
+    });
+  });
+
   it.each([
     ["of an unexpected shape", { body: { value: 1 } }],
     ["that is not JSON", { body: "<html>" }],

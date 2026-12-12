@@ -154,8 +154,11 @@ export const createMatomoProvider: AnalyticsAdapter = ({
 
   /**
    * Conversions and revenue per day, or null where the installation does not
-   * report them (the goals plugin can be off). Every other failure fails the
-   * sync: a month stored without conversions is not fetched again.
+   * report them: with the goals plugin off it answers with an error, or (read
+   * from Matomo's source, not tried) with 403. Only asked after the visits of
+   * the same site, so a refusal here is about the report, not the site. Every
+   * other failure fails the sync: a month stored without conversions is not
+   * fetched again.
    */
   async function goalsByDay(siteId: string, window: AnalyticsSyncWindow) {
     try {
@@ -167,7 +170,13 @@ export const createMatomoProvider: AnalyticsAdapter = ({
         ),
       );
     } catch (error) {
-      if (error instanceof MatomoRefusal) return null;
+      if (
+        error instanceof MatomoRefusal ||
+        (error instanceof AnalyticsClientError &&
+          error.code === "PROPERTY_NOT_FOUND")
+      ) {
+        return null;
+      }
       throw error;
     }
   }
