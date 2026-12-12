@@ -6,8 +6,10 @@ import {
   dataforseoLocations,
   gscDailyQuery,
   providerCostEntries,
+  projectKeywordMetrics,
   providerResponseCache,
   researchSearches,
+  savedKeywords,
   user,
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
@@ -33,6 +35,7 @@ const { DOMAIN_CALL_TIMEOUT_MS } =
   await import("#server/services/provider/calls/domain-research");
 const { LOCK_TTL_SECONDS } = await import("#server/services/provider/cache");
 const domain = await import("../domain");
+const saved = await import("../saved-keywords");
 const exporter = await import("../domain-export");
 const history = await import("../history");
 
@@ -391,6 +394,121 @@ describeIntegration("domain research", () => {
           nationalLocationCode: DE,
           isLocal: true,
         });
+      });
+    });
+  });
+
+  describe("saving keywords", () => {
+    const from = (pages: number[]) => ({
+      kind: "domain" as const,
+      ...req(),
+      pageSize: 100,
+      pages,
+    });
+
+    it("saves rows of the loaded pages with the cached metrics, marks them and never pays", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const table = req({ pageSize: 100 });
+        const before = await domain.listDomainKeywords(
+          owner.id,
+          project.cuid,
+          table,
+        );
+        const first = before.rows[0]!;
+        expect(first.saved).toBe(false);
+        const calls = sent.length;
+
+        const result = await saved.saveKeywords(owner.id, project.cuid, {
+          from: from([1]),
+          keywords: [first.keyword, "not in the table"],
+        });
+
+        expect(result).toEqual({ created: 2, updated: 0, withoutMetrics: 1 });
+        expect(sent).toHaveLength(calls);
+        expect(
+          (await db.select().from(savedKeywords)).map((row) => row.source),
+        ).toEqual(["domain", "domain"]);
+        expect(await db.select().from(projectKeywordMetrics)).toMatchObject([
+          {
+            locationCode: DE,
+            volume: first.volume,
+            cpc: first.cpc,
+            difficulty: first.difficulty,
+            competition: null,
+            intent: null,
+          },
+        ]);
+        const after = await domain.listDomainKeywords(
+          owner.id,
+          project.cuid,
+          table,
+        );
+        expect(after.rows[0]!.saved).toBe(true);
+      });
+    });
+
+    it("keeps the intent and competition a fuller source stored", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const loaded = await domain.listDomainKeywords(
+          owner.id,
+          project.cuid,
+          req({ pageSize: 100 }),
+        );
+        const first = loaded.rows[0]!;
+        await db.insert(projectKeywordMetrics).values({
+          projectId: project.id,
+          normalizedKeyword: first.keyword,
+          locationCode: DE,
+          languageCode: "de",
+          volume: 1,
+          competition: 0.5,
+          intent: "commercial",
+          intentSource: "provider",
+          fetchedAt: new Date("2020-01-01"),
+        });
+
+        await saved.saveKeywords(owner.id, project.cuid, {
+          from: from([1]),
+          keywords: [first.keyword],
+        });
+
+        expect(await db.select().from(projectKeywordMetrics)).toMatchObject([
+          {
+            volume: first.volume,
+            competition: 0.5,
+            intent: "commercial",
+          },
+        ]);
+      });
+    });
+
+    it("saves without metrics when the page was never loaded, and for a city market", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        expect(
+          await saved.saveKeywords(owner.id, project.cuid, {
+            from: from([3]),
+            keywords: ["never loaded"],
+          }),
+        ).toEqual({ created: 1, updated: 0, withoutMetrics: 1 });
+        expect(sent).toHaveLength(0);
+
+        // National numbers are not the local volume of a city.
+        const city = req({ locationCode: JENA, pageSize: 100 });
+        const loaded = await domain.listDomainKeywords(
+          owner.id,
+          project.cuid,
+          city,
+        );
+        expect(
+          await saved.saveKeywords(owner.id, project.cuid, {
+            from: { ...from([1]), locationCode: JENA },
+            keywords: [loaded.rows[0]!.keyword],
+          }),
+        ).toEqual({ created: 1, updated: 0, withoutMetrics: 1 });
+        expect(await db.select().from(projectKeywordMetrics)).toEqual([]);
       });
     });
   });

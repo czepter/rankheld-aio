@@ -20,13 +20,25 @@ const BATCH = 500;
  * - `keepEnrichment`: the rows come from a result that has no difficulty and no
  *   intent to give (the basic Google Ads fallback). Then a stored difficulty
  *   and intent stay, where a null would wipe them.
+ * - `partial`: the rows come from a table that only shows volume, CPC and
+ *   difficulty (domain research, keyword gap). Competition, intent and the
+ *   monthly trend stay as they are, and so does a number the table left empty.
  */
 export async function upsertMany(
   rows: ProjectKeywordMetricUpsert[],
-  options: { keepEnrichment?: boolean } = {},
+  options: { keepEnrichment?: boolean; partial?: boolean } = {},
 ): Promise<void> {
   const keep = options.keepEnrichment === true;
   const table = projectKeywordMetrics;
+  const partial = {
+    volume: sql`coalesce(excluded.volume, ${table.volume})`,
+    cpc: sql`coalesce(excluded.cpc, ${table.cpc})`,
+    difficulty: sql`coalesce(excluded.difficulty, ${table.difficulty})`,
+    nationalLocationCode: sql`excluded.national_location_code`,
+    // The flag describes the volume, so it only moves with one.
+    clickstream: sql`CASE WHEN excluded.volume IS NULL THEN ${table.clickstream} ELSE excluded.clickstream END`,
+    fetchedAt: sql`excluded.fetched_at`,
+  };
   for (let i = 0; i < rows.length; i += BATCH) {
     const batch = rows.slice(i, i + BATCH);
     await db
@@ -39,24 +51,26 @@ export async function upsertMany(
           table.locationCode,
           table.languageCode,
         ],
-        set: {
-          volume: sql`excluded.volume`,
-          cpc: sql`excluded.cpc`,
-          competition: sql`excluded.competition`,
-          difficulty: keep
-            ? sql`coalesce(excluded.difficulty, ${table.difficulty})`
-            : sql`excluded.difficulty`,
-          intent: keep
-            ? sql`coalesce(excluded.intent, ${table.intent})`
-            : sql`excluded.intent`,
-          intentSource: keep
-            ? sql`CASE WHEN excluded.intent IS NULL THEN ${table.intentSource} ELSE excluded.intent_source END`
-            : sql`excluded.intent_source`,
-          monthlySearches: sql`excluded.monthly_searches`,
-          nationalLocationCode: sql`excluded.national_location_code`,
-          clickstream: sql`excluded.clickstream`,
-          fetchedAt: sql`excluded.fetched_at`,
-        },
+        set: options.partial
+          ? partial
+          : {
+              volume: sql`excluded.volume`,
+              cpc: sql`excluded.cpc`,
+              competition: sql`excluded.competition`,
+              difficulty: keep
+                ? sql`coalesce(excluded.difficulty, ${table.difficulty})`
+                : sql`excluded.difficulty`,
+              intent: keep
+                ? sql`coalesce(excluded.intent, ${table.intent})`
+                : sql`excluded.intent`,
+              intentSource: keep
+                ? sql`CASE WHEN excluded.intent IS NULL THEN ${table.intentSource} ELSE excluded.intent_source END`
+                : sql`excluded.intent_source`,
+              monthlySearches: sql`excluded.monthly_searches`,
+              nationalLocationCode: sql`excluded.national_location_code`,
+              clickstream: sql`excluded.clickstream`,
+              fetchedAt: sql`excluded.fetched_at`,
+            },
         setWhere: sql`excluded.fetched_at >= ${table.fetchedAt}`,
       });
   }

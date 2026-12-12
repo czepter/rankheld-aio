@@ -31,7 +31,13 @@ import {
 } from "~~/shared/utils/saved-keywords";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 
-import { keepResearchMetrics } from "./keyword-metrics";
+import { peekDomainKeywords, type DomainKeywordsInput } from "./domain";
+import { peekGapKeywords } from "./keyword-gap";
+import {
+  keepResearchMetrics,
+  keepTableMetrics,
+  type TableMetrics,
+} from "./keyword-metrics";
 import { ensureTags } from "./keyword-tags";
 
 const LANGUAGE_CODE = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
@@ -105,11 +111,49 @@ export type SaveCandidates = {
 };
 
 /**
- * Where saved keywords come from. RANKH-52 and RANKH-53 add `domain` and
- * `competitor` here with their own `from.kind`: each resolves its request to
+ * Where saved keywords come from. Each `from.kind` resolves its request to
  * `SaveCandidates` and the rest is shared.
  */
-export type SaveFrom = { kind: "research"; searchCuid: string; seed: string };
+export type SaveFrom =
+  | { kind: "research"; searchCuid: string; seed: string }
+  /** The loaded pages of a domain research keyword table, as its export names them. */
+  | ({ kind: "domain"; pages: number[] } & Omit<DomainKeywordsInput, "page">)
+  /** A stored keyword gap comparison. */
+  | { kind: "competitor"; searchCuid: string };
+
+/**
+ * The candidates of a ranked keyword table: the picked keywords in the market of
+ * the table, with what the cached rows showed of them.
+ */
+function tableCandidates(
+  project: ProjectRow,
+  source: SavedKeywordSource,
+  table: {
+    market: Market & { nationalLocationCode: number };
+    rows: (TableMetrics & { keyword: string })[];
+  },
+  keywords: string[],
+): SaveCandidates {
+  const { locationCode, languageCode, nationalLocationCode } = table.market;
+  const shown = new Map(
+    table.rows.map((row) => [normalizeSerpKeyword(row.keyword), row]),
+  );
+  return {
+    source,
+    keywords: keywords.map((keyword) => ({
+      keyword,
+      locationCode,
+      languageCode,
+    })),
+    storeMetrics: async ({ normalizedKeywords }) =>
+      keepTableMetrics(
+        project.id,
+        { locationCode, languageCode, nationalLocationCode },
+        shown,
+        normalizedKeywords,
+      ),
+  };
+}
 
 type SaveResolvers = {
   [K in SaveFrom["kind"]]: (
@@ -147,6 +191,20 @@ const SAVE_RESOLVERS: SaveResolvers = {
       },
     };
   },
+  domain: async (actor, project, { kind: _kind, pages, ...input }, keywords) =>
+    tableCandidates(
+      project,
+      "domain",
+      await peekDomainKeywords(actor, project, input, pages),
+      keywords,
+    ),
+  competitor: async (actor, project, from, keywords) =>
+    tableCandidates(
+      project,
+      "competitor",
+      await peekGapKeywords(actor, project, from.searchCuid),
+      keywords,
+    ),
 };
 
 export type SaveKeywordsInput =
@@ -211,7 +269,13 @@ export async function saveKeywords(
 
   let candidates: SaveCandidates;
   if ("from" in input) {
-    const resolve = SAVE_RESOLVERS[input.from.kind] as SaveResolvers["research"];
+    // Each resolver takes its own `from`; the key and the value belong together.
+    const resolve = SAVE_RESOLVERS[input.from.kind] as (
+      actor: Actor,
+      project: ProjectRow,
+      from: SaveFrom,
+      keywords: string[],
+    ) => Promise<SaveCandidates>;
     candidates = await resolve(actor, project, input.from, input.keywords);
   } else {
     candidates = { source: "manual", keywords: input.items };

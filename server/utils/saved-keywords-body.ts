@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { domainKeywordsBodySchema } from "#server/utils/domain-research-body";
 import { maxCostUsdInput } from "~~/shared/utils/cost-estimate";
 import {
   MAX_ID,
@@ -26,16 +27,30 @@ const keywordText = z.string().min(1).max(MAX_SAVED_KEYWORD_LENGTH * 2);
 const locationCode = z.number().int().positive().max(MAX_ID);
 const languageCode = z.string().min(2).max(12);
 
+const searchCuid = z.string().min(1).max(64);
+
+const saveFrom = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("research"),
+      searchCuid,
+      seed: z.string().min(1).max(200),
+    })
+    .strict(),
+  domainKeywordsBodySchema
+    .omit({ maxCostUsd: true, page: true })
+    .extend({
+      kind: z.literal("domain"),
+      pages: z.array(z.number().int().positive()).min(1).max(250),
+    })
+    .strict(),
+  z.object({ kind: z.literal("competitor"), searchCuid }).strict(),
+]);
+
 export const saveKeywordsBodySchema = z.union([
   z
     .object({
-      from: z
-        .object({
-          kind: z.literal("research"),
-          searchCuid: z.string().min(1).max(64),
-          seed: z.string().min(1).max(200),
-        })
-        .strict(),
+      from: saveFrom,
       keywords: z.array(keywordText).max(5000),
       tags: tagList.optional(),
     })

@@ -1,12 +1,16 @@
 import type { CostEstimate } from "../utils/cost-estimate";
 import type { SearchIntent } from "../utils/search-intent";
 
-/** Where a saved keyword came from. `domain` is written by domain research (RANKH-52). */
+/**
+ * Where a saved keyword came from. `domain` is written by domain research
+ * (RANKH-52), `competitor` by the keyword gap (RANKH-53).
+ */
 export const SAVED_KEYWORD_SOURCES = [
   "research",
   "import",
   "manual",
   "domain",
+  "competitor",
 ] as const;
 export type SavedKeywordSource = (typeof SAVED_KEYWORD_SOURCES)[number];
 

@@ -7,7 +7,9 @@ import {
   providerCostEntries,
   projects,
   providerResponseCache,
+  projectKeywordMetrics,
   researchSearches,
+  savedKeywords,
   user,
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
@@ -37,6 +39,7 @@ import { describeIntegration, withCleanDb } from "#server/test/harness";
 const { updateInstanceSettings } =
   await import("#server/services/settings/instance-settings");
 const gap = await import("../keyword-gap");
+const saved = await import("../saved-keywords");
 const exporter = await import("../competitor-research-export");
 
 const DE = 2276;
@@ -142,6 +145,57 @@ afterEach(() => {
 });
 
 describeIntegration("keyword gap", () => {
+  it("saves rows of a comparison with the cached metrics, marks them and never pays", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      const first = await gap.runKeywordGap(owner.id, project.cuid, input());
+      const row = first.rows.find((r) => r.normalizedKeyword === "shared ok")!;
+      expect(row.saved).toBe(false);
+      const calls = fake.sent.length;
+      const spent = await ledgerTotal();
+
+      const result = await saved.saveKeywords(owner.id, project.cuid, {
+        from: { kind: "competitor", searchCuid: first.searchCuid! },
+        keywords: ["shared ok"],
+      });
+
+      expect(result).toEqual({ created: 1, updated: 0, withoutMetrics: 0 });
+      expect(fake.sent).toHaveLength(calls);
+      expect(await ledgerTotal()).toBe(spent);
+      expect((await db.select().from(savedKeywords))[0]).toMatchObject({
+        source: "competitor",
+        locationCode: DE,
+        languageCode: "de",
+      });
+      expect((await db.select().from(projectKeywordMetrics))[0]).toMatchObject({
+        volume: row.volume,
+        cpc: row.cpc,
+        difficulty: row.difficulty,
+      });
+      const reopened = await gap.openKeywordGap(
+        owner.id,
+        project.cuid,
+        first.searchCuid!,
+      );
+      expect(
+        !reopened.expired &&
+          reopened.result.rows.find((r) => r.normalizedKeyword === "shared ok")!
+            .saved,
+      ).toBe(true);
+
+      await db.delete(providerResponseCache);
+      const keys = await getRedis().keys("provider:*");
+      if (keys.length > 0) await getRedis().del(...keys);
+      expect(
+        await saved.saveKeywords(owner.id, project.cuid, {
+          from: { kind: "competitor", searchCuid: first.searchCuid! },
+          keywords: ["only mine"],
+        }),
+      ).toEqual({ created: 1, updated: 0, withoutMetrics: 1 });
+      expect(fake.sent).toHaveLength(calls);
+    });
+  });
+
   it("compares the lists: missing, weak, shared and own only, with one rank column per domain", async () => {
     await withCleanDb(async () => {
       const { owner, project } = await setup();

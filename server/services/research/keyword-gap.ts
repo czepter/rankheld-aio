@@ -12,6 +12,7 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 import { domainResearchEstimate } from "#server/services/provider/calls/domain-research-price";
 import { assertProviderConfigured } from "#server/services/provider/configured";
 import { CostAboveMaxError } from "#server/services/provider/errors";
+import type { RankedKeywordItem } from "#server/services/provider/calls/domain-research-parse";
 import type { ProviderCallContext } from "#server/services/provider/types";
 import { projectDomain } from "#server/services/serp/constants";
 import { checkSpend } from "#server/services/spend/check";
@@ -365,6 +366,45 @@ async function peekWalk(r: Resolved) {
   );
   const summaries = loads.map((load) => summarizeDomain(load, r.rowsPerDomain));
   return { loads, summaries };
+}
+
+/**
+ * Every keyword row the cache holds of a stored comparison, for saving them:
+ * never a paid call. An expired comparison gives no rows.
+ */
+export async function peekGapKeywords(
+  actor: Actor,
+  project: ProjectRow,
+  searchCuid: string,
+): Promise<{
+  market: Resolved["market"];
+  rows: (RankedKeywordItem & { fetchedAt: Date })[];
+}> {
+  const row = await researchSearchRepo.findByCuid(project.id, searchCuid);
+  if (!row || row.kind !== KEYWORD_GAP_KIND) {
+    throw new ServiceError(404, "Search not found");
+  }
+  const stored = storedParamsOf(row);
+  const r = await resolveGap(
+    actor,
+    project,
+    {
+      competitors: stored.competitors,
+      locationCode: stored.locationCode,
+      languageCode: stored.languageCode,
+      rowsPerDomain: stored.rowsPerDomain,
+    },
+    stored.ownHost,
+  );
+  const { loads } = await peekWalk(r);
+  const rows = loads.flatMap((load) =>
+    load.blocks.flatMap((block) =>
+      block?.kind === "ok"
+        ? block.rows.map((item) => ({ ...item, fetchedAt: block.fetchedAt }))
+        : [],
+    ),
+  );
+  return { market: r.market, rows };
 }
 
 /** What a run would cost: no provider call and no write. 0 when the cache holds every block. */

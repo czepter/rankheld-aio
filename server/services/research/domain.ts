@@ -773,3 +773,33 @@ export async function loadCachedDomainPages(
   }
   return { rows, total, market: marketOf(r) };
 }
+
+/**
+ * The keyword rows of the loaded pages, for saving them: cache only (`peek`),
+ * so never a paid call. Unlike an export, a page that has expired is no error:
+ * its keywords are saved without metrics.
+ */
+export async function peekDomainKeywords(
+  actor: Actor,
+  project: ProjectRow,
+  input: DomainKeywordsInput,
+  pages: number[],
+): Promise<{
+  market: ResolvedMarket;
+  rows: (RankedKeywordsAnswer["rows"][number] & { fetchedAt: Date })[];
+}> {
+  const r = await resolveRequest(actor, project, input, {
+    requireCoverage: false,
+  });
+  const rows = [];
+  for (const page of new Set(pages)) {
+    const cached = await fetchRankedKeywords.peek(
+      r.ctx,
+      keywordsParams(r, { ...input, page }),
+    );
+    if (!cached) continue;
+    const { fetchedAt } = cached;
+    rows.push(...cached.data.rows.map((row) => ({ ...row, fetchedAt })));
+  }
+  return { market: r.market, rows };
+}

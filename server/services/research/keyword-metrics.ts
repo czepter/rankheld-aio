@@ -113,3 +113,52 @@ export async function keepResearchMetrics(
   await projectKeywordMetricRepo.upsertMany(writes, { keepEnrichment });
   return { written: writes.length, withoutMetrics: wanted.length - writes.length };
 }
+
+/** What a ranked keyword table shows of a keyword, and when the provider said it. */
+export type TableMetrics = {
+  volume: number | null;
+  cpc: number | null;
+  difficulty: number | null;
+  fetchedAt: Date;
+};
+
+/**
+ * Keeps what a domain research or keyword gap table showed of the wanted
+ * keywords, for a project the caller has already checked. The rows come from the
+ * provider cache, never from the browser. Both tables hold national numbers, and
+ * stored volume and CPC are local to their location, so a city market keeps
+ * nothing until a metric refresh loads the local figures.
+ */
+export async function keepTableMetrics(
+  projectId: number,
+  market: {
+    locationCode: number;
+    languageCode: string;
+    nationalLocationCode: number;
+  },
+  shown: ReadonlyMap<string, TableMetrics>,
+  wanted: readonly string[],
+): Promise<KeepMetricsResult> {
+  const local = market.locationCode !== market.nationalLocationCode;
+  const writes = wanted.flatMap((keyword) => {
+    const row = local ? undefined : shown.get(keyword);
+    if (!row) return [];
+    const { volume, cpc, difficulty, fetchedAt } = row;
+    if (volume === null && cpc === null && difficulty === null) return [];
+    return [
+      {
+        projectId,
+        normalizedKeyword: keyword,
+        locationCode: market.locationCode,
+        languageCode: market.languageCode,
+        volume,
+        cpc,
+        difficulty,
+        nationalLocationCode: market.nationalLocationCode,
+        fetchedAt,
+      },
+    ];
+  });
+  await projectKeywordMetricRepo.upsertMany(writes, { partial: true });
+  return { written: writes.length, withoutMetrics: wanted.length - writes.length };
+}
