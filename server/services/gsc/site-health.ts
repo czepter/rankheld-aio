@@ -10,11 +10,13 @@ import {
   MIN_MS_BETWEEN_INSPECTIONS,
   selectInspectionTargets,
 } from "./inspection-policy";
+import { drainInspectionQuota, takeInspectionToken } from "./inspection-quota";
 import {
   createSearchConsoleClient,
   SearchConsoleApiError,
   type SearchConsoleClient,
 } from "./search-console-api";
+import { recordInspection } from "./url-inspection";
 
 const log = componentLogger("gscSiteHealth");
 
@@ -51,6 +53,9 @@ export type GscSiteHealthDependencies = {
   createClient?: (
     connection: Parameters<typeof createSearchConsoleClient>[0],
   ) => Promise<SearchConsoleClient>;
+  /** The property's inspection quota, shared with people's requests. */
+  takeToken?: typeof takeInspectionToken;
+  drainQuota?: typeof drainInspectionQuota;
 };
 
 const defaultSleep = (ms: number) =>
@@ -68,6 +73,8 @@ export async function runGscSiteHealth(
   const now = dependencies.now ?? (() => new Date());
   const sleep = dependencies.sleep ?? defaultSleep;
   const createClient = dependencies.createClient ?? createSearchConsoleClient;
+  const takeToken = dependencies.takeToken ?? takeInspectionToken;
+  const drainQuota = dependencies.drainQuota ?? drainInspectionQuota;
 
   const property =
     await gscPropertyRepo.findByIdWithConnection(projectGscPropertyId);
@@ -125,6 +132,9 @@ export async function runGscSiteHealth(
     );
   }
 
+  /* The owner can switch the nightly look at the pages off. */
+  if (!property.urlInspectionRecheck) return { status: "done", ...result };
+
   /* Inspections: the pages most due, one at a time. */
   const startedAt = now();
   const candidates = await pageInspectionRepo.listInspectionCandidates({
@@ -152,14 +162,19 @@ export async function runGscSiteHealth(
     if (!first) await sleep(MIN_MS_BETWEEN_INSPECTIONS);
     first = false;
 
+    /* Background runs leave a share of the day for people (see the quota). */
+    const decision = await takeToken(propertyUrl, "background");
+    if (!decision.ok) return { status: "quota", ...result };
+
     try {
       const reading = await client.inspectUrl(target.url, propertyUrl);
-      await pageInspectionRepo.insertInspection({
-        pageId: target.pageId,
+      await recordInspection({
         projectId,
+        pageId: target.pageId,
+        reading,
+        source: "schedule",
+        requestedBy: null,
         capturedAt: now(),
-        ...reading,
-        errorMessage: null,
       });
       result.inspected += 1;
       consecutiveErrors = 0;
@@ -173,7 +188,13 @@ export async function runGscSiteHealth(
         );
         return { status: "permission", ...result, message: error.message };
       }
-      if (error.code === "QUOTA") return { status: "quota", ...result };
+      if (error.code === "QUOTA") {
+        await drainQuota(
+          propertyUrl,
+          /minute/i.test(error.message) ? "minute" : "day",
+        );
+        return { status: "quota", ...result };
+      }
 
       await pageInspectionRepo.insertInspection({
         pageId: target.pageId,

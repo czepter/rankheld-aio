@@ -118,6 +118,20 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
     }),
     without: { keyword_query: ["keyword_query_cuid"] },
   },
+  rankheld_inspect_urls: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      urls: ["https://isolation-probe.example/landing"],
+    }),
+    // The foreign page id must be the only target, so it reaches the lookup.
+    without: { page_cuids: ["urls"] },
+  },
+  rankheld_get_url_inspections: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      page_cuid: ids.children.page,
+    }),
+  },
 };
 
 /** Field names of an input schema, nested objects included. */

@@ -26,6 +26,7 @@ const scopes = [
   "rankheld:annotation:write",
   "rankheld:context:write",
   "rankheld:keyword:write",
+  "rankheld:indexing:write",
   "offline_access",
 ];
 const scopeToml = computed(() =>

@@ -43,6 +43,8 @@ const SCOPE_LABELS: Record<string, string> = {
   "rankheld:context:write": "Create and edit project agent context",
   "rankheld:keyword:write":
     "Create and edit keyword targets, add tracked SERP keywords, edit own profiles",
+  "rankheld:indexing:write":
+    "Ask Google about a page's index status and submit page URLs to search engines (uses the property's daily inspection quota)",
   "rankheld:admin":
     "Operator access: inspect and control job queues, schedules, task logs and system stats (destructive actions need a separate confirmation)",
   offline_access: "Stay connected between sessions",

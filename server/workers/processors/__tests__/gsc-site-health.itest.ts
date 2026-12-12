@@ -61,6 +61,8 @@ describeIntegration("processGscSiteHealth", () => {
         {
           createClient: async () => client(),
           sleep: async () => undefined,
+          takeToken: async () => ({ ok: true as const }),
+          drainQuota: async () => undefined,
           notifyAuthExpired,
         },
       );
@@ -79,6 +81,8 @@ describeIntegration("processGscSiteHealth", () => {
           createClient: async () =>
             client(new SearchConsoleApiError("quota", "QUOTA", 429)),
           sleep: async () => undefined,
+          takeToken: async () => ({ ok: true as const }),
+          drainQuota: async () => undefined,
           notifyAuthExpired: vi.fn(),
         },
       );
@@ -99,6 +103,8 @@ describeIntegration("processGscSiteHealth", () => {
             createClient: async () =>
               client(new SearchConsoleApiError("expired", "AUTH", 401)),
             sleep: async () => undefined,
+            takeToken: async () => ({ ok: true as const }),
+            drainQuota: async () => undefined,
             notifyAuthExpired,
           },
         ),
@@ -122,6 +128,8 @@ describeIntegration("processGscSiteHealth", () => {
           createClient: async () =>
             client(new SearchConsoleApiError("no access", "PERMISSION", 403)),
           sleep: async () => undefined,
+          takeToken: async () => ({ ok: true as const }),
+          drainQuota: async () => undefined,
           notifyAuthExpired: vi.fn(),
           publishEvent,
         },

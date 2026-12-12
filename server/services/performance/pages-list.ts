@@ -2,6 +2,7 @@ import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as pageRepo from "#server/repositories/page.repo";
+import * as pageInspectionRepo from "#server/repositories/page-inspection-event.repo";
 import * as recommendationRunRepo from "#server/repositories/recommendation-run.repo";
 import {
   getClsStatus,
@@ -290,6 +291,10 @@ export type ProjectPageTechnicalRow = {
   inSitemap: boolean;
   /** Exact membership is `inSitemap`; this also credits a redirect whose target is listed. */
   sitemapState: SitemapState;
+  /** Google's verdict of the newest URL inspection; null if never inspected. */
+  googleVerdict: string | null;
+  /** When that inspection ran, ISO. */
+  googleInspectedAt: string | null;
   /** Counted by the noindex row of "Maßnahmen"; absent otherwise. */
   noindexWithClicks?: boolean;
   /** Counted by the canonical row of "Maßnahmen"; absent otherwise. */
@@ -371,6 +376,11 @@ export async function getProjectPagesTechnicalOverview(
     pageRows,
   );
   const flagged = await pagesFlaggedByRules(project.id);
+  const latestGoogleVerdictByPageId = new Map(
+    (await pageInspectionRepo.listLatestVerdictsForProject(project.id)).map(
+      (row) => [row.pageId, row],
+    ),
+  );
 
   const cwvRuns = await cwvRunRepo.listByProjectIdOrderedByCapturedAtDesc(
     project.id,
@@ -434,6 +444,11 @@ export async function getProjectPagesTechnicalOverview(
       );
       summary[lifecycleState]++;
       summary.httpStatusDistribution[statusBucket(page.statusCode)]++;
+      // Either spelling of the address may have been the one inspected.
+      const google = variants
+        .map((v) => latestGoogleVerdictByPageId.get(v.id))
+        .filter((row) => row !== undefined)
+        .sort((a, b) => b.capturedAt.getTime() - a.capturedAt.getTime())[0];
 
       return {
         id: page.cuid,
@@ -449,6 +464,8 @@ export async function getProjectPagesTechnicalOverview(
           null,
         inSitemap,
         sitemapState,
+        googleVerdict: google?.verdict ?? null,
+        googleInspectedAt: google?.capturedAt.toISOString() ?? null,
         ...(variants.some((v) => flagged.noindex.has(v.url)) && {
           noindexWithClicks: true,
         }),

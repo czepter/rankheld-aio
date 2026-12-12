@@ -177,4 +177,42 @@ describe("RateLimiter", () => {
     const result5 = await rateLimiter.checkRateLimit("user7", 1, rate, 60);
     expect(result5.allowed).toBe(false);
   });
+
+  it("should drain a bucket and refill it later", async () => {
+    const start = 1_800_000_000;
+    await rateLimiter.checkRateLimit("user8", 1, 10, 100, start);
+    await rateLimiter.drain("user8", 100, start);
+
+    const empty = await rateLimiter.getStatus("user8", 10, 100);
+    expect(empty.remaining).toBeLessThan(10);
+    const denied = await rateLimiter.checkRateLimit("user8", 1, 10, 100, start);
+    expect(denied.allowed).toBe(false);
+
+    // A tenth of the window brings one token back.
+    const later = await rateLimiter.checkRateLimit(
+      "user8",
+      1,
+      10,
+      100,
+      start + 10,
+    );
+    expect(later.allowed).toBe(true);
+  });
+
+  it("should hand tokens back with a refund, up to the rate", async () => {
+    const start = 1_800_000_000;
+    await rateLimiter.checkRateLimit("user9", 3, 10, 100, start);
+    await rateLimiter.refund("user9", 2, 10, 100);
+    expect((await rateLimiter.getStatus("user9", 10, 100)).remaining).toBe(9);
+
+    await rateLimiter.refund("user9", 50, 10, 100);
+    expect((await rateLimiter.getStatus("user9", 10, 100)).remaining).toBe(10);
+  });
+
+  it("should ignore a refund for a bucket that does not exist", async () => {
+    await rateLimiter.refund("user-never-used", 1, 10, 100);
+    expect(
+      (await rateLimiter.getStatus("user-never-used", 10, 100)).remaining,
+    ).toBe(10);
+  });
 });

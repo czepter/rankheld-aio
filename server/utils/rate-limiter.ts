@@ -198,6 +198,43 @@ export class RateLimiter {
   }
 
   /**
+   * Gives tokens back, up to the bucket's size: for a token taken from one
+   * bucket when another bucket then refused the same action.
+   */
+  async refund(
+    userId: string,
+    tokens: number,
+    rate: number = 1000,
+    window: number = 3600,
+  ): Promise<void> {
+    const key = `gsc:rate-limit:${userId}`;
+    const bucket = await this.redis.hgetall(key);
+    if (!bucket || Object.keys(bucket).length === 0) return;
+    const left = Number(bucket.tokens_remaining ?? rate);
+    await this.redis.hset(key, {
+      tokens_remaining: String(Math.min(rate, left + tokens)),
+    });
+    await this.redis.expire(key, window);
+  }
+
+  /**
+   * Empties a bucket: nothing is allowed until it refills. For when the
+   * service on the other end says its own quota is used up.
+   */
+  async drain(
+    userId: string,
+    window: number = 3600,
+    nowSeconds: number = Math.floor(Date.now() / 1000),
+  ): Promise<void> {
+    const key = `gsc:rate-limit:${userId}`;
+    await this.redis.hset(key, {
+      tokens_remaining: "0",
+      last_refill_at: String(nowSeconds),
+    });
+    await this.redis.expire(key, window);
+  }
+
+  /**
    * Reset rate limit for a user (admin only)
    *
    * @param userId Unique identifier
