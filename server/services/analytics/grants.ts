@@ -1,3 +1,4 @@
+import * as tokenConnectionRepo from "#server/repositories/analytics-token-connection.repo";
 import * as gaConnectionRepo from "#server/repositories/ga-connection.repo";
 import type { GaConnectionRow } from "#server/repositories/ga-connection.repo";
 import * as gscConnectionRepo from "#server/repositories/gsc-connection.repo";
@@ -105,4 +106,18 @@ export async function pruneAllAbandonedGaConnections(
     }
   }
   return deleted;
+}
+
+/**
+ * A token nobody picked a site for is not kept longer than a consent. Tokens
+ * are only deleted here: the source offers no way to take them back.
+ */
+export async function pruneAbandonedTokenConnections(
+  userId?: string,
+  now: Date = new Date(),
+): Promise<number> {
+  return tokenConnectionRepo.deleteAbandoned(
+    new Date(now.getTime() - GA_ABANDONED_CONSENT_MS),
+    userId,
+  );
 }

@@ -76,14 +76,16 @@ export const emailStrings = {
         "Ab 90 % des Limits werden nur noch bereits eingerichtete Prüfungen ausgeführt, manuelle Abfragen werden abgelehnt.",
     },
     gaAuthExpired: {
-      subject: "Google Analytics Verbindung erneuern",
-      heading: "Google Analytics neu verbinden",
+      subject: "{source} Verbindung erneuern",
+      heading: "{source} neu verbinden",
       intro:
-        "Die Google Analytics Verbindung für {projectName} ist abgelaufen oder wurde widerrufen. Rankheld kann keine neuen Analytics-Daten synchronisieren, bis du die Verbindung erneuerst. Bereits gespeicherte Tage bleiben erhalten.",
+        "Die {source} Verbindung für {projectName} ist abgelaufen oder wurde widerrufen. Rankheld kann keine neuen Analytics-Daten synchronisieren, bis du die Verbindung erneuerst. Bereits gespeicherte Tage bleiben erhalten.",
       project: "Projekt",
       property: "Analytics-Property",
+      site: "Website",
       googleAccount: "Google-Konto",
-      cta: "Google Analytics neu verbinden",
+      connection: "Verbindung",
+      cta: "{source} neu verbinden",
       note: "Nach dem erneuten Verbinden laufen die geplanten Synchronisierungen wieder an.",
     },
     auditCritical: {
@@ -265,14 +267,16 @@ export const emailStrings = {
         "From 90% of the limit on, only checks that are already set up run; manual lookups are refused.",
     },
     gaAuthExpired: {
-      subject: "Reconnect Google Analytics",
-      heading: "Reconnect Google Analytics",
+      subject: "Reconnect {source}",
+      heading: "Reconnect {source}",
       intro:
-        "The Google Analytics connection for {projectName} has expired or was revoked. Rankheld cannot sync new analytics data until you reconnect it. Days that are already stored stay available.",
+        "The {source} connection for {projectName} has expired or was revoked. Rankheld cannot sync new analytics data until you reconnect it. Days that are already stored stay available.",
       project: "Project",
       property: "Analytics property",
+      site: "Website",
       googleAccount: "Google account",
-      cta: "Reconnect Google Analytics",
+      connection: "Connection",
+      cta: "Reconnect {source}",
       note: "Scheduled syncs will continue after the connection is refreshed.",
     },
     auditCritical: {

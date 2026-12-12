@@ -1,7 +1,8 @@
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
+  analyticsTokenConnections,
   gaConnections,
   projectAnalyticsSources,
   projects,
@@ -45,11 +46,11 @@ export async function findByProjectId(
   return rows[0] ?? null;
 }
 
-/** The property with its OAuth connection (null after a disconnect). */
+/** The source with its connection (both null after a disconnect). */
 export async function findByProjectIdWithConnection(projectId: number) {
   const property = await db.query.projectAnalyticsSources.findFirst({
     where: eq(projectAnalyticsSources.projectId, projectId),
-    with: { gaConnection: true },
+    with: { gaConnection: true, tokenConnection: true },
   });
   return property ?? null;
 }
@@ -57,7 +58,7 @@ export async function findByProjectIdWithConnection(projectId: number) {
 export async function findByIdWithConnection(id: number) {
   const property = await db.query.projectAnalyticsSources.findFirst({
     where: eq(projectAnalyticsSources.id, id),
-    with: { gaConnection: true },
+    with: { gaConnection: true, tokenConnection: true },
   });
   return property ?? null;
 }
@@ -88,23 +89,36 @@ export async function findByConnectionIds(
     .execute();
 }
 
+const hasConnection = () =>
+  or(
+    isNotNull(projectAnalyticsSources.gaConnectionId),
+    isNotNull(projectAnalyticsSources.tokenConnectionId),
+  );
+
 /**
- * Every property that is connected and not disconnected, with its connection:
+ * Every source that is connected and not disconnected, with its connection:
  * the fan-out of the nightly sync.
  */
 export async function listActiveWithConnection() {
   const rows = await db.query.projectAnalyticsSources.findMany({
-    where: and(
-      isNull(projectAnalyticsSources.disconnectedAt),
-      isNotNull(projectAnalyticsSources.gaConnectionId),
-    ),
-    with: { gaConnection: true },
+    where: and(isNull(projectAnalyticsSources.disconnectedAt), hasConnection()),
+    with: { gaConnection: true, tokenConnection: true },
   });
   return rows;
 }
 
+/** Sources bound to a token connection, for a replaced token. */
+export async function findByTokenConnectionId(
+  tokenConnectionId: number,
+): Promise<AnalyticsSourceRow[]> {
+  return db
+    .select()
+    .from(projectAnalyticsSources)
+    .where(eq(projectAnalyticsSources.tokenConnectionId, tokenConnectionId));
+}
+
 /**
- * Ids of the projects whose analytics property is connected and has completed
+ * Ids of the projects whose analytics source is connected and has completed
  * a sync: what a derived job (RANKH-66) fans out over.
  */
 export async function listSyncedConnectedProjects(): Promise<
@@ -119,7 +133,7 @@ export async function listSyncedConnectedProjects(): Promise<
     .where(
       and(
         isNull(projectAnalyticsSources.disconnectedAt),
-        isNotNull(projectAnalyticsSources.gaConnectionId),
+        hasConnection(),
         isNotNull(projectAnalyticsSources.lastSyncAt),
         eq(projectAnalyticsSources.lastSyncStatus, "completed"),
       ),
@@ -170,44 +184,55 @@ export async function markSyncStatus(
     .execute();
 }
 
-export type GaAuthExpiredNotificationContextRow = {
+export type AnalyticsAuthExpiredContextRow = {
   projectCuid: string;
   projectName: string;
+  provider: AnalyticsSourceRow["provider"];
   propertyName: string;
   ownerEmail: string;
   ownerName: string;
   ownerLocale: string | null;
-  gaConnectionId: number;
-  googleAccountEmail: string;
-  connectionUpdatedAt: Date;
+  gaConnectionId: number | null;
+  googleAccountEmail: string | null;
+  tokenConnectionId: number | null;
+  connectionLabel: string | null;
 };
 
 /**
- * Property, project, owner and connection for the reconnect mail. Does not
- * select the encrypted tokens.
+ * Source, project, owner and connection for the reconnect mail. Does not
+ * select any token.
  */
 export async function findAuthExpiredNotificationContext(
   projectId: number,
   analyticsSourceId: number,
-): Promise<GaAuthExpiredNotificationContextRow | null> {
+): Promise<AnalyticsAuthExpiredContextRow | null> {
   const rows = await db
     .select({
       projectCuid: projects.cuid,
       projectName: projects.name,
+      provider: projectAnalyticsSources.provider,
       propertyName: projectAnalyticsSources.siteName,
       ownerEmail: user.email,
       ownerName: user.name,
       ownerLocale: user.locale,
       gaConnectionId: gaConnections.id,
       googleAccountEmail: gaConnections.googleAccountEmail,
-      connectionUpdatedAt: gaConnections.updatedAt,
+      tokenConnectionId: analyticsTokenConnections.id,
+      connectionLabel: analyticsTokenConnections.label,
     })
     .from(projectAnalyticsSources)
     .innerJoin(projects, eq(projectAnalyticsSources.projectId, projects.id))
     .innerJoin(user, eq(projects.userId, user.id))
-    .innerJoin(
+    .leftJoin(
       gaConnections,
       eq(projectAnalyticsSources.gaConnectionId, gaConnections.id),
+    )
+    .leftJoin(
+      analyticsTokenConnections,
+      eq(
+        projectAnalyticsSources.tokenConnectionId,
+        analyticsTokenConnections.id,
+      ),
     )
     .where(
       and(
@@ -218,32 +243,7 @@ export async function findAuthExpiredNotificationContext(
     .limit(1)
     .execute();
 
-  return rows[0] ?? null;
-}
-
-/** Whether the given projects' property needs a reconnect, per project. */
-export async function listReauthRequiredByProjectIds(
-  projectIds: number[],
-): Promise<Array<{ projectId: number; reauthRequiredAt: Date }>> {
-  if (projectIds.length === 0) return [];
-  const rows = await db
-    .select({
-      projectId: projectAnalyticsSources.projectId,
-      reauthRequiredAt: gaConnections.reauthRequiredAt,
-    })
-    .from(projectAnalyticsSources)
-    .innerJoin(
-      gaConnections,
-      eq(projectAnalyticsSources.gaConnectionId, gaConnections.id),
-    )
-    .where(
-      and(
-        inArray(projectAnalyticsSources.projectId, projectIds),
-        isNotNull(gaConnections.reauthRequiredAt),
-      ),
-    );
-  return rows.map((row) => ({
-    projectId: row.projectId,
-    reauthRequiredAt: row.reauthRequiredAt!,
-  }));
+  const row = rows[0];
+  if (!row || (!row.gaConnectionId && !row.tokenConnectionId)) return null;
+  return row;
 }

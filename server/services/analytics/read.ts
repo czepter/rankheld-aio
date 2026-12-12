@@ -14,9 +14,9 @@ import {
 
 import type { AnalyticsProviderId } from "~~/shared/utils/analytics-sources";
 
-import { gateOfProperty } from "./gate";
+import { isAnySourceConfigured, isSourceConfigured } from "./access";
+import { gateOfSource } from "./gate";
 import { analyticsSource, settleTotals } from "./providers/registry";
-import { isGoogleOAuthConfigured } from "#server/utils/google-oauth";
 
 export const UNMATCHED_PAGE_SIZE = 100;
 const DAY_MS = 86_400_000;
@@ -65,8 +65,10 @@ export async function getAnalyticsSummary(
   const property = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );
-  const configured = isGoogleOAuthConfigured();
-  const status = gateOfProperty(property);
+  const configured = property
+    ? isSourceConfigured(property.provider)
+    : isAnySourceConfigured();
+  const status = gateOfSource(property);
 
   if (!property) {
     return {
@@ -201,7 +203,7 @@ export async function listUnmatchedLandingPages(
   const project = await requireOwnedProject(userId, projectCuid);
   const property = await analyticsSourceRepo.findByProjectId(project.id);
   if (!property) {
-    throw new ServiceError(404, "Google Analytics is not connected", {
+    throw new ServiceError(404, "Analytics is not connected", {
       code: "analytics_not_connected",
     });
   }
@@ -235,7 +237,13 @@ export async function listUnmatchedLandingPages(
   };
 }
 
-export type ArchiveReportKey = "organic_summary" | "landing_pages";
+/** The reports every source has, because they read the archive. */
+export const ARCHIVE_REPORT_KEYS = [
+  "organic_summary",
+  "landing_pages",
+] as const;
+
+export type ArchiveReportKey = (typeof ARCHIVE_REPORT_KEYS)[number];
 
 /** The two reports that read the archive instead of asking Google. */
 export async function runArchiveReport(
@@ -254,7 +262,7 @@ export async function runArchiveReport(
     project.id,
   );
   if (!property) {
-    throw new ServiceError(409, "Google Analytics is not connected", {
+    throw new ServiceError(409, "Analytics is not connected", {
       code: "analytics_not_connected",
     });
   }

@@ -1,3 +1,4 @@
+import { gateOfSource } from "#server/services/analytics/gate";
 import {
   requeueGaBackfill,
   shouldRequeueBackfill,
@@ -1174,11 +1175,7 @@ export async function scheduleGaIncremental() {
       let failed = 0;
 
       for (const property of properties) {
-        if (
-          property.disconnectedAt ||
-          !property.gaConnection ||
-          property.gaConnection.reauthRequiredAt
-        ) {
+        if (gateOfSource(property) !== "ok") {
           skipped++;
           continue;
         }

@@ -4,6 +4,7 @@ import {
   GA_AUTH_EXPIRED_DEDUPE_TTL_SECONDS,
   gaNotificationKey,
   notifyGaAuthExpired,
+  tokenNotificationKey,
 } from "../ga-auth-expired-notification";
 
 vi.mock("#server/repositories/ga-connection.repo", () => ({}));
@@ -21,9 +22,10 @@ const context = {
   ownerEmail: "owner@example.com",
   ownerName: "Owner",
   ownerLocale: "de" as const,
+  sourceName: "Google Analytics",
   gaConnectionId: 7,
-  googleAccountEmail: "g@example.com",
-  connectionUpdatedAt: new Date(),
+  tokenConnectionId: null,
+  accountLabel: "g@example.com",
 };
 
 function makeDeps() {
@@ -81,6 +83,38 @@ describe("notifyGaAuthExpired", () => {
     expect(call.template).toBe("GaAuthExpired");
     expect(call.props.link).toBe(
       "https://app.example/project/p1/settings/integrations",
+    );
+  });
+
+  it("words the mail for Google as before", async () => {
+    const deps = makeDeps();
+    await notifyGaAuthExpired(args, deps);
+    expect(deps.sendEmail.mock.calls[0]![0].subject).toBe(
+      "Google Analytics Verbindung erneuern",
+    );
+  });
+
+  it("words the mail for a token source and dedupes per token connection", async () => {
+    const deps = makeDeps();
+    deps.loadContext.mockResolvedValue({
+      ...context,
+      sourceName: "Matomo",
+      gaConnectionId: null,
+      tokenConnectionId: 7,
+      accountLabel: "stats.example.test",
+    });
+    await notifyGaAuthExpired(args, deps);
+    const call = deps.sendEmail.mock.calls[0]![0];
+    expect(call.subject).toBe("Matomo Verbindung erneuern");
+    expect(call.props).toMatchObject({
+      sourceName: "Matomo",
+      accountLabel: "stats.example.test",
+      tokenBased: true,
+    });
+    // Not the Google key: connection 7 of each table is its own.
+    expect(deps.reserveNotification).toHaveBeenCalledWith(
+      tokenNotificationKey(7),
+      GA_AUTH_EXPIRED_DEDUPE_TTL_SECONDS,
     );
   });
 

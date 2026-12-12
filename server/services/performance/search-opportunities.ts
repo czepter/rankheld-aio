@@ -5,7 +5,7 @@ import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as opportunityRepo from "#server/repositories/search-opportunity.repo";
 import {
-  gateOfProperty,
+  gateOfSource,
   getAnalyticsGate,
 } from "#server/services/analytics/gate";
 import { analyticsSource } from "#server/services/analytics/providers/registry";
@@ -105,7 +105,7 @@ export async function computeProjectSearchOpportunities(
 
   // Same reading of the state as the gate: no property, a disconnected one or
   // no connection is `missing`; the rows are removed with it.
-  const gate = gateOfProperty(gaProperty);
+  const gate = gateOfSource(gaProperty);
   if (gate === "missing" || !gaProperty) {
     await opportunityRepo.deleteForProject(projectId);
     return { status: "no_analytics", ...EMPTY_SUMMARY };

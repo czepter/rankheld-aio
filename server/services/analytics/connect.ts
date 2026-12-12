@@ -1,5 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 
+import * as tokenConnectionRepo from "#server/repositories/analytics-token-connection.repo";
 import * as gaConnectionRepo from "#server/repositories/ga-connection.repo";
 import * as analyticsDailyRepo from "#server/repositories/analytics-daily.repo";
 import * as searchOpportunityRepo from "#server/repositories/search-opportunity.repo";
@@ -17,15 +18,31 @@ import {
   encryptToken,
   isGoogleOAuthConfigured,
 } from "#server/utils/google-oauth";
+import type {
+  AnalyticsProviderId,
+  AnalyticsTokenProviderId,
+} from "~~/shared/utils/analytics-sources";
+
 import { todayInZone } from "./sync";
 import {
   pruneAbandonedGaConnections,
+  pruneAbandonedTokenConnections,
   releaseGaConnections,
   mayRevokeGrant,
   revokeTokens,
 } from "./grants";
 import { analyticsMessageData, ANALYTICS_MESSAGES } from "./messages";
-import { gateOfProperty } from "./gate";
+import {
+  isAnySourceConfigured,
+  isSourceConfigured,
+  providerOfTokenConnection,
+} from "./access";
+import { analyticsError, throwTokenSourceError } from "./errors";
+import { gateOfSource } from "./gate";
+import { createGoogleProvider } from "./providers/google";
+import { analyticsSource } from "./providers/registry";
+import { sourceFields } from "./read";
+import { listTokenConnectionSites } from "./token-connections";
 import {
   GA_DEFAULT_BACKFILL_MONTHS,
   GA_MAX_BACKFILL_MONTHS,
@@ -182,84 +199,182 @@ function mapTransportError(error: unknown): never {
   throw error;
 }
 
-/** The analytics properties the connection's Google account can read. */
-export async function listGaConnectionProperties(
+/**
+ * The sites a connection can read. For Google also under its old name,
+ * `properties`.
+ */
+export async function listConnectionSites(
   userId: string,
   connectionId: number,
-): Promise<{ properties: GaPropertySummary[] }> {
+  provider: AnalyticsProviderId = "google",
+) {
+  if (analyticsSource(provider).auth === "token") {
+    const { sites } = await listTokenConnectionSites(
+      userId,
+      connectionId,
+      provider as AnalyticsTokenProviderId,
+    );
+    return { provider, sites };
+  }
   const connection = await gaConnectionRepo.findById(connectionId);
   if (!connection || connection.userId !== userId) {
     throw new ServiceError(404, "Analytics connection not found");
   }
   try {
     const transport = await getGaTransport(connection);
-    return { properties: await transport.listProperties() };
+    const properties: GaPropertySummary[] = await transport.listProperties();
+    return {
+      provider,
+      properties,
+      sites: properties.map((property) => ({
+        siteId: property.propertyId,
+        siteName: property.propertyName,
+        accountName: property.accountName,
+        accountId: property.accountId,
+        currency: null,
+        timeZone: null,
+      })),
+    };
   } catch (error) {
     mapTransportError(error);
   }
 }
 
-export type ConnectGaPropertyInput = {
-  gaConnectionId: number;
-  propertyId: string;
+export type ConnectAnalyticsSourceInput = {
+  provider?: AnalyticsProviderId;
+  /** The connection of the source; `gaConnectionId` is its Google name. */
+  connectionId?: number;
+  gaConnectionId?: number;
+  /** The site at the source; `propertyId` is its Google name. */
+  siteId?: string;
+  propertyId?: string;
   backfillMonths?: number;
   reconnect?: boolean;
   replaceStoredData?: boolean;
+  /** For sources that do not say which zone a site uses. */
+  timeZone?: string;
 };
 
-/** Binds one analytics property to the project and queues the backfill. */
-export async function connectGaProperty(
+/** The chosen connection, checked to be the user's, and a way to ask it. */
+async function resolveConnection(
   userId: string,
-  projectCuid: string,
-  input: ConnectGaPropertyInput,
+  provider: AnalyticsProviderId,
+  connectionId: number,
 ) {
-  const project = await requireOwnedProject(userId, projectCuid);
-
-  const connection = await gaConnectionRepo.findByIdForUser(
-    input.gaConnectionId,
+  const notFound = () =>
+    new ServiceError(404, "Analytics connection not found");
+  const source = analyticsSource(provider);
+  if (source.auth === "oauth") {
+    const connection = await gaConnectionRepo.findByIdForUser(
+      connectionId,
+      userId,
+    );
+    if (!connection) throw notFound();
+    return {
+      source,
+      gaConnectionId: connection.id,
+      tokenConnectionId: null,
+      baseUrl: null,
+      async getSite(siteId: string) {
+        try {
+          const transport = await getGaTransport(connection);
+          return await createGoogleProvider(transport).getSite(siteId);
+        } catch (error) {
+          mapTransportError(error);
+        }
+      },
+      clearReauth: () => gaConnectionRepo.clearReauthRequired(connection.id),
+    };
+  }
+  const connection = await tokenConnectionRepo.findByIdForUser(
+    connectionId,
     userId,
   );
-  if (!connection)
-    throw new ServiceError(404, "Analytics connection not found");
+  if (!connection || connection.provider !== provider) throw notFound();
+  return {
+    source,
+    gaConnectionId: null,
+    tokenConnectionId: connection.id,
+    baseUrl: connection.baseUrl,
+    async getSite(siteId: string) {
+      try {
+        const client = await providerOfTokenConnection(connection);
+        return await client.getSite(siteId);
+      } catch (error) {
+        throwTokenSourceError(error, source.name, "use");
+      }
+    },
+    clearReauth: () => tokenConnectionRepo.clearReauthRequired(connection.id),
+  };
+}
 
-  let details;
-  try {
-    const transport = await getGaTransport(connection);
-    details = await transport.getProperty(input.propertyId);
-  } catch (error) {
-    mapTransportError(error);
+/** Binds one site of one source to the project and queues the backfill. */
+export async function connectAnalyticsSource(
+  userId: string,
+  projectCuid: string,
+  input: ConnectAnalyticsSourceInput,
+) {
+  const project = await requireOwnedProject(userId, projectCuid);
+  const provider = input.provider ?? "google";
+  const connectionId = input.connectionId ?? input.gaConnectionId;
+  const siteId = input.siteId ?? input.propertyId;
+  if (!connectionId) {
+    throw new ServiceError(404, "Analytics connection not found");
   }
+
+  const connection = await resolveConnection(userId, provider, connectionId);
+  const { source } = connection;
+  if (!siteId || !source.siteIdPattern.test(siteId)) {
+    throw analyticsError(400, "analytics_site_invalid", "siteInvalid", {
+      source: source.name,
+    });
+  }
+  if (source.needsTimeZone && !input.timeZone) {
+    throw analyticsError(
+      400,
+      "analytics_time_zone_required",
+      "timeZoneRequired",
+    );
+  }
+
+  const details = await connection.getSite(siteId);
 
   const existing = await analyticsSourceRepo.findByProjectId(project.id);
   const backfillMonths = Math.min(
     input.backfillMonths || GA_DEFAULT_BACKFILL_MONTHS,
     GA_MAX_BACKFILL_MONTHS,
   );
+  // The same site of the same source and instance: its stored days go on.
+  const sameSite =
+    existing !== null &&
+    existing.provider === provider &&
+    existing.siteId === siteId &&
+    existing.baseUrl === connection.baseUrl;
 
   if (existing && !existing.disconnectedAt) {
     if (!input.reconnect) {
-      throw new ServiceError(409, "Google Analytics already connected", {
+      throw new ServiceError(409, "Analytics is already connected", {
         code: "analytics_already_connected",
       });
     }
-    if (existing.siteId !== input.propertyId) {
+    if (!sameSite) {
       throw new ServiceError(
         409,
-        "Disconnect Google Analytics before choosing another property",
+        "Disconnect analytics before choosing another source or site",
         { code: "analytics_property_change" },
       );
     }
   }
 
   let target = existing;
-  if (existing && existing.siteId !== input.propertyId) {
-    // A kept archive belongs to the old property; it is replaced only when the
-    // user says so.
+  if (existing && !sameSite) {
+    // A kept archive belongs to the old site; it is replaced only when the
+    // user says so. Numbers of two sources are never mixed.
     const bounds = await analyticsDailyRepo.dateBounds(existing.id);
     if (bounds && !input.replaceStoredData) {
       throw new ServiceError(
         409,
-        "Stored analytics days of the previous property exist",
+        "Stored analytics days of the previous source or site exist",
         { code: "analytics_data_exists", from: bounds.first, to: bounds.last },
       );
     }
@@ -269,61 +384,85 @@ export async function connectGaProperty(
 
   // The user is connecting right now: whatever reconnect mark the connection
   // carried is stale.
-  await gaConnectionRepo.clearReauthRequired(connection.id);
+  await connection.clearReauth();
 
-  const previousConnectionId = target?.gaConnectionId ?? null;
+  const previousGaConnectionId = existing?.gaConnectionId ?? null;
+  const previousTokenConnectionId = existing?.tokenConnectionId ?? null;
 
   const values = {
-    gaConnectionId: connection.id,
-    provider: "google" as const,
-    siteId: input.propertyId,
-    siteName: details.propertyName,
+    provider,
+    gaConnectionId: connection.gaConnectionId,
+    tokenConnectionId: connection.tokenConnectionId,
+    baseUrl: connection.baseUrl,
+    siteId,
+    siteName: details.siteName,
     accountName: details.accountName,
     currency: details.currency,
-    timeZone: details.timeZone,
+    timeZone: source.needsTimeZone
+      ? input.timeZone!
+      : (details.timeZone ?? input.timeZone ?? null),
     backfillMonths,
     backfillStatus: "queued",
     lastSyncStatus: "queued",
     disconnectedAt: null,
   };
 
-  const property = target
+  const row = target
     ? await analyticsSourceRepo.updateSource(target.id, values)
     : await analyticsSourceRepo.insertSource({
         cuid: createId(),
         projectId: project.id,
         ...values,
       });
-  if (!property) {
-    throw new ServiceError(500, "Failed to save the analytics property");
+  if (!row) {
+    throw new ServiceError(500, "Failed to save the analytics source");
   }
 
-  // A reconnect leaves the old consent behind, and abandoned consents of
-  // earlier attempts never got a property. Neither may keep a refresh token.
+  // A reconnect leaves the old consent or token behind, and abandoned ones of
+  // earlier attempts never got a site. Neither may be kept.
   try {
-    if (previousConnectionId && previousConnectionId !== connection.id) {
+    if (
+      previousGaConnectionId &&
+      previousGaConnectionId !== connection.gaConnectionId
+    ) {
       const stillUsed = await analyticsSourceRepo.findByConnectionIds([
-        previousConnectionId,
+        previousGaConnectionId,
       ]);
       const previous = stillUsed.length
         ? null
-        : await gaConnectionRepo.findByIdForUser(previousConnectionId, userId);
+        : await gaConnectionRepo.findByIdForUser(
+            previousGaConnectionId,
+            userId,
+          );
       if (previous) await releaseGaConnections(userId, [previous]);
     }
-    await pruneAbandonedGaConnections(userId, { excludeIds: [connection.id] });
+    if (
+      previousTokenConnectionId &&
+      previousTokenConnectionId !== connection.tokenConnectionId
+    ) {
+      await tokenConnectionRepo.deleteUnusedByIds(
+        [previousTokenConnectionId],
+        userId,
+      );
+    }
+    await pruneAbandonedGaConnections(userId, {
+      excludeIds: connection.gaConnectionId ? [connection.gaConnectionId] : [],
+    });
+    await pruneAbandonedTokenConnections(userId);
   } catch (error) {
     log.warn({ err: error }, "could not clean up old analytics connections");
   }
 
   // The backfill resumes: months that are already stored are not fetched again.
   await enqueueGaBackfill({
-    analyticsSourceId: property.id,
+    analyticsSourceId: row.id,
     projectId: project.id,
   });
 
   return {
-    gaPropertyId: property.id,
-    gaPropertyCuid: property.cuid,
+    provider,
+    gaPropertyId: row.id,
+    gaPropertyCuid: row.cuid,
     message: "Backfill queued",
   };
 }
@@ -345,7 +484,7 @@ export async function disconnectProjectAnalytics(args: {
     project.id,
   );
   if (!property) {
-    throw new ServiceError(404, "Google Analytics is not connected", {
+    throw new ServiceError(404, "Analytics is not connected", {
       code: "analytics_not_connected",
     });
   }
@@ -365,6 +504,7 @@ export async function disconnectProjectAnalytics(args: {
     await analyticsSourceRepo.updateSource(property.id, {
       disconnectedAt: new Date(),
       gaConnectionId: null,
+      tokenConnectionId: null,
     });
   }
 
@@ -382,6 +522,14 @@ export async function disconnectProjectAnalytics(args: {
     deletedConnection = released.deleted > 0;
     revoked = released.revoked;
   }
+  if (property.tokenConnectionId) {
+    // Only while no other project uses it.
+    deletedConnection =
+      (await tokenConnectionRepo.deleteUnusedByIds(
+        [property.tokenConnectionId],
+        args.userId,
+      )) > 0;
+  }
   await pruneAbandonedGaConnections(args.userId).catch((error) =>
     log.warn({ err: error }, "could not prune abandoned analytics consents"),
   );
@@ -395,49 +543,57 @@ export async function disconnectProjectAnalytics(args: {
 }
 
 /** Everything the settings card shows. */
-export async function getGaConnectionStatus(
+export async function getAnalyticsConnectionStatus(
   userId: string,
   projectCuid: string,
 ) {
   const project = await requireOwnedProject(userId, projectCuid);
-  const property = await analyticsSourceRepo.findByProjectIdWithConnection(
+  const row = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );
-  const configured = isGoogleOAuthConfigured();
 
-  if (!property) {
-    return { configured, status: "missing" as const, property: null };
+  if (!row) {
+    return {
+      configured: isAnySourceConfigured(),
+      status: "missing" as const,
+      property: null,
+      provider: null,
+      providerName: null,
+      capabilities: null,
+      engagementBasis: null,
+    };
   }
 
-  const bounds = await analyticsDailyRepo.dateBounds(property.id);
-  const today = todayInZone(new Date(), property.timeZone);
+  const bounds = await analyticsDailyRepo.dateBounds(row.id);
+  const today = todayInZone(new Date(), row.timeZone);
   const unmatched = bounds
-    ? await analyticsDailyRepo.unmatchedSummary(
-        property.id,
-        bounds.first,
-        today,
-      )
+    ? await analyticsDailyRepo.unmatchedSummary(row.id, bounds.first, today)
     : { count: 0, sessions: 0, totalSessions: 0 };
+  const connection = row.gaConnection ?? row.tokenConnection;
 
   return {
-    configured,
-    status: gateOfProperty(property),
+    configured: isSourceConfigured(row.provider),
+    status: gateOfSource(row),
+    ...sourceFields(row.provider),
     property: {
-      cuid: property.cuid,
-      propertyId: property.siteId,
-      propertyName: property.siteName,
-      accountName: property.accountName,
-      currency: property.currency,
-      timeZone: property.timeZone,
-      googleAccountEmail: property.gaConnection?.googleAccountEmail ?? null,
-      backfillMonths: property.backfillMonths,
-      backfillStatus: property.backfillStatus,
-      lastSyncAt: property.lastSyncAt?.toISOString() ?? null,
-      lastSyncStatus: property.lastSyncStatus,
-      lastSyncNotes: property.lastSyncNotes,
-      disconnectedAt: property.disconnectedAt?.toISOString() ?? null,
-      reauthRequiredAt:
-        property.gaConnection?.reauthRequiredAt?.toISOString() ?? null,
+      cuid: row.cuid,
+      siteId: row.siteId,
+      siteName: row.siteName,
+      propertyId: row.siteId,
+      propertyName: row.siteName,
+      accountName: row.accountName,
+      currency: row.currency,
+      timeZone: row.timeZone,
+      googleAccountEmail: row.gaConnection?.googleAccountEmail ?? null,
+      connectionLabel: row.tokenConnection?.label ?? null,
+      connectionId: connection?.id ?? null,
+      backfillMonths: row.backfillMonths,
+      backfillStatus: row.backfillStatus,
+      lastSyncAt: row.lastSyncAt?.toISOString() ?? null,
+      lastSyncStatus: row.lastSyncStatus,
+      lastSyncNotes: row.lastSyncNotes,
+      disconnectedAt: row.disconnectedAt?.toISOString() ?? null,
+      reauthRequiredAt: connection?.reauthRequiredAt?.toISOString() ?? null,
       dataFrom: bounds?.first ?? null,
       dataTo: bounds?.last ?? null,
       unmatchedLandingPages: unmatched.count,

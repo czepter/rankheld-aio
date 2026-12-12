@@ -64,10 +64,6 @@ export class GaClientError extends AnalyticsClientError {
   }
 }
 
-export function isGaReauthorizationRequiredError(error: unknown): boolean {
-  return error instanceof GaClientError && error.code === "AUTH_ERROR";
-}
-
 type GoogleErrorShape = {
   code?: number | string;
   message?: string;

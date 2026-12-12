@@ -15,6 +15,14 @@ export type AnalyticsProviderId = (typeof ANALYTICS_PROVIDER_IDS)[number];
 /** The sources reached with a token the user creates there. */
 export type AnalyticsTokenProviderId = Exclude<AnalyticsProviderId, "google">;
 
+/** Google is connected through an OAuth grant, the others with a token. */
+export type AnalyticsAuth = "oauth" | "token";
+
+/** The source's own service, or an installation the user runs. */
+export type AnalyticsHosting = "cloud" | "own";
+
+export type AnalyticsSiteSelection = "list" | "typed";
+
 export type AnalyticsMetric =
   "sessions" | "activeUsers" | "engagedSessions" | "keyEvents" | "revenue";
 

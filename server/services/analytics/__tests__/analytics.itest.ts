@@ -18,7 +18,7 @@ import {
 import { ServiceError } from "#server/services/errors";
 import {
   completeGaOauth,
-  connectGaProperty,
+  connectAnalyticsSource,
   disconnectProjectAnalytics,
 } from "#server/services/analytics/connect";
 import {
@@ -512,7 +512,7 @@ describeIntegration("Google Analytics 4 backend", () => {
     __setGaTransportFactoryForTests(async () => fake.transport);
 
     await expect(
-      connectGaProperty(userId, projectCuid, {
+      connectAnalyticsSource(userId, projectCuid, {
         gaConnectionId: connectionId,
         propertyId: "123456",
       }),
@@ -521,7 +521,7 @@ describeIntegration("Google Analytics 4 backend", () => {
       data: { code: "analytics_already_connected" },
     });
     await expect(
-      connectGaProperty(userId, projectCuid, {
+      connectAnalyticsSource(userId, projectCuid, {
         gaConnectionId: connectionId,
         propertyId: "999",
         reconnect: true,
@@ -531,7 +531,7 @@ describeIntegration("Google Analytics 4 backend", () => {
       data: { code: "analytics_property_change" },
     });
     await expect(
-      connectGaProperty(userId, projectCuid, {
+      connectAnalyticsSource(userId, projectCuid, {
         gaConnectionId: connectionId + 1000,
         propertyId: "123456",
       }),
@@ -692,7 +692,7 @@ describeIntegration("Google Analytics 4 backend", () => {
       const waiting = await addConnection(userId, new Date());
       const fresh = await addConnection();
 
-      await connectGaProperty(userId, projectCuid, {
+      await connectAnalyticsSource(userId, projectCuid, {
         gaConnectionId: fresh,
         propertyId: "123456",
         reconnect: true,

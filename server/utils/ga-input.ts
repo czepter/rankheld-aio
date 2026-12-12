@@ -4,20 +4,70 @@ import {
   REPORT_DEFAULT_LIMIT,
   REPORT_MAX_LIMIT,
 } from "#server/services/analytics/reports";
+import { ANALYTICS_PROVIDER_IDS } from "~~/shared/utils/analytics-sources";
 
-/** Body of POST /api/projects/[cuid]/analytics-connect. */
+/** An IANA zone name the runtime knows. */
+function isTimeZone(value: string): boolean {
+  if (!/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const connectionIdSchema = z.number().int().positive();
+const siteIdSchema = z.string().trim().min(1).max(253);
+
+/**
+ * Body of POST /api/projects/[cuid]/analytics-connect. `gaConnectionId` and
+ * `propertyId` are the Google names of `connectionId` and `siteId`; the shape
+ * of a site id is the source's to check.
+ */
 export const gaConnectBodySchema = z
   .object({
-    gaConnectionId: z.number().int().positive(),
-    propertyId: z
-      .string()
-      .trim()
-      .regex(/^\d{1,20}$/),
+    provider: z.enum(ANALYTICS_PROVIDER_IDS).default("google"),
+    connectionId: connectionIdSchema.optional(),
+    gaConnectionId: connectionIdSchema.optional(),
+    siteId: siteIdSchema.optional(),
+    propertyId: siteIdSchema.optional(),
     backfillMonths: z.number().int().min(1).max(14).optional(),
     reconnect: z.boolean().optional(),
     replaceStoredData: z.boolean().optional(),
+    timeZone: z
+      .string()
+      .max(64)
+      .refine(isTimeZone, { message: "Unknown time zone" })
+      .optional(),
+  })
+  .strict()
+  .refine((body) => body.connectionId ?? body.gaConnectionId, {
+    message: "connectionId is required",
+  })
+  .refine((body) => body.siteId ?? body.propertyId, {
+    message: "siteId is required",
+  });
+
+/** A token as the sources issue them: printable, without spaces. */
+const tokenSchema = z
+  .string()
+  .trim()
+  .regex(/^[\x21-\x7e]{8,4096}$/, { message: "Invalid token" });
+
+/** Body of POST /api/analytics/token-connections. */
+export const createTokenConnectionBodySchema = z
+  .object({
+    provider: z.enum(["matomo", "plausible", "umami"]),
+    hosting: z.enum(["cloud", "own"]),
+    baseUrl: z.string().trim().max(500).optional(),
+    token: tokenSchema,
+    siteId: siteIdSchema.optional(),
   })
   .strict();
+
+/** Body of POST /api/analytics/token-connections/[id]/token. */
+export const replaceTokenBodySchema = z.object({ token: tokenSchema }).strict();
 
 /** Body of DELETE /api/projects/[cuid]/analytics-connect. */
 export const gaDisconnectBodySchema = z

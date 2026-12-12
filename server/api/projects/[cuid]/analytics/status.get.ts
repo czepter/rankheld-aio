@@ -1,6 +1,6 @@
 import { createError, getRouterParams } from "h3";
 
-import { getGaConnectionStatus } from "#server/services/analytics/connect";
+import { getAnalyticsConnectionStatus } from "#server/services/analytics/connect";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
 
   const { cuid } = getRouterParams(event) as { cuid: string };
   try {
-    return await getGaConnectionStatus(session.user.id, cuid);
+    return await getAnalyticsConnectionStatus(session.user.id, cuid);
   } catch (error) {
     handleServiceError(error);
   }

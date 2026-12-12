@@ -13,7 +13,11 @@ import {
   type GaRateLimiter,
   type GaTransport,
 } from "./ga-transport";
+import { providerOfTokenConnection } from "./access";
+import { analyticsSource } from "./providers/registry";
+import { gateOfSource } from "./gate";
 import { createGoogleProvider } from "./providers/google";
+import type { AnalyticsProvider } from "./providers/types";
 import {
   runBackfill,
   runIncremental,
@@ -34,12 +38,21 @@ export type GaJobOutcome =
         | "backfill_pending";
     };
 
-export type GaJobDeps = {
+export type AnalyticsJobDeps = {
   /** Replaces the transport, for tests. */
   transport?: GaTransport;
   limiter?: GaRateLimiter;
   now?: Date;
 };
+
+/** The product name of a source row, for messages about a failed job. */
+export async function analyticsSourceName(
+  analyticsSourceId: number,
+): Promise<string> {
+  const source =
+    await analyticsSourceRepo.findByIdWithConnection(analyticsSourceId);
+  return analyticsSource(source?.provider ?? "google").name;
+}
 
 /**
  * One analytics sync job for a property: loads it, checks that it can run,
@@ -49,7 +62,7 @@ export type GaJobDeps = {
 export async function runAnalyticsSyncJob(
   kind: GaJobKind,
   args: { analyticsSourceId: number; projectId: number },
-  deps: GaJobDeps = {},
+  deps: AnalyticsJobDeps = {},
 ): Promise<GaJobOutcome> {
   const property = await analyticsSourceRepo.findByIdWithConnection(
     args.analyticsSourceId,
@@ -57,10 +70,11 @@ export async function runAnalyticsSyncJob(
   if (!property || property.projectId !== args.projectId) {
     return { status: "skipped", reason: "property_missing" };
   }
-  if (property.disconnectedAt || !property.gaConnection) {
+  const gate = gateOfSource(property);
+  if (gate === "missing") {
     return { status: "skipped", reason: "disconnected" };
   }
-  if (property.gaConnection.reauthRequiredAt) {
+  if (gate === "reauth") {
     return { status: "skipped", reason: "reauth_required" };
   }
   // The nightly run waits for the backfill: it would only fill the last days.
@@ -90,13 +104,7 @@ export async function runAnalyticsSyncJob(
   }
 
   try {
-    const provider = createGoogleProvider(
-      deps.transport ??
-        withGaRateLimit(
-          await getGaTransport(property.gaConnection),
-          deps.limiter,
-        ),
-    );
+    const provider = await providerOfSource(property, deps);
     const result =
       kind === "backfill"
         ? await runBackfill({
@@ -144,6 +152,20 @@ export async function runAnalyticsSyncJob(
     }
     throw error;
   }
+}
+
+/** The adapter of a connected source. */
+async function providerOfSource(
+  source: analyticsSourceRepo.AnalyticsSourceWithConnection,
+  deps: AnalyticsJobDeps,
+): Promise<AnalyticsProvider> {
+  if (source.tokenConnection) {
+    return providerOfTokenConnection(source.tokenConnection);
+  }
+  return createGoogleProvider(
+    deps.transport ??
+      withGaRateLimit(await getGaTransport(source.gaConnection!), deps.limiter),
+  );
 }
 
 function mergeSyncNotes(

@@ -526,7 +526,12 @@ describe("worker task schedules", () => {
   });
 
   it("queues a manual Google Analytics sync, skipping properties that cannot sync", async () => {
-    const ok = { id: 1, projectId: 100, backfillStatus: "completed" };
+    const ok = {
+      id: 1,
+      projectId: 100,
+      backfillStatus: "completed",
+      gaConnectionId: 9,
+    };
     const add = vi.fn(async () => undefined);
     const recordAuditEvent = vi.fn(async () => true);
 

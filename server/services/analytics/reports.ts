@@ -23,7 +23,10 @@ import {
   type GaReportResponse,
   type GaTransport,
 } from "./ga-transport";
-import { gateOfProperty } from "./gate";
+import { analyticsError } from "./errors";
+import { gateOfSource } from "./gate";
+import { ARCHIVE_REPORT_KEYS } from "./read";
+import { analyticsSource } from "./providers/registry";
 import { ANALYTICS_MESSAGES, analyticsMessageData } from "./messages";
 
 export const ANALYTICS_REPORT_KEYS = [
@@ -504,7 +507,19 @@ export async function runAnalyticsReport(
   const property = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );
-  const gate = gateOfProperty(property);
+  const gate = gateOfSource(property);
+  if (property && gate !== "missing") {
+    const source = analyticsSource(property.provider);
+    if (!source.liveReports) {
+      throw analyticsError(
+        422,
+        "analytics_report_not_supported",
+        "reportNotSupported",
+        { source: source.name },
+        { supportedReports: [...ARCHIVE_REPORT_KEYS] },
+      );
+    }
+  }
   if (gate === "missing" || !property?.gaConnection) {
     throw new ServiceError(409, "Google Analytics is not connected", {
       code: "analytics_not_connected",

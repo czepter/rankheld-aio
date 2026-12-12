@@ -1,3 +1,4 @@
+import { gateOfSource } from "#server/services/analytics/gate";
 import { Cron } from "croner";
 
 import * as workerTaskEventRepo from "#server/repositories/worker-task-event.repo";
@@ -641,9 +642,7 @@ export async function triggerWorkerTaskSchedule(
       for (const property of properties) {
         // The nightly run skips the same cases: every call would only fail.
         if (
-          property.disconnectedAt ||
-          !property.gaConnection ||
-          property.gaConnection.reauthRequiredAt ||
+          gateOfSource(property) !== "ok" ||
           property.backfillStatus !== "completed"
         ) {
           skipped++;
