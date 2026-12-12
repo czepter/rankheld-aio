@@ -90,6 +90,7 @@ describeIntegration("spend settings and limits routes", () => {
         "spend.projectMonthlyDefaultUsd": null,
         "spend.adhocCeilingPercent": 90,
         "spend.ownersSeeAmounts": true,
+        "research.maxSavedKeywordsPerProject": 25_000,
       });
 
       const patched = await callEndpoint(patchSettings, {

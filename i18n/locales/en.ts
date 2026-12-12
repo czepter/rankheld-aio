@@ -1342,6 +1342,10 @@ export default {
       tracked: "Tracked",
       saved: "Saved",
       certainty: "Certainty",
+      location: "Location",
+      language: "Language",
+      tags: "Tags",
+      metricsUpdated: "Metrics updated",
     },
     values: {
       discoveryStatus: {

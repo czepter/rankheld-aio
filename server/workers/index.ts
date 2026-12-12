@@ -32,6 +32,7 @@ import { processSerpReconcile } from "./processors/serp-reconcile";
 import { processSiteAudit } from "./processors/site-audit";
 import { processSiteAuditTick } from "./processors/site-audit-tick";
 import { processDailyMaintenance } from "./processors/daily-maintenance";
+import { processKeywordMetricsRefresh } from "./processors/keyword-metrics-refresh";
 import { MAX_RESUMES, maxConcurrentRuns } from "#server/services/audit/limits";
 import {
   scheduleDailyPageDiscovery,
@@ -134,6 +135,10 @@ export async function startWorkers() {
   );
 
   queueWorkers.push(createWorker("site-audit-tick", processSiteAuditTick, 1));
+
+  queueWorkers.push(
+    createWorker("keyword-metrics-refresh", processKeywordMetricsRefresh, 2),
+  );
 
   queueWorkers.push(createWorker("maintenance", processDailyMaintenance, 1));
 

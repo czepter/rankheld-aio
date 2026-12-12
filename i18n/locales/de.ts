@@ -1352,6 +1352,10 @@ export default {
       tracked: "Getrackt",
       saved: "Gespeichert",
       certainty: "Sicherheit",
+      location: "Standort",
+      language: "Sprache",
+      tags: "Tags",
+      metricsUpdated: "Metriken aktualisiert",
     },
     values: {
       discoveryStatus: {

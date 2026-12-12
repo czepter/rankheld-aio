@@ -35,6 +35,8 @@ export const PROVIDER_FEATURES = {
   domain_research: { ttlSeconds: 12 * HOUR, scheduled: false },
   /** Competitor discovery and keyword gap (RANKH-53). Results live 12 h. */
   competitor_research: { ttlSeconds: 12 * HOUR, scheduled: false },
+  /** Metric refresh of saved and tracked keywords (RANKH-50). Reads through the cache like any other call. */
+  keyword_metrics: { ttlSeconds: 24 * HOUR, scheduled: false },
 } as const satisfies Record<string, ProviderFeatureDefinition>;
 
 export type ProviderFeatureKey = keyof typeof PROVIDER_FEATURES;

@@ -1,14 +1,19 @@
+import * as savedKeywordRepo from "#server/repositories/saved-keyword.repo";
+
 /**
- * Which result keywords the project has saved (`isSaved`). The saved list is
- * RANKH-50; until `saved_keywords` exists nothing is saved, and this returns
- * the empty set. RANKH-50 replaces the body with one repository query on
- * (project, normalised keyword, location, language).
+ * Which result keywords the project has saved (`isSaved`): the saved list
+ * (RANKH-50) in this market. One query per 1,000 keywords.
  */
 export async function listSavedKeywordSet(
-  _projectId: number,
-  _locationCode: number,
-  _languageCode: string,
-  _normalizedKeywords: string[],
+  projectId: number,
+  locationCode: number,
+  languageCode: string,
+  normalizedKeywords: string[],
 ): Promise<Set<string>> {
-  return new Set();
+  return savedKeywordRepo.listSavedInMarket(
+    projectId,
+    locationCode,
+    languageCode,
+    normalizedKeywords,
+  );
 }

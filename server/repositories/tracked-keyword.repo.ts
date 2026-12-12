@@ -610,3 +610,48 @@ export async function listTrackedInMarket(
   }
   return tracked;
 }
+
+/**
+ * The distinct (keyword, market) pairs of a project's trackings, any device:
+ * the whole project, or the trackings with the given ids (ids of another
+ * project match nothing). The source of the tracked metric refresh (RANKH-50).
+ * RANKH-47 archives trackings with `archived_at`; archived ones are not
+ * refreshed, so `AND t.archived_at IS NULL` joins here with that column.
+ */
+export async function listMarketKeys(
+  projectId: number,
+  ids: number[] | null,
+): Promise<{ normalizedKeyword: string; locationCode: number; languageCode: string }[]> {
+  const select = {
+    normalizedKeyword: serpKeywords.normalizedKeyword,
+    locationCode: serpKeywords.locationCode,
+    languageCode: serpKeywords.languageCode,
+  };
+  if (ids === null) {
+    return db
+      .selectDistinct(select)
+      .from(trackedKeywords)
+      .innerJoin(serpKeywords, eq(serpKeywords.id, trackedKeywords.serpKeywordId))
+      .where(eq(trackedKeywords.projectId, projectId));
+  }
+  const keys = new Map<
+    string,
+    { normalizedKeyword: string; locationCode: number; languageCode: string }
+  >();
+  for (let i = 0; i < ids.length; i += 5000) {
+    const rows = await db
+      .selectDistinct(select)
+      .from(trackedKeywords)
+      .innerJoin(serpKeywords, eq(serpKeywords.id, trackedKeywords.serpKeywordId))
+      .where(
+        and(
+          eq(trackedKeywords.projectId, projectId),
+          inArray(trackedKeywords.id, ids.slice(i, i + 5000)),
+        ),
+      );
+    for (const row of rows) {
+      keys.set(`${row.locationCode}|${row.languageCode}|${row.normalizedKeyword}`, row);
+    }
+  }
+  return [...keys.values()];
+}
