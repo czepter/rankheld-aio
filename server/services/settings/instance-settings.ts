@@ -1,3 +1,4 @@
+import { componentLogger } from "#server/infra/logger";
 import * as instanceSettingRepo from "#server/repositories/instance-setting.repo";
 import {
   INSTANCE_SETTING_KEYS,
@@ -14,26 +15,53 @@ import {
  * as the key's default.
  */
 
+const log = componentLogger("instanceSettings");
+
 function readValue<K extends InstanceSettingKey>(
   key: K,
   stored: unknown,
 ): InstanceSettingValue<K> {
   const parsed = INSTANCE_SETTINGS[key].schema.safeParse(stored);
+  if (!parsed.success) {
+    // A stored value that no longer fits is a data error somebody must fix.
+    // The caller still gets the default; the spend guard asks `invalid` too.
+    log.error(
+      { key, stored },
+      "stored instance setting is invalid, the default is used",
+    );
+  }
   return (
     parsed.success ? parsed.data : INSTANCE_SETTINGS[key].default
   ) as InstanceSettingValue<K>;
 }
 
-export async function getInstanceSettings(): Promise<InstanceSettingValues> {
+export type CheckedInstanceSettings = {
+  values: InstanceSettingValues;
+  /** Keys whose stored value does not fit the schema (their value is the default). */
+  invalid: InstanceSettingKey[];
+};
+
+/** The settings, and which of them were stored in a form that is not valid. */
+export async function getCheckedInstanceSettings(): Promise<CheckedInstanceSettings> {
   const rows = await instanceSettingRepo.findByKeys(INSTANCE_SETTING_KEYS);
   const stored = new Map(rows.map((row) => [row.key, row.value]));
   const result: Record<string, unknown> = {};
+  const invalid: InstanceSettingKey[] = [];
   for (const key of INSTANCE_SETTING_KEYS) {
-    result[key] = stored.has(key)
-      ? readValue(key, stored.get(key))
-      : INSTANCE_SETTINGS[key].default;
+    if (!stored.has(key)) {
+      result[key] = INSTANCE_SETTINGS[key].default;
+      continue;
+    }
+    result[key] = readValue(key, stored.get(key));
+    if (!INSTANCE_SETTINGS[key].schema.safeParse(stored.get(key)).success) {
+      invalid.push(key);
+    }
   }
-  return result as InstanceSettingValues;
+  return { values: result as InstanceSettingValues, invalid };
+}
+
+export async function getInstanceSettings(): Promise<InstanceSettingValues> {
+  return (await getCheckedInstanceSettings()).values;
 }
 
 export async function getInstanceSetting<K extends InstanceSettingKey>(

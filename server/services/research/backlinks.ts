@@ -52,8 +52,11 @@ import {
   utcDayOf,
   type BacklinkArchiveInterval,
 } from "~~/shared/utils/backlink-archive";
-import { figuresForScope } from "~~/shared/utils/backlink-figures";
-import { BACKLINK_HISTORY_MONTHS } from "~~/shared/utils/backlink-prices";
+import { figuresOf } from "~~/shared/utils/backlink-figures";
+import {
+  BACKLINK_HISTORY_FROM,
+  BACKLINK_HISTORY_MONTHS,
+} from "~~/shared/utils/backlink-prices";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 
 import de from "~~/i18n/locales/de";
@@ -84,11 +87,8 @@ function targetOf(r: BacklinkResolved): BacklinkTargetSummary {
   return { host, path, scope, display };
 }
 
-function historyParams(r: BacklinkResolved, now: Date): BacklinkHistoryParams {
-  return {
-    host: r.target.host,
-    dateFrom: historyDateFrom(now, BACKLINK_HISTORY_MONTHS),
-  };
+function historyParams(r: BacklinkResolved): BacklinkHistoryParams {
+  return { host: r.target.host, dateFrom: BACKLINK_HISTORY_FROM };
 }
 
 /**
@@ -113,7 +113,7 @@ export async function estimateBacklinkRequest(
       const r = await resolveBacklinkRequest(actor, projectCuid, input, {
         history: true,
       });
-      return fetchBacklinkHistory.estimate(r.ctx, historyParams(r, new Date()));
+      return fetchBacklinkHistory.estimate(r.ctx, historyParams(r));
     }
     case "archive": {
       if (!isBacklinkArchiveInterval(input.interval)) {
@@ -171,7 +171,6 @@ async function runParts(
   r: BacklinkResolved,
   parts: readonly BacklinkPart[],
   budget: RunBudget,
-  now: Date,
 ): Promise<RunOutcome> {
   const out: RunOutcome = { failed: new Map() };
   let stop: unknown = null;
@@ -190,13 +189,9 @@ async function runParts(
         budget.add(result.costUsd);
         out.summary = done(result);
       } else {
-        const result = await fetchBacklinkHistory(
-          r.ctx,
-          historyParams(r, now),
-          {
-            maxCostUsd: budget.remaining(),
-          },
-        );
+        const result = await fetchBacklinkHistory(r.ctx, historyParams(r), {
+          maxCostUsd: budget.remaining(),
+        });
         budget.add(result.costUsd);
         out.history = done(result);
       }
@@ -233,6 +228,7 @@ function searchLabel(r: BacklinkResolved): string {
 async function recordRun(
   r: BacklinkResolved,
   costUsd: number,
+  options: { keepParams?: boolean } = {},
 ): Promise<string | null> {
   try {
     const row = await recordSearch({
@@ -242,6 +238,8 @@ async function recordRun(
       params: searchParams(r),
       // The switch is a view of the same search: it does not make a new entry.
       identity: { target: searchParams(r).target },
+      // A history run has no spam switch: it must not change the stored one.
+      keepParams: options.keepParams ?? false,
       label: searchLabel(r),
       costUsd,
     });
@@ -281,11 +279,7 @@ function summaryResult(
   },
 ): BacklinkSummaryResult {
   const hasData = hasBacklinkData(source.data);
-  const { figures, unavailable } = figuresForScope(
-    r.target.scope,
-    source.data.values,
-    hasData,
-  );
+  const { figures, unavailable } = figuresOf(source.data.values, hasData);
   return {
     target: targetOf(r),
     // No data shows no figures: a zero would read as a measurement.
@@ -314,7 +308,15 @@ function historyResult(
   source: HistorySource,
   searchCuid: string | null,
 ): BacklinkHistoryResult {
-  const points = source.data.points;
+  // The request asks for everything since the fixed start day (so the cache
+  // key never moves); the view shows the last months only.
+  const firstMonth = historyDateFrom(new Date(), BACKLINK_HISTORY_MONTHS).slice(
+    0,
+    7,
+  );
+  const points = source.data.points.filter(
+    (point) => point.month >= firstMonth,
+  );
   const hasData = points.some(
     (point) => (point.backlinks ?? 0) > 0 || (point.referringDomains ?? 0) > 0,
   );
@@ -322,6 +324,7 @@ function historyResult(
     target: targetOf(r),
     // A domain with no links shows no chart, not a line at zero.
     points: hasData ? points : [],
+    includesSubdomains: null,
     hasData,
     costUsd: shownUsd(r, source.costUsd),
     cached: source.cached,
@@ -339,15 +342,17 @@ function historyResult(
 async function keepManualSnapshot(
   r: BacklinkResolved,
   paid: Done<BacklinkSummaryAnswer>,
-  now: Date,
 ): Promise<BacklinkSummaryResult["snapshot"]> {
   if (!r.includeSpam || !isArchiveTarget(r.project, r.target)) return null;
   try {
     return await writeSummarySnapshot({
       projectId: r.project.id,
-      day: utcDayOf(now),
+      // The day the figures were measured, not the day they are looked at: an
+      // answer from the cache is yesterday's measurement.
+      day: utcDayOf(paid.fetchedAt),
       source: "manual",
-      values: hasBacklinkData(paid.data) ? paid.data.values : null,
+      // A measured 0 is stored as 0; only a target the provider has no row for is empty.
+      values: paid.data.found ? paid.data.values : null,
       // A cached answer has no entry of its own; the entry is the earlier paid call's.
       ledgerEntryId:
         paid.cached || paid.ledgerEntryId <= 0 ? null : paid.ledgerEntryId,
@@ -375,15 +380,14 @@ export async function getBacklinkSummary(
   options: BacklinkCallOptions = {},
 ): Promise<BacklinkSummaryResult> {
   const r = await resolveBacklinkRequest(actor, projectCuid, input);
-  const now = new Date();
   const budget = new RunBudget(options.maxCostUsd);
-  const run = await runParts(r, ["summary"], budget, now);
+  const run = await runParts(r, ["summary"], budget);
   if (!run.summary) {
     // A billed failure is still part of the search's cost.
     if (budget.total > 0) await recordRun(r, budget.total);
     return fail(run.failed, "summary");
   }
-  const snapshot = await keepManualSnapshot(r, run.summary, now);
+  const snapshot = await keepManualSnapshot(r, run.summary);
   const searchCuid = await recordRun(r, budget.total);
   return summaryResult(r, run.summary, { searchCuid, snapshot });
 }
@@ -398,19 +402,18 @@ export async function getBacklinkHistory(
   input: BacklinkHistoryInput,
   options: BacklinkCallOptions = {},
 ): Promise<BacklinkHistoryResult> {
-  const r = await resolveBacklinkRequest(
-    actor,
-    projectCuid,
-    { ...input, includeSpam: true },
-    { history: true },
-  );
+  // The history has no spam switch: the run leaves the stored one alone.
+  const r = await resolveBacklinkRequest(actor, projectCuid, input, {
+    history: true,
+  });
   const budget = new RunBudget(options.maxCostUsd);
-  const run = await runParts(r, ["history"], budget, new Date());
+  const run = await runParts(r, ["history"], budget);
   if (!run.history) {
-    if (budget.total > 0) await recordRun(r, budget.total);
+    if (budget.total > 0)
+      await recordRun(r, budget.total, { keepParams: true });
     return fail(run.failed, "history");
   }
-  const searchCuid = await recordRun(r, budget.total);
+  const searchCuid = await recordRun(r, budget.total, { keepParams: true });
   return historyResult(r, run.history, searchCuid);
 }
 
@@ -430,10 +433,9 @@ export async function getBacklinkOverview(
   options: BacklinkCallOptions = {},
 ): Promise<BacklinkOverviewResult> {
   const r = await resolveBacklinkRequest(actor, projectCuid, input);
-  const now = new Date();
   const parts: BacklinkPart[] = ["summary"];
   const missing: BacklinkMissingPart[] = [];
-  if (r.target.scope === "folder" || r.target.scope === "url") {
+  if (r.target.scope === "url") {
     missing.push({ part: "history", code: "scope_not_supported" });
   } else {
     parts.push("history");
@@ -448,13 +450,13 @@ export async function getBacklinkOverview(
         includeSpam: r.includeSpam,
       }),
       ...(parts.includes("history")
-        ? [fetchBacklinkHistory.estimate(r.ctx, historyParams(r, now))]
+        ? [fetchBacklinkHistory.estimate(r.ctx, historyParams(r))]
         : []),
     ]);
     budget.assertCovers(estimates.reduce((sum, e) => sum + e.maxUsd, 0));
   }
 
-  const run = await runParts(r, parts, budget, now);
+  const run = await runParts(r, parts, budget);
   if (!run.summary && !run.history) {
     if (budget.total > 0) await recordRun(r, budget.total);
     throw run.failed.values().next().value;
@@ -463,7 +465,7 @@ export async function getBacklinkOverview(
     missing.push({ part, code: failureCode(error) });
   }
   const snapshot = run.summary
-    ? await keepManualSnapshot(r, run.summary, now)
+    ? await keepManualSnapshot(r, run.summary)
     : null;
   const searchCuid = await recordRun(r, budget.total);
   return {
@@ -489,7 +491,6 @@ export async function reopenBacklinkOverview(
   input: BacklinkSummaryInput,
 ): Promise<BacklinkOverviewResult> {
   const r = await resolveBacklinkRequest(actor, projectCuid, input);
-  const now = new Date();
   const missing: BacklinkMissingPart[] = [];
 
   const summaryHit = await fetchBacklinkSummary.peek(r.ctx, {
@@ -497,10 +498,10 @@ export async function reopenBacklinkOverview(
     includeSpam: r.includeSpam,
   });
   let historyHit: ProviderCachedResult<BacklinkHistoryAnswer> | null = null;
-  if (r.target.scope === "folder" || r.target.scope === "url") {
+  if (r.target.scope === "url") {
     missing.push({ part: "history", code: "scope_not_supported" });
   } else {
-    historyHit = await fetchBacklinkHistory.peek(r.ctx, historyParams(r, now));
+    historyHit = await fetchBacklinkHistory.peek(r.ctx, historyParams(r));
     if (!historyHit) missing.push({ part: "history", code: "expired" });
   }
   if (!summaryHit) missing.push({ part: "summary", code: "expired" });

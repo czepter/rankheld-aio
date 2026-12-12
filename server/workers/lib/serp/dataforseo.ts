@@ -1213,7 +1213,6 @@ export async function fetchDataForSeoLabsCoverage(): Promise<
         .map((language) =>
           isRecord(language) ? asString(language.language_code) : "",
         )
-        .map((code) => code.toLowerCase())
         .filter((code) => code.length > 0),
     }))
     .filter((row) => row.locationCode > 0 && row.languageCodes.length > 0);

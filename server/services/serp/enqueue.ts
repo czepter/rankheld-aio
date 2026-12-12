@@ -216,7 +216,14 @@ export async function enqueueSerpTasks(
           plan.payingProjects,
           plan.settle,
         );
-        if (!ledger.complete) {
+        if (ledger.complete) {
+          // The projects that were charged see the day, even when an earlier
+          // check of the same day had withheld it from them.
+          await plan.charged(
+            logRows.map((row) => row.serpKeywordId),
+            new Date(),
+          );
+        } else {
           log.error(
             { tasks: logRows.length },
             "posted tasks are not fully in the cost ledger; reservations kept until they expire",

@@ -253,13 +253,12 @@ const QUEUE_DEFINITIONS = {
 
   /**
    * The own-domain backlink archive (RANKH-54): a fan-out job that enqueues one
-   * job per due project, and those jobs. Each one sends a paid request, and a
-   * request that may have been billed must never be sent again, so there is no
-   * retry: `attempts: 1`. (The claim row of the job guards a stalled job
-   * that BullMQ starts again; a failure shows red once and the next day's run
-   * tries again.)
+   * job per due project, and those jobs. The fan-out may retry (it only lists
+   * and enqueues, with one job id per project and day). A project job sends a
+   * paid request and is added with `attempts: 1`, see the processor: a request
+   * that may have been billed is never sent again by a retry.
    */
-  backlinkArchive: { name: "backlink-archive", jobOptions: { attempts: 1 } },
+  backlinkArchive: { name: "backlink-archive", jobOptions: {} },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }

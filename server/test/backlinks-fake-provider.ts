@@ -31,6 +31,8 @@ export type FakeProvider = {
   failSummaryWith: number | null;
   /** Makes a history call answer with this status code and the full price. */
   failHistoryWith: number | null;
+  /** Makes a history call answer with this error status at cost 0 (a refusal). */
+  refuseHistoryWith: number | null;
   /** Called before each answer; lets a test hold the provider. */
   beforeAnswer: (() => Promise<void>) | null;
   reset: () => void;
@@ -89,9 +91,9 @@ function item(
 }
 
 export const DEFAULT_HISTORY = [
-  item("2026-10-01 00:00:00 +00:00", 900),
-  item("2026-11-01 00:00:00 +00:00", 1000),
-  item("2026-12-01 00:00:00 +00:00", 1100),
+  item("2026-10-31 00:00:00 +00:00", 900),
+  item("2026-11-30 00:00:00 +00:00", 1000),
+  item("2026-12-31 00:00:00 +00:00", 1100),
 ];
 
 /** Problems of one request body, in the provider's terms. */
@@ -110,6 +112,18 @@ function problems(path: string, body: Record<string, unknown>): string[] {
       out.push("a domain target has no scheme and no www");
     }
     if (target.includes("/")) out.push("a domain target has no path");
+  }
+  if (
+    /^https?:\/\//.test(String(target)) &&
+    body.include_subdomains !== undefined
+  ) {
+    out.push("a page has no include_subdomains");
+  }
+  if (
+    body.backlinks_status_type !== undefined &&
+    !["all", "live", "lost"].includes(String(body.backlinks_status_type))
+  ) {
+    out.push("unknown backlinks_status_type");
   }
   if (
     body.rank_scale !== undefined &&
@@ -155,6 +169,7 @@ export function createFakeProvider(): FakeProvider {
     historyItems: DEFAULT_HISTORY,
     failSummaryWith: null,
     failHistoryWith: null,
+    refuseHistoryWith: null,
     beforeAnswer: null,
     reset() {
       fake.sent = [];
@@ -165,6 +180,7 @@ export function createFakeProvider(): FakeProvider {
       fake.historyItems = DEFAULT_HISTORY;
       fake.failSummaryWith = null;
       fake.failHistoryWith = null;
+      fake.refuseHistoryWith = null;
       fake.beforeAnswer = null;
     },
     transport: async (request) => {
@@ -216,6 +232,9 @@ export function createFakeProvider(): FakeProvider {
         ]);
       }
       if (path.endsWith("/history/live")) {
+        if (fake.refuseHistoryWith !== null) {
+          return wrap(fake.refuseHistoryWith, 0, null);
+        }
         if (fake.failHistoryWith !== null) {
           return wrap(fake.failHistoryWith, TASK_USD, null);
         }

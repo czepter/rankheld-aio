@@ -12,13 +12,18 @@ import { auth } from "#server/utils/auth";
 import { backlinkReopenBodySchema } from "#server/utils/backlinks-body";
 import { handleServiceError } from "#server/utils/service-error-http";
 
-const bodySchema = backlinkReopenBodySchema
-  .extend({
-    table: z.enum(["figures", "history", "archive"]),
-    format: z.enum(["csv", "tsv"]),
-    locale: z.enum(["de", "en"]),
-  })
-  .strict();
+const fileFields = {
+  format: z.enum(["csv", "tsv"]),
+  locale: z.enum(["de", "en"]),
+};
+
+// The archive is the project's own domain, so it takes no target.
+const bodySchema = z.union([
+  z.object({ table: z.literal("archive"), ...fileFields }).strict(),
+  backlinkReopenBodySchema
+    .extend({ table: z.enum(["figures", "history"]), ...fileFields })
+    .strict(),
+]);
 
 const CONTENT_TYPES = {
   csv: "text/csv; charset=utf-8",

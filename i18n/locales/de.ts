@@ -1385,6 +1385,11 @@ export default {
   },
   research: {
     backlinks: {
+      sources: {
+        scheduled: "Aufgezeichnet (täglich oder wöchentlich)",
+        manual: "Einzelne Abfrage",
+        provider_history: "Verlauf des Anbieters",
+      },
       figures: {
         backlinks: "Backlinks",
         referringDomains: "Verweisende Domains",
@@ -1435,6 +1440,33 @@ export default {
     loading: "Lädt …",
     previous: "Zurück",
     next: "Weiter",
+  },
+  cost: {
+    assumptions: {
+      cached:
+        "Die Antwort liegt schon vor, deshalb wird nichts erneut angefragt.",
+      depth: "Jede Prüfung liest die ersten {depth} Ergebnisse.",
+      liveSerp:
+        "Live abgerufen, einschließlich der zusätzlichen Seiten, mit denen das Ergebnis geprüft wird.",
+      monthlyForecast:
+        "Prognose aus dem aktuellen Zeitplan aller verfolgten Keywords.",
+      monthlyRise:
+        "Zählt ab der nächsten geplanten Prüfung zu den Monatskosten.",
+      operators:
+        "{count} Keyword mit Suchoperator kostet das Fünffache | {count} Keywords mit Suchoperator kosten das Fünffache",
+      paaClicks: "Öffnet {clicks} Fragen, jede kostet zusätzlich.",
+      retries:
+        "Der ungünstigste Fall enthält bis zu {count} Wiederholungen je Prüfung.",
+      labsRows: "Bis zu {rows} Keywords, abgerechnet pro gelieferten Keyword",
+      clickstream: "Verfeinerte Volumen (Clickstream-Daten) kosten das Doppelte",
+      priceUnverified:
+        "Der Preis verfeinerter Volumen bei verwandten Suchen ist nicht bestätigt",
+      relatedMayFollow:
+        "Für Seeds mit weniger als 5 Keywords kommt eine verwandte Suche dazu",
+      localVolume:
+        "Volumen für Stadt und Region werden für jeden Seed einzeln abgefragt",
+      adsTask: "Eine Anfrage an die Google-Ads-Daten, egal wie viele Keywords",
+    },
   },
   costEstimate: {
     oneTime: "Einmalig jetzt: höchstens {worst} (üblich {typical})",

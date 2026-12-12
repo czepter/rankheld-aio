@@ -74,3 +74,30 @@ export async function listBlockedProjectIds(
     );
   return new Set(rows.map((row) => row.projectId));
 }
+
+/**
+ * The newest day per project on which a paid attempt was made or may have been
+ * (`started`, `done`, `failed`). A skip sent nothing and does not count. The
+ * due rule counts from here as well as from the last stored snapshot, so a
+ * request that was billed and left no snapshot (a timeout) is not asked for
+ * again the next day.
+ */
+export async function lastAttemptDays(
+  projectIds: readonly number[],
+): Promise<Map<number, string>> {
+  if (projectIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      projectId: backlinkArchiveRuns.projectId,
+      day: sql<string>`max(${backlinkArchiveRuns.day})::text`,
+    })
+    .from(backlinkArchiveRuns)
+    .where(
+      and(
+        inArray(backlinkArchiveRuns.projectId, [...projectIds]),
+        inArray(backlinkArchiveRuns.state, ["started", "done", "failed"]),
+      ),
+    )
+    .groupBy(backlinkArchiveRuns.projectId);
+  return new Map(rows.map((row) => [row.projectId, row.day]));
+}

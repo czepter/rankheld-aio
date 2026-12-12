@@ -214,6 +214,11 @@ export const projects = pgTable(
       .$type<"off" | "weekly" | "daily">()
       .notNull()
       .default("off"),
+    // Increases with every change of the interval, so a change that waited for
+    // a paid seed request cannot overwrite a newer one (switching off wins).
+    backlinkArchiveVersion: integer("backlink_archive_version")
+      .notNull()
+      .default(0),
     ...timestamps,
   },
   (table) => ({
@@ -2794,9 +2799,12 @@ export const researchSearches = pgTable(
 
 /**
  * One row per project and UTC day with the backlink figures of the project's
- * own domain (RANKH-54), always for all links (the spam switch off) and the
- * scope `subdomains`, so the archive does not depend on a display setting.
- * Plain table: at most one row a day, kept for good (no retention).
+ * own domain (RANKH-54). `scheduled` and `manual` rows are measured for all
+ * links (the spam switch off) and the scope `subdomains`, so the archive does
+ * not depend on a display setting; a `provider_history` row is the provider's
+ * monthly point on the provider's own date, and the provider does not say
+ * whether it includes subdomains. Plain table: at most one row a day, kept for
+ * good (no retention).
  */
 export const backlinkSnapshots = pgTable(
   "backlink_snapshots",
@@ -2808,18 +2816,18 @@ export const backlinkSnapshots = pgTable(
     day: date("day").notNull(),
     // scheduled | manual | provider_history
     source: text("source").notNull(),
-    backlinks: integer("backlinks"),
-    referringDomains: integer("referring_domains"),
-    referringPages: integer("referring_pages"),
+    backlinks: bigint("backlinks", { mode: "number" }),
+    referringDomains: bigint("referring_domains", { mode: "number" }),
+    referringPages: bigint("referring_pages", { mode: "number" }),
     rank: integer("rank"),
     backlinksSpamScore: integer("backlinks_spam_score"),
     targetSpamScore: integer("target_spam_score"),
-    brokenBacklinks: integer("broken_backlinks"),
-    brokenPages: integer("broken_pages"),
-    newBacklinks: integer("new_backlinks"),
-    lostBacklinks: integer("lost_backlinks"),
-    newReferringDomains: integer("new_referring_domains"),
-    lostReferringDomains: integer("lost_referring_domains"),
+    brokenBacklinks: bigint("broken_backlinks", { mode: "number" }),
+    brokenPages: bigint("broken_pages", { mode: "number" }),
+    newBacklinks: bigint("new_backlinks", { mode: "number" }),
+    lostBacklinks: bigint("lost_backlinks", { mode: "number" }),
+    newReferringDomains: bigint("new_referring_domains", { mode: "number" }),
+    lostReferringDomains: bigint("lost_referring_domains", { mode: "number" }),
     ledgerEntryId: bigint("ledger_entry_id", { mode: "number" }).references(
       () => providerCostEntries.id,
       { onDelete: "set null" },
@@ -2841,8 +2849,10 @@ export const backlinkSnapshots = pgTable(
  * before the paid request is sent, so a retry of the same job, a stalled job
  * that runs again or a second cron run finds it and sends nothing: the
  * request may have been billed even when its job did not finish. A run that
- * is known to have cost nothing (a skip, a refused request) removes its claim
- * or leaves a `skipped_*` state that the next run of the day may replace.
+ * is known to have cost nothing (a skip, a refused request) ends in a
+ * `skipped_*` state that the next run of the day may replace. The states
+ * `started`, `done` and `failed` count as a paid attempt: the due rule waits
+ * a full interval after them.
  */
 export const backlinkArchiveRuns = pgTable(
   "backlink_archive_runs",

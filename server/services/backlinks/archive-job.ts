@@ -6,6 +6,7 @@ import * as backlinkSnapshotRepo from "#server/repositories/backlink-snapshot.re
 import * as projectRepo from "#server/repositories/project.repo";
 import * as spendSkipRepo from "#server/repositories/spend-skip.repo";
 import { asSystem } from "#server/services/context";
+import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { fetchBacklinkSummary } from "#server/services/provider/calls/backlinks";
 import { ProviderError } from "#server/services/provider/errors";
@@ -73,8 +74,9 @@ export type DueProject = { id: number; cuid: string };
 
 /**
  * The projects that are due today: switched on, no scheduled snapshot in the
- * last 7 days (weekly) or today (daily), and no run of the day that may have
- * been billed. The job re-checks all of it, so a late job or a repeated
+ * last 7 days (weekly) or today (daily) and no paid attempt in that time
+ * either (a request that was billed and left no snapshot counts), and no run of
+ * the day that may have been billed. The job re-checks all of it, so a late job or a repeated
  * fan-out is harmless.
  */
 export async function listDueBacklinkArchives(
@@ -83,17 +85,35 @@ export async function listDueBacklinkArchives(
   const today = utcDayOf(now);
   const candidates = await projectRepo.listWithBacklinkArchive();
   const ids = candidates.map((project) => project.id);
-  const [last, blocked] = await Promise.all([
+  const [scheduled, attempts, blocked] = await Promise.all([
     backlinkSnapshotRepo.lastScheduledDays(ids),
+    backlinkArchiveRunRepo.lastAttemptDays(ids),
     backlinkArchiveRunRepo.listBlockedProjectIds(ids, today),
   ]);
   return candidates
     .filter(
       (project) =>
         !blocked.has(project.id) &&
-        isArchiveDue(project.interval, last.get(project.id) ?? null, today),
+        isArchiveDue(
+          project.interval,
+          latestDay(scheduled.get(project.id), attempts.get(project.id)),
+          today,
+        ),
     )
     .map(({ id, cuid }) => ({ id, cuid }));
+}
+
+/**
+ * The day the interval counts from: the later of the last stored scheduled
+ * snapshot and the last paid attempt. An attempt that was billed and left no
+ * snapshot (a timeout) counts, otherwise every day would pay again.
+ */
+function latestDay(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): string | null {
+  if (a && b) return a > b ? a : b;
+  return a ?? b ?? null;
 }
 
 type Refusal = {
@@ -160,17 +180,24 @@ export async function runBacklinkArchiveFor(
   let project;
   try {
     project = await requireOwnedProject(actor, projectCuid);
-  } catch {
-    return { status: "skipped", reason: "project_gone" };
+  } catch (error) {
+    // Only a project that does not exist (any more) is skipped; a database
+    // error must show as a failed job.
+    if (error instanceof ServiceError && error.statusCode === 404) {
+      return { status: "skipped", reason: "project_gone" };
+    }
+    throw error;
   }
   const interval: BacklinkArchiveInterval = project.backlinkArchiveInterval;
   if (interval === "off") return { status: "skipped", reason: "off" };
 
   const day = utcDayOf(now);
-  const last = (await backlinkSnapshotRepo.lastScheduledDays([project.id])).get(
-    project.id,
-  );
-  if (!isArchiveDue(interval, last ?? null, day)) {
+  const [scheduled, attempts] = await Promise.all([
+    backlinkSnapshotRepo.lastScheduledDays([project.id]),
+    backlinkArchiveRunRepo.lastAttemptDays([project.id]),
+  ]);
+  const last = latestDay(scheduled.get(project.id), attempts.get(project.id));
+  if (!isArchiveDue(interval, last, day)) {
     return { status: "skipped", reason: "not_due" };
   }
 
@@ -242,15 +269,13 @@ export async function runBacklinkArchiveFor(
     throw error;
   }
 
-  const hasData = ["backlinks", "referringDomains", "referringPages"].some(
-    (key) => (result.data.values[key as "backlinks"] ?? 0) > 0,
-  );
   try {
     await writeSummarySnapshot({
       projectId: project.id,
       day,
       source: "scheduled",
-      values: result.data.found && hasData ? result.data.values : null,
+      // A measured 0 is stored as 0; only a target the provider has no row for is empty.
+      values: result.data.found ? result.data.values : null,
       ledgerEntryId: result.ledgerEntryId > 0 ? result.ledgerEntryId : null,
     });
   } catch (error) {

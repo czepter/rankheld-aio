@@ -101,16 +101,8 @@ describe("queue job option policy", () => {
   it("gives every queue a retry policy, since BullMQ's default of one attempt is never what these jobs want", async () => {
     const { queueJobOptions } = await import("./queues");
 
-    // A job that sends a paid request must not be sent again after a failure
-    // that may have been billed, so these queues retry nothing on purpose.
-    const paidNoRetry = new Set(["backlinkArchive"]);
-
     for (const [key, options] of Object.entries(queueJobOptions)) {
-      if (paidNoRetry.has(key)) {
-        expect(options.attempts, `${key}.attempts`).toBe(1);
-      } else {
-        expect(options.attempts, `${key}.attempts`).toBeGreaterThanOrEqual(2);
-      }
+      expect(options.attempts, `${key}.attempts`).toBeGreaterThanOrEqual(2);
       expect(options.backoff, `${key}.backoff`).toMatchObject({
         type: "exponential",
         delay: expect.any(Number),

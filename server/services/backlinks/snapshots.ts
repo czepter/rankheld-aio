@@ -4,8 +4,8 @@ import type { BacklinkSnapshotSource } from "~~/shared/utils/backlink-archive";
 import type { BacklinkHistoryPoint } from "~~/shared/types/backlinks";
 
 /**
- * Writes of `backlink_snapshots` (RANKH-54). Figures are stored for all links
- * (the spam switch off) and the scope `subdomains` of the project's own
+ * Writes of `backlink_snapshots` (RANKH-54). Figures are stored from a request
+ * without the spam filter, for the scope `subdomains` of the project's own
  * domain; a figure the provider did not send is `null`, never 0.
  */
 
@@ -47,16 +47,28 @@ export async function writeSummarySnapshot(input: {
   });
 }
 
-/** The provider's monthly points as snapshot rows on the first of each month. */
+/**
+ * The provider's monthly points as snapshot rows, each on the provider's own
+ * date (its points sit at the end of a month, not on the first). A month in
+ * which the project already measured itself (`scheduled` or `manual`) keeps
+ * that figure: the provider's point is not stored for it. Returns the number of
+ * rows written.
+ */
 export async function writeProviderMonths(input: {
   projectId: number;
   points: readonly BacklinkHistoryPoint[];
   ledgerEntryId: number | null;
 }): Promise<number> {
+  const own = await backlinkSnapshotRepo.monthsWithOwnRows(
+    input.projectId,
+    input.points.map((point) => point.month),
+  );
+  let written = 0;
   for (const point of input.points) {
+    if (own.has(point.month)) continue;
     await backlinkSnapshotRepo.upsertByPriority({
       projectId: input.projectId,
-      day: `${point.month}-01`,
+      day: point.date,
       source: "provider_history",
       backlinks: whole(point.backlinks),
       referringDomains: whole(point.referringDomains),
@@ -72,6 +84,7 @@ export async function writeProviderMonths(input: {
       lostReferringDomains: whole(point.lostReferringDomains),
       ledgerEntryId: input.ledgerEntryId,
     });
+    written += 1;
   }
-  return input.points.length;
+  return written;
 }

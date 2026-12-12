@@ -5,10 +5,7 @@ import {
   CostAboveMaxError,
   ProviderError,
 } from "#server/services/provider/errors";
-import {
-  SPEND_LIMIT_REACHED_CODE,
-  isSpendLimitReachedError,
-} from "#server/services/spend/errors";
+import { SPEND_LIMIT_REACHED_CODE } from "#server/services/spend/errors";
 
 import { BACKLINKS_NOT_ACTIVATED_STATUS } from "#server/services/provider/calls/backlinks-price";
 
@@ -40,10 +37,8 @@ export async function isBacklinksEnabled(): Promise<boolean> {
 /**
  * What a failed call becomes for a caller. The provider's 40204 (backlinks
  * product not activated on the account) is its own state, not a failure to
- * retry. A spend limit loses its amounts: `SpendLimitReachedError.data` holds
- * the limit and the committed sum, which owners must not see (the instance
- * limits are the operator's figures, and owners see amounts only when
- * `spend.ownersSeeAmounts` allows it), so only the scope survives.
+ * retry. A spend limit is passed on as it is: the spend guard already decides
+ * per reader which amounts the error carries.
  */
 export function translateBacklinkFailure(error: unknown): unknown {
   if (
@@ -54,12 +49,6 @@ export function translateBacklinkFailure(error: unknown): unknown {
       BACKLINKS_NOT_ACTIVATED_CODE,
       "The provider account has not activated the backlinks product",
     );
-  }
-  if (isSpendLimitReachedError(error)) {
-    return new ServiceError(402, "Spend limit reached", {
-      code: SPEND_LIMIT_REACHED_CODE,
-      scope: error.scope,
-    });
   }
   return error;
 }
@@ -96,7 +85,7 @@ export function stopsTheRun(error: unknown): boolean {
 
 /** What a failed provider call was charged: a billed failure counts, anything else is 0. */
 export function billedUsdOf(error: unknown): number {
-  return error instanceof ProviderError ? error.billedUsd : 0;
+  return error instanceof ProviderError ? (error.billedUsd ?? 0) : 0;
 }
 
 /**

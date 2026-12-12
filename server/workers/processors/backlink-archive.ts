@@ -20,8 +20,9 @@ interface BacklinkArchiveJob {
  *
  * Without `projectCuid` it is the fan-out of the daily cron: it enqueues one job
  * per project that is due. With one, it records that project's scheduled
- * snapshot, which sends at most one paid request. The queue's `attempts` is 1:
- * a request that may have been billed is never sent again by a retry.
+ * snapshot, which sends at most one paid request and is added with
+ * `attempts: 1`: a request that may have been billed is never sent again by a
+ * retry. The fan-out may retry; the job ids and the claim row make that safe.
  */
 export async function processBacklinkArchive(job: BacklinkArchiveJob) {
   const log = jobLogger(job);
@@ -41,7 +42,8 @@ export async function processBacklinkArchive(job: BacklinkArchiveJob) {
         projectCuid: project.cuid,
         projectId: project.id,
       },
-      { jobId: `backlink-archive-${project.id}-${day}` },
+      // No retry: the job sends a paid request that may have been billed.
+      { jobId: `backlink-archive-${project.id}-${day}`, attempts: 1 },
     );
   }
   const summary = { due: due.length };

@@ -23,11 +23,12 @@ import { reopenBacklinkOverview, type BacklinkSummaryInput } from "./backlinks";
 
 const LOCALES = { de, en };
 
-export type BacklinkExportInput = BacklinkSummaryInput & {
-  table: "figures" | "history" | "archive";
-  format: "csv" | "tsv";
-  locale: "de" | "en";
-};
+type ExportFormat = { format: "csv" | "tsv"; locale: "de" | "en" };
+
+/** The archive is the project's own domain: it has no target. */
+export type BacklinkExportInput =
+  | (ExportFormat & { table: "archive" })
+  | (BacklinkSummaryInput & ExportFormat & { table: "figures" | "history" });
 
 /**
  * Exports what was paid for. The figures and the monthly points are read from
@@ -51,8 +52,12 @@ export async function exportBacklinkTable(
   let key: string;
   if (input.table === "archive") {
     const archive = await getBacklinkArchive(actor, projectCuid);
-    body = write(backlinkArchiveTable.columns, archive.snapshots, header);
-    rows = archive.snapshots.length;
+    const snapshots = archive.snapshots.map((snapshot) => ({
+      ...snapshot,
+      source: t(`research.backlinks.sources.${snapshot.source}`),
+    }));
+    body = write(backlinkArchiveTable.columns, snapshots, header);
+    rows = snapshots.length;
     key = backlinkArchiveTable.key;
   } else {
     const opened = await reopenBacklinkOverview(actor, projectCuid, input);
