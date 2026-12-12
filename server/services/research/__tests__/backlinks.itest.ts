@@ -518,9 +518,12 @@ describeIntegration("backlink overview", () => {
       });
     });
 
-    it("answers a project over its limit with 402 and no amounts", async () => {
+    it("answers a project over its limit with 402 and no amounts while owners may not see them", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
+        await updateInstanceSettings("admin-1", {
+          "spend.ownersSeeAmounts": false,
+        });
         await setProjectSpendLimit("admin-1", project.cuid, 0.001);
         const error = await backlinks
           .getBacklinkSummary(owner.id, project.cuid, { target: "example.org" })
