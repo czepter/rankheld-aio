@@ -11,6 +11,8 @@ import { z } from "zod";
 import { db } from "#server/db";
 import { setDataForSeoTransport } from "#server/infra/provider/dataforseo-http";
 import {
+  analyticsDaily,
+  analyticsTokenConnections,
   indexnowKeys,
   indexnowSubmissions,
   indexnowUrlState,
@@ -21,6 +23,7 @@ import {
   performanceAnnotationKeywords,
   performanceAnnotationPages,
   performanceAnnotations,
+  projectAnalyticsSources,
   projects,
   serpKeywords,
   syncEvents,
@@ -57,6 +60,41 @@ import {
 import { RANKHELD_USER_TOOL_DEFS } from "#server/utils/mcp/user/tool-defs";
 
 export const ISOLATION_SECRET = "isolation-matrix-secret-32-characters-x";
+
+/** One analytics source with a stored day, so reads have something to leak. */
+async function seedAnalytics(projectId: number, userId: string, label: string) {
+  const [connection] = await db
+    .insert(analyticsTokenConnections)
+    .values({
+      cuid: `iso-analytics-${label}`,
+      userId,
+      provider: "matomo",
+      baseUrl: `https://stats-${label.toLowerCase()}.example`,
+      label: `Tenant ${label} stats`,
+      tokenEncrypted: "enc-token",
+    })
+    .returning({ id: analyticsTokenConnections.id });
+  const [source] = await db
+    .insert(projectAnalyticsSources)
+    .values({
+      projectId,
+      provider: "matomo",
+      tokenConnectionId: connection!.id,
+      siteId: "1",
+      siteName: `Tenant ${label} site`,
+    })
+    .returning({ id: projectAnalyticsSources.id });
+  await db.insert(analyticsDaily).values({
+    analyticsSourceId: source!.id,
+    date: "2026-07-05",
+    sessions: 10,
+    activeUsers: 9,
+    engagedSessions: 8,
+    keyEvents: 1,
+    revenue: 1,
+    fetchedAt: new Date("2026-07-06T00:00:00.000Z"),
+  });
+}
 
 type Tenant = IsolationIds & { name: string; rootUrl: string };
 
@@ -117,6 +155,7 @@ async function seedProject(userId: string, label: string): Promise<Tenant> {
     annotationId: annotation.id,
     page: `${rootUrl}/landing`,
   });
+  await seedAnalytics(project.id, userId, label);
   await makeSyncEvent({
     projectId: project.id,
     title: `Tenant ${label} sync`,
@@ -183,6 +222,18 @@ function isListField(schema: z.ZodType, param: string): boolean {
 export async function snapshotRows() {
   return {
     projects: await db.select().from(projects).orderBy(asc(projects.id)),
+    analyticsSources: await db
+      .select()
+      .from(projectAnalyticsSources)
+      .orderBy(asc(projectAnalyticsSources.id)),
+    analyticsTokenConnections: await db
+      .select()
+      .from(analyticsTokenConnections)
+      .orderBy(asc(analyticsTokenConnections.id)),
+    analyticsDaily: await db
+      .select()
+      .from(analyticsDaily)
+      .orderBy(asc(analyticsDaily.analyticsSourceId), asc(analyticsDaily.date)),
     pageInspectionEvents: await db
       .select()
       .from(pageInspectionEvents)

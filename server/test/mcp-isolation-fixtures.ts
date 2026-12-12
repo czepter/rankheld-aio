@@ -91,7 +91,7 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
     input: (ids) => ({
       project_cuid: ids.project,
       report: "organic_summary",
-      date_range: { from: "2026-01-01", to: "2026-01-31" },
+      date_range: { from: "2026-07-01", to: "2026-07-31" },
     }),
   },
   rankheld_list_page_opportunities: { input: onlyProject },
