@@ -12,8 +12,24 @@ export const HOT_COPY_MAX_BYTES = 256 * 1024;
 export const HOT_COPY_MAX_TTL_SECONDS = 60 * 60;
 /** Payloads above this are returned to the caller but not stored at all. */
 export const CACHE_MAX_PAYLOAD_BYTES = 5 * 1024 * 1024;
-/** Lifetime of the lock that makes parallel duplicates one call. */
+/** Shortest lifetime of the lock that makes parallel duplicates one call. */
 export const LOCK_TTL_SECONDS = 60;
+/** What a call needs on top of its transport time: refine, the ledger write. */
+export const LOCK_MARGIN_SECONDS = 30;
+/** How long "the holder timed out and may have been billed" is remembered. */
+export const POSSIBLY_BILLED_TTL_SECONDS = 300;
+
+/**
+ * The lock must outlive the call it guards, or a parallel duplicate can start a
+ * second paid call while the first is still running. `callBudgetMs` is the
+ * longest the call can take (every attempt at its full timeout).
+ */
+export function lockTtlSecondsFor(callBudgetMs: number): number {
+  return Math.max(
+    LOCK_TTL_SECONDS,
+    Math.ceil(callBudgetMs / 1000) + LOCK_MARGIN_SECONDS,
+  );
+}
 
 export type CacheScope = { projectId: number | null };
 
@@ -142,9 +158,10 @@ export async function rememberCachedAnswer(
 export type RequestLock = {
   release: () => Promise<void>;
   /**
-   * The request may have been billed without an answer. The lock stays until
-   * its TTL runs out and says so, so waiters answer at once instead of paying
-   * for the same question again.
+   * The request may have been billed without an answer. The key is rewritten
+   * as a marker with its own TTL (`POSSIBLY_BILLED_TTL_SECONDS`) whether or not
+   * the lock is still there, so waiters and identical requests answer at once
+   * instead of paying for the same question again, and the marker always ends.
    */
   keepAfterPossibleBill: () => Promise<void>;
 };
@@ -155,20 +172,22 @@ const RELEASE_SCRIPT =
   "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
 
 /**
- * `SET NX EX 60`: the first of several identical requests gets the lock and
+ * `SET NX EX ttl`: the first of several identical requests gets the lock and
  * calls the provider, the others wait. Returns `null` when somebody else holds
  * it. Redis being unavailable returns a lock that does nothing: the call goes
- * ahead (a duplicate call is cheaper than a failed request).
+ * ahead (a duplicate call is cheaper than a failed request). `ttlSeconds` comes
+ * from `lockTtlSecondsFor` and must cover the whole call.
  */
 export async function tryAcquireRequestLock(
   scope: CacheScope,
   cacheKey: string,
+  ttlSeconds: number = LOCK_TTL_SECONDS,
 ): Promise<RequestLock | null> {
   const key = lockKey(scope, cacheKey);
   const token = randomUUID();
   try {
     const redis = getRedis();
-    const ok = await redis.set(key, token, "EX", LOCK_TTL_SECONDS, "NX");
+    const ok = await redis.set(key, token, "EX", ttlSeconds, "NX");
     if (ok !== "OK") return null;
     return {
       release: async () => {
@@ -180,7 +199,14 @@ export async function tryAcquireRequestLock(
       },
       keepAfterPossibleBill: async () => {
         try {
-          await redis.set(key, BILLED_LOCK_VALUE, "KEEPTTL");
+          // An explicit EX: when the lock has run out, KEEPTTL would create
+          // the key without any expiry and block the request for good.
+          await redis.set(
+            key,
+            BILLED_LOCK_VALUE,
+            "EX",
+            POSSIBLY_BILLED_TTL_SECONDS,
+          );
         } catch (error) {
           log.warn({ err: error }, "provider lock could not be marked");
         }

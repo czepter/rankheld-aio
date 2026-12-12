@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import {
+  instanceSettings,
   providerActualDaily,
   providerCostDaily,
   spendReservations,
@@ -119,6 +120,52 @@ beforeEach(async () => {
   if (cached.length > 0) await redis.del(...cached);
 });
 
+describeIntegration("spend guard: invalid stored limit", () => {
+  async function storeRaw(key: string, value: unknown) {
+    await db.insert(instanceSettings).values({ key, value });
+  }
+
+  it("refuses ad-hoc spend and keeps scheduled work going when a limit is stored invalid", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+      // 0.001 is not a USD amount with two decimals: it no longer fits.
+      await storeRaw("spend.instanceDailyUsd", 0.001);
+
+      await expect(
+        spendGuard.reserve(ctx, estimate(0.01), { class: "adhoc" }),
+      ).rejects.toMatchObject({
+        statusCode: 402,
+        data: { code: "spend_limit_reached", scope: "instance_day" },
+      });
+      await expect(
+        spendGuard.check(ctx, estimate(0.01), "adhoc"),
+      ).rejects.toMatchObject({ data: { scope: "instance_day" } });
+
+      // Scheduled work is not stopped by a data error.
+      await expect(
+        spendGuard.reserve(ctx, estimate(0.01), { class: "scheduled" }),
+      ).resolves.toBeDefined();
+    });
+  });
+
+  it("treats an invalid project default like a limit for projects without their own", async () => {
+    await withCleanDb(async () => {
+      const { project, ctx } = await setup();
+      await storeRaw("spend.projectMonthlyDefaultUsd", "ten");
+
+      await expect(
+        spendGuard.check(ctx, estimate(0.01), "adhoc"),
+      ).rejects.toMatchObject({ data: { scope: "project_month" } });
+
+      // A project with its own limit does not use the default at all.
+      await setProjectLimit(project.cuid, 100);
+      await expect(
+        spendGuard.check(ctx, estimate(0.01), "adhoc"),
+      ).resolves.toBeUndefined();
+    });
+  });
+});
+
 describeIntegration("spend guard: limits", () => {
   it("refuses nothing on a fresh instance and holds nothing", async () => {
     await withCleanDb(async () => {
@@ -229,6 +276,41 @@ describeIntegration("spend guard: limits", () => {
     });
   });
 
+  it("deletes closed reservations after their retention and never an open one", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+      await setLimits({ "spend.projectMonthlyDefaultUsd": 100 });
+      const open = await spendGuard.reserve(ctx, estimate(0.5), {
+        class: "scheduled",
+      });
+      const released = await spendGuard.reserve(ctx, estimate(0.5), {
+        class: "scheduled",
+      });
+      await spendGuard.release(released);
+      const old = new Date(Date.now() - 40 * 24 * 3600 * 1000);
+      await db
+        .update(spendReservations)
+        .set({ closedAt: old })
+        .where(eq(spendReservations.id, released.id!));
+      // Open for 40 days (a stuck one): the sweep expires it, the prune keeps
+      // it until its own closing is old enough.
+      await db
+        .update(spendReservations)
+        .set({ createdAt: old, expiresAt: new Date(old.getTime() + 1000) })
+        .where(eq(spendReservations.id, open.id!));
+
+      const summary = await runDailyMaintenance();
+
+      expect(summary).toMatchObject({
+        expiredReservations: 1,
+        prunedReservations: 1,
+      });
+      const left = await reservationRows();
+      expect(left.map((row) => row.id)).toEqual([open.id]);
+      expect(left[0]?.state).toBe("expired");
+    });
+  });
+
   it("counts the provider cost against the instance day limit once for a task shared by two projects", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser();
@@ -288,6 +370,7 @@ describeIntegration("spend guard: limits", () => {
       ]);
       expect(reservation.decisions.get(1)).toEqual({
         unitId: 1,
+        admitted: true,
         payers: [b.id],
         refused: [{ projectId: a.id, scope: "project_month" }],
         instanceScope: null,
@@ -318,13 +401,84 @@ describeIntegration("spend guard: limits", () => {
   });
 });
 
+describeIntegration("spend guard: what a refusal tells the reader", () => {
+  const refusal = async (
+    ctx: Awaited<ReturnType<typeof setup>>["ctx"],
+    max: number,
+  ) =>
+    spendGuard.reserve(ctx, estimate(max), { class: "adhoc" }).then(
+      () => null,
+      (error: unknown) => error as Error & { data: object },
+    );
+
+  it("never puts an instance amount into the message or data an owner reads, whatever the setting says", async () => {
+    await withCleanDb(async () => {
+      await ensureAdmin();
+      const { ctx } = await setup();
+      await setLimits({
+        "spend.instanceDailyUsd": 7.77,
+        "spend.ownersSeeAmounts": true,
+      });
+
+      const error = await refusal(ctx, 9);
+
+      expect(error).toMatchObject({ statusCode: 402 });
+      expect(error!.message).not.toMatch(/7\.77|\d+ USD/);
+      expect(error!.data).toEqual({
+        code: "spend_limit_reached",
+        scope: "instance_day",
+      });
+    });
+  });
+
+  it("shows an owner the project's own figures only while the setting is on", async () => {
+    await withCleanDb(async () => {
+      await ensureAdmin();
+      const { ctx } = await setup();
+      await setLimits({
+        "spend.projectMonthlyDefaultUsd": 4.25,
+        "spend.ownersSeeAmounts": false,
+      });
+
+      const hidden = await refusal(ctx, 9);
+      expect(hidden!.message).not.toMatch(/4\.25/);
+      expect(hidden!.data).toEqual({
+        code: "spend_limit_reached",
+        scope: "project_month",
+      });
+
+      await setLimits({ "spend.ownersSeeAmounts": true });
+      const shown = await refusal(ctx, 9);
+      expect(shown!.data).toMatchObject({
+        scope: "project_month",
+        limitUsd: expect.any(Number),
+      });
+    });
+  });
+
+  it("gives an admin every figure, instance ones included", async () => {
+    await withCleanDb(async () => {
+      await ensureAdmin();
+      const { ctx } = await setup();
+      await setLimits({ "spend.instanceDailyUsd": 7.77 });
+
+      const error = await refusal({ ...ctx, userId: ADMIN_ID }, 9);
+
+      expect(error!.data).toMatchObject({
+        scope: "instance_day",
+        limitUsd: expect.any(Number),
+      });
+    });
+  });
+});
+
 describeIntegration("spend guard: mails", () => {
   const makeAdmin = ensureAdmin;
 
   it("mails once at 80 % and once at 100 % per scope and period, and ten more settles send nothing", async () => {
     await withCleanDb(async () => {
       await makeAdmin();
-      const { project } = await setup();
+      const { project, ctx } = await setup();
       await setLimits({ "spend.projectMonthlyDefaultUsd": 10 });
 
       await seedCharged(project.id, 7);
@@ -343,15 +497,65 @@ describeIntegration("spend guard: mails", () => {
         props: { threshold: 80, scope: "project_month" },
       });
 
-      await db
-        .update(providerCostDaily)
-        .set({ chargedUsd: 10.2 })
-        .where(eq(providerCostDaily.projectId, project.id));
-      for (let i = 0; i < 10; i += 1) await notifyThresholds(project.id);
+      // The guard never lets spend reach 100 %: the 100 % mail comes with the
+      // first refusal in the period, and only with that one.
+      const refuse = () =>
+        spendGuard.reserve(ctx, estimate(1.6), { class: "scheduled" });
+      await expect(refuse()).rejects.toMatchObject({
+        code: "spend_limit_reached",
+      });
+      await expect(refuse()).rejects.toMatchObject({
+        code: "spend_limit_reached",
+      });
       expect(mocks.sendEmail).toHaveBeenCalledTimes(2);
       expect(mocks.sendEmail.mock.calls[1]![0]).toMatchObject({
-        props: { threshold: 100 },
+        props: { threshold: 100, scope: "project_month" },
       });
+    });
+  });
+
+  it("sends the 100 % mail on the first refusal even when spend never got near the limit", async () => {
+    await withCleanDb(async () => {
+      await makeAdmin();
+      const { ctx } = await setup();
+      await setLimits({ "spend.projectMonthlyDefaultUsd": 1 });
+
+      // Ad-hoc work stops at the ceiling, far below 100 %.
+      await expect(
+        spendGuard.reserve(ctx, estimate(0.95), { class: "adhoc" }),
+      ).rejects.toMatchObject({ code: "spend_limit_reached" });
+
+      expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+      expect(mocks.sendEmail.mock.calls[0]![0]).toMatchObject({
+        props: { threshold: 100, scope: "project_month" },
+      });
+    });
+  });
+
+  it("does not mail the other admins a second time when one address fails", async () => {
+    await withCleanDb(async () => {
+      await ensureAdmin();
+      await db
+        .insert(user)
+        .values({
+          id: "admin-2",
+          name: "Admin 2",
+          email: "admin2@example.com",
+          emailVerified: true,
+          role: "admin",
+        })
+        .onConflictDoNothing();
+      await seedActual(9);
+      await setLimits({ "spend.instanceMonthlyUsd": 10 });
+      mocks.sendEmail.mockImplementationOnce(async () => {
+        throw new Error("mailbox full");
+      });
+
+      await notifyThresholds(null);
+      await notifyThresholds(null);
+
+      // One address failed, the other got the mail once; the second run sends nothing.
+      expect(mocks.sendEmail).toHaveBeenCalledTimes(2);
     });
   });
 

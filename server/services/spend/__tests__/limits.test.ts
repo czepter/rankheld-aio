@@ -77,9 +77,18 @@ describe("firstExceeded", () => {
     );
     expect(error?.scope).toBe("project_month");
     expect(error?.statusCode).toBe(402);
-    expect(error?.data).toMatchObject({
+    // The figures stay on the error for the server; the message and data a
+    // reader gets carry none until the guard decides who the reader is.
+    expect(error).toMatchObject({
+      limitUsd: 0.9,
+      committedUsd: 0.95,
+      requestedUsd: 0.06,
+    });
+    expect(error?.data).toEqual({
       code: "spend_limit_reached",
       scope: "project_month",
+    });
+    expect(error?.withVisibility("all").data).toMatchObject({
       limitUsd: 0.9,
       committedUsd: 0.95,
       requestedUsd: 0.06,

@@ -507,6 +507,13 @@ export async function listRankStates(
   now: Date = new Date(),
 ): Promise<TrackedKeywordRankState[]> {
   const own = ownItem(domain.toLowerCase());
+  // A day the project was not charged for is hidden from it, here as in every
+  // other project-scoped read of the stored SERPs (`serp_day_withheld`).
+  const notWithheld = sql`NOT EXISTS (
+    SELECT 1 FROM serp_day_withheld w
+    WHERE w.project_id = ${projectId}
+      AND w.serp_keyword_id = r.serp_keyword_id
+      AND w.date = r.date)`;
   // A literal lower bound lets the planner leave old chunks out.
   const since = subtractDaysIso(
     now.toISOString().slice(0, 10),
@@ -532,6 +539,7 @@ export async function listRankStates(
       WHERE r.serp_keyword_id = t.serp_keyword_id
         AND r.date >= ${since}::date
         AND jsonb_array_length(r.items) > 0
+        AND ${notWithheld}
       ORDER BY r.date DESC LIMIT 1
     ) cur ON true
     LEFT JOIN LATERAL (
@@ -539,6 +547,7 @@ export async function listRankStates(
       WHERE r.serp_keyword_id = t.serp_keyword_id AND r.date < cur.date
         AND r.date >= ${since}::date
         AND jsonb_array_length(r.items) > 0
+        AND ${notWithheld}
       ORDER BY r.date DESC LIMIT 1
     ) prev ON true
     LEFT JOIN LATERAL (
@@ -546,6 +555,7 @@ export async function listRankStates(
       WHERE r.serp_keyword_id = t.serp_keyword_id AND r.date <= cur.date - 7
         AND r.date >= ${since}::date
         AND jsonb_array_length(r.items) > 0
+        AND ${notWithheld}
       ORDER BY r.date DESC LIMIT 1
     ) wk ON true
     LEFT JOIN LATERAL (

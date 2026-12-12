@@ -374,6 +374,19 @@ describeIntegration("task ledger: cost adjustments", () => {
     });
   });
 
+  it("does not erase a recorded cost when the result reports 0", async () => {
+    await withCleanDb(async () => {
+      const { unit } = await twoProjectsOnOneUnit();
+      await recordPostedSerpTasks([serpTask(unit.id, "task-1", 0.0012)]);
+
+      await adjustPostedSerpTaskCost("task-1", 0);
+
+      expect(await db.select().from(providerCostEntries)).toHaveLength(1);
+      const [actual] = await db.select().from(providerActualDaily);
+      expect(actual?.costUsd).toBeCloseTo(0.0012, 8);
+    });
+  });
+
   it("adds nothing when the cost is the same, null, or the task has no entry", async () => {
     await withCleanDb(async () => {
       const { unit } = await twoProjectsOnOneUnit();

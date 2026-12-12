@@ -1,6 +1,7 @@
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordTargetPageRepo from "#server/repositories/keyword-target-page.repo";
+import * as serpDayWithheldRepo from "#server/repositories/serp-day-withheld.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
@@ -62,22 +63,29 @@ export async function getTrackedKeywordDetail(
 
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
 
-  const [latest, windowRows, comparisonRows, groups] = await Promise.all([
-    serpRankingRepo.findLatestBySerpKeywordId(unit.id, projectId),
-    serpRankingRepo.listBySerpKeywordIdInRange(
-      unit.id,
-      filters.startDate,
-      filters.endDate,
-      projectId,
-    ),
-    serpRankingRepo.listBySerpKeywordIdInRange(
-      unit.id,
-      comparisonRange.startDate,
-      comparisonRange.endDate,
-      projectId,
-    ),
-    loadTrackedKeywordGroupsWithRules(projectId),
-  ]);
+  const [latest, windowRows, comparisonRows, groups, spendLimitedDays] =
+    await Promise.all([
+      serpRankingRepo.findLatestBySerpKeywordId(unit.id, projectId),
+      serpRankingRepo.listBySerpKeywordIdInRange(
+        unit.id,
+        filters.startDate,
+        filters.endDate,
+        projectId,
+      ),
+      serpRankingRepo.listBySerpKeywordIdInRange(
+        unit.id,
+        comparisonRange.startDate,
+        comparisonRange.endDate,
+        projectId,
+      ),
+      loadTrackedKeywordGroupsWithRules(projectId),
+      serpDayWithheldRepo.listDates(
+        projectId,
+        unit.id,
+        filters.startDate,
+        filters.endDate,
+      ),
+    ]);
 
   // Same resolution `listTrackedKeywordDtos` (./list.ts) uses for the listing
   // DTO's groupId/groupName/groupIsManual — kept in ./group-resolve to avoid a
@@ -173,6 +181,7 @@ export async function getTrackedKeywordDetail(
   return {
     id: tracked.cuid,
     keyword: tracked.keyword,
+    spendLimitedDays,
     device: (unit.device === "mobile"
       ? "mobile"
       : "desktop") as SerpKeywordDevice,

@@ -2,7 +2,7 @@ import { defineEventHandler, getQuery, getRouterParams } from "h3";
 
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { projectDomain } from "#server/services/serp/constants";
-import { getTrackedKeywordHistory } from "#server/services/serp/history";
+import { getTrackedKeywordHistoryResponse } from "#server/services/serp/history";
 import { normalizeProjectPerformanceRequestDateRange } from "#server/utils/project-performance-filters";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
@@ -33,16 +33,16 @@ export default defineEventHandler(
         cuid as string,
       );
 
-      const history = await getTrackedKeywordHistory(
+      const response = await getTrackedKeywordHistoryResponse(
         project.id,
         projectDomain(project.rootUrl),
         id as string,
         startDate,
         endDate,
       );
-      if (!history) throw createError({ statusCode: 404 });
+      if (!response) throw createError({ statusCode: 404 });
 
-      return { history };
+      return response;
     } catch (error) {
       handleServiceError(error);
     }

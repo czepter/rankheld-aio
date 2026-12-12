@@ -58,6 +58,9 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findById: mocks.findById,
   findVolumeByUnit: mocks.findVolumeByUnit,
 }));
+vi.mock("#server/repositories/serp-day-withheld.repo", () => ({
+  listDates: vi.fn(async () => []),
+}));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   findLatestBySerpKeywordId: mocks.findLatestBySerpKeywordId,
   listBySerpKeywordIdInRange: mocks.listBySerpKeywordIdInRange,

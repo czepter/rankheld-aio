@@ -1346,7 +1346,18 @@ export default {
   },
   cost: {
     assumptions: {
-      cached: "Already fetched in the last 24 hours: nothing to pay",
+      cached: "The answer is already stored, so nothing is requested again.",
+      depth: "Each check reads the top {depth} results.",
+      liveSerp:
+        "Fetched live, including the extra pages needed to check the result.",
+      monthlyForecast:
+        "Forecast from the current schedule of all tracked keywords.",
+      monthlyRise: "Counted in the monthly cost from the next scheduled check.",
+      operators:
+        "{count} keyword with a search operator costs five times as much | {count} keywords with search operators cost five times as much",
+      paaClicks: "Opens {clicks} questions, each one costs extra.",
+      retries:
+        "The worst case includes up to {count} repeat attempts per check.",
       labsRows: "Up to {rows} keywords, priced per keyword returned",
       clickstream: "Refined volumes (clickstream data) cost twice as much",
       priceUnverified:
