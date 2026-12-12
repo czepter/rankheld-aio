@@ -44,7 +44,7 @@ Umami has no channel filter. Rankheld filters the referrer by the domains Umami 
 - **Token:** stored encrypted (AES-256-GCM). No answer, log, job payload or error contains it. It travels in a header or, for Matomo, in the body of a POST, never in an address. It is deleted when no project uses it any more; one that was never bound to a project is removed by the next cleanup once it is an hour old.
 - **What is read:** aggregated numbers per day and per landing page. No visitor, session or event records. A test checks every request of the three sources against a list.
 - **Sync:** 14 months are backfilled, then the last four days are fetched again every night. After runs have failed, the next one starts three days before the last successful run.
-- **Too many requests:** a request answered with 429 waits as long as `Retry-After` says, at most a minute, and is sent once more.
+- **Too many requests:** a request answered with 429 waits as long as `Retry-After` says and is sent once more. One that asks for more than a minute fails at once, and the waits of one sync add up to ten minutes at most; the job then retries later.
 - **Request budgets:** each connection has a budget that may be spent at once and then refills over the window, so one window can see up to twice the budget.
 - **Refused token:** the connection is marked, its syncs stop and one mail goes to the owner, at most once every 30 days. Entering a new token (`POST /api/analytics/token-connections/[id]/token`) fetches the missed days.
 

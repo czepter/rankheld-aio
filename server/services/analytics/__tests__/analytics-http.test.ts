@@ -138,10 +138,54 @@ describe("analytics http", () => {
     expect(connect).toHaveBeenCalledTimes(2);
   });
 
-  it("caps the wait a 429 asks for", async () => {
-    const { sleep, request } = busy(1, { "retry-after": "3600" });
+  it.each([
+    ["in seconds", "61"],
+    ["as a date", new Date(Date.now() + 3_600_000).toUTCString()],
+  ])(
+    "fails at once when a 429 asks for over a minute %s",
+    async (_n, after) => {
+      const { connect, sleep, request } = busy(1, { "retry-after": after });
+      await expect(request()).rejects.toMatchObject({ code: "RATE_LIMIT" });
+      expect(sleep).not.toHaveBeenCalled();
+      expect(connect).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("waits a full minute when a 429 asks for one", async () => {
+    const { sleep, request } = busy(1, { "retry-after": "60" });
     await request();
     expect(sleep.mock.calls).toEqual([[60_000]]);
+  });
+
+  it("waits for 429s no more than ten minutes per client", async () => {
+    // Every request is refused once and answered when sent again.
+    let calls = 0;
+    const sleep = vi.fn(async (_ms: number) => {});
+    __setAnalyticsTransportForTests({
+      fetch: createSafeFetch({
+        resolve: async () => ["93.184.216.34"],
+        connect: async () => {
+          const refused = ++calls % 2 === 1;
+          return {
+            status: refused ? 429 : 200,
+            headers: new Headers(refused ? { "retry-after": "60" } : {}),
+            body: Readable.from([Buffer.from("{}")]),
+          };
+        },
+      }),
+      sleep,
+    });
+    const http = createAnalyticsHttp();
+    const ask = () => http({ url: "https://stats.example.test/x" });
+
+    for (let i = 0; i < 10; i++) await ask();
+    await expect(ask()).rejects.toMatchObject({ code: "RATE_LIMIT" });
+    expect(sleep).toHaveBeenCalledTimes(10);
+
+    // Another client, so another job, has its own ten minutes.
+    calls = 0;
+    await createAnalyticsHttp()({ url: "https://stats.example.test/x" });
+    expect(sleep).toHaveBeenCalledTimes(11);
   });
 
   it("waits a while after a 429 that names no time", async () => {

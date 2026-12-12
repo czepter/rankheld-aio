@@ -18,8 +18,13 @@ import type { AnalyticsRateLimit } from "./types";
 
 export const ANALYTICS_HTTP_TIMEOUT_MS = 30_000;
 export const ANALYTICS_HTTP_MAX_BYTES = 10 * 1024 * 1024;
-/** The longest wait for a 429, whatever it asks for. */
+/** The longest wait for a 429. One that asks for more fails at once. */
 const RETRY_AFTER_MAX_SECONDS = 60;
+/**
+ * All waits of one client for 429s together, so that a source that refuses
+ * every first attempt cannot keep a job busy for hours.
+ */
+const RETRY_AFTER_TOTAL_SECONDS = 600;
 /** The wait for a 429 that names no time and has no budget to go by. */
 const RETRY_AFTER_DEFAULT_SECONDS = 15;
 
@@ -155,7 +160,10 @@ async function takeTurn(options: AnalyticsHttpOptions): Promise<void> {
   }
 }
 
-/** How long a 429 asks to wait: `Retry-After` in seconds or as a date. */
+/**
+ * How long to wait after a 429: `Retry-After` in seconds or as a date. Throws
+ * if the source asks for longer than a request may wait.
+ */
 function retryAfterSeconds(
   headers: Headers,
   budget: AnalyticsRateLimit | undefined,
@@ -164,16 +172,21 @@ function retryAfterSeconds(
   const asked = /^\d+$/.test(value)
     ? Number(value)
     : Math.ceil((Date.parse(value) - Date.now()) / 1000);
-  const wait = Number.isFinite(asked)
-    ? Math.max(1, asked)
-    : (budget?.windowSeconds ?? RETRY_AFTER_DEFAULT_SECONDS);
-  return Math.min(wait, RETRY_AFTER_MAX_SECONDS);
+  if (!Number.isFinite(asked)) {
+    return Math.min(
+      budget?.windowSeconds ?? RETRY_AFTER_DEFAULT_SECONDS,
+      RETRY_AFTER_MAX_SECONDS,
+    );
+  }
+  if (asked > RETRY_AFTER_MAX_SECONDS) throw errorOfStatus(429);
+  return Math.max(1, asked);
 }
 
 /** A client that answers with the parsed JSON of a successful request. */
 export function createAnalyticsHttp(
   options: AnalyticsHttpOptions = {},
 ): AnalyticsHttp {
+  let waitedFor429 = 0;
   return async function request({ url, headers, form, json }) {
     // `safeFetch` allows http; a token is never sent over it.
     if (!url.startsWith("https://")) {
@@ -211,7 +224,12 @@ export function createAnalyticsHttp(
     let result = await send();
     // Once more after a 429: a long backfill would otherwise never get past it.
     if (result.finalStatus === 429) {
-      await sleepImpl(retryAfterSeconds(result.headers, options.budget) * 1000);
+      const wait = retryAfterSeconds(result.headers, options.budget);
+      if (waitedFor429 + wait > RETRY_AFTER_TOTAL_SECONDS) {
+        throw errorOfStatus(429);
+      }
+      waitedFor429 += wait;
+      await sleepImpl(wait * 1000);
       result = await send();
     }
 
