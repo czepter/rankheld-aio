@@ -41,7 +41,11 @@ import { toJsonbSafe } from "./jsonb-safe";
 import { writeLedgerEntry } from "./ledger";
 // Registers the Postgres spend guard as the default guard of the port.
 import "#server/services/spend/guard";
-import { recordUnconfirmedSpend } from "./task-recording";
+import {
+  recordUnconfirmedSpend,
+  writeTaskResiliently,
+  type RecordedTask,
+} from "./task-recording";
 import { getSpendGuard, type SpendContext } from "./spend-guard";
 import { toProviderError } from "./transport-errors";
 
@@ -450,29 +454,35 @@ async function requestAndRecord<P, N, D>(
     if (error instanceof BilledFailure && error.costUsd > 0) {
       // The provider billed a request that failed. The money is spent, so it
       // is recorded and charged; nothing is cached.
-      await inTransaction(async () => {
-        const written = await writeLedgerEntry({
+      const recorded = await writeTaskResiliently(
+        {
           provider: call.provider,
           feature: ctx.feature,
           endpoint: call.endpoint,
           units: estimate.units,
           costUsd: error.costUsd,
-          cached: false,
           externalTaskId: error.externalTaskId,
           userId: scope.userId,
           actorReason: scope.actorReason,
           charges: chargesFor(scope, error.costUsd),
-        });
-        if (written.recorded) {
-          await guard.settle(
+        },
+        (done) =>
+          guard.settle(
             reservation,
-            { chargedUsd: written.chargedUsd, actualUsd: error.costUsd },
-            written.entryId,
-          );
-        } else {
-          await guard.release(reservation);
-        }
-      });
+            { chargedUsd: done.chargedUsd, actualUsd: done.actualUsd },
+            done.entryId,
+          ),
+      );
+      // `duplicate`: the task was booked before, so nothing is held for it.
+      // `failed`: the spend could not be written; the reservation stays until
+      // it expires instead of turning spent money into free money.
+      if (recorded.status === "duplicate") await guard.release(reservation);
+      if (recorded.status === "failed") {
+        log.error(
+          { endpoint: call.endpoint, feature: ctx.feature },
+          "billed failed provider call could not be recorded; reservation kept",
+        );
+      }
       await runAfterCommit(guard, reservation);
       throw error.providerError;
     }
@@ -528,58 +538,45 @@ async function requestAndRecord<P, N, D>(
   }
 
   const costUsd = roundLedgerUsd(sent.costUsd);
-  let entryId: number;
-  try {
-    entryId = await inTransaction(async () => {
-      let written = await writeLedgerEntry(
-        {
-          provider: call.provider,
-          feature: ctx.feature,
-          endpoint: call.endpoint,
-          units: estimate.units,
-          costUsd,
-          cached: false,
-          externalTaskId: sent.externalTaskId,
-          userId: scope.userId,
-          actorReason: scope.actorReason,
-          charges: chargesFor(scope, costUsd),
-        },
-        now,
-      );
-      if (!written.recorded) {
-        // A live answer's task id repeated: record the spend without the key.
-        written = await writeLedgerEntry(
-          {
-            provider: call.provider,
-            feature: ctx.feature,
-            endpoint: call.endpoint,
-            units: estimate.units,
-            costUsd,
-            cached: false,
-            externalTaskId: null,
-            userId: scope.userId,
-            actorReason: scope.actorReason,
-            charges: chargesFor(scope, costUsd),
-          },
-          now,
-        );
-      }
-      if (!written.recorded) throw new Error("ledger entry was not recorded");
-      await guard.settle(
-        reservation,
-        { chargedUsd: written.chargedUsd, actualUsd: costUsd },
-        written.entryId,
-      );
-      return written.entryId;
-    });
-  } catch (error) {
-    // The answer is paid for and lost: say so loudly. The reservation expires
-    // by itself; releasing it needs the same database.
-    log.error(
-      { err: error, endpoint: call.endpoint, feature: ctx.feature, costUsd },
-      "paid provider call could not be recorded",
+  // One task, written on its own and never lost: a project that was deleted
+  // while the call was in flight must not roll the ledger back (the money is
+  // spent either way). A repeated live task id is recorded without the key.
+  const entryBase = {
+    provider: call.provider,
+    feature: ctx.feature,
+    endpoint: call.endpoint,
+    units: estimate.units,
+    costUsd,
+    userId: scope.userId,
+    actorReason: scope.actorReason,
+    charges: chargesFor(scope, costUsd),
+  };
+  const settleWith = (done: RecordedTask) =>
+    guard.settle(
+      reservation,
+      { chargedUsd: done.chargedUsd, actualUsd: done.actualUsd },
+      done.entryId,
     );
-    throw error;
+  let recorded = await writeTaskResiliently(
+    { ...entryBase, externalTaskId: sent.externalTaskId },
+    settleWith,
+  );
+  if (recorded.status === "duplicate") {
+    recorded = await writeTaskResiliently(
+      { ...entryBase, externalTaskId: null },
+      settleWith,
+    );
+  }
+  let entryId = 0;
+  if (recorded.status === "recorded") {
+    entryId = recorded.entryId;
+  } else {
+    // The answer is paid for and in the caller's hands, but the books do not
+    // have it: say so loudly. The reservation expires by itself.
+    log.error(
+      { endpoint: call.endpoint, feature: ctx.feature, costUsd },
+      "paid provider call could not be recorded; reservation kept",
+    );
   }
 
   await runAfterCommit(guard, reservation);
@@ -600,7 +597,7 @@ async function requestAndRecord<P, N, D>(
         params: toJsonbSafe(normalized as unknown),
         payload: storedPayload,
         costUsd,
-        ledgerEntryId: entryId,
+        ledgerEntryId: entryId > 0 ? entryId : null,
         fetchedAt: now,
         expiresAt: new Date(now.getTime() + ttl * 1000),
       });
@@ -635,7 +632,7 @@ async function requestAndRecord<P, N, D>(
         costUsd,
         fetchedAt: now,
         expiresAt: new Date(now.getTime() + ttl * 1000),
-        ledgerEntryId: entryId,
+        ledgerEntryId: entryId > 0 ? entryId : null,
       },
       now,
     );

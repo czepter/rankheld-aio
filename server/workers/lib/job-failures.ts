@@ -97,6 +97,10 @@ export function toJobError(error: unknown): unknown {
     return new UnrecoverableError(error.message);
   }
 
+  // A provider's 429 is "come back later", not "this input is wrong": the
+  // identical job can succeed after the backoff, so it keeps its retries.
+  if (error instanceof ProviderError) return error;
+
   if (error instanceof ServiceError && error.statusCode < 500) {
     return new UnrecoverableError(error.message);
   }
