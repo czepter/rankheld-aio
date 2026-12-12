@@ -13,6 +13,7 @@ import type { AnalyticsAdapter } from "./factory";
 import { createAnalyticsHttp } from "./http";
 import {
   PLAUSIBLE_DIMENSIONS,
+  PLAUSIBLE_MAX_PAGES,
   PLAUSIBLE_METRICS,
   PLAUSIBLE_ORGANIC_FILTER,
   PLAUSIBLE_PAGE_SIZE,
@@ -107,14 +108,20 @@ export const createPlausibleProvider: AnalyticsAdapter = ({
   const query = (body: Record<string, unknown>) =>
     http({ url: `${apiBase}${PLAUSIBLE_QUERY_PATH}`, headers, json: body });
 
-  /** All pages of one organic search query. */
+  /**
+   * All pages of one organic search query. `truncated` says that reading
+   * stopped before the source did: at the page cap, or at a page without a
+   * new row.
+   */
   async function queryRows(
     siteId: string,
     window: AnalyticsSyncWindow,
     dimensions: string[],
-  ): Promise<ResultRow[]> {
+  ): Promise<{ rows: ResultRow[]; truncated: boolean }> {
     const rows: ResultRow[] = [];
-    for (;;) {
+    const seen = new Set<string>();
+    let received = 0;
+    for (let number = 0; number < PLAUSIBLE_MAX_PAGES; number += 1) {
       const answer = asRecord(
         await query({
           site_id: siteId,
@@ -122,21 +129,28 @@ export const createPlausibleProvider: AnalyticsAdapter = ({
           date_range: [window.from, window.to],
           dimensions,
           filters: [PLAUSIBLE_ORGANIC_FILTER],
-          pagination: { limit: PLAUSIBLE_PAGE_SIZE, offset: rows.length },
+          pagination: { limit: PLAUSIBLE_PAGE_SIZE, offset: received },
           include: { total_rows: true },
         }),
       );
       const page = asList(answer.results).map(toRow);
-      rows.push(...page);
+      received += page.length;
+      const known = rows.length;
+      for (const row of page) {
+        const key = row.dimensions.join("\u0000");
+        if (seen.has(key)) continue;
+        seen.add(key);
+        rows.push(row);
+      }
       const total = asNumber(
         (answer.meta as Record<string, unknown> | undefined)?.total_rows,
       );
       const complete =
-        total === null
-          ? page.length < PLAUSIBLE_PAGE_SIZE
-          : rows.length >= total;
-      if (complete || page.length === 0) return rows;
+        total === null ? page.length < PLAUSIBLE_PAGE_SIZE : received >= total;
+      if (complete || page.length === 0) return { rows, truncated: false };
+      if (rows.length === known) break;
     }
+    return { rows, truncated: true };
   }
 
   const landingRow = (
@@ -155,31 +169,37 @@ export const createPlausibleProvider: AnalyticsAdapter = ({
   async function entryPages(
     site: AnalyticsSiteRef,
     window: AnalyticsSyncWindow,
-  ): Promise<(AnalyticsLandingRow | null)[]> {
+  ): Promise<{ rows: (AnalyticsLandingRow | null)[]; truncated: boolean }> {
     const { day, entryHost, entryPage } = PLAUSIBLE_DIMENSIONS;
     try {
-      const rows = await queryRows(site.siteId, window, [
+      const { rows, truncated } = await queryRows(site.siteId, window, [
         day,
         entryHost,
         entryPage,
       ]);
-      return rows.map(({ dimensions: [date, ...rest], counts }) =>
-        landingRow(date!, rest, counts),
-      );
+      return {
+        rows: rows.map(({ dimensions: [date, ...rest], counts }) =>
+          landingRow(date!, rest, counts),
+        ),
+        truncated,
+      };
     } catch (error) {
       if (!(error instanceof RejectedQuery)) throw error;
     }
     const all: (AnalyticsLandingRow | null)[] = [];
+    let cut = false;
     for (const date of daysOfWindow(window)) {
-      const rows = await queryRows(site.siteId, { from: date, to: date }, [
-        entryHost,
-        entryPage,
-      ]);
+      const { rows, truncated } = await queryRows(
+        site.siteId,
+        { from: date, to: date },
+        [entryHost, entryPage],
+      );
       all.push(
         ...rows.map((row) => landingRow(date, row.dimensions, row.counts)),
       );
+      cut ||= truncated;
     }
-    return all;
+    return { rows: all, truncated: cut };
   }
 
   return {
@@ -231,7 +251,7 @@ export const createPlausibleProvider: AnalyticsAdapter = ({
     },
 
     async fetchDaily(site, window) {
-      const rows = await queryRows(site.siteId, window, [
+      const { rows } = await queryRows(site.siteId, window, [
         PLAUSIBLE_DIMENSIONS.day,
       ]);
       return {
@@ -243,12 +263,12 @@ export const createPlausibleProvider: AnalyticsAdapter = ({
     },
 
     async fetchLandingPages(site, window) {
-      const rows = await entryPages(site, window);
+      const { rows, truncated } = await entryPages(site, window);
       return {
         rows: rows.filter(
           (row): row is AnalyticsLandingRow => row !== null && row.sessions > 0,
         ),
-        notes: { ...EMPTY_ANALYTICS_SYNC_NOTES },
+        notes: { ...EMPTY_ANALYTICS_SYNC_NOTES, otherRow: truncated },
       };
     },
 

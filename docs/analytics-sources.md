@@ -75,6 +75,7 @@ Umami has no channel filter. Rankheld filters the referrer by the domains Umami 
 
 - The hosted service allows 600 requests an hour for a whole team. The budget is 280 an hour per connection, so at most 560 in any hour; a long backfill continues where it stopped.
 - Conversions and revenue are not read.
+- One query is read up to 500,000 rows; past that the source shows the note `other_row`.
 
 ## Umami
 
@@ -87,5 +88,6 @@ Umami has no channel filter. Rankheld filters the referrer by the domains Umami 
 **Limits:**
 
 - Every day is asked on its own, so a backfill is a few hundred requests.
+- Up to 20,000 entry pages a day are read; past that the source shows the note `other_row`.
 - The hosted service allows 50 calls in 15 seconds. The budget is 25 per 15 seconds, so at most 50 in any 15 seconds.
 - No engaged visits, conversions or revenue.

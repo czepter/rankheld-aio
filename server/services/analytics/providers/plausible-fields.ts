@@ -31,4 +31,6 @@ export const PLAUSIBLE_ORGANIC_FILTER = [
 ] as const;
 
 export const PLAUSIBLE_PAGE_SIZE = 10_000;
+/** One query is read up to this many pages. */
+export const PLAUSIBLE_MAX_PAGES = 50;
 export const PLAUSIBLE_SITES_PAGE_SIZE = 100;

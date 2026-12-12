@@ -19,6 +19,7 @@ import type {
   AnalyticsSiteRef,
 } from "./types";
 import {
+  UMAMI_MAX_PAGES,
   UMAMI_ORGANIC_REFERRER,
   UMAMI_PAGE_SIZE,
   UMAMI_SITES_PAGE_SIZE,
@@ -139,30 +140,40 @@ export const createUmamiProvider: AnalyticsAdapter = ({
     }).toString();
   }
 
+  /**
+   * The entry pages of one day. `truncated` says that reading stopped before
+   * the source did: at the page cap, or at a page without a new path.
+   */
   async function entryPagesOfDay(
     site: AnalyticsSiteRef,
     host: string,
     date: string,
-  ): Promise<AnalyticsLandingRow[]> {
+  ): Promise<{ rows: AnalyticsLandingRow[]; truncated: boolean }> {
     const rows: AnalyticsLandingRow[] = [];
-    for (let offset = 0; ; offset += UMAMI_PAGE_SIZE) {
+    const seen = new Set<string>();
+    for (let number = 0; number < UMAMI_MAX_PAGES; number += 1) {
       const query = organicQuery(date, site, {
         type: "entry",
         limit: String(UMAMI_PAGE_SIZE),
-        offset: String(offset),
+        offset: String(number * UMAMI_PAGE_SIZE),
       });
       const page = asList(
         await get(`${websitePath(site.siteId)}/metrics/expanded?${query}`),
       ).map(asRecord);
+      const known = seen.size;
       for (const entry of page) {
         const landingPath = asText(entry.name);
+        if (landingPath === null || seen.has(landingPath)) continue;
+        seen.add(landingPath);
         const counts = countsOf(entry);
-        if (landingPath?.startsWith("/") && counts.sessions > 0) {
+        if (landingPath.startsWith("/") && counts.sessions > 0) {
           rows.push({ date, host, landingPath, ...counts });
         }
       }
-      if (page.length < UMAMI_PAGE_SIZE) return rows;
+      if (page.length < UMAMI_PAGE_SIZE) return { rows, truncated: false };
+      if (seen.size === known) break;
     }
+    return { rows, truncated: true };
   }
 
   return {
@@ -207,10 +218,13 @@ export const createUmamiProvider: AnalyticsAdapter = ({
       const website = asRecord(await get(websitePath(site.siteId)));
       const host = hostOfDomain(asText(website.domain) ?? "");
       const rows: AnalyticsLandingRow[] = [];
+      const notes = { ...EMPTY_ANALYTICS_SYNC_NOTES };
       for (const date of daysOfWindow(window)) {
-        rows.push(...(await entryPagesOfDay(site, host, date)));
+        const day = await entryPagesOfDay(site, host, date);
+        rows.push(...day.rows);
+        notes.otherRow ||= day.truncated;
       }
-      return { rows, notes: { ...EMPTY_ANALYTICS_SYNC_NOTES } };
+      return { rows, notes };
     },
 
     rateLimit: () => rateLimit,

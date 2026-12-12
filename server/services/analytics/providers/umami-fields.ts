@@ -17,6 +17,8 @@ export const UMAMI_WEBSITES_PATH = "/websites";
 export const UMAMI_VERSION_PROBE_PATH = "/me/api-keys";
 
 export const UMAMI_PAGE_SIZE = 500;
+/** Entry pages of one day are read up to this many pages. */
+export const UMAMI_MAX_PAGES = 40;
 export const UMAMI_SITES_PAGE_SIZE = 100;
 
 /**
