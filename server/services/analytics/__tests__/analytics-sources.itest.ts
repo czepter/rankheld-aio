@@ -3,6 +3,7 @@ import { asc, eq } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { getRedis } from "#server/infra/redis";
+import { __resetLoggerForTests } from "#server/infra/logger";
 import {
   analyticsDaily,
   analyticsDailyLandingPage,
@@ -33,6 +34,7 @@ import {
   makeUser,
 } from "#server/test/factories";
 import { describeIntegration, truncateAll } from "#server/test/harness";
+import { captureLogs } from "#server/test/log-capture";
 import { ServiceError } from "#server/services/errors";
 import {
   connectAnalyticsSource,
@@ -189,7 +191,10 @@ describeIntegration("analytics sources reached with a token", () => {
     ).id;
   });
 
-  afterEach(() => resetAnalyticsFakes());
+  afterEach(() => {
+    resetAnalyticsFakes();
+    __resetLoggerForTests();
+  });
   afterAll(async () => {
     await truncateAll();
   });
@@ -238,6 +243,7 @@ describeIntegration("analytics sources reached with a token", () => {
         );
 
     it("connects, backfills, reads and refreshes without ever showing the token", async () => {
+      const logs = captureLogs();
       const server = serve();
       const created = await createConnection();
       expect(created.sites.map((site) => site.siteId)).toEqual([source.siteId]);
@@ -379,7 +385,7 @@ describeIntegration("analytics sources reached with a token", () => {
         },
       });
 
-      // The token is in no address, answer, job, event or stored column.
+      // The token is in no address, answer, job, event, stored column or log.
       for (const request of [...server.requests, ...nightly.requests]) {
         expect(request.url.href).not.toContain(TOKEN);
       }
@@ -395,6 +401,7 @@ describeIntegration("analytics sources reached with a token", () => {
         vi.mocked(publishProjectEvent).mock.calls,
         await db.select().from(analyticsTokenConnections),
         await db.select().from(projectAnalyticsSources),
+        logs.lines,
       ]);
       expect(everything).not.toContain(TOKEN);
     });
@@ -487,10 +494,14 @@ describeIntegration("analytics sources reached with a token", () => {
     });
 
     it("refuses a wrong token, a private address, http and a redirect", async () => {
+      const logs = captureLogs();
       serve(days(), "some-other-token");
-      expect((await failureOf(createConnection())).data).toMatchObject({
-        code: "analytics_token_invalid",
-      });
+      const wrong = await failureOf(createConnection());
+      expect(wrong.data).toMatchObject({ code: "analytics_token_invalid" });
+      // Neither the error nor a log line repeats what was entered.
+      expect(
+        JSON.stringify([wrong.message, wrong.data, logs.lines]),
+      ).not.toContain(TOKEN);
 
       const privately = fakeAnalyticsServer(
         source.fake({ token: TOKEN, days: days() }),
