@@ -1458,6 +1458,10 @@ export default {
     },
   },
   research: {
+    history: {
+      retention:
+        "Repeating is free within {hours} hours. Readable as long as the search is in the list.",
+    },
     backlinks: {
       sources: {
         scheduled: "Recorded daily or weekly",
