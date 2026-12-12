@@ -1,6 +1,7 @@
 import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as queryInsightsRepo from "#server/repositories/query-insights.repo";
+import * as answerRepo from "#server/repositories/research-search-answer.repo";
 import * as researchSearchRepo from "#server/repositories/research-search.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import type { Actor } from "#server/services/context";
@@ -61,11 +62,13 @@ import {
   runExecutor,
   seedBlocked,
   seedOutcomes,
+  storedExecutor,
   type Assembly,
   type Outcome,
   type SeedAssembly,
 } from "./keyword-research-pipeline";
 import { listSavedKeywordSet } from "./saved-markers";
+import { linkSearchAnswers } from "./search-answers";
 
 export const KEYWORD_RESEARCH_KIND = "keyword_ideas";
 export { RESEARCH_HISTORY_LIMIT };
@@ -279,6 +282,17 @@ function cachedUntilOf(assembly: Assembly): Date | null {
   return earliest === null ? null : new Date(earliest);
 }
 
+type OkOutcome = Extract<Outcome<unknown>, { kind: "ok" }>;
+
+function okOf(outcomes: readonly Outcome<unknown>[]): OkOutcome[] {
+  return outcomes.filter((o): o is OkOutcome => o.kind === "ok");
+}
+
+/** The keys of the stored answers these outcomes came from. */
+function answerKeysOf(assembly: Assembly): (string | null)[] {
+  return okOf(allOutcomes(assembly)).map((o) => o.answerKey);
+}
+
 type LocalIndex = Map<string, AdsKeywordRow>;
 
 function withLocalValues<
@@ -404,12 +418,15 @@ async function buildSeeds(
 
     const outcomes = seedOutcomes(seed);
     const partialFailure = firstError(outcomes);
-    const oks = outcomes.filter(
-      (o): o is Extract<Outcome<unknown>, { kind: "ok" }> => o.kind === "ok",
-    );
+    const oks = okOf(outcomes);
+    // The overview figures of the seed count for its age as its own calls do.
+    const shownAnswers =
+      oks.length > 0 && overview
+        ? [...oks, ...okOf([assembly.overview!.outcome])]
+        : oks;
     const fetchedAt =
-      oks.length > 0
-        ? new Date(Math.min(...oks.map((o) => o.fetchedAt.getTime())))
+      shownAnswers.length > 0
+        ? new Date(Math.min(...shownAnswers.map((o) => o.fetchedAt.getTime())))
         : null;
     return {
       seed: seed.seed,
@@ -426,6 +443,7 @@ async function buildSeeds(
             Math.max(1, seed.local?.batchSeeds.length ?? 1),
       ),
       fetchedAt: fetchedAt ? fetchedAt.toISOString() : null,
+      stale: shownAnswers.some((o) => o.stale),
       ...(seed.notice ? { notice: seed.notice } : {}),
       ...(seed.notice === "partial" && partialFailure
         ? { partialError: errorInfo(partialFailure) }
@@ -463,10 +481,32 @@ function incompleteSeedsOf(assembly: Assembly): string[] {
     .map((seed) => seed.seed);
 }
 
+/**
+ * The batches of this run, then the earlier ones that still carry a seed this
+ * run bought no batch for (its calls failed): that is where its old local
+ * volumes are.
+ */
+function keptBatches(
+  seeds: readonly string[],
+  bought: string[][],
+  earlier: readonly string[][],
+): string[][] {
+  const covered = new Set(bought.flat());
+  return [
+    ...bought,
+    ...earlier.filter(
+      (batch) =>
+        batch.every((name) => seeds.includes(name)) &&
+        batch.some((name) => !covered.has(name)),
+    ),
+  ];
+}
+
 async function recordKeywordSearch(
   r: ResolvedSearch,
   assembly: Assembly,
   built: BuiltResult,
+  earlierBatches: readonly string[][],
 ): Promise<string> {
   const params = storedParams(r);
   const cachedUntil = cachedUntilOf(assembly);
@@ -481,12 +521,17 @@ async function recordKeywordSearch(
       incompleteSeeds: incompleteSeedsOf(assembly),
       // The local volume batches that were answered in full, so reopening
       // and a retry ask for the same calls.
-      localBatches: assembly.localBatches,
+      localBatches: keptBatches(
+        r.seeds,
+        assembly.localBatches,
+        earlierBatches,
+      ),
     },
     identity,
     label: params.seeds.join(", "),
     resultRows: built.seeds.reduce((sum, seed) => sum + seed.returned, 0),
     costUsd: built.costUsd,
+    answerKeys: answerKeysOf(assembly),
   });
   return row.cuid;
 }
@@ -560,7 +605,7 @@ async function runSearch(
   // with what it cost, so the money does not vanish from the history.
   if (allFailed && built.costUsd === 0) throw assembly.seeds[0]!.error!;
 
-  const cuid = await recordKeywordSearch(r, assembly, built);
+  const cuid = await recordKeywordSearch(r, assembly, built, storedBatches);
   if (allFailed) throw assembly.seeds[0]!.error!;
   return { search: { cuid }, ...built };
 }
@@ -569,6 +614,7 @@ function summaryOf(
   row: researchSearchRepo.ResearchSearchRow,
   now: Date,
   showAmounts: boolean,
+  hasAnswers: boolean,
 ): KeywordResearchSearchSummary {
   const params = row.params as StoredSearchParams & {
     cachedUntil?: string | null;
@@ -590,6 +636,7 @@ function summaryOf(
     lastOpenedAt: row.lastRunAt.toISOString(),
     cachedUntil:
       until && until.getTime() > now.getTime() ? until.toISOString() : null,
+    viewable: hasAnswers || (until !== null && until.getTime() > now.getTime()),
     incompleteSeeds: params.incompleteSeeds ?? [],
   };
 }
@@ -607,7 +654,10 @@ export async function listResearchSearches(
   );
   const now = new Date();
   const showAmounts = await amountsVisibleTo(actor);
-  return rows.map((row) => summaryOf(row, now, showAmounts));
+  const kept = await answerRepo.searchIdsWithAnswers(rows.map((row) => row.id));
+  return rows.map((row) =>
+    summaryOf(row, now, showAmounts, kept.has(row.id)),
+  );
 }
 
 export type OpenedSearch =
@@ -615,15 +665,15 @@ export type OpenedSearch =
       expired: false;
       result: KeywordResearchResult;
       /**
-       * What the cache cannot show and what asking for it again would cost.
+       * What is not stored and what asking for it again would cost.
        * Null when everything is shown.
        *
-       * - `seeds`: seeds with no answer left (they failed, or expired); not in
-       *   `result`.
+       * - `seeds`: seeds with no answer stored (they failed, or their answers
+       *   are gone); not in `result`.
        * - `localVolumes`: seeds that are shown with their national rows, but
        *   whose local volumes (city or region search) are missing, for example
        *   because that call failed: their local cells are empty.
-       * - `overview`: the seed overview has no answer (it failed, or expired).
+       * - `overview`: the seed overview has no answer (it failed, or is gone).
        */
       missing: {
         seeds: string[];
@@ -639,13 +689,14 @@ export type OpenedSearch =
     };
 
 /**
- * Reopens a search from the cache. Judged seed by seed: every seed whose own
- * calls are all still cached is shown, `cached` and free, also when its local
- * volumes are missing (then with empty local cells, listed in
- * `missing.localVolumes`); the others are listed in `missing.seeds`, and a
- * missing overview in `missing.overview`, with the price of asking again. Only
- * when no seed can be shown the answer is `expired`. A read never pays and
- * never calls the provider.
+ * Reopens a search from its stored answers, also after their cache time (then
+ * the seed says `stale`). Judged seed by seed: every seed whose own calls are
+ * all still stored is shown, `cached` and free, also when its local volumes are
+ * missing (then with empty local cells, listed in `missing.localVolumes`); the
+ * others are listed in `missing.seeds`, and a missing overview in
+ * `missing.overview`, with the price of asking again. Only when no seed can be
+ * shown the answer is `expired`: nothing is stored any more. A read never pays
+ * and never calls the provider.
  *
  * `onlySeed` asks for one seed alone (export, kept metrics): the other seeds
  * of the search are not looked at (but those of its local batch, which carries
@@ -678,10 +729,32 @@ export async function openResearchSearch(
   if (options.onlySeed !== undefined && !r.seeds.includes(options.onlySeed)) {
     throw new ServiceError(404, "Seed not found in this search");
   }
-  const assembly = await assemble(r, peekExecutor, {
+  const read = {
     onlySeed: options.onlySeed,
     localBatches: localBatchesOf(row.params),
+  };
+  const assembly = await assemble(r, storedExecutor, {
+    ...read,
+    overlapBatches: true,
   });
+  /**
+   * The price of asking again for these seeds, from the live cache only: an
+   * expired answer that is shown here still has to be paid again.
+   */
+  const priceOf = async (seeds: readonly SeedAssembly[] | "all") => {
+    const live = await assemble(r, peekExecutor, read);
+    const names =
+      seeds === "all" ? null : new Set(seeds.map((seed) => seed.seed));
+    return shownEstimate(
+      actor,
+      estimateOf(r, {
+        ...live,
+        seeds: names
+          ? live.seeds.filter((seed) => names.has(seed.seed))
+          : live.seeds,
+      }),
+    );
+  };
   // A seed is shown once its own answers are there; its local volumes may
   // still be missing (the call failed): the rows were paid for.
   const shown = assembly.seeds.filter((seed) => seed.primaryComplete);
@@ -690,10 +763,11 @@ export async function openResearchSearch(
     return {
       expired: true,
       search: { cuid: row.cuid },
-      estimate: await shownEstimate(actor, estimateOf(r, assembly)),
+      estimate: await priceOf("all"),
     };
   }
   await researchSearchRepo.touch(row.id);
+  await linkSearchAnswers(project.id, row.id, answerKeysOf(assembly));
   const built = await buildSeeds(r, { ...assembly, seeds: shown });
   const localMissing = shown.filter((seed) => !seed.complete);
   const overviewMissing = assembly.overview?.outcome.kind === "missing";
@@ -711,13 +785,7 @@ export async function openResearchSearch(
           seeds: missingSeeds.map((seed) => seed.seed),
           localVolumes: localMissing.map((seed) => seed.seed),
           overview: overviewMissing,
-          estimate: await shownEstimate(
-            actor,
-            estimateOf(r, {
-              ...assembly,
-              seeds: [...missingSeeds, ...localMissing],
-            }),
-          ),
+          estimate: await priceOf([...missingSeeds, ...localMissing]),
         },
   };
 }

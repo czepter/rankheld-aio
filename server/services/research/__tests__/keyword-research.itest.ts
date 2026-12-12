@@ -19,6 +19,7 @@ import {
   type DataForSeoTransport,
 } from "#server/infra/provider/dataforseo-http";
 import { asSystem } from "#server/services/context";
+import { ageAnswers, storedFetchTimes } from "#server/test/age-answers";
 import {
   makeDaily,
   makeDailyQuery,
@@ -1017,6 +1018,167 @@ describeIntegration("keyword research", () => {
         expect(result.seeds).toHaveLength(1);
         const [history] = await db.select().from(researchSearches);
         expect(history!.userId).toBeNull();
+      });
+    });
+  });
+
+  describe("old results stay viewable", () => {
+    const offline: DataForSeoTransport = async () => {
+      throw new DataForSeoTransportError("connection", "offline", null, "/");
+    };
+
+    it("reopens a search after its cache time with all rows, stale, without a call", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await research.runKeywordResearch(owner.id, project.cuid, search());
+        expect(run.seeds.map((s) => s.stale)).toEqual([false, false]);
+        await ageAnswers();
+        const [oldest] = await storedFetchTimes();
+        const calls = sent.length;
+
+        const opened = await research.openResearchSearch(owner.id, project.cuid, run.search.cuid);
+
+        expect(opened.expired).toBe(false);
+        if (opened.expired) return;
+        expect(sent).toHaveLength(calls);
+        expect(opened.missing).toBeNull();
+        expect(opened.result.costUsd).toBe(0);
+        expect(opened.result.seeds.map((s) => s.stale)).toEqual([true, true]);
+        expect(opened.result.seeds.map((s) => s.rows.length)).toEqual(run.seeds.map((s) => s.rows.length));
+        expect(opened.result.seeds[0]!.fetchedAt! >= oldest!).toBe(true);
+        expect(Date.parse(opened.result.seeds[0]!.fetchedAt!)).toBeLessThan(Date.now() - 2 * 86_400_000);
+        const [list] = await research.listResearchSearches(owner.id, project.cuid);
+        expect(list).toMatchObject({ viewable: true, cachedUntil: expect.any(String) });
+      });
+    });
+
+    it("prices and pays a new identical search again, and then reopens it fresh", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await research.runKeywordResearch(owner.id, project.cuid, search());
+        const first = sent.length;
+        await ageAnswers();
+
+        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, search());
+        expect(estimate.expectedUsd).toBeGreaterThan(0);
+        expect(estimate.seeds.map((s) => s.cached)).toEqual([false, false]);
+        const again = await research.runKeywordResearch(owner.id, project.cuid, search());
+
+        expect(sent).toHaveLength(first * 2);
+        expect(again.costUsd).toBeGreaterThan(0);
+        expect(again.seeds.map((s) => s.cached)).toEqual([false, false]);
+        const opened = await research.openResearchSearch(owner.id, project.cuid, run.search.cuid);
+        if (opened.expired) throw new Error("expected a result");
+        expect(opened.result.seeds.map((s) => s.stale)).toEqual([false, false]);
+      });
+    });
+
+    it("keeps the old result readable when the refresh fails", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await research.runKeywordResearch(owner.id, project.cuid, search());
+        await ageAnswers();
+        setDataForSeoTransport(offline);
+
+        await expect(research.runKeywordResearch(owner.id, project.cuid, search())).rejects.toThrow();
+
+        const opened = await research.openResearchSearch(owner.id, project.cuid, run.search.cuid);
+        if (opened.expired) throw new Error("expected a result");
+        expect(opened.result.seeds.map((s) => s.stale)).toEqual([true, true]);
+        expect(opened.result.seeds.map((s) => s.rows.length)).toEqual(run.seeds.map((s) => s.rows.length));
+      });
+    });
+
+    it("keeps the old local volumes readable when one seed of a city search fails to refresh", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const city = search({ locationCode: JENA });
+        const run = await research.runKeywordResearch(owner.id, project.cuid, city);
+        const volumes = run.seeds.map((s) => s.rows.map((r) => r.volume));
+        await ageAnswers();
+        const working = transport;
+        setDataForSeoTransport(async (request) => {
+          if (request.body?.includes('"keyword":"hochzeit deko"')) return offline(request);
+          return working(request);
+        });
+
+        await research.runKeywordResearch(owner.id, project.cuid, city);
+
+        const opened = await research.openResearchSearch(owner.id, project.cuid, run.search.cuid);
+        if (opened.expired) throw new Error("expected a result");
+        expect(opened.missing).toBeNull();
+        expect(opened.result.seeds.map((s) => s.rows.map((r) => r.volume))).toEqual(volumes);
+        expect(opened.result.seeds.map((s) => s.stale)).toEqual([true, false]);
+      });
+    });
+
+    it("never answers an estimate or a run with an expired answer", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await research.runKeywordResearch(owner.id, project.cuid, search());
+        await ageAnswers();
+
+        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, search());
+        expect(estimate.maxUsd).toBeGreaterThan(0);
+        expect(estimate.assumptions).not.toContainEqual({ key: "cached" });
+        await expect(
+          research.runKeywordResearch(owner.id, project.cuid, search(), { maxCostUsd: 0 }),
+        ).rejects.toMatchObject({ statusCode: 422, data: { code: "cost_above_max" } });
+      });
+    });
+
+    it("exports an old result with the date of its data", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x" }));
+        await ageAnswers();
+        const [fetchedAt] = await storedFetchTimes();
+        const calls = sent.length;
+
+        const file = await exporter.exportKeywordResearch(owner.id, project.cuid, {
+          searchCuid: run.search.cuid,
+          seed: "x",
+          format: "csv",
+          locale: "en",
+        });
+
+        expect(sent).toHaveLength(calls);
+        expect(file.rows).toBeGreaterThan(0);
+        expect(file.fileName).toContain(`-${fetchedAt!.slice(0, 10)}.csv`);
+      });
+    });
+
+    it("keeps metrics with their measuring date and never over newer ones", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x" }));
+        await ageAnswers();
+        const keep = (keywords: string[]) =>
+          metrics.keepResearchMetrics(owner.id, project.cuid, { searchCuid: run.search.cuid, seed: "x", keywords });
+
+        expect(await keep(["x idea0"])).toEqual({ written: 1, withoutMetrics: 0 });
+        const [old] = await db.select().from(projectKeywordMetrics);
+        expect(old!.fetchedAt.getTime()).toBeLessThan(Date.now() - 2 * 86_400_000);
+
+        const newer = new Date();
+        await db.update(projectKeywordMetrics).set({ volume: 7, fetchedAt: newer });
+        await keep(["x idea0"]);
+
+        const [kept] = await db.select().from(projectKeywordMetrics);
+        expect(kept).toMatchObject({ volume: 7, fetchedAt: newer });
+      });
+    });
+
+    it("cannot be reopened through another project", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const second = await makeProject({ userId: owner.id });
+        const run = await research.runKeywordResearch(owner.id, project.cuid, search());
+        await ageAnswers();
+
+        await expect(
+          research.openResearchSearch(owner.id, second.cuid, run.search.cuid),
+        ).rejects.toMatchObject({ statusCode: 404 });
       });
     });
   });

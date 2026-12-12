@@ -49,8 +49,9 @@ function expand(rows: readonly KeywordResearchRow[]): KeywordResearchRow[] {
 
 /**
  * The export of one seed's table: the cached result run through the same
- * `filterRows` and `sortRows` as the page. It reads the cache only, so an
- * export never pays: when the result is gone it answers 409 `result_expired`.
+ * `filterRows` and `sortRows` as the page. It reads stored answers only, also
+ * expired ones, so an export never pays: when the result is gone it answers
+ * 409 `result_expired`. The file name carries the date of the data.
  */
 export async function exportKeywordResearch(
   actor: Actor,
@@ -97,7 +98,7 @@ export async function exportKeywordResearch(
     fileName: exportFileName(
       project.name,
       keywordResearchTable.key,
-      new Date().toISOString().slice(0, 10),
+      (seed.fetchedAt ?? new Date().toISOString()).slice(0, 10),
       null,
       input.format,
     ),
