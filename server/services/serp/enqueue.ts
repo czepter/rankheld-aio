@@ -3,13 +3,24 @@ import { createId } from "@paralleldrive/cuid2";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import { DEFAULT_SERP_DEPTH } from "#server/services/serp/constants";
-import { recordPostedSerpTasks } from "#server/services/provider/task-ledger";
+import { ProviderError } from "#server/services/provider/errors";
+import {
+  recordPostedSerpTasks,
+  recordUnconfirmedSerpTasks,
+} from "#server/services/provider/task-ledger";
 import { hasSerpOperator } from "~~/shared/utils/serp-cost-estimate";
-import { createSkipCollector, planRankCheckBatch } from "./enqueue-spend";
+import {
+  createSkipCollector,
+  planRankCheckBatch,
+  type RankCheckBatchPlan,
+} from "./enqueue-spend";
 import { isSerpKeywordDue } from "~~/shared/utils/serp-fetch-frequency";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 
-import type { SerpFetchInput } from "#server/workers/lib/serp/provider";
+import type {
+  SerpFetchInput,
+  SerpTaskPost,
+} from "#server/workers/lib/serp/provider";
 import type { SerpKeywordRow } from "#server/repositories/serp-keyword.repo";
 import { componentLogger } from "#server/infra/logger";
 
@@ -127,7 +138,6 @@ export async function enqueueSerpTasks(
   // enqueued nor skipped, and before this they were counted as enqueued and
   // stamped as enqueued anyway — see the return value's doc comment.
   const droppedIds: number[] = [];
-  const acceptedIds: number[] = [];
 
   const skips = createSkipCollector();
 
@@ -138,7 +148,28 @@ export async function enqueueSerpTasks(
     const plan = await planRankCheckBatch(batch, skips);
     try {
       if (plan.postable.length === 0) continue;
-      const results = await provider.enqueue(plan.postable);
+      // The days a project may not see are written before the post, so a crash
+      // after it can never expose a result the project did not pay for.
+      await plan.withhold(new Date());
+
+      let results: SerpTaskPost[];
+      try {
+        results = await provider.enqueue(plan.postable);
+      } catch (error) {
+        if (error instanceof ProviderError && error.possiblyBilled) {
+          // No answer, but the provider may have taken the tasks and billed
+          // them. Count the money, stamp the units so nothing posts them
+          // again, and stop: the reconcile sweep imports the tasks when they
+          // turn up.
+          await recordUnconfirmedBatch(plan);
+        }
+        throw error;
+      }
+      if (results.some((result) => result.providerTaskId !== null)) {
+        // From here on the money is spent. The reservations are only given
+        // back once the ledger says what was recorded (`plan.settle`).
+        plan.markPosted();
+      }
 
       const outcomes = plan.postable.map((input, index) => ({
         serpKeywordId: Number(input.tag.split(":")[1]),
@@ -170,8 +201,10 @@ export async function enqueueSerpTasks(
         // The tasks are posted and billed: one ledger entry with the
         // provider's cost, and a charge for every project that pays for the
         // unit (the ones within their limit). The batch's reservations settle
-        // in the same transaction.
-        await recordPostedSerpTasks(
+        // in the same transaction. When something could not be written, the
+        // reservations stay open (they expire on their own) instead of being
+        // released as if nothing was spent.
+        const ledger = await recordPostedSerpTasks(
           logRows.map((row) => ({
             providerTaskId: row.providerTaskId,
             costUsd: row.costUsd,
@@ -183,24 +216,45 @@ export async function enqueueSerpTasks(
           plan.payingProjects,
           plan.settle,
         );
-        await plan.accepted(
-          logRows.map((row) => row.serpKeywordId),
-          new Date(),
-        );
+        if (!ledger.complete) {
+          log.error(
+            { tasks: logRows.length },
+            "posted tasks are not fully in the cost ledger; reservations kept until they expire",
+          );
+        }
       }
 
       for (const outcome of outcomes) {
         if (
-          outcome.providerTaskId !== null &&
+          outcome.providerTaskId === null &&
           Number.isFinite(outcome.serpKeywordId)
         ) {
-          acceptedIds.push(outcome.serpKeywordId);
-        } else if (Number.isFinite(outcome.serpKeywordId)) {
           droppedIds.push(outcome.serpKeywordId);
         }
       }
+      const rejected = results.flatMap((result) =>
+        result.rejectedStatusCode === undefined
+          ? []
+          : [result.rejectedStatusCode],
+      );
+      if (rejected.length > 0) {
+        // A task the provider refused inside an answer that was otherwise fine
+        // (an empty balance is 40210). Not logged, not charged, not stamped:
+        // the unit stays due and the next run tries it again.
+        log.warn(
+          { rejected: rejected.length, statusCodes: [...new Set(rejected)] },
+          "the provider refused tasks of a posted batch",
+        );
+      }
 
       enqueued += logRows.length;
+
+      // Stamp per batch, right after it was posted: a later batch that throws
+      // must not leave these units due again (they would be posted twice).
+      const stampedNow = logRows.map((row) => row.serpKeywordId);
+      if (stampedNow.length > 0) {
+        await serpKeywordRepo.updateLastEnqueuedAtByIds(stampedNow, new Date());
+      }
     } finally {
       await plan.finish();
     }
@@ -215,20 +269,40 @@ export async function enqueueSerpTasks(
     );
   }
 
-  // Stamp only the units that actually reached the provider. Stamping the
-  // dropped ones — which is what `enqueueableRows` did — is what made this
-  // silent: `lastEnqueuedAt` is the cadence gate, so a unit with no task id
-  // was both invisible to reconcile (no serp_task_log row to find) and
-  // ineligible for re-enqueue until its next window. The keyword simply
-  // stopped being measured, and every counter still added up.
-  if (acceptedIds.length > 0) {
-    await serpKeywordRepo.updateLastEnqueuedAtByIds(acceptedIds, new Date());
-  }
-
   return {
     enqueued,
     skippedInFlight,
     droppedNoTaskId: droppedIds.length,
     skippedSpendLimit: skips.unitsSkipped,
   };
+}
+
+/**
+ * A batch whose answer never came back may be posted and billed. Stamps its
+ * units (so no run posts them a second time) and puts the expected cost into
+ * the books, settling the batch's reservations with it. Never throws: the
+ * original failure is what the caller rethrows.
+ */
+async function recordUnconfirmedBatch(plan: RankCheckBatchPlan): Promise<void> {
+  plan.markPosted();
+  const unitIds = plan.postable
+    .map((input) => Number(input.tag.split(":")[1]))
+    .filter((id) => Number.isFinite(id));
+  try {
+    await serpKeywordRepo.updateLastEnqueuedAtByIds(unitIds, new Date());
+  } catch (error) {
+    log.error(
+      { err: error, unitIds },
+      "units of an unconfirmed batch not stamped",
+    );
+  }
+  await recordUnconfirmedSerpTasks(
+    plan.postable.map((input) => ({
+      serpKeywordId: Number(input.tag.split(":")[1]),
+      hasOperator: hasSerpOperator(input.keyword),
+      depthForProject: () => input.depth,
+    })),
+    plan.payingProjects,
+    plan.settle,
+  );
 }

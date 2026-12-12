@@ -35,8 +35,16 @@ export type DataForSeoTransportErrorKind =
   | "not_configured"
   /** No answer within the timeout. The request may still have been billed. */
   | "timeout"
-  /** The connection failed before any response. Cannot have been billed. */
+  /**
+   * The connection failed before the request was sent (refused, DNS, connect
+   * timeout). Cannot have been billed; the only failure that is safe to repeat.
+   */
   | "connection"
+  /**
+   * The connection broke after the request may have been sent (reset, closed
+   * early, broken body). The provider may have processed and billed it.
+   */
+  | "connection_lost"
   /** The provider answered with an HTTP error status. */
   | "http";
 
@@ -93,8 +101,13 @@ const fetchTransport: DataForSeoTransport = async (request) => {
   let json: unknown = null;
   try {
     json = await response.json();
-  } catch {
-    // A non-JSON body is reported by status alone.
+  } catch (error) {
+    // A body that could not be read because the request timed out or the
+    // connection broke is a failure, not an empty answer: the provider has
+    // already processed the request. Only a body that is not JSON is
+    // reported by status alone.
+    if (isAbort(error) || request.signal.aborted) throw error;
+    if (!(error instanceof SyntaxError)) throw error;
   }
   return { status: response.status, json };
 };
@@ -108,6 +121,43 @@ let transport: DataForSeoTransport = fetchTransport;
  */
 export function setDataForSeoTransport(next: DataForSeoTransport | null): void {
   transport = next ?? fetchTransport;
+}
+
+/**
+ * Error codes that mean the request never left this machine. Everything else
+ * that goes wrong on the wire may have reached the provider.
+ */
+const PRE_SEND_CODES = [
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ENETUNREACH",
+  "EHOSTUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "ERR_INVALID_URL",
+];
+
+/** True only for a failure that happened before the request was sent. */
+export function isPreSendFailure(error: unknown): boolean {
+  const seen: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current; depth += 1) {
+    if (typeof current === "object") {
+      const { code, message, cause } = current as {
+        code?: unknown;
+        message?: unknown;
+        cause?: unknown;
+      };
+      if (typeof code === "string") seen.push(code);
+      if (typeof message === "string") seen.push(message);
+      current = cause;
+    } else {
+      current = null;
+    }
+  }
+  return seen.some((text) =>
+    PRE_SEND_CODES.some((code) => text.includes(code)),
+  );
 }
 
 function isAbort(error: unknown): boolean {
@@ -125,7 +175,8 @@ function isAbort(error: unknown): boolean {
  * - No credentials: throws `not_configured` without sending anything.
  * - Timeout: throws `timeout`. Never retried by anything; a request that timed
  *   out may still be billed.
- * - Failure before a response: `connection` (safe to repeat).
+ * - Failure before the request was sent: `connection` (safe to repeat).
+ * - Failure after it may have been sent: `connection_lost` (never repeat).
  * - HTTP status >= 400: `http`, with the status.
  *
  * The provider also reports errors inside a 200 response (`status_code` in the
@@ -187,7 +238,7 @@ export async function dataForSeoRequest(
       );
     }
     throw new DataForSeoTransportError(
-      "connection",
+      isPreSendFailure(error) ? "connection" : "connection_lost",
       `DataForSEO ${path} connection failed: ${error instanceof Error ? error.message : String(error)}`,
       null,
       path,

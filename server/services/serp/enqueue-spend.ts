@@ -36,14 +36,23 @@ export type RankCheckBatchPlan = {
   postable: SerpFetchInput[];
   /** unit id → projects that pay for its task. Undefined: everybody (no guard). */
   payingProjects: ReadonlyMap<number, readonly number[]> | undefined;
-  /** Writes what depends on the answer: withheld days for the units the provider accepted. */
-  accepted(unitIds: readonly number[], postedOn: Date): Promise<void>;
+  /**
+   * Writes the days the projects that are not paying for a unit may not see
+   * (`serp_day_withheld`). Call it before posting.
+   */
+  withhold(postedOn: Date): Promise<void>;
+  /** The provider took at least one task: the money is spent, `finish` must not give it back unsettled. */
+  markPosted(): void;
   /** Settles the reservations from what the ledger recorded. Passed to `recordPostedSerpTasks`. */
   settle(recorded: {
     chargedByProject: ReadonlyMap<number, number>;
     actualUsd: number;
   }): Promise<void>;
-  /** Gives back whatever is still held, and sends the 80 % / 100 % mails. Always call it. */
+  /**
+   * Gives back whatever is still held, and sends the 80 % / 100 % mails. Always
+   * call it. After `markPosted` without a successful `settle` nothing is given
+   * back: the reservations expire on their own, so spent money is never freed.
+   */
   finish(): Promise<void>;
 };
 
@@ -163,27 +172,36 @@ export async function planRankCheckBatch(
     }
   }
 
+  let posted = false;
+  let settled = false;
   return {
     postable,
     payingProjects,
-    async accepted(acceptedUnitIds, postedOn) {
+    async withhold(postedOn) {
       const day = postedOn.toISOString().slice(0, 10);
-      const rows = acceptedUnitIds.flatMap((unitId) =>
-        (refusedByUnit.get(unitId) ?? []).map((projectId) => ({
+      const rows = postable.flatMap((input) => {
+        const unitId = unitIdOf(input);
+        return (refusedByUnit.get(unitId) ?? []).map((projectId) => ({
           projectId,
           serpKeywordId: unitId,
           date: day,
-        })),
-      );
+        }));
+      });
       // A project that was not charged for the task does not see its result.
       await serpDayWithheldRepo.insertIgnoringDuplicates(rows);
     },
+    markPosted() {
+      posted = true;
+    },
     async settle(recorded) {
       await spendGuard.settleRankChecks(reservation, recorded);
+      settled = true;
     },
     async finish() {
       try {
-        await spendGuard.releaseRankChecks(reservation);
+        if (!posted || settled) {
+          await spendGuard.releaseRankChecks(reservation);
+        }
         await spendGuard.notifyRankChecks(reservation);
       } catch (error) {
         log.warn({ err: error }, "rank check reservation cleanup failed");

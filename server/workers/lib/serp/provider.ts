@@ -100,7 +100,14 @@ export type VolumeResult = {
 
 /** What DataForSEO answered for one posted SERP task. */
 export type SerpTaskPost = {
+  /** Null when the task was not accepted (see `rejectedStatusCode`) or came back without an id. */
   providerTaskId: string | null;
+  /**
+   * The task's own `status_code` when the provider refused this task inside an
+   * otherwise successful answer (an empty balance, a bad parameter). A refused
+   * task costs nothing and must never be logged, charged or stamped.
+   */
+  rejectedStatusCode?: number;
   /** The `cost` of the task_post answer, in USD; null when the field is absent. */
   costUsd: number | null;
 };
@@ -114,6 +121,15 @@ export type VolumeTaskPost = {
   languageCode: string;
   /** The keywords of this task, normalised. */
   keywords: string[];
+};
+
+/** A volume group the provider refused inside an otherwise successful answer. */
+export type RejectedVolumeGroup = {
+  locationCode: number;
+  languageCode: string;
+  keywords: string[];
+  /** The task's own `status_code` (40210 for an empty balance). */
+  statusCode: number;
 };
 
 export interface SerpProvider {

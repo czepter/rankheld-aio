@@ -21,6 +21,7 @@ import { assertProviderConfigured } from "./configured";
 import { buildCacheKey } from "./cache-key";
 import {
   CACHE_MAX_PAYLOAD_BYTES,
+  isLockHeldAfterPossibleBill,
   readCachedAnswer,
   rememberCachedAnswer,
   tryAcquireRequestLock,
@@ -36,6 +37,7 @@ import {
 import { writeLedgerEntry } from "./ledger";
 // Registers the Postgres spend guard as the default guard of the port.
 import "#server/services/spend/guard";
+import { recordUnconfirmedSpend } from "./task-recording";
 import { getSpendGuard, type SpendContext } from "./spend-guard";
 import { toProviderError } from "./transport-errors";
 
@@ -188,8 +190,10 @@ type SentAnswer = {
 
 /**
  * Sends the request. At most one retry, and only when `repeatable` and the
- * failure cannot have been billed: a connection error before any response, or
- * a transient provider error whose answer cost 0. A timeout is never retried.
+ * failure cannot have been billed: a connection error before the request was
+ * sent (refused, DNS, connect timeout), or a transient provider error whose
+ * answer cost 0. A timeout or a connection that broke after sending is never
+ * retried.
  */
 async function send<P, N, D>(
   call: ProviderCall<P, N, D>,
@@ -313,7 +317,9 @@ type LockOutcome =
 /**
  * One call for parallel duplicates. The first request takes the lock and
  * calls; the others wait up to the call timeout and then read the cache. When
- * the holder fails and releases the lock, a waiter takes it and calls itself.
+ * the holder fails without a possible bill and releases the lock, a waiter
+ * takes it and calls itself. When the holder times out (and keeps the lock),
+ * the waiters answer with the timeout instead of calling again.
  */
 async function acquireOrWaitForCache<P, N, D>(
   scope: CallScope,
@@ -346,12 +352,62 @@ async function acquireOrWaitForCache<P, N, D>(
       newerThan,
     );
     if (answer) return { kind: "cached", answer };
-    if (Date.now() >= deadline) {
-      // The lock expires on its own; a holder that is still silent after a
-      // full call timeout has timed out itself. Go ahead without the lock.
-      return { kind: "lock", lock: { release: async () => {} } };
+    if (
+      Date.now() >= deadline ||
+      (await isLockHeldAfterPossibleBill(cacheScope, cacheKey))
+    ) {
+      // The holder is silent after a full call timeout, so it has timed out
+      // itself, and its request may have been billed. Calling again would pay
+      // for the same question once more per waiter: answer with the timeout.
+      throw new ProviderError(
+        "provider_timeout",
+        "An identical request is still waiting for the provider",
+        null,
+        false,
+      );
     }
     await sleep(WAIT_POLL_MS);
+  }
+}
+
+/**
+ * Books a request that may have been billed although no answer arrived, and
+ * settles its reservation with it (see `recordUnconfirmedSpend`). When the
+ * entry cannot be written, the reservation is kept (it expires on its own),
+ * never released: releasing it would make possibly spent money free.
+ */
+async function bookUnconfirmedSpend<P, N, D>(
+  guard: ReturnType<typeof getSpendGuard>,
+  reservation: Awaited<ReturnType<ReturnType<typeof getSpendGuard>["reserve"]>>,
+  ctx: ProviderCallContext,
+  scope: CallScope,
+  call: ProviderCall<P, N, D>,
+  estimate: CostEstimate,
+): Promise<void> {
+  const costUsd = roundLedgerUsd(estimate.expectedUsd);
+  const { complete } = await recordUnconfirmedSpend(
+    {
+      provider: call.provider,
+      feature: ctx.feature,
+      endpoint: call.endpoint,
+      units: estimate.units,
+      estimatedUsd: costUsd,
+      userId: scope.userId,
+      actorReason: scope.actorReason,
+      charges: chargesFor(scope, costUsd),
+    },
+    (recorded) =>
+      guard.settle(
+        reservation,
+        { chargedUsd: recorded.chargedUsd, actualUsd: recorded.actualUsd },
+        recorded.entryId,
+      ),
+  );
+  if (!complete) {
+    log.error(
+      { endpoint: call.endpoint, feature: ctx.feature, costUsd },
+      "possibly billed provider call could not be recorded; reservation kept",
+    );
   }
 }
 
@@ -402,6 +458,20 @@ async function requestAndRecord<P, N, D>(
       });
       await runAfterCommit(guard, reservation);
       throw error.providerError;
+    }
+    if (error instanceof ProviderError && error.possiblyBilled) {
+      // A timeout, or a connection that broke after sending: the provider may
+      // have billed it. The money stays counted, as an entry at the estimate,
+      // so the limits and the admin view see it. Nothing is cached.
+      await bookUnconfirmedSpend(
+        guard,
+        reservation,
+        ctx,
+        scope,
+        call,
+        estimate,
+      );
+      throw error;
     }
     await guard.release(reservation);
     throw error instanceof BilledFailure ? error.providerError : error;
@@ -601,6 +671,9 @@ export async function callProvider<P, N, D>(
   if (outcome.kind === "cached") {
     return serveCached(ctx, scope, call, outcome.answer);
   }
+  // A request that may have been billed keeps the lock until it expires, so
+  // an identical request cannot pay for the same question again right away.
+  let keepLock = false;
   try {
     return await requestAndRecord(
       ctx,
@@ -611,8 +684,12 @@ export async function callProvider<P, N, D>(
       options,
       { key: cacheKey, ttlSeconds },
     );
+  } catch (error) {
+    keepLock = error instanceof ProviderError && error.possiblyBilled;
+    throw error;
   } finally {
-    await outcome.lock.release();
+    if (keepLock) await outcome.lock.keepAfterPossibleBill();
+    else await outcome.lock.release();
   }
 }
 
