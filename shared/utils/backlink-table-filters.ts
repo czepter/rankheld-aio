@@ -49,15 +49,22 @@ export type BacklinkConditionContext = {
   includeSpam?: boolean;
 };
 
-/** Conditions the Links table needs. `sourceDomain` is the expansion of a row: one more. */
+/** One condition per term that must be there, one for all that must not. */
+function termCount(f: { include?: string[]; exclude?: string[] }): number {
+  return (
+    normalizeAddressTerms(f.include).length +
+    (normalizeAddressTerms(f.exclude).length > 0 ? 1 : 0)
+  );
+}
+
+/** Conditions the Links table needs. `sourceDomain` (a row's expansion) or `sourceRootDomain` is one more. */
 export function countLinkConditions(
   filters: BacklinkLinkFilters | undefined,
   context: BacklinkConditionContext & { sourceDomain?: boolean } = {},
 ): number {
   const f = filters ?? {};
   return (
-    normalizeAddressTerms(f.include).length +
-    normalizeAddressTerms(f.exclude).length +
+    termCount(f) +
     bounds(f.sourceDomainRank) +
     bounds(f.linkAuthority) +
     bounds(f.spamScore) +
@@ -75,8 +82,7 @@ export function countDomainConditions(
 ): number {
   const f = filters ?? {};
   return (
-    normalizeAddressTerms(f.include).length +
-    normalizeAddressTerms(f.exclude).length +
+    termCount(f) +
     bounds(f.rank) +
     bounds(f.backlinks) +
     bounds(f.spamScore) +

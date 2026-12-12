@@ -41,7 +41,9 @@ import {
   type PreparedTable,
 } from "./backlink-table-input";
 import {
+  estimateLoadAll,
   resolveLoadAll,
+  type LoadAllOptions,
   runLoadAll,
 } from "./backlink-load-all";
 import { attachOwnStatus } from "./backlink-fix-list";
@@ -200,6 +202,7 @@ export async function exportBacklinkTable(
   actor: Actor,
   projectCuid: string,
   input: BacklinkTableExportInput,
+  options: Pick<LoadAllOptions, "clientGone"> = {},
 ): Promise<BacklinkTableExportResult> {
   const r = await resolveBacklinkRequest(actor, projectCuid, input);
   if (!(BACKLINK_EXPORT_TABLES as readonly unknown[]).includes(input.table)) {
@@ -218,7 +221,18 @@ export async function exportBacklinkTable(
 
   if (input.load === "all") {
     const plan = resolveLoadAll(r, input);
-    const run = await runLoadAll(r, plan, { maxCostUsd: input.maxCostUsd });
+    if (input.maxCostUsd === undefined) {
+      const estimate = await estimateLoadAll(r, plan);
+      throw new ServiceError(400, "Confirm the cost of loading first", {
+        code: "confirm_required",
+        expectedUsd: estimate.expectedUsd,
+        maxUsd: estimate.maxUsd,
+      });
+    }
+    const run = await runLoadAll(r, plan, {
+      maxCostUsd: input.maxCostUsd,
+      clientGone: options.clientGone,
+    });
     rows = run.rows;
     total = run.total;
     missing = run.missing;

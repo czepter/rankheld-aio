@@ -42,6 +42,7 @@ import {
   type BacklinkSearchView,
 } from "~~/shared/types/backlink-tables";
 import type { DomainSort, NumberRange } from "~~/shared/types/domain-research";
+import { BACKLINK_SPAM_THRESHOLD } from "~~/shared/utils/backlink-figures";
 import {
   BACKLINK_DEFAULT_PAGE_SIZE,
   BACKLINK_PAGES_SCOPES,
@@ -88,6 +89,7 @@ export type PreparedTable = {
   page: number;
   mode: BacklinkLinkMode | null;
   sourceDomain: string | null;
+  sourceRootDomain: string | null;
   call(
     ctx: ProviderCallContext,
     window: TableWindow,
@@ -277,6 +279,7 @@ function viewOf(
   input: {
     mode?: BacklinkLinkMode;
     sourceDomain?: string | null;
+    sourceRootDomain?: string;
     sort?: DomainSort<string>;
     filters?: BacklinkSearchView["filters"];
     pageSize: number;
@@ -285,6 +288,7 @@ function viewOf(
   const view: BacklinkSearchView = { tab: table, includeSpam: r.includeSpam };
   if (input.mode) view.mode = input.mode;
   if (input.sourceDomain) view.sourceDomain = input.sourceDomain;
+  if (input.sourceRootDomain) view.sourceRootDomain = input.sourceRootDomain;
   if (input.sort) view.sort = { key: input.sort.key, dir: input.sort.dir };
   if (input.filters && Object.keys(input.filters).length > 0) {
     view.filters = input.filters;
@@ -307,6 +311,36 @@ const LINK_FILTER_KEYS = [
   "hideBroken",
 ];
 
+/** A linking domain in its ASCII form; undefined when none was asked for. */
+function linkingDomain(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") {
+    throw badRequest("invalid_source_domain", "The linking domain is text");
+  }
+  assertCleanText(value, "linking domain");
+  const key = domainKeyOf(value);
+  if (key === null) {
+    throw badRequest(
+      "invalid_source_domain",
+      "The linking domain is not a domain name",
+    );
+  }
+  return key;
+}
+
+/** With the spam switch hiding high scores, a minimum at or above the threshold can only buy an empty answer. */
+function checkSpamMinimum(
+  range: NumberRange | undefined,
+  includeSpam: boolean,
+): void {
+  if (!includeSpam && (range?.min ?? 0) >= BACKLINK_SPAM_THRESHOLD) {
+    throw badRequest(
+      "invalid_filter",
+      `A spam score of ${BACKLINK_SPAM_THRESHOLD} or more is hidden; show spam links to filter for it`,
+    );
+  }
+}
+
 export function prepareLinks(
   r: BacklinkResolved,
   input: BacklinkAnyTableInput,
@@ -317,20 +351,13 @@ export function prepareLinks(
     throw badRequest("invalid_mode", "The mode is one_per_domain or all");
   }
   const mode = requested as BacklinkLinkMode;
-  let sourceDomain: string | undefined;
-  if (input.sourceDomain !== undefined) {
-    if (typeof input.sourceDomain !== "string") {
-      throw badRequest("invalid_source_domain", "The linking domain is text");
-    }
-    assertCleanText(input.sourceDomain, "linking domain");
-    const key = domainKeyOf(input.sourceDomain);
-    if (key === null) {
-      throw badRequest(
-        "invalid_source_domain",
-        "The linking domain is not a domain name",
-      );
-    }
-    sourceDomain = key;
+  const sourceDomain = linkingDomain(input.sourceDomain);
+  const sourceRootDomain = linkingDomain(input.sourceRootDomain);
+  if (sourceDomain !== undefined && sourceRootDomain !== undefined) {
+    throw badRequest(
+      "invalid_source_domain",
+      "Ask for one linking host or one referring domain, not both",
+    );
   }
   const sort = checkSort(input.sort, BACKLINK_LINK_SORT_KEYS, {
     key: "firstSeen",
@@ -353,6 +380,7 @@ export function prepareLinks(
   checkFlag("hide lost", raw.hideLost);
   checkFlag("hide broken", raw.hideBroken);
   const filters = raw as BacklinkLinkFilters;
+  checkSpamMinimum(filters.spamScore, r.includeSpam);
 
   // The expansion of a row loads 50 links at a time by default.
   const paging = resolvePaging(input);
@@ -360,6 +388,7 @@ export function prepareLinks(
     target: r.requestTarget,
     mode,
     ...(sourceDomain !== undefined ? { sourceDomain } : {}),
+    ...(sourceRootDomain !== undefined ? { sourceRootDomain } : {}),
     sort,
     filters,
     includeSpam: r.includeSpam,
@@ -375,7 +404,8 @@ export function prepareLinks(
   assertConditionLimits(
     countLinkConditions(filters, {
       includeSpam: r.includeSpam,
-      sourceDomain: sourceDomain !== undefined,
+      sourceDomain:
+        sourceDomain !== undefined || sourceRootDomain !== undefined,
     }),
     buildBacklinkLinksRequest(at({ offset: 0, limit: paging.pageSize })),
   );
@@ -385,9 +415,11 @@ export function prepareLinks(
     page: paging.page,
     mode,
     sourceDomain: sourceDomain ?? null,
+    sourceRootDomain: sourceRootDomain ?? null,
     view: viewOf("links", r, {
       mode,
       sourceDomain,
+      sourceRootDomain,
       sort,
       filters,
       pageSize: paging.pageSize,
@@ -426,6 +458,7 @@ export function prepareDomains(
   checkRange("backlinks", raw.backlinks);
   checkRange("spam score", raw.spamScore);
   const filters = raw as BacklinkDomainFilters;
+  checkSpamMinimum(filters.spamScore, r.includeSpam);
   const paging = resolvePaging(input);
   const base = {
     target: r.requestTarget,
@@ -448,6 +481,7 @@ export function prepareDomains(
     page: paging.page,
     mode: null,
     sourceDomain: null,
+    sourceRootDomain: null,
     view: viewOf("referring_domains", r, {
       sort,
       filters,
@@ -509,6 +543,7 @@ export function preparePages(
     page: paging.page,
     mode: null,
     sourceDomain: null,
+    sourceRootDomain: null,
     view: viewOf("pages", r, {
       sort,
       filters,

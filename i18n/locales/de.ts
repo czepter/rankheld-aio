@@ -1457,8 +1457,10 @@ export default {
       paaClicks: "Öffnet {clicks} Fragen, jede kostet zusätzlich.",
       retries:
         "Der ungünstigste Fall enthält bis zu {count} Wiederholungen je Prüfung.",
+      backlinkBlocks: "Bis zu {rows} Zeilen in {blocks} Blöcken",
       labsRows: "Bis zu {rows} Keywords, abgerechnet pro gelieferten Keyword",
-      clickstream: "Verfeinerte Volumen (Clickstream-Daten) kosten das Doppelte",
+      clickstream:
+        "Verfeinerte Volumen (Clickstream-Daten) kosten das Doppelte",
       priceUnverified:
         "Der Preis verfeinerter Volumen bei verwandten Suchen ist nicht bestätigt",
       relatedMayFollow:

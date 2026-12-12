@@ -120,7 +120,7 @@ describeIntegration("backlink links table", () => {
         target: "example.com",
         mode: "one_per_domain",
         include_subdomains: true,
-        order_by: ["domain_from_rank,asc"],
+        order_by: ["domain_from_rank,asc", "url_from,asc", "url_to,asc"],
         limit: 100,
         offset: 100,
         filters: [
@@ -316,7 +316,7 @@ describeIntegration("backlink links table", () => {
         },
         tooManyConditions: {
           filters: {
-            include: ["a", "b", "c", "d"],
+            include: ["a", "b", "c", "d", "g"],
             exclude: ["e", "f"],
             sourceDomainRank: { min: 1, max: 9 },
           },
@@ -598,6 +598,7 @@ describeIntegration("backlink 'Alle laden' and export", () => {
     load: "all" as const,
     format: "csv" as const,
     locale: "en" as const,
+    maxCostUsd: 10,
   };
 
   it("chains the blocks by token, reads the file back from the cache and bills what the ledger holds", async () => {
@@ -745,7 +746,11 @@ describeIntegration("backlink 'Alle laden' and export", () => {
   it("loads referring domains past one block by offset and stops at the offset limit", async () => {
     await withCleanDb(async () => {
       const { owner, project } = await setup();
-      fake.links = manyDomains(2500);
+      // Referring domains are main domains: each link needs its own.
+      fake.links = manyDomains(2500).map((l, i) => ({
+        ...l,
+        domain_from: `d${i}.org`,
+      }));
       const file = await exporter.exportBacklinkTable(owner.id, project.cuid, {
         ...TARGET,
         table: "referring_domains",
@@ -753,6 +758,7 @@ describeIntegration("backlink 'Alle laden' and export", () => {
         format: "tsv",
         locale: "de",
         rows: 2500,
+        maxCostUsd: 10,
       });
       expect(file.rows).toBe(2500);
       expect(fake.sent.map((s) => s.body.offset)).toEqual([0, 1000, 2000]);
@@ -857,6 +863,7 @@ describeIntegration("backlink fix list", () => {
     format: "csv" as const,
     locale: "en" as const,
     rows: 100,
+    maxCostUsd: 10,
   };
 
   it("joins the broken pages with the project's own status despite scheme, www, slash and encoding", async () => {

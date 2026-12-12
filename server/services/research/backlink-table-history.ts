@@ -21,7 +21,9 @@ function searchLabel(r: BacklinkResolved): string {
  * Records the search once per run with everything the run was charged, a
  * billed failure included. `params` holds the last view (tab, mode, sort,
  * filters, spam switch, page size), which is not part of the identity, so
- * reopening shows exactly what was paid for. The identity is the one of the
+ * reopening shows exactly what was paid for. A run without `resultRows` is not
+ * a view of its own (a row's expansion, "Alle laden" and the fix list, a billed
+ * failure): the stored view and row count stay, only the cost is added. The identity is the one of the
  * overview: a table is a view of the same search. The money is spent either
  * way, so a failure here is logged and the answer is still returned without a
  * cuid.
@@ -29,7 +31,7 @@ function searchLabel(r: BacklinkResolved): string {
 export async function recordTableSearch(
   r: BacklinkResolved,
   prepared: PreparedTable,
-  run: { costUsd: number; resultRows: number },
+  run: { costUsd: number; resultRows?: number },
 ): Promise<string | null> {
   try {
     const target = {
@@ -44,7 +46,9 @@ export async function recordTableSearch(
       params: { target, includeSpam: r.includeSpam, view: prepared.view },
       identity: { target },
       label: searchLabel(r),
-      resultRows: run.resultRows,
+      ...(run.resultRows === undefined
+        ? { keepParams: true }
+        : { resultRows: run.resultRows }),
       costUsd: run.costUsd,
     });
     return row.cuid;

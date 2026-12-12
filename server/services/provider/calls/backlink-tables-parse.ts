@@ -102,10 +102,12 @@ export function parseLinkItem(item: Record<string, unknown>): BacklinkLinkRow {
   const sourceDomain = cleanOptionalText(item.domain_from);
   return {
     sourceUrl: cleanOptionalText(item.url_from),
+    sourceUrlCut: item.url_from_cut === true,
     sourceTitle: cleanOptionalText(item.page_from_title),
     sourceDomain,
     sourceDomainKey: sourceDomain === null ? null : domainKeyOf(sourceDomain),
     targetUrl: cleanOptionalText(item.url_to),
+    targetUrlCut: item.url_to_cut === true,
     anchor: cleanOptionalText(item.anchor),
     nofollow:
       dofollow !== null
@@ -149,6 +151,7 @@ export function parsePageItem(item: Record<string, unknown>): BacklinkPageRow {
   const summary = isRecord(item.page_summary) ? item.page_summary : {};
   return {
     url: cleanOptionalText(item.page),
+    urlCut: item.page_cut === true,
     providerStatus: num(item.status_code),
     backlinks: num(summary.backlinks),
     referringDomains: num(summary.referring_domains),

@@ -72,6 +72,7 @@ const tableFields = {
 const linkFields = {
   mode: z.enum(BACKLINK_LINK_MODES).optional(),
   sourceDomain: z.string().max(1000).optional(),
+  sourceRootDomain: z.string().max(1000).optional(),
 };
 
 export const backlinkLinksBodySchema = z

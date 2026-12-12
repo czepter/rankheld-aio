@@ -88,8 +88,10 @@ export type BacklinkTableInput<Filters> = {
 
 export type BacklinkLinksInput = BacklinkTableInput<BacklinkLinkFilters> & {
   mode?: string;
-  /** Only the links of this linking domain (the expansion of a row). */
+  /** Only the links of this linking host (the expansion of a link row). */
   sourceDomain?: string;
+  /** Only the links of this referring domain and every host below it (the jump from the domains table). Not with `sourceDomain`. */
+  sourceRootDomain?: string;
 };
 
 export type BacklinkDomainsInput = BacklinkTableInput<BacklinkDomainFilters>;
@@ -100,17 +102,21 @@ export type BacklinkPagesInput = BacklinkTableInput<BacklinkPageFilters>;
 export type BacklinkAnyTableInput = BacklinkTableInput<unknown> & {
   mode?: string;
   sourceDomain?: string;
+  sourceRootDomain?: string;
 };
 
 export type BacklinkLinkRow = {
   /** Address of the linking page. Foreign text: shown as text, a link only when `http(s)`. */
   sourceUrl: string | null;
+  /** The address was too long to keep: it ends in "…" and is not a link. */
+  sourceUrlCut: boolean;
   sourceTitle: string | null;
   /** The linking domain as the provider wrote it. */
   sourceDomain: string | null;
   /** The same domain in its ASCII form: what a `sourceDomain` request sends. */
   sourceDomainKey: string | null;
   targetUrl: string | null;
+  targetUrlCut: boolean;
   anchor: string | null;
   /** `null` when the provider did not say. */
   nofollow: boolean | null;
@@ -149,6 +155,8 @@ export type BacklinkDomainRow = {
 
 export type BacklinkPageRow = {
   url: string | null;
+  /** The address was too long to keep: it ends in "…" and is not a link. */
+  urlCut: boolean;
   /** HTTP status as the provider last saw the page. */
   providerStatus: number | null;
   backlinks: number | null;
@@ -182,6 +190,7 @@ export type BacklinkTablePage<Row> = {
 export type BacklinkLinksResult = BacklinkTablePage<BacklinkLinkRow> & {
   mode: BacklinkLinkMode;
   sourceDomain: string | null;
+  sourceRootDomain: string | null;
 };
 export type BacklinkDomainsResult = BacklinkTablePage<BacklinkDomainRow>;
 export type BacklinkPagesResult = BacklinkTablePage<BacklinkPageRow> & {
@@ -232,6 +241,7 @@ export type BacklinkSearchView = {
   tab: "overview" | BacklinkTableName;
   mode?: BacklinkLinkMode;
   sourceDomain?: string;
+  sourceRootDomain?: string;
   sort?: DomainSort<string>;
   filters?: BacklinkLinkFilters | BacklinkDomainFilters | BacklinkPageFilters;
   includeSpam: boolean;

@@ -1,4 +1,4 @@
-import { domainToUnicode } from "node:url";
+import { domainToASCII, domainToUnicode } from "node:url";
 
 import type {
   BacklinkDomainFilters,
@@ -43,7 +43,13 @@ import { addressSearchPattern } from "./domain-research-request";
  * provider reports.
  *
  * Every `regex` is a PARTIAL match at the provider (RE2, the docs do not say
- * otherwise): a "contains" pattern is meant that way, whole values use `=`.
+ * otherwise): a "contains" pattern is meant that way, whole values use `=` or
+ * an anchored `^…$`.
+ *
+ * **Every order is total.** Sort values such as a rank from 0 to 100 tie in
+ * their thousands, and rows that tie may come back in any order, so pages and
+ * blocks would repeat some rows and lose others. The address (or the domain) of
+ * a row is always the tie-breaker.
  */
 
 export const BACKLINK_TABLE_FIELDS = {
@@ -53,6 +59,7 @@ export const BACKLINK_TABLE_FIELDS = {
     urlFrom: "url_from",
     dofollow: "dofollow",
     isBroken: "is_broken",
+    urlTo: "url_to",
     spamScore: "backlink_spam_score",
     linkAuthority: "page_from_rank",
     sourceDomainRank: "domain_from_rank",
@@ -89,9 +96,67 @@ function escapeRegexText(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Contains, case-insensitive, as text: `(?i)` and every special character escaped. */
-function containsPattern(term: string): string {
-  return `(?i)${escapeRegexText(term)}`;
+/**
+ * The term with each international name in its `xn--` form, or null when there
+ * is none. Only whole labels convert: a part of a label has no such form, so
+ * "müll" does not find `xn--mller-kva.de`.
+ */
+function asciiForm(term: string): string | null {
+  let changed = false;
+  const out = term.replace(/[\p{L}\p{M}\p{N}.-]+/gu, (part) => {
+    if (!/[\u{80}-\u{10FFFF}]/u.test(part)) return part;
+    const ascii = domainToASCII(part);
+    if (ascii === "") return part;
+    changed = true;
+    return ascii;
+  });
+  return changed ? out : null;
+}
+
+function spellings(term: string): string[] {
+  const ascii = asciiForm(term);
+  return ascii === null ? [term] : [term, ascii];
+}
+
+/** Alternatives that match inside a domain name, as text. */
+function domainAlternatives(term: string): string[] {
+  return spellings(term).map(escapeRegexText);
+}
+
+/** Alternatives that match inside an address: as typed, percent-encoded and `xn--`. */
+function addressAlternatives(term: string): string[] {
+  // `addressSearchPattern` starts with `(?i)`, which the joined pattern carries once.
+  return spellings(term).map((s) => addressSearchPattern(s)!.slice(4));
+}
+
+/** Any of the alternatives, case-insensitive: one condition however many there are. */
+function anyOfPattern(alternatives: string[]): string {
+  return alternatives.length === 1
+    ? `(?i)${alternatives[0]}`
+    : `(?i)(?:${alternatives.join("|")})`;
+}
+
+/**
+ * The "contains" and "does not contain" conditions of one field: one per term
+ * that must be there, and ONE for all the terms that must not.
+ */
+function termConditions(
+  field: string,
+  filters: { include?: string[]; exclude?: string[] },
+  alternatives: (term: string) => string[],
+): Condition[] {
+  const out: Condition[] = normalizeAddressTerms(filters.include).map(
+    (term) => [field, "regex", anyOfPattern(alternatives(term))],
+  );
+  const excluded = normalizeAddressTerms(filters.exclude);
+  if (excluded.length > 0) {
+    out.push([
+      field,
+      "not_regex",
+      anyOfPattern(excluded.flatMap(alternatives)),
+    ]);
+  }
+  return out;
 }
 
 /** `[a, "and", b, "and", c]`; a single condition stays as it is; none is undefined. */
@@ -125,8 +190,13 @@ function rangeConditions(
   return out;
 }
 
-function orderBy(field: string, dir: "asc" | "desc"): string[] {
-  return [`${field},${dir}`];
+/** The chosen sort, then the fields that tell rows with the same value apart (3 rules at most). */
+function orderBy(
+  field: string,
+  dir: "asc" | "desc",
+  ...ties: string[]
+): string[] {
+  return [`${field},${dir}`, ...ties.map((tie) => `${tie},asc`)];
 }
 
 /** The name as typed and as an international name (what the provider may hold). */
@@ -135,14 +205,26 @@ export function sourceDomainVariants(domainKey: string): string[] {
   return [...new Set([domainKey, unicode === "" ? domainKey : unicode])];
 }
 
+/**
+ * The domain and every host below it, as one anchored condition. A referring
+ * domain is a main domain (`example.com` counts `blog.example.com`), while a
+ * link's `domain_from` is its host.
+ */
+export function rootDomainPattern(domainKey: string): string {
+  const names = sourceDomainVariants(domainKey).map(escapeRegexText);
+  return `(?i)^(?:.+\\.)?(?:${names.join("|")})$`;
+}
+
 // ---------------------------------------------------------------------------
 // Links (`backlinks/backlinks`)
 
 export type BacklinkLinksParams = {
   target: BacklinkRequestTarget;
   mode: BacklinkLinkMode;
-  /** The linking domain in its ASCII form (the expansion of a row); the request also names its international spelling. */
+  /** The linking host in its ASCII form (the expansion of a row); the request also names its international spelling. */
   sourceDomain?: string;
+  /** A referring (main) domain in its ASCII form: its links and those of every host below it. */
+  sourceRootDomain?: string;
   sort: DomainSort<BacklinkLinkSortKey>;
   filters: BacklinkLinkFilters;
   includeSpam: boolean;
@@ -189,12 +271,14 @@ export function linkConditions(p: BacklinkLinksParams): Condition[] {
         : [f.domainFrom, "in", names],
     );
   }
-  for (const term of normalizeAddressTerms(filters.include)) {
-    conditions.push([f.urlFrom, "regex", addressSearchPattern(term)]);
+  if (p.sourceRootDomain !== undefined) {
+    conditions.push([
+      f.domainFrom,
+      "regex",
+      rootDomainPattern(p.sourceRootDomain),
+    ]);
   }
-  for (const term of normalizeAddressTerms(filters.exclude)) {
-    conditions.push([f.urlFrom, "not_regex", addressSearchPattern(term)]);
-  }
+  conditions.push(...termConditions(f.urlFrom, filters, addressAlternatives));
   conditions.push(
     ...rangeConditions(f.sourceDomainRank, filters.sourceDomainRank),
     ...rangeConditions(f.linkAuthority, filters.linkAuthority),
@@ -213,16 +297,23 @@ export function buildBacklinkLinksRequest(
   const wide = p.target.scope === "subdomains" || p.target.scope === "domain";
   return {
     target: backlinkTargetString(p.target),
-    // The expansion of a row lists every link of that domain.
+    // The links of one domain are listed one by one.
     mode:
-      p.mode === "one_per_domain" && p.sourceDomain === undefined
+      p.mode === "one_per_domain" &&
+      p.sourceDomain === undefined &&
+      p.sourceRootDomain === undefined
         ? "one_per_domain"
         : "as_is",
     ...(wide ? { include_subdomains: p.target.scope === "subdomains" } : {}),
     // "Verlorene ausblenden" is the provider's own status type: live links only.
     backlinks_status_type: p.filters.hideLost === true ? "live" : "all",
     ...(filters ? { filters } : {}),
-    order_by: orderBy(LINK_SORT_FIELD[p.sort.key], p.sort.dir),
+    order_by: orderBy(
+      LINK_SORT_FIELD[p.sort.key],
+      p.sort.dir,
+      BACKLINK_TABLE_FIELDS.links.urlFrom,
+      BACKLINK_TABLE_FIELDS.links.urlTo,
+    ),
     limit: p.limit,
     offset: p.offset,
     ...(p.searchAfterToken !== undefined
@@ -265,13 +356,11 @@ const DOMAIN_SORT_FIELD: Record<BacklinkDomainSortKey, string> = {
 
 export function domainConditions(p: BacklinkDomainsParams): Condition[] {
   const f = BACKLINK_TABLE_FIELDS.domains;
-  const conditions: Condition[] = [];
-  for (const term of normalizeAddressTerms(p.filters.include)) {
-    conditions.push([f.domain, "regex", containsPattern(term)]);
-  }
-  for (const term of normalizeAddressTerms(p.filters.exclude)) {
-    conditions.push([f.domain, "not_regex", containsPattern(term)]);
-  }
+  const conditions: Condition[] = termConditions(
+    f.domain,
+    p.filters,
+    domainAlternatives,
+  );
   conditions.push(
     ...rangeConditions(f.rank, p.filters.rank),
     ...rangeConditions(f.backlinks, p.filters.backlinks),
@@ -291,7 +380,11 @@ export function buildBacklinkDomainsRequest(
     ...(wide ? { include_subdomains: p.target.scope === "subdomains" } : {}),
     ...(filters ? { filters } : {}),
     ...(spam ? { backlinks_filters: spam } : {}),
-    order_by: orderBy(DOMAIN_SORT_FIELD[p.sort.key], p.sort.dir),
+    order_by: orderBy(
+      DOMAIN_SORT_FIELD[p.sort.key],
+      p.sort.dir,
+      BACKLINK_TABLE_FIELDS.domains.domain,
+    ),
     limit: p.limit,
     offset: p.offset,
     rank_scale: BACKLINK_RANK_SCALE,
@@ -353,7 +446,11 @@ export function buildBacklinkPagesRequest(
     include_subdomains: p.target.scope === "subdomains",
     ...(filters ? { filters } : {}),
     ...(spam ? { backlinks_filters: spam } : {}),
-    order_by: orderBy(PAGE_SORT_FIELD[p.sort.key], p.sort.dir),
+    order_by: orderBy(
+      PAGE_SORT_FIELD[p.sort.key],
+      p.sort.dir,
+      BACKLINK_TABLE_FIELDS.pages.page,
+    ),
     limit: p.limit,
     offset: p.offset,
     rank_scale: BACKLINK_RANK_SCALE,

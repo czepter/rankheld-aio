@@ -19,8 +19,9 @@ const CONTENT_TYPES = {
 /**
  * Export of a backlink table. `load: "loaded"` reads the pages already loaded
  * from the cache and never pays (an expired page is 409 `result_expired`).
- * `load: "all"` is "Alle laden": it pays block by block under `maxCostUsd`; a
- * failed block or a reached limit gives the rows loaded so far with
+ * `load: "all"` is "Alle laden": it needs `maxCostUsd` (400 `confirm_required`
+ * with the estimate) and pays block by block under it; a failed block, a
+ * reached limit or a closed connection stops it, with the rows loaded so far,
  * `X-Export-Truncated: true` and the number of missing rows.
  */
 export default defineEventHandler(async (event) => {
@@ -36,6 +37,12 @@ export default defineEventHandler(async (event) => {
       session.user.id,
       cuid as string,
       body.data,
+      {
+        // "Alle laden" buys nothing more for a client that has closed the connection.
+        clientGone: () =>
+          event.node.res.destroyed === true ||
+          event.node.req.socket?.destroyed === true,
+      },
     );
     setResponseHeaders(event, {
       "Content-Type": CONTENT_TYPES[body.data.format],

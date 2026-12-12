@@ -96,13 +96,17 @@ async function runPage(
     // What a billed failure was charged is part of the search's cost.
     const billed = billedUsdOf(error);
     if (billed > 0) {
-      await recordTableSearch(r, prepared, { costUsd: billed, resultRows: 0 });
+      // Nothing to read back: the saved view stays the one that can be reopened.
+      await recordTableSearch(r, prepared, { costUsd: billed });
     }
     throw translateBacklinkFailure(error);
   }
+  // The expansion of a row is a detail of the table, not the view to reopen.
   const searchCuid = await recordTableSearch(r, prepared, {
     costUsd: result.costUsd,
-    resultRows: result.data.total ?? result.data.rows.length,
+    ...(prepared.sourceDomain === null
+      ? { resultRows: result.data.total ?? result.data.rows.length }
+      : {}),
   });
   return page(r, prepared, result, searchCuid);
 }
@@ -131,6 +135,7 @@ export async function listBacklinks(
     ...answer,
     mode: prepared.mode!,
     sourceDomain: prepared.sourceDomain,
+    sourceRootDomain: prepared.sourceRootDomain,
   };
 }
 
@@ -257,6 +262,7 @@ export async function reopenBacklinkTable(
       ...answer,
       mode: prepared.mode,
       sourceDomain: prepared.sourceDomain,
+      sourceRootDomain: prepared.sourceRootDomain,
     } as BacklinkTablePage<BacklinkTableRow>;
   }
   return answer;

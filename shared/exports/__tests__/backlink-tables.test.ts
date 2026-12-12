@@ -21,10 +21,12 @@ const link = (
   over: Partial<BacklinkLinkExportRow> = {},
 ): BacklinkLinkExportRow => ({
   sourceUrl: "https://blog.example.org/p",
+  sourceUrlCut: false,
   sourceTitle: "A post",
   sourceDomain: "blog.example.org",
   sourceDomainKey: "blog.example.org",
   targetUrl: "https://example.com/",
+  targetUrlCut: false,
   anchor: "anchor",
   nofollow: false,
   rel: [],
@@ -101,6 +103,7 @@ describe("backlink export tables", () => {
       ownCheckedAt: string | null;
     } = {
       url: "https://example.com/gone",
+      urlCut: false,
       providerStatus: 404,
       backlinks: 12,
       referringDomains: 5,

@@ -50,6 +50,8 @@ describe("costEstimate i18n namespace", () => {
     "relatedMayFollow",
     "localVolume",
     "adsTask",
+    // research/backlink-load-all.ts
+    "backlinkBlocks",
   ];
 
   it("translates every cost assumption in de and en with the same placeholders", () => {

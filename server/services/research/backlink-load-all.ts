@@ -14,6 +14,9 @@ import { backlinkEstimate } from "#server/services/provider/calls/backlinks-pric
 import type { ProviderCallResult } from "#server/services/provider/types";
 import type {
   BacklinkAnyTableInput,
+  BacklinkDomainRow,
+  BacklinkLinkRow,
+  BacklinkPageRow,
   BacklinkExportTable,
   BacklinkLoadAllEstimate,
   BacklinkLoadStop,
@@ -234,15 +237,61 @@ export type LoadAllRun = {
 };
 
 /**
+ * What makes a row the same row in two blocks; null when that cannot be told
+ * (a missing or cut address), and such a row is always kept.
+ */
+function rowKey(plan: LoadAllPlan, row: BacklinkTableRow): string | null {
+  if (plan.table === "referring_domains") {
+    return (row as BacklinkDomainRow).domain;
+  }
+  if (plan.table !== "links") {
+    const page = row as BacklinkPageRow;
+    return page.urlCut ? null : page.url;
+  }
+  const link = row as BacklinkLinkRow;
+  const { mode, sourceDomain, sourceRootDomain } = plan.prepared;
+  if (
+    mode === "one_per_domain" &&
+    sourceDomain === null &&
+    sourceRootDomain === null
+  ) {
+    return link.sourceDomain;
+  }
+  if (link.sourceUrl === null || link.sourceUrlCut || link.targetUrlCut) {
+    return null;
+  }
+  return JSON.stringify([
+    link.sourceUrl,
+    link.targetUrl,
+    link.anchor,
+    link.nofollow,
+    link.rel,
+    link.firstSeen,
+  ]);
+}
+
+export type LoadAllOptions = {
+  maxCostUsd?: number;
+  /** Whether nobody is waiting for the answer any more. */
+  clientGone?: () => boolean;
+};
+
+/**
  * Reads the blocks one after the other. The whole run must fit in `maxCostUsd`
  * before the first call (422 `cost_above_max`, nothing sent). A failure stops
  * the run: the rows loaded so far are returned with `stop`, unless no block
- * loaded at all, which throws that failure.
+ * loaded at all, which throws that failure. It also stops when the client has
+ * gone (`client_gone`; the paid blocks stay in the cache) and when a block
+ * comes back empty before the end (`empty_block`).
+ *
+ * A row a later block repeats is dropped, and `total` is the highest count any
+ * block named (a later block may count only what is left, or nothing), so
+ * `missing` is what the file really lacks.
  */
 export async function runLoadAll(
   r: BacklinkResolved,
   plan: LoadAllPlan,
-  options: { maxCostUsd?: number } = {},
+  options: LoadAllOptions = {},
 ): Promise<LoadAllRun> {
   const budget = new RunBudget(options.maxCostUsd);
   if (options.maxCostUsd !== undefined) {
@@ -250,6 +299,9 @@ export async function runLoadAll(
   }
 
   const rows: BacklinkTableRow[] = [];
+  const seen = new Set<string>();
+  /** Rows the blocks held, repeats included. */
+  let received = 0;
   let total: number | null = null;
   let token: string | undefined;
   let blocksDone = 0;
@@ -258,6 +310,10 @@ export async function runLoadAll(
   let finished = false;
 
   for (let index = 0; index < plan.blocks && !finished; index += 1) {
+    if (options.clientGone?.()) {
+      stop = { code: "client_gone", block: index + 1 };
+      break;
+    }
     if (plan.chained && index > 0 && token === undefined) {
       // The provider sent no token for the next block: nothing safe to continue with.
       stop = { code: "no_next_token", block: index + 1 };
@@ -276,35 +332,48 @@ export async function runLoadAll(
       stop = { code: failureCode(failure), block: index + 1 };
       break;
     }
+    const block = result.data.rows;
+    if (result.data.total !== null) {
+      total = Math.max(total ?? 0, result.data.total);
+    }
+    // An empty block is asked for only while rows are still expected.
+    if (block.length === 0 && (index > 0 || (total ?? 0) > 0)) {
+      stop = { code: "empty_block", block: index + 1 };
+      break;
+    }
     blocksDone += 1;
-    rows.push(...result.data.rows);
-    total = result.data.total ?? total;
+    const keys = block.map((row) => rowKey(plan, row));
+    rows.push(
+      ...block.filter((_, i) => keys[i] === null || !seen.has(keys[i]!)),
+    );
+    for (const key of keys) if (key !== null) seen.add(key);
+    received += block.length;
     token = result.data.nextToken ?? undefined;
-    if (result.data.rows.length < plan.blockRows) finished = true;
-    if (total !== null && rows.length >= total) finished = true;
-    if (rows.length >= plan.rows) finished = true;
+    if (block.length < plan.blockRows) finished = true;
+    if (total !== null && received >= total) finished = true;
+    if (received >= plan.rows) finished = true;
   }
 
   const searchCuid =
     budget.total > 0 || rows.length > 0
-      ? await recordTableSearch(r, plan.prepared, {
-          costUsd: budget.total,
-          resultRows: total ?? rows.length,
-        })
+      ? await recordTableSearch(r, plan.prepared, { costUsd: budget.total })
       : null;
   if (rows.length === 0 && failure !== null) throw failure;
 
-  const kept = rows.slice(0, plan.rows);
+  // Every paid row is kept, past the number confirmed, up to the cap of an export.
+  const kept = rows.slice(0, BACKLINK_TABLE_LIMITS.loadAllMaxRows);
+  const missing = total === null ? null : Math.max(0, total - kept.length);
+  const cut = plan.cut && missing !== 0;
   return {
     table: plan.table,
     rows: kept,
     total,
     blocksPlanned: plan.blocks,
     blocksDone,
-    complete: stop === null,
-    cut: plan.cut,
-    cutReason: plan.cutReason,
-    missing: total === null ? null : Math.max(0, total - kept.length),
+    complete: stop === null && !cut && (missing ?? 0) === 0,
+    cut,
+    cutReason: cut ? plan.cutReason : null,
+    missing,
     stop,
     costUsd: shownUsd(r, budget.total),
     searchCuid,

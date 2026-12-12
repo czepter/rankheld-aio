@@ -77,12 +77,33 @@ function put(
   }
 }
 
+/**
+ * An address. One that does not fit ends in "…" and is marked `<key>_cut`: it
+ * is shown and exported as cut and never becomes a link.
+ */
+function putAddress(
+  out: Record<string, unknown>,
+  key: string,
+  value: unknown,
+  maxBytes: number,
+): void {
+  if (typeof value !== "string") return;
+  const cleaned = cleanForeignText(value);
+  if (Buffer.byteLength(cleaned) <= maxBytes) {
+    out[key] = cleaned;
+    return;
+  }
+  // "…" takes 3 bytes.
+  out[key] = `${clampText(cleaned, maxBytes - 3)}…`;
+  out[`${key}_cut`] = true;
+}
+
 function pickLink(item: Record<string, unknown>, l: Limits) {
   const out: Record<string, unknown> = {};
   put(out, "domain_from", item.domain_from, l.domain);
-  put(out, "url_from", item.url_from, l.address);
+  putAddress(out, "url_from", item.url_from, l.address);
   put(out, "page_from_title", item.page_from_title, l.title);
-  put(out, "url_to", item.url_to, l.address);
+  putAddress(out, "url_to", item.url_to, l.address);
   put(out, "anchor", item.anchor, l.anchor);
   put(out, "dofollow", item.dofollow);
   if (Array.isArray(item.attributes)) {
@@ -128,7 +149,7 @@ function pickDomain(item: Record<string, unknown>, l: Limits) {
 
 function pickPage(item: Record<string, unknown>, l: Limits) {
   const out: Record<string, unknown> = {};
-  put(out, "page", item.page, l.address);
+  putAddress(out, "page", item.page, l.address);
   put(out, "status_code", item.status_code);
   const summary = isRecord(item.page_summary) ? item.page_summary : {};
   const kept: Record<string, unknown> = {};

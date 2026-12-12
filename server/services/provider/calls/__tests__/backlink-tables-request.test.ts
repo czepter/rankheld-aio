@@ -12,6 +12,7 @@ import {
   buildBacklinkLinksRequest,
   buildBacklinkPagesRequest,
   requestConditionCount,
+  rootDomainPattern,
   sourceDomainVariants,
 } from "../backlink-tables-request";
 
@@ -53,7 +54,7 @@ describe("buildBacklinkLinksRequest", () => {
       include_subdomains: true,
       backlinks_status_type: "all",
       filters: ["backlink_spam_score", "<", 40],
-      order_by: ["domain_from_rank,desc"],
+      order_by: ["domain_from_rank,desc", "url_from,asc", "url_to,asc"],
       limit: 100,
       offset: 100,
       rank_scale: "one_hundred",
@@ -193,6 +194,94 @@ describe("buildBacklinkLinksRequest", () => {
   });
 });
 
+describe("conditions for a referring domain, international names and exclusions", () => {
+  it("matches a main domain and every host below it, and nothing that only ends like it", () => {
+    const pattern = rootDomainPattern("semrush.com");
+    expect(pattern).toBe("(?i)^(?:.+\\.)?(?:semrush\\.com)$");
+    for (const host of [
+      "semrush.com",
+      "blog.semrush.com",
+      "de.blog.Semrush.com",
+    ]) {
+      expect(partial(pattern, host), host).toBe(true);
+    }
+    for (const host of ["notsemrush.com", "semrush.com.evil.org"]) {
+      expect(partial(pattern, host), host).toBe(false);
+    }
+  });
+
+  it("takes both spellings of an international main domain, in one condition", () => {
+    const request = buildBacklinkLinksRequest({
+      ...linksBase,
+      sourceRootDomain: "xn--mller-kva.de",
+    });
+    expect(request.mode).toBe("as_is");
+    expect(requestConditionCount(request)).toBe(1);
+    const pattern = (request.filters as string[])[2]!;
+    expect(partial(pattern, "shop.müller.de")).toBe(true);
+    expect(partial(pattern, "shop.xn--mller-kva.de")).toBe(true);
+    expect(partial(pattern, "muller.de")).toBe(false);
+  });
+
+  it("adds the xn-- form of an international term to the same condition", () => {
+    const links = buildBacklinkLinksRequest({
+      ...linksBase,
+      filters: { include: ["müller.de"] },
+    });
+    expect(requestConditionCount(links)).toBe(1);
+    const address = (links.filters as string[])[2]!;
+    expect(partial(address, "https://xn--mller-kva.de/x")).toBe(true);
+    expect(partial(address, "https://müller.de/x")).toBe(true);
+    const domains = buildBacklinkDomainsRequest({
+      target: target(),
+      sort: { key: "rank", dir: "desc" },
+      filters: { exclude: ["müller"] },
+      includeSpam: true,
+      offset: 0,
+      limit: 50,
+    });
+    expect((domains.filters as string[])[1]).toBe("not_regex");
+    expect(partial((domains.filters as string[])[2]!, "xn--mller-kva.de")).toBe(
+      true,
+    );
+  });
+
+  it("puts ten exclusions into one not_regex", () => {
+    const exclude = Array.from({ length: 10 }, (_, i) => `term${i}`);
+    for (const request of [
+      buildBacklinkLinksRequest({ ...linksBase, filters: { exclude } }),
+      buildBacklinkDomainsRequest({
+        target: target(),
+        sort: { key: "rank", dir: "desc" },
+        filters: { exclude },
+        includeSpam: true,
+        offset: 0,
+        limit: 50,
+      }),
+    ]) {
+      expect(requestConditionCount(request)).toBe(1);
+      const pattern = (request.filters as string[])[2]!;
+      for (const term of exclude) {
+        expect(partial(pattern, `a-${term}-b`)).toBe(true);
+      }
+    }
+    expect(countLinkConditions({ exclude }, { includeSpam: true })).toBe(1);
+    expect(countDomainConditions({ exclude }, { includeSpam: true })).toBe(1);
+  });
+
+  it("breaks every tie by the row's own address", () => {
+    const pages = buildBacklinkPagesRequest({
+      target: target(),
+      sort: { key: "rank", dir: "asc" },
+      filters: {},
+      includeSpam: true,
+      offset: 0,
+      limit: 50,
+    });
+    expect(pages.order_by).toEqual(["page_summary.rank,asc", "page,asc"]);
+  });
+});
+
 describe("buildBacklinkDomainsRequest", () => {
   const base = {
     target: target(),
@@ -224,7 +313,7 @@ describe("buildBacklinkDomainsRequest", () => {
         ["backlinks", ">=", 2],
       ],
       backlinks_filters: ["backlink_spam_score", "<", 40],
-      order_by: ["backlinks,desc"],
+      order_by: ["backlinks,desc", "domain,asc"],
       limit: 50,
       offset: 0,
       rank_scale: "one_hundred",

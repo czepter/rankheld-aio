@@ -8,6 +8,8 @@ import {
 } from "../backlink-tables-parse";
 import { clampText, trimTablePayload } from "../backlink-tables-trim";
 
+import { safeExternalHref } from "~~/shared/utils/foreign-content";
+
 function answer(items: unknown[], extra: Record<string, unknown> = {}) {
   return {
     status_code: 20000,
@@ -186,7 +188,8 @@ describe("trimTablePayload", () => {
     expect(parsed.total).toBe(7);
     expect(parsed.nextToken).toBe("next");
     expect(parsed.rows[0]!.sourceDomain).toBe("d0.example.org");
-    expect(parsed.rows[0]!.sourceUrl).toHaveLength(2048);
+    // Cut to 2,048 bytes, the mark included.
+    expect(Buffer.byteLength(parsed.rows[0]!.sourceUrl!)).toBe(2048);
     expect(JSON.stringify(trimmed)).not.toContain("text_pre");
   });
 
@@ -215,6 +218,25 @@ describe("trimTablePayload", () => {
       "links",
     ) as { tasks: { result: Record<string, unknown>[] }[] };
     expect(cut.tasks[0]!.result[0]).not.toHaveProperty("search_after_token");
+  });
+
+  it("marks an address that did not fit, so that it is never a link", () => {
+    const url = `https://example.org/${long(3000)}`;
+    const links = parseBacklinkLinks(
+      trimTablePayload(
+        answer([{ url_from: url, url_to: "https://example.com/" }]),
+        "links",
+      ),
+    ).rows[0]!;
+    expect(links.sourceUrlCut).toBe(true);
+    expect(links.sourceUrl!.endsWith("…")).toBe(true);
+    expect(links.targetUrlCut).toBe(false);
+    expect(safeExternalHref(links.sourceUrl)).toBeNull();
+    const page = parseBacklinkPages(
+      trimTablePayload(answer([{ page: url }]), "pages"),
+    ).rows[0]!;
+    expect(page.urlCut).toBe(true);
+    expect(safeExternalHref(page.url)).toBeNull();
   });
 
   it("trims domains and pages to the fields a row reads", () => {

@@ -18,6 +18,12 @@ import {
  * tests assert that none were sent. The referring domains and the top pages are
  * derived from one list of links, so the three tables agree with each other.
  *
+ * It is deliberately as unhelpful as a real one may be: referring domains are
+ * main domains (all hosts below one count together, while a link's
+ * `domain_from` is its host); rows that tie on every `order_by` rule come back
+ * in another order on the next call; a `search_after_token` carries the sort
+ * values of the last row only.
+ *
  * Field names and limits are the ones of the provider's public docs; see
  * `backlink-tables-request.ts`. The 20,000 offset limit is applied to all three
  * endpoints (the docs state it for `backlinks` only).
@@ -100,6 +106,12 @@ export type TablesFake = FakeProvider & {
   failCall: Record<number, number>;
   /** The nth table call times out. */
   timeoutCall: Set<number>;
+  /** The nth table call answers 40102 "no search results". */
+  emptyCall: Set<number>;
+  /** `total_count` of a chained answer counts only the rows from that block on. */
+  totalCountReportsRest: boolean;
+  /** Each later chained block starts this many rows early (the data moved in between). */
+  shiftRows: number;
   /** Tokens the fake handed out, by request fingerprint (for assertions). */
   tokensIssued: number;
 };
@@ -419,7 +431,8 @@ function problems(
   return out;
 }
 
-type TokenPayload = { fingerprint: string; position: number };
+/** The sort values of the last row served: what the next block starts after. */
+type TokenPayload = { fingerprint: string; after: unknown[] };
 
 function fingerprintOf(body: Record<string, unknown>): string {
   const { search_after_token: _t, offset: _o, ...rest } = body;
@@ -433,7 +446,7 @@ function readToken(value: unknown): TokenPayload | "bad" | null {
     const parsed = JSON.parse(Buffer.from(value, "base64url").toString());
     if (
       typeof parsed?.fingerprint === "string" &&
-      Number.isInteger(parsed?.position)
+      Array.isArray(parsed?.after)
     ) {
       return parsed as TokenPayload;
     }
@@ -564,29 +577,63 @@ function matches(
   return any || all;
 }
 
-function ordered<T extends Record<string, unknown>>(
-  rows: T[],
-  rules: unknown,
-): T[] {
-  const parsed = (Array.isArray(rules) ? rules : []).map((rule) => {
+function orderRules(rules: unknown): { field: string; sign: number }[] {
+  return (Array.isArray(rules) ? rules : []).map((rule) => {
     const [field, dir] = String(rule).split(",");
     return { field: field!, sign: dir === "asc" ? 1 : -1 };
   });
+}
+
+/** Compares two rows' sort values; 0 when they tie on every rule. */
+function compareKeys(
+  a: unknown[],
+  b: unknown[],
+  rules: { field: string; sign: number }[],
+): number {
+  for (const [i, { field, sign }] of rules.entries()) {
+    const x = a[i];
+    const y = b[i];
+    if (x === y) continue;
+    if (x === undefined || x === null) return 1;
+    if (y === undefined || y === null) return -1;
+    const xv = field.endsWith("first_seen") ? parseTime(String(x)) : x;
+    const yv = field.endsWith("first_seen") ? parseTime(String(y)) : y;
+    if (xv === yv) continue;
+    return (xv! < yv! ? -1 : 1) * sign;
+  }
+  return 0;
+}
+
+function sortKey(
+  row: Record<string, unknown>,
+  rules: { field: string }[],
+): unknown[] {
+  return rules.map(({ field }) => valueAt(row, field) ?? null);
+}
+
+/** Ties on every rule come back in the other order on every second call. */
+function ordered<T extends Record<string, unknown>>(
+  rows: T[],
+  rules: unknown,
+  call: number,
+): T[] {
+  const parsed = orderRules(rules);
+  const flip = call % 2 === 0 ? 1 : -1;
   const indexed = rows.map((row, index) => ({ row, index }));
-  indexed.sort((a, b) => {
-    for (const { field, sign } of parsed) {
-      const x = valueAt(a.row, field);
-      const y = valueAt(b.row, field);
-      if (x === y) continue;
-      if (x === undefined || x === null) return 1;
-      if (y === undefined || y === null) return -1;
-      const xv = field.endsWith("first_seen") ? parseTime(String(x)) : x;
-      const yv = field.endsWith("first_seen") ? parseTime(String(y)) : y;
-      return (xv! < yv! ? -1 : 1) * sign;
-    }
-    return a.index - b.index;
-  });
+  indexed.sort(
+    (a, b) =>
+      compareKeys(sortKey(a.row, parsed), sortKey(b.row, parsed), parsed) ||
+      flip * (a.index - b.index),
+  );
   return indexed.map(({ row }) => row);
+}
+
+/** The name a referring domain is counted under: the main domain of a host. */
+function mainDomain(host: string): string {
+  const labels = host.split(".");
+  const two = labels.slice(-2).join(".");
+  const take = /^(co|com|org|net|ac)\.(uk|au|nz|jp|br)$/.test(two) ? 3 : 2;
+  return labels.slice(-take).join(".");
 }
 
 function avg(values: number[]): number {
@@ -609,6 +656,9 @@ export function createTablesFakeProvider(): TablesFake {
   fake.tableCalls = 0;
   fake.failCall = {};
   fake.timeoutCall = new Set();
+  fake.emptyCall = new Set();
+  fake.totalCountReportsRest = false;
+  fake.shiftRows = 0;
   fake.tokensIssued = 0;
 
   const baseReset = base.reset;
@@ -621,6 +671,9 @@ export function createTablesFakeProvider(): TablesFake {
     fake.tableCalls = 0;
     fake.failCall = {};
     fake.timeoutCall = new Set();
+    fake.emptyCall = new Set();
+    fake.totalCountReportsRest = false;
+    fake.shiftRows = 0;
     fake.tokensIssued = 0;
   };
 
@@ -665,6 +718,7 @@ export function createTablesFakeProvider(): TablesFake {
     if (fake.notActivated) return wrap(40204, 0, null);
     const failure = fake.failCall[call];
     if (failure !== undefined) return wrap(failure, TASK_USD, null);
+    if (fake.emptyCall.has(call)) return wrap(40102, 0, null);
 
     const status = (body.backlinks_status_type as string | undefined) ?? "live";
     const inScope = linksToTarget(fake.links, body).filter(
@@ -686,7 +740,7 @@ export function createTablesFakeProvider(): TablesFake {
       const filtered = withGroups.filter((l) =>
         matches(l, body.filters, LINK_FIELDS),
       );
-      let sorted = ordered(filtered, body.order_by ?? ["rank,desc"]);
+      let sorted = ordered(filtered, body.order_by ?? ["rank,desc"], call);
       if (body.mode === "one_per_domain") {
         const seen = new Set<string>();
         sorted = sorted.filter((l) => {
@@ -708,11 +762,20 @@ export function createTablesFakeProvider(): TablesFake {
       rows = ordered(
         rows.filter((r) => matches(r, body.filters, entry.filterFields)),
         body.order_by ?? ["rank,desc"],
+        call,
       );
     }
 
     const total = rows.length;
-    const start = token && token !== "bad" ? token.position : offset;
+    let start = offset;
+    if (token && token !== "bad") {
+      // Everything up to and including the token's sort values is behind.
+      const rules = orderRules(body.order_by ?? ["rank,desc"]);
+      const next = rows.findIndex(
+        (row) => compareKeys(sortKey(row, rules), token.after, rules) > 0,
+      );
+      start = next === -1 ? total : Math.max(0, next - fake.shiftRows);
+    }
     const slice = rows.slice(start, start + limit);
     if (total === 0) return wrap(40102, 0, null);
 
@@ -724,7 +787,7 @@ export function createTablesFakeProvider(): TablesFake {
     const next = start + slice.length;
     const result: Record<string, unknown> = {
       target: body.target,
-      total_count: total,
+      total_count: fake.totalCountReportsRest ? total - start : total,
       items_count: items.length,
       items,
     };
@@ -735,7 +798,10 @@ export function createTablesFakeProvider(): TablesFake {
         result.search_after_token = Buffer.from(
           JSON.stringify({
             fingerprint: fingerprintOf(body),
-            position: next,
+            after: sortKey(
+              slice.at(-1)!,
+              orderRules(body.order_by ?? ["rank,desc"]),
+            ),
           } satisfies TokenPayload),
         ).toString("base64url");
       }
@@ -766,10 +832,8 @@ function domainRows(
 ): Record<string, unknown>[] {
   const byDomain = new Map<string, FakeLink[]>();
   for (const link of links) {
-    byDomain.set(link.domain_from, [
-      ...(byDomain.get(link.domain_from) ?? []),
-      link,
-    ]);
+    const domain = mainDomain(link.domain_from);
+    byDomain.set(domain, [...(byDomain.get(domain) ?? []), link]);
   }
   return [...byDomain.entries()].map(([domain, group]) => ({
     type: "backlinks_referring_domain",
@@ -779,9 +843,8 @@ function domainRows(
     first_seen: minTime(group.map((l) => l.first_seen)),
     backlinks_spam_score: avg(group.map((l) => l.backlink_spam_score)),
     broken_backlinks: group.filter((l) => l.is_broken).length,
-    broken_pages: new Set(
-      group.filter((l) => l.is_broken).map((l) => l.url_to),
-    ).size,
+    broken_pages: new Set(group.filter((l) => l.is_broken).map((l) => l.url_to))
+      .size,
     referring_pages: new Set(group.map((l) => l.url_from)).size,
   }));
 }

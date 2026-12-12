@@ -310,6 +310,7 @@ describeIntegration("backlink table endpoints", () => {
           rows: 1200,
           format: "tsv",
           locale: "de",
+          maxCostUsd: 10,
         }),
       });
       expect(file.headers["content-type"]).toBe(
@@ -320,6 +321,43 @@ describeIntegration("backlink table endpoints", () => {
       expect(file.headers["x-export-missing"]).toBe("700");
       expect(file.headers["x-export-stop"]).not.toBe("");
       expect(Number(file.headers["x-export-cost"])).toBeGreaterThan(0);
+    });
+  });
+
+  it("asks to confirm 'Alle laden' and buys nothing once the connection is closed", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await seed();
+      await mockSession(owner.id);
+      fake.links = Array.from({ length: 1200 }, (_, i) => ({
+        ...fake.links[0]!,
+        domain_from: `d${i}.org`,
+        url_from: `https://d${i}.org/p`,
+      }));
+      const params = { cuid: project.cuid };
+      const all = body({
+        table: "links",
+        load: "all",
+        mode: "all",
+        rows: 1200,
+        format: "csv",
+        locale: "en",
+      });
+      expect(
+        await failure(() => callEndpoint(exportRoute, { params, body: all })),
+      ).toMatchObject({
+        statusCode: 400,
+        data: { code: "confirm_required" },
+      });
+      expect(fake.sent).toHaveLength(0);
+
+      const file = await callEndpointWithResponse<string>(exportRoute, {
+        params,
+        body: { ...all, maxCostUsd: 10 },
+        clientGone: () => fake.sent.length >= 1,
+      });
+      expect(fake.sent).toHaveLength(1);
+      expect(file.headers["x-export-stop"]).toBe("client_gone");
+      expect(file.headers["x-export-rows"]).toBe("500");
     });
   });
 
