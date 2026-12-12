@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
     const result = await startSerpPreview(
       session.user.id,
       cuid,
-      body.data as never,
+      body.data,
       "ui",
     );
     setResponseStatus(event, result.created ? 201 : 200);

@@ -6,6 +6,10 @@ import { getRedis } from "#server/infra/redis";
 import * as serpPreviewRepo from "#server/repositories/serp-preview.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import { inTransaction } from "#server/repositories/transaction.repo";
+import {
+  getLocationByCode,
+  listLanguages,
+} from "#server/services/dataforseo/reference-data";
 import { ServiceError, isUniqueViolation } from "#server/services/errors";
 import type { Actor } from "#server/services/context";
 import { publishProjectEvent } from "#server/services/events/project-events";
@@ -19,6 +23,7 @@ import { getInstanceSetting } from "#server/services/settings/instance-settings"
 import {
   DataForSeoSerpProvider,
   SERP_TASK_POST_PATH,
+  comparableDomain,
   getTaskStatus,
   hasGotoUrls,
   parseSerpPayload,
@@ -37,12 +42,15 @@ import {
   type SerpKeywordDevice,
 } from "~~/shared/utils/serp-keyword-normalize";
 import {
+  SERP_PREVIEW_CLOSE_AFTER_MS,
   SERP_PREVIEW_GIVE_UP_MS,
   SERP_PREVIEW_MAX_KEYWORD_LENGTH,
   SERP_PREVIEW_MAX_PENDING,
   SERP_PREVIEW_MAX_READS,
+  SERP_PREVIEW_ORPHAN_MS,
   SERP_PREVIEW_RETENTION_DAYS,
   SERP_PREVIEW_STALE_MS,
+  SERP_PREVIEW_SWEEP_LIMIT,
   buildSerpPreviewTag,
   closeSerpPreviewState,
   fuseSerpReads,
@@ -70,6 +78,7 @@ import type {
 } from "~~/shared/types/serp-preview";
 import type { SerpFetchInput } from "#server/workers/lib/serp/provider";
 import type {
+  SerpPreviewListRow,
   SerpPreviewReadRow,
   SerpPreviewRow,
 } from "#server/repositories/serp-preview.repo";
@@ -85,8 +94,6 @@ const PULL_EVERY_SECONDS = 60;
 /** DataForSEO task codes for "handed to the queue" and "in the queue": not an answer yet. */
 const IN_FLIGHT_STATUS_CODES = new Set([40601, 40602]);
 const DATAFORSEO_SUCCESS_STATUS_CODE = 20000;
-
-const LANGUAGE_CODE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/i;
 
 // ── request ────────────────────────────────────────────────────────────
 
@@ -138,10 +145,24 @@ async function normalizeRequest(
       "invalid_market",
     );
   }
-  const languageCode =
-    typeof body.languageCode === "string" ? body.languageCode.trim() : "";
-  if (!LANGUAGE_CODE.test(languageCode)) {
-    throw badRequest("languageCode is not a language code", "invalid_market");
+  // The market must be one the provider lists, and goes out in the provider's
+  // own spelling of the language code.
+  const requestedLanguage =
+    typeof body.languageCode === "string"
+      ? body.languageCode.trim().toLowerCase()
+      : "";
+  const [location, languages] = await Promise.all([
+    getLocationByCode(body.locationCode),
+    listLanguages(),
+  ]);
+  if (!location) {
+    throw badRequest("locationCode is not a known location", "invalid_market");
+  }
+  const language = languages.find(
+    (entry) => entry.languageCode.toLowerCase() === requestedLanguage,
+  );
+  if (!language) {
+    throw badRequest("languageCode is not a known language", "invalid_market");
   }
   const device = body.device ?? "desktop";
   if (!isSerpKeywordDevice(device)) {
@@ -160,7 +181,7 @@ async function normalizeRequest(
     keyword,
     normalizedKeyword,
     locationCode: body.locationCode,
-    languageCode: languageCode.toLowerCase(),
+    languageCode: language.languageCode,
     device,
     depth,
     reads,
@@ -198,14 +219,6 @@ function readStoredResult(value: unknown): StoredResult {
   };
 }
 
-/** The domain as both sides of own-domain matching spell it. */
-function comparableDomain(domain: string): string {
-  return domain
-    .trim()
-    .toLowerCase()
-    .replace(/^www\./, "");
-}
-
 function domainMatches(domain: string, needle: string): boolean {
   const candidate = comparableDomain(domain);
   return candidate === needle || candidate.endsWith(`.${needle}`);
@@ -218,6 +231,28 @@ function isAggregator(domain: string): boolean {
   );
 }
 
+/**
+ * The fused result of the usable reads, uncut: the cut to the requested depth
+ * happens when the preview is shown, after the own rank is taken from all rows.
+ */
+function resultFromReads(reads: readonly SerpPreviewReadRow[]): StoredResult {
+  const usable = reads.filter((read) =>
+    isUsableReadState(read.state as SerpPreviewReadState),
+  );
+  const first: SerpPreviewReadRow | undefined = usable[0];
+  return {
+    rows: fuseSerpReads(
+      usable.map((read) => (read.items ?? []) as SerpResultItem[]),
+      undefined,
+      undefined,
+      comparableDomain,
+    ),
+    // Features and the similar-sites block come from the first usable read and are not fused.
+    features: (first?.features ?? []) as SerpFeatureFlag[],
+    featureItems: (first?.featureItems ?? []) as SerpFeatureItem[],
+  };
+}
+
 async function toDto(
   project: { id: number; rootUrl: string | null },
   preview: SerpPreviewRow,
@@ -226,8 +261,14 @@ async function toDto(
   const ownDomain = comparableDomain(projectDomain(project.rootUrl ?? ""));
   // Read now, not stored: a competitor added after the preview is highlighted on reopening.
   const competitors = await trackedCompetitorRepo.listByProject(project.id);
-  const stored = readStoredResult(preview.result);
-  const rows: SerpPreviewRowDto[] = stored.rows.map((row) => {
+  const showAmounts = await getInstanceSetting("spend.ownersSeeAmounts");
+  // While reads are open the rows are fused from the ones that arrived, so a
+  // slow read does not hide results that are already paid for.
+  const provisional = preview.state === "pending";
+  const stored = provisional
+    ? resultFromReads(await serpPreviewRepo.listReads(preview.id))
+    : readStoredResult(preview.result);
+  const allRows: SerpPreviewRowDto[] = stored.rows.map((row) => {
     const competitor = competitors.find((entry) =>
       domainMatches(row.domain, comparableDomain(entry.domain)),
     );
@@ -241,9 +282,11 @@ async function toDto(
       isAggregatorDomain: isAggregator(row.domain),
     };
   });
+  // From all fused rows, before the cut: the own domain may rank below the top N.
   const ownRank =
-    rows.filter((row) => row.isOwn).sort((a, b) => a.rank - b.rank)[0]?.rank ??
-    null;
+    allRows.filter((row) => row.isOwn).sort((a, b) => a.rank - b.rank)[0]
+      ?.rank ?? null;
+  const rows = allRows.slice(0, preview.depth);
   const finished = preview.state === "done" || preview.state === "partial";
   const expired =
     preview.expiresAt !== null && preview.expiresAt.getTime() <= now.getTime();
@@ -269,7 +312,9 @@ async function toDto(
       domain: entry.domain,
       label: entry.label,
     })),
-    costUsd: preview.costUsd,
+    chargedUsd: showAmounts ? preview.chargedUsd : null,
+    provisional: provisional && rows.length > 0,
+    failureReason: preview.failureReason,
     cached: finished && !expired,
     expired: preview.state !== "pending" && expired,
     createdAt: preview.createdAt.toISOString(),
@@ -278,7 +323,7 @@ async function toDto(
   };
 }
 
-function toListItem(preview: SerpPreviewRow): SerpPreviewListItemDto {
+function toListItem(preview: SerpPreviewListRow): SerpPreviewListItemDto {
   return {
     cuid: preview.cuid,
     keyword: preview.keyword,
@@ -344,6 +389,14 @@ export async function estimateSerpPreview(
 /** Tells `startSerpPreview` that a parallel request created the same pending preview first. */
 class PendingExists extends Error {}
 
+function tooManyPending(): ServiceError {
+  return new ServiceError(
+    429,
+    `A project may have at most ${SERP_PREVIEW_MAX_PENDING} pending previews`,
+    { code: "too_many_pending", limit: SERP_PREVIEW_MAX_PENDING },
+  );
+}
+
 /**
  * Starts a preview, or returns the one that already answers the request: a
  * pending preview with the same key, or a finished one inside its 12 hours
@@ -378,14 +431,12 @@ export async function startSerpPreview(
     if (fresh) return asDto(fresh, false, true);
   }
 
+  // A first look before any money is held; the count that decides is the one
+  // `prepare` takes under the project's lock.
   if (
     (await serpPreviewRepo.countPending(project.id)) >= SERP_PREVIEW_MAX_PENDING
   ) {
-    throw new ServiceError(
-      429,
-      `A project may have at most ${SERP_PREVIEW_MAX_PENDING} pending previews`,
-      { code: "too_many_pending", limit: SERP_PREVIEW_MAX_PENDING },
-    );
+    throw tooManyPending();
   }
 
   const estimate = serpPreviewEstimate({
@@ -420,19 +471,31 @@ export async function startSerpPreview(
         }),
         async prepare() {
           try {
-            const row = await serpPreviewRepo.insertPreview({
-              cuid: previewCuid,
-              projectId: project.id,
-              requestedByUserId: typeof actor === "string" ? actor : null,
-              source,
-              keyword: request.keyword,
-              normalizedKeyword: request.normalizedKeyword,
-              locationCode: request.locationCode,
-              languageCode: request.languageCode,
-              device: request.device,
-              depth: request.depth,
-              readsRequested: request.reads,
-              expectedUsd: estimate.expectedUsd,
+            // The count and the insert run under the project's lock, so
+            // parallel starts cannot all pass the cap before any of them
+            // has inserted.
+            const row = await inTransaction(async () => {
+              await serpPreviewRepo.lockProjectForStart(project.id);
+              if (
+                (await serpPreviewRepo.countPending(project.id)) >=
+                SERP_PREVIEW_MAX_PENDING
+              ) {
+                throw tooManyPending();
+              }
+              return serpPreviewRepo.insertPreview({
+                cuid: previewCuid,
+                projectId: project.id,
+                requestedByUserId: typeof actor === "string" ? actor : null,
+                source,
+                keyword: request.keyword,
+                normalizedKeyword: request.normalizedKeyword,
+                locationCode: request.locationCode,
+                languageCode: request.languageCode,
+                device: request.device,
+                depth: request.depth,
+                readsRequested: request.reads,
+                expectedUsd: estimate.expectedUsd,
+              });
             });
             previewId = row.id;
           } catch (error) {
@@ -463,12 +526,20 @@ export async function startSerpPreview(
           );
           await serpPreviewRepo.setPostedCost(
             previewId!,
-            result.actualUsd,
+            { costUsd: result.actualUsd, chargedUsd: result.chargedUsd },
             result.reservationId,
           );
         },
+        // Nothing was posted. The row stays, as `failed` with a reason: a
+        // parallel request may already have been handed this preview.
         async rollback() {
-          if (previewId !== null) await serpPreviewRepo.deleteById(previewId);
+          if (previewId !== null) {
+            await serpPreviewRepo.failPendingPreview(
+              previewId,
+              "not_posted",
+              new Date(),
+            );
+          }
         },
       },
     );
@@ -477,10 +548,12 @@ export async function startSerpPreview(
       const existing = await serpPreviewRepo.findPendingByKey(key);
       if (existing) return asDto(existing, false, false);
     }
-    // The failure that stopped the post (spend limit, provider) left no row
-    // behind except a prepared preview whose post never happened.
+    // Whatever stopped the start after the preview row was created leaves the
+    // row as failed rather than deleting it (a no-op after `rollback`).
     if (previewId !== null) {
-      await serpPreviewRepo.deleteById(previewId).catch(() => undefined);
+      await serpPreviewRepo
+        .failPendingPreview(previewId, "start_failed", new Date())
+        .catch(() => undefined);
     }
     throw error;
   }
@@ -547,11 +620,15 @@ export async function exportSerpPreviewRows(
 
 async function enqueueImportJob(providerTaskId: string): Promise<void> {
   const { queues } = await import("#server/workers/queues");
-  // The id dedupes a postback and a pull for the same task.
-  await queues.serpPreviewImport.add(`serp-preview-import-${providerTaskId}`, {
-    providerTaskId,
-    triggeredBy: "serp-preview",
-  });
+  // The job id dedupes a postback and a pull of the same task within the same
+  // minute. Finished jobs stay in the queue for a day, so the minute is part of
+  // the id: a pull a minute later (the task was not ready yet) still runs.
+  const minute = Math.floor(Date.now() / 60_000);
+  await queues.serpPreviewImport.add(
+    "serp-preview-import",
+    { providerTaskId, triggeredBy: "serp-preview" },
+    { jobId: `serp-preview-import-${providerTaskId}-${minute}` },
+  );
 }
 
 /**
@@ -606,6 +683,20 @@ export type PreviewImportOutcome =
     };
 
 /**
+ * A read that is final already: nothing to store. But a preview still pending
+ * with every read final was left behind by a crash between storing the read
+ * and closing the preview, so the delivery closes it now instead of waiting
+ * for the sweep.
+ */
+async function alreadyFinal(read: {
+  previewId: number;
+  previewState: string;
+}): Promise<PreviewImportOutcome> {
+  if (read.previewState === "pending") await afterReadStored(read.previewId);
+  return { ok: false, reason: "already-final" };
+}
+
+/**
  * Imports the answer of one preview task. The only importer of preview tags:
  * `importSerpResult` refuses them (`preview-task`). Idempotent: a read that is
  * already final is left alone, so a postback and a sweep write once.
@@ -626,7 +717,7 @@ export async function importSerpPreviewResult(
   if (read.previewCuid !== tag.previewCuid) {
     return { ok: false, reason: "tag-mismatch" };
   }
-  if (read.state !== "posted") return { ok: false, reason: "already-final" };
+  if (read.state !== "posted") return alreadyFinal(read);
 
   const { statusCode } = getTaskStatus(payload);
   if (statusCode !== null && statusCode !== DATAFORSEO_SUCCESS_STATUS_CODE) {
@@ -692,7 +783,7 @@ export async function importSerpPreviewTaskById(
 ): Promise<PreviewImportOutcome> {
   const read = await serpPreviewRepo.findReadByProviderTaskId(providerTaskId);
   if (!read) return { ok: false, reason: "unknown-task" };
-  if (read.state !== "posted") return { ok: false, reason: "already-final" };
+  if (read.state !== "posted") return alreadyFinal(read);
   const payload = await new DataForSeoSerpProvider().fetchSerpTaskResult(
     providerTaskId,
   );
@@ -704,6 +795,10 @@ async function afterReadStored(previewId: number): Promise<void> {
   const closed = await closeSerpPreviewIfComplete(previewId);
   const preview = closed ?? (await serpPreviewRepo.findById(previewId));
   if (!preview) return;
+  await publishPreviewEvent(preview);
+}
+
+async function publishPreviewEvent(preview: SerpPreviewRow): Promise<void> {
   await publishProjectEvent(
     preview.projectId,
     {
@@ -722,11 +817,19 @@ async function afterReadStored(previewId: number): Promise<void> {
 }
 
 /**
- * Updates the counters of a preview and, when no read is posted any more,
- * closes it: `done` (every read usable), `partial` (at least one) or `failed`
- * (none). The fused rows and the features of the first usable read are stored
- * with it. Runs under the preview's row lock, so two reads arriving together
- * close it once. Returns the preview row after the update.
+ * Brings a preview up to date with its reads and returns it.
+ *
+ * While it is pending: the counters follow the reads; when no read is posted
+ * any more, or the preview has waited {@link SERP_PREVIEW_CLOSE_AFTER_MS}, it
+ * closes as `done` (every read usable), `partial` (at least one) or `failed`
+ * (none). A read that is still open at that point counts as not usable.
+ *
+ * Once closed, a read that arrives later (inside the give-up time) still
+ * updates the stored result and the counters; a `failed` preview that gets a
+ * usable read becomes `partial` or `done` and starts its cache lifetime then.
+ *
+ * Runs under the preview's row lock, so two reads arriving together settle it
+ * one after the other.
  */
 export async function closeSerpPreviewIfComplete(
   previewId: number,
@@ -734,44 +837,66 @@ export async function closeSerpPreviewIfComplete(
 ): Promise<SerpPreviewRow | null> {
   return inTransaction(async () => {
     const preview = await serpPreviewRepo.lockForClose(previewId);
-    if (!preview || preview.state !== "pending") return preview ?? null;
+    if (!preview) return null;
 
     const reads = await serpPreviewRepo.listReads(previewId);
     const states = reads.map((read) => read.state as SerpPreviewReadState);
-    const next = closeSerpPreviewState(states);
     const readsOk = states.filter(isUsableReadState).length;
     const readsFailed = states.filter(
       (state) =>
         state === "empty" || state === "failed" || state === "abandoned",
     ).length;
+    const ttlMs = PROVIDER_FEATURES[FEATURE].ttlSeconds * 1000;
 
-    if (next === "pending") {
-      await serpPreviewRepo.setReadCounters(previewId, readsOk, readsFailed);
-      return { ...preview, readsOk, readsFailed };
+    if (preview.state === "pending") {
+      const waitedLongEnough =
+        now.getTime() - preview.createdAt.getTime() >=
+        SERP_PREVIEW_CLOSE_AFTER_MS;
+      const next = closeSerpPreviewState(states, { waitedLongEnough });
+      if (next === "pending") {
+        await serpPreviewRepo.setReadCounters(previewId, readsOk, readsFailed);
+        return { ...preview, readsOk, readsFailed };
+      }
+      const result = resultFromReads(reads);
+      const expiresAt = new Date(now.getTime() + ttlMs);
+      await serpPreviewRepo.saveResult(previewId, {
+        state: next,
+        readsOk,
+        readsFailed,
+        result,
+        // No read at all: the post was never recorded.
+        failureReason: reads.length === 0 ? "no_reads" : undefined,
+        completedAt: now,
+        expiresAt,
+      });
+      return {
+        ...preview,
+        state: next,
+        readsOk,
+        readsFailed,
+        result,
+        failureReason: reads.length === 0 ? "no_reads" : null,
+        completedAt: now,
+        expiresAt,
+      };
     }
 
-    const usable = reads.filter((read) =>
-      isUsableReadState(read.state as SerpPreviewReadState),
-    );
-    const first: SerpPreviewReadRow | undefined = usable[0];
-    const result: StoredResult = {
-      rows: fuseSerpReads(
-        usable.map((read) => (read.items ?? []) as SerpResultItem[]),
-        undefined,
-        preview.depth,
-      ),
-      // Features and the similar-sites block come from the first usable read and are not fused.
-      features: (first?.features ?? []) as SerpFeatureFlag[],
-      featureItems: (first?.featureItems ?? []) as SerpFeatureItem[],
-    };
-    const ttlMs = PROVIDER_FEATURES[FEATURE].ttlSeconds * 1000;
-    const expiresAt = new Date(now.getTime() + ttlMs);
-    await serpPreviewRepo.closePreview(previewId, {
+    // Closed already: only a changed read changes anything.
+    if (readsOk === preview.readsOk && readsFailed === preview.readsFailed) {
+      return preview;
+    }
+    const next = closeSerpPreviewState(states, { waitedLongEnough: true });
+    const result = resultFromReads(reads);
+    // A failed preview that has a result now starts its cache lifetime.
+    const revived = preview.state === "failed" && next !== "failed";
+    const completedAt = revived ? now : undefined;
+    const expiresAt = revived ? new Date(now.getTime() + ttlMs) : undefined;
+    await serpPreviewRepo.saveResult(previewId, {
       state: next,
       readsOk,
       readsFailed,
       result,
-      completedAt: now,
+      completedAt,
       expiresAt,
     });
     return {
@@ -780,8 +905,8 @@ export async function closeSerpPreviewIfComplete(
       readsOk,
       readsFailed,
       result,
-      completedAt: now,
-      expiresAt,
+      completedAt: completedAt ?? preview.completedAt,
+      expiresAt: expiresAt ?? preview.expiresAt,
     };
   });
 }
@@ -798,19 +923,25 @@ export type PreviewSweepResult = {
 
 /**
  * The preview part of the reconcile run. Reads posted for more than 30 minutes
- * are fetched by id; reads still open after 6 hours become `abandoned` and
- * their previews close, paying for the posted tasks (the money was spent and
- * recorded when they were posted).
+ * are fetched by id; reads still open after 6 hours become `abandoned`;
+ * previews that wait for a read for over an hour close with the reads they
+ * have; a pending preview without a posted read (a crash left it behind) closes
+ * after a few minutes. The money was spent and recorded when the tasks were
+ * posted. At most `limit` fetches and `limit` previews per run, so the sweep
+ * cannot hold up the rank tracking that runs in the same job.
  */
 export async function sweepSerpPreviews(
   now: Date = new Date(),
   onFailure?: (providerTaskId: string, error: unknown) => Promise<void>,
+  limit: number = SERP_PREVIEW_SWEEP_LIMIT,
 ): Promise<PreviewSweepResult> {
   let stale = 0;
   let failures = 0;
+  const giveUpBefore = new Date(now.getTime() - SERP_PREVIEW_GIVE_UP_MS);
   const staleReads = await serpPreviewRepo.listStalePostedReads(
     new Date(now.getTime() - SERP_PREVIEW_STALE_MS),
-    new Date(now.getTime() - SERP_PREVIEW_GIVE_UP_MS),
+    giveUpBefore,
+    limit,
   );
   for (const read of staleReads) {
     try {
@@ -822,22 +953,29 @@ export async function sweepSerpPreviews(
     }
   }
 
-  const giveUpBefore = new Date(now.getTime() - SERP_PREVIEW_GIVE_UP_MS);
   const abandonedReads =
     await serpPreviewRepo.abandonPostedBefore(giveUpBefore);
-  // A pending preview with no read left to wait for (a recording that failed
-  // after the post) closes as well.
-  const orphaned =
-    await serpPreviewRepo.listPendingWithoutPostedReads(giveUpBefore);
-  const toClose = [...new Set([...abandonedReads.previewIds, ...orphaned])];
+  const toClose = [
+    ...new Set([
+      ...abandonedReads.previewIds,
+      ...(await serpPreviewRepo.listPendingCreatedBefore(
+        new Date(now.getTime() - SERP_PREVIEW_CLOSE_AFTER_MS),
+        limit,
+      )),
+      ...(await serpPreviewRepo.listPendingWithoutPostedReads(
+        new Date(now.getTime() - SERP_PREVIEW_ORPHAN_MS),
+        limit,
+      )),
+    ]),
+  ].slice(0, limit);
   let closed = 0;
   for (const previewId of toClose) {
     const before = await serpPreviewRepo.findById(previewId);
     const after = await closeSerpPreviewIfComplete(previewId, now);
     if (before?.state === "pending" && after && after.state !== "pending") {
       closed += 1;
-      await afterReadStored(previewId);
     }
+    if (after) await publishPreviewEvent(after);
   }
   return { stale, abandoned: abandonedReads.reads, closed, failures };
 }

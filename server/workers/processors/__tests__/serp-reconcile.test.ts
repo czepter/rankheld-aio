@@ -175,6 +175,39 @@ describe("processSerpReconcile", () => {
     expect(result.foreignSkipped).toBe(1);
   });
 
+  it("runs the preview work after the measurement sweeps and caps the ready previews it imports", async () => {
+    mocks.fetchReadySerpTasks.mockResolvedValueOnce([
+      { id: "s-1", tag: "5:3" },
+      ...Array.from({ length: 40 }, (_, index) => ({
+        id: `pv-${index}`,
+        tag: `rhpv|abc123|${(index % 3) + 1}`,
+      })),
+    ]);
+    mocks.listPostedPreviewTaskIds.mockResolvedValueOnce(
+      new Set(Array.from({ length: 40 }, (_, index) => `pv-${index}`)),
+    );
+
+    const { processSerpReconcile } = await import("../serp-reconcile");
+    const result = await processSerpReconcile({ data: {} });
+
+    // Rank tracking first: the measurement import and the missing-measurement fill
+    // come before the first preview fetch and before the preview sweep.
+    const firstPreview =
+      mocks.importSerpPreviewTaskById.mock.invocationCallOrder[0]!;
+    expect(mocks.importSerpResult.mock.invocationCallOrder[0]!).toBeLessThan(
+      firstPreview,
+    );
+    expect(
+      mocks.fillMissingMeasurements.mock.invocationCallOrder[0]!,
+    ).toBeLessThan(firstPreview);
+    expect(firstPreview).toBeLessThan(
+      mocks.sweepSerpPreviews.mock.invocationCallOrder[0]!,
+    );
+    // At most 25 per run; the rest wait for the next run.
+    expect(mocks.importSerpPreviewTaskById).toHaveBeenCalledTimes(25);
+    expect(result.previewImported).toBe(25);
+  });
+
   it("reports the preview sweep of stale and abandoned reads", async () => {
     mocks.sweepSerpPreviews.mockResolvedValueOnce({
       stale: 2,

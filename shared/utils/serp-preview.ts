@@ -59,6 +59,15 @@ export const SERP_PREVIEW_MAX_KEYWORD_LENGTH = 200;
 export const SERP_PREVIEW_STALE_MS = 30 * 60 * 1000;
 /** ... and given up on after this long. */
 export const SERP_PREVIEW_GIVE_UP_MS = 6 * 60 * 60 * 1000;
+/**
+ * A preview that still waits for a read after this long closes with the reads
+ * it has (`partial`). The slow read may still update it until the give-up time.
+ */
+export const SERP_PREVIEW_CLOSE_AFTER_MS = 60 * 60 * 1000;
+/** A pending preview without a posted read is closed after this long: a crash left it behind. */
+export const SERP_PREVIEW_ORPHAN_MS = 5 * 60 * 1000;
+/** Most previews and reads one sweep run handles, so it cannot hold up rank tracking. */
+export const SERP_PREVIEW_SWEEP_LIMIT = 25;
 /** Previews older than this are deleted by `daily-maintenance`. */
 export const SERP_PREVIEW_RETENTION_DAYS = 30;
 
@@ -123,6 +132,8 @@ export function fuseSerpReads(
   reads: readonly (readonly SerpResultItem[])[],
   k: number = RRF_K,
   depth?: number,
+  /** How a domain is keyed; the server passes the punycode-aware form. */
+  keyOfDomain: (domain: string) => string = domainKey,
 ): FusedSerpRow[] {
   type Entry = {
     domain: string;
@@ -135,7 +146,7 @@ export function fuseSerpReads(
     // The best organic row of each domain within this read.
     const bestInRead = new Map<string, SerpResultItem>();
     for (const item of items) {
-      const key = domainKey(item.domain);
+      const key = keyOfDomain(item.domain);
       if (!key) continue;
       const known = bestInRead.get(key);
       if (!known || item.rank < known.rank) bestInRead.set(key, item);
@@ -188,12 +199,19 @@ export function isUsableReadState(state: SerpPreviewReadState): boolean {
 
 /**
  * `pending` while a read is posted; then `done` (every read usable), `partial`
- * (at least one usable) or `failed` (none).
+ * (at least one usable) or `failed` (none). With `waitedLongEnough` a read that
+ * is still posted no longer holds the preview open and counts as not usable.
  */
 export function closeSerpPreviewState(
   readStates: readonly SerpPreviewReadState[],
+  options: { waitedLongEnough?: boolean } = {},
 ): SerpPreviewState {
-  if (readStates.some((state) => state === "posted")) return "pending";
+  if (
+    !options.waitedLongEnough &&
+    readStates.some((state) => state === "posted")
+  ) {
+    return "pending";
+  }
   const usable = readStates.filter(isUsableReadState).length;
   if (usable === 0) return "failed";
   return usable === readStates.length ? "done" : "partial";

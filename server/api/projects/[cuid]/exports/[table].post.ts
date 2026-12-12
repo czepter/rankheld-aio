@@ -7,35 +7,18 @@ import {
 } from "h3";
 import { z } from "zod";
 
-import { AUDIT_PAGE_SORTS } from "#server/services/audit/results";
 import { runExport } from "#server/services/exports/run-export";
-import { auditPageQuerySchema } from "#server/utils/audit-query";
 import { auth } from "#server/utils/auth";
 import { handleServiceError } from "#server/utils/service-error-http";
 
-const bodySchema = z
+// The table's own request is checked by the table's source; the route reads
+// only what every export has.
+const envelopeSchema = z
   .object({
     format: z.enum(["csv", "tsv", "json"]),
-    scope: z.enum(["all", "selected"]),
-    ids: z
-      .array(z.union([z.string(), z.number().int()]))
-      .max(50_000)
-      .optional(),
-    filters: auditPageQuerySchema.extend({
-      runCuid: z.string().min(1),
-      severity: z.enum(["critical", "warning", "info"]).optional(),
-      change: z.enum(["new", "open"]).optional(),
-    }),
-    search: z.string().max(200).optional(),
-    sort: z
-      .object({
-        key: z.enum(AUDIT_PAGE_SORTS),
-        direction: z.enum(["asc", "desc"]),
-      })
-      .optional(),
     locale: z.enum(["de", "en"]),
   })
-  .strict();
+  .loose();
 
 const CONTENT_TYPES = {
   csv: "text/csv; charset=utf-8",
@@ -50,17 +33,15 @@ export default defineEventHandler(async (event) => {
     cuid: string;
     table: string;
   };
-  const body = bodySchema.safeParse(await readBody(event));
+  const body = envelopeSchema.safeParse(await readBody(event));
   if (!body.success) {
     throw createError({ statusCode: 400, statusMessage: "Invalid body" });
   }
-  const { search, ...input } = body.data;
-  if (search) input.filters.q = search;
 
   try {
-    const result = await runExport(session.user.id, cuid, table, input);
+    const result = await runExport(session.user.id, cuid, table, body.data);
     setResponseHeaders(event, {
-      "Content-Type": CONTENT_TYPES[input.format],
+      "Content-Type": CONTENT_TYPES[body.data.format],
       "Content-Disposition": `attachment; filename="${result.fileName}"`,
       "X-Export-Rows": String(result.rows),
       "X-Export-Total": String(result.total),

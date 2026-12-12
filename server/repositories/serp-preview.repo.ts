@@ -3,6 +3,7 @@ import {
   asc,
   desc,
   eq,
+  getTableColumns,
   gt,
   gte,
   inArray,
@@ -16,6 +17,8 @@ import { serpPreviewReads, serpPreviews } from "#server/db/schema.postgres";
 
 export type SerpPreviewRow = typeof serpPreviews.$inferSelect;
 export type NewSerpPreviewRow = typeof serpPreviews.$inferInsert;
+/** A preview without its stored result: what a list needs. */
+export type SerpPreviewListRow = Omit<SerpPreviewRow, "result">;
 export type SerpPreviewReadRow = typeof serpPreviewReads.$inferSelect;
 export type NewSerpPreviewReadRow = typeof serpPreviewReads.$inferInsert;
 
@@ -38,6 +41,17 @@ const sameKey = (key: SerpPreviewKey) =>
     eq(serpPreviews.device, key.device),
     eq(serpPreviews.depth, key.depth),
   );
+
+/**
+ * Takes the project's preview lock for the rest of the transaction, so that
+ * counting the pending previews and inserting a new one cannot interleave
+ * with another start of the same project. Call it inside `inTransaction`.
+ */
+export async function lockProjectForStart(projectId: number): Promise<void> {
+  await db.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`serp-preview-start:${projectId}`}))`,
+  );
+}
 
 /**
  * Inserts a pending preview. Throws a unique violation (`isUniqueViolation`)
@@ -120,9 +134,10 @@ export async function countPending(projectId: number): Promise<number> {
 export async function listRecent(
   projectId: number,
   limit: number,
-): Promise<SerpPreviewRow[]> {
+): Promise<SerpPreviewListRow[]> {
+  const { result: _result, ...columns } = getTableColumns(serpPreviews);
   return db
-    .select()
+    .select(columns)
     .from(serpPreviews)
     .where(eq(serpPreviews.projectId, projectId))
     .orderBy(desc(serpPreviews.createdAt), desc(serpPreviews.id))
@@ -151,13 +166,29 @@ export async function insertReads(
 
 export async function setPostedCost(
   previewId: number,
-  costUsd: number,
+  costs: { costUsd: number; chargedUsd: number },
   spendReservationId: number | null,
 ): Promise<void> {
   await db
     .update(serpPreviews)
-    .set({ costUsd, spendReservationId })
+    .set({ ...costs, spendReservationId })
     .where(eq(serpPreviews.id, previewId));
+}
+
+/**
+ * Closes a pending preview that never got its reads as `failed`, with the
+ * reason. The row stays: a parallel request may already have been handed it.
+ * A failed preview is never a cache hit.
+ */
+export async function failPendingPreview(
+  id: number,
+  reason: string,
+  now: Date,
+): Promise<void> {
+  await db
+    .update(serpPreviews)
+    .set({ state: "failed", failureReason: reason, completedAt: now })
+    .where(and(eq(serpPreviews.id, id), eq(serpPreviews.state, "pending")));
 }
 
 export async function listReads(
@@ -172,14 +203,27 @@ export async function listReads(
 
 export async function findReadByProviderTaskId(
   providerTaskId: string,
-): Promise<(SerpPreviewReadRow & { previewCuid: string }) | undefined> {
+): Promise<
+  | (SerpPreviewReadRow & { previewCuid: string; previewState: string })
+  | undefined
+> {
   const [row] = await db
-    .select({ read: serpPreviewReads, previewCuid: serpPreviews.cuid })
+    .select({
+      read: serpPreviewReads,
+      previewCuid: serpPreviews.cuid,
+      previewState: serpPreviews.state,
+    })
     .from(serpPreviewReads)
     .innerJoin(serpPreviews, eq(serpPreviews.id, serpPreviewReads.previewId))
     .where(eq(serpPreviewReads.providerTaskId, providerTaskId))
     .limit(1);
-  return row ? { ...row.read, previewCuid: row.previewCuid } : undefined;
+  return row
+    ? {
+        ...row.read,
+        previewCuid: row.previewCuid,
+        previewState: row.previewState,
+      }
+    : undefined;
 }
 
 /** The ids among `providerTaskIds` that are still `posted` reads of this instance. */
@@ -219,6 +263,7 @@ export async function listPostedReads(
 export async function listStalePostedReads(
   staleBefore: Date,
   giveUpBefore: Date,
+  limit: number,
 ): Promise<SerpPreviewReadRow[]> {
   return db
     .select()
@@ -231,7 +276,8 @@ export async function listStalePostedReads(
         sql`${serpPreviewReads.providerTaskId} is not null`,
       ),
     )
-    .orderBy(asc(serpPreviewReads.postedAt));
+    .orderBy(asc(serpPreviewReads.postedAt))
+    .limit(limit);
 }
 
 /** Marks reads still posted after `giveUpBefore` as abandoned; returns their preview ids and how many reads. */
@@ -254,9 +300,29 @@ export async function abandonPostedBefore(
   };
 }
 
+/** Pending previews created before `before`: they wait for a read for too long. */
+export async function listPendingCreatedBefore(
+  before: Date,
+  limit: number,
+): Promise<number[]> {
+  const rows = await db
+    .select({ id: serpPreviews.id })
+    .from(serpPreviews)
+    .where(
+      and(
+        eq(serpPreviews.state, "pending"),
+        lt(serpPreviews.createdAt, before),
+      ),
+    )
+    .orderBy(asc(serpPreviews.createdAt))
+    .limit(limit);
+  return rows.map((row) => row.id);
+}
+
 /** Pending previews that no longer have a posted read and were created before `before`. */
 export async function listPendingWithoutPostedReads(
   before: Date,
+  limit: number,
 ): Promise<number[]> {
   const rows = await db
     .select({ id: serpPreviews.id })
@@ -274,7 +340,9 @@ export async function listPendingWithoutPostedReads(
         lt(serpPreviews.createdAt, before),
         isNull(serpPreviewReads.id),
       ),
-    );
+    )
+    .orderBy(asc(serpPreviews.createdAt))
+    .limit(limit);
   return rows.map((row) => row.id);
 }
 
@@ -320,21 +388,24 @@ export async function lockForClose(
   return row;
 }
 
-export async function closePreview(
+/**
+ * Writes the state, counters and fused result of a preview. The caller holds
+ * the row lock (`lockForClose`); `completedAt` and `expiresAt` are only written
+ * when given (a late read keeps the lifetime of an already closed preview).
+ */
+export async function saveResult(
   id: number,
   values: {
-    state: "done" | "partial" | "failed";
+    state: "pending" | "done" | "partial" | "failed";
     readsOk: number;
     readsFailed: number;
     result: unknown;
-    completedAt: Date;
-    expiresAt: Date;
+    failureReason?: string;
+    completedAt?: Date;
+    expiresAt?: Date;
   },
 ): Promise<void> {
-  await db
-    .update(serpPreviews)
-    .set(values)
-    .where(and(eq(serpPreviews.id, id), eq(serpPreviews.state, "pending")));
+  await db.update(serpPreviews).set(values).where(eq(serpPreviews.id, id));
 }
 
 /** Counters shown while the preview is still pending. */

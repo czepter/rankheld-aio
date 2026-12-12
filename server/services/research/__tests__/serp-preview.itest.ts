@@ -1,3 +1,5 @@
+import { domainToASCII } from "node:url";
+
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -20,12 +22,15 @@ import {
   type DataForSeoTransport,
 } from "#server/infra/provider/dataforseo-http";
 import { getRedis } from "#server/infra/redis";
+import * as serpPreviewRepo from "#server/repositories/serp-preview.repo";
 import { runExport } from "#server/services/exports/run-export";
 import { setSpendGuard } from "#server/services/provider/spend-guard";
 import { importSerpResult } from "#server/services/serp/import";
 import { reconcileSerpTasks } from "#server/services/serp/reconcile";
 import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import {
+  makeDataforseoLanguage,
+  makeDataforseoLocation,
   makeProject,
   makeSerpKeyword,
   makeSerpRanking,
@@ -45,6 +50,13 @@ import {
   sweepSerpPreviews,
 } from "../serp-preview";
 
+// Integration tests pin the pool to one connection, which serialises every
+// transaction and hides races. This file races real connections on purpose
+// (parallel starts), so it opens a pool of several; the module is loaded per file.
+vi.hoisted(() => {
+  process.env.DB_POOL_MAX = "10";
+});
+
 // The queue is replaced: no test talks to BullMQ.
 const queueAdd = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("#server/workers/queues", () => ({
@@ -61,6 +73,7 @@ let taskResults = new Map<string, unknown>();
 let readyTasks: { id: string; tag: string }[] = [];
 let gotoAnswers = new Map<string, string>();
 let nextTaskNumber = 0;
+let failNextPost = false;
 let postAnswers: (
   tasks: Record<string, unknown>[],
 ) => { id: string | null; cost: number | null }[] = (tasks) =>
@@ -72,6 +85,10 @@ const transport: DataForSeoTransport = async (request) => {
   calls.push({ method: request.method, path, body });
 
   if (path.endsWith("/organic/task_post")) {
+    if (failNextPost) {
+      failNextPost = false;
+      return { status: 500, json: { status_code: 50000 } };
+    }
     const tasks = body as Record<string, unknown>[];
     const answers = postAnswers(tasks);
     tasks.forEach((task, index) => {
@@ -145,6 +162,7 @@ beforeEach(async () => {
   readyTasks = [];
   gotoAnswers = new Map();
   nextTaskNumber = 0;
+  failNextPost = false;
   postAnswers = (tasks) =>
     tasks.map(() => ({ id: `task-${++nextTaskNumber}`, cost: TASK_COST }));
   queueAdd.mockClear();
@@ -177,9 +195,22 @@ const REQUEST = {
   reads: 3,
 };
 
-async function setup() {
+async function setup(rootUrl?: string) {
+  // The provider's reference lists: a market outside them is refused.
+  await makeDataforseoLocation({
+    locationCode: 2276,
+    locationName: "Germany",
+    countryIsoCode: "DE",
+    locationType: "Country",
+    defaultLanguageCode: "de",
+  });
+  await makeDataforseoLanguage({ languageCode: "de", languageName: "German" });
+  await makeDataforseoLanguage({
+    languageCode: "zh-CN",
+    languageName: "Chinese (Simplified)",
+  });
   const owner = await makeUser();
-  const project = await makeProject({ userId: owner.id });
+  const project = await makeProject({ userId: owner.id, rootUrl });
   return { owner, project };
 }
 
@@ -368,7 +399,17 @@ describeIntegration("serp preview", () => {
       ];
       expect(outcomes.map((o) => o.ok)).toEqual([true, true]);
       const mid = await getSerpPreview(owner.id, project.cuid, preview.cuid);
-      expect(mid).toMatchObject({ state: "pending", readsOk: 2, rows: [] });
+      // The rows of the two reads are shown while the third is open.
+      expect(mid).toMatchObject({
+        state: "pending",
+        readsOk: 2,
+        provisional: true,
+      });
+      expect(mid.rows.map((row) => row.domain)).toEqual([
+        "a.de",
+        "b.de",
+        "c.de",
+      ]);
 
       await importSerpPreviewResult(
         answer(posted[2]!, ["a.de", "b.de", "x.de"]),
@@ -595,7 +636,7 @@ describeIntegration("serp preview", () => {
         readsFailed: 2,
         rows: [],
       });
-      expect(failedDto.costUsd).toBeCloseTo(0.0024, 8);
+      expect(failedDto.chargedUsd).toBeCloseTo(0.0024, 8);
       // 3 + 2 posted tasks are all in the ledger.
       expect(await db.select().from(providerCostEntries)).toHaveLength(5);
     });
@@ -745,10 +786,12 @@ describeIntegration("serp preview", () => {
   it("hands a postback to the worker queue by task id", async () => {
     await withCleanDb(async () => {
       expect(await acceptPreviewPostback("task-9")).toEqual({ queued: true });
-      expect(queueAdd).toHaveBeenCalledWith("serp-preview-import-task-9", {
-        providerTaskId: "task-9",
-        triggeredBy: "serp-preview",
-      });
+      // The job id dedupes a postback and a pull of the same task.
+      expect(queueAdd).toHaveBeenCalledWith(
+        "serp-preview-import",
+        { providerTaskId: "task-9", triggeredBy: "serp-preview" },
+        { jobId: expect.stringMatching(/^serp-preview-import-task-9-\d+$/) },
+      );
       expect(await acceptPreviewPostback(null)).toEqual({ queued: false });
     });
   });
@@ -845,7 +888,7 @@ describeIntegration("serp preview", () => {
         readsFailed: 2,
       });
       // The money was spent and recorded when the tasks were posted.
-      expect(dto.costUsd).toBeCloseTo(0.0036, 8);
+      expect(dto.chargedUsd).toBeCloseTo(0.0036, 8);
       expect(await db.select().from(providerCostEntries)).toHaveLength(3);
     });
   });
@@ -972,7 +1015,7 @@ describeIntegration("serp preview", () => {
     });
   });
 
-  it("deletes a preview whose task_post failed and releases the reservation", async () => {
+  it("keeps a preview whose task_post failed as failed with a reason and releases the reservation", async () => {
     await withCleanDb(async () => {
       const { owner, project } = await setup();
       await updateInstanceSettings(owner.id, {
@@ -984,7 +1027,14 @@ describeIntegration("serp preview", () => {
         startSerpPreview(owner.id, project.cuid, REQUEST),
       ).rejects.toMatchObject({ data: { code: "provider_failed" } });
 
-      expect(await db.select().from(serpPreviews)).toHaveLength(0);
+      // The row stays, so a parallel request that was handed it does not
+      // see it vanish; a failed row is never a cache hit.
+      const rows = await db.select().from(serpPreviews);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        state: "failed",
+        failureReason: "not_posted",
+      });
       expect(await db.select().from(providerCostEntries)).toHaveLength(0);
       const [reservation] = await db.select().from(spendReservations);
       expect(reservation!.state).toBe("released");
@@ -1091,7 +1141,9 @@ describeIntegration("serp preview", () => {
         { ...REQUEST, reads: 3 },
         { ...REQUEST, reads: 0 },
         { ...REQUEST, locationCode: -1 },
+        { ...REQUEST, locationCode: 99999 },
         { ...REQUEST, languageCode: "not a code" },
+        { ...REQUEST, languageCode: "fr" },
       ]) {
         await expect(
           startSerpPreview(owner.id, project.cuid, bad),
@@ -1145,9 +1197,7 @@ describeIntegration("serp preview", () => {
       const file = await runExport(owner.id, project.cuid, "serp-preview", {
         format: "csv",
         locale: "en",
-        scope: "all",
-        ids: [preview.cuid],
-        filters: { runCuid: "-" },
+        previewCuid: preview.cuid,
       });
 
       expect(calls).toHaveLength(callsBefore);
@@ -1186,6 +1236,399 @@ describeIntegration("serp preview", () => {
           .from(serpPreviews)
           .where(and(eq(serpPreviews.cuid, old.preview.cuid))),
       ).toHaveLength(0);
+    });
+  });
+  it("holds the cap of 10 pending previews when 30 starts run in parallel", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+
+      const outcomes = await Promise.allSettled(
+        Array.from({ length: 30 }, (_, index) =>
+          startSerpPreview(owner.id, project.cuid, {
+            ...REQUEST,
+            keyword: `parallel ${index}`,
+            reads: 1,
+          }),
+        ),
+      );
+
+      const accepted = outcomes.filter((o) => o.status === "fulfilled");
+      const refused = outcomes.filter(
+        (o): o is PromiseRejectedResult => o.status === "rejected",
+      );
+      expect(accepted).toHaveLength(10);
+      expect(refused).toHaveLength(20);
+      expect(
+        refused.every(
+          (o) => (o.reason as { statusCode?: number }).statusCode === 429,
+        ),
+      ).toBe(true);
+      // Only the accepted ones were posted and paid.
+      expect(postCalls()).toHaveLength(10);
+      expect(await db.select().from(providerCostEntries)).toHaveLength(10);
+      expect(
+        await db
+          .select()
+          .from(serpPreviews)
+          .where(eq(serpPreviews.state, "pending")),
+      ).toHaveLength(10);
+    });
+  });
+
+  it("returns the charged amount to owners, null when the instance hides amounts, and never the provider cost", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      postAnswers = (tasks) =>
+        tasks.map(() => ({ id: `task-${++nextTaskNumber}`, cost: 0.0007 }));
+      const started = await startSerpPreview(owner.id, project.cuid, {
+        ...REQUEST,
+        reads: 2,
+      });
+
+      // The charge is what the ledger charged the project, not an estimate.
+      const [charge] = await db.select().from(providerCharges).limit(1);
+      expect(charge!.chargedUsd).toBeCloseTo(0.0007, 8);
+      expect(started.preview.chargedUsd).toBeCloseTo(0.0014, 8);
+      expect(started.preview).not.toHaveProperty("costUsd");
+
+      await updateInstanceSettings(owner.id, {
+        "spend.ownersSeeAmounts": false,
+      });
+      const hidden = await getSerpPreview(
+        owner.id,
+        project.cuid,
+        started.preview.cuid,
+      );
+      expect(hidden.chargedUsd).toBeNull();
+      expect(JSON.stringify(hidden)).not.toContain("0.0014");
+      const again = await startSerpPreview(owner.id, project.cuid, {
+        ...REQUEST,
+        reads: 2,
+      });
+      expect(again.preview.chargedUsd).toBeNull();
+    });
+  });
+
+  it("closes a preview whose reads were all stored but never closed when a delivery comes again", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      const { preview } = await startSerpPreview(owner.id, project.cuid, {
+        ...REQUEST,
+        reads: 1,
+      });
+      // The crash: the read was stored, the preview was not closed.
+      await db.update(serpPreviewReads).set({
+        state: "ok",
+        items: items(["a.de"]).map((item) => ({
+          rank: item.rank_group,
+          url: item.url,
+          domain: item.domain,
+          title: item.title,
+          description: item.description,
+        })),
+        retrievedAt: new Date(),
+      });
+      expect(
+        (await getSerpPreview(owner.id, project.cuid, preview.cuid)).state,
+      ).toBe("pending");
+
+      const outcome = await importSerpPreviewResult(
+        answer(posted[0]!, ["a.de"]),
+      );
+
+      expect(outcome).toMatchObject({ ok: false, reason: "already-final" });
+      expect(
+        (await getSerpPreview(owner.id, project.cuid, preview.cuid)).state,
+      ).toBe("done");
+    });
+  });
+
+  it("closes a pending preview that never got its reads within minutes, not hours", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      const young = await startSerpPreview(owner.id, project.cuid, {
+        ...REQUEST,
+        reads: 1,
+      });
+      await db.delete(serpPreviewReads);
+      // A crash between prepare and record left a pending preview without reads.
+      const [row] = await db.select().from(serpPreviews);
+      expect(row!.state).toBe("pending");
+
+      expect((await sweepSerpPreviews()).closed).toBe(0);
+      await db
+        .update(serpPreviews)
+        .set({ createdAt: new Date(Date.now() - 6 * 60_000) });
+      const sweep = await sweepSerpPreviews();
+
+      expect(sweep.closed).toBe(1);
+      const dto = await getSerpPreview(
+        owner.id,
+        project.cuid,
+        young.preview.cuid,
+      );
+      expect(dto).toMatchObject({ state: "failed", failureReason: "no_reads" });
+      // The key is free again.
+      expect(
+        await startSerpPreview(owner.id, project.cuid, {
+          ...REQUEST,
+          reads: 1,
+        }),
+      ).toMatchObject({ created: true });
+    });
+  });
+
+  it("shows fused rows of the reads that arrived while one read is slow, and closes as partial after an hour", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      const { preview } = await startSerpPreview(
+        owner.id,
+        project.cuid,
+        REQUEST,
+      );
+      await importSerpPreviewResult(answer(posted[0]!, ["a.de", "b.de"]));
+      await importSerpPreviewResult(answer(posted[1]!, ["b.de", "a.de"]));
+
+      const open = await getSerpPreview(owner.id, project.cuid, preview.cuid);
+      expect(open).toMatchObject({
+        state: "pending",
+        provisional: true,
+        readsOk: 2,
+        cached: false,
+      });
+      expect(open.rows.map((row) => row.domain)).toEqual(["a.de", "b.de"]);
+
+      // Not yet: 59 minutes.
+      await db
+        .update(serpPreviews)
+        .set({ createdAt: new Date(Date.now() - 59 * 60_000) });
+      await sweepSerpPreviews();
+      expect(
+        (await getSerpPreview(owner.id, project.cuid, preview.cuid)).state,
+      ).toBe("pending");
+
+      await db
+        .update(serpPreviews)
+        .set({ createdAt: new Date(Date.now() - 61 * 60_000) });
+      const sweep = await sweepSerpPreviews();
+      expect(sweep.closed).toBe(1);
+      const closed = await getSerpPreview(owner.id, project.cuid, preview.cuid);
+      expect(closed).toMatchObject({
+        state: "partial",
+        provisional: false,
+        readsOk: 2,
+        cached: true,
+      });
+      expect(closed.rows).toHaveLength(2);
+
+      // The slow read arrives within the 6 hours: it updates the stored result.
+      await importSerpPreviewResult(answer(posted[2]!, ["a.de", "z.de"]));
+      const updated = await getSerpPreview(
+        owner.id,
+        project.cuid,
+        preview.cuid,
+      );
+      expect(updated).toMatchObject({ state: "done", readsOk: 3 });
+      expect(updated.rows.map((row) => row.domain)).toContain("z.de");
+      // The lifetime of the closed preview is not restarted.
+      expect(updated.expiresAt).toBe(closed.expiresAt);
+    });
+  });
+
+  it("gives a preview that closed without any usable read a result when a late read arrives", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      const { preview } = await startSerpPreview(owner.id, project.cuid, {
+        ...REQUEST,
+        reads: 2,
+      });
+      await db
+        .update(serpPreviews)
+        .set({ createdAt: new Date(Date.now() - 61 * 60_000) });
+      await sweepSerpPreviews();
+      expect(
+        (await getSerpPreview(owner.id, project.cuid, preview.cuid)).state,
+      ).toBe("failed");
+
+      await importSerpPreviewResult(answer(posted[0]!, ["a.de"]));
+
+      const dto = await getSerpPreview(owner.id, project.cuid, preview.cuid);
+      expect(dto).toMatchObject({ state: "partial", readsOk: 1, cached: true });
+      expect(dto.rows).toHaveLength(1);
+    });
+  });
+
+  it("recognises an own domain and a competitor with an umlaut in either spelling", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup("https://www.bäckerei-müller.de/");
+      await db.insert(trackedCompetitors).values({
+        projectId: project.id,
+        domain: "käse-kontor.de",
+        label: "Käse",
+      });
+      const { preview } = await startSerpPreview(owner.id, project.cuid, {
+        ...REQUEST,
+        reads: 1,
+      });
+      // The provider spells the own domain in Unicode, the competitor in punycode.
+      await importSerpPreviewResult(
+        answer(posted[0]!, [
+          "www.bäckerei-müller.de",
+          domainToASCII("käse-kontor.de"),
+          "other.de",
+        ]),
+      );
+
+      const dto = await getSerpPreview(owner.id, project.cuid, preview.cuid);
+
+      expect(dto.ownDomain).toBe(domainToASCII("bäckerei-müller.de"));
+      expect(dto.ownRank).toBe(1);
+      expect(dto.rows.filter((row) => row.isOwn)).toHaveLength(1);
+      expect(dto.rows.filter((row) => row.isCompetitor)).toHaveLength(1);
+      expect(dto.rows.find((row) => row.isCompetitor)).toMatchObject({
+        competitorLabel: "Käse",
+      });
+    });
+  });
+
+  it("keeps the failed preview a parallel request was handed, and the post that threw", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      failNextPost = true;
+
+      await expect(
+        startSerpPreview(owner.id, project.cuid, REQUEST),
+      ).rejects.toBeDefined();
+
+      const rows = await db.select().from(serpPreviews);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        state: "failed",
+        failureReason: "not_posted",
+      });
+      // Not a cache hit: the next start posts again.
+      const next = await startSerpPreview(owner.id, project.cuid, REQUEST);
+      expect(next).toMatchObject({ created: true, cached: false });
+      expect(postCalls()).toHaveLength(2);
+    });
+  });
+
+  it("fetches at most `limit` stale reads per sweep run", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      for (const keyword of ["eins", "zwei", "drei"]) {
+        await startSerpPreview(owner.id, project.cuid, {
+          ...REQUEST,
+          keyword,
+          reads: 1,
+        });
+      }
+      for (const read of posted) {
+        taskResults.set(read.id, answer(read, ["a.de"]));
+      }
+      await db
+        .update(serpPreviewReads)
+        .set({ postedAt: new Date(Date.now() - 40 * 60_000) });
+
+      const first = await sweepSerpPreviews(new Date(), undefined, 2);
+      const second = await sweepSerpPreviews(new Date(), undefined, 2);
+
+      expect(first.stale).toBe(2);
+      expect(second.stale).toBe(1);
+      expect(
+        (await db.select().from(serpPreviews)).every((p) => p.state === "done"),
+      ).toBe(true);
+    });
+  });
+
+  it("sends the market in the provider's spelling of the language code", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      await makeDataforseoLocation({
+        locationCode: 2156,
+        locationName: "China",
+        countryIsoCode: "CN",
+        locationType: "Country",
+      });
+
+      const { preview } = await startSerpPreview(owner.id, project.cuid, {
+        ...REQUEST,
+        locationCode: 2156,
+        languageCode: "ZH-cn",
+        reads: 1,
+      });
+
+      expect(preview.market).toEqual({
+        locationCode: 2156,
+        languageCode: "zh-CN",
+      });
+      expect(
+        (postCalls()[0]!.body as Record<string, unknown>[])[0],
+      ).toMatchObject({
+        language_code: "zh-CN",
+        location_code: 2156,
+      });
+    });
+  });
+
+  it("takes the own rank from all fused rows, before the cut to the depth", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      const { preview } = await startSerpPreview(
+        owner.id,
+        project.cuid,
+        REQUEST,
+      );
+      const list = (prefix: string, own = false) => [
+        ...Array.from({ length: 9 }, (_, i) => `${prefix}${i + 1}.de`),
+        own ? "example.com" : `${prefix}10.de`,
+      ];
+      await importSerpPreviewResult(answer(posted[0]!, list("a")));
+      await importSerpPreviewResult(answer(posted[1]!, list("b")));
+      await importSerpPreviewResult(answer(posted[2]!, list("c", true)));
+
+      const dto = await getSerpPreview(owner.id, project.cuid, preview.cuid);
+
+      expect(dto.rows).toHaveLength(10);
+      expect(dto.rows.some((row) => row.isOwn)).toBe(false);
+      expect(dto.ownRank).toBeGreaterThan(10);
+    });
+  });
+
+  it("lists previews without the stored result", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      await startSerpPreview(owner.id, project.cuid, { ...REQUEST, reads: 1 });
+
+      const rows = await serpPreviewRepo.listRecent(project.id, 5);
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).not.toHaveProperty("result");
+    });
+  });
+
+  it("takes only the preview in the export request", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      const { preview } = await startSerpPreview(owner.id, project.cuid, {
+        ...REQUEST,
+        reads: 1,
+      });
+
+      await expect(
+        runExport(owner.id, project.cuid, "serp-preview", {
+          format: "csv",
+          locale: "en",
+          previewCuid: preview.cuid,
+          filters: { runCuid: "-" },
+        }),
+      ).rejects.toMatchObject({ statusCode: 400 });
+      await expect(
+        runExport(owner.id, project.cuid, "serp-preview", {
+          format: "csv",
+          locale: "en",
+        }),
+      ).rejects.toMatchObject({ statusCode: 400 });
     });
   });
 });

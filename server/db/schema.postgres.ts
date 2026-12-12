@@ -2741,7 +2741,7 @@ export const serpPreviews = pgTable(
       scale: 8,
       mode: "number",
     }).notNull(),
-    /** What the posted reads cost, as the provider reported it. */
+    /** What the posted reads cost, as the provider reported it. Instance data: never shown to an owner. */
     costUsd: numeric("cost_usd", {
       precision: 14,
       scale: 8,
@@ -2749,6 +2749,16 @@ export const serpPreviews = pgTable(
     })
       .notNull()
       .default(0),
+    /** What the project was charged for the posted reads: the figure an owner may see. */
+    chargedUsd: numeric("charged_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    /** Why a failed preview failed without a result (`not_posted`, `start_failed`, `no_reads`); null otherwise. */
+    failureReason: text("failure_reason"),
     spendReservationId: bigint("spend_reservation_id", {
       mode: "number",
     }).references(() => spendReservations.id, { onDelete: "set null" }),
@@ -2775,6 +2785,9 @@ export const serpPreviews = pgTable(
       sql`${table.createdAt} DESC`,
     ),
     createdIdx: index("serp_previews_created_idx").on(table.createdAt),
+    reservationIdx: index("serp_previews_spend_reservation_idx").on(
+      table.spendReservationId,
+    ),
   }),
 );
 

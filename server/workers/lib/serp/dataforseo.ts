@@ -603,7 +603,7 @@ export function getTaskStatus(payload: unknown): {
  * A domain as both sides of own-domain matching spell it: punycode (what
  * `new URL().hostname` gives the project side), lower case, without `www.`.
  */
-function comparableDomain(domain: string): string {
+export function comparableDomain(domain: string): string {
   return (domainToASCII(domain) || domain.toLowerCase()).replace(/^www\./, "");
 }
 

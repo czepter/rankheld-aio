@@ -17,6 +17,8 @@ CREATE TABLE "serp_previews" (
 	"result" jsonb,
 	"expected_usd" numeric(14, 8) NOT NULL,
 	"cost_usd" numeric(14, 8) DEFAULT 0 NOT NULL,
+	"charged_usd" numeric(14, 8) DEFAULT 0 NOT NULL,
+	"failure_reason" text,
 	"spend_reservation_id" bigint,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"completed_at" timestamp with time zone,
@@ -51,6 +53,7 @@ ALTER TABLE "serp_preview_reads" ADD CONSTRAINT "serp_preview_reads_preview_id_s
 CREATE UNIQUE INDEX "serp_previews_pending_key_unique" ON "serp_previews" USING btree ("project_id","normalized_keyword","location_code","language_code","device","depth") WHERE "state" = 'pending';--> statement-breakpoint
 CREATE INDEX "serp_previews_project_created_idx" ON "serp_previews" USING btree ("project_id","created_at" DESC);--> statement-breakpoint
 CREATE INDEX "serp_previews_created_idx" ON "serp_previews" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "serp_previews_spend_reservation_idx" ON "serp_previews" USING btree ("spend_reservation_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "serp_preview_reads_provider_task_unique" ON "serp_preview_reads" USING btree ("provider_task_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "serp_preview_reads_preview_seq_unique" ON "serp_preview_reads" USING btree ("preview_id","seq");--> statement-breakpoint
 CREATE INDEX "serp_preview_reads_posted_idx" ON "serp_preview_reads" USING btree ("posted_at") WHERE "state" = 'posted';

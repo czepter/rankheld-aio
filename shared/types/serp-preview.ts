@@ -13,7 +13,8 @@ export type SerpPreviewRequestBody = {
   locationCode: number;
   languageCode: string;
   device?: SerpKeywordDevice;
-  depth?: SerpPreviewDepth;
+  /** 10 or 100; the service refuses anything else. */
+  depth?: number;
   reads?: number;
   /** Start only: the most the caller agrees to pay. */
   maxCostUsd?: number;
@@ -46,8 +47,15 @@ export type SerpPreviewDto = {
   /** The fused rank of the best-ranked own row; null when the own domain is not in the rows. */
   ownRank: number | null;
   competitors: { domain: string; label: string | null }[];
-  /** What the posted reads cost, as the provider reported it. */
-  costUsd: number;
+  /**
+   * What the project was charged for the posted reads. Null when the instance
+   * hides amounts from owners (`spend.ownersSeeAmounts`).
+   */
+  chargedUsd: number | null;
+  /** The rows are fused from the reads that arrived so far; a read is still open. */
+  provisional: boolean;
+  /** Why a failed preview has no result (`not_posted`, `start_failed`, `no_reads`); null otherwise. */
+  failureReason: string | null;
   /**
    * True for a stored result that is still inside its lifetime: opening it
    * again is free. False while pending, after expiry and for a failed preview.

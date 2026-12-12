@@ -162,6 +162,19 @@ describe("serpPreviewEstimate", () => {
   });
 });
 
+describe("fuseSerpReads domain keying", () => {
+  it("keys domains with the given function, so two spellings are one row", () => {
+    const rows = fuseSerpReads(
+      [[item(1, "Bäcker.de")], [item(2, "xn--bcker-kva.de")]],
+      undefined,
+      undefined,
+      (domain) => (domain === "Bäcker.de" ? "xn--bcker-kva.de" : domain),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ readsPresent: 2, bestRank: 1 });
+  });
+});
+
 describe("closeSerpPreviewState", () => {
   it("stays pending while a read is posted", () => {
     expect(closeSerpPreviewState(["ok", "posted"])).toBe("pending");
@@ -171,6 +184,14 @@ describe("closeSerpPreviewState", () => {
   });
   it("is partial with 2 usable reads and 1 failed", () => {
     expect(closeSerpPreviewState(["ok", "ok", "failed"])).toBe("partial");
+  });
+  it("closes with the reads it has once it waited long enough, a posted read counting as not usable", () => {
+    const waited = { waitedLongEnough: true };
+    expect(closeSerpPreviewState(["ok", "ok", "posted"], waited)).toBe(
+      "partial",
+    );
+    expect(closeSerpPreviewState(["posted", "failed"], waited)).toBe("failed");
+    expect(closeSerpPreviewState(["ok", "posted"])).toBe("pending");
   });
   it("is failed with no usable read, abandoned and empty included", () => {
     expect(closeSerpPreviewState(["failed", "empty", "abandoned"])).toBe(
