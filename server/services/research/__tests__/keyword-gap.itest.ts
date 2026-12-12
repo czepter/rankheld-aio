@@ -19,6 +19,7 @@ import {
   DataForSeoTransportError,
   setDataForSeoTransport,
 } from "#server/infra/provider/dataforseo-http";
+import { ageAnswers, storedFetchTimes } from "#server/test/age-answers";
 import {
   makeDaily,
   makeDailyQuery,
@@ -1256,6 +1257,108 @@ describeIntegration("keyword gap", () => {
         data: { code: "market_not_covered" },
       });
       expect(fake.sent).toHaveLength(0);
+    });
+  });
+
+  describe("old results stay viewable", () => {
+    const run = async () => {
+      const { owner, project } = await setup();
+      const first = await gap.runKeywordGap(owner.id, project.cuid, input());
+      await ageAnswers();
+      return { owner, project, first };
+    };
+    const reopen = async (owner: { id: string }, projectCuid: string, searchCuid: string) => {
+      const opened = await gap.openKeywordGap(owner.id, projectCuid, searchCuid);
+      if (opened.expired) throw new Error("expected a result");
+      return opened;
+    };
+
+    it("reopens after the cache time with all rows, stale per domain, and a price that is not zero", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, first } = await run();
+        const [fetchedAt] = await storedFetchTimes();
+        expect(first.stale).toBe(false);
+        expect(first.domains.map((d) => d.stale)).toEqual([false, false]);
+
+        const opened = await reopen(owner, project.cuid, first.searchCuid!);
+
+        expect(opened.result).toMatchObject({ stale: true, costUsd: 0, complete: true, fetchedAt });
+        expect(opened.result.rows).toEqual(first.rows);
+        expect(opened.result.domains.map((d) => d.stale)).toEqual([true, true]);
+        expect(opened.result.domains.every((d) => d.fetchedAt! >= fetchedAt!)).toBe(true);
+        // What a run would cost now: the old blocks are not free.
+        expect(opened.estimate).toMatchObject({ cached: false });
+        expect(opened.estimate!.expectedUsd).toBeGreaterThan(0);
+        expect(rankedCalls()).toHaveLength(2);
+      });
+    });
+
+    it("never prices an expired block at zero, and pays the same comparison again", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, first } = await run();
+
+        const estimate = await gap.estimateKeywordGap(owner.id, project.cuid, input());
+        expect(estimate.cached).toBe(false);
+        expect(estimate.domains.map((d) => d.cachedBlocks)).toEqual([0, 0]);
+        await expect(
+          gap.runKeywordGap(owner.id, project.cuid, input(), { maxCostUsd: 0 }),
+        ).rejects.toMatchObject({ statusCode: 422, data: { code: "cost_above_max" } });
+        const again = await gap.runKeywordGap(owner.id, project.cuid, input());
+
+        expect(again.costUsd).toBeGreaterThan(0);
+        expect(rankedCalls()).toHaveLength(4);
+        const opened = await reopen(owner, project.cuid, first.searchCuid!);
+        expect(opened).toMatchObject({ estimate: null });
+        expect(opened.result.stale).toBe(false);
+      });
+    });
+
+    it("keeps each domain's own age when only one was refreshed", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, first } = await run();
+        fake.failWhen = (call) =>
+          call.body.target === "rivale.de" ? { statusCode: 50000, cost: 0 } : null;
+
+        await gap.runKeywordGap(owner.id, project.cuid, input());
+
+        const opened = await reopen(owner, project.cuid, first.searchCuid!);
+        expect(opened.result.rows).toEqual(first.rows);
+        expect(opened.result.domains.map((d) => d.stale)).toEqual([false, true]);
+        expect(opened.result.stale).toBe(true);
+        expect(opened.result.fetchedAt).toBe(opened.result.domains[1]!.fetchedAt);
+        expect(opened.result.domains[0]!.fetchedAt! > opened.result.domains[1]!.fetchedAt!).toBe(true);
+      });
+    });
+
+    it("exports an old comparison and saves from it without overwriting newer metrics", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, first } = await run();
+        const [fetchedAt] = await storedFetchTimes();
+
+        const file = await exporter.exportKeywordGap(owner.id, project.cuid, {
+          searchCuid: first.searchCuid!,
+          format: "csv",
+          locale: "en",
+        });
+        expect(file.rows).toBe(first.rows.length);
+        expect(file.fileName).toContain(`-${fetchedAt!.slice(0, 10)}.csv`);
+
+        const save = (keyword: string) =>
+          saved.saveKeywords(owner.id, project.cuid, {
+            from: { kind: "competitor", searchCuid: first.searchCuid! },
+            keywords: [keyword],
+          });
+        expect(await save("shared ok")).toEqual({ created: 1, updated: 0, withoutMetrics: 0 });
+        const [old] = await db.select().from(projectKeywordMetrics);
+        expect(old!.fetchedAt.getTime()).toBeLessThan(Date.now() - 2 * 86_400_000);
+
+        const newer = new Date();
+        await db.update(projectKeywordMetrics).set({ volume: 7, fetchedAt: newer });
+        await save("shared ok");
+        const [kept] = await db.select().from(projectKeywordMetrics);
+        expect(kept).toMatchObject({ volume: 7, fetchedAt: newer });
+        expect(rankedCalls()).toHaveLength(2);
+      });
     });
   });
 });

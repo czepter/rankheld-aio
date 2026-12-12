@@ -14,6 +14,7 @@ import {
   DataForSeoTransportError,
   setDataForSeoTransport,
 } from "#server/infra/provider/dataforseo-http";
+import { ageAnswers, storedFetchTimes } from "#server/test/age-answers";
 import {
   makeProject,
   makeTrackedCompetitor,
@@ -34,6 +35,7 @@ const { updateInstanceSettings } =
   await import("#server/services/settings/instance-settings");
 const discovery = await import("../competitor-discovery");
 const exporter = await import("../competitor-research-export");
+const history = await import("../history");
 
 const DE = 2276;
 let fake: FakeBehaviour;
@@ -872,6 +874,85 @@ describeIntegration("competitor discovery", () => {
           statusCode: 400,
           data: { code: "too_many_domains" },
         });
+      });
+    });
+  });
+
+  describe("old results stay viewable", () => {
+    const run = async () => {
+      const { owner, project } = await setup();
+      const first = await discovery.runCompetitorDiscovery(owner.id, project.cuid, input());
+      await ageAnswers();
+      return { owner, project, first };
+    };
+    const reopen = async (owner: { id: string }, projectCuid: string, searchCuid: string) => {
+      const opened = await discovery.openCompetitorDiscovery(owner.id, projectCuid, searchCuid);
+      if (opened.expired) throw new Error("expected a result");
+      return opened.result;
+    };
+
+    it("reopens a search after its cache time, stale, with the original date and without a call", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, first } = await run();
+        const [fetchedAt] = await storedFetchTimes();
+        expect(first.stale).toBe(false);
+
+        const result = await reopen(owner, project.cuid, first.searchCuid!);
+
+        expect(result).toMatchObject({ stale: true, fetchedAt, costUsd: 0, cached: true });
+        expect(result.domains).toEqual(first.domains);
+        expect(calls()).toHaveLength(1);
+        const [entry] = await history.listSearches(owner.id, project.cuid, "competitors");
+        expect(entry!.viewable).toBe(true);
+      });
+    });
+
+    it("prices and pays the same search again, then reopens it fresh", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, first } = await run();
+
+        const estimate = await discovery.estimateCompetitorDiscovery(owner.id, project.cuid, input());
+        expect(estimate.cached).toBe(false);
+        expect(estimate.expectedUsd).toBeGreaterThan(0);
+        const again = await discovery.runCompetitorDiscovery(owner.id, project.cuid, input());
+
+        expect(again).toMatchObject({ cached: false, stale: false });
+        expect(calls()).toHaveLength(2);
+        expect((await reopen(owner, project.cuid, first.searchCuid!)).stale).toBe(false);
+      });
+    });
+
+    it("keeps the old result readable when the refresh fails", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, first } = await run();
+        setDataForSeoTransport(async () => {
+          throw new DataForSeoTransportError("connection", "offline", null, "/");
+        });
+
+        await expect(
+          discovery.runCompetitorDiscovery(owner.id, project.cuid, input()),
+        ).rejects.toThrow();
+
+        const result = await reopen(owner, project.cuid, first.searchCuid!);
+        expect(result.stale).toBe(true);
+        expect(result.domains).toEqual(first.domains);
+      });
+    });
+
+    it("exports an old result with the date of its data", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, first } = await run();
+        const [fetchedAt] = await storedFetchTimes();
+
+        const file = await exporter.exportCompetitorDiscovery(owner.id, project.cuid, {
+          searchCuid: first.searchCuid!,
+          format: "csv",
+          locale: "en",
+        });
+
+        expect(file.rows).toBe(first.domains.length);
+        expect(file.fileName).toContain(`-${fetchedAt!.slice(0, 10)}.csv`);
+        expect(calls()).toHaveLength(1);
       });
     });
   });

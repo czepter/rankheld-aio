@@ -43,6 +43,7 @@ import {
 
 import { resolveCompetitorMarket, marketOf } from "./competitor-market";
 import { recordSearch } from "./history";
+import { linkSearchAnswers } from "./search-answers";
 import {
   forOwner,
   ownerAmountsVisible,
@@ -365,6 +366,7 @@ async function recordDiscovery(
   r: Resolved,
   rows: number,
   costUsd: number,
+  answerKey: string | null = null,
 ): Promise<string | null> {
   try {
     const { excludeDomains: _x, useBlocklist: _b, ...identity } = r.params;
@@ -378,6 +380,7 @@ async function recordDiscovery(
       // A failed run (0 rows) keeps the count of the earlier one.
       resultRows: rows > 0 ? rows : undefined,
       costUsd,
+      answerKeys: [answerKey],
     });
     return saved.cuid;
   } catch (error) {
@@ -393,6 +396,7 @@ async function buildResult(
     costUsd: number;
     cached: boolean;
     fetchedAt: Date;
+    stale: boolean;
     searchCuid: string | null;
     visible: boolean;
   },
@@ -409,6 +413,7 @@ async function buildResult(
     amountsVisible: meta.visible,
     cached: meta.cached,
     fetchedAt: meta.fetchedAt.toISOString(),
+    stale: meta.stale,
     searchCuid: meta.searchCuid,
   };
 }
@@ -446,11 +451,13 @@ export async function runCompetitorDiscovery(
     r,
     result.data.rows.length,
     result.costUsd,
+    result.answerKey,
   );
   return buildResult(r, result.data, {
     costUsd: result.costUsd,
     cached: result.cached,
     fetchedAt: result.fetchedAt,
+    stale: false,
     searchCuid,
     visible,
   });
@@ -463,9 +470,10 @@ function storedParamsOf(
 }
 
 /**
- * Reopens a search from the cache. The answer still cached: the full result,
- * `cached` and free. Otherwise `expired` with the price of searching again. A
- * read never pays, never needs credentials and writes no ledger entry.
+ * Reopens a search from its stored answer: the full result, `cached` and free,
+ * with `stale` once it is past its cache time. Only when nothing is stored any
+ * more the answer is `expired` with the price of searching again. A read never
+ * pays, never needs credentials and writes no ledger entry.
  */
 export async function openCompetitorDiscovery(
   actor: Actor,
@@ -488,7 +496,9 @@ export async function openCompetitorDiscovery(
     useBlocklist: stored.useBlocklist,
   });
   const visible = await ownerAmountsVisible(actor);
-  const hit = await fetchSerpCompetitors.peek(r.ctx, r.call);
+  const hit = await fetchSerpCompetitors.peek(r.ctx, r.call, {
+    allowExpired: true,
+  });
   if (!hit) {
     return {
       expired: true,
@@ -497,12 +507,14 @@ export async function openCompetitorDiscovery(
     };
   }
   if (options.touch !== false) await researchSearchRepo.touch(row.id);
+  await linkSearchAnswers(project.id, row.id, [hit.answerKey]);
   return {
     expired: false,
     result: await buildResult(r, hit.data, {
       costUsd: 0,
       cached: true,
       fetchedAt: hit.fetchedAt,
+      stale: hit.stale,
       searchCuid: row.cuid,
       visible,
     }),

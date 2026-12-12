@@ -99,6 +99,8 @@ export type DiscoveryResult = {
   amountsVisible: boolean;
   cached: boolean;
   fetchedAt: string;
+  /** The answer is past its cache time: searching again pays again. */
+  stale: boolean;
   searchCuid: string | null;
 };
 
@@ -254,6 +256,10 @@ export type GapDomainInfo = {
   truncated: boolean;
   /** Blocks of this domain that are not loaded and would be needed to finish. */
   missingBlocks: number;
+  /** The oldest of this domain's loaded blocks; null without one. */
+  fetchedAt: string | null;
+  /** A loaded block is past its cache time: running again pays for it. */
+  stale: boolean;
   error?: ResearchErrorInfo;
 };
 
@@ -291,7 +297,10 @@ export type GapResult = {
   amountsVisible: boolean;
   /** Nothing was fetched from the provider by this call. */
   cached: boolean;
+  /** The oldest of all loaded blocks; each domain carries its own. */
   fetchedAt: string | null;
+  /** Some loaded block is past its cache time. */
+  stale: boolean;
   searchCuid: string | null;
 };
 

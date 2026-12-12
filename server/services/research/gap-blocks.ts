@@ -2,13 +2,20 @@ import { componentLogger } from "#server/infra/logger";
 import { ServiceError } from "#server/services/errors";
 import { fetchRankedKeywords } from "#server/services/provider/calls/domain-research";
 import { domainResearchEstimate } from "#server/services/provider/calls/domain-research-price";
-import type { RankedKeywordItem } from "#server/services/provider/calls/domain-research-parse";
+import type {
+  RankedKeywordItem,
+  RankedKeywordsAnswer,
+} from "#server/services/provider/calls/domain-research-parse";
 import type { RankedKeywordsParams } from "#server/services/provider/calls/domain-research-request";
 import {
   CostAboveMaxError,
   ProviderError,
 } from "#server/services/provider/errors";
-import type { ProviderCallContext } from "#server/services/provider/types";
+import type {
+  ProviderCachedResult,
+  ProviderCallContext,
+  ProviderStoredResult,
+} from "#server/services/provider/types";
 import { SpendLimitReachedError } from "#server/services/spend/errors";
 import { GAP_BLOCK_ROWS } from "~~/shared/types/competitor-research";
 
@@ -24,10 +31,11 @@ const log = componentLogger("keywordGap");
  * a second comparison that shares a domain pays only for the blocks it does not
  * hold, and a later block that fails leaves the earlier, paid blocks readable.
  *
- * The same walk runs two ways, only the fetcher differs:
+ * The same walk runs three ways, only the fetcher differs:
  *
- *   run   calls the provider through the gateway, inside one running budget
- *   peek  reads the cache only: estimate, reopen and export. Never pays.
+ *   run     calls the provider through the gateway, inside one running budget
+ *   peek    reads the live cache only: what a run would cost. Never pays.
+ *   stored  reads what was paid for, expired or not: reopen and export.
  *
  * The order of a run is a chain of dependencies, and a paid call is never
  * sent after one it depends on failed: the own domain's first block first (the
@@ -48,6 +56,10 @@ export type BlockOutcome =
       cached: boolean;
       costUsd: number;
       fetchedAt: Date;
+      /** Past its cache time; only `storedFetcher` finds such a block. */
+      stale: boolean;
+      /** Key of the stored answer, to keep it readable under the search. */
+      answerKey: string | null;
     }
   | {
       kind: "missing";
@@ -292,14 +304,40 @@ export function summarizeDomain(
 
 // ------------------------------------------------------------------- fetchers
 
-/** A read of the cache: the block, or what it would cost. Never pays, writes no ledger entry. */
+/** A read of the live cache: the block, or what it would cost. Never pays, writes no ledger entry. */
 export function peekFetcher(
   ctx: ProviderCallContext,
   market: Market,
 ): BlockFetcher {
+  return readFetcher(ctx, market, (params) =>
+    fetchRankedKeywords.peek(ctx, params),
+  );
+}
+
+/** A read of what was paid for, expired or not. Never use it to price a run. */
+export function storedFetcher(
+  ctx: ProviderCallContext,
+  market: Market,
+): BlockFetcher {
+  return readFetcher(ctx, market, (params) =>
+    fetchRankedKeywords.peek(ctx, params, { allowExpired: true }),
+  );
+}
+
+function readFetcher(
+  ctx: ProviderCallContext,
+  market: Market,
+  read: (
+    params: RankedKeywordsParams,
+  ) => Promise<
+    | ProviderCachedResult<RankedKeywordsAnswer>
+    | ProviderStoredResult<RankedKeywordsAnswer>
+    | null
+  >,
+): BlockFetcher {
   return async (host, index, limit) => {
     const params = blockParams(market, host, index, limit);
-    const hit = await fetchRankedKeywords.peek(ctx, params);
+    const hit = await read(params);
     if (hit) {
       return {
         kind: "ok",
@@ -309,6 +347,8 @@ export function peekFetcher(
         cached: true,
         costUsd: 0,
         fetchedAt: hit.fetchedAt,
+        stale: hit.stale ?? false,
+        answerKey: hit.answerKey,
       };
     }
     const price = domainResearchEstimate(limit);
@@ -403,6 +443,8 @@ export function runFetcher(
         cached: result.cached,
         costUsd: result.costUsd,
         fetchedAt: result.fetchedAt,
+        stale: false,
+        answerKey: result.answerKey,
       };
     } catch (error) {
       // A failed call may still have been billed; the budget counts it.
