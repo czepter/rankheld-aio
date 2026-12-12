@@ -20,6 +20,10 @@ import {
 } from "#server/test/analytics-fake-server";
 import { fakeMatomo } from "#server/test/analytics-fake-matomo";
 import { fakePlausible } from "#server/test/analytics-fake-plausible";
+import {
+  FAKE_UMAMI_WEBSITE,
+  fakeUmami,
+} from "#server/test/analytics-fake-umami";
 import { makePage, makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, truncateAll } from "#server/test/harness";
 import { ServiceError } from "#server/services/errors";
@@ -123,6 +127,18 @@ const CASES: SourceCase[] = [
     keyEvents: null,
     revenue: null,
     fake: fakePlausible,
+  },
+  {
+    provider: "umami",
+    name: "Umami",
+    baseUrl: "https://umami.example.test",
+    siteId: FAKE_UMAMI_WEBSITE,
+    timeZone: "Europe/Berlin",
+    engagementBasis: null,
+    engaged: { day: null, page: null },
+    keyEvents: null,
+    revenue: null,
+    fake: fakeUmami,
   },
 ];
 
@@ -641,5 +657,49 @@ describeIntegration("analytics sources reached with a token", () => {
         )
       ).data,
     ).toMatchObject({ code: "analytics_plan_required" });
+  });
+
+  it("tells an old Umami, a bad key and a foreign website apart", async () => {
+    const input = {
+      provider: "umami" as const,
+      hosting: "own" as const,
+      baseUrl: "https://umami.example.test",
+      token: TOKEN,
+    };
+    fakeAnalyticsServer(
+      fakeUmami({ token: TOKEN, days: days(), tooOld: true }),
+    );
+    expect(
+      (await failureOf(createTokenConnection(userId, input))).data,
+    ).toMatchObject({ code: "analytics_version_unsupported" });
+
+    const server = fakeAnalyticsServer(
+      fakeUmami({ token: TOKEN, days: days() }),
+    );
+    const created = await createTokenConnection(userId, input);
+    expect(created.sites).toMatchObject([
+      { siteId: FAKE_UMAMI_WEBSITE, siteName: "Shop" },
+    ]);
+    // A website the key may not read is not a reason to ask for a new key.
+    expect(
+      (
+        await failureOf(
+          connectAnalyticsSource(userId, projectCuid, {
+            provider: "umami",
+            connectionId: created.id,
+            siteId: "00000000-0000-4000-8000-000000000000",
+            timeZone: "Europe/Berlin",
+          }),
+        )
+      ).data,
+    ).toMatchObject({ code: "analytics_property_not_accessible" });
+    // The key is never part of the version probe.
+    expect(
+      server.requests
+        .filter((r) => r.url.pathname.endsWith("/me/api-keys"))
+        .map((r) => r.headers.authorization),
+    ).toEqual([]);
+    const [connection] = await db.select().from(analyticsTokenConnections);
+    expect(connection!.reauthRequiredAt).toBeNull();
   });
 });

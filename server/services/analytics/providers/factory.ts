@@ -6,6 +6,7 @@ import { createMatomoProvider } from "./matomo";
 import { createPlausibleProvider } from "./plausible";
 import { analyticsSource } from "./registry";
 import type { AnalyticsProvider, AnalyticsRateLimit } from "./types";
+import { createUmamiProvider } from "./umami";
 
 /** What it takes to talk to one token connection. */
 export type AnalyticsTokenCredentials = {
@@ -31,23 +32,22 @@ export type AnalyticsAdapter = (
   context: AnalyticsAdapterContext,
 ) => AnalyticsProvider;
 
-const ADAPTERS: Partial<Record<AnalyticsTokenProviderId, AnalyticsAdapter>> = {
+const ADAPTERS: Record<AnalyticsTokenProviderId, AnalyticsAdapter> = {
   matomo: createMatomoProvider,
   plausible: createPlausibleProvider,
+  umami: createUmamiProvider,
 };
 
 export function createTokenProvider(
   credentials: AnalyticsTokenCredentials,
 ): AnalyticsProvider {
   const { provider } = credentials;
-  const adapter = ADAPTERS[provider];
-  if (!adapter) throw new Error(`No adapter for ${provider}`);
   const access = analyticsSource(provider).tokenAccess!;
   const rateLimit: AnalyticsRateLimit = {
     key: `analytics:${provider}:${credentials.budgetKey}`,
     ...access.budget,
   };
-  return adapter({
+  return ADAPTERS[provider]({
     apiBase: analyticsApiBase(provider, credentials.baseUrl),
     token: credentials.token,
     httpOptions: {

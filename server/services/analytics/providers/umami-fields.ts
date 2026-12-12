@@ -1,0 +1,41 @@
+/**
+ * Everything that names an Umami endpoint, parameter or field.
+ *
+ * UNVERIFIED: written from Umami's public documentation and source code (3.5),
+ * not confirmed against a live account or installation. Open in particular:
+ * - an installation older than 3.4.0 is recognised by the key settings route
+ *   not existing (404) there;
+ * - a `referrer` filter on the stats and entry page routes counts the visits
+ *   that arrived with such a referrer;
+ * - the answer for a website the key may not read is 401, as for a bad key;
+ * - the hosted service takes the same key header and routes under `/v1`, with
+ *   50 calls in 15 seconds.
+ */
+
+export const UMAMI_WEBSITES_PATH = "/websites";
+/** Exists from 3.4.0 on; asked without a key. */
+export const UMAMI_VERSION_PROBE_PATH = "/me/api-keys";
+
+export const UMAMI_PAGE_SIZE = 500;
+export const UMAMI_SITES_PAGE_SIZE = 100;
+
+/**
+ * The search engines Umami itself counts as search. There is no channel filter,
+ * so organic search is "referrer is one of these": a paid click whose medium
+ * is not marked in the address is counted as well.
+ */
+export const UMAMI_SEARCH_DOMAINS = [
+  "baidu.com",
+  "bing.com",
+  "duckduckgo.com",
+  "ecosia.org",
+  "google.",
+  "msn.com",
+  "search.brave.com",
+  "yandex.",
+] as const;
+
+/** The value of the `referrer` filter: `re.` marks a regular expression. */
+export const UMAMI_ORGANIC_REFERRER = `re.${UMAMI_SEARCH_DOMAINS.map((domain) =>
+  domain.replaceAll(".", "\\."),
+).join("|")}`;
