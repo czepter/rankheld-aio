@@ -67,6 +67,8 @@ globalThis.__dbClient = db.$client;
 const TABLES = [
   "audit_lighthouse_runs",
   "cwv_run_details",
+  // Page-level search opportunities (RANKH-66). Cascades from "projects".
+  "search_opportunities",
   "recommendation_steps",
   "recommendation_cards",
   "recommendation_rules",

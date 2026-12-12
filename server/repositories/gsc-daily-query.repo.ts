@@ -1854,3 +1854,163 @@ export async function previewBrandMatches(
     totalClicks: Number(rows[0]!.totalClicks),
   };
 }
+
+export type OpportunityPairBand = {
+  minPosition: number;
+  maxPosition: number;
+  minImpressions: number;
+  /** Pairs returned per page, most impressions first. */
+  topPerPage: number;
+};
+
+/**
+ * One row of {@link opportunityPairs}: a candidate (query, page) pair of the
+ * window together with the totals of ALL candidate pairs of its page.
+ */
+export type OpportunityPairRow = {
+  /** The variant of the page with the most impressions. */
+  pageUrl: string;
+  pageId: number | null;
+  query: string;
+  impressions: number;
+  clicks: number;
+  position: number;
+  /** Sum of impressions of the page's candidate pairs. */
+  pageImpressions: number;
+  /** Sum of `impressions × position` of the page's candidate pairs. */
+  pagePositionWeight: number;
+  /** Number of candidate pairs of the page. */
+  pagePairs: number;
+};
+
+/**
+ * Candidate (query, page) pairs of a window, for the page-level search
+ * opportunities (RANKH-66), in ONE statement.
+ *
+ * URL variants are one page: `http`/`https`, a leading `www.`, the case of
+ * the host, a trailing slash and a `#fragment` are removed to form a page
+ * key, and the rows of the variants are summed (impressions and clicks) with
+ * an impression-weighted position. The representative URL is the variant with
+ * the most impressions. LIMIT OF THE RULE: a `?query` string is part of the
+ * key, so `/p?a=1` and `/p?a=2` stay separate pages (Search Console reports
+ * them separately and Rankheld cannot tell which parameters change content).
+ *
+ * A pair is a candidate when its position over the whole window, after that
+ * merge, lies in the band and it has enough impressions; the band is checked
+ * on the aggregate, never on daily rows (see striking-distance.ts). Page
+ * totals are computed with window functions over the candidate pairs, and
+ * only the `topPerPage` pairs of each page leave the database, so the result
+ * grows with the number of pages, not with the number of queries.
+ *
+ * `position` is cast to double before it is multiplied: the column is `real`,
+ * and a float4 product would put a pair at 4.0 just below the lower edge.
+ */
+export async function opportunityPairs(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  band: OpportunityPairBand,
+): Promise<OpportunityPairRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  const rows = await db.execute(sql`
+    WITH by_url AS (
+      SELECT
+        ${gscDailyQueryPage.pageUrl} AS page_url,
+        ${gscDailyQueryPage.query} AS query,
+        MAX(${gscDailyQueryPage.pageId}) AS page_id,
+        SUM(${gscDailyQueryPage.impressions})::float8 AS impressions,
+        SUM(${gscDailyQueryPage.clicks})::float8 AS clicks,
+        SUM(${gscDailyQueryPage.position}::float8
+              * GREATEST(${gscDailyQueryPage.impressions}, 1)) AS position_weight,
+        SUM(GREATEST(${gscDailyQueryPage.impressions}, 1))::float8 AS weight
+      FROM ${gscDailyQueryPage}
+      WHERE ${inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds)}
+        AND ${gscDailyQueryPage.date} >= ${startDate}
+        AND ${gscDailyQueryPage.date} <= ${endDate}
+      GROUP BY ${gscDailyQueryPage.pageUrl}, ${gscDailyQueryPage.query}
+    ),
+    parts AS (
+      SELECT
+        by_url.*,
+        regexp_replace(split_part(page_url, '#', 1),
+          '^[a-zA-Z][a-zA-Z0-9+.-]*://(www\\.)?', '', 'i') AS rest
+      FROM by_url
+    ),
+    keyed AS (
+      SELECT
+        parts.*,
+        lower(split_part(split_part(rest, '?', 1), '/', 1))
+          || rtrim(substr(split_part(rest, '?', 1),
+               length(split_part(split_part(rest, '?', 1), '/', 1)) + 1), '/')
+          || CASE WHEN strpos(rest, '?') > 0
+                  THEN substr(rest, strpos(rest, '?')) ELSE '' END
+          AS page_key
+      FROM parts
+    ),
+    pairs AS (
+      SELECT
+        page_key,
+        query,
+        MAX(page_id) AS page_id,
+        SUM(impressions) AS impressions,
+        SUM(clicks) AS clicks,
+        SUM(position_weight) / NULLIF(SUM(weight), 0) AS position
+      FROM keyed
+      GROUP BY page_key, query
+    ),
+    candidates AS (
+      SELECT * FROM pairs
+      WHERE position >= ${band.minPosition}
+        AND position <= ${band.maxPosition}
+        AND impressions >= ${band.minImpressions}
+    ),
+    representative AS (
+      SELECT DISTINCT ON (k.page_key) k.page_key, k.page_url
+      FROM keyed k
+      JOIN candidates c ON c.page_key = k.page_key AND c.query = k.query
+      GROUP BY k.page_key, k.page_url
+      ORDER BY k.page_key, SUM(k.impressions) DESC, k.page_url ASC
+    ),
+    ranked AS (
+      SELECT
+        page_key, query, impressions, clicks, position,
+        MAX(page_id) OVER page AS page_id,
+        SUM(impressions) OVER page AS page_impressions,
+        SUM(impressions * position) OVER page AS page_position_weight,
+        COUNT(*) OVER page AS page_pairs,
+        ROW_NUMBER() OVER (
+          PARTITION BY page_key
+          ORDER BY impressions DESC, clicks DESC, query ASC
+        ) AS rn
+      FROM candidates
+      WINDOW page AS (PARTITION BY page_key)
+    )
+    SELECT
+      representative.page_url AS "pageUrl",
+      ranked.page_id AS "pageId",
+      ranked.query,
+      ranked.impressions,
+      ranked.clicks,
+      ranked.position,
+      ranked.page_impressions AS "pageImpressions",
+      ranked.page_position_weight AS "pagePositionWeight",
+      ranked.page_pairs::int AS "pagePairs"
+    FROM ranked
+    JOIN representative ON representative.page_key = ranked.page_key
+    WHERE ranked.rn <= ${band.topPerPage}
+    ORDER BY representative.page_url ASC, ranked.rn ASC
+  `);
+
+  return (rows as unknown as Array<Record<string, unknown>>).map((row) => ({
+    pageUrl: String(row.pageUrl),
+    pageId: row.pageId === null ? null : Number(row.pageId),
+    query: String(row.query),
+    impressions: Number(row.impressions),
+    clicks: Number(row.clicks),
+    position: Number(row.position),
+    pageImpressions: Number(row.pageImpressions),
+    pagePositionWeight: Number(row.pagePositionWeight),
+    pagePairs: Number(row.pagePairs),
+  }));
+}

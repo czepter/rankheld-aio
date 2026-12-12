@@ -27,6 +27,7 @@ import { processOnpageRollup } from "./processors/onpage-rollup";
 import { processRankingSummary } from "./processors/ranking-summary";
 import { processRankingAlerts } from "./processors/ranking-alerts";
 import { processRecommendations } from "./processors/recommendations";
+import { processSearchOpportunities } from "./processors/search-opportunities";
 import { processCacheWarm } from "./processors/cache-warm";
 import { processSerpEnqueue } from "./processors/serp-enqueue";
 import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
@@ -58,6 +59,7 @@ import {
   scheduleGscSiteHealth,
   scheduleDailyMaintenance,
   scheduleGaIncremental,
+  scheduleDailySearchOpportunities,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -121,6 +123,10 @@ export async function startWorkers() {
   queueWorkers.push(createWorker("ranking-alerts", processRankingAlerts, 1));
 
   queueWorkers.push(createWorker("recommendations", processRecommendations, 2));
+
+  queueWorkers.push(
+    createWorker("search-opportunities", processSearchOpportunities, 2),
+  );
 
   queueWorkers.push(createWorker("cache-warm", processCacheWarm, 4));
 
@@ -206,6 +212,8 @@ export async function startWorkers() {
     cronJobs.push(maintenanceCron);
     const gaIncrementalCron = await scheduleGaIncremental();
     cronJobs.push(gaIncrementalCron);
+    const searchOpportunitiesCron = await scheduleDailySearchOpportunities();
+    cronJobs.push(searchOpportunitiesCron);
     log.info({ schedules: cronJobs.length }, "cron schedules registered");
   } catch (error) {
     log.error({ err: error }, "failed to set up cron schedules");

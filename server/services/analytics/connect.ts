@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 
 import * as gaConnectionRepo from "#server/repositories/ga-connection.repo";
 import * as gaDailyRepo from "#server/repositories/ga-daily.repo";
+import * as searchOpportunityRepo from "#server/repositories/search-opportunity.repo";
 import * as gaPropertyRepo from "#server/repositories/ga-property.repo";
 import { componentLogger } from "#server/infra/logger";
 import { ServiceError } from "#server/services/errors";
@@ -363,6 +364,10 @@ export async function disconnectProjectAnalytics(args: {
       gaConnectionId: null,
     });
   }
+
+  // The page ranking of RANKH-66 stands on the analytics numbers. Without a
+  // connection it must show nothing, whether or not the stored days stay.
+  await searchOpportunityRepo.deleteForProject(project.id);
 
   // Tokens go when no other project uses the connection. The grant at Google
   // is revoked only when nothing else of the user depends on it (shared with

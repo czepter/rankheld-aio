@@ -94,6 +94,7 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
       date_range: { from: "2026-01-01", to: "2026-01-31" },
     }),
   },
+  rankheld_list_page_opportunities: { input: onlyProject },
   rankheld_get_annotation_timeline: { input: onlyProject },
   rankheld_get_measure_board: { input: onlyProject },
   rankheld_create_annotation: {

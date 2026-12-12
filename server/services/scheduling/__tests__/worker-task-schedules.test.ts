@@ -24,6 +24,8 @@ describe("worker task schedules", () => {
       "daily-onpage-rollup",
       "gsc-site-health",
       "daily-maintenance",
+      "ga-incremental",
+      "daily-search-opportunities",
     ]);
     expect(schedules[0]).toMatchObject({
       id: "daily-page-discovery",
@@ -484,6 +486,90 @@ describe("worker task schedules", () => {
         status: "success",
         summary: { queued: 1, skipped: 0 },
       }),
+    );
+  });
+
+  it("queues a manual search opportunities run as a single fan-out job", async () => {
+    const add = vi.fn(async () => undefined);
+    const recordAuditEvent = vi.fn(async () => true);
+
+    const { triggerWorkerTaskSchedule } =
+      await import("../worker-task-schedules");
+
+    const result = await triggerWorkerTaskSchedule(
+      "daily-search-opportunities",
+      {
+        listProperties: vi.fn(),
+        listProjects: vi.fn(),
+        queues: { searchOpportunities: { add } } as never,
+        recordAuditEvent,
+        now: () => 1780783200000,
+      },
+    );
+
+    expect(result).toEqual({
+      scheduleId: "daily-search-opportunities",
+      queued: 1,
+      skipped: 0,
+    });
+    expect(add).toHaveBeenCalledWith(
+      "search-opportunities-manual-1780783200000",
+      { triggeredBy: "admin-manual" },
+    );
+    expect(recordAuditEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "queued",
+        queueName: "search-opportunities",
+      }),
+    );
+  });
+
+  it("queues a manual Google Analytics sync, skipping properties that cannot sync", async () => {
+    const ok = { id: 1, projectId: 100, backfillStatus: "completed" };
+    const add = vi.fn(async () => undefined);
+    const recordAuditEvent = vi.fn(async () => true);
+
+    const { triggerWorkerTaskSchedule } =
+      await import("../worker-task-schedules");
+
+    const result = await triggerWorkerTaskSchedule("ga-incremental", {
+      listProperties: vi.fn(),
+      listProjects: vi.fn(),
+      listGaProperties: vi.fn(async () => [
+        {
+          ...ok,
+          disconnectedAt: null,
+          gaConnection: { reauthRequiredAt: null },
+        },
+        {
+          ...ok,
+          id: 2,
+          disconnectedAt: null,
+          gaConnection: { reauthRequiredAt: new Date() },
+        },
+        {
+          ...ok,
+          id: 3,
+          disconnectedAt: null,
+          backfillStatus: "running",
+          gaConnection: { reauthRequiredAt: null },
+        },
+        { ...ok, id: 4, disconnectedAt: new Date(), gaConnection: null },
+      ]) as never,
+      queues: { gaIncremental: { add } } as never,
+      recordAuditEvent,
+      now: () => 1780783200000,
+    });
+
+    expect(result).toEqual({
+      scheduleId: "ga-incremental",
+      queued: 1,
+      skipped: 3,
+    });
+    expect(add).toHaveBeenCalledWith(
+      "ga-incremental-manual-1-1780783200000",
+      { projectGaPropertyId: 1, projectId: 100, triggeredBy: "admin-manual" },
+      { jobId: "ga-incremental-manual-1-1780783200000" },
     );
   });
 

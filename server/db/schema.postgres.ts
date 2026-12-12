@@ -887,6 +887,70 @@ export const gaDailyLandingPage = pgTable(
   }),
 );
 
+export type SearchOpportunityTopQuery = {
+  query: string;
+  impressions: number;
+  clicks: number;
+  position: number;
+};
+
+// Page-level search opportunities (RANKH-66): one row per candidate page,
+// replaced per project in one transaction by the nightly job. A plain table,
+// not a hypertable: it holds the latest run only, no history.
+export const searchOpportunities = pgTable(
+  "search_opportunities",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** Keyed by URL: a candidate page may have no `pages` row. */
+    pageUrl: text("page_url").notNull(),
+    pageId: integer("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
+    windowStart: date("window_start").notNull(),
+    windowEnd: date("window_end").notNull(),
+    demandImpressions: integer("demand_impressions").notNull(),
+    candidateQueries: integer("candidate_queries").notNull(),
+    avgPosition: real("avg_position").notNull(),
+    /** `key_events` | `engagement_rate`. One basis per project and run. */
+    valueBasis: text("value_basis").notNull(),
+    /** Null: no matched landing-page row (or too few sessions for the rate). */
+    valueRaw: real("value_raw"),
+    demandPct: real("demand_pct").notNull(),
+    /** Null while `value_raw` is null; the value part then counts as 0. */
+    valuePct: real("value_pct"),
+    /** `no_landing_page` | `too_few_sessions`; null while `value_raw` is set. */
+    valueMissingReason: text("value_missing_reason"),
+    reachPct: real("reach_pct").notNull(),
+    score: integer("score").notNull(),
+    topQueries: jsonb("top_queries")
+      .$type<SearchOpportunityTopQuery[]>()
+      .notNull(),
+    /**
+     * How much analytics data the window holds, so a sparse window can be
+     * labelled: first and last day with a landing-page row, and how many
+     * days of the window have one. Null dates and 0 days: none.
+     */
+    gaFirstDay: date("ga_first_day"),
+    gaLastDay: date("ga_last_day"),
+    gaDaysWithData: integer("ga_days_with_data").notNull(),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.projectId, table.pageUrl] }),
+    // Matches the read order (score, demand, URL) so a page of the list is an
+    // index scan; every column is NOT NULL, NULLS LAST is only spelled out so
+    // the query and the index agree.
+    scoreIdx: index("search_opportunities_project_score_idx").on(
+      table.projectId,
+      table.score.desc(),
+      table.demandImpressions.desc(),
+      table.pageUrl,
+    ),
+  }),
+);
+
 // GSC T1 raw hypertables (7 tables, P1 adds 2)
 
 export const gscDaily = pgTable(
