@@ -29,7 +29,7 @@ vi.mock("#server/emails/send", () => ({
   sendEmail: vi.fn(async () => undefined),
 }));
 
-const { getProjectSpend, setProjectSpendLimit } =
+const { getProjectSpend, setProjectSpendLimit, SMALLEST_TASK_USD } =
   await import("../project-spend");
 
 const NOW = new Date("2026-12-10T12:00:00Z");
@@ -88,6 +88,62 @@ describeIntegration("owner spend state", () => {
       expect(after.state).toBe("ok");
       expect(after.scope).toBeNull();
       expect(after.skips).toHaveLength(1);
+    });
+  });
+
+  it("says reached as soon as the guard would skip the cheapest task, not only at the limit", async () => {
+    await withCleanDb(async () => {
+      await admin();
+      const owner = await makeUser();
+      const project = await makeProject({ userId: owner.id });
+      await setProjectSpendLimit(ADMIN, project.cuid, 5);
+      const spend = async (usd: number) => {
+        await db
+          .delete(providerCostDaily)
+          .where(eq(providerCostDaily.projectId, project.id));
+        await db.insert(providerCostDaily).values({
+          day: "2026-12-10",
+          projectId: project.id,
+          provider: "dataforseo",
+          feature: "rank_tracking",
+          chargedUsd: usd,
+          calls: 1,
+        });
+        return getProjectSpend(owner.id, project.cuid, NOW);
+      };
+
+      // Room for exactly one more cheapest task: the guard still posts it.
+      expect((await spend(5 - SMALLEST_TASK_USD)).state).toBe("warning");
+      // A little less room than that: everything is skipped, so say so.
+      const blocked = await spend(5 - SMALLEST_TASK_USD / 2);
+      expect(blocked).toMatchObject({
+        state: "reached",
+        scope: "project_month",
+      });
+    });
+  });
+
+  it("says reached for an instance limit the cheapest task no longer fits under", async () => {
+    await withCleanDb(async () => {
+      await admin();
+      const owner = await makeUser();
+      const project = await makeProject({ userId: owner.id });
+      await updateInstanceSettings(ADMIN, {
+        "spend.instanceDailyUsd": 1,
+      } as never);
+      await db.insert(providerActualDaily).values({
+        day: "2026-12-10",
+        scope: "system",
+        provider: "dataforseo",
+        feature: "rank_tracking",
+        costUsd: 1 - SMALLEST_TASK_USD / 2,
+        calls: 1,
+      });
+
+      expect(await getProjectSpend(owner.id, project.cuid, NOW)).toMatchObject({
+        state: "reached",
+        scope: "instance_day",
+      });
     });
   });
 
