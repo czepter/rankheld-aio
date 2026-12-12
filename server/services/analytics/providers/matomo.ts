@@ -8,7 +8,7 @@ import {
   requireNumber,
   unexpectedAnswer,
 } from "./answers";
-import { AnalyticsClientError } from "./errors";
+import { AnalyticsClientError, isAnalyticsReauthError } from "./errors";
 import type { AnalyticsAdapter } from "./factory";
 import { createAnalyticsHttp } from "./http";
 import {
@@ -104,13 +104,40 @@ export const createMatomoProvider: AnalyticsAdapter = ({
     );
   }
 
+  /**
+   * A request about one site. A site the token may no longer view is refused
+   * like a bad token; the site list tells the two apart.
+   */
+  async function siteCall(
+    method: string,
+    params: Record<string, string>,
+  ): Promise<unknown> {
+    try {
+      return await call(method, params);
+    } catch (refusal) {
+      if (!isAnalyticsReauthError(refusal)) throw refusal;
+      let sites: unknown[];
+      try {
+        sites = asList(await call(MATOMO_METHODS.sites));
+      } catch (error) {
+        throw isAnalyticsReauthError(error) ? refusal : error;
+      }
+      // Nothing left to view is what an anonymous request can look like too.
+      if (sites.length === 0) throw refusal;
+      throw new AnalyticsClientError(
+        "The token cannot view this site",
+        "PROPERTY_NOT_FOUND",
+      );
+    }
+  }
+
   const report = (
     method: string,
     siteId: string,
     window: AnalyticsSyncWindow,
     extra: Record<string, string> = {},
   ) =>
-    call(method, {
+    siteCall(method, {
       idSite: siteId,
       period: "day",
       date: `${window.from},${window.to}`,
@@ -156,7 +183,7 @@ export const createMatomoProvider: AnalyticsAdapter = ({
     },
 
     async getSite(siteId) {
-      const answer = await call(MATOMO_METHODS.site, { idSite: siteId });
+      const answer = await siteCall(MATOMO_METHODS.site, { idSite: siteId });
       const site = Array.isArray(answer) ? answer[0] : answer;
       if (!site) {
         throw new AnalyticsClientError(

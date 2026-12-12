@@ -114,3 +114,43 @@ describe("page loops", () => {
     expect(fetched.notes.otherRow).toBe(true);
   });
 });
+
+describe("a Matomo site the token may not view", () => {
+  const refused = {
+    status: 401,
+    body: { result: "error", message: "You need view access" },
+  };
+  const serveList = (list: FakeAnswer) =>
+    serve(({ params }) =>
+      params.get("method") === "SitesManager.getSitesWithAtLeastViewAccess"
+        ? list
+        : refused,
+    );
+
+  it.each([
+    ["getSite", () => providerOf("matomo").getSite("3")],
+    ["fetchDaily", () => providerOf("matomo").fetchDaily(site, WINDOW)],
+    [
+      "fetchLandingPages",
+      () => providerOf("matomo").fetchLandingPages(site, WINDOW),
+    ],
+  ])("is a missing site, not a refused token (%s)", async (_name, ask) => {
+    const server = serveList({ body: [{ idsite: "4", name: "Other" }] });
+    await expect(ask()).rejects.toMatchObject({ code: "PROPERTY_NOT_FOUND" });
+    expect(server.requests).toHaveLength(2);
+  });
+
+  it("is a refused token when the site list is refused too", async () => {
+    serveList(refused);
+    await expect(providerOf("matomo").getSite("3")).rejects.toMatchObject({
+      code: "AUTH_ERROR",
+    });
+  });
+
+  it("is a refused token when no site is left to view", async () => {
+    serveList({ body: [] });
+    await expect(providerOf("matomo").getSite("3")).rejects.toMatchObject({
+      code: "AUTH_ERROR",
+    });
+  });
+});
