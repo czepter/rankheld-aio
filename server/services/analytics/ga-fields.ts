@@ -26,7 +26,10 @@ export const GA_MAX_ROWS_PER_REQUEST = 250_000;
 /** Rows asked per page while syncing. */
 export const GA_SYNC_PAGE_SIZE = 100_000;
 
-/** Days refetched on every incremental run: recent days still change. */
+/**
+ * The fewest days an incremental run refetches, as recent days still change.
+ * A nightly run fetches one more, see `incrementalWindows`.
+ */
 export const GA_INCREMENTAL_DAYS = 4;
 export const GA_DEFAULT_BACKFILL_MONTHS = 14;
 export const GA_MAX_BACKFILL_MONTHS = 14;

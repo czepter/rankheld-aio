@@ -102,7 +102,7 @@ const QUEUE_DEFINITIONS = {
    * Google Analytics (RANKH-65). The 14-month backfill is month by month and
    * hard-limited by the property's token quota, so, like the Search Console
    * backfill, a retry starts after a minute rather than 5s. The nightly run
-   * refetches four days and takes the defaults.
+   * refetches five days and takes the defaults.
    */
   gaBackfill: {
     name: "ga-backfill",

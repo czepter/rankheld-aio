@@ -66,8 +66,8 @@ export function todayInZone(now: Date, timeZone?: string | null): string {
 }
 
 /**
- * The window an incremental run refetches: the last four days including today.
- * Analytics numbers for recent days still change, so they are fetched again
+ * The shortest window an incremental run refetches: the last four days
+ * including today. Analytics numbers for recent days still change, so they are fetched again
  * on every run and the stored values are replaced.
  */
 export function incrementalWindow(
@@ -116,9 +116,10 @@ export function backfillWindows(
 }
 
 /**
- * Everything an incremental run fetches: the last four days and, after an
- * outage, every day back to three days before the last successful run. Never
- * further back than the backfill reaches.
+ * Everything an incremental run fetches: every day back to three days before
+ * the day of the last successful run, and at least the last four days. A
+ * nightly run so fetches five days; after an outage it reaches further back,
+ * never further than the backfill.
  */
 export function incrementalWindows(
   now: Date,

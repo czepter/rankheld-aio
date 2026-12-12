@@ -1151,7 +1151,7 @@ export async function scheduleGscSiteHealth() {
 
 /**
  * Nightly analytics sync: one job per connected source, refetching
- * the last four days. A connection that needs the user to reconnect, or that
+ * the last five days. A connection that needs the user to reconnect, or that
  * is disconnected, is skipped: every call would only fail again.
  */
 export async function scheduleGaIncremental() {

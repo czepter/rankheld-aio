@@ -367,7 +367,7 @@ describeIntegration("analytics sources reached with a token", () => {
         supportedReports: ["organic_summary", "landing_pages"],
       });
 
-      // The nightly run refetches four days and replaces a changed one.
+      // The nightly run refetches the recent days and replaces a changed one.
       const changed = days();
       changed["2026-07-14"]!.visits = 44;
       const nightly = serve(changed);

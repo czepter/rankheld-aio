@@ -36,12 +36,18 @@ describe("incrementalWindows", () => {
       lastSyncAt: lastSyncAt ? new Date(lastSyncAt) : null,
     });
 
-  it("is the last four days after a run of last night", () => {
+  it("is the last four days after a run of the same day", () => {
     for (const lastSyncAt of [null, "2026-12-11T04:00:00Z"]) {
       expect(since(lastSyncAt)).toEqual([
         { from: "2026-12-08", to: "2026-12-11" },
       ]);
     }
+  });
+
+  it("is five days after a run 24 hours ago, as every night", () => {
+    expect(since("2026-12-10T05:00:00Z")).toEqual([
+      { from: "2026-12-07", to: "2026-12-11" },
+    ]);
   });
 
   it("goes back to three days before the last successful run, by month", () => {

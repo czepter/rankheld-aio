@@ -53,7 +53,7 @@ Stored per day (hypertables `analytics_daily` and `analytics_daily_landing_page`
 
 The engagement rate is never stored: it is engaged sessions divided by sessions, computed when read.
 
-The first sync backfills 14 months, month by month. A backfill that failed or got lost is queued again by the nightly run (status `failed`, or `queued` for more than an hour, or `running` for more than three hours), and it resumes: months already stored are not fetched again, only the month of the last stored day and everything after it. A reconnect of the same property works the same way, so it keeps the stored days and fetches only the missing months. After that a daily job at 04:30 refetches the last four days, because recent days still change in Google. Rows older than that are not touched again.
+The first sync backfills 14 months, month by month. A backfill that failed or got lost is queued again by the nightly run (status `failed`, or `queued` for more than an hour, or `running` for more than three hours), and it resumes: months already stored are not fetched again, only the month of the last stored day and everything after it. A reconnect of the same property works the same way, so it keeps the stored days and fetches only the missing months. After that a daily job at 04:30 refetches five days (today and the four before it: it starts three days before the day of the last successful run), because recent days still change in Google. Rows older than that are not touched again.
 
 Seven further reports are fetched live from Google and kept for an hour in Redis: page performance, key events, acquisition, ecommerce, site search, audience and measurement health. They are not stored.
 
@@ -62,7 +62,7 @@ Seven further reports are fetched live from Google and kept for an hour in Redis
 - **Quota:** the Data API limits requests per property and per hour. Rankheld spends at most 200 requests per hour per property. Google's own quota error and Rankheld's per-property limit are told apart: `analytics_quota_exceeded` ("Analytics-Kontingent erreicht, bitte später erneut") for Google, `analytics_rate_limited` for the local limit. Both carry the text in German and English in `data.messages`.
 - **Sampling, thresholds and the "(other)" row:** Google may sample large requests, hide small counts for privacy (thresholding) and fold rare values into one `(other)` row. Rankheld records which of these happened in the last sync and shows it next to the figures.
 - **Time zone:** Google reports days in the property's time zone. "Today" for the sync windows is the day in that zone, not in UTC.
-- **Delay:** Google needs up to about a day to finalise a day's data, so the latest figures can change. That is why the daily job refetches four days.
+- **Delay:** Google needs up to about a day to finalise a day's data, so the latest figures can change. That is why the daily job refetches five days.
 - **Landing pages:** Google reports a host and a path, not a URL. Rankheld lowercases both, drops `www.`, the query string and a trailing slash, then matches the result to a known page. Rows that match nothing stay listed as unmatched and are re-matched after page discovery.
 
 ## 6. Disconnecting
