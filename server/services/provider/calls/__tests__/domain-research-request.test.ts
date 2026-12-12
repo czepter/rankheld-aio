@@ -27,9 +27,19 @@ const base = (
   ...over,
 });
 
-/** Whether the pattern, read as a full match, accepts a ranking address. */
-const matches = (pattern: string | null, url: string) =>
-  pattern !== null && new RegExp(`^(?:${pattern})$`).test(url);
+/**
+ * Whether the pattern accepts a ranking address. The provider's `regex` is a
+ * PARTIAL match, so the pattern is tested as it is sent, with no wrapper: it
+ * has to carry its own anchors. A leading `(?i)` is the flag of the flavour.
+ */
+const matches = (pattern: string | null, url: string) => {
+  if (pattern === null) return false;
+  const insensitive = pattern.startsWith("(?i)");
+  return new RegExp(
+    insensitive ? pattern.slice(4) : pattern,
+    insensitive ? "i" : "",
+  ).test(url);
+};
 
 describe("scope mapping", () => {
   it("sends no address condition for subdomains", () => {
@@ -61,6 +71,82 @@ describe("scope mapping", () => {
     expect(matches(pattern, "https://example.com/blog-post")).toBe(false);
     expect(matches(pattern, "https://example.com/shop/blog/")).toBe(false);
     expect(matches(pattern, "https://shop.example.com/blog/")).toBe(false);
+  });
+
+  it("anchors every scope pattern, as the provider matches partially", () => {
+    for (const target of [
+      { host: "example.com", path: "", scope: "domain" },
+      { host: "example.com", path: "/blog/", scope: "folder" },
+      { host: "example.com", path: "/blog/post", scope: "url" },
+      { host: "example.com", path: "/", scope: "url" },
+    ] as const) {
+      const pattern = scopeAddressPattern(target)!;
+      expect(pattern.startsWith("^")).toBe(true);
+      expect(pattern.endsWith("$")).toBe(true);
+    }
+  });
+
+  it("does not leak a sibling folder, a longer page or the whole site", () => {
+    const folder = scopeAddressPattern({
+      host: "example.com",
+      path: "/hochzeit/",
+      scope: "folder",
+    });
+    expect(matches(folder, "https://example.com/hochzeit/")).toBe(true);
+    expect(matches(folder, "https://example.com/hochzeit")).toBe(true);
+    expect(matches(folder, "https://example.com/hochzeit/a/b")).toBe(true);
+    expect(matches(folder, "https://example.com/hochzeit?page=2")).toBe(true);
+    expect(matches(folder, "https://example.com/hochzeit/?page=2")).toBe(true);
+    expect(matches(folder, "https://example.com/hochzeitsfotos/")).toBe(false);
+    expect(matches(folder, "https://example.com/de/hochzeit/")).toBe(false);
+    expect(matches(folder, "https://example.com/x?u=/hochzeit/")).toBe(false);
+
+    const url = scopeAddressPattern({
+      host: "example.com",
+      path: "/blog/post",
+      scope: "url",
+    });
+    expect(matches(url, "https://example.com/blog/post")).toBe(true);
+    expect(matches(url, "https://example.com/blog/post/")).toBe(true);
+    expect(matches(url, "https://example.com/blog/post?utm=x")).toBe(true);
+    expect(matches(url, "https://example.com/blog/post-2")).toBe(false);
+    expect(matches(url, "https://example.com/blog/post/kommentare")).toBe(
+      false,
+    );
+    expect(matches(url, "https://example.com/en/blog/post")).toBe(false);
+
+    const root = scopeAddressPattern({
+      host: "example.com",
+      path: "/",
+      scope: "url",
+    });
+    expect(matches(root, "https://example.com/")).toBe(true);
+    expect(matches(root, "https://www.example.com")).toBe(true);
+    expect(matches(root, "https://example.com/?ref=x")).toBe(true);
+    expect(matches(root, "https://example.com/blog")).toBe(false);
+    expect(matches(root, "https://example.com.evil.org/")).toBe(false);
+
+    const domain = scopeAddressPattern({
+      host: "example.com",
+      path: "",
+      scope: "domain",
+    });
+    expect(matches(domain, "https://example.com?x=1")).toBe(true);
+    expect(matches(domain, "https://example.company/")).toBe(false);
+    expect(matches(domain, "https://evil.org/?u=https://example.com/")).toBe(
+      false,
+    );
+  });
+
+  it("finds an address the provider holds percent-encoded or as typed", () => {
+    const folder = scopeAddressPattern({
+      host: "example.com",
+      path: "/b%C3%BCcher",
+      scope: "folder",
+    });
+    expect(matches(folder, "https://example.com/b%C3%BCcher/x")).toBe(true);
+    expect(matches(folder, "https://example.com/bücher/x")).toBe(true);
+    expect(matches(folder, "https://example.com/bücherei")).toBe(false);
   });
 
   it("restricts url to exactly that address", () => {
@@ -104,7 +190,7 @@ describe("scope mapping", () => {
     expect(request.filters).toEqual([
       "ranked_serp_element.serp_item.url",
       "regex",
-      "https?://(www\\.)?example\\.com/blog(/.*)?",
+      "^https?://(www\\.)?example\\.com/blog([/?#].*)?$",
     ]);
   });
 });

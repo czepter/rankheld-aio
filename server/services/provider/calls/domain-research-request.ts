@@ -73,30 +73,54 @@ function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** The path as the provider may hold it: percent-encoded (what we keep) and as typed. */
+function pathVariants(path: string): string[] {
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    // a broken escape stays as it is
+  }
+  return [...new Set([path, decoded])];
+}
+
+function pathGroup(path: string): string {
+  const variants = pathVariants(path).map(escapeRegex);
+  return variants.length === 1 ? variants[0]! : `(?:${variants.join("|")})`;
+}
+
 /**
  * The scope as a condition on the ranking address, or null for `subdomains`
- * (the provider's own domain target). One regular expression covers `http` and
- * `https`, with and without `www.`, and no other subdomain.
+ * (the provider's own domain target). The provider's `regex` is a PARTIAL
+ * match, so every pattern is anchored with `^` and `$`: without them a folder
+ * `/hochzeit/` would also return `/hochzeitsfotos/`, and the url `/blog/post`
+ * would return `/blog/post-2`.
+ *
+ * One expression covers `http` and `https`, with and without `www.`, and no
+ * other subdomain. What may follow the path is a separator: `/` (below it),
+ * `?` (a query) or `#`.
  */
 export function scopeAddressPattern(
   target: DomainRequestTarget,
 ): string | null {
-  const host = `https?://(www\\.)?${escapeRegex(target.host)}`;
+  const host = `^https?://(www\\.)?${escapeRegex(target.host)}`;
   switch (target.scope) {
     case "subdomains":
       return null;
     case "domain":
-      return `${host}(/.*)?`;
+      return `${host}([/?#].*)?$`;
     case "folder": {
       const folder = target.path.replace(/\/+$/, "");
       return folder === ""
-        ? `${host}(/.*)?`
-        : `${host}${escapeRegex(folder)}(/.*)?`;
+        ? `${host}([/?#].*)?$`
+        : `${host}${pathGroup(folder)}([/?#].*)?$`;
     }
     case "url": {
-      const page = target.path === "" ? "/" : target.path;
-      const exact = page === "/" ? "" : escapeRegex(page.replace(/\/+$/, ""));
-      return `${host}${exact}/?`;
+      const page = target.path.replace(/\/+$/, "");
+      // The home page is the host alone or `/`; a query on it is still the home page.
+      return page === ""
+        ? `${host}/?([?#].*)?$`
+        : `${host}${pathGroup(page)}/?([?#].*)?$`;
     }
   }
 }

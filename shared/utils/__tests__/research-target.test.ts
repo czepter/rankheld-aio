@@ -94,6 +94,9 @@ describe("parseResearchTarget", () => {
     ["mailto:me@example.com", "unsupported_scheme"],
     ["https://user:pw@example.com", "credentials"],
     ["https://user@example.com", "credentials"],
+    ["user:pw@example.com", "credentials"],
+    ["user:pw@example.com/blog", "credentials"],
+    ["me@example.com", "credentials"],
     ["192.168.0.1", "ip_address"],
     ["http://10.0.0.1/admin", "ip_address"],
     ["[::1]", "ip_address"],
@@ -111,6 +114,38 @@ describe("parseResearchTarget", () => {
     ["example..com", "invalid_domain"],
   ])("rejects %j with %s", (input, expected) => {
     expect(reason(input)).toBe(expected);
+  });
+
+  it("keeps the absolute address for scope url, without credentials or fragment", () => {
+    const parsed = parseResearchTarget(
+      "http://www.Example.com/Blog/Post?page=2&x=1#top",
+      "url",
+    );
+    expect(parsed.ok && parsed.target.address).toBe(
+      "http://www.example.com/Blog/Post?page=2&x=1",
+    );
+    expect(parsed.ok && parsed.target.path).toBe("/Blog/Post");
+  });
+
+  it("assumes https for the address of an input without scheme", () => {
+    const parsed = parseResearchTarget("example.com/blog", "url");
+    expect(parsed.ok && parsed.target.address).toBe("https://example.com/blog");
+    const home = parseResearchTarget("example.com", "url");
+    expect(home.ok && home.target.address).toBe("https://example.com/");
+  });
+
+  it("has an address for scope url only", () => {
+    for (const scope of ["folder", "domain", "subdomains"] as const) {
+      const parsed = parseResearchTarget("https://example.com/blog?x=1", scope);
+      expect(parsed.ok && "address" in parsed.target).toBe(false);
+    }
+  });
+
+  it("writes percent escapes of the path in capitals", () => {
+    const parsed = parseResearchTarget("example.com/b%c3%bccher", "folder");
+    expect(parsed.ok && parsed.target.path).toBe("/b%C3%BCcher");
+    const typed = parseResearchTarget("example.com/bücher", "folder");
+    expect(typed.ok && typed.target.path).toBe("/b%C3%BCcher");
   });
 
   it("has a readable message for every reason", () => {

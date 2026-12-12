@@ -391,16 +391,16 @@ describeIntegration("domain research", () => {
 
     it.each([
       ["subdomains", "example.org", null],
-      ["domain", "example.org", "https?://(www\\.)?example\\.org(/.*)?"],
+      ["domain", "example.org", "^https?://(www\\.)?example\\.org([/?#].*)?$"],
       [
         "folder",
         "example.org/blog/",
-        "https?://(www\\.)?example\\.org/blog(/.*)?",
+        "^https?://(www\\.)?example\\.org/blog([/?#].*)?$",
       ],
       [
         "url",
         "example.org/blog/post?x=1#top",
-        "https?://(www\\.)?example\\.org/blog/post/?",
+        "^https?://(www\\.)?example\\.org/blog/post/?([?#].*)?$",
       ],
     ])(
       "restricts scope %s in the request sent",
@@ -563,7 +563,7 @@ describeIntegration("domain research", () => {
           [
             "page_address",
             "regex",
-            "https?://(www\\.)?example\\.org/blog(/.*)?",
+            "^https?://(www\\.)?example\\.org/blog([/?#].*)?$",
           ],
           "and",
           ["page_address", "regex", ".*guide.*"],
