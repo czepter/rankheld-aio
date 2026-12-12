@@ -287,6 +287,72 @@ describeIntegration("saved keywords", () => {
       });
     });
 
+    it("does not let older research replace newer metrics of the project", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await research.runKeywordResearch(owner.id, project.cuid, {
+          seeds: "hochzeit",
+          locationCode: DE,
+          languageCode: "de",
+        });
+        const from = {
+          kind: "research",
+          searchCuid: run.search.cuid,
+          seed: "hochzeit",
+        } as const;
+        await saved.saveKeywords(owner.id, project.cuid, {
+          from,
+          keywords: ["hochzeit idea0"],
+        });
+        // The project has newer numbers than the cached research result.
+        const newer = new Date(Date.now() + 3600_000);
+        await db
+          .update(projectKeywordMetrics)
+          .set({ volume: 4242, fetchedAt: newer })
+          .where(eq(projectKeywordMetrics.projectId, project.id));
+
+        await saved.saveKeywords(owner.id, project.cuid, {
+          from,
+          keywords: ["hochzeit idea0"],
+        });
+
+        const [row] = await db.select().from(projectKeywordMetrics);
+        expect(row).toMatchObject({ volume: 4242 });
+        expect(row!.fetchedAt.getTime()).toBe(newer.getTime());
+      });
+    });
+
+    it("saves the keyword of a city search without metrics while its local volumes are missing", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        adsTimeouts = 1;
+        const run = await research.runKeywordResearch(owner.id, project.cuid, {
+          seeds: "hochzeit",
+          locationCode: JENA,
+          languageCode: "de",
+        });
+        expect(run.localVolumeError).toBeTruthy();
+
+        const result = await saved.saveKeywords(owner.id, project.cuid, {
+          from: {
+            kind: "research",
+            searchCuid: run.search.cuid,
+            seed: "hochzeit",
+          },
+          keywords: ["hochzeit idea0"],
+        });
+
+        expect(result).toEqual({ created: 1, updated: 0, withoutMetrics: 1 });
+        expect(await db.select().from(projectKeywordMetrics)).toHaveLength(0);
+        const list = await saved.listSavedKeywords(owner.id, project.cuid);
+        expect(list.items).toHaveLength(1);
+        expect(list.items[0]).toMatchObject({
+          keyword: "hochzeit idea0",
+          volume: null,
+        });
+      });
+    });
+
     it("marks saved keywords of a result as saved (isSaved)", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();

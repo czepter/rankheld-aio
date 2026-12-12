@@ -198,6 +198,11 @@ export type RefreshEstimate = CostEstimate & {
   unsupported: number;
   /** Provider batches (one per 700 keywords of a market). */
   batches: number;
+  /**
+   * A call of the refresh timed out and may still be billed: it is refused for
+   * a few minutes (`provider_timeout`), whatever the estimate shows.
+   */
+  blocked?: boolean;
 };
 
 export const REFRESH_STATUSES = [

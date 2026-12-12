@@ -57,7 +57,6 @@ import {
 } from "~~/shared/utils/serp-cost-prices";
 import { METRICS_FRESH_HOURS } from "~~/shared/utils/saved-keywords";
 
-import { takeAdsLiveSlot } from "#server/services/provider/rate-limit";
 import { resolveMarket } from "./keyword-research-input";
 import { assertIds } from "./saved-keywords";
 
@@ -237,6 +236,7 @@ async function estimatePlan(
   let expectedUsd = 0;
   let maxUsd = 0;
   let units = 0;
+  let blocked = false;
   let pricesAsOf: string | null | undefined;
   const assumptions = new Map<string, CostEstimate["assumptions"][number]>();
   const add = (estimate: CostEstimate) => {
@@ -258,9 +258,17 @@ async function estimatePlan(
   // job runs; the per-call ceiling and the spend limits hold then.
   for (const batch of plan.batches) {
     const calls = callsOf(batch);
-    if (calls.overview)
+    if (calls.overview) {
       add(await fetchKeywordOverview.estimate(ctx, calls.overview));
-    if (calls.ads) add(await fetchAdsSearchVolume.estimate(ctx, calls.ads));
+      blocked ||= await fetchKeywordOverview.blocked(ctx, {
+        ...calls.overview,
+        clickstream: false,
+      });
+    }
+    if (calls.ads) {
+      add(await fetchAdsSearchVolume.estimate(ctx, calls.ads));
+      blocked ||= await fetchAdsSearchVolume.blocked(ctx, calls.ads);
+    }
   }
   return {
     expectedUsd: roundLedgerUsd(expectedUsd),
@@ -272,6 +280,7 @@ async function estimatePlan(
     skippedFresh: plan.skippedFresh,
     unsupported: plan.unsupported,
     batches: plan.batches.length,
+    ...(blocked ? { blocked: true } : {}),
   };
 }
 
@@ -498,7 +507,13 @@ const defaultDependencies: RefreshDependencies = {
   maxBusyWaits: BUSY_MAX_WAITS,
 };
 
-const BUSY_CODES = ["provider_busy", "provider_rate_limited"];
+const BUSY_CODES = [
+  // The Google Ads request budget is spent (the gateway holds the call back).
+  "provider_busy",
+  "provider_rate_limited",
+  // The limiter could not answer: nothing was sent, so waiting is safe.
+  "provider_throttle_unavailable",
+];
 
 /** Errors that end the run: every further batch would fail the same way. */
 function stopsRun(error: ServiceError): boolean {
@@ -539,8 +554,7 @@ type Spent = { usd: number; fetchedAt: Date | null };
  * a possibly billed one (timeout) counts at its estimate, as the gateway books it. When the batch was left in flight by a delivery that died, the
  * call may have been billed already and is NEVER sent again: the cached answer
  * of that call is used when it is newer than the run, otherwise the outcome is
- * unknown and the batch fails. `paced` calls (Google Ads) take a slot of the
- * installation's request budget before they are sent.
+ * unknown and the batch fails.
  */
 async function callOnce<P, D>(
   fn: ProviderCallFunction<P, D>,
@@ -550,7 +564,6 @@ async function callOnce<P, D>(
   deps: RefreshDependencies,
   touch: () => Promise<boolean>,
   spent: Spent,
-  paced = false,
 ): Promise<D> {
   const take = (costUsd: number, fetchedAt: Date) => {
     spent.usd += costUsd;
@@ -568,12 +581,6 @@ async function callOnce<P, D>(
   }
   for (let waits = 0; ; waits += 1) {
     try {
-      // Google Ads live calls share one budget of requests per minute across
-      // the installation: a call that would go out takes a slot first, and a
-      // spent budget ends in `provider_busy`, which is waited for below.
-      if (paced && !(await fn.estimate(ctx, params)).cached) {
-        await takeAdsLiveSlot();
-      }
       const result = await fn(
         ctx,
         params,
@@ -645,7 +652,6 @@ async function fetchBatch(
       deps,
       touch,
       spent,
-      true,
     );
     for (const row of answer) ads.set(row.normalizedKeyword, row);
   }
