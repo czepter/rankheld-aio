@@ -127,6 +127,21 @@ export const createUmamiProvider: AnalyticsAdapter = ({
   const websitePath = (siteId: string) =>
     `${UMAMI_WEBSITES_PATH}/${encodeURIComponent(siteId)}`;
 
+  /**
+   * An administrator's key is never refused: a website that does not exist is
+   * answered with `null`, and its statistics with zeros.
+   */
+  async function readWebsite(siteId: string): Promise<unknown> {
+    const website = await get(websitePath(siteId));
+    if (website === null) {
+      throw new AnalyticsClientError(
+        "The website does not exist",
+        "PROPERTY_NOT_FOUND",
+      );
+    }
+    return website;
+  }
+
   function organicQuery(
     day: string,
     site: AnalyticsSiteRef,
@@ -197,7 +212,7 @@ export const createUmamiProvider: AnalyticsAdapter = ({
     },
 
     async getSite(siteId) {
-      return toSite(await get(websitePath(siteId)));
+      return toSite(await readWebsite(siteId));
     },
 
     async fetchDaily(site, window) {
@@ -217,7 +232,7 @@ export const createUmamiProvider: AnalyticsAdapter = ({
     },
 
     async fetchLandingPages(site, window) {
-      const website = asRecord(await get(websitePath(site.siteId)));
+      const website = asRecord(await readWebsite(site.siteId));
       const host = hostOfDomain(asText(website.domain) ?? "");
       const rows: AnalyticsLandingRow[] = [];
       const notes = { ...EMPTY_ANALYTICS_SYNC_NOTES };

@@ -1,13 +1,16 @@
 /**
  * Everything that names an Umami endpoint, parameter or field.
  *
- * UNVERIFIED: written from Umami's public documentation and source code (3.5),
- * not confirmed against a live account or installation. Open in particular:
+ * Confirmed against an own installation with an administrator's key: the
+ * website list, statistics and entry pages, the `referrer` filter (it counts
+ * the same visits as Umami's own organic search channel), and 401 for a bad
+ * key. A visit that reaches the site from search only on a later page is in
+ * the statistics and not in the entry pages, so their sum can be lower.
+ *
+ * UNVERIFIED, from the public documentation and source code (3.5):
  * - an installation older than 3.4.0 is recognised by the key settings route
  *   not existing (404) there;
- * - a `referrer` filter on the stats and entry page routes counts the visits
- *   that arrived with such a referrer;
- * - the answer for a website the key may not read is 401, as for a bad key;
+ * - a key without administrator rights gets 401 for a website it may not read;
  * - the hosted service takes the same key header and routes under `/v1`, with
  *   50 calls in 15 seconds.
  */

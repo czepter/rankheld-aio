@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
+import { createTokenProvider } from "../providers/factory";
+import { __setAnalyticsTransportForTests } from "../providers/http";
 import { UMAMI_ORGANIC_REFERRER } from "../providers/umami-fields";
 import { dayRangeInZone } from "../providers/windows";
 
@@ -109,5 +111,38 @@ describe("the organic search filter", () => {
 
   it("holds no comma, which would read as a list of values", () => {
     expect(UMAMI_ORGANIC_REFERRER).not.toContain(",");
+  });
+});
+
+describe("a website that an administrator's key does not find", () => {
+  afterEach(() => __setAnalyticsTransportForTests());
+
+  it("is reported as missing, not as a site without visits", async () => {
+    __setAnalyticsTransportForTests({
+      limiter: async () => ({ allowed: true, resetAt: 0 }),
+      fetch: (async (url: string | URL) => ({
+        finalStatus: 200,
+        headers: new Headers(),
+        body: Buffer.from(
+          String(url).includes("/stats?")
+            ? '{"visits":0,"visitors":0}'
+            : "null",
+        ),
+      })) as never,
+    });
+    const provider = createTokenProvider({
+      provider: "umami",
+      baseUrl: "https://umami.example.test",
+      token: "key",
+      budgetKey: "test",
+    });
+    const missing = expect.objectContaining({ code: "PROPERTY_NOT_FOUND" });
+    await expect(provider.getSite("gone")).rejects.toEqual(missing);
+    await expect(
+      provider.fetchLandingPages(
+        { siteId: "gone", timeZone: "UTC" },
+        { from: "2026-12-11", to: "2026-12-11" },
+      ),
+    ).rejects.toEqual(missing);
   });
 });
