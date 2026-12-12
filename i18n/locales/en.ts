@@ -1330,6 +1330,11 @@ export default {
       competition: "Competition",
       difficulty: "Difficulty",
       intent: "Intent",
+      location: "Location",
+      language: "Language",
+      tags: "Tags",
+      metricsUpdated: "Metrics updated",
+      tracked: "Tracked",
     },
   },
   intent: {

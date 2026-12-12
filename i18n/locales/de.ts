@@ -1340,6 +1340,11 @@ export default {
       competition: "Wettbewerb",
       difficulty: "Difficulty",
       intent: "Intent",
+      location: "Standort",
+      language: "Sprache",
+      tags: "Tags",
+      metricsUpdated: "Metriken aktualisiert",
+      tracked: "Getrackt",
     },
   },
   intent: {
