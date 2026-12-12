@@ -2,6 +2,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { componentLogger } from "#server/infra/logger";
 import {
+  DATAFORSEO_LIVE_TIMEOUT_MS,
+  DATAFORSEO_TASK_POST_TIMEOUT_MS,
   DataForSeoTransportError,
   dataForSeoRequest,
 } from "#server/infra/provider/dataforseo-http";
@@ -22,6 +24,7 @@ import { buildCacheKey } from "./cache-key";
 import {
   CACHE_MAX_PAYLOAD_BYTES,
   isLockHeldAfterPossibleBill,
+  lockTtlSecondsFor,
   readCachedAnswer,
   rememberCachedAnswer,
   tryAcquireRequestLock,
@@ -34,6 +37,7 @@ import {
   classifyDataForSeoStatus,
   isTransientDataForSeoStatus,
 } from "./errors";
+import { toJsonbSafe } from "./jsonb-safe";
 import { writeLedgerEntry } from "./ledger";
 import { recordUnconfirmedSpend } from "./task-recording";
 import { getSpendGuard, type SpendContext } from "./spend-guard";
@@ -51,8 +55,19 @@ const log = componentLogger("providerGateway");
 
 /** How often a request that waits for an identical one looks at the cache. */
 const WAIT_POLL_MS = 150;
-/** Default wait for a parallel duplicate: the live call timeout. */
-const DEFAULT_WAIT_MS = 30_000;
+
+/**
+ * The longest one call can take: every attempt at its full transport timeout.
+ * The request lock lives this long plus a margin, and a waiter gives up after it.
+ */
+function callBudgetMs<P, N, D>(call: ProviderCall<P, N, D>): number {
+  const timeoutMs =
+    call.timeoutMs ??
+    (call.endpoint.endsWith("/task_post")
+      ? DATAFORSEO_TASK_POST_TIMEOUT_MS
+      : DATAFORSEO_LIVE_TIMEOUT_MS);
+  return timeoutMs * (call.repeatable ? 2 : 1);
+}
 
 type CallScope = {
   projectId: number | null;
@@ -314,9 +329,11 @@ async function acquireOrWaitForCache<P, N, D>(
   newerThan: Date | undefined,
 ): Promise<LockOutcome> {
   const cacheScope = { projectId: scope.projectId };
-  const deadline = Date.now() + (call.timeoutMs ?? DEFAULT_WAIT_MS);
+  const budgetMs = callBudgetMs(call);
+  const lockSeconds = lockTtlSecondsFor(budgetMs);
+  const deadline = Date.now() + budgetMs;
   for (;;) {
-    const lock = await tryAcquireRequestLock(cacheScope, cacheKey);
+    const lock = await tryAcquireRequestLock(cacheScope, cacheKey, lockSeconds);
     if (lock) {
       // The holder before us may have stored its answer just now.
       const answer = await readCachedAnswer(
@@ -533,21 +550,6 @@ async function requestAndRecord<P, N, D>(
         );
       }
       if (!written.recorded) throw new Error("ledger entry was not recorded");
-      if (cacheable) {
-        await providerCacheRepo.upsert({
-          projectId: scope.projectId,
-          cacheKey: cache.key,
-          provider: call.provider,
-          endpoint: call.endpoint,
-          feature: ctx.feature,
-          params: normalized as unknown,
-          payload,
-          costUsd,
-          ledgerEntryId: written.entryId,
-          fetchedAt: now,
-          expiresAt: new Date(now.getTime() + ttl * 1000),
-        });
-      }
       await guard.settle(
         reservation,
         { chargedUsd: written.chargedUsd, actualUsd: costUsd },
@@ -565,6 +567,35 @@ async function requestAndRecord<P, N, D>(
     throw error;
   }
 
+  // The cache row comes after the ledger transaction on purpose: the money is
+  // spent either way, so a cache row Postgres refuses must never undo the
+  // ledger entry, the charge or the settlement. The caller still gets the answer.
+  let cachedInPostgres = false;
+  const storedPayload = cacheable ? toJsonbSafe(payload) : null;
+  if (cacheable && parseError === null) {
+    try {
+      await providerCacheRepo.upsert({
+        projectId: scope.projectId,
+        cacheKey: cache.key,
+        provider: call.provider,
+        endpoint: call.endpoint,
+        feature: ctx.feature,
+        params: toJsonbSafe(normalized as unknown),
+        payload: storedPayload,
+        costUsd,
+        ledgerEntryId: entryId,
+        fetchedAt: now,
+        expiresAt: new Date(now.getTime() + ttl * 1000),
+      });
+      cachedInPostgres = true;
+    } catch (error) {
+      log.error(
+        { err: error, endpoint: call.endpoint, feature: ctx.feature },
+        "provider answer could not be cached; the ledger entry is kept",
+      );
+    }
+  }
+
   if (parseError !== null) {
     log.error(
       { err: parseError, endpoint: call.endpoint },
@@ -578,12 +609,12 @@ async function requestAndRecord<P, N, D>(
     );
   }
 
-  if (cacheable) {
+  if (cachedInPostgres) {
     await rememberCachedAnswer(
       { projectId: scope.projectId },
       cache.key,
       {
-        payload,
+        payload: storedPayload,
         costUsd,
         fetchedAt: now,
         expiresAt: new Date(now.getTime() + ttl * 1000),
