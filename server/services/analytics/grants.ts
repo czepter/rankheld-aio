@@ -83,3 +83,25 @@ export async function pruneAbandonedGaConnections(
   });
   return releaseGaConnections(userId, stale);
 }
+
+/**
+ * The nightly sweep: the same pruning for every user who has an abandoned
+ * consent, so an unused refresh token does not stay until that user touches
+ * analytics again. One user's failure does not stop the others.
+ */
+export async function pruneAllAbandonedGaConnections(
+  now: Date = new Date(),
+): Promise<number> {
+  const userIds = await gaConnectionRepo.listUserIdsWithUnused(
+    new Date(now.getTime() - GA_ABANDONED_CONSENT_MS),
+  );
+  let deleted = 0;
+  for (const userId of userIds) {
+    try {
+      deleted += (await pruneAbandonedGaConnections(userId, { now })).deleted;
+    } catch (error) {
+      log.warn({ err: error }, "could not prune abandoned analytics consents");
+    }
+  }
+  return deleted;
+}

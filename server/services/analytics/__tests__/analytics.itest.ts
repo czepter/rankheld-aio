@@ -47,6 +47,7 @@ import {
   type GaRunReportRequest,
 } from "#server/services/analytics/ga-fields";
 import { notifyGaAuthExpired } from "#server/workers/lib/ga-auth-expired-notification";
+import { pruneAllAbandonedGaConnections } from "#server/services/analytics/grants";
 import { analyticsReportBodySchema } from "#server/utils/ga-input";
 
 vi.mock("#server/utils/ga-sync", () => ({
@@ -646,6 +647,26 @@ describeIntegration("Google Analytics 4 backend", () => {
       expect(fake.revoke).toHaveBeenCalledTimes(1);
       // And nothing was stored.
       expect(await connectionIds()).toEqual([]);
+    });
+  });
+
+  describe("nightly sweep", () => {
+    it("deletes unused consents older than an hour for every user and keeps the rest", async () => {
+      const fake = fakeTransport();
+      await backfill(fake);
+      __setGaTransportFactoryForTests(async () => fake.transport);
+      const other = await makeUser();
+      const old = new Date(NOW.getTime() - 3 * 3_600_000);
+      await addConnection(userId, old);
+      await addConnection(other.id, old);
+      const waiting = await addConnection(other.id, NOW);
+      const before = await connectionIds();
+
+      expect(await pruneAllAbandonedGaConnections(NOW)).toBe(2);
+
+      const left = await connectionIds();
+      expect(left).toHaveLength(before.length - 2);
+      expect(left).toContain(waiting);
     });
   });
 

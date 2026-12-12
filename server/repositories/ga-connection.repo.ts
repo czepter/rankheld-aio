@@ -115,6 +115,28 @@ export async function listUnusedByUser(
     .execute();
 }
 
+/** Users with a consent no property references, made before `createdBefore`. */
+export async function listUserIdsWithUnused(
+  createdBefore: Date,
+): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ userId: gaConnections.userId })
+    .from(gaConnections)
+    .where(
+      and(
+        notExists(
+          db
+            .select({ one: projectGaProperties.id })
+            .from(projectGaProperties)
+            .where(eq(projectGaProperties.gaConnectionId, gaConnections.id)),
+        ),
+        lt(gaConnections.createdAt, createdBefore),
+      ),
+    )
+    .execute();
+  return rows.map((row) => row.userId);
+}
+
 /** Whether another connection of the user is bound to a property. */
 export async function hasOtherInUse(
   userId: string,
