@@ -1370,8 +1370,10 @@ export default {
       relatedMayFollow:
         "A related search is added for seeds that return fewer than 5 keywords",
       localVolume:
-        "City and region volumes are looked up separately for every seed",
+        "City and region volumes are looked up for all seeds together, one request per 1,000 keywords",
       adsTask: "One request to the Google Ads data, whatever the number of keywords",
+      retryBlocked:
+        "An earlier request timed out and may have been charged. Searching again is refused for a few minutes and costs nothing until then",
     },
   },
   costEstimate: {

@@ -12,6 +12,7 @@ const KEYWORD_RESEARCH_KEYS = [
   "relatedMayFollow",
   "localVolume",
   "adsTask",
+  "retryBlocked",
 ];
 
 describe("cost.assumptions labels", () => {
