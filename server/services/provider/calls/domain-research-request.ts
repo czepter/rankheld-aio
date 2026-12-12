@@ -138,12 +138,19 @@ type LabsRequest = {
 function paging(
   page: number,
   pageSize: number,
+  offset?: number,
 ): { limit: number; offset: number } {
   const size = Math.min(
     DOMAIN_RESEARCH_PRICES.maxRowsPerRequest,
     Math.max(1, Math.trunc(pageSize)),
   );
-  return { limit: size, offset: (Math.max(1, Math.trunc(page)) - 1) * size };
+  return {
+    limit: size,
+    offset:
+      offset !== undefined
+        ? Math.max(0, Math.trunc(offset))
+        : (Math.max(1, Math.trunc(page)) - 1) * size,
+  };
 }
 
 export type RankedKeywordsParams = {
@@ -156,6 +163,12 @@ export type RankedKeywordsParams = {
   search?: string;
   page: number;
   pageSize: number;
+  /**
+   * First row of the request. Overrides the offset that `page` and `pageSize`
+   * give: the keyword gap (RANKH-53) loads a list in blocks whose last block
+   * is shorter than the others, which a page number cannot express.
+   */
+  offset?: number;
 };
 
 /** The filters of the keywords table, in a fixed order so equal requests share a cache row. */
@@ -208,7 +221,7 @@ export function buildRankedKeywordsRequest(
     item_types: ["organic"],
     ...(filters ? { filters } : {}),
     order_by: [`${KEYWORD_SORT_FIELD[sort.key]},${sort.dir}`],
-    ...paging(p.page, p.pageSize),
+    ...paging(p.page, p.pageSize, p.offset),
   };
 }
 

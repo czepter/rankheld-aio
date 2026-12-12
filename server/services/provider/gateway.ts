@@ -458,6 +458,7 @@ async function requestAndRecord<P, N, D>(
         }
       });
       await runAfterCommit(guard, reservation);
+      error.providerError.billedUsd = roundLedgerUsd(error.costUsd);
       throw error.providerError;
     }
     if (error instanceof ProviderError && error.possiblyBilled) {
@@ -472,6 +473,7 @@ async function requestAndRecord<P, N, D>(
         call,
         estimate,
       );
+      error.billedUsd = roundLedgerUsd(estimate.expectedUsd);
       throw error;
     }
     await guard.release(reservation);
@@ -588,12 +590,14 @@ async function requestAndRecord<P, N, D>(
       { err: parseError, endpoint: call.endpoint },
       "could not read a billed provider answer",
     );
-    throw new ProviderError(
+    const unreadable = new ProviderError(
       "provider_failed",
       "The provider answer could not be read",
       null,
       true,
     );
+    unreadable.billedUsd = costUsd;
+    throw unreadable;
   }
 
   if (cacheable) {
