@@ -18,6 +18,25 @@ export const MAX_FOLLOW_UPS = 3;
 /** Long enough for a short outage to be over, short enough to finish the same day. */
 export const FOLLOW_UP_DELAY_MS = 10 * 60_000;
 
+/** A post without an answer waits at least this long for its result. */
+export const UNANSWERED_MIN_AGE_MS = 12 * 3_600_000;
+
+/**
+ * Stamps older than this belong to a post whose result is not going to come.
+ * Both conditions hold: the stamp is from an earlier UTC day and at least
+ * `UNANSWERED_MIN_AGE_MS` old. A plain 24 hours would be too late: the daily
+ * run posts at 04:00 UTC, so its stamps would be freed just after the next
+ * day's run and the unit would be measured a day late.
+ */
+export function unansweredStampCutoff(now: Date): Date {
+  const startOfDay = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  return new Date(Math.min(startOfDay, now.getTime() - UNANSWERED_MIN_AGE_MS));
+}
+
 export type FollowUpQueue = "serp-enqueue" | "serp-volume";
 
 export type FollowUpScheduler = (

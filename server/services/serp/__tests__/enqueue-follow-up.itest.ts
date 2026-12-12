@@ -40,7 +40,7 @@ vi.mock("#server/workers/lib/serp/dataforseo", async (importOriginal) => ({
 vi.setConfig({ testTimeout: 120_000 });
 
 const { enqueueSerpTasks } = await import("../enqueue");
-const { MAX_FOLLOW_UPS } = await import("../follow-up");
+const { MAX_FOLLOW_UPS, unansweredStampCutoff } = await import("../follow-up");
 type Scheduled = { ids: number[]; followUp: number };
 
 const PRICE = serpTaskUsd({ depth: DEFAULT_SERP_DEPTH, hasOperator: false });
@@ -271,6 +271,43 @@ describeIntegration(
     });
   },
 );
+
+describeIntegration("when an unanswered stamp is freed", () => {
+  const clearedAt = async (stampedAt: string, sweepAt: string) =>
+    withCleanDb(async () => {
+      const { ids } = await weeklyKeywords(1);
+      await db
+        .update(serpKeywords)
+        .set({ lastEnqueuedAt: new Date(stampedAt) });
+      const cleared = await serpKeywordRepo.clearUnansweredStamps(
+        unansweredStampCutoff(new Date(sweepAt)),
+      );
+      return cleared.length === ids.length;
+    });
+
+  it("frees the stamp of the 04:00 run before the next day's 04:00 run", async () => {
+    // The last sweep before the next run.
+    expect(
+      await clearedAt("2026-12-10T04:00:30Z", "2026-12-11T03:30:00Z"),
+    ).toBe(true);
+    // A follow-up of the same run, three delays and timeouts later.
+    expect(
+      await clearedAt("2026-12-10T04:45:00Z", "2026-12-11T03:30:00Z"),
+    ).toBe(true);
+  });
+
+  it("frees nothing on the day of the post, and waits at least twelve hours", async () => {
+    expect(
+      await clearedAt("2026-12-10T04:00:30Z", "2026-12-10T23:30:00Z"),
+    ).toBe(false);
+    expect(
+      await clearedAt("2026-12-10T23:00:00Z", "2026-12-11T03:30:00Z"),
+    ).toBe(false);
+    expect(
+      await clearedAt("2026-12-10T23:00:00Z", "2026-12-11T11:30:00Z"),
+    ).toBe(true);
+  });
+});
 
 describeIntegration("a full outage", () => {
   it("makes a bounded number of attempts and bookings, and leaves the rest for the next run", async () => {
