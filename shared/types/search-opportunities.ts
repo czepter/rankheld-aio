@@ -30,8 +30,9 @@ export type SearchOpportunityRow = {
   /** Sum of impressions of the page's candidate (query, page) pairs. */
   demand: SearchOpportunityPart<number> & { candidateQueries: number };
   /**
-   * Key events in the window, or the engagement rate (0 to 1) when
-   * `valueBasis` is `engagement_rate`. Null raw and percentile: no value.
+   * Key events in the window, the engagement rate (0 to 1) when `valueBasis`
+   * is `engagement_rate`, or the organic visits when it is `visits` (the
+   * source measures neither). Null raw and percentile: no value.
    */
   value: SearchOpportunityPart<number | null>;
   /** `(21 − avgPosition) / 17`, plus the position it comes from. */

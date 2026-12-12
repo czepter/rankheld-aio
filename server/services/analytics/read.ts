@@ -296,6 +296,7 @@ export async function runArchiveReport(
       cached: false,
       fetchedAt,
       notes,
+      ...sourceFields(property.provider),
       summary: figuresOf(settleTotals(totals, property.provider, "day")),
     };
   }
@@ -321,6 +322,7 @@ export async function runArchiveReport(
     cached: false,
     fetchedAt,
     notes,
+    ...sourceFields(property.provider),
   };
 }
 

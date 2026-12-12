@@ -7,6 +7,7 @@ import {
   analyticsDaily,
   analyticsDailyLandingPage,
   analyticsTokenConnections,
+  gscDailyQueryPage,
   projectAnalyticsSources,
 } from "#server/db/schema.postgres";
 import {
@@ -24,7 +25,13 @@ import {
   FAKE_UMAMI_WEBSITE,
   fakeUmami,
 } from "#server/test/analytics-fake-umami";
-import { makePage, makeProject, makeUser } from "#server/test/factories";
+import {
+  makeDaily,
+  makeGscProperty,
+  makePage,
+  makeProject,
+  makeUser,
+} from "#server/test/factories";
 import { describeIntegration, truncateAll } from "#server/test/harness";
 import { ServiceError } from "#server/services/errors";
 import {
@@ -33,6 +40,12 @@ import {
   getAnalyticsConnectionStatus,
   listConnectionSites,
 } from "#server/services/analytics/connect";
+import {
+  computeProjectSearchOpportunities,
+  getProjectSearchOpportunities,
+} from "#server/services/performance/search-opportunities";
+import type { McpRequestAuth } from "#server/utils/mcp/auth";
+import { rankheldAnalyticsReport } from "#server/utils/mcp/tools/analytics";
 import { runAnalyticsSyncJob } from "#server/services/analytics/jobs";
 import {
   getAnalyticsSummary,
@@ -313,6 +326,39 @@ describeIntegration("analytics sources reached with a token", () => {
         expect(row).toMatchObject({ keyEvents: null, revenue: null });
       }
 
+      // The MCP tool answers from the same archive, null included.
+      const auth = { userId } as McpRequestAuth;
+      const viaMcp = await rankheldAnalyticsReport(
+        {
+          project_cuid: projectCuid,
+          report: "organic_summary",
+          date_range: { from: range.startDate, to: range.endDate },
+        },
+        auth,
+      );
+      expect(viaMcp).toMatchObject({
+        provider: source.provider,
+        engagementBasis: source.engagementBasis,
+        summary: {
+          sessions: 50,
+          keyEvents: source.keyEvents === null ? null : source.keyEvents * 2,
+          revenue: source.revenue === null ? null : source.revenue * 2,
+        },
+      });
+      expect(
+        await rankheldAnalyticsReport(
+          {
+            project_cuid: projectCuid,
+            report: "acquisition",
+            date_range: { from: range.startDate, to: range.endDate },
+          },
+          auth,
+        ),
+      ).toMatchObject({
+        status: "analytics_report_not_supported",
+        supportedReports: ["organic_summary", "landing_pages"],
+      });
+
       // The nightly run refetches four days and replaces a changed one.
       const changed = days();
       changed["2026-07-14"]!.visits = 44;
@@ -351,6 +397,45 @@ describeIntegration("analytics sources reached with a token", () => {
         await db.select().from(projectAnalyticsSources),
       ]);
       expect(everything).not.toContain(TOKEN);
+    });
+
+    it("ranks pages by the best value the source measures", async () => {
+      serve();
+      await connect((await createConnection()).id);
+      await sync("backfill");
+      const gsc = await makeGscProperty({ projectId, userId });
+      await makeDaily({ propertyId: gsc.id, date: "2026-07-14", clicks: 1 });
+      await db.insert(gscDailyQueryPage).values({
+        projectGscPropertyId: gsc.id,
+        date: "2026-07-13",
+        query: "q",
+        pageUrl: `https://${FAKE_SITE_HOST}${PAGE_PATH}`,
+        pageId,
+        clicks: 1,
+        impressions: 100,
+        ctr: 0.01,
+        position: 10,
+        fetchedAt: NOW,
+      });
+
+      await computeProjectSearchOpportunities(projectId, NOW);
+      const ranked = await getProjectSearchOpportunities(userId, projectCuid, {
+        limit: 10,
+        offset: 0,
+        valueMissingOnly: false,
+      });
+      // Conversions per page are not measured, so the engagement rate is next
+      // and the organic visits are last.
+      const measuresEngagement = source.engagementBasis !== null;
+      expect(ranked.valueBasis).toBe(
+        measuresEngagement ? "engagement_rate" : "visits",
+      );
+      expect(ranked.rows).toHaveLength(1);
+      expect(ranked.rows[0]).toMatchObject({ valueMissing: false });
+      expect(ranked.rows[0]!.value.raw).toBeCloseTo(
+        measuresEngagement ? (source.engaged.page! + 27 - 1) / 44 : 44,
+        2,
+      );
     });
 
     it("keeps or deletes the stored days on disconnect", async () => {
