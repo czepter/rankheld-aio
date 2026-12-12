@@ -101,18 +101,18 @@ const link = (query: QueryRow) =>
         </thead>
         <tbody>
           <tr v-for="query in rows" :key="query.query">
-            <td>
+            <td class="w-full max-w-0 min-w-[150px]">
               <NuxtLink
                 v-if="link(query)"
                 :to="link(query)!"
-                class="block max-w-[260px] truncate hover:underline"
+                class="block truncate hover:underline"
                 :title="queryLabel(t, query.query)"
               >
                 {{ queryLabel(t, query.query) }}
               </NuxtLink>
               <span
                 v-else
-                class="block max-w-[260px] truncate"
+                class="block truncate"
                 :title="queryLabel(t, query.query)"
               >
                 {{ queryLabel(t, query.query) }}
