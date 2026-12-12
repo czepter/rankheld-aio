@@ -20,6 +20,7 @@ import { ServiceError } from "#server/services/errors";
 import { makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
+import { defineProviderCall } from "../calls";
 import { fetchPaaLive } from "../calls/serp";
 import { CostAboveMaxError, ProviderError } from "../errors";
 import { runDailyMaintenance } from "../maintenance";
@@ -133,6 +134,47 @@ afterEach(() => {
 });
 
 describeIntegration("provider gateway", () => {
+  it("an answer that was billed but cannot be read throws with the recorded charge", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+      const unreadable = defineProviderCall<
+        { keyword: string },
+        { keyword: string },
+        never
+      >({
+        provider: "dataforseo",
+        endpoint: "/v3/serp/google/organic/live/advanced",
+        repeatable: false,
+        normalize: (p) => p,
+        buildBody: (request) => [request],
+        estimate: () => ({
+          expectedUsd: 0.0123,
+          maxUsd: 0.0123,
+          units: 1,
+          assumptions: [],
+          pricesAsOf: "2026-12-12",
+        }),
+        parse: () => {
+          throw new Error("unexpected shape");
+        },
+      });
+
+      const error = await unreadable(ctx, { keyword: "x" }).catch(
+        (e: unknown) => e,
+      );
+
+      expect(error).toBeInstanceOf(ProviderError);
+      expect(error).toMatchObject({
+        code: "provider_failed",
+        possiblyBilled: true,
+        billedUsd: 0.0123,
+      });
+      const entries = await db.select().from(providerCostEntries);
+      expect(entries).toHaveLength(1);
+      expect(Number(entries[0]!.costUsd)).toBeCloseTo(0.0123, 8);
+    });
+  });
+
   it("records a billed call: entry, charge and both rollups carry the reported cost", async () => {
     await withCleanDb(async () => {
       const { project, ctx } = await setup();

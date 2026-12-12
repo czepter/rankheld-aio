@@ -96,7 +96,7 @@ export function stopsTheRun(error: unknown): boolean {
 
 /** What a failed provider call was charged: a billed failure counts, anything else is 0. */
 export function billedUsdOf(error: unknown): number {
-  return error instanceof ProviderError ? error.billedUsd : 0;
+  return error instanceof ProviderError ? (error.billedUsd ?? 0) : 0;
 }
 
 /**

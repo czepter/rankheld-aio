@@ -85,11 +85,12 @@ export function parseBacklinkHistory(payload: unknown): BacklinkHistoryAnswer {
   }
   const points = [...byMonth.entries()]
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([month, { item }]): BacklinkHistoryPoint => {
+    .map(([month, { date, item }]): BacklinkHistoryPoint => {
       const hasNewLost = month >= BACKLINK_NEW_LOST_FROM;
       const newLost = (value: unknown) => (hasNewLost ? num(value) : null);
       return {
         month,
+        date: date.slice(0, 10),
         backlinks: num(item.backlinks),
         referringDomains: num(item.referring_domains),
         newBacklinks: newLost(item.new_backlinks),

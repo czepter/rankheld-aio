@@ -455,12 +455,12 @@ async function requestAndRecord<P, N, D>(
             { chargedUsd: written.chargedUsd, actualUsd: error.costUsd },
             written.entryId,
           );
-          error.providerError.billedUsd = written.chargedUsd;
         } else {
           await guard.release(reservation);
         }
       });
       await runAfterCommit(guard, reservation);
+      error.providerError.billedUsd = roundLedgerUsd(error.costUsd);
       throw error.providerError;
     }
     if (error instanceof ProviderError && error.possiblyBilled) {
