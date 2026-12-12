@@ -245,6 +245,20 @@ const QUEUE_DEFINITIONS = {
   siteAuditTick: { name: "site-audit-tick", jobOptions: {} },
 
   /**
+   * One job per saved/tracked keyword metric refresh. A retry is safe: the run
+   * stores its plan and progress, continues with the next batch, and never
+   * sends the batch that was in flight again (a call that may already have
+   * been billed). Two attempts, the second after 30s.
+   */
+  keywordMetricsRefresh: {
+    name: "keyword-metrics-refresh",
+    jobOptions: {
+      attempts: 2,
+      backoff: { type: "exponential", delay: 30_000 },
+    },
+  },
+
+  /**
    * Daily housekeeping that belongs to no feature: expired provider cache rows,
    * old cost-ledger entries (and, with the spend limits, expired reservations).
    * Idempotent deletes, so the default retry policy fits.
