@@ -24,6 +24,28 @@ describe("comparableAddress", () => {
     );
   });
 
+  it("reads the query in any encoding, and keeps & = + apart", () => {
+    expect(comparableAddress("https://example.com/s?q=caf%c3%a9")).toBe(
+      comparableAddress("https://example.com/s?q=café"),
+    );
+    expect(comparableAddress("https://example.com/s?q=%7E")).toBe(
+      comparableAddress("https://example.com/s?q=~"),
+    );
+    expect(comparableAddress("https://example.com/s?q=a+b")).not.toBe(
+      comparableAddress("https://example.com/s?q=a%2Bb"),
+    );
+    expect(comparableAddress("https://example.com/s?q=a%26b")).not.toBe(
+      comparableAddress("https://example.com/s?q=a&b"),
+    );
+  });
+
+  it("can tell a trailing slash apart", () => {
+    const keep = { keepTrailingSlash: true };
+    expect(comparableAddress("https://example.com/a/", keep)).not.toBe(
+      comparableAddress("https://example.com/a", keep),
+    );
+  });
+
   it("keeps the query and tells different paths apart", () => {
     expect(comparableAddress("https://example.com/a?x=1")).not.toBe(
       comparableAddress("https://example.com/a"),

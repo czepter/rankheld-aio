@@ -19,29 +19,60 @@ export type BrokenPageRow = BacklinkPageRow & {
   ownKnown: boolean;
 };
 
+/**
+ * How an address is looked up, the closest first: as written, then normalised
+ * with its trailing slash, then without (`/alt/` may answer 404 where `/alt`
+ * answers 200).
+ */
+const KEYS: ((url: string) => string | null)[] = [
+  (url) => url,
+  (url) => comparableAddress(url, { keepTrailingSlash: true }),
+  (url) => comparableAddress(url),
+];
+
+type KeyedPages = Map<string, pageStatusRepo.PageStatusRow>[];
+
+function keyedPages(own: pageStatusRepo.PageStatusRow[]): KeyedPages {
+  return KEYS.map((keyOf) => {
+    const byKey = new Map<string, pageStatusRepo.PageStatusRow>();
+    for (const page of own) {
+      const key = keyOf(page.url);
+      if (key === null) continue;
+      const known = byKey.get(key);
+      // Two rows of one address (`http` and `https`): the later check wins.
+      if (
+        !known ||
+        (page.lastStatusCheckAt?.getTime() ?? 0) >
+          (known.lastStatusCheckAt?.getTime() ?? 0)
+      ) {
+        byKey.set(key, page);
+      }
+    }
+    return byKey;
+  });
+}
+
+function findPage(
+  byAddress: KeyedPages,
+  url: string,
+): pageStatusRepo.PageStatusRow | undefined {
+  for (const [i, keyOf] of KEYS.entries()) {
+    const key = keyOf(url);
+    const found = key === null ? undefined : byAddress[i]!.get(key);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 export async function attachOwnStatus(
   projectId: number,
   rows: BacklinkPageRow[],
 ): Promise<BrokenPageRow[]> {
   if (rows.length === 0) return [];
   const own = await pageStatusRepo.listStatusByProject(projectId);
-  const byAddress = new Map<string, pageStatusRepo.PageStatusRow>();
-  for (const page of own) {
-    const key = comparableAddress(page.url);
-    if (key === null) continue;
-    const known = byAddress.get(key);
-    // Two rows of one address (a trailing slash twice): the later check wins.
-    if (
-      !known ||
-      (page.lastStatusCheckAt?.getTime() ?? 0) >
-        (known.lastStatusCheckAt?.getTime() ?? 0)
-    ) {
-      byAddress.set(key, page);
-    }
-  }
+  const byAddress = keyedPages(own);
   return rows.map((row) => {
-    const key = row.url === null ? null : comparableAddress(row.url);
-    const found = key === null ? undefined : byAddress.get(key);
+    const found = row.url === null ? undefined : findPage(byAddress, row.url);
     return {
       ...row,
       ownStatus: found?.statusCode ?? null,

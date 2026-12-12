@@ -20,12 +20,26 @@ function canonicalSegment(segment: string): string {
   return encodeURIComponent(decoded);
 }
 
+/** The query encoded one way; `&`, `=` and `+` keep their meaning. */
+function canonicalQuery(search: string): string {
+  if (search === "") return "";
+  return `?${search
+    .slice(1)
+    .split(/([&=+])/)
+    .map((part) => (/^[&=+]$/.test(part) ? part : canonicalSegment(part)))
+    .join("")}`;
+}
+
 /**
  * `host/path?query` without scheme, `www.`, default port, fragment and
- * trailing slashes, the path percent-encoded one way. Null for anything that
- * is not an http or https address.
+ * trailing slashes, path and query percent-encoded one way. Null for anything
+ * that is not an http or https address. `keepTrailingSlash` tells `/a/` from
+ * `/a`, which a server may answer differently.
  */
-export function comparableAddress(input: string): string | null {
+export function comparableAddress(
+  input: string,
+  options: { keepTrailingSlash?: boolean } = {},
+): string | null {
   const typed = (input ?? "").trim();
   if (typed === "") return null;
   const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed)
@@ -49,10 +63,9 @@ export function comparableAddress(input: string): string | null {
 
   // The URL parser already drops the default port of the scheme.
   const port = url.port === "" ? "" : `:${url.port}`;
-  const path = url.pathname
-    .split("/")
-    .map(canonicalSegment)
-    .join("/")
-    .replace(/\/+$/, "");
-  return `${host}${port}${path}${url.search}`;
+  const encoded = url.pathname.split("/").map(canonicalSegment).join("/");
+  const path = options.keepTrailingSlash
+    ? encoded
+    : encoded.replace(/\/+$/, "");
+  return `${host}${port}${path}${canonicalQuery(url.search)}`;
 }

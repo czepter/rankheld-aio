@@ -13,6 +13,10 @@ describe("domainKeyOf", () => {
     expect(domainKeyOf("www.example.com")).toBe("www.example.com");
   });
 
+  it("keeps an address written out in full", () => {
+    expect(domainKeyOf("192.168.0.1")).toBe("192.168.0.1");
+  });
+
   it("is null for anything that is not a bare host", () => {
     for (const bad of [
       "",
@@ -22,6 +26,9 @@ describe("domainKeyOf", () => {
       "user@example.com",
       "example.com:8080",
       "a b.com",
+      // The URL parser would read these as 0.0.0.1 and 1.0.0.2.
+      "1",
+      "1.2",
       null,
       undefined,
     ]) {

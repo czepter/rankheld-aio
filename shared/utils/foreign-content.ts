@@ -87,6 +87,8 @@ export function safeExternalHref(
   const cleaned = cleanForeignText(value);
   // A control character inside the address is not an address worth opening.
   if (cleaned === "" || cleaned !== value.trim()) return null;
+  // An address that was cut for storage ends in "…": it is another page, or none.
+  if (cleaned.endsWith("…")) return null;
   if (/\s/.test(cleaned)) return null;
   let url: URL;
   try {
@@ -96,6 +98,8 @@ export function safeExternalHref(
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   if (url.hostname === "") return null;
+  // `https://bank.example@evil.example` reads like the first host and opens the second.
+  if (url.username !== "" || url.password !== "") return null;
   return url.href;
 }
 

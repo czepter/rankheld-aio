@@ -14,6 +14,10 @@ export function domainKeyOf(input: string | null | undefined): string | null {
   if (/[\s/@?#:\\[\]]/.test(typed)) return null;
   try {
     const host = new URL(`https://${typed}`).hostname.replace(/\.$/, "");
+    // The URL parser reads "1" or "1.1" as an IPv4 address: only one written out in full is one.
+    if (/^\d+(\.\d+){3}$/.test(host) && host !== typed.replace(/\.$/, "")) {
+      return null;
+    }
     return host === "" ? null : host.toLowerCase();
   } catch {
     return null;
