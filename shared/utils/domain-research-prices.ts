@@ -37,6 +37,8 @@ export const DOMAIN_RESEARCH_PRICES = {
   maxFilterConditions: 8,
   /** UNVERIFIED: rules in one `order_by` array. */
   maxSortRules: 3,
+  /** UNVERIFIED: characters in one condition's value (a regular expression or a like pattern). */
+  maxConditionValueLength: 1000,
   asOf: "2026-12-11",
 } as const;
 

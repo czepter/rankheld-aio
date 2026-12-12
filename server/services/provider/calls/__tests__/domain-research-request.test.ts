@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { domainResearchEstimate } from "../domain-research-price";
+import { countFilterConditions } from "~~/shared/utils/domain-research-filters";
 import {
+  addressSearchPattern,
   buildDomainOverviewRequest,
   buildRankedKeywordsRequest,
   buildRelevantPagesRequest,
+  longestConditionValue,
   scopeAddressPattern,
   type DomainRequestTarget,
   type RankedKeywordsParams,
@@ -27,9 +30,27 @@ const base = (
   ...over,
 });
 
-/** Whether the pattern, read as a full match, accepts a ranking address. */
-const matches = (pattern: string | null, url: string) =>
-  pattern !== null && new RegExp(`^(?:${pattern})$`).test(url);
+/**
+ * Whether the pattern accepts a ranking address. The provider's `regex` is a
+ * PARTIAL match, so the pattern is tested as it is sent, with no wrapper: it
+ * has to carry its own anchors. A leading `(?i)` is the flag of the flavour.
+ */
+/** Conditions in a `filters` array: one is sent as it is, several joined by "and". */
+const conditionsIn = (filters: unknown[] | undefined) =>
+  filters === undefined
+    ? 0
+    : typeof filters[0] === "string"
+      ? 1
+      : (filters.length + 1) / 2;
+
+const matches = (pattern: string | null, url: string) => {
+  if (pattern === null) return false;
+  const insensitive = pattern.startsWith("(?i)");
+  return new RegExp(
+    insensitive ? pattern.slice(4) : pattern,
+    insensitive ? "i" : "",
+  ).test(url);
+};
 
 describe("scope mapping", () => {
   it("sends no address condition for subdomains", () => {
@@ -61,6 +82,82 @@ describe("scope mapping", () => {
     expect(matches(pattern, "https://example.com/blog-post")).toBe(false);
     expect(matches(pattern, "https://example.com/shop/blog/")).toBe(false);
     expect(matches(pattern, "https://shop.example.com/blog/")).toBe(false);
+  });
+
+  it("anchors every scope pattern, as the provider matches partially", () => {
+    for (const target of [
+      { host: "example.com", path: "", scope: "domain" },
+      { host: "example.com", path: "/blog/", scope: "folder" },
+      { host: "example.com", path: "/blog/post", scope: "url" },
+      { host: "example.com", path: "/", scope: "url" },
+    ] as const) {
+      const pattern = scopeAddressPattern(target)!;
+      expect(pattern.startsWith("^")).toBe(true);
+      expect(pattern.endsWith("$")).toBe(true);
+    }
+  });
+
+  it("does not leak a sibling folder, a longer page or the whole site", () => {
+    const folder = scopeAddressPattern({
+      host: "example.com",
+      path: "/hochzeit/",
+      scope: "folder",
+    });
+    expect(matches(folder, "https://example.com/hochzeit/")).toBe(true);
+    expect(matches(folder, "https://example.com/hochzeit")).toBe(true);
+    expect(matches(folder, "https://example.com/hochzeit/a/b")).toBe(true);
+    expect(matches(folder, "https://example.com/hochzeit?page=2")).toBe(true);
+    expect(matches(folder, "https://example.com/hochzeit/?page=2")).toBe(true);
+    expect(matches(folder, "https://example.com/hochzeitsfotos/")).toBe(false);
+    expect(matches(folder, "https://example.com/de/hochzeit/")).toBe(false);
+    expect(matches(folder, "https://example.com/x?u=/hochzeit/")).toBe(false);
+
+    const url = scopeAddressPattern({
+      host: "example.com",
+      path: "/blog/post",
+      scope: "url",
+    });
+    expect(matches(url, "https://example.com/blog/post")).toBe(true);
+    expect(matches(url, "https://example.com/blog/post/")).toBe(true);
+    expect(matches(url, "https://example.com/blog/post?utm=x")).toBe(true);
+    expect(matches(url, "https://example.com/blog/post-2")).toBe(false);
+    expect(matches(url, "https://example.com/blog/post/kommentare")).toBe(
+      false,
+    );
+    expect(matches(url, "https://example.com/en/blog/post")).toBe(false);
+
+    const root = scopeAddressPattern({
+      host: "example.com",
+      path: "/",
+      scope: "url",
+    });
+    expect(matches(root, "https://example.com/")).toBe(true);
+    expect(matches(root, "https://www.example.com")).toBe(true);
+    expect(matches(root, "https://example.com/?ref=x")).toBe(true);
+    expect(matches(root, "https://example.com/blog")).toBe(false);
+    expect(matches(root, "https://example.com.evil.org/")).toBe(false);
+
+    const domain = scopeAddressPattern({
+      host: "example.com",
+      path: "",
+      scope: "domain",
+    });
+    expect(matches(domain, "https://example.com?x=1")).toBe(true);
+    expect(matches(domain, "https://example.company/")).toBe(false);
+    expect(matches(domain, "https://evil.org/?u=https://example.com/")).toBe(
+      false,
+    );
+  });
+
+  it("finds an address the provider holds percent-encoded or as typed", () => {
+    const folder = scopeAddressPattern({
+      host: "example.com",
+      path: "/b%C3%BCcher",
+      scope: "folder",
+    });
+    expect(matches(folder, "https://example.com/b%C3%BCcher/x")).toBe(true);
+    expect(matches(folder, "https://example.com/bücher/x")).toBe(true);
+    expect(matches(folder, "https://example.com/bücherei")).toBe(false);
   });
 
   it("restricts url to exactly that address", () => {
@@ -104,7 +201,7 @@ describe("scope mapping", () => {
     expect(request.filters).toEqual([
       "ranked_serp_element.serp_item.url",
       "regex",
-      "https?://(www\\.)?example\\.com/blog(/.*)?",
+      "^https?://(www\\.)?example\\.com/blog([/?#].*)?$",
     ]);
   });
 });
@@ -186,6 +283,90 @@ describe("ranked keywords request", () => {
     ]);
   });
 
+  it("escapes the wildcards of a like pattern in a term", () => {
+    const request = buildRankedKeywordsRequest(
+      base({ filters: { include: ["a_b"] }, search: "c_d" }),
+    );
+    expect(request.filters).toEqual([
+      ["keyword_data.keyword", "ilike", "%a\\_b%"],
+      "and",
+      ["keyword_data.keyword", "ilike", "%c\\_d%"],
+    ]);
+  });
+
+  it("sends equal terms once, however they were typed", () => {
+    const request = buildRankedKeywordsRequest(
+      base({ filters: { include: ["Hotel", " hotel ", "HOTEL", "%"] } }),
+    );
+    expect(request.filters).toEqual([
+      "keyword_data.keyword",
+      "ilike",
+      "%hotel%",
+    ]);
+  });
+
+  it("counts exactly the conditions it sends", () => {
+    const cases: [RankedKeywordsParams, number][] = [
+      [base(), 0],
+      [base({ filters: { include: ["a", "A", " a "] } }), 1],
+      [
+        base({
+          target: { host: "example.com", path: "/x", scope: "folder" },
+          filters: {
+            include: ["a", "b"],
+            exclude: ["c", "%"],
+            volume: { min: 1, max: 2 },
+            rank: { max: 3 },
+          },
+          search: "q",
+        }),
+        8,
+      ],
+      [base({ search: "%" }), 0],
+    ];
+    for (const [params, expected] of cases) {
+      const sent = buildRankedKeywordsRequest(params).filters;
+      const sentCount = conditionsIn(sent);
+      const counted = countFilterConditions(
+        { ...params.filters, search: params.search },
+        params.target.scope,
+      );
+      expect(sentCount).toBe(expected);
+      expect(counted).toBe(expected);
+    }
+    const pageParams = {
+      target: { host: "example.com", path: "", scope: "domain" as const },
+      locationCode: 2276,
+      languageCode: "de",
+      page: 1,
+      pageSize: 50,
+      filters: { traffic: { min: 1 } },
+      search: "%",
+    };
+    const sent = buildRelevantPagesRequest(pageParams).filters as unknown[];
+    expect(conditionsIn(sent)).toBe(
+      countFilterConditions(
+        { ...pageParams.filters, search: "%" },
+        "domain",
+        "pages",
+      ),
+    );
+  });
+
+  it("finds the longest value of a condition", () => {
+    expect(longestConditionValue({})).toBe(0);
+    const request = buildRankedKeywordsRequest(
+      base({
+        target: {
+          host: "example.com",
+          path: `/${"a".repeat(990)}`,
+          scope: "url",
+        },
+      }),
+    );
+    expect(longestConditionValue(request)).toBeGreaterThan(1000);
+  });
+
   it("builds one request for the same filters in another order", () => {
     const a = buildRankedKeywordsRequest(
       base({ filters: { include: ["b", "a", "A"] } }),
@@ -249,8 +430,50 @@ describe("relevant pages request", () => {
     expect(request.filters).toEqual([
       "page_address",
       "regex",
-      ".*blog/a\\.b.*",
+      "(?i)Blog/a\\.b",
     ]);
+  });
+
+  describe("address search", () => {
+    const addresses = [
+      "https://example.com/blog/post",
+      "https://example.com/%C3%BCber-uns",
+      "https://example.com/über-uns",
+      "https://example.com/Blog/Über",
+      "https://example.com/rabatt-100%25",
+      "https://example.com/a%20b",
+    ];
+    const found = (search: string) =>
+      addresses.filter((url) => matches(addressSearchPattern(search), url));
+
+    it("finds a page whatever the case of the text or of the address", () => {
+      expect(found("BLOG")).toEqual([
+        "https://example.com/blog/post",
+        "https://example.com/Blog/Über",
+      ]);
+      expect(found("blog/post")).toEqual(["https://example.com/blog/post"]);
+    });
+
+    it("finds über and %C3%BCber however the provider writes the address", () => {
+      expect(found("über")).toEqual([
+        "https://example.com/%C3%BCber-uns",
+        "https://example.com/über-uns",
+        "https://example.com/Blog/Über",
+      ]);
+      expect(found("%C3%BCber")).toEqual(found("über"));
+      expect(found("%c3%bcber")).toEqual(found("über"));
+    });
+
+    it("keeps a percent sign instead of mangling it", () => {
+      expect(found("100%")).toEqual(["https://example.com/rabatt-100%25"]);
+      expect(found("a b")).toEqual(["https://example.com/a%20b"]);
+    });
+
+    it("escapes regular expression characters and has no pattern for blank text", () => {
+      expect(addressSearchPattern("a.b+c")).toBe("(?i)a\\.b\\+c");
+      expect(addressSearchPattern("   ")).toBeNull();
+      expect(addressSearchPattern(undefined)).toBeNull();
+    });
   });
 });
 
