@@ -34,6 +34,25 @@ const job = {
 describe("processGaJob lock", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("reads the id a job queued before the rename carries", async () => {
+    mocks.set.mockResolvedValue("OK");
+    mocks.runAnalyticsSyncJob.mockResolvedValue({
+      status: "completed",
+      result: { dailyRows: 0, landingPageRows: 0 },
+    });
+
+    await processGaJob("incremental", {
+      id: "job-2",
+      data: { projectGaPropertyId: 7, projectId: 1 },
+    });
+
+    expect(mocks.set.mock.calls[0]![0]).toBe("ga-sync-lock:7");
+    expect(mocks.runAnalyticsSyncJob).toHaveBeenCalledWith("incremental", {
+      analyticsSourceId: 7,
+      projectId: 1,
+    });
+  });
+
   it("releases the lock with the token it set", async () => {
     mocks.set.mockResolvedValue("OK");
     mocks.runAnalyticsSyncJob.mockResolvedValue({

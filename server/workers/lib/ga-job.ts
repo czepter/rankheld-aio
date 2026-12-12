@@ -34,7 +34,9 @@ export async function releaseGaLock(lockKey: string, token: string) {
 
 export interface GaJob {
   data: {
-    analyticsSourceId: number;
+    analyticsSourceId?: number;
+    /** The id under its old name, in jobs queued before the rename. */
+    projectGaPropertyId?: number;
     projectId: number;
     triggeredBy?: string;
   };
@@ -47,7 +49,10 @@ export interface GaJob {
  * authorization: mail and stop; rate limit and quota: retry with backoff).
  */
 export async function processGaJob(kind: GaJobKind, job: GaJob) {
-  const { analyticsSourceId, projectId } = job.data;
+  const { projectId } = job.data;
+  // The fallback can go one release after the rename.
+  const analyticsSourceId = (job.data.analyticsSourceId ??
+    job.data.projectGaPropertyId)!;
   const log = jobLogger(job).child({ analyticsSourceId, projectId, kind });
   const lockKey = `ga-sync-lock:${analyticsSourceId}`;
   // A token of its own: a lock that expired and was taken by another job must
