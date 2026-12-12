@@ -1,0 +1,112 @@
+import { createHash } from "node:crypto";
+
+import * as researchSearchRepo from "#server/repositories/research-search.repo";
+import { inTransaction } from "#server/repositories/transaction.repo";
+import type { Actor } from "#server/services/context";
+import { isSystemContext } from "#server/services/context";
+import { ServiceError } from "#server/services/errors";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { canonicalJson } from "#server/services/provider/cache-key";
+import {
+  RESEARCH_HISTORY_LIMIT,
+  isResearchSearchKind,
+  type ResearchSearchKind,
+  type ResearchSearchSummary,
+} from "~~/shared/types/research-history";
+
+export { RESEARCH_HISTORY_LIMIT };
+
+/**
+ * The one history of paid research searches (RANKH-52): what was asked, not
+ * the answer. A repeated search updates `last_run_at`, so it moves to the top
+ * without a second row; after each write everything beyond the newest
+ * `RESEARCH_HISTORY_LIMIT` of that project and kind is deleted, in the same
+ * transaction. Reopening an entry sends the same request again: inside the
+ * cache time the gateway answers it at no cost.
+ */
+
+export type RecordSearchInput = {
+  projectId: number;
+  actor: Actor;
+  kind: ResearchSearchKind;
+  /** The normalised request without paging; stored as it is. */
+  params: unknown;
+  /** What identifies the search; defaults to `params`. Leave out views and caches. */
+  identity?: unknown;
+  label: string;
+  resultRows?: number;
+  costUsd?: number;
+};
+
+export function hashSearchIdentity(identity: unknown): string {
+  return createHash("sha256").update(canonicalJson(identity)).digest("hex");
+}
+
+export async function recordSearch(
+  input: RecordSearchInput,
+): Promise<researchSearchRepo.ResearchSearchRow> {
+  return inTransaction(async () => {
+    const saved = await researchSearchRepo.upsert({
+      projectId: input.projectId,
+      userId: isSystemContext(input.actor) ? null : input.actor,
+      kind: input.kind,
+      params: input.params,
+      paramsHash: hashSearchIdentity(input.identity ?? input.params),
+      label: input.label,
+      resultRows: input.resultRows ?? 0,
+      costUsd: input.costUsd ?? 0,
+    });
+    await researchSearchRepo.trimToNewest(
+      input.projectId,
+      input.kind,
+      RESEARCH_HISTORY_LIMIT,
+    );
+    return saved;
+  });
+}
+
+export function toSearchSummary(
+  row: researchSearchRepo.ResearchSearchRow,
+): ResearchSearchSummary {
+  return {
+    cuid: row.cuid,
+    kind: row.kind,
+    label: row.label,
+    params: row.params,
+    resultRows: row.resultRows,
+    costUsd: row.costUsd,
+    createdAt: row.createdAt.toISOString(),
+    lastRunAt: row.lastRunAt.toISOString(),
+  };
+}
+
+/** The newest searches of one kind, newest first. */
+export async function listSearches(
+  actor: Actor,
+  projectCuid: string,
+  kind: string,
+): Promise<ResearchSearchSummary[]> {
+  const project = await requireOwnedProject(actor, projectCuid);
+  if (!isResearchSearchKind(kind)) {
+    throw new ServiceError(400, "Unknown kind of search", {
+      code: "invalid_kind",
+    });
+  }
+  const rows = await researchSearchRepo.listNewest(
+    project.id,
+    kind,
+    RESEARCH_HISTORY_LIMIT,
+  );
+  return rows.map(toSearchSummary);
+}
+
+/** Removes one entry. Another project's entry is a 404, like a missing one. */
+export async function removeSearch(
+  actor: Actor,
+  projectCuid: string,
+  searchCuid: string,
+): Promise<void> {
+  const project = await requireOwnedProject(actor, projectCuid);
+  const removed = await researchSearchRepo.removeByCuid(project.id, searchCuid);
+  if (!removed) throw new ServiceError(404, "Search not found");
+}

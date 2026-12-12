@@ -1,17 +1,13 @@
-import { createHash } from "node:crypto";
-
 import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as queryInsightsRepo from "#server/repositories/query-insights.repo";
 import * as researchSearchRepo from "#server/repositories/research-search.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
-import { inTransaction } from "#server/repositories/transaction.repo";
 import type { Actor } from "#server/services/context";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { assertProviderConfigured } from "#server/services/provider/configured";
-import { canonicalJson } from "#server/services/provider/cache-key";
 import { CostAboveMaxError } from "#server/services/provider/errors";
 import type {
   AdsKeywordRow,
@@ -35,6 +31,7 @@ import { KEYWORD_RESEARCH_PRICES_AS_OF } from "~~/shared/utils/serp-cost-prices"
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 
 import { getContextTopics } from "./context-topics";
+import { RESEARCH_HISTORY_LIMIT, recordSearch } from "./history";
 import {
   resolveSearch,
   storedParams,
@@ -53,8 +50,7 @@ import {
 import { listSavedKeywordSet } from "./saved-markers";
 
 export const KEYWORD_RESEARCH_KIND = "keyword_ideas";
-/** Searches kept per project and kind. */
-export const RESEARCH_HISTORY_LIMIT = 20;
+export { RESEARCH_HISTORY_LIMIT };
 
 const SEED_SUGGESTION_LIMIT = 10;
 const SEED_WINDOW_DAYS = 28;
@@ -303,37 +299,24 @@ async function buildSeeds(
   };
 }
 
-function paramsHash(params: StoredSearchParams): string {
-  // Whether variants are grouped is a view; it must not make a second history row.
-  const { groupVariants: _view, ...search } = params;
-  return createHash("sha256").update(canonicalJson(search)).digest("hex");
-}
-
-async function recordSearch(
+async function recordKeywordSearch(
   r: ResolvedSearch,
   assembly: Assembly,
   built: Omit<KeywordResearchResult, "search">,
 ): Promise<string> {
   const params = storedParams(r);
   const cachedUntil = cachedUntilOf(assembly);
-  const resultRows = built.seeds.reduce((sum, seed) => sum + seed.returned, 0);
-  const row = await inTransaction(async () => {
-    const saved = await researchSearchRepo.upsert({
-      projectId: r.project.id,
-      userId: isSystemContext(r.actor) ? null : r.actor,
-      kind: KEYWORD_RESEARCH_KIND,
-      params: { ...params, cachedUntil: cachedUntil?.toISOString() ?? null },
-      paramsHash: paramsHash(params),
-      resultRows,
-      costUsd: built.costUsd,
-    });
-    // The 21st search removes the oldest, in the same transaction.
-    await researchSearchRepo.trimToNewest(
-      r.project.id,
-      KEYWORD_RESEARCH_KIND,
-      RESEARCH_HISTORY_LIMIT,
-    );
-    return saved;
+  // Whether variants are grouped is a view; it must not make a second history row.
+  const { groupVariants: _view, ...identity } = params;
+  const row = await recordSearch({
+    projectId: r.project.id,
+    actor: r.actor,
+    kind: KEYWORD_RESEARCH_KIND,
+    params: { ...params, cachedUntil: cachedUntil?.toISOString() ?? null },
+    identity,
+    label: params.seeds.join(", "),
+    resultRows: built.seeds.reduce((sum, seed) => sum + seed.returned, 0),
+    costUsd: built.costUsd,
   });
   return row.cuid;
 }
@@ -382,7 +365,7 @@ export async function runKeywordResearch(
   }
 
   const built = await buildSeeds(r, assembly);
-  const cuid = await recordSearch(r, assembly, built);
+  const cuid = await recordKeywordSearch(r, assembly, built);
   return { search: { cuid }, ...built };
 }
 
@@ -404,7 +387,7 @@ function summaryOf(
     resultRows: row.resultRows,
     costUsd: row.costUsd,
     createdAt: row.createdAt.toISOString(),
-    lastOpenedAt: row.lastOpenedAt.toISOString(),
+    lastOpenedAt: row.lastRunAt.toISOString(),
     cachedUntil: until && until.getTime() > now.getTime() ? until.toISOString() : null,
   };
 }

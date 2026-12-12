@@ -11,16 +11,21 @@ export type ResearchSearchWrite = {
   kind: string;
   params: unknown;
   paramsHash: string;
+  /** What the history list shows. */
+  label: string;
   resultRows: number;
   costUsd: number;
 };
 
 /**
  * Records a search. The same search again (same project, kind and params hash)
- * updates its row: new params text, row count, cost and `last_opened_at`.
+ * updates its row: new params, label, row count and `last_run_at`, and adds
+ * the cost of this run to the cost of the row.
  * `created_at` stays the first run.
  */
-export async function upsert(row: ResearchSearchWrite): Promise<ResearchSearchRow> {
+export async function upsert(
+  row: ResearchSearchWrite,
+): Promise<ResearchSearchRow> {
   const [saved] = await db
     .insert(researchSearches)
     .values({
@@ -29,6 +34,7 @@ export async function upsert(row: ResearchSearchWrite): Promise<ResearchSearchRo
       kind: row.kind,
       params: row.params,
       paramsHash: row.paramsHash,
+      label: row.label,
       resultRows: row.resultRows,
       costUsd: row.costUsd,
     })
@@ -41,11 +47,13 @@ export async function upsert(row: ResearchSearchWrite): Promise<ResearchSearchRo
       set: {
         userId: row.userId,
         params: row.params,
+        label: row.label,
         resultRows: row.resultRows,
-        // A repeat from the cache costs 0; the row keeps what the search cost
-        // when it was paid for.
-        costUsd: sql`CASE WHEN excluded.cost_usd > 0 THEN excluded.cost_usd ELSE ${researchSearches.costUsd} END`,
-        lastOpenedAt: sql`now()`,
+        // What a search cost is what every run of it cost: a repeat from the
+        // cache adds 0, a retry or a search after the cache ran out adds what
+        // it paid.
+        costUsd: sql`${researchSearches.costUsd} + excluded.cost_usd`,
+        lastRunAt: sql`now()`,
       },
     })
     .returning();
@@ -67,7 +75,7 @@ export async function trimToNewest(
         eq(researchSearches.kind, kind),
       ),
     )
-    .orderBy(desc(researchSearches.lastOpenedAt), desc(researchSearches.id))
+    .orderBy(desc(researchSearches.lastRunAt), desc(researchSearches.id))
     .limit(keep);
   const deleted = await db
     .delete(researchSearches)
@@ -96,7 +104,7 @@ export async function listNewest(
         eq(researchSearches.kind, kind),
       ),
     )
-    .orderBy(desc(researchSearches.lastOpenedAt), desc(researchSearches.id))
+    .orderBy(desc(researchSearches.lastRunAt), desc(researchSearches.id))
     .limit(limit);
 }
 
@@ -109,7 +117,10 @@ export async function findByCuid(
     .select()
     .from(researchSearches)
     .where(
-      and(eq(researchSearches.projectId, projectId), eq(researchSearches.cuid, cuid)),
+      and(
+        eq(researchSearches.projectId, projectId),
+        eq(researchSearches.cuid, cuid),
+      ),
     )
     .limit(1);
   return row ?? null;
@@ -118,6 +129,23 @@ export async function findByCuid(
 export async function touch(id: number): Promise<void> {
   await db
     .update(researchSearches)
-    .set({ lastOpenedAt: sql`now()` })
+    .set({ lastRunAt: sql`now()` })
     .where(eq(researchSearches.id, id));
+}
+
+/** Removes one search of this project; true when a row went. */
+export async function removeByCuid(
+  projectId: number,
+  cuid: string,
+): Promise<boolean> {
+  const removed = await db
+    .delete(researchSearches)
+    .where(
+      and(
+        eq(researchSearches.projectId, projectId),
+        eq(researchSearches.cuid, cuid),
+      ),
+    )
+    .returning({ id: researchSearches.id });
+  return removed.length > 0;
 }

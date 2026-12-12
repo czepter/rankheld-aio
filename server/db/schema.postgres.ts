@@ -2760,28 +2760,28 @@ export const researchSearches = pgTable(
     userId: text("user_id").references(() => user.id, {
       onDelete: "set null",
     }),
-    kind: text("kind").notNull(), // keyword_ideas | ...
+    kind: text("kind").notNull(), // keyword_ideas | domain | ...
     params: jsonb("params").notNull(),
     paramsHash: text("params_hash").notNull(),
+    // What the list shows, for example "example.com/blog/ · Ordner · Germany".
+    label: text("label").notNull().default(""),
     resultRows: integer("result_rows").notNull().default(0),
     costUsd: doublePrecision("cost_usd").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
-    lastOpenedAt: timestamp("last_opened_at", { withTimezone: true })
+    lastRunAt: timestamp("last_run_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (table) => ({
-    paramsUnique: uniqueIndex("research_searches_project_kind_params_unique").on(
+    paramsUnique: uniqueIndex(
+      "research_searches_project_kind_params_unique",
+    ).on(table.projectId, table.kind, table.paramsHash),
+    recentIdx: index("research_searches_project_kind_run_idx").on(
       table.projectId,
       table.kind,
-      table.paramsHash,
-    ),
-    recentIdx: index("research_searches_project_kind_opened_idx").on(
-      table.projectId,
-      table.kind,
-      table.lastOpenedAt.desc(),
+      table.lastRunAt.desc(),
     ),
   }),
 );
