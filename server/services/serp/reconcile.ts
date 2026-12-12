@@ -13,7 +13,7 @@ import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 import { componentLogger } from "#server/infra/logger";
 import {
   importSerpPreviewTaskById,
-  listPostedPreviewTaskIds,
+  listOwnPreviewTaskIds,
   sweepSerpPreviews,
 } from "#server/services/research/serp-preview";
 import {
@@ -103,9 +103,7 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
   // Preview tasks of this instance: their id is a posted read. A preview tag
   // without such a row belongs to another instance on the same account and
   // stays unfetched.
-  const ownPreviewIds = await listPostedPreviewTaskIds(
-    previewTasks.map((task) => task.id),
-  );
+  const ownPreviewIds = await listOwnPreviewTaskIds(previewTasks);
   const loggedTaskIds = await serpTaskLogRepo.listExistingProviderTaskIds(
     readySerp
       .filter(

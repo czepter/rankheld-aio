@@ -2812,6 +2812,8 @@ export const serpPreviewReads = pgTable(
     features: jsonb("features"),
     featureItems: jsonb("feature_items"),
     depthFetched: integer("depth_fetched"),
+    /** The provider's own status code when it refused this task; null otherwise. */
+    statusCode: integer("status_code"),
     costUsd: numeric("cost_usd", {
       precision: 14,
       scale: 8,

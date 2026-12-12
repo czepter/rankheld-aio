@@ -15,6 +15,7 @@ import type { Actor } from "#server/services/context";
 import { publishProjectEvent } from "#server/services/events/project-events";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { adjustPostedSerpTaskCost } from "#server/services/provider/task-ledger";
+import { ProviderError } from "#server/services/provider/errors";
 import { postQueuedTasks } from "#server/services/provider/queued-post";
 import { projectDomain } from "#server/services/serp/constants";
 import { resolveGotoPayload } from "#server/services/serp/import";
@@ -482,7 +483,7 @@ export async function startSerpPreview(
               ) {
                 throw tooManyPending();
               }
-              return serpPreviewRepo.insertPreview({
+              const created = await serpPreviewRepo.insertPreview({
                 cuid: previewCuid,
                 projectId: project.id,
                 requestedByUserId: typeof actor === "string" ? actor : null,
@@ -496,6 +497,17 @@ export async function startSerpPreview(
                 readsRequested: request.reads,
                 expectedUsd: estimate.expectedUsd,
               });
+              // The reads exist before anything is sent, without task ids: a
+              // late result is matched by its tag (preview cuid + seq) even
+              // when the answer to the post is lost.
+              await serpPreviewRepo.insertReads(
+                inputs.map((_, index) => ({
+                  previewId: created.id,
+                  seq: index + 1,
+                  state: "posted" as const,
+                })),
+              );
+              return created;
             });
             previewId = row.id;
           } catch (error) {
@@ -511,19 +523,30 @@ export async function startSerpPreview(
           return inputs.map((_, index) => ({
             providerTaskId: posted[index]?.providerTaskId ?? null,
             costUsd: posted[index]?.costUsd ?? null,
+            rejectedStatusCode: posted[index]?.rejectedStatusCode,
           }));
         },
         async record(result) {
-          await serpPreviewRepo.insertReads(
-            result.slots.map((slot, index) => ({
-              previewId: previewId!,
-              seq: index + 1,
-              providerTaskId: slot.providerTaskId,
-              state: slot.providerTaskId === null ? "failed" : "posted",
-              costUsd: slot.costUsd ?? 0,
-              retrievedAt: slot.providerTaskId === null ? new Date() : null,
-            })),
-          );
+          // An unconfirmed post has no answer: the reads stay posted, without
+          // ids, and wait for their tag to turn up.
+          if (!result.unconfirmed) {
+            const now = new Date();
+            await serpPreviewRepo.applyPostedSlots(
+              previewId!,
+              result.slots.map((slot, index) => ({ seq: index + 1, ...slot })),
+              now,
+            );
+            if (result.slots.every((slot) => slot.providerTaskId === null)) {
+              // Nothing was accepted: the preview is over at once.
+              await serpPreviewRepo.failPendingPreview(
+                previewId!,
+                result.slots.some((slot) => slot.rejectedStatusCode)
+                  ? "rejected"
+                  : "not_posted",
+                now,
+              );
+            }
+          }
           await serpPreviewRepo.setPostedCost(
             previewId!,
             { costUsd: result.actualUsd, chargedUsd: result.chargedUsd },
@@ -549,8 +572,11 @@ export async function startSerpPreview(
       if (existing) return asDto(existing, false, false);
     }
     // Whatever stopped the start after the preview row was created leaves the
-    // row as failed rather than deleting it (a no-op after `rollback`).
-    if (previewId !== null) {
+    // row as failed rather than deleting it (a no-op after `rollback`). Not a
+    // post that may have been billed: those tasks may still deliver, so the
+    // preview stays pending with its reads.
+    const mayBeBilled = error instanceof ProviderError && error.possiblyBilled;
+    if (previewId !== null && !mayBeBilled) {
       await serpPreviewRepo
         .failPendingPreview(previewId, "start_failed", new Date())
         .catch(() => undefined);
@@ -561,7 +587,10 @@ export async function startSerpPreview(
   // Slots the provider answered without an id are already `failed`; this
   // brings the counters of the new preview up to date.
   await closeSerpPreviewIfComplete(previewId!);
-  const row = (await serpPreviewRepo.findById(previewId!))!;
+  const row = await serpPreviewRepo.findById(previewId!);
+  // The project was deleted while the tasks were being posted; the cost is
+  // booked at instance level and there is nothing left to show.
+  if (!row) throw new ServiceError(404, "Project not found");
   return asDto(row, true, false);
 }
 
@@ -712,8 +741,19 @@ export async function importSerpPreviewResult(
   const providerTaskId = parseSerpPayload(payload).providerTaskId;
   if (!providerTaskId) return { ok: false, reason: "unknown-task" };
 
-  const read = await serpPreviewRepo.findReadByProviderTaskId(providerTaskId);
-  if (!read) return { ok: false, reason: "unknown-task" };
+  let read = await serpPreviewRepo.findReadByProviderTaskId(providerTaskId);
+  if (!read) {
+    // The answer to the post was lost: the task id was never stored. The tag
+    // names the read; bind the id to it.
+    const byTag = await serpPreviewRepo.findReadByTag(tag.previewCuid, tag.seq);
+    if (!byTag || byTag.providerTaskId !== null || byTag.state !== "posted") {
+      return { ok: false, reason: "unknown-task" };
+    }
+    if (!(await serpPreviewRepo.bindTaskId(byTag.id, providerTaskId))) {
+      return { ok: false, reason: "unknown-task" };
+    }
+    read = { ...byTag, providerTaskId, previewCuid: tag.previewCuid };
+  }
   if (read.previewCuid !== tag.previewCuid) {
     return { ok: false, reason: "tag-mismatch" };
   }
@@ -782,8 +822,9 @@ export async function importSerpPreviewTaskById(
   providerTaskId: string,
 ): Promise<PreviewImportOutcome> {
   const read = await serpPreviewRepo.findReadByProviderTaskId(providerTaskId);
-  if (!read) return { ok: false, reason: "unknown-task" };
-  if (read.state !== "posted") return alreadyFinal(read);
+  // A task without a stored read may be one whose id was lost (matched by its
+  // tag once fetched); `importSerpPreviewResult` decides.
+  if (read && read.state !== "posted") return alreadyFinal(read);
   const payload = await new DataForSeoSerpProvider().fetchSerpTaskResult(
     providerTaskId,
   );
@@ -980,11 +1021,26 @@ export async function sweepSerpPreviews(
   return { stale, abandoned: abandonedReads.reads, closed, failures };
 }
 
-/** Which of these provider task ids are posted reads of this instance. */
-export async function listPostedPreviewTaskIds(
-  providerTaskIds: readonly string[],
+/**
+ * Which of these ready provider tasks are posted reads of this instance: by
+ * task id, or, for a read whose id was never stored, by its tag.
+ */
+export async function listOwnPreviewTaskIds(
+  tasks: readonly { id: string; tag: string }[],
 ): Promise<Set<string>> {
-  return serpPreviewRepo.listPostedProviderTaskIds(providerTaskIds);
+  const own = await serpPreviewRepo.listPostedProviderTaskIds(
+    tasks.map((task) => task.id),
+  );
+  for (const task of tasks) {
+    if (own.has(task.id)) continue;
+    const tag = parseSerpPreviewTag(task.tag);
+    if (!tag) continue;
+    const read = await serpPreviewRepo.findReadByTag(tag.previewCuid, tag.seq);
+    if (read && read.providerTaskId === null && read.state === "posted") {
+      own.add(task.id);
+    }
+  }
+  return own;
 }
 
 /** `daily-maintenance`: previews older than 30 days are deleted, their reads with them. */

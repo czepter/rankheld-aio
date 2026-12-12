@@ -185,10 +185,103 @@ export async function failPendingPreview(
   reason: string,
   now: Date,
 ): Promise<void> {
-  await db
+  const closed = await db
     .update(serpPreviews)
-    .set({ state: "failed", failureReason: reason, completedAt: now })
-    .where(and(eq(serpPreviews.id, id), eq(serpPreviews.state, "pending")));
+    .set({
+      state: "failed",
+      failureReason: reason,
+      completedAt: now,
+      readsFailed: sql`${serpPreviews.readsRequested}`,
+    })
+    .where(and(eq(serpPreviews.id, id), eq(serpPreviews.state, "pending")))
+    .returning({ id: serpPreviews.id });
+  if (closed.length === 0) return;
+  // Nothing will arrive for its reads: they are over too.
+  await db
+    .update(serpPreviewReads)
+    .set({ state: "failed", retrievedAt: now })
+    .where(
+      and(
+        eq(serpPreviewReads.previewId, id),
+        eq(serpPreviewReads.state, "posted"),
+      ),
+    );
+}
+
+/**
+ * Stores the provider's answer for each slot of a preview on the read that was
+ * created before the post: the task id and its cost for an accepted one, the
+ * status code for a refused one, `failed` for a slot that came back without an
+ * id. Only reads that are still `posted` are touched.
+ */
+export async function applyPostedSlots(
+  previewId: number,
+  slots: readonly {
+    seq: number;
+    providerTaskId: string | null;
+    costUsd: number | null;
+    rejectedStatusCode?: number;
+  }[],
+  now: Date,
+): Promise<void> {
+  for (const slot of slots) {
+    const failed = slot.providerTaskId === null;
+    await db
+      .update(serpPreviewReads)
+      .set(
+        failed
+          ? {
+              state: "failed",
+              statusCode: slot.rejectedStatusCode ?? null,
+              retrievedAt: now,
+            }
+          : { providerTaskId: slot.providerTaskId, costUsd: slot.costUsd ?? 0 },
+      )
+      .where(
+        and(
+          eq(serpPreviewReads.previewId, previewId),
+          eq(serpPreviewReads.seq, slot.seq),
+          eq(serpPreviewReads.state, "posted"),
+        ),
+      );
+  }
+}
+
+/**
+ * The read a tag names (`rhpv|<cuid>|<seq>`), for a task whose id was never
+ * stored (the answer to its post was lost).
+ */
+export async function findReadByTag(
+  previewCuid: string,
+  seq: number,
+): Promise<(SerpPreviewReadRow & { previewState: string }) | undefined> {
+  const [row] = await db
+    .select({ read: serpPreviewReads, previewState: serpPreviews.state })
+    .from(serpPreviewReads)
+    .innerJoin(serpPreviews, eq(serpPreviews.id, serpPreviewReads.previewId))
+    .where(
+      and(eq(serpPreviews.cuid, previewCuid), eq(serpPreviewReads.seq, seq)),
+    )
+    .limit(1);
+  return row ? { ...row.read, previewState: row.previewState } : undefined;
+}
+
+/** Binds a provider task id to a read that has none. False when it has one already. */
+export async function bindTaskId(
+  readId: number,
+  providerTaskId: string,
+): Promise<boolean> {
+  const rows = await db
+    .update(serpPreviewReads)
+    .set({ providerTaskId })
+    .where(
+      and(
+        eq(serpPreviewReads.id, readId),
+        isNull(serpPreviewReads.providerTaskId),
+      ),
+    )
+    .returning({ id: serpPreviewReads.id });
+  return rows.length > 0;
 }
 
 export async function listReads(

@@ -40,6 +40,7 @@ CREATE TABLE "serp_preview_reads" (
 	"features" jsonb,
 	"feature_items" jsonb,
 	"depth_fetched" integer,
+	"status_code" integer,
 	"cost_usd" numeric(14, 8) DEFAULT 0 NOT NULL,
 	"posted_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"retrieved_at" timestamp with time zone,

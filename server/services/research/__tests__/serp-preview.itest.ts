@@ -7,6 +7,7 @@ import { db } from "#server/db";
 import {
   providerActualDaily,
   providerCharges,
+  projects,
   providerCostEntries,
   serpKeywords,
   serpMeasurements,
@@ -57,6 +58,21 @@ vi.hoisted(() => {
   process.env.DB_POOL_MAX = "10";
 });
 
+// The ledger write can be made to fail, to see what a paid post does when the
+// books are out of reach. Everything else is the real ledger.
+const ledger = vi.hoisted(() => ({ fails: false }));
+vi.mock("#server/services/provider/ledger", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("#server/services/provider/ledger")>();
+  return {
+    ...actual,
+    writeLedgerEntry: (...args: Parameters<typeof actual.writeLedgerEntry>) => {
+      if (ledger.fails) throw new Error("ledger unavailable");
+      return actual.writeLedgerEntry(...args);
+    },
+  };
+});
+
 // The queue is replaced: no test talks to BullMQ.
 const queueAdd = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("#server/workers/queues", () => ({
@@ -74,9 +90,17 @@ let readyTasks: { id: string; tag: string }[] = [];
 let gotoAnswers = new Map<string, string>();
 let nextTaskNumber = 0;
 let failNextPost = false;
-let postAnswers: (
-  tasks: Record<string, unknown>[],
-) => { id: string | null; cost: number | null }[] = (tasks) =>
+/** The transport takes the tasks and then loses the answer to the post. */
+let lostAnswer: "timeout" | "reset" | null = null;
+/** Runs while the post is in flight, before the provider answers. */
+let duringPost: (() => Promise<void>) | null = null;
+type PostAnswer = {
+  id: string | null;
+  cost: number | null;
+  /** A task refused inside an answer that is otherwise fine. */
+  status?: number;
+};
+let postAnswers: (tasks: Record<string, unknown>[]) => PostAnswer[] = (tasks) =>
   tasks.map(() => ({ id: `task-${++nextTaskNumber}`, cost: TASK_COST }));
 
 const transport: DataForSeoTransport = async (request) => {
@@ -93,8 +117,17 @@ const transport: DataForSeoTransport = async (request) => {
     const answers = postAnswers(tasks);
     tasks.forEach((task, index) => {
       const id = answers[index]?.id;
-      if (id) posted.push({ id, tag: String(task.tag) });
+      if (id && !answers[index]?.status) {
+        posted.push({ id, tag: String(task.tag) });
+      }
     });
+    if (duringPost) await duringPost();
+    if (lostAnswer === "timeout") {
+      throw Object.assign(new Error("timed out"), { name: "TimeoutError" });
+    }
+    if (lostAnswer === "reset") {
+      throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+    }
     return {
       status: 200,
       json: {
@@ -102,7 +135,7 @@ const transport: DataForSeoTransport = async (request) => {
         cost: answers.reduce((sum, a) => sum + (a.cost ?? 0), 0),
         tasks: answers.map((answer) => ({
           ...(answer.id ? { id: answer.id } : {}),
-          status_code: 20100,
+          status_code: answer.status ?? 20100,
           ...(answer.cost !== null ? { cost: answer.cost } : {}),
         })),
       },
@@ -163,6 +196,9 @@ beforeEach(async () => {
   gotoAnswers = new Map();
   nextTaskNumber = 0;
   failNextPost = false;
+  lostAnswer = null;
+  duringPost = null;
+  ledger.fails = false;
   postAnswers = (tasks) =>
     tasks.map(() => ({ id: `task-${++nextTaskNumber}`, cost: TASK_COST }));
   queueAdd.mockClear();
@@ -1629,6 +1665,238 @@ describeIntegration("serp preview", () => {
           locale: "en",
         }),
       ).rejects.toMatchObject({ statusCode: 400 });
+    });
+  });
+  describe.each([
+    ["a timeout", "timeout"],
+    ["a connection reset after sending", "reset"],
+  ] as const)("when %s loses the answer to the post", (_label, loss) => {
+    it("keeps the money counted, posts nothing again, keeps the preview pending and matches late results by tag", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await updateInstanceSettings(owner.id, {
+          "spend.projectMonthlyDefaultUsd": 10,
+        });
+        lostAnswer = loss;
+
+        await expect(
+          startSerpPreview(owner.id, project.cuid, REQUEST),
+        ).rejects.toMatchObject({
+          data: { code: expect.stringMatching(/^provider_/) },
+        });
+        lostAnswer = null;
+
+        // The expected cost is in the books, once, marked as unconfirmed.
+        const entries = await db.select().from(providerCostEntries);
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({
+          feature: "serp_preview",
+          externalTaskId: null,
+        });
+        expect(entries[0]!.endpoint).toMatch(/#unconfirmed$/);
+        expect(entries[0]!.costUsd).toBeCloseTo(0.0036, 8);
+        const charges = await db.select().from(providerCharges);
+        expect(charges).toHaveLength(1);
+        expect(charges[0]!.chargedUsd).toBeCloseTo(0.0036, 8);
+        // The reservation is settled with it, not released.
+        const [reservation] = await db.select().from(spendReservations);
+        expect(reservation!.state).toBe("settled");
+
+        // The preview and its reads stay, waiting for their tags.
+        const [row] = await db.select().from(serpPreviews);
+        expect(row).toMatchObject({ state: "pending", failureReason: null });
+        expect(row!.chargedUsd).toBeCloseTo(0.0036, 8);
+        const reads = await db.select().from(serpPreviewReads);
+        expect(
+          reads.map((read) => [read.seq, read.state, read.providerTaskId]),
+        ).toEqual([
+          [1, "posted", null],
+          [2, "posted", null],
+          [3, "posted", null],
+        ]);
+        expect(postCalls()).toHaveLength(1);
+
+        // A second click answers with that preview and posts nothing.
+        const again = await startSerpPreview(owner.id, project.cuid, REQUEST);
+        expect(again).toMatchObject({ created: false, cached: false });
+        expect(again.preview.cuid).toBe(row!.cuid);
+        expect(postCalls()).toHaveLength(1);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(1);
+
+        // The tasks did reach the provider: results are matched by the tag.
+        expect(posted).toHaveLength(3);
+        for (const read of posted) {
+          expect(
+            await importSerpPreviewResult(answer(read, ["a.de", "b.de"])),
+          ).toMatchObject({ ok: true });
+        }
+        expect(
+          (await getSerpPreview(owner.id, project.cuid, row!.cuid)).state,
+        ).toBe("done");
+        const bound = await db.select().from(serpPreviewReads);
+        expect(bound.map((read) => read.providerTaskId).sort()).toEqual(
+          posted.map((read) => read.id).sort(),
+        );
+      });
+    });
+  });
+
+  it("finds a read without a stored task id in the ready list by its tag", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      lostAnswer = "reset";
+      await expect(
+        startSerpPreview(owner.id, project.cuid, { ...REQUEST, reads: 2 }),
+      ).rejects.toBeDefined();
+      lostAnswer = null;
+      for (const read of posted)
+        taskResults.set(read.id, answer(read, ["a.de"]));
+      readyTasks = [...posted, { id: "other", tag: "rhpv|zzzz9999|1" }];
+
+      const result = await reconcileSerpTasks();
+
+      expect(result.previewImported).toBe(2);
+      expect(result.foreignSkipped).toBe(1);
+      const [preview] = await db.select().from(serpPreviews);
+      expect(preview).toMatchObject({ state: "done", readsOk: 2 });
+    });
+  });
+
+  it("books the instance cost when the project is deleted during the post", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      await updateInstanceSettings(owner.id, {
+        "spend.projectMonthlyDefaultUsd": 10,
+      });
+      duringPost = async () => {
+        await db.delete(projects).where(eq(projects.id, project.id));
+      };
+
+      await expect(
+        startSerpPreview(owner.id, project.cuid, REQUEST),
+      ).rejects.toMatchObject({ statusCode: 404 });
+
+      // Spent is spent: the provider cost is in the books, without a project.
+      const entries = await db.select().from(providerCostEntries);
+      expect(entries).toHaveLength(3);
+      expect(await db.select().from(providerCharges)).toHaveLength(0);
+      const [actual] = await db.select().from(providerActualDaily);
+      expect(actual!.costUsd).toBeCloseTo(0.0036, 8);
+      expect(await db.select().from(serpPreviews)).toHaveLength(0);
+      const released = await db
+        .select()
+        .from(spendReservations)
+        .where(eq(spendReservations.state, "released"));
+      expect(released).toHaveLength(0);
+    });
+  });
+
+  it("keeps the preview, its reads and the reservation when the ledger cannot be written", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      await updateInstanceSettings(owner.id, {
+        "spend.projectMonthlyDefaultUsd": 10,
+      });
+      ledger.fails = true;
+
+      const started = await startSerpPreview(owner.id, project.cuid, REQUEST);
+      ledger.fails = false;
+
+      expect(started).toMatchObject({ created: true });
+      expect(started.preview.state).toBe("pending");
+      const reads = await db.select().from(serpPreviewReads);
+      expect(reads.map((read) => read.state)).toEqual([
+        "posted",
+        "posted",
+        "posted",
+      ]);
+      expect(reads.every((read) => read.providerTaskId !== null)).toBe(true);
+      expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+      // The reservation is neither released nor settled: it holds the money
+      // until it expires.
+      const [reservation] = await db.select().from(spendReservations);
+      expect(reservation!.state).toBe("open");
+      // The results still come in.
+      for (const read of posted) {
+        await importSerpPreviewResult(answer(read, ["a.de"]));
+      }
+      expect(
+        (await getSerpPreview(owner.id, project.cuid, started.preview.cuid))
+          .state,
+      ).toBe("done");
+    });
+  });
+
+  it("does not charge a task the provider refused and marks its read failed with the status code", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      postAnswers = (tasks) =>
+        tasks.map((_, index) =>
+          index === 1
+            ? { id: "refused-task", cost: null, status: 40501 }
+            : { id: `task-${++nextTaskNumber}`, cost: TASK_COST },
+        );
+
+      const { preview } = await startSerpPreview(
+        owner.id,
+        project.cuid,
+        REQUEST,
+      );
+
+      const reads = await db.select().from(serpPreviewReads);
+      expect(
+        reads.map((read) => [read.seq, read.state, read.statusCode]),
+      ).toEqual([
+        [1, "posted", null],
+        [2, "failed", 40501],
+        [3, "posted", null],
+      ]);
+      expect(await db.select().from(providerCostEntries)).toHaveLength(2);
+      expect(preview.chargedUsd).toBeCloseTo(0.0024, 8);
+      for (const read of posted) {
+        await importSerpPreviewResult(answer(read, ["a.de"]));
+      }
+      expect(
+        await getSerpPreview(owner.id, project.cuid, preview.cuid),
+      ).toMatchObject({ state: "partial", readsOk: 2, readsFailed: 1 });
+    });
+  });
+
+  it("closes the preview as failed at once and releases the reservation when every task is refused", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      await updateInstanceSettings(owner.id, {
+        "spend.projectMonthlyDefaultUsd": 10,
+      });
+      postAnswers = (tasks) =>
+        tasks.map((_, index) => ({
+          id: `refused-${index}`,
+          cost: null,
+          status: 40210,
+        }));
+
+      await expect(
+        startSerpPreview(owner.id, project.cuid, REQUEST),
+      ).rejects.toMatchObject({ data: { code: "provider_out_of_balance" } });
+
+      const [row] = await db.select().from(serpPreviews);
+      expect(row).toMatchObject({
+        state: "failed",
+        failureReason: "rejected",
+        readsFailed: 3,
+      });
+      const reads = await db.select().from(serpPreviewReads);
+      expect(reads.every((read) => read.state === "failed")).toBe(true);
+      expect(reads.every((read) => read.statusCode === 40210)).toBe(true);
+      expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+      const [reservation] = await db.select().from(spendReservations);
+      expect(reservation!.state).toBe("released");
+      // Free again: the key is not blocked.
+      postAnswers = (tasks) =>
+        tasks.map(() => ({ id: `task-${++nextTaskNumber}`, cost: TASK_COST }));
+      expect(
+        await startSerpPreview(owner.id, project.cuid, REQUEST),
+      ).toMatchObject({ created: true });
     });
   });
 });

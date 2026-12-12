@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
     ok: true as const,
     state: "ok" as const,
   })),
-  listPostedPreviewTaskIds: vi.fn(async (_ids: string[]) => new Set<string>()),
+  listOwnPreviewTaskIds: vi.fn(async (_ids: string[]) => new Set<string>()),
   sweepSerpPreviews: vi.fn(async () => ({
     stale: 0,
     abandoned: 0,
@@ -41,7 +41,7 @@ vi.mock("#server/services/serp/import", () => ({
 }));
 vi.mock("#server/services/research/serp-preview", () => ({
   importSerpPreviewTaskById: mocks.importSerpPreviewTaskById,
-  listPostedPreviewTaskIds: mocks.listPostedPreviewTaskIds,
+  listOwnPreviewTaskIds: mocks.listOwnPreviewTaskIds,
   sweepSerpPreviews: mocks.sweepSerpPreviews,
 }));
 vi.mock("#server/services/serp/measurement", () => ({
@@ -136,7 +136,7 @@ describe("processSerpReconcile", () => {
     mocks.fetchReadySerpTasks.mockResolvedValueOnce([
       { id: "pv-1", tag: "rhpv|abc123|1" },
     ]);
-    mocks.listPostedPreviewTaskIds.mockResolvedValueOnce(new Set(["pv-1"]));
+    mocks.listOwnPreviewTaskIds.mockResolvedValueOnce(new Set(["pv-1"]));
 
     const { processSerpReconcile } = await import("../serp-reconcile");
     const result = await processSerpReconcile({ data: {} });
@@ -183,7 +183,7 @@ describe("processSerpReconcile", () => {
         tag: `rhpv|abc123|${(index % 3) + 1}`,
       })),
     ]);
-    mocks.listPostedPreviewTaskIds.mockResolvedValueOnce(
+    mocks.listOwnPreviewTaskIds.mockResolvedValueOnce(
       new Set(Array.from({ length: 40 }, (_, index) => `pv-${index}`)),
     );
 
