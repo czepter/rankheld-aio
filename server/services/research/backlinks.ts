@@ -1,0 +1,528 @@
+import { componentLogger } from "#server/infra/logger";
+import type { Actor } from "#server/services/context";
+import { ServiceError } from "#server/services/errors";
+import { RunBudget } from "#server/services/backlinks/run-budget";
+import {
+  billedUsdOf,
+  failureCode,
+  stopsTheRun,
+  translateBacklinkFailure,
+} from "#server/services/backlinks/gate";
+import {
+  badRequest,
+  resolveBacklinkRequest,
+  shownUsd,
+  type BacklinkRequestInput,
+  type BacklinkResolved,
+} from "#server/services/backlinks/input";
+import {
+  isArchiveTarget,
+  isOwnDomainOrBelow,
+} from "#server/services/backlinks/own-domain";
+import { writeSummarySnapshot } from "#server/services/backlinks/snapshots";
+import {
+  fetchBacklinkHistory,
+  fetchBacklinkSummary,
+} from "#server/services/provider/calls/backlinks";
+import type {
+  BacklinkHistoryAnswer,
+  BacklinkSummaryAnswer,
+} from "#server/services/provider/calls/backlinks-parse";
+import type { BacklinkHistoryParams } from "#server/services/provider/calls/backlinks-request";
+import type {
+  ProviderCachedResult,
+  ProviderCallEstimate,
+  ProviderCallResult,
+} from "#server/services/provider/types";
+import { estimateBacklinkArchive } from "#server/services/backlinks/archive";
+import { translator } from "~~/shared/utils/messages";
+import type {
+  BacklinkArchiveEstimate,
+  BacklinkEstimateKind,
+  BacklinkHistoryResult,
+  BacklinkMissingPart,
+  BacklinkOverviewResult,
+  BacklinkPart,
+  BacklinkSummaryResult,
+  BacklinkTargetSummary,
+} from "~~/shared/types/backlinks";
+import {
+  isBacklinkArchiveInterval,
+  historyDateFrom,
+  utcDayOf,
+  type BacklinkArchiveInterval,
+} from "~~/shared/utils/backlink-archive";
+import { figuresForScope } from "~~/shared/utils/backlink-figures";
+import { BACKLINK_HISTORY_MONTHS } from "~~/shared/utils/backlink-prices";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+
+import de from "~~/i18n/locales/de";
+
+import { recordSearch } from "./history";
+
+const log = componentLogger("backlinkResearch");
+
+/** Kind of the shared research history (`research_searches`). */
+export const BACKLINK_RESEARCH_KIND = "backlinks";
+
+export type BacklinkCallOptions = { maxCostUsd?: number };
+
+export type BacklinkSummaryInput = BacklinkRequestInput;
+export type BacklinkHistoryInput = {
+  target: string;
+  scope?: BacklinkRequestInput["scope"];
+};
+
+export type BacklinkEstimateInput = BacklinkRequestInput & {
+  kind: BacklinkEstimateKind;
+  /** For `kind: "archive"`: the interval the user is about to choose. */
+  interval?: BacklinkArchiveInterval;
+};
+
+function targetOf(r: BacklinkResolved): BacklinkTargetSummary {
+  const { host, path, scope, display } = r.target;
+  return { host, path, scope, display };
+}
+
+function historyParams(r: BacklinkResolved, now: Date): BacklinkHistoryParams {
+  return {
+    host: r.target.host,
+    dateFrom: historyDateFrom(now, BACKLINK_HISTORY_MONTHS),
+  };
+}
+
+/**
+ * What a request would cost: no provider call and no write. 0 when the cache
+ * would answer, marked `cached`. Validates exactly like the call itself, so an
+ * estimate for a request the call would refuse is refused too.
+ */
+export async function estimateBacklinkRequest(
+  actor: Actor,
+  projectCuid: string,
+  input: BacklinkEstimateInput,
+): Promise<ProviderCallEstimate | BacklinkArchiveEstimate> {
+  switch (input.kind) {
+    case "summary": {
+      const r = await resolveBacklinkRequest(actor, projectCuid, input);
+      return fetchBacklinkSummary.estimate(r.ctx, {
+        target: r.requestTarget,
+        includeSpam: r.includeSpam,
+      });
+    }
+    case "history": {
+      const r = await resolveBacklinkRequest(actor, projectCuid, input, {
+        history: true,
+      });
+      return fetchBacklinkHistory.estimate(r.ctx, historyParams(r, new Date()));
+    }
+    case "archive": {
+      if (!isBacklinkArchiveInterval(input.interval)) {
+        // Ownership first, so a foreign project never learns what is valid.
+        await requireOwnedProject(actor, projectCuid);
+        throw badRequest(
+          "invalid_interval",
+          "The interval is off, weekly or daily",
+        );
+      }
+      return estimateBacklinkArchive(actor, projectCuid, input.interval);
+    }
+    default:
+      await requireOwnedProject(actor, projectCuid);
+      throw badRequest("invalid_kind", "Unknown kind of estimate");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// One run: the paid parts of an action, one running budget over all of them.
+
+type Done<D> = {
+  data: D;
+  costUsd: number;
+  cached: boolean;
+  fetchedAt: Date;
+  ledgerEntryId: number;
+};
+
+type RunOutcome = {
+  summary?: Done<BacklinkSummaryAnswer>;
+  history?: Done<BacklinkHistoryAnswer>;
+  /** Failures per part, already translated for the caller. */
+  failed: Map<BacklinkPart, unknown>;
+};
+
+function done<D>(result: ProviderCallResult<D>): Done<D> {
+  return {
+    data: result.data,
+    costUsd: result.costUsd,
+    cached: result.cached,
+    fetchedAt: result.fetchedAt,
+    ledgerEntryId: result.ledgerEntryId,
+  };
+}
+
+/**
+ * Runs the parts in order against one budget. What a call was charged,
+ * billed failures included, comes off the budget before the next call. After
+ * a failure that would hit the next part too (the account, a limit, a
+ * timeout) nothing more is sent; the parts left are reported with that
+ * failure's code.
+ */
+async function runParts(
+  r: BacklinkResolved,
+  parts: readonly BacklinkPart[],
+  budget: RunBudget,
+  now: Date,
+): Promise<RunOutcome> {
+  const out: RunOutcome = { failed: new Map() };
+  let stop: unknown = null;
+  for (const part of parts) {
+    if (stop !== null) {
+      out.failed.set(part, stop);
+      continue;
+    }
+    try {
+      if (part === "summary") {
+        const result = await fetchBacklinkSummary(
+          r.ctx,
+          { target: r.requestTarget, includeSpam: r.includeSpam },
+          { maxCostUsd: budget.remaining() },
+        );
+        budget.add(result.costUsd);
+        out.summary = done(result);
+      } else {
+        const result = await fetchBacklinkHistory(
+          r.ctx,
+          historyParams(r, now),
+          {
+            maxCostUsd: budget.remaining(),
+          },
+        );
+        budget.add(result.costUsd);
+        out.history = done(result);
+      }
+    } catch (error) {
+      budget.add(billedUsdOf(error));
+      const failure = translateBacklinkFailure(error);
+      out.failed.set(part, failure);
+      if (stopsTheRun(failure)) stop = failure;
+      else if (!(failure instanceof ServiceError)) throw failure;
+    }
+  }
+  return out;
+}
+
+function searchParams(r: BacklinkResolved) {
+  return {
+    target: { host: r.target.host, path: r.target.path, scope: r.target.scope },
+    includeSpam: r.includeSpam,
+  };
+}
+
+function searchLabel(r: BacklinkResolved): string {
+  const t = translator(de);
+  return [r.target.display, t(`research.target.scope.${r.target.scope}`)].join(
+    " · ",
+  );
+}
+
+/**
+ * Records the search once per run, with everything the run was charged, failed
+ * billed calls included. The money is spent either way, so a failure here is
+ * logged and the answer is still returned without a cuid.
+ */
+async function recordRun(
+  r: BacklinkResolved,
+  costUsd: number,
+): Promise<string | null> {
+  try {
+    const row = await recordSearch({
+      projectId: r.project.id,
+      actor: r.actor,
+      kind: BACKLINK_RESEARCH_KIND,
+      params: searchParams(r),
+      // The switch is a view of the same search: it does not make a new entry.
+      identity: { target: searchParams(r).target },
+      label: searchLabel(r),
+      costUsd,
+    });
+    return row.cuid;
+  } catch (error) {
+    log.error({ err: error }, "could not record a backlink search");
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Building the answers from what a run paid for.
+
+type SummarySource = {
+  data: BacklinkSummaryAnswer;
+  costUsd: number;
+  cached: boolean;
+  fetchedAt: Date;
+};
+
+function hasBacklinkData(answer: BacklinkSummaryAnswer): boolean {
+  const { backlinks, referringDomains, referringPages } = answer.values;
+  return (
+    answer.found &&
+    [backlinks, referringDomains, referringPages].some(
+      (value) => (value ?? 0) > 0,
+    )
+  );
+}
+
+function summaryResult(
+  r: BacklinkResolved,
+  source: SummarySource,
+  extra: {
+    searchCuid: string | null;
+    snapshot: BacklinkSummaryResult["snapshot"];
+  },
+): BacklinkSummaryResult {
+  const hasData = hasBacklinkData(source.data);
+  const { figures, unavailable } = figuresForScope(
+    r.target.scope,
+    source.data.values,
+    hasData,
+  );
+  return {
+    target: targetOf(r),
+    // No data shows no figures: a zero would read as a measurement.
+    figures,
+    unavailable,
+    spamFiltered: !r.includeSpam,
+    hasData,
+    isOwnDomain: isOwnDomainOrBelow(r.project, r.target.host),
+    snapshot: extra.snapshot,
+    costUsd: shownUsd(r, source.costUsd),
+    cached: source.cached,
+    fetchedAt: source.fetchedAt.toISOString(),
+    searchCuid: extra.searchCuid,
+  };
+}
+
+type HistorySource = {
+  data: BacklinkHistoryAnswer;
+  costUsd: number;
+  cached: boolean;
+  fetchedAt: Date;
+};
+
+function historyResult(
+  r: BacklinkResolved,
+  source: HistorySource,
+  searchCuid: string | null,
+): BacklinkHistoryResult {
+  const points = source.data.points;
+  const hasData = points.some(
+    (point) => (point.backlinks ?? 0) > 0 || (point.referringDomains ?? 0) > 0,
+  );
+  return {
+    target: targetOf(r),
+    // A domain with no links shows no chart, not a line at zero.
+    points: hasData ? points : [],
+    hasData,
+    costUsd: shownUsd(r, source.costUsd),
+    cached: source.cached,
+    fetchedAt: source.fetchedAt.toISOString(),
+    searchCuid,
+  };
+}
+
+/**
+ * The manual snapshot of the project's own domain (RANKH-54): a summary of
+ * the domain with all its subdomains and every link (the switch on all) is the
+ * figure the archive records, so it is kept for today at no cost. A scheduled
+ * row of the day is not overwritten, a second manual one changes nothing.
+ */
+async function keepManualSnapshot(
+  r: BacklinkResolved,
+  paid: Done<BacklinkSummaryAnswer>,
+  now: Date,
+): Promise<BacklinkSummaryResult["snapshot"]> {
+  if (!r.includeSpam || !isArchiveTarget(r.project, r.target)) return null;
+  try {
+    return await writeSummarySnapshot({
+      projectId: r.project.id,
+      day: utcDayOf(now),
+      source: "manual",
+      values: hasBacklinkData(paid.data) ? paid.data.values : null,
+      // A cached answer has no entry of its own; the entry is the earlier paid call's.
+      ledgerEntryId:
+        paid.cached || paid.ledgerEntryId <= 0 ? null : paid.ledgerEntryId,
+    });
+  } catch (error) {
+    log.error({ err: error }, "could not keep the manual backlink snapshot");
+    return null;
+  }
+}
+
+function fail(failed: Map<BacklinkPart, unknown>, part: BacklinkPart): never {
+  throw failed.get(part);
+}
+
+/**
+ * The figures of one target: counts, rank and spam scores. A request above
+ * `maxCostUsd` is 422 `cost_above_max`, a project over its limit 402
+ * `spend_limit_reached`, a provider account without the backlinks product 503
+ * `backlinks_not_activated` (not charged); nothing is sent in the first two.
+ */
+export async function getBacklinkSummary(
+  actor: Actor,
+  projectCuid: string,
+  input: BacklinkSummaryInput,
+  options: BacklinkCallOptions = {},
+): Promise<BacklinkSummaryResult> {
+  const r = await resolveBacklinkRequest(actor, projectCuid, input);
+  const now = new Date();
+  const budget = new RunBudget(options.maxCostUsd);
+  const run = await runParts(r, ["summary"], budget, now);
+  if (!run.summary) {
+    // A billed failure is still part of the search's cost.
+    if (budget.total > 0) await recordRun(r, budget.total);
+    return fail(run.failed, "summary");
+  }
+  const snapshot = await keepManualSnapshot(r, run.summary, now);
+  const searchCuid = await recordRun(r, budget.total);
+  return summaryResult(r, run.summary, { searchCuid, snapshot });
+}
+
+/**
+ * The monthly points of a domain. A folder or a single address has none:
+ * 400 `scope_not_supported` before any call.
+ */
+export async function getBacklinkHistory(
+  actor: Actor,
+  projectCuid: string,
+  input: BacklinkHistoryInput,
+  options: BacklinkCallOptions = {},
+): Promise<BacklinkHistoryResult> {
+  const r = await resolveBacklinkRequest(
+    actor,
+    projectCuid,
+    { ...input, includeSpam: true },
+    { history: true },
+  );
+  const budget = new RunBudget(options.maxCostUsd);
+  const run = await runParts(r, ["history"], budget, new Date());
+  if (!run.history) {
+    if (budget.total > 0) await recordRun(r, budget.total);
+    return fail(run.failed, "history");
+  }
+  const searchCuid = await recordRun(r, budget.total);
+  return historyResult(r, run.history, searchCuid);
+}
+
+/**
+ * Summary and history of one target as one action, for the MCP tool of
+ * RANKH-77. `maxCostUsd` is one budget: the worst cases of both calls are
+ * checked against it before the first call, and what each call is charged
+ * (a billed failure too) comes off it before the next. The answer is complete
+ * per part: what was paid is returned even when the other part failed, with
+ * the failed part named in `missing`. Only when no part succeeded is the first
+ * failure thrown.
+ */
+export async function getBacklinkOverview(
+  actor: Actor,
+  projectCuid: string,
+  input: BacklinkSummaryInput,
+  options: BacklinkCallOptions = {},
+): Promise<BacklinkOverviewResult> {
+  const r = await resolveBacklinkRequest(actor, projectCuid, input);
+  const now = new Date();
+  const parts: BacklinkPart[] = ["summary"];
+  const missing: BacklinkMissingPart[] = [];
+  if (r.target.scope === "folder" || r.target.scope === "url") {
+    missing.push({ part: "history", code: "scope_not_supported" });
+  } else {
+    parts.push("history");
+  }
+
+  const budget = new RunBudget(options.maxCostUsd);
+  if (options.maxCostUsd !== undefined) {
+    // The whole action must fit before anything is sent.
+    const estimates = await Promise.all([
+      fetchBacklinkSummary.estimate(r.ctx, {
+        target: r.requestTarget,
+        includeSpam: r.includeSpam,
+      }),
+      ...(parts.includes("history")
+        ? [fetchBacklinkHistory.estimate(r.ctx, historyParams(r, now))]
+        : []),
+    ]);
+    budget.assertCovers(estimates.reduce((sum, e) => sum + e.maxUsd, 0));
+  }
+
+  const run = await runParts(r, parts, budget, now);
+  if (!run.summary && !run.history) {
+    if (budget.total > 0) await recordRun(r, budget.total);
+    throw run.failed.values().next().value;
+  }
+  for (const [part, error] of run.failed) {
+    missing.push({ part, code: failureCode(error) });
+  }
+  const snapshot = run.summary
+    ? await keepManualSnapshot(r, run.summary, now)
+    : null;
+  const searchCuid = await recordRun(r, budget.total);
+  return {
+    target: targetOf(r),
+    summary: run.summary
+      ? summaryResult(r, run.summary, { searchCuid, snapshot })
+      : null,
+    history: run.history ? historyResult(r, run.history, searchCuid) : null,
+    missing,
+    costUsd: shownUsd(r, budget.total),
+  };
+}
+
+/**
+ * Reopens a search from what was paid for: reads the cache only (`peek`), so it
+ * makes no request, writes no ledger entry and needs no credentials. A part
+ * whose answer has left the cache is `expired` in `missing`; nothing is ever
+ * paid for here, and no snapshot is written.
+ */
+export async function reopenBacklinkOverview(
+  actor: Actor,
+  projectCuid: string,
+  input: BacklinkSummaryInput,
+): Promise<BacklinkOverviewResult> {
+  const r = await resolveBacklinkRequest(actor, projectCuid, input);
+  const now = new Date();
+  const missing: BacklinkMissingPart[] = [];
+
+  const summaryHit = await fetchBacklinkSummary.peek(r.ctx, {
+    target: r.requestTarget,
+    includeSpam: r.includeSpam,
+  });
+  let historyHit: ProviderCachedResult<BacklinkHistoryAnswer> | null = null;
+  if (r.target.scope === "folder" || r.target.scope === "url") {
+    missing.push({ part: "history", code: "scope_not_supported" });
+  } else {
+    historyHit = await fetchBacklinkHistory.peek(r.ctx, historyParams(r, now));
+    if (!historyHit) missing.push({ part: "history", code: "expired" });
+  }
+  if (!summaryHit) missing.push({ part: "summary", code: "expired" });
+
+  // Reading costs nothing now; what the answer cost when it was paid for is not
+  // this request's charge.
+  const asCached = <D>(hit: ProviderCachedResult<D>) => ({
+    data: hit.data,
+    costUsd: 0,
+    cached: true,
+    fetchedAt: hit.fetchedAt,
+  });
+  return {
+    target: targetOf(r),
+    summary: summaryHit
+      ? summaryResult(r, asCached(summaryHit), {
+          searchCuid: null,
+          snapshot: null,
+        })
+      : null,
+    history: historyHit ? historyResult(r, asCached(historyHit), null) : null,
+    missing,
+    costUsd: shownUsd(r, 0),
+  };
+}

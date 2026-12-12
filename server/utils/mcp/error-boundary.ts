@@ -1,3 +1,8 @@
+import {
+  BACKLINKS_NOT_ACTIVATED_CODE,
+  BACKLINKS_NOT_ENABLED_CODE,
+  BacklinksGateError,
+} from "#server/services/backlinks/errors";
 import { ServiceError } from "#server/services/errors";
 import {
   COST_ABOVE_MAX_CODE,
@@ -73,6 +78,13 @@ const SPEND_LIMIT_MESSAGES: Record<SpendScope, string> = {
 const COST_ABOVE_MAX_MESSAGE =
   "The estimated maximum cost is above the maxCostUsd you passed, so nothing was requested. Raise maxCostUsd or ask the user to confirm the price.";
 
+const BACKLINKS_MESSAGES: Record<BacklinksGateError["code"], string> = {
+  [BACKLINKS_NOT_ENABLED_CODE]:
+    "Backlink data is not switched on for this instance. Ask the operator to enable it in the admin settings.",
+  [BACKLINKS_NOT_ACTIVATED_CODE]:
+    "The data provider account has not activated its backlinks product, so nothing was charged. Ask the operator to activate it with the provider.",
+};
+
 const GENERIC_MESSAGE = "An unexpected error occurred.";
 
 export type SafeMcpError = {
@@ -104,6 +116,12 @@ export function toSafeMcpServiceError(error: unknown): SafeMcpError | null {
     return {
       statusCode: error.statusCode,
       message: PROVIDER_MESSAGES[error.code],
+    };
+  }
+  if (error instanceof BacklinksGateError) {
+    return {
+      statusCode: error.statusCode,
+      message: BACKLINKS_MESSAGES[error.code],
     };
   }
   if (

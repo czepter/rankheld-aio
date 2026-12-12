@@ -81,7 +81,7 @@ describe("queue job option policy", () => {
     const { queueJobOptions } = await import("./queues");
     const entries = Object.entries(queueJobOptions);
 
-    expect(entries.length).toBe(24);
+    expect(entries.length).toBe(25);
 
     for (const [key, options] of entries) {
       assertBounded(`${key}.removeOnFail`, options.removeOnFail);
@@ -101,8 +101,16 @@ describe("queue job option policy", () => {
   it("gives every queue a retry policy, since BullMQ's default of one attempt is never what these jobs want", async () => {
     const { queueJobOptions } = await import("./queues");
 
+    // A job that sends a paid request must not be sent again after a failure
+    // that may have been billed, so these queues retry nothing on purpose.
+    const paidNoRetry = new Set(["backlinkArchive"]);
+
     for (const [key, options] of Object.entries(queueJobOptions)) {
-      expect(options.attempts, `${key}.attempts`).toBeGreaterThanOrEqual(2);
+      if (paidNoRetry.has(key)) {
+        expect(options.attempts, `${key}.attempts`).toBe(1);
+      } else {
+        expect(options.attempts, `${key}.attempts`).toBeGreaterThanOrEqual(2);
+      }
       expect(options.backoff, `${key}.backoff`).toMatchObject({
         type: "exponential",
         delay: expect.any(Number),
@@ -117,7 +125,7 @@ describe("queue job option policy", () => {
     // Touching the Proxy is what builds the queues (they are lazy).
     void queues.gscBackfill;
 
-    expect(constructedQueues).toHaveLength(24);
+    expect(constructedQueues).toHaveLength(25);
     expect(
       constructedQueues.find((queue) => queue.name === "gsc-backfill")?.opts,
     ).toMatchObject({ defaultJobOptions: queueJobOptions.gscBackfill });

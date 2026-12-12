@@ -250,6 +250,16 @@ const QUEUE_DEFINITIONS = {
    * Idempotent deletes, so the default retry policy fits.
    */
   maintenance: { name: "maintenance", jobOptions: {} },
+
+  /**
+   * The own-domain backlink archive (RANKH-54): a fan-out job that enqueues one
+   * job per due project, and those jobs. Each one sends a paid request, and a
+   * request that may have been billed must never be sent again, so there is no
+   * retry: `attempts: 1`. (The claim row of the job guards a stalled job
+   * that BullMQ starts again; a failure shows red once and the next day's run
+   * tries again.)
+   */
+  backlinkArchive: { name: "backlink-archive", jobOptions: { attempts: 1 } },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }

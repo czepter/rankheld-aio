@@ -32,6 +32,7 @@ import { processSerpReconcile } from "./processors/serp-reconcile";
 import { processSiteAudit } from "./processors/site-audit";
 import { processSiteAuditTick } from "./processors/site-audit-tick";
 import { processDailyMaintenance } from "./processors/daily-maintenance";
+import { processBacklinkArchive } from "./processors/backlink-archive";
 import { MAX_RESUMES, maxConcurrentRuns } from "#server/services/audit/limits";
 import {
   scheduleDailyPageDiscovery,
@@ -50,6 +51,7 @@ import {
   scheduleDailySiteAuditTick,
   scheduleGscSiteHealth,
   scheduleDailyMaintenance,
+  scheduleDailyBacklinkArchive,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -137,6 +139,10 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("maintenance", processDailyMaintenance, 1));
 
+  queueWorkers.push(
+    createWorker("backlink-archive", processBacklinkArchive, 2),
+  );
+
   log.info({ workers: queueWorkers.length }, "queue processors registered");
 
   // Set up cron schedules
@@ -174,6 +180,8 @@ export async function startWorkers() {
     cronJobs.push(gscSiteHealthCron);
     const maintenanceCron = await scheduleDailyMaintenance();
     cronJobs.push(maintenanceCron);
+    const backlinkArchiveCron = await scheduleDailyBacklinkArchive();
+    cronJobs.push(backlinkArchiveCron);
     log.info({ schedules: cronJobs.length }, "cron schedules registered");
   } catch (error) {
     log.error({ err: error }, "failed to set up cron schedules");
