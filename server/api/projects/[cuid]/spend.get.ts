@@ -3,9 +3,10 @@ import { auth } from "#server/utils/auth";
 import { handleServiceError } from "#server/utils/service-error-http";
 
 /**
- * Where a project stands against its cost limit: a state, the month's total and
- * limit (unless the operator hides amounts from owners) and what was skipped.
- * Never carries instance amounts.
+ * Where a project stands against its cost limit: a state and the day a reached
+ * limit ends, the month's total, limit and spend per feature (amounts only
+ * unless the operator hides them from owners) and what was skipped. Never
+ * carries instance amounts.
  */
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });

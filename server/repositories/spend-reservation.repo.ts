@@ -215,3 +215,43 @@ export async function readCommittedSnapshot(
     instanceMonth: Number(row?.actual_month ?? 0) + reservedActual,
   };
 }
+
+/**
+ * One project's month per feature: what was charged (`provider_cost_daily`,
+ * with its call count) plus its open reservations, which count as money but
+ * not yet as a call. Read in ONE statement, like `readCommittedSnapshot`, so a
+ * settle cannot make an amount count twice or not at all. The amounts add up
+ * to what that snapshot holds against the project.
+ */
+export async function readProjectMonthByFeature(
+  projectId: number,
+  period: { monthStart: string; day: string },
+  now: Date,
+): Promise<{ feature: string; calls: number; usd: number }[]> {
+  const rows = await db.execute<{
+    feature: string;
+    calls: string;
+    usd: string;
+  }>(sql`
+    select feature, sum(calls) as calls, sum(usd) as usd
+    from (
+      select feature, calls, charged_usd as usd
+        from provider_cost_daily
+       where project_id = ${projectId}
+         and day >= ${period.monthStart}::date
+         and day <= ${period.day}::date
+      union all
+      select feature, 0 as calls, reserved_usd as usd
+        from spend_reservations
+       where state = 'open'
+         and expires_at > ${now.toISOString()}::timestamptz
+         and project_id = ${projectId}
+    ) x
+    group by feature
+  `);
+  return [...rows].map((row) => ({
+    feature: row.feature,
+    calls: Number(row.calls),
+    usd: Number(row.usd),
+  }));
+}

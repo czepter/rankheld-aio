@@ -1,4 +1,5 @@
 import * as projectSpendLimitRepo from "#server/repositories/project-spend-limit.repo";
+import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
 import * as spendSkipRepo from "#server/repositories/spend-skip.repo";
 import type { SpendSkipRow } from "#server/repositories/spend-skip.repo";
 import { asSystem } from "#server/services/context";
@@ -47,13 +48,68 @@ export type ProjectSpend = {
   state: ProjectSpendState;
   /** What the state is about, or null while it is `ok`. */
   scope: SpendScope | null;
+  /** The UTC month the figures are for, `YYYY-MM`. */
+  month: string;
+  /**
+   * While `reached`: the UTC day (`YYYY-MM-DD`) from which every limit that
+   * blocks has started anew. Null otherwise, and when a limit is so low that a
+   * new period would be blocked from its start.
+   */
+  limitEndsOn: string | null;
   /** Null when the owners may not see amounts. */
   monthSpentUsd: number | null;
   /** Null when there is no limit, or when the owners may not see amounts. */
   monthLimitUsd: number | null;
+  /** This month per feature; the amounts add up to `monthSpentUsd`. */
+  features: ProjectFeatureSpend[];
   /** What was left out this month because of a limit. */
   skips: { feature: string; scope: SpendScope; units: number; since: string }[];
 };
+
+export type ProjectFeatureSpend = {
+  feature: string;
+  /** Booked calls, cached answers included: the unit the admin view counts. */
+  calls: number;
+  /**
+   * Charged plus still reserved for running requests. Null when the owners may
+   * not see amounts.
+   */
+  amountUsd: number | null;
+};
+
+/**
+ * Highest amount first. With amounts hidden the order follows the calls, so it
+ * says nothing about the amounts.
+ */
+function featureEntries(
+  rows: { feature: string; calls: number; usd: number }[],
+  showAmounts: boolean,
+): ProjectFeatureSpend[] {
+  return rows
+    .filter((row) => row.calls > 0 || row.usd !== 0)
+    .sort(
+      (a, b) =>
+        (showAmounts ? b.usd - a.usd : 0) ||
+        b.calls - a.calls ||
+        a.feature.localeCompare(b.feature),
+    )
+    .map((row) => ({
+      feature: row.feature,
+      calls: row.calls,
+      amountUsd: showAmounts ? roundLedgerUsd(row.usd) : null,
+    }));
+}
+
+/** The first day of the next UTC month, or the next UTC day. */
+function nextPeriodStart(now: Date, period: "month" | "day"): string {
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth();
+  const start =
+    period === "month"
+      ? Date.UTC(year, month + 1, 1)
+      : Date.UTC(year, month, now.getUTCDate() + 1);
+  return new Date(start).toISOString().slice(0, 10);
+}
 
 /** One entry per feature and scope: daily skips of several days add up. */
 function mergeSkips(rows: SpendSkipRow[]): ProjectSpend["skips"] {
@@ -90,7 +146,7 @@ export async function getProjectSpend(
   now: Date = new Date(),
 ): Promise<ProjectSpend> {
   const project = await requireOwnedProject(userId, projectCuid);
-  const { monthStart } = spendPeriods(now);
+  const period = spendPeriods(now);
   const settings = await loadSpendSettings();
   const limits = await resolveProjectLimits(
     [project.id],
@@ -98,11 +154,16 @@ export async function getProjectSpend(
   );
   const limit = limits.get(project.id)?.limitUsd ?? null;
 
-  const [committed, skipRows] = await Promise.all([
-    loadCommitted([project.id], now),
-    spendSkipRepo.listForProject(project.id, monthStart),
+  // The project's total comes from the same read as its parts. `committed`
+  // only supplies the instance sums, which never leave this function.
+  const [committed, featureRows, skipRows] = await Promise.all([
+    loadCommitted([], now),
+    spendReservationRepo.readProjectMonthByFeature(project.id, period, now),
+    spendSkipRepo.listForProject(project.id, period.monthStart),
   ]);
-  const spent = roundLedgerUsd(committed.projectMonth.get(project.id) ?? 0);
+  const spent = roundLedgerUsd(
+    featureRows.reduce((sum, row) => sum + row.usd, 0),
+  );
 
   // The state follows today's numbers: a raised limit or a new day clears it
   // at once. The skip rows are history (what was left out), not the state.
@@ -114,15 +175,27 @@ export async function getProjectSpend(
   const blocks = (committedUsd: number, limitUsd: number | null) =>
     limitUsd !== null &&
     !fits(committedUsd, SMALLEST_TASK_USD, limitUsd, "scheduled", ceiling);
-  if (blocks(spent, limit)) {
+  const reached = (
+    [
+      ["project_month", spent, limit, "month"],
+      ["instance_day", committed.instanceDay, settings.instanceDailyUsd, "day"],
+      [
+        "instance_month",
+        committed.instanceMonth,
+        settings.instanceMonthlyUsd,
+        "month",
+      ],
+    ] as const
+  ).filter(([, committedUsd, limitUsd]) => blocks(committedUsd, limitUsd));
+  let limitEndsOn: string | null = null;
+  if (reached.length > 0) {
     state = "reached";
-    scope = "project_month";
-  } else if (blocks(committed.instanceDay, settings.instanceDailyUsd)) {
-    state = "reached";
-    scope = "instance_day";
-  } else if (blocks(committed.instanceMonth, settings.instanceMonthlyUsd)) {
-    state = "reached";
-    scope = "instance_month";
+    scope = reached[0]![0];
+    // A limit that no task fits under never ends by waiting.
+    if (!reached.some(([, , limitUsd]) => blocks(0, limitUsd))) {
+      const monthly = reached.some(([, , , length]) => length === "month");
+      limitEndsOn = nextPeriodStart(now, monthly ? "month" : "day");
+    }
   } else if (limit !== null && spent >= limit * SPEND_WARNING_RATIO) {
     state = "warning";
     scope = "project_month";
@@ -132,8 +205,11 @@ export async function getProjectSpend(
   return {
     state,
     scope,
+    month: period.day.slice(0, 7),
+    limitEndsOn,
     monthSpentUsd: showAmounts ? spent : null,
     monthLimitUsd: showAmounts ? limit : null,
+    features: featureEntries(featureRows, showAmounts),
     skips: mergeSkips(skipRows),
   };
 }
