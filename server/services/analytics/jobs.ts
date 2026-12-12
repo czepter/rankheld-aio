@@ -13,6 +13,7 @@ import {
   type GaRateLimiter,
   type GaTransport,
 } from "./ga-transport";
+import { createGoogleProvider } from "./providers/google";
 import {
   runGaBackfill,
   runGaIncremental,
@@ -83,23 +84,24 @@ export async function runGaSyncJob(
   }
 
   try {
-    const transport =
+    const provider = createGoogleProvider(
       deps.transport ??
-      withGaRateLimit(
-        await getGaTransport(property.gaConnection),
-        deps.limiter,
-      );
+        withGaRateLimit(
+          await getGaTransport(property.gaConnection),
+          deps.limiter,
+        ),
+    );
     const result =
       kind === "backfill"
         ? await runGaBackfill({
             property: syncProperty,
-            transport,
+            provider,
             now: deps.now,
             stored: stored ? { first: stored.first, last: stored.last } : null,
           })
         : await runGaIncremental({
             property: syncProperty,
-            transport,
+            provider,
             now: deps.now,
           });
 

@@ -11,16 +11,12 @@ import {
   type GaSyncNotes,
 } from "~~/shared/utils/analytics-metrics";
 
-import {
-  GA_ARCHIVE_METRICS,
-  GA_DIMENSIONS,
-  GA_INCREMENTAL_DAYS,
-  GA_SYNC_PAGE_SIZE,
-  gaDateToIso,
-  organicChannelFilter,
-  type GaRunReportRequest,
-} from "./ga-fields";
-import type { GaReportResponse, GaTransport } from "./ga-transport";
+import { GA_INCREMENTAL_DAYS } from "./ga-fields";
+import type {
+  AnalyticsCounts,
+  AnalyticsProvider,
+  AnalyticsSyncWindow,
+} from "./providers/types";
 
 const log = componentLogger("gaSync");
 
@@ -33,7 +29,7 @@ export type GaSyncProperty = {
   timeZone?: string | null;
 };
 
-export type GaSyncWindow = { from: string; to: string };
+export type GaSyncWindow = AnalyticsSyncWindow;
 
 const DAY_MS = 86_400_000;
 
@@ -130,88 +126,10 @@ export function windowsToFetch(
   );
 }
 
-export function dailyRequest(
-  window: GaSyncWindow,
-  offset: number,
-): GaRunReportRequest {
-  return {
-    startDate: window.from,
-    endDate: window.to,
-    dimensions: [GA_DIMENSIONS.date],
-    metrics: [...GA_ARCHIVE_METRICS],
-    dimensionFilter: organicChannelFilter,
-    orderBy: [{ dimension: GA_DIMENSIONS.date }],
-    limit: GA_SYNC_PAGE_SIZE,
-    offset,
-  };
-}
-
-export function landingPageRequest(
-  window: GaSyncWindow,
-  offset: number,
-): GaRunReportRequest {
-  return {
-    startDate: window.from,
-    endDate: window.to,
-    dimensions: [
-      GA_DIMENSIONS.date,
-      GA_DIMENSIONS.hostName,
-      GA_DIMENSIONS.landingPage,
-    ],
-    metrics: [...GA_ARCHIVE_METRICS],
-    dimensionFilter: organicChannelFilter,
-    orderBy: [
-      { dimension: GA_DIMENSIONS.date },
-      { dimension: GA_DIMENSIONS.hostName },
-      { dimension: GA_DIMENSIONS.landingPage },
-    ],
-    limit: GA_SYNC_PAGE_SIZE,
-    offset,
-  };
-}
-
-function mergeNotes(notes: GaSyncNotes, response: GaReportResponse) {
-  notes.sampled ||= response.metadata.sampled;
-  notes.thresholded ||= response.metadata.thresholded;
-  notes.otherRow ||= response.metadata.otherRow;
-}
-
-/** All pages of one report; stops when the rows run out. */
-async function fetchAllRows(
-  transport: GaTransport,
-  propertyId: string,
-  build: (offset: number) => GaRunReportRequest,
-  notes: GaSyncNotes,
-) {
-  const rows: GaReportResponse["rows"] = [];
-  let offset = 0;
-  for (;;) {
-    const response = await transport.runReport(propertyId, build(offset));
-    mergeNotes(notes, response);
-    rows.push(...response.rows);
-    offset += response.rows.length;
-    if (response.rows.length < GA_SYNC_PAGE_SIZE || offset >= response.rowCount)
-      break;
-  }
-  return rows;
-}
-
-type Counts = {
-  sessions: number;
-  activeUsers: number;
-  engagedSessions: number;
-  keyEvents: number;
-  revenue: number;
-};
-
-function toCounts(metrics: number[]): Counts {
-  return {
-    sessions: Math.round(metrics[0] ?? 0),
-    activeUsers: Math.round(metrics[1] ?? 0),
-    engagedSessions: Math.round(metrics[2] ?? 0),
-    keyEvents: Math.round(metrics[3] ?? 0),
-    revenue: metrics[4] ?? 0,
-  };
+function addNotes(notes: GaSyncNotes, more: GaSyncNotes) {
+  notes.sampled ||= more.sampled;
+  notes.thresholded ||= more.thresholded;
+  notes.otherRow ||= more.otherRow;
 }
 
 /** Path without query string and fragment; case is kept in the archive. */
@@ -221,57 +139,45 @@ function storedPath(path: string): string {
 
 /**
  * Fetches both levels for one window and replaces what is stored for it. A row
- * that Google no longer returns for a refetched day (withheld since) is
- * removed, so a window always shows what Google answered last.
+ * that the source no longer returns for a refetched day (withheld since) is
+ * removed, so a window always shows what the source answered last.
  */
 export async function syncGaWindow(args: {
   property: GaSyncProperty;
-  transport: GaTransport;
+  provider: AnalyticsProvider;
   window: GaSyncWindow;
   matchPage: (host: string, path: string) => number | null;
   runAt: Date;
   notes: GaSyncNotes;
 }): Promise<{ dailyRows: number; landingPageRows: number }> {
-  const { property, transport, window, matchPage, runAt, notes } = args;
+  const { property, provider, window, matchPage, runAt, notes } = args;
+  const site = {
+    siteId: property.propertyId,
+    timeZone: property.timeZone ?? null,
+  };
 
-  const dailyResponse = await fetchAllRows(
-    transport,
-    property.propertyId,
-    (offset) => dailyRequest(window, offset),
-    notes,
-  );
-  const dailyRows = dailyResponse.map((row) => ({
-    date: gaDateToIso(row.dimensions[0] ?? ""),
-    ...toCounts(row.metrics),
-  }));
+  const daily = await provider.fetchDaily(site, window);
+  addNotes(notes, daily.notes);
+  const fetched = await provider.fetchLandingPages(site, window);
+  addNotes(notes, fetched.notes);
 
-  const landingResponse = await fetchAllRows(
-    transport,
-    property.propertyId,
-    (offset) => landingPageRequest(window, offset),
-    notes,
-  );
-
-  // Two Google rows can differ only in a query string: sum them under one key.
+  // Two source rows can differ only in a query string: sum them under one key.
   const landing = new Map<
     string,
-    Counts & { date: string; host: string; landingPath: string }
+    AnalyticsCounts & { date: string; host: string; landingPath: string }
   >();
-  for (const row of landingResponse) {
-    const date = gaDateToIso(row.dimensions[0] ?? "");
-    const host = (row.dimensions[1] ?? "").trim();
-    const landingPath = storedPath(row.dimensions[2] ?? "");
-    const key = `${date}\u0000${host}\u0000${landingPath}`;
-    const counts = toCounts(row.metrics);
+  for (const row of fetched.rows) {
+    const landingPath = storedPath(row.landingPath);
+    const key = `${row.date}\u0000${row.host}\u0000${landingPath}`;
     const known = landing.get(key);
     if (known) {
-      known.sessions += counts.sessions;
-      known.activeUsers += counts.activeUsers;
-      known.engagedSessions += counts.engagedSessions;
-      known.keyEvents += counts.keyEvents;
-      known.revenue += counts.revenue;
+      known.sessions += row.sessions;
+      known.activeUsers += row.activeUsers;
+      known.engagedSessions += row.engagedSessions;
+      known.keyEvents += row.keyEvents;
+      known.revenue += row.revenue;
     } else {
-      landing.set(key, { date, host, landingPath, ...counts });
+      landing.set(key, { ...row, landingPath });
     }
   }
   const landingRows = [...landing.values()].map((row) => ({
@@ -279,7 +185,7 @@ export async function syncGaWindow(args: {
     pageId: matchPage(row.host, row.landingPath),
   }));
 
-  await gaDailyRepo.upsertDailyRows(property.id, dailyRows, runAt);
+  await gaDailyRepo.upsertDailyRows(property.id, daily.rows, runAt);
   await gaDailyRepo.upsertLandingPageRows(property.id, landingRows, runAt);
   await gaDailyRepo.deleteStaleDailyRows(
     property.id,
@@ -294,7 +200,7 @@ export async function syncGaWindow(args: {
     runAt,
   );
 
-  return { dailyRows: dailyRows.length, landingPageRows: landingRows.length };
+  return { dailyRows: daily.rows.length, landingPageRows: landingRows.length };
 }
 
 async function loadMatcher(projectId: number) {
@@ -312,7 +218,7 @@ export type GaSyncResult = {
 /** One backfill: month by month back to `backfillMonths`. */
 export async function runGaBackfill(args: {
   property: GaSyncProperty;
-  transport: GaTransport;
+  provider: AnalyticsProvider;
   now?: Date;
   /** Days already stored; their months are not fetched again. */
   stored?: { first: string; last: string } | null;
@@ -331,7 +237,7 @@ export async function runGaBackfill(args: {
   for (const [index, window] of windows.entries()) {
     const counts = await syncGaWindow({
       property: args.property,
-      transport: args.transport,
+      provider: args.provider,
       window,
       matchPage,
       runAt: new Date(),
@@ -352,7 +258,7 @@ export async function runGaBackfill(args: {
 /** One incremental run: the last four days, replaced. */
 export async function runGaIncremental(args: {
   property: GaSyncProperty;
-  transport: GaTransport;
+  provider: AnalyticsProvider;
   now?: Date;
 }): Promise<GaSyncResult> {
   const now = args.now ?? new Date();
@@ -361,7 +267,7 @@ export async function runGaIncremental(args: {
   const notes = { ...EMPTY_GA_SYNC_NOTES };
   const counts = await syncGaWindow({
     property: args.property,
-    transport: args.transport,
+    provider: args.provider,
     window,
     matchPage,
     runAt: new Date(),

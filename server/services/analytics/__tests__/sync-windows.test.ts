@@ -2,12 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   backfillWindows,
-  dailyRequest,
   incrementalWindow,
-  landingPageRequest,
   todayInZone,
   windowsToFetch,
 } from "../sync";
+import { dailyRequest, landingPageRequest } from "../providers/google";
 import {
   disallowedFields,
   GA_INCREMENTAL_DAYS,
