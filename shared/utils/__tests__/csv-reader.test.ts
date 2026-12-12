@@ -21,6 +21,22 @@ describe("csv reader", () => {
     expect(detectDelimiter("just one column")).toBe(",");
   });
 
+  it("splits at the delimiter that reads every row alike, preferring tab and semicolon on a tie", () => {
+    // "hotel jena;1,20" is two cells with ";" and two with ",": the semicolon wins.
+    expect(readCsv("hotel jena;1,20").rows).toEqual([["hotel jena", "1,20"]]);
+    // The comma gives rows of different widths, the semicolon does not.
+    const read = readCsv("Keyword;Volumen\nhotel, jena;10");
+    expect(read.delimiter).toBe(";");
+    expect(read.rows[1]).toEqual(["hotel, jena", "10"]);
+    expect(detectDelimiter("a\tb,c\nd\te,f")).toBe("\t");
+  });
+
+  it("keeps a line whole when no delimiter splits all rows alike", () => {
+    // One keyword per line, one of them with a comma.
+    const read = readCsv("hotel, jena\ncafe\nbar");
+    expect(read.rows.map((row) => row[0])).toEqual(["hotel, jena", "cafe", "bar"]);
+  });
+
   it("does not count delimiters inside quotes", () => {
     expect(detectDelimiter('"a,b,c";d\n"e,f";g')).toBe(";");
   });

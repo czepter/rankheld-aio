@@ -38,5 +38,5 @@ ALTER TABLE "saved_keyword_tags" ADD CONSTRAINT "saved_keyword_tags_saved_keywor
 ALTER TABLE "saved_keyword_tags" ADD CONSTRAINT "saved_keyword_tags_tag_id_keyword_tags_id_fk" FOREIGN KEY ("tag_id") REFERENCES "public"."keyword_tags"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "keyword_tags_project_name_unique" ON "keyword_tags" USING btree ("project_id","normalized_name");--> statement-breakpoint
 CREATE UNIQUE INDEX "saved_keywords_project_keyword_market_unique" ON "saved_keywords" USING btree ("project_id","normalized_keyword","location_code","language_code");--> statement-breakpoint
-CREATE INDEX "saved_keywords_project_created_idx" ON "saved_keywords" USING btree ("project_id","created_at" DESC NULLS LAST,"id" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "saved_keywords_project_created_idx" ON "saved_keywords" USING btree ("project_id","created_at" DESC,"id" DESC);--> statement-breakpoint
 CREATE INDEX "saved_keyword_tags_tag_idx" ON "saved_keyword_tags" USING btree ("tag_id");

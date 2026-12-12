@@ -13,6 +13,7 @@ import {
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
 import {
+  DataForSeoTransportError,
   setDataForSeoTransport,
   type DataForSeoTransport,
 } from "#server/infra/provider/dataforseo-http";
@@ -27,7 +28,7 @@ import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 const mocks = vi.hoisted(() => ({
   sendEmail: vi.fn(async () => undefined),
-  busyFailures: { overview: 0 },
+  busyFailures: { overview: 0, code: "provider_busy" },
 }));
 vi.mock("#server/emails/send", () => ({ sendEmail: mocks.sendEmail }));
 
@@ -43,7 +44,7 @@ vi.mock("#server/services/provider/calls/keyword-research", async (importOrigina
     async (...args: Parameters<typeof real>) => {
       if (mocks.busyFailures.overview > 0) {
         mocks.busyFailures.overview -= 1;
-        throw new ServiceError(503, "The provider is busy", { code: "provider_busy" });
+        throw new ServiceError(503, "The provider is busy", { code: mocks.busyFailures.code });
       }
       return real(...args);
     },
@@ -66,6 +67,8 @@ const refreshRepo = await import("#server/repositories/keyword-metrics-refresh.r
 
 type Sent = { path: string; body: Record<string, unknown> };
 let sent: Sent[] = [];
+/** How many Google Ads search volume requests time out before one answers. */
+let adsTimeouts = 0;
 
 function labsItem(keyword: string, position: number) {
   return {
@@ -116,6 +119,10 @@ const transport: DataForSeoTransport = async (request) => {
     return { status: 200, json: answer(items, 0.03) };
   }
   if (path.endsWith("/search_volume/live")) {
+    if (adsTimeouts > 0) {
+      adsTimeouts -= 1;
+      throw new DataForSeoTransportError("timeout", "slow", null);
+    }
     const keywords = body.keywords as string[];
     const rows = keywords.map((keyword) => ({
       keyword,
@@ -180,7 +187,9 @@ const savedEnv = {
 
 beforeEach(async () => {
   sent = [];
+  adsTimeouts = 0;
   mocks.busyFailures.overview = 0;
+  mocks.busyFailures.code = "provider_busy";
   process.env.DATAFORSEO_LOGIN = "test-login";
   process.env.DATAFORSEO_PASSWORD = "test-password";
   setDataForSeoTransport(transport);
@@ -1004,3 +1013,450 @@ describeIntegration("saved keywords", () => {
   });
 });
 
+
+/** The lock a timed-out call keeps for a minute: the test lets the minute pass. */
+async function expireProviderLocks() {
+  const redis = getRedis();
+  const keys = await redis.keys("provider:lock:*");
+  if (keys.length > 0) await redis.del(...keys);
+}
+
+const ledgerSum = async () =>
+  (await db.select().from(providerCostEntries))
+    .filter((e) => e.feature === "keyword_metrics")
+    .reduce((sum, e) => sum + e.costUsd, 0);
+
+const adsCalls = () => sent.filter((s) => s.path.endsWith("/search_volume/live"));
+
+/** Holds the project's saved-list lock from another connection until released. */
+async function holdProjectLock(projectId: number) {
+  const { default: postgres } = await import("postgres");
+  const connection = postgres(process.env.TEST_DATABASE_URL!, { max: 1, prepare: false });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let locked!: () => void;
+  const ready = new Promise<void>((resolve) => (locked = resolve));
+  const done = connection
+    .begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(5001, ${projectId})`;
+      locked();
+      await gate;
+    })
+    .finally(() => connection.end());
+  await ready;
+  return async () => {
+    release();
+    await done;
+  };
+}
+
+/** True when the promise settles within `ms`. */
+async function settlesWithin(promise: Promise<unknown>, ms: number) {
+  let settled = false;
+  void promise.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  return settled;
+}
+
+describeIntegration("saved keywords: review fixes", () => {
+  describe("what a refresh costs when answers are cached", () => {
+    it("does not pay the overview again after the Ads call timed out, and stores the cached answer's own time", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saved.saveKeywords(owner.id, project.cuid, { items: items(["local kw"], JENA) });
+        const input = { target: "saved", scope: "all" } as const;
+
+        const first = await refresh.estimateMetricsRefresh(owner.id, project.cuid, input);
+        adsTimeouts = 1;
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          ...input,
+          maxCostUsd: first.maxUsd,
+        });
+        const [run1] = await db.select().from(keywordMetricsRefreshes);
+        const failed = await refresh.runKeywordMetricsRefresh(run1!.id);
+        expect(failed).toMatchObject({ status: "failed", done: 0, failed: 1 });
+        expect(overviewCalls()).toHaveLength(1);
+        expect(adsCalls()).toHaveLength(1);
+
+        // An identical request right after a timeout is refused, not paid again.
+        await refresh.startMetricsRefresh(owner.id, project.cuid, input);
+        const [immediate] = (await db.select().from(keywordMetricsRefreshes)).filter(
+          (r) => r.status === "queued",
+        );
+        expect(await refresh.runKeywordMetricsRefresh(immediate!.id)).toMatchObject({
+          status: "failed",
+        });
+        expect(adsCalls()).toHaveLength(1);
+        await expireProviderLocks();
+
+        // The paid overview is cached: the next estimate leaves it out.
+        const second = await refresh.estimateMetricsRefresh(owner.id, project.cuid, input);
+        expect(second.expectedUsd).toBeLessThan(first.expectedUsd);
+        expect(second.expectedUsd).toBeGreaterThan(0);
+
+        await refresh.startMetricsRefresh(owner.id, project.cuid, input);
+        const run2 = (await db.select().from(keywordMetricsRefreshes)).find(
+          (r) => r.status === "queued",
+        )!;
+        const done = await refresh.runKeywordMetricsRefresh(run2.id);
+        expect(done).toMatchObject({ status: "completed", done: 1, failed: 0 });
+        expect(overviewCalls()).toHaveLength(1);
+        expect(adsCalls()).toHaveLength(2);
+        const [metric] = await db.select().from(projectKeywordMetrics);
+        expect(metric).toMatchObject({ volume: 70, difficulty: 30 });
+      });
+    });
+
+    it("counts what the batch spent when a later call of it fails, so the run cost is the ledger and the ceiling holds", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        for (const from of [0, 1]) {
+          await saved.saveKeywords(owner.id, project.cuid, {
+            items: items(
+              Array.from({ length: from === 0 ? 700 : 1 }, (_, i) => `city ${from}-${i}`),
+              JENA,
+            ),
+          });
+        }
+        const input = { target: "saved", scope: "all" } as const;
+        const estimate = await refresh.estimateMetricsRefresh(owner.id, project.cuid, input);
+        expect(estimate.batches).toBe(2);
+
+        adsTimeouts = 1;
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          ...input,
+          maxCostUsd: estimate.maxUsd,
+        });
+        const [run] = await db.select().from(keywordMetricsRefreshes);
+        const finished = await refresh.runKeywordMetricsRefresh(run!.id);
+
+        expect(finished).toMatchObject({ status: "completed", done: 1, failed: 700 });
+        const [row] = await db.select().from(keywordMetricsRefreshes);
+        expect(row!.costUsd).toBeGreaterThan(0);
+        expect(row!.costUsd).toBeCloseTo(await ledgerSum(), 6);
+        expect(row!.costUsd).toBeLessThanOrEqual(estimate.maxUsd + 1e-9);
+      });
+    });
+
+    it("imports a keyword whose answer is cached with a ceiling of 0 and spends nothing", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saved.saveKeywords(owner.id, project.cuid, { items: items(["hochzeit"]) });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        const [run1] = await db.select().from(keywordMetricsRefreshes);
+        await refresh.runKeywordMetricsRefresh(run1!.id);
+        const [first] = await db.select().from(projectKeywordMetrics);
+        const paid = await ledgerSum();
+        const callsBefore = sent.length;
+        await db.delete(projectKeywordMetrics);
+
+        const preview = await importer.previewImport(owner.id, project.cuid, { text: "hochzeit" });
+        // Saved already: nothing new, so nothing to fetch.
+        expect(preview.counts.existing).toBe(1);
+
+        const result = await importer.importKeywords(owner.id, project.cuid, {
+          text: "hochzeit\nhochzeit nr 2",
+          fetchMetrics: true,
+          maxCostUsd: 0.5,
+        });
+        expect(result.refresh).not.toBeNull();
+
+        // The seed itself again, cached, with a ceiling of 0.
+        await db.delete(savedKeywords).where(eq(savedKeywords.normalizedKeyword, "hochzeit nr 2"));
+        await db
+          .update(keywordMetricsRefreshes)
+          .set({ status: "failed", finishedAt: new Date() });
+        const estimate = await refresh.estimateMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
+        expect(estimate.expectedUsd).toBe(0);
+        const started = await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+          maxCostUsd: 0,
+        });
+        expect(started.started).toBe(true);
+        const [open] = (await db.select().from(keywordMetricsRefreshes)).filter(
+          (r) => r.status === "queued",
+        );
+        await refresh.runKeywordMetricsRefresh(open!.id);
+        expect(sent.length).toBe(callsBefore);
+        expect(await ledgerSum()).toBeCloseTo(paid, 8);
+        const [again] = await db.select().from(projectKeywordMetrics);
+        expect(again!.fetchedAt.getTime()).toBe(first!.fetchedAt.getTime());
+      });
+    });
+
+    it("checks the provider and the limits even when everything is cached", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saved.saveKeywords(owner.id, project.cuid, { items: items(["a"]) });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        const [run1] = await db.select().from(keywordMetricsRefreshes);
+        await refresh.runKeywordMetricsRefresh(run1!.id);
+        await db.delete(projectKeywordMetrics);
+
+        Reflect.deleteProperty(process.env, "DATAFORSEO_LOGIN");
+        const error = await rejection(
+          refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" }),
+        );
+        expect(error.data).toMatchObject({ code: "provider_not_configured" });
+      });
+    });
+  });
+
+  describe("the run", () => {
+    it("leaves out keywords that became fresh since the plan, and writes no row for a deleted keyword", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["one", "two", "three", "four", "five"]),
+        });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        const [run] = await db.select().from(keywordMetricsRefreshes);
+        // Another run finished in between: "one" and "two" are fresh now.
+        await db.insert(projectKeywordMetrics).values(
+          ["one", "two"].map((k) => ({
+            projectId: project.id,
+            normalizedKeyword: k,
+            locationCode: DE,
+            languageCode: "de",
+            volume: 1,
+            fetchedAt: new Date(),
+          })),
+        );
+        // "five" is deleted while its batch waits.
+        const [five] = await db
+          .select()
+          .from(savedKeywords)
+          .where(eq(savedKeywords.normalizedKeyword, "five"));
+        await saved.bulkDelete(owner.id, project.cuid, { ids: [five!.id] });
+
+        const finished = await refresh.runKeywordMetricsRefresh(run!.id);
+        expect(finished).toMatchObject({ status: "completed", done: 5, failed: 0 });
+        expect(overviewCalls().map((s) => [...(s.body.keywords as string[])].sort())).toEqual([
+          ["five", "four", "three"],
+        ]);
+        const kept = await db.select().from(projectKeywordMetrics);
+        expect(kept.map((r) => r.normalizedKeyword).sort()).toEqual([
+          "four",
+          "one",
+          "three",
+          "two",
+        ]);
+        // The fresh rows were not overwritten.
+        expect(kept.find((r) => r.normalizedKeyword === "one")!.volume).toBe(1);
+      });
+    });
+
+    it("ends the whole run with the busy code when the waits are used up", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(Array.from({ length: 800 }, (_, i) => `kw ${i}`)),
+        });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        const [run] = await db.select().from(keywordMetricsRefreshes);
+        mocks.busyFailures.overview = 1000;
+        const sleeps: number[] = [];
+
+        const finished = await refresh.runKeywordMetricsRefresh(run!.id, {
+          maxBusyWaits: 2,
+          sleep: async (ms) => void sleeps.push(ms),
+        });
+        expect(sleeps).toHaveLength(2);
+        expect(finished).toMatchObject({
+          status: "failed",
+          done: 0,
+          failed: 800,
+          errorCode: "provider_busy",
+        });
+        // The second batch was never tried.
+        expect(mocks.busyFailures.overview).toBe(1000 - 3);
+      });
+    });
+
+    it("waits on a rate limit as it does on a busy provider", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saved.saveKeywords(owner.id, project.cuid, { items: items(["a", "b"]) });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        const [run] = await db.select().from(keywordMetricsRefreshes);
+        mocks.busyFailures.overview = 1;
+        mocks.busyFailures.code = "provider_rate_limited";
+        const sleeps: number[] = [];
+        const finished = await refresh.runKeywordMetricsRefresh(run!.id, {
+          sleep: async (ms) => void sleeps.push(ms),
+        });
+        expect(sleeps).toHaveLength(1);
+        expect(finished).toMatchObject({ status: "completed", done: 2, failed: 0 });
+      });
+    });
+
+    it("keeps no plan once a run is finished, and polling never reads it", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saved.saveKeywords(owner.id, project.cuid, { items: items(["a"]) });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        const [run] = await db.select().from(keywordMetricsRefreshes);
+        expect(run!.batches).toHaveLength(1);
+
+        const open = await refreshRepo.findCurrent(project.id);
+        expect(open).not.toHaveProperty("batches");
+        await refresh.runKeywordMetricsRefresh(run!.id);
+        const [after] = await db.select().from(keywordMetricsRefreshes);
+        expect(after!.batches).toEqual([]);
+        expect(await refresh.getMetricsRefresh(owner.id, project.cuid)).toMatchObject({
+          status: "completed",
+          done: 1,
+        });
+      });
+    });
+  });
+
+  describe("parallel writers", () => {
+    it("serialises tag creation, tag edits, bulk tags and saves on the project lock", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saved.saveKeywords(owner.id, project.cuid, { items: items(["a"]) });
+        const tag = await tags.createTag(owner.id, project.cuid, { name: "first" });
+        const [row] = await db.select().from(savedKeywords);
+
+        const release = await holdProjectLock(project.id);
+        const writers = [
+          tags.createTag(owner.id, project.cuid, { name: "second" }),
+          tags.updateTag(owner.id, project.cuid, tag.id, { name: "renamed" }),
+          saved.bulkTags(owner.id, project.cuid, { ids: [row!.id], add: ["third"] }),
+          saved.saveKeywords(owner.id, project.cuid, { items: items(["b"]) }),
+        ];
+        for (const writer of writers) writer.catch(() => undefined);
+        expect(await settlesWithin(Promise.all(writers), 400)).toBe(false);
+        await release();
+        await Promise.all(writers);
+        expect((await tags.listTags(owner.id, project.cuid)).map((t) => t.name).sort()).toEqual([
+          "renamed",
+          "second",
+          "third",
+        ]);
+      });
+    });
+
+    it("never lets a keyword pass 20 tags or a project pass 200 when many requests run at once", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saved.saveKeywords(owner.id, project.cuid, { items: items(["a"]) });
+        const [row] = await db.select().from(savedKeywords);
+
+        const results = await Promise.allSettled(
+          Array.from({ length: 30 }, (_, i) =>
+            saved.bulkTags(owner.id, project.cuid, { ids: [row!.id], add: [`tag ${i}`] }),
+          ),
+        );
+        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(20);
+        expect(
+          await db
+            .select()
+            .from(savedKeywordTags)
+            .where(eq(savedKeywordTags.savedKeywordId, row!.id)),
+        ).toHaveLength(20);
+
+        const created = await Promise.allSettled(
+          Array.from({ length: 190 }, (_, i) =>
+            tags.createTag(owner.id, project.cuid, { name: `extra ${i}` }),
+          ),
+        );
+        expect(created.filter((r) => r.status === "fulfilled")).toHaveLength(180);
+        expect(await db.select().from(keywordTags)).toHaveLength(200);
+      });
+    });
+  });
+
+  describe("import details", () => {
+    it("leaves the tag off an existing keyword at 20 tags, counts it, and imports the rest", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["capped", "roomy"]),
+        });
+        const [capped] = await db
+          .select()
+          .from(savedKeywords)
+          .where(eq(savedKeywords.normalizedKeyword, "capped"));
+        await saved.bulkTags(owner.id, project.cuid, {
+          ids: [capped!.id],
+          add: Array.from({ length: 20 }, (_, i) => `t${i}`),
+        });
+
+        const text = "capped\nroomy\nbrand new";
+        const preview = await importer.previewImport(owner.id, project.cuid, { text, tag: "wave" });
+        expect(preview.tagLinksSkipped).toBe(1);
+        expect(preview.newSample).toEqual([{ row: 3, keyword: "brand new" }]);
+
+        const result = await importer.importKeywords(owner.id, project.cuid, { text, tag: "wave" });
+        expect(result.tagLinksSkipped).toBe(1);
+        expect(result.counts).toMatchObject({ new: 1, existing: 2 });
+        const list = await saved.listSavedKeywords(owner.id, project.cuid, { sort: "keyword" });
+        const byKeyword = new Map(list.items.map((i) => [i.keyword, i.tags.map((t) => t.name)]));
+        expect(byKeyword.get("capped")).toHaveLength(20);
+        expect(byKeyword.get("capped")).not.toContain("wave");
+        expect(byKeyword.get("roomy")).toEqual(["wave"]);
+        expect(byKeyword.get("brand new")).toEqual(["wave"]);
+      });
+    });
+
+    it("keeps updated_at of an existing keyword the import changes nothing on", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saved.saveKeywords(owner.id, project.cuid, { items: items(["same"]) });
+        const [before] = await db.select().from(savedKeywords);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        const result = await importer.importKeywords(owner.id, project.cuid, {
+          text: "same",
+          fetchMetrics: true,
+        });
+        expect(result.refreshSkipped).toBe("nothing_to_fetch");
+        const [after] = await db.select().from(savedKeywords);
+        expect(after!.updatedAt.getTime()).toBe(before!.updatedAt.getTime());
+      });
+    });
+
+    it("reports rows with control characters as invalid and refuses them elsewhere", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const text = ["fine", "bad\u0000row", "lone \uD800 surrogate", "ok too"].join("\n");
+        const result = await importer.importKeywords(owner.id, project.cuid, { text });
+        expect(result.counts).toMatchObject({ new: 2, invalid: 2 });
+        expect(result.rows.map((r) => r.reason)).toEqual([
+          "invalid_characters",
+          "invalid_characters",
+        ]);
+
+        for (const keyword of ["bad\u0000", "lone \uDC00"]) {
+          expect(
+            (await rejection(saved.saveKeywords(owner.id, project.cuid, { items: items([keyword]) })))
+              .statusCode,
+          ).toBe(400);
+        }
+        expect(
+          (await rejection(tags.createTag(owner.id, project.cuid, { name: "bad\u0000" }))).statusCode,
+        ).toBe(400);
+      });
+    });
+
+    it("shows the first 20 new keywords in the preview", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const text = Array.from({ length: 25 }, (_, i) => `kw ${i}`).join("\n");
+        const preview = await importer.previewImport(owner.id, project.cuid, { text });
+        expect(preview.counts.new).toBe(25);
+        expect(preview.newSample).toHaveLength(20);
+        expect(preview.newSample[0]).toEqual({ row: 1, keyword: "kw 0" });
+      });
+    });
+  });
+});

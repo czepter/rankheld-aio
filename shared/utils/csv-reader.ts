@@ -4,55 +4,58 @@
  * this implementation.
  *
  * Reads UTF-8 with or without a byte order mark, comma, semicolon or tab as
- * delimiter (detected from the first lines) and RFC 4180 quoting: a quoted cell
+ * delimiter (detected from the first rows) and RFC 4180 quoting: a quoted cell
  * may hold the delimiter, line breaks and doubled quotes.
  */
 
 export type CsvDelimiter = "," | ";" | "\t";
 
-const DELIMITERS: readonly CsvDelimiter[] = [",", ";", "\t"];
-
-/** How many non-empty lines the delimiter detection looks at. */
-const DETECTION_LINES = 5;
-
 export function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
 
+/** Rows looked at when the delimiter is chosen. */
+const SAMPLE_ROWS = 20;
+
 /**
- * The delimiter that splits the first lines into the most cells. Quoted
- * sections do not count. Ties and text without any delimiter: comma.
+ * Picks the delimiter whose reading is consistent: every non-blank sampled row
+ * has the same number of cells, and at least two. Of those, tab beats
+ * semicolon beats comma, so `hotel jena;1,20` is two cells split at the
+ * semicolon and `Keyword;Volumen` with `hotel, jena;10` is read with `;`
+ * (the comma gives rows of different widths). Text that no delimiter splits
+ * consistently into several cells, such as one keyword per line, is read with
+ * a delimiter that does not occur in it, so a line stays whole; when every
+ * delimiter occurs unevenly, the most frequent one wins (ties: tab, semicolon,
+ * comma). Quoted sections do not count.
  */
 export function detectDelimiter(text: string): CsvDelimiter {
-  const counts = new Map<CsvDelimiter, number>(
-    DELIMITERS.map((delimiter) => [delimiter, 0]),
-  );
-  let inQuotes = false;
-  let lines = 0;
-  let lineHasContent = false;
-  for (let i = 0; i < text.length && lines < DETECTION_LINES; i += 1) {
-    const char = text[i]!;
-    if (char === '"') {
-      inQuotes = !inQuotes;
-      lineHasContent = true;
-    } else if (!inQuotes && (char === "\n" || char === "\r")) {
-      if (char === "\r" && text[i + 1] === "\n") i += 1;
-      if (lineHasContent) lines += 1;
-      lineHasContent = false;
-    } else {
-      if (!inQuotes && (DELIMITERS as readonly string[]).includes(char)) {
-        counts.set(char as CsvDelimiter, (counts.get(char as CsvDelimiter) ?? 0) + 1);
-      }
-      if (char !== " ") lineHasContent = true;
-    }
+  const order: CsvDelimiter[] = ["\t", ";", ","];
+  const widths = new Map<CsvDelimiter, number[]>();
+  for (const delimiter of order) {
+    widths.set(
+      delimiter,
+      parseCsv(text, delimiter)
+        .filter((row) => !isBlankRow(row))
+        .slice(0, SAMPLE_ROWS)
+        .map((row) => row.length),
+    );
   }
+  const consistent = (delimiter: CsvDelimiter) => {
+    const list = widths.get(delimiter)!;
+    return list.length > 0 && list.every((width) => width === list[0]);
+  };
+  for (const delimiter of order) {
+    if (consistent(delimiter) && widths.get(delimiter)![0]! >= 2) return delimiter;
+  }
+  const whole = order.filter((delimiter) => consistent(delimiter));
+  if (whole.length > 0) return whole.includes(",") ? "," : whole[0]!;
   let best: CsvDelimiter = ",";
-  let bestCount = counts.get(",") ?? 0;
-  for (const delimiter of [";", "\t"] as const) {
-    const count = counts.get(delimiter) ?? 0;
-    if (count > bestCount) {
+  let bestCells = 0;
+  for (const delimiter of order) {
+    const cells = widths.get(delimiter)!.reduce((sum, width) => sum + width, 0);
+    if (cells > bestCells) {
       best = delimiter;
-      bestCount = count;
+      bestCells = cells;
     }
   }
   return best;

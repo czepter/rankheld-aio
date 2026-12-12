@@ -2844,8 +2844,8 @@ export const savedKeywords = pgTable(
     ),
     recentIdx: index("saved_keywords_project_created_idx").on(
       table.projectId,
-      table.createdAt.desc(),
-      table.id.desc(),
+      table.createdAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
     ),
   }),
 );

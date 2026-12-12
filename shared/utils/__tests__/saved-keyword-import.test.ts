@@ -72,6 +72,16 @@ describe("classifyImport", () => {
     ]);
   });
 
+  it("marks control characters and lone surrogates as invalid", () => {
+    const { cells: input } = cells("ok\nbad\u0000row\nlone \uD800 x\nfine");
+    const result = classifyImport(input, () => false, 10);
+    expect(result.counts).toMatchObject({ new: 2, invalid: 2 });
+    expect(result.rows.map((r) => r.reason)).toEqual([
+      "invalid_characters",
+      "invalid_characters",
+    ]);
+  });
+
   it("reads the same keyword in different case and spacing as one", () => {
     const { cells: input } = cells("Hotel  Jena\nhotel jena");
     expect(classifyImport(input, () => false, 10).counts.duplicate).toBe(1);

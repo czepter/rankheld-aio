@@ -58,6 +58,24 @@ describe("parseSavedKeywordListQuery", () => {
     expect(parseSavedKeywordListQuery({ volumeMin: "abc" }).ok).toBe(false);
   });
 
+  it("refuses values that would reach the database as errors", () => {
+    const refused = (raw: Record<string, unknown>) =>
+      expect(parseSavedKeywordListQuery(raw).ok, JSON.stringify(raw)).toBe(false);
+    refused({ volumeMin: "1.5" });
+    refused({ difficultyMax: "2.5" });
+    refused({ volumeMin: "99999999999" });
+    refused({ difficultyMin: "70000" });
+    refused({ cpcMax: "1e300" });
+    refused({ page: "1e300" });
+    refused({ page: "100001" });
+    refused({ tag: "99999999999" });
+    refused({ location: "1e12" });
+    refused({ q: "a\u0000b" });
+    refused({ include: "ok,bad\u0000" });
+    refused({ exclude: "lone \uD800" });
+    expect(parseSavedKeywordListQuery({ cpcMin: "0.5", volumeMax: "2147483647" }).ok).toBe(true);
+  });
+
   it("answers an empty query with an empty query", () => {
     expect(parseSavedKeywordListQuery({})).toEqual({ ok: true, query: {} });
   });

@@ -29,6 +29,39 @@ export const TAG_COLOR_COUNT = 8;
 /** Metrics younger than this are not fetched again. */
 export const METRICS_FRESH_HOURS = 24;
 
+/** Largest id a request may carry: the smallest id column is a 32-bit integer. */
+export const MAX_ID = 2_147_483_647;
+/** Most pages a list can be asked for (the offset stays in range). */
+export const MAX_PAGE = 100_000;
+/** Bounds of the filtered metric columns (integer, small integer, real). */
+const VOLUME_RANGE = [-MAX_ID - 1, MAX_ID] as const;
+const DIFFICULTY_RANGE = [-32768, 32767] as const;
+const CPC_RANGE = [-1e9, 1e9] as const;
+
+export function isValidId(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_ID;
+}
+
+/**
+ * Text the database cannot store or no keyword contains: control characters
+ * (NUL included) and lone surrogates. A keyword, tag name or filter term with
+ * one is refused (400), an import row with one is `invalid`.
+ */
+export function hasUnsafeText(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return true;
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function isSavedKeywordSortKey(
   value: unknown,
 ): value is SavedKeywordSortKey {
@@ -58,14 +91,27 @@ function parseTerms(value: unknown, name: string): string[] | string {
   if (terms.length > MAX_FILTER_TERMS) {
     return `At most ${MAX_FILTER_TERMS} terms in ${name}`;
   }
+  if (terms.some((term) => term.length > 200 || hasUnsafeText(term))) {
+    return `${name} holds an invalid term`;
+  }
   return terms;
 }
 
-function parseNumber(value: unknown, name: string): number | undefined | string {
+function parseNumber(
+  value: unknown,
+  name: string,
+  range?: { integer: boolean; min: number; max: number },
+): number | undefined | string {
   if (value === undefined || value === "") return undefined;
   const text = Array.isArray(value) ? value[0] : value;
   const number = typeof text === "number" ? text : Number(text);
   if (!Number.isFinite(number)) return `${name} must be a number`;
+  if (range) {
+    if (range.integer && !Number.isInteger(number)) {
+      return `${name} must be a whole number`;
+    }
+    if (number < range.min || number > range.max) return `${name} is out of range`;
+  }
   return number;
 }
 
@@ -75,7 +121,7 @@ function parseIntegers(value: unknown, name: string): number[] | string {
     for (const part of String(item).split(",")) {
       if (part.trim() === "") continue;
       const number = Number(part);
-      if (!Number.isInteger(number) || number <= 0) {
+      if (!isValidId(number)) {
         return `${name} must be a list of ids`;
       }
       numbers.push(number);
@@ -96,6 +142,7 @@ export function parseSavedKeywordListQuery(raw: RawQuery): ParsedListQuery {
   const q = asArray(raw.q)[0];
   if (typeof q === "string" && q.trim() !== "") {
     if (q.length > 200) return { ok: false, message: "q is too long" };
+    if (hasUnsafeText(q)) return { ok: false, message: "q holds invalid characters" };
     query.q = q.trim();
   }
 
@@ -105,15 +152,16 @@ export function parseSavedKeywordListQuery(raw: RawQuery): ParsedListQuery {
     if (terms.length > 0) query[name] = terms;
   }
 
-  for (const name of [
-    "volumeMin",
-    "volumeMax",
-    "cpcMin",
-    "cpcMax",
-    "difficultyMin",
-    "difficultyMax",
-  ] as const) {
-    const value = parseNumber(raw[name], name);
+  const ranges = [
+    ["volumeMin", { integer: true, min: VOLUME_RANGE[0], max: VOLUME_RANGE[1] }],
+    ["volumeMax", { integer: true, min: VOLUME_RANGE[0], max: VOLUME_RANGE[1] }],
+    ["cpcMin", { integer: false, min: CPC_RANGE[0], max: CPC_RANGE[1] }],
+    ["cpcMax", { integer: false, min: CPC_RANGE[0], max: CPC_RANGE[1] }],
+    ["difficultyMin", { integer: true, min: DIFFICULTY_RANGE[0], max: DIFFICULTY_RANGE[1] }],
+    ["difficultyMax", { integer: true, min: DIFFICULTY_RANGE[0], max: DIFFICULTY_RANGE[1] }],
+  ] as const;
+  for (const [name, range] of ranges) {
+    const value = parseNumber(raw[name], name, range);
     if (typeof value === "string") return { ok: false, message: value };
     if (value !== undefined) query[name] = value;
   }
@@ -143,8 +191,8 @@ export function parseSavedKeywordListQuery(raw: RawQuery): ParsedListQuery {
   const page = parseNumber(raw.page, "page");
   if (typeof page === "string") return { ok: false, message: page };
   if (page !== undefined) {
-    if (!Number.isInteger(page) || page < 1) {
-      return { ok: false, message: "page starts at 1" };
+    if (!Number.isInteger(page) || page < 1 || page > MAX_PAGE) {
+      return { ok: false, message: `page is a whole number from 1 to ${MAX_PAGE}` };
     }
     query.page = page;
   }

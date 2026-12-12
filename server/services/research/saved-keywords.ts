@@ -22,6 +22,8 @@ import type {
 import { isSearchIntent } from "~~/shared/utils/search-intent";
 import {
   DEFAULT_SAVED_KEYWORD_PAGE_SIZE,
+  hasUnsafeText,
+  isValidId,
   MAX_EXPORT_ROWS,
   MAX_SAVED_KEYWORD_LENGTH,
   MAX_SAVED_KEYWORDS_PER_REQUEST,
@@ -63,7 +65,7 @@ export type Market = { locationCode: number; languageCode: string };
  */
 export async function assertMarkets(markets: readonly Market[]): Promise<void> {
   for (const market of markets) {
-    if (!Number.isInteger(market.locationCode) || market.locationCode <= 0) {
+    if (!isValidId(market.locationCode)) {
       throw new ServiceError(400, "Invalid location", { code: "unknown_location" });
     }
     if (!LANGUAGE_CODE.test(market.languageCode)) {
@@ -157,10 +159,14 @@ function prepare(candidates: CandidateKeyword[]): PreparedKeyword[] {
   for (const candidate of candidates) {
     const keyword = candidate.keyword.trim();
     const normalizedKeyword = normalizeSerpKeyword(keyword);
-    if (normalizedKeyword === "" || keyword.length > MAX_SAVED_KEYWORD_LENGTH) {
+    if (
+      normalizedKeyword === "" ||
+      keyword.length > MAX_SAVED_KEYWORD_LENGTH ||
+      hasUnsafeText(keyword)
+    ) {
       throw new ServiceError(
         400,
-        `A keyword has 1 to ${MAX_SAVED_KEYWORD_LENGTH} characters`,
+        `A keyword has 1 to ${MAX_SAVED_KEYWORD_LENGTH} characters, without control characters`,
         { code: "invalid_keyword" },
       );
     }
@@ -213,8 +219,27 @@ export async function saveKeywords(
 
   const prepared = prepare(candidates.keywords);
   await assertMarkets(prepared);
-  return persist(actor, project, candidates, prepared, input.tags ?? []);
+  const { tagLinksSkipped: _skipped, ...result } = await persist(
+    actor,
+    project,
+    candidates,
+    prepared,
+    input.tags ?? [],
+  );
+  return result;
 }
+
+type PersistOptions = {
+  /** Existing saved keywords that only receive the tags (no row is rewritten). */
+  existingIds?: number[];
+  /**
+   * An import leaves the tag off a keyword that is at the per-keyword tag cap
+   * and counts it, where a save refuses the whole request.
+   */
+  lenientTags?: boolean;
+};
+
+type Persisted = SaveKeywordsResult & { tagLinksSkipped: number };
 
 async function persist(
   actor: Actor,
@@ -222,7 +247,8 @@ async function persist(
   candidates: SaveCandidates,
   prepared: PreparedKeyword[],
   tagInputs: readonly TagInput[],
-): Promise<SaveKeywordsResult> {
+  options: PersistOptions = {},
+): Promise<Persisted> {
   const limit = await getSavedKeywordLimit();
   return inTransaction(async () => {
     await savedKeywordRepo.lockProject(project.id);
@@ -237,19 +263,31 @@ async function persist(
     if (newCount > remaining) throw overLimitError(remaining, limit);
 
     const tags = await ensureTags(project.id, tagInputs);
-    const written = await savedKeywordRepo.upsertMany(
-      prepared.map((row) => ({
-        projectId: project.id,
-        keyword: row.keyword,
-        normalizedKeyword: row.normalizedKeyword,
-        locationCode: row.locationCode,
-        languageCode: row.languageCode,
-        source: candidates.source,
-        createdByUserId: actorUserId(actor),
-      })),
+    const written =
+      prepared.length === 0
+        ? []
+        : await savedKeywordRepo.upsertMany(
+            prepared.map((row) => ({
+              projectId: project.id,
+              keyword: row.keyword,
+              normalizedKeyword: row.normalizedKeyword,
+              locationCode: row.locationCode,
+              languageCode: row.languageCode,
+              source: candidates.source,
+              createdByUserId: actorUserId(actor),
+            })),
+          );
+    // Ids that vanished since the caller read them (deleted meanwhile) drop out.
+    const extraIds = await savedKeywordRepo.idsInProject(
+      project.id,
+      options.existingIds ?? [],
     );
-    const ids = written.map((row) => row.id);
-    await linkTags(ids, tags.map((tag) => tag.id));
+    const ids = [...written.map((row) => row.id), ...extraIds];
+    const tagLinksSkipped = await linkTags(
+      ids,
+      tags.map((tag) => tag.id),
+      options.lenientTags === true,
+    );
 
     const metrics = candidates.storeMetrics
       ? await candidates.storeMetrics({
@@ -261,21 +299,35 @@ async function persist(
       created,
       updated: written.length - created,
       withoutMetrics: metrics.withoutMetrics,
+      tagLinksSkipped,
     };
   });
 }
 
-/** Adds tags to keywords, refusing the whole request above the per-keyword cap. */
-async function linkTags(savedKeywordIds: number[], tagIds: number[]): Promise<void> {
-  if (tagIds.length === 0 || savedKeywordIds.length === 0) return;
+/**
+ * Adds tags to keywords. Above the per-keyword cap the whole request is refused
+ * (a save), or, when `lenient`, the keywords at the cap are left out and
+ * counted (an import). Returns how many keywords were left out.
+ */
+async function linkTags(
+  savedKeywordIds: number[],
+  tagIds: number[],
+  lenient = false,
+): Promise<number> {
+  if (tagIds.length === 0 || savedKeywordIds.length === 0) return 0;
   if (tagIds.length > MAX_TAGS_PER_KEYWORD) throw tooManyTags();
   const over = await savedKeywordRepo.keywordsOverTagCap(
     savedKeywordIds,
     tagIds,
     MAX_TAGS_PER_KEYWORD,
   );
-  if (over.length > 0) throw tooManyTags(over.length);
-  await savedKeywordRepo.addTagLinks(savedKeywordIds, tagIds);
+  if (over.length > 0 && !lenient) throw tooManyTags(over.length);
+  const skip = new Set(over);
+  await savedKeywordRepo.addTagLinks(
+    savedKeywordIds.filter((id) => !skip.has(id)),
+    tagIds,
+  );
+  return over.length;
 }
 
 function tooManyTags(keywords?: number): ServiceError {
@@ -286,14 +338,23 @@ function tooManyTags(keywords?: number): ServiceError {
   );
 }
 
-/** Writes new rows and tag links of an import; shares the save rules. */
+/**
+ * Writes the new rows of an import and gives the tag to them and to the
+ * existing keywords of the import (`existingIds`, whose rows stay untouched).
+ * Shares the save rules (limit, tag cap) except that a keyword at 20 tags
+ * does not stop the import: it is counted in `tagLinksSkipped`.
+ */
 export async function persistImport(
   actor: Actor,
   project: ProjectRow,
   rows: PreparedKeyword[],
+  existingIds: number[],
   tagInputs: readonly TagInput[],
-): Promise<SaveKeywordsResult> {
-  return persist(actor, project, { source: "import", keywords: rows }, rows, tagInputs);
+): Promise<Persisted> {
+  return persist(actor, project, { source: "import", keywords: rows }, rows, tagInputs, {
+    existingIds,
+    lenientTags: true,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -396,7 +457,10 @@ export async function listAllSavedKeywords(
 // Bulk actions
 // ---------------------------------------------------------------------------
 
-function assertIds(ids: number[]): void {
+export function assertIds(ids: number[]): void {
+  if (!ids.every((id) => isValidId(id))) {
+    throw new ServiceError(400, "Invalid id", { code: "invalid_id" });
+  }
   if (ids.length > MAX_SAVED_KEYWORDS_PER_REQUEST) {
     throw new ServiceError(
       400,
@@ -418,7 +482,14 @@ export async function bulkTags(
 ): Promise<BulkResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   assertIds(input.ids);
+  for (const tag of input.remove ?? []) {
+    const bad =
+      typeof tag === "number" ? !isValidId(tag) : tag.length > 200 || hasUnsafeText(tag);
+    if (bad) throw new ServiceError(400, "Invalid tag", { code: "unknown_tag" });
+  }
   return inTransaction(async () => {
+    // One writer at a time per project: the tag caps are read, then written.
+    await savedKeywordRepo.lockProject(project.id);
     const ids = await savedKeywordRepo.idsInProject(project.id, [
       ...new Set(input.ids),
     ]);

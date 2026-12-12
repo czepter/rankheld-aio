@@ -3,6 +3,7 @@ import type { ProjectRow } from "#server/repositories/project.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
+import { hasUnsafeText, isValidId, MAX_TAGS_PER_KEYWORD } from "~~/shared/utils/saved-keywords";
 import type {
   ImportPreview,
   ImportResult,
@@ -26,6 +27,8 @@ import {
 import { planTags } from "./keyword-tags";
 import { getSavedKeywordLimit, persistImport } from "./saved-keywords";
 
+const NEW_SAMPLE_ROWS = 20;
+
 export type ImportInput = {
   text: string;
   format?: ImportFormat;
@@ -36,6 +39,8 @@ export type ImportInput = {
 
 type Analysis = {
   classified: ClassifiedImport;
+  /** Saved keyword ids of the rows that exist already. */
+  existingIds: number[];
   headerSkipped: boolean;
   market: { locationCode: number; languageCode: string };
   remaining: number;
@@ -53,13 +58,19 @@ async function analyse(project: ProjectRow, input: ImportInput): Promise<Analysi
   if (!parsed.ok) {
     throw new ServiceError(400, REFUSALS[parsed.code], { code: parsed.code });
   }
+  if (input.locationCode !== undefined && !isValidId(input.locationCode)) {
+    throw new ServiceError(400, "Invalid location", { code: "unknown_location" });
+  }
   const market = await resolveMarket(project, input);
   const marketOnly = {
     locationCode: market.locationCode,
     languageCode: market.languageCode,
   };
 
+  // Rows the classification will call invalid are never looked up (the
+  // database cannot even compare them).
   const candidates = parsed.cells
+    .filter((cell) => !hasUnsafeText(cell.keyword))
     .map((cell) => normalizeSerpKeyword(cell.keyword))
     .filter((normalized) => normalized !== "");
   const [existing, count, limit] = await Promise.all([
@@ -77,8 +88,18 @@ async function analyse(project: ProjectRow, input: ImportInput): Promise<Analysi
       existing.has(savedKeywordRepo.marketKeyString({ normalizedKeyword, ...marketOnly })),
     remaining,
   );
+  const existingIds = classified.existing.flatMap((row) => {
+    const saved = existing.get(
+      savedKeywordRepo.marketKeyString({
+        normalizedKeyword: row.normalizedKeyword,
+        ...marketOnly,
+      }),
+    );
+    return saved ? [saved.id] : [];
+  });
   return {
     classified,
+    existingIds,
     headerSkipped: parsed.headerSkipped,
     market: marketOnly,
     remaining,
@@ -117,16 +138,39 @@ export async function previewImport(
     tagPlanOf(project, input.tag),
     estimateRefreshForKeys(actor, project, keysOf(analysis)),
   ]);
+  const tagLinksSkipped = await countTagLinksSkipped(analysis, tag);
   return {
     counts: analysis.classified.counts,
     rows: analysis.classified.rows,
     headerSkipped: analysis.headerSkipped,
     market: analysis.market,
     tag,
+    newSample: analysis.classified.fresh
+      .slice(0, NEW_SAMPLE_ROWS)
+      .map(({ row, keyword }) => ({ row, keyword })),
+    tagLinksSkipped,
     remaining: analysis.remaining,
     limit: analysis.limit,
     estimate: { ...estimate, keywords: estimate.keywords },
   };
+}
+
+/**
+ * Existing keywords that already carry 20 tags (other than the import's tag)
+ * and so cannot take it. A tag that does not exist yet is checked as a stand-in
+ * id, which no keyword carries.
+ */
+async function countTagLinksSkipped(
+  analysis: Analysis,
+  tag: ImportTagPlan,
+): Promise<number> {
+  if (tag === null || analysis.existingIds.length === 0) return 0;
+  const over = await savedKeywordRepo.keywordsOverTagCap(
+    analysis.existingIds,
+    [tag.id ?? -1],
+    MAX_TAGS_PER_KEYWORD,
+  );
+  return over.length;
 }
 
 /**
@@ -151,25 +195,39 @@ export async function importKeywords(
         })
       : null;
 
-  const toWrite = [...classified.fresh, ...classified.existing].map((row) => ({
+  const toWrite = classified.fresh.map((row) => ({
     keyword: row.keyword,
     normalizedKeyword: row.normalizedKeyword,
     ...analysis.market,
   }));
-  if (toWrite.length > 0) {
-    await persistImport(actor, project, toWrite, input.tag === undefined ? [] : [input.tag]);
+  let tagLinksSkipped = 0;
+  if (toWrite.length > 0 || (input.tag !== undefined && analysis.existingIds.length > 0)) {
+    ({ tagLinksSkipped } = await persistImport(
+      actor,
+      project,
+      toWrite,
+      input.tag === undefined ? [] : analysis.existingIds,
+      input.tag === undefined ? [] : [input.tag],
+    ));
   }
 
   let refresh: ImportResult["refresh"] = null;
-  if (checked) {
-    try {
-      const started = await launchRefresh(actor, project, "saved", checked, {
-        maxCostUsd: input.maxCostUsd,
-      });
-      refresh = started.run ? { cuid: started.run.cuid } : null;
-    } catch (error) {
-      // Another refresh opened in between: the rows are saved, the refresh is not.
-      if (!(error instanceof ServiceError && error.statusCode === 409)) throw error;
+  let refreshSkipped: ImportResult["refreshSkipped"] = null;
+  if (input.fetchMetrics) {
+    if (!checked || checked.plan.toFetch === 0) {
+      refreshSkipped = "nothing_to_fetch";
+    } else {
+      try {
+        const started = await launchRefresh(actor, project, "saved", checked, {
+          maxCostUsd: input.maxCostUsd,
+        });
+        refresh = started.run ? { cuid: started.run.cuid } : null;
+        if (!started.run) refreshSkipped = "nothing_to_fetch";
+      } catch (error) {
+        // Another refresh opened in between: the rows are saved, the refresh is not.
+        if (!(error instanceof ServiceError && error.statusCode === 409)) throw error;
+        refreshSkipped = "refresh_open";
+      }
     }
   }
   return {
@@ -177,5 +235,7 @@ export async function importKeywords(
     rows: classified.rows,
     headerSkipped: analysis.headerSkipped,
     refresh,
+    refreshSkipped,
+    tagLinksSkipped,
   };
 }

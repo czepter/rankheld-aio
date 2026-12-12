@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { maxCostUsdInput } from "~~/shared/utils/cost-estimate";
 import {
+  MAX_ID,
   MAX_SAVED_KEYWORD_LENGTH,
   MAX_TAG_NAME_LENGTH,
   TAG_COLOR_COUNT,
@@ -15,14 +16,14 @@ import {
 
 /** A tag in a request: an existing id or a name. */
 export const tagInputSchema = z.union([
-  z.number().int().positive(),
+  z.number().int().positive().max(MAX_ID),
   z.string().min(1).max(MAX_TAG_NAME_LENGTH * 2),
 ]);
 
 const tagList = z.array(tagInputSchema).max(50);
 
 const keywordText = z.string().min(1).max(MAX_SAVED_KEYWORD_LENGTH * 2);
-const locationCode = z.number().int().positive();
+const locationCode = z.number().int().positive().max(MAX_ID);
 const languageCode = z.string().min(2).max(12);
 
 export const saveKeywordsBodySchema = z.union([
@@ -53,7 +54,7 @@ export const saveKeywordsBodySchema = z.union([
     .strict(),
 ]);
 
-const idList = z.array(z.number().int().positive()).max(5000);
+const idList = z.array(z.number().int().positive().max(MAX_ID)).max(5000);
 
 export const bulkTagsBodySchema = z
   .object({

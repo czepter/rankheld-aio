@@ -6,6 +6,7 @@ import type {
 } from "../types/saved-keywords";
 import { isKeywordHeaderCell, readCsv, stripBom } from "./csv-reader";
 import {
+  hasUnsafeText,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
   MAX_SAVED_KEYWORD_LENGTH,
@@ -69,7 +70,7 @@ export type ClassifiedImport = {
 };
 
 /**
- * Classifies every cell: empty or over-long → `invalid`; a keyword that
+ * Classifies every cell: empty, over-long or with control characters → `invalid`; a keyword that
  * normalises to one seen earlier in the input → `duplicate`; one that is saved
  * already in the market → `existing`; otherwise `new` while capacity remains,
  * then `over_limit`. Pure: the caller looks up `isSaved` once for the batch.
@@ -96,6 +97,10 @@ export function classifyImport(
   };
 
   for (const cell of cells) {
+    if (hasUnsafeText(cell.keyword)) {
+      mark(cell, "invalid", "invalid_characters");
+      continue;
+    }
     const normalizedKeyword = normalizeSerpKeyword(cell.keyword);
     if (normalizedKeyword === "") {
       mark(cell, "invalid", "empty");

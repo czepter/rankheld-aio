@@ -121,6 +121,7 @@ export type ImportRowStatus = (typeof IMPORT_ROW_STATUSES)[number];
 export type ImportRowReason =
   | "empty"
   | "too_long"
+  | "invalid_characters"
   | "repeated_in_input"
   | "already_saved"
   | "over_limit";
@@ -152,6 +153,13 @@ export type ImportPreview = {
   /** Remaining capacity before the import. */
   remaining: number;
   limit: number;
+  /** The first 20 new rows, so the user sees what would be imported. */
+  newSample: { row: number; keyword: string }[];
+  /**
+   * Existing keywords that already carry 20 tags: the import leaves the tag
+   * off them (the rest is imported).
+   */
+  tagLinksSkipped: number;
   /** What "fetch metrics now" would cost for the new rows. */
   estimate: CostEstimate & { keywords: number };
 };
@@ -162,6 +170,13 @@ export type ImportResult = {
   headerSkipped: boolean;
   /** The metric refresh started for the imported rows, when asked for. */
   refresh: { cuid: string } | null;
+  /**
+   * Why no refresh started although one was asked for: another refresh runs
+   * (`refresh_open`), or there was nothing to fetch (`nothing_to_fetch`).
+   */
+  refreshSkipped: "refresh_open" | "nothing_to_fetch" | null;
+  /** Existing keywords at 20 tags that did not get the tag. */
+  tagLinksSkipped: number;
 };
 
 export type RefreshTarget = "saved" | "tracked";
