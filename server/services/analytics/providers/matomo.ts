@@ -32,6 +32,13 @@ import { daysOfWindow, splitWindow } from "./windows";
  * address.
  */
 
+/** Matomo itself said no, as opposed to an answer that did not arrive. */
+class MatomoRefusal extends AnalyticsClientError {
+  constructor() {
+    super("The source rejected the request", "QUERY_ERROR");
+  }
+}
+
 /** Matomo can answer 200 with `{result: "error"}`; its words stay there. */
 function checkAnswer(answer: unknown): unknown {
   const body = answer as { result?: unknown; message?: unknown } | null;
@@ -39,10 +46,7 @@ function checkAnswer(answer: unknown): unknown {
   if (/token_auth|authenticat|access/i.test(String(body.message ?? ""))) {
     throw new AnalyticsClientError("The token was refused", "AUTH_ERROR");
   }
-  throw new AnalyticsClientError(
-    "The source rejected the request",
-    "QUERY_ERROR",
-  );
+  throw new MatomoRefusal();
 }
 
 function toSite(value: unknown): AnalyticsSite {
@@ -150,7 +154,8 @@ export const createMatomoProvider: AnalyticsAdapter = ({
 
   /**
    * Conversions and revenue per day, or null where the installation does not
-   * report them (the goals plugin can be off).
+   * report them (the goals plugin can be off). Every other failure fails the
+   * sync: a month stored without conversions is not fetched again.
    */
   async function goalsByDay(siteId: string, window: AnalyticsSyncWindow) {
     try {
@@ -162,12 +167,7 @@ export const createMatomoProvider: AnalyticsAdapter = ({
         ),
       );
     } catch (error) {
-      if (
-        error instanceof AnalyticsClientError &&
-        error.code === "QUERY_ERROR"
-      ) {
-        return null;
-      }
+      if (error instanceof MatomoRefusal) return null;
       throw error;
     }
   }

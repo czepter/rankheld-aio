@@ -199,10 +199,25 @@ describe("answers of an unexpected shape", () => {
     expect(rows[0]).toMatchObject({ keyEvents: 2, revenue: null });
   });
 
-  it("stores Matomo goals of an unexpected shape as unknown", async () => {
-    matomo({ "VisitsSummary.get": visits, "Goals.get": { value: 1 } });
+  it("stores Matomo goals as unknown when Matomo refuses the report", async () => {
+    matomo({
+      "VisitsSummary.get": visits,
+      "Goals.get": { result: "error", message: "The plugin is not on" },
+    });
     const { rows } = await daily();
     expect(rows[0]).toMatchObject({ keyEvents: null, revenue: null });
+  });
+
+  it.each([
+    ["of an unexpected shape", { body: { value: 1 } }],
+    ["that is not JSON", { body: "<html>" }],
+    ["with status 503", { status: 503 }],
+    ["with status 500", { status: 500, body: { result: "error" } }],
+  ])("fails on a Matomo goals answer %s", async (_name, goals) => {
+    serve(({ params }) =>
+      params.get("method") === "Goals.get" ? goals : { body: visits },
+    );
+    await expect(daily()).rejects.toMatchObject({ code: "QUERY_ERROR" });
   });
 
   it("reads a day without goals as none", async () => {
