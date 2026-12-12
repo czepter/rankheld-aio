@@ -192,7 +192,11 @@ function toFeatureItem(
   requireUrlOrDomain: boolean = true,
 ): SerpFeatureItem | null {
   const url = asString(entry.url) || asString(entry.website) || null;
-  const domain = asString(entry.domain) || null;
+  // Image entries name only the page; without its host they would never count
+  // as ours or a competitor's.
+  const domain =
+    asString(entry.domain) ||
+    nonGoogleHostOrNull(parseUrlOrNull(url ?? "")?.hostname ?? "");
   const title = asString(entry.title) || null;
   const cid = asString(entry.cid) || null;
 
@@ -863,6 +867,10 @@ export function buildSerpTaskPostBody(
     // `from_web` in `checks`. On by default from 2026-12-21; sent explicitly so
     // the behavior and the price do not depend on that default.
     resolve_poisoned_results: true,
+    // Google often loads the AI overview after the page. Without this only a
+    // cached one has any content; the block then arrives with no text and no
+    // cited pages. Billed extra, refunded when no overview had to be loaded.
+    load_async_ai_overview: true,
     ...(postbackUrl
       ? { postback_url: postbackUrl, postback_data: "advanced" }
       : {}),
