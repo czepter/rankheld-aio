@@ -64,6 +64,25 @@ describe("handleServiceError", () => {
     }
   });
 
+  it("forwards only the code of a ProviderError below 500 too", () => {
+    try {
+      handleServiceError(
+        new ProviderError(
+          "provider_rate_limited",
+          "DataForSEO /v3/serp/google: too many requests",
+        ),
+      );
+      expect.unreachable("handleServiceError must throw");
+    } catch (error) {
+      expect(error).toMatchObject({
+        statusCode: 429,
+        data: { code: "provider_rate_limited" },
+      });
+      expect(JSON.stringify(error)).not.toMatch(/DataForSEO|v3\/serp|too many/);
+      expect((error as { statusMessage?: string }).statusMessage).toBeFalsy();
+    }
+  });
+
   it("suppresses a 5xx ServiceError message — it is internal detail", () => {
     try {
       handleServiceError(

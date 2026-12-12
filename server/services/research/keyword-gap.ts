@@ -11,7 +11,10 @@ import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { domainResearchEstimate } from "#server/services/provider/calls/domain-research-price";
 import { assertProviderConfigured } from "#server/services/provider/configured";
-import { CostAboveMaxError } from "#server/services/provider/errors";
+import {
+  CostAboveMaxError,
+  ProviderError,
+} from "#server/services/provider/errors";
 import type { RankedKeywordItem } from "#server/services/provider/calls/domain-research-parse";
 import type { ProviderCallContext } from "#server/services/provider/types";
 import { projectDomain } from "#server/services/serp/constants";
@@ -432,7 +435,9 @@ function errorInfo(error: ServiceError): ResearchErrorInfo {
   return {
     code,
     message:
-      error.statusCode < 500 ? error.message : "The data provider failed",
+      error instanceof ProviderError || error.statusCode >= 500
+        ? "The data provider failed"
+        : error.message,
   };
 }
 

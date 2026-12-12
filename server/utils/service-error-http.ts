@@ -22,11 +22,12 @@ import { ProviderError } from "#server/services/provider/errors";
  * message is internal — a driver string, a constraint name, a stack-adjacent
  * detail — so only the status code goes out.
  *
- * One exception to "a 5xx sends only the status": a `ProviderError` also sends
- * `data: { code }`. The code is a public enum (`provider_not_configured`,
+ * A `ProviderError` sends the status and `data: { code }` and nothing else,
+ * also below 500: its message names the provider, the endpoint and the
+ * provider's own text. The code is a public enum (`provider_not_configured`,
  * `provider_out_of_balance`, `provider_rate_limited`, `provider_timeout`,
- * `provider_failed`) a client acts on; the message stays internal. A
- * `BacklinksGateError` does the same with its two codes.
+ * `provider_failed`) a client acts on. A `BacklinksGateError` adds its two
+ * codes to a 5xx the same way.
  *
  * Anything that is not a ServiceError is rethrown untouched: Nitro's own
  * `createError` results, and genuine unexpected throws, must not be
@@ -36,6 +37,12 @@ import { ProviderError } from "#server/services/provider/errors";
  * body type-checks as exhaustive without a redundant `throw` after the call.
  */
 export function handleServiceError(error: unknown): never {
+  if (error instanceof ProviderError) {
+    throw createError({
+      statusCode: error.statusCode,
+      data: { code: error.code },
+    });
+  }
   if (error instanceof ServiceError) {
     throw createError(
       error.statusCode < 500
@@ -46,9 +53,6 @@ export function handleServiceError(error: unknown): never {
           }
         : {
             statusCode: error.statusCode,
-            ...(error instanceof ProviderError && {
-              data: { code: error.code },
-            }),
             // The two states of backlink data (not enabled, not activated).
             ...(error instanceof BacklinksGateError && {
               data: { code: error.code },

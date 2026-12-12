@@ -11,6 +11,7 @@ import { assertProviderConfigured } from "#server/services/provider/configured";
 import {
   COST_ABOVE_MAX_CODE,
   CostAboveMaxError,
+  ProviderError,
 } from "#server/services/provider/errors";
 import type {
   AdsKeywordRow,
@@ -311,7 +312,9 @@ function errorInfo(error: ServiceError) {
   return {
     code,
     message:
-      error.statusCode < 500 ? error.message : "The data provider failed",
+      error instanceof ProviderError || error.statusCode >= 500
+        ? "The data provider failed"
+        : error.message,
   };
 }
 
