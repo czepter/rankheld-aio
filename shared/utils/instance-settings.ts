@@ -31,6 +31,11 @@ export const INSTANCE_SETTINGS = {
   },
   /** Whether project owners see amounts (their monthly total and limit). */
   "spend.ownersSeeAmounts": { schema: z.boolean(), default: true },
+  /** Saved keywords one project may keep (RANKH-50). Enforced for every save path. */
+  "research.maxSavedKeywordsPerProject": {
+    schema: z.number().int().min(1).max(1_000_000),
+    default: 25_000,
+  },
 } as const;
 
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;

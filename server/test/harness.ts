@@ -128,6 +128,12 @@ const TABLES = [
   // metric or a history row never survives into another test.
   "project_keyword_metrics",
   "research_searches",
+  // Saved keywords (RANKH-50). All four cascade from projects; named so a tag,
+  // a saved keyword or a refresh run never survives into another test.
+  "keyword_tags",
+  "saved_keywords",
+  "saved_keyword_tags",
+  "keyword_metrics_refreshes",
 ] as const;
 
 /**

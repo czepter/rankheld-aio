@@ -31,6 +31,8 @@ export const PROVIDER_FEATURES = {
   paa_live: { ttlSeconds: 24 * HOUR, scheduled: false },
   /** Keyword research (RANKH-49): ideas, overview, local volume. Results live 24 h. */
   keyword_research: { ttlSeconds: 24 * HOUR, scheduled: false },
+  /** Metric refresh of saved and tracked keywords (RANKH-50). Always sent with `cache: "refresh"`. */
+  keyword_metrics: { ttlSeconds: 24 * HOUR, scheduled: false },
 } as const satisfies Record<string, ProviderFeatureDefinition>;
 
 export type ProviderFeatureKey = keyof typeof PROVIDER_FEATURES;

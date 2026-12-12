@@ -2785,3 +2785,142 @@ export const researchSearches = pgTable(
     ),
   }),
 );
+
+/**
+ * The one tag set of a project (RANKH-47), shared by tracked and saved
+ * keywords. `normalized_name` (trimmed, lower case) keeps "Brand" and "brand"
+ * apart no more. Renaming or recolouring keeps every link.
+ */
+export const keywordTags = pgTable(
+  "keyword_tags",
+  {
+    ...idColumns("keyword_tags"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    normalizedName: text("normalized_name").notNull(),
+    // 1 to 8, mapped to design tokens in one place.
+    color: smallint("color").notNull().default(1),
+    ...timestamps,
+  },
+  (table) => ({
+    projectNameUnique: uniqueIndex("keyword_tags_project_name_unique").on(
+      table.projectId,
+      table.normalizedName,
+    ),
+  }),
+);
+
+/**
+ * A keyword the project keeps without tracking it (RANKH-50). Metrics are not
+ * copied onto the row: the list joins `project_keyword_metrics` by project,
+ * keyword and market. The same keyword in two markets is two rows.
+ */
+export const savedKeywords = pgTable(
+  "saved_keywords",
+  {
+    ...idColumns("saved_keywords"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    // As entered, trimmed.
+    keyword: text("keyword").notNull(),
+    normalizedKeyword: text("normalized_keyword").notNull(),
+    locationCode: integer("location_code").notNull(),
+    languageCode: text("language_code").notNull(),
+    source: text("source").notNull(), // research | import | manual | domain
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    ...timestamps,
+  },
+  (table) => ({
+    marketUnique: uniqueIndex("saved_keywords_project_keyword_market_unique").on(
+      table.projectId,
+      table.normalizedKeyword,
+      table.locationCode,
+      table.languageCode,
+    ),
+    recentIdx: index("saved_keywords_project_created_idx").on(
+      table.projectId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+  }),
+);
+
+export const savedKeywordTags = pgTable(
+  "saved_keyword_tags",
+  {
+    savedKeywordId: bigint("saved_keyword_id", { mode: "number" })
+      .notNull()
+      .references(() => savedKeywords.id, { onDelete: "cascade" }),
+    tagId: bigint("tag_id", { mode: "number" })
+      .notNull()
+      .references(() => keywordTags.id, { onDelete: "cascade" }),
+  },
+  (table) => ({
+    pk: primaryKey({
+      name: "saved_keyword_tags_pk",
+      columns: [table.savedKeywordId, table.tagId],
+    }),
+    tagIdx: index("saved_keyword_tags_tag_idx").on(table.tagId),
+  }),
+);
+
+/** One batch of a metric refresh: a market and up to 700 keywords. */
+export type KeywordMetricsRefreshBatch = {
+  locationCode: number;
+  languageCode: string;
+  nationalLocationCode: number;
+  coverage: "full" | "basic";
+  isLocal: boolean;
+  keywords: string[];
+};
+
+/**
+ * A metric refresh of saved or tracked keywords (RANKH-50). The plan is stored
+ * with the run, so a job that is delivered again continues where it stopped
+ * and never sends a batch twice: `in_flight_batch` names the batch whose
+ * provider call may already have been billed.
+ */
+export const keywordMetricsRefreshes = pgTable(
+  "keyword_metrics_refreshes",
+  {
+    ...idColumns("keyword_metrics_refreshes"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    target: text("target").notNull(), // saved | tracked
+    status: text("status").notNull().default("queued"), // queued | running | completed | failed
+    // The ceiling the caller agreed to; null = none.
+    maxCostUsd: doublePrecision("max_cost_usd"),
+    batches: jsonb("batches").$type<KeywordMetricsRefreshBatch[]>().notNull(),
+    total: integer("total").notNull().default(0),
+    done: integer("done").notNull().default(0),
+    failed: integer("failed").notNull().default(0),
+    skippedFresh: integer("skipped_fresh").notNull().default(0),
+    costUsd: doublePrecision("cost_usd").notNull().default(0),
+    nextBatch: integer("next_batch").notNull().default(0),
+    inFlightBatch: integer("in_flight_batch"),
+    // Which delivery of the job owns the run; an older one stops.
+    workerToken: text("worker_token"),
+    errorCode: text("error_code"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => ({
+    openPerProject: uniqueIndex("keyword_metrics_refreshes_one_open_per_project")
+      .on(table.projectId)
+      .where(sql`${table.status} in ('queued', 'running')`),
+    projectIdx: index("keyword_metrics_refreshes_project_idx").on(
+      table.projectId,
+      table.id,
+    ),
+  }),
+);

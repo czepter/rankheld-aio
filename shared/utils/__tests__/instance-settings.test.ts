@@ -20,7 +20,13 @@ describe("instance settings registry", () => {
   it("recognises only registered keys", () => {
     expect(isInstanceSettingKey("spend.instanceDailyUsd")).toBe(true);
     expect(isInstanceSettingKey("toString")).toBe(false);
-    expect(INSTANCE_SETTING_KEYS).toHaveLength(5);
+    // Not a count: every feature that adds a setting would have to touch it.
+    expect(INSTANCE_SETTING_KEYS).toEqual(
+      expect.arrayContaining([
+        "spend.ownersSeeAmounts",
+        "research.maxSavedKeywordsPerProject",
+      ]),
+    );
   });
 });
 

@@ -15,7 +15,8 @@ export type EventType =
   | "serp-measurement-partial"
   | "serp-measurement-failed"
   | "audit-run-progress"
-  | "audit-run-finished";
+  | "audit-run-finished"
+  | "keyword-metrics-refresh";
 
 export interface PageDiscoveryEvent {
   type: "page-discovery";
@@ -195,6 +196,19 @@ export interface AuditRunFinishedEvent {
   };
 }
 
+/** Progress of a metric refresh of saved or tracked keywords (RANKH-50). */
+export interface KeywordMetricsRefreshEvent {
+  type: "keyword-metrics-refresh";
+  timestamp: string;
+  metadata: {
+    run_cuid: string;
+    status: "queued" | "running" | "completed" | "failed";
+    done: number;
+    total: number;
+    failed: number;
+  };
+}
+
 export type ProjectEvent =
   | PageDiscoveryEvent
   | CwvRunEvent
@@ -210,4 +224,5 @@ export type ProjectEvent =
   | SerpMeasurementPartialEvent
   | SerpMeasurementFailedEvent
   | AuditRunProgressEvent
-  | AuditRunFinishedEvent;
+  | AuditRunFinishedEvent
+  | KeywordMetricsRefreshEvent;
