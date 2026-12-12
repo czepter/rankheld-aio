@@ -117,6 +117,49 @@ describe("parseLabsKeywordList", () => {
     ]);
   });
 
+  it("does not mark a row as clickstream when the provider says it is not normalised (N6)", () => {
+    const rows = parseLabsKeywordList(
+      wrap([
+        {
+          items: [
+            {
+              keyword: "unrefined",
+              keyword_info: {
+                search_volume: 70,
+                monthly_searches: [{ year: 2026, month: 1, search_volume: 70 }],
+              },
+              keyword_info_normalized_with_clickstream: {
+                search_volume: 55,
+                is_normalized: false,
+                monthly_searches: [{ year: 2026, month: 1, search_volume: 55 }],
+              },
+            },
+            {
+              keyword: "refined",
+              keyword_info: { search_volume: 70 },
+              keyword_info_normalized_with_clickstream: {
+                search_volume: 55,
+                is_normalized: true,
+              },
+            },
+            {
+              // The flag is missing: the object has always meant normalised.
+              keyword: "unflagged",
+              keyword_info: { search_volume: 70 },
+              keyword_info_normalized_with_clickstream: { search_volume: 55 },
+            },
+          ],
+        },
+      ]),
+    ).rows;
+    expect(rows.map((r) => [r.volume, r.clickstream])).toEqual([
+      [70, false],
+      [55, true],
+      [55, true],
+    ]);
+    expect(rows[0]!.monthlySearches).toEqual([{ year: 2026, month: 1, searchVolume: 70 }]);
+  });
+
   it("leaves what the provider omits null and keeps a real 0", () => {
     const [row] = parseLabsKeywordList(
       wrap([

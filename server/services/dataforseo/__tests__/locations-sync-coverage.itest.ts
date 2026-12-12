@@ -129,6 +129,26 @@ describeIntegration("locations sync: research coverage", () => {
     });
   });
 
+  it("fills only the locations without coverage from the built-in list and leaves a live list alone (N7)", async () => {
+    await withCleanDb(async () => {
+      await syncDataForSeoLocationsAndLanguages();
+      // A location the live list never covered gets loaded later, so it is NULL.
+      await db
+        .update(dataforseoLocations)
+        .set({ labsLanguageCodes: null })
+        .where(eq(dataforseoLocations.locationCode, 2604));
+      labsFails = true;
+
+      await syncDataForSeoLocationsAndLanguages();
+
+      // Germany keeps what the provider said ("EN" in its own spelling), not
+      // the older built-in list's ["de"].
+      expect(await coverageOf(2276)).toEqual(["de", "EN"]);
+      expect(await coverageOf(2604)).toEqual(["es"]);
+      expect(await locationRepo.hasLocationsWithoutCoverage()).toBe(false);
+    });
+  });
+
   it("does not wipe coverage when a sync upserts locations again", async () => {
     await withCleanDb(async () => {
       await syncDataForSeoLocationsAndLanguages();
