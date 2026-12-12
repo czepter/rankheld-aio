@@ -19,6 +19,7 @@ import {
   type ResearchTargetReason,
 } from "./research-target";
 import { normalizeSerpKeyword } from "./serp-keyword-normalize";
+import { hasUnsafeText as hasBrokenText } from "./text-safety";
 
 /** A request error in transport-free form; the service turns it into a ServiceError. */
 export type CompetitorInputError = {
@@ -29,17 +30,13 @@ export type CompetitorInputError = {
 };
 
 /**
- * Control characters (ordinary white space is fine, it is collapsed) and lone
- * surrogates. The provider answers such text with an error, and a request that
- * must fail is never sent.
+ * Control characters and lone surrogates, white space aside: tabs and line
+ * breaks are collapsed by the keyword normalisation, so they are not an error
+ * here. The provider answers such text with an error, and a request that must
+ * fail is never sent.
  */
-// eslint-disable-next-line no-control-regex
-const CONTROL_CHARACTERS = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/;
-const LONE_SURROGATE =
-  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
-
 export function hasUnsafeText(text: string): boolean {
-  return CONTROL_CHARACTERS.test(text) || LONE_SURROGATE.test(text);
+  return hasBrokenText(text.replace(/\s+/g, " "));
 }
 
 export type ParsedKeywords =
