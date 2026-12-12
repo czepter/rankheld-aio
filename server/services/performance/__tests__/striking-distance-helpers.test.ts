@@ -254,6 +254,7 @@ describe("scoreStrikingQueries", () => {
           ["/a", 0],
           ["/b", 10],
         ]),
+        analyticsConnected: true,
       }),
     );
 
@@ -272,6 +273,7 @@ describe("scoreStrikingQueries", () => {
           ["/a", 0],
           ["/b", 10],
         ]),
+        analyticsConnected: true,
       }),
     );
 
@@ -292,7 +294,12 @@ describe("scoreStrikingQueries", () => {
   });
 
   it("uses demand 70 and reachability 30 without analytics", () => {
-    const rows = byQuery(scoreStrikingQueries(EXAMPLE, { values: null }));
+    const rows = byQuery(
+      scoreStrikingQueries(EXAMPLE, {
+        values: null,
+        analyticsConnected: false,
+      }),
+    );
 
     expect([rows.a!.score, rows.b!.score, rows.c!.score]).toEqual([73, 48, 28]);
     for (const row of Object.values(rows)) {
@@ -309,7 +316,12 @@ describe("scoreStrikingQueries", () => {
       ["/a", 0, 100, 80],
       ["/b", 0, 9, 9],
     ]);
-    const rows = byQuery(scoreStrikingQueries(EXAMPLE, { values: landing }));
+    const rows = byQuery(
+      scoreStrikingQueries(EXAMPLE, {
+        values: landing,
+        analyticsConnected: true,
+      }),
+    );
 
     expect(landing.valueBasis).toBe("engagement_rate");
     expect(rows.a).toMatchObject({ valueRaw: 0.8, valueMissingReason: null });
@@ -348,7 +360,7 @@ describe("sortStrikingQueries", () => {
       match("lost", 900, 6, null, { clicks: 9, previousPosition: 5 }),
       match("new", 400, 15, null, { clicks: 100 }),
     ],
-    { values: null },
+    { values: null, analyticsConnected: false },
   );
   const order = (sort: Parameters<typeof sortStrikingQueries>[1]) =>
     sortStrikingQueries(rows, sort).map((row) => row.query);
@@ -367,7 +379,7 @@ describe("sortStrikingQueries", () => {
   it("breaks ties by score, impressions and query, whatever the input order", () => {
     const tied = scoreStrikingQueries(
       [match("b", 100, 9), match("a", 100, 9), match("c", 100, 9)],
-      { values: null },
+      { values: null, analyticsConnected: false },
     );
 
     // None has a trend: the key itself is equal for all three.
@@ -386,7 +398,10 @@ describe("shapeRows", () => {
     ids = new Map<string, string>(),
   ) =>
     shapeRows({
-      rows: scoreStrikingQueries(matches, { values: landing }),
+      rows: scoreStrikingQueries(matches, {
+        values: landing,
+        analyticsConnected: true,
+      }),
       values: landing,
       idByNormalizedQuery: ids,
     });

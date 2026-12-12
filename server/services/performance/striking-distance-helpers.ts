@@ -199,12 +199,14 @@ export type ScoredStrikingQuery = PartsScore & {
 };
 
 export type StrikingDistanceScoring = {
-  /** `null`: analytics is not connected. */
+  /** `null`: analytics is not connected or has nothing for the window. */
   values: LandingValues | null;
+  /** Says which of the two it is. */
+  analyticsConnected: boolean;
 };
 
-export const strikingDistanceWeights = (analyticsConnected: boolean) =>
-  analyticsConnected
+export const strikingDistanceWeights = (hasValues: boolean) =>
+  hasValues
     ? STRIKING_DISTANCE_SCORE_WEIGHTS.withAnalytics
     : STRIKING_DISTANCE_SCORE_WEIGHTS.withoutAnalytics;
 
@@ -214,7 +216,7 @@ export const strikingDistanceWeights = (analyticsConnected: boolean) =>
  */
 export function scoreStrikingQueries(
   matches: readonly MatchInput[],
-  { values }: StrikingDistanceScoring,
+  { values, analyticsConnected }: StrikingDistanceScoring,
 ): ScoredStrikingQuery[] {
   const queries = matches.map((row) => {
     const position = Number(row.position);
@@ -240,7 +242,9 @@ export function scoreStrikingQueries(
       reachRaw: reachabilityOf(position),
       valueMissingReason: values
         ? valueMissingReasonOf(totals, values.valueBasis)
-        : ("analytics_not_connected" as const),
+        : analyticsConnected
+          ? ("no_analytics_data" as const)
+          : ("analytics_not_connected" as const),
     };
   });
 

@@ -19,9 +19,15 @@ export type StrikingDistancePart<TRaw> = SearchOpportunityPart<TRaw> & {
   points: number;
 };
 
-/** Why a query has no business value. */
+/**
+ * Why a query has no business value. `no_analytics_data`: connected, but not a
+ * single landing page is stored for the window, for example while the first
+ * fetch runs.
+ */
 export type StrikingDistanceValueMissingReason =
-  "analytics_not_connected" | OpportunityValueMissingReason;
+  | "analytics_not_connected"
+  | "no_analytics_data"
+  | OpportunityValueMissingReason;
 
 export type StrikingDistanceRow = {
   /**
@@ -50,7 +56,7 @@ export type StrikingDistanceRow = {
   demand: StrikingDistancePart<number>;
   /**
    * `raw` is what the best page's landing page did in the window, in the unit
-   * of `basis`. Without analytics `raw`, `percentile` and `basis` are null and
+   * of `basis`. Without analytics data `raw`, `percentile` and `basis` are null and
    * the weight is 0: there is no value part.
    */
   value: StrikingDistancePart<number | null> & {
@@ -78,7 +84,7 @@ export type StrikingDistanceResponse = {
   dataThrough: string | null;
   /** ISO timestamp of the last property sync. */
   lastSyncAt: string | null;
-  /** Weights the scores were built with; `value` is 0 without analytics. */
+  /** Weights the scores were built with; `value` is 0 without analytics data. */
   weights: ScoreWeights;
   /** Unit of the value part; null without analytics or without data. */
   valueBasis: OpportunityValueBasis | null;

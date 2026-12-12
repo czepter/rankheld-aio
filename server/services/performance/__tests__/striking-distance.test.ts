@@ -281,6 +281,30 @@ describe("getProjectStrikingDistance", () => {
     });
   });
 
+  it("scores as without analytics while a connected source has no data for the window", async () => {
+    mocks.findSource.mockResolvedValue(CONNECTED);
+    mocks.strikingDistanceQueries.mockResolvedValue([
+      match("alpha", 400, "https://x.test/a"),
+    ]);
+
+    const response = await getProjectStrikingDistance(
+      "u1",
+      "p1",
+      NO_RANGE,
+      TODAY,
+    );
+
+    expect(response).toMatchObject({
+      weights: { demand: 0.7, value: 0, reach: 0.3 },
+      valueBasis: null,
+      analytics: { status: "ok" },
+    });
+    expect(response.rows[0]).toMatchObject({
+      score: 50,
+      valueMissingReason: "no_analytics_data",
+    });
+  });
+
   it("keeps the stored values of a connection that needs a new grant", async () => {
     mocks.findSource.mockResolvedValue({
       ...CONNECTED,

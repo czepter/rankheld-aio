@@ -57,8 +57,10 @@ type AnalyticsSourceRow = Awaited<
 >;
 
 /**
- * The landing-page values of the window. `null` without connected analytics;
- * a connection that needs a new grant still counts with the stored data.
+ * The landing-page values of the window. `null` without connected analytics,
+ * and without a single stored row: a value of 0 for every query would only
+ * take the same share off all scores. A connection that needs a new grant
+ * still counts with the stored data.
  */
 async function landingValuesOf(
   source: AnalyticsSourceRow,
@@ -73,6 +75,8 @@ async function landingValuesOf(
       window.endDate,
     ),
   );
+
+  if (rows.length === 0) return null;
 
   return indexLandingTotals(
     rows,
@@ -202,7 +206,10 @@ export async function getProjectStrikingDistance(
 
   const values = await landingValuesOf(source, window);
   const page = sortStrikingQueries(
-    scoreStrikingQueries(matches, { values }),
+    scoreStrikingQueries(matches, {
+      values,
+      analyticsConnected: gate !== "missing",
+    }),
     sort,
   )
     .slice(0, STRIKING_DISTANCE_LIMIT)
@@ -217,6 +224,7 @@ export async function getProjectStrikingDistance(
     ...empty,
     rows: shapeRows({ rows: page, values, idByNormalizedQuery }),
     totalMatches: matches.length,
+    weights: strikingDistanceWeights(values !== null),
     valueBasis: values?.valueBasis ?? null,
   };
 }
