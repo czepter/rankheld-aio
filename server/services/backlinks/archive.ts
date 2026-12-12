@@ -37,11 +37,12 @@ import {
 import { roundUsd } from "~~/shared/utils/serp-cost-estimate";
 
 import {
-  amountsVisibleTo,
   assertBacklinksEnabled,
   billedUsdOf,
   translateBacklinkFailure,
 } from "./gate";
+import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
+
 import { badRequest } from "./input";
 import { ownHostOf } from "./own-domain";
 import { RunBudget } from "./run-budget";
@@ -115,12 +116,25 @@ export async function estimateBacklinkArchive(
   const needsSeed = current === "off" && interval !== "off";
   const raises = INTERVAL_RANK[interval] > INTERVAL_RANK[current];
 
-  const seed = needsSeed
-    ? await fetchBacklinkHistory.estimate(seedContext(actor, project.cuid), {
-        host: ownHostOf(project),
-        dateFrom: BACKLINK_HISTORY_FROM,
-      })
+  const seedParams = {
+    host: ownHostOf(project),
+    dateFrom: BACKLINK_HISTORY_FROM,
+  };
+  const seedCtx = seedContext(actor, project.cuid);
+  const seedPrice = needsSeed
+    ? await fetchBacklinkHistory.estimate(seedCtx, seedParams)
     : { ...ZERO_COST_ESTIMATE, cached: false };
+  // A seed held back after a billed failure is not sent: say so.
+  const seedBlocked =
+    needsSeed &&
+    !seedPrice.cached &&
+    (await fetchBacklinkHistory.blocked(seedCtx, seedParams));
+  const seed = seedBlocked
+    ? {
+        ...seedPrice,
+        assumptions: [...seedPrice.assumptions, { key: "retryBlocked" }],
+      }
+    : seedPrice;
   const monthly = monthlyEstimate(interval);
   const recurring = raises ? monthly : ZERO_COST_ESTIMATE;
 
@@ -130,6 +144,7 @@ export async function estimateBacklinkArchive(
     units: seed.units + recurring.units,
     assumptions: [
       ...(needsSeed ? [{ key: "backlinkArchiveSeed" }] : []),
+      ...(seedBlocked ? [{ key: "retryBlocked" }] : []),
       ...recurring.assumptions,
     ],
     pricesAsOf: BACKLINK_PRICES.asOf,

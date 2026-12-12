@@ -1,5 +1,4 @@
 import { getInstanceSetting } from "#server/services/settings/instance-settings";
-import { isSystemContext, type Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import {
   CostAboveMaxError,
@@ -86,13 +85,4 @@ export function stopsTheRun(error: unknown): boolean {
 /** What a failed provider call was charged: a billed failure counts, anything else is 0. */
 export function billedUsdOf(error: unknown): number {
   return error instanceof ProviderError ? (error.billedUsd ?? 0) : 0;
-}
-
-/**
- * Whether the caller may see amounts. Owners (user actors) see what they were
- * charged only while `spend.ownersSeeAmounts` is on; a system actor always.
- */
-export async function amountsVisibleTo(actor: Actor): Promise<boolean> {
-  if (isSystemContext(actor)) return true;
-  return getInstanceSetting("spend.ownersSeeAmounts");
 }

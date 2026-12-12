@@ -92,6 +92,31 @@ function historyParams(r: BacklinkResolved): BacklinkHistoryParams {
 }
 
 /**
+ * The price of a call; when a retry is held back after a billed failure (the
+ * gateway would not send it), the price carries the `retryBlocked` assumption.
+ */
+async function withRetryBlocked<P>(
+  call: {
+    estimate(
+      ctx: BacklinkResolved["ctx"],
+      params: P,
+    ): Promise<ProviderCallEstimate>;
+    blocked(ctx: BacklinkResolved["ctx"], params: P): Promise<boolean>;
+  },
+  ctx: BacklinkResolved["ctx"],
+  params: P,
+): Promise<ProviderCallEstimate> {
+  const estimate = await call.estimate(ctx, params);
+  if (!estimate.cached && (await call.blocked(ctx, params))) {
+    return {
+      ...estimate,
+      assumptions: [...estimate.assumptions, { key: "retryBlocked" }],
+    };
+  }
+  return estimate;
+}
+
+/**
  * What a request would cost: no provider call and no write. 0 when the cache
  * would answer, marked `cached`. Validates exactly like the call itself, so an
  * estimate for a request the call would refuse is refused too.
@@ -104,7 +129,7 @@ export async function estimateBacklinkRequest(
   switch (input.kind) {
     case "summary": {
       const r = await resolveBacklinkRequest(actor, projectCuid, input);
-      return fetchBacklinkSummary.estimate(r.ctx, {
+      return withRetryBlocked(fetchBacklinkSummary, r.ctx, {
         target: r.requestTarget,
         includeSpam: r.includeSpam,
       });
@@ -113,7 +138,7 @@ export async function estimateBacklinkRequest(
       const r = await resolveBacklinkRequest(actor, projectCuid, input, {
         history: true,
       });
-      return fetchBacklinkHistory.estimate(r.ctx, historyParams(r));
+      return withRetryBlocked(fetchBacklinkHistory, r.ctx, historyParams(r));
     }
     case "archive": {
       if (!isBacklinkArchiveInterval(input.interval)) {
