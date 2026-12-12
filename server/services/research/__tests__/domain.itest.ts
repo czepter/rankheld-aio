@@ -1387,11 +1387,101 @@ describeIntegration("domain research", () => {
         });
       });
 
-      // The base lower-cases the language (zh-TW reaches the provider as
-      // zh-tw); its fix comes with the C1 merge. Until then this is a todo.
-      it.todo(
-        "sends the language code with its case (zh-TW) to the provider, after the C1 market fix",
-      );
+      it("sends the language code with its case (zh-TW) to the provider, however it is typed", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          await db.insert(dataforseoLocations).values({
+            locationCode: 2158,
+            locationName: "Taiwan",
+            countryIsoCode: "TW",
+            locationType: "Country",
+            defaultLanguageCode: "zh-TW",
+            labsLanguageCodes: ["zh-TW"],
+          });
+          for (const typed of ["zh-TW", "zh-tw", "ZH-TW"]) {
+            await domain.listDomainKeywords(
+              owner.id,
+              project.cuid,
+              req({ locationCode: 2158, languageCode: typed, search: typed }),
+            );
+            await domain.listDomainPages(
+              owner.id,
+              project.cuid,
+              req({ locationCode: 2158, languageCode: typed, search: typed }),
+            );
+          }
+          await domain.getDomainOverview(
+            owner.id,
+            project.cuid,
+            req({ locationCode: 2158, languageCode: "zh-tw" }),
+          );
+          expect(sent.length).toBeGreaterThanOrEqual(3);
+          expect(new Set(sent.map((s) => s.body.language_code))).toEqual(
+            new Set(["zh-TW"]),
+          );
+          const [entry] = await history.listSearches(
+            owner.id,
+            project.cuid,
+            "domain",
+          );
+          expect(entry!.params).toMatchObject({
+            locationCode: 2158,
+            languageCode: "zh-TW",
+          });
+        });
+      });
+
+      it("lets a market through whose coverage was never synced", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          await db.insert(dataforseoLocations).values({
+            locationCode: 2250,
+            locationName: "France",
+            countryIsoCode: "FR",
+            locationType: "Country",
+            defaultLanguageCode: "fr",
+          });
+          const result = await domain.getDomainOverview(
+            owner.id,
+            project.cuid,
+            req({ locationCode: 2250, languageCode: "fr" }),
+          );
+          expect(result.market.coverage).toBe("unknown");
+          expect(sent).toHaveLength(1);
+        });
+      });
+
+      it("treats a country as covered for Hong Kong and Taiwan, which the provider lists as regions", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          await db.insert(dataforseoLocations).values({
+            locationCode: 2344,
+            locationName: "Hong Kong",
+            countryIsoCode: "HK",
+            locationType: "Country",
+            defaultLanguageCode: "zh-TW",
+            labsLanguageCodes: ["en", "zh-TW"],
+          });
+          const ok = await domain.getDomainOverview(
+            owner.id,
+            project.cuid,
+            req({ locationCode: 2344, languageCode: "en" }),
+          );
+          expect(ok.market.coverage).toBe("full");
+          expect(
+            await refused(
+              domain.getDomainOverview(
+                owner.id,
+                project.cuid,
+                req({ locationCode: 2344, languageCode: "de" }),
+              ),
+            ),
+          ).toMatchObject({
+            statusCode: 422,
+            data: { code: "market_not_covered" },
+          });
+        });
+      });
     });
 
     describe("domains written differently", () => {
@@ -1549,6 +1639,61 @@ describeIntegration("domain research", () => {
           });
         },
       );
+
+      it("adds the cost of a billed failure to the history, once, and raises the error", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          const first = await domain.listDomainKeywords(
+            owner.id,
+            project.cuid,
+            req(),
+          );
+          const failing = (path: string) =>
+            path.endsWith("/relevant_pages/live");
+          setDataForSeoTransport(async (request) =>
+            failing(new URL(request.url).pathname)
+              ? {
+                  status: 200,
+                  json: {
+                    status_code: 20000,
+                    cost: 0.012,
+                    tasks: [
+                      { status_code: 40501, status_message: "no", cost: 0.012 },
+                    ],
+                  },
+                }
+              : transport(request),
+          );
+
+          await expect(
+            domain.listDomainPages(owner.id, project.cuid, req()),
+          ).rejects.toMatchObject({ statusCode: 502 });
+
+          const [entry] = await db.select().from(researchSearches);
+          expect(entry!.cuid).toBe(first.searchCuid);
+          expect(entry!.costUsd).toBeCloseTo(first.costUsd + 0.012, 8);
+          // The failed run found no rows: what the entry showed stays.
+          expect(entry!.resultRows).toBe(4812);
+          expect(entry!.params).toMatchObject({ view: { tab: "pages" } });
+        });
+      });
+
+      it("leaves no trace of a failure that was not billed", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          setDataForSeoTransport(async () => ({
+            status: 200,
+            json: {
+              status_code: 20000,
+              tasks: [{ status_code: 50000, status_message: "boom", cost: 0 }],
+            },
+          }));
+          await expect(
+            domain.getDomainOverview(owner.id, project.cuid, req()),
+          ).rejects.toMatchObject({ statusCode: 502 });
+          expect(await db.select().from(researchSearches)).toHaveLength(0);
+        });
+      });
 
       it("has a label without a word of a language", async () => {
         await withCleanDb(async () => {

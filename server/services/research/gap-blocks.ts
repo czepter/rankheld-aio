@@ -388,7 +388,7 @@ export function runFetcher(
       };
     } catch (error) {
       // A failed call may still have been billed; the budget counts it.
-      hold.settle(error instanceof ProviderError ? error.billedUsd : 0);
+      hold.settle(error instanceof ProviderError ? (error.billedUsd ?? 0) : 0);
       if (isHaltingError(error)) budget.halted = true;
       const owner = forOwner(error, amountsVisible);
       if (owner instanceof ServiceError) return { kind: "error", error: owner };

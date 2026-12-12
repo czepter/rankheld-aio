@@ -217,12 +217,21 @@ export class RateLimiter {
 /**
  * Export a singleton instance for use across the application
  */
-let rateLimiterInstance: RateLimiter | null = null;
+let rateLimiterPromise: Promise<RateLimiter> | null = null;
 
-export async function getRateLimiter(): Promise<RateLimiter> {
-  if (!rateLimiterInstance) {
-    rateLimiterInstance = new RateLimiter(getRedis());
-    await rateLimiterInstance.initialize();
-  }
-  return rateLimiterInstance;
+/**
+ * One limiter per process. The promise, not the instance, is shared: a caller
+ * that arrives while the Lua script is still loading waits for it, instead of
+ * getting a limiter that is not initialised yet.
+ */
+export function getRateLimiter(): Promise<RateLimiter> {
+  rateLimiterPromise ??= (async () => {
+    const limiter = new RateLimiter(getRedis());
+    await limiter.initialize();
+    return limiter;
+  })().catch((error: unknown) => {
+    rateLimiterPromise = null;
+    throw error;
+  });
+  return rateLimiterPromise;
 }

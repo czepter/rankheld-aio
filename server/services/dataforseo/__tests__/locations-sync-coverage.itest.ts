@@ -10,6 +10,7 @@ import {
 import * as locationRepo from "#server/repositories/dataforseo-location.repo";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
+import { LABS_COVERAGE_FALLBACK } from "../labs-coverage-fallback";
 import { syncDataForSeoLocationsAndLanguages } from "../locations-sync";
 
 const ok = (result: unknown[]) => ({
@@ -28,6 +29,7 @@ const transport: DataForSeoTransport = async (request) => {
       { location_code: 2276, location_name: "Germany", location_code_parent: null, country_iso_code: "DE", location_type: "Country" },
       { location_code: 1003846, location_name: "Jena,Germany", location_code_parent: 2276, country_iso_code: "DE", location_type: "City" },
       { location_code: 2604, location_name: "Peru", location_code_parent: null, country_iso_code: "PE", location_type: "Country" },
+      { location_code: 2192, location_name: "Cuba", location_code_parent: null, country_iso_code: "CU", location_type: "Country" },
     ]);
   }
   if (path === "/v3/serp/google/languages") {
@@ -73,17 +75,18 @@ const coverageOf = async (code: number) =>
   )[0]?.codes;
 
 describeIntegration("locations sync: research coverage", () => {
-  it("stores the languages the research data covers per location", async () => {
+  it("stores the languages the research data covers per location, in the provider's spelling", async () => {
     await withCleanDb(async () => {
       const result = await syncDataForSeoLocationsAndLanguages();
 
       expect(result.labsLocationsCovered).toBe(2);
-      expect(await coverageOf(2276)).toEqual(["de", "en"]);
-      // Not in the research list: not covered.
-      expect(await coverageOf(2604)).toBeNull();
-      expect(await coverageOf(1003846)).toBeNull();
+      expect(await coverageOf(2276)).toEqual(["de", "EN"]);
+      // Not in the research list: known not to be covered, which is not NULL.
+      expect(await coverageOf(2604)).toEqual([]);
+      expect(await coverageOf(2192)).toEqual([]);
+      expect(await coverageOf(1003846)).toEqual([]);
       const country = await locationRepo.findCountryWithCoverage("DE");
-      expect(country).toMatchObject({ locationCode: 2276, labsLanguageCodes: ["de", "en"] });
+      expect(country).toMatchObject({ locationCode: 2276, labsLanguageCodes: ["de", "EN"] });
     });
   });
 
@@ -92,30 +95,64 @@ describeIntegration("locations sync: research coverage", () => {
       await syncDataForSeoLocationsAndLanguages();
       await locationRepo.replaceLabsLanguageCodes([{ locationCode: 2604, languageCodes: ["es"] }]);
 
-      expect(await coverageOf(2276)).toBeNull();
+      expect(await coverageOf(2276)).toEqual([]);
       expect(await coverageOf(2604)).toEqual(["es"]);
     });
   });
 
-  it("keeps the old coverage and still syncs the lists when the research list fails", async () => {
+  it("fills the coverage from the built-in list on the first sync when the research list fails", async () => {
+    await withCleanDb(async () => {
+      labsFails = true;
+
+      const result = await syncDataForSeoLocationsAndLanguages();
+
+      expect(result.locationsUpserted).toBe(4);
+      expect(result.labsLocationsCovered).toBe(LABS_COVERAGE_FALLBACK.length);
+      // Germany and Peru are in the published list, Cuba is not.
+      expect(await coverageOf(2276)).toEqual(["de"]);
+      expect(await coverageOf(2604)).toEqual(["es"]);
+      expect(await coverageOf(2192)).toEqual([]);
+      expect(await locationRepo.hasLocationsWithoutCoverage()).toBe(false);
+    });
+  });
+
+  it("keeps a good list when a later sync cannot read the research list", async () => {
     await withCleanDb(async () => {
       await syncDataForSeoLocationsAndLanguages();
       labsFails = true;
 
       const result = await syncDataForSeoLocationsAndLanguages();
 
-      expect(result.locationsUpserted).toBe(3);
+      expect(result.locationsUpserted).toBe(4);
       expect(result.labsLocationsCovered).toBeNull();
-      expect(await coverageOf(2276)).toEqual(["de", "en"]);
+      expect(await coverageOf(2276)).toEqual(["de", "EN"]);
     });
   });
 
   it("does not wipe coverage when a sync upserts locations again", async () => {
     await withCleanDb(async () => {
       await syncDataForSeoLocationsAndLanguages();
-      labsFails = true;
       await syncDataForSeoLocationsAndLanguages();
-      expect(await coverageOf(2276)).toEqual(["de", "en"]);
+      expect(await coverageOf(2276)).toEqual(["de", "EN"]);
+    });
+  });
+
+  it("finds Hong Kong's coverage when the country list types it as a region", async () => {
+    await withCleanDb(async () => {
+      await db.insert(dataforseoLocations).values({
+        locationCode: 2344,
+        locationName: "Hong Kong",
+        countryIsoCode: "HK",
+        locationType: "Region",
+        defaultLanguageCode: "zh-TW",
+      });
+      await locationRepo.replaceLabsLanguageCodes([
+        { locationCode: 2344, languageCodes: ["en", "zh-TW"] },
+      ]);
+
+      const row = await locationRepo.findCountryWithCoverage("HK");
+
+      expect(row).toMatchObject({ locationCode: 2344, labsLanguageCodes: ["en", "zh-TW"] });
     });
   });
 });

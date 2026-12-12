@@ -348,8 +348,8 @@ export async function runCompetitorDiscovery(
       maxCostUsd: options.maxCostUsd,
     });
   } catch (error) {
-    if (error instanceof ProviderError && error.billedUsd > 0) {
-      await recordDiscovery(r, 0, error.billedUsd);
+    if (error instanceof ProviderError && (error.billedUsd ?? 0) > 0) {
+      await recordDiscovery(r, 0, error.billedUsd ?? 0);
     }
     throw forOwner(error, visible);
   }

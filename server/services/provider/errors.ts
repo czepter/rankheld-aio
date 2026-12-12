@@ -26,15 +26,6 @@ const STATUS_BY_CODE: Record<ProviderErrorCode, number> = {
 };
 
 export class ProviderError extends ServiceError {
-  /**
-   * What the failed request cost, as the ledger recorded it: the provider's
-   * reported cost of a billed failure, or the estimate booked for a request that
-   * may have been billed. 0 when nothing was booked. The gateway sets it before
-   * it throws, so a caller that adds up the cost of a run counts the money a
-   * failed call spent.
-   */
-  billedUsd = 0;
-
   constructor(
     readonly code: ProviderErrorCode,
     message: string,
@@ -42,6 +33,11 @@ export class ProviderError extends ServiceError {
     readonly providerStatusCode: number | null = null,
     /** True when the request may have been billed although it failed. */
     readonly possiblyBilled = false,
+    /**
+     * What the provider billed for the failed request, when it reported an
+     * amount. Null: not known (a timeout, or no amount in the answer).
+     */
+    public billedUsd: number | null = null,
   ) {
     super(STATUS_BY_CODE[code], message, { code });
     this.name = "ProviderError";

@@ -1401,6 +1401,15 @@ export default {
       paaClicks: "Opens {clicks} questions, each one costs extra.",
       retries:
         "The worst case includes up to {count} repeat attempts per check.",
+      labsRows: "Up to {rows} keywords, priced per keyword returned",
+      clickstream: "Refined volumes (clickstream data) cost twice as much",
+      priceUnverified:
+        "The price of refined volumes for related searches is not confirmed",
+      relatedMayFollow:
+        "A related search is added for seeds that return fewer than 5 keywords",
+      localVolume:
+        "City and region volumes are looked up separately for every seed",
+      adsTask: "One request to the Google Ads data, whatever the number of keywords",
     },
   },
   costEstimate: {

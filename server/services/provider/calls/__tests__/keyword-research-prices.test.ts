@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   adsAcceptsKeyword,
   adsVolumePriceUsd,
+  keywordWithinLimits,
   labsPriceUsd,
 } from "../keyword-research-price";
 
@@ -28,5 +29,46 @@ describe("keyword research prices", () => {
     expect(adsAcceptsKeyword("jena hotel")).toBe(true);
     expect(adsAcceptsKeyword("x".repeat(81))).toBe(false);
     expect(adsAcceptsKeyword("a b c d e f g h i j k")).toBe(false);
+  });
+
+  it("refuses the characters the provider's help article names", () => {
+    for (const keyword of [
+      "hotel, jena",
+      "hotel! jena",
+      "mail@jena",
+      "50% jena",
+      "a^b",
+      "hotel (jena)",
+      "a=b",
+      "{jena}",
+      "a;b",
+      "a~b",
+      "a`b",
+      "<jena>",
+      "was?",
+      "a\\b",
+      "a|b",
+      "a\u2015b",
+      "tab\there",
+    ]) {
+      expect(adsAcceptsKeyword(keyword), keyword).toBe(false);
+    }
+  });
+
+  it("refuses 4-byte characters and the fullwidth block, keeps umlauts and accents", () => {
+    expect(adsAcceptsKeyword("hochzeit \u{1F492}")).toBe(false);
+    expect(adsAcceptsKeyword("\u{20BB7} kanji")).toBe(false);
+    expect(adsAcceptsKeyword("lone \ud800 surrogate")).toBe(false);
+    expect(adsAcceptsKeyword("jena \uff5b")).toBe(false);
+    expect(adsAcceptsKeyword("jena \ufffd")).toBe(false);
+    expect(adsAcceptsKeyword("hochzeitstorte für 50 gäste")).toBe(true);
+    expect(adsAcceptsKeyword("café crème")).toBe(true);
+    expect(adsAcceptsKeyword("c++ guide")).toBe(true);
+  });
+
+  it("counts the length rules for the overview without the character rules", () => {
+    expect(keywordWithinLimits("hotel, jena")).toBe(true);
+    expect(keywordWithinLimits("x".repeat(81))).toBe(false);
+    expect(keywordWithinLimits("a b c d e f g h i j k")).toBe(false);
   });
 });

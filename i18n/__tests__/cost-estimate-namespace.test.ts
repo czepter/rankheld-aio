@@ -43,6 +43,13 @@ describe("costEstimate i18n namespace", () => {
     "operators",
     "paaClicks",
     "retries",
+    // provider/calls/keyword-research.ts and research/keyword-research-pipeline.ts
+    "labsRows",
+    "clickstream",
+    "priceUnverified",
+    "relatedMayFollow",
+    "localVolume",
+    "adsTask",
   ];
 
   it("translates every cost assumption in de and en with the same placeholders", () => {

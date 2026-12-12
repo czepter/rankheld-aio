@@ -16,6 +16,10 @@ import {
   type KeywordResearchSource,
 } from "~~/shared/types/keyword-research";
 import { isWildcardSeed, parseSeeds } from "~~/shared/utils/keyword-research";
+import {
+  canonicalLanguageCode,
+  sameLanguageCode,
+} from "~~/shared/utils/language-code";
 
 import type { ProviderCallContext } from "#server/services/provider/types";
 
@@ -46,7 +50,8 @@ export type StoredSearchParams = {
   groupVariants: boolean;
 };
 
-const LANGUAGE_CODE = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
+/** `de`, `zh-TW`, `sr-Latn`: the provider's spelling, checked case-insensitively. */
+const LANGUAGE_CODE = /^[A-Za-z]{2,3}(-[A-Za-z]{2,4})?$/;
 
 function isLimit(value: unknown): value is KeywordResearchLimit {
   return (KEYWORD_RESEARCH_LIMITS as readonly unknown[]).includes(value);
@@ -60,7 +65,14 @@ function isSource(value: unknown): value is KeywordResearchSource {
  * The market of a search: what the user picked (a country, or a region or city
  * inside one) and the country its research data comes from. `full` coverage
  * needs the country row to list the language in `labs_language_codes`; a
- * country that has not been synced counts as not covered.
+ * country the list does not name is `basic`. A country whose coverage was
+ * never loaded (the locations sync has not run) is `unknown`: it runs as
+ * `basic`, but is reported as unknown, because nobody has said it is
+ * uncovered.
+ *
+ * The language keeps the provider's spelling (`zh-TW`). It is matched against
+ * the coverage list without regard to case and written back the way that list
+ * spells it.
  */
 export async function resolveMarket(
   project: Pick<
@@ -83,30 +95,31 @@ export async function resolveMarket(
 
   const requestedLanguage =
     typeof input.languageCode === "string" && input.languageCode.trim() !== ""
-      ? input.languageCode.trim().toLowerCase()
+      ? input.languageCode.trim()
       : (project.defaultSerpLanguageCode ??
         location.defaultLanguageCode ??
         DEFAULT_SERP_LANGUAGE);
-  const languageCode = requestedLanguage.toLowerCase();
-  if (!LANGUAGE_CODE.test(languageCode)) {
+  if (!LANGUAGE_CODE.test(requestedLanguage)) {
     throw new ServiceError(400, "Invalid language", { code: "invalid_language" });
   }
 
-  const isCountry = location.locationType === "Country";
+  // Research data is national. Hong Kong and Taiwan are "Region" in the
+  // provider's research list but countries in ours; the lookup takes either.
   const country = await dataforseoLocationRepo.findCountryWithCoverage(
     location.countryIsoCode,
   );
   const national = country ?? location;
   const covered = country?.labsLanguageCodes ?? null;
+  const match = covered?.find((code) => sameLanguageCode(code, requestedLanguage));
 
   return {
     locationCode,
     locationName: location.locationName,
-    languageCode,
+    languageCode: match ?? canonicalLanguageCode(requestedLanguage),
     nationalLocationCode: national.locationCode,
     nationalLocationName: national.locationName,
-    isLocal: !isCountry,
-    coverage: covered?.includes(languageCode) ? "full" : "basic",
+    isLocal: national.locationCode !== location.locationCode,
+    coverage: covered === null ? "unknown" : match ? "full" : "basic",
   };
 }
 
@@ -140,7 +153,9 @@ export async function resolveSearch(
   if (parsed.seeds.some(isWildcardSeed) && market.coverage !== "full") {
     throw new ServiceError(
       422,
-      "Wildcards need a market the data provider covers",
+      market.coverage === "unknown"
+        ? "Wildcards need to know which markets the data provider covers; that list has not been loaded yet"
+        : "Wildcards need a market the data provider covers",
       { code: "wildcard_not_supported" },
     );
   }

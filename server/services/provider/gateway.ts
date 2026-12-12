@@ -621,14 +621,13 @@ async function requestAndRecord<P, N, D>(
       { err: parseError, endpoint: call.endpoint },
       "could not read a billed provider answer",
     );
-    const unreadable = new ProviderError(
+    throw new ProviderError(
       "provider_failed",
       "The provider answer could not be read",
       null,
       true,
+      roundLedgerUsd(costUsd),
     );
-    unreadable.billedUsd = costUsd;
-    throw unreadable;
   }
 
   if (cachedInPostgres) {
