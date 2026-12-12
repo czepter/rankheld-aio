@@ -84,6 +84,9 @@ async function runOnce(args: BrandRollupArgs): Promise<OnceResult> {
     args.projectId,
   );
   if (!hasBrandTerms) {
+    // The last term is gone. A kept "ready" state would let the same rules,
+    // added again later, show a split that no sync has refreshed since.
+    await gscBrandDailyRepo.clearRollup(property.id);
     return {
       status: "other",
       result: { status: "skipped", reason: "no-terms" },

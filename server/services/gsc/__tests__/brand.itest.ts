@@ -10,7 +10,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { gscBrandDaily, gscDailyQuery } from "#server/db/schema.postgres";
+import {
+  gscBrandDaily,
+  gscBrandRollupState,
+  gscDailyQuery,
+} from "#server/db/schema.postgres";
 import * as projectBrandRuleRepo from "#server/repositories/project-brand-rule.repo";
 import {
   makeDaily,
@@ -538,6 +542,34 @@ describeIntegration("brand rollup and split chart", () => {
       const split = await getBrandSplit(owner.id, project.cuid, RANGE);
       expect(split.status).toBe("no_terms");
       expect(split.totals.propertyClicks).toBe(7);
+    });
+  });
+
+  it("removes rows and state when the last brand term disappears, so re-adding it rebuilds", async () => {
+    await withCleanDb(async () => {
+      const { owner, project, property } = await seedBranded("Apple");
+      await q(property.id, "apple store", 40, "2026-07-10");
+      const args = {
+        projectId: project.id,
+        projectGscPropertyId: property.id,
+      };
+      await runBrandRollup(args);
+      expect(await db.select().from(gscBrandDaily)).not.toEqual([]);
+
+      await putBrandRules(owner.id, project.cuid, []);
+      expect(await runBrandRollup(args)).toEqual({
+        status: "skipped",
+        reason: "no-terms",
+      });
+      expect(await db.select().from(gscBrandDaily)).toEqual([]);
+      expect(await db.select().from(gscBrandRollupState)).toEqual([]);
+
+      await putBrandRules(owner.id, project.cuid, [
+        { effect: "brand", mode: "contains", term: "Apple" },
+      ]);
+      expect((await getBrandSplit(owner.id, project.cuid, RANGE)).status).toBe(
+        "rebuilding",
+      );
     });
   });
 

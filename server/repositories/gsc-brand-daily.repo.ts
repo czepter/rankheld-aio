@@ -64,6 +64,18 @@ export async function saveRollupState(
     });
 }
 
+/** Removes the rollup of a property: its rows and its state. */
+export async function clearRollup(propertyId: number): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(gscBrandRollupState)
+      .where(eq(gscBrandRollupState.projectGscPropertyId, propertyId));
+    await tx
+      .delete(gscBrandDaily)
+      .where(eq(gscBrandDaily.projectGscPropertyId, propertyId));
+  });
+}
+
 /** Removes every rollup row computed with other rules than `currentHash`. */
 export async function deleteRowsNotMatchingHash(
   propertyId: number,
