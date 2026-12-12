@@ -351,6 +351,30 @@ describe("enqueueSerpTasks — tasks the provider refused", () => {
     expect(mocks.updateLastEnqueuedAtByIds.mock.calls[0]![0]).toEqual([10, 11]);
   });
 
+  it("does not fail the run when one batch is refused and others are accepted", async () => {
+    const units = Array.from({ length: 101 }, (_value, index) =>
+      unit(100 + index, `k${index}`),
+    );
+    mocks.findMeasurableByIds.mockResolvedValue(units);
+    mocks.enqueue
+      .mockImplementationOnce(async (batch: unknown[]) =>
+        batch.map(() => ({
+          providerTaskId: null,
+          costUsd: null,
+          rejectedStatusCode: 40501,
+        })),
+      )
+      .mockImplementationOnce(async (batch: unknown[]) =>
+        batch.map((_input, index) => ({ providerTaskId: `task-${index}` })),
+      );
+
+    const { enqueueSerpTasks } = await import("../enqueue");
+    const result = await enqueueSerpTasks(units.map((u) => u.id));
+
+    // The later batch is still posted: one refused batch must not starve it.
+    expect(result).toMatchObject({ enqueued: 1, droppedNoTaskId: 100 });
+  });
+
   it("stamps a posted batch even when the ledger write throws", async () => {
     mocks.findMeasurableByIds.mockResolvedValue([unit(10, "a")]);
     mocks.enqueue.mockResolvedValue([{ providerTaskId: "task-10" }]);
@@ -362,7 +386,7 @@ describe("enqueueSerpTasks — tasks the provider refused", () => {
     expect(mocks.updateLastEnqueuedAtByIds.mock.calls[0]![0]).toEqual([10]);
   });
 
-  it("fails the run when the provider refuses every task of a batch, without booking or stamping", async () => {
+  it("fails the run when the provider refuses every task, without booking or stamping", async () => {
     mocks.findMeasurableByIds.mockResolvedValue([unit(10, "a"), unit(11, "b")]);
     mocks.enqueue.mockResolvedValue([
       { providerTaskId: null, costUsd: null, rejectedStatusCode: 40210 },

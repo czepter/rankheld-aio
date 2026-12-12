@@ -246,4 +246,59 @@ describe("processSerpVolumeEnqueue", () => {
     ).rejects.toMatchObject({ code: "provider_failed" });
     expect(ledger.unconfirmed).not.toHaveBeenCalled();
   });
+
+  it("fails the run when the provider refuses every group, charging nothing", async () => {
+    const markPosted = vi.fn();
+    const enqueueVolumeDetailed = vi.fn(async () => ({
+      tasks: [],
+      rejected: [{ keywords: ["a"], statusCode: 40210 }],
+    }));
+
+    await expect(
+      processSerpVolumeEnqueue(
+        { data: {} },
+        {
+          selectPendingVolumeUnits: async () => [unit("a")],
+          provider: { enqueueVolume: vi.fn(), enqueueVolumeDetailed },
+          planBatch: async (batch) => ({
+            ...(await admitAll(batch)),
+            markPosted,
+          }),
+        },
+      ),
+    ).rejects.toMatchObject({ code: "provider_out_of_balance" });
+
+    expect(markPosted).not.toHaveBeenCalled();
+    expect(ledger.unconfirmed).not.toHaveBeenCalled();
+  });
+
+  it("succeeds when only some groups are refused, and counts the accepted keywords", async () => {
+    const result = await processSerpVolumeEnqueue(
+      { data: {} },
+      {
+        selectPendingVolumeUnits: async () => [
+          unit("a"),
+          unit("b", 2840, "en"),
+        ],
+        provider: {
+          enqueueVolume: vi.fn(),
+          enqueueVolumeDetailed: async () => ({
+            tasks: [
+              {
+                providerTaskId: "t",
+                costUsd: 0.06,
+                locationCode: 2276,
+                languageCode: "de",
+                keywords: ["a"],
+              },
+            ],
+            rejected: [{ keywords: ["b"], statusCode: 40501 }],
+          }),
+        },
+        planBatch: admitAll,
+      },
+    );
+
+    expect(result).toMatchObject({ enqueued: 1 });
+  });
 });

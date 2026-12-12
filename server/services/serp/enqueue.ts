@@ -5,7 +5,7 @@ import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import { DEFAULT_SERP_DEPTH } from "#server/services/serp/constants";
 import {
   ProviderError,
-  classifyDataForSeoStatus,
+  allTasksRefusedError,
 } from "#server/services/provider/errors";
 import {
   recordPostedSerpTasks,
@@ -157,6 +157,9 @@ export async function enqueueSerpTasks(
   const droppedIds: number[] = [];
   // Ids of the batches a failed one left untried; set when the run stops early.
   let untriedIds: number[] = [];
+  // Tasks the provider answered for, and the status codes of the refused ones.
+  let answered = 0;
+  const refusedCodes: number[] = [];
 
   const skips = createSkipCollector();
 
@@ -247,23 +250,15 @@ export async function enqueueSerpTasks(
             ? []
             : [result.rejectedStatusCode],
         );
+        answered += plan.postable.length;
+        refusedCodes.push(...rejected);
         if (rejected.length > 0) {
+          // A task the provider refused inside an answer that was otherwise
+          // fine (an empty balance is 40210). Not logged, not charged, not
+          // stamped: the unit stays due and the next run tries it again.
           log.warn(
             { rejected: rejected.length, statusCodes: [...new Set(rejected)] },
             "the provider refused tasks of a posted batch",
-          );
-        }
-        if (logRows.length === 0 && rejected.length === plan.postable.length) {
-          // Every task of the batch was refused (empty balance, no access):
-          // nothing was billed, nothing is charged or stamped, and every later
-          // batch would be refused the same way. Fail the run so it shows as
-          // failed and the queue retries it, like any other failed run.
-          throw new ProviderError(
-            classifyDataForSeoStatus(rejected[0] ?? null),
-            `the provider refused every task of the batch (status ${[
-              ...new Set(rejected),
-            ].join(", ")})`,
-            rejected[0] ?? null,
           );
         }
       } finally {
@@ -274,6 +269,13 @@ export async function enqueueSerpTasks(
     // Also when the run fails: the skips of the batches that were held back
     // before it stopped must not be lost.
     await skips.flush(new Date());
+  }
+
+  // Every task of the run refused (empty balance, no access): nothing was
+  // billed, charged or stamped. The run must not look successful; it fails so
+  // the queue retries it, like any other failed run.
+  if (unconfirmed === 0 && answered > 0 && refusedCodes.length === answered) {
+    throw allTasksRefusedError(refusedCodes);
   }
 
   if (untriedIds.length > 0) {

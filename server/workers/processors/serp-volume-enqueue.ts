@@ -1,6 +1,9 @@
 import { DataForSeoSerpProvider } from "../lib/serp/dataforseo";
 import type { VolumeFetchInput, VolumeTaskPost } from "../lib/serp/provider";
-import { ProviderError } from "#server/services/provider/errors";
+import {
+  ProviderError,
+  allTasksRefusedError,
+} from "#server/services/provider/errors";
 import {
   recordPostedVolumeTasks,
   recordUnconfirmedVolumeBatch,
@@ -30,6 +33,11 @@ export type SerpVolumeEnqueueJob = {
 
 type VolumeProvider = {
   enqueueVolume: (inputs: VolumeFetchInput[]) => Promise<VolumeTaskPost[]>;
+  /** Also reports the groups the provider refused; the real provider has it. */
+  enqueueVolumeDetailed?: (inputs: VolumeFetchInput[]) => Promise<{
+    tasks: VolumeTaskPost[];
+    rejected: { keywords: string[]; statusCode: number }[];
+  }>;
 };
 
 export type SerpVolumeEnqueueDeps = {
@@ -74,6 +82,8 @@ export async function processSerpVolumeEnqueue(
   let enqueued = 0;
   let unconfirmed = 0;
   let untriedIds: number[] = [];
+  let accepted = 0;
+  const refusedCodes: number[] = [];
   const skips = createSkipCollector("search_volume");
   try {
     for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
@@ -81,8 +91,14 @@ export async function processSerpVolumeEnqueue(
       try {
         if (plan.postable.length === 0) continue;
         let tasks: VolumeTaskPost[];
+        let refused: { keywords: string[]; statusCode: number }[] = [];
         try {
-          tasks = await provider.enqueueVolume(plan.postable);
+          if (provider.enqueueVolumeDetailed) {
+            ({ tasks, rejected: refused } =
+              await provider.enqueueVolumeDetailed(plan.postable));
+          } else {
+            tasks = await provider.enqueueVolume(plan.postable);
+          }
         } catch (error) {
           if (!(error instanceof ProviderError && error.possiblyBilled)) {
             throw toJobError(error);
@@ -106,13 +122,25 @@ export async function processSerpVolumeEnqueue(
         // that pay for it. When something could not be written the reservations
         // stay open (they expire on their own) instead of being given back.
         await recordPostedVolumeTasks(tasks, plan.settle, plan.payersByGroup);
-        enqueued += plan.postable.length;
+        accepted += tasks.length;
+        refusedCodes.push(...refused.map((group) => group.statusCode));
+        enqueued += Math.max(
+          0,
+          plan.postable.length -
+            refused.reduce((sum, group) => sum + group.keywords.length, 0),
+        );
       } finally {
         await plan.finish();
       }
     }
   } finally {
     await skips.flush(new Date());
+  }
+
+  // Every group of the run refused (empty balance, no access): nothing was
+  // billed or charged; fail so the queue retries it and it shows as failed.
+  if (unconfirmed === 0 && accepted === 0 && refusedCodes.length > 0) {
+    throw allTasksRefusedError(refusedCodes);
   }
 
   const deferred = await deferToFollowUp("serp-volume", untriedIds, {
