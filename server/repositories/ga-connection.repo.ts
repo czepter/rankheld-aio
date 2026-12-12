@@ -137,18 +137,14 @@ export async function listUserIdsWithUnused(
   return rows.map((row) => row.userId);
 }
 
-/** Whether another connection of the user is bound to a property. */
-export async function hasOtherInUse(
+/** Whether the user has a connection besides these, bound to a property or not. */
+export async function hasOther(
   userId: string,
   excludeIds: number[],
 ): Promise<boolean> {
   const rows = await db
     .select({ id: gaConnections.id })
     .from(gaConnections)
-    .innerJoin(
-      projectGaProperties,
-      eq(projectGaProperties.gaConnectionId, gaConnections.id),
-    )
     .where(
       and(
         eq(gaConnections.userId, userId),

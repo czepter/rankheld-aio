@@ -667,6 +667,9 @@ describeIntegration("Google Analytics 4 backend", () => {
       const left = await connectionIds();
       expect(left).toHaveLength(before.length - 2);
       expect(left).toContain(waiting);
+      // One user has a connection in use, the other one waiting for a
+      // property: ending the grant would take it with it.
+      expect(fake.revoke).not.toHaveBeenCalled();
     });
   });
 

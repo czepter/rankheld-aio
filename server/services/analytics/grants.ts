@@ -14,8 +14,9 @@ export const GA_ABANDONED_CONSENT_MS = 60 * 60 * 1000;
  * Analytics and Search Console share one OAuth client, and Google's revoke ends
  * the user's whole grant to that client. So the grant is revoked at Google only
  * when nothing else of this user depends on it: no Search Console connection and
- * no other analytics connection that a project uses. In every other case the
- * tokens are only deleted here.
+ * no other analytics connection. A consent that no project uses yet counts too:
+ * its owner may be about to pick a property. In every other case the tokens are
+ * only deleted here.
  *
  * `excludeIds` are the connections being released right now.
  */
@@ -23,11 +24,11 @@ export async function mayRevokeGrant(
   userId: string,
   excludeIds: number[],
 ): Promise<boolean> {
-  const [otherInUse, hasGsc] = await Promise.all([
-    gaConnectionRepo.hasOtherInUse(userId, excludeIds),
+  const [hasOtherGa, hasGsc] = await Promise.all([
+    gaConnectionRepo.hasOther(userId, excludeIds),
     gscConnectionRepo.existsForUser(userId),
   ]);
-  return !otherInUse && !hasGsc;
+  return !hasOtherGa && !hasGsc;
 }
 
 /** Revokes one token set at Google, best effort. Returns whether it worked. */
