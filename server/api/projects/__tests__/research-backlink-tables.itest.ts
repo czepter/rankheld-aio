@@ -184,6 +184,8 @@ describeIntegration("backlink table endpoints", () => {
         [links, body({ sort: { key: "nope", dir: "asc" } })],
         [links, body({ filters: { include: ["a\u0000"] } })],
         [links, body({ filters: { include: ["a\uD800"] } })],
+        [links, body({ filters: { include: ["a%00"] } })],
+        [pages, body({ filters: { search: "%00" } })],
         [links, body({ scope: "folder", target: "example.com/blog/" })],
         [domains, body({ filters: { follow: "follow" } })],
         [pages, body({ scope: "url", target: "https://example.com/a" })],

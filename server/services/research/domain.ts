@@ -68,7 +68,7 @@ import {
   parseResearchTarget,
   type ResearchTarget,
 } from "~~/shared/utils/research-target";
-import { hasUnsafeText } from "~~/shared/utils/text-safety";
+import { decodedText, hasUnsafeText } from "~~/shared/utils/text-safety";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 
 import { recordSearch } from "./history";
@@ -353,6 +353,8 @@ function pagesParams(
   checkRange("traffic", f.traffic);
   checkRange("keyword count", f.keywordCount);
   checkSearch(input.search);
+  // The page search resolves percent escapes before it is sent.
+  if (input.search !== undefined) checkSearch(decodedText(input.search));
   checkConditionLimit(input.filters, input.search, r.target, "pages");
   const paging = resolvePaging(input);
   const params: RelevantPagesParams = {
@@ -777,7 +779,8 @@ export async function loadCachedDomainPages(
     throw invalid("nothing_loaded", "No loaded page to export");
 
   const rows: (DomainKeywordRow | DomainPageRow)[] = [];
-  let total = 0;
+  // The provider's count of what matches; a page without one says nothing.
+  let total: number | null = null;
   for (const page of wanted) {
     const cached =
       table === "keywords"
@@ -800,9 +803,9 @@ export async function loadCachedDomainPages(
         ? await markKeywords(r, (cached.data as RankedKeywordsAnswer).rows)
         : (cached.data as RelevantPagesAnswer).rows),
     );
-    total = cached.data.total ?? 0;
+    total = cached.data.total ?? total;
   }
-  return { rows, total, market: marketOf(r) };
+  return { rows, total: total ?? rows.length, market: marketOf(r) };
 }
 
 /**

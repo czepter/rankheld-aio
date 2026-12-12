@@ -104,9 +104,31 @@ function marketOf(key: MarketKey): string {
 }
 
 /**
+ * Figures kept from a domain or gap table (volume, CPC, difficulty) without any
+ * of what only a metric fetch brings: competition, intent and the monthly
+ * trend. A row with nothing at all is a fetch the provider knew nothing for.
+ */
+function tableFiguresOnly(row: {
+  volume: number | null;
+  cpc: number | null;
+  difficulty: number | null;
+  competition: number | null;
+  intent: string | null;
+  monthlySearches: unknown;
+}): boolean {
+  return (
+    (row.volume !== null || row.cpc !== null || row.difficulty !== null) &&
+    row.competition === null &&
+    row.intent === null &&
+    !(Array.isArray(row.monthlySearches) && row.monthlySearches.length > 0)
+  );
+}
+
+/**
  * Turns (keyword, market) pairs into provider batches. Per market:
  * keywords whose metrics are younger than 24 hours are left out
- * (`skippedFresh`), so two clicks do not pay twice; terms the endpoint would
+ * (`skippedFresh`), so two clicks do not pay twice (figures kept from a table
+ * do not count, see `tableFiguresOnly`); terms the endpoint would
  * refuse are left out (`unsupported`); the rest go in batches of 700 (Labs
  * overview) or 1,000 (Google Ads, markets without Labs coverage).
  */
@@ -153,7 +175,9 @@ export async function planRefresh(
           languageCode,
           normalized,
         )
-      ).map((row) => [row.normalizedKeyword, row.fetchedAt]),
+      )
+        .filter((row) => !tableFiguresOnly(row))
+        .map((row) => [row.normalizedKeyword, row.fetchedAt]),
     );
     const stale = normalized.filter((keyword) => {
       const at = fetched.get(keyword);

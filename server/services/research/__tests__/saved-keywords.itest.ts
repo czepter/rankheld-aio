@@ -10,6 +10,7 @@ import {
   providerCostEntries,
   savedKeywords,
   savedKeywordTags,
+  projects,
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
 import {
@@ -951,6 +952,35 @@ describeIntegration("saved keywords", () => {
         });
       }
     }
+    it("does not count figures kept from a table as fetched metrics", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saveMany(owner, project, 3);
+        const [row] = await db.select({ id: projects.id }).from(projects);
+        const kept = {
+          projectId: row!.id,
+          locationCode: DE,
+          languageCode: "de",
+          fetchedAt: new Date(),
+        };
+        await db.insert(projectKeywordMetrics).values([
+          // From a domain or gap table: no competition, intent or trend.
+          { ...kept, normalizedKeyword: "kw 0", volume: 90, difficulty: 20 },
+          // Fetched: has what a fetch brings.
+          { ...kept, normalizedKeyword: "kw 1", volume: 90, competition: 0.4 },
+          // Fetched, and the provider knew nothing: not asked again today.
+          { ...kept, normalizedKeyword: "kw 2" },
+        ]);
+
+        expect(
+          await refresh.estimateMetricsRefresh(owner.id, project.cuid, {
+            target: "saved",
+            scope: "all",
+          }),
+        ).toMatchObject({ keywords: 1, skippedFresh: 2 });
+      });
+    });
+
     it("estimates and refreshes 1,500 keywords in three overview calls, then skips the fresh ones", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();

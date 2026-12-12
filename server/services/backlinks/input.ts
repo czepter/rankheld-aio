@@ -19,7 +19,7 @@ import {
   parseResearchTarget,
   type ResearchTarget,
 } from "~~/shared/utils/research-target";
-import { hasUnsafeText } from "~~/shared/utils/text-safety";
+import { decodedText, hasUnsafeText } from "~~/shared/utils/text-safety";
 
 import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
 
@@ -48,7 +48,9 @@ const DIRECTION = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
  * such text would otherwise be sent (and billed) or stored as it is.
  */
 export function assertCleanText(value: string, name: string): void {
-  if (hasUnsafeText(value) || DIRECTION.test(value)) {
+  const unsafe = (text: string) => hasUnsafeText(text) || DIRECTION.test(text);
+  // Address searches resolve percent escapes before they are sent.
+  if (unsafe(value) || unsafe(decodedText(value))) {
     throw badRequest(
       "invalid_text",
       `The ${name} contains characters that are not allowed`,

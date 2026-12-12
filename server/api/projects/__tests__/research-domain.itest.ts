@@ -31,6 +31,8 @@ type Handler =
   (typeof import("#server/api/projects/[cuid]/research/domain/keywords.post"))["default"];
 
 let sent: { path: string; body: Record<string, unknown> }[] = [];
+/** The provider's `total_count`; undefined leaves it out of the answer. */
+let totalCount: number | undefined = 42;
 
 const transport: DataForSeoTransport = async (request) => {
   const path = new URL(request.url).pathname;
@@ -73,7 +75,9 @@ const transport: DataForSeoTransport = async (request) => {
           id: `task-${sent.length}`,
           status_code: 20000,
           cost: 0.0122,
-          result: [{ total_count: 42, items_count: items.length, items }],
+          result: [
+            { total_count: totalCount, items_count: items.length, items },
+          ],
         },
       ],
     },
@@ -141,6 +145,7 @@ describeIntegration("domain research endpoints", () => {
 
   beforeEach(async () => {
     sent = [];
+    totalCount = 42;
     process.env.DATAFORSEO_LOGIN = "test-login";
     process.env.DATAFORSEO_PASSWORD = "test-password";
     setDataForSeoTransport(transport);
@@ -384,6 +389,42 @@ describeIntegration("domain research endpoints", () => {
       ).toMatchObject({ statusCode: 409, data: { code: "result_expired" } });
       expect(sent).toHaveLength(calls);
       expect(await db.select().from(providerCostEntries)).toHaveLength(entries);
+    });
+  });
+
+  it("counts the exported rows when the provider names no total", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await seed();
+      await mockSession(owner.id);
+      const params = { cuid: project.cuid };
+      totalCount = undefined;
+      await callEndpoint(keywords, { params, body: body() });
+      const file = await callEndpointWithResponse<string>(exportRoute, {
+        params,
+        body: body({
+          table: "keywords",
+          pages: [1],
+          format: "csv",
+          locale: "en",
+        }),
+      });
+      expect(file.headers["x-export-total"]).toBe("1");
+    });
+  });
+
+  it("refuses an address search that decodes to a control character", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await seed();
+      await mockSession(owner.id);
+      const params = { cuid: project.cuid };
+      for (const search of ["%00", "a%0Ab"]) {
+        expect(
+          await failure(() =>
+            callEndpoint(pages, { params, body: body({ search }) }),
+          ),
+        ).toMatchObject({ statusCode: 400, data: { code: "invalid_filter" } });
+      }
+      expect(sent).toHaveLength(0);
     });
   });
 });
