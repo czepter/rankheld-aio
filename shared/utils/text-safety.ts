@@ -5,6 +5,8 @@
  * text is turned away before any call.
  */
 
+// Control characters are the point of this check.
+// eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const LONE_HIGH = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/;
 const LONE_LOW = /(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;

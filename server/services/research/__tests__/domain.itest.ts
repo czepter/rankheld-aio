@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { db } from "#server/db";
@@ -27,6 +28,9 @@ import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 const { setProjectSpendLimit } =
   await import("#server/services/spend/project-spend");
+const { DOMAIN_CALL_TIMEOUT_MS } =
+  await import("#server/services/provider/calls/domain-research");
+const { LOCK_TTL_SECONDS } = await import("#server/services/provider/cache");
 const domain = await import("../domain");
 const exporter = await import("../domain-export");
 const history = await import("../history");
@@ -81,12 +85,69 @@ function wrap(items: unknown[] | null, total: number | null, cost: number) {
   };
 }
 
+const LIKE_OPERATORS = ["like", "not_like", "ilike", "not_ilike"];
+const COMMON_OPERATORS = [
+  "regex",
+  "not_regex",
+  "<",
+  "<=",
+  ">",
+  ">=",
+  "=",
+  "<>",
+  "in",
+  "not_in",
+];
+
+/**
+ * What the provider's documentation refuses, refused by the fake too (read
+ * through a summary: UNVERIFIED, see domain-research-prices.ts). A request the
+ * real provider would turn away must fail here instead of passing silently:
+ * more than 1,000 rows, more than 8 filter conditions, more than 3 sort rules,
+ * a condition value above 1,000 characters, an operator the endpoint does not
+ * know (relevant_pages has no `like`), a filter on the overview.
+ */
+function refuseWhatTheDocsRefuse(path: string, body: Record<string, unknown>) {
+  const refuse = (why: string) => {
+    throw new Error(`the provider refuses this request: ${why}`);
+  };
+  const overview = path.endsWith("/domain_rank_overview/live");
+  if (overview && body.filters !== undefined) refuse("overview has no filters");
+  if (typeof body.limit === "number" && body.limit > 1000)
+    refuse(`limit ${body.limit} above 1000`);
+  if (Array.isArray(body.order_by) && body.order_by.length > 3)
+    refuse("more than 3 order_by rules");
+  if (body.filters === undefined) return;
+  const filters = body.filters as unknown[];
+  const conditions =
+    typeof filters[0] === "string"
+      ? [filters]
+      : filters.filter((_, i) => i % 2 === 0);
+  if (conditions.length > 8) refuse(`${conditions.length} filter conditions`);
+  filters
+    .filter((_, i) => typeof filters[0] !== "string" && i % 2 === 1)
+    .forEach((joiner) => {
+      if (joiner !== "and" && joiner !== "or") refuse(`joiner ${joiner}`);
+    });
+  const allowed = path.endsWith("/ranked_keywords/live")
+    ? [...COMMON_OPERATORS, ...LIKE_OPERATORS]
+    : COMMON_OPERATORS;
+  for (const condition of conditions as unknown[][]) {
+    if (condition.length !== 3) refuse("a condition has three parts");
+    if (!allowed.includes(condition[1] as string))
+      refuse(`operator ${String(condition[1])} on ${path}`);
+    if (typeof condition[2] === "string" && condition[2].length > 1000)
+      refuse("a condition value above 1000 characters");
+  }
+}
+
 const transport: DataForSeoTransport = async (request) => {
   const path = new URL(request.url).pathname;
   const body = (
     JSON.parse(request.body ?? "[]") as Record<string, unknown>[]
   )[0]!;
   sent.push({ path, body });
+  refuseWhatTheDocsRefuse(path, body);
 
   if (path.endsWith("/domain_rank_overview/live")) {
     return {
@@ -566,7 +627,7 @@ describeIntegration("domain research", () => {
             "^https?://(www\\.)?example\\.org/blog([/?#].*)?$",
           ],
           "and",
-          ["page_address", "regex", ".*guide.*"],
+          ["page_address", "regex", "(?i)guide"],
           "and",
           ["metrics.organic.etv", ">=", 5],
         ]);
@@ -939,11 +1000,13 @@ describeIntegration("domain research", () => {
         expect(list[0]).toMatchObject({
           cuid: a.searchCuid,
           kind: "domain",
-          label: "example.org/blog/ · Ordner · Germany",
+          label: "example.org/blog · Germany",
+          resultRows: 99,
           params: {
-            target: { host: "example.org", path: "/blog/", scope: "folder" },
+            target: { host: "example.org", path: "/blog", scope: "folder" },
             locationCode: DE,
             languageCode: "de",
+            view: { tab: "pages", pageSize: 50 },
           },
         });
         expect(list[0]!.costUsd).toBeCloseTo(
@@ -1100,9 +1163,8 @@ describeIntegration("domain research", () => {
           page: 2,
         });
         const callsBefore = sent.length;
-        const entriesBefore = (
-          await db.select().from(providerCostEntries)
-        ).filter((e) => !e.cached).length;
+        const entriesBefore = (await db.select().from(providerCostEntries))
+          .length;
 
         const file = await exporter.exportDomainTable(owner.id, project.cuid, {
           ...input,
@@ -1113,11 +1175,10 @@ describeIntegration("domain research", () => {
         });
 
         expect(sent).toHaveLength(callsBefore);
-        expect(
-          (await db.select().from(providerCostEntries)).filter(
-            (e) => !e.cached,
-          ),
-        ).toHaveLength(entriesBefore);
+        // An export is a read: no ledger entry, not even a free cached one.
+        expect(await db.select().from(providerCostEntries)).toHaveLength(
+          entriesBefore,
+        );
         expect(file).toMatchObject({ rows: 6, total: 4812, truncated: false });
         expect(file.fileName).toContain("domain-keywords");
         const lines = file.body
@@ -1165,6 +1226,515 @@ describeIntegration("domain research", () => {
           data: { code: "result_expired", page: 2 },
         });
         expect(sent).toHaveLength(callsBefore);
+      });
+    });
+  });
+  describe("review fixes", () => {
+    it("times a request out before the gateway's lock on it expires", () => {
+      // After a timeout the marker is written onto the lock; an expired lock
+      // would leave a marker that never expires.
+      expect(DOMAIN_CALL_TIMEOUT_MS).toBeLessThan(LOCK_TTL_SECONDS * 1000);
+    });
+
+    const refused = async (promise: Promise<unknown>) => {
+      try {
+        await promise;
+      } catch (error) {
+        return error as { statusCode: number; data?: Record<string, unknown> };
+      }
+      throw new Error("expected the call to be refused");
+    };
+
+    describe("text a database refuses", () => {
+      it.each([
+        ["a NUL byte in the target", { target: "exam\u0000ple.org" }],
+        ["a lone surrogate in the target", { target: "example.org/\uD800" }],
+        ["a line break inside the target", { target: "example.org/a\nb" }],
+      ])(
+        "answers 400 invalid_target for %s, before any call",
+        async (_, over) => {
+          await withCleanDb(async () => {
+            const { owner, project } = await setup();
+            for (const call of [
+              () => domain.getDomainOverview(owner.id, project.cuid, req(over)),
+              () =>
+                domain.listDomainKeywords(owner.id, project.cuid, req(over)),
+              () => domain.listDomainPages(owner.id, project.cuid, req(over)),
+              () =>
+                domain.estimateDomainRequest(
+                  owner.id,
+                  project.cuid,
+                  req({ ...over, kind: "keywords" }),
+                ),
+            ]) {
+              expect(await refused(call())).toMatchObject({
+                statusCode: 400,
+                data: { code: "invalid_target" },
+              });
+            }
+            expect(sent).toHaveLength(0);
+            expect(await db.select().from(researchSearches)).toHaveLength(0);
+          });
+        },
+      );
+
+      it.each([
+        ["search", { search: "a\u0000b" }],
+        ["search", { search: "lone \uDC00" }],
+        ["include term", { filters: { include: ["ok", "a\u0000"] } }],
+        ["exclude term", { filters: { exclude: ["\uD83D"] } }],
+      ])(
+        "answers 400 invalid_filter for a %s with such text, before any call",
+        async (_, over) => {
+          await withCleanDb(async () => {
+            const { owner, project } = await setup();
+            expect(
+              await refused(
+                domain.listDomainKeywords(owner.id, project.cuid, req(over)),
+              ),
+            ).toMatchObject({
+              statusCode: 400,
+              data: { code: "invalid_filter" },
+            });
+            if ("search" in over) {
+              expect(
+                await refused(
+                  domain.listDomainPages(owner.id, project.cuid, req(over)),
+                ),
+              ).toMatchObject({
+                statusCode: 400,
+                data: { code: "invalid_filter" },
+              });
+            }
+            expect(sent).toHaveLength(0);
+            expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+          });
+        },
+      );
+
+      it("still takes text that only looks unusual", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          await domain.listDomainKeywords(
+            owner.id,
+            project.cuid,
+            req({ search: "über 日本 😀 100%", target: "bücher.example.org" }),
+          );
+          expect(sent).toHaveLength(1);
+        });
+      });
+    });
+
+    describe("market coverage", () => {
+      it("answers 422 market_not_covered for a language the provider does not cover, before any call", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          const fr = req({ languageCode: "fr" });
+          for (const call of [
+            () => domain.getDomainOverview(owner.id, project.cuid, fr),
+            () => domain.listDomainKeywords(owner.id, project.cuid, fr),
+            () => domain.listDomainPages(owner.id, project.cuid, fr),
+            () =>
+              domain.estimateDomainRequest(owner.id, project.cuid, {
+                ...fr,
+                kind: "overview",
+              }),
+          ]) {
+            expect(await refused(call())).toMatchObject({
+              statusCode: 422,
+              data: { code: "market_not_covered" },
+            });
+          }
+          expect(sent).toHaveLength(0);
+          expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+          expect(await db.select().from(researchSearches)).toHaveLength(0);
+        });
+      });
+
+      it("takes a covered language in a city", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          await domain.getDomainOverview(
+            owner.id,
+            project.cuid,
+            req({ locationCode: JENA }),
+          );
+          expect(sent).toHaveLength(1);
+        });
+      });
+
+      it("exports a cached page of a market the provider no longer covers", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          await domain.listDomainPages(owner.id, project.cuid, req());
+          await db
+            .update(dataforseoLocations)
+            .set({ labsLanguageCodes: ["en"] })
+            .where(eq(dataforseoLocations.locationCode, DE));
+
+          const file = await exporter.exportDomainTable(
+            owner.id,
+            project.cuid,
+            {
+              ...req(),
+              table: "pages",
+              pages: [1],
+              format: "csv",
+              locale: "en",
+            },
+          );
+          expect(file.rows).toBe(2);
+        });
+      });
+
+      // The base lower-cases the language (zh-TW reaches the provider as
+      // zh-tw); its fix comes with the C1 merge. Until then this is a todo.
+      it.todo(
+        "sends the language code with its case (zh-TW) to the provider, after the C1 market fix",
+      );
+    });
+
+    describe("domains written differently", () => {
+      it("sees bücher.de and xn--bcher-kva.de as one domain, for competitors and for the own domain", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup("https://www.Bücher.de/");
+          await makeTrackedCompetitor({
+            projectId: project.id,
+            domain: "Händler.de",
+          });
+
+          const own = await domain.getDomainOverview(
+            owner.id,
+            project.cuid,
+            req({ target: "https://shop.xn--bcher-kva.de/x" }),
+          );
+          const competitor = await domain.getDomainOverview(
+            owner.id,
+            project.cuid,
+            req({ target: "xn--hndler-bua.de" }),
+          );
+          const other = await domain.getDomainOverview(
+            owner.id,
+            project.cuid,
+            req({ target: "xn--hndler-bua.com" }),
+          );
+
+          expect(own).toMatchObject({ isOwnDomain: true, isCompetitor: false });
+          expect(competitor).toMatchObject({
+            isOwnDomain: false,
+            isCompetitor: true,
+          });
+          expect(other).toMatchObject({
+            isOwnDomain: false,
+            isCompetitor: false,
+          });
+        });
+      });
+    });
+
+    describe("history keeps what was paid for", () => {
+      it("stores the last tab, sort, filters and page size outside the identity, and the real row count", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          await domain.getDomainOverview(owner.id, project.cuid, req());
+          const first = await history.listSearches(
+            owner.id,
+            project.cuid,
+            "domain",
+          );
+          expect(first[0]).toMatchObject({
+            resultRows: 321,
+            params: { view: { tab: "overview" } },
+          });
+
+          const result = await domain.listDomainKeywords(
+            owner.id,
+            project.cuid,
+            req({
+              sort: { key: "volume", dir: "asc" },
+              filters: { include: ["hotel"], rank: { max: 10 } },
+              search: "jena",
+              pageSize: 100,
+            }),
+          );
+
+          const list = await history.listSearches(
+            owner.id,
+            project.cuid,
+            "domain",
+          );
+          expect(list).toHaveLength(1);
+          expect(list[0]!.cuid).toBe(result.searchCuid);
+          expect(list[0]).toMatchObject({
+            resultRows: 4812,
+            params: {
+              target: { host: "example.org", path: "", scope: "subdomains" },
+              locationCode: DE,
+              languageCode: "de",
+              view: {
+                tab: "keywords",
+                sort: { key: "volume", dir: "asc" },
+                filters: { include: ["hotel"], rank: { max: 10 } },
+                search: "jena",
+                pageSize: 100,
+              },
+            },
+          });
+        });
+      });
+
+      it("reopens the stored view from the cache at no cost", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          await domain.listDomainKeywords(
+            owner.id,
+            project.cuid,
+            req({
+              sort: { key: "rank", dir: "asc" },
+              filters: { volume: { min: 10 } },
+              pageSize: 200,
+            }),
+          );
+          const [entry] = await history.listSearches(
+            owner.id,
+            project.cuid,
+            "domain",
+          );
+          const stored = entry!.params as {
+            target: { host: string; path: string; scope: "subdomains" };
+            view: { sort: { key: string; dir: "asc" | "desc" } };
+          };
+          const callsBefore = sent.length;
+
+          const again = await domain.listDomainKeywords(
+            owner.id,
+            project.cuid,
+            {
+              target: stored.target.host,
+              scope: stored.target.scope,
+              locationCode: DE,
+              languageCode: "de",
+              ...(entry!.params as { view: object }).view,
+            },
+          );
+
+          expect(again.cached).toBe(true);
+          expect(again.costUsd).toBe(0);
+          expect(sent).toHaveLength(callsBefore);
+        });
+      });
+
+      it.each([
+        ["folder", "example.org/blog", "example.org/blog/"],
+        ["url", "example.org/blog/post", "example.org/blog/post/"],
+      ] as const)(
+        "makes /blog and /blog/ one entry for scope %s",
+        async (scope, a, b) => {
+          await withCleanDb(async () => {
+            const { owner, project } = await setup();
+            const first = await domain.listDomainKeywords(
+              owner.id,
+              project.cuid,
+              req({ target: a, scope }),
+            );
+            const second = await domain.listDomainKeywords(
+              owner.id,
+              project.cuid,
+              req({ target: b, scope }),
+            );
+            expect(second.searchCuid).toBe(first.searchCuid);
+            expect(await db.select().from(researchSearches)).toHaveLength(1);
+            // One request too: both spellings are the same cache row.
+            expect(sent).toHaveLength(1);
+          });
+        },
+      );
+
+      it("has a label without a word of a language", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          await domain.getDomainOverview(
+            owner.id,
+            project.cuid,
+            req({ target: "example.org/blog", scope: "domain" }),
+          );
+          const [entry] = await history.listSearches(
+            owner.id,
+            project.cuid,
+            "domain",
+          );
+          expect(entry!.label).toBe("example.org · Germany");
+        });
+      });
+    });
+
+    describe("export reads with peek", () => {
+      it("works without provider credentials, with no ledger entry and no spend check", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          await domain.listDomainKeywords(owner.id, project.cuid, req());
+          await domain.listDomainPages(owner.id, project.cuid, req());
+          Reflect.deleteProperty(process.env, "DATAFORSEO_LOGIN");
+          Reflect.deleteProperty(process.env, "DATAFORSEO_PASSWORD");
+          await setProjectSpendLimit(owner.id, project.cuid, 0.0001);
+          const entries = (await db.select().from(providerCostEntries)).length;
+          const calls = sent.length;
+
+          for (const table of ["keywords", "pages"] as const) {
+            const file = await exporter.exportDomainTable(
+              owner.id,
+              project.cuid,
+              {
+                ...req(),
+                table,
+                pages: [1],
+                format: "csv",
+                locale: "en",
+              },
+            );
+            expect(file.rows).toBeGreaterThan(0);
+          }
+
+          expect(sent).toHaveLength(calls);
+          expect(await db.select().from(providerCostEntries)).toHaveLength(
+            entries,
+          );
+        });
+      });
+
+      it("still marks tracked keywords in the file's rows source", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          await domain.listDomainKeywords(owner.id, project.cuid, req());
+          const loaded = await domain.loadCachedDomainPages(
+            owner.id,
+            project.cuid,
+            "keywords",
+            req(),
+            [1],
+          );
+          expect(loaded.rows).toHaveLength(3);
+          expect(loaded.rows[0]).toMatchObject({
+            keyword: "hotel jena 0",
+            tracked: false,
+            saved: false,
+          });
+        });
+      });
+    });
+
+    describe("limits before the call", () => {
+      it("answers 400 condition_too_long for an address the provider would not take, with no call", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          const long = req({
+            target: `example.org/${"a".repeat(1100)}`,
+            scope: "url",
+          });
+          for (const call of [
+            () => domain.listDomainKeywords(owner.id, project.cuid, long),
+            () => domain.listDomainPages(owner.id, project.cuid, long),
+            () =>
+              domain.estimateDomainRequest(owner.id, project.cuid, {
+                ...long,
+                kind: "keywords",
+              }),
+          ]) {
+            expect(await refused(call())).toMatchObject({
+              statusCode: 400,
+              data: { code: "condition_too_long", limit: 1000 },
+            });
+          }
+          expect(sent).toHaveLength(0);
+          // The overview has no condition: a long address is only its host.
+          await domain.getDomainOverview(owner.id, project.cuid, long);
+        });
+      });
+
+      it("counts distinct terms against the limit of 8, not the typed ones", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          await domain.listDomainKeywords(
+            owner.id,
+            project.cuid,
+            req({
+              target: "example.org/blog",
+              filters: {
+                include: ["a", "A", " a", "b", "B", "c", "C", "d", "D", "e"],
+                exclude: ["f", "F"],
+                volume: { min: 1 },
+              },
+            }),
+          );
+          expect(sent).toHaveLength(1);
+          // folder 1 + a b c d e 5 + f 1 + volume 1 = 8
+          expect((sent[0]!.body.filters as unknown[]).length).toBe(15);
+        });
+      });
+
+      it("refuses the filters of the other table, in the estimate as in the call", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          for (const filters of [
+            { include: ["a"] },
+            { volume: { min: 1 } },
+            { rank: { max: 3 } },
+          ]) {
+            expect(
+              await refused(
+                domain.estimateDomainRequest(owner.id, project.cuid, {
+                  ...req({ filters }),
+                  kind: "pages",
+                }),
+              ),
+            ).toMatchObject({
+              statusCode: 400,
+              data: { code: "invalid_filter" },
+            });
+            expect(
+              await refused(
+                domain.listDomainPages(
+                  owner.id,
+                  project.cuid,
+                  req({ filters }),
+                ),
+              ),
+            ).toMatchObject({
+              statusCode: 400,
+              data: { code: "invalid_filter" },
+            });
+          }
+          expect(
+            await refused(
+              domain.estimateDomainRequest(owner.id, project.cuid, {
+                ...req({ filters: { keywordCount: { min: 1 } } }),
+                kind: "keywords",
+              }),
+            ),
+          ).toMatchObject({
+            statusCode: 400,
+            data: { code: "invalid_filter" },
+          });
+          expect(sent).toHaveLength(0);
+        });
+      });
+    });
+
+    describe("the request that is sent", () => {
+      it("finds an address search however it is typed, in the pages request", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          await domain.listDomainPages(
+            owner.id,
+            project.cuid,
+            req({ search: "Über%20Uns" }),
+          );
+          expect(sent[0]!.body.filters).toEqual([
+            "page_address",
+            "regex",
+            "(?i)(?:%C3%9Cber%20Uns|Über Uns|Über%20Uns)",
+          ]);
+        });
       });
     });
   });
