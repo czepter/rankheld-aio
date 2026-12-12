@@ -12,6 +12,11 @@ import {
   recordFailedSitemapCrawl,
   recordSuccessfulSitemapCrawl,
 } from "#server/services/sitemaps/write";
+import { asSystem } from "#server/services/context";
+import {
+  recordSitemapCrawl,
+  type SitemapEntry,
+} from "#server/services/indexnow/sitemap-state";
 import { queues } from "../queues";
 import { parseStringPromise } from "xml2js";
 import { missingRow, toJobError } from "../lib/job-failures";
@@ -124,14 +129,20 @@ async function fetchSitemap(url: string): Promise<string> {
   return result.body?.toString("utf8") ?? "";
 }
 
+/** The text of an element's first child, which xml2js gives as a string. */
+function firstText(value: unknown): string | null {
+  const first = Array.isArray(value) ? value[0] : value;
+  return typeof first === "string" && first.trim() ? first.trim() : null;
+}
+
 /**
- * Parse sitemap XML and extract all <loc> URLs
+ * Parse sitemap XML and extract every <loc> with its <lastmod>, when it has one.
  */
-async function parseSitemapXml(xmlContent: string): Promise<string[]> {
+async function parseSitemapXml(xmlContent: string): Promise<SitemapEntry[]> {
   try {
     const parsed = await parseStringPromise(xmlContent);
 
-    const urls: string[] = [];
+    const urls: SitemapEntry[] = [];
 
     // Handle sitemap index (urlset with sitemaps)
     if (parsed.sitemapindex?.sitemap) {
@@ -142,7 +153,7 @@ async function parseSitemapXml(xmlContent: string): Promise<string[]> {
       for (const sitemap of sitemaps) {
         const loc = sitemap.loc?.[0];
         if (loc && typeof loc === "string") {
-          urls.push(loc);
+          urls.push({ url: loc, lastmod: firstText(sitemap.lastmod) });
         }
       }
     }
@@ -156,7 +167,7 @@ async function parseSitemapXml(xmlContent: string): Promise<string[]> {
       for (const entry of urlEntries) {
         const loc = entry.loc?.[0];
         if (loc && typeof loc === "string") {
-          urls.push(loc);
+          urls.push({ url: loc, lastmod: firstText(entry.lastmod) });
         }
       }
     }
@@ -177,14 +188,19 @@ async function parseSitemapXml(xmlContent: string): Promise<string[]> {
  * our crawler therefore reported the same sitemap coverage as a site with no
  * sitemap at all — every page "fehlt", no record of an attempt anywhere.
  */
-type SitemapCrawlResult = { urls: string[]; error?: string };
+type SitemapCrawlResult = {
+  entries: SitemapEntry[];
+  error?: string;
+  /** Some child of an index failed, so `entries` is not the whole sitemap. */
+  incomplete?: boolean;
+};
 
 /** Both sitemap paths this worker tries are guesses, so a 404 on one of them
  *  is the normal case, not a failure worth recording every day. */
 const isMissingSitemap = (error: string) => error.includes("HTTP 404");
 
 const sitemapFailure = (error: unknown): SitemapCrawlResult => ({
-  urls: [],
+  entries: [],
   error: error instanceof Error ? error.message : String(error),
 });
 
@@ -198,7 +214,7 @@ async function fetchAllSitemapUrls(
   currentDepth: number = 0,
   allowedDomain?: string,
 ): Promise<SitemapCrawlResult> {
-  if (currentDepth >= maxDepth) return { urls: [] };
+  if (currentDepth >= maxDepth) return { entries: [] };
 
   try {
     // If allowed domain is specified, ensure URL is from same registrable domain
@@ -209,7 +225,7 @@ async function fetchAllSitemapUrls(
           { sitemapUrl, reason: "invalid-domain" },
           "rejected sitemap URL",
         );
-        return { urls: [], error: `invalid domain: ${sitemapUrl}` };
+        return { entries: [], error: `invalid domain: ${sitemapUrl}` };
       }
       if (sitemapDomain !== allowedDomain) {
         log.debug(
@@ -222,7 +238,7 @@ async function fetchAllSitemapUrls(
           "rejected sitemap URL",
         );
         return {
-          urls: [],
+          entries: [],
           error: `domain mismatch: ${sitemapUrl} is not on ${allowedDomain}`,
         };
       }
@@ -230,7 +246,8 @@ async function fetchAllSitemapUrls(
 
     log.debug({ sitemapUrl, depth: currentDepth }, "fetching sitemap");
     const xmlContent = await fetchSitemap(sitemapUrl);
-    const urls = await parseSitemapXml(xmlContent);
+    const parsedEntries = await parseSitemapXml(xmlContent);
+    const urls = parsedEntries.map((entry) => entry.url);
 
     // If all URLs are sitemaps (contain /sitemap), recursively fetch them
     const allSitemaps = urls.every(
@@ -242,11 +259,12 @@ async function fetchAllSitemapUrls(
         { sitemapUrl, subSitemaps: urls.length, depth: currentDepth },
         "recursing into sitemap index",
       );
-      const allUrls: string[] = [];
+      const allEntries: SitemapEntry[] = [];
       // The first child failure is kept as this index's reason. An index whose
       // children all fail yields nothing, and "sitemap_pages.xml: HTTP 403" is
       // the sentence that explains it — the index itself fetched fine.
       let childError: string | undefined;
+      let incomplete = false;
 
       for (const url of urls) {
         const child = await fetchAllSitemapUrls(
@@ -255,21 +273,27 @@ async function fetchAllSitemapUrls(
           currentDepth + 1,
           allowedDomain,
         );
-        allUrls.push(...child.urls);
+        allEntries.push(...child.entries);
+        if (child.error || child.incomplete) incomplete = true;
         if (childError === undefined && child.error) {
           childError = `${url}: ${child.error}`;
         }
       }
 
-      return allUrls.length > 0
-        ? { urls: allUrls }
-        : { urls: [], error: childError ?? `no URLs in ${sitemapUrl}` };
+      return allEntries.length > 0
+        ? { entries: allEntries, ...(incomplete && { incomplete }) }
+        : { entries: [], error: childError ?? `no URLs in ${sitemapUrl}` };
     }
 
     // Otherwise, these are page URLs
-    return urls.length > 0
-      ? { urls }
-      : { urls: [], error: `no <loc> entries in ${sitemapUrl}` };
+    return parsedEntries.length > 0
+      ? {
+          entries: parsedEntries.map((entry) => ({
+            ...entry,
+            sitemap: sitemapUrl,
+          })),
+        }
+      : { entries: [], error: `no <loc> entries in ${sitemapUrl}` };
   } catch (error) {
     if (error instanceof UrlValidationError) {
       log.warn(
@@ -324,6 +348,9 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     // `urlsDiscovered` mixes GSC and sitemap URLs and cannot tell them apart.
     let sitemapUrlsFound = 0;
     const sitemapErrors: string[] = [];
+    // What the sitemaps listed, with their dates, for IndexNow. Later sitemaps
+    // win for a URL they share.
+    const sitemapEntriesByUrl = new Map<string, SitemapEntry>();
     const allowedRegistrableDomain = extractRegistrableDomain(
       property.propertyUrl,
     );
@@ -399,23 +426,39 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       const isGuess = (url: string) =>
         !onlySitemapUrls && guessedSitemapUrls.includes(url);
 
+      // Whether every sitemap was read whole; only then may IndexNow forget
+      // URLs that are no longer listed. A refresh of chosen sitemaps never is.
+      let crawlComplete = !onlySitemapUrls;
+
       for (const sitemapUrl of sitemapUrls) {
         try {
-          const { urls: fetchedSitemapUrls, error: sitemapError } =
-            await fetchAllSitemapUrls(
-              sitemapUrl,
-              3,
-              0,
-              allowedRegistrableDomain,
-            );
+          const {
+            entries: fetchedEntries,
+            error: sitemapError,
+            incomplete: sitemapIncomplete,
+          } = await fetchAllSitemapUrls(
+            sitemapUrl,
+            3,
+            0,
+            allowedRegistrableDomain,
+          );
+          if (
+            sitemapIncomplete ||
+            (sitemapError &&
+              !(isGuess(sitemapUrl) && isMissingSitemap(sitemapError)))
+          ) {
+            crawlComplete = false;
+          }
+          const fetchedSitemapUrls = fetchedEntries.map((entry) => entry.url);
           log.debug(
             { sitemapUrl, urls: fetchedSitemapUrls.length, sitemapError },
             "read sitemap",
           );
 
           // Validate discovered URLs against same registrable domain
-          const validatedUrlsForThisCandidate: string[] = [];
-          for (const discoveredUrl of fetchedSitemapUrls) {
+          const validatedEntriesForThisCandidate: SitemapEntry[] = [];
+          for (const discoveredEntry of fetchedEntries) {
+            const discoveredUrl = discoveredEntry.url;
             try {
               const urlDomain = extractRegistrableDomain(discoveredUrl);
               if (!urlDomain) {
@@ -428,7 +471,8 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
               }
               if (urlDomain === allowedRegistrableDomain) {
                 allDiscoveredUrls.add(discoveredUrl);
-                validatedUrlsForThisCandidate.push(discoveredUrl);
+                validatedEntriesForThisCandidate.push(discoveredEntry);
+                sitemapEntriesByUrl.set(discoveredUrl, discoveredEntry);
               } else {
                 log.debug(
                   {
@@ -455,7 +499,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
               await recordSuccessfulSitemapCrawl(
                 projectId,
                 sitemapUrl,
-                validatedUrlsForThisCandidate,
+                validatedEntriesForThisCandidate,
               );
             } catch (error) {
               log.warn(
@@ -492,6 +536,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
             }
           }
         } catch (error) {
+          crawlComplete = false;
           if (error instanceof UrlValidationError) {
             log.debug(
               { sitemapUrl, reason: error.message },
@@ -504,6 +549,22 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       }
 
       sourcesProcessed.push("sitemap");
+
+      // IndexNow learns what the sitemaps now say. Its own failure must not
+      // fail the discovery.
+      try {
+        await recordSitemapCrawl(
+          asSystem("page-discovery"),
+          projectId,
+          [...sitemapEntriesByUrl.values()],
+          { complete: crawlComplete },
+        );
+      } catch (error) {
+        log.warn(
+          { err: error },
+          "failed to record sitemap entries for IndexNow",
+        );
+      }
     }
 
     const urlsToProcess = Array.from(allDiscoveredUrls);

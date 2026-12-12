@@ -10,16 +10,27 @@ import { reduceLiveMembership } from "#server/repositories/sitemap-event.repo";
  * as `sitemapId` (a free-text column, not an FK — matches the convention
  * already used by server/services/sitemaps/report.ts).
  *
+ * Returns the counts and the entries it was given (URL and `<lastmod>`).
+ *
  * Emits an "added" membership event every run for every URL currently seen
  * in this sitemap file (append-only, matching `sitemap_fetch_events`'
  * existing per-run-snapshot style), plus a "removed" event for any URL that
  * was live in the prior crawl of this same sitemap but is absent now.
  */
+export type SitemapCrawlEntry = { url: string; lastmod: string | null };
+
+export type SitemapCrawlSummary = {
+  newUrls: number;
+  removedUrls: number;
+  entries: SitemapCrawlEntry[];
+};
+
 export async function recordSuccessfulSitemapCrawl(
   projectId: number,
   sitemapId: string,
-  currentPageUrls: string[],
-): Promise<void> {
+  entries: SitemapCrawlEntry[],
+): Promise<SitemapCrawlSummary> {
+  const currentPageUrls = entries.map((entry) => entry.url);
   const priorRows =
     await sitemapEventRepo.findMembershipEventsByProjectAndSitemapIds(
       projectId,
@@ -32,13 +43,14 @@ export async function recordSuccessfulSitemapCrawl(
   const removedUrls = [...priorLiveUrls].filter(
     (url) => !currentUrlSet.has(url),
   );
+  const newUrls = currentPageUrls.filter((url) => !priorLiveUrls.has(url));
 
   await sitemapEventRepo.insertFetchEvent({
     projectId,
     sitemapId,
     fetchStatus: "ok",
     urlCount: currentPageUrls.length,
-    newUrls: currentPageUrls.filter((url) => !priorLiveUrls.has(url)).length,
+    newUrls: newUrls.length,
     removedUrls: removedUrls.length,
   });
 
@@ -56,6 +68,8 @@ export async function recordSuccessfulSitemapCrawl(
       event: "removed" as const,
     })),
   ]);
+
+  return { newUrls: newUrls.length, removedUrls: removedUrls.length, entries };
 }
 
 /**

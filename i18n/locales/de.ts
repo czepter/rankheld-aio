@@ -1288,6 +1288,64 @@ export default {
       },
     },
   },
+  indexnow: {
+    title: "IndexNow",
+    googleNote:
+      "IndexNow wird nicht von allen Suchmaschinen unterstützt. Google nimmt nicht teil; für Google bleibt die Sitemap der Weg.",
+    noLastmod:
+      "Diese Sitemap nennt kein Änderungsdatum, deshalb werden nur neue URLs gesendet.",
+    notConfirmed: "Schlüsseldatei noch nicht bestätigt",
+    reason: {
+      foreign_host: "Gehört nicht zu diesem Projekt",
+      host_not_verified: "Schlüsseldatei dieses Hosts nicht bestätigt",
+      invalid_url: "Keine gültige http(s)-URL",
+    },
+    error: {
+      bad_request: "Die Suchmaschine hat die Anfrage nicht verstanden (400)",
+      key_invalid:
+        "Die Suchmaschine hat die Schlüsseldatei oder den Schlüssel darin nicht gefunden (403)",
+      url_host_mismatch:
+        "Die URLs gehören nicht zum Host, oder der Schlüssel hat ein falsches Format (422)",
+      too_many_requests: "Zu viele Anfragen, später erneut versuchen (429)",
+      rejected: "Die Suchmaschine hat die Anfrage abgelehnt",
+      unexpected_redirect:
+        "Der Endpunkt hat mit einer Weiterleitung geantwortet",
+      server_error: "Die Suchmaschine hatte einen Fehler (5xx)",
+      network_error: "Die Suchmaschine war nicht erreichbar",
+      timeout: "Die Suchmaschine hat nicht rechtzeitig geantwortet",
+      no_verified_host:
+        "Nichts gesendet: Für keinen Host dieses Projekts ist die Schlüsseldatei bestätigt",
+    },
+    hostState: {
+      verified: "{host}: gefunden",
+      http: "{host}: {status}",
+      key_mismatch: "{host}: Die Datei enthält diesen Schlüssel nicht",
+      not_text_plain: "{host}: Die Datei wird nicht als text/plain geliefert",
+      too_large: "{host}: Die Datei ist zu groß",
+      redirect_other_host: "{host}: leitet auf einen anderen Host weiter",
+      too_many_redirects: "{host}: zu viele Weiterleitungen",
+      timeout: "{host}: keine Antwort in der Zeit",
+      fetch_failed: "{host}: nicht abrufbar",
+      unchecked: "{host}: noch nicht geprüft",
+    },
+    result: {
+      accepted: "Angenommen",
+      rejected: "Abgelehnt",
+      failed: "Fehlgeschlagen",
+      skipped: "Nicht gesendet",
+    },
+    source: {
+      selection: "Auswahl",
+      pasted: "Eingefügt",
+      sitemap: "Sitemap",
+      auto: "Automatisch",
+      mcp: "Agent",
+    },
+    autoSummary:
+      "{sent} gesendet, {deferred} auf morgen verschoben (Tageslimit {cap})",
+    agentPrompt:
+      "Lege im Web-Root von {host} die Datei {fileName} mit genau diesem Inhalt an: {key}. Liefere sie als text/plain aus und bestätige mit einem Abruf von https://{host}/{fileName}.",
+  },
   exports: {
     button: "Exportieren",
     selected: "Auswahl ({count})",

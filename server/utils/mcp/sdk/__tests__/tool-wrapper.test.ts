@@ -277,4 +277,64 @@ describe("wrapTool", () => {
     expect(res.isError).toBe(true);
     expect(run).not.toHaveBeenCalled();
   });
+
+  describe("dryRun", () => {
+    const previewDef = (dryRun: () => Promise<unknown>) => ({
+      ...writeDef,
+      run: vi.fn().mockResolvedValue({ drained: 4 }),
+      dryRun,
+    });
+
+    it("puts what the tool says it would do into the envelope, and runs nothing", async () => {
+      const def = previewDef(vi.fn().mockResolvedValue({ wouldSend: 3 }));
+      const res = await wrapTool(def, { audit })(
+        { queueName: "serp-enqueue" },
+        ctx(),
+      );
+
+      expect(def.run).not.toHaveBeenCalled();
+      expect(res.structuredContent).toMatchObject({
+        requiresConfirmation: true,
+        preview: { wouldSend: 3 },
+      });
+    });
+
+    it("leaves `preview` out for a tool without a dry run", async () => {
+      const res = await wrapTool(writeDef, { audit })(
+        { queueName: "serp-enqueue" },
+        ctx(),
+      );
+
+      expect(res.structuredContent).not.toHaveProperty("preview");
+    });
+
+    it("answers with the error, and no token, when the dry run fails", async () => {
+      const def = previewDef(async () => {
+        throw new ServiceError(404, "Project not found");
+      });
+      const res = await wrapTool(def, { audit })(
+        { queueName: "serp-enqueue" },
+        ctx(),
+      );
+
+      expect(res.isError).toBe(true);
+      expect(res.structuredContent).toBeUndefined();
+      expect(def.run).not.toHaveBeenCalled();
+    });
+
+    it("does not run the dry run again on the confirmed call", async () => {
+      const dryRun = vi.fn().mockResolvedValue({ wouldSend: 1 });
+      const def = previewDef(dryRun);
+      const wrapped = wrapTool(def, { audit });
+      const first = await wrapped({ queueName: "q" }, ctx());
+      const { confirmToken } = first.structuredContent as {
+        confirmToken: string;
+      };
+
+      await wrapped({ queueName: "q", confirmToken }, ctx());
+
+      expect(dryRun).toHaveBeenCalledTimes(1);
+      expect(def.run).toHaveBeenCalledTimes(1);
+    });
+  });
 });

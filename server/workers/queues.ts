@@ -296,6 +296,13 @@ const QUEUE_DEFINITIONS = {
       removeOnFail: { age: 7 * DAY, count: 500 },
     },
   },
+
+  /**
+   * Tells the search engines about a project's new and changed sitemap URLs,
+   * once per crawl. The default retry is safe: what was accepted is recorded
+   * per URL, so a retry sends only what is still pending.
+   */
+  indexnowAutoSubmit: { name: "indexnow-auto-submit", jobOptions: {} },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }

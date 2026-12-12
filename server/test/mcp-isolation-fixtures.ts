@@ -110,6 +110,13 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
       content: "isolation probe",
     }),
   },
+  rankheld_get_indexnow_status: { input: onlyProject },
+  rankheld_submit_indexnow: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      urls: ["https://isolation-probe.example/page"],
+    }),
+  },
   rankheld_set_keyword_target_page: {
     input: (ids) => ({
       project_cuid: ids.project,

@@ -145,6 +145,11 @@ const TABLES = [
   "project_brand_rules",
   "gsc_brand_daily",
   "gsc_brand_rollup_state",
+  // Cascade from "projects"; named so a key or its log never survives into
+  // another test.
+  "indexnow_url_state",
+  "indexnow_submissions",
+  "indexnow_keys",
 ] as const;
 
 /**

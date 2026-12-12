@@ -44,6 +44,12 @@ import type {
 } from "../../shared/types/lighthouse";
 import type { RichResultIssue } from "../../shared/types/inspection";
 import type { StructuredDataSummary } from "../../shared/types/structured-data";
+import type {
+  IndexNowHostState,
+  IndexNowResult,
+  IndexNowSkippedUrl,
+  IndexNowSource,
+} from "../../shared/utils/indexnow";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -3279,5 +3285,118 @@ export const serpPreviewReads = pgTable(
     postedIdx: index("serp_preview_reads_posted_idx")
       .on(table.postedAt)
       .where(sql`${table.state} = 'posted'`),
+  }),
+);
+
+/**
+ * A project's IndexNow key. The key is not a secret: the protocol has the site
+ * publish it as `<key>.txt`, so it is stored in clear text. One per project,
+ * never per instance: a shared key file would prove ownership of a host for
+ * every project on it.
+ */
+export const indexnowKeys = pgTable("indexnow_keys", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  key: text("key").notNull().unique("indexnow_keys_key_unique"),
+  /** The bare and the `www` host with the state of their key file. */
+  hosts: jsonb("hosts").$type<IndexNowHostState[]>().notNull().default([]),
+  autoSubmit: boolean("auto_submit").notNull().default(false),
+  // 1 to 10,000 (CHECK in the migration).
+  autoDailyCap: integer("auto_daily_cap").notNull().default(500),
+  /**
+   * Automatic submit was switched on before any sitemap crawl existed. The
+   * first crawl after that only records what is there as the baseline.
+   */
+  baselinePending: boolean("baseline_pending").notNull().default(false),
+  createdBy: text("created_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/** One row per request sent to a search engine, failed ones included. */
+export const indexnowSubmissions = pgTable(
+  "indexnow_submissions",
+  {
+    ...idColumns("indexnow_submissions"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    host: text("host").notNull(),
+    source: text("source").$type<IndexNowSource>().notNull(),
+    urlCount: integer("url_count").notNull(),
+    skippedCount: integer("skipped_count").notNull().default(0),
+    /** At most 200 entries; `skippedCount` is the full number. */
+    skipped: jsonb("skipped")
+      .$type<IndexNowSkippedUrl[]>()
+      .notNull()
+      .default([]),
+    /** Changes the daily cap left for tomorrow ("auto" rows only). */
+    deferredCount: integer("deferred_count").notNull().default(0),
+    /** The cap that was in force when the row was written. */
+    dailyCap: integer("daily_cap"),
+    endpoint: text("endpoint").notNull(),
+    responseStatus: integer("response_status"),
+    fallbackUsed: boolean("fallback_used").notNull().default(false),
+    result: text("result").$type<IndexNowResult>().notNull(),
+    /** An `IndexNowErrorCode`, or null for an accepted request. */
+    error: text("error"),
+    requestedBy: text("requested_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    projectCreatedIdx: index("indexnow_submissions_project_created_idx").on(
+      table.projectId,
+      table.createdAt.desc(),
+    ),
+  }),
+);
+
+/**
+ * What IndexNow knows about each URL: what was sent last, and what the sitemap
+ * says now. It is what makes "each change once" checkable.
+ *
+ * - new: never sent and not part of the baseline,
+ * - changed: the sitemap's `lastmod` is later than the one sent last.
+ *
+ * `baseline` marks rows seeded when automatic submit was switched on, so the
+ * site that already existed is not announced.
+ */
+export const indexnowUrlState = pgTable(
+  "indexnow_url_state",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    /** The URL's host with its port, lower case; always derived from `url`. */
+    host: text("host").generatedAlwaysAs(
+      sql`lower(substring("url" from '^https?://([^/?#]+)'))`,
+    ),
+    lastSubmittedAt: timestamp("last_submitted_at", { withTimezone: true }),
+    /** The `lastmod` sent last. */
+    lastLastmod: timestamp("last_lastmod", { withTimezone: true }),
+    /** The `lastmod` the latest sitemap crawl listed. */
+    sitemapLastmod: timestamp("sitemap_lastmod", { withTimezone: true }),
+    /** The latest crawl that listed the URL; null for URLs only ever pasted. */
+    seenAt: timestamp("seen_at", { withTimezone: true }),
+    baseline: boolean("baseline").notNull().default(false),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.projectId, table.url] }),
+    pendingIdx: index("indexnow_url_state_project_seen_idx").on(
+      table.projectId,
+      table.seenAt,
+    ),
   }),
 );
