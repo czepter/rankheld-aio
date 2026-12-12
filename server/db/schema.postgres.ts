@@ -209,6 +209,12 @@ export const projects = pgTable(
       .references(() => user.id),
     name: text("name").notNull(),
     rootUrl: text("root_url").notNull(),
+    /**
+     * Deprecated: no code reads or writes it, the device is chosen per run.
+     * Kept in this release so the previous image still works after a
+     * rollback; the next release drops it.
+     */
+    cwvDeviceProfile: text("cwv_device_profile").notNull().default("mobile"),
     cwvEnabled: boolean("cwv_enabled").notNull().default(true),
     renderingMode: text("rendering_mode").notNull().default("auto"),
     renderingDetectedAt: timestamp("rendering_detected_at"),

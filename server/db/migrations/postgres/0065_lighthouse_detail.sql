@@ -2,8 +2,6 @@ ALTER TABLE "cwv_runs" ADD COLUMN "ttfb" real;--> statement-breakpoint
 ALTER TABLE "cwv_runs" ADD COLUMN "speed_index" real;--> statement-breakpoint
 ALTER TABLE "cwv_runs" ADD COLUMN "tbt" real;--> statement-breakpoint
 ALTER TABLE "cwv_runs" ADD COLUMN "tti" real;--> statement-breakpoint
--- Read by no code: the device is chosen per run, not per project.
-ALTER TABLE "projects" DROP COLUMN "cwv_device_profile";--> statement-breakpoint
 CREATE TABLE "cwv_run_details" (
 	"project_id" integer NOT NULL,
 	"page_id" integer NOT NULL,
