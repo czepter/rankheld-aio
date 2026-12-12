@@ -11,36 +11,53 @@ const BATCH = 500;
 
 /**
  * Insert or replace what a project keeps of keywords, keyed on project,
- * keyword, location and language. A newer fetch replaces every metric, empty
- * ones included: "the provider has nothing" is a result, not a gap to keep.
+ * keyword, location and language.
+ *
+ * - A newer fetch replaces every metric, empty ones included: "the provider has
+ *   nothing" is a result, not a gap to keep. An older fetch never replaces a
+ *   newer one (a late retry or a reopened old search must not roll metrics
+ *   back).
+ * - `keepEnrichment`: the rows come from a result that has no difficulty and no
+ *   intent to give (the basic Google Ads fallback). Then a stored difficulty
+ *   and intent stay, where a null would wipe them.
  */
 export async function upsertMany(
   rows: ProjectKeywordMetricUpsert[],
+  options: { keepEnrichment?: boolean } = {},
 ): Promise<void> {
+  const keep = options.keepEnrichment === true;
+  const table = projectKeywordMetrics;
   for (let i = 0; i < rows.length; i += BATCH) {
     const batch = rows.slice(i, i + BATCH);
     await db
-      .insert(projectKeywordMetrics)
+      .insert(table)
       .values(batch)
       .onConflictDoUpdate({
         target: [
-          projectKeywordMetrics.projectId,
-          projectKeywordMetrics.normalizedKeyword,
-          projectKeywordMetrics.locationCode,
-          projectKeywordMetrics.languageCode,
+          table.projectId,
+          table.normalizedKeyword,
+          table.locationCode,
+          table.languageCode,
         ],
         set: {
           volume: sql`excluded.volume`,
           cpc: sql`excluded.cpc`,
           competition: sql`excluded.competition`,
-          difficulty: sql`excluded.difficulty`,
-          intent: sql`excluded.intent`,
-          intentSource: sql`excluded.intent_source`,
+          difficulty: keep
+            ? sql`coalesce(excluded.difficulty, ${table.difficulty})`
+            : sql`excluded.difficulty`,
+          intent: keep
+            ? sql`coalesce(excluded.intent, ${table.intent})`
+            : sql`excluded.intent`,
+          intentSource: keep
+            ? sql`CASE WHEN excluded.intent IS NULL THEN ${table.intentSource} ELSE excluded.intent_source END`
+            : sql`excluded.intent_source`,
           monthlySearches: sql`excluded.monthly_searches`,
           nationalLocationCode: sql`excluded.national_location_code`,
           clickstream: sql`excluded.clickstream`,
           fetchedAt: sql`excluded.fetched_at`,
         },
+        setWhere: sql`excluded.fetched_at >= ${table.fetchedAt}`,
       });
   }
 }
