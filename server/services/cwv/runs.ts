@@ -23,7 +23,12 @@ export const CWV_DESKTOP_INTERVAL_DAYS = 28;
  * outcome counted). A project of many thousand pages is measured over days
  * rather than flooding the one browser slot.
  */
-export const CWV_DESKTOP_DAILY_CAP = 500;
+export const CWV_DESKTOP_DAILY_CAP = 50;
+/**
+ * BullMQ serves jobs without a priority first, so the mobile runs of the same
+ * queue go before every desktop run.
+ */
+export const CWV_DESKTOP_JOB_PRIORITY = 10;
 
 export type CwvRunMetrics = {
   /** Seconds. */

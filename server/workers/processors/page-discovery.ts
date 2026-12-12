@@ -7,7 +7,10 @@ import {
   loadPropertyForDiscovery,
   touchPageLastSeen,
 } from "#server/services/pages/discovery";
-import { pagesDueForDesktop } from "#server/services/cwv/runs";
+import {
+  CWV_DESKTOP_JOB_PRIORITY,
+  pagesDueForDesktop,
+} from "#server/services/cwv/runs";
 import {
   recordFailedSitemapCrawl,
   recordSuccessfulSitemapCrawl,
@@ -669,7 +672,10 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
           await queues.cwvOnDiscovery.add(
             `cwv-on-discovery-desktop-${pageId}`,
             { pageId, pageUrl, device: "desktop" },
-            { jobId: `cwv-desktop-${pageId}` },
+            {
+              jobId: `cwv-desktop-${pageId}`,
+              priority: CWV_DESKTOP_JOB_PRIORITY,
+            },
           );
         }
       } catch (error) {
