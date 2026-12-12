@@ -32,9 +32,10 @@ export type BacklinkExportInput =
 
 /**
  * Exports what was paid for. The figures and the monthly points are read from
- * the cache (`peek`): no request, no charge, no ledger entry, no credentials. A
- * part that has expired is 409 `result_expired` with the part named, so the
- * user can load it again deliberately. The archive is read from the database.
+ * the stored answers, expired ones too: no request, no charge, no ledger entry,
+ * no credentials. A part that is gone is 409 `result_expired` with the part
+ * named, so the user can load it again deliberately. The archive is read from
+ * the database. The file name carries the date of the data.
  */
 export async function exportBacklinkTable(
   actor: Actor,
@@ -45,7 +46,7 @@ export async function exportBacklinkTable(
   const t = translator(LOCALES[input.locale]);
   const write = input.format === "csv" ? serializeCsv : serializeTsv;
   const header = (key: string) => t(key);
-  const day = new Date().toISOString().slice(0, 10);
+  let day = new Date().toISOString().slice(0, 10);
 
   let body: string;
   let rows: number;
@@ -60,7 +61,10 @@ export async function exportBacklinkTable(
     rows = snapshots.length;
     key = backlinkArchiveTable.key;
   } else {
-    const opened = await reopenBacklinkOverview(actor, projectCuid, input);
+    // An export is not a visit: it leaves the search where it is in the history.
+    const opened = await reopenBacklinkOverview(actor, projectCuid, input, {
+      touch: false,
+    });
     const part = input.table === "figures" ? "summary" : "history";
     if (
       opened.missing.some(
@@ -82,6 +86,8 @@ export async function exportBacklinkTable(
         },
       );
     }
+    const shown = part === "summary" ? opened.summary : opened.history;
+    if (shown) day = shown.fetchedAt.slice(0, 10);
     if (input.table === "figures") {
       const summary = opened.summary;
       if (!summary) throw new ServiceError(404, "Nothing loaded to export");

@@ -13,7 +13,6 @@ import {
 } from "#server/services/backlinks/input";
 import { isOwnDomainOrBelow } from "#server/services/backlinks/own-domain";
 import type {
-  ProviderCachedResult,
   ProviderCallEstimate,
   ProviderCallResult,
 } from "#server/services/provider/types";
@@ -50,6 +49,7 @@ import {
   type PreparedTable,
 } from "./backlink-table-input";
 import { estimateLoadAll, resolveLoadAll } from "./backlink-load-all";
+import { keepBacklinkAnswers } from "./backlinks";
 import { recordTableSearch } from "./backlink-table-history";
 
 function page<Row extends BacklinkTableRow>(
@@ -60,6 +60,7 @@ function page<Row extends BacklinkTableRow>(
     costUsd: number;
     cached: boolean;
     fetchedAt: Date;
+    stale?: boolean;
   },
   searchCuid: string | null,
 ): BacklinkTablePage<Row> {
@@ -79,6 +80,7 @@ function page<Row extends BacklinkTableRow>(
     costUsd: shownUsd(r, source.costUsd),
     cached: source.cached,
     fetchedAt: source.fetchedAt.toISOString(),
+    stale: source.stale ?? false,
     searchCuid,
   };
 }
@@ -107,6 +109,7 @@ async function runPage(
   // The expansion of a row is a detail of the table, not the view to reopen.
   const searchCuid = await recordTableSearch(r, prepared, {
     costUsd: result.costUsd,
+    answerKeys: [result.answerKey],
     ...(prepared.sourceDomain === null
       ? { resultRows: result.data.total ?? result.data.rows.length }
       : {}),
@@ -247,9 +250,10 @@ export async function estimateBacklinkTableRequest(
 }
 
 /**
- * Reopens a loaded page from what was paid for: reads the cache only (`peek`),
- * so it makes no request, writes no ledger entry, needs no credentials and
- * never pays. A page that has left the cache is 409 `result_expired`.
+ * Reopens a loaded page from what was paid for, also after its cache time (then
+ * `stale`): reads stored answers only (`peek`), so it makes no request, writes
+ * no ledger entry, needs no credentials and never pays. A page that is not
+ * stored any more is 409 `result_expired`.
  */
 export async function reopenBacklinkTable(
   actor: Actor,
@@ -259,20 +263,30 @@ export async function reopenBacklinkTable(
 ): Promise<BacklinkTablePage<BacklinkTableRow>> {
   const r = await resolveBacklinkRequest(actor, projectCuid, input);
   const prepared = prepareTable(r, table, input);
-  const hit: ProviderCachedResult<BacklinkTableData> | null =
-    await prepared.peek(r.ctx, pageWindow(prepared));
+  const hit = await prepared.peek(r.ctx, pageWindow(prepared), {
+    allowExpired: true,
+  });
   if (!hit) {
     throw new ServiceError(409, "The loaded page has expired; load it again", {
       code: "result_expired",
       page: prepared.page,
     });
   }
+  const searchCuid = await keepBacklinkAnswers(r, [hit.answerKey], {
+    touch: true,
+  });
   // Reading costs nothing now; what the page cost when it was paid for is not this request's charge.
   const answer = page(
     r,
     prepared,
-    { data: hit.data, costUsd: 0, cached: true, fetchedAt: hit.fetchedAt },
-    null,
+    {
+      data: hit.data,
+      costUsd: 0,
+      cached: true,
+      fetchedAt: hit.fetchedAt,
+      stale: hit.stale,
+    },
+    searchCuid,
   );
   if (table === "pages") {
     return {

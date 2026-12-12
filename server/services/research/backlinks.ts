@@ -1,4 +1,5 @@
 import { componentLogger } from "#server/infra/logger";
+import * as researchSearchRepo from "#server/repositories/research-search.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { RunBudget } from "#server/services/backlinks/run-budget";
@@ -30,9 +31,9 @@ import type {
 } from "#server/services/provider/calls/backlinks-parse";
 import type { BacklinkHistoryParams } from "#server/services/provider/calls/backlinks-request";
 import type {
-  ProviderCachedResult,
   ProviderCallEstimate,
   ProviderCallResult,
+  ProviderStoredResult,
 } from "#server/services/provider/types";
 import { estimateBacklinkArchive } from "#server/services/backlinks/archive";
 import { translator } from "~~/shared/utils/messages";
@@ -60,7 +61,8 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 
 import de from "~~/i18n/locales/de";
 
-import { recordSearch } from "./history";
+import { hashSearchIdentity, recordSearch } from "./history";
+import { linkSearchAnswers } from "./search-answers";
 import {
   hideEstimate,
   hidingAmounts,
@@ -179,6 +181,7 @@ type Done<D> = {
   cached: boolean;
   fetchedAt: Date;
   ledgerEntryId: number;
+  answerKey: string | null;
 };
 
 type RunOutcome = {
@@ -195,6 +198,7 @@ function done<D>(result: ProviderCallResult<D>): Done<D> {
     cached: result.cached,
     fetchedAt: result.fetchedAt,
     ledgerEntryId: result.ledgerEntryId,
+    answerKey: result.answerKey,
   };
 }
 
@@ -266,7 +270,7 @@ function searchLabel(r: BacklinkResolved): string {
 async function recordRun(
   r: BacklinkResolved,
   costUsd: number,
-  options: { keepParams?: boolean } = {},
+  options: { keepParams?: boolean; answerKeys?: (string | null)[] } = {},
 ): Promise<string | null> {
   try {
     const row = await recordSearch({
@@ -280,12 +284,33 @@ async function recordRun(
       keepParams: options.keepParams ?? false,
       label: searchLabel(r),
       costUsd,
+      answerKeys: options.answerKeys,
     });
     return row.cuid;
   } catch (error) {
     log.error({ err: error }, "could not record a backlink search");
     return null;
   }
+}
+
+/**
+ * The history entry of this target, if the list still has it, with these stored
+ * answers kept readable under it. `touch` moves it to the top, as a visit does.
+ */
+export async function keepBacklinkAnswers(
+  r: BacklinkResolved,
+  answerKeys: readonly (string | null)[],
+  options: { touch: boolean },
+): Promise<string | null> {
+  const entry = await researchSearchRepo.findByParamsHash(
+    r.project.id,
+    BACKLINK_RESEARCH_KIND,
+    hashSearchIdentity({ target: searchParams(r).target }),
+  );
+  if (!entry) return null;
+  if (options.touch) await researchSearchRepo.touch(entry.id);
+  await linkSearchAnswers(r.project.id, entry.id, answerKeys);
+  return entry.cuid;
 }
 
 // ---------------------------------------------------------------------------
@@ -296,6 +321,8 @@ type SummarySource = {
   costUsd: number;
   cached: boolean;
   fetchedAt: Date;
+  /** Set by a read of an expired answer; a run has none. */
+  stale?: boolean;
 };
 
 function hasBacklinkData(answer: BacklinkSummaryAnswer): boolean {
@@ -330,6 +357,7 @@ function summaryResult(
     costUsd: shownUsd(r, source.costUsd),
     cached: source.cached,
     fetchedAt: source.fetchedAt.toISOString(),
+    stale: source.stale ?? false,
     searchCuid: extra.searchCuid,
   };
 }
@@ -339,6 +367,7 @@ type HistorySource = {
   costUsd: number;
   cached: boolean;
   fetchedAt: Date;
+  stale?: boolean;
 };
 
 function historyResult(
@@ -347,11 +376,12 @@ function historyResult(
   searchCuid: string | null,
 ): BacklinkHistoryResult {
   // The request asks for everything since the fixed start day (so the cache
-  // key never moves); the view shows the last months only.
-  const firstMonth = historyDateFrom(new Date(), BACKLINK_HISTORY_MONTHS).slice(
-    0,
-    7,
-  );
+  // key never moves); the view shows the last months only, counted from the day
+  // the answer was fetched, so an old result keeps the months it was sold with.
+  const firstMonth = historyDateFrom(
+    source.fetchedAt,
+    BACKLINK_HISTORY_MONTHS,
+  ).slice(0, 7);
   const points = source.data.points.filter(
     (point) => point.month >= firstMonth,
   );
@@ -367,6 +397,7 @@ function historyResult(
     costUsd: shownUsd(r, source.costUsd),
     cached: source.cached,
     fetchedAt: source.fetchedAt.toISOString(),
+    stale: source.stale ?? false,
     searchCuid,
   };
 }
@@ -437,7 +468,9 @@ async function runBacklinkSummary(
     return fail(run.failed, "summary");
   }
   const snapshot = await keepManualSnapshot(r, run.summary);
-  const searchCuid = await recordRun(r, budget.total);
+  const searchCuid = await recordRun(r, budget.total, {
+    answerKeys: [run.summary.answerKey],
+  });
   return summaryResult(r, run.summary, { searchCuid, snapshot });
 }
 
@@ -473,7 +506,10 @@ async function runBacklinkHistory(
       await recordRun(r, budget.total, { keepParams: true });
     return fail(run.failed, "history");
   }
-  const searchCuid = await recordRun(r, budget.total, { keepParams: true });
+  const searchCuid = await recordRun(r, budget.total, {
+    keepParams: true,
+    answerKeys: [run.history.answerKey],
+  });
   return historyResult(r, run.history, searchCuid);
 }
 
@@ -538,7 +574,12 @@ async function runBacklinkOverview(
   const snapshot = run.summary
     ? await keepManualSnapshot(r, run.summary)
     : null;
-  const searchCuid = await recordRun(r, budget.total);
+  const searchCuid = await recordRun(r, budget.total, {
+    answerKeys: [
+      run.summary?.answerKey ?? null,
+      run.history?.answerKey ?? null,
+    ],
+  });
   return {
     target: targetOf(r),
     summary: run.summary
@@ -551,49 +592,67 @@ async function runBacklinkOverview(
 }
 
 /**
- * Reopens a search from what was paid for: reads the cache only (`peek`), so it
- * makes no request, writes no ledger entry and needs no credentials. A part
- * whose answer has left the cache is `expired` in `missing`; nothing is ever
- * paid for here, and no snapshot is written.
+ * Reopens a search from what was paid for, also after the cache time (then the
+ * part says `stale`): reads stored answers only (`peek`), so it makes no
+ * request, writes no ledger entry and needs no credentials. A part whose answer
+ * is not stored any more is `expired` in `missing`; nothing is ever paid for
+ * here, and no snapshot is written. `touch: false` for a read that is not a
+ * visit (an export).
  */
 export async function reopenBacklinkOverview(
   actor: Actor,
   projectCuid: string,
   input: BacklinkSummaryInput,
+  options: { touch?: boolean } = {},
 ): Promise<BacklinkOverviewResult> {
   const r = await resolveBacklinkRequest(actor, projectCuid, input);
   const missing: BacklinkMissingPart[] = [];
 
-  const summaryHit = await fetchBacklinkSummary.peek(r.ctx, {
-    target: r.requestTarget,
-    includeSpam: r.includeSpam,
-  });
-  let historyHit: ProviderCachedResult<BacklinkHistoryAnswer> | null = null;
+  const summaryHit = await fetchBacklinkSummary.peek(
+    r.ctx,
+    { target: r.requestTarget, includeSpam: r.includeSpam },
+    { allowExpired: true },
+  );
+  let historyHit: ProviderStoredResult<BacklinkHistoryAnswer> | null = null;
   if (r.target.scope === "url") {
     missing.push({ part: "history", code: "scope_not_supported" });
   } else {
-    historyHit = await fetchBacklinkHistory.peek(r.ctx, historyParams(r));
+    historyHit = await fetchBacklinkHistory.peek(r.ctx, historyParams(r), {
+      allowExpired: true,
+    });
     if (!historyHit) missing.push({ part: "history", code: "expired" });
   }
   if (!summaryHit) missing.push({ part: "summary", code: "expired" });
 
+  const searchCuid =
+    summaryHit || historyHit
+      ? await keepBacklinkAnswers(
+          r,
+          [summaryHit?.answerKey ?? null, historyHit?.answerKey ?? null],
+          { touch: options.touch ?? true },
+        )
+      : null;
+
   // Reading costs nothing now; what the answer cost when it was paid for is not
   // this request's charge.
-  const asCached = <D>(hit: ProviderCachedResult<D>) => ({
+  const asCached = <D>(hit: ProviderStoredResult<D>) => ({
     data: hit.data,
     costUsd: 0,
     cached: true,
     fetchedAt: hit.fetchedAt,
+    stale: hit.stale,
   });
   return {
     target: targetOf(r),
     summary: summaryHit
       ? summaryResult(r, asCached(summaryHit), {
-          searchCuid: null,
+          searchCuid,
           snapshot: null,
         })
       : null,
-    history: historyHit ? historyResult(r, asCached(historyHit), null) : null,
+    history: historyHit
+      ? historyResult(r, asCached(historyHit), searchCuid)
+      : null,
     missing,
     costUsd: shownUsd(r, 0),
   };

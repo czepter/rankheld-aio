@@ -238,6 +238,8 @@ export type LoadAllRun = {
   /** What the run was charged, failed billed blocks included; null where owners may not see amounts. */
   costUsd: number | null;
   searchCuid: string | null;
+  /** When the oldest block of the run was fetched; null without a block. */
+  fetchedAt: Date | null;
 };
 
 /**
@@ -312,6 +314,8 @@ export async function runLoadAll(
   let stop: BacklinkLoadStop | null = null;
   let failure: unknown = null;
   let finished = false;
+  const answerKeys: (string | null)[] = [];
+  let oldest: Date | null = null;
 
   for (let index = 0; index < plan.blocks && !finished; index += 1) {
     if (options.clientGone?.()) {
@@ -329,6 +333,10 @@ export async function runLoadAll(
         maxCostUsd: budget.remaining(),
       });
       budget.add(result.costUsd);
+      answerKeys.push(result.answerKey);
+      if (oldest === null || result.fetchedAt < oldest) {
+        oldest = result.fetchedAt;
+      }
     } catch (error) {
       // A billed failure and a possibly billed timeout count; nothing more is bought.
       budget.add(billedUsdOf(error));
@@ -360,7 +368,10 @@ export async function runLoadAll(
 
   const searchCuid =
     budget.total > 0 || rows.length > 0
-      ? await recordTableSearch(r, plan.prepared, { costUsd: budget.total })
+      ? await recordTableSearch(r, plan.prepared, {
+          costUsd: budget.total,
+          answerKeys,
+        })
       : null;
   if (rows.length === 0 && failure !== null) throw failure;
 
@@ -381,5 +392,6 @@ export async function runLoadAll(
     stop,
     costUsd: shownUsd(r, budget.total),
     searchCuid,
+    fetchedAt: oldest,
   };
 }

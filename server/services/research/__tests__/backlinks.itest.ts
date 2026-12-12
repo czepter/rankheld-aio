@@ -11,6 +11,7 @@ import {
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
 import { setDataForSeoTransport } from "#server/infra/provider/dataforseo-http";
+import { ageAnswers, storedFetchTimes } from "#server/test/age-answers";
 import { makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 import {
@@ -1012,6 +1013,109 @@ describeIntegration("backlink overview", () => {
           target: "example.org",
         });
         expect(await db.select().from(backlinkSnapshots)).toHaveLength(0);
+      });
+    });
+  });
+
+  describe("old results stay viewable", () => {
+    const target = { target: "example.org" };
+    const run = async () => {
+      const { owner, project } = await setup();
+      const first = await backlinks.getBacklinkOverview(owner.id, project.cuid, target);
+      await ageAnswers();
+      return { owner, project, first };
+    };
+
+    it("reopens summary and history after the cache time, stale, without a call", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, first } = await run();
+        const [oldest] = await storedFetchTimes();
+        expect([first.summary!.stale, first.history!.stale]).toEqual([false, false]);
+        const sentBefore = fake.sent.length;
+        const ledgerBefore = await ledgerSum();
+
+        const opened = await backlinks.reopenBacklinkOverview(owner.id, project.cuid, target);
+
+        expect(opened.missing).toEqual([]);
+        expect(opened.summary).toMatchObject({
+          stale: true,
+          cached: true,
+          costUsd: 0,
+          figures: first.summary!.figures,
+          searchCuid: first.summary!.searchCuid,
+        });
+        expect(opened.summary!.fetchedAt >= oldest!).toBe(true);
+        expect(opened.history).toMatchObject({ stale: true, points: first.history!.points });
+        expect(fake.sent).toHaveLength(sentBefore);
+        expect(await ledgerSum()).toBe(ledgerBefore);
+        const [entry] = await history.listSearches(owner.id, project.cuid, "backlinks");
+        expect(entry!.viewable).toBe(true);
+      });
+    });
+
+    it("never prices an expired answer at zero and pays the same search again", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await run();
+        const sentBefore = fake.sent.length;
+
+        for (const kind of ["summary", "history"] as const) {
+          const estimate = await backlinks.estimateBacklinkRequest(owner.id, project.cuid, { ...target, kind });
+          expect(estimate, kind).toMatchObject({ cached: false });
+        }
+        await expect(
+          backlinks.getBacklinkOverview(owner.id, project.cuid, target, { maxCostUsd: 0 }),
+        ).rejects.toMatchObject({ statusCode: 422, data: { code: "cost_above_max" } });
+        const again = await backlinks.getBacklinkOverview(owner.id, project.cuid, target);
+
+        expect(again.summary).toMatchObject({ cached: false, stale: false });
+        expect(fake.sent).toHaveLength(sentBefore + 2);
+        const opened = await backlinks.reopenBacklinkOverview(owner.id, project.cuid, target);
+        expect([opened.summary!.stale, opened.history!.stale]).toEqual([false, false]);
+      });
+    });
+
+    it("keeps the part whose refresh fails", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await run();
+        fake.failHistoryWith = 50000;
+
+        await backlinks.getBacklinkOverview(owner.id, project.cuid, target);
+
+        const opened = await backlinks.reopenBacklinkOverview(owner.id, project.cuid, target);
+        expect(opened.summary).toMatchObject({ stale: false });
+        expect(opened.history).toMatchObject({ stale: true });
+      });
+    });
+
+    it("exports the old figures with the date of the data", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await run();
+        const [oldest] = await storedFetchTimes();
+        const sentBefore = fake.sent.length;
+
+        const out = await exporter.exportBacklinkTable(owner.id, project.cuid, {
+          ...target,
+          table: "figures",
+          format: "csv",
+          locale: "en",
+        });
+
+        expect(out.body).toContain("1200");
+        expect(out.fileName).toContain(`-${oldest!.slice(0, 10)}.csv`);
+        expect(fake.sent).toHaveLength(sentBefore);
+      });
+    });
+
+    it("cannot be read through another project", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await run();
+        const other = await makeProject({ userId: owner.id });
+        expect(project.cuid).not.toBe(other.cuid);
+
+        const opened = await backlinks.reopenBacklinkOverview(owner.id, other.cuid, target);
+
+        expect(opened.summary).toBeNull();
+        expect(opened.history).toBeNull();
       });
     });
   });

@@ -51,6 +51,7 @@ import {
   type LoadAllOptions,
   runLoadAll,
 } from "./backlink-load-all";
+import { keepBacklinkAnswers } from "./backlinks";
 import { attachOwnStatus } from "./backlink-fix-list";
 
 const LOCALES = { de, en };
@@ -155,12 +156,17 @@ function withNote(
   return `${body.replace(/\r\n$/, "")}\r\n${quoted}\r\n`;
 }
 
-/** The pages named by the client, read from the cache: an expired page is 409. */
+/** The pages named by the client, read from what is stored, expired or not: a page that is gone is 409. */
 async function readLoadedPages(
   r: Awaited<ReturnType<typeof resolveBacklinkRequest>>,
   prepared: PreparedTable,
   pages: unknown,
-): Promise<{ rows: BacklinkTableRow[]; total: number | null }> {
+): Promise<{
+  rows: BacklinkTableRow[];
+  total: number | null;
+  /** The oldest of the pages. */
+  fetchedAt: Date;
+}> {
   if (
     !Array.isArray(pages) ||
     pages.length === 0 ||
@@ -178,8 +184,12 @@ async function readLoadedPages(
   }
   const rows: BacklinkTableRow[] = [];
   let total: number | null = null;
+  const answerKeys: (string | null)[] = [];
+  let oldest = Number.POSITIVE_INFINITY;
   for (const page of wanted) {
-    const hit = await prepared.peek(r.ctx, pageWindow(prepared, page));
+    const hit = await prepared.peek(r.ctx, pageWindow(prepared, page), {
+      allowExpired: true,
+    });
     if (!hit) {
       throw new ServiceError(409, "A loaded page has expired; load it again", {
         code: "result_expired",
@@ -188,16 +198,19 @@ async function readLoadedPages(
     }
     rows.push(...hit.data.rows);
     total = hit.data.total ?? total;
+    answerKeys.push(hit.answerKey);
+    oldest = Math.min(oldest, hit.fetchedAt.getTime());
   }
-  return { rows, total };
+  await keepBacklinkAnswers(r, answerKeys, { touch: false });
+  return { rows, total, fetchedAt: new Date(oldest) };
 }
 
 /**
  * Exports a backlink table.
  *
  * - `loaded` (default, free): the pages already loaded for the current view,
- *   read from the cache with `peek`. No request, no ledger entry, no
- *   credentials. A page that has expired is 409 `result_expired`.
+ *   read from the stored answers, expired ones too. No request, no ledger
+ *   entry, no credentials. A page that is gone is 409 `result_expired`.
  * - `all` (paid): "Alle laden", up to 50,000 rows, with the running budget and
  *   spend guard of `runLoadAll`. A block that fails or a limit reached halfway
  *   gives the rows loaded so far, `truncated`, the number missing, and a last
@@ -225,6 +238,8 @@ export async function exportBacklinkTable(
   let stop: BacklinkLoadStop | null = null;
   let cut = false;
   let costUsd: number | null = null;
+  /** When the data of the file was fetched. */
+  let fetchedAt: Date | null = null;
 
   if (input.load === "all") {
     const plan = resolveLoadAll(r, input);
@@ -252,6 +267,7 @@ export async function exportBacklinkTable(
     stop = run.stop;
     cut = run.cut;
     costUsd = run.costUsd;
+    fetchedAt = run.fetchedAt;
   } else {
     // The fix list is the top pages of one fixed view; the loaded pages are that view's.
     const prepared =
@@ -261,6 +277,7 @@ export async function exportBacklinkTable(
     const loaded = await readLoadedPages(r, prepared, input.pages);
     rows = loaded.rows;
     total = loaded.total;
+    fetchedAt = loaded.fetchedAt;
   }
 
   const definition = tableDefinition(input.table);
@@ -308,7 +325,7 @@ export async function exportBacklinkTable(
     fileName: exportFileName(
       r.project.name,
       definition.key,
-      new Date().toISOString().slice(0, 10),
+      (fetchedAt ?? new Date()).toISOString().slice(0, 10),
       null,
       input.format,
     ),
