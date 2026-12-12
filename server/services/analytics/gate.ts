@@ -1,4 +1,4 @@
-import * as gaPropertyRepo from "#server/repositories/ga-property.repo";
+import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import { isGoogleOAuthConfigured } from "#server/utils/google-oauth";
 import type { AnalyticsGate } from "~~/shared/utils/analytics-metrics";
 
@@ -16,7 +16,7 @@ export type AnalyticsGateState = {
 export function gateOfProperty(
   property:
     | (Pick<
-        gaPropertyRepo.GaPropertyRow,
+        analyticsSourceRepo.AnalyticsSourceRow,
         "disconnectedAt" | "gaConnectionId"
       > & {
         gaConnection?: { reauthRequiredAt: Date | null } | null;
@@ -34,7 +34,7 @@ export async function getAnalyticsGate(
   projectId: number,
 ): Promise<AnalyticsGateState> {
   const property =
-    await gaPropertyRepo.findByProjectIdWithConnection(projectId);
+    await analyticsSourceRepo.findByProjectIdWithConnection(projectId);
   return {
     configured: isGoogleOAuthConfigured(),
     status: gateOfProperty(property),

@@ -1,5 +1,5 @@
 import * as gaConnectionRepo from "#server/repositories/ga-connection.repo";
-import * as gaPropertyRepo from "#server/repositories/ga-property.repo";
+import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import type { EmailLocale } from "#server/emails/i18n";
 
 export type GaAuthExpiredNotificationContext = {
@@ -21,11 +21,11 @@ export type GaAuthExpiredNotificationContext = {
  */
 export async function markGaConnectionReauthRequired(args: {
   projectId: number;
-  projectGaPropertyId: number;
+  analyticsSourceId: number;
 }): Promise<void> {
-  const row = await gaPropertyRepo.findAuthExpiredNotificationContext(
+  const row = await analyticsSourceRepo.findAuthExpiredNotificationContext(
     args.projectId,
-    args.projectGaPropertyId,
+    args.analyticsSourceId,
   );
   if (!row?.gaConnectionId) return;
   await gaConnectionRepo.markReauthRequired(row.gaConnectionId);
@@ -33,11 +33,11 @@ export async function markGaConnectionReauthRequired(args: {
 
 export async function loadGaAuthExpiredNotificationContext(args: {
   projectId: number;
-  projectGaPropertyId: number;
+  analyticsSourceId: number;
 }): Promise<GaAuthExpiredNotificationContext | null> {
-  const row = await gaPropertyRepo.findAuthExpiredNotificationContext(
+  const row = await analyticsSourceRepo.findAuthExpiredNotificationContext(
     args.projectId,
-    args.projectGaPropertyId,
+    args.analyticsSourceId,
   );
   if (!row) return null;
   return { ...row, ownerLocale: row.ownerLocale as EmailLocale | null };

@@ -1,9 +1,9 @@
 import { createId } from "@paralleldrive/cuid2";
 
 import * as gaConnectionRepo from "#server/repositories/ga-connection.repo";
-import * as gaDailyRepo from "#server/repositories/ga-daily.repo";
+import * as analyticsDailyRepo from "#server/repositories/analytics-daily.repo";
 import * as searchOpportunityRepo from "#server/repositories/search-opportunity.repo";
-import * as gaPropertyRepo from "#server/repositories/ga-property.repo";
+import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import { componentLogger } from "#server/infra/logger";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
@@ -230,7 +230,7 @@ export async function connectGaProperty(
     mapTransportError(error);
   }
 
-  const existing = await gaPropertyRepo.findByProjectId(project.id);
+  const existing = await analyticsSourceRepo.findByProjectId(project.id);
   const backfillMonths = Math.min(
     input.backfillMonths || GA_DEFAULT_BACKFILL_MONTHS,
     GA_MAX_BACKFILL_MONTHS,
@@ -242,7 +242,7 @@ export async function connectGaProperty(
         code: "analytics_already_connected",
       });
     }
-    if (existing.propertyId !== input.propertyId) {
+    if (existing.siteId !== input.propertyId) {
       throw new ServiceError(
         409,
         "Disconnect Google Analytics before choosing another property",
@@ -252,10 +252,10 @@ export async function connectGaProperty(
   }
 
   let target = existing;
-  if (existing && existing.propertyId !== input.propertyId) {
+  if (existing && existing.siteId !== input.propertyId) {
     // A kept archive belongs to the old property; it is replaced only when the
     // user says so.
-    const bounds = await gaDailyRepo.dateBounds(existing.id);
+    const bounds = await analyticsDailyRepo.dateBounds(existing.id);
     if (bounds && !input.replaceStoredData) {
       throw new ServiceError(
         409,
@@ -263,7 +263,7 @@ export async function connectGaProperty(
         { code: "analytics_data_exists", from: bounds.first, to: bounds.last },
       );
     }
-    await gaPropertyRepo.deleteByProjectIdReturning(project.id);
+    await analyticsSourceRepo.deleteByProjectIdReturning(project.id);
     target = null;
   }
 
@@ -275,8 +275,9 @@ export async function connectGaProperty(
 
   const values = {
     gaConnectionId: connection.id,
-    propertyId: input.propertyId,
-    propertyName: details.propertyName,
+    provider: "google" as const,
+    siteId: input.propertyId,
+    siteName: details.propertyName,
     accountName: details.accountName,
     currency: details.currency,
     timeZone: details.timeZone,
@@ -287,8 +288,8 @@ export async function connectGaProperty(
   };
 
   const property = target
-    ? await gaPropertyRepo.updateProperty(target.id, values)
-    : await gaPropertyRepo.insertProperty({
+    ? await analyticsSourceRepo.updateSource(target.id, values)
+    : await analyticsSourceRepo.insertSource({
         cuid: createId(),
         projectId: project.id,
         ...values,
@@ -301,7 +302,7 @@ export async function connectGaProperty(
   // earlier attempts never got a property. Neither may keep a refresh token.
   try {
     if (previousConnectionId && previousConnectionId !== connection.id) {
-      const stillUsed = await gaPropertyRepo.findByConnectionIds([
+      const stillUsed = await analyticsSourceRepo.findByConnectionIds([
         previousConnectionId,
       ]);
       const previous = stillUsed.length
@@ -316,7 +317,7 @@ export async function connectGaProperty(
 
   // The backfill resumes: months that are already stored are not fetched again.
   await enqueueGaBackfill({
-    projectGaPropertyId: property.id,
+    analyticsSourceId: property.id,
     projectId: project.id,
   });
 
@@ -340,7 +341,7 @@ export async function disconnectProjectAnalytics(args: {
   deleteData: boolean;
 }) {
   const project = await requireOwnedProject(args.userId, args.projectCuid);
-  const property = await gaPropertyRepo.findByProjectIdWithConnection(
+  const property = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );
   if (!property) {
@@ -352,14 +353,16 @@ export async function disconnectProjectAnalytics(args: {
   const connection = property.gaConnection;
   let connectionOrphaned = false;
   if (connection) {
-    const users = await gaPropertyRepo.findByConnectionIds([connection.id]);
+    const users = await analyticsSourceRepo.findByConnectionIds([
+      connection.id,
+    ]);
     connectionOrphaned = users.every((row) => row.id === property.id);
   }
 
   if (args.deleteData) {
-    await gaPropertyRepo.deleteByProjectIdReturning(project.id);
+    await analyticsSourceRepo.deleteByProjectIdReturning(project.id);
   } else {
-    await gaPropertyRepo.updateProperty(property.id, {
+    await analyticsSourceRepo.updateSource(property.id, {
       disconnectedAt: new Date(),
       gaConnectionId: null,
     });
@@ -397,7 +400,7 @@ export async function getGaConnectionStatus(
   projectCuid: string,
 ) {
   const project = await requireOwnedProject(userId, projectCuid);
-  const property = await gaPropertyRepo.findByProjectIdWithConnection(
+  const property = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );
   const configured = isGoogleOAuthConfigured();
@@ -406,10 +409,14 @@ export async function getGaConnectionStatus(
     return { configured, status: "missing" as const, property: null };
   }
 
-  const bounds = await gaDailyRepo.dateBounds(property.id);
+  const bounds = await analyticsDailyRepo.dateBounds(property.id);
   const today = todayInZone(new Date(), property.timeZone);
   const unmatched = bounds
-    ? await gaDailyRepo.unmatchedSummary(property.id, bounds.first, today)
+    ? await analyticsDailyRepo.unmatchedSummary(
+        property.id,
+        bounds.first,
+        today,
+      )
     : { count: 0, sessions: 0, totalSessions: 0 };
 
   return {
@@ -417,8 +424,8 @@ export async function getGaConnectionStatus(
     status: gateOfProperty(property),
     property: {
       cuid: property.cuid,
-      propertyId: property.propertyId,
-      propertyName: property.propertyName,
+      propertyId: property.siteId,
+      propertyName: property.siteName,
       accountName: property.accountName,
       currency: property.currency,
       timeZone: property.timeZone,

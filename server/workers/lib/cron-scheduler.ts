@@ -1149,7 +1149,7 @@ export async function scheduleGscSiteHealth() {
 }
 
 /**
- * Nightly Google Analytics sync: one job per connected property, refetching
+ * Nightly analytics sync: one job per connected source, refetching
  * the last four days. A connection that needs the user to reconnect, or that
  * is disconnected, is skipped: every call would only fail again.
  */
@@ -1192,7 +1192,7 @@ export async function scheduleGaIncremental() {
               queued++;
             } catch (error) {
               log.error(
-                { err: error, projectGaPropertyId: property.id },
+                { err: error, analyticsSourceId: property.id },
                 "failed to queue the analytics backfill again",
               );
               failed++;
@@ -1209,7 +1209,7 @@ export async function scheduleGaIncremental() {
           await queues.gaIncremental.add(
             jobId,
             {
-              projectGaPropertyId: property.id,
+              analyticsSourceId: property.id,
               projectId: property.projectId,
               triggeredBy: "daily-cron",
             },
@@ -1218,7 +1218,7 @@ export async function scheduleGaIncremental() {
           queued++;
         } catch (error) {
           log.error(
-            { err: error, projectGaPropertyId: property.id },
+            { err: error, analyticsSourceId: property.id },
             "failed to queue fan-out job",
           );
           failed++;

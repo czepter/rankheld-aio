@@ -10,38 +10,38 @@ function minuteBucket(now: Date = new Date()) {
 }
 
 export async function enqueueGaBackfill(args: {
-  projectGaPropertyId: number;
+  analyticsSourceId: number;
   projectId: number;
 }) {
   await queues.gaBackfill.add(
-    `ga-backfill-${args.projectGaPropertyId}`,
+    `ga-backfill-${args.analyticsSourceId}`,
     {
-      projectGaPropertyId: args.projectGaPropertyId,
+      analyticsSourceId: args.analyticsSourceId,
       projectId: args.projectId,
     },
     // Ordering, not policy: onboarding outranks the routine nightly run.
     {
       priority: 10,
-      jobId: `ga-backfill-${args.projectGaPropertyId}-${minuteBucket()}`,
+      jobId: `ga-backfill-${args.analyticsSourceId}-${minuteBucket()}`,
     },
   );
 }
 
 export async function enqueueGaIncremental(args: {
-  projectGaPropertyId: number;
+  analyticsSourceId: number;
   projectId: number;
   triggeredBy?: string;
 }) {
   await queues.gaIncremental.add(
-    `ga-incremental-${args.projectGaPropertyId}`,
+    `ga-incremental-${args.analyticsSourceId}`,
     {
-      projectGaPropertyId: args.projectGaPropertyId,
+      analyticsSourceId: args.analyticsSourceId,
       projectId: args.projectId,
       triggeredBy: args.triggeredBy,
     },
     {
       priority: 5,
-      jobId: `ga-incremental-${args.projectGaPropertyId}-manual-${minuteBucket()}`,
+      jobId: `ga-incremental-${args.analyticsSourceId}-manual-${minuteBucket()}`,
     },
   );
 }

@@ -1,12 +1,12 @@
-import * as gaDailyRepo from "#server/repositories/ga-daily.repo";
-import * as gaPropertyRepo from "#server/repositories/ga-property.repo";
+import * as analyticsDailyRepo from "#server/repositories/analytics-daily.repo";
+import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import { enqueueGaBackfill } from "#server/utils/ga-sync";
 import {
   createGaSyncCompleteEvent,
   publishProjectEvent,
 } from "#server/services/events/project-events";
 
-import type { GaSyncNotes } from "~~/shared/utils/analytics-metrics";
+import type { AnalyticsSyncNotes } from "~~/shared/utils/analytics-metrics";
 import {
   getGaTransport,
   withGaRateLimit,
@@ -15,16 +15,16 @@ import {
 } from "./ga-transport";
 import { createGoogleProvider } from "./providers/google";
 import {
-  runGaBackfill,
-  runGaIncremental,
-  type GaSyncProperty,
-  type GaSyncResult,
+  runBackfill,
+  runIncremental,
+  type SyncedSource,
+  type AnalyticsSyncResult,
 } from "./sync";
 
 export type GaJobKind = "backfill" | "incremental";
 
 export type GaJobOutcome =
-  | { status: "completed"; result: GaSyncResult }
+  | { status: "completed"; result: AnalyticsSyncResult }
   | {
       status: "skipped";
       reason:
@@ -46,13 +46,13 @@ export type GaJobDeps = {
  * syncs, records the outcome and the sync event. Errors are recorded on the
  * property and thrown on; the worker decides whether to retry and who to mail.
  */
-export async function runGaSyncJob(
+export async function runAnalyticsSyncJob(
   kind: GaJobKind,
-  args: { projectGaPropertyId: number; projectId: number },
+  args: { analyticsSourceId: number; projectId: number },
   deps: GaJobDeps = {},
 ): Promise<GaJobOutcome> {
-  const property = await gaPropertyRepo.findByIdWithConnection(
-    args.projectGaPropertyId,
+  const property = await analyticsSourceRepo.findByIdWithConnection(
+    args.analyticsSourceId,
   );
   if (!property || property.projectId !== args.projectId) {
     return { status: "skipped", reason: "property_missing" };
@@ -68,19 +68,25 @@ export async function runGaSyncJob(
     return { status: "skipped", reason: "backfill_pending" };
   }
 
-  const syncProperty: GaSyncProperty = {
+  const syncProperty: SyncedSource = {
     id: property.id,
     projectId: property.projectId,
-    propertyId: property.propertyId,
+    siteId: property.siteId,
     backfillMonths: property.backfillMonths,
     timeZone: property.timeZone,
   };
   // A resumed or reconnected backfill fetches only the months not stored yet.
   const stored =
-    kind === "backfill" ? await gaDailyRepo.dateBounds(property.id) : null;
+    kind === "backfill"
+      ? await analyticsDailyRepo.dateBounds(property.id)
+      : null;
 
   if (kind === "backfill") {
-    await gaPropertyRepo.setBackfillStatus(property.id, "running", "running");
+    await analyticsSourceRepo.setBackfillStatus(
+      property.id,
+      "running",
+      "running",
+    );
   }
 
   try {
@@ -93,19 +99,19 @@ export async function runGaSyncJob(
     );
     const result =
       kind === "backfill"
-        ? await runGaBackfill({
+        ? await runBackfill({
             property: syncProperty,
             provider,
             now: deps.now,
             stored: stored ? { first: stored.first, last: stored.last } : null,
           })
-        : await runGaIncremental({
+        : await runIncremental({
             property: syncProperty,
             provider,
             now: deps.now,
           });
 
-    await gaPropertyRepo.markSyncCompleted(property.id, {
+    await analyticsSourceRepo.markSyncCompleted(property.id, {
       lastSyncAt: new Date(),
       lastSyncStatus: "completed",
       // A short run must not hide what the longer one found: sampled and
@@ -113,7 +119,7 @@ export async function runGaSyncJob(
       lastSyncNotes:
         kind === "backfill" && !stored
           ? result.notes
-          : mergeSyncNotes(property.lastSyncNotes, result.notes),
+          : mergeSyncNotes(property.lastSyncNotes, result),
       ...(kind === "backfill" ? { backfillStatus: "completed" } : {}),
     });
     await publishProjectEvent(
@@ -128,22 +134,32 @@ export async function runGaSyncJob(
     return { status: "completed", result };
   } catch (error) {
     if (kind === "backfill") {
-      await gaPropertyRepo.setBackfillStatus(property.id, "failed", "failed");
+      await analyticsSourceRepo.setBackfillStatus(
+        property.id,
+        "failed",
+        "failed",
+      );
     } else {
-      await gaPropertyRepo.markSyncStatus(property.id, "failed");
+      await analyticsSourceRepo.markSyncStatus(property.id, "failed");
     }
     throw error;
   }
 }
 
 function mergeSyncNotes(
-  previous: GaSyncNotes | null,
-  next: GaSyncNotes,
-): GaSyncNotes {
+  previous: AnalyticsSyncNotes | null,
+  result: AnalyticsSyncResult,
+): AnalyticsSyncNotes {
+  const next = result.notes;
+  // Numbers arriving under the organic search segment answer the question the
+  // note asks, so it goes; a run without any keeps it.
+  const segmentEmpty =
+    next.segmentEmpty || (previous?.segmentEmpty && result.dailyRows === 0);
   return {
     sampled: Boolean(previous?.sampled) || next.sampled,
     thresholded: Boolean(previous?.thresholded) || next.thresholded,
     otherRow: Boolean(previous?.otherRow) || next.otherRow,
+    ...(segmentEmpty ? { segmentEmpty: true } : {}),
   };
 }
 
@@ -179,9 +195,9 @@ export async function requeueGaBackfill(property: {
   id: number;
   projectId: number;
 }): Promise<void> {
-  await gaPropertyRepo.setBackfillStatus(property.id, "queued", "queued");
+  await analyticsSourceRepo.setBackfillStatus(property.id, "queued", "queued");
   await enqueueGaBackfill({
-    projectGaPropertyId: property.id,
+    analyticsSourceId: property.id,
     projectId: property.projectId,
   });
 }

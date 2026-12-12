@@ -9,7 +9,10 @@ import {
 } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { gaConnections, projectGaProperties } from "#server/db/schema.postgres";
+import {
+  gaConnections,
+  projectAnalyticsSources,
+} from "#server/db/schema.postgres";
 
 export type GaConnectionRow = typeof gaConnections.$inferSelect;
 export type NewGaConnection = typeof gaConnections.$inferInsert;
@@ -100,9 +103,11 @@ export async function listUnusedByUser(
         eq(gaConnections.userId, userId),
         notExists(
           db
-            .select({ one: projectGaProperties.id })
-            .from(projectGaProperties)
-            .where(eq(projectGaProperties.gaConnectionId, gaConnections.id)),
+            .select({ one: projectAnalyticsSources.id })
+            .from(projectAnalyticsSources)
+            .where(
+              eq(projectAnalyticsSources.gaConnectionId, gaConnections.id),
+            ),
         ),
         options.createdBefore
           ? lt(gaConnections.createdAt, options.createdBefore)
@@ -126,9 +131,11 @@ export async function listUserIdsWithUnused(
       and(
         notExists(
           db
-            .select({ one: projectGaProperties.id })
-            .from(projectGaProperties)
-            .where(eq(projectGaProperties.gaConnectionId, gaConnections.id)),
+            .select({ one: projectAnalyticsSources.id })
+            .from(projectAnalyticsSources)
+            .where(
+              eq(projectAnalyticsSources.gaConnectionId, gaConnections.id),
+            ),
         ),
         lt(gaConnections.createdAt, createdBefore),
       ),

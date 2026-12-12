@@ -1,5 +1,5 @@
-import * as gaDailyRepo from "#server/repositories/ga-daily.repo";
-import * as gaPropertyRepo from "#server/repositories/ga-property.repo";
+import * as analyticsDailyRepo from "#server/repositories/analytics-daily.repo";
+import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import { componentLogger } from "#server/infra/logger";
 import {
@@ -7,8 +7,9 @@ import {
   landingPageKey,
 } from "~~/shared/utils/analytics-url-match";
 import {
-  EMPTY_GA_SYNC_NOTES,
-  type GaSyncNotes,
+  EMPTY_ANALYTICS_SYNC_NOTES,
+  sumNullable,
+  type AnalyticsSyncNotes,
 } from "~~/shared/utils/analytics-metrics";
 
 import { GA_INCREMENTAL_DAYS } from "./ga-fields";
@@ -20,16 +21,16 @@ import type {
 
 const log = componentLogger("gaSync");
 
-export type GaSyncProperty = {
+export type SyncedSource = {
   id: number;
   projectId: number;
-  propertyId: string;
+  siteId: string;
   backfillMonths: number;
   /** IANA zone of the property; "today" is the day in this zone. */
   timeZone?: string | null;
 };
 
-export type GaSyncWindow = AnalyticsSyncWindow;
+export type { AnalyticsSyncWindow };
 
 const DAY_MS = 86_400_000;
 
@@ -70,7 +71,7 @@ export function todayInZone(now: Date, timeZone?: string | null): string {
 export function incrementalWindow(
   now: Date,
   timeZone?: string | null,
-): GaSyncWindow {
+): AnalyticsSyncWindow {
   const to = todayInZone(now, timeZone);
   return { from: addDays(to, -(GA_INCREMENTAL_DAYS - 1)), to };
 }
@@ -80,7 +81,7 @@ export function backfillWindows(
   now: Date,
   backfillMonths: number,
   timeZone?: string | null,
-): GaSyncWindow[] {
+): AnalyticsSyncWindow[] {
   const today = todayInZone(now, timeZone);
   const [year, month, day] = today.split("-").map(Number) as [
     number,
@@ -95,7 +96,7 @@ export function backfillWindows(
     start.setUTCDate(0);
   }
 
-  const windows: GaSyncWindow[] = [];
+  const windows: AnalyticsSyncWindow[] = [];
   let from = isoDay(start);
   while (from <= today) {
     const [y, m] = from.split("-").map(Number) as [number, number];
@@ -115,9 +116,9 @@ export function backfillWindows(
  * fetched again because it may be partial, and so is everything after it.
  */
 export function windowsToFetch(
-  windows: GaSyncWindow[],
+  windows: AnalyticsSyncWindow[],
   stored: { first: string; last: string } | null,
-): GaSyncWindow[] {
+): AnalyticsSyncWindow[] {
   if (!stored) return windows;
   const firstMonthStart = `${stored.first.slice(0, 7)}-01`;
   const lastMonthStart = `${stored.last.slice(0, 7)}-01`;
@@ -126,10 +127,11 @@ export function windowsToFetch(
   );
 }
 
-function addNotes(notes: GaSyncNotes, more: GaSyncNotes) {
+function addNotes(notes: AnalyticsSyncNotes, more: AnalyticsSyncNotes) {
   notes.sampled ||= more.sampled;
   notes.thresholded ||= more.thresholded;
   notes.otherRow ||= more.otherRow;
+  if (more.segmentEmpty) notes.segmentEmpty = true;
 }
 
 /** Path without query string and fragment; case is kept in the archive. */
@@ -142,17 +144,17 @@ function storedPath(path: string): string {
  * that the source no longer returns for a refetched day (withheld since) is
  * removed, so a window always shows what the source answered last.
  */
-export async function syncGaWindow(args: {
-  property: GaSyncProperty;
+export async function syncWindow(args: {
+  property: SyncedSource;
   provider: AnalyticsProvider;
-  window: GaSyncWindow;
+  window: AnalyticsSyncWindow;
   matchPage: (host: string, path: string) => number | null;
   runAt: Date;
-  notes: GaSyncNotes;
+  notes: AnalyticsSyncNotes;
 }): Promise<{ dailyRows: number; landingPageRows: number }> {
   const { property, provider, window, matchPage, runAt, notes } = args;
   const site = {
-    siteId: property.propertyId,
+    siteId: property.siteId,
     timeZone: property.timeZone ?? null,
   };
 
@@ -173,9 +175,12 @@ export async function syncGaWindow(args: {
     if (known) {
       known.sessions += row.sessions;
       known.activeUsers += row.activeUsers;
-      known.engagedSessions += row.engagedSessions;
-      known.keyEvents += row.keyEvents;
-      known.revenue += row.revenue;
+      known.engagedSessions = sumNullable(
+        known.engagedSessions,
+        row.engagedSessions,
+      );
+      known.keyEvents = sumNullable(known.keyEvents, row.keyEvents);
+      known.revenue = sumNullable(known.revenue, row.revenue);
     } else {
       landing.set(key, { ...row, landingPath });
     }
@@ -185,15 +190,19 @@ export async function syncGaWindow(args: {
     pageId: matchPage(row.host, row.landingPath),
   }));
 
-  await gaDailyRepo.upsertDailyRows(property.id, daily.rows, runAt);
-  await gaDailyRepo.upsertLandingPageRows(property.id, landingRows, runAt);
-  await gaDailyRepo.deleteStaleDailyRows(
+  await analyticsDailyRepo.upsertDailyRows(property.id, daily.rows, runAt);
+  await analyticsDailyRepo.upsertLandingPageRows(
+    property.id,
+    landingRows,
+    runAt,
+  );
+  await analyticsDailyRepo.deleteStaleDailyRows(
     property.id,
     window.from,
     window.to,
     runAt,
   );
-  await gaDailyRepo.deleteStaleLandingPageRows(
+  await analyticsDailyRepo.deleteStaleLandingPageRows(
     property.id,
     window.from,
     window.to,
@@ -208,34 +217,34 @@ async function loadMatcher(projectId: number) {
   return createLandingPageMatcher(pages.map((p) => ({ id: p.id, url: p.url })));
 }
 
-export type GaSyncResult = {
+export type AnalyticsSyncResult = {
   windows: number;
   dailyRows: number;
   landingPageRows: number;
-  notes: GaSyncNotes;
+  notes: AnalyticsSyncNotes;
 };
 
 /** One backfill: month by month back to `backfillMonths`. */
-export async function runGaBackfill(args: {
-  property: GaSyncProperty;
+export async function runBackfill(args: {
+  property: SyncedSource;
   provider: AnalyticsProvider;
   now?: Date;
   /** Days already stored; their months are not fetched again. */
   stored?: { first: string; last: string } | null;
   onProgress?: (done: number, total: number) => Promise<void> | void;
-}): Promise<GaSyncResult> {
+}): Promise<AnalyticsSyncResult> {
   const now = args.now ?? new Date();
   const windows = windowsToFetch(
     backfillWindows(now, args.property.backfillMonths, args.property.timeZone),
     args.stored ?? null,
   );
   const matchPage = await loadMatcher(args.property.projectId);
-  const notes = { ...EMPTY_GA_SYNC_NOTES };
+  const notes = { ...EMPTY_ANALYTICS_SYNC_NOTES };
   let dailyRows = 0;
   let landingPageRows = 0;
 
   for (const [index, window] of windows.entries()) {
-    const counts = await syncGaWindow({
+    const counts = await syncWindow({
       property: args.property,
       provider: args.provider,
       window,
@@ -249,23 +258,23 @@ export async function runGaBackfill(args: {
   }
 
   log.info(
-    { projectGaPropertyId: args.property.id, windows: windows.length },
+    { analyticsSourceId: args.property.id, windows: windows.length },
     "analytics backfill finished",
   );
   return { windows: windows.length, dailyRows, landingPageRows, notes };
 }
 
 /** One incremental run: the last four days, replaced. */
-export async function runGaIncremental(args: {
-  property: GaSyncProperty;
+export async function runIncremental(args: {
+  property: SyncedSource;
   provider: AnalyticsProvider;
   now?: Date;
-}): Promise<GaSyncResult> {
+}): Promise<AnalyticsSyncResult> {
   const now = args.now ?? new Date();
   const window = incrementalWindow(now, args.property.timeZone);
   const matchPage = await loadMatcher(args.property.projectId);
-  const notes = { ...EMPTY_GA_SYNC_NOTES };
-  const counts = await syncGaWindow({
+  const notes = { ...EMPTY_ANALYTICS_SYNC_NOTES };
+  const counts = await syncWindow({
     property: args.property,
     provider: args.provider,
     window,
@@ -281,13 +290,13 @@ export async function runGaIncremental(args: {
  * written, after pages were discovered. Returns how many landing pages matched
  * now.
  */
-export async function rematchGaLandingPages(
-  projectId: number,
-): Promise<number> {
-  const property = await gaPropertyRepo.findByProjectId(projectId);
+export async function rematchLandingPages(projectId: number): Promise<number> {
+  const property = await analyticsSourceRepo.findByProjectId(projectId);
   if (!property) return 0;
 
-  const unmatched = await gaDailyRepo.distinctUnmatchedLandings(property.id);
+  const unmatched = await analyticsDailyRepo.distinctUnmatchedLandings(
+    property.id,
+  );
   if (unmatched.length === 0) return 0;
 
   const matchPage = await loadMatcher(projectId);
@@ -301,6 +310,6 @@ export async function rematchGaLandingPages(
     const pageId = matchPage(row.host, row.landingPath);
     if (pageId !== null) assignments.push({ ...row, pageId });
   }
-  await gaDailyRepo.assignPageIds(property.id, assignments);
+  await analyticsDailyRepo.assignPageIds(property.id, assignments);
   return assignments.length;
 }

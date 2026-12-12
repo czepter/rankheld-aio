@@ -44,7 +44,7 @@ The client id, the client secret, `GSC_TOKEN_ENC_KEY` and `OAUTH_STATE_SECRET` a
 
 Only aggregated, organic-search data. The channel group `Organic Search` is the only one ever requested for the stored data. Nothing at user level is read: no user ids, client ids, user properties, demographics or per-visitor events. A test checks every request the sync and the reports can send against an allow-list of dimensions and metrics.
 
-Stored per day (hypertables `ga_daily` and `ga_daily_landing_page`):
+Stored per day (hypertables `analytics_daily` and `analytics_daily_landing_page`):
 
 - sessions, active users, engaged sessions, key events and revenue per day
 - the same per host and landing page, matched to the pages Rankheld knows

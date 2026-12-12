@@ -15,7 +15,7 @@ export type GaAuthExpiredNotificationTrigger =
 
 export type NotifyGaAuthExpiredArgs = {
   projectId: number;
-  projectGaPropertyId: number;
+  analyticsSourceId: number;
   trigger: GaAuthExpiredNotificationTrigger;
 };
 
@@ -23,7 +23,7 @@ type NotifyGaAuthExpiredDependencies = {
   baseUrl?: string;
   markReauthRequired?: typeof markGaConnectionReauthRequired;
   loadContext?: (
-    args: Pick<NotifyGaAuthExpiredArgs, "projectId" | "projectGaPropertyId">,
+    args: Pick<NotifyGaAuthExpiredArgs, "projectId" | "analyticsSourceId">,
   ) => Promise<GaAuthExpiredNotificationContext | null>;
   reserveNotification?: (key: string, ttlSeconds: number) => Promise<boolean>;
   releaseNotification?: (key: string) => Promise<void>;
@@ -80,7 +80,7 @@ export async function notifyGaAuthExpired(
   try {
     await markReauthRequired({
       projectId: args.projectId,
-      projectGaPropertyId: args.projectGaPropertyId,
+      analyticsSourceId: args.analyticsSourceId,
     });
   } catch (error) {
     log.error(
@@ -98,7 +98,7 @@ export async function notifyGaAuthExpired(
   try {
     context = await loadContext({
       projectId: args.projectId,
-      projectGaPropertyId: args.projectGaPropertyId,
+      analyticsSourceId: args.analyticsSourceId,
     });
   } catch (error) {
     log.error({ err: error, trigger: args.trigger }, "context lookup failed");

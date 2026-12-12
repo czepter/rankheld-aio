@@ -1,6 +1,6 @@
 import {
-  EMPTY_GA_SYNC_NOTES,
-  type GaSyncNotes,
+  EMPTY_ANALYTICS_SYNC_NOTES,
+  type AnalyticsSyncNotes,
 } from "~~/shared/utils/analytics-metrics";
 
 import {
@@ -72,7 +72,7 @@ async function fetchAllRows(
   transport: GaTransport,
   propertyId: string,
   build: (offset: number) => GaRunReportRequest,
-  notes: GaSyncNotes,
+  notes: AnalyticsSyncNotes,
 ) {
   const rows: GaReportResponse["rows"] = [];
   let offset = 0;
@@ -125,7 +125,7 @@ export function createGoogleProvider(
     },
 
     async fetchDaily(site, window) {
-      const notes = { ...EMPTY_GA_SYNC_NOTES };
+      const notes = { ...EMPTY_ANALYTICS_SYNC_NOTES };
       const rows = await fetchAllRows(
         transport,
         site.siteId,
@@ -142,7 +142,7 @@ export function createGoogleProvider(
     },
 
     async fetchLandingPages(site, window) {
-      const notes = { ...EMPTY_GA_SYNC_NOTES };
+      const notes = { ...EMPTY_ANALYTICS_SYNC_NOTES };
       const rows = await fetchAllRows(
         transport,
         site.siteId,

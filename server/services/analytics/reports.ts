@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import * as gaConnectionRepo from "#server/repositories/ga-connection.repo";
-import * as gaPropertyRepo from "#server/repositories/ga-property.repo";
+import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import { getRedis } from "#server/infra/redis";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
@@ -501,7 +501,7 @@ export async function runAnalyticsReport(
     throw new ServiceError(404, "Unknown analytics report");
   }
   const project = await requireOwnedProject(userId, projectCuid);
-  const property = await gaPropertyRepo.findByProjectIdWithConnection(
+  const property = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );
   const gate = gateOfProperty(property);
@@ -532,7 +532,7 @@ export async function runAnalyticsReport(
     );
     const result = await DEFINITIONS[report]({
       transport,
-      propertyId: property.propertyId,
+      propertyId: property.siteId,
       params,
     });
     const answer: AnalyticsReportResult = {

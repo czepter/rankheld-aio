@@ -13,8 +13,8 @@ import {
   GA_ORGANIC_CHANNEL,
 } from "../ga-fields";
 
-vi.mock("#server/repositories/ga-daily.repo", () => ({}));
-vi.mock("#server/repositories/ga-property.repo", () => ({}));
+vi.mock("#server/repositories/analytics-daily.repo", () => ({}));
+vi.mock("#server/repositories/analytics-source.repo", () => ({}));
 vi.mock("#server/repositories/page.repo", () => ({}));
 
 describe("incrementalWindow", () => {

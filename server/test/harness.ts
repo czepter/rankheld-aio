@@ -86,9 +86,10 @@ const TABLES = [
   "gsc_connections",
   // Google Analytics (RANKH-65). They cascade from "projects"/"user" too;
   // named so a fixture that inserts into them can never leave rows behind.
-  "ga_daily_landing_page",
-  "ga_daily",
-  "project_ga_properties",
+  "analytics_daily_landing_page",
+  "analytics_daily",
+  "project_analytics_sources",
+  "analytics_token_connections",
   "ga_connections",
   "projects",
   "user",

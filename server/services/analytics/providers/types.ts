@@ -1,4 +1,7 @@
-import type { GaSyncNotes } from "~~/shared/utils/analytics-metrics";
+import type {
+  AnalyticsSyncNotes,
+  AnalyticsTotals,
+} from "~~/shared/utils/analytics-metrics";
 
 /**
  * What an analytics source has to offer. The sync, the connect flow and the
@@ -22,13 +25,7 @@ export type AnalyticsSite = {
 export type AnalyticsSiteRef = { siteId: string; timeZone: string | null };
 
 /** Organic search numbers of one archive row. */
-export type AnalyticsCounts = {
-  sessions: number;
-  activeUsers: number;
-  engagedSessions: number;
-  keyEvents: number;
-  revenue: number;
-};
+export type AnalyticsCounts = AnalyticsTotals;
 
 export type AnalyticsDailyRow = AnalyticsCounts & { date: string };
 
@@ -39,7 +36,7 @@ export type AnalyticsLandingRow = AnalyticsCounts & {
   landingPath: string;
 };
 
-export type AnalyticsFetch<Row> = { rows: Row[]; notes: GaSyncNotes };
+export type AnalyticsFetch<Row> = { rows: Row[]; notes: AnalyticsSyncNotes };
 
 /** The request budget of a source, for the shared rate limiter. */
 export type AnalyticsRateLimit = {

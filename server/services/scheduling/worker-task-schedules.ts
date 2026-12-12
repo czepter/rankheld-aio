@@ -130,7 +130,7 @@ export const workerTaskScheduleDefinitions = [
   // the sync at 04:30).
   {
     id: "ga-incremental",
-    label: "Google Analytics sync",
+    label: "Analytics sync",
     taskName: "ga-incremental",
     cronExpression: "30 4 * * *",
   },
@@ -657,7 +657,7 @@ export async function triggerWorkerTaskSchedule(
         await taskQueues.gaIncremental.add(
           jobId,
           {
-            projectGaPropertyId: property.id,
+            analyticsSourceId: property.id,
             projectId: property.projectId,
             triggeredBy,
           },

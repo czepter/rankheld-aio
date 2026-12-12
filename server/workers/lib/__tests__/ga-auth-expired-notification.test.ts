@@ -7,7 +7,7 @@ import {
 } from "../ga-auth-expired-notification";
 
 vi.mock("#server/repositories/ga-connection.repo", () => ({}));
-vi.mock("#server/repositories/ga-property.repo", () => ({}));
+vi.mock("#server/repositories/analytics-source.repo", () => ({}));
 vi.mock("#server/infra/logger", () => {
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
   return { componentLogger: () => log };
@@ -47,7 +47,7 @@ function makeDeps() {
 
 const args = {
   projectId: 1,
-  projectGaPropertyId: 2,
+  analyticsSourceId: 2,
   trigger: "ga-incremental" as const,
 };
 

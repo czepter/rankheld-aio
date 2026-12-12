@@ -4,9 +4,9 @@ import { eq } from "drizzle-orm";
 import { db } from "#server/db";
 import {
   gaConnections,
-  gaDailyLandingPage,
+  analyticsDailyLandingPage,
   gscDailyQueryPage,
-  projectGaProperties,
+  projectAnalyticsSources,
   projects,
   searchOpportunities,
 } from "#server/db/schema.postgres";
@@ -82,9 +82,9 @@ describeIntegration("search opportunities (RANKH-66)", () => {
       date?: string;
     }>,
   ) {
-    await db.insert(gaDailyLandingPage).values(
+    await db.insert(analyticsDailyLandingPage).values(
       rows.map((row) => ({
-        projectGaPropertyId: gaPropertyRowId,
+        analyticsSourceId: gaPropertyRowId,
         date: row.date ?? "2026-07-01",
         host: row.host ?? "www.example.com",
         landingPath: row.path,
@@ -150,17 +150,18 @@ describeIntegration("search opportunities (RANKH-66)", () => {
       })
       .returning({ id: gaConnections.id });
     const [property] = await db
-      .insert(projectGaProperties)
+      .insert(projectAnalyticsSources)
       .values({
         projectId,
         gaConnectionId: connection!.id,
-        propertyId: "123456",
-        propertyName: "Example GA4",
+        provider: "google",
+        siteId: "123456",
+        siteName: "Example GA4",
         backfillStatus: "completed",
         lastSyncAt: FIXED_NOW,
         lastSyncStatus: "completed",
       })
-      .returning({ id: projectGaProperties.id });
+      .returning({ id: projectAnalyticsSources.id });
     gaPropertyRowId = property!.id;
   });
 
@@ -413,9 +414,9 @@ describeIntegration("search opportunities (RANKH-66)", () => {
     expect(await stored()).toHaveLength(1);
 
     await db
-      .update(projectGaProperties)
+      .update(projectAnalyticsSources)
       .set({ disconnectedAt: new Date(), gaConnectionId: null })
-      .where(eq(projectGaProperties.id, gaPropertyRowId));
+      .where(eq(projectAnalyticsSources.id, gaPropertyRowId));
 
     expect(
       await computeProjectSearchOpportunities(projectId, FIXED_NOW),
@@ -478,9 +479,9 @@ describeIntegration("search opportunities (RANKH-66)", () => {
     it("keeps the rows when the last sync failed", async () => {
       await rankOnce();
       await db
-        .update(projectGaProperties)
+        .update(projectAnalyticsSources)
         .set({ lastSyncStatus: "failed" })
-        .where(eq(projectGaProperties.id, gaPropertyRowId));
+        .where(eq(projectAnalyticsSources.id, gaPropertyRowId));
 
       expect(
         await computeProjectSearchOpportunities(projectId, FIXED_NOW),
@@ -492,9 +493,9 @@ describeIntegration("search opportunities (RANKH-66)", () => {
       await rankOnce();
       for (const backfillStatus of ["queued", "running", "failed"]) {
         await db
-          .update(projectGaProperties)
+          .update(projectAnalyticsSources)
           .set({ backfillStatus, lastSyncStatus: backfillStatus })
-          .where(eq(projectGaProperties.id, gaPropertyRowId));
+          .where(eq(projectAnalyticsSources.id, gaPropertyRowId));
         expect(
           await computeProjectSearchOpportunities(projectId, FIXED_NOW),
         ).toMatchObject({ status: "analytics_not_synced" });
@@ -573,7 +574,7 @@ describeIntegration("search opportunities (RANKH-66)", () => {
       ]);
       await computeProjectSearchOpportunities(projectId, FIXED_NOW);
       await db
-        .update(projectGaProperties)
+        .update(projectAnalyticsSources)
         .set({ disconnectedAt: new Date(), gaConnectionId: null });
 
       expect(await stored()).toHaveLength(1);
@@ -786,7 +787,7 @@ describeIntegration("search opportunities (RANKH-66)", () => {
     const text = statements.join("\n");
     expect(text).toContain("search_opportunities");
     expect(text).not.toMatch(/gsc_daily/);
-    expect(text).not.toMatch(/ga_daily/);
+    expect(text).not.toMatch(/analytics_daily/);
   });
 
   it("issues the same number of statements for 10 and for 1,000 candidate pages", async () => {
@@ -816,7 +817,7 @@ describeIntegration("search opportunities (RANKH-66)", () => {
     expect(await stored()).toHaveLength(10);
 
     await db.delete(gscDailyQueryPage);
-    await db.delete(gaDailyLandingPage);
+    await db.delete(analyticsDailyLandingPage);
     await seed(1000);
     await landing(1000);
     const large = await captureStatements(() =>

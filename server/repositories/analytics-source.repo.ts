@@ -3,29 +3,32 @@ import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "#server/db";
 import {
   gaConnections,
-  projectGaProperties,
+  projectAnalyticsSources,
   projects,
   user,
 } from "#server/db/schema.postgres";
 
-export type GaPropertyRow = typeof projectGaProperties.$inferSelect;
-export type NewGaProperty = typeof projectGaProperties.$inferInsert;
+export type AnalyticsSourceRow = typeof projectAnalyticsSources.$inferSelect;
+export type NewAnalyticsSource = typeof projectAnalyticsSources.$inferInsert;
 
-export async function insertProperty(
-  values: NewGaProperty,
-): Promise<GaPropertyRow | undefined> {
-  const rows = await db.insert(projectGaProperties).values(values).returning();
+export async function insertSource(
+  values: NewAnalyticsSource,
+): Promise<AnalyticsSourceRow | undefined> {
+  const rows = await db
+    .insert(projectAnalyticsSources)
+    .values(values)
+    .returning();
   return rows[0];
 }
 
-export async function updateProperty(
+export async function updateSource(
   id: number,
-  values: Partial<NewGaProperty>,
-): Promise<GaPropertyRow | undefined> {
+  values: Partial<NewAnalyticsSource>,
+): Promise<AnalyticsSourceRow | undefined> {
   const rows = await db
-    .update(projectGaProperties)
+    .update(projectAnalyticsSources)
     .set({ ...values, updatedAt: new Date() })
-    .where(eq(projectGaProperties.id, id))
+    .where(eq(projectAnalyticsSources.id, id))
     .returning();
   return rows[0];
 }
@@ -33,42 +36,42 @@ export async function updateProperty(
 /** A project has at most one property. */
 export async function findByProjectId(
   projectId: number,
-): Promise<GaPropertyRow | null> {
+): Promise<AnalyticsSourceRow | null> {
   const rows = await db
     .select()
-    .from(projectGaProperties)
-    .where(eq(projectGaProperties.projectId, projectId))
+    .from(projectAnalyticsSources)
+    .where(eq(projectAnalyticsSources.projectId, projectId))
     .limit(1);
   return rows[0] ?? null;
 }
 
 /** The property with its OAuth connection (null after a disconnect). */
 export async function findByProjectIdWithConnection(projectId: number) {
-  const property = await db.query.projectGaProperties.findFirst({
-    where: eq(projectGaProperties.projectId, projectId),
+  const property = await db.query.projectAnalyticsSources.findFirst({
+    where: eq(projectAnalyticsSources.projectId, projectId),
     with: { gaConnection: true },
   });
   return property ?? null;
 }
 
 export async function findByIdWithConnection(id: number) {
-  const property = await db.query.projectGaProperties.findFirst({
-    where: eq(projectGaProperties.id, id),
+  const property = await db.query.projectAnalyticsSources.findFirst({
+    where: eq(projectAnalyticsSources.id, id),
     with: { gaConnection: true },
   });
   return property ?? null;
 }
 
-export type GaPropertyWithConnection = NonNullable<
+export type AnalyticsSourceWithConnection = NonNullable<
   Awaited<ReturnType<typeof findByIdWithConnection>>
 >;
 
 export async function deleteByProjectIdReturning(
   projectId: number,
-): Promise<GaPropertyRow[]> {
+): Promise<AnalyticsSourceRow[]> {
   return db
-    .delete(projectGaProperties)
-    .where(eq(projectGaProperties.projectId, projectId))
+    .delete(projectAnalyticsSources)
+    .where(eq(projectAnalyticsSources.projectId, projectId))
     .returning()
     .execute();
 }
@@ -76,12 +79,12 @@ export async function deleteByProjectIdReturning(
 /** Properties that still reference one of the given connections. */
 export async function findByConnectionIds(
   connectionIds: number[],
-): Promise<GaPropertyRow[]> {
+): Promise<AnalyticsSourceRow[]> {
   if (connectionIds.length === 0) return [];
   return db
     .select()
-    .from(projectGaProperties)
-    .where(inArray(projectGaProperties.gaConnectionId, connectionIds))
+    .from(projectAnalyticsSources)
+    .where(inArray(projectAnalyticsSources.gaConnectionId, connectionIds))
     .execute();
 }
 
@@ -90,10 +93,10 @@ export async function findByConnectionIds(
  * the fan-out of the nightly sync.
  */
 export async function listActiveWithConnection() {
-  const rows = await db.query.projectGaProperties.findMany({
+  const rows = await db.query.projectAnalyticsSources.findMany({
     where: and(
-      isNull(projectGaProperties.disconnectedAt),
-      isNotNull(projectGaProperties.gaConnectionId),
+      isNull(projectAnalyticsSources.disconnectedAt),
+      isNotNull(projectAnalyticsSources.gaConnectionId),
     ),
     with: { gaConnection: true },
   });
@@ -105,20 +108,20 @@ export async function listActiveWithConnection() {
  * a sync: what a derived job (RANKH-66) fans out over.
  */
 export async function listSyncedConnectedProjects(): Promise<
-  Array<{ projectId: number; projectGaPropertyId: number }>
+  Array<{ projectId: number; analyticsSourceId: number }>
 > {
   const rows = await db
     .select({
-      projectId: projectGaProperties.projectId,
-      projectGaPropertyId: projectGaProperties.id,
+      projectId: projectAnalyticsSources.projectId,
+      analyticsSourceId: projectAnalyticsSources.id,
     })
-    .from(projectGaProperties)
+    .from(projectAnalyticsSources)
     .where(
       and(
-        isNull(projectGaProperties.disconnectedAt),
-        isNotNull(projectGaProperties.gaConnectionId),
-        isNotNull(projectGaProperties.lastSyncAt),
-        eq(projectGaProperties.lastSyncStatus, "completed"),
+        isNull(projectAnalyticsSources.disconnectedAt),
+        isNotNull(projectAnalyticsSources.gaConnectionId),
+        isNotNull(projectAnalyticsSources.lastSyncAt),
+        eq(projectAnalyticsSources.lastSyncStatus, "completed"),
       ),
     );
   return rows;
@@ -130,13 +133,13 @@ export async function setBackfillStatus(
   lastSyncStatus?: string,
 ): Promise<void> {
   await db
-    .update(projectGaProperties)
+    .update(projectAnalyticsSources)
     .set({
       backfillStatus,
       ...(lastSyncStatus ? { lastSyncStatus } : {}),
       updatedAt: new Date(),
     })
-    .where(eq(projectGaProperties.id, id))
+    .where(eq(projectAnalyticsSources.id, id))
     .execute();
 }
 
@@ -145,14 +148,14 @@ export async function markSyncCompleted(
   values: {
     lastSyncAt: Date;
     lastSyncStatus: string;
-    lastSyncNotes: GaPropertyRow["lastSyncNotes"];
+    lastSyncNotes: AnalyticsSourceRow["lastSyncNotes"];
     backfillStatus?: string;
   },
 ): Promise<void> {
   await db
-    .update(projectGaProperties)
+    .update(projectAnalyticsSources)
     .set({ ...values, updatedAt: new Date() })
-    .where(eq(projectGaProperties.id, id))
+    .where(eq(projectAnalyticsSources.id, id))
     .execute();
 }
 
@@ -161,9 +164,9 @@ export async function markSyncStatus(
   lastSyncStatus: string,
 ): Promise<void> {
   await db
-    .update(projectGaProperties)
+    .update(projectAnalyticsSources)
     .set({ lastSyncStatus, updatedAt: new Date() })
-    .where(eq(projectGaProperties.id, id))
+    .where(eq(projectAnalyticsSources.id, id))
     .execute();
 }
 
@@ -185,13 +188,13 @@ export type GaAuthExpiredNotificationContextRow = {
  */
 export async function findAuthExpiredNotificationContext(
   projectId: number,
-  projectGaPropertyId: number,
+  analyticsSourceId: number,
 ): Promise<GaAuthExpiredNotificationContextRow | null> {
   const rows = await db
     .select({
       projectCuid: projects.cuid,
       projectName: projects.name,
-      propertyName: projectGaProperties.propertyName,
+      propertyName: projectAnalyticsSources.siteName,
       ownerEmail: user.email,
       ownerName: user.name,
       ownerLocale: user.locale,
@@ -199,16 +202,16 @@ export async function findAuthExpiredNotificationContext(
       googleAccountEmail: gaConnections.googleAccountEmail,
       connectionUpdatedAt: gaConnections.updatedAt,
     })
-    .from(projectGaProperties)
-    .innerJoin(projects, eq(projectGaProperties.projectId, projects.id))
+    .from(projectAnalyticsSources)
+    .innerJoin(projects, eq(projectAnalyticsSources.projectId, projects.id))
     .innerJoin(user, eq(projects.userId, user.id))
     .innerJoin(
       gaConnections,
-      eq(projectGaProperties.gaConnectionId, gaConnections.id),
+      eq(projectAnalyticsSources.gaConnectionId, gaConnections.id),
     )
     .where(
       and(
-        eq(projectGaProperties.id, projectGaPropertyId),
+        eq(projectAnalyticsSources.id, analyticsSourceId),
         eq(projects.id, projectId),
       ),
     )
@@ -225,17 +228,17 @@ export async function listReauthRequiredByProjectIds(
   if (projectIds.length === 0) return [];
   const rows = await db
     .select({
-      projectId: projectGaProperties.projectId,
+      projectId: projectAnalyticsSources.projectId,
       reauthRequiredAt: gaConnections.reauthRequiredAt,
     })
-    .from(projectGaProperties)
+    .from(projectAnalyticsSources)
     .innerJoin(
       gaConnections,
-      eq(projectGaProperties.gaConnectionId, gaConnections.id),
+      eq(projectAnalyticsSources.gaConnectionId, gaConnections.id),
     )
     .where(
       and(
-        inArray(projectGaProperties.projectId, projectIds),
+        inArray(projectAnalyticsSources.projectId, projectIds),
         isNotNull(gaConnections.reauthRequiredAt),
       ),
     );

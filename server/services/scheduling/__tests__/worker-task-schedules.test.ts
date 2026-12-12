@@ -569,7 +569,7 @@ describe("worker task schedules", () => {
     });
     expect(add).toHaveBeenCalledWith(
       "ga-incremental-manual-1-1780783200000",
-      { projectGaPropertyId: 1, projectId: 100, triggeredBy: "admin-manual" },
+      { analyticsSourceId: 1, projectId: 100, triggeredBy: "admin-manual" },
       { jobId: "ga-incremental-manual-1-1780783200000" },
     );
   });
