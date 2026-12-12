@@ -6,6 +6,10 @@ import type {
   DomainSort,
   NumberRange,
 } from "~~/shared/types/domain-research";
+import {
+  normalizeSearchText,
+  normalizeTerms,
+} from "~~/shared/utils/domain-research-filters";
 import { DOMAIN_RESEARCH_PRICES } from "~~/shared/utils/domain-research-prices";
 import type { ResearchScope } from "~~/shared/utils/research-target";
 
@@ -51,22 +55,11 @@ export type DomainRequestTarget = {
 
 type Condition = unknown[];
 
-/** Terms: trimmed, lower case, `%` removed (it is the provider's wildcard), distinct, sorted. */
-export function normalizeTerms(list: readonly string[] | undefined): string[] {
-  const terms = (list ?? [])
-    .map((term) =>
-      term.replaceAll("%", " ").replace(/\s+/g, " ").trim().toLowerCase(),
-    )
-    .filter((term) => term !== "");
-  return [...new Set(terms)].sort();
-}
+export { normalizeTerms };
 
-function normalizeSearch(search: string | undefined): string {
-  return (search ?? "")
-    .replaceAll("%", " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
+/** `_` and `\` are wildcards of a like pattern too; `%` is already gone from a term. UNVERIFIED: the escape. */
+function escapeLike(term: string): string {
+  return term.replace(/[\\_]/g, "\\$&");
 }
 
 function escapeRegex(text: string): string {
@@ -123,6 +116,38 @@ export function scopeAddressPattern(
         : `${host}${pathGroup(page)}/?([?#].*)?$`;
     }
   }
+}
+
+/** A space, a `%` and everything outside ASCII, as an address holds it. */
+function encodeAddressText(text: string): string {
+  return text.replace(/[^\x21-\x24\x26-\x7e]/gu, (char) =>
+    encodeURIComponent(char),
+  );
+}
+
+/**
+ * The regular expression of the address search. The match is case-sensitive at
+ * the provider, so it starts with `(?i)`, and an address is held percent-encoded
+ * or as typed: `über`, `%C3%BCber` and `Über` all find `/über-uns` however the
+ * provider writes it. `%` is kept (it is only a wildcard of `like`). Null for a
+ * blank text.
+ */
+export function addressSearchPattern(
+  search: string | undefined,
+): string | null {
+  const typed = (search ?? "").trim();
+  if (typed === "") return null;
+  let decoded = typed;
+  try {
+    decoded = decodeURIComponent(typed);
+  } catch {
+    // a lone % stays as it is
+  }
+  const variants = [
+    ...new Set([typed, decoded, encodeAddressText(decoded)]),
+  ].sort();
+  const body = variants.map(escapeRegex).join("|");
+  return variants.length === 1 ? `(?i)${body}` : `(?i)(?:${body})`;
 }
 
 function rangeConditions(
@@ -190,13 +215,15 @@ function keywordConditions(p: RankedKeywordsParams): Condition[] {
   const pattern = scopeAddressPattern(p.target);
   if (pattern !== null) conditions.push([f.url, "regex", pattern]);
   for (const term of normalizeTerms(filters.include)) {
-    conditions.push([f.keyword, "ilike", `%${term}%`]);
+    conditions.push([f.keyword, "ilike", `%${escapeLike(term)}%`]);
   }
   for (const term of normalizeTerms(filters.exclude)) {
-    conditions.push([f.keyword, "not_ilike", `%${term}%`]);
+    conditions.push([f.keyword, "not_ilike", `%${escapeLike(term)}%`]);
   }
-  const search = normalizeSearch(p.search);
-  if (search !== "") conditions.push([f.keyword, "ilike", `%${search}%`]);
+  const search = normalizeSearchText(p.search);
+  if (search !== "") {
+    conditions.push([f.keyword, "ilike", `%${escapeLike(search)}%`]);
+  }
   conditions.push(
     ...rangeConditions(f.traffic, filters.traffic),
     ...rangeConditions(f.volume, filters.volume),
@@ -214,11 +241,6 @@ const KEYWORD_SORT_FIELD: Record<DomainKeywordSortKey, string> = {
   difficulty: DOMAIN_FIELD_PATHS.keywords.difficulty,
   cpc: DOMAIN_FIELD_PATHS.keywords.cpc,
 };
-
-/** Conditions the request needs: the cut-off check of the service uses this too. */
-export function keywordConditionCount(p: RankedKeywordsParams): number {
-  return keywordConditions(p).length;
-}
 
 export function buildRankedKeywordsRequest(
   p: RankedKeywordsParams,
@@ -254,10 +276,9 @@ function pageConditions(p: RelevantPagesParams): Condition[] {
   const conditions: Condition[] = [];
   const pattern = scopeAddressPattern(p.target);
   if (pattern !== null) conditions.push([f.url, "regex", pattern]);
-  const search = normalizeSearch(p.search);
-  // This endpoint has no `like`: contains is a regular expression.
-  if (search !== "")
-    conditions.push([f.url, "regex", `.*${escapeRegex(search)}.*`]);
+  // This endpoint has no `like`: contains is a regular expression (partial match).
+  const search = addressSearchPattern(p.search);
+  if (search !== null) conditions.push([f.url, "regex", search]);
   conditions.push(
     ...rangeConditions(f.traffic, filters.traffic),
     ...rangeConditions(f.keywordCount, filters.keywordCount),
@@ -269,10 +290,6 @@ const PAGE_SORT_FIELD: Record<DomainPageSortKey, string> = {
   traffic: DOMAIN_FIELD_PATHS.pages.traffic,
   keywordCount: DOMAIN_FIELD_PATHS.pages.keywordCount,
 };
-
-export function pageConditionCount(p: RelevantPagesParams): number {
-  return pageConditions(p).length;
-}
 
 export function buildRelevantPagesRequest(p: RelevantPagesParams): LabsRequest {
   const sort = p.sort ?? { key: "traffic", dir: "desc" };
@@ -302,6 +319,26 @@ export function buildDomainOverviewRequest(p: DomainOverviewParams) {
     language_code: p.languageCode.trim(),
     limit: 1,
   };
+}
+
+/**
+ * The longest value of a condition of a request, in characters. The service
+ * refuses a request above `maxConditionValueLength` before any call: a scope
+ * path of 2,000 characters would otherwise be a provider error at best.
+ */
+export function longestConditionValue(request: {
+  filters?: unknown[];
+}): number {
+  const filters = request.filters ?? [];
+  // One condition is sent as it is, several as `[a, "and", b]`.
+  const parts = typeof filters[0] === "string" ? [filters] : filters;
+  let longest = 0;
+  for (const part of parts) {
+    if (!Array.isArray(part)) continue;
+    const value = part[2];
+    if (typeof value === "string") longest = Math.max(longest, value.length);
+  }
+  return longest;
 }
 
 export type { LabsRequest };

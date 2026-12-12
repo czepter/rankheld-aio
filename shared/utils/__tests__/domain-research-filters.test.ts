@@ -36,6 +36,29 @@ describe("countFilterConditions", () => {
     ).toBe(3);
   });
 
+  it("counts equal terms once, however they were typed", () => {
+    expect(
+      countFilterConditions(
+        { include: ["Hotel", "hotel ", "HOTEL"], exclude: ["%", " % "] },
+        "subdomains",
+      ),
+    ).toBe(1);
+    // Nine typed, three distinct: under the limit of 8.
+    expect(
+      countFilterConditions(
+        { include: ["a", "A", "a ", "b", "B", "b ", "c", "C", "c "] },
+        "folder",
+      ),
+    ).toBe(4);
+  });
+
+  it("counts a search of only percent signs on the pages table, not on the keywords table", () => {
+    expect(countFilterConditions({ search: "%" }, "subdomains")).toBe(0);
+    expect(countFilterConditions({ search: "%" }, "subdomains", "pages")).toBe(
+      1,
+    );
+  });
+
   it("counts the text search once", () => {
     expect(countFilterConditions({ search: "hotel" }, "subdomains")).toBe(1);
     expect(countFilterConditions({ search: "  " }, "subdomains")).toBe(0);

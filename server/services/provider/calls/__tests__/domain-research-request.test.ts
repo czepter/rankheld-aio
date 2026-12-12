@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { domainResearchEstimate } from "../domain-research-price";
+import { countFilterConditions } from "~~/shared/utils/domain-research-filters";
 import {
+  addressSearchPattern,
   buildDomainOverviewRequest,
   buildRankedKeywordsRequest,
   buildRelevantPagesRequest,
+  longestConditionValue,
   scopeAddressPattern,
   type DomainRequestTarget,
   type RankedKeywordsParams,
@@ -32,6 +35,14 @@ const base = (
  * PARTIAL match, so the pattern is tested as it is sent, with no wrapper: it
  * has to carry its own anchors. A leading `(?i)` is the flag of the flavour.
  */
+/** Conditions in a `filters` array: one is sent as it is, several joined by "and". */
+const conditionsIn = (filters: unknown[] | undefined) =>
+  filters === undefined
+    ? 0
+    : typeof filters[0] === "string"
+      ? 1
+      : (filters.length + 1) / 2;
+
 const matches = (pattern: string | null, url: string) => {
   if (pattern === null) return false;
   const insensitive = pattern.startsWith("(?i)");
@@ -272,6 +283,90 @@ describe("ranked keywords request", () => {
     ]);
   });
 
+  it("escapes the wildcards of a like pattern in a term", () => {
+    const request = buildRankedKeywordsRequest(
+      base({ filters: { include: ["a_b"] }, search: "c_d" }),
+    );
+    expect(request.filters).toEqual([
+      ["keyword_data.keyword", "ilike", "%a\\_b%"],
+      "and",
+      ["keyword_data.keyword", "ilike", "%c\\_d%"],
+    ]);
+  });
+
+  it("sends equal terms once, however they were typed", () => {
+    const request = buildRankedKeywordsRequest(
+      base({ filters: { include: ["Hotel", " hotel ", "HOTEL", "%"] } }),
+    );
+    expect(request.filters).toEqual([
+      "keyword_data.keyword",
+      "ilike",
+      "%hotel%",
+    ]);
+  });
+
+  it("counts exactly the conditions it sends", () => {
+    const cases: [RankedKeywordsParams, number][] = [
+      [base(), 0],
+      [base({ filters: { include: ["a", "A", " a "] } }), 1],
+      [
+        base({
+          target: { host: "example.com", path: "/x", scope: "folder" },
+          filters: {
+            include: ["a", "b"],
+            exclude: ["c", "%"],
+            volume: { min: 1, max: 2 },
+            rank: { max: 3 },
+          },
+          search: "q",
+        }),
+        8,
+      ],
+      [base({ search: "%" }), 0],
+    ];
+    for (const [params, expected] of cases) {
+      const sent = buildRankedKeywordsRequest(params).filters;
+      const sentCount = conditionsIn(sent);
+      const counted = countFilterConditions(
+        { ...params.filters, search: params.search },
+        params.target.scope,
+      );
+      expect(sentCount).toBe(expected);
+      expect(counted).toBe(expected);
+    }
+    const pageParams = {
+      target: { host: "example.com", path: "", scope: "domain" as const },
+      locationCode: 2276,
+      languageCode: "de",
+      page: 1,
+      pageSize: 50,
+      filters: { traffic: { min: 1 } },
+      search: "%",
+    };
+    const sent = buildRelevantPagesRequest(pageParams).filters as unknown[];
+    expect(conditionsIn(sent)).toBe(
+      countFilterConditions(
+        { ...pageParams.filters, search: "%" },
+        "domain",
+        "pages",
+      ),
+    );
+  });
+
+  it("finds the longest value of a condition", () => {
+    expect(longestConditionValue({})).toBe(0);
+    const request = buildRankedKeywordsRequest(
+      base({
+        target: {
+          host: "example.com",
+          path: `/${"a".repeat(990)}`,
+          scope: "url",
+        },
+      }),
+    );
+    expect(longestConditionValue(request)).toBeGreaterThan(1000);
+  });
+
   it("builds one request for the same filters in another order", () => {
     const a = buildRankedKeywordsRequest(
       base({ filters: { include: ["b", "a", "A"] } }),
@@ -335,8 +430,50 @@ describe("relevant pages request", () => {
     expect(request.filters).toEqual([
       "page_address",
       "regex",
-      ".*blog/a\\.b.*",
+      "(?i)Blog/a\\.b",
     ]);
+  });
+
+  describe("address search", () => {
+    const addresses = [
+      "https://example.com/blog/post",
+      "https://example.com/%C3%BCber-uns",
+      "https://example.com/über-uns",
+      "https://example.com/Blog/Über",
+      "https://example.com/rabatt-100%25",
+      "https://example.com/a%20b",
+    ];
+    const found = (search: string) =>
+      addresses.filter((url) => matches(addressSearchPattern(search), url));
+
+    it("finds a page whatever the case of the text or of the address", () => {
+      expect(found("BLOG")).toEqual([
+        "https://example.com/blog/post",
+        "https://example.com/Blog/Über",
+      ]);
+      expect(found("blog/post")).toEqual(["https://example.com/blog/post"]);
+    });
+
+    it("finds über and %C3%BCber however the provider writes the address", () => {
+      expect(found("über")).toEqual([
+        "https://example.com/%C3%BCber-uns",
+        "https://example.com/über-uns",
+        "https://example.com/Blog/Über",
+      ]);
+      expect(found("%C3%BCber")).toEqual(found("über"));
+      expect(found("%c3%bcber")).toEqual(found("über"));
+    });
+
+    it("keeps a percent sign instead of mangling it", () => {
+      expect(found("100%")).toEqual(["https://example.com/rabatt-100%25"]);
+      expect(found("a b")).toEqual(["https://example.com/a%20b"]);
+    });
+
+    it("escapes regular expression characters and has no pattern for blank text", () => {
+      expect(addressSearchPattern("a.b+c")).toBe("(?i)a\\.b\\+c");
+      expect(addressSearchPattern("   ")).toBeNull();
+      expect(addressSearchPattern(undefined)).toBeNull();
+    });
   });
 });
 
