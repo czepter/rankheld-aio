@@ -161,12 +161,14 @@ export function createCwvRunEvent(
     best_practices: number;
     seo: number;
   },
+  device: "mobile" | "desktop" = "mobile",
 ): ProjectEvent {
   return {
     type: "cwv-run",
     timestamp: new Date().toISOString(),
     metadata: {
       page_url: pageUrl,
+      device,
       metrics,
       scores,
     },

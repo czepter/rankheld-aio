@@ -1,10 +1,9 @@
 import { asSystem } from "#server/services/context";
 import {
-  insertCwvRun,
-  insertFailedCwvRun,
   sampleProjectPages,
   touchProjectUpdatedAt,
 } from "#server/services/cwv/scheduled";
+import { recordCwvRun, recordFailedCwvRun } from "#server/services/cwv/runs";
 import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
 import { enqueueProjectRecommendations } from "#server/services/recommendations/enqueue";
 import { publishProjectEvent } from "#server/services/events/project-events";
@@ -12,11 +11,7 @@ import { missingRow, toJobError } from "../lib/job-failures";
 import { componentLogger } from "#server/infra/logger";
 import { jobLogger } from "../lib/job-logger";
 
-import {
-  extractBrowserlessPerformance,
-  hasAnyPerformanceMetric,
-  runLighthouse,
-} from "../lib/browserless";
+import { durationOf, eventMetrics, measureUrl } from "../lib/cwv-measure";
 /** Module-level for the Browserless helper; rebound per job in the processor. */
 const log = componentLogger("cwvScheduled");
 
@@ -31,9 +26,9 @@ interface CwvScheduledJob {
  * Lighthouse run for one page. The client checks the URL before the browser
  * sees it.
  */
-async function fetchBrowserlessPerformance(pageUrl: string): Promise<unknown> {
+async function measure(pageUrl: string) {
   try {
-    return await runLighthouse(pageUrl);
+    return await measureUrl(pageUrl, "mobile");
   } catch (error) {
     log.warn({ err: error, pageUrl }, "Lighthouse run failed");
     throw error;
@@ -91,34 +86,18 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
       try {
         log.debug({ pageId: page.id, url: page.url }, "running Lighthouse");
 
-        const lighthouseResult = await fetchBrowserlessPerformance(page.url);
+        const measurement = await measure(page.url);
+        const { metrics, scores } = measurement;
 
-        // Extract metrics and scores
-        const { metrics, scores } =
-          extractBrowserlessPerformance(lighthouseResult);
-
-        // No readable metric means a failed run, not a measurement of zero —
-        // see the same guard in cwv-on-discovery.ts. Handled by this loop's
-        // catch, which records the page as failed instead of storing a row of
-        // nulls the CWV report would read as a perfect score.
-        if (!hasAnyPerformanceMetric(metrics)) {
-          throw new Error("Lighthouse returned no metrics");
-        }
-
-        // Upsert into cwv_runs
-        const cwvRun = await insertCwvRun({
+        const cwvRun = await recordCwvRun({
           pageId: page.id,
           projectId,
           device: "mobile",
-          lcp: metrics.lcp ?? null,
-          fid: metrics.fid ?? null,
-          inp: metrics.inp ?? null,
-          cls: metrics.cls ?? null,
-          fcp: metrics.fcp ?? null,
-          performanceScore: scores.performanceScore,
-          accessibilityScore: scores.accessibilityScore,
-          bestPracticesScore: scores.bestPracticesScore,
-          seoScore: scores.seoScore,
+          metrics,
+          scores,
+          failedAudits: measurement.failedAudits,
+          lighthouseVersion: measurement.lighthouseVersion,
+          runDurationMs: measurement.durationMs,
         });
 
         // One line, not two: the run id and the metrics it recorded are the
@@ -126,11 +105,11 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
         log.debug(
           {
             pageId: page.id,
-            cwvRunCuid: cwvRun[0]?.cuid,
+            cwvRunCuid: cwvRun.cuid,
             lcp: metrics.lcp,
             fid: metrics.fid,
             cls: metrics.cls,
-            inp: metrics.inp,
+            tbt: metrics.tbt,
             performanceScore: scores.performanceScore,
           },
           "stored CWV run",
@@ -142,7 +121,8 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
           timestamp: new Date().toISOString(),
           metadata: {
             page_url: page.url,
-            metrics,
+            device: "mobile",
+            metrics: eventMetrics(metrics),
             scores: {
               performance: scores.performanceScore,
               accessibility: scores.accessibilityScore,
@@ -156,7 +136,7 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
         cwvRunResults.push({
           pageId: page.id,
           pageUrl: page.url,
-          cwvRunId: cwvRun[0]?.cuid,
+          cwvRunId: cwvRun.cuid,
           metrics,
           scores,
         });
@@ -172,10 +152,12 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
         // row ever and looked identical to a project nobody had measured.
         // The row has null metrics and is filtered out of the CWV report.
         try {
-          await insertFailedCwvRun({
+          await recordFailedCwvRun({
             pageId: page.id,
             projectId,
+            device: "mobile",
             errorMessage,
+            runDurationMs: durationOf(error),
           });
         } catch (writeError) {
           log.error(

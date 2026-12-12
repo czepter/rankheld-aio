@@ -19,13 +19,17 @@ import type {
   RecommendationStep,
   RecommendationStepKey,
 } from "~~/shared/types/recommendations";
+import { RETIRED_STEP_KEYS } from "~~/shared/types/recommendations";
 
 import type { MeasuredEffect } from "./effect";
 import { STEP_DEFINITIONS } from "./steps";
 import { EFFECT_HORIZON_DAYS, MAX_OPEN_CARDS } from "./types";
 
 const stepOrder = new Map(
-  STEP_DEFINITIONS.map((definition, index) => [definition.key as string, index]),
+  STEP_DEFINITIONS.map((definition, index) => [
+    definition.key as string,
+    index,
+  ]),
 );
 
 /** Steps in display order (the order of the step definitions). */
@@ -56,6 +60,10 @@ function toRule(row: ruleRepo.RecommendationRuleRow): RecommendationRule {
     path: row.path,
   };
 }
+
+/** A step no rule generates any more; it never reaches a card. */
+const isRetired = (key: string) =>
+  (RETIRED_STEP_KEYS as readonly string[]).includes(key);
 
 function toStep(row: stepRepo.RecommendationStepRow): RecommendationStep {
   return {
@@ -116,7 +124,9 @@ export async function getProjectRecommendations(
     possibleClicks: card.possibleClicks,
     basis: card.basis,
     signals: card.signals as RecommendationSignals,
-    steps: (stepsByCard.get(card.id) ?? []).map(toStep),
+    steps: (stepsByCard.get(card.id) ?? [])
+      .filter((step) => !isRetired(step.stepKey))
+      .map(toStep),
   }));
 
   const done: RecommendationDoneCard[] = doneCards.map((card) => {
@@ -128,7 +138,7 @@ export async function getProjectRecommendations(
       pageId: card.pageCuid,
       cutoff: card.doneAt ?? card.windowEnd,
       steps: (stepsByCard.get(card.id) ?? [])
-        .filter((step) => step.status === "done")
+        .filter((step) => step.status === "done" && !isRetired(step.stepKey))
         .map((step) => ({
           key: step.stepKey as RecommendationStepKey,
           params: step.params,

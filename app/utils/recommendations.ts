@@ -111,9 +111,8 @@ export function stepParams(
   if (cwv.status === "ok") {
     const metric = {
       "fix-lcp": cwv.lcp,
-      "fix-inp": cwv.inp,
       "fix-cls": cwv.cls,
-    }[step.key as "fix-lcp" | "fix-inp" | "fix-cls"];
+    }[step.key as "fix-lcp" | "fix-cls"];
     if (metric) {
       base.value =
         step.key === "fix-lcp"

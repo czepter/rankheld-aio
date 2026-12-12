@@ -364,7 +364,9 @@ export async function computeProjectRecommendations(
     });
     stepsByCard.set(row.cardId, list);
   }
-  const cardIdByUrl = new Map(existingOpen.map((card) => [card.pageUrl, card.id]));
+  const cardIdByUrl = new Map(
+    existingOpen.map((card) => [card.pageUrl, card.id]),
+  );
 
   /** The query a stored step judged; it keeps being judged while it exists. */
   const storedQuery = (pageUrl: string, key: StoredStep["key"]) => {

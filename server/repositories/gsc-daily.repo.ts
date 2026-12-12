@@ -596,6 +596,8 @@ export async function priorWindowClicksAndCtrWithCwvPerformance(
       cwvRuns,
       and(
         eq(cwvRuns.projectId, projectGscProperties.projectId),
+        // Mobile only, like every other reader of the score (RANKH-61).
+        eq(cwvRuns.device, "mobile"),
         gte(cwvRuns.capturedAt, cwvStart),
         lt(cwvRuns.capturedAt, cwvEndExclusive),
       ),

@@ -272,6 +272,22 @@ const QUEUE_DEFINITIONS = {
    * Idempotent deletes, so the default retry policy fits.
    */
   maintenance: { name: "maintenance", jobOptions: {} },
+
+  /**
+   * One Lighthouse measurement of a page of an audit run, at most 20 a run.
+   * Runs one at a time (concurrency 1, see workers/index.ts), as does every
+   * browser call of the worker (one browser slot). A measurement
+   * that failed is tried once more, later: the page may only have been busy.
+   */
+  auditLighthouse: {
+    name: "audit-lighthouse",
+    jobOptions: {
+      attempts: 2,
+      backoff: { type: "exponential", delay: 30_000 },
+      removeOnComplete: { age: 6 * HOUR, count: 200 },
+      removeOnFail: { age: 7 * DAY, count: 500 },
+    },
+  },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }

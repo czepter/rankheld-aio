@@ -17,7 +17,8 @@ export type EventType =
   | "serp-preview"
   | "audit-run-progress"
   | "audit-run-finished"
-  | "keyword-metrics-refresh";
+  | "keyword-metrics-refresh"
+  | "audit-lighthouse-progress";
 
 export interface PageDiscoveryEvent {
   type: "page-discovery";
@@ -34,6 +35,8 @@ export interface CwvRunEvent {
   timestamp: string;
   metadata: {
     page_url: string;
+    device: "mobile" | "desktop";
+    /** Carries no INP: a lab run has none (see LighthouseMetrics). */
     metrics: {
       LCP: number;
       FID: number;
@@ -227,6 +230,18 @@ export interface SerpPreviewEvent {
   };
 }
 
+/** Lighthouse measurements of an audit run, after one more has ended. */
+export interface AuditLighthouseProgressEvent {
+  type: "audit-lighthouse-progress";
+  timestamp: string;
+  metadata: {
+    run_cuid: string;
+    pending: number;
+    done: number;
+    failed: number;
+  };
+}
+
 export type ProjectEvent =
   | PageDiscoveryEvent
   | CwvRunEvent
@@ -244,4 +259,5 @@ export type ProjectEvent =
   | SerpPreviewEvent
   | AuditRunProgressEvent
   | AuditRunFinishedEvent
-  | KeywordMetricsRefreshEvent;
+  | KeywordMetricsRefreshEvent
+  | AuditLighthouseProgressEvent;

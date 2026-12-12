@@ -1,6 +1,7 @@
 /** Ending a run: its link graph, its summary and what older runs give up. */
 
 import * as findingRepo from "#server/repositories/audit-finding.repo";
+import * as lighthouseRepo from "#server/repositories/audit-lighthouse-run.repo";
 import * as frontierRepo from "#server/repositories/audit-frontier.repo";
 import * as linkRepo from "#server/repositories/audit-link.repo";
 import * as pageRepo from "#server/repositories/audit-page.repo";
@@ -189,6 +190,8 @@ export async function removeRunData(runId: number): Promise<void> {
   while ((await findingRepo.removeBatch(runId, DELETE_BATCH)) > 0);
   while ((await linkRepo.removeBatch(runId, DELETE_BATCH)) > 0);
   while ((await pageRepo.removeBatch(runId, DELETE_BATCH)) > 0);
+  // At most 20 rows, each with its payload.
+  await lighthouseRepo.removeByRun(runId);
   await frontierRepo.removeByRun(runId);
 }
 

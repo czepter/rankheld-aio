@@ -7,6 +7,7 @@ import {
   loadPropertyForDiscovery,
   touchPageLastSeen,
 } from "#server/services/pages/discovery";
+import { pagesDueForDesktop } from "#server/services/cwv/runs";
 import {
   recordFailedSitemapCrawl,
   recordSuccessfulSitemapCrawl,
@@ -565,6 +566,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       "emitting per-page follow-up jobs",
     );
 
+    const measuredPages: Array<{ pageId: number; pageUrl: string }> = [];
     for (const url of urlsToProcess) {
       try {
         const page = await findPageByUrl(projectId, url);
@@ -579,11 +581,37 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
             await queues.cwvOnDiscovery.add(`cwv-on-discovery-${page.id}`, {
               pageId: page.id,
               pageUrl: url,
+              device: "mobile",
             });
+            measuredPages.push({ pageId: page.id, pageUrl: url });
           }
         }
       } catch (error) {
         log.warn({ err: error, url }, "failed to emit per-page follow-up job");
+      }
+    }
+
+    // Desktop is measured on a page when its last desktop run is old, not on
+    // every discovery: the worker has one browser slot and mobile already uses it.
+    if (measuredPages.length > 0) {
+      try {
+        const due = new Set(
+          await pagesDueForDesktop(
+            projectId,
+            measuredPages.map(({ pageId }) => pageId),
+          ),
+        );
+        for (const { pageId, pageUrl } of measuredPages) {
+          if (!due.has(pageId)) continue;
+          // One job per page at a time, however often discovery runs.
+          await queues.cwvOnDiscovery.add(
+            `cwv-on-discovery-desktop-${pageId}`,
+            { pageId, pageUrl, device: "desktop" },
+            { jobId: `cwv-desktop-${pageId}` },
+          );
+        }
+      } catch (error) {
+        log.warn({ err: error }, "failed to emit the desktop CWV jobs");
       }
     }
 

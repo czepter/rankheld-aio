@@ -65,6 +65,8 @@ globalThis.__dbClient = db.$client;
  * re-migration mid-run.
  */
 const TABLES = [
+  "audit_lighthouse_runs",
+  "cwv_run_details",
   "recommendation_steps",
   "recommendation_cards",
   "recommendation_rules",

@@ -156,6 +156,19 @@ export async function findById(pageId: number): Promise<PageRow | null> {
   return rows[0] ?? null;
 }
 
+/** A project's page by its public id. */
+export async function findByProjectAndCuid(
+  projectId: number,
+  cuid: string,
+): Promise<PageRow | null> {
+  const rows = await db
+    .select()
+    .from(pages)
+    .where(and(eq(pages.projectId, projectId), eq(pages.cuid, cuid)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
 /**
  * ADDITIVE (sub-project 5): a single project page by exact url match. Moved
  * verbatim from the identical `db.query.pages.findFirst({ where: and(eq(

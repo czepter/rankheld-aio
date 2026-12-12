@@ -141,6 +141,25 @@ export async function update(
     .where(eq(auditRuns.id, id));
 }
 
+/**
+ * Replaces one key of the summary, leaving the rest. A statement of its own:
+ * the counters of a run's Lighthouse measurements change while no worker owns
+ * the run.
+ */
+export async function setSummaryPart(
+  id: number,
+  key: string,
+  value: unknown,
+): Promise<void> {
+  await db
+    .update(auditRuns)
+    .set({
+      summary: sql`coalesce(${auditRuns.summary}, '{}'::jsonb) || jsonb_build_object(${key}::text, ${JSON.stringify(value)}::jsonb)`,
+      updatedAt: new Date(),
+    })
+    .where(eq(auditRuns.id, id));
+}
+
 export async function requestCancel(id: number, now: Date): Promise<void> {
   await db
     .update(auditRuns)

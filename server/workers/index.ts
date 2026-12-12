@@ -34,6 +34,7 @@ import { processSiteAudit } from "./processors/site-audit";
 import { processSiteAuditTick } from "./processors/site-audit-tick";
 import { processDailyMaintenance } from "./processors/daily-maintenance";
 import { processKeywordMetricsRefresh } from "./processors/keyword-metrics-refresh";
+import { processAuditLighthouse } from "./processors/audit-lighthouse";
 import { MAX_RESUMES, maxConcurrentRuns } from "#server/services/audit/limits";
 import {
   scheduleDailyPageDiscovery,
@@ -146,6 +147,10 @@ export async function startWorkers() {
   );
 
   queueWorkers.push(createWorker("maintenance", processDailyMaintenance, 1));
+  // One at a time, like every browser call of this worker (one browser slot).
+  queueWorkers.push(
+    createWorker("audit-lighthouse", processAuditLighthouse, 1),
+  );
 
   log.info({ workers: queueWorkers.length }, "queue processors registered");
 

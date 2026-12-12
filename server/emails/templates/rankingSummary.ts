@@ -93,7 +93,6 @@ const STEP_STRINGS = {
   "expand-content": "stepExpandContent",
   "add-alt-texts": "stepAddAltTexts",
   "fix-lcp": "stepFixLcp",
-  "fix-inp": "stepFixInp",
   "fix-cls": "stepFixCls",
 } as const;
 

@@ -52,3 +52,19 @@ export async function publishFinished(
     { persist: false },
   );
 }
+
+export async function publishLighthouseProgress(
+  publish: PublishAuditEvent,
+  run: Pick<AuditRunRow, "projectId" | "cuid">,
+  counts: { pending: number; done: number; failed: number },
+): Promise<void> {
+  await publish(
+    run.projectId,
+    {
+      type: "audit-lighthouse-progress",
+      timestamp: new Date().toISOString(),
+      metadata: { run_cuid: run.cuid, ...counts },
+    },
+    { persist: false },
+  );
+}

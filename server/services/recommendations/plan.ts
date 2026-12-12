@@ -1,7 +1,8 @@
-import type {
-  RecommendationNextCheck,
-  RecommendationSource,
-  RecommendationStepKey,
+import {
+  RETIRED_STEP_KEYS,
+  type RecommendationNextCheck,
+  type RecommendationSource,
+  type RecommendationStepKey,
 } from "~~/shared/types/recommendations";
 
 import type { StepEvaluation } from "./types";
@@ -94,8 +95,13 @@ const toWrite = (
 const clampDoneAt = (evidenceDate: string, firstSeenDate?: string): string =>
   firstSeenDate && evidenceDate < firstSeenDate ? firstSeenDate : evidenceDate;
 
-/** A card is done when it has steps and every one is done. */
-function outcomeOf(steps: readonly StepWrite[]): CardOutcome {
+/** Retired steps are not work: they never decide a card's state or date. */
+const isLive = (step: { key: RecommendationStepKey }) =>
+  !RETIRED_STEP_KEYS.includes(step.key);
+
+/** A card is done when it has live steps and every one is done. */
+function outcomeOf(allSteps: readonly StepWrite[]): CardOutcome {
+  const steps = allSteps.filter(isLive);
   if (steps.length > 0 && steps.every((step) => step.status === "done")) {
     return { state: "done", doneAt: latest(steps.map((step) => step.doneAt)) };
   }
@@ -192,6 +198,13 @@ export function planCards<Candidate>(
     // Steps of a definition that no longer exists stay as they were.
     for (const leftover of stored.values()) steps.push({ ...leftover });
 
+    // A card that holds nothing but retired steps has nothing left to do and
+    // nothing was done: it goes, like a card where nothing was done.
+    if (!steps.some(isLive)) {
+      entries.push({ kind: "delete", id: existing.id, pageUrl });
+      continue;
+    }
+
     entries.push({
       kind: "update",
       id: existing.id,
@@ -205,7 +218,9 @@ export function planCards<Candidate>(
   for (const card of input.existingOpen) {
     if (candidateUrls.has(card.pageUrl)) continue;
 
-    const done = card.steps.filter((step) => step.status === "done");
+    const done = card.steps.filter(
+      (step) => isLive(step) && step.status === "done",
+    );
     if (done.length === 0) {
       entries.push({ kind: "delete", id: card.id, pageUrl: card.pageUrl });
       continue;

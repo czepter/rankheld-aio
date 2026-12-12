@@ -356,7 +356,9 @@ describeIntegration("processPageDiscovery", () => {
 
     // Status-check + CWV jobs fan out per discovered page (project cwvEnabled defaults true).
     expect(pageStatusCheckAddMock).toHaveBeenCalledTimes(3);
-    expect(cwvOnDiscoveryAddMock).toHaveBeenCalledTimes(3);
+    // RE-RECORDED (RANKH-61): a page without a desktop run in the last 28 days
+    // also gets a desktop job, so three pages make six.
+    expect(cwvOnDiscoveryAddMock).toHaveBeenCalledTimes(6);
     expect(pageStatusCheckAddMock).toHaveBeenCalledWith(
       `page-status-check-${pricingPage.id}`,
       { pageId: pricingPage.id },
@@ -366,10 +368,25 @@ describeIntegration("processPageDiscovery", () => {
     );
     expect(cwvOnDiscoveryAddMock).toHaveBeenCalledWith(
       `cwv-on-discovery-${pricingPage.id}`,
-      { pageId: pricingPage.id, pageUrl: "https://example.com/pricing" },
+      {
+        pageId: pricingPage.id,
+        pageUrl: "https://example.com/pricing",
+        device: "mobile",
+      },
       // RE-RECORDED: the fan-out no longer restates retry/retention. Both are
       // the target queue's defaultJobOptions now (server/workers/queues.ts),
       // which is also where the fan-out's retry semantics are now asserted.
+    );
+
+    expect(cwvOnDiscoveryAddMock).toHaveBeenCalledWith(
+      `cwv-on-discovery-desktop-${pricingPage.id}`,
+      {
+        pageId: pricingPage.id,
+        pageUrl: "https://example.com/pricing",
+        device: "desktop",
+      },
+      // One desktop job per page at a time, however often discovery runs.
+      { jobId: `cwv-desktop-${pricingPage.id}` },
     );
 
     const events = await db
@@ -961,7 +978,8 @@ describeIntegration("processPageDiscovery", () => {
     expect(allPages).toHaveLength(1); // no duplicate row
 
     expect(pageStatusCheckAddMock).toHaveBeenCalledTimes(2); // once per run, no dedup guard
-    expect(cwvOnDiscoveryAddMock).toHaveBeenCalledTimes(2);
+    // One mobile and one desktop job per run; no desktop run was stored in between.
+    expect(cwvOnDiscoveryAddMock).toHaveBeenCalledTimes(4);
   });
 
   // -------------------------------------------------------------------

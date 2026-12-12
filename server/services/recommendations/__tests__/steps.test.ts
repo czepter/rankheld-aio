@@ -58,7 +58,6 @@ describe("step definitions", () => {
       "expand-content",
       "add-alt-texts",
       "fix-lcp",
-      "fix-inp",
       "fix-cls",
     ]);
   });
@@ -206,7 +205,6 @@ describe("step definitions", () => {
     });
     it("is not judged without a run or a value", () => {
       expect(step("fix-lcp").evaluate(facts())).toBeNull();
-      expect(step("fix-inp").evaluate(facts({ cwv: cwv("poor") }))).toBeNull();
     });
   });
 });

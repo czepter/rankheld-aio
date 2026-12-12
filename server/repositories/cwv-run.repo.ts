@@ -16,6 +16,26 @@ export type CwvRunInsert = typeof cwvRuns.$inferInsert;
 export type CwvRunRow = typeof cwvRuns.$inferSelect;
 
 /**
+ * The readers below answer for mobile only. `cwv_runs` also holds desktop
+ * runs (RANKH-61), and every number they feed (the report, the OnPage
+ * rollup, the attention counts, the snapshots) was mobile before desktop
+ * existed and keeps that meaning. Desktop is read through
+ * `cwv-run-detail.repo.ts` and `listLatestByPageAndDevice`.
+ */
+const isMobile = eq(cwvRuns.device, "mobile");
+
+/**
+ * A lab run has no INP: Lighthouse measures without user input, so what the
+ * column may hold is not a field value, and showing it as INP would say
+ * something no measurement supports. Readers return `null` until a field
+ * data source exists; TBT is the lab metric for responsiveness.
+ */
+const hideLabInp = <Row extends { inp: number | null }>(row: Row): Row => ({
+  ...row,
+  inp: null,
+});
+
+/**
  * Insert one `cwv_runs` row. Always an append — no conflict target exists on
  * this table, and none of this repository's callers ever upsert.
  */
@@ -65,18 +85,20 @@ function recentRunsLowerBound(now: Date = new Date()): Date {
 export async function listByProjectIdOrderedByCapturedAtDesc(
   projectId: number,
 ): Promise<CwvRunRow[]> {
-  return db
+  const rows = await db
     .select()
     .from(cwvRuns)
     .where(
       and(
         eq(cwvRuns.projectId, projectId),
+        isMobile,
         gte(cwvRuns.capturedAt, recentRunsLowerBound()),
         isNull(cwvRuns.errorMessage),
       ),
     )
     .orderBy(desc(cwvRuns.capturedAt))
     .execute();
+  return rows.map(hideLabInp);
 }
 
 /**
@@ -89,7 +111,7 @@ export async function listVitalsByProjectInRange(
   from: Date,
   to: Date,
 ) {
-  return db
+  const rows = await db
     .select({
       pageId: cwvRuns.pageId,
       capturedAt: cwvRuns.capturedAt,
@@ -101,12 +123,14 @@ export async function listVitalsByProjectInRange(
     .where(
       and(
         eq(cwvRuns.projectId, projectId),
+        isMobile,
         gte(cwvRuns.capturedAt, from),
         lt(cwvRuns.capturedAt, to),
         isNull(cwvRuns.errorMessage),
       ),
     )
     .execute();
+  return rows.map(hideLabInp);
 }
 
 /**
@@ -121,19 +145,21 @@ export async function listByProjectAndPageIdOrderedByCapturedAtDesc(
   projectId: number,
   pageId: number,
 ): Promise<CwvRunRow[]> {
-  return db
+  const rows = await db
     .select()
     .from(cwvRuns)
     .where(
       and(
         eq(cwvRuns.projectId, projectId),
         eq(cwvRuns.pageId, pageId),
+        isMobile,
         isNull(cwvRuns.errorMessage),
       ),
     )
     .orderBy(desc(cwvRuns.capturedAt))
     .limit(1)
     .execute();
+  return rows.map(hideLabInp);
 }
 
 /**
@@ -171,7 +197,6 @@ export type CwvAverages = {
   avgLcp?: number;
   avgFid?: number;
   avgCls?: number;
-  avgInp?: number;
   avgPerformanceScore?: number;
 };
 
@@ -196,9 +221,6 @@ export async function averagesByProjectAndWindow(
       avgCls: sql<number>`COALESCE(AVG(${cwvRuns.cls}), null)`.mapWith(
         toOptionalFloat,
       ),
-      avgInp: sql<number>`COALESCE(AVG(${cwvRuns.inp}), null)`.mapWith(
-        toOptionalFloat,
-      ),
       avgPerformanceScore:
         sql<number>`COALESCE(AVG(${cwvRuns.performanceScore}), null)`.mapWith(
           toOptionalInt,
@@ -208,6 +230,7 @@ export async function averagesByProjectAndWindow(
     .where(
       and(
         eq(cwvRuns.projectId, projectId),
+        isMobile,
         gte(cwvRuns.capturedAt, startDate),
         lte(cwvRuns.capturedAt, endDate),
       ),
@@ -290,10 +313,11 @@ export async function listVitalsTransitions(
     capturedMs: Number(row.captured_ms),
     device: row.device,
     lcp: row.lcp,
-    inp: row.inp,
+    // A lab value is no INP; see `hideLabInp`.
+    inp: null,
     cls: row.cls,
     prevLcp: row.prev_lcp,
-    prevInp: row.prev_inp,
+    prevInp: null,
     prevCls: row.prev_cls,
     performanceScore: row.performance_score,
     seoScore: row.seo_score,
@@ -381,9 +405,102 @@ export async function latestMobileByPageIds(
       AND device = 'mobile'
       AND captured_at >= ${recentRunsLowerBound(now).toISOString()}::timestamptz
       AND page_id IN (${sqlList(pageIds)})
-      AND (lcp IS NOT NULL OR inp IS NOT NULL OR cls IS NOT NULL)
+      AND (lcp IS NOT NULL OR cls IS NOT NULL)
     ORDER BY page_id, captured_at DESC
   `);
 
-  return rows as unknown as LatestMobileCwvRow[];
+  return (rows as unknown as LatestMobileCwvRow[]).map(hideLabInp);
+}
+
+/** The newest successful run of a page for one device. */
+export async function findLatestSuccessful(
+  projectId: number,
+  pageId: number,
+  device: string,
+): Promise<CwvRunRow | null> {
+  const rows = await db
+    .select()
+    .from(cwvRuns)
+    .where(
+      and(
+        eq(cwvRuns.projectId, projectId),
+        eq(cwvRuns.pageId, pageId),
+        eq(cwvRuns.device, device),
+        isNull(cwvRuns.errorMessage),
+      ),
+    )
+    .orderBy(desc(cwvRuns.capturedAt))
+    .limit(1);
+  return rows[0] ? hideLabInp(rows[0]) : null;
+}
+
+/** The newest failed run of a page for one device. */
+export async function findLatestFailed(
+  projectId: number,
+  pageId: number,
+  device: string,
+): Promise<CwvRunRow | null> {
+  const rows = await db
+    .select()
+    .from(cwvRuns)
+    .where(
+      and(
+        eq(cwvRuns.projectId, projectId),
+        eq(cwvRuns.pageId, pageId),
+        eq(cwvRuns.device, device),
+        sql`${cwvRuns.errorMessage} is not null`,
+      ),
+    )
+    .orderBy(desc(cwvRuns.capturedAt))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
+ * Of these pages, the ones without a successful run for the device since
+ * `since`: those are due for a measurement.
+ *
+ * Reads the project's measured pages and filters the given ones here, so the
+ * query has the same few parameters however many pages are asked about (one
+ * parameter per page fails above about 65,000).
+ */
+export async function pageIdsWithoutSuccessSince(
+  projectId: number,
+  pageIds: number[],
+  device: string,
+  since: Date,
+): Promise<number[]> {
+  if (pageIds.length === 0) return [];
+  const measured = await db
+    .selectDistinct({ pageId: cwvRuns.pageId })
+    .from(cwvRuns)
+    .where(
+      and(
+        eq(cwvRuns.projectId, projectId),
+        eq(cwvRuns.device, device),
+        isNull(cwvRuns.errorMessage),
+        gte(cwvRuns.capturedAt, since),
+      ),
+    );
+  const done = new Set(measured.map((row) => row.pageId));
+  return pageIds.filter((id) => !done.has(id));
+}
+
+/** Runs of a project for a device since `since`, failed ones included. */
+export async function countRunsSince(
+  projectId: number,
+  device: string,
+  since: Date,
+): Promise<number> {
+  const rows = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(cwvRuns)
+    .where(
+      and(
+        eq(cwvRuns.projectId, projectId),
+        eq(cwvRuns.device, device),
+        gte(cwvRuns.capturedAt, since),
+      ),
+    );
+  return rows[0]?.count ?? 0;
 }

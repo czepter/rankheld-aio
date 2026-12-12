@@ -104,7 +104,7 @@ const titleTone = computed(() => {
 const metrics = computed(() => {
   const cwv = signals.value.cwv;
   if (cwv.status !== "ok") return [];
-  return (["lcp", "inp", "cls"] as const).map((key) => {
+  return (["lcp", "cls"] as const).map((key) => {
     const metric = cwv[key];
     return {
       key,
