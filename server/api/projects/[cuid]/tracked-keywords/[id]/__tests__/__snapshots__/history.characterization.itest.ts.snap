@@ -20,6 +20,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/history characterization >
       "worstRankRolling": null,
     },
   ],
+  "spendLimitedDays": [],
 }
 `;
 
