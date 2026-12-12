@@ -62,6 +62,7 @@ type Suggestion = {
 
 const route = useRoute();
 const router = useRouter();
+const { $toast } = useNuxtApp();
 const { t, locale } = useI18n();
 const projectId = route.params.project as string;
 
@@ -243,27 +244,40 @@ async function addCompetitor(domain: string, label?: string) {
     labelInput.value = "";
     addDialogOpen.value = false;
     await Promise.all([refreshBoard(), refreshSuggestions()]);
+    $toast.success(t("serp.competitors.added", { domain }));
   } catch {
     errorMessage.value = t("serp.competitors.errorSubmit");
+    $toast.error(t("serp.competitors.errorSubmit"));
   } finally {
     submitting.value = false;
   }
 }
 
 async function removeCompetitor(id: string) {
-  await $fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/competitors/${encodeURIComponent(id)}`,
-    { method: "DELETE" },
-  );
-  await refreshBoard();
+  const domain = board.value.ranking.find((row) => row.id === id)?.domain ?? "";
+  try {
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/competitors/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    );
+    await refreshBoard();
+    $toast.success(t("serp.competitors.removed", { domain }));
+  } catch {
+    $toast.error(t("serp.competitors.errorRemove"));
+  }
 }
 
 async function declineSuggestion(domain: string) {
-  await $fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions/${encodeURIComponent(domain)}/decline`,
-    { method: "POST" },
-  );
-  await refreshSuggestions();
+  try {
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions/${encodeURIComponent(domain)}/decline`,
+      { method: "POST" },
+    );
+    await refreshSuggestions();
+    $toast.success(t("serp.competitors.declined", { domain }));
+  } catch {
+    $toast.error(t("serp.competitors.errorDecline"));
+  }
 }
 </script>
 

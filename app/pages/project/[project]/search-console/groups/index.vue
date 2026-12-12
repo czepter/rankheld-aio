@@ -36,6 +36,7 @@ import type {
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Gruppen" });
 
+const { $toast } = useNuxtApp();
 const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
@@ -122,8 +123,9 @@ const seedGroupFromSuggestion = async (term: string) => {
       body: { name: term, rules: [{ mode: "contains", term }] },
     });
     await Promise.all([refreshGroups(), refreshSuggestions()]);
-  } catch {
-    // A name clash (group already exists) is non-fatal here; ignore.
+    $toast.success(`Gruppe „${term}“ angelegt.`);
+  } catch (error) {
+    $toast.error(resolveGroupErrorMessage(error));
   } finally {
     seedingTerm.value = null;
   }

@@ -2235,6 +2235,12 @@ export default {
       cancel: "Abbrechen",
       submit: "Hinzufügen",
       submitting: "Wird hinzugefügt…",
+      added: "{domain} wird jetzt verfolgt.",
+      declined: "{domain} wird nicht mehr vorgeschlagen.",
+      removed: "{domain} wird nicht mehr verfolgt.",
+      errorDecline:
+        "Vorschlag konnte nicht abgelehnt werden. Bitte erneut versuchen.",
+      errorRemove: "Entfernen fehlgeschlagen. Bitte erneut versuchen.",
       errorSubmit: "Hinzufügen fehlgeschlagen. Bitte erneut versuchen.",
       decline: "Ablehnen",
       remove: "Entfernen",
