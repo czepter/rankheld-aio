@@ -14,6 +14,7 @@ import {
   SERP_POISON_CHECK_PAGES,
 } from "~~/shared/utils/serp-cost-prices";
 import { roundUsd } from "~~/shared/utils/serp-cost-estimate";
+import { canonicalLanguageCode } from "~~/shared/utils/language-code";
 import {
   isSerpKeywordDevice,
   normalizeSerpKeyword,
@@ -45,25 +46,10 @@ type NormalizedPaaLiveParams = {
 };
 
 /**
- * `de` stays `de`, `zh-TW` stays `zh-TW`. The provider's codes keep the case of
- * the region (`zh-TW`, `pt-BR`), so lower-casing the whole code made it unknown.
- * Input in any case is brought to that form: language lower, a two-letter
- * region upper, a four-letter script title-case.
+ * `de` stays `de`, `zh-TW` stays `zh-TW`: the shared spelling of the provider's
+ * codes (`canonicalLanguageCode`), kept under its old name for callers.
  */
-export function canonicalPaaLanguageCode(code: string): string {
-  return code
-    .trim()
-    .split(/[-_]/)
-    .map((part, index) => {
-      if (index === 0) return part.toLowerCase();
-      if (part.length === 2) return part.toUpperCase();
-      if (part.length === 4) {
-        return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
-      }
-      return part;
-    })
-    .join("-");
-}
+export const canonicalPaaLanguageCode = canonicalLanguageCode;
 
 /** Google's redirect links name google.com as the source; resolving is free. */
 async function resolveRedirects(payload: unknown): Promise<unknown> {
@@ -96,7 +82,7 @@ export const fetchPaaLive = defineProviderCall<
   normalize: (params) => ({
     keyword: normalizeSerpKeyword(params.keyword),
     locationCode: params.locationCode,
-    languageCode: canonicalPaaLanguageCode(params.languageCode),
+    languageCode: canonicalLanguageCode(params.languageCode),
     device: isSerpKeywordDevice(params.device) ? params.device : "desktop",
     clickDepth: Math.min(4, Math.max(0, Math.trunc(params.clickDepth))),
   }),

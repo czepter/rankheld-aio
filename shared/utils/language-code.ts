@@ -4,18 +4,21 @@
  * is never lower-cased; it is only brought to the provider's spelling.
  *
  * Primary subtag lower case, a two-letter region upper case (`TW`), a
- * four-letter script title case (`Hant`).
+ * four-letter script title case (`Hant`); `_` is read as `-` (`pt_br`).
  */
 export function canonicalLanguageCode(code: string): string {
-  const [primary = "", ...rest] = code.trim().split("-");
-  return [
-    primary.toLowerCase(),
-    ...rest.map((part) =>
-      part.length === 4
-        ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()
-        : part.toUpperCase(),
-    ),
-  ].join("-");
+  return code
+    .trim()
+    .split(/[-_]/)
+    .map((part, index) => {
+      if (index === 0) return part.toLowerCase();
+      if (part.length === 2) return part.toUpperCase();
+      if (part.length === 4) {
+        return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+      }
+      return part;
+    })
+    .join("-");
 }
 
 /** Whether two codes name the same language, whatever their case. */
