@@ -93,6 +93,24 @@ describe("rankheld_analytics_report", () => {
     });
   });
 
+  it("names the reports a source has when it lacks the asked one", async () => {
+    mocks.runAnalyticsReport.mockRejectedValue(
+      new ServiceError(422, "Matomo does not offer this report", {
+        code: "analytics_report_not_supported",
+        supportedReports: ["organic_summary", "landing_pages"],
+      }),
+    );
+    const result = await rankheldAnalyticsReport(
+      { project_cuid: "p1", report: "acquisition", date_range: range },
+      auth,
+    );
+    expect(result).toMatchObject({
+      status: "analytics_report_not_supported",
+      rows: [],
+      supportedReports: ["organic_summary", "landing_pages"],
+    });
+  });
+
   it("still throws ownership and quota errors", async () => {
     mocks.runAnalyticsReport.mockRejectedValue(
       new ServiceError(404, "Project not found"),

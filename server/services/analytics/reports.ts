@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import * as gaConnectionRepo from "#server/repositories/ga-connection.repo";
-import * as gaPropertyRepo from "#server/repositories/ga-property.repo";
+import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import { getRedis } from "#server/infra/redis";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
@@ -23,7 +23,10 @@ import {
   type GaReportResponse,
   type GaTransport,
 } from "./ga-transport";
-import { gateOfProperty } from "./gate";
+import { analyticsError } from "./errors";
+import { gateOfSource } from "./gate";
+import { ARCHIVE_REPORT_KEYS } from "./read";
+import { analyticsSource } from "./providers/registry";
 import { ANALYTICS_MESSAGES, analyticsMessageData } from "./messages";
 
 export const ANALYTICS_REPORT_KEYS = [
@@ -501,10 +504,22 @@ export async function runAnalyticsReport(
     throw new ServiceError(404, "Unknown analytics report");
   }
   const project = await requireOwnedProject(userId, projectCuid);
-  const property = await gaPropertyRepo.findByProjectIdWithConnection(
+  const property = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );
-  const gate = gateOfProperty(property);
+  const gate = gateOfSource(property);
+  if (property && gate !== "missing") {
+    const source = analyticsSource(property.provider);
+    if (!source.liveReports) {
+      throw analyticsError(
+        422,
+        "analytics_report_not_supported",
+        "reportNotSupported",
+        { source: source.name },
+        { supportedReports: [...ARCHIVE_REPORT_KEYS] },
+      );
+    }
+  }
   if (gate === "missing" || !property?.gaConnection) {
     throw new ServiceError(409, "Google Analytics is not connected", {
       code: "analytics_not_connected",
@@ -532,7 +547,7 @@ export async function runAnalyticsReport(
     );
     const result = await DEFINITIONS[report]({
       transport,
-      propertyId: property.propertyId,
+      propertyId: property.siteId,
       params,
     });
     const answer: AnalyticsReportResult = {

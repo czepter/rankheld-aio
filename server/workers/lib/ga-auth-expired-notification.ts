@@ -2,11 +2,12 @@ import { getRedis } from "#server/infra/redis";
 import { componentLogger } from "#server/infra/logger";
 
 import { sendEmail } from "#server/emails/send";
+import { emailStrings, fmt } from "#server/emails/i18n";
 import {
-  loadGaAuthExpiredNotificationContext as loadContextFromService,
-  markGaConnectionReauthRequired,
+  loadAnalyticsAuthExpiredContext as loadContextFromService,
+  markAnalyticsReauthRequired,
+  type AnalyticsAuthExpiredContext,
 } from "#server/services/analytics/auth-expired-notification";
-import type { GaAuthExpiredNotificationContext } from "#server/services/analytics/auth-expired-notification";
 
 const log = componentLogger("gaAuthExpired");
 
@@ -15,16 +16,16 @@ export type GaAuthExpiredNotificationTrigger =
 
 export type NotifyGaAuthExpiredArgs = {
   projectId: number;
-  projectGaPropertyId: number;
+  analyticsSourceId: number;
   trigger: GaAuthExpiredNotificationTrigger;
 };
 
 type NotifyGaAuthExpiredDependencies = {
   baseUrl?: string;
-  markReauthRequired?: typeof markGaConnectionReauthRequired;
+  markReauthRequired?: typeof markAnalyticsReauthRequired;
   loadContext?: (
-    args: Pick<NotifyGaAuthExpiredArgs, "projectId" | "projectGaPropertyId">,
-  ) => Promise<GaAuthExpiredNotificationContext | null>;
+    args: Pick<NotifyGaAuthExpiredArgs, "projectId" | "analyticsSourceId">,
+  ) => Promise<AnalyticsAuthExpiredContext | null>;
   reserveNotification?: (key: string, ttlSeconds: number) => Promise<boolean>;
   releaseNotification?: (key: string) => Promise<void>;
   sendEmail?: typeof sendEmail;
@@ -59,6 +60,10 @@ export function gaNotificationKey(gaConnectionId: number) {
   return `ga-auth-expired:${gaConnectionId}`;
 }
 
+export function tokenNotificationKey(tokenConnectionId: number) {
+  return `analytics-auth-expired:token:${tokenConnectionId}`;
+}
+
 /**
  * Marks the connection as needing a reconnect and mails the owner, once per
  * connection and 30 days. The mark is written on every call, before the
@@ -75,12 +80,12 @@ export async function notifyGaAuthExpired(
     dependencies.releaseNotification ?? defaultReleaseNotification;
   const send = dependencies.sendEmail ?? sendEmail;
   const markReauthRequired =
-    dependencies.markReauthRequired ?? markGaConnectionReauthRequired;
+    dependencies.markReauthRequired ?? markAnalyticsReauthRequired;
 
   try {
     await markReauthRequired({
       projectId: args.projectId,
-      projectGaPropertyId: args.projectGaPropertyId,
+      analyticsSourceId: args.analyticsSourceId,
     });
   } catch (error) {
     log.error(
@@ -94,11 +99,11 @@ export async function notifyGaAuthExpired(
     process.env.BETTER_AUTH_URL ??
     "http://localhost:9999";
 
-  let context: GaAuthExpiredNotificationContext | null;
+  let context: AnalyticsAuthExpiredContext | null;
   try {
     context = await loadContext({
       projectId: args.projectId,
-      projectGaPropertyId: args.projectGaPropertyId,
+      analyticsSourceId: args.analyticsSourceId,
     });
   } catch (error) {
     log.error({ err: error, trigger: args.trigger }, "context lookup failed");
@@ -106,7 +111,10 @@ export async function notifyGaAuthExpired(
   }
   if (!context) return { status: "skipped", reason: "missing_context" };
 
-  const key = gaNotificationKey(context.gaConnectionId);
+  const isToken = context.tokenConnectionId !== null;
+  const key = isToken
+    ? tokenNotificationKey(context.tokenConnectionId!)
+    : gaNotificationKey(context.gaConnectionId!);
   let reserved: boolean;
   try {
     reserved = await reserveNotification(
@@ -124,11 +132,17 @@ export async function notifyGaAuthExpired(
       template: "GaAuthExpired",
       to: context.ownerEmail,
       locale: context.ownerLocale ?? undefined,
+      subject: fmt(
+        emailStrings[context.ownerLocale ?? "en"].gaAuthExpired.subject,
+        { source: context.sourceName },
+      ),
       props: {
         name: context.ownerName,
         projectName: context.projectName,
         propertyName: context.propertyName,
-        googleAccountEmail: context.googleAccountEmail,
+        sourceName: context.sourceName,
+        accountLabel: context.accountLabel,
+        tokenBased: isToken,
         link: reconnectLink(baseUrl, context.projectCuid),
       },
     });

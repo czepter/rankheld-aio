@@ -9,39 +9,55 @@ function minuteBucket(now: Date = new Date()) {
   return Math.floor(now.getTime() / 60_000);
 }
 
+/** Long enough for the run that asks for a refetch to release its lock. */
+export const GA_REFETCH_DELAY_MS = 30_000;
+
 export async function enqueueGaBackfill(args: {
-  projectGaPropertyId: number;
+  analyticsSourceId: number;
   projectId: number;
+  /**
+   * Queued by a running sync of the same property. It needs an id of its own,
+   * as the one of this minute can be used up, and it has to start after the
+   * lock is free.
+   */
+  refetch?: boolean;
 }) {
   await queues.gaBackfill.add(
-    `ga-backfill-${args.projectGaPropertyId}`,
+    `ga-backfill-${args.analyticsSourceId}`,
     {
-      projectGaPropertyId: args.projectGaPropertyId,
+      analyticsSourceId: args.analyticsSourceId,
       projectId: args.projectId,
     },
     // Ordering, not policy: onboarding outranks the routine nightly run.
     {
       priority: 10,
-      jobId: `ga-backfill-${args.projectGaPropertyId}-${minuteBucket()}`,
+      ...(args.refetch
+        ? {
+            jobId: `ga-backfill-${args.analyticsSourceId}-refetch-${Date.now()}`,
+            delay: GA_REFETCH_DELAY_MS,
+          }
+        : {
+            jobId: `ga-backfill-${args.analyticsSourceId}-${minuteBucket()}`,
+          }),
     },
   );
 }
 
 export async function enqueueGaIncremental(args: {
-  projectGaPropertyId: number;
+  analyticsSourceId: number;
   projectId: number;
   triggeredBy?: string;
 }) {
   await queues.gaIncremental.add(
-    `ga-incremental-${args.projectGaPropertyId}`,
+    `ga-incremental-${args.analyticsSourceId}`,
     {
-      projectGaPropertyId: args.projectGaPropertyId,
+      analyticsSourceId: args.analyticsSourceId,
       projectId: args.projectId,
       triggeredBy: args.triggeredBy,
     },
     {
       priority: 5,
-      jobId: `ga-incremental-${args.projectGaPropertyId}-manual-${minuteBucket()}`,
+      jobId: `ga-incremental-${args.analyticsSourceId}-manual-${minuteBucket()}`,
     },
   );
 }

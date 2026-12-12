@@ -6,7 +6,12 @@ export type GaAuthExpiredProps = {
   name: string;
   projectName: string;
   propertyName: string;
-  googleAccountEmail: string;
+  /** The product name of the analytics source. */
+  sourceName: string;
+  /** The Google account, or the address of the token connection. */
+  accountLabel: string;
+  /** Connected with a token rather than a Google account. */
+  tokenBased: boolean;
   link: string;
 };
 
@@ -15,19 +20,29 @@ export function gaAuthExpired(
 ): string {
   const locale: EmailLocale = props.locale ?? "en";
   const t = emailStrings[locale];
+  const source = { source: props.sourceName };
+  const title = fmt(t.gaAuthExpired.heading, source);
 
   return layout({
     locale,
-    preview: t.gaAuthExpired.heading,
-    body: `${heading(t.gaAuthExpired.heading)}
+    preview: title,
+    body: `${heading(title)}
 ${paragraph(`${fmt(t.common.hi, { name: esc(props.name) })},`)}
-${paragraph(fmt(t.gaAuthExpired.intro, { projectName: esc(props.projectName) }), 4)}
+${paragraph(fmt(t.gaAuthExpired.intro, { ...source, projectName: esc(props.projectName) }), 4)}
 ${facts([
   { label: t.gaAuthExpired.project, value: props.projectName },
-  { label: t.gaAuthExpired.property, value: props.propertyName },
-  { label: t.gaAuthExpired.googleAccount, value: props.googleAccountEmail },
+  {
+    label: props.tokenBased ? t.gaAuthExpired.site : t.gaAuthExpired.property,
+    value: props.propertyName,
+  },
+  {
+    label: props.tokenBased
+      ? t.gaAuthExpired.connection
+      : t.gaAuthExpired.googleAccount,
+    value: props.accountLabel,
+  },
 ])}
-${button(t.gaAuthExpired.cta, props.link)}
+${button(fmt(t.gaAuthExpired.cta, source), props.link)}
 ${notes([t.gaAuthExpired.note])}`,
   });
 }

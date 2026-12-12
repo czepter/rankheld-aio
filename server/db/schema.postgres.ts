@@ -14,6 +14,7 @@ import {
   real,
   doublePrecision,
   index,
+  check,
   primaryKey,
   serial,
   numeric,
@@ -24,6 +25,10 @@ import {
 import { relations, sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
 import { idColumns, timestamps } from "./helpers";
+import type {
+  AnalyticsProviderId,
+  AnalyticsTokenProviderId,
+} from "../../shared/utils/analytics-sources";
 import type {
   AuditBlockReason,
   AuditCrawlResult,
@@ -396,28 +401,65 @@ export const gaConnections = pgTable("ga_connections", {
   ...timestamps,
 });
 
-export type GaSyncNotesColumn = {
+export type AnalyticsSyncNotesColumn = {
   sampled: boolean;
   thresholded: boolean;
   otherRow: boolean;
+  /** Missing in rows stored before the note existed. */
+  segmentEmpty?: boolean;
 };
 
-// The one Google Analytics property of a project.
-export const projectGaProperties = pgTable(
-  "project_ga_properties",
+// Matomo, Plausible and Umami are reached with a token (RANKH-65b), not with
+// an OAuth grant; ga_connections stays for Google.
+export const analyticsTokenConnections = pgTable(
+  "analytics_token_connections",
   {
-    ...idColumns("project_ga_properties"),
+    ...idColumns("analytics_token_connections"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    provider: text("provider").$type<AnalyticsTokenProviderId>().notNull(),
+    /** Null for the hosted service of the source. */
+    baseUrl: text("base_url"),
+    label: text("label").notNull(),
+    tokenEncrypted: text("token_encrypted").notNull(),
+    /** Set when the source refuses the token; cleared when it is replaced. */
+    reauthRequiredAt: timestamp("reauth_required_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => ({
+    userIdx: index("analytics_token_connections_user_idx").on(table.userId),
+    providerCheck: check(
+      "analytics_token_connections_provider_check",
+      sql`${table.provider} IN ('matomo', 'plausible', 'umami')`,
+    ),
+  }),
+);
+
+// The one analytics source of a project.
+export const projectAnalyticsSources = pgTable(
+  "project_analytics_sources",
+  {
+    ...idColumns("project_analytics_sources"),
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    /** Null after a disconnect that kept the stored days. */
+    provider: text("provider").$type<AnalyticsProviderId>().notNull(),
+    /** Google sources; null after a disconnect that kept the stored days. */
     gaConnectionId: integer("ga_connection_id").references(
       () => gaConnections.id,
       { onDelete: "set null" },
     ),
-    /** Numeric GA4 property id, without the `properties/` prefix. */
-    propertyId: text("property_id").notNull(),
-    propertyName: text("property_name").notNull(),
+    /** All other sources; null after a disconnect that kept the stored days. */
+    tokenConnectionId: integer("token_connection_id").references(
+      () => analyticsTokenConnections.id,
+      { onDelete: "set null" },
+    ),
+    /** The instance the site is on; null for Google and hosted services. */
+    baseUrl: text("base_url"),
+    /** The GA4 property id, the Matomo site id, the domain or website id. */
+    siteId: text("site_id").notNull(),
+    siteName: text("site_name").notNull(),
     accountName: text("account_name"),
     currency: text("currency"),
     timeZone: text("time_zone"),
@@ -426,13 +468,21 @@ export const projectGaProperties = pgTable(
     backfillStatus: text("backfill_status").notNull().default("queued"),
     lastSyncAt: timestamp("last_sync_at"),
     lastSyncStatus: text("last_sync_status"),
-    lastSyncNotes: jsonb("last_sync_notes").$type<GaSyncNotesColumn>(),
+    lastSyncNotes: jsonb("last_sync_notes").$type<AnalyticsSyncNotesColumn>(),
     disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
     ...timestamps,
   },
   (table) => ({
-    projectUniqueIdx: uniqueIndex("project_ga_properties_project_unique").on(
-      table.projectId,
+    projectUniqueIdx: uniqueIndex(
+      "project_analytics_sources_project_unique",
+    ).on(table.projectId),
+    providerCheck: check(
+      "project_analytics_sources_provider_check",
+      sql`${table.provider} IN ('google', 'matomo', 'plausible', 'umami')`,
+    ),
+    connectionCheck: check(
+      "project_analytics_sources_connection_check",
+      sql`(${table.provider} = 'google' AND ${table.tokenConnectionId} IS NULL) OR (${table.provider} <> 'google' AND ${table.gaConnectionId} IS NULL)`,
     ),
   }),
 );
@@ -822,55 +872,60 @@ export const projectGscPropertiesRelations = relations(
   }),
 );
 
-export const projectGaPropertiesRelations = relations(
-  projectGaProperties,
+export const projectAnalyticsSourcesRelations = relations(
+  projectAnalyticsSources,
   ({ one }) => ({
     project: one(projects, {
-      fields: [projectGaProperties.projectId],
+      fields: [projectAnalyticsSources.projectId],
       references: [projects.id],
     }),
     gaConnection: one(gaConnections, {
-      fields: [projectGaProperties.gaConnectionId],
+      fields: [projectAnalyticsSources.gaConnectionId],
       references: [gaConnections.id],
+    }),
+    tokenConnection: one(analyticsTokenConnections, {
+      fields: [projectAnalyticsSources.tokenConnectionId],
+      references: [analyticsTokenConnections.id],
     }),
   }),
 );
 
-// Google Analytics 4 hypertables: organic-search numbers per day (ga_daily)
-// and per day and landing page (ga_daily_landing_page). The engagement rate is
-// not stored; it is engaged_sessions / sessions at read time.
-export const gaDaily = pgTable(
-  "ga_daily",
+// Analytics hypertables: organic-search numbers per day (analytics_daily) and
+// per day and landing page (analytics_daily_landing_page), whatever the source.
+// The engagement rate is not stored; it is engaged_sessions / sessions at read
+// time. A metric the source does not measure is null, never 0.
+export const analyticsDaily = pgTable(
+  "analytics_daily",
   {
-    projectGaPropertyId: integer("project_ga_property_id")
+    analyticsSourceId: integer("project_analytics_source_id")
       .notNull()
-      .references(() => projectGaProperties.id, { onDelete: "cascade" }),
+      .references(() => projectAnalyticsSources.id, { onDelete: "cascade" }),
     date: date("date").notNull(),
     sessions: integer("sessions").notNull(),
     activeUsers: integer("active_users").notNull(),
-    engagedSessions: integer("engaged_sessions").notNull(),
-    keyEvents: integer("key_events").notNull(),
+    engagedSessions: integer("engaged_sessions"),
+    keyEvents: integer("key_events"),
     revenue: numeric("revenue", {
       precision: 18,
       scale: 4,
       mode: "number",
-    }).notNull(),
+    }),
     fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
   },
   (table) => ({
-    unique: uniqueIndex("ga_daily_unique").on(
-      table.projectGaPropertyId,
+    unique: uniqueIndex("analytics_daily_unique").on(
+      table.analyticsSourceId,
       table.date,
     ),
   }),
 );
 
-export const gaDailyLandingPage = pgTable(
-  "ga_daily_landing_page",
+export const analyticsDailyLandingPage = pgTable(
+  "analytics_daily_landing_page",
   {
-    projectGaPropertyId: integer("project_ga_property_id")
+    analyticsSourceId: integer("project_analytics_source_id")
       .notNull()
-      .references(() => projectGaProperties.id, { onDelete: "cascade" }),
+      .references(() => projectAnalyticsSources.id, { onDelete: "cascade" }),
     date: date("date").notNull(),
     host: text("host").notNull(),
     /** Path without query string. */
@@ -880,29 +935,31 @@ export const gaDailyLandingPage = pgTable(
     }),
     sessions: integer("sessions").notNull(),
     activeUsers: integer("active_users").notNull(),
-    engagedSessions: integer("engaged_sessions").notNull(),
-    keyEvents: integer("key_events").notNull(),
+    engagedSessions: integer("engaged_sessions"),
+    keyEvents: integer("key_events"),
     revenue: numeric("revenue", {
       precision: 18,
       scale: 4,
       mode: "number",
-    }).notNull(),
+    }),
     fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
   },
   (table) => ({
-    unique: uniqueIndex("ga_daily_landing_page_unique").on(
-      table.projectGaPropertyId,
+    unique: uniqueIndex("analytics_daily_landing_page_unique").on(
+      table.analyticsSourceId,
       table.date,
       table.host,
       table.landingPath,
     ),
-    pageIdx: index("ga_daily_landing_page_page_idx").on(
-      table.projectGaPropertyId,
+    pageIdx: index("analytics_daily_landing_page_page_idx").on(
+      table.analyticsSourceId,
       table.pageId,
       table.date,
     ),
     // Deleting a page sets page_id to null here.
-    pageIdIdx: index("ga_daily_landing_page_page_id_idx").on(table.pageId),
+    pageIdIdx: index("analytics_daily_landing_page_page_id_idx").on(
+      table.pageId,
+    ),
   }),
 );
 

@@ -4,9 +4,9 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "#server/db";
 import {
   gaConnections,
-  gaDaily,
-  gaDailyLandingPage,
-  projectGaProperties,
+  analyticsDaily,
+  analyticsDailyLandingPage,
+  projectAnalyticsSources,
 } from "#server/db/schema.postgres";
 import { describeIntegration, truncateAll } from "#server/test/harness";
 import {
@@ -16,12 +16,15 @@ import {
   makeUser,
 } from "#server/test/factories";
 import { ServiceError } from "#server/services/errors";
-import { completeGaOauth,
-  connectGaProperty,
-  disconnectProjectAnalytics } from "#server/services/analytics/connect";
+import {
+  completeGaOauth,
+  connectAnalyticsSource,
+  disconnectProjectAnalytics,
+} from "#server/services/analytics/connect";
 import {
   requeueGaBackfill,
-  shouldRequeueBackfill, runGaSyncJob 
+  shouldRequeueBackfill,
+  runAnalyticsSyncJob,
 } from "#server/services/analytics/jobs";
 import { enqueueGaBackfill } from "#server/utils/ga-sync";
 import { getAnalyticsGate } from "#server/services/analytics/gate";
@@ -243,14 +246,15 @@ describeIntegration("Google Analytics 4 backend", () => {
     connectionId = connection!.id;
 
     const [property] = await db
-      .insert(projectGaProperties)
+      .insert(projectAnalyticsSources)
       .values({
         projectId,
         gaConnectionId: connectionId,
-        propertyId: "123456",
-        propertyName: "Example GA4",
+        provider: "google",
+        siteId: "123456",
+        siteName: "Example GA4",
       })
-      .returning({ id: projectGaProperties.id });
+      .returning({ id: projectAnalyticsSources.id });
     propertyRowId = property!.id;
   });
 
@@ -263,9 +267,9 @@ describeIntegration("Google Analytics 4 backend", () => {
   });
 
   async function backfill(fake = fakeTransport()) {
-    const outcome = await runGaSyncJob(
+    const outcome = await runAnalyticsSyncJob(
       "backfill",
-      { projectGaPropertyId: propertyRowId, projectId },
+      { analyticsSourceId: propertyRowId, projectId },
       { transport: fake.transport, now: NOW },
     );
     expect(outcome.status).toBe("completed");
@@ -279,8 +283,8 @@ describeIntegration("Google Analytics 4 backend", () => {
     const expectedDays = eachDay(windows[0]!.from, windows.at(-1)!.to).length;
     const [{ count }] = await db
       .select({ count: sql<number>`count(*)::int` })
-      .from(gaDaily)
-      .where(eq(gaDaily.projectGaPropertyId, propertyRowId));
+      .from(analyticsDaily)
+      .where(eq(analyticsDaily.analyticsSourceId, propertyRowId));
     expect(count).toBe(expectedDays);
     expect(expectedDays).toBeGreaterThan(14 * 28);
 
@@ -288,14 +292,14 @@ describeIntegration("Google Analytics 4 backend", () => {
     // a path is kept, only the matching ignores it.
     const matched = await db
       .select()
-      .from(gaDailyLandingPage)
+      .from(analyticsDailyLandingPage)
       .where(
         and(
-          eq(gaDailyLandingPage.projectGaPropertyId, propertyRowId),
-          eq(gaDailyLandingPage.date, "2026-07-15"),
+          eq(analyticsDailyLandingPage.analyticsSourceId, propertyRowId),
+          eq(analyticsDailyLandingPage.date, "2026-07-15"),
         ),
       )
-      .orderBy(asc(gaDailyLandingPage.landingPath));
+      .orderBy(asc(analyticsDailyLandingPage.landingPath));
     const byPath = new Map(matched.map((row) => [row.landingPath, row]));
     expect([...byPath.keys()].sort()).toEqual([
       "/Blog/Post/",
@@ -309,8 +313,8 @@ describeIntegration("Google Analytics 4 backend", () => {
 
     const [property] = await db
       .select()
-      .from(projectGaProperties)
-      .where(eq(projectGaProperties.id, propertyRowId));
+      .from(projectAnalyticsSources)
+      .where(eq(projectAnalyticsSources.id, propertyRowId));
     expect(property!.backfillStatus).toBe("completed");
     expect(property!.lastSyncNotes).toMatchObject({ thresholded: true });
   });
@@ -322,9 +326,9 @@ describeIntegration("Google Analytics 4 backend", () => {
       sessionsOf: (day) => (day === "2026-07-13" ? 96 : 16),
       skipDates: new Set(["2026-07-12"]),
     });
-    const outcome = await runGaSyncJob(
+    const outcome = await runAnalyticsSyncJob(
       "incremental",
-      { projectGaPropertyId: propertyRowId, projectId },
+      { analyticsSourceId: propertyRowId, projectId },
       { transport: fake.transport, now: NOW },
     );
     expect(outcome.status).toBe("completed");
@@ -336,8 +340,8 @@ describeIntegration("Google Analytics 4 backend", () => {
 
     const rows = await db
       .select()
-      .from(gaDaily)
-      .where(eq(gaDaily.projectGaPropertyId, propertyRowId));
+      .from(analyticsDaily)
+      .where(eq(analyticsDaily.analyticsSourceId, propertyRowId));
     const byDate = new Map(rows.map((row) => [row.date, row.sessions]));
     expect(byDate.get("2026-07-13")).toBe(96);
     // A day Google no longer reports inside the window is dropped.
@@ -348,9 +352,9 @@ describeIntegration("Google Analytics 4 backend", () => {
 
   it("skips the incremental run while the backfill is pending", async () => {
     const fake = fakeTransport();
-    const outcome = await runGaSyncJob(
+    const outcome = await runAnalyticsSyncJob(
       "incremental",
-      { projectGaPropertyId: propertyRowId, projectId },
+      { analyticsSourceId: propertyRowId, projectId },
       { transport: fake.transport, now: NOW },
     );
     expect(outcome).toEqual({ status: "skipped", reason: "backfill_pending" });
@@ -422,7 +426,7 @@ describeIntegration("Google Analytics 4 backend", () => {
     };
     const args = {
       projectId,
-      projectGaPropertyId: propertyRowId,
+      analyticsSourceId: propertyRowId,
       trigger: "ga-incremental" as const,
     };
 
@@ -444,9 +448,9 @@ describeIntegration("Google Analytics 4 backend", () => {
 
     const fake = fakeTransport();
     expect(
-      await runGaSyncJob(
+      await runAnalyticsSyncJob(
         "backfill",
-        { projectGaPropertyId: propertyRowId, projectId },
+        { analyticsSourceId: propertyRowId, projectId },
         { transport: fake.transport, now: NOW },
       ),
     ).toEqual({ status: "skipped", reason: "reauth_required" });
@@ -471,14 +475,14 @@ describeIntegration("Google Analytics 4 backend", () => {
     ).toHaveLength(0);
     const [kept] = await db
       .select()
-      .from(projectGaProperties)
-      .where(eq(projectGaProperties.id, propertyRowId));
+      .from(projectAnalyticsSources)
+      .where(eq(projectAnalyticsSources.id, propertyRowId));
     expect(kept!.disconnectedAt).not.toBeNull();
     expect(kept!.gaConnectionId).toBeNull();
     const [{ count }] = await db
       .select({ count: sql<number>`count(*)::int` })
-      .from(gaDaily)
-      .where(eq(gaDaily.projectGaPropertyId, propertyRowId));
+      .from(analyticsDaily)
+      .where(eq(analyticsDaily.analyticsSourceId, propertyRowId));
     expect(count).toBeGreaterThan(0);
     expect(await getAnalyticsGate(projectId)).toMatchObject({
       status: "missing",
@@ -492,14 +496,14 @@ describeIntegration("Google Analytics 4 backend", () => {
     expect(
       await db
         .select()
-        .from(gaDaily)
-        .where(eq(gaDaily.projectGaPropertyId, propertyRowId)),
+        .from(analyticsDaily)
+        .where(eq(analyticsDaily.analyticsSourceId, propertyRowId)),
     ).toHaveLength(0);
     expect(
       await db
         .select()
-        .from(projectGaProperties)
-        .where(eq(projectGaProperties.id, propertyRowId)),
+        .from(projectAnalyticsSources)
+        .where(eq(projectAnalyticsSources.id, propertyRowId)),
     ).toHaveLength(0);
   });
 
@@ -508,7 +512,7 @@ describeIntegration("Google Analytics 4 backend", () => {
     __setGaTransportFactoryForTests(async () => fake.transport);
 
     await expect(
-      connectGaProperty(userId, projectCuid, {
+      connectAnalyticsSource(userId, projectCuid, {
         gaConnectionId: connectionId,
         propertyId: "123456",
       }),
@@ -517,7 +521,7 @@ describeIntegration("Google Analytics 4 backend", () => {
       data: { code: "analytics_already_connected" },
     });
     await expect(
-      connectGaProperty(userId, projectCuid, {
+      connectAnalyticsSource(userId, projectCuid, {
         gaConnectionId: connectionId,
         propertyId: "999",
         reconnect: true,
@@ -527,7 +531,7 @@ describeIntegration("Google Analytics 4 backend", () => {
       data: { code: "analytics_property_change" },
     });
     await expect(
-      connectGaProperty(userId, projectCuid, {
+      connectAnalyticsSource(userId, projectCuid, {
         gaConnectionId: connectionId + 1000,
         propertyId: "123456",
       }),
@@ -578,11 +582,12 @@ describeIntegration("Google Analytics 4 backend", () => {
       __setGaTransportFactoryForTests(async () => fake.transport);
       const otherProject = await makeProject({ userId });
       const otherConnection = await addConnection();
-      await db.insert(projectGaProperties).values({
+      await db.insert(projectAnalyticsSources).values({
         projectId: otherProject.id,
         gaConnectionId: otherConnection,
-        propertyId: "777",
-        propertyName: "Other",
+        provider: "google",
+        siteId: "777",
+        siteName: "Other",
       });
 
       await disconnectProjectAnalytics({
@@ -611,11 +616,12 @@ describeIntegration("Google Analytics 4 backend", () => {
       const fake = fakeTransport();
       __setGaTransportFactoryForTests(async () => fake.transport);
       const otherProject = await makeProject({ userId });
-      await db.insert(projectGaProperties).values({
+      await db.insert(projectAnalyticsSources).values({
         projectId: otherProject.id,
         gaConnectionId: connectionId,
-        propertyId: "888",
-        propertyName: "Shared",
+        provider: "google",
+        siteId: "888",
+        siteName: "Shared",
       });
 
       const result = await disconnectProjectAnalytics({
@@ -641,7 +647,7 @@ describeIntegration("Google Analytics 4 backend", () => {
       expect(fake.revoke).not.toHaveBeenCalled();
 
       // Nothing depends on the grant any more: the unused token is revoked.
-      await db.delete(projectGaProperties);
+      await db.delete(projectAnalyticsSources);
       await db.delete(gaConnections);
       await completeGaOauth(userId, "state", "code", "a@b.c");
       expect(fake.revoke).toHaveBeenCalledTimes(1);
@@ -686,7 +692,7 @@ describeIntegration("Google Analytics 4 backend", () => {
       const waiting = await addConnection(userId, new Date());
       const fresh = await addConnection();
 
-      await connectGaProperty(userId, projectCuid, {
+      await connectAnalyticsSource(userId, projectCuid, {
         gaConnectionId: fresh,
         propertyId: "123456",
         reconnect: true,
@@ -698,8 +704,8 @@ describeIntegration("Google Analytics 4 backend", () => {
       expect(fake.revoke).not.toHaveBeenCalled();
       const [{ count }] = await db
         .select({ count: sql<number>`count(*)::int` })
-        .from(gaDaily)
-        .where(eq(gaDaily.projectGaPropertyId, propertyRowId));
+        .from(analyticsDaily)
+        .where(eq(analyticsDaily.analyticsSourceId, propertyRowId));
       expect(count).toBeGreaterThan(0);
       expect(abandoned).not.toBe(fresh);
       expect(vi.mocked(enqueueGaBackfill)).toHaveBeenCalled();
@@ -708,14 +714,14 @@ describeIntegration("Google Analytics 4 backend", () => {
     it("then backfills only the months that are missing", async () => {
       await backfill();
       await db
-        .update(projectGaProperties)
+        .update(projectAnalyticsSources)
         .set({ backfillStatus: "queued" })
-        .where(eq(projectGaProperties.id, propertyRowId));
+        .where(eq(projectAnalyticsSources.id, propertyRowId));
 
       const again = fakeTransport();
-      await runGaSyncJob(
+      await runAnalyticsSyncJob(
         "backfill",
-        { projectGaPropertyId: propertyRowId, projectId },
+        { analyticsSourceId: propertyRowId, projectId },
         { transport: again.transport, now: NOW },
       );
 
@@ -731,37 +737,37 @@ describeIntegration("Google Analytics 4 backend", () => {
     it("resumes from the last stored month after a failure", async () => {
       const failing = fakeTransport({ failOnCall: 7 });
       await expect(
-        runGaSyncJob(
+        runAnalyticsSyncJob(
           "backfill",
-          { projectGaPropertyId: propertyRowId, projectId },
+          { analyticsSourceId: propertyRowId, projectId },
           { transport: failing.transport, now: NOW },
         ),
       ).rejects.toThrow("boom");
 
       const [failed] = await db
         .select()
-        .from(projectGaProperties)
-        .where(eq(projectGaProperties.id, propertyRowId));
+        .from(projectAnalyticsSources)
+        .where(eq(projectAnalyticsSources.id, propertyRowId));
       expect(failed!.backfillStatus).toBe("failed");
       expect(shouldRequeueBackfill(failed!, new Date())).toBe(true);
 
       // The nightly run queues it again.
       await requeueGaBackfill({ id: propertyRowId, projectId });
       expect(vi.mocked(enqueueGaBackfill)).toHaveBeenCalledWith({
-        projectGaPropertyId: propertyRowId,
+        analyticsSourceId: propertyRowId,
         projectId,
       });
       const [queued] = await db
         .select()
-        .from(projectGaProperties)
-        .where(eq(projectGaProperties.id, propertyRowId));
+        .from(projectAnalyticsSources)
+        .where(eq(projectAnalyticsSources.id, propertyRowId));
       expect(queued!.backfillStatus).toBe("queued");
 
       const windows = backfillWindows(NOW, 14);
       const resumed = fakeTransport();
-      const outcome = await runGaSyncJob(
+      const outcome = await runAnalyticsSyncJob(
         "backfill",
-        { projectGaPropertyId: propertyRowId, projectId },
+        { analyticsSourceId: propertyRowId, projectId },
         { transport: resumed.transport, now: NOW },
       );
       expect(outcome.status).toBe("completed");
@@ -771,8 +777,8 @@ describeIntegration("Google Analytics 4 backend", () => {
 
       const [{ count }] = await db
         .select({ count: sql<number>`count(*)::int` })
-        .from(gaDaily)
-        .where(eq(gaDaily.projectGaPropertyId, propertyRowId));
+        .from(analyticsDaily)
+        .where(eq(analyticsDaily.analyticsSourceId, propertyRowId));
       expect(count).toBe(eachDay(windows[0]!.from, windows.at(-1)!.to).length);
     });
 
@@ -819,18 +825,18 @@ describeIntegration("Google Analytics 4 backend", () => {
       const fake = fakeTransport({
         omitLanding: new Set(["2026-07-14/unknown"]),
       });
-      await runGaSyncJob(
+      await runAnalyticsSyncJob(
         "incremental",
-        { projectGaPropertyId: propertyRowId, projectId },
+        { analyticsSourceId: propertyRowId, projectId },
         { transport: fake.transport, now: NOW },
       );
       const rows = await db
         .select()
-        .from(gaDailyLandingPage)
+        .from(analyticsDailyLandingPage)
         .where(
           and(
-            eq(gaDailyLandingPage.projectGaPropertyId, propertyRowId),
-            eq(gaDailyLandingPage.landingPath, "/unknown"),
+            eq(analyticsDailyLandingPage.analyticsSourceId, propertyRowId),
+            eq(analyticsDailyLandingPage.landingPath, "/unknown"),
           ),
         );
       const dates = new Set(rows.map((row) => row.date));
@@ -840,11 +846,32 @@ describeIntegration("Google Analytics 4 backend", () => {
       expect(dates.has("2026-07-10")).toBe(true);
     });
 
+    it("goes back to the last successful run after an outage", async () => {
+      await backfill();
+      await db
+        .update(projectAnalyticsSources)
+        .set({ lastSyncAt: new Date("2026-05-20T03:00:00Z") })
+        .where(eq(projectAnalyticsSources.id, propertyRowId));
+      const fake = fakeTransport();
+      await runAnalyticsSyncJob(
+        "incremental",
+        { analyticsSourceId: propertyRowId, projectId },
+        { transport: fake.transport, now: NOW },
+      );
+      expect([
+        ...new Set(fake.requests.map((r) => `${r.startDate}..${r.endDate}`)),
+      ]).toEqual([
+        "2026-05-17..2026-05-31",
+        "2026-06-01..2026-06-30",
+        "2026-07-01..2026-07-15",
+      ]);
+    });
+
     it("keeps the thresholding flag the backfill found", async () => {
       await backfill(fakeTransport({ thresholded: true }));
-      await runGaSyncJob(
+      await runAnalyticsSyncJob(
         "incremental",
-        { projectGaPropertyId: propertyRowId, projectId },
+        { analyticsSourceId: propertyRowId, projectId },
         {
           transport: fakeTransport({ thresholded: false }).transport,
           now: NOW,
@@ -852,8 +879,8 @@ describeIntegration("Google Analytics 4 backend", () => {
       );
       const [property] = await db
         .select()
-        .from(projectGaProperties)
-        .where(eq(projectGaProperties.id, propertyRowId));
+        .from(projectAnalyticsSources)
+        .where(eq(projectAnalyticsSources.id, propertyRowId));
       expect(property!.lastSyncNotes).toMatchObject({ thresholded: true });
     });
   });

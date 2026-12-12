@@ -2,6 +2,7 @@ import { decryptToken } from "#server/utils/google-oauth";
 import { getGaOAuthClient } from "#server/utils/ga-oauth";
 import { getRateLimiter } from "#server/utils/rate-limiter";
 
+import { AnalyticsClientError } from "./providers/errors";
 import {
   GA_ADMIN_API_BASE,
   GA_DATA_API_BASE,
@@ -56,26 +57,11 @@ export interface GaTransport {
   revoke(): Promise<void>;
 }
 
-export type GaClientErrorCode =
-  | "AUTH_ERROR"
-  | "QUOTA_ERROR"
-  | "PERMISSION_ERROR"
-  | "PROPERTY_NOT_FOUND"
-  | "QUERY_ERROR"
-  | "RATE_LIMIT";
-
-export class GaClientError extends Error {
-  constructor(
-    message: string,
-    public code: GaClientErrorCode,
-  ) {
-    super(message);
+export class GaClientError extends AnalyticsClientError {
+  constructor(message: string, code: AnalyticsClientError["code"]) {
+    super(message, code);
     this.name = "GaClientError";
   }
-}
-
-export function isGaReauthorizationRequiredError(error: unknown): boolean {
-  return error instanceof GaClientError && error.code === "AUTH_ERROR";
 }
 
 type GoogleErrorShape = {
@@ -365,6 +351,15 @@ export type GaRateLimiter = (
 /** Requests per hour and property the sync and the reports share. */
 const GA_REQUESTS_PER_HOUR = 200;
 
+/** One budget per property, shared by the sync and the live reports. */
+export function gaRateLimit(propertyId: string) {
+  return {
+    key: `ga:${propertyId}`,
+    limit: GA_REQUESTS_PER_HOUR,
+    windowSeconds: 3600,
+  };
+}
+
 export const redisGaRateLimiter: GaRateLimiter = async (key) => {
   const limiter = await getRateLimiter();
   return limiter.checkRateLimit(key, 1, GA_REQUESTS_PER_HOUR, 3600);
@@ -384,7 +379,7 @@ export function withGaRateLimit(
     async runReport(propertyId, request) {
       let result: { allowed: boolean; resetAt: number };
       try {
-        result = await limiter(`ga:${propertyId}`);
+        result = await limiter(gaRateLimit(propertyId).key);
       } catch {
         throw new GaClientError(
           "Rate limit check failed: could not verify quota",

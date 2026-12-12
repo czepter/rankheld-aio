@@ -1,10 +1,14 @@
-import { createError, getRouterParams } from "h3";
+import { createError, getQuery, getRouterParams } from "h3";
 
-import { listGaConnectionProperties } from "#server/services/analytics/connect";
+import { listConnectionSites } from "#server/services/analytics/connect";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
+import { ANALYTICS_PROVIDER_IDS } from "~~/shared/utils/analytics-sources";
 
-/** The analytics properties the connection's Google account can read. */
+/**
+ * The sites a connection can read. `?provider=` names the source; without it
+ * the connection is a Google one.
+ */
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
   if (!session?.user?.id) {
@@ -16,8 +20,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: "Invalid connection id" });
   }
 
+  const asked = getQuery(event).provider ?? "google";
+  const provider = ANALYTICS_PROVIDER_IDS.find((id) => id === asked);
+  if (!provider) {
+    throw createError({ statusCode: 400, message: "Unknown provider" });
+  }
+
   try {
-    return await listGaConnectionProperties(session.user.id, connectionId);
+    return await listConnectionSites(session.user.id, connectionId, provider);
   } catch (error) {
     handleServiceError(error);
   }

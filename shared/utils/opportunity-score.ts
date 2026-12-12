@@ -41,11 +41,12 @@ export const OPPORTUNITY_DEFAULT_LIMIT = 50;
 export const OPPORTUNITY_MAX_LIMIT = 100;
 
 /**
- * `key_events`: the page's key events in the window. `engagement_rate`: the
- * fallback for a project that has no key event at all in the window. One
- * basis per project, never mixed inside one ranking.
+ * `key_events`: the page's key events (conversions) in the window.
+ * `engagement_rate`: the fallback for a project that has none in the window.
+ * `visits`: for a source that measures neither. One basis per project, never
+ * mixed inside one ranking.
  */
-export type OpportunityValueBasis = "key_events" | "engagement_rate";
+export type OpportunityValueBasis = "key_events" | "engagement_rate" | "visits";
 
 export type OpportunityQuery = {
   query: string;
@@ -72,8 +73,9 @@ export type OpportunityCandidate = {
 
 export type OpportunityLandingTotals = {
   sessions: number;
-  engagedSessions: number;
-  keyEvents: number;
+  /** Null when the source does not measure it. */
+  engagedSessions: number | null;
+  keyEvents: number | null;
 };
 
 /**
@@ -159,27 +161,32 @@ export function percentileLookup(
 
 /**
  * Which unit the business value is measured in: key events as soon as the
- * project has one anywhere in the window, otherwise the engagement rate.
+ * project has one anywhere in the window, otherwise the engagement rate, and
+ * visits where the source measures no engagement either.
  */
 export function chooseValueBasis(
   totalKeyEventsInWindow: number,
+  engagementMeasured = true,
 ): OpportunityValueBasis {
-  return totalKeyEventsInWindow > 0 ? "key_events" : "engagement_rate";
+  if (totalKeyEventsInWindow > 0) return "key_events";
+  return engagementMeasured ? "engagement_rate" : "visits";
 }
 
 /**
  * Landing-page totals of one page in the window, reduced to the raw business
- * value of the chosen basis. `null` when the page has no matched row, or, for
- * the engagement rate, fewer than {@link OPPORTUNITY_MIN_SESSIONS_FOR_RATE}
- * sessions.
+ * value of the chosen basis. `null` when the page has no matched row, when the
+ * metric of the basis is not measured, or, for the engagement rate, with fewer
+ * than {@link OPPORTUNITY_MIN_SESSIONS_FOR_RATE} sessions.
  */
 export function valueRawOf(
   totals: OpportunityLandingTotals | null,
   valueBasis: OpportunityValueBasis,
 ): number | null {
   if (!totals) return null;
+  if (valueBasis === "visits") return totals.sessions;
   if (valueBasis === "key_events") return totals.keyEvents;
   if (totals.sessions < OPPORTUNITY_MIN_SESSIONS_FOR_RATE) return null;
+  if (totals.engagedSessions === null) return null;
   return totals.engagedSessions / totals.sessions;
 }
 

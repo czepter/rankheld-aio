@@ -1,5 +1,5 @@
 import { componentLogger } from "#server/infra/logger";
-import * as gaPropertyRepo from "#server/repositories/ga-property.repo";
+import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import * as opportunityRepo from "#server/repositories/search-opportunity.repo";
 import { queues } from "#server/workers/queues";
 
@@ -41,7 +41,7 @@ export async function enqueueAllProjectSearchOpportunities(
   triggeredBy: string,
 ): Promise<{ projects: number }> {
   const [synced, withRows] = await Promise.all([
-    gaPropertyRepo.listSyncedConnectedProjects(),
+    analyticsSourceRepo.listSyncedConnectedProjects(),
     opportunityRepo.listProjectIdsWithRows(),
   ]);
   const projectIds = new Set([

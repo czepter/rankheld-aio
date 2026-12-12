@@ -1,6 +1,6 @@
 import { createError, getRouterParams, readValidatedBody } from "h3";
 
-import { connectGaProperty } from "#server/services/analytics/connect";
+import { connectAnalyticsSource } from "#server/services/analytics/connect";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { auth } from "#server/utils/auth";
 import { gaConnectBodySchema } from "#server/utils/ga-input";
@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    return await connectGaProperty(session.user.id, cuid, body.data);
+    return await connectAnalyticsSource(session.user.id, cuid, body.data);
   } catch (error) {
     handleServiceError(error);
   }

@@ -1,13 +1,14 @@
-import * as gaDailyRepo from "#server/repositories/ga-daily.repo";
-import * as gaPropertyRepo from "#server/repositories/ga-property.repo";
+import * as analyticsDailyRepo from "#server/repositories/analytics-daily.repo";
+import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as opportunityRepo from "#server/repositories/search-opportunity.repo";
 import {
-  gateOfProperty,
+  gateOfSource,
   getAnalyticsGate,
 } from "#server/services/analytics/gate";
+import { analyticsSource } from "#server/services/analytics/providers/registry";
 import { asSystem } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import {
@@ -21,6 +22,7 @@ import type {
   SearchOpportunityQuery,
   SearchOpportunityRow,
 } from "~~/shared/types/search-opportunities";
+import { sumNullable } from "~~/shared/utils/analytics-metrics";
 import {
   landingPageKey,
   pageUrlKey,
@@ -73,7 +75,7 @@ const EMPTY_SUMMARY = {
  *
  * The number of statements does not depend on how many pages the project has:
  * one aggregate over `gsc_daily_query_page`, one over
- * `ga_daily_landing_page` (plus one for its day coverage), the pure scoring
+ * `analytics_daily_landing_page` (plus one for its day coverage), the pure scoring
  * function and one replace.
  *
  * A good ranking is never destroyed by a bad night. Rows are removed only when
@@ -97,13 +99,13 @@ export async function computeProjectSearchOpportunities(
   if (!project) throw new ServiceError(404, "Project not found");
 
   const [gaProperty, gscProperties] = await Promise.all([
-    gaPropertyRepo.findByProjectIdWithConnection(projectId),
+    analyticsSourceRepo.findByProjectIdWithConnection(projectId),
     gscPropertyRepo.findByProjectIds([projectId]),
   ]);
 
   // Same reading of the state as the gate: no property, a disconnected one or
   // no connection is `missing`; the rows are removed with it.
-  const gate = gateOfProperty(gaProperty);
+  const gate = gateOfSource(gaProperty);
   if (gate === "missing" || !gaProperty) {
     await opportunityRepo.deleteForProject(projectId);
     return { status: "no_analytics", ...EMPTY_SUMMARY };
@@ -159,12 +161,12 @@ export async function computeProjectSearchOpportunities(
           topPerPage: OPPORTUNITY_TOP_QUERIES,
         },
       ),
-      gaDailyRepo.landingPathTotalsInRange(
+      analyticsDailyRepo.landingPathTotalsInRange(
         gaProperty.id,
         window.startDate,
         window.endDate,
       ),
-      gaDailyRepo.landingCoverageInRange(
+      analyticsDailyRepo.landingCoverageInRange(
         gaProperty.id,
         window.startDate,
         window.endDate,
@@ -181,21 +183,33 @@ export async function computeProjectSearchOpportunities(
   // (`/Blog`, `/blog/`) are one page, the rule of `matchLandingPage`.
   const landingByKey = new Map<string, OpportunityLandingTotals>();
   let keyEventsInWindow = 0;
+  let engagementInRows = false;
   for (const row of landingTotals) {
-    keyEventsInWindow += row.keyEvents;
+    keyEventsInWindow += row.keyEvents ?? 0;
+    engagementInRows ||= row.engagedSessions !== null;
     const key = landingPageKey(row.host, row.landingPath);
     if (key === null) continue;
-    const known = landingByKey.get(key) ?? {
+    const known: OpportunityLandingTotals = landingByKey.get(key) ?? {
       sessions: 0,
-      engagedSessions: 0,
-      keyEvents: 0,
+      engagedSessions: null,
+      keyEvents: null,
     };
     known.sessions += row.sessions;
-    known.engagedSessions += row.engagedSessions;
-    known.keyEvents += row.keyEvents;
+    known.engagedSessions = sumNullable(
+      known.engagedSessions,
+      row.engagedSessions,
+    );
+    known.keyEvents = sumNullable(known.keyEvents, row.keyEvents);
     landingByKey.set(key, known);
   }
-  const valueBasis = chooseValueBasis(keyEventsInWindow);
+  // Without a single row the source's capability answers.
+  const valueBasis = chooseValueBasis(
+    keyEventsInWindow,
+    landingTotals.length > 0
+      ? engagementInRows
+      : analyticsSource(gaProperty.provider).capabilities.engagedSessions
+          .landingPage,
+  );
 
   // The pairs arrive grouped by page, best query first.
   const byPage = new Map<

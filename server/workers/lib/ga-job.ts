@@ -3,11 +3,16 @@ import { randomUUID } from "node:crypto";
 import { UnrecoverableError } from "bullmq";
 
 import { getRedis } from "#server/infra/redis";
-import { runGaSyncJob, type GaJobKind } from "#server/services/analytics/jobs";
 import {
-  GaClientError,
-  isGaReauthorizationRequiredError,
-} from "#server/services/analytics/ga-transport";
+  analyticsSourceName,
+  runAnalyticsSyncJob,
+  type GaJobKind,
+} from "#server/services/analytics/jobs";
+import {
+  AnalyticsClientError,
+  isAnalyticsReauthError,
+  isPermanentAnalyticsError,
+} from "#server/services/analytics/providers/errors";
 import {
   createErrorEvent,
   publishProjectEvent,
@@ -29,7 +34,9 @@ export async function releaseGaLock(lockKey: string, token: string) {
 
 export interface GaJob {
   data: {
-    projectGaPropertyId: number;
+    analyticsSourceId?: number;
+    /** The id under its old name, in jobs queued before the rename. */
+    projectGaPropertyId?: number;
     projectId: number;
     triggeredBy?: string;
   };
@@ -42,9 +49,12 @@ export interface GaJob {
  * authorization: mail and stop; rate limit and quota: retry with backoff).
  */
 export async function processGaJob(kind: GaJobKind, job: GaJob) {
-  const { projectGaPropertyId, projectId } = job.data;
-  const log = jobLogger(job).child({ projectGaPropertyId, projectId, kind });
-  const lockKey = `ga-sync-lock:${projectGaPropertyId}`;
+  const { projectId } = job.data;
+  // The fallback can go one release after the rename.
+  const analyticsSourceId = (job.data.analyticsSourceId ??
+    job.data.projectGaPropertyId)!;
+  const log = jobLogger(job).child({ analyticsSourceId, projectId, kind });
+  const lockKey = `ga-sync-lock:${analyticsSourceId}`;
   // A token of its own: a lock that expired and was taken by another job must
   // not be deleted by this one when it finally finishes.
   const lockToken = `${job.id}:${randomUUID()}`;
@@ -59,8 +69,8 @@ export async function processGaJob(kind: GaJobKind, job: GaJob) {
       return { status: "skipped", reason: "lock_exists" };
     }
 
-    const outcome = await runGaSyncJob(kind, {
-      projectGaPropertyId,
+    const outcome = await runAnalyticsSyncJob(kind, {
+      analyticsSourceId,
       projectId,
     });
     if (outcome.status === "skipped") {
@@ -76,29 +86,27 @@ export async function processGaJob(kind: GaJobKind, job: GaJob) {
     );
     return { status: "completed" };
   } catch (error) {
-    if (isGaReauthorizationRequiredError(error)) {
-      const message =
-        "Google Analytics authorization expired or was revoked. Reconnect Google Analytics.";
+    if (isAnalyticsReauthError(error)) {
+      const name = await analyticsSourceName(analyticsSourceId);
+      const message = `${name} authorization expired or was revoked. Reconnect ${name}.`;
       await publishProjectEvent(projectId, createErrorEvent(message));
       await notifyGaAuthExpired({
         projectId,
-        projectGaPropertyId,
+        analyticsSourceId,
         trigger: kind === "backfill" ? "ga-backfill" : "ga-incremental",
       });
       throw new UnrecoverableError(message);
     }
 
-    if (error instanceof GaClientError) {
+    if (error instanceof AnalyticsClientError) {
       log.error({ err: error, code: error.code }, "analytics client error");
       await publishProjectEvent(
         projectId,
         createErrorEvent(`Analytics error (${error.code}): ${error.message}`),
       );
-      // A missing property or permission never resolves by retrying.
-      if (
-        error.code === "PERMISSION_ERROR" ||
-        error.code === "PROPERTY_NOT_FOUND"
-      ) {
+      // A missing site or permission, a plan or address problem: retrying
+      // never resolves it.
+      if (isPermanentAnalyticsError(error.code)) {
         throw new UnrecoverableError(error.message);
       }
       throw error;

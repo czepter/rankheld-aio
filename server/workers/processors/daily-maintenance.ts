@@ -1,4 +1,7 @@
-import { pruneAllAbandonedGaConnections } from "#server/services/analytics/grants";
+import {
+  pruneAbandonedTokenConnections,
+  pruneAllAbandonedGaConnections,
+} from "#server/services/analytics/grants";
 import { asSystem } from "#server/services/context";
 import { pruneOldSubmissions } from "#server/services/indexnow/auto-submit";
 import { runIsolatedSteps } from "#server/services/isolated-steps";
@@ -25,6 +28,7 @@ export async function processDailyMaintenance(job: DailyMaintenanceJob) {
     ...providerMaintenanceSteps(new Date()),
     deletedSerpPreviews: () => purgeOldSerpPreviews(),
     deletedGaConsents: () => pruneAllAbandonedGaConnections(),
+    deletedAnalyticsTokens: () => pruneAbandonedTokenConnections(),
     deletedIndexNowSubmissions: () =>
       pruneOldSubmissions(asSystem("daily-maintenance")),
   });

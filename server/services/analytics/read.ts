@@ -1,5 +1,5 @@
-import * as gaDailyRepo from "#server/repositories/ga-daily.repo";
-import * as gaPropertyRepo from "#server/repositories/ga-property.repo";
+import * as analyticsDailyRepo from "#server/repositories/analytics-daily.repo";
+import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { previousWindow, subtractDaysIso } from "#server/utils/date-window";
@@ -8,11 +8,15 @@ import {
   ANALYTICS_SUMMARY_DAYS,
   engagementRate,
   type AnalyticsDateRange,
+  type AnalyticsSyncNotes,
   type AnalyticsTotals,
 } from "~~/shared/utils/analytics-metrics";
 
-import { gateOfProperty } from "./gate";
-import { isGoogleOAuthConfigured } from "#server/utils/google-oauth";
+import type { AnalyticsProviderId } from "~~/shared/utils/analytics-sources";
+
+import { isAnySourceConfigured, isSourceConfigured } from "./access";
+import { gateOfSource } from "./gate";
+import { analyticsSource, settleTotals } from "./providers/registry";
 
 export const UNMATCHED_PAGE_SIZE = 100;
 const DAY_MS = 86_400_000;
@@ -22,9 +26,20 @@ export type AnalyticsFigures = {
   sessions: number;
   activeUsers: number;
   engagementRate: number | null;
-  keyEvents: number;
-  revenue: number;
+  keyEvents: number | null;
+  revenue: number | null;
 };
+
+/** What a reader needs to know about where the numbers come from. */
+export function sourceFields(provider: AnalyticsProviderId) {
+  const source = analyticsSource(provider);
+  return {
+    provider,
+    providerName: source.name,
+    capabilities: source.capabilities,
+    engagementBasis: source.engagementBasis,
+  };
+}
 
 export function figuresOf(totals: AnalyticsTotals): AnalyticsFigures {
   return {
@@ -37,7 +52,7 @@ export function figuresOf(totals: AnalyticsTotals): AnalyticsFigures {
 }
 
 /**
- * The dashboard card "Organische Besucher". Reads `ga_daily` only: the last 28
+ * The dashboard card "Organische Besucher". Reads `analytics_daily` only: the last 28
  * days that have stored data, the 28 before, and the daily series. Nothing
  * here calls Google, so a failing transport leaves the card intact.
  */
@@ -47,11 +62,13 @@ export async function getAnalyticsSummary(
   now: Date = new Date(),
 ) {
   const project = await requireOwnedProject(userId, projectCuid);
-  const property = await gaPropertyRepo.findByProjectIdWithConnection(
+  const property = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );
-  const configured = isGoogleOAuthConfigured();
-  const status = gateOfProperty(property);
+  const configured = property
+    ? isSourceConfigured(property.provider)
+    : isAnySourceConfigured();
+  const status = gateOfSource(property);
 
   if (!property) {
     return {
@@ -63,16 +80,23 @@ export async function getAnalyticsSummary(
       lastSyncAt: null,
       stale: false,
       notes: null,
+      provider: null,
+      providerName: null,
+      siteName: null,
+      capabilities: null,
+      engagementBasis: null,
     };
   }
 
-  const bounds = await gaDailyRepo.dateBounds(property.id);
+  const bounds = await analyticsDailyRepo.dateBounds(property.id);
   const lastSyncAt = property.lastSyncAt?.toISOString() ?? null;
   const stale = property.lastSyncAt
     ? now.getTime() - property.lastSyncAt.getTime() >
       ANALYTICS_STALE_AFTER_DAYS * DAY_MS
     : false;
   const common = {
+    ...sourceFields(property.provider),
+    siteName: property.siteName,
     configured,
     status,
     backfillStatus: property.backfillStatus,
@@ -92,13 +116,17 @@ export async function getAnalyticsSummary(
   const previous = previousWindow(range.startDate, range.endDate);
 
   const [current, before, series] = await Promise.all([
-    gaDailyRepo.totalsInRange(property.id, range.startDate, range.endDate),
-    gaDailyRepo.totalsInRange(
+    analyticsDailyRepo.totalsInRange(
+      property.id,
+      range.startDate,
+      range.endDate,
+    ),
+    analyticsDailyRepo.totalsInRange(
       property.id,
       previous.startDate,
       previous.endDate,
     ),
-    gaDailyRepo.dailySeries(property.id, range.startDate, range.endDate),
+    analyticsDailyRepo.dailySeries(property.id, range.startDate, range.endDate),
   ]);
 
   return {
@@ -107,9 +135,9 @@ export async function getAnalyticsSummary(
     range,
     previousRange: previous,
     dataThrough: bounds.last,
-    current: figuresOf(current),
-    previous: figuresOf(before),
-    showRevenue: current.revenue > 0,
+    current: figuresOf(settleTotals(current, property.provider, "day")),
+    previous: figuresOf(settleTotals(before, property.provider, "day")),
+    showRevenue: (current.revenue ?? 0) > 0,
     series: series.map((day) => ({
       date: day.date,
       sessions: day.sessions,
@@ -121,10 +149,11 @@ export async function getAnalyticsSummary(
   };
 }
 
-export type PageAnalytics = AnalyticsFigures & {
-  comparison: AnalyticsFigures;
-  range: AnalyticsDateRange;
-};
+export type PageAnalytics = AnalyticsFigures &
+  ReturnType<typeof sourceFields> & {
+    comparison: AnalyticsFigures;
+    range: AnalyticsDateRange;
+  };
 
 /**
  * "Nach dem Klick" of the page detail: the landing page numbers of the page
@@ -137,17 +166,17 @@ export async function getPageAnalytics(args: {
   range: AnalyticsDateRange;
   comparisonRange: AnalyticsDateRange;
 }): Promise<PageAnalytics | null> {
-  const property = await gaPropertyRepo.findByProjectId(args.projectId);
+  const property = await analyticsSourceRepo.findByProjectId(args.projectId);
   if (!property) return null;
 
   const [current, comparison] = await Promise.all([
-    gaDailyRepo.landingTotalsByPageIds(
+    analyticsDailyRepo.landingTotalsByPageIds(
       property.id,
       args.pageIds,
       args.range.startDate,
       args.range.endDate,
     ),
-    gaDailyRepo.landingTotalsByPageIds(
+    analyticsDailyRepo.landingTotalsByPageIds(
       property.id,
       args.pageIds,
       args.comparisonRange.startDate,
@@ -156,8 +185,11 @@ export async function getPageAnalytics(args: {
   ]);
 
   return {
-    ...figuresOf(current),
-    comparison: figuresOf(comparison),
+    ...sourceFields(property.provider),
+    ...figuresOf(settleTotals(current, property.provider, "landingPage")),
+    comparison: figuresOf(
+      settleTotals(comparison, property.provider, "landingPage"),
+    ),
     range: args.range,
   };
 }
@@ -169,23 +201,27 @@ export async function listUnmatchedLandingPages(
   query: { startDate: string; endDate: string; page: number },
 ) {
   const project = await requireOwnedProject(userId, projectCuid);
-  const property = await gaPropertyRepo.findByProjectId(project.id);
+  const property = await analyticsSourceRepo.findByProjectId(project.id);
   if (!property) {
-    throw new ServiceError(404, "Google Analytics is not connected", {
+    throw new ServiceError(404, "Analytics is not connected", {
       code: "analytics_not_connected",
     });
   }
 
   const page = Math.max(1, Math.floor(query.page) || 1);
   const [rows, summary] = await Promise.all([
-    gaDailyRepo.unmatchedLandingPages(
+    analyticsDailyRepo.unmatchedLandingPages(
       property.id,
       query.startDate,
       query.endDate,
       UNMATCHED_PAGE_SIZE,
       (page - 1) * UNMATCHED_PAGE_SIZE,
     ),
-    gaDailyRepo.unmatchedSummary(property.id, query.startDate, query.endDate),
+    analyticsDailyRepo.unmatchedSummary(
+      property.id,
+      query.startDate,
+      query.endDate,
+    ),
   ]);
 
   return {
@@ -201,7 +237,13 @@ export async function listUnmatchedLandingPages(
   };
 }
 
-export type ArchiveReportKey = "organic_summary" | "landing_pages";
+/** The reports every source has, because they read the archive. */
+export const ARCHIVE_REPORT_KEYS = [
+  "organic_summary",
+  "landing_pages",
+] as const;
+
+export type ArchiveReportKey = (typeof ARCHIVE_REPORT_KEYS)[number];
 
 /** The two reports that read the archive instead of asking Google. */
 export async function runArchiveReport(
@@ -216,11 +258,11 @@ export async function runArchiveReport(
   },
 ) {
   const project = await requireOwnedProject(userId, projectCuid);
-  const property = await gaPropertyRepo.findByProjectIdWithConnection(
+  const property = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );
   if (!property) {
-    throw new ServiceError(409, "Google Analytics is not connected", {
+    throw new ServiceError(409, "Analytics is not connected", {
       code: "analytics_not_connected",
     });
   }
@@ -229,8 +271,16 @@ export async function runArchiveReport(
 
   if (report === "organic_summary") {
     const [totals, series] = await Promise.all([
-      gaDailyRepo.totalsInRange(property.id, params.startDate, params.endDate),
-      gaDailyRepo.dailySeries(property.id, params.startDate, params.endDate),
+      analyticsDailyRepo.totalsInRange(
+        property.id,
+        params.startDate,
+        params.endDate,
+      ),
+      analyticsDailyRepo.dailySeries(
+        property.id,
+        params.startDate,
+        params.endDate,
+      ),
     ]);
     const rows = series.map((day) => ({
       date: day.date,
@@ -246,11 +296,12 @@ export async function runArchiveReport(
       cached: false,
       fetchedAt,
       notes,
-      summary: figuresOf(totals),
+      ...sourceFields(property.provider),
+      summary: figuresOf(settleTotals(totals, property.provider, "day")),
     };
   }
 
-  const { rows, total } = await gaDailyRepo.landingPageAggregates(
+  const { rows, total } = await analyticsDailyRepo.landingPageAggregates(
     property.id,
     params.startDate,
     params.endDate,
@@ -271,16 +322,16 @@ export async function runArchiveReport(
     cached: false,
     fetchedAt,
     notes,
+    ...sourceFields(property.provider),
   };
 }
 
-export function noteCodes(
-  notes: { sampled: boolean; thresholded: boolean; otherRow: boolean } | null,
-): string[] {
+export function noteCodes(notes: AnalyticsSyncNotes | null): string[] {
   if (!notes) return [];
   return [
     ...(notes.sampled ? ["sampled"] : []),
     ...(notes.thresholded ? ["thresholded"] : []),
     ...(notes.otherRow ? ["other_row"] : []),
+    ...(notes.segmentEmpty ? ["segment_empty"] : []),
   ];
 }

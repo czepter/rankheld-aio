@@ -2,20 +2,20 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   backfillWindows,
-  dailyRequest,
   incrementalWindow,
-  landingPageRequest,
+  incrementalWindows,
   todayInZone,
   windowsToFetch,
 } from "../sync";
+import { dailyRequest, landingPageRequest } from "../providers/google";
 import {
   disallowedFields,
   GA_INCREMENTAL_DAYS,
   GA_ORGANIC_CHANNEL,
 } from "../ga-fields";
 
-vi.mock("#server/repositories/ga-daily.repo", () => ({}));
-vi.mock("#server/repositories/ga-property.repo", () => ({}));
+vi.mock("#server/repositories/analytics-daily.repo", () => ({}));
+vi.mock("#server/repositories/analytics-source.repo", () => ({}));
 vi.mock("#server/repositories/page.repo", () => ({}));
 
 describe("incrementalWindow", () => {
@@ -25,6 +25,60 @@ describe("incrementalWindow", () => {
     const days =
       (Date.parse(window.to) - Date.parse(window.from)) / 86_400_000 + 1;
     expect(days).toBe(GA_INCREMENTAL_DAYS);
+  });
+});
+
+describe("incrementalWindows", () => {
+  const now = new Date("2026-12-11T05:00:00Z");
+  const since = (lastSyncAt: string | null, months = 14) =>
+    incrementalWindows(now, {
+      backfillMonths: months,
+      lastSyncAt: lastSyncAt ? new Date(lastSyncAt) : null,
+    });
+
+  it("is the last four days after a run of the same day", () => {
+    for (const lastSyncAt of [null, "2026-12-11T04:00:00Z"]) {
+      expect(since(lastSyncAt)).toEqual([
+        { from: "2026-12-08", to: "2026-12-11" },
+      ]);
+    }
+  });
+
+  it("is five days after a run 24 hours ago, as every night", () => {
+    expect(since("2026-12-10T05:00:00Z")).toEqual([
+      { from: "2026-12-07", to: "2026-12-11" },
+    ]);
+  });
+
+  it("goes back to three days before the last successful run, by month", () => {
+    expect(since("2026-10-20T04:00:00Z")).toEqual([
+      { from: "2026-10-17", to: "2026-10-31" },
+      { from: "2026-11-01", to: "2026-11-30" },
+      { from: "2026-12-01", to: "2026-12-11" },
+    ]);
+  });
+
+  it("takes the day of the last run in the site's time zone", () => {
+    expect(
+      incrementalWindows(now, {
+        timeZone: "Pacific/Auckland",
+        backfillMonths: 14,
+        lastSyncAt: new Date("2026-12-01T23:00:00Z"),
+      }),
+    ).toEqual([
+      { from: "2026-11-29", to: "2026-11-30" },
+      {
+        from: "2026-12-01",
+        to: "2026-12-11",
+      },
+    ]);
+  });
+
+  it("never goes back further than the backfill", () => {
+    expect(since("2020-01-01T00:00:00Z", 1)).toEqual([
+      { from: "2026-11-11", to: "2026-11-30" },
+      { from: "2026-12-01", to: "2026-12-11" },
+    ]);
   });
 });
 

@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("#server/workers/queues", () => ({
   queues: { searchOpportunities: { add: mocks.add } },
 }));
-vi.mock("#server/repositories/ga-property.repo", () => ({
+vi.mock("#server/repositories/analytics-source.repo", () => ({
   listSyncedConnectedProjects: mocks.listSyncedConnectedProjects,
 }));
 vi.mock("#server/repositories/search-opportunity.repo", () => ({
@@ -56,8 +56,8 @@ describe("enqueueAllProjectSearchOpportunities", () => {
 
   it("queues each project once: those with synced analytics and those that still hold rows", async () => {
     mocks.listSyncedConnectedProjects.mockResolvedValue([
-      { projectId: 1, projectGaPropertyId: 10 },
-      { projectId: 2, projectGaPropertyId: 20 },
+      { projectId: 1, analyticsSourceId: 10 },
+      { projectId: 2, analyticsSourceId: 20 },
     ]);
     mocks.listProjectIdsWithRows.mockResolvedValue([2, 3]);
 
