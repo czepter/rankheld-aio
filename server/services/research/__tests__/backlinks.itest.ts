@@ -671,6 +671,48 @@ describeIntegration("backlink overview", () => {
     });
   });
 
+  describe("a held-back retry", () => {
+    it("names a retry that is held back after a failure that may have been billed", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const input = { target: "example.org", kind: "summary" as const };
+        const before = await backlinks.estimateBacklinkRequest(
+          owner.id,
+          project.cuid,
+          input,
+        );
+        expect(before.assumptions.map((a) => a.key)).not.toContain(
+          "retryBlocked",
+        );
+
+        fake.timeoutNext = true;
+        await expect(
+          backlinks.getBacklinkSummary(owner.id, project.cuid, {
+            target: "example.org",
+          }),
+        ).rejects.toMatchObject({ code: "provider_timeout" });
+
+        const held = await backlinks.estimateBacklinkRequest(
+          owner.id,
+          project.cuid,
+          input,
+        );
+        expect(held.assumptions.map((a) => a.key)).toContain("retryBlocked");
+        const other = await backlinks.estimateBacklinkRequest(
+          owner.id,
+          project.cuid,
+          {
+            ...input,
+            kind: "history",
+          },
+        );
+        expect(other.assumptions.map((a) => a.key)).not.toContain(
+          "retryBlocked",
+        );
+      });
+    });
+  });
+
   describe("reopen and export", () => {
     it("reopen reads the cache only: no request, no ledger entry, no search", async () => {
       await withCleanDb(async () => {

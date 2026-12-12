@@ -21,7 +21,9 @@ import {
 } from "~~/shared/utils/research-target";
 import { hasUnsafeText } from "~~/shared/utils/text-safety";
 
-import { assertBacklinksEnabled, amountsVisibleTo } from "./gate";
+import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
+
+import { assertBacklinksEnabled } from "./gate";
 
 /**
  * Everything a backlink request checks before it may spend money (RANKH-54):
