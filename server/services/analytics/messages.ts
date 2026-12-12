@@ -53,6 +53,10 @@ export const ANALYTICS_MESSAGES = {
     en: "Choose the time zone of this website",
     de: "Wähle die Zeitzone dieser Website",
   },
+  timeZoneReplacesData: {
+    en: "Another time zone replaces the stored analytics days, which are fetched again",
+    de: "Eine andere Zeitzone ersetzt die gespeicherten Analytics-Tage, sie werden neu geholt",
+  },
   siteRequired: {
     en: "Enter the site as it is set up in {source}",
     de: "Gib die Website so ein, wie sie in {source} angelegt ist",

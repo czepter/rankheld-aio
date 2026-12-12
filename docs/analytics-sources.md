@@ -82,7 +82,7 @@ Umami has no channel filter. Rankheld filters the referrer by the domains Umami 
 
 **Create the key:** in Umami, open **Settings > API keys** and create a key. It acts with the rights of its user, so a user that may only view the website is the safer choice. Own installations offer API keys from version 3.4.0; older ones answer `analytics_version_unsupported`. User name and password are not supported.
 
-**Time zone:** Umami does not store a time zone per website, so connecting asks for it. Days are cut in that zone. Reconnecting the website with another zone fetches the whole history again; days older than the backfill reaches keep the old cut.
+**Time zone:** Umami does not store a time zone per website, so connecting asks for it. Days are cut in that zone. Reconnecting the website with another zone fetches the whole history again; days older than the backfill reaches keep the old cut. While days are stored it asks first (`analytics_data_exists`, confirmed with `replaceStoredData`). A sync that is running at that moment removes the days it cut in the old zone and queues the backfill again.
 
 **What is read:** the website list, and per day the visit totals and the entry pages with a search engine as referrer.
 

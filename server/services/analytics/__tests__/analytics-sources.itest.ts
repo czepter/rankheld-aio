@@ -60,11 +60,13 @@ import {
   replaceConnectionToken,
 } from "#server/services/analytics/token-connections";
 import { publishProjectEvent } from "#server/services/events/project-events";
+import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import { enqueueGaBackfill } from "#server/utils/ga-sync";
 import {
   notifyGaAuthExpired,
   tokenNotificationKey,
 } from "#server/workers/lib/ga-auth-expired-notification";
+import { processGaJob } from "#server/workers/lib/ga-job";
 import type { AnalyticsTokenProviderId } from "~~/shared/utils/analytics-sources";
 
 vi.mock("#server/utils/ga-sync", () => ({
@@ -647,13 +649,18 @@ describeIntegration("analytics sources reached with a token", () => {
         baseUrl: "https://umami.example.test",
         token: TOKEN,
       });
-      const connect = (timeZone: string, reconnect?: boolean) =>
+      const connect = (
+        timeZone: string,
+        reconnect?: boolean,
+        replaceStoredData?: boolean,
+      ) =>
         connectAnalyticsSource(userId, projectCuid, {
           provider: "umami",
           connectionId: created.id,
           siteId: FAKE_UMAMI_WEBSITE,
           timeZone,
           reconnect,
+          replaceStoredData,
         });
       const backfill = async () => {
         const [row] = await db.select().from(projectAnalyticsSources);
@@ -688,7 +695,23 @@ describeIntegration("analytics sources reached with a token", () => {
       fakeAnalyticsServer(
         fakeUmami({ token: TOKEN, days: recut, timeZone: "Asia/Tokyo" }),
       );
-      await connect("Asia/Tokyo", true);
+      // It costs stored days, so it asks first.
+      const refused = await failureOf(connect("Asia/Tokyo", true));
+      expect(refused.statusCode).toBe(409);
+      expect(refused.data).toMatchObject({
+        code: "analytics_data_exists",
+        from: "2024-03-01",
+        to: "2026-07-14",
+        messages: {
+          en: expect.stringContaining("time zone"),
+          de: expect.stringContaining("Zeitzone"),
+        },
+      });
+      expect(await stored()).toHaveLength(4);
+      const [kept] = await db.select().from(projectAnalyticsSources);
+      expect(kept!.timeZone).toBe("Europe/Berlin");
+
+      await connect("Asia/Tokyo", true, true);
       expect(await stored()).toEqual([["2024-03-01", 7]]);
       expect(await db.select().from(analyticsDailyLandingPage)).toEqual([]);
 
@@ -702,6 +725,246 @@ describeIntegration("analytics sources reached with a token", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("an Umami source changed while a sync of it runs", () => {
+    const visitsOn = (visits: number): FakeDay => ({
+      visits,
+      visitors: visits - 1,
+      bounces: 0,
+      pages: [{ path: PAGE_PATH, visits, visitors: visits - 1, bounces: 0 }],
+    });
+    /** The same days, with other numbers when cut in the other zone. */
+    const history = (base: number): Record<string, FakeDay> => ({
+      "2025-06-10": visitsOn(base + 10),
+      "2025-09-10": visitsOn(base + 11),
+      "2025-12-10": visitsOn(base + 12),
+      "2026-07-14": visitsOn(base + 30),
+    });
+    const IN_BERLIN = [
+      ["2025-06-10", 10],
+      ["2025-09-10", 11],
+      ["2025-12-10", 12],
+      ["2026-07-14", 30],
+    ];
+    const IN_TOKYO = [
+      ["2025-06-10", 110],
+      ["2025-09-10", 111],
+      ["2025-12-10", 112],
+      ["2026-07-14", 130],
+    ];
+
+    type Interrupt = (request: FakeRequest) => Promise<FakeAnswer | void>;
+
+    const serve = (
+      zone: "Europe/Berlin" | "Asia/Tokyo",
+      during?: Interrupt,
+    ) => {
+      const answer = fakeUmami({
+        token: TOKEN,
+        days: history(zone === "Asia/Tokyo" ? 100 : 0),
+        timeZone: zone,
+      });
+      fakeAnalyticsServer(async (request) => {
+        return (await during?.(request)) || answer(request);
+      });
+    };
+    /** Once, at the first request for a day from `from` on. */
+    const atDay = (from: string, act: () => Promise<void>): Interrupt => {
+      let done = false;
+      return async (request) => {
+        const start = Number(request.url.searchParams.get("startAt"));
+        if (done || start < Date.parse(from)) return;
+        done = true;
+        await act();
+      };
+    };
+
+    let connectionId: number;
+    const connectTo = (
+      timeZone: string,
+      id = connectionId,
+    ): ReturnType<typeof connectAnalyticsSource> =>
+      connectAnalyticsSource(userId, projectCuid, {
+        provider: "umami",
+        connectionId: id,
+        siteId: FAKE_UMAMI_WEBSITE,
+        timeZone,
+        reconnect: true,
+        replaceStoredData: true,
+      });
+    /** The user switches the zone; the running job still reads the old cut. */
+    const switchToTokyo = async () => {
+      serve("Asia/Tokyo");
+      await connectTo("Asia/Tokyo");
+      serve("Europe/Berlin");
+    };
+
+    const source = async () =>
+      (await db.select().from(projectAnalyticsSources))[0]!;
+    const stored = async () =>
+      (
+        await db.select().from(analyticsDaily).orderBy(asc(analyticsDaily.date))
+      ).map((row) => [row.date, row.sessions]);
+    const storedPageVisits = async () =>
+      (
+        await db
+          .select()
+          .from(analyticsDailyLandingPage)
+          .orderBy(asc(analyticsDailyLandingPage.date))
+      ).map((row) => [row.date, row.sessions]);
+    const work = async (kind: "backfill" | "incremental") =>
+      processGaJob(kind, {
+        id: `${kind}-job`,
+        data: { analyticsSourceId: (await source()).id, projectId },
+      });
+    const refetches = () =>
+      vi.mocked(enqueueGaBackfill).mock.calls.filter(([args]) => args.refetch);
+    const createUmami = (baseUrl: string) =>
+      createTokenConnection(userId, {
+        provider: "umami",
+        hosting: "own",
+        baseUrl,
+        token: TOKEN,
+      });
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+      serve("Europe/Berlin");
+      connectionId = (await createUmami("https://umami.example.test")).id;
+      await connectTo("Europe/Berlin");
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it("fetches everything again when the second job finds the lock taken", async () => {
+      let second: unknown;
+      serve(
+        "Europe/Berlin",
+        atDay("2025-08-01", async () => {
+          await switchToTokyo();
+          second = await work("backfill");
+        }),
+      );
+      await work("backfill");
+
+      expect(second).toEqual({ status: "skipped", reason: "lock_exists" });
+      expect(await stored()).toEqual([]);
+      expect(await storedPageVisits()).toEqual([]);
+      expect(await source()).toMatchObject({
+        backfillStatus: "queued",
+        lastSyncAt: null,
+      });
+      expect(refetches()).toHaveLength(1);
+
+      serve("Asia/Tokyo");
+      await work("backfill");
+      expect(await stored()).toEqual(IN_TOKYO);
+      expect(await storedPageVisits()).toEqual(IN_TOKYO);
+      expect((await source()).backfillStatus).toBe("completed");
+    });
+
+    it("fetches everything again when the second job runs afterwards", async () => {
+      serve("Europe/Berlin", atDay("2025-08-01", switchToTokyo));
+      await work("backfill");
+      expect((await source()).backfillStatus).toBe("queued");
+
+      serve("Asia/Tokyo");
+      await work("backfill");
+      expect(await stored()).toEqual(IN_TOKYO);
+      expect((await source()).backfillStatus).toBe("completed");
+    });
+
+    it("leaves no gap when the nightly run is the one running", async () => {
+      await work("backfill");
+      expect(await stored()).toEqual(IN_BERLIN);
+      // A day older than the backfill reaches: it cannot be fetched again.
+      const [first] = await db.select().from(analyticsDaily).limit(1);
+      await db
+        .insert(analyticsDaily)
+        .values({ ...first!, date: "2024-03-01", sessions: 7 });
+      vi.mocked(enqueueGaBackfill).mockClear();
+
+      serve("Europe/Berlin", atDay("2026-07-01", switchToTokyo));
+      await work("incremental");
+      expect(await stored()).toEqual([["2024-03-01", 7]]);
+      expect((await source()).backfillStatus).toBe("queued");
+      expect(refetches()).toHaveLength(1);
+
+      serve("Asia/Tokyo");
+      await work("backfill");
+      expect(await stored()).toEqual([["2024-03-01", 7], ...IN_TOKYO]);
+    });
+
+    it("cleans up after a run that fails after the change", async () => {
+      serve(
+        "Europe/Berlin",
+        atDay("2025-08-01", async () => {
+          await switchToTokyo();
+          // The running job's next requests fail.
+          serve("Europe/Berlin", async () => ({ status: 503 }));
+        }),
+      );
+      await expect(work("backfill")).rejects.toMatchObject({
+        code: "QUERY_ERROR",
+      });
+      expect(await stored()).toEqual([]);
+      expect(await source()).toMatchObject({
+        backfillStatus: "queued",
+        lastSyncStatus: "queued",
+      });
+      expect(refetches()).toHaveLength(1);
+    });
+
+    it("writes nothing into the source that replaced it", async () => {
+      const other = await createUmami("https://other.example.test");
+      serve(
+        "Europe/Berlin",
+        atDay("2025-08-01", async () => {
+          await disconnectProjectAnalytics({
+            userId,
+            projectCuid,
+            deleteData: false,
+          });
+          serve("Asia/Tokyo");
+          await connectTo("Asia/Tokyo", other.id);
+          serve("Europe/Berlin");
+        }),
+      );
+      const before = (await source()).id;
+      await expect(work("backfill")).rejects.toThrow();
+
+      const after = await source();
+      expect(after.id).not.toBe(before);
+      expect(after.backfillStatus).toBe("queued");
+      expect(await stored()).toEqual([]);
+      expect(await storedPageVisits()).toEqual([]);
+    });
+
+    it("switches the zone without asking while nothing is stored", async () => {
+      serve("Asia/Tokyo");
+      await connectAnalyticsSource(userId, projectCuid, {
+        provider: "umami",
+        connectionId,
+        siteId: FAKE_UMAMI_WEBSITE,
+        timeZone: "Asia/Tokyo",
+        reconnect: true,
+      });
+      expect((await source()).timeZone).toBe("Asia/Tokyo");
+    });
+
+    it("keeps the stored days when the new zone cannot be saved", async () => {
+      await work("backfill");
+      vi.spyOn(analyticsSourceRepo, "updateSource").mockRejectedValueOnce(
+        new Error("database is gone"),
+      );
+      serve("Asia/Tokyo");
+      await expect(connectTo("Asia/Tokyo")).rejects.toThrow("database is gone");
+      expect(await stored()).toEqual(IN_BERLIN);
+      expect((await source()).timeZone).toBe("Europe/Berlin");
+    });
   });
 
   it("never stores Matomo's row of everything past its limit, and notes it", async () => {

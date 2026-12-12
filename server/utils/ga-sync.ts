@@ -9,9 +9,18 @@ function minuteBucket(now: Date = new Date()) {
   return Math.floor(now.getTime() / 60_000);
 }
 
+/** Long enough for the run that asks for a refetch to release its lock. */
+export const GA_REFETCH_DELAY_MS = 30_000;
+
 export async function enqueueGaBackfill(args: {
   analyticsSourceId: number;
   projectId: number;
+  /**
+   * Queued by a running sync of the same property. It needs an id of its own,
+   * as the one of this minute can be used up, and it has to start after the
+   * lock is free.
+   */
+  refetch?: boolean;
 }) {
   await queues.gaBackfill.add(
     `ga-backfill-${args.analyticsSourceId}`,
@@ -22,7 +31,14 @@ export async function enqueueGaBackfill(args: {
     // Ordering, not policy: onboarding outranks the routine nightly run.
     {
       priority: 10,
-      jobId: `ga-backfill-${args.analyticsSourceId}-${minuteBucket()}`,
+      ...(args.refetch
+        ? {
+            jobId: `ga-backfill-${args.analyticsSourceId}-refetch-${Date.now()}`,
+            delay: GA_REFETCH_DELAY_MS,
+          }
+        : {
+            jobId: `ga-backfill-${args.analyticsSourceId}-${minuteBucket()}`,
+          }),
     },
   );
 }

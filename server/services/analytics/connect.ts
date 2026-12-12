@@ -382,22 +382,34 @@ export async function connectAnalyticsSource(
     target = null;
   }
 
+  const timeZone = source.needsTimeZone
+    ? input.timeZone!
+    : (details.timeZone ?? input.timeZone ?? null);
+  const newZone =
+    target !== null && source.needsTimeZone && target.timeZone !== timeZone;
+  // The days of the old zone are replaced, so this asks like a site change.
+  if (newZone && !input.replaceStoredData) {
+    const bounds = await analyticsDailyRepo.dateBounds(target!.id);
+    if (bounds) {
+      const { code, messages } = analyticsMessageData(
+        "timeZoneReplacesData",
+        "analytics_data_exists",
+      );
+      throw new ServiceError(409, messages.en, {
+        code,
+        messages,
+        from: bounds.first,
+        to: bounds.last,
+      });
+    }
+  }
+
   // The user is connecting right now: whatever reconnect mark the connection
   // carried is stale.
   await connection.clearReauth();
 
   const previousGaConnectionId = existing?.gaConnectionId ?? null;
   const previousTokenConnectionId = existing?.tokenConnectionId ?? null;
-
-  const timeZone = source.needsTimeZone
-    ? input.timeZone!
-    : (details.timeZone ?? input.timeZone ?? null);
-  // The stored days were cut in the old zone: the backfill must not skip them.
-  // Days older than it reaches stay, as they cannot be fetched again.
-  if (target && source.needsTimeZone && target.timeZone !== timeZone) {
-    const [oldest] = backfillWindows(new Date(), backfillMonths, timeZone);
-    await analyticsDailyRepo.deleteRowsFrom(target.id, oldest!.from);
-  }
 
   const values = {
     provider,
@@ -424,6 +436,14 @@ export async function connectAnalyticsSource(
       });
   if (!row) {
     throw new ServiceError(500, "Failed to save the analytics source");
+  }
+
+  // The stored days were cut in the old zone: the backfill must not skip them.
+  // Days older than it reaches stay, as they cannot be fetched again. Only
+  // once the new zone is saved: a running sync compares against it.
+  if (newZone) {
+    const [oldest] = backfillWindows(new Date(), backfillMonths, timeZone);
+    await analyticsDailyRepo.deleteRowsFrom(row.id, oldest!.from);
   }
 
   // A reconnect leaves the old consent or token behind, and abandoned ones of

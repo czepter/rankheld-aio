@@ -30,7 +30,8 @@ export type FakeAnswer = {
 export const PUBLIC_ADDRESS = "93.184.216.34";
 
 export function fakeAnalyticsServer(
-  handle: (request: FakeRequest) => FakeAnswer,
+  /** May be async, to do something while a sync is waiting for it. */
+  handle: (request: FakeRequest) => FakeAnswer | Promise<FakeAnswer>,
   options: { address?: string } = {},
 ) {
   const requests: FakeRequest[] = [];
@@ -51,7 +52,7 @@ export function fakeAnalyticsServer(
       params,
     };
     requests.push(request);
-    const answer = handle(request);
+    const answer = await handle(request);
     const text =
       typeof answer.body === "string"
         ? answer.body

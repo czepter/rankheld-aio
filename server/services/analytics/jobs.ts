@@ -1,6 +1,7 @@
 import * as analyticsDailyRepo from "#server/repositories/analytics-daily.repo";
 import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import { enqueueGaBackfill } from "#server/utils/ga-sync";
+import { componentLogger } from "#server/infra/logger";
 import {
   createGaSyncCompleteEvent,
   publishProjectEvent,
@@ -19,11 +20,14 @@ import { gateOfSource } from "./gate";
 import { createGoogleProvider } from "./providers/google";
 import type { AnalyticsProvider } from "./providers/types";
 import {
+  backfillWindows,
   runBackfill,
   runIncremental,
   type SyncedSource,
   type AnalyticsSyncResult,
 } from "./sync";
+
+const log = componentLogger("gaSync");
 
 export type GaJobKind = "backfill" | "incremental";
 
@@ -35,7 +39,8 @@ export type GaJobOutcome =
         | "property_missing"
         | "disconnected"
         | "reauth_required"
-        | "backfill_pending";
+        | "backfill_pending"
+        | "time_zone_changed";
     };
 
 export type AnalyticsJobDeps = {
@@ -120,6 +125,10 @@ export async function runAnalyticsSyncJob(
             now: deps.now,
           });
 
+    if (await refetchAfterZoneChange(property, deps.now)) {
+      return { status: "skipped", reason: "time_zone_changed" };
+    }
+
     await analyticsSourceRepo.markSyncCompleted(property.id, {
       lastSyncAt: new Date(),
       lastSyncStatus: "completed",
@@ -142,6 +151,17 @@ export async function runAnalyticsSyncJob(
     );
     return { status: "completed", result };
   } catch (error) {
+    // A failed run may have written days of the old zone as well.
+    const requeued = await refetchAfterZoneChange(property, deps.now).catch(
+      (cleanupError) => {
+        log.error(
+          { err: cleanupError, analyticsSourceId: property.id },
+          "could not remove days of the old time zone",
+        );
+        return false;
+      },
+    );
+    if (requeued) throw error;
     if (kind === "backfill") {
       await analyticsSourceRepo.setBackfillStatus(
         property.id,
@@ -153,6 +173,35 @@ export async function runAnalyticsSyncJob(
     }
     throw error;
   }
+}
+
+/**
+ * Whether the source got another time zone while this run was going. The run
+ * cuts its days in the zone it started with, so what it wrote after the change
+ * is wrong, and a later backfill would take those months as complete. Removes
+ * everything the backfill reaches and queues it again.
+ *
+ * Only where the user chooses the zone. A change of the site makes a new row,
+ * which this run cannot write into.
+ */
+async function refetchAfterZoneChange(
+  started: analyticsSourceRepo.AnalyticsSourceWithConnection,
+  now: Date = new Date(),
+): Promise<boolean> {
+  if (!analyticsSource(started.provider).needsTimeZone) return false;
+  const current = await analyticsSourceRepo.findByIdWithConnection(started.id);
+  if (!current || current.timeZone === started.timeZone) return false;
+
+  const [oldest] = backfillWindows(
+    now,
+    current.backfillMonths,
+    current.timeZone,
+  );
+  await analyticsDailyRepo.deleteRowsFrom(current.id, oldest!.from);
+  if (!current.disconnectedAt) {
+    await requeueGaBackfill(current, { refetch: true });
+  }
+  return true;
 }
 
 /** The adapter of a connected source. */
@@ -214,13 +263,14 @@ export function shouldRequeueBackfill(
 }
 
 /** Marks the backfill queued again and puts a job on the queue. */
-export async function requeueGaBackfill(property: {
-  id: number;
-  projectId: number;
-}): Promise<void> {
+export async function requeueGaBackfill(
+  property: { id: number; projectId: number },
+  options: { refetch?: boolean } = {},
+): Promise<void> {
   await analyticsSourceRepo.setBackfillStatus(property.id, "queued", "queued");
   await enqueueGaBackfill({
     analyticsSourceId: property.id,
     projectId: property.projectId,
+    ...options,
   });
 }
