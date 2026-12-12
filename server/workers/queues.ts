@@ -326,6 +326,15 @@ const QUEUE_DEFINITIONS = {
    * per URL, so a retry sends only what is still pending.
    */
   indexnowAutoSubmit: { name: "indexnow-auto-submit", jobOptions: {} },
+
+  /**
+   * The own-domain backlink archive (RANKH-54): a fan-out job that enqueues one
+   * job per due project, and those jobs. The fan-out may retry (it only lists
+   * and enqueues, with one job id per project and day). A project job sends a
+   * paid request and is added with `attempts: 1`, see the processor: a request
+   * that may have been billed is never sent again by a retry.
+   */
+  backlinkArchive: { name: "backlink-archive", jobOptions: {} },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }

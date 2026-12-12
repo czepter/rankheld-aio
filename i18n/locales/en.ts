@@ -1345,6 +1345,9 @@ export default {
       copied: "Copied to the clipboard.",
       truncated: "Only {rows} of {total} rows exported.",
       failed: "The export failed.",
+      backlinkIncomplete:
+        "Incomplete: {rows} of {total} rows loaded, {missing} missing (stopped: {code}).",
+      backlinkCut: "Cut short: {rows} of {total} rows exported.",
     },
     columns: {
       severity: "Severity",
@@ -1402,6 +1405,38 @@ export default {
       language: "Language",
       tags: "Tags",
       metricsUpdated: "Metrics updated",
+      figure: "Figure",
+      value: "Value",
+      month: "Month",
+      day: "Day",
+      source: "Source",
+      backlinks: "Backlinks",
+      referringDomains: "Referring domains",
+      referringPages: "Referring pages",
+      backlinksSpamScore: "Backlink spam score",
+      targetSpamScore: "Target spam score",
+      brokenBacklinks: "Broken backlinks",
+      brokenPages: "Broken pages",
+      newBacklinks: "New backlinks",
+      lostBacklinks: "Lost backlinks",
+      newReferringDomains: "New referring domains",
+      lostReferringDomains: "Lost referring domains",
+      sourceTitle: "Source page title",
+      sourceUrl: "Source URL",
+      targetUrl: "Target URL",
+      anchor: "Anchor text",
+      flags: "Flags",
+      linkAuthority: "Link authority",
+      sourceDomainRank: "Source domain rank",
+      spamScore: "Spam score",
+      linkFirstSeen: "First seen",
+      linkLastSeen: "Last seen",
+      rel: "Rel attributes",
+      linkRank: "Link rank",
+      linksCount: "Links count",
+      providerStatus: "HTTP status (provider)",
+      ownStatus: "HTTP status (own check)",
+      ownCheckedAt: "Own check on",
     },
     values: {
       discoveryStatus: {
@@ -1423,6 +1458,32 @@ export default {
     },
   },
   research: {
+    backlinks: {
+      sources: {
+        scheduled: "Recorded daily or weekly",
+        manual: "Single overview",
+        provider_history: "Provider history",
+      },
+      figures: {
+        backlinks: "Backlinks",
+        referringDomains: "Referring domains",
+        referringPages: "Referring pages",
+        brokenBacklinks: "Broken backlinks",
+        brokenPages: "Broken pages",
+        rank: "Rank",
+        backlinksSpamScore: "Backlink spam score",
+        targetSpamScore: "Target spam score",
+      },
+      tables: {
+        flags: {
+          new: "new",
+          lost: "lost",
+          broken: "broken",
+          nofollow: "nofollow",
+          multiple: "multiple ({count})",
+        },
+      },
+    },
     target: {
       scope: {
         url: "URL",
@@ -1466,6 +1527,7 @@ export default {
       paaClicks: "Opens {clicks} questions, each one costs extra.",
       retries:
         "The worst case includes up to {count} repeat attempts per check.",
+      backlinkBlocks: "Up to {rows} rows in {blocks} blocks",
       labsRows: "Up to {rows} keywords, priced per keyword returned",
       clickstream: "Refined volumes (clickstream data) cost twice as much",
       priceUnverified:
@@ -1474,7 +1536,8 @@ export default {
         "A related search is added for seeds that return fewer than 5 keywords",
       localVolume:
         "City and region volumes are looked up for all seeds together, one request per 1,000 keywords",
-      adsTask: "One request to the Google Ads data, whatever the number of keywords",
+      adsTask:
+        "One request to the Google Ads data, whatever the number of keywords",
       retryBlocked:
         "An earlier request timed out and may have been charged. Searching again is refused for a few minutes and costs nothing until then",
       serpPreviewReads: "{reads} read | {reads} reads",

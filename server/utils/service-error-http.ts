@@ -1,6 +1,7 @@
 import { createError } from "h3";
 
 import { ServiceError } from "#server/services/errors";
+import { BacklinksGateError } from "#server/services/backlinks/errors";
 import { ProviderError } from "#server/services/provider/errors";
 
 /**
@@ -24,7 +25,8 @@ import { ProviderError } from "#server/services/provider/errors";
  * One exception to "a 5xx sends only the status": a `ProviderError` also sends
  * `data: { code }`. The code is a public enum (`provider_not_configured`,
  * `provider_out_of_balance`, `provider_rate_limited`, `provider_timeout`,
- * `provider_failed`) a client acts on; the message stays internal.
+ * `provider_failed`) a client acts on; the message stays internal. A
+ * `BacklinksGateError` does the same with its two codes.
  *
  * Anything that is not a ServiceError is rethrown untouched: Nitro's own
  * `createError` results, and genuine unexpected throws, must not be
@@ -45,6 +47,10 @@ export function handleServiceError(error: unknown): never {
         : {
             statusCode: error.statusCode,
             ...(error instanceof ProviderError && {
+              data: { code: error.code },
+            }),
+            // The two states of backlink data (not enabled, not activated).
+            ...(error instanceof BacklinksGateError && {
               data: { code: error.code },
             }),
           },

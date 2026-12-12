@@ -158,6 +158,10 @@ const TABLES = [
   "indexnow_url_state",
   "indexnow_submissions",
   "indexnow_keys",
+  // Backlink archive (RANKH-54). Both cascade from projects; named so a
+  // snapshot or a claim never survives into another test.
+  "backlink_snapshots",
+  "backlink_archive_runs",
 ] as const;
 
 /**

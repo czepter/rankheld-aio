@@ -35,6 +35,8 @@ export type RecordSearchInput = {
   /** What identifies the search; defaults to `params`. Leave out views and caches. */
   identity?: unknown;
   label: string;
+  /** A repeat of a search keeps the params it was stored with (a view that has no part in them). */
+  keepParams?: boolean;
   resultRows?: number;
   costUsd?: number;
 };
@@ -52,6 +54,7 @@ export async function recordSearch(
       userId: isSystemContext(input.actor) ? null : input.actor,
       kind: input.kind,
       params: input.params,
+      keepParams: input.keepParams ?? false,
       paramsHash: hashSearchIdentity(input.identity ?? input.params),
       label: input.label,
       resultRows: input.resultRows,

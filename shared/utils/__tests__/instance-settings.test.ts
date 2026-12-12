@@ -15,6 +15,8 @@ describe("instance settings registry", () => {
     }
     expect(INSTANCE_SETTINGS["spend.adhocCeilingPercent"].default).toBe(90);
     expect(INSTANCE_SETTINGS["spend.ownersSeeAmounts"].default).toBe(true);
+    // Backlink data needs the provider's product: off until an operator says so.
+    expect(INSTANCE_SETTINGS["backlinks.enabled"].default).toBe(false);
   });
 
   it("recognises only registered keys", () => {
@@ -26,6 +28,7 @@ describe("instance settings registry", () => {
         "spend.ownersSeeAmounts",
         "research.maxSavedKeywordsPerProject",
         "research.serpPreview.maxReads",
+        "backlinks.enabled",
       ]),
     );
   });

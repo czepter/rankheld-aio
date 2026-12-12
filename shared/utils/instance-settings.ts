@@ -41,6 +41,8 @@ export const INSTANCE_SETTINGS = {
     schema: z.number().int().min(1).max(3),
     default: 3,
   },
+  /** Backlink research (RANKH-54): off until the operator has the provider's backlinks product. */
+  "backlinks.enabled": { schema: z.boolean(), default: false },
 } as const;
 
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;

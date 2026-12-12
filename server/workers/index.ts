@@ -40,6 +40,7 @@ import { processDailyMaintenance } from "./processors/daily-maintenance";
 import { processKeywordMetricsRefresh } from "./processors/keyword-metrics-refresh";
 import { processAuditLighthouse } from "./processors/audit-lighthouse";
 import { processIndexNowAutoSubmit } from "./processors/indexnow-auto-submit";
+import { processBacklinkArchive } from "./processors/backlink-archive";
 import { MAX_RESUMES, maxConcurrentRuns } from "#server/services/audit/limits";
 import {
   scheduleDailyPageDiscovery,
@@ -60,6 +61,7 @@ import {
   scheduleDailyMaintenance,
   scheduleGaIncremental,
   scheduleDailySearchOpportunities,
+  scheduleDailyBacklinkArchive,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -173,6 +175,10 @@ export async function startWorkers() {
     createWorker("indexnow-auto-submit", processIndexNowAutoSubmit, 1),
   );
 
+  queueWorkers.push(
+    createWorker("backlink-archive", processBacklinkArchive, 2),
+  );
+
   log.info({ workers: queueWorkers.length }, "queue processors registered");
 
   // Set up cron schedules
@@ -214,6 +220,8 @@ export async function startWorkers() {
     cronJobs.push(gaIncrementalCron);
     const searchOpportunitiesCron = await scheduleDailySearchOpportunities();
     cronJobs.push(searchOpportunitiesCron);
+    const backlinkArchiveCron = await scheduleDailyBacklinkArchive();
+    cronJobs.push(backlinkArchiveCron);
     log.info({ schedules: cronJobs.length }, "cron schedules registered");
   } catch (error) {
     log.error({ err: error }, "failed to set up cron schedules");

@@ -46,6 +46,8 @@ type CallOptions = {
   body?: unknown;
   /** Extra request headers, lower-cased by the caller. */
   headers?: Record<string, string>;
+  /** Whether the client has closed the connection, asked as `res.destroyed`. */
+  clientGone?: () => boolean;
 };
 
 /**
@@ -88,6 +90,9 @@ function buildEvent(
           responseHeaders[name.toLowerCase()] = String(value);
         },
         getHeader: (name: string) => responseHeaders[name.toLowerCase()],
+        get destroyed() {
+          return options.clientGone?.() ?? false;
+        },
       },
     },
   };

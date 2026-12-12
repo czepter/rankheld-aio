@@ -50,6 +50,8 @@ describe("costEstimate i18n namespace", () => {
     "relatedMayFollow",
     "localVolume",
     "adsTask",
+    // research/backlink-load-all.ts
+    "backlinkBlocks",
     "retryBlocked",
     // shared/utils/serp-preview.ts and research/serp-preview.ts
     "serpPreviewReads",

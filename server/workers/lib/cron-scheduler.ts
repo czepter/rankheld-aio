@@ -49,6 +49,8 @@ const SEARCH_OPPORTUNITIES_CRON = "50 6 * * *";
 const GSC_SITE_HEALTH_CRON = "30 3 * * *";
 /** Cache and ledger housekeeping, before the 04:00 SERP dispatch writes new rows. */
 const DAILY_MAINTENANCE_CRON = "30 3 * * *";
+/** Own-domain backlink snapshots (RANKH-54): after the 04:00 SERP dispatch started, in its own slot. */
+const DAILY_BACKLINK_ARCHIVE_CRON = "30 4 * * *";
 
 /**
  * One logger per schedule, bound to the task name and the cron expression.
@@ -166,6 +168,17 @@ export async function scheduleDailyMaintenance() {
     triggeredBy: "daily-cron",
     queue: queues.maintenance,
     jobPrefix: "maintenance",
+  });
+}
+
+/** Starts the due backlink snapshots of projects that switched the archive on. */
+export async function scheduleDailyBacklinkArchive() {
+  return scheduleSingleFanoutJob({
+    taskName: "daily-backlink-archive",
+    cronExpression: DAILY_BACKLINK_ARCHIVE_CRON,
+    triggeredBy: "daily-cron",
+    queue: queues.backlinkArchive,
+    jobPrefix: "backlink-archive",
   });
 }
 

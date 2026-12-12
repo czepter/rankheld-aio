@@ -220,6 +220,17 @@ export const projects = pgTable(
     // (`instagram.com/brand`, see shared/utils/own-profiles.ts). Organic
     // results on them count as the project's own; matched at read time.
     ownProfileUrls: text("own_profile_urls").array().notNull().default([]),
+    // The own-domain backlink archive (RANKH-54): off | weekly | daily. Paid and
+    // scheduled, so it starts only when the user switches it on.
+    backlinkArchiveInterval: text("backlink_archive_interval")
+      .$type<"off" | "weekly" | "daily">()
+      .notNull()
+      .default("off"),
+    // Increases with every change of the interval, so a change that waited for
+    // a paid seed request cannot overwrite a newer one (switching off wins).
+    backlinkArchiveVersion: integer("backlink_archive_version")
+      .notNull()
+      .default(0),
     ...timestamps,
   },
   (table) => ({
@@ -3603,5 +3614,88 @@ export const indexnowUrlState = pgTable(
       table.projectId,
       table.seenAt,
     ),
+  }),
+);
+
+/**
+ * One row per project and UTC day with the backlink figures of the project's
+ * own domain (RANKH-54). `scheduled` and `manual` rows are measured for all
+ * links (the spam switch off) and the scope `subdomains`, so the archive does
+ * not depend on a display setting; a `provider_history` row is the provider's
+ * monthly point on the provider's own date, and the provider does not say
+ * whether it includes subdomains. Plain table: at most one row a day, kept for
+ * good (no retention).
+ */
+export const backlinkSnapshots = pgTable(
+  "backlink_snapshots",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    // scheduled | manual | provider_history
+    source: text("source").notNull(),
+    backlinks: bigint("backlinks", { mode: "number" }),
+    referringDomains: bigint("referring_domains", { mode: "number" }),
+    referringPages: bigint("referring_pages", { mode: "number" }),
+    rank: integer("rank"),
+    backlinksSpamScore: integer("backlinks_spam_score"),
+    targetSpamScore: integer("target_spam_score"),
+    brokenBacklinks: bigint("broken_backlinks", { mode: "number" }),
+    brokenPages: bigint("broken_pages", { mode: "number" }),
+    newBacklinks: bigint("new_backlinks", { mode: "number" }),
+    lostBacklinks: bigint("lost_backlinks", { mode: "number" }),
+    newReferringDomains: bigint("new_referring_domains", { mode: "number" }),
+    lostReferringDomains: bigint("lost_referring_domains", { mode: "number" }),
+    ledgerEntryId: bigint("ledger_entry_id", { mode: "number" }).references(
+      () => providerCostEntries.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    projectDayUnique: uniqueIndex("backlink_snapshots_project_day_unique").on(
+      table.projectId,
+      table.day,
+    ),
+  }),
+);
+
+/**
+ * One row per project and UTC day for the archive cron (RANKH-54). Inserted
+ * before the paid request is sent, so a retry of the same job, a stalled job
+ * that runs again or a second cron run finds it and sends nothing: the
+ * request may have been billed even when its job did not finish. A run that
+ * is known to have cost nothing (a skip, a refused request) ends in a
+ * `skipped_*` state that the next run of the day may replace. The states
+ * `started`, `done` and `failed` count as a paid attempt: the due rule waits
+ * a full interval after them.
+ */
+export const backlinkArchiveRuns = pgTable(
+  "backlink_archive_runs",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    // started | done | failed | skipped_disabled | skipped_spend | skipped_not_activated | skipped_provider
+    state: text("state").notNull(),
+    // A public reason code of the outcome, for example `spend_limit_reached`.
+    code: text("code"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    projectDayUnique: uniqueIndex(
+      "backlink_archive_runs_project_day_unique",
+    ).on(table.projectId, table.day),
   }),
 );

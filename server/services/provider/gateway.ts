@@ -490,6 +490,8 @@ async function requestAndRecord<P, N, D>(
         call,
         estimate,
       );
+      // Also when the ledger write failed: the request may still have been
+      // billed, so a caller's running ceiling has to count it.
       error.billedUsd = roundLedgerUsd(estimate.expectedUsd);
       throw error;
     }
@@ -621,13 +623,16 @@ async function requestAndRecord<P, N, D>(
       { err: parseError, endpoint: call.endpoint },
       "could not read a billed provider answer",
     );
-    throw new ProviderError(
+    const unreadable = new ProviderError(
       "provider_failed",
       "The provider answer could not be read",
       null,
       true,
       roundLedgerUsd(costUsd),
     );
+    // The answer was billed and recorded: the caller's running cost needs it.
+    unreadable.billedUsd = costUsd;
+    throw unreadable;
   }
 
   if (cachedInPostgres) {

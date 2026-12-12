@@ -1357,6 +1357,9 @@ export default {
       copied: "In die Zwischenablage kopiert.",
       truncated: "Nur {rows} von {total} Zeilen exportiert.",
       failed: "Der Export ist nicht gelungen.",
+      backlinkIncomplete:
+        "Unvollständig: {rows} von {total} Zeilen geladen, {missing} fehlen (Abbruch: {code}).",
+      backlinkCut: "Gekürzt: {rows} von {total} Zeilen exportiert.",
     },
     columns: {
       severity: "Schweregrad",
@@ -1414,6 +1417,38 @@ export default {
       language: "Sprache",
       tags: "Tags",
       metricsUpdated: "Metriken aktualisiert",
+      figure: "Kennzahl",
+      value: "Wert",
+      month: "Monat",
+      day: "Tag",
+      source: "Quelle",
+      backlinks: "Backlinks",
+      referringDomains: "Verweisende Domains",
+      referringPages: "Verweisende Seiten",
+      backlinksSpamScore: "Spam-Score der Backlinks",
+      targetSpamScore: "Spam-Score des Ziels",
+      brokenBacklinks: "Defekte Backlinks",
+      brokenPages: "Defekte Seiten",
+      newBacklinks: "Neue Backlinks",
+      lostBacklinks: "Verlorene Backlinks",
+      newReferringDomains: "Neue verweisende Domains",
+      lostReferringDomains: "Verlorene verweisende Domains",
+      sourceTitle: "Titel der Quellseite",
+      sourceUrl: "Quell-URL",
+      targetUrl: "Ziel-URL",
+      anchor: "Ankertext",
+      flags: "Merkmale",
+      linkAuthority: "Link-Autorität",
+      sourceDomainRank: "Rang der Quell-Domain",
+      spamScore: "Spam-Score",
+      linkFirstSeen: "Erstmals gesehen",
+      linkLastSeen: "Zuletzt gesehen",
+      rel: "Rel-Attribute",
+      linkRank: "Link-Rang",
+      linksCount: "Anzahl Links",
+      providerStatus: "HTTP-Status (Anbieter)",
+      ownStatus: "HTTP-Status (eigene Prüfung)",
+      ownCheckedAt: "Eigene Prüfung am",
     },
     values: {
       discoveryStatus: {
@@ -1435,6 +1470,32 @@ export default {
     },
   },
   research: {
+    backlinks: {
+      sources: {
+        scheduled: "Aufgezeichnet (täglich oder wöchentlich)",
+        manual: "Einzelne Abfrage",
+        provider_history: "Verlauf des Anbieters",
+      },
+      figures: {
+        backlinks: "Backlinks",
+        referringDomains: "Verweisende Domains",
+        referringPages: "Verweisende Seiten",
+        brokenBacklinks: "Defekte Backlinks",
+        brokenPages: "Defekte Seiten",
+        rank: "Rang",
+        backlinksSpamScore: "Spam-Score der Backlinks",
+        targetSpamScore: "Spam-Score des Ziels",
+      },
+      tables: {
+        flags: {
+          new: "neu",
+          lost: "verloren",
+          broken: "defekt",
+          nofollow: "nofollow",
+          multiple: "mehrfach ({count})",
+        },
+      },
+    },
     target: {
       scope: {
         url: "URL",
@@ -1482,8 +1543,10 @@ export default {
       paaClicks: "Öffnet {clicks} Fragen, jede kostet zusätzlich.",
       retries:
         "Der ungünstigste Fall enthält bis zu {count} Wiederholungen je Prüfung.",
+      backlinkBlocks: "Bis zu {rows} Zeilen in {blocks} Blöcken",
       labsRows: "Bis zu {rows} Keywords, abgerechnet pro gelieferten Keyword",
-      clickstream: "Verfeinerte Volumen (Clickstream-Daten) kosten das Doppelte",
+      clickstream:
+        "Verfeinerte Volumen (Clickstream-Daten) kosten das Doppelte",
       priceUnverified:
         "Der Preis verfeinerter Volumen bei verwandten Suchen ist nicht bestätigt",
       relatedMayFollow:
