@@ -94,11 +94,14 @@ function labsRow(item: Record<string, unknown>): ProviderKeywordRow | null {
   // With `include_clickstream_data` the provider adds separate objects: the
   // volume normalised with clickstream data is the refined one, `keyword_info`
   // keeps the plain Google Ads value. A keyword the provider has no
-  // clickstream for lacks the object (or its volume): then the plain value
+  // clickstream for lacks the object (or its volume), and an object with
+  // `is_normalized: false` carries the unrefined number: then the plain value
   // stands and the row is not marked as refined.
-  const normalized = isRecord(data.keyword_info_normalized_with_clickstream)
-    ? data.keyword_info_normalized_with_clickstream
-    : null;
+  const normalized =
+    isRecord(data.keyword_info_normalized_with_clickstream) &&
+    data.keyword_info_normalized_with_clickstream.is_normalized !== false
+      ? data.keyword_info_normalized_with_clickstream
+      : null;
   const normalizedVolume = normalized ? num(normalized.search_volume) : null;
   const clickstream = normalizedVolume !== null;
   return {

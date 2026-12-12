@@ -109,6 +109,16 @@ export function parseSeeds(input: unknown): ParsedSeeds {
       };
     }
     const seed = normalizeSeed(trimmed);
+    // Whitespace controls were folded into spaces; what is left (NUL, escape,
+    // ...) cannot be stored in a search's params and means nothing to the provider.
+    if (/\p{Cc}/u.test(seed)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "invalid_seeds",
+        message: "Seeds cannot contain control characters",
+      };
+    }
     if (isWildcardSeed(seed) && wildcardLiteralWords(seed).length === 0) {
       return {
         ok: false,

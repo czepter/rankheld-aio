@@ -22,6 +22,11 @@ describe("keyword research request bodies", () => {
     expect(keywordResearchBodySchema.safeParse({ seeds: Array(6).fill("a") }).success).toBe(true);
   });
 
+  it("refuses a location code above a Postgres integer (N10)", () => {
+    expect(keywordResearchBodySchema.safeParse({ seeds: "a", locationCode: 2_147_483_647 }).success).toBe(true);
+    expect(keywordResearchBodySchema.safeParse({ seeds: "a", locationCode: 2_147_483_648 }).success).toBe(false);
+  });
+
   it("accepts maxCostUsd on a run only, and not a negative one", () => {
     expect(keywordResearchRunBodySchema.safeParse({ seeds: "a", maxCostUsd: 0.5 }).success).toBe(true);
     expect(keywordResearchRunBodySchema.safeParse({ seeds: "a", maxCostUsd: -1 }).success).toBe(false);

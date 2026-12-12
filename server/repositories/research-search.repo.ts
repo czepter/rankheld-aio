@@ -61,6 +61,26 @@ export async function upsert(
   return saved!;
 }
 
+/** The search of a project and kind with these params (by their hash), if kept. */
+export async function findByParamsHash(
+  projectId: number,
+  kind: string,
+  paramsHash: string,
+): Promise<ResearchSearchRow | null> {
+  const [row] = await db
+    .select()
+    .from(researchSearches)
+    .where(
+      and(
+        eq(researchSearches.projectId, projectId),
+        eq(researchSearches.kind, kind),
+        eq(researchSearches.paramsHash, paramsHash),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
 /** Deletes everything but the newest `keep` rows of one project and kind. */
 export async function trimToNewest(
   projectId: number,

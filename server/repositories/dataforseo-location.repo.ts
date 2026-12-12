@@ -182,6 +182,36 @@ export async function replaceLabsLanguageCodes(
   });
 }
 
+/**
+ * Fills the coverage of locations that have none (NULL) from a list, and marks
+ * the ones the list does not name as not covered. A location that already has a
+ * value, whether loaded live or covered by an earlier list, is left alone: an
+ * older built-in list must never overwrite a good one.
+ */
+export async function fillMissingLabsLanguageCodes(
+  coverage: { locationCode: number; languageCodes: string[] }[],
+): Promise<void> {
+  await runInTransaction(async () => {
+    for (let i = 0; i < coverage.length; i += 200) {
+      const batch = coverage
+        .slice(i, i + 200)
+        .map((row) => ({ location_code: row.locationCode, codes: row.languageCodes }));
+      await db.execute(sql`
+        UPDATE dataforseo_locations AS l
+        SET labs_language_codes = ARRAY(SELECT jsonb_array_elements_text(v.codes))
+        FROM jsonb_to_recordset(${JSON.stringify(batch)}::jsonb)
+          AS v(location_code integer, codes jsonb)
+        WHERE l.location_code = v.location_code
+          AND l.labs_language_codes IS NULL
+      `);
+    }
+    await db
+      .update(dataforseoLocations)
+      .set({ labsLanguageCodes: [] })
+      .where(sql`${dataforseoLocations.labsLanguageCodes} IS NULL`);
+  });
+}
+
 /** Whether some location has never had its research coverage loaded. */
 export async function hasLocationsWithoutCoverage(): Promise<boolean> {
   const [row] = await db

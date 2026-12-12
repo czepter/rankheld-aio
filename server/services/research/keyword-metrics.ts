@@ -63,6 +63,12 @@ export async function keepResearchMetrics(
     onlySeed: seedKey,
   });
   if (opened.expired) return { written: 0, withoutMetrics: wanted.length };
+  // A city search whose local volumes are missing shows empty local cells.
+  // Writing those would replace the numbers the project already keeps with
+  // nothing; it writes nothing until the local volumes are there.
+  if (opened.missing?.localVolumes.includes(seedKey)) {
+    return { written: 0, withoutMetrics: wanted.length };
+  }
 
   const seed = opened.result.seeds.find((candidate) => candidate.seed === seedKey);
   if (!seed) throw new ServiceError(404, "Seed not found in this search");

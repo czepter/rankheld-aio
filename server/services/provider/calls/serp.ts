@@ -14,6 +14,7 @@ import {
   SERP_POISON_CHECK_PAGES,
 } from "~~/shared/utils/serp-cost-prices";
 import { roundUsd } from "~~/shared/utils/serp-cost-estimate";
+import { canonicalLanguageCode } from "~~/shared/utils/language-code";
 import {
   isSerpKeywordDevice,
   normalizeSerpKeyword,
@@ -43,6 +44,12 @@ type NormalizedPaaLiveParams = {
   device: SerpKeywordDevice;
   clickDepth: number;
 };
+
+/**
+ * `de` stays `de`, `zh-TW` stays `zh-TW`: the shared spelling of the provider's
+ * codes (`canonicalLanguageCode`), kept under its old name for callers.
+ */
+export const canonicalPaaLanguageCode = canonicalLanguageCode;
 
 /** Google's redirect links name google.com as the source; resolving is free. */
 async function resolveRedirects(payload: unknown): Promise<unknown> {
@@ -75,7 +82,7 @@ export const fetchPaaLive = defineProviderCall<
   normalize: (params) => ({
     keyword: normalizeSerpKeyword(params.keyword),
     locationCode: params.locationCode,
-    languageCode: params.languageCode.trim().toLowerCase(),
+    languageCode: canonicalLanguageCode(params.languageCode),
     device: isSerpKeywordDevice(params.device) ? params.device : "desktop",
     clickDepth: Math.min(4, Math.max(0, Math.trunc(params.clickDepth))),
   }),
