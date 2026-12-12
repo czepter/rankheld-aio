@@ -194,6 +194,8 @@ export async function postQueuedTasks(
     if (error instanceof ProviderError && error.possiblyBilled) {
       // No answer, but the provider may have taken the tasks and billed them.
       // The expected cost stays counted. Nothing is posted again.
+      // The caller reads the amount where every billed failure carries it.
+      error.billedUsd = roundLedgerUsd(estimate.expectedUsd);
       let recorded: RecordedTask | null = null;
       const { complete } = await recordUnconfirmedSpend(
         {

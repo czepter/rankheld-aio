@@ -91,7 +91,7 @@ let gotoAnswers = new Map<string, string>();
 let nextTaskNumber = 0;
 let failNextPost = false;
 /** The transport takes the tasks and then loses the answer to the post. */
-let lostAnswer: "timeout" | "reset" | null = null;
+let lostAnswer: "timeout" | "reset" | "504" | "unreadable" | null = null;
 /** Runs while the post is in flight, before the provider answers. */
 let duringPost: (() => Promise<void>) | null = null;
 type PostAnswer = {
@@ -128,6 +128,8 @@ const transport: DataForSeoTransport = async (request) => {
     if (lostAnswer === "reset") {
       throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
     }
+    if (lostAnswer === "504") return { status: 504, json: null };
+    if (lostAnswer === "unreadable") return { status: 200, json: null };
     return {
       status: 200,
       json: {
@@ -1691,6 +1693,8 @@ describeIntegration("serp preview", () => {
   describe.each([
     ["a timeout", "timeout"],
     ["a connection reset after sending", "reset"],
+    ["a gateway timeout status", "504"],
+    ["a 200 that is not JSON", "unreadable"],
   ] as const)("when %s loses the answer to the post", (_label, loss) => {
     it("keeps the money counted, posts nothing again, keeps the preview pending and matches late results by tag", async () => {
       await withCleanDb(async () => {
@@ -1704,6 +1708,7 @@ describeIntegration("serp preview", () => {
           startSerpPreview(owner.id, project.cuid, REQUEST),
         ).rejects.toMatchObject({
           data: { code: expect.stringMatching(/^provider_/) },
+          billedUsd: expect.closeTo(0.0036, 8),
         });
         lostAnswer = null;
 

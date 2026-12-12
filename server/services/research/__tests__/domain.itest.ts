@@ -1797,6 +1797,33 @@ describeIntegration("domain research", () => {
         });
       });
 
+      it.each([
+        ["a gateway timeout", { status: 504, json: null }],
+        ["a 200 that is not JSON", { status: 200, json: null }],
+      ])("counts %s like a timeout: possibly billed", async (_name, answer) => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          const first = await domain.listDomainKeywords(
+            owner.id,
+            project.cuid,
+            req(),
+          );
+          const { expectedUsd } = await domain.estimateDomainRequest(
+            owner.id,
+            project.cuid,
+            { ...req(), kind: "pages" },
+          );
+          setDataForSeoTransport(async () => answer);
+
+          await expect(
+            domain.listDomainPages(owner.id, project.cuid, req()),
+          ).rejects.toMatchObject({ possiblyBilled: true });
+
+          const [entry] = await db.select().from(researchSearches);
+          expect(entry!.costUsd).toBeCloseTo(first.costUsd + expectedUsd, 8);
+        });
+      });
+
       it("leaves no trace of a failure that was not billed", async () => {
         await withCleanDb(async () => {
           const { owner, project } = await setup();
