@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { CompetitorBoard } from "~~/server/services/serp/competitor-board";
 import type { SerpRankBuckets } from "~~/shared/types/serp-rankings";
+import type { SerpBlockOverview } from "~~/shared/types/serp-blocks";
+import { SERP_BLOCKS, type SerpBlock } from "~~/shared/utils/serp-blocks";
 import { toIsoDay } from "~/utils/iso-day";
 import {
   moverDetailWindow,
@@ -91,6 +93,11 @@ const domain = computed(() => {
 /* ── Data ──────────────────────────────────────────────────────────────── */
 
 const rankingsRequest = useKeywordRankings(projectId);
+const blocksRequest = useSectionResource<SerpBlockOverview>(
+  projectId,
+  "serp-blocks",
+  filterQueryString,
+);
 const trendRequest = useSerpTrend(projectId, serpDateFilters);
 const boardRequest = await useSectionResource<CompetitorBoard>(
   projectId,
@@ -147,6 +154,7 @@ async function onKeywordsTracked() {
     rankingsRequest.refresh(),
     trendRequest.refresh(),
     boardRequest.refresh(),
+    blocksRequest.refresh(),
     refreshNuxtData(serpCostForecastKey(projectId)),
   ]);
 }
@@ -261,9 +269,32 @@ const features = computed(() =>
     : [],
 );
 
+const blocksState = computed(() =>
+  sectionState(blocksRequest.status.value, blocksRequest.data.value),
+);
+const blockOverview = computed(() =>
+  blocksState.value === "ready" ? blocksRequest.data.value : null,
+);
+const blocks = computed(() => blockOverview.value?.blocks ?? []);
+const showsBusinessNameHint = computed(
+  () =>
+    blockOverview.value?.needsBusinessName === true &&
+    blocks.value.some((row) => row.block === "local_pack"),
+);
+
+/* The features without an "are we in it": named with their count only. */
+const otherFeatures = computed(() =>
+  features.value
+    .filter((row) => !(SERP_BLOCKS as readonly string[]).includes(row.key))
+    .map((row) => `${row.label} (${row.value})`)
+    .join(", "),
+);
+
 const featuresNotice = computed(() => {
-  if (trendState.value !== "ready") return stateText(trendState.value);
-  return features.value.length === 0 ? t("serp.overview.featuresEmpty") : null;
+  if (blocksState.value !== "ready") return stateText(blocksState.value);
+  return blocks.value.length === 0 && !otherFeatures.value
+    ? t("serp.overview.featuresEmpty")
+    : null;
 });
 
 /* ── Links ─────────────────────────────────────────────────────────────── */
@@ -278,6 +309,8 @@ const viewPath = (view: string) =>
 const competitorsPath = computed(() =>
   withFilters("/serp-tracking/competitors"),
 );
+const blockPath = (block: SerpBlock) =>
+  `${keywordsPath.value}&layout=blocks&block=${block}`;
 
 /* A movement opens on the 90 days that contain it; the page's own period may
    cut off the earlier measurement. */
@@ -580,33 +613,43 @@ const moverPath = (id: string) =>
         </RhRowList>
       </div>
 
-      <div class="mt-10">
-        <RhRowList
-          :title="t('serp.overview.featuresTitle')"
-          stacked="narrow"
-          :subtitle="
-            latestDay?.measuredOn && features.length > 0
-              ? t('serp.overview.featuresAsOf', {
-                  date: formatShortDay(latestDay.measuredOn),
-                })
-              : undefined
-          "
+      <section class="mt-10">
+        <h2 class="text-[17px] font-medium text-fg">
+          {{ t("serp.overview.featuresTitle") }}
+        </h2>
+        <p
+          v-if="blockOverview?.measuredOn"
+          class="mt-1 mb-3 text-[13.5px] text-fg-2"
         >
-          <p v-if="featuresNotice" class="py-3.5 text-sm text-fg-2">
-            {{ featuresNotice }}
+          {{
+            t("serp.overview.featuresAsOf", {
+              date: formatShortDay(blockOverview.measuredOn),
+            })
+          }}
+        </p>
+        <p v-if="featuresNotice" class="py-3.5 text-sm text-fg-2">
+          {{ featuresNotice }}
+        </p>
+        <template v-else>
+          <AppSerpBlockTable
+            v-if="blocks.length > 0"
+            :blocks="blocks"
+            :block-path="blockPath"
+          />
+          <p v-if="showsBusinessNameHint" class="mt-2 text-[13.5px] text-fg-2">
+            {{ t("serpBlocks.needsBusinessName") }}
+            <NuxtLink
+              :to="localePath(`${projectBase}/settings/serp-tracking`)"
+              class="rh-link"
+            >
+              {{ t("serpBlocks.addBusinessName") }}
+            </NuxtLink>
           </p>
-          <template v-else>
-            <RhRow
-              v-for="row in features"
-              :key="row.key"
-              :primary="row.label"
-              :secondary="row.secondary"
-              :value="row.value"
-              wrap
-            />
-          </template>
-        </RhRowList>
-      </div>
+          <p v-if="otherFeatures" class="mt-2 text-[13.5px] text-fg-2">
+            {{ t("serpBlocks.also", { list: otherFeatures }) }}
+          </p>
+        </template>
+      </section>
 
       <AppSerpCostForecast class="mt-10" :project-id="projectId" />
     </template>

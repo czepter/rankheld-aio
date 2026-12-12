@@ -204,6 +204,9 @@ export const projects = pgTable(
     // (`instagram.com/brand`, see shared/utils/own-profiles.ts). Organic
     // results on them count as the project's own; matched at read time.
     ownProfileUrls: text("own_profile_urls").array().notNull().default([]),
+    // Name of the Google business profile. Local pack entries link to Google
+    // only, so this is what recognises the project among them.
+    googleBusinessName: text("google_business_name"),
     ...timestamps,
   },
   (table) => ({

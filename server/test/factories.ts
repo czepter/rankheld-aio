@@ -754,6 +754,7 @@ export async function makeSerpRanking(input: {
   date: string;
   items: Array<{ rank: number; url: string; domain: string; title: string }>;
   features?: string[];
+  featureItems?: unknown[];
   topDomain?: string | null;
   topDomainRank?: number | null;
   resultCount?: number;
@@ -770,6 +771,7 @@ export async function makeSerpRanking(input: {
       topDomainRank: input.topDomainRank ?? null,
       items: input.items,
       features: input.features ?? [],
+      featureItems: input.featureItems ?? [],
       resultCount: input.resultCount ?? input.items.length,
       providerTaskId: input.providerTaskId ?? null,
       rawStorageKey: input.rawStorageKey ?? null,

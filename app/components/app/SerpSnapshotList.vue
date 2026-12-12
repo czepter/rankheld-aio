@@ -20,6 +20,7 @@ import {
   summarizeAiOverview,
   summarizeLocalPack,
 } from "~/utils/serp-snapshot-insights";
+import { isOwnBlockItem } from "~~/shared/utils/serp-blocks";
 import {
   classifyPresence,
   findOwnBlockPosition,
@@ -33,9 +34,16 @@ const props = withDefaults(
     /** AI overview days of the selected range. */
     aiOverviewDays?: KeywordRankingDetail["aiOverview"] | null;
     /** Saved own profile addresses; lets questions answered on one count as yours. */
+    /** Name of the Google business profile; null when none is saved. */
+    businessName?: string | null;
     ownProfileUrls?: string[];
   }>(),
-  { keyword: null, aiOverviewDays: null, ownProfileUrls: () => [] },
+  {
+    keyword: null,
+    aiOverviewDays: null,
+    businessName: undefined,
+    ownProfileUrls: () => [],
+  },
 );
 defineEmits<{
   (e: "track-competitor", domain: string): void;
@@ -203,7 +211,11 @@ const matchers = {
 };
 
 const localPack = computed(() => {
-  const summary = summarizeLocalPack(props.snapshot, matchers);
+  const summary = summarizeLocalPack(
+    props.snapshot,
+    matchers,
+    props.businessName,
+  );
   return summary ? localPackSentence(t, summary) : null;
 });
 const adsSummaries = computed(() => summarizeAds(props.snapshot, matchers));
@@ -218,6 +230,11 @@ const aiSummary = computed(() => summarizeAiOverview(props.snapshot, matchers));
 /* Own domain or own profile as the source of a feature entry. */
 function isOwnFeatureItem(item: SerpFeatureItem): boolean {
   return (
+    isOwnBlockItem(item, {
+      domain: props.snapshot.ownDomain,
+      profileUrls: props.ownProfileUrls,
+      businessName: props.businessName ?? null,
+    }) ||
     isOwnDomain(item.domain) ||
     (item.url !== null &&
       findOwnProfile(item.url, props.ownProfileUrls) !== null)

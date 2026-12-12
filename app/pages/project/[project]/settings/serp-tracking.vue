@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { OwnProfilesResponse } from "~~/shared/types/own-profiles";
+import type { GoogleBusinessNameResponse } from "~~/shared/types/serp-blocks";
 import { normalizeOwnProfileUrl } from "~~/shared/utils/own-profiles";
 
 definePageMeta({
@@ -54,6 +55,45 @@ async function saveSerpDefaults() {
     $toast.error(t("serp.settings.saveError"));
   } finally {
     serpDefaultsSaving.value = false;
+  }
+}
+
+/* The name that recognises the project in the local pack. */
+const businessNameUrl = `/api/projects/${encodeURIComponent(projectId)}/google-business-name`;
+const { data: businessName } = await useAsyncData(
+  `google-business-name-settings:${projectId}`,
+  () =>
+    $fetch<GoogleBusinessNameResponse>(businessNameUrl, {
+      query: { details: "1" },
+      ...(import.meta.server ? { headers: useRequestHeaders(["cookie"]) } : {}),
+    }),
+);
+
+const businessNameInput = ref("");
+watch(
+  businessName,
+  (data) => {
+    if (data) businessNameInput.value = data.name ?? "";
+  },
+  { immediate: true },
+);
+const businessNameSaving = ref(false);
+
+async function saveBusinessName(name: string) {
+  if (businessNameSaving.value) return;
+  businessNameSaving.value = true;
+  try {
+    const saved = await $fetch<{ name: string | null }>(businessNameUrl, {
+      method: "PUT",
+      body: { name },
+    });
+    businessNameInput.value = saved.name ?? "";
+    businessName.value = { name: saved.name, suggestion: null };
+    $toast.success(t("serpBlocks.businessName.saved"));
+  } catch {
+    $toast.error(t("serpBlocks.businessName.error"));
+  } finally {
+    businessNameSaving.value = false;
   }
 }
 
@@ -194,6 +234,54 @@ async function adoptSuggestion(url: string) {
         <span class="text-sm text-fg-2">{{ t("serp.settings.saveHint") }}</span>
       </div>
     </RhCard>
+
+    <section data-business-name>
+      <h3 class="text-[17px] font-medium text-fg">
+        {{ t("serpBlocks.businessName.title") }}
+      </h3>
+      <p class="mt-1 mb-3 text-[15px] text-fg-2">
+        {{ t("serpBlocks.businessName.description") }}
+      </p>
+      <div
+        class="divide-y divide-line-soft overflow-hidden rounded-xl bg-card shadow-card"
+      >
+        <AppSerpStatusLine
+          v-if="businessName?.suggestion"
+          tone="info"
+          class="!mb-0 !items-center !rounded-none !px-[22px] !py-3"
+        >
+          {{ t("serpBlocks.businessName.found") }}
+          <strong class="font-semibold">{{ businessName.suggestion }}</strong>
+          <template #action>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              :disabled="businessNameSaving"
+              @click="saveBusinessName(businessName.suggestion!)"
+            >
+              {{ t("serpBlocks.businessName.adopt") }}
+            </Button>
+          </template>
+        </AppSerpStatusLine>
+        <form
+          class="flex items-center gap-2 px-[22px] py-3"
+          @submit.prevent="saveBusinessName(businessNameInput)"
+        >
+          <Input
+            v-model="businessNameInput"
+            class="min-w-0 flex-1"
+            maxlength="200"
+            :aria-label="t('serpBlocks.businessName.inputLabel')"
+            :disabled="businessNameSaving"
+            autocomplete="off"
+          />
+          <Button type="submit" variant="ghost" :disabled="businessNameSaving">
+            {{ t("serpBlocks.businessName.save") }}
+          </Button>
+        </form>
+      </div>
+    </section>
 
     <section data-own-profiles>
       <h3 class="text-[17px] font-medium text-fg">

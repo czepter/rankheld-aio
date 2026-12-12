@@ -84,8 +84,17 @@ const ownProfiles = useAsyncData(`own-profiles:${projectId}`, () =>
   })),
 );
 
+/* Recognises the project in the local pack; without it that block stays
+   "not recorded". */
+const businessName = useAsyncData(`google-business-name:${projectId}`, () =>
+  $fetch<{ name: string | null }>(`${base}/google-business-name`, {
+    headers,
+  }).catch(() => ({ name: null })),
+);
+
 const projectData = await useProjectData();
 await Promise.all([
+  businessName,
   pageOptions,
   groupOptions,
   countries,
@@ -93,6 +102,9 @@ await Promise.all([
   ownProfiles,
 ]);
 const ownProfileUrls = computed(() => ownProfiles.data.value?.urls ?? []);
+const googleBusinessName = computed(
+  () => businessName.data.value?.name ?? null,
+);
 
 const detail = computed(() => ranking.detail.value ?? null);
 const snapshot = computed(() => ranking.snapshot.value ?? null);
@@ -652,6 +664,15 @@ const canEditTargetPage = computed(
         @retry="failure.retry()"
       />
 
+      <AppKeywordDetailBlocks
+        v-if="detail && snapshot"
+        class="mt-[22px]"
+        :snapshot="snapshot"
+        :own-profile-urls="ownProfileUrls"
+        :business-name="googleBusinessName"
+        :ai-overview-days="detail.aiOverview"
+      />
+
       <AppDetailChartCard
         v-model:metric="chartMetric"
         :metric-switch="metricSwitch"
@@ -687,6 +708,7 @@ const canEditTargetPage = computed(
               :keyword="detail.keyword"
               :ai-overview-days="detail.aiOverview"
               :own-profile-urls="ownProfileUrls"
+              :business-name="googleBusinessName"
               @track-competitor="onTrackCompetitor"
             />
             <AppDetailState
