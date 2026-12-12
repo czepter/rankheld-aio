@@ -47,7 +47,13 @@ describe("GET /api/projects/:cuid/search-console/opportunities", () => {
     expect(mocks.getProjectStrikingDistance).toHaveBeenCalledWith(
       "user-1",
       "p1",
-      { country: "all", compare: "previous", startDate: null, endDate: null },
+      {
+        country: "all",
+        compare: "previous",
+        brand: "all",
+        startDate: null,
+        endDate: null,
+      },
     );
   });
 
@@ -68,6 +74,7 @@ describe("GET /api/projects/:cuid/search-console/opportunities", () => {
       {
         country: "deu",
         compare: "year",
+        brand: "all",
         startDate: "2026-10-01",
         endDate: "2026-10-28",
       },

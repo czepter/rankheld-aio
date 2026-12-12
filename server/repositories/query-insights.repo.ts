@@ -2,6 +2,10 @@ import { inArray, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
+  brandQueryFilter,
+  type BrandScope,
+} from "#server/repositories/gsc-daily-query.repo";
+import {
   gscDailyQuery,
   gscDailyQueryCountry,
 } from "#server/db/schema.postgres";
@@ -42,6 +46,9 @@ export type QueryOpportunityRow = {
  *
  * `queryTexts`, when given, restricts the rollup to those exact query texts.
  * Omitted, nothing changes for the callers that describe the whole property.
+ *
+ * `brand`, when given, keeps only the brand or the non-brand queries. Each
+ * distinct query text is classified once (a subquery), not once per daily row.
  */
 function perQueryTotals(
   propertyIds: number[],
@@ -49,6 +56,7 @@ function perQueryTotals(
   endDate: string,
   country: string,
   queryTexts?: string[],
+  brand?: BrandScope,
 ) {
   const table = country === "all" ? gscDailyQuery : gscDailyQueryCountry;
   const countryFilter =
@@ -60,6 +68,20 @@ function perQueryTotals(
       ? sql` AND ${inArray(table.query, queryTexts)}`
       : sql``;
 
+  const brandFilter = brand
+    ? sql` AND ${brandQueryFilter(
+        sql`${table.query}`,
+        sql`
+          SELECT DISTINCT ${table.query} AS query
+          FROM ${table}
+          WHERE ${inArray(table.projectGscPropertyId, propertyIds)}
+            AND ${table.date} >= ${startDate}
+            AND ${table.date} <= ${endDate}${countryFilter}
+        `,
+        brand,
+      )}`
+    : sql``;
+
   return sql`
     SELECT
       ${table.query} AS query,
@@ -70,7 +92,7 @@ function perQueryTotals(
     FROM ${table}
     WHERE ${inArray(table.projectGscPropertyId, propertyIds)}
       AND ${table.date} >= ${startDate}
-      AND ${table.date} <= ${endDate}${countryFilter}${queryFilter}
+      AND ${table.date} <= ${endDate}${countryFilter}${queryFilter}${brandFilter}
     GROUP BY ${table.query}
     HAVING SUM(${table.impressions}) > 0
   `;
@@ -91,11 +113,12 @@ export async function queryPositionBuckets(
   startDate: string,
   endDate: string,
   country: string,
+  brand?: BrandScope,
 ): Promise<QueryPositionBucketRow[]> {
   if (propertyIds.length === 0) return [];
 
   const rows = await db.execute(sql`
-    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country)})
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country, undefined, brand)})
     SELECT
       ${bucketExpression} AS bucket,
       COUNT(*)::int AS queries,
@@ -124,11 +147,12 @@ export async function queryCtrOpportunities(
   endDate: string,
   country: string,
   limit: number,
+  brand?: BrandScope,
 ): Promise<QueryOpportunityRow[]> {
   if (propertyIds.length === 0) return [];
 
   const rows = await db.execute(sql`
-    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country)}),
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country, undefined, brand)}),
     scored AS (
       SELECT
         query,
@@ -186,11 +210,12 @@ export async function strikingDistanceQueries(
   endDate: string,
   country: string,
   band: StrikingDistanceBand,
+  brand?: BrandScope,
 ): Promise<StrikingDistanceQueryRow[]> {
   if (propertyIds.length === 0) return [];
 
   const rows = await db.execute(sql`
-    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country)})
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country, undefined, brand)})
     SELECT
       query,
       clicks,
@@ -285,11 +310,12 @@ export async function ctrBucketAverages(
   propertyIds: number[],
   startDate: string,
   endDate: string,
+  brand?: BrandScope,
 ): Promise<{ top3: number | null; top4to10: number | null }> {
   if (propertyIds.length === 0) return { top3: null, top4to10: null };
 
   const rows = (await db.execute(sql`
-    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, "all")})
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, "all", undefined, brand)})
     SELECT ${bucketExpression} AS bucket, AVG(clicks / impressions)::float AS ctr
     FROM totals
     WHERE position IS NOT NULL AND position <= 10

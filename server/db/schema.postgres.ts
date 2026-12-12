@@ -632,6 +632,84 @@ export const mcpProjectContexts = pgTable(
   }),
 );
 
+// Editable extra brand patterns of a project (RANKH-62). The brand name and its
+// variants come from the project context; these rows add `contains`, `exact`
+// and `starts_with` patterns, each either marking queries as brand or taking
+// them out of it. Applied to stored rows, so a change needs no resync.
+export const projectBrandRules = pgTable(
+  "project_brand_rules",
+  {
+    ...idColumns("project_brand_rules"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    effect: text("effect", { enum: ["brand", "not_brand"] }).notNull(),
+    mode: text("mode", {
+      enum: ["contains", "exact", "starts_with"],
+    }).notNull(),
+    term: text("term").notNull(),
+    normalizedTerm: text("normalized_term").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    uniqueRule: uniqueIndex("project_brand_rules_unique").on(
+      table.projectId,
+      table.effect,
+      table.mode,
+      table.normalizedTerm,
+    ),
+  }),
+);
+
+// Per-day brand / non-brand rollup of the query levels (RANKH-62). Charts read
+// this instead of scanning `gsc_daily_query` for every page view. `country` is
+// `all` (filled from gsc_daily_query) or a country code (filled from
+// gsc_daily_query_country); `all` is never derived by adding countries.
+// `rules_hash` names the brand terms and rules a row was computed with.
+export const gscBrandDaily = pgTable(
+  "gsc_brand_daily",
+  {
+    projectGscPropertyId: integer("project_gsc_property_id")
+      .notNull()
+      .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    country: text("country").notNull(),
+    segment: text("segment", { enum: ["brand", "non_brand"] }).notNull(),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    // Sum of position x impressions; divide by impressions for the average.
+    positionWeight: doublePrecision("position_weight").notNull(),
+    rulesHash: text("rules_hash").notNull(),
+  },
+  (table) => ({
+    unique: uniqueIndex("gsc_brand_daily_unique").on(
+      table.projectGscPropertyId,
+      table.date,
+      table.country,
+      table.segment,
+    ),
+  }),
+);
+
+// Which brand rules the rollup of a property was last completely built for.
+// A different hash (or an interrupted build) means a full rebuild; otherwise a
+// sync only refreshes the dates it synced.
+export const gscBrandRollupState = pgTable("gsc_brand_rollup_state", {
+  projectGscPropertyId: integer("project_gsc_property_id")
+    .primaryKey()
+    .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+  rulesHash: text("rules_hash").notNull(),
+  status: text("status", { enum: ["building", "ready"] }).notNull(),
+  /**
+   * While `building`: the last day of the last month that is rebuilt for
+   * `rules_hash`. A retry resumes after it instead of starting over.
+   */
+  builtThrough: date("built_through"),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
 // Relations
 export const projectsRelations = relations(projects, ({ many, one }) => ({
   gscProperties: many(projectGscProperties),

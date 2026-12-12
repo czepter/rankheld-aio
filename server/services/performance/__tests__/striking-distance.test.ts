@@ -11,10 +11,16 @@ const mocks = vi.hoisted(() => ({
   weightedPositionsForQueries: vi.fn(),
   aggregatedQueryPagesByQueries: vi.fn(),
   listByProjectId: vi.fn(),
+  resolveBrandScope: vi.fn(),
 }));
 
 vi.mock("#server/services/projects/ownership", () => ({
   requireOwnedProject: mocks.requireOwnedProject,
+}));
+// The brand service reaches the database through its repositories; this test
+// does not exercise the brand filter, so the scope is stubbed.
+vi.mock("#server/services/gsc/brand", () => ({
+  resolveBrandScope: mocks.resolveBrandScope,
 }));
 vi.mock("#server/repositories/gsc-property.repo", () => ({
   findByProjectIds: mocks.findByProjectIds,
@@ -52,6 +58,7 @@ beforeEach(() => {
   mocks.weightedPositionsForQueries.mockResolvedValue([]);
   mocks.aggregatedQueryPagesByQueries.mockResolvedValue([]);
   mocks.listByProjectId.mockResolvedValue([]);
+  mocks.resolveBrandScope.mockResolvedValue(undefined);
 });
 
 describe("getProjectStrikingDistance", () => {
@@ -103,6 +110,8 @@ describe("getProjectStrikingDistance", () => {
       "2026-11-07",
       "all",
       { minPosition: 5, maxPosition: 20, minImpressions: 10, limit: 100 },
+      // No brand filter: no scope reaches the repository.
+      undefined,
     );
   });
 

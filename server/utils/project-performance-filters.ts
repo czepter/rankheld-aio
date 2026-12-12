@@ -1,5 +1,10 @@
 import type { H3Event } from "h3";
 
+import {
+  GSC_BRAND_FILTERS,
+  type GscBrandFilter,
+} from "~~/shared/utils/gsc-filter-support";
+
 const periodMonths = {
   "1m": 1,
   "3m": 3,
@@ -13,6 +18,11 @@ export type ProjectPerformanceRequestFilters = {
   startDate: string;
   endDate: string;
   compare: ProjectPerformanceCompareMode;
+  /**
+   * Brand filter of the query-level views (RANKH-62). Absent means `all`;
+   * only requests that can carry it set it.
+   */
+  brand?: GscBrandFilter;
 };
 
 function firstQueryValue(value: unknown) {
@@ -36,10 +46,18 @@ export function getProjectPerformanceRequestFilters(
   const compare: ProjectPerformanceCompareMode =
     rawCompare === "year" ? "year" : "previous";
 
+  const rawBrand = firstQueryValue(query.brand);
+  const brand: GscBrandFilter = GSC_BRAND_FILTERS.includes(
+    rawBrand as GscBrandFilter,
+  )
+    ? (rawBrand as GscBrandFilter)
+    : "all";
+
   return {
     country,
     ...dateRange,
     compare,
+    brand,
   };
 }
 

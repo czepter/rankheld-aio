@@ -147,6 +147,14 @@ const QUEUE_DEFINITIONS = {
     jobOptions: {},
   },
   t2Derive: { name: "t2-derive", jobOptions: {} },
+  /**
+   * Brand / non-brand rollup of the Search Console query levels (RANKH-62):
+   * after every sync for the synced days, and as a full rebuild when the brand
+   * rules change. Reads and writes only our own tables, so the default retry
+   * fits; a retry resumes safely because every range is deleted and rebuilt in
+   * one transaction.
+   */
+  brandRollup: { name: "brand-rollup", jobOptions: {} },
 
   /**
    * Daily OnPage rollup. No custom retention: one job a day, and knowing
@@ -372,6 +380,8 @@ export const processorConfig = {
     name: "unassigned-keyword-derive-processor",
   },
   t2Derive: { concurrency: 4, name: "t2-derive-processor" },
+  // One at a time: two jobs for the same property must not rebuild together.
+  brandRollup: { concurrency: 1, name: "brand-rollup-processor" },
   onpageRollup: { concurrency: 1, name: "onpage-rollup-processor" },
   rankingSummary: { concurrency: 1, name: "ranking-summary-processor" },
   rankingAlerts: { concurrency: 1, name: "ranking-alerts-processor" },

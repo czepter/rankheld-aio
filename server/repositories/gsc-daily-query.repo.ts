@@ -10,10 +10,24 @@ import {
   lte,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 
 import { db } from "#server/db";
+import {
+  biggestChanges,
+  type GscChangeSqlRow,
+  type GscChangeWindow,
+} from "#server/repositories/gsc-changes-sql";
 import { sqlList } from "#server/repositories/sql-list";
+import {
+  compactBrandText,
+  isBrandSpecEmpty,
+  isShortBrandTerm,
+  type BrandMatchSpec,
+  type BrandRule,
+  type BrandSegment,
+} from "~~/shared/utils/brand-match";
 import type { LinkWindow } from "#server/repositories/gsc-daily-page.repo";
 import {
   gscDailyQuery,
@@ -216,6 +230,124 @@ export async function listByDateRange(
     );
 }
 
+/**
+ * A brand filter for a query-level aggregation: the canonical match spec and
+ * which side of it to keep.
+ */
+export type BrandScope = {
+  spec: BrandMatchSpec;
+  segment: BrandSegment;
+};
+
+/**
+ * JavaScript's `\s` spelled out. Postgres' own `\s` depends on the database
+ * locale and misses NBSP, U+3000 and the byte order mark, which the pure
+ * matcher treats as whitespace; an explicit class keeps both sides identical.
+ */
+const JS_WHITESPACE_RUN =
+  "[ \\t\\n\\v\\f\\r\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+";
+
+/** `normalizeProjectKeywordQuery` in SQL: collapse whitespace, trim, lower-case. */
+function normalizedQuerySql(querySql: SQL): SQL {
+  return sql`lower(btrim(regexp_replace(${querySql}, ${JS_WHITESPACE_RUN}::text, ' ', 'g')))`;
+}
+
+/** SQL twin of `containsTerm` in shared/utils/brand-match.ts. */
+function containsTermSql(normalized: SQL, term: string): SQL {
+  if (isShortBrandTerm(term)) {
+    return sql`position((${" " + term + " "})::text in (' ' || ${normalized} || ' ')) > 0`;
+  }
+  return sql`(position((${term})::text in ${normalized}) > 0 OR position((${compactBrandText(term)})::text in replace(${normalized}, ' ', '')) > 0)`;
+}
+
+/** SQL twin of `matchesRule` in shared/utils/brand-match.ts. */
+function ruleSql(normalized: SQL, rule: BrandRule): SQL {
+  switch (rule.mode) {
+    case "contains":
+      return containsTermSql(normalized, rule.term);
+    case "exact":
+      return sql`${normalized} = (${rule.term})::text`;
+    case "starts_with":
+      return sql`starts_with(${normalized}, (${rule.term})::text)`;
+  }
+}
+
+function anyOf(parts: SQL[]): SQL {
+  return parts.length === 0 ? sql`false` : sql`(${sql.join(parts, sql` OR `)})`;
+}
+
+/**
+ * `classifyBrand` as a SQL boolean over an already normalised query text: a
+ * matching `not_brand` rule wins, then any context term or `brand` rule makes
+ * the query a brand query. The empty spec matches nothing (every query is
+ * non-brand).
+ */
+function isBrandSql(normalized: SQL, spec: BrandMatchSpec): SQL {
+  if (isBrandSpecEmpty(spec)) return sql`false`;
+
+  const notBrand = anyOf(
+    spec.rules
+      .filter((rule) => rule.effect === "not_brand")
+      .map((rule) => ruleSql(normalized, rule)),
+  );
+  const brandMatches = anyOf([
+    ...spec.terms.map((term) => containsTermSql(normalized, term)),
+    ...spec.rules
+      .filter((rule) => rule.effect === "brand")
+      .map((rule) => ruleSql(normalized, rule)),
+  ]);
+  return sql`(NOT ${notBrand} AND ${brandMatches})`;
+}
+
+/**
+ * `SELECT query, is_brand`: the brand class of every distinct query text that
+ * `distinctQueries` returns (a statement with one column named `query`, one
+ * row per distinct text).
+ *
+ * The query text is normalised once per distinct text, in its own subquery,
+ * and every rule compares against that column. Putting the predicate straight
+ * into a HAVING or WHERE of the daily table would run it for each stored
+ * daily row (a HAVING without aggregates is pushed into the WHERE) and repeat
+ * the normalisation for each term.
+ *
+ * The same case table runs against this and against `classifyBrand`
+ * (server/repositories/__tests__/brand-predicate.itest.ts).
+ */
+export function classifiedQueriesSql(
+  distinctQueries: SQL,
+  spec: BrandMatchSpec,
+): SQL {
+  return sql`
+    SELECT n.query, ${isBrandSql(sql`n.nq`, spec)} AS is_brand
+    FROM (
+      SELECT d.query, ${normalizedQuerySql(sql`d.query`)} AS nq
+      FROM (${distinctQueries}) d
+    ) n
+  `;
+}
+
+/**
+ * A WHERE predicate keeping the rows of `queryColumn` whose query text is of
+ * the wanted side. `distinctQueries` selects the distinct texts of the same
+ * rows the outer statement reads (same property, dates and country), so only
+ * those are classified, once each.
+ */
+export function brandQueryFilter(
+  queryColumn: SQL,
+  distinctQueries: SQL,
+  scope: BrandScope,
+): SQL {
+  if (isBrandSpecEmpty(scope.spec)) {
+    return scope.segment === "brand" ? sql`false` : sql`true`;
+  }
+  const wanted =
+    scope.segment === "brand" ? sql`c.is_brand` : sql`NOT c.is_brand`;
+  return sql`${queryColumn} IN (
+    SELECT c.query FROM (${classifiedQueriesSql(distinctQueries, scope.spec)}) c
+    WHERE ${wanted}
+  )`;
+}
+
 export type AggregatedQueryRow = {
   query: string;
   clicks: unknown;
@@ -239,6 +371,7 @@ export async function aggregatedQueriesByDateRange(
   country: string,
   recentSince: string,
   previousSince: string,
+  brand?: BrandScope,
 ): Promise<AggregatedQueryRow[]> {
   if (propertyIds.length === 0) return [];
 
@@ -267,6 +400,19 @@ export async function aggregatedQueriesByDateRange(
           inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
           gte(gscDailyQuery.date, startDate),
           lte(gscDailyQuery.date, endDate),
+          brand
+            ? brandQueryFilter(
+                sql`${gscDailyQuery.query}`,
+                sql`
+                  SELECT DISTINCT ${gscDailyQuery.query} AS query
+                  FROM ${gscDailyQuery}
+                  WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+                    AND ${gscDailyQuery.date} >= ${startDate}
+                    AND ${gscDailyQuery.date} <= ${endDate}
+                `,
+                brand,
+              )
+            : undefined,
         ),
       )
       .groupBy(sql`${gscDailyQuery.query}`)
@@ -300,6 +446,20 @@ export async function aggregatedQueriesByDateRange(
         gte(gscDailyQueryCountry.date, startDate),
         lte(gscDailyQueryCountry.date, endDate),
         eq(gscDailyQueryCountry.country, country),
+        brand
+          ? brandQueryFilter(
+              sql`${gscDailyQueryCountry.query}`,
+              sql`
+                SELECT DISTINCT ${gscDailyQueryCountry.query} AS query
+                FROM ${gscDailyQueryCountry}
+                WHERE ${inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds)}
+                  AND ${gscDailyQueryCountry.date} >= ${startDate}
+                  AND ${gscDailyQueryCountry.date} <= ${endDate}
+                  AND ${gscDailyQueryCountry.country} = ${country}
+              `,
+              brand,
+            )
+          : undefined,
       ),
     )
     .groupBy(sql`${gscDailyQueryCountry.query}`)
@@ -1553,4 +1713,144 @@ export async function topQueriesByClicks(
   `);
 
   return rows as unknown as RecommendationTopQueryRow[];
+}
+
+/**
+ * The queries that gained and lost the most clicks between two windows, from
+ * `gsc_daily_query` (`country === "all"`) or `gsc_daily_query_country`. A query
+ * present in one window only counts with 0 on the other side and carries
+ * `state` `new` or `dropped`. `brand` keeps only the brand or the non-brand
+ * queries.
+ */
+export async function biggestQueryChanges(
+  propertyIds: number[],
+  current: GscChangeWindow,
+  previous: GscChangeWindow,
+  country: string,
+  limit: number,
+  brand?: BrandScope,
+): Promise<GscChangeSqlRow[]> {
+  const byCountry = country !== "all";
+  const table = byCountry ? gscDailyQueryCountry : gscDailyQuery;
+
+  return biggestChanges(
+    {
+      table,
+      property: table.projectGscPropertyId,
+      date: table.date,
+      item: table.query,
+      clicks: table.clicks,
+      impressions: table.impressions,
+      position: table.position,
+      countryColumn: byCountry ? gscDailyQueryCountry.country : undefined,
+      country,
+      itemFilter: brand
+        ? (distinctItems) =>
+            brandQueryFilter(sql`${table.query}`, distinctItems, brand)
+        : undefined,
+    },
+    propertyIds,
+    current,
+    previous,
+    limit,
+  );
+}
+
+export type BrandPreviewQueryRow = {
+  query: string;
+  clicks: number;
+  impressions: number;
+};
+
+export type BrandPreviewResult = {
+  queries: BrandPreviewQueryRow[];
+  matchedQueries: number;
+  matchedClicks: number;
+  totalClicks: number;
+};
+
+/**
+ * What a brand spec would match in the window, on `gsc_daily_query`: the
+ * `limit` matched queries with the most clicks, how many queries matched, and
+ * the matched clicks next to all query-level clicks (the share the UI shows).
+ */
+export async function previewBrandMatches(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  spec: BrandMatchSpec,
+  limit: number,
+): Promise<BrandPreviewResult> {
+  if (propertyIds.length === 0) {
+    return { queries: [], matchedQueries: 0, matchedClicks: 0, totalClicks: 0 };
+  }
+
+  const distinctQueries = sql`
+    SELECT DISTINCT ${gscDailyQuery.query} AS query
+    FROM ${gscDailyQuery}
+    WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+      AND ${gscDailyQuery.date} >= ${startDate}
+      AND ${gscDailyQuery.date} <= ${endDate}
+  `;
+
+  const rows = (await db.execute(sql`
+    WITH totals AS (
+      SELECT
+        ${gscDailyQuery.query} AS query,
+        SUM(${gscDailyQuery.clicks})::float AS clicks,
+        SUM(${gscDailyQuery.impressions})::float AS impressions
+      FROM ${gscDailyQuery}
+      WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+        AND ${gscDailyQuery.date} >= ${startDate}
+        AND ${gscDailyQuery.date} <= ${endDate}
+      GROUP BY ${gscDailyQuery.query}
+    ),
+    classified AS (${classifiedQueriesSql(distinctQueries, spec)}),
+    matched AS (
+      SELECT t.* FROM totals t
+      JOIN classified c ON c.query = t.query
+      WHERE c.is_brand
+    )
+    SELECT
+      query,
+      clicks,
+      impressions,
+      (SELECT COUNT(*) FROM matched)::int AS "matchedQueries",
+      (SELECT COALESCE(SUM(clicks), 0) FROM matched)::float AS "matchedClicks",
+      (SELECT COALESCE(SUM(clicks), 0) FROM totals)::float AS "totalClicks"
+    FROM matched
+    ORDER BY clicks DESC, query ASC
+    LIMIT ${limit}
+  `)) as unknown as (BrandPreviewQueryRow & {
+    matchedQueries: number;
+    matchedClicks: number;
+    totalClicks: number;
+  })[];
+
+  if (rows.length === 0) {
+    const [total] = (await db.execute(sql`
+      SELECT COALESCE(SUM(${gscDailyQuery.clicks}), 0)::float AS "totalClicks"
+      FROM ${gscDailyQuery}
+      WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+        AND ${gscDailyQuery.date} >= ${startDate}
+        AND ${gscDailyQuery.date} <= ${endDate}
+    `)) as unknown as { totalClicks: number }[];
+    return {
+      queries: [],
+      matchedQueries: 0,
+      matchedClicks: 0,
+      totalClicks: Number(total?.totalClicks ?? 0),
+    };
+  }
+
+  return {
+    queries: rows.map((row) => ({
+      query: row.query,
+      clicks: Number(row.clicks),
+      impressions: Number(row.impressions),
+    })),
+    matchedQueries: Number(rows[0]!.matchedQueries),
+    matchedClicks: Number(rows[0]!.matchedClicks),
+    totalClicks: Number(rows[0]!.totalClicks),
+  };
 }

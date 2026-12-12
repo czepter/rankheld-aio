@@ -11,6 +11,7 @@ import {
   shapeRows,
   type StrikingDistanceFilters,
 } from "#server/services/performance/striking-distance-helpers";
+import { resolveBrandScope } from "#server/services/gsc/brand";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { withDbRetry } from "#server/utils/db-retry";
 import type { StrikingDistanceResponse } from "~~/shared/types/striking-distance";
@@ -82,6 +83,8 @@ export async function getProjectStrikingDistance(
 
   const { window, comparisonWindow, windowClamped } = resolved;
 
+  const brandScope = await resolveBrandScope(project.id, filters.brand);
+
   const matches = await withDbRetry(() =>
     queryInsightsRepo.strikingDistanceQueries(
       propertyIds,
@@ -94,6 +97,7 @@ export async function getProjectStrikingDistance(
         minImpressions: STRIKING_DISTANCE_MIN_IMPRESSIONS,
         limit: STRIKING_DISTANCE_LIMIT,
       },
+      brandScope,
     ),
   );
 

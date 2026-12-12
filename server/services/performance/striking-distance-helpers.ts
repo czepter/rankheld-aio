@@ -8,6 +8,7 @@ import type {
   StrikingDistanceRow,
   StrikingDistanceWindow,
 } from "~~/shared/types/striking-distance";
+import type { GscBrandFilter } from "~~/shared/utils/gsc-filter-support";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import {
   defaultStrikingDistanceRange,
@@ -17,6 +18,8 @@ import {
 export type StrikingDistanceFilters = {
   country: string;
   compare: "previous" | "year";
+  /** Brand filter (RANKH-62); absent means `all`. */
+  brand?: GscBrandFilter;
   /** `null` (both) means the caller named no range: the 28-day default applies. */
   startDate: string | null;
   endDate: string | null;

@@ -1456,6 +1456,15 @@ export default {
     bulkReactivate: "Reaktivieren: bis zu +{amount}/Monat",
     bulkPause: "Pausieren spart bis zu {amount}/Monat",
   },
+  gscFilters: {
+    brandNameMissing: "Markenname fehlt",
+    pagesHaveNoQuery: "Seiten haben keine Suchanfrage",
+    brandSplitRebuilding: "Marken-Aufteilung wird neu berechnet",
+    hiddenQueriesNote:
+      "Suchanfragen, die Google nicht ausweist, fehlen in beiden Gruppen. Marke und Nicht-Marke ergeben zusammen deshalb weniger als die Gesamtzahl.",
+    changeNew: "neu",
+    changeDropped: "weggefallen",
+  },
   opportunities: {
     title: "Striking Distance",
     description:
