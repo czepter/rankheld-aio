@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, lte, ne, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { spendReservations } from "#server/db/schema.postgres";
@@ -117,6 +117,23 @@ export async function sweepExpired(now: Date): Promise<number> {
       and(
         eq(spendReservations.state, "open"),
         lte(spendReservations.expiresAt, now),
+      ),
+    )
+    .returning({ id: spendReservations.id });
+  return rows.length;
+}
+
+/**
+ * Deletes reservations that were closed (settled, released or expired) before
+ * `cutoff`. Open ones are never touched. Returns how many went.
+ */
+export async function deleteClosedBefore(cutoff: Date): Promise<number> {
+  const rows = await db
+    .delete(spendReservations)
+    .where(
+      and(
+        ne(spendReservations.state, "open"),
+        lt(spendReservations.closedAt, cutoff),
       ),
     )
     .returning({ id: spendReservations.id });

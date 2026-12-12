@@ -1,4 +1,13 @@
-import { and, eq, notExists, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  between,
+  eq,
+  notExists,
+  sql,
+  type AnyColumn,
+  type SQL,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpDayWithheld } from "#server/db/schema.postgres";
@@ -107,4 +116,28 @@ export function visibleTo(
         ),
       ),
   );
+}
+
+/**
+ * The days in `[from, to]` on which `projectId` does not see this unit's
+ * result because of a spend limit. Dates only: the rank itself stays hidden.
+ */
+export async function listDates(
+  projectId: number,
+  serpKeywordId: number,
+  from: string,
+  to: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ date: serpDayWithheld.date })
+    .from(serpDayWithheld)
+    .where(
+      and(
+        eq(serpDayWithheld.projectId, projectId),
+        eq(serpDayWithheld.serpKeywordId, serpKeywordId),
+        between(serpDayWithheld.date, from, to),
+      ),
+    )
+    .orderBy(asc(serpDayWithheld.date));
+  return rows.map((row) => row.date);
 }

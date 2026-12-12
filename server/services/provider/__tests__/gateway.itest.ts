@@ -595,6 +595,7 @@ describeIntegration("provider gateway", () => {
           expiredCacheRows: 1,
           deletedLedgerEntries: 1,
           expiredReservations: 0,
+          prunedReservations: 0,
         });
         expect(await db.select().from(providerResponseCache)).toHaveLength(0);
         expect(await db.select().from(providerCostEntries)).toHaveLength(0);
@@ -615,6 +616,7 @@ describeIntegration("provider gateway", () => {
           expiredCacheRows: 0,
           deletedLedgerEntries: 0,
           expiredReservations: 0,
+          prunedReservations: 0,
         });
       });
     });

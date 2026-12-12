@@ -469,7 +469,9 @@ export async function adjustPostedSerpTaskCost(
   providerTaskId: string,
   resultCostUsd: number | null,
 ): Promise<void> {
-  if (resultCostUsd === null) return;
+  // Zero means "not reported" (a retrieved result usually carries no price):
+  // it must never reduce a cost the post answer already recorded.
+  if (resultCostUsd === null || resultCostUsd <= 0) return;
   try {
     const entry = await providerCostRepo.findEntryByExternalTaskId(
       PROVIDER,

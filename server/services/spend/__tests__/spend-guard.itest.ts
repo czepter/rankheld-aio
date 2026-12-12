@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import {
+  instanceSettings,
   providerActualDaily,
   providerCostDaily,
   spendReservations,
@@ -119,6 +120,52 @@ beforeEach(async () => {
   if (cached.length > 0) await redis.del(...cached);
 });
 
+describeIntegration("spend guard: invalid stored limit", () => {
+  async function storeRaw(key: string, value: unknown) {
+    await db.insert(instanceSettings).values({ key, value });
+  }
+
+  it("refuses ad-hoc spend and keeps scheduled work going when a limit is stored invalid", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+      // 0.001 is not a USD amount with two decimals: it no longer fits.
+      await storeRaw("spend.instanceDailyUsd", 0.001);
+
+      await expect(
+        spendGuard.reserve(ctx, estimate(0.01), { class: "adhoc" }),
+      ).rejects.toMatchObject({
+        statusCode: 402,
+        data: { code: "spend_limit_reached", scope: "instance_day" },
+      });
+      await expect(
+        spendGuard.check(ctx, estimate(0.01), "adhoc"),
+      ).rejects.toMatchObject({ data: { scope: "instance_day" } });
+
+      // Scheduled work is not stopped by a data error.
+      await expect(
+        spendGuard.reserve(ctx, estimate(0.01), { class: "scheduled" }),
+      ).resolves.toBeDefined();
+    });
+  });
+
+  it("treats an invalid project default like a limit for projects without their own", async () => {
+    await withCleanDb(async () => {
+      const { project, ctx } = await setup();
+      await storeRaw("spend.projectMonthlyDefaultUsd", "ten");
+
+      await expect(
+        spendGuard.check(ctx, estimate(0.01), "adhoc"),
+      ).rejects.toMatchObject({ data: { scope: "project_month" } });
+
+      // A project with its own limit does not use the default at all.
+      await setProjectLimit(project.cuid, 100);
+      await expect(
+        spendGuard.check(ctx, estimate(0.01), "adhoc"),
+      ).resolves.toBeUndefined();
+    });
+  });
+});
+
 describeIntegration("spend guard: limits", () => {
   it("refuses nothing on a fresh instance and holds nothing", async () => {
     await withCleanDb(async () => {
@@ -226,6 +273,41 @@ describeIntegration("spend guard: limits", () => {
       const swept = await runDailyMaintenance();
       expect(swept.expiredReservations).toBe(1);
       expect(project.id).toBeGreaterThan(0);
+    });
+  });
+
+  it("deletes closed reservations after their retention and never an open one", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+      await setLimits({ "spend.projectMonthlyDefaultUsd": 100 });
+      const open = await spendGuard.reserve(ctx, estimate(0.5), {
+        class: "scheduled",
+      });
+      const released = await spendGuard.reserve(ctx, estimate(0.5), {
+        class: "scheduled",
+      });
+      await spendGuard.release(released);
+      const old = new Date(Date.now() - 40 * 24 * 3600 * 1000);
+      await db
+        .update(spendReservations)
+        .set({ closedAt: old })
+        .where(eq(spendReservations.id, released.id!));
+      // Open for 40 days (a stuck one): the sweep expires it, the prune keeps
+      // it until its own closing is old enough.
+      await db
+        .update(spendReservations)
+        .set({ createdAt: old, expiresAt: new Date(old.getTime() + 1000) })
+        .where(eq(spendReservations.id, open.id!));
+
+      const summary = await runDailyMaintenance();
+
+      expect(summary).toMatchObject({
+        expiredReservations: 1,
+        prunedReservations: 1,
+      });
+      const left = await reservationRows();
+      expect(left.map((row) => row.id)).toEqual([open.id]);
+      expect(left[0]?.state).toBe("expired");
     });
   });
 

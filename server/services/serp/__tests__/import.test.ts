@@ -186,6 +186,34 @@ describe("importSerpResult", () => {
     expect(mocks.db.select).toHaveBeenCalledTimes(1);
   });
 
+  it("treats a reported cost of 0 as not reported, so the recorded cost survives", async () => {
+    const { adjustPostedSerpTaskCost } =
+      await import("#server/services/provider/task-ledger");
+    const { importSerpResult } = await import("../import");
+
+    const payload = buildSerpPayload();
+    payload.tasks[0]!.cost = 0;
+    await importSerpResult(payload, "{}");
+
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({ costUsd: null }),
+    );
+    expect(adjustPostedSerpTaskCost).toHaveBeenCalledWith("task-123", null);
+  });
+
+  it("passes a positive reported cost on", async () => {
+    const { adjustPostedSerpTaskCost } =
+      await import("#server/services/provider/task-ledger");
+    const { importSerpResult } = await import("../import");
+
+    await importSerpResult(buildSerpPayload(), "{}");
+
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({ costUsd: 0.006 }),
+    );
+    expect(adjustPostedSerpTaskCost).toHaveBeenCalledWith("task-123", 0.006);
+  });
+
   it("resolves by unit key when the tag is unparseable but the keyword unit exists", async () => {
     // First select = task-log check (logged); second = unit lookup (found id
     // 77); third = project fan-out (none).

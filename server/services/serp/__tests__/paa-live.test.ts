@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ProviderError } from "#server/services/provider/errors";
+import {
+  CostAboveMaxError,
+  ProviderError,
+} from "#server/services/provider/errors";
+import { SpendLimitReachedError } from "#server/services/spend/errors";
 import { buildPaaLiveBody } from "#server/workers/lib/serp/dataforseo";
 import { fetchPaaForMcp, PAA_DAILY_LIMIT } from "../paa-live";
 
 const mocks = vi.hoisted(() => ({
   incr: vi.fn(),
+  decr: vi.fn(),
   get: vi.fn(),
   expire: vi.fn(),
   fetchPaaLive: vi.fn(),
@@ -20,6 +25,7 @@ vi.mock("#server/infra/logger", () => ({
 vi.mock("#server/infra/redis", () => ({
   getRedis: () => ({
     incr: mocks.incr,
+    decr: mocks.decr,
     get: mocks.get,
     expire: mocks.expire,
   }),
@@ -136,6 +142,26 @@ describe("fetchPaaForMcp", () => {
       usedToday: PAA_DAILY_LIMIT,
     });
     expect(mocks.incr).not.toHaveBeenCalled();
+  });
+
+  it("gives the lookup back when the spend guard or the cost cap refuses it", async () => {
+    mocks.fetchPaaLive.mockRejectedValueOnce(
+      new SpendLimitReachedError("project_month", 1, 1, 0.5, "adhoc"),
+    );
+    await expect(call()).rejects.toBeInstanceOf(SpendLimitReachedError);
+    expect(mocks.decr).toHaveBeenCalledTimes(1);
+
+    mocks.fetchPaaLive.mockRejectedValueOnce(new CostAboveMaxError(0.5, 0.1));
+    await expect(call()).rejects.toBeInstanceOf(CostAboveMaxError);
+    expect(mocks.decr).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the lookup used when a request was sent and failed", async () => {
+    mocks.fetchPaaLive.mockRejectedValueOnce(
+      new ProviderError("provider_failed", "boom", 50000),
+    );
+    await call();
+    expect(mocks.decr).not.toHaveBeenCalled();
   });
 
   it("does not use up the allowance for an unknown location", async () => {

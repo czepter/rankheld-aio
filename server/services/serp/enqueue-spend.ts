@@ -98,13 +98,15 @@ export function createSkipCollector(
     },
     async flush(now) {
       if (byKey.size === 0) return;
-      const { monthStart } = spendPeriods(now);
+      const { day, monthStart } = spendPeriods(now);
       await spendSkipRepo.recordSkips(
         [...byKey.values()].map((entry) => ({
           projectId: entry.projectId,
           feature,
           scope: entry.scope,
-          periodStart: monthStart,
+          // A daily limit is hit again tomorrow or not at all, so it is kept
+          // under its day; a monthly one under its month.
+          periodStart: entry.scope === "instance_day" ? day : monthStart,
           units: entry.units.size,
         })),
         now,

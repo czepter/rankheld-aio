@@ -49,10 +49,19 @@ function reservedAmounts(ctx: SpendContext, maxUsd: number) {
 async function projectLimitOf(
   projectId: number | null,
   defaultUsd: number | null,
-): Promise<number | null> {
-  if (projectId === null) return null;
-  const limits = await resolveProjectLimits([projectId], defaultUsd);
-  return limits.get(projectId)?.limitUsd ?? null;
+  defaultInvalid: boolean,
+): Promise<{ limitUsd: number | null; defaultInvalid: boolean }> {
+  if (projectId === null) return { limitUsd: null, defaultInvalid: false };
+  const limits = await resolveProjectLimits(
+    [projectId],
+    defaultUsd,
+    defaultInvalid,
+  );
+  const limit = limits.get(projectId);
+  return {
+    limitUsd: limit?.limitUsd ?? null,
+    defaultInvalid: limit?.defaultInvalid === true,
+  };
 }
 
 async function evaluate(
@@ -62,19 +71,27 @@ async function evaluate(
   now: Date,
 ): Promise<{ applies: boolean; error: SpendLimitReachedError | null }> {
   const settings = await loadSpendSettings();
-  const projectMonth = await projectLimitOf(
+  const project = await projectLimitOf(
     ctx.projectId,
     settings.projectMonthlyDefaultUsd,
+    settings.invalidLimits.has("project_month"),
   );
   const limits = {
-    projectMonth,
+    projectMonth: project.limitUsd,
     instanceDay: settings.instanceDailyUsd,
     instanceMonth: settings.instanceMonthlyUsd,
   };
+  // A limit stored in an invalid form counts as set for ad-hoc requests.
+  const invalidScopes = new Set(
+    [...settings.invalidLimits].filter(
+      (scope) => scope !== "project_month" || project.defaultInvalid,
+    ),
+  );
   if (
     limits.projectMonth === null &&
     limits.instanceDay === null &&
-    limits.instanceMonth === null
+    limits.instanceMonth === null &&
+    !(klass === "adhoc" && invalidScopes.size > 0)
   ) {
     return { applies: false, error: null };
   }
@@ -97,6 +114,7 @@ async function evaluate(
       limits,
       klass,
       settings.adhocCeilingPercent,
+      invalidScopes,
     ),
   };
 }
@@ -441,14 +459,16 @@ async function reserveWithinLimits(
 ): Promise<SpendReservation> {
   const now = new Date();
   const settings = await loadSpendSettings();
-  const projectMonth = await projectLimitOf(
+  const project = await projectLimitOf(
     ctx.projectId,
     settings.projectMonthlyDefaultUsd,
+    settings.invalidLimits.has("project_month"),
   );
   const none =
-    projectMonth === null &&
+    project.limitUsd === null &&
     settings.instanceDailyUsd === null &&
-    settings.instanceMonthlyUsd === null;
+    settings.instanceMonthlyUsd === null &&
+    settings.invalidLimits.size === 0;
   if (none) return { id: null, projectId: ctx.projectId };
 
   return inTransaction(async () => {

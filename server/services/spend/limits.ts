@@ -1,6 +1,6 @@
 import * as projectSpendLimitRepo from "#server/repositories/project-spend-limit.repo";
 import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
-import { getInstanceSettings } from "#server/services/settings/instance-settings";
+import { getCheckedInstanceSettings } from "#server/services/settings/instance-settings";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 
 import { SpendLimitReachedError, type SpendScope } from "./errors";
@@ -27,11 +27,29 @@ export type SpendSettings = {
   projectMonthlyDefaultUsd: number | null;
   adhocCeilingPercent: number;
   ownersSeeAmounts: boolean;
+  /**
+   * Limits whose stored value is not valid. They read as "no limit", which
+   * would let spending through unchecked, so ad-hoc requests treat them as
+   * reached (`firstExceeded`). Scheduled work is not stopped by a data error.
+   */
+  invalidLimits: ReadonlySet<SpendScope>;
+};
+
+const SCOPE_OF_LIMIT_KEY: Partial<Record<string, SpendScope>> = {
+  "spend.instanceDailyUsd": "instance_day",
+  "spend.instanceMonthlyUsd": "instance_month",
+  "spend.projectMonthlyDefaultUsd": "project_month",
 };
 
 export async function loadSpendSettings(): Promise<SpendSettings> {
-  const values = await getInstanceSettings();
+  const { values, invalid } = await getCheckedInstanceSettings();
+  const invalidLimits = new Set<SpendScope>();
+  for (const key of invalid) {
+    const scope = SCOPE_OF_LIMIT_KEY[key];
+    if (scope) invalidLimits.add(scope);
+  }
   return {
+    invalidLimits,
     instanceDailyUsd: values["spend.instanceDailyUsd"],
     instanceMonthlyUsd: values["spend.instanceMonthlyUsd"],
     projectMonthlyDefaultUsd: values["spend.projectMonthlyDefaultUsd"],
@@ -52,6 +70,8 @@ export type ProjectLimit = {
   limitUsd: number | null;
   /** `own` row, the instance `default`, or `none` (no limit anywhere). */
   source: "own" | "default" | "none";
+  /** The instance default this project falls back to is stored invalid. */
+  defaultInvalid?: boolean;
 };
 
 /**
@@ -61,6 +81,7 @@ export type ProjectLimit = {
 export async function resolveProjectLimits(
   projectIds: number[],
   defaultUsd: number | null,
+  defaultInvalid = false,
 ): Promise<Map<number, ProjectLimit>> {
   const rows = await projectSpendLimitRepo.findByProjectIds(projectIds);
   const own = new Map(rows.map((row) => [row.projectId, row.monthlyUsd]));
@@ -76,6 +97,7 @@ export async function resolveProjectLimits(
       result.set(projectId, {
         limitUsd: defaultUsd,
         source: defaultUsd === null ? "none" : "default",
+        ...(defaultInvalid ? { defaultInvalid: true } : {}),
       });
     }
   }
@@ -157,6 +179,7 @@ export function firstExceeded(
   limits: LimitSet,
   klass: "scheduled" | "adhoc",
   ceilingPercent: number,
+  invalidScopes: ReadonlySet<SpendScope> = new Set(),
 ): SpendLimitReachedError | null {
   const checks: [SpendScope, number | null, number, number][] = [
     [
@@ -179,6 +202,17 @@ export function firstExceeded(
     ],
   ];
   for (const [scope, limit, committedUsd, requestedUsd] of checks) {
+    // An invalid stored limit is not "no limit": ad-hoc spend is refused until
+    // an admin fixes it.
+    if (klass === "adhoc" && invalidScopes.has(scope) && limit === null) {
+      return new SpendLimitReachedError(
+        scope,
+        0,
+        roundLedgerUsd(committedUsd),
+        roundLedgerUsd(requestedUsd),
+        klass,
+      );
+    }
     if (limit === null) continue;
     if (!fits(committedUsd, requestedUsd, limit, klass, ceilingPercent)) {
       return new SpendLimitReachedError(
