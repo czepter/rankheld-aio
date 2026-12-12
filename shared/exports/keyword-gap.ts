@@ -109,18 +109,20 @@ export function filterRows(
   view?: GapView,
 ): GapRow[] {
   const include = terms(filter.q);
-  const exclude = [
-    ...terms(filter.exclude),
-    ...(filter.brandTerms ?? [])
-      .map((term) => normalizeSerpKeyword(term))
-      .filter((term) => term !== ""),
-  ];
+  const exclude = terms(filter.exclude);
+  const brandTerms = (filter.brandTerms ?? [])
+    .map((term) => normalizeSerpKeyword(term))
+    .filter((term) => term !== "");
   return rows.filter((row) => {
     if (view && !inView(row, view)) return false;
     if (filter.hideUncertain && !row.certain) return false;
     const text = row.normalizedKeyword;
     if (!include.every((term) => text.includes(term))) return false;
     if (exclude.some((term) => text.includes(term))) return false;
+    if (brandTerms.length > 0 && row.brand !== "exception") {
+      if (row.brand === "brand") return false;
+      if (brandTerms.some((term) => text.includes(term))) return false;
+    }
     return (
       inRange(row.volume, filter.volume) &&
       inRange(row.difficulty, filter.difficulty) &&

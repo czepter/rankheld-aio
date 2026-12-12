@@ -150,7 +150,11 @@ export type GapFilter = {
   difficulty?: GapRange;
   ownRank?: GapRange;
   bestCompetitorRank?: GapRange;
-  /** Brand terms: a keyword containing one is hidden. At most 20. */
+  /**
+   * Brand terms: a keyword containing one is hidden, and so is every row the
+   * project's rules call brand. Rows with a "not brand" exception stay. At
+   * most 20.
+   */
   brandTerms?: string[];
   /** Hide the rows whose state is not certain (and the rows without a state). */
   hideUncertain?: boolean;
@@ -220,6 +224,12 @@ export type GapRow = {
   gsc: GapGscFigures | null;
   tracked: boolean;
   saved: boolean;
+  /**
+   * What the project's brand rules say about the keyword, in their own mode:
+   * "brand" is hidden whenever brand terms are hidden, "exception" (a "not
+   * brand" rule) is never hidden by them. Absent: neither.
+   */
+  brand?: "brand" | "exception";
 };
 
 export type GapDomainStatus =
@@ -269,7 +279,11 @@ export type GapResult = {
   /** Search Console is connected and has stored data. */
   gscConnected: boolean;
   gscWindow: GapGscWindow | null;
-  /** Brand terms to hide by default: the project's own (when known) and the first label of each compared domain. */
+  /**
+   * Brand terms to hide by default: the project's own names and "contains"
+   * rules, and the first label of each compared domain. Rules that do not mean
+   * "contains" are not listed; `GapRow.brand` carries them.
+   */
   suggestedBrandTerms: string[];
   /** The table the user last looked at, as stored with the search; null for a new one. */
   view: GapViewState | null;

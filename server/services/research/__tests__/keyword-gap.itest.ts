@@ -1,3 +1,4 @@
+import { filterRows } from "~~/shared/exports/keyword-gap";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -715,6 +716,79 @@ describeIntegration("keyword gap", () => {
         expect(result.suggestedBrandTerms[0]).toBe("muster haus");
         expect(result.suggestedBrandTerms).not.toContain("musterbrief");
         expect(result.suggestedBrandTerms).toContain("rivale");
+      });
+    });
+
+    it("keeps rule modes and 'not brand' exceptions out of substring hiding", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const rule = (
+          effect: "brand" | "not_brand",
+          mode: "contains" | "exact" | "starts_with",
+          term: string,
+        ) => ({
+          projectId: project.id,
+          effect,
+          mode,
+          term,
+          normalizedTerm: term,
+        });
+        await db
+          .insert(projectBrandRules)
+          .values([
+            rule("brand", "exact", "only mine"),
+            rule("brand", "exact", "example"),
+            rule("brand", "contains", "shared"),
+            rule("not_brand", "exact", "shared ok"),
+          ]);
+        fake.ranked.set(
+          "rivale.de",
+          fixed([
+            ["shared ok", 4],
+            ["shared two", 5],
+            ["only mine", 2],
+            ["only mine today", 3],
+          ]),
+        );
+        const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+
+        // The own domain is named by an "exact" rule only: not a substring.
+        expect(result.suggestedBrandTerms).not.toContain("example");
+        expect(result.suggestedBrandTerms).not.toContain("only mine");
+        const brandOf = (keyword: string) =>
+          result.rows.find((r) => r.normalizedKeyword === keyword)!.brand;
+        expect(brandOf("only mine")).toBe("brand");
+        expect(brandOf("only mine today")).toBeUndefined();
+        expect(brandOf("shared two")).toBe("brand");
+        expect(brandOf("shared ok")).toBe("exception");
+
+        const shown = filterRows(result.rows, {
+          brandTerms: result.suggestedBrandTerms,
+        }).map((r) => r.normalizedKeyword);
+        expect(shown).toContain("shared ok");
+        expect(shown).toContain("only mine today");
+        expect(shown).not.toContain("only mine");
+        expect(shown).not.toContain("shared two");
+      });
+    });
+
+    it("keeps the competitors' names when there are 20 or more brand rules", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await db.insert(projectBrandRules).values(
+          Array.from({ length: 25 }, (_, i) => ({
+            projectId: project.id,
+            effect: "brand" as const,
+            mode: "contains" as const,
+            term: `marke ${i + 10}`,
+            normalizedTerm: `marke ${i + 10}`,
+          })),
+        );
+        const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+        expect(result.suggestedBrandTerms).toHaveLength(20);
+        expect(result.suggestedBrandTerms).toEqual(
+          expect.arrayContaining(["example", "rivale"]),
+        );
       });
     });
 

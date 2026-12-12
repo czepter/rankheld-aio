@@ -1,4 +1,5 @@
 import { loadBrandSpec } from "#server/services/gsc/brand";
+import type { BrandMatchSpec } from "~~/shared/utils/brand-match";
 
 /**
  * The two facts of the project context (RANKH-44) that competitor discovery and
@@ -11,18 +12,11 @@ import { loadBrandSpec } from "#server/services/gsc/brand";
 /** Competitors a project may track (RANKH-44). */
 export const DEFAULT_COMPETITOR_LIMIT = 100;
 
-/**
- * The brand name and its variants: the context terms and the `brand` rules.
- * A `not_brand` rule is an exception, not a name.
- */
-export async function getBrandTerms(projectId: number): Promise<string[]> {
-  const { spec } = await loadBrandSpec(projectId);
-  return [
-    ...spec.terms,
-    ...spec.rules
-      .filter((rule) => rule.effect === "brand")
-      .map((rule) => rule.term),
-  ];
+/** The brand name, its variants and the brand rules with their modes. */
+export async function getProjectBrandSpec(
+  projectId: number,
+): Promise<BrandMatchSpec> {
+  return (await loadBrandSpec(projectId)).spec;
 }
 
 /** How many competitors the project may have on its board. */

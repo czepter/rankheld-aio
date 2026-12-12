@@ -134,20 +134,24 @@ function matchesRule(query: string, rule: BrandRule): boolean {
   }
 }
 
+/** True when a `not_brand` rule matches. `spec` must be canonical. */
+export function matchesBrandException(
+  query: string,
+  spec: BrandMatchSpec,
+): boolean {
+  const normalized = normalizeProjectKeywordQuery(query);
+  return spec.rules.some(
+    (rule) => rule.effect === "not_brand" && matchesRule(normalized, rule),
+  );
+}
+
 /** `spec` must be canonical (`canonicalBrandSpec`). */
 export function classifyBrand(
   query: string,
   spec: BrandMatchSpec,
 ): BrandSegment {
+  if (matchesBrandException(query, spec)) return "non_brand";
   const normalized = normalizeProjectKeywordQuery(query);
-
-  if (
-    spec.rules.some(
-      (rule) => rule.effect === "not_brand" && matchesRule(normalized, rule),
-    )
-  ) {
-    return "non_brand";
-  }
 
   if (spec.terms.some((term) => containsTerm(normalized, term))) {
     return "brand";

@@ -34,6 +34,7 @@ import {
   type GapInput,
   type GapOpened,
   type GapResult,
+  type GapRow,
   type GapRowsPerDomain,
   type GapViewState,
   type ResearchErrorInfo,
@@ -51,6 +52,12 @@ import {
 } from "~~/shared/utils/keyword-gap";
 import { DOMAIN_RESEARCH_PRICES } from "~~/shared/utils/domain-research-prices";
 import { hasUnsafeText } from "~~/shared/utils/text-safety";
+import {
+  type BrandMatchSpec,
+  classifyBrand,
+  isShortBrandTerm,
+  matchesBrandException,
+} from "~~/shared/utils/brand-match";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 
 import { brandLabels } from "./brand-terms";
@@ -73,7 +80,7 @@ import {
   ownerAmountsVisible,
   shownAmount,
 } from "#server/services/spend/owner-amounts";
-import { getBrandTerms } from "./project-context";
+import { getProjectBrandSpec } from "./project-context";
 import { listSavedKeywordSet } from "./saved-markers";
 
 const log = componentLogger("keywordGap");
@@ -493,17 +500,43 @@ async function loadGsc(
   return { connected: true, window, figures };
 }
 
-async function suggestedBrandTerms(r: Resolved): Promise<string[]> {
-  const terms: string[] = [];
-  for (const term of [
-    ...(await getBrandTerms(r.project.id)),
-    ...brandLabels([r.ownHost, ...r.competitors], GAP_MAX_BRAND_TERMS),
-  ]) {
-    const normalized = normalizeSerpKeyword(term);
-    if (normalized !== "" && !terms.includes(normalized))
-      terms.push(normalized);
+/**
+ * The terms the filter may match as substrings: the project's names and
+ * "contains" rules, then the compared domains, whose names keep their places
+ * however many rules there are. A domain name that a narrower rule or a
+ * "not brand" rule is about stays out; `GapRow.brand` carries those rules.
+ */
+function suggestedBrandTerms(r: Resolved, spec: BrandMatchSpec): string[] {
+  const contains = (rule: BrandMatchSpec["rules"][number]) =>
+    rule.effect === "brand" && rule.mode === "contains";
+  const narrower = new Set(
+    spec.rules
+      .filter((rule) => !contains(rule))
+      .map((rule) => normalizeSerpKeyword(rule.term)),
+  );
+  const labels = brandLabels(
+    [r.ownHost, ...r.competitors],
+    GAP_MAX_BRAND_TERMS,
+  ).filter((label) => !narrower.has(label));
+  const names = new Set(
+    [...spec.terms, ...spec.rules.filter(contains).map((rule) => rule.term)]
+      .filter((term) => !isShortBrandTerm(term))
+      .map((term) => normalizeSerpKeyword(term))
+      .filter((term) => term !== "" && !labels.includes(term)),
+  );
+  return [
+    ...[...names].slice(0, GAP_MAX_BRAND_TERMS - labels.length),
+    ...labels,
+  ];
+}
+
+function withBrand(row: GapRow, spec: BrandMatchSpec): GapRow {
+  if (matchesBrandException(row.keyword, spec)) {
+    return { ...row, brand: "exception" };
   }
-  return terms.slice(0, GAP_MAX_BRAND_TERMS);
+  return classifyBrand(row.keyword, spec) === "brand"
+    ? { ...row, brand: "brand" }
+    : row;
 }
 
 type Walk = { loads: DomainLoad[]; summaries: DomainSummary[] };
@@ -541,7 +574,7 @@ async function buildResult(
     }
   }
   const keyList = [...keys];
-  const [gsc, tracked, saved, brandTerms] = await Promise.all([
+  const [gsc, tracked, saved, brandSpec] = await Promise.all([
     loadGsc(r.project, keyList),
     trackedKeywordRepo.listTrackedInMarket(
       r.project.id,
@@ -555,7 +588,7 @@ async function buildResult(
       r.market.languageCode,
       keyList,
     ),
-    suggestedBrandTerms(r),
+    getProjectBrandSpec(r.project.id),
   ]);
 
   const rows = buildGapRows({
@@ -564,7 +597,7 @@ async function buildResult(
     gsc: gsc.figures,
     tracked,
     saved,
-  });
+  }).map((row) => withBrand(row, brandSpec));
 
   const domains: GapDomainInfo[] = loads.map((load, i) => {
     const summary = summaries[i]!;
@@ -614,7 +647,7 @@ async function buildResult(
     ),
     gscConnected: gsc.connected,
     gscWindow: gsc.window,
-    suggestedBrandTerms: brandTerms,
+    suggestedBrandTerms: suggestedBrandTerms(r, brandSpec),
     view: r.view,
     costUsd: shownAmount(meta.costUsd, meta.visible),
     amountsVisible: meta.visible,
