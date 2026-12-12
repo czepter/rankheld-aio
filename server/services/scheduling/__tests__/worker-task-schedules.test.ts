@@ -26,6 +26,7 @@ describe("worker task schedules", () => {
       "daily-maintenance",
       "ga-incremental",
       "daily-search-opportunities",
+      "daily-backlink-archive",
     ]);
     expect(schedules[0]).toMatchObject({
       id: "daily-page-discovery",

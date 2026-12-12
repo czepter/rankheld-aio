@@ -128,10 +128,7 @@ export async function runAutoSubmit(
   };
 }
 
-/**
- * Submission rows older than a year. Meant for the daily maintenance task of
- * RANKH-42; until that exists the automatic job calls it.
- */
+/** Submission rows older than a year, deleted by `daily-maintenance`. */
 export async function pruneOldSubmissions(
   _system: SystemContext,
   now: Date = new Date(),

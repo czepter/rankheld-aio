@@ -33,6 +33,7 @@ type WorkerQueues = {
   maintenance: QueueAddOnly;
   searchOpportunities: QueueAddOnly;
   gaIncremental: QueueAddOnly;
+  backlinkArchive: QueueAddOnly;
 };
 
 export const workerTaskScheduleDefinitions = [
@@ -139,6 +140,12 @@ export const workerTaskScheduleDefinitions = [
     taskName: "daily-search-opportunities",
     cronExpression: "50 6 * * *",
   },
+  {
+    id: "daily-backlink-archive",
+    label: "Daily backlink archive",
+    taskName: "daily-backlink-archive",
+    cronExpression: "30 4 * * *",
+  },
 ] as const;
 
 export type WorkerTaskScheduleId =
@@ -200,6 +207,7 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "daily-maintenance": ["maintenance"],
   "ga-incremental": ["ga-incremental"],
   "daily-search-opportunities": ["search-opportunities"],
+  "daily-backlink-archive": ["backlink-archive"],
 };
 
 /**
@@ -677,7 +685,8 @@ export async function triggerWorkerTaskSchedule(
       schedule.id === "daily-recommendations" ||
       schedule.id === "weekly-ranking-summary" ||
       schedule.id === "daily-maintenance" ||
-      schedule.id === "daily-search-opportunities"
+      schedule.id === "daily-search-opportunities" ||
+      schedule.id === "daily-backlink-archive"
     ) {
       const fanOutConfig =
         schedule.id === "daily-serp-tracking"
@@ -728,11 +737,17 @@ export async function triggerWorkerTaskSchedule(
                             queueName: "search-opportunities",
                             jobPrefix: "search-opportunities-manual",
                           }
-                        : {
-                            queue: taskQueues.rankingSummary,
-                            queueName: "ranking-summary",
-                            jobPrefix: "ranking-summary-manual",
-                          };
+                        : schedule.id === "daily-backlink-archive"
+                          ? {
+                              queue: taskQueues.backlinkArchive,
+                              queueName: "backlink-archive",
+                              jobPrefix: "backlink-archive-manual",
+                            }
+                          : {
+                              queue: taskQueues.rankingSummary,
+                              queueName: "ranking-summary",
+                              jobPrefix: "ranking-summary-manual",
+                            };
 
       const jobId = `${fanOutConfig.jobPrefix}-${now()}`;
       await fanOutConfig.queue.add(jobId, { triggeredBy });

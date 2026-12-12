@@ -2,6 +2,7 @@ import { componentLogger } from "#server/infra/logger";
 import * as providerCacheRepo from "#server/repositories/provider-cache.repo";
 import * as providerCostRepo from "#server/repositories/provider-cost.repo";
 import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
+import { runIsolatedSteps } from "#server/services/isolated-steps";
 
 const log = componentLogger("providerMaintenance");
 
@@ -32,26 +33,26 @@ export function ledgerCutoff(now: Date, months = LEDGER_RETENTION_MONTHS) {
  * expired cache rows go, and so do ledger entries older than 24 months (their
  * charges and adjustments follow by cascade). Reservations a crashed worker left
  * open are marked expired (the sums already ignore them after 15 minutes), and
- * closed ones are deleted after `RESERVATION_RETENTION_DAYS`. The daily rollups are kept: every
- * sum reads them, so deleting old ledger rows changes no figure.
+ * closed ones are deleted after `RESERVATION_RETENTION_DAYS`. The daily rollups
+ * are kept: every sum reads them, so deleting old ledger rows changes no figure.
  */
+export function providerMaintenanceSteps(now: Date) {
+  return {
+    expiredCacheRows: () => providerCacheRepo.deleteExpired(now),
+    deletedLedgerEntries: () =>
+      providerCostRepo.deleteEntriesOlderThan(ledgerCutoff(now)),
+    expiredReservations: () => spendReservationRepo.sweepExpired(now),
+    prunedReservations: () =>
+      spendReservationRepo.deleteClosedBefore(
+        new Date(now.getTime() - RESERVATION_RETENTION_DAYS * 24 * 3600 * 1000),
+      ),
+  };
+}
+
 export async function runDailyMaintenance(
   now: Date = new Date(),
 ): Promise<DailyMaintenanceSummary> {
-  const expiredCacheRows = await providerCacheRepo.deleteExpired(now);
-  const deletedLedgerEntries = await providerCostRepo.deleteEntriesOlderThan(
-    ledgerCutoff(now),
-  );
-  const expiredReservations = await spendReservationRepo.sweepExpired(now);
-  const prunedReservations = await spendReservationRepo.deleteClosedBefore(
-    new Date(now.getTime() - RESERVATION_RETENTION_DAYS * 24 * 3600 * 1000),
-  );
-  const summary = {
-    expiredCacheRows,
-    deletedLedgerEntries,
-    expiredReservations,
-    prunedReservations,
-  };
+  const summary = await runIsolatedSteps(providerMaintenanceSteps(now));
   log.info(summary, "daily provider maintenance done");
   return summary;
 }
