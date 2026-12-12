@@ -1559,6 +1559,11 @@ export default {
       serpPreviewReads: "{reads} Abruf | {reads} Abrufe",
       searchOperator: "Suchoperator: fünffacher Preis",
       pending: "Abruf läuft bereits",
+      backlinkRows: "Bis zu {rows} Zeilen, abgerechnet pro gelieferter Zeile",
+      backlinkArchiveRuns: "Bis zu {runs} Aufzeichnungen im Monat",
+      backlinkArchiveSeed: "Einmal der bisherige Verlauf als Ausgangsstand",
+      gapTotalUnknown:
+        "Wie lang noch nicht geladene Listen sind, ist unbekannt, deshalb sind sie mit vollen Blöcken gerechnet",
     },
   },
   urlInspection: {

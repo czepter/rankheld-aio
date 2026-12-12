@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { COST_ASSUMPTION_KEYS } from "../../shared/utils/cost-estimate";
 import de from "../locales/de";
 import en from "../locales/en";
 
@@ -32,39 +33,12 @@ describe("costEstimate i18n namespace", () => {
     }
   });
 
-  // Every key an estimate can emit as `assumptions[].key` (the server builds
-  // them in provider/gateway.ts, provider/calls/serp.ts, serp/cost-estimate.ts).
-  const ASSUMPTION_KEYS = [
-    "cached",
-    "depth",
-    "liveSerp",
-    "monthlyForecast",
-    "monthlyRise",
-    "operators",
-    "paaClicks",
-    "retries",
-    // provider/calls/keyword-research.ts and research/keyword-research-pipeline.ts
-    "labsRows",
-    "clickstream",
-    "priceUnverified",
-    "relatedMayFollow",
-    "localVolume",
-    "adsTask",
-    // research/backlink-load-all.ts
-    "backlinkBlocks",
-    "retryBlocked",
-    // shared/utils/serp-preview.ts and research/serp-preview.ts
-    "serpPreviewReads",
-    "searchOperator",
-    "pending",
-  ];
-
   it("translates every cost assumption in de and en with the same placeholders", () => {
     const deTexts = (de as { cost?: { assumptions?: Record<string, string> } })
       .cost?.assumptions;
     const enTexts = (en as { cost?: { assumptions?: Record<string, string> } })
       .cost?.assumptions;
-    for (const key of ASSUMPTION_KEYS) {
+    for (const key of COST_ASSUMPTION_KEYS) {
       expect(deTexts?.[key], `de ${key}`).toBeTruthy();
       expect(enTexts?.[key], `en ${key}`).toBeTruthy();
       expect(placeholders(deTexts![key]!), key).toEqual(
@@ -72,7 +46,7 @@ describe("costEstimate i18n namespace", () => {
       );
     }
     expect(Object.keys(deTexts ?? {}).sort()).toEqual(
-      [...ASSUMPTION_KEYS].sort(),
+      [...COST_ASSUMPTION_KEYS].sort(),
     );
   });
 });

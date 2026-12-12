@@ -106,7 +106,9 @@ export type AdsVolumeParams = {
 
 /** Sorted and distinct, so the same set of keywords is one cache entry. */
 function normalizedKeywordSet(keywords: readonly string[]): string[] {
-  return [...new Set(keywords.map(normalizeSerpKeyword).filter((k) => k !== ""))].sort();
+  return [
+    ...new Set(keywords.map(normalizeSerpKeyword).filter((k) => k !== "")),
+  ].sort();
 }
 
 /**
@@ -152,7 +154,11 @@ function skipWhenEmpty<P, D>(
   }) as ProviderCallFunction<P, D>;
   run.estimate = async (ctx, params) =>
     isEmpty(params)
-      ? { ...ZERO_COST_ESTIMATE, cached: true, pricesAsOf: KEYWORD_RESEARCH_PRICES_AS_OF }
+      ? {
+          ...ZERO_COST_ESTIMATE,
+          cached: true,
+          pricesAsOf: KEYWORD_RESEARCH_PRICES_AS_OF,
+        }
       : call.estimate(ctx, params);
   run.blocked = async (ctx, params) =>
     isEmpty(params) ? false : call.blocked(ctx, params);
@@ -191,8 +197,10 @@ function labsAssumptions(
 ): CostEstimate["assumptions"] {
   return [
     { key: "labsRows", params: { rows } },
-    ...(clickstream ? [{ key: "clickstream" }] : []),
-    ...(clickstream && unverifiedClickstream ? [{ key: "priceUnverified" }] : []),
+    ...(clickstream ? [{ key: "clickstream" as const }] : []),
+    ...(clickstream && unverifiedClickstream
+      ? [{ key: "priceUnverified" as const }]
+      : []),
   ];
 }
 

@@ -132,7 +132,7 @@ export async function estimateBacklinkArchive(
   const seed = seedBlocked
     ? {
         ...seedPrice,
-        assumptions: [...seedPrice.assumptions, { key: "retryBlocked" }],
+        assumptions: [...seedPrice.assumptions, { key: "retryBlocked" as const }],
       }
     : seedPrice;
   const monthly = monthlyEstimate(interval);
@@ -143,8 +143,8 @@ export async function estimateBacklinkArchive(
     maxUsd: roundUsd(seed.maxUsd + recurring.maxUsd),
     units: seed.units + recurring.units,
     assumptions: [
-      ...(needsSeed ? [{ key: "backlinkArchiveSeed" }] : []),
-      ...(seedBlocked ? [{ key: "retryBlocked" }] : []),
+      ...(needsSeed ? [{ key: "backlinkArchiveSeed" as const }] : []),
+      ...(seedBlocked ? [{ key: "retryBlocked" as const }] : []),
       ...recurring.assumptions,
     ],
     pricesAsOf: BACKLINK_PRICES.asOf,

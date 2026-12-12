@@ -1543,6 +1543,11 @@ export default {
       serpPreviewReads: "{reads} read | {reads} reads",
       searchOperator: "Search operator: five times the price",
       pending: "A request is already running",
+      backlinkRows: "Up to {rows} rows, billed per row delivered",
+      backlinkArchiveRuns: "Up to {runs} snapshots a month",
+      backlinkArchiveSeed: "The history so far, once, as the starting point",
+      gapTotalUnknown:
+        "The length of lists not loaded yet is unknown, so they are priced as full blocks",
     },
   },
   urlInspection: {

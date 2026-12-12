@@ -309,20 +309,20 @@ function toEstimate(
     maxUsd: shownAmount(roundUsd(price.maxUsd), visible),
     units: price.units,
     assumptions: allCached
-      ? [{ key: "cached" }]
+      ? [{ key: "cached" as const }]
       : [
           { key: "labsRows", params: { rows: GAP_BLOCK_ROWS } },
           ...(summaries.some(
             (s) => s.status === "not_loaded" || s.status === "failed",
           )
-            ? [{ key: "gapTotalUnknown" }]
+            ? [{ key: "gapTotalUnknown" as const }]
             : []),
           ...(loads.some((load) =>
             load.blocks.some(
               (block) => block?.kind === "missing" && block.blocked,
             ),
           )
-            ? [{ key: "retryBlocked" }]
+            ? [{ key: "retryBlocked" as const }]
             : []),
         ],
     pricesAsOf: DOMAIN_RESEARCH_PRICES.asOf,

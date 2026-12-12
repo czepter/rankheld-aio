@@ -207,7 +207,7 @@ export async function estimateLoadAll(
         key: "backlinkBlocks",
         params: { blocks: plan.blocks, rows: plan.rows },
       },
-      ...(held ? [{ key: "retryBlocked" }] : []),
+      ...(held ? [{ key: "retryBlocked" as const }] : []),
     ],
     pricesAsOf: BACKLINK_PRICES.asOf,
     cached: cachedBlocks === plan.blocks,

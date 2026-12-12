@@ -89,7 +89,7 @@ export function serpPreviewEstimate(params: {
     assumptions: [
       { key: "serpPreviewReads", params: { reads: params.reads } },
       { key: "depth", params: { depth: params.depth } },
-      ...(hasSerpOperator(params.keyword) ? [{ key: "searchOperator" }] : []),
+      ...(hasSerpOperator(params.keyword) ? [{ key: "searchOperator" as const }] : []),
     ],
     pricesAsOf: SERP_COST_PRICES_AS_OF,
   };

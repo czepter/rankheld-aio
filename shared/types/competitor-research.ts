@@ -1,3 +1,4 @@
+import type { CostAssumption } from "../utils/cost-estimate";
 import type { DomainMarket } from "./domain-research";
 
 /**
@@ -22,10 +23,7 @@ export type ResearchEstimate = {
   maxUsd: OwnerAmount;
   /** Provider requests the run would send; 0 when the cache answers all. */
   units: number;
-  assumptions: {
-    key: string;
-    params?: Record<string, string | number | boolean>;
-  }[];
+  assumptions: CostAssumption[];
   pricesAsOf: string | null;
   /** Every answer is in the cache: running costs nothing. */
   cached: boolean;

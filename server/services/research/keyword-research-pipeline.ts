@@ -675,7 +675,7 @@ export type AssemblyEstimate = {
   expectedUsd: number;
   maxUsd: number;
   units: number;
-  assumptions: { key: string; params?: Record<string, string | number | boolean> }[];
+  assumptions: CostEstimate["assumptions"];
 };
 
 /**

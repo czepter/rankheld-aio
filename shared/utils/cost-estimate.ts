@@ -13,8 +13,40 @@ import type { UsdRange } from "./serp-cost-estimate";
  * for example `{ key: "depth", params: { depth: 20 } }`. The UI renders them in
  * the user's language, MCP in English.
  */
+/**
+ * Every key an estimate can emit. A new one goes here, or the type check
+ * refuses it; the i18n test then asks for its text in both languages.
+ */
+export const COST_ASSUMPTION_KEYS = [
+  "adsTask",
+  "backlinkArchiveRuns",
+  "backlinkArchiveSeed",
+  "backlinkBlocks",
+  "backlinkRows",
+  "cached",
+  "clickstream",
+  "depth",
+  "gapTotalUnknown",
+  "labsRows",
+  "liveSerp",
+  "localVolume",
+  "monthlyForecast",
+  "monthlyRise",
+  "operators",
+  "paaClicks",
+  "pending",
+  "priceUnverified",
+  "relatedMayFollow",
+  "retries",
+  "retryBlocked",
+  "searchOperator",
+  "serpPreviewReads",
+] as const;
+
+export type CostAssumptionKey = (typeof COST_ASSUMPTION_KEYS)[number];
+
 export type CostAssumption = {
-  key: string;
+  key: CostAssumptionKey;
   params?: Record<string, string | number | boolean>;
 };
 
