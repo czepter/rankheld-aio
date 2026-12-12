@@ -366,7 +366,8 @@ describeIntegration("processSerpEnqueue", () => {
     expect(enqueueMock.mock.calls[1]![0]).toHaveLength(100);
     expect(enqueueMock.mock.calls[2]![0]).toHaveLength(5);
     void units;
-  });
+    // 205 units are about 4 s of inserts alone; the default 5 s is too close.
+  }, 30_000);
 
   // Re-recorded. This used to pin the silent-loss behaviour: a unit the
   // provider accepted but returned no task id for was counted as enqueued and
