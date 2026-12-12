@@ -1196,7 +1196,7 @@ describeIntegration("serp preview", () => {
         ...REQUEST,
         reads: undefined,
       });
-      expect(ok).toMatchObject({ units: 2, maxReads: 2 });
+      expect(ok).toMatchObject({ units: 1, maxReads: 2 });
       expect(calls).toHaveLength(0);
     });
   });

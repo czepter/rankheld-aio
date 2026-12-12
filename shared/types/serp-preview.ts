@@ -15,6 +15,7 @@ export type SerpPreviewRequestBody = {
   device?: SerpKeywordDevice;
   /** 10 or 100; the service refuses anything else. */
   depth?: number;
+  /** 1 when left out, at most the instance maximum. */
   reads?: number;
   /** Start only: the most the caller agrees to pay. */
   maxCostUsd?: number;

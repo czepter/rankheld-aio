@@ -184,7 +184,7 @@ async function normalizeRequest(
     throw badRequest("depth must be 10 or 100", "invalid_depth");
   }
   const limit = await maxReads();
-  const reads = body.reads ?? limit;
+  const reads = body.reads ?? 1;
   if (!Number.isInteger(reads) || reads < 1 || reads > limit) {
     throw badRequest(`reads must be 1 to ${limit}`, "invalid_reads");
   }

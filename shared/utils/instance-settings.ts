@@ -36,7 +36,7 @@ export const INSTANCE_SETTINGS = {
     schema: z.number().int().min(1).max(1_000_000),
     default: 25_000,
   },
-  /** Most reads one result page preview may fuse (RANKH-51). The panel offers 1 and this. */
+  /** Most reads one result page preview may fuse (RANKH-51). A request without `reads` uses one; only API callers ask for more. */
   "research.serpPreview.maxReads": {
     schema: z.number().int().min(1).max(3),
     default: 3,
