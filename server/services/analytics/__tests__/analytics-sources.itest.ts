@@ -754,7 +754,7 @@ describeIntegration("analytics sources reached with a token", () => {
       ["2026-07-14", 130],
     ];
 
-    type Interrupt = (request: FakeRequest) => Promise<FakeAnswer | void>;
+    type Interrupt = (request: FakeRequest) => Promise<FakeAnswer | undefined>;
 
     const serve = (
       zone: "Europe/Berlin" | "Asia/Tokyo",
