@@ -2,7 +2,10 @@ import type { ProjectRow } from "#server/repositories/project.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
-import type { BacklinkRequestTarget } from "#server/services/provider/calls/backlinks-request";
+import type {
+  BacklinkProviderScope,
+  BacklinkRequestTarget,
+} from "#server/services/provider/calls/backlinks-request";
 import type { ProviderCallContext } from "#server/services/provider/types";
 import type { BacklinkTargetInput } from "~~/shared/types/backlinks";
 import {
@@ -85,7 +88,16 @@ export async function resolveBacklinkRequest(
     });
   }
   assertCleanText(raw, "target");
-  const parsed = parseResearchTarget(raw, input.scope);
+  let parsed = parseResearchTarget(raw, input.scope);
+  // The provider has no folder target: an address with a path and no chosen
+  // scope is a page here (the domain research keeps its folder default).
+  if (
+    input.scope === undefined &&
+    parsed.ok &&
+    parsed.target.scope === "folder"
+  ) {
+    parsed = parseResearchTarget(raw, "url");
+  }
   if (!parsed.ok) {
     throw new ServiceError(400, RESEARCH_TARGET_MESSAGES[parsed.reason], {
       code: "invalid_target",
@@ -119,7 +131,7 @@ export async function resolveBacklinkRequest(
     requestTarget: {
       host: target.host,
       path: target.path,
-      scope: target.scope,
+      scope: target.scope as BacklinkProviderScope,
       ...(target.address !== undefined ? { address: target.address } : {}),
     },
     includeSpam: input.includeSpam === true,

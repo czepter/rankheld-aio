@@ -10,6 +10,8 @@ export type ResearchSearchWrite = {
   userId: string | null;
   kind: string;
   params: unknown;
+  /** On a repeat, leave the stored params as they are. */
+  keepParams?: boolean;
   paramsHash: string;
   /** What the history list shows. */
   label: string;
@@ -46,7 +48,7 @@ export async function upsert(
       ],
       set: {
         userId: row.userId,
-        params: row.params,
+        params: row.keepParams ? researchSearches.params : row.params,
         label: row.label,
         resultRows: row.resultRows,
         // What a search cost is what every run of it cost: a repeat from the

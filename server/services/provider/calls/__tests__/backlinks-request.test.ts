@@ -11,25 +11,16 @@ import {
   historyMaxRows,
 } from "../backlinks-request";
 
-const target = (
-  scope: "url" | "folder" | "domain" | "subdomains",
-  path = "",
-) => ({
+const target = (scope: "url" | "domain" | "subdomains", path = "") => ({
   host: "example.com",
   path,
   scope,
 });
 
 describe("backlinkTargetString", () => {
-  it("sends a domain without scheme and www, a folder or page as an absolute address", () => {
+  it("sends a domain without scheme and www, a page as an absolute address", () => {
     expect(backlinkTargetString(target("subdomains"))).toBe("example.com");
     expect(backlinkTargetString(target("domain"))).toBe("example.com");
-    expect(backlinkTargetString(target("folder", "/blog/"))).toBe(
-      "https://example.com/blog/",
-    );
-    expect(backlinkTargetString(target("folder", "/blog"))).toBe(
-      "https://example.com/blog/",
-    );
     expect(backlinkTargetString(target("url", "/blog/post"))).toBe(
       "https://example.com/blog/post",
     );
@@ -58,6 +49,7 @@ describe("buildBacklinkSummaryRequest", () => {
     ).toEqual({
       target: "example.com",
       include_subdomains: true,
+      backlinks_status_type: "live",
       backlinks_filters: ["backlink_spam_score", "<", 40],
       rank_scale: "one_hundred",
     });
@@ -68,18 +60,14 @@ describe("buildBacklinkSummaryRequest", () => {
     expect(all).not.toHaveProperty("backlinks_filters");
   });
 
-  it("uses include_subdomains for the two domain scopes and not for a page or folder", () => {
-    const body = (
-      scope: "url" | "folder" | "domain" | "subdomains",
-      path = "",
-    ) =>
+  it("uses include_subdomains for the two domain scopes and not for a page", () => {
+    const body = (scope: "url" | "domain" | "subdomains", path = "") =>
       buildBacklinkSummaryRequest({
         target: target(scope, path),
         includeSpam: true,
       });
     expect(body("subdomains").include_subdomains).toBe(true);
     expect(body("domain").include_subdomains).toBe(false);
-    expect(body("folder", "/x/")).not.toHaveProperty("include_subdomains");
     expect(body("url", "/x")).not.toHaveProperty("include_subdomains");
   });
 

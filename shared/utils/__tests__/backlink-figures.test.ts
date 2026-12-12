@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  BACKLINK_COUNTED_FIGURE_KEYS,
   BACKLINK_FIGURES,
   BACKLINK_FIGURE_KEYS,
   BACKLINK_SPAM_THRESHOLD,
-  figuresForScope,
-  scopeFigureKeys,
+  figuresOf,
   scopeHasHistory,
   scopeIsSupported,
 } from "../backlink-figures";
@@ -36,7 +34,6 @@ describe("the figure catalogue", () => {
       "referringPages",
       "brokenBacklinks",
     ]);
-    expect(BACKLINK_COUNTED_FIGURE_KEYS).toHaveLength(4);
     expect(BACKLINK_SPAM_THRESHOLD).toBe(40);
   });
 
@@ -47,37 +44,16 @@ describe("the figure catalogue", () => {
   });
 });
 
-describe("figuresForScope", () => {
+describe("figuresOf", () => {
   it("shows all eight for a domain, a real 0 stays 0", () => {
-    const { figures, unavailable } = figuresForScope(
-      "subdomains",
-      values,
-      true,
-    );
+    const { figures, unavailable } = figuresOf(values, true);
     expect(figures.brokenBacklinks).toBe(0);
     expect(figures.backlinks).toBe(1200);
     expect(unavailable).toEqual([]);
   });
 
-  it("shows the four counted figures for a folder and gives the reason for the rest", () => {
-    const { figures, unavailable } = figuresForScope("folder", values, true);
-    expect(figures.backlinks).toBe(1200);
-    expect(figures.rank).toBeNull();
-    expect(figures.targetSpamScore).toBeNull();
-    expect(unavailable.map((u) => u.key)).toEqual([
-      "brokenPages",
-      "rank",
-      "backlinksSpamScore",
-      "targetSpamScore",
-    ]);
-    expect(unavailable.every((u) => u.reason === "folder_counted_only")).toBe(
-      true,
-    );
-  });
-
   it("keeps a figure the provider did not send as null with its own reason, never 0", () => {
-    const { figures, unavailable } = figuresForScope(
-      "url",
+    const { figures, unavailable } = figuresOf(
       { ...values, rank: null, targetSpamScore: undefined },
       true,
     );
@@ -90,7 +66,7 @@ describe("figuresForScope", () => {
   });
 
   it("shows no figure at all when the provider knows no links", () => {
-    const { figures, unavailable } = figuresForScope("domain", values, false);
+    const { figures, unavailable } = figuresOf(values, false);
     expect(Object.values(figures).every((v) => v === null)).toBe(true);
     expect(unavailable.every((u) => u.reason === "no_data")).toBe(true);
   });
@@ -104,9 +80,10 @@ describe("scope rules", () => {
     expect(scopeHasHistory("url")).toBe(false);
   });
 
-  it("lists the figures of each scope", () => {
-    expect(scopeFigureKeys("folder")).toHaveLength(4);
-    expect(scopeFigureKeys("url")).toHaveLength(8);
-    expect(scopeIsSupported("folder")).toBe(true);
+  it("knows a domain, a subdomain and a page, and no folder", () => {
+    expect(scopeIsSupported("subdomains")).toBe(true);
+    expect(scopeIsSupported("domain")).toBe(true);
+    expect(scopeIsSupported("url")).toBe(true);
+    expect(scopeIsSupported("folder")).toBe(false);
   });
 });

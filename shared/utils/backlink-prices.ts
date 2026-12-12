@@ -7,13 +7,11 @@
  *   One row is one link, domain, page or (for summary) one target. Summary always
  *   returns one row, so it costs $0.024036. Filters and sorting cost nothing extra.
  *   Up to 1,000 rows per request.
- * - Subscription: the pricing and product pages say "pay as you go" and name no
- *   subscription or minimum. The error list, however, has 40204 "Access denied.
- *   Visit Plans and Subscriptions to activate your subscription and get access
- *   to this API". Whether an account needs that activation, and whether the
- *   answer is billed, is not stated; the services treat 40204 as the state
- *   "not activated" and do not expect a charge (the ledger records whatever the
- *   answer reports). Owner decision of RANKH-54 step 0: see the report.
+ * - Account: pay as you go, no subscription, with a 50 USD minimum top-up. The
+ *   error list still has 40204 "Access denied. Visit Plans and Subscriptions to
+ *   activate your subscription and get access to this API"; the services treat
+ *   it as the state "not activated" and expect no charge (the ledger records
+ *   whatever the answer reports). No text may promise that it is free.
  * - Limits: https://docs.dataforseo.com/v3/backlinks/filters/ says up to 8
  *   filters per request; https://docs.dataforseo.com/v3/backlinks/overview/ says
  *   10,000 calls per minute and 30 simultaneous.
@@ -22,10 +20,10 @@
  *
  * | Question                          | Answer                                            |
  * |-----------------------------------|---------------------------------------------------|
- * | Part of the existing account?     | Pay as you go; 40204 error exists (see above)     |
- * | Minimum monthly commitment        | not stated                                        |
+ * | Part of the existing account?     | Pay as you go, no subscription (see above)        |
+ * | Minimum                           | 50 USD top-up, no monthly commitment              |
  * | Price per request / per row       | $0.024 / $0.000036 (all /backlinks/* endpoints)   |
- * | Scopes of `summary`               | domain, subdomain, page URL; folder not stated    |
+ * | Scopes of `summary`               | domain, subdomain, page URL; no folder            |
  * | Spam filter on `summary`          | `backlinks_filters`, field `backlink_spam_score`  |
  * | History reaches back / granularity| from 2019-01-01, monthly; new and lost are 0 before May 2021 |
  *
@@ -44,13 +42,21 @@ export const BACKLINK_PRICES = {
   asOf: "2026-12-12",
 } as const;
 
-/** Months the overview chart and the archive seed ask the provider for (about a year). */
+/** Months the overview chart and the archive seed show and store (about a year). */
 export const BACKLINK_HISTORY_MONTHS = 12;
 
 /**
- * UNVERIFIED: the provider's own rank scale. `one_hundred` is asked for so a
- * rank reads 0 to 100; the default of the provider is `one_thousand`. Tables of
- * RANKH-55 must use the same constant.
+ * First day a history request asks for. A fixed day, not "twelve months ago":
+ * the request is part of the cache key, so a moving start would let a paid
+ * history expire at every month change. The few extra rows cost
+ * $0.000036 each; the answer is cut to `BACKLINK_HISTORY_MONTHS` when it is shown.
+ */
+export const BACKLINK_HISTORY_FROM = "2019-01-01";
+
+/**
+ * The provider's rank scale (documented: `one_hundred` or `one_thousand`, the
+ * default is `one_thousand`). `one_hundred` is asked for so a rank reads 0 to
+ * 100. Tables of RANKH-55 must use the same constant.
  */
 export const BACKLINK_RANK_SCALE = "one_hundred";
 

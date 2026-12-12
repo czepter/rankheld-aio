@@ -97,6 +97,7 @@ describeIntegration("backlink overview", () => {
         expect(fake.sent[0]!.body).toEqual({
           target: "example.org",
           include_subdomains: true,
+          backlinks_status_type: "live",
           backlinks_filters: ["backlink_spam_score", "<", 40],
           rank_scale: "one_hundred",
         });
@@ -150,7 +151,7 @@ describeIntegration("backlink overview", () => {
     it("maps every scope to the request it needs", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const ask = (target: string, scope: "domain" | "folder" | "url") =>
+        const ask = (target: string, scope: "domain" | "url") =>
           backlinks.getBacklinkSummary(owner.id, project.cuid, {
             target,
             scope,
@@ -158,38 +159,53 @@ describeIntegration("backlink overview", () => {
           });
 
         await ask("example.org", "domain");
-        await ask("example.org/blog/", "folder");
         await ask("example.org/blog/post", "url");
         await ask("http://www.example.org/blog/post?x=1#top", "url");
 
         expect(fake.refused).toHaveLength(0);
         expect(fake.sent.map((s) => s.body.target)).toEqual([
           "example.org",
-          "https://example.org/blog/",
           "https://example.org/blog/post",
           "http://www.example.org/blog/post?x=1",
         ]);
         expect(fake.sent[0]!.body.include_subdomains).toBe(false);
         expect(fake.sent[1]!.body).not.toHaveProperty("include_subdomains");
+        expect(fake.sent[1]!.body.target).toBe("https://example.org/blog/post");
       });
     });
 
-    it("shows four figures for a folder and gives the reason for the others", async () => {
+    it("refuses a folder before any call and reads an address with a path as a page", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
+        for (const call of [
+          () =>
+            backlinks.getBacklinkSummary(owner.id, project.cuid, {
+              target: "example.org/blog/",
+              scope: "folder",
+            }),
+          () =>
+            backlinks.estimateBacklinkRequest(owner.id, project.cuid, {
+              target: "example.org/blog/",
+              scope: "folder",
+              kind: "summary",
+            }),
+        ]) {
+          await expect(call()).rejects.toMatchObject({
+            statusCode: 400,
+            data: { code: "scope_not_supported" },
+          });
+        }
+        expect(fake.sent).toHaveLength(0);
+
         const result = await backlinks.getBacklinkSummary(
           owner.id,
           project.cuid,
-          {
-            target: "example.org/blog/",
-            scope: "folder",
-          },
+          { target: "example.org/blog/" },
         );
-        expect(result.figures.backlinks).toBe(1200);
-        expect(result.figures.rank).toBeNull();
-        expect(result.unavailable.map((u) => u.reason)).toEqual(
-          Array(4).fill("folder_counted_only"),
-        );
+        expect(result.target.scope).toBe("url");
+        expect(fake.sent).toHaveLength(1);
+        expect(fake.sent[0]!.body.target).toBe("https://example.org/blog/");
+        expect(fake.refused).toHaveLength(0);
       });
     });
 
@@ -282,6 +298,53 @@ describeIntegration("backlink overview", () => {
         }
         expect(fake.sent).toHaveLength(0);
         expect(fake.refused).toHaveLength(0);
+      });
+    });
+
+    it("never changes the spam switch stored with the search: a filtered summary still reopens", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await backlinks.getBacklinkSummary(owner.id, project.cuid, {
+          target: "example.org",
+          scope: "subdomains",
+        });
+        await backlinks.getBacklinkHistory(owner.id, project.cuid, {
+          target: "example.org",
+        });
+
+        const [entry] = await history.listSearches(
+          owner.id,
+          project.cuid,
+          "backlinks",
+        );
+        expect(entry).toBeDefined();
+        const params = entry!.params as {
+          target: { host: string; path: string; scope: "subdomains" };
+          includeSpam: boolean;
+        };
+        expect(params.includeSpam).toBe(false);
+
+        const reopened = await backlinks.reopenBacklinkOverview(
+          owner.id,
+          project.cuid,
+          {
+            target: params.target.host,
+            scope: params.target.scope,
+            includeSpam: params.includeSpam,
+          },
+        );
+        expect(reopened.summary).toMatchObject({ spamFiltered: true });
+        expect(reopened.missing).toEqual([]);
+      });
+    });
+
+    it("asks for the same history start all year, so the paid answer does not expire at a month change", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await backlinks.getBacklinkHistory(owner.id, project.cuid, {
+          target: "example.org",
+        });
+        expect(fake.sent[0]!.body.date_from).toBe("2019-01-01");
       });
     });
 
@@ -609,19 +672,19 @@ describeIntegration("backlink overview", () => {
       });
     });
 
-    it("reopens a folder with its history marked as unsupported", async () => {
+    it("reopens a page with its history marked as unsupported", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         await backlinks.getBacklinkSummary(owner.id, project.cuid, {
           target: "example.org/blog/",
-          scope: "folder",
+          scope: "url",
         });
         const reopened = await backlinks.reopenBacklinkOverview(
           owner.id,
           project.cuid,
           {
             target: "example.org/blog/",
-            scope: "folder",
+            scope: "url",
           },
         );
         expect(reopened.summary).not.toBeNull();
@@ -672,17 +735,17 @@ describeIntegration("backlink overview", () => {
       });
     });
 
-    it("answers 400 scope_not_supported for a history export of a folder", async () => {
+    it("answers 400 scope_not_supported for a history export of a page", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         await backlinks.getBacklinkSummary(owner.id, project.cuid, {
           target: "example.org/blog/",
-          scope: "folder",
+          scope: "url",
         });
         await expect(
           exporter.exportBacklinkTable(owner.id, project.cuid, {
             target: "example.org/blog/",
-            scope: "folder",
+            scope: "url",
             table: "history",
             format: "csv",
             locale: "en",

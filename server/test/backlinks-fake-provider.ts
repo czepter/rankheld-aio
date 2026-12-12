@@ -112,6 +112,18 @@ function problems(path: string, body: Record<string, unknown>): string[] {
     if (target.includes("/")) out.push("a domain target has no path");
   }
   if (
+    /^https?:\/\//.test(String(target)) &&
+    body.include_subdomains !== undefined
+  ) {
+    out.push("a page has no include_subdomains");
+  }
+  if (
+    body.backlinks_status_type !== undefined &&
+    !["all", "live", "lost"].includes(String(body.backlinks_status_type))
+  ) {
+    out.push("unknown backlinks_status_type");
+  }
+  if (
     body.rank_scale !== undefined &&
     body.rank_scale !== "one_hundred" &&
     body.rank_scale !== "one_thousand"

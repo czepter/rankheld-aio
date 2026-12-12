@@ -12,32 +12,34 @@ import type { ResearchScope } from "~~/shared/utils/research-target";
  *
  * Field names are the ones of the provider's documentation (read 2026-12-12
  * through a page summary, never exercised against a live account). UNVERIFIED:
- * that a folder address works as a target (the docs name domains, subdomains
- * and pages), the `backlink_spam_score` filter field and its 0 to 100 scale,
- * and which summary figures `backlinks_filters` changes. A wrong name would
+ * the `backlink_spam_score` filter field inside `summary` and which summary
+ * figures `backlinks_filters` changes. A wrong name would
  * surface as a provider error or an empty answer, never as a wrong charge,
  * because the ledger records what the provider reports.
  */
 
+/** The provider knows a domain, a subdomain and a single page, not a folder. */
+export type BacklinkProviderScope = Exclude<ResearchScope, "folder">;
+
 export type BacklinkRequestTarget = {
   host: string;
   path: string;
-  scope: ResearchScope;
+  scope: BacklinkProviderScope;
   /**
    * For scope `url` only: the address as typed, absolute, with its scheme,
-   * `www.` and query (`ResearchTarget.address` of the shared parser). A folder
-   * has none and is asked for as `https://host/path/`.
+   * `www.` and query (`ResearchTarget.address` of the shared parser); without
+   * it a page is asked for as `https://host/path`.
    */
   address?: string;
 };
 
-/** Field a link is filtered by when the spam switch hides high scores. UNVERIFIED scale. */
+/** Field a link is filtered by when the spam switch hides high scores. UNVERIFIED inside `summary`. */
 export const BACKLINK_SPAM_FIELD = "backlink_spam_score";
 
 /**
- * The absolute address of a page or folder. UNVERIFIED: a folder asked for as
- * `https://host/path/` may not be what the provider counts as that folder, and
- * a page on `http://` or under `www.` may be a different page for it.
+ * The absolute address of a page. UNVERIFIED: a page on `http://` or under
+ * `www.` may be a different page for the provider than the same path on
+ * `https://` without it.
  */
 function absoluteAddress(target: BacklinkRequestTarget, path: string): string {
   return target.address ?? `https://${target.host}${path}`;
@@ -45,7 +47,7 @@ function absoluteAddress(target: BacklinkRequestTarget, path: string): string {
 
 /**
  * The target as the provider wants it: a domain or subdomain without scheme and
- * `www.`, a page or folder as an absolute address. `domain` is the host alone
+ * `www.`, a page as an absolute address. `domain` is the host alone
  * (`include_subdomains: false`), `subdomains` the host with everything below.
  */
 export function backlinkTargetString(target: BacklinkRequestTarget): string {
@@ -53,10 +55,6 @@ export function backlinkTargetString(target: BacklinkRequestTarget): string {
     case "subdomains":
     case "domain":
       return target.host;
-    case "folder": {
-      const folder = target.path.replace(/\/+$/, "");
-      return absoluteAddress(target, `${folder}/`);
-    }
     case "url":
       return absoluteAddress(target, target.path === "" ? "/" : target.path);
   }
@@ -83,6 +81,8 @@ export type BacklinkSummaryParams = {
 export type BacklinkSummaryRequest = {
   target: string;
   include_subdomains?: boolean;
+  /** Sent explicitly: only links that are still there. */
+  backlinks_status_type: "live";
   backlinks_filters?: unknown[];
   rank_scale: string;
 };
@@ -97,6 +97,7 @@ export function buildBacklinkSummaryRequest(
     ...(p.target.scope === "subdomains" || p.target.scope === "domain"
       ? { include_subdomains: p.target.scope === "subdomains" }
       : {}),
+    backlinks_status_type: "live",
     ...(filters ? { backlinks_filters: filters } : {}),
     rank_scale: BACKLINK_RANK_SCALE,
   };

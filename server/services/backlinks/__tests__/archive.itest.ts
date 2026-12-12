@@ -288,6 +288,7 @@ describeIntegration("backlink archive", () => {
         expect(fake.sent[0]!.body).toEqual({
           target: "example.com",
           include_subdomains: true,
+          backlinks_status_type: "live",
           rank_scale: "one_hundred",
         });
         const [row] = (await snapshots(project.id)).filter(
