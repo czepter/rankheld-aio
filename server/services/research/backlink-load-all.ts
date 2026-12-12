@@ -314,7 +314,6 @@ export async function runLoadAll(
   let stop: BacklinkLoadStop | null = null;
   let failure: unknown = null;
   let finished = false;
-  const answerKeys: (string | null)[] = [];
   let oldest: Date | null = null;
 
   for (let index = 0; index < plan.blocks && !finished; index += 1) {
@@ -333,7 +332,6 @@ export async function runLoadAll(
         maxCostUsd: budget.remaining(),
       });
       budget.add(result.costUsd);
-      answerKeys.push(result.answerKey);
       if (oldest === null || result.fetchedAt < oldest) {
         oldest = result.fetchedAt;
       }
@@ -366,12 +364,11 @@ export async function runLoadAll(
     if (received >= plan.rows) finished = true;
   }
 
+  // The blocks are not linked to the search: the user has the file, and they
+  // would push the pages they can open out of the search's kept answers.
   const searchCuid =
     budget.total > 0 || rows.length > 0
-      ? await recordTableSearch(r, plan.prepared, {
-          costUsd: budget.total,
-          answerKeys,
-        })
+      ? await recordTableSearch(r, plan.prepared, { costUsd: budget.total })
       : null;
   if (rows.length === 0 && failure !== null) throw failure;
 

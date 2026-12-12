@@ -5,12 +5,12 @@ import { db } from "#server/db";
 import {
   providerCostEntries,
   providerResponseCache,
-  researchSearchAnswers,
   researchSearches,
   user,
 } from "#server/db/schema.postgres";
 import { setDataForSeoTransport } from "#server/infra/provider/dataforseo-http";
 import { ageAnswers, storedFetchTimes } from "#server/test/age-answers";
+import { BACKLINK_TABLE_LIMITS } from "~~/shared/utils/backlink-table-limits";
 import { makePage, makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 import { clearProviderRedis } from "#server/test/backlinks-fake-provider";
@@ -27,6 +27,7 @@ const { updateInstanceSettings } =
 const { runDailyMaintenance } =
   await import("#server/services/provider/maintenance");
 const tables = await import("../backlink-tables");
+const backlinks = await import("../backlinks");
 const exporter = await import("../backlink-tables-export");
 
 const fake = createTablesFakeProvider();
@@ -1049,23 +1050,61 @@ describeIntegration("backlink fix list", () => {
       });
     });
 
-    it("keeps the blocks of 'Alle laden' under the search", async () => {
+    it("keeps summary, history and the viewed page readable after 'Alle laden' with more blocks than a search keeps", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await exporter.exportBacklinkTable(owner.id, project.cuid, {
-          ...TARGET,
-          table: "links",
-          load: "all",
-          rows: 100,
-          maxCostUsd: 1,
-          format: "csv",
-          locale: "en",
-        });
+        fake.links = manyDomains(65);
+        const overview = await backlinks.getBacklinkOverview(
+          owner.id,
+          project.cuid,
+          TARGET,
+        );
+        const page = await tables.listBacklinks(owner.id, project.cuid, TARGET);
+        const before = fake.sent.length;
+        const rows = BACKLINK_TABLE_LIMITS.blockRows.links;
+        // One row per block: many blocks without tens of thousands of rows.
+        BACKLINK_TABLE_LIMITS.blockRows.links = 1;
+        try {
+          await exporter.exportBacklinkTable(owner.id, project.cuid, {
+            ...TARGET,
+            table: "links",
+            load: "all",
+            rows: 65,
+            maxCostUsd: 100,
+            format: "csv",
+            locale: "en",
+          });
+        } finally {
+          BACKLINK_TABLE_LIMITS.blockRows.links = rows;
+        }
+        expect(fake.sent.length - before).toBeGreaterThan(60);
+
         await ageAnswers();
         await runDailyMaintenance(new Date());
+        // Nothing is left that no one can open: summary, history and the page.
+        expect(await db.select().from(providerResponseCache)).toHaveLength(3);
+        const calls = fake.sent.length;
+        const spent = await ledgerSum();
 
-        expect(await db.select().from(providerResponseCache)).toHaveLength(1);
-        expect(await db.select().from(researchSearchAnswers)).toHaveLength(1);
+        const reopened = await backlinks.reopenBacklinkOverview(
+          owner.id,
+          project.cuid,
+          TARGET,
+        );
+        expect(reopened.missing).toEqual([]);
+        expect(reopened.summary).toMatchObject({ stale: true });
+        expect(reopened.history).toMatchObject({ stale: true });
+        expect(overview.summary).not.toBeNull();
+        expect(
+          await tables.reopenBacklinkTable(
+            owner.id,
+            project.cuid,
+            "links",
+            TARGET,
+          ),
+        ).toMatchObject({ rows: page.rows, stale: true, costUsd: 0 });
+        expect(fake.sent).toHaveLength(calls);
+        expect(await ledgerSum()).toBe(spent);
       });
     });
   });
