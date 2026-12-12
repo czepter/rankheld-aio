@@ -81,7 +81,17 @@ export type KeywordResearchMarket = {
 };
 
 export type KeywordResearchEstimate = CostEstimate & {
-  seeds: { seed: string; cached: boolean }[];
+  seeds: {
+    seed: string;
+    cached: boolean;
+    /**
+     * An identical request to the provider timed out or failed after it may
+     * have been charged, and is held for a few minutes so it is not paid
+     * twice. Searching this seed again is refused until then
+     * (`provider_timeout`), whatever the estimate shows.
+     */
+    blocked?: boolean;
+  }[];
   coverage: KeywordResearchCoverage;
   market: KeywordResearchMarket;
 };
@@ -103,10 +113,20 @@ export type KeywordSeedResult = {
   requested: number;
   returned: number;
   cached: boolean;
+  /**
+   * What this seed cost in this run: its own calls, and its share of the local
+   * volume call its city batch bought. A billed failure counts.
+   */
   costUsd: number;
   fetchedAt: string | null;
   /** `wildcard_filtered` | `partial` (one of the seed's calls failed) */
   notice?: string;
+  /**
+   * With `notice: "partial"`: the first call of this seed that failed. A code
+   * of `provider_timeout` means the request is held and a retry buys nothing
+   * for a few minutes.
+   */
+  partialError?: { code: string; message: string };
   /** Set when this seed failed; the other seeds are unaffected. */
   error?: { code: string; message: string };
 };
@@ -139,6 +159,10 @@ export type KeywordResearchSearchSummary = {
   clickstream: boolean;
   groupVariants: boolean;
   resultRows: number;
+  /**
+   * Total spent on this search, over every run of it: answers and billed
+   * failures alike. Label it that way; it is not the price of one run.
+   */
   costUsd: number;
   createdAt: string;
   lastOpenedAt: string;

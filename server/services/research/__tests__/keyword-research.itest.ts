@@ -14,6 +14,7 @@ import {
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
 import {
+  DataForSeoTransportError,
   setDataForSeoTransport,
   type DataForSeoTransport,
 } from "#server/infra/provider/dataforseo-http";
@@ -237,11 +238,8 @@ const transport: DataForSeoTransport = async (request) => {
 
 async function clearRedis() {
   const redis = getRedis();
-  const keys = [
-    ...(await redis.keys("provider:*")),
-    // The account-wide request budget of the Google Ads live endpoints.
-    ...(await redis.keys("gsc:rate-limit:provider:*")),
-  ];
+  // Cache, locks and the account-wide request budget of the Google Ads endpoints.
+  const keys = await redis.keys("provider:*");
   if (keys.length > 0) await redis.del(...keys);
 }
 
@@ -1738,27 +1736,26 @@ describeIntegration("keyword research", () => {
   });
 
   describe("review 13: the Google Ads request budget", () => {
+    const volumeCalls = () => sent.filter((s) => s.path.endsWith("/search_volume/live")).length;
+
     it("holds back the 13th request of a minute with provider_busy instead of a failed paid call", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const run = (names: string[]) =>
+        const run = (name: string) =>
           research.runKeywordResearch(
             owner.id,
             project.cuid,
-            search({ seeds: names.join("\n"), locationCode: JENA, source: "phrase" }),
+            search({ seeds: name, locationCode: JENA, source: "phrase" }),
           );
-        await run(["a1", "a2", "a3", "a4", "a5"]);
-        await run(["b1", "b2", "b3", "b4", "b5"]);
-        const sentBefore = sent.filter((s) => s.path.endsWith("/search_volume/live")).length;
-        expect(sentBefore).toBe(10);
+        for (let i = 1; i <= 12; i += 1) await run(`seed${i}`);
+        expect(volumeCalls()).toBe(12);
 
-        const third = await run(["c1", "c2", "c3", "c4", "c5"]);
+        const thirteenth = await run("seed13");
 
-        const volumeCalls = sent.filter((s) => s.path.endsWith("/search_volume/live")).length;
-        expect(volumeCalls).toBe(12);
-        expect(third.localVolumeError).toMatchObject({ code: "provider_busy" });
-        // The seeds that got no slot show empty local cells, not national numbers.
-        expect(third.seeds.filter((s) => s.rows.every((r) => r.volume === null))).toHaveLength(3);
+        expect(volumeCalls()).toBe(12);
+        expect(thirteenth.localVolumeError).toMatchObject({ code: "provider_busy" });
+        // No slot, so no local value: empty cells, not the national numbers.
+        expect(thirteenth.seeds[0]!.rows.every((r) => r.volume === null)).toBe(true);
       });
     });
 
@@ -1767,7 +1764,304 @@ describeIntegration("keyword research", () => {
         const { owner, project } = await setup();
         const input = search({ seeds: "a\nb", locationCode: JENA, source: "phrase" });
         for (let i = 0; i < 20; i += 1) await research.runKeywordResearch(owner.id, project.cuid, input);
-        expect(sent.filter((s) => s.path.endsWith("/search_volume/live"))).toHaveLength(2);
+        // One local call for both seeds (N2), however often it is repeated.
+        expect(volumeCalls()).toBe(1);
+      });
+    });
+  });
+
+  describe("round 3 N2: one local call per 1,000 keywords of the run", () => {
+    const volumeCalls = () => sent.filter((s) => s.path.endsWith("/search_volume/live"));
+    const rowsPerSeed = (count: number) => {
+      labsRows = (_path, keyword, limit) =>
+        Array.from({ length: Math.min(limit, count) }, (_, i) => `${keyword} w${i}`);
+    };
+    const failSuggestionsOf = (seed: string, on: () => boolean) =>
+      setDataForSeoTransport(async (request) => {
+        const body = JSON.parse(request.body ?? "[]")[0] as Record<string, unknown>;
+        if (on() && request.url.includes("keyword_suggestions") && body.keyword === seed) {
+          return { status: 200, json: { status_code: 20000, tasks: [{ status_code: 50000, status_message: "boom", cost: 0 }] } };
+        }
+        return transport(request);
+      });
+
+    it("buys 5 seeds of 150 rows in a city with exactly one local call, and the estimate says so", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        rowsPerSeed(150);
+        const input = search({ seeds: "a\nb\nc\nd\ne", locationCode: JENA, source: "phrase", limit: 150 });
+
+        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, input);
+        const run = await research.runKeywordResearch(owner.id, project.cuid, input);
+
+        expect(volumeCalls()).toHaveLength(1);
+        expect((volumeCalls()[0]!.body.keywords as string[]).length).toBe(5 * 151);
+        // 5 list calls, the overview and the one local call: not $0.45 for local.
+        expect(run.costUsd).toBeCloseTo(5 * (0.012 + 0.00012 * 150) + (0.012 + 0.00012 * 5) + 0.09, 6);
+        expect(estimate.expectedUsd).toBeCloseTo(run.costUsd, 6);
+        expect(estimate.maxUsd).toBeCloseTo(run.costUsd, 6);
+        // The seeds add up to the run, and every seed got its local values.
+        expect(run.seeds.reduce((sum, seed) => sum + seed.costUsd, 0) + 0.012 + 0.00012 * 5).toBeCloseTo(run.costUsd, 5);
+        expect(run.seeds.every((seed) => seed.rows.every((row) => row.volume === 10))).toBe(true);
+      });
+    });
+
+    it("splits above 1,000 keywords: 5 seeds of 500 rows are three calls, priced as three", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        rowsPerSeed(500);
+        const input = search({ seeds: "a\nb\nc\nd\ne", locationCode: JENA, source: "phrase", limit: 500 });
+
+        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, input);
+        const run = await research.runKeywordResearch(owner.id, project.cuid, input);
+
+        expect(volumeCalls().map((c) => (c.body.keywords as string[]).length).sort((a, b) => a - b)).toEqual([505, 1000, 1000]);
+        expect(estimate.expectedUsd).toBeCloseTo(run.costUsd, 6);
+        expect(estimate.units).toBe(5 + 1 + 3);
+      });
+    });
+
+    it("keeps the paid seeds when one fails, and the retry buys one local call with only that seed's keywords", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        let failC = true;
+        failSuggestionsOf("c", () => failC);
+        const input = search({ seeds: "a\nb\nc\nd\ne", locationCode: JENA, source: "phrase" });
+
+        const first = await research.runKeywordResearch(owner.id, project.cuid, input);
+        expect(first.seeds[2]!.error).toBeDefined();
+        expect(volumeCalls()).toHaveLength(1);
+        const firstKeywords = volumeCalls()[0]!.body.keywords as string[];
+        expect(firstKeywords.some((k) => k === "c" || k.startsWith("c "))).toBe(false);
+        expect(firstKeywords).toHaveLength(4 * 13);
+
+        failC = false;
+        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, input);
+        const retry = await research.runKeywordResearch(owner.id, project.cuid, input);
+
+        expect(volumeCalls()).toHaveLength(2);
+        const retryKeywords = volumeCalls()[1]!.body.keywords as string[];
+        expect(retryKeywords.sort()).toEqual(["c", ...Array.from({ length: 12 }, (_, i) => `c idea${i}`)].sort());
+        // List call of c plus its local call: nothing else is bought a second time.
+        expect(retry.costUsd).toBeCloseTo(0.012 + 0.00012 * 12 + 0.09, 6);
+        // The estimate prices c's list call at its full 150 rows, plus one local call.
+        expect(estimate.maxUsd).toBeCloseTo(0.012 + 0.00012 * 150 + 0.09, 6);
+        expect(estimate.seeds.filter((seed) => !seed.cached).map((seed) => seed.seed)).toEqual(["c"]);
+        expect(retry.seeds.filter((seed) => seed.cached).map((seed) => seed.seed)).toEqual(["a", "b", "d", "e"]);
+        expect(retry.seeds.every((seed) => seed.rows.every((row) => row.volume === 10))).toBe(true);
+      });
+    });
+
+    it("reopens and exports a seed from the batch it was bought in, also after a retry", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        let failC = true;
+        failSuggestionsOf("c", () => failC);
+        const input = search({ seeds: "a\nb\nc\nd\ne", locationCode: JENA, source: "phrase" });
+        await research.runKeywordResearch(owner.id, project.cuid, input);
+        failC = false;
+        const retry = await research.runKeywordResearch(owner.id, project.cuid, input);
+        const calls = sent.length;
+
+        const all = await research.openResearchSearch(owner.id, project.cuid, retry.search.cuid);
+        const one = await research.openResearchSearch(owner.id, project.cuid, retry.search.cuid, { onlySeed: "d" });
+        const retried = await research.openResearchSearch(owner.id, project.cuid, retry.search.cuid, { onlySeed: "c" });
+
+        for (const opened of [all, one, retried]) {
+          expect(opened.expired).toBe(false);
+          if (opened.expired) return;
+          expect(opened.missing).toBeNull();
+          expect(opened.result.seeds.every((seed) => seed.rows.every((row) => row.volume === 10))).toBe(true);
+        }
+        const file = await exporter.exportKeywordResearch(owner.id, project.cuid, {
+          searchCuid: retry.search.cuid,
+          seed: "d",
+          format: "csv",
+          locale: "en",
+        });
+        expect(file.rows).toBeGreaterThan(0);
+        expect(sent).toHaveLength(calls);
+      });
+    });
+  });
+
+  describe("round 3 N3: a city search whose local call failed", () => {
+    const failLocal = () =>
+      setDataForSeoTransport(async (request) => {
+        if (new URL(request.url).pathname.endsWith("/search_volume/live")) {
+          return { status: 200, json: { status_code: 20000, tasks: [{ status_code: 50000, status_message: "boom", cost: 0 }] } };
+        }
+        return transport(request);
+      });
+
+    it("still reopens with the paid national rows, empty local cells and the local volumes listed as missing", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        failLocal();
+        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "hotel", locationCode: JENA, source: "phrase" }));
+        expect(run.localVolumeError).toBeDefined();
+        const calls = sent.length;
+
+        const opened = await research.openResearchSearch(owner.id, project.cuid, run.search.cuid);
+
+        expect(opened.expired).toBe(false);
+        if (opened.expired) return;
+        expect(opened.result.seeds[0]!.rows.length).toBeGreaterThan(0);
+        expect(opened.result.seeds[0]!.rows.every((row) => row.volume === null)).toBe(true);
+        expect(opened.missing).toMatchObject({ seeds: [], localVolumes: ["hotel"], overview: false });
+        expect(opened.missing!.estimate.expectedUsd).toBeCloseTo(0.09, 6);
+        expect(sent).toHaveLength(calls);
+      });
+    });
+
+    it("exports such a seed, and keeps no metrics until the local volumes are there", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        failLocal();
+        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "hotel", locationCode: JENA, source: "phrase" }));
+
+        const file = await exporter.exportKeywordResearch(owner.id, project.cuid, {
+          searchCuid: run.search.cuid,
+          seed: "hotel",
+          format: "csv",
+          locale: "en",
+        });
+        expect(file.rows).toBeGreaterThan(0);
+
+        const kept = await metrics.keepResearchMetrics(owner.id, project.cuid, {
+          searchCuid: run.search.cuid,
+          seed: "hotel",
+          keywords: ["hotel idea0"],
+        });
+        expect(kept).toEqual({ written: 0, withoutMetrics: 1 });
+        expect(await db.select().from(projectKeywordMetrics)).toHaveLength(0);
+      });
+    });
+
+    it("lists a seed without rows of its own as missing only for the seeds that lack answers", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        failLocal();
+        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "hotel\nmotel", locationCode: JENA, source: "phrase" }));
+
+        const opened = await research.openResearchSearch(owner.id, project.cuid, run.search.cuid);
+
+        expect(opened.expired).toBe(false);
+        if (opened.expired) return;
+        expect(opened.result.seeds.map((seed) => seed.seed)).toEqual(["hotel", "motel"]);
+        expect(opened.missing?.localVolumes).toEqual(["hotel", "motel"]);
+        // One call for both seeds, not one each.
+        expect(opened.missing!.estimate.expectedUsd).toBeCloseTo(0.09, 6);
+      });
+    });
+  });
+
+  describe("round 3 N4: a failed overview is not forgotten", () => {
+    const failOverview = (on: () => boolean) =>
+      setDataForSeoTransport(async (request) => {
+        if (on() && new URL(request.url).pathname.endsWith("/keyword_overview/live")) {
+          return { status: 200, json: { status_code: 20000, tasks: [{ status_code: 50000, status_message: "boom", cost: 0 }] } };
+        }
+        return transport(request);
+      });
+
+    it("lists the overview as missing on reopening, prices it, and a retry buys only it", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        let fail = true;
+        failOverview(() => fail);
+        const input = search({ seeds: "a\nb", source: "phrase" });
+        const run = await research.runKeywordResearch(owner.id, project.cuid, input);
+        expect(run.overviewError).toBeDefined();
+
+        const opened = await research.openResearchSearch(owner.id, project.cuid, run.search.cuid);
+
+        expect(opened.expired).toBe(false);
+        if (opened.expired) return;
+        expect(opened.result.seeds).toHaveLength(2);
+        expect(opened.missing).toMatchObject({ seeds: [], localVolumes: [], overview: true });
+        expect(opened.missing!.estimate.expectedUsd).toBeCloseTo(0.012 + 0.00012 * 2, 6);
+
+        fail = false;
+        const before = sent.length;
+        const retry = await research.runKeywordResearch(owner.id, project.cuid, input);
+        expect(sent.slice(before).map((s) => s.path.split("/").at(-2))).toEqual(["keyword_overview"]);
+        expect(retry.overviewError).toBeUndefined();
+        const again = await research.openResearchSearch(owner.id, project.cuid, run.search.cuid);
+        expect(again.expired || again.missing !== null).toBe(false);
+      });
+    });
+  });
+
+  describe("round 3 N5: a limiter that cannot answer", () => {
+    it("fails that seed's local call without sending it, and still records the run that paid", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const redis = getRedis();
+        const original = redis.eval.bind(redis) as (...args: unknown[]) => Promise<unknown>;
+        vi.spyOn(redis, "eval").mockImplementation(((...args: unknown[]) =>
+          String(args[0]).includes("ZREMRANGEBYSCORE")
+            ? Promise.reject(new Error("connection lost"))
+            : original(...args)) as never);
+        try {
+          const run = await research.runKeywordResearch(
+            owner.id,
+            project.cuid,
+            search({ seeds: "hotel", locationCode: JENA, source: "phrase" }),
+          );
+
+          expect(run.localVolumeError).toMatchObject({ code: "provider_throttle_unavailable" });
+          expect(sent.filter((s) => s.path.endsWith("/search_volume/live"))).toHaveLength(0);
+          expect(run.seeds[0]!.rows.length).toBeGreaterThan(0);
+          const history = await db.select().from(researchSearches);
+          expect(history).toHaveLength(1);
+          expect(Number(history[0]!.costUsd)).toBeCloseTo(run.costUsd, 6);
+        } finally {
+          vi.restoreAllMocks();
+        }
+      });
+    });
+  });
+
+  describe("round 3 N9: a retry the provider request lock refuses", () => {
+    it("names the error of a partial seed, flags the estimate, and buys nothing on the retry", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        setDataForSeoTransport(async (request) => {
+          const body = JSON.parse(request.body ?? "[]")[0] as Record<string, unknown>;
+          if (request.url.includes("keyword_ideas") && (body.keywords as string[])[0] === "b") {
+            sent.push({ path: new URL(request.url).pathname, body });
+            throw new DataForSeoTransportError("timeout", "slow", null);
+          }
+          return transport(request);
+        });
+        const input = search({ seeds: "a\nb", source: "auto" });
+
+        const first = await research.runKeywordResearch(owner.id, project.cuid, input);
+        expect(first.seeds[1]!.notice).toBe("partial");
+        expect(first.seeds[1]!.partialError).toMatchObject({ code: expect.stringMatching(/provider_timeout|provider_failed/) });
+        expect(first.seeds[0]!.partialError).toBeUndefined();
+        const ideasCalls = () => sent.filter((s) => s.path.endsWith("/keyword_ideas/live")).length;
+        const callsBefore = ideasCalls();
+
+        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, input);
+        expect(estimate.seeds.find((s) => s.seed === "b")!.blocked).toBe(true);
+        expect(estimate.seeds.find((s) => s.seed === "a")!.blocked).toBeUndefined();
+        expect(estimate.assumptions.map((a) => a.key)).toContain("retryBlocked");
+
+        const retry = await research.runKeywordResearch(owner.id, project.cuid, input);
+        expect(ideasCalls()).toBe(callsBefore);
+        expect(retry.seeds[1]!.partialError).toMatchObject({ code: "provider_timeout" });
+        expect(retry.costUsd).toBe(0);
+      });
+    });
+
+    it("does not flag an estimate when nothing is held", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, search());
+        expect(estimate.seeds.every((s) => s.blocked === undefined)).toBe(true);
+        expect(estimate.assumptions.map((a) => a.key)).not.toContain("retryBlocked");
       });
     });
   });

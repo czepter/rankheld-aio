@@ -1377,8 +1377,10 @@ export default {
       relatedMayFollow:
         "Für Seeds mit weniger als 5 Keywords kommt eine verwandte Suche dazu",
       localVolume:
-        "Volumen für Stadt und Region werden für jeden Seed einzeln abgefragt",
+        "Volumen für Stadt und Region werden für alle Seeds zusammen abgefragt, eine Anfrage je 1.000 Keywords",
       adsTask: "Eine Anfrage an die Google-Ads-Daten, egal wie viele Keywords",
+      retryBlocked:
+        "Eine frühere Anfrage lief in eine Zeitüberschreitung und wurde womöglich berechnet. Eine erneute Suche wird einige Minuten abgelehnt und kostet bis dahin nichts",
     },
   },
   costEstimate: {
