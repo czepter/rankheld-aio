@@ -105,6 +105,29 @@ describe("block arithmetic", () => {
 });
 
 describe("summarizeDomain", () => {
+  const at = (hours: number, stale: boolean): BlockOutcome => ({
+    ...(ok(500, 500, 900) as Extract<BlockOutcome, { kind: "ok" }>),
+    fetchedAt: new Date(hours * 3_600_000),
+    stale,
+  });
+  const oneFetch = (...blocks: BlockOutcome[]) =>
+    summarizeDomain(load(blocks, blocks.length), 1000).oneFetch;
+
+  it("takes blocks for one list only when all are fresh or all old, and close in time", () => {
+    expect(oneFetch(at(0, false), at(1, false))).toBe(true);
+    expect(oneFetch(at(0, true), at(1, true))).toBe(true);
+    expect(oneFetch(at(0, false), at(1, true))).toBe(false);
+    expect(oneFetch(at(0, true), at(13, true))).toBe(false);
+  });
+
+  it("ends the list behind a block that was asked for fewer rows than a full one", () => {
+    const s = summarizeDomain(
+      load([ok(500, 500, 2340), ok(242, 242), ok(500)], 3),
+      3000,
+    );
+    expect(s).toMatchObject({ loadedRows: 742, status: "partial" });
+  });
+
   const load = (blocks: BlockOutcome[], planned: number): DomainLoad => ({
     target: { host: "x.de", role: "competitor" },
     blocks,

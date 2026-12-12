@@ -70,6 +70,7 @@ import {
   storedFetcher,
   summarizeDomain,
   worstCaseBlocks,
+  type BlockFetcher,
   type BlockOutcome,
   type DomainLoad,
   type DomainSummary,
@@ -373,22 +374,20 @@ function rawPrice(r: Resolved, summaries: readonly DomainSummary[]): RawPrice {
   };
 }
 
-async function readWalk(r: Resolved, fetcher: typeof peekFetcher) {
-  const loads = await loadGap(
-    r.targets,
-    r.rowsPerDomain,
-    fetcher(r.ctx, r.market),
-    { stopOnFailure: false },
-  );
+async function readWalk(r: Resolved, fetcher: BlockFetcher) {
+  const loads = await loadGap(r.targets, r.rowsPerDomain, fetcher, {
+    stopOnFailure: false,
+  });
   const summaries = loads.map((load) => summarizeDomain(load, r.rowsPerDomain));
   return { loads, summaries };
 }
 
 /** What a run would get for free: the price is read from this, never from `storedWalk`. */
-const peekWalk = (r: Resolved) => readWalk(r, peekFetcher);
+const peekWalk = (r: Resolved) => readWalk(r, peekFetcher(r.ctx, r.market));
 
 /** What was paid for, expired or not: what a reopened search shows. */
-const storedWalk = (r: Resolved) => readWalk(r, storedFetcher);
+const storedWalk = (r: Resolved) =>
+  readWalk(r, storedFetcher(r.ctx, r.market, r.project.id));
 
 type OkBlock = Extract<BlockOutcome, { kind: "ok" }>;
 
@@ -580,14 +579,18 @@ async function buildResult(
 ): Promise<GapResult> {
   const { loads, summaries } = walk;
   // A list is usable when some block is loaded, and exhaustive when it is
-  // complete and holds every row the provider has: a keyword that is not in a
-  // list that is cut off may still be ranked by that domain.
+  // complete, from one fetch and holds every row the provider has: a keyword
+  // that is not in a list that is cut off or pieced together may still be
+  // ranked by that domain.
   const listOf = (i: number): GapList | null => {
     const summary = summaries[i]!;
     return summary.status === "complete" || summary.status === "partial"
       ? {
           rows: summary.rows,
-          exhaustive: summary.status === "complete" && !summary.truncated,
+          exhaustive:
+            summary.status === "complete" &&
+            !summary.truncated &&
+            summary.oneFetch,
         }
       : null;
   };
@@ -655,7 +658,7 @@ async function buildResult(
       uncertainCounts: uncertain,
       undecided,
     }))(countGapRows(rows)),
-    complete: domains.every((domain) => domain.status === "complete"),
+    complete: summaries.every((s) => s.status === "complete" && s.oneFetch),
     missing: domains.flatMap((domain) =>
       domain.status === "complete"
         ? []
@@ -691,9 +694,10 @@ function searchLabel(r: Resolved): string {
  * the answer is still returned without a cuid.
  *
  * The number of rows and the view are stored but are not part of the identity.
- * A later, smaller run must not shrink the entry: while the blocks of the larger
- * run are still stored the entry keeps its row count and the number of rows it
- * was made with, and a run that sends no view keeps the view stored.
+ * A later, smaller run must not shrink the entry: while the stored blocks of the
+ * larger run hold more rows than this run loaded, the entry keeps its row count
+ * and the number of rows it was made with, and a run that sends no view keeps
+ * the view stored.
  */
 async function recordGap(
   r: Resolved,
@@ -722,9 +726,10 @@ async function recordGap(
         ...r,
         rowsPerDomain: before.rowsPerDomain,
       });
-      if (larger.summaries.every((s) => s.status === "complete")) {
+      const kept = larger.summaries.reduce((sum, s) => sum + s.loadedRows, 0);
+      if (kept > rows) {
         rowsPerDomain = before.rowsPerDomain;
-        resultRows = larger.summaries.reduce((sum, s) => sum + s.loadedRows, 0);
+        resultRows = kept;
       }
     }
 

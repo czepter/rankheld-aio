@@ -1,12 +1,19 @@
 import { componentLogger } from "#server/infra/logger";
+import * as providerCacheRepo from "#server/repositories/provider-cache.repo";
 import { ServiceError } from "#server/services/errors";
-import { fetchRankedKeywords } from "#server/services/provider/calls/domain-research";
+import {
+  RANKED_KEYWORDS_PATH,
+  fetchRankedKeywords,
+} from "#server/services/provider/calls/domain-research";
 import { domainResearchEstimate } from "#server/services/provider/calls/domain-research-price";
 import type {
   RankedKeywordItem,
   RankedKeywordsAnswer,
 } from "#server/services/provider/calls/domain-research-parse";
-import type { RankedKeywordsParams } from "#server/services/provider/calls/domain-research-request";
+import {
+  buildRankedKeywordsRequest,
+  type RankedKeywordsParams,
+} from "#server/services/provider/calls/domain-research-request";
 import {
   CostAboveMaxError,
   ProviderError,
@@ -18,6 +25,7 @@ import type {
 } from "#server/services/provider/types";
 import { SpendLimitReachedError } from "#server/services/spend/errors";
 import { GAP_BLOCK_ROWS } from "~~/shared/types/competitor-research";
+import { PROVIDER_FEATURES } from "~~/shared/utils/provider-features";
 
 import { forOwner } from "#server/services/spend/owner-amounts";
 
@@ -35,7 +43,8 @@ const log = componentLogger("keywordGap");
  *
  *   run     calls the provider through the gateway, inside one running budget
  *   peek    reads the live cache only: what a run would cost. Never pays.
- *   stored  reads what was paid for, expired or not: reopen and export.
+ *   stored  reads what was paid for, expired or not, whatever row count a
+ *           block was asked with: reopen and export.
  *
  * The order of a run is a chain of dependencies, and a paid call is never
  * sent after one it depends on failed: the own domain's first block first (the
@@ -227,10 +236,33 @@ export type DomainSummary = {
   truncated: boolean;
   /** Blocks of the plan that are not in the usable list. */
   missingBlocks: number;
+  /** The usable blocks show one state of the list; see `fromOneFetch`. */
+  oneFetch: boolean;
   error?: ServiceError;
   /** Blocks a run still has to pay for to finish this domain, with their cost (peek mode). */
   missingUsd: { expectedUsd: number; maxUsd: number; units: number };
 };
+
+/** Longer than any run takes. */
+const RUN_SPAN_MS = 60 * 60 * 1000;
+
+/**
+ * Blocks of different fetches are not one list: a keyword that moved from the
+ * ranks of one block to those of another in between is in neither. They count
+ * as one fetch when all are fresh or all past their cache time, and lie closer
+ * than a cache lifetime less one run: a block is only fetched again after its
+ * lifetime, so an old block next to a refreshed one is further apart than that,
+ * also once both are old.
+ */
+function fromOneFetch(
+  blocks: readonly Extract<BlockOutcome, { kind: "ok" }>[],
+): boolean {
+  if (blocks.length < 2) return true;
+  if (new Set(blocks.map((block) => block.stale)).size > 1) return false;
+  const times = blocks.map((block) => block.fetchedAt.getTime());
+  const lifetimeMs = PROVIDER_FEATURES.competitor_research.ttlSeconds * 1000;
+  return Math.max(...times) - Math.min(...times) < lifetimeMs - RUN_SPAN_MS;
+}
 
 /**
  * What a walk gives for one domain. The list is the prefix of blocks that are
@@ -245,17 +277,20 @@ export function summarizeDomain(
   const head = load.blocks[0];
   const rows: RankedKeywordItem[] = [];
   let lastFull = true;
-  let prefix = 0;
+  const used: Extract<BlockOutcome, { kind: "ok" }>[] = [];
   /** Rows the loaded blocks asked for: where the list is covered up to. */
   let covered = 0;
   for (let index = 0; index < load.blocks.length; index += 1) {
     const block = load.blocks[index];
     if (block?.kind !== "ok") break;
     rows.push(...block.rows);
-    prefix += 1;
+    used.push(block);
     covered += block.limit;
     lastFull = block.rows.length >= block.limit;
+    // An older, shorter last block: whatever is stored behind it starts later.
+    if (block.limit < GAP_BLOCK_ROWS) break;
   }
+  const prefix = used.length;
 
   const firstError = load.blocks.find(
     (block): block is Extract<BlockOutcome, { kind: "error" }> =>
@@ -279,6 +314,7 @@ export function summarizeDomain(
       totalRows: null,
       truncated: false,
       missingBlocks: blocksNeeded,
+      oneFetch: true,
       ...(firstError ? { error: firstError.error } : {}),
       missingUsd,
     };
@@ -297,6 +333,7 @@ export function summarizeDomain(
     // reader left out of a block does not make a finished list look cut off.
     truncated: head.total !== null ? covered < head.total : lastFull,
     missingBlocks: planned - prefix,
+    oneFetch: fromOneFetch(used),
     ...(firstError ? { error: firstError.error } : {}),
     missingUsd,
   };
@@ -318,10 +355,51 @@ export function peekFetcher(
 export function storedFetcher(
   ctx: ProviderCallContext,
   market: Market,
+  projectId: number,
 ): BlockFetcher {
-  return readFetcher(ctx, market, (params) =>
+  const read = readFetcher(ctx, market, (params) =>
     fetchRankedKeywords.peek(ctx, params, { allowExpired: true }),
   );
+  return async (host, index, limit) =>
+    read(
+      host,
+      index,
+      // The first block is always asked in full.
+      index === 0
+        ? limit
+        : await storedLimit(
+            projectId,
+            blockParams(market, host, index, limit),
+            limit,
+          ),
+    );
+}
+
+/**
+ * The row count the block at this domain and offset is stored under. The last
+ * block of a list is asked for what is left of the total, so after the total
+ * moved (742, now 745) or for another row count the paid block has another
+ * size than the one asked for. Of the stored ones: the newest that holds the
+ * rows asked for, else the largest.
+ */
+async function storedLimit(
+  projectId: number,
+  params: RankedKeywordsParams,
+  asked: number,
+): Promise<number> {
+  const { limit: _limit, ...request } = buildRankedKeywordsRequest(params);
+  const stored = await providerCacheRepo.findStoredLimits(
+    projectId,
+    RANKED_KEYWORDS_PATH,
+    request,
+  );
+  const holds = (limit: number) => Math.min(limit, asked);
+  const best = stored.sort(
+    (a, b) =>
+      holds(b.limit) - holds(a.limit) ||
+      b.fetchedAt.getTime() - a.fetchedAt.getTime(),
+  )[0];
+  return best?.limit ?? asked;
 }
 
 function readFetcher(

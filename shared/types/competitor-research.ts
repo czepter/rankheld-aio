@@ -278,7 +278,11 @@ export type GapResult = {
   uncertainCounts: GapCounts;
   /** Rows without a state: the own list or a competitor list needed for it is not loaded. */
   undecided: number;
-  /** Every domain is complete. */
+  /**
+   * Every domain is complete and its blocks come from one fetch. A reopened
+   * result that joins older and newer blocks is not complete, and what rests
+   * on a keyword being absent from such a list is uncertain.
+   */
   complete: boolean;
   /** Domains with something missing, with the reason; the rest stays usable. */
   missing: { domain: string; reason: "failed" | "partial" | "not_loaded" }[];

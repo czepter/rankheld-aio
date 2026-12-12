@@ -1362,6 +1362,121 @@ describeIntegration("keyword gap", () => {
       });
     });
 
+    /** Makes the refresh of one block of one domain fail. */
+    const failBlock = (host: string, offset: number) => {
+      fake.failWhen = (call) =>
+        call.body.target === host && call.body.offset === offset
+          ? { statusCode: 50000, cost: 0 }
+          : null;
+    };
+    /** `total` own rows; `wandering` stands at `rank`. */
+    const ownList = (total: number, rank: number): FakeRanked => ({
+      total,
+      item: (i) => rankedItem(i === rank - 1 ? "wandering" : `own ${i}`, i + 1),
+    });
+
+    it("is not sure a keyword is missing when the own blocks come from different fetches", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.ranked.set("example.com", ownList(600, 490));
+        fake.ranked.set("rivale.de", fixed([["wandering", 1]]));
+        const first = await gap.runKeywordGap(owner.id, project.cuid, input());
+        await ageAnswers();
+        // The keyword moved to the second block, whose refresh fails.
+        fake.ranked.set("example.com", ownList(600, 510));
+        failBlock("example.com", 500);
+        await gap.runKeywordGap(owner.id, project.cuid, input());
+
+        const check = async () => {
+          const { result } = await reopen(
+            owner,
+            project.cuid,
+            first.searchCuid!,
+          );
+          expect(result.domains[0]).toMatchObject({ loadedRows: 600 });
+          expect(
+            result.rows.find((r) => r.normalizedKeyword === "wandering"),
+          ).toMatchObject({ state: "missing", certain: false });
+          expect(result.uncertainCounts.missing).toBeGreaterThan(0);
+          expect(result.complete).toBe(false);
+        };
+        await check();
+        // Both blocks are old by now, and still not one list.
+        await ageAnswers();
+        await check();
+      });
+    });
+
+    it("keeps the old second block when the total changed and its refresh fails", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.ranked.set("example.com", generated("own", 742));
+        const first = await gap.runKeywordGap(owner.id, project.cuid, input());
+        await ageAnswers();
+        fake.ranked.set("example.com", generated("own", 745));
+        failBlock("example.com", 500);
+        await gap.runKeywordGap(owner.id, project.cuid, input());
+
+        const { result } = await reopen(owner, project.cuid, first.searchCuid!);
+
+        expect(result.domains[0]).toMatchObject({
+          loadedRows: 742,
+          totalRows: 745,
+          truncated: true,
+        });
+        expect(result.rows.some((r) => r.keyword === "own 741")).toBe(true);
+        expect(result.complete).toBe(false);
+      });
+    });
+
+    it("reads the newer second block when two row counts are stored", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.ranked.set("example.com", generated("own", 745));
+        const first = await gap.runKeywordGap(owner.id, project.cuid, input());
+        await ageAnswers();
+        fake.ranked.set("example.com", generated("own", 742));
+        await gap.runKeywordGap(owner.id, project.cuid, input());
+
+        const { result } = await reopen(owner, project.cuid, first.searchCuid!);
+
+        expect(result.domains[0]).toMatchObject({
+          loadedRows: 742,
+          truncated: false,
+          stale: false,
+        });
+        expect(result.complete).toBe(true);
+      });
+    });
+
+    it.each([2345, 2600])(
+      "does not shrink a large comparison after a smaller run when the total is %i now",
+      async (total) => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          fake.ranked.set("rivale.de", generated("big", 2340));
+          const large = await gap.runKeywordGap(
+            owner.id,
+            project.cuid,
+            input({ rowsPerDomain: 3000 }),
+          );
+          await ageAnswers();
+          fake.ranked.set("rivale.de", generated("big", total));
+
+          await gap.runKeywordGap(owner.id, project.cuid, input());
+
+          const { result } = await reopen(
+            owner,
+            project.cuid,
+            large.searchCuid!,
+          );
+          expect(result.rowsPerDomain).toBe(3000);
+          expect(result.domains[1]).toMatchObject({ loadedRows: 2340 });
+          expect(result.complete).toBe(false);
+        });
+      },
+    );
+
     it("exports an old comparison and saves from it without overwriting newer metrics", async () => {
       await withCleanDb(async () => {
         const { owner, project, first } = await run();

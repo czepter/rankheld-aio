@@ -56,6 +56,30 @@ export async function findStored(
   return rows[0] ?? null;
 }
 
+/**
+ * The stored rows of one request of a project whatever row count it asked for,
+ * expired or not. `request` is the normalised request without its `limit`.
+ */
+export async function findStoredLimits(
+  projectId: number,
+  endpoint: string,
+  request: Record<string, unknown>,
+): Promise<{ limit: number; fetchedAt: Date }[]> {
+  return db
+    .select({
+      limit: sql<number>`(${providerResponseCache.params} ->> 'limit')::int`,
+      fetchedAt: providerResponseCache.fetchedAt,
+    })
+    .from(providerResponseCache)
+    .where(
+      and(
+        eq(providerResponseCache.projectId, projectId),
+        eq(providerResponseCache.endpoint, endpoint),
+        sql`${providerResponseCache.params} - 'limit' = ${JSON.stringify(request)}::jsonb`,
+      ),
+    );
+}
+
 export async function upsert(
   row: typeof providerResponseCache.$inferInsert,
 ): Promise<void> {
