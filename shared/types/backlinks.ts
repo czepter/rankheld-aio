@@ -33,7 +33,7 @@ export type BacklinkSummaryResult = {
   target: BacklinkTargetSummary;
   figures: Record<BacklinkFigureKey, number | null>;
   unavailable: { key: BacklinkFigureKey; reason: BacklinkUnavailableReason }[];
-  /** Links with a high spam score are left out of the counted figures. */
+  /** The request carried the spam filter (links with a high score were asked to be left out). Which figures that changes is not confirmed. */
   spamFiltered: boolean;
   /** False when the provider knows no links for the target: no figures then. */
   hasData: boolean;
@@ -49,6 +49,8 @@ export type BacklinkSummaryResult = {
 export type BacklinkHistoryPoint = {
   /** `YYYY-MM`. */
   month: string;
+  /** `YYYY-MM-DD`: the provider's own date of the point (the end of the month in practice). */
+  date: string;
   backlinks: number | null;
   referringDomains: number | null;
   newBacklinks: number | null;
@@ -60,6 +62,12 @@ export type BacklinkHistoryPoint = {
 export type BacklinkHistoryResult = {
   target: BacklinkTargetSummary;
   points: BacklinkHistoryPoint[];
+  /**
+   * Whether the points count links of subdomains too. Always `null` (unknown):
+   * the provider's history takes a domain and does not say. The chart must not
+   * claim either.
+   */
+  includesSubdomains: boolean | null;
   hasData: boolean;
   costUsd: number | null;
   cached: boolean;
@@ -143,5 +151,7 @@ export type BacklinkArchiveChangeResult = {
   interval: BacklinkArchiveInterval;
   /** Provider months stored by the seed; 0 when nothing was seeded. */
   seededMonths: number;
+  /** The provider refused the history at no cost, so the archive started without a seed. */
+  seedSkipped: boolean;
   costUsd: number | null;
 };

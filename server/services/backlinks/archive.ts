@@ -5,6 +5,8 @@ import { inTransaction } from "#server/repositories/transaction.repo";
 import type { Actor } from "#server/services/context";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { fetchBacklinkHistory } from "#server/services/provider/calls/backlinks";
+import { BACKLINKS_NOT_ACTIVATED_STATUS } from "#server/services/provider/calls/backlinks-price";
+import { ProviderError } from "#server/services/provider/errors";
 import type { ProviderCallContext } from "#server/services/provider/types";
 import { ServiceError } from "#server/services/errors";
 import type {
@@ -12,6 +14,7 @@ import type {
   BacklinkArchiveEstimate,
   BacklinkArchiveRunState,
   BacklinkArchiveStatus,
+  BacklinkHistoryPoint,
   BacklinkSnapshot,
 } from "~~/shared/types/backlinks";
 import {
@@ -23,6 +26,7 @@ import {
   type BacklinkSnapshotSource,
 } from "~~/shared/utils/backlink-archive";
 import {
+  BACKLINK_HISTORY_FROM,
   BACKLINK_HISTORY_MONTHS,
   BACKLINK_PRICES,
 } from "~~/shared/utils/backlink-prices";
@@ -52,6 +56,13 @@ import { writeProviderMonths } from "./snapshots";
  * request that seeds the table with the provider's monthly points. Nothing is
  * stored before that request has answered.
  */
+
+/** `YYYY-MM-DD` that is a real day: 2026-02-31 is not. */
+function isCalendarDay(day: string): boolean {
+  if (!DAY.test(day)) return false;
+  const date = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
+}
 
 const INTERVAL_RANK: Record<BacklinkArchiveInterval, number> = {
   off: 0,
@@ -107,7 +118,7 @@ export async function estimateBacklinkArchive(
   const seed = needsSeed
     ? await fetchBacklinkHistory.estimate(seedContext(actor, project.cuid), {
         host: ownHostOf(project),
-        dateFrom: historyDateFrom(new Date(), BACKLINK_HISTORY_MONTHS),
+        dateFrom: BACKLINK_HISTORY_FROM,
       })
     : { ...ZERO_COST_ESTIMATE, cached: false };
   const monthly = monthlyEstimate(interval);
@@ -130,12 +141,47 @@ export async function estimateBacklinkArchive(
 }
 
 /**
+ * A refusal the provider made at no cost: its own error for the request (a
+ * target it has no history for, for example a subdomain), nothing billed. The
+ * archive can start without the seed then; every other failure (the account, a
+ * limit, a timeout, anything that may have been billed) stops the switch.
+ */
+function refusedAtNoCost(error: unknown): boolean {
+  return (
+    error instanceof ProviderError &&
+    error.code === "provider_failed" &&
+    !error.possiblyBilled &&
+    (error.billedUsd ?? 0) === 0 &&
+    error.providerStatusCode !== null &&
+    error.providerStatusCode >= 40000 &&
+    error.providerStatusCode < 50000 &&
+    error.providerStatusCode !== BACKLINKS_NOT_ACTIVATED_STATUS
+  );
+}
+
+/** The months the seed stores: the last year, from the first month with any link on. */
+function seedPoints(points: readonly BacklinkHistoryPoint[], now: Date) {
+  const firstMonth = historyDateFrom(now, BACKLINK_HISTORY_MONTHS).slice(0, 7);
+  const recent = points.filter((point) => point.month >= firstMonth);
+  const first = recent.findIndex(
+    (point) => (point.backlinks ?? 0) > 0 || (point.referringDomains ?? 0) > 0,
+  );
+  return first < 0 ? [] : recent.slice(first);
+}
+
+/**
  * Switches the archive. Turning it on (or up) is recurring paid work, so it
  * needs the amount the user saw as `maxCostUsd` (400 `confirm_required`
  * without it, 422 `cost_above_max` when the price moved). Off to on first
  * asks the provider for the monthly history and stores it; when that fails
- * the interval stays as it was and nothing is stored. Switching down or off
- * is free and keeps every snapshot.
+ * the interval stays as it was and nothing is stored, except when the
+ * provider refuses the history at no cost (the archive starts without a seed).
+ *
+ * Switching down or off is free, keeps every snapshot, needs no switch and no
+ * credentials, and always wins: every change raises the project's archive
+ * version, and the write that follows the seed request happens only if the
+ * version is unchanged (409 `archive_changed` otherwise; the months the seed
+ * paid for are kept).
  */
 export async function setBacklinkArchive(
   actor: Actor,
@@ -143,7 +189,6 @@ export async function setBacklinkArchive(
   input: { interval: BacklinkArchiveInterval; maxCostUsd?: number },
 ): Promise<BacklinkArchiveChangeResult> {
   const project = await requireOwnedProject(actor, projectCuid);
-  await assertBacklinksEnabled();
   if (!isBacklinkArchiveInterval(input.interval)) {
     throw badRequest(
       "invalid_interval",
@@ -153,17 +198,25 @@ export async function setBacklinkArchive(
   const showAmounts = await amountsVisibleTo(actor);
   const current = project.backlinkArchiveInterval;
   const interval = input.interval;
-  if (interval === current) {
-    return { interval, seededMonths: 0, costUsd: showAmounts ? 0 : null };
-  }
+  const free = {
+    interval,
+    seededMonths: 0,
+    seedSkipped: false,
+    costUsd: showAmounts ? 0 : null,
+  };
+  // Off is also written when it already is: it raises the version, so an
+  // "off" sent while a seed request runs wins over the switch-on that waits.
+  if (interval === current && interval !== "off") return free;
 
   const needsSeed = current === "off";
   const raises = INTERVAL_RANK[interval] > INTERVAL_RANK[current];
-  if (!needsSeed && !raises) {
+  if (!raises) {
+    // Down or off: always possible, whatever the instance switch says.
     await projectRepo.updateBacklinkArchiveIntervalById(project.id, interval);
-    return { interval, seededMonths: 0, costUsd: showAmounts ? 0 : null };
+    return free;
   }
 
+  await assertBacklinksEnabled();
   const estimate = await estimateBacklinkArchive(actor, projectCuid, interval);
   if (input.maxCostUsd === undefined) {
     throw new ServiceError(400, "Confirm the cost of recording first", {
@@ -175,42 +228,67 @@ export async function setBacklinkArchive(
   const budget = new RunBudget(input.maxCostUsd);
   budget.assertCovers(estimate.maxUsd);
 
+  const version = project.backlinkArchiveVersion;
   let seededMonths = 0;
+  let seedSkipped = false;
+  let written = true;
   if (needsSeed) {
     let seed;
     try {
       seed = await fetchBacklinkHistory(
         seedContext(actor, project.cuid),
-        {
-          host: ownHostOf(project),
-          dateFrom: historyDateFrom(new Date(), BACKLINK_HISTORY_MONTHS),
-        },
+        { host: ownHostOf(project), dateFrom: BACKLINK_HISTORY_FROM },
         { maxCostUsd: budget.remaining() },
       );
     } catch (error) {
-      budget.add(billedUsdOf(error));
-      throw translateBacklinkFailure(error);
+      if (!refusedAtNoCost(error)) {
+        budget.add(billedUsdOf(error));
+        throw translateBacklinkFailure(error);
+      }
+      seedSkipped = true;
     }
-    budget.add(seed.costUsd);
-    const points = seed.data.points.filter(
-      (point) =>
-        (point.backlinks ?? 0) > 0 || (point.referringDomains ?? 0) > 0,
-    );
-    await inTransaction(async () => {
-      seededMonths = await writeProviderMonths({
-        projectId: project.id,
-        points,
-        ledgerEntryId:
-          seed.cached || seed.ledgerEntryId <= 0 ? null : seed.ledgerEntryId,
+    if (seed) {
+      budget.add(seed.costUsd);
+      const points = seedPoints(seed.data.points, new Date());
+      const ledgerEntryId =
+        seed.cached || seed.ledgerEntryId <= 0 ? null : seed.ledgerEntryId;
+      await inTransaction(async () => {
+        seededMonths = await writeProviderMonths({
+          projectId: project.id,
+          points,
+          ledgerEntryId,
+        });
+        written = await projectRepo.updateBacklinkArchiveIntervalById(
+          project.id,
+          interval,
+          version,
+        );
       });
-      await projectRepo.updateBacklinkArchiveIntervalById(project.id, interval);
-    });
+    } else {
+      written = await projectRepo.updateBacklinkArchiveIntervalById(
+        project.id,
+        interval,
+        version,
+      );
+    }
   } else {
-    await projectRepo.updateBacklinkArchiveIntervalById(project.id, interval);
+    written = await projectRepo.updateBacklinkArchiveIntervalById(
+      project.id,
+      interval,
+      version,
+    );
+  }
+  if (!written) {
+    throw new ServiceError(
+      409,
+      "The archive was changed while it was being switched on",
+      { code: "archive_changed", seededMonths },
+    );
   }
   return {
     interval,
     seededMonths,
+    seedSkipped,
     costUsd: showAmounts ? budget.total : null,
   };
 }
@@ -248,8 +326,11 @@ export async function getBacklinkArchive(
   const project = await requireOwnedProject(actor, projectCuid);
   await assertBacklinksEnabled();
   for (const day of [range.from, range.to]) {
-    if (day !== undefined && !DAY.test(day)) {
-      throw badRequest("invalid_range", "A day is written YYYY-MM-DD");
+    if (day !== undefined && !isCalendarDay(day)) {
+      throw badRequest(
+        "invalid_range",
+        "A day is written YYYY-MM-DD and exists",
+      );
     }
   }
   const [rows, since, last] = await Promise.all([

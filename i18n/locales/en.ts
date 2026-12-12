@@ -1355,6 +1355,11 @@ export default {
   },
   research: {
     backlinks: {
+      sources: {
+        scheduled: "Recorded daily or weekly",
+        manual: "Single overview",
+        provider_history: "Provider history",
+      },
       figures: {
         backlinks: "Backlinks",
         referringDomains: "Referring domains",

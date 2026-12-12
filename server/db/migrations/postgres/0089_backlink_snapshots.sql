@@ -1,24 +1,25 @@
 -- The own-domain backlink archive (RANKH-54): one row per project and day with
 -- the figures for all links, and the per-project switch (off by default).
 ALTER TABLE "projects" ADD COLUMN "backlink_archive_interval" text DEFAULT 'off' NOT NULL;--> statement-breakpoint
+ALTER TABLE "projects" ADD COLUMN "backlink_archive_version" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "projects" ADD CONSTRAINT "projects_backlink_archive_interval_check" CHECK ("backlink_archive_interval" IN ('off', 'weekly', 'daily'));--> statement-breakpoint
 CREATE TABLE "backlink_snapshots" (
 	"id" bigserial PRIMARY KEY NOT NULL,
 	"project_id" integer NOT NULL,
 	"day" date NOT NULL,
 	"source" text NOT NULL,
-	"backlinks" integer,
-	"referring_domains" integer,
-	"referring_pages" integer,
+	"backlinks" bigint,
+	"referring_domains" bigint,
+	"referring_pages" bigint,
 	"rank" integer,
 	"backlinks_spam_score" integer,
 	"target_spam_score" integer,
-	"broken_backlinks" integer,
-	"broken_pages" integer,
-	"new_backlinks" integer,
-	"lost_backlinks" integer,
-	"new_referring_domains" integer,
-	"lost_referring_domains" integer,
+	"broken_backlinks" bigint,
+	"broken_pages" bigint,
+	"new_backlinks" bigint,
+	"lost_backlinks" bigint,
+	"new_referring_domains" bigint,
+	"lost_referring_domains" bigint,
 	"ledger_entry_id" bigint,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "backlink_snapshots_source_check" CHECK ("source" IN ('scheduled', 'manual', 'provider_history'))

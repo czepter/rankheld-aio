@@ -36,7 +36,7 @@ export type BacklinkFigureDefinition = {
   key: BacklinkFigureKey;
   /** i18n key under `research.backlinks.figures.*`. */
   labelKey: string;
-  /** The figure changes with the spam switch (and is one of the counted figures). */
+  /** Assumed to change with the spam switch (UNVERIFIED, see the top of the file). */
   respectsSpamSwitch: boolean;
 };
 

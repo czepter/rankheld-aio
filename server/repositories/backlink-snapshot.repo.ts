@@ -53,10 +53,10 @@ export async function upsertByPriority(
         targetSpamScore: sql`excluded.target_spam_score`,
         brokenBacklinks: sql`excluded.broken_backlinks`,
         brokenPages: sql`excluded.broken_pages`,
-        newBacklinks: sql`excluded.new_backlinks`,
-        lostBacklinks: sql`excluded.lost_backlinks`,
-        newReferringDomains: sql`excluded.new_referring_domains`,
-        lostReferringDomains: sql`excluded.lost_referring_domains`,
+        newBacklinks: sql`coalesce(excluded.new_backlinks, ${backlinkSnapshots.newBacklinks})`,
+        lostBacklinks: sql`coalesce(excluded.lost_backlinks, ${backlinkSnapshots.lostBacklinks})`,
+        newReferringDomains: sql`coalesce(excluded.new_referring_domains, ${backlinkSnapshots.newReferringDomains})`,
+        lostReferringDomains: sql`coalesce(excluded.lost_referring_domains, ${backlinkSnapshots.lostReferringDomains})`,
         ledgerEntryId: sql`excluded.ledger_entry_id`,
       },
       // The same source updates itself only for a provider point (its figures
@@ -134,4 +134,28 @@ export async function firstScheduledDay(
       ),
     );
   return row?.day ?? null;
+}
+
+/**
+ * The months (`YYYY-MM`) among `months` in which the project already has a
+ * figure of its own (`scheduled` or `manual`). The provider's monthly points
+ * do not replace those.
+ */
+export async function monthsWithOwnRows(
+  projectId: number,
+  months: readonly string[],
+): Promise<Set<string>> {
+  if (months.length === 0) return new Set();
+  const month = sql<string>`to_char(${backlinkSnapshots.day}, 'YYYY-MM')`;
+  const rows = await db
+    .select({ month })
+    .from(backlinkSnapshots)
+    .where(
+      and(
+        eq(backlinkSnapshots.projectId, projectId),
+        inArray(backlinkSnapshots.source, ["scheduled", "manual"]),
+        inArray(month, [...months]),
+      ),
+    );
+  return new Set(rows.map((row) => row.month));
 }

@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, ne } from "drizzle-orm";
+import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { projects, user } from "#server/db/schema.postgres";
@@ -295,14 +295,33 @@ export async function listIdentityByIds(
 
 export type BacklinkArchiveInterval = "off" | "weekly" | "daily";
 
+/**
+ * Sets the archive interval and raises the version. With `expectedVersion` the
+ * write happens only when nobody changed the interval since it was read, and
+ * the answer says whether it did; without it the write always happens (the way
+ * to switch the archive off while a request for turning it on is still running).
+ */
 export async function updateBacklinkArchiveIntervalById(
   projectId: number,
   interval: BacklinkArchiveInterval,
-): Promise<void> {
-  await db
+  expectedVersion?: number,
+): Promise<boolean> {
+  const rows = await db
     .update(projects)
-    .set({ backlinkArchiveInterval: interval })
-    .where(eq(projects.id, projectId));
+    .set({
+      backlinkArchiveInterval: interval,
+      backlinkArchiveVersion: sql`${projects.backlinkArchiveVersion} + 1`,
+    })
+    .where(
+      and(
+        eq(projects.id, projectId),
+        expectedVersion === undefined
+          ? undefined
+          : eq(projects.backlinkArchiveVersion, expectedVersion),
+      ),
+    )
+    .returning({ id: projects.id });
+  return rows.length > 0;
 }
 
 /** Projects that record their backlink figures (RANKH-54): the cron's candidates, `interval` not `off`. */

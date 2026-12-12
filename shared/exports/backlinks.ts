@@ -61,8 +61,13 @@ export const backlinkHistoryTable: ExportTable<BacklinkHistoryPoint> = {
   ],
 };
 
-const snapshotColumn = make<BacklinkSnapshot>();
-export const backlinkArchiveTable: ExportTable<BacklinkSnapshot> = {
+/** An archive row with its source already translated for the file. */
+export type BacklinkArchiveExportRow = Omit<BacklinkSnapshot, "source"> & {
+  source: string;
+};
+
+const snapshotColumn = make<BacklinkArchiveExportRow>();
+export const backlinkArchiveTable: ExportTable<BacklinkArchiveExportRow> = {
   key: "backlink-archive",
   columns: [
     snapshotColumn("day", "date", (row) => row.day),

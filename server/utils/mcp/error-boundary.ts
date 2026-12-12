@@ -82,7 +82,7 @@ const BACKLINKS_MESSAGES: Record<BacklinksGateError["code"], string> = {
   [BACKLINKS_NOT_ENABLED_CODE]:
     "Backlink data is not switched on for this instance. Ask the operator to enable it in the admin settings.",
   [BACKLINKS_NOT_ACTIVATED_CODE]:
-    "The data provider account has not activated its backlinks product, so nothing was charged. Ask the operator to activate it with the provider.",
+    "The data provider account has not activated its backlinks product. Ask the operator to activate it with the provider. The provider did not report a charge for this request.",
 };
 
 const GENERIC_MESSAGE = "An unexpected error occurred.";
