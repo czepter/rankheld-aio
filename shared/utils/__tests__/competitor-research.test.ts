@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   comparableHost,
-  hasUnsafeText,
+  isGeneralSite,
   isWithinDomain,
   parseDiscoveryKeywords,
   parseDomainInput,
@@ -14,18 +14,6 @@ import {
 function error(result: { ok: boolean; code?: string }) {
   return result.ok ? null : result.code;
 }
-
-describe("hasUnsafeText", () => {
-  it("catches control characters and lone surrogates, not ordinary text", () => {
-    expect(hasUnsafeText("wärmepumpe 🔥 kosten")).toBe(false);
-    expect(hasUnsafeText("a\u0000b")).toBe(true);
-    expect(hasUnsafeText("a\u001bb")).toBe(true);
-    expect(hasUnsafeText("a\u007fb")).toBe(true);
-    expect(hasUnsafeText("a\ud800b")).toBe(true);
-    expect(hasUnsafeText("a\udc00b")).toBe(true);
-    expect(hasUnsafeText("a\tb")).toBe(false);
-  });
-});
 
 describe("parseDiscoveryKeywords", () => {
   it("normalises, removes duplicates (they count once) and sorts", () => {
@@ -42,6 +30,10 @@ describe("parseDiscoveryKeywords", () => {
     expect(error(parseDiscoveryKeywords(""))).toBe("invalid_keywords");
     expect(error(parseDiscoveryKeywords(["", "  "]))).toBe("invalid_keywords");
     expect(error(parseDiscoveryKeywords(undefined))).toBe("invalid_keywords");
+  });
+
+  it("refuses a tab inside a keyword like any control character", () => {
+    expect(error(parseDiscoveryKeywords(["a\tb"]))).toBe("invalid_keyword");
   });
 
   it("refuses the 101st distinct keyword, accepts 100, and counts duplicates once", () => {
@@ -126,6 +118,24 @@ describe("parseDomainInput", () => {
       reason: "invalid_domain",
     });
     expect(parseDomainInput(3)).toEqual({ ok: false, reason: "empty" });
+  });
+});
+
+describe("isGeneralSite", () => {
+  it("marks directories and platforms, on every country domain for the big names", () => {
+    for (const host of [
+      "reddit.com",
+      "www.facebook.com",
+      "google.de",
+      "maps.google.co.uk",
+      "ebay.fr",
+      "amazon.com.au",
+    ]) {
+      expect(isGeneralSite(host), host).toBe(true);
+    }
+    for (const host of ["rivale.de", "googleish.de", "myebay-shop.de"]) {
+      expect(isGeneralSite(host), host).toBe(false);
+    }
   });
 });
 

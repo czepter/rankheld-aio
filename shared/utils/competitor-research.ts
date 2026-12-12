@@ -13,13 +13,16 @@ import {
   DEFAULT_DISCOVERY_RESULT_TYPES,
   type DiscoveryResultType,
 } from "../types/competitor-research";
+import { parse as parseHost } from "tldts";
+
+import { GENERAL_SITE_DOMAINS, GENERAL_SITE_NAMES } from "./general-sites";
 import {
   RESEARCH_TARGET_MESSAGES,
   parseResearchTarget,
   type ResearchTargetReason,
 } from "./research-target";
 import { normalizeSerpKeyword } from "./serp-keyword-normalize";
-import { hasUnsafeText as hasBrokenText } from "./text-safety";
+import { hasUnsafeText } from "./text-safety";
 
 /** A request error in transport-free form; the service turns it into a ServiceError. */
 export type CompetitorInputError = {
@@ -28,16 +31,6 @@ export type CompetitorInputError = {
   message: string;
   data?: Record<string, unknown>;
 };
-
-/**
- * Control characters and lone surrogates, white space aside: tabs and line
- * breaks are collapsed by the keyword normalisation, so they are not an error
- * here. The provider answers such text with an error, and a request that must
- * fail is never sent.
- */
-export function hasUnsafeText(text: string): boolean {
-  return hasBrokenText(text.replace(/\s+/g, " "));
-}
 
 export type ParsedKeywords =
   { ok: true; keywords: string[] } | ({ ok: false } & CompetitorInputError);
@@ -236,4 +229,20 @@ function fail(
   data?: Record<string, unknown>,
 ): { ok: false } & CompetitorInputError {
   return { ok: false, status, code, message, ...(data ? { data } : {}) };
+}
+
+/**
+ * A directory, marketplace, platform or search engine, on any country domain
+ * for the big names (`google.de`, `ebay.co.uk`). A mark for the page: such a
+ * domain is rarely a competitor, but it is never removed from the answer.
+ */
+export function isGeneralSite(host: string): boolean {
+  const comparable = comparableHost(host);
+  if (
+    GENERAL_SITE_DOMAINS.some((domain) => isWithinDomain(comparable, domain))
+  ) {
+    return true;
+  }
+  const name = parseHost(comparable).domainWithoutSuffix;
+  return name !== null && GENERAL_SITE_NAMES.includes(name);
 }

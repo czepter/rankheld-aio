@@ -31,6 +31,12 @@ export type GapSide = { rank: number | null } | null;
 export type ClassifyGapInput = {
   /** False when the own list could not be loaded: nothing can be said about the own site. */
   ownAvailable?: boolean;
+  /** Every row the provider has for the own site is loaded. Default true. */
+  ownExhaustive?: boolean;
+  /** Every compared competitor list is usable (some block loaded). Default true. */
+  competitorsAvailable?: boolean;
+  /** Every compared competitor list holds every row the provider has. Default true. */
+  competitorsExhaustive?: boolean;
   own: GapSide;
   /** One entry per compared competitor. */
   competitors: readonly GapSide[];
@@ -42,6 +48,13 @@ export type GapClassification = {
   state: GapState | null;
   weak: boolean;
   ownSource: GapOwnSource | null;
+  /**
+   * The state cannot change if more rows were loaded. False when it rests on
+   * the absence of a keyword from a list that is truncated or partial: a
+   * `missing` row against an own list that is not exhaustive, an `own_only` row
+   * against competitor lists that are not. A row without a state is not certain.
+   */
+  certain: boolean;
 };
 
 /**
@@ -56,10 +69,17 @@ export type GapClassification = {
  *
  * A missing rank is not a rank of 0: a row whose rank the provider did not give
  * still counts as ranking, but it can never be `weak`.
+ *
+ * A keyword that is not in a list the provider cut off (a truncated or partial
+ * list) may still be ranked by that domain, so absence proves nothing there:
+ * `missing` is then uncertain, and `own_only` needs every competitor list to be
+ * usable at all (otherwise the state is open: null) and exhaustive to be certain.
+ * A row that rests on a rank that was seen (`shared`) is certain; `weak` only
+ * gets stronger with more rows.
  */
 export function classifyGap(input: ClassifyGapInput): GapClassification {
   if (input.ownAvailable === false) {
-    return { state: null, weak: false, ownSource: null };
+    return { state: null, weak: false, ownSource: null, certain: false };
   }
   const competitorRanks = input.competitors.filter(
     (side): side is { rank: number | null } => side !== null,
@@ -76,7 +96,10 @@ export function classifyGap(input: ClassifyGapInput): GapClassification {
   if (competitorRanks.length > 0) {
     state = ownSource === null ? "missing" : "shared";
   } else {
-    state = ownInRows ? "own_only" : null;
+    // Nobody in the loaded rows ranks. With a competitor list missing entirely
+    // that is no answer.
+    state =
+      ownInRows && input.competitorsAvailable !== false ? "own_only" : null;
   }
 
   let weak = false;
@@ -88,7 +111,13 @@ export function classifyGap(input: ClassifyGapInput): GapClassification {
         : input.gsc!.position;
     weak = best !== null && own !== null && own - best > GAP_WEAK_DISTANCE;
   }
-  return { state, weak, ownSource };
+  const certain =
+    state === "missing"
+      ? input.ownExhaustive !== false
+      : state === "own_only"
+        ? input.competitorsExhaustive !== false
+        : state === "shared";
+  return { state, weak, ownSource, certain };
 }
 
 /** The best (lowest) rank among the known ones; null when none is known. */
@@ -144,11 +173,18 @@ function indexList(rows: readonly GapListRow[]): Map<string, Entry> {
   return byKeyword;
 }
 
+/** A loaded list: what it holds, and whether that is every row the provider has. */
+export type GapList = {
+  rows: readonly GapListRow[];
+  /** Complete and not cut off at the requested number of rows. */
+  exhaustive: boolean;
+};
+
 export type BuildGapInput = {
-  /** The own site's rows; null when the list could not be loaded. */
-  own: readonly GapListRow[] | null;
-  /** One list per competitor, in the order requested; null when it could not be loaded. */
-  competitors: readonly (readonly GapListRow[] | null)[];
+  /** The own site's list; null when nothing of it could be loaded. */
+  own: GapList | null;
+  /** One list per competitor, in the order requested; null when nothing of it could be loaded. */
+  competitors: readonly (GapList | null)[];
   /** Search Console figures by normalised keyword (impressions above 0 only). */
   gsc: ReadonlyMap<string, GapGscFigures>;
   tracked: ReadonlySet<string>;
@@ -157,9 +193,14 @@ export type BuildGapInput = {
 
 /** Every keyword in any loaded list, classified, sorted by volume (unknown last). */
 export function buildGapRows(input: BuildGapInput): GapRow[] {
-  const ownIndex = input.own ? indexList(input.own) : null;
+  const ownIndex = input.own ? indexList(input.own.rows) : null;
   const competitorIndexes = input.competitors.map((list) =>
-    list ? indexList(list) : null,
+    list ? indexList(list.rows) : null,
+  );
+  const ownExhaustive = input.own?.exhaustive ?? false;
+  const competitorsAvailable = input.competitors.every((list) => list !== null);
+  const competitorsExhaustive = input.competitors.every(
+    (list) => list?.exhaustive === true,
   );
 
   const keys = new Set<string>();
@@ -174,8 +215,11 @@ export function buildGapRows(input: BuildGapInput): GapRow[] {
       (index) => index?.get(key) ?? null,
     );
     const gsc = input.gsc.get(key) ?? null;
-    const { state, weak, ownSource } = classifyGap({
+    const { state, weak, ownSource, certain } = classifyGap({
       ownAvailable: ownIndex !== null,
+      ownExhaustive,
+      competitorsAvailable,
+      competitorsExhaustive,
       own,
       competitors,
       gsc,
@@ -198,6 +242,7 @@ export function buildGapRows(input: BuildGapInput): GapRow[] {
       cpc: first((entry) => entry.cpc),
       state,
       weak,
+      certain,
       ownSource,
       ownRank: own?.rank ?? null,
       ownUrl: own?.url ?? null,
@@ -241,30 +286,29 @@ export function inView(row: GapRow, view: GapView): boolean {
   }
 }
 
-export function countGapRows(rows: readonly GapRow[]): GapCounts {
+export function countGapRows(rows: readonly GapRow[]): {
+  counts: GapCounts;
+  uncertain: GapCounts;
+  undecided: number;
+} {
   const counts: GapCounts = { missing: 0, weak: 0, shared: 0, own_only: 0 };
+  const uncertain: GapCounts = { missing: 0, weak: 0, shared: 0, own_only: 0 };
+  let undecided = 0;
   for (const row of rows) {
-    if (row.state === "missing") counts.missing += 1;
-    else if (row.state === "own_only") counts.own_only += 1;
-    else if (row.state === "shared") {
-      counts.shared += 1;
-      if (row.weak) counts.weak += 1;
+    if (row.state === null) {
+      undecided += 1;
+      continue;
+    }
+    const views: GapView[] =
+      row.state === "shared"
+        ? row.weak
+          ? ["shared", "weak"]
+          : ["shared"]
+        : [row.state];
+    for (const view of views) {
+      counts[view] += 1;
+      if (!row.certain) uncertain[view] += 1;
     }
   }
-  return counts;
-}
-
-/**
- * The first label of each domain (`rivale.de` gives `rivale`), as brand terms
- * to hide: a keyword containing the competitor's name is about the brand, not
- * the topic. Distinct, at most `max`.
- */
-export function firstLabels(domains: readonly string[], max: number): string[] {
-  const labels: string[] = [];
-  for (const domain of domains) {
-    const label = domain.split(".")[0] ?? "";
-    if (label !== "" && !labels.includes(label)) labels.push(label);
-    if (labels.length >= max) break;
-  }
-  return labels;
+  return { counts, uncertain, undecided };
 }

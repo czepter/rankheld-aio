@@ -76,6 +76,13 @@ export type DiscoveredDomain = {
   /** Of the `keywordsUsed` entered. */
   sharedKeywords: number | null;
   status: DiscoveredDomainStatus;
+  /**
+   * The competitor on the board this domain is a subdomain of: the row stays its
+   * own, but it is part of a competitor the project already follows. Null otherwise.
+   */
+  trackedParent: string | null;
+  /** A directory, marketplace or platform: a mark for the page, never a reason to drop the row. */
+  generalSite: boolean;
 };
 
 export type DiscoveryResult = {
@@ -87,6 +94,8 @@ export type DiscoveryResult = {
   domains: DiscoveredDomain[];
   hiddenByBlocklist: number;
   hiddenByExclusion: number;
+  /** The domains the provider found before anything was hidden or merged; null when it gave none. */
+  providerTotal: number | null;
   /** What the cost covers: 0 for an answer from the cache. */
   costUsd: OwnerAmount;
   amountsVisible: boolean;
@@ -145,6 +154,8 @@ export type GapFilter = {
   bestCompetitorRank?: GapRange;
   /** Brand terms: a keyword containing one is hidden. At most 20. */
   brandTerms?: string[];
+  /** Hide the rows whose state is not certain (and the rows without a state). */
+  hideUncertain?: boolean;
 };
 
 export type GapViewState = {
@@ -194,6 +205,12 @@ export type GapRow = {
   state: GapState | null;
   /** A `shared` row where a competitor is clearly ahead. */
   weak: boolean;
+  /**
+   * The state cannot change if more rows were loaded. False when it rests on a
+   * keyword being absent from a list that is truncated or partial, and for a row
+   * without a state.
+   */
+  certain: boolean;
   ownSource: GapOwnSource | null;
   /** Rank in the loaded provider rows; null when the own site is not in them or the rank is unknown. */
   ownRank: number | null;
@@ -241,8 +258,12 @@ export type GapResult = {
   rowsPerDomain: GapRowsPerDomain;
   domains: GapDomainInfo[];
   rows: GapRow[];
-  /** Counts per tab; "weak" is a subset of "shared". */
+  /** Counts per tab, certain and uncertain together; "weak" is a subset of "shared". */
   counts: GapCounts;
+  /** Of `counts`, the rows whose state rests on a list that is truncated or partial. */
+  uncertainCounts: GapCounts;
+  /** Rows without a state: the own list or a competitor list needed for it is not loaded. */
+  undecided: number;
   /** Every domain is complete. */
   complete: boolean;
   /** Domains with something missing, with the reason; the rest stays usable. */

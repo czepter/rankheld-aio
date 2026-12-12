@@ -19,6 +19,8 @@ import type { ExportColumn, ExportTable } from "../utils/table-export";
 export type GapExportRow = GapRow & {
   /** The state in the language of the file. */
   stateLabel: string;
+  /** Whether the state is certain, in the language of the file. */
+  certaintyLabel: string;
 };
 
 const column = (
@@ -54,6 +56,7 @@ export function keywordGapTable(
       column("difficulty", "integer", (row) => row.difficulty),
       column("cpc", "decimal", (row) => row.cpc),
       column("status", "text", (row) => row.stateLabel),
+      column("certainty", "text", (row) => row.certaintyLabel),
       {
         key: "ownRank",
         headerKey: `${DOMAIN_HEADER_PREFIX}${ownDomain}`,
@@ -114,6 +117,7 @@ export function filterRows(
   ];
   return rows.filter((row) => {
     if (view && !inView(row, view)) return false;
+    if (filter.hideUncertain && !row.certain) return false;
     const text = row.normalizedKeyword;
     if (!include.every((term) => text.includes(term))) return false;
     if (exclude.some((term) => text.includes(term))) return false;

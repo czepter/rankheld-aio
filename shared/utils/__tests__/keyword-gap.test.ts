@@ -9,9 +9,9 @@ import {
   GAP_WEAK_DISTANCE,
   bestRank,
   buildGapRows,
+  type BuildGapInput,
   classifyGap,
   countGapRows,
-  firstLabels,
   inView,
   type GapListRow,
 } from "../keyword-gap";
@@ -26,7 +26,7 @@ describe("classifyGap", () => {
         competitors: [side(3)],
         gsc: { impressions: 12, position: 9.2 },
       }),
-    ).toEqual({ state: "shared", weak: false, ownSource: "gsc" });
+    ).toMatchObject({ state: "shared", weak: false, ownSource: "gsc" });
   });
 
   it("is missing with 0 impressions", () => {
@@ -36,7 +36,7 @@ describe("classifyGap", () => {
         competitors: [side(3)],
         gsc: { impressions: 0, position: null },
       }),
-    ).toEqual({ state: "missing", weak: false, ownSource: null });
+    ).toMatchObject({ state: "missing", weak: false, ownSource: null });
   });
 
   it("is missing without any Search Console figure", () => {
@@ -48,7 +48,7 @@ describe("classifyGap", () => {
   it("is own_only when only the own site ranks", () => {
     expect(
       classifyGap({ own: side(4), competitors: [null, null], gsc: null }),
-    ).toEqual({ state: "own_only", weak: false, ownSource: "provider" });
+    ).toMatchObject({ state: "own_only", weak: false, ownSource: "provider" });
   });
 
   it("flags own 25 against a best competitor 8 as weak", () => {
@@ -58,7 +58,7 @@ describe("classifyGap", () => {
         competitors: [side(8), side(40)],
         gsc: null,
       }),
-    ).toEqual({ state: "shared", weak: true, ownSource: "provider" });
+    ).toMatchObject({ state: "shared", weak: true, ownSource: "provider" });
   });
 
   it("does not flag own 12 against 8", () => {
@@ -84,7 +84,7 @@ describe("classifyGap", () => {
         competitors: [side(3)],
         gsc: { impressions: 40, position: 21.5 },
       }),
-    ).toEqual({ state: "shared", weak: true, ownSource: "gsc" });
+    ).toMatchObject({ state: "shared", weak: true, ownSource: "gsc" });
   });
 
   it("never flags a row whose rank the provider did not give: null is not 0", () => {
@@ -104,7 +104,7 @@ describe("classifyGap", () => {
         competitors: [side(3)],
         gsc: { impressions: 5, position: 2 },
       }),
-    ).toEqual({ state: null, weak: false, ownSource: null });
+    ).toMatchObject({ state: null, weak: false, ownSource: null });
   });
 });
 
@@ -115,6 +115,22 @@ describe("bestRank", () => {
     expect(bestRank([])).toBeNull();
   });
 });
+
+type Plain = {
+  own: readonly GapListRow[] | null;
+  competitors: readonly (readonly GapListRow[] | null)[];
+} & Pick<BuildGapInput, "gsc" | "tracked" | "saved">;
+
+/** Lists that are exhaustive: every row the provider has. */
+function build(input: Plain) {
+  return buildGapRows({
+    ...input,
+    own: input.own ? { rows: input.own, exhaustive: true } : null,
+    competitors: input.competitors.map((rows) =>
+      rows ? { rows, exhaustive: true } : null,
+    ),
+  });
+}
 
 const row = (
   keyword: string,
@@ -133,7 +149,7 @@ const row = (
 
 describe("buildGapRows", () => {
   it("joins the lists by normalised keyword and classifies every row", () => {
-    const rows = buildGapRows({
+    const rows = build({
       own: [row("Wärmepumpe Preis", 25), row("nur ich", 3)],
       competitors: [
         [
@@ -167,7 +183,7 @@ describe("buildGapRows", () => {
   });
 
   it("makes a keyword known only from Search Console shared, with its figures", () => {
-    const rows = buildGapRows({
+    const rows = build({
       own: [],
       competitors: [[row("wärmepumpe kosten", 3)]],
       gsc: new Map([
@@ -185,7 +201,7 @@ describe("buildGapRows", () => {
   });
 
   it("keeps the best rank of a keyword that a list holds twice, and a rank beats an unknown rank", () => {
-    const rows = buildGapRows({
+    const rows = build({
       own: [row("a b", null), row("A  B", 7), row("a b", 9)],
       competitors: [[row("a b", 2)]],
       gsc: new Map(),
@@ -197,7 +213,7 @@ describe("buildGapRows", () => {
   });
 
   it("leaves the state of every row open while the own list is unavailable", () => {
-    const rows = buildGapRows({
+    const rows = build({
       own: null,
       competitors: [[row("a", 1)]],
       gsc: new Map(),
@@ -205,16 +221,17 @@ describe("buildGapRows", () => {
       saved: new Set(),
     });
     expect(rows[0]).toMatchObject({ state: null, weak: false });
-    expect(countGapRows(rows)).toEqual({
+    expect(countGapRows(rows).counts).toEqual({
       missing: 0,
       weak: 0,
       shared: 0,
       own_only: 0,
     });
+    expect(countGapRows(rows).undecided).toBe(1);
   });
 
   it("takes a competitor list that could not be loaded as an empty column", () => {
-    const rows = buildGapRows({
+    const rows = build({
       own: [row("a", 5)],
       competitors: [null, [row("a", 2)]],
       gsc: new Map(),
@@ -227,8 +244,26 @@ describe("buildGapRows", () => {
     ]);
   });
 
+  it("does not call a keyword own_only while a competitor list is missing: nobody can say the competitor does not rank", () => {
+    const rows = build({
+      own: [row("only mine", 5), row("both", 3)],
+      competitors: [null, [row("both", 2)]],
+      gsc: new Map(),
+      tracked: new Set(),
+      saved: new Set(),
+    });
+    const by = Object.fromEntries(rows.map((r) => [r.normalizedKeyword, r]));
+    expect(by["only mine"]).toMatchObject({ state: null, certain: false });
+    expect(by["both"]).toMatchObject({ state: "shared", certain: true });
+    expect(countGapRows(rows)).toEqual({
+      counts: { missing: 0, weak: 0, shared: 1, own_only: 0 },
+      uncertain: { missing: 0, weak: 0, shared: 0, own_only: 0 },
+      undecided: 1,
+    });
+  });
+
   it("sorts by volume with unknown volumes last", () => {
-    const rows = buildGapRows({
+    const rows = build({
       own: [
         row("b", 1, { volume: null }),
         row("a", 1, { volume: 5 }),
@@ -243,8 +278,94 @@ describe("buildGapRows", () => {
   });
 });
 
+describe("certainty of a state", () => {
+  const rowsOf = (ownExhaustive: boolean, competitorExhaustive: boolean) =>
+    buildGapRows({
+      own: {
+        rows: [row("only mine", 5), row("both", 30)],
+        exhaustive: ownExhaustive,
+      },
+      competitors: [
+        {
+          rows: [row("only theirs", 2), row("both", 3)],
+          exhaustive: competitorExhaustive,
+        },
+      ],
+      gsc: new Map(),
+      tracked: new Set(),
+      saved: new Set(),
+    });
+  const by = (rows: ReturnType<typeof rowsOf>) =>
+    Object.fromEntries(rows.map((r) => [r.normalizedKeyword, r]));
+
+  it("changes nothing when every list is fully loaded", () => {
+    const rows = by(rowsOf(true, true));
+    expect(rows["only theirs"]).toMatchObject({
+      state: "missing",
+      certain: true,
+    });
+    expect(rows["only mine"]).toMatchObject({
+      state: "own_only",
+      certain: true,
+    });
+    expect(rows["both"]).toMatchObject({
+      state: "shared",
+      weak: true,
+      certain: true,
+    });
+  });
+
+  it("calls a keyword beyond the loaded rows of the own list missing, but not certain", () => {
+    const rows = by(rowsOf(false, true));
+    expect(rows["only theirs"]).toMatchObject({
+      state: "missing",
+      certain: false,
+    });
+    // a rank that was seen stays certain, and own_only needs the competitor list only
+    expect(rows["only mine"]).toMatchObject({
+      state: "own_only",
+      certain: true,
+    });
+    expect(rows["both"]).toMatchObject({ certain: true });
+  });
+
+  it("calls own_only uncertain while a competitor list is cut off", () => {
+    const rows = by(rowsOf(true, false));
+    expect(rows["only mine"]).toMatchObject({
+      state: "own_only",
+      certain: false,
+    });
+    expect(rows["only theirs"]).toMatchObject({
+      state: "missing",
+      certain: true,
+    });
+  });
+
+  it("splits the counts and lets a filter hide the uncertain rows", () => {
+    const rows = rowsOf(false, false);
+    const { counts, uncertain } = countGapRows(rows);
+    expect(counts).toMatchObject({ missing: 1, own_only: 1, shared: 1 });
+    expect(uncertain).toMatchObject({ missing: 1, own_only: 1, shared: 0 });
+    expect(
+      filterRows(rows, { hideUncertain: true }).map((r) => r.normalizedKeyword),
+    ).toEqual(["both"]);
+    expect(filterRows(rows, {})).toHaveLength(3);
+  });
+
+  it("is never certain for a row without a state", () => {
+    expect(
+      classifyGap({
+        ownAvailable: false,
+        own: null,
+        competitors: [],
+        gsc: null,
+      }).certain,
+    ).toBe(false);
+  });
+});
+
 describe("counts and views", () => {
-  const rows = buildGapRows({
+  const rows = build({
     own: [row("shared ok", 5), row("shared weak", 40), row("only", 1)],
     competitors: [[row("shared ok", 3), row("shared weak", 2), row("gone", 1)]],
     gsc: new Map(),
@@ -253,11 +374,17 @@ describe("counts and views", () => {
   });
 
   it("counts weak as a subset of shared", () => {
-    expect(countGapRows(rows)).toEqual({
+    expect(countGapRows(rows).counts).toEqual({
       missing: 1,
       weak: 1,
       shared: 2,
       own_only: 1,
+    });
+    expect(countGapRows(rows).uncertain).toEqual({
+      missing: 0,
+      weak: 0,
+      shared: 0,
+      own_only: 0,
     });
   });
 
@@ -275,7 +402,7 @@ describe("counts and views", () => {
 });
 
 describe("filterRows and sortRows", () => {
-  const rows = buildGapRows({
+  const rows = build({
     own: [row("rivale preise", 20, { volume: 10, difficulty: 10 })],
     competitors: [
       [
@@ -337,16 +464,5 @@ describe("keywordGapTable", () => {
     expect(headers).toContain("domain:rivale.de");
     expect(headers).toContain("domain:andere.de");
     expect(keywordGapTable("a.de", [], "all").key).toBe("keyword-gap");
-  });
-});
-
-describe("firstLabels", () => {
-  it("is the first label of each domain, distinct, capped", () => {
-    expect(firstLabels(["rivale.de", "shop.rivale.de", "x.com"], 20)).toEqual([
-      "rivale",
-      "shop",
-      "x",
-    ]);
-    expect(firstLabels(["a.de", "b.de", "c.de"], 2)).toEqual(["a", "b"]);
   });
 });

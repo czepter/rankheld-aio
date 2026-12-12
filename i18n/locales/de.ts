@@ -1351,6 +1351,7 @@ export default {
       avgPosition: "Ø Position",
       tracked: "Getrackt",
       saved: "Gespeichert",
+      certainty: "Sicherheit",
     },
     values: {
       discoveryStatus: {
@@ -1364,6 +1365,10 @@ export default {
         weak: "Schwach",
         shared: "Gemeinsam",
         own_only: "Nur ich",
+      },
+      certainty: {
+        certain: "Sicher",
+        uncertain: "Unsicher: die Liste ist abgeschnitten",
       },
     },
   },

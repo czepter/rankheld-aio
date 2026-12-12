@@ -1341,6 +1341,7 @@ export default {
       avgPosition: "Avg. position",
       tracked: "Tracked",
       saved: "Saved",
+      certainty: "Certainty",
     },
     values: {
       discoveryStatus: {
@@ -1354,6 +1355,10 @@ export default {
         weak: "Weak",
         shared: "Shared",
         own_only: "Only me",
+      },
+      certainty: {
+        certain: "Certain",
+        uncertain: "Uncertain: the list is cut off",
       },
     },
   },
