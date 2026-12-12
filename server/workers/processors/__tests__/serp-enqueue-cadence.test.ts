@@ -28,6 +28,12 @@ vi.mock("#server/services/serp/enqueue-spend", () => ({
 }));
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
+// The claim is one `UPDATE … RETURNING`; enqueue-same-day.itest.ts covers it.
+vi.mock("#server/repositories/serp-keyword.repo", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  claimForPost: vi.fn(async (ids: number[]) => ids),
+  releaseClaim: vi.fn(async () => undefined),
+}));
 vi.mock("#server/services/provider/task-ledger", () => ({
   recordPostedSerpTasks: vi.fn(async () => ({ complete: true })),
   recordUnconfirmedSerpTasks: vi.fn(async () => ({ complete: true })),
@@ -88,6 +94,7 @@ describe("processSerpEnqueue cadence filter (daily-cron branch)", () => {
           locationCode: 2276,
           languageCode: "de",
           device: "desktop",
+          active: true,
           fetchFrequency: "high",
           lastEnqueuedAt: twoDaysAgo,
         },
@@ -97,6 +104,7 @@ describe("processSerpEnqueue cadence filter (daily-cron branch)", () => {
           locationCode: 2276,
           languageCode: "de",
           device: "desktop",
+          active: true,
           fetchFrequency: "medium",
           lastEnqueuedAt: twoDaysAgo,
         },

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { keywordSearchVolume, serpKeywords } from "#server/db/schema.postgres";
@@ -280,6 +280,49 @@ export async function clearUnansweredStamps(
     )
     .returning({ id: serpKeywords.id });
   return rows.map((row) => row.id);
+}
+
+/**
+ * Takes units for a scheduled post: stamps those not stamped since the start of
+ * `at`'s UTC day and returns their ids. One statement, so two runs that overlap
+ * cannot both take a unit.
+ */
+export async function claimForPost(ids: number[], at: Date): Promise<number[]> {
+  if (ids.length === 0) return [];
+  const startOfDay = new Date(
+    Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()),
+  );
+  const rows = await db
+    .update(serpKeywords)
+    .set({ lastEnqueuedAt: at })
+    .where(
+      and(
+        inArray(serpKeywords.id, ids),
+        or(
+          isNull(serpKeywords.lastEnqueuedAt),
+          lt(serpKeywords.lastEnqueuedAt, startOfDay),
+        ),
+      ),
+    )
+    .returning({ id: serpKeywords.id });
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Puts back the stamp a claim replaced, for a unit that was not posted after
+ * all. A stamp written since the claim stays.
+ */
+export async function releaseClaim(
+  id: number,
+  previous: Date | null,
+  claimedAt: Date,
+): Promise<void> {
+  await db
+    .update(serpKeywords)
+    .set({ lastEnqueuedAt: previous })
+    .where(
+      and(eq(serpKeywords.id, id), eq(serpKeywords.lastEnqueuedAt, claimedAt)),
+    );
 }
 
 /** Stamps `last_measured_at` after a SERP result is imported for a unit. */

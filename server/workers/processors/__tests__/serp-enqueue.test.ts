@@ -27,6 +27,12 @@ vi.mock("#server/services/serp/enqueue-spend", () => ({
 }));
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
+// The claim is one `UPDATE … RETURNING`; enqueue-same-day.itest.ts covers it.
+vi.mock("#server/repositories/serp-keyword.repo", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  claimForPost: vi.fn(async (ids: number[]) => ids),
+  releaseClaim: vi.fn(async () => undefined),
+}));
 // The cost ledger has its own integration test; here it must not touch the mocked db.
 vi.mock("#server/services/provider/task-ledger", () => ({
   recordPostedSerpTasks: vi.fn(async () => ({ complete: true })),
@@ -173,6 +179,7 @@ describe("processSerpEnqueue serp_task_log insert", () => {
           locationCode: 1,
           languageCode: "de",
           device: "desktop",
+          active: true,
           fetchFrequency: "high",
           lastEnqueuedAt: null,
         },
@@ -182,6 +189,7 @@ describe("processSerpEnqueue serp_task_log insert", () => {
           locationCode: 1,
           languageCode: "de",
           device: "desktop",
+          active: true,
           fetchFrequency: "high",
           lastEnqueuedAt: null,
         },
@@ -210,6 +218,7 @@ describe("processSerpEnqueue in-flight dedup", () => {
       locationCode: 1,
       languageCode: "de",
       device: "desktop",
+      active: true,
       fetchFrequency: "high",
       lastEnqueuedAt: null,
     };

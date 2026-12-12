@@ -43,12 +43,15 @@ export type FollowUpScheduler = (
   queue: FollowUpQueue,
   serpKeywordIds: number[],
   followUp: number,
+  /** The run that led here was asked for by id (first measurement). */
+  requested?: boolean,
 ) => Promise<void>;
 
 export const scheduleFollowUp: FollowUpScheduler = async (
   queue,
   serpKeywordIds,
   followUp,
+  requested,
 ) => {
   // Dynamic import: the queue module opens Redis connections on first use.
   const { queues } = await import("#server/workers/queues");
@@ -56,7 +59,12 @@ export const scheduleFollowUp: FollowUpScheduler = async (
     queue === "serp-enqueue" ? queues.serpEnqueue : queues.serpVolume;
   await target.add(
     `${queue}-follow-up-${followUp}-${Date.now()}`,
-    { serpKeywordIds, triggeredBy: "follow-up", followUp },
+    {
+      serpKeywordIds,
+      triggeredBy: "follow-up",
+      followUp,
+      ...(requested && { requested }),
+    },
     { delay: FOLLOW_UP_DELAY_MS },
   );
 };
@@ -64,6 +72,11 @@ export const scheduleFollowUp: FollowUpScheduler = async (
 export type FollowUpOptions = {
   /** How many follow-ups led to this run; 0 for the scheduled run. */
   followUp?: number;
+  /**
+   * On a follow-up: its first run was asked for by id, so the units are not
+   * held to their cadence.
+   */
+  requested?: boolean;
   scheduler?: FollowUpScheduler;
 };
 
@@ -91,6 +104,7 @@ export async function deferToFollowUp(
       queue,
       remainingIds,
       current + 1,
+      options.requested,
     );
     return remainingIds.length;
   } catch (error) {

@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   findMeasurableByIds: vi.fn(),
   findAllMeasurable: vi.fn(),
   updateLastEnqueuedAtByIds: vi.fn(async () => undefined),
+  claimForPost: vi.fn(async (ids: number[]) => ids),
+  releaseClaim: vi.fn(async () => undefined),
   findOpenSerpKeywordIds: vi.fn(async () => []),
   insertLogRowsIgnoringDuplicates: vi.fn(async () => undefined),
   enqueue: vi.fn(),
@@ -42,6 +44,8 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findMeasurableByIds: mocks.findMeasurableByIds,
   findAllMeasurable: mocks.findAllMeasurable,
   updateLastEnqueuedAtByIds: mocks.updateLastEnqueuedAtByIds,
+  claimForPost: mocks.claimForPost,
+  releaseClaim: mocks.releaseClaim,
 }));
 
 vi.mock("#server/repositories/serp-task-log.repo", () => ({
@@ -69,6 +73,7 @@ function unit(id: number, keyword: string) {
     locationCode: 1,
     languageCode: "de",
     device: "desktop",
+    active: true,
     fetchFrequency: "high",
     lastEnqueuedAt: null,
   };

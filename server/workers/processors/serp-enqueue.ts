@@ -7,6 +7,8 @@ type SerpEnqueueJob = {
     triggeredBy?: string;
     /** How many follow-ups led to this job (see services/serp/follow-up.ts). */
     followUp?: number;
+    /** On a follow-up: its first run was asked for by id. */
+    requested?: boolean;
   };
 };
 
@@ -20,6 +22,7 @@ export async function processSerpEnqueue(job: SerpEnqueueJob) {
   try {
     return await enqueueSerpTasks(job.data?.serpKeywordIds, {
       followUp: job.data?.followUp,
+      requested: job.data?.requested,
     });
   } catch (error) {
     // A batch that got no answer is handled inside the service (booked,

@@ -18,7 +18,10 @@ import {
   type RankCheckBatchPlan,
 } from "./enqueue-spend";
 import { deferToFollowUp, type FollowUpOptions } from "./follow-up";
-import { isSerpKeywordDue } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  isSerpKeywordDue,
+  wasEnqueuedToday,
+} from "~~/shared/utils/serp-fetch-frequency";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 
 import type {
@@ -87,6 +90,11 @@ const NOTHING_DONE = {
  * per their fetch_frequency (daily cron). The fetch unit is serp_keywords — one
  * task per unit, fanned to every project.
  *
+ * The daily run and the follow-up of a run that stopped early never post a unit
+ * twice in one UTC day: they skip units stamped today and claim the rest before
+ * posting. A follow-up also honours the admin pause and, unless it continues a
+ * run asked for by id, the cadence.
+ *
  * Both branches only take units that some project actively tracks (see
  * `activeTrackingExists`): pausing the last tracking of a unit stops its
  * queries, including retries that were queued before the pause, and a unit
@@ -105,17 +113,25 @@ export async function enqueueSerpTasks(
     : await serpKeywordRepo.findAllMeasurable();
 
   const now = new Date();
-  const rows = explicitIds
+  // Asked for by id and not a follow-up: a first measurement or a retry, which
+  // goes out as asked. Everything else is scheduled work.
+  const scheduled = !explicitIds || (followUpOptions.followUp ?? 0) > 0;
+  const requested = !scheduled || followUpOptions.requested === true;
+  const rows = !scheduled
     ? allRows
-    : allRows.filter((row) =>
-        isSerpKeywordDue({
-          fetchFrequency:
-            row.fetchFrequency === "low" || row.fetchFrequency === "high"
-              ? row.fetchFrequency
-              : "medium",
-          lastEnqueuedAt: row.lastEnqueuedAt,
-          now,
-        }),
+    : allRows.filter(
+        (row) =>
+          row.active &&
+          !wasEnqueuedToday(row.lastEnqueuedAt, now) &&
+          ((explicitIds && requested) ||
+            isSerpKeywordDue({
+              fetchFrequency:
+                row.fetchFrequency === "low" || row.fetchFrequency === "high"
+                  ? row.fetchFrequency
+                  : "medium",
+              lastEnqueuedAt: row.lastEnqueuedAt,
+              now,
+            })),
       );
 
   if (rows.length === 0) return { ...NOTHING_DONE };
@@ -132,7 +148,7 @@ export async function enqueueSerpTasks(
   const openTasks = await serpTaskLogRepo.findOpenSerpKeywordIds(candidateIds);
   const inFlightIds = new Set(openTasks.map((task) => task.serpKeywordId));
   const enqueueableRows = rows.filter((row) => !inFlightIds.has(row.id));
-  const skippedInFlight = rows.length - enqueueableRows.length;
+  let skippedInFlight = rows.length - enqueueableRows.length;
 
   if (enqueueableRows.length === 0) return { ...NOTHING_DONE, skippedInFlight };
 
@@ -162,107 +178,143 @@ export async function enqueueSerpTasks(
   const refusedCodes: number[] = [];
 
   const skips = createSkipCollector();
+  const stampBefore = new Map(
+    enqueueableRows.map((row) => [row.id, row.lastEnqueuedAt]),
+  );
 
   try {
     for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
-      const batch = inputs.slice(i, i + BATCH_SIZE);
-      // Hold the batch against the limits before anything is posted. A unit
-      // that nobody can pay for stays out and is not stamped below.
-      const plan = await planRankCheckBatch(batch, skips);
+      const slice = inputs.slice(i, i + BATCH_SIZE);
+      // The stamp of this batch, taken before anything is sent: a result that
+      // is imported while the post still waits for its answer is newer than it.
+      const postedAt = new Date();
+      const claimed = scheduled
+        ? new Set(await serpKeywordRepo.claimForPost(idsOf(slice), postedAt))
+        : null;
+      const batch = claimed
+        ? slice.filter((input) => claimed.has(unitIdOf(input)))
+        : slice;
+      // Another run took the rest of the slice in the meantime.
+      skippedInFlight += slice.length - batch.length;
+      /** Claimed units that keep their stamp: they were, or may have been, posted. */
+      const kept = new Set<number>();
       try {
-        if (plan.postable.length === 0) continue;
-        // The days a project may not see are written before the post, so a
-        // crash after it can never expose a result the project did not pay for.
-        await plan.withhold(new Date());
-
-        let results: SerpTaskPost[];
+        if (batch.length === 0) continue;
+        // Hold the batch against the limits before anything is posted. A unit
+        // that nobody can pay for stays out and is not stamped below.
+        const plan = await planRankCheckBatch(batch, skips);
         try {
-          results = await provider.enqueue(plan.postable);
-        } catch (error) {
-          if (!(error instanceof ProviderError && error.possiblyBilled)) {
-            throw error;
+          if (plan.postable.length === 0) continue;
+          // The days a project may not see are written before the post, so a
+          // crash after it can never expose a result the project did not pay for.
+          await plan.withhold(new Date());
+
+          let results: SerpTaskPost[];
+          try {
+            results = await provider.enqueue(plan.postable);
+          } catch (error) {
+            if (!(error instanceof ProviderError && error.possiblyBilled)) {
+              throw error;
+            }
+            // No answer, but the provider may have taken the tasks and billed
+            // them. Count the money and stamp the units so nothing posts them
+            // again. The run does not go on with the next batch: in an outage
+            // every batch would time out, be booked and be stamped. What it did
+            // not try goes to a delayed follow-up with explicit ids instead.
+            for (const id of idsOf(plan.postable)) kept.add(id);
+            await recordUnconfirmedBatch(plan, postedAt);
+            unconfirmed += plan.postable.length;
+            untriedIds = idsOf(inputs.slice(i + BATCH_SIZE));
+            log.warn(
+              {
+                err: error,
+                unconfirmed: plan.postable.length,
+                untried: untriedIds.length,
+              },
+              "a SERP batch got no answer; stopping the run and deferring the rest",
+            );
+            break;
           }
-          // No answer, but the provider may have taken the tasks and billed
-          // them. Count the money and stamp the units so nothing posts them
-          // again. The run does not go on with the next batch: in an outage
-          // every batch would time out, be booked and be stamped. What it did
-          // not try goes to a delayed follow-up with explicit ids instead.
-          await recordUnconfirmedBatch(plan);
-          unconfirmed += plan.postable.length;
-          untriedIds = idsOf(inputs.slice(i + BATCH_SIZE));
-          log.warn(
-            {
-              err: error,
-              unconfirmed: plan.postable.length,
-              untried: untriedIds.length,
-            },
-            "a SERP batch got no answer; stopping the run and deferring the rest",
+          if (results.some((result) => result.providerTaskId !== null)) {
+            // From here on the money is spent. The reservations are only given
+            // back once the ledger says what was recorded (`plan.settle`).
+            plan.markPosted();
+          }
+
+          const outcomes = plan.postable.map((input, index) => ({
+            serpKeywordId: Number(input.tag.split(":")[1]),
+            providerTaskId: results[index]?.providerTaskId ?? null,
+            costUsd: results[index]?.costUsd ?? null,
+            hasOperator: hasSerpOperator(input.keyword),
+            depth: input.depth,
+          }));
+
+          for (const outcome of outcomes) {
+            if (outcome.providerTaskId !== null) {
+              kept.add(outcome.serpKeywordId);
+            }
+          }
+
+          const logRows = outcomes.filter(
+            (
+              row,
+            ): row is typeof row & {
+              serpKeywordId: number;
+              providerTaskId: string;
+            } =>
+              row.providerTaskId !== null && Number.isFinite(row.serpKeywordId),
           );
-          break;
-        }
-        if (results.some((result) => result.providerTaskId !== null)) {
-          // From here on the money is spent. The reservations are only given
-          // back once the ledger says what was recorded (`plan.settle`).
-          plan.markPosted();
-        }
+          try {
+            if (logRows.length > 0) {
+              await recordPostedBatch(plan, logRows);
+            }
+          } finally {
+            // Stamp per batch, right after it was posted and whatever the
+            // bookkeeping did: the tasks are paid for, so no later attempt may
+            // post these units again. A later batch that throws must not leave
+            // them due either.
+            await stampUnits(
+              logRows.map((row) => row.serpKeywordId),
+              postedAt,
+            );
+          }
 
-        const outcomes = plan.postable.map((input, index) => ({
-          serpKeywordId: Number(input.tag.split(":")[1]),
-          providerTaskId: results[index]?.providerTaskId ?? null,
-          costUsd: results[index]?.costUsd ?? null,
-          hasOperator: hasSerpOperator(input.keyword),
-          depth: input.depth,
-        }));
+          for (const outcome of outcomes) {
+            if (
+              outcome.providerTaskId === null &&
+              Number.isFinite(outcome.serpKeywordId)
+            ) {
+              droppedIds.push(outcome.serpKeywordId);
+            }
+          }
+          enqueued += logRows.length;
 
-        const logRows = outcomes.filter(
-          (
-            row,
-          ): row is typeof row & {
-            serpKeywordId: number;
-            providerTaskId: string;
-          } =>
-            row.providerTaskId !== null && Number.isFinite(row.serpKeywordId),
-        );
-        try {
-          if (logRows.length > 0) {
-            await recordPostedBatch(plan, logRows);
+          const rejected = results.flatMap((result) =>
+            result.rejectedStatusCode === undefined
+              ? []
+              : [result.rejectedStatusCode],
+          );
+          answered += plan.postable.length;
+          refusedCodes.push(...rejected);
+          if (rejected.length > 0) {
+            // A task the provider refused inside an answer that was otherwise
+            // fine (an empty balance is 40210). Not logged, not charged, not
+            // stamped: the unit stays due and the next run tries it again.
+            log.warn(
+              {
+                rejected: rejected.length,
+                statusCodes: [...new Set(rejected)],
+              },
+              "the provider refused tasks of a posted batch",
+            );
           }
         } finally {
-          // Stamp per batch, right after it was posted and whatever the
-          // bookkeeping did: the tasks are paid for, so no later attempt may
-          // post these units again. A later batch that throws must not leave
-          // them due either.
-          await stampUnits(logRows.map((row) => row.serpKeywordId));
-        }
-
-        for (const outcome of outcomes) {
-          if (
-            outcome.providerTaskId === null &&
-            Number.isFinite(outcome.serpKeywordId)
-          ) {
-            droppedIds.push(outcome.serpKeywordId);
-          }
-        }
-        enqueued += logRows.length;
-
-        const rejected = results.flatMap((result) =>
-          result.rejectedStatusCode === undefined
-            ? []
-            : [result.rejectedStatusCode],
-        );
-        answered += plan.postable.length;
-        refusedCodes.push(...rejected);
-        if (rejected.length > 0) {
-          // A task the provider refused inside an answer that was otherwise
-          // fine (an empty balance is 40210). Not logged, not charged, not
-          // stamped: the unit stays due and the next run tries it again.
-          log.warn(
-            { rejected: rejected.length, statusCodes: [...new Set(rejected)] },
-            "the provider refused tasks of a posted batch",
-          );
+          await plan.finish();
         }
       } finally {
-        await plan.finish();
+        if (claimed) {
+          await releaseUnposted(claimed, kept, stampBefore, postedAt);
+        }
       }
     }
   } finally {
@@ -279,11 +331,11 @@ export async function enqueueSerpTasks(
   }
 
   if (untriedIds.length > 0) {
-    deferred = await deferToFollowUp(
-      "serp-enqueue",
-      untriedIds,
-      followUpOptions,
-    );
+    deferred = await deferToFollowUp("serp-enqueue", untriedIds, {
+      ...followUpOptions,
+      // A first measurement that stopped early stays one in its follow-up.
+      requested,
+    });
   }
 
   if (droppedIds.length > 0) {
@@ -303,15 +355,38 @@ export async function enqueueSerpTasks(
   };
 }
 
-const idsOf = (inputs: readonly SerpFetchInput[]): number[] =>
-  inputs
-    .map((input) => Number(input.tag.split(":")[1]))
-    .filter((id) => Number.isFinite(id));
+const unitIdOf = (input: SerpFetchInput): number =>
+  Number(input.tag.split(":")[1]);
 
-async function stampUnits(unitIds: number[]): Promise<void> {
+const idsOf = (inputs: readonly SerpFetchInput[]): number[] =>
+  inputs.map(unitIdOf).filter((id) => Number.isFinite(id));
+
+/** Gives a claimed unit that was not posted its old stamp back. Never throws. */
+async function releaseUnposted(
+  claimed: ReadonlySet<number>,
+  kept: ReadonlySet<number>,
+  stampBefore: ReadonlyMap<number, Date | null>,
+  claimedAt: Date,
+): Promise<void> {
+  for (const id of claimed) {
+    if (kept.has(id)) continue;
+    try {
+      await serpKeywordRepo.releaseClaim(
+        id,
+        stampBefore.get(id) ?? null,
+        claimedAt,
+      );
+    } catch (error) {
+      // The reconcile sweep frees a stamp nothing came of on the next day.
+      log.error({ err: error, unitId: id }, "claim not released");
+    }
+  }
+}
+
+async function stampUnits(unitIds: number[], at: Date): Promise<void> {
   if (unitIds.length === 0) return;
   try {
-    await serpKeywordRepo.updateLastEnqueuedAtByIds(unitIds, new Date());
+    await serpKeywordRepo.updateLastEnqueuedAtByIds(unitIds, at);
   } catch (error) {
     log.error({ err: error, unitIds }, "posted units not stamped");
   }
@@ -384,15 +459,18 @@ async function recordPostedBatch(
 
 /**
  * A batch whose answer never came back may be posted and billed. Stamps its
- * units (so no run posts them a second time) and puts the expected cost into
- * the books, settling the batch's reservations with it. The projects that pay
- * for the units are charged, so the days withheld for them before the post are
- * shown again. Never throws.
+ * units with the time of the post (so no run posts them a second time) and
+ * puts the expected cost into the books, settling the batch's reservations with
+ * it. The projects that pay for the units are charged, so the days withheld for
+ * them before the post are shown again. Never throws.
  */
-async function recordUnconfirmedBatch(plan: RankCheckBatchPlan): Promise<void> {
+async function recordUnconfirmedBatch(
+  plan: RankCheckBatchPlan,
+  postedAt: Date,
+): Promise<void> {
   plan.markPosted();
   const unitIds = idsOf(plan.postable);
-  await stampUnits(unitIds);
+  await stampUnits(unitIds, postedAt);
   const ledger = await recordUnconfirmedSerpTasks(
     plan.postable.map((input) => ({
       serpKeywordId: Number(input.tag.split(":")[1]),
