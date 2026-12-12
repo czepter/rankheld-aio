@@ -105,7 +105,9 @@ export type DomainOverviewResult = {
   isOwnDomain: boolean;
   /** The target host is already on the project's competitor board. */
   isCompetitor: boolean;
-  costUsd: number;
+  /** Null while owners may not see amounts. */
+  costUsd: number | null;
+  amountsVisible: boolean;
   cached: boolean;
   fetchedAt: string;
   searchCuid: string | null;
@@ -119,7 +121,9 @@ export type DomainPageAnswer<Row> = {
   total: number;
   page: number;
   pageSize: DomainPageSize;
-  costUsd: number;
+  /** Null while owners may not see amounts. */
+  costUsd: number | null;
+  amountsVisible: boolean;
   cached: boolean;
   fetchedAt: string;
   searchCuid: string | null;

@@ -1,3 +1,4 @@
+import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
 import { componentLogger } from "#server/infra/logger";
 import { getRedis } from "#server/infra/redis";
 import * as projectRepo from "#server/repositories/project.repo";
@@ -178,7 +179,8 @@ export async function fetchPaaForMcp(input: {
         },
       ];
     }),
-    costUsd: result.costUsd,
+    // Null while owners may not see amounts.
+    costUsd: (await amountsVisibleTo(input.userId)) ? result.costUsd : null,
     cached: result.cached,
     fetchedAt: result.fetchedAt.toISOString(),
     usedToday: used,

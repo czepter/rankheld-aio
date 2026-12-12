@@ -42,6 +42,12 @@ import {
   translateBacklinkFailure,
 } from "./gate";
 import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
+import {
+  confirmedCeiling,
+  confirmRequired,
+  hideEstimate,
+  hidingAmounts,
+} from "#server/services/spend/owner-amounts";
 
 import { badRequest } from "./input";
 import { ownHostOf } from "./own-domain";
@@ -109,6 +115,21 @@ export async function estimateBacklinkArchive(
   actor: Actor,
   projectCuid: string,
   interval: BacklinkArchiveInterval,
+) {
+  const estimate = await priceBacklinkArchive(actor, projectCuid, interval);
+  const visible = await amountsVisibleTo(actor);
+  return {
+    ...hideEstimate(estimate, visible),
+    seed: hideEstimate(estimate.seed, visible),
+    monthly: hideEstimate(estimate.monthly, visible),
+  };
+}
+
+/** The same with the real figures, for the checks. */
+async function priceBacklinkArchive(
+  actor: Actor,
+  projectCuid: string,
+  interval: BacklinkArchiveInterval,
 ): Promise<BacklinkArchiveEstimate> {
   const project = await requireOwnedProject(actor, projectCuid);
   await assertBacklinksEnabled();
@@ -132,7 +153,10 @@ export async function estimateBacklinkArchive(
   const seed = seedBlocked
     ? {
         ...seedPrice,
-        assumptions: [...seedPrice.assumptions, { key: "retryBlocked" as const }],
+        assumptions: [
+          ...seedPrice.assumptions,
+          { key: "retryBlocked" as const },
+        ],
       }
     : seedPrice;
   const monthly = monthlyEstimate(interval);
@@ -201,7 +225,26 @@ function seedPoints(points: readonly BacklinkHistoryPoint[], now: Date) {
 export async function setBacklinkArchive(
   actor: Actor,
   projectCuid: string,
-  input: { interval: BacklinkArchiveInterval; maxCostUsd?: number },
+  input: {
+    interval: BacklinkArchiveInterval;
+    maxCostUsd?: number;
+    /** Instead of `maxCostUsd`, by a caller who may not see amounts. */
+    confirmed?: boolean;
+  },
+): Promise<BacklinkArchiveChangeResult> {
+  return hidingAmounts(actor, () =>
+    changeBacklinkArchive(actor, projectCuid, input),
+  );
+}
+
+async function changeBacklinkArchive(
+  actor: Actor,
+  projectCuid: string,
+  input: {
+    interval: BacklinkArchiveInterval;
+    maxCostUsd?: number;
+    confirmed?: boolean;
+  },
 ): Promise<BacklinkArchiveChangeResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   if (!isBacklinkArchiveInterval(input.interval)) {
@@ -232,15 +275,16 @@ export async function setBacklinkArchive(
   }
 
   await assertBacklinksEnabled();
-  const estimate = await estimateBacklinkArchive(actor, projectCuid, interval);
-  if (input.maxCostUsd === undefined) {
-    throw new ServiceError(400, "Confirm the cost of recording first", {
-      code: "confirm_required",
-      expectedUsd: estimate.expectedUsd,
-      maxUsd: estimate.maxUsd,
-    });
+  const estimate = await priceBacklinkArchive(actor, projectCuid, interval);
+  const ceiling = confirmedCeiling(input, estimate, showAmounts);
+  if (ceiling === undefined) {
+    throw confirmRequired(
+      "Confirm the cost of recording first",
+      estimate,
+      showAmounts,
+    );
   }
-  const budget = new RunBudget(input.maxCostUsd);
+  const budget = new RunBudget(ceiling);
   budget.assertCovers(estimate.maxUsd);
 
   const version = project.backlinkArchiveVersion;

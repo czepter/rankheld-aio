@@ -1,4 +1,4 @@
-import type { CostEstimate } from "../utils/cost-estimate";
+import type { CostEstimate, ShownAmounts } from "../utils/cost-estimate";
 import type { SearchIntent } from "../utils/search-intent";
 
 /**
@@ -165,7 +165,7 @@ export type ImportPreview = {
    */
   tagLinksSkipped: number;
   /** What "fetch metrics now" would cost for the new rows. */
-  estimate: CostEstimate & { keywords: number };
+  estimate: ShownAmounts<CostEstimate & { keywords: number }>;
 };
 
 export type ImportResult = {

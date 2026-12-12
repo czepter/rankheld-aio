@@ -12,7 +12,7 @@ import type { ProviderCallContext } from "#server/services/provider/types";
 import { SpendLimitReachedError } from "#server/services/spend/errors";
 import { GAP_BLOCK_ROWS } from "~~/shared/types/competitor-research";
 
-import { forOwner } from "./owner-amounts";
+import { forOwner } from "#server/services/spend/owner-amounts";
 
 const log = componentLogger("keywordGap");
 

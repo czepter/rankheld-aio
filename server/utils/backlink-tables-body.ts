@@ -134,6 +134,7 @@ export const backlinkTablesExportBodySchema = z
     pages: z.array(z.number().int()).max(1000).optional(),
     rows: z.number().int().optional(),
     maxCostUsd: maxCostUsdInput,
+    confirmed: z.boolean().optional(),
     format: z.enum(["csv", "tsv"]),
     locale: z.enum(["de", "en"]),
   })

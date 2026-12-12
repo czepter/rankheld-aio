@@ -19,8 +19,9 @@ const CONTENT_TYPES = {
 /**
  * Export of a backlink table. `load: "loaded"` reads the pages already loaded
  * from the cache and never pays (an expired page is 409 `result_expired`).
- * `load: "all"` is "Alle laden": it needs `maxCostUsd` (400 `confirm_required`
- * with the estimate) and pays block by block under it; a failed block, a
+ * `load: "all"` is "Alle laden": it needs `maxCostUsd`, or `confirmed: true`
+ * from a caller who may not see amounts (400 `confirm_required`, with the
+ * estimate only for a caller who may see it) and pays block by block under it; a failed block, a
  * reached limit or a closed connection stops it, with the rows loaded so far,
  * `X-Export-Truncated: true` and the number of missing rows.
  */

@@ -65,7 +65,11 @@ import {
   type GapTarget,
 } from "./gap-blocks";
 import { hashSearchIdentity, recordSearch } from "./history";
-import { forOwner, ownerAmountsVisible, shownAmount } from "./owner-amounts";
+import {
+  forOwner,
+  ownerAmountsVisible,
+  shownAmount,
+} from "#server/services/spend/owner-amounts";
 import { getBrandTerms } from "./project-context";
 import { listSavedKeywordSet } from "./saved-markers";
 

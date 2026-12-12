@@ -1,3 +1,5 @@
+import { forOwner, hideEstimate } from "#server/services/spend/owner-amounts";
+import type { ShownAmounts } from "~~/shared/utils/cost-estimate";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import {
@@ -99,7 +101,8 @@ async function runPage(
       // Nothing to read back: the saved view stays the one that can be reopened.
       await recordTableSearch(r, prepared, { costUsd: billed });
     }
-    throw translateBacklinkFailure(error);
+    const refusal = translateBacklinkFailure(error);
+    throw r.showAmounts ? refusal : forOwner(refusal, false);
   }
   // The expansion of a row is a detail of the table, not the view to reopen.
   const searchCuid = await recordTableSearch(r, prepared, {
@@ -208,10 +211,15 @@ export async function estimateBacklinkTableRequest(
   actor: Actor,
   projectCuid: string,
   input: BacklinkTableEstimateInput,
-): Promise<ProviderCallEstimate | BacklinkLoadAllEstimate> {
+): Promise<
+  ShownAmounts<ProviderCallEstimate> | ShownAmounts<BacklinkLoadAllEstimate>
+> {
   const r = await resolveBacklinkRequest(actor, projectCuid, input);
   if (input.kind === "load_all") {
-    return estimateLoadAll(r, resolveLoadAll(r, input));
+    return hideEstimate(
+      await estimateLoadAll(r, resolveLoadAll(r, input)),
+      r.showAmounts,
+    );
   }
   const table = KIND_TABLE[input.kind];
   if (!table) {
@@ -224,12 +232,18 @@ export async function estimateBacklinkTableRequest(
   const estimate = await prepared.estimate(r.ctx, window);
   // A retry held back after a billed failure is not sent: say so.
   if (!estimate.cached && (await prepared.blocked(r.ctx, window))) {
-    return {
-      ...estimate,
-      assumptions: [...estimate.assumptions, { key: "retryBlocked" }],
-    };
+    return hideEstimate(
+      {
+        ...estimate,
+        assumptions: [
+          ...estimate.assumptions,
+          { key: "retryBlocked" as const },
+        ],
+      },
+      r.showAmounts,
+    );
   }
-  return estimate;
+  return hideEstimate(estimate, r.showAmounts);
 }
 
 /**

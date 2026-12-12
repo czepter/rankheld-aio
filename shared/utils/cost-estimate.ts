@@ -61,6 +61,17 @@ export type CostEstimate = {
 };
 
 /**
+ * An estimate as a project owner gets it: the amounts are null while
+ * `spend.ownersSeeAmounts` is off; units and assumptions stay.
+ */
+export type ShownAmounts<T extends { expectedUsd: number; maxUsd: number }> =
+  Omit<T, "expectedUsd" | "maxUsd"> & {
+    expectedUsd: number | null;
+    maxUsd: number | null;
+    amountsVisible: boolean;
+  };
+
+/**
  * A rank-tracking estimate response with the shared `estimate` field added. The
  * old fields stay as they are; new callers read `estimate`.
  */

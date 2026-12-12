@@ -48,5 +48,6 @@ export const backlinkArchiveBodySchema = z
   .object({
     interval: z.enum(BACKLINK_ARCHIVE_INTERVALS),
     maxCostUsd: maxCostUsdInput,
+    confirmed: z.boolean().optional(),
   })
   .strict();

@@ -43,7 +43,11 @@ import {
 
 import { resolveCompetitorMarket, marketOf } from "./competitor-market";
 import { recordSearch } from "./history";
-import { forOwner, ownerAmountsVisible, shownAmount } from "./owner-amounts";
+import {
+  forOwner,
+  ownerAmountsVisible,
+  shownAmount,
+} from "#server/services/spend/owner-amounts";
 import { getCompetitorLimit } from "./project-context";
 
 const log = componentLogger("competitorDiscovery");

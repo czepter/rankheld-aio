@@ -26,7 +26,11 @@ export const MAX_RESEARCH_SEED_LENGTH = 200;
  */
 export type KeywordResearchCoverage = "full" | "basic" | "unknown";
 
-export type MonthlySearch = { year: number; month: number; searchVolume: number };
+export type MonthlySearch = {
+  year: number;
+  month: number;
+  searchVolume: number;
+};
 
 /**
  * One keyword of a result. Every metric the provider omits is `null` (an empty
@@ -115,9 +119,10 @@ export type KeywordSeedResult = {
   cached: boolean;
   /**
    * What this seed cost in this run: its own calls, and its share of the local
-   * volume call its city batch bought. A billed failure counts.
+   * volume call its city batch bought. A billed failure counts. Null while
+   * owners may not see amounts.
    */
-  costUsd: number;
+  costUsd: number | null;
   fetchedAt: string | null;
   /** `wildcard_filtered` | `partial` (one of the seed's calls failed) */
   notice?: string;
@@ -137,8 +142,12 @@ export type KeywordResearchResult = {
   market: KeywordResearchMarket;
   /** The search asked for refined (clickstream) volumes. */
   clickstream: boolean;
-  /** Total of all calls of this run; 0 when everything came from the cache. */
-  costUsd: number;
+  /**
+   * Total of all calls of this run; 0 when everything came from the cache.
+   * Null while owners may not see amounts.
+   */
+  costUsd: number | null;
+  amountsVisible: boolean;
   seeds: KeywordSeedResult[];
   /** The seed overview call failed; the seeds' rows are unaffected. */
   overviewError?: { code: string; message: string };
@@ -189,9 +198,4 @@ export type KeywordResearchFilter = {
 };
 
 export type KeywordResearchSortKey =
-  | "keyword"
-  | "volume"
-  | "cpc"
-  | "competition"
-  | "difficulty"
-  | "intent";
+  "keyword" | "volume" | "cpc" | "competition" | "difficulty" | "intent";

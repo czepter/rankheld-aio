@@ -1,4 +1,5 @@
 import { checkSpend } from "#server/services/spend/check";
+import { hidingAmounts } from "#server/services/spend/owner-amounts";
 
 import { estimateAddKeywords, type AddEstimateInput } from "./cost-estimate";
 
@@ -22,14 +23,16 @@ export async function assertAddKeywordsAffordable(
   maxCostUsd: number | undefined,
 ): Promise<void> {
   const { estimate } = await estimateAddKeywords(project, input);
-  await checkSpend(
-    {
-      projectId: project.id,
-      userId: project.userId,
-      actorReason: null,
-      feature: "rank_tracking",
-    },
-    estimate,
-    { maxCostUsd, class: "adhoc" },
+  await hidingAmounts(project.userId, () =>
+    checkSpend(
+      {
+        projectId: project.id,
+        userId: project.userId,
+        actorReason: null,
+        feature: "rank_tracking",
+      },
+      estimate,
+      { maxCostUsd, class: "adhoc" },
+    ),
   );
 }

@@ -1,3 +1,9 @@
+import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
+import {
+  hidingAmounts,
+  shownEstimate,
+} from "#server/services/spend/owner-amounts";
+import type { ShownAmounts } from "~~/shared/utils/cost-estimate";
 import { createId } from "@paralleldrive/cuid2";
 
 import { componentLogger } from "#server/infra/logger";
@@ -259,6 +265,7 @@ function resultFromReads(reads: readonly SerpPreviewReadRow[]): StoredResult {
 }
 
 async function toDto(
+  actor: Actor,
   project: { id: number; rootUrl: string | null },
   preview: SerpPreviewRow,
   now: Date,
@@ -266,7 +273,7 @@ async function toDto(
   const ownDomain = comparableDomain(projectDomain(project.rootUrl ?? ""));
   // Read now, not stored: a competitor added after the preview is highlighted on reopening.
   const competitors = await trackedCompetitorRepo.listByProject(project.id);
-  const showAmounts = await getInstanceSetting("spend.ownersSeeAmounts");
+  const showAmounts = await amountsVisibleTo(actor);
   // While reads are open the rows are fused from the ones that arrived, so a
   // slow read does not hide results that are already paid for.
   const provisional = preview.state === "pending";
@@ -357,6 +364,14 @@ export async function estimateSerpPreview(
   actor: Actor,
   projectCuid: string,
   body: SerpPreviewRequestBody,
+): Promise<ShownAmounts<SerpPreviewEstimateDto>> {
+  return shownEstimate(actor, await priceSerpPreview(actor, projectCuid, body));
+}
+
+async function priceSerpPreview(
+  actor: Actor,
+  projectCuid: string,
+  body: SerpPreviewRequestBody,
 ): Promise<SerpPreviewEstimateDto> {
   const project = await requireOwnedProject(actor, projectCuid);
   const request = await normalizeRequest(body);
@@ -414,6 +429,17 @@ export async function startSerpPreview(
   body: SerpPreviewRequestBody,
   source: "ui" | "mcp" = "ui",
 ): Promise<StartSerpPreviewDto> {
+  return hidingAmounts(actor, () =>
+    startPreview(actor, projectCuid, body, source),
+  );
+}
+
+async function startPreview(
+  actor: Actor,
+  projectCuid: string,
+  body: SerpPreviewRequestBody,
+  source: "ui" | "mcp",
+): Promise<StartSerpPreviewDto> {
   const project = await requireOwnedProject(actor, projectCuid);
   const request = await normalizeRequest(body);
   const key = keyOf(project.id, request);
@@ -426,7 +452,7 @@ export async function startSerpPreview(
   ): Promise<StartSerpPreviewDto> => ({
     created,
     cached,
-    preview: await toDto(project, row, new Date()),
+    preview: await toDto(actor, project, row, new Date()),
   });
 
   const pending = await serpPreviewRepo.findPendingByKey(key);
@@ -616,7 +642,7 @@ export async function getSerpPreview(
       log.warn({ err: error }, "could not ask for the posted reads"),
     );
   }
-  return toDto(project, preview, new Date());
+  return toDto(actor, project, preview, new Date());
 }
 
 export async function listSerpPreviews(
@@ -641,7 +667,7 @@ export async function exportSerpPreviewRows(
   const project = await requireOwnedProject(actor, projectCuid);
   const preview = await serpPreviewRepo.findByCuid(project.id, previewCuid);
   if (!preview) throw new ServiceError(404, "Preview not found");
-  const dto = await toDto(project, preview, new Date());
+  const dto = await toDto(actor, project, preview, new Date());
   return {
     rows: dto.rows,
     date: preview.completedAt ?? preview.createdAt,

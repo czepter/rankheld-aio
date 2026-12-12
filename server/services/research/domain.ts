@@ -1,3 +1,9 @@
+import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
+import {
+  hidingAmounts,
+  shownEstimate,
+} from "#server/services/spend/owner-amounts";
+import type { ShownAmounts } from "~~/shared/utils/cost-estimate";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import type { ProjectRow } from "#server/repositories/project.repo";
@@ -398,7 +404,7 @@ export async function estimateDomainRequest(
   actor: Actor,
   projectCuid: string,
   input: DomainEstimateInput,
-): Promise<ProviderCallEstimate> {
+): Promise<ShownAmounts<ProviderCallEstimate>> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveRequest(actor, project, input);
   const priced = async <P>(
@@ -418,16 +424,30 @@ export async function estimateDomainRequest(
     }
     return estimate;
   };
-  switch (input.kind) {
-    case "overview":
-      return priced(fetchDomainRankOverview, overviewParams(r));
-    case "keywords":
-      return priced(fetchRankedKeywords, keywordsParams(r, input));
-    case "pages":
-      return priced(fetchRelevantPages, pagesParams(r, input));
-    default:
-      throw invalid("invalid_kind", "Unknown kind of estimate");
-  }
+  const price = () => {
+    switch (input.kind) {
+      case "overview":
+        return priced(fetchDomainRankOverview, overviewParams(r));
+      case "keywords":
+        return priced(fetchRankedKeywords, keywordsParams(r, input));
+      case "pages":
+        return priced(fetchRelevantPages, pagesParams(r, input));
+      default:
+        throw invalid("invalid_kind", "Unknown kind of estimate");
+    }
+  };
+  return shownEstimate(actor, await price());
+}
+
+/** A page or a total as the caller may see it: the charge only while amounts are visible. */
+async function shownCharge<T extends { costUsd: number | null }>(
+  actor: Actor,
+  result: T,
+): Promise<T> {
+  const visible = await amountsVisibleTo(actor);
+  return visible
+    ? { ...result, amountsVisible: true }
+    : { ...result, costUsd: null, amountsVisible: false };
 }
 
 function overviewParams(r: Resolved) {
@@ -560,10 +580,12 @@ export async function getDomainOverview(
 ): Promise<DomainOverviewResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveRequest(actor, project, input);
-  const result = await billed(r, viewOf("overview", {}), () =>
-    fetchDomainRankOverview(r.ctx, overviewParams(r), {
-      maxCostUsd: options.maxCostUsd,
-    }),
+  const result = await hidingAmounts(actor, () =>
+    billed(r, viewOf("overview", {}), () =>
+      fetchDomainRankOverview(r.ctx, overviewParams(r), {
+        maxCostUsd: options.maxCostUsd,
+      }),
+    ),
   );
   const answer = result.data;
   const hasData =
@@ -578,7 +600,7 @@ export async function getDomainOverview(
     resultRows: hasData ? (answer.organicKeywords ?? 0) : 0,
     view: viewOf("overview", {}),
   });
-  return {
+  return shownCharge(actor, {
     target: targetOf(r),
     market: marketOf(r),
     totalsScope: "subdomains",
@@ -594,10 +616,11 @@ export async function getDomainOverview(
       (competitor) => comparableHost(competitor.domain) === r.target.host,
     ),
     costUsd: result.costUsd,
+    amountsVisible: true,
     cached: result.cached,
     fetchedAt: result.fetchedAt.toISOString(),
     searchCuid,
-  };
+  });
 }
 
 /** Rows with the markers of the market: tracked on the board, saved in the project. */
@@ -654,6 +677,7 @@ async function keywordsPage(
     page: params.page,
     pageSize: params.pageSize as DomainPageSize,
     costUsd: result.costUsd,
+    amountsVisible: true,
     cached: result.cached,
     fetchedAt: result.fetchedAt.toISOString(),
     searchCuid,
@@ -673,7 +697,10 @@ export async function listDomainKeywords(
 ): Promise<DomainKeywordsResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveRequest(actor, project, input);
-  return keywordsPage(r, input, options);
+  return shownCharge(
+    actor,
+    await hidingAmounts(actor, () => keywordsPage(r, input, options)),
+  );
 }
 
 async function pagesPage(
@@ -700,6 +727,7 @@ async function pagesPage(
     page: params.page,
     pageSize: params.pageSize as DomainPageSize,
     costUsd: result.costUsd,
+    amountsVisible: true,
     cached: result.cached,
     fetchedAt: result.fetchedAt.toISOString(),
     searchCuid,
@@ -715,7 +743,10 @@ export async function listDomainPages(
 ): Promise<DomainPagesResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveRequest(actor, project, input);
-  return pagesPage(r, input, options);
+  return shownCharge(
+    actor,
+    await hidingAmounts(actor, () => pagesPage(r, input, options)),
+  );
 }
 
 export type DomainTableName = "keywords" | "pages";

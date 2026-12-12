@@ -8,7 +8,10 @@ import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { assertProviderConfigured } from "#server/services/provider/configured";
-import { CostAboveMaxError } from "#server/services/provider/errors";
+import {
+  COST_ABOVE_MAX_CODE,
+  CostAboveMaxError,
+} from "#server/services/provider/errors";
 import type {
   AdsKeywordRow,
   ProviderKeywordRow,
@@ -28,6 +31,12 @@ import type {
 import { groupVariants } from "~~/shared/utils/keyword-research";
 import { PROVIDER_FEATURES } from "~~/shared/utils/provider-features";
 import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
+import {
+  COST_ABOVE_MAX_HIDDEN,
+  hidingAmounts,
+  shownEstimate,
+} from "#server/services/spend/owner-amounts";
+import type { ShownAmounts } from "~~/shared/utils/cost-estimate";
 import { KEYWORD_RESEARCH_PRICES_AS_OF } from "~~/shared/utils/serp-cost-prices";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 
@@ -130,10 +139,42 @@ export async function estimateKeywordResearch(
   actor: Actor,
   projectCuid: string,
   input: KeywordResearchInput,
-): Promise<KeywordResearchEstimate> {
+): Promise<ShownAmounts<KeywordResearchEstimate>> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveSearch(actor, project, input);
-  return estimateResolved(r);
+  return shownEstimate(actor, await estimateResolved(r));
+}
+
+/**
+ * A run's answer as the caller may see it: without amounts, the charges are
+ * null and a refused seed names no price.
+ */
+async function shownResult<T extends Omit<KeywordResearchResult, "search">>(
+  actor: Actor,
+  built: T,
+): Promise<T> {
+  if (await amountsVisibleTo(actor)) return { ...built, amountsVisible: true };
+  const worded = (error: { code: string; message: string }) =>
+    error.code === COST_ABOVE_MAX_CODE
+      ? { code: error.code, message: COST_ABOVE_MAX_HIDDEN }
+      : error;
+  return {
+    ...built,
+    amountsVisible: false,
+    costUsd: null,
+    seeds: built.seeds.map((seed) => ({
+      ...seed,
+      costUsd: null,
+      ...(seed.error ? { error: worded(seed.error) } : {}),
+      ...(seed.partialError ? { partialError: worded(seed.partialError) } : {}),
+    })),
+    ...(built.overviewError
+      ? { overviewError: worded(built.overviewError) }
+      : {}),
+    ...(built.localVolumeError
+      ? { localVolumeError: worded(built.localVolumeError) }
+      : {}),
+  };
 }
 
 /** Every answer of the seed is in the cache (or the seed needs none). */
@@ -196,7 +237,10 @@ async function estimateResolved(
   localBatches?: string[][],
 ): Promise<KeywordResearchEstimate> {
   const batches = localBatches ?? (await storedBatchesOf(r));
-  return estimateOf(r, await assemble(r, peekExecutor, { localBatches: batches }));
+  return estimateOf(
+    r,
+    await assemble(r, peekExecutor, { localBatches: batches }),
+  );
 }
 
 function roundCost(value: number): number {
@@ -225,7 +269,8 @@ function cachedUntilOf(assembly: Assembly): Date | null {
     }
   };
   const openable = assembly.seeds.filter(
-    (seed) => !seed.error && seedOutcomes(seed).every((o) => o.kind !== "error"),
+    (seed) =>
+      !seed.error && seedOutcomes(seed).every((o) => o.kind !== "error"),
   );
   if (openable.length === 0) return null;
   for (const seed of openable) consider(seedOutcomes(seed));
@@ -265,7 +310,8 @@ function errorInfo(error: ServiceError) {
       : `http_${error.statusCode}`;
   return {
     code,
-    message: error.statusCode < 500 ? error.message : "The data provider failed",
+    message:
+      error.statusCode < 500 ? error.message : "The data provider failed",
   };
 }
 
@@ -285,10 +331,15 @@ function costOf(outcomes: readonly Outcome<unknown>[]): number {
   }, 0);
 }
 
+/** The answer of a run with its real charge; `shownResult` words it for the caller. */
+type BuiltResult = Omit<KeywordResearchResult, "search" | "costUsd"> & {
+  costUsd: number;
+};
+
 async function buildSeeds(
   r: ResolvedSearch,
   assembly: Assembly,
-): Promise<Omit<KeywordResearchResult, "search">> {
+): Promise<BuiltResult> {
   // A city or region shows Google Ads values only. A seed whose local call did
   // not happen or failed has empty cells, never the national numbers.
   const isLocalMarket = r.market.coverage === "full" && r.market.isLocal;
@@ -329,7 +380,15 @@ async function buildSeeds(
 
     const overviewRow = assembly.overview?.byKeyword.get(seed.seed);
     const overview: KeywordSeedOverview | null = overviewRow
-      ? (({ volume, cpc, competition, difficulty, intent, monthlySearches, clickstream }) => ({
+      ? (({
+          volume,
+          cpc,
+          competition,
+          difficulty,
+          intent,
+          monthlySearches,
+          clickstream,
+        }) => ({
           volume,
           cpc,
           competition,
@@ -380,6 +439,7 @@ async function buildSeeds(
     coverage: r.market.coverage,
     market: marketOf(r),
     clickstream: r.clickstream,
+    amountsVisible: true,
     // Everything this run paid: answers and billed failures alike.
     costUsd: roundCost(costOf(allOutcomes(assembly))),
     seeds,
@@ -400,9 +460,10 @@ function incompleteSeedsOf(assembly: Assembly): string[] {
     .map((seed) => seed.seed);
 }
 
-async function recordKeywordSearch(  r: ResolvedSearch,
+async function recordKeywordSearch(
+  r: ResolvedSearch,
   assembly: Assembly,
-  built: Omit<KeywordResearchResult, "search">,
+  built: BuiltResult,
 ): Promise<string> {
   const params = storedParams(r);
   const cachedUntil = cachedUntilOf(assembly);
@@ -446,6 +507,24 @@ export async function runKeywordResearch(
   projectCuid: string,
   input: KeywordResearchInput,
   options: { maxCostUsd?: number } = {},
+): Promise<KeywordResearchResult> {
+  return hidingAmounts(actor, async () => {
+    const { search, ...built } = await runSearch(
+      actor,
+      projectCuid,
+      input,
+      options,
+    );
+    return { search, ...(await shownResult(actor, built)) };
+  });
+}
+
+/** The run itself, with the real figures. */
+async function runSearch(
+  actor: Actor,
+  projectCuid: string,
+  input: KeywordResearchInput,
+  options: { maxCostUsd?: number },
 ): Promise<KeywordResearchResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveSearch(actor, project, input);
@@ -506,7 +585,8 @@ function summaryOf(
     costUsd: showAmounts ? row.costUsd : null,
     createdAt: row.createdAt.toISOString(),
     lastOpenedAt: row.lastRunAt.toISOString(),
-    cachedUntil: until && until.getTime() > now.getTime() ? until.toISOString() : null,
+    cachedUntil:
+      until && until.getTime() > now.getTime() ? until.toISOString() : null,
     incompleteSeeds: params.incompleteSeeds ?? [],
   };
 }
@@ -546,13 +626,13 @@ export type OpenedSearch =
         seeds: string[];
         localVolumes: string[];
         overview: boolean;
-        estimate: KeywordResearchEstimate;
+        estimate: ShownAmounts<KeywordResearchEstimate>;
       } | null;
     }
   | {
       expired: true;
       search: { cuid: string };
-      estimate: KeywordResearchEstimate;
+      estimate: ShownAmounts<KeywordResearchEstimate>;
     };
 
 /**
@@ -607,7 +687,7 @@ export async function openResearchSearch(
     return {
       expired: true,
       search: { cuid: row.cuid },
-      estimate: estimateOf(r, assembly),
+      estimate: await shownEstimate(actor, estimateOf(r, assembly)),
     };
   }
   await researchSearchRepo.touch(row.id);
@@ -618,17 +698,23 @@ export async function openResearchSearch(
     missingSeeds.length === 0 && localMissing.length === 0 && !overviewMissing;
   return {
     expired: false,
-    result: { search: { cuid: row.cuid }, ...built },
+    result: {
+      search: { cuid: row.cuid },
+      ...(await shownResult(actor, built)),
+    },
     missing: nothingMissing
       ? null
       : {
           seeds: missingSeeds.map((seed) => seed.seed),
           localVolumes: localMissing.map((seed) => seed.seed),
           overview: overviewMissing,
-          estimate: estimateOf(r, {
-            ...assembly,
-            seeds: [...missingSeeds, ...localMissing],
-          }),
+          estimate: await shownEstimate(
+            actor,
+            estimateOf(r, {
+              ...assembly,
+              seeds: [...missingSeeds, ...localMissing],
+            }),
+          ),
         },
   };
 }

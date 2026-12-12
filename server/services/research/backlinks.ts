@@ -37,7 +37,6 @@ import type {
 import { estimateBacklinkArchive } from "#server/services/backlinks/archive";
 import { translator } from "~~/shared/utils/messages";
 import type {
-  BacklinkArchiveEstimate,
   BacklinkEstimateKind,
   BacklinkHistoryResult,
   BacklinkMissingPart,
@@ -62,6 +61,11 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 import de from "~~/i18n/locales/de";
 
 import { recordSearch } from "./history";
+import {
+  hideEstimate,
+  hidingAmounts,
+} from "#server/services/spend/owner-amounts";
+import type { ShownAmounts } from "~~/shared/utils/cost-estimate";
 
 const log = componentLogger("backlinkResearch");
 
@@ -125,20 +129,29 @@ export async function estimateBacklinkRequest(
   actor: Actor,
   projectCuid: string,
   input: BacklinkEstimateInput,
-): Promise<ProviderCallEstimate | BacklinkArchiveEstimate> {
+): Promise<
+  | ShownAmounts<ProviderCallEstimate>
+  | Awaited<ReturnType<typeof estimateBacklinkArchive>>
+> {
   switch (input.kind) {
     case "summary": {
       const r = await resolveBacklinkRequest(actor, projectCuid, input);
-      return withRetryBlocked(fetchBacklinkSummary, r.ctx, {
-        target: r.requestTarget,
-        includeSpam: r.includeSpam,
-      });
+      return hideEstimate(
+        await withRetryBlocked(fetchBacklinkSummary, r.ctx, {
+          target: r.requestTarget,
+          includeSpam: r.includeSpam,
+        }),
+        r.showAmounts,
+      );
     }
     case "history": {
       const r = await resolveBacklinkRequest(actor, projectCuid, input, {
         history: true,
       });
-      return withRetryBlocked(fetchBacklinkHistory, r.ctx, historyParams(r));
+      return hideEstimate(
+        await withRetryBlocked(fetchBacklinkHistory, r.ctx, historyParams(r)),
+        r.showAmounts,
+      );
     }
     case "archive": {
       if (!isBacklinkArchiveInterval(input.interval)) {
@@ -404,6 +417,17 @@ export async function getBacklinkSummary(
   input: BacklinkSummaryInput,
   options: BacklinkCallOptions = {},
 ): Promise<BacklinkSummaryResult> {
+  return hidingAmounts(actor, () =>
+    runBacklinkSummary(actor, projectCuid, input, options),
+  );
+}
+
+async function runBacklinkSummary(
+  actor: Actor,
+  projectCuid: string,
+  input: BacklinkSummaryInput,
+  options: BacklinkCallOptions,
+): Promise<BacklinkSummaryResult> {
   const r = await resolveBacklinkRequest(actor, projectCuid, input);
   const budget = new RunBudget(options.maxCostUsd);
   const run = await runParts(r, ["summary"], budget);
@@ -426,6 +450,17 @@ export async function getBacklinkHistory(
   projectCuid: string,
   input: BacklinkHistoryInput,
   options: BacklinkCallOptions = {},
+): Promise<BacklinkHistoryResult> {
+  return hidingAmounts(actor, () =>
+    runBacklinkHistory(actor, projectCuid, input, options),
+  );
+}
+
+async function runBacklinkHistory(
+  actor: Actor,
+  projectCuid: string,
+  input: BacklinkHistoryInput,
+  options: BacklinkCallOptions,
 ): Promise<BacklinkHistoryResult> {
   // The history has no spam switch: the run leaves the stored one alone.
   const r = await resolveBacklinkRequest(actor, projectCuid, input, {
@@ -456,6 +491,17 @@ export async function getBacklinkOverview(
   projectCuid: string,
   input: BacklinkSummaryInput,
   options: BacklinkCallOptions = {},
+): Promise<BacklinkOverviewResult> {
+  return hidingAmounts(actor, () =>
+    runBacklinkOverview(actor, projectCuid, input, options),
+  );
+}
+
+async function runBacklinkOverview(
+  actor: Actor,
+  projectCuid: string,
+  input: BacklinkSummaryInput,
+  options: BacklinkCallOptions,
 ): Promise<BacklinkOverviewResult> {
   const r = await resolveBacklinkRequest(actor, projectCuid, input);
   const parts: BacklinkPart[] = ["summary"];

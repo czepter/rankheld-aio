@@ -1,3 +1,7 @@
+import {
+  hidingAmounts,
+  shownEstimate,
+} from "#server/services/spend/owner-amounts";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleepMs } from "node:timers/promises";
 
@@ -42,7 +46,7 @@ import { ProviderError } from "#server/services/provider/errors";
 import type { ProviderCallContext } from "#server/services/provider/types";
 import { checkSpend } from "#server/services/spend/check";
 import { queues } from "#server/workers/queues";
-import type { CostEstimate } from "~~/shared/utils/cost-estimate";
+import type { CostEstimate, ShownAmounts } from "~~/shared/utils/cost-estimate";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 import type {
   RefreshEstimate,
@@ -308,10 +312,10 @@ export async function estimateMetricsRefresh(
   actor: Actor,
   projectCuid: string,
   input: RefreshInput,
-): Promise<RefreshEstimate> {
+): Promise<ShownAmounts<RefreshEstimate>> {
   const project = await requireOwnedProject(actor, projectCuid);
   const plan = await planRefresh(project, await resolveKeys(project, input));
-  return estimatePlan(actor, project, plan);
+  return shownEstimate(actor, await estimatePlan(actor, project, plan));
 }
 
 /** The price of fetching metrics for given keywords, for the import preview. */
@@ -319,8 +323,9 @@ export async function estimateRefreshForKeys(
   actor: Actor,
   project: ProjectRow,
   keys: readonly MarketKey[],
-): Promise<RefreshEstimate> {
-  return estimatePlan(actor, project, await planRefresh(project, keys));
+): Promise<ShownAmounts<RefreshEstimate>> {
+  const plan = await planRefresh(project, keys);
+  return shownEstimate(actor, await estimatePlan(actor, project, plan));
 }
 
 // ---------------------------------------------------------------------------
@@ -400,10 +405,12 @@ export async function checkRefresh(
   // Also when everything is cached and the estimate is 0: the cache may
   // expire before the job runs, and then a paid call is possible.
   assertProviderConfigured();
-  await checkSpend(spendContext(actor, project), estimate, {
-    maxCostUsd: options.maxCostUsd,
-    class: "adhoc",
-  });
+  await hidingAmounts(actor, () =>
+    checkSpend(spendContext(actor, project), estimate, {
+      maxCostUsd: options.maxCostUsd,
+      class: "adhoc",
+    }),
+  );
   return { plan, estimate };
 }
 

@@ -1,3 +1,8 @@
+import {
+  confirmedCeiling,
+  confirmRequired,
+  hidingAmounts,
+} from "#server/services/spend/owner-amounts";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import {
@@ -62,6 +67,8 @@ export type BacklinkTableExportInput = BacklinkAnyTableInput & {
   /** `all`: the rows the user confirmed. */
   rows?: number;
   maxCostUsd?: number;
+  /** `all`, instead of `maxCostUsd`, by a caller who may not see amounts. */
+  confirmed?: boolean;
   format: "csv" | "tsv";
   locale: "de" | "en";
 };
@@ -221,18 +228,24 @@ export async function exportBacklinkTable(
 
   if (input.load === "all") {
     const plan = resolveLoadAll(r, input);
-    if (input.maxCostUsd === undefined) {
-      const estimate = await estimateLoadAll(r, plan);
-      throw new ServiceError(400, "Confirm the cost of loading first", {
-        code: "confirm_required",
-        expectedUsd: estimate.expectedUsd,
-        maxUsd: estimate.maxUsd,
-      });
+    const estimate =
+      input.maxCostUsd === undefined ? await estimateLoadAll(r, plan) : null;
+    const ceiling = estimate
+      ? confirmedCeiling(input, estimate, r.showAmounts)
+      : input.maxCostUsd;
+    if (ceiling === undefined) {
+      throw confirmRequired(
+        "Confirm the cost of loading first",
+        estimate!,
+        r.showAmounts,
+      );
     }
-    const run = await runLoadAll(r, plan, {
-      maxCostUsd: input.maxCostUsd,
-      clientGone: options.clientGone,
-    });
+    const run = await hidingAmounts(actor, () =>
+      runLoadAll(r, plan, {
+        maxCostUsd: ceiling,
+        clientGone: options.clientGone,
+      }),
+    );
     rows = run.rows;
     total = run.total;
     missing = run.missing;
