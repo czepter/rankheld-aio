@@ -5,6 +5,7 @@ import { inTransaction } from "#server/repositories/transaction.repo";
 import type { Actor } from "#server/services/context";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
+import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { canonicalJson } from "#server/services/provider/cache-key";
 import {
@@ -53,7 +54,7 @@ export async function recordSearch(
       params: input.params,
       paramsHash: hashSearchIdentity(input.identity ?? input.params),
       label: input.label,
-      resultRows: input.resultRows ?? 0,
+      resultRows: input.resultRows,
       costUsd: input.costUsd ?? 0,
     });
     await researchSearchRepo.trimToNewest(
@@ -67,6 +68,7 @@ export async function recordSearch(
 
 export function toSearchSummary(
   row: researchSearchRepo.ResearchSearchRow,
+  showAmounts: boolean,
 ): ResearchSearchSummary {
   return {
     cuid: row.cuid,
@@ -74,7 +76,7 @@ export function toSearchSummary(
     label: row.label,
     params: row.params,
     resultRows: row.resultRows,
-    costUsd: row.costUsd,
+    costUsd: showAmounts ? row.costUsd : null,
     createdAt: row.createdAt.toISOString(),
     lastRunAt: row.lastRunAt.toISOString(),
   };
@@ -97,7 +99,8 @@ export async function listSearches(
     kind,
     RESEARCH_HISTORY_LIMIT,
   );
-  return rows.map(toSearchSummary);
+  const showAmounts = await amountsVisibleTo(actor);
+  return rows.map((row) => toSearchSummary(row, showAmounts));
 }
 
 /** Removes one entry. Another project's entry is a 404, like a missing one. */

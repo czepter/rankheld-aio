@@ -6,7 +6,9 @@ import {
   recordUnconfirmedVolumeBatch,
 } from "#server/services/provider/task-ledger";
 import { toJobError } from "../lib/job-failures";
+import { createSkipCollector } from "#server/services/serp/enqueue-spend";
 import { selectPendingVolumeUnits as defaultSelectPending } from "#server/services/serp/volume-pending";
+import { planVolumeBatch } from "#server/services/serp/volume-spend";
 
 // Keywords Data supports up to 1000 keywords per task. A flat 1000-input batch
 // guarantees no single loc+lang task exceeds the cap, since buildVolumeTaskPostBody
@@ -27,6 +29,8 @@ type VolumeProvider = {
 export type SerpVolumeEnqueueDeps = {
   selectPendingVolumeUnits?: typeof defaultSelectPending;
   provider?: VolumeProvider;
+  /** The spend guard; tests pass one that admits everything. */
+  planBatch?: typeof planVolumeBatch;
 };
 
 /**
@@ -34,6 +38,10 @@ export type SerpVolumeEnqueueDeps = {
  * triples that lack current-month volume. Fed by the daily cron (all active) or
  * the on-add hook (explicit serpKeywordIds). The month-guard lives in
  * selectPendingVolumeUnits, so both paths are idempotent within a calendar month.
+ *
+ * Scheduled spend (RANKH-43): each batch is held against the limits before it
+ * is posted (`planVolumeBatch`); groups the limits refuse are skipped and
+ * recorded, and picked up by the next run that fits.
  */
 export async function processSerpVolumeEnqueue(
   job: SerpVolumeEnqueueJob,
@@ -41,6 +49,7 @@ export async function processSerpVolumeEnqueue(
 ): Promise<{ enqueued: number }> {
   const selectPending = deps.selectPendingVolumeUnits ?? defaultSelectPending;
   const provider = deps.provider ?? new DataForSeoSerpProvider();
+  const planBatch = deps.planBatch ?? planVolumeBatch;
 
   const ids = job.data?.serpKeywordIds;
   const explicitIds = Array.isArray(ids) && ids.length > 0;
@@ -55,25 +64,35 @@ export async function processSerpVolumeEnqueue(
   }));
 
   let enqueued = 0;
+  const skips = createSkipCollector("search_volume");
   for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
-    const batch = inputs.slice(i, i + BATCH_SIZE);
-    let tasks: VolumeTaskPost[];
+    const plan = await planBatch(inputs.slice(i, i + BATCH_SIZE), skips);
     try {
-      tasks = await provider.enqueueVolume(batch);
-    } catch (error) {
-      // No answer, but the tasks may be posted and billed: count the money and
-      // do not let a job retry post them again. The reconcile sweep imports
-      // them when they turn up.
-      if (error instanceof ProviderError && error.possiblyBilled) {
-        await recordUnconfirmedVolumeBatch(batch);
+      if (plan.postable.length === 0) continue;
+      let tasks: VolumeTaskPost[];
+      try {
+        tasks = await provider.enqueueVolume(plan.postable);
+      } catch (error) {
+        // No answer, but the tasks may be posted and billed: count the money
+        // and do not let a job retry post them again. The reconcile sweep
+        // imports them when they turn up.
+        if (error instanceof ProviderError && error.possiblyBilled) {
+          plan.markPosted();
+          await recordUnconfirmedVolumeBatch(plan.postable, plan.settle);
+        }
+        throw toJobError(error);
       }
-      throw toJobError(error);
+      if (tasks.length > 0) plan.markPosted();
+      // Posted and billed: one ledger entry per task, charged to the projects
+      // that pay for it. When something could not be written the reservations
+      // stay open (they expire on their own) instead of being given back.
+      await recordPostedVolumeTasks(tasks, plan.settle, plan.payersByGroup);
+      enqueued += plan.postable.length;
+    } finally {
+      await plan.finish();
     }
-    // Posted and billed: one ledger entry per task, charged to the projects
-    // that track its keywords.
-    await recordPostedVolumeTasks(tasks);
-    enqueued += batch.length;
   }
+  await skips.flush(new Date());
 
   return { enqueued };
 }

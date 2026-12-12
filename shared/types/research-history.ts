@@ -29,7 +29,8 @@ export type ResearchSearchSummary = {
   /** What was asked, without paging: the UI builds a localised text from it. */
   params: unknown;
   resultRows: number;
-  costUsd: number;
+  /** What the search cost in total; null while owners may not see amounts (`spend.ownersSeeAmounts` off). */
+  costUsd: number | null;
   createdAt: string;
   lastRunAt: string;
 };

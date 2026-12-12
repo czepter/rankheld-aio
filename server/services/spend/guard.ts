@@ -1,5 +1,6 @@
 import { componentLogger } from "#server/infra/logger";
 import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
+import * as userRepo from "#server/repositories/user.repo";
 import { inTransaction } from "#server/repositories/transaction.repo";
 import {
   registerDefaultSpendGuard,
@@ -14,7 +15,7 @@ import {
   type CostEstimate,
 } from "~~/shared/utils/cost-estimate";
 
-import type { SpendLimitReachedError, SpendScope } from "./errors";
+import { SpendLimitReachedError, type SpendScope } from "./errors";
 import {
   RESERVATION_TTL_MS,
   fits,
@@ -23,7 +24,7 @@ import {
   loadSpendSettings,
   resolveProjectLimits,
 } from "./limits";
-import { notifyThresholds } from "./notify";
+import { notifyRefusal, notifyThresholds } from "./notify";
 
 const log = componentLogger("spendGuard");
 
@@ -48,10 +49,19 @@ function reservedAmounts(ctx: SpendContext, maxUsd: number) {
 async function projectLimitOf(
   projectId: number | null,
   defaultUsd: number | null,
-): Promise<number | null> {
-  if (projectId === null) return null;
-  const limits = await resolveProjectLimits([projectId], defaultUsd);
-  return limits.get(projectId)?.limitUsd ?? null;
+  defaultInvalid: boolean,
+): Promise<{ limitUsd: number | null; defaultInvalid: boolean }> {
+  if (projectId === null) return { limitUsd: null, defaultInvalid: false };
+  const limits = await resolveProjectLimits(
+    [projectId],
+    defaultUsd,
+    defaultInvalid,
+  );
+  const limit = limits.get(projectId);
+  return {
+    limitUsd: limit?.limitUsd ?? null,
+    defaultInvalid: limit?.defaultInvalid === true,
+  };
 }
 
 async function evaluate(
@@ -61,19 +71,27 @@ async function evaluate(
   now: Date,
 ): Promise<{ applies: boolean; error: SpendLimitReachedError | null }> {
   const settings = await loadSpendSettings();
-  const projectMonth = await projectLimitOf(
+  const project = await projectLimitOf(
     ctx.projectId,
     settings.projectMonthlyDefaultUsd,
+    settings.invalidLimits.has("project_month"),
   );
   const limits = {
-    projectMonth,
+    projectMonth: project.limitUsd,
     instanceDay: settings.instanceDailyUsd,
     instanceMonth: settings.instanceMonthlyUsd,
   };
+  // A limit stored in an invalid form counts as set for ad-hoc requests.
+  const invalidScopes = new Set(
+    [...settings.invalidLimits].filter(
+      (scope) => scope !== "project_month" || project.defaultInvalid,
+    ),
+  );
   if (
     limits.projectMonth === null &&
     limits.instanceDay === null &&
-    limits.instanceMonth === null
+    limits.instanceMonth === null &&
+    !(klass === "adhoc" && invalidScopes.size > 0)
   ) {
     return { applies: false, error: null };
   }
@@ -96,6 +114,7 @@ async function evaluate(
       limits,
       klass,
       settings.adhocCeilingPercent,
+      invalidScopes,
     ),
   };
 }
@@ -111,7 +130,13 @@ export type RankCheckItem = {
 
 export type RankCheckDecision = {
   unitId: number;
-  /** Projects that pay for the task. Empty: the unit is not posted. */
+  /**
+   * Whether the task may be posted: the instance limits hold and, when it has
+   * trackers, at least one of them is within its limit. A task nobody tracks
+   * (a search volume group for an untracked keyword) needs only the instance.
+   */
+  admitted: boolean;
+  /** Projects that pay for the task. May be empty for an admitted untracked task. */
   payers: number[];
   /** Projects left out, with the limit that held them back. */
   refused: { projectId: number; scope: SpendScope }[];
@@ -128,7 +153,8 @@ export type RankCheckReservation = {
 };
 
 /**
- * Reserves one batch of rank checks (class `scheduled`). One reservation per
+ * Reserves one batch of scheduled tasks (class `scheduled`); rank checks by
+ * default, search volume groups with `feature: "search_volume"`. One reservation per
  * paying project for that project's charge, and one without a project for the
  * provider cost of the posted tasks, so a task shared by several projects
  * counts once against the instance limits.
@@ -140,6 +166,7 @@ export type RankCheckReservation = {
 async function reserveRankChecks(
   items: readonly RankCheckItem[],
   now: Date = new Date(),
+  feature: "rank_tracking" | "search_volume" = "rank_tracking",
 ): Promise<RankCheckReservation> {
   const decisions = new Map<number, RankCheckDecision>();
   const settings = await loadSpendSettings();
@@ -165,6 +192,7 @@ async function reserveRankChecks(
     for (const item of items) {
       decisions.set(item.unitId, {
         unitId: item.unitId,
+        admitted: true,
         payers: item.charges.map((c) => c.projectId),
         refused: [],
         instanceScope: null,
@@ -187,6 +215,7 @@ async function reserveRankChecks(
     for (const item of items) {
       const decision: RankCheckDecision = {
         unitId: item.unitId,
+        admitted: false,
         payers: [],
         refused: [],
         instanceScope: null,
@@ -242,7 +271,11 @@ async function reserveRankChecks(
           });
         }
       }
-      if (decision.payers.length === 0) continue;
+      // A rank check nobody tracks is not posted; a search volume group for an
+      // untracked keyword is (the instance pays), when the instance limits hold.
+      const needsPayer = feature === "rank_tracking" || item.charges.length > 0;
+      if (needsPayer && decision.payers.length === 0) continue;
+      decision.admitted = true;
 
       for (const charge of item.charges) {
         if (!decision.payers.includes(charge.projectId)) continue;
@@ -271,7 +304,7 @@ async function reserveRankChecks(
       const id = await spendReservationRepo.insert({
         projectId,
         userId: null,
-        feature: "rank_tracking",
+        feature,
         class: "scheduled",
         reservedUsd: roundLedgerUsd(total),
         reservedActualUsd: 0,
@@ -284,7 +317,7 @@ async function reserveRankChecks(
       const id = await spendReservationRepo.insert({
         projectId: null,
         userId: null,
-        feature: "rank_tracking",
+        feature,
         class: "scheduled",
         reservedUsd: 0,
         reservedActualUsd: roundLedgerUsd(actualTotal),
@@ -351,6 +384,107 @@ async function notifyRankChecks(
   const projectIds = [...reservation.projectReservations.keys()];
   for (const projectId of projectIds) await notifyThresholds(projectId);
   if (reservation.systemReservationId !== null) await notifyThresholds(null);
+
+  // The first refusal of a scope in a period sends the 100 % mail.
+  const refused = new Map<
+    string,
+    { scope: SpendScope; projectId: number | null }
+  >();
+  for (const decision of reservation.decisions.values()) {
+    for (const entry of decision.refused) {
+      refused.set(`${entry.scope}:${entry.projectId}`, {
+        scope: entry.scope,
+        projectId: entry.projectId,
+      });
+    }
+    if (decision.instanceScope !== null && decision.refused.length === 0) {
+      refused.set(`${decision.instanceScope}:null`, {
+        scope: decision.instanceScope,
+        projectId: null,
+      });
+    }
+  }
+  for (const { scope, projectId } of refused.values()) {
+    try {
+      await notifyRefusal(scope, scope === "project_month" ? projectId : null);
+    } catch (error) {
+      log.warn({ err: error }, "spend refusal notification failed");
+    }
+  }
+}
+
+/**
+ * What the requester may read in the refusal. An admin reads every figure; an
+ * owner reads the project's own figures only while `spend.ownersSeeAmounts` is
+ * on, and never an instance figure. A request without a user (system work) has
+ * no reader, so it gets the least.
+ */
+async function refusalFor(
+  error: unknown,
+  userId: string | null,
+): Promise<unknown> {
+  if (!(error instanceof SpendLimitReachedError)) return error;
+  try {
+    if (
+      userId !== null &&
+      (await userRepo.findById(userId))?.role === "admin"
+    ) {
+      return error.withVisibility("all");
+    }
+    const settings = await loadSpendSettings();
+    return error.withVisibility(settings.ownersSeeAmounts ? "project" : "none");
+  } catch (lookupError) {
+    log.warn({ err: lookupError }, "could not look up who reads a refusal");
+    return error;
+  }
+}
+
+/** The first refusal of a scope in a period sends the 100 % mail; never fails the caller. */
+async function mailRefusal(
+  error: unknown,
+  projectId: number | null,
+): Promise<void> {
+  if (!(error instanceof SpendLimitReachedError)) return;
+  try {
+    await notifyRefusal(error.scope, projectId);
+  } catch (mailError) {
+    log.warn({ err: mailError }, "spend refusal notification failed");
+  }
+}
+
+async function reserveWithinLimits(
+  ctx: SpendContext,
+  estimate: CostEstimate,
+  options: { class: SpendClass },
+): Promise<SpendReservation> {
+  const now = new Date();
+  const settings = await loadSpendSettings();
+  const project = await projectLimitOf(
+    ctx.projectId,
+    settings.projectMonthlyDefaultUsd,
+    settings.invalidLimits.has("project_month"),
+  );
+  const none =
+    project.limitUsd === null &&
+    settings.instanceDailyUsd === null &&
+    settings.instanceMonthlyUsd === null &&
+    settings.invalidLimits.size === 0;
+  if (none) return { id: null, projectId: ctx.projectId };
+
+  return inTransaction(async () => {
+    await spendReservationRepo.lockInstance();
+    const outcome = await evaluate(ctx, estimate.maxUsd, options.class, now);
+    if (outcome.error) throw outcome.error;
+    const id = await spendReservationRepo.insert({
+      projectId: ctx.projectId,
+      userId: ctx.userId,
+      feature: ctx.feature,
+      class: options.class,
+      ...reservedAmounts(ctx, roundLedgerUsd(estimate.maxUsd)),
+      expiresAt: new Date(now.getTime() + RESERVATION_TTL_MS),
+    });
+    return { id, projectId: ctx.projectId };
+  });
 }
 
 export const spendGuard: SpendGuard & {
@@ -365,32 +499,12 @@ export const spendGuard: SpendGuard & {
   notifyRankChecks: typeof notifyRankChecks;
 } = {
   async reserve(ctx, estimate, options) {
-    const now = new Date();
-    const settings = await loadSpendSettings();
-    const projectMonth = await projectLimitOf(
-      ctx.projectId,
-      settings.projectMonthlyDefaultUsd,
-    );
-    const none =
-      projectMonth === null &&
-      settings.instanceDailyUsd === null &&
-      settings.instanceMonthlyUsd === null;
-    if (none) return { id: null, projectId: ctx.projectId };
-
-    return inTransaction(async () => {
-      await spendReservationRepo.lockInstance();
-      const outcome = await evaluate(ctx, estimate.maxUsd, options.class, now);
-      if (outcome.error) throw outcome.error;
-      const id = await spendReservationRepo.insert({
-        projectId: ctx.projectId,
-        userId: ctx.userId,
-        feature: ctx.feature,
-        class: options.class,
-        ...reservedAmounts(ctx, roundLedgerUsd(estimate.maxUsd)),
-        expiresAt: new Date(now.getTime() + RESERVATION_TTL_MS),
-      });
-      return { id, projectId: ctx.projectId };
-    });
+    try {
+      return await reserveWithinLimits(ctx, estimate, options);
+    } catch (error) {
+      await mailRefusal(error, ctx.projectId);
+      throw await refusalFor(error, ctx.userId);
+    }
   },
 
   async settle(
@@ -427,7 +541,10 @@ export const spendGuard: SpendGuard & {
   /** The up-front check: the limits, without holding anything. Throws `spend_limit_reached`. */
   async check(ctx, estimate, klass) {
     const outcome = await evaluate(ctx, estimate.maxUsd, klass, new Date());
-    if (outcome.error) throw outcome.error;
+    if (outcome.error) {
+      await mailRefusal(outcome.error, ctx.projectId);
+      throw await refusalFor(outcome.error, ctx.userId);
+    }
   },
 
   reserveRankChecks,

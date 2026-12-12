@@ -1,13 +1,13 @@
 import * as projectSpendLimitRepo from "#server/repositories/project-spend-limit.repo";
-import * as providerCostRepo from "#server/repositories/provider-cost.repo";
-import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
 import * as spendSkipRepo from "#server/repositories/spend-skip.repo";
+import type { SpendSkipRow } from "#server/repositories/spend-skip.repo";
 import { asSystem } from "#server/services/context";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 
 import type { SpendScope } from "./errors";
 import {
+  loadCommitted,
   loadSpendSettings,
   resolveProjectLimits,
   spendPeriods,
@@ -26,9 +26,6 @@ import {
 /** From this share of the limit on, the state is `warning`. */
 export const SPEND_WARNING_RATIO = 0.8;
 
-/** A skip counts as current for this long after the run that made it. */
-const SKIP_CURRENT_MS = 48 * 60 * 60 * 1000;
-
 export type ProjectSpendState = "ok" | "warning" | "reached";
 
 export type ProjectSpend = {
@@ -43,13 +40,42 @@ export type ProjectSpend = {
   skips: { feature: string; scope: SpendScope; units: number; since: string }[];
 };
 
+/** One entry per feature and scope: daily skips of several days add up. */
+function mergeSkips(rows: SpendSkipRow[]): ProjectSpend["skips"] {
+  const merged = new Map<
+    string,
+    { feature: string; scope: SpendScope; units: number; first: Date }
+  >();
+  for (const row of rows) {
+    const key = `${row.feature}:${row.scope}`;
+    const entry = merged.get(key);
+    if (entry) {
+      entry.units += row.units;
+      if (row.firstAt < entry.first) entry.first = row.firstAt;
+    } else {
+      merged.set(key, {
+        feature: row.feature,
+        scope: row.scope as SpendScope,
+        units: row.units,
+        first: row.firstAt,
+      });
+    }
+  }
+  return [...merged.values()].map((entry) => ({
+    feature: entry.feature,
+    scope: entry.scope,
+    units: entry.units,
+    since: entry.first.toISOString(),
+  }));
+}
+
 export async function getProjectSpend(
   userId: string,
   projectCuid: string,
   now: Date = new Date(),
 ): Promise<ProjectSpend> {
   const project = await requireOwnedProject(userId, projectCuid);
-  const { day, monthStart } = spendPeriods(now);
+  const { monthStart } = spendPeriods(now);
   const settings = await loadSpendSettings();
   const limits = await resolveProjectLimits(
     [project.id],
@@ -57,26 +83,31 @@ export async function getProjectSpend(
   );
   const limit = limits.get(project.id)?.limitUsd ?? null;
 
-  const [charged, reserved, skipRows] = await Promise.all([
-    providerCostRepo.sumChargedByProject([project.id], monthStart, day),
-    spendReservationRepo.sumOpenReservedUsd([project.id], now),
+  const [committed, skipRows] = await Promise.all([
+    loadCommitted([project.id], now),
     spendSkipRepo.listForProject(project.id, monthStart),
   ]);
-  const spent = roundLedgerUsd(
-    (charged.get(project.id) ?? 0) + (reserved.get(project.id) ?? 0),
-  );
+  const spent = roundLedgerUsd(committed.projectMonth.get(project.id) ?? 0);
 
-  const currentSkips = skipRows.filter(
-    (row) => now.getTime() - row.lastAt.getTime() < SKIP_CURRENT_MS,
-  );
+  // The state follows today's numbers: a raised limit or a new day clears it
+  // at once. The skip rows are history (what was left out), not the state.
   let state: ProjectSpendState = "ok";
   let scope: SpendScope | null = null;
   if (limit !== null && spent >= limit) {
     state = "reached";
     scope = "project_month";
-  } else if (currentSkips.length > 0) {
+  } else if (
+    settings.instanceDailyUsd !== null &&
+    committed.instanceDay >= settings.instanceDailyUsd
+  ) {
     state = "reached";
-    scope = currentSkips[0]!.scope as SpendScope;
+    scope = "instance_day";
+  } else if (
+    settings.instanceMonthlyUsd !== null &&
+    committed.instanceMonth >= settings.instanceMonthlyUsd
+  ) {
+    state = "reached";
+    scope = "instance_month";
   } else if (limit !== null && spent >= limit * SPEND_WARNING_RATIO) {
     state = "warning";
     scope = "project_month";
@@ -88,12 +119,7 @@ export async function getProjectSpend(
     scope,
     monthSpentUsd: showAmounts ? spent : null,
     monthLimitUsd: showAmounts ? limit : null,
-    skips: skipRows.map((row) => ({
-      feature: row.feature,
-      scope: row.scope as SpendScope,
-      units: row.units,
-      since: row.firstAt.toISOString(),
-    })),
+    skips: mergeSkips(skipRows),
   };
 }
 

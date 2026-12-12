@@ -2,6 +2,7 @@ import * as dataforseoLanguageRepo from "#server/repositories/dataforseo-languag
 import * as dataforseoLocationRepo from "#server/repositories/dataforseo-location.repo";
 import { deriveDefaultLanguageCode } from "#server/utils/country-language-fallback";
 import { componentLogger } from "#server/infra/logger";
+import { LABS_COVERAGE_FALLBACK } from "./labs-coverage-fallback";
 import {
   fetchDataForSeoLabsCoverage,
   fetchDataForSeoLanguages,
@@ -61,17 +62,36 @@ export async function syncDataForSeoLocationsAndLanguages(): Promise<{
     await dataforseoLanguageRepo.upsertMany(batch);
   }
 
-  // Which markets the research data covers (RANKH-49). A failure here keeps
-  // the old coverage: the two lists above are still worth having.
+  // Which markets the research data covers (RANKH-49). The provider's own list
+  // wins. When it cannot be read, or comes back empty, the published list built
+  // into the app fills the column, but only for locations that have no coverage
+  // yet: the first sync of a fresh install never leaves it unknown, and a later
+  // hiccup does not replace a good list with an older one. A database failure
+  // keeps the old coverage: the two lists above are still worth having.
   let labsLocationsCovered: number | null = null;
   try {
-    const coverage = await fetchDataForSeoLabsCoverage();
+    let coverage: { locationCode: number; languageCodes: string[] }[] = [];
+    try {
+      coverage = await fetchDataForSeoLabsCoverage();
+    } catch (error) {
+      log.warn({ err: error }, "could not read the research coverage list");
+    }
+    if (
+      coverage.length === 0 &&
+      (await dataforseoLocationRepo.hasLocationsWithoutCoverage())
+    ) {
+      log.warn("using the built-in research coverage list");
+      coverage = LABS_COVERAGE_FALLBACK.map((row) => ({
+        locationCode: row.locationCode,
+        languageCodes: [...row.languageCodes],
+      }));
+    }
     if (coverage.length > 0) {
       await dataforseoLocationRepo.replaceLabsLanguageCodes(coverage);
       labsLocationsCovered = coverage.length;
     }
   } catch (error) {
-    log.warn({ err: error }, "could not read the research coverage list");
+    log.warn({ err: error }, "could not store the research coverage list");
   }
 
   return {

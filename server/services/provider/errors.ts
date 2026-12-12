@@ -33,6 +33,11 @@ export class ProviderError extends ServiceError {
     readonly providerStatusCode: number | null = null,
     /** True when the request may have been billed although it failed. */
     readonly possiblyBilled = false,
+    /**
+     * What the provider billed for the failed request, when it reported an
+     * amount. Null: not known (a timeout, or no amount in the answer).
+     */
+    public billedUsd: number | null = null,
   ) {
     super(STATUS_BY_CODE[code], message, { code });
     this.name = "ProviderError";
