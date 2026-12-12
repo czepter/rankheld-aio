@@ -1,8 +1,10 @@
 /** The limits the checks judge by. Nowhere else. */
 
-export const TITLE_MAX_LENGTH = 60;
+export {
+  TITLE_MAX_LENGTH,
+  DESCRIPTION_MAX_LENGTH,
+} from "~~/shared/utils/audit-limits";
 export const TITLE_MIN_LENGTH = 10;
-export const DESCRIPTION_MAX_LENGTH = 160;
 export const DESCRIPTION_MIN_LENGTH = 70;
 export const THIN_CONTENT_WORDS = 150;
 export const SLOW_RESPONSE_MS = 1_500;

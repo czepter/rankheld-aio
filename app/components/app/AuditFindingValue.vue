@@ -2,6 +2,10 @@
 import { statusTone } from "~/utils/audit-model";
 import { displayProjectRelativeUrl } from "~/utils/prototype-format";
 import { findingValueText } from "~~/shared/utils/audit-finding-text";
+import {
+  DESCRIPTION_MAX_LENGTH,
+  TITLE_MAX_LENGTH,
+} from "~~/shared/utils/audit-limits";
 
 /* The measured value of one finding. Lists of URLs get a line each. */
 const props = defineProps<{
@@ -32,6 +36,25 @@ const text = computed(() =>
     t(key, params ?? {}),
   ),
 );
+
+/** What a search result keeps of a too long title or description, and what it cuts. */
+const cut = computed(() => {
+  const source =
+    props.checkId === "title-too-long"
+      ? { text: props.value.title, max: TITLE_MAX_LENGTH }
+      : props.checkId === "meta-description-too-long"
+        ? { text: props.value.description, max: DESCRIPTION_MAX_LENGTH }
+        : null;
+  if (!source || typeof source.text !== "string") return null;
+  const chars = [...source.text];
+  if (chars.length <= source.max) return null;
+  return {
+    kept: chars.slice(0, source.max).join(""),
+    lost: chars.slice(source.max).join(""),
+    length: chars.length,
+    over: chars.length - source.max,
+  };
+});
 </script>
 
 <template>
@@ -53,6 +76,15 @@ const text = computed(() =>
       {{ $t("audit.issues.moreTargets", { count: rest }) }}
     </li>
   </ul>
+  <template v-else-if="cut">
+    <p class="break-words">
+      „{{ cut.kept }}<span class="text-fg-3 line-through">{{ cut.lost }}</span
+      >“
+    </p>
+    <p class="mt-1 text-fg-3">
+      {{ $t("audit.values.overLimit", { length: cut.length, over: cut.over }) }}
+    </p>
+  </template>
   <template v-else>
     <span class="break-words">{{ text }}</span>
     <ul v-if="others.length" class="mt-1 space-y-0.5 text-fg-3">
