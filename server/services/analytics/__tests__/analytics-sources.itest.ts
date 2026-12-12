@@ -445,6 +445,29 @@ describeIntegration("analytics sources reached with a token", () => {
       );
     });
 
+    it("fetches the days an outage missed", async () => {
+      serve();
+      await connect((await createConnection()).id);
+      await sync("backfill");
+      await db
+        .update(projectAnalyticsSources)
+        .set({ lastSyncAt: new Date("2026-05-20T03:00:00Z") });
+
+      const missed = days();
+      missed["2026-05-18"] = missed["2026-07-14"]!;
+      missed["2026-06-01"] = missed["2026-07-14"]!;
+      serve(missed);
+      await sync("incremental");
+
+      expect((await storedDays()).map((row) => row.date)).toEqual([
+        "2025-06-10",
+        "2026-05-18",
+        "2026-06-01",
+        "2026-07-13",
+        "2026-07-14",
+      ]);
+    });
+
     it("keeps or deletes the stored days on disconnect", async () => {
       serve();
       const created = await createConnection();

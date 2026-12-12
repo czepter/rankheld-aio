@@ -28,6 +28,8 @@ export type SyncedSource = {
   backfillMonths: number;
   /** IANA zone of the property; "today" is the day in this zone. */
   timeZone?: string | null;
+  /** The last successful run, which an incremental run goes on from. */
+  lastSyncAt?: Date | null;
 };
 
 export type { AnalyticsSyncWindow };
@@ -76,6 +78,20 @@ export function incrementalWindow(
   return { from: addDays(to, -(GA_INCREMENTAL_DAYS - 1)), to };
 }
 
+/** The days `from` to `to`, one window per calendar month, oldest first. */
+function monthWindows(from: string, to: string): AnalyticsSyncWindow[] {
+  const windows: AnalyticsSyncWindow[] = [];
+  let start = from;
+  while (start <= to) {
+    const [y, m] = start.split("-").map(Number) as [number, number];
+    const lastOfMonth = isoDay(new Date(Date.UTC(y, m, 0)));
+    const end = lastOfMonth < to ? lastOfMonth : to;
+    windows.push({ from: start, to: end });
+    start = addDays(end, 1);
+  }
+  return windows;
+}
+
 /** Calendar-month windows from `backfillMonths` back to today, oldest first. */
 export function backfillWindows(
   now: Date,
@@ -96,16 +112,30 @@ export function backfillWindows(
     start.setUTCDate(0);
   }
 
-  const windows: AnalyticsSyncWindow[] = [];
-  let from = isoDay(start);
-  while (from <= today) {
-    const [y, m] = from.split("-").map(Number) as [number, number];
-    const lastOfMonth = isoDay(new Date(Date.UTC(y, m, 0)));
-    const to = lastOfMonth < today ? lastOfMonth : today;
-    windows.push({ from, to });
-    from = addDays(to, 1);
-  }
-  return windows;
+  return monthWindows(isoDay(start), today);
+}
+
+/**
+ * Everything an incremental run fetches: the last four days and, after an
+ * outage, every day back to three days before the last successful run. Never
+ * further back than the backfill reaches.
+ */
+export function incrementalWindows(
+  now: Date,
+  source: Pick<SyncedSource, "timeZone" | "lastSyncAt" | "backfillMonths">,
+): AnalyticsSyncWindow[] {
+  const { timeZone, lastSyncAt, backfillMonths } = source;
+  const { from, to } = incrementalWindow(now, timeZone);
+  if (!lastSyncAt) return monthWindows(from, to);
+
+  const resume = addDays(
+    todayInZone(lastSyncAt, timeZone),
+    -(GA_INCREMENTAL_DAYS - 1),
+  );
+  if (resume >= from) return monthWindows(from, to);
+
+  const oldest = backfillWindows(now, backfillMonths, timeZone)[0]!.from;
+  return monthWindows(resume > oldest ? resume : oldest, to);
 }
 
 /**
@@ -273,25 +303,31 @@ export async function runBackfill(args: {
   return { windows: windows.length, dailyRows, landingPageRows, notes };
 }
 
-/** One incremental run: the last four days, replaced. */
+/** One incremental run: the recent days, and any missed ones, replaced. */
 export async function runIncremental(args: {
   property: SyncedSource;
   provider: AnalyticsProvider;
   now?: Date;
 }): Promise<AnalyticsSyncResult> {
   const now = args.now ?? new Date();
-  const window = incrementalWindow(now, args.property.timeZone);
+  const windows = incrementalWindows(now, args.property);
   const matchPage = await loadMatcher(args.property.projectId);
   const notes = { ...EMPTY_ANALYTICS_SYNC_NOTES };
-  const counts = await syncWindow({
-    property: args.property,
-    provider: args.provider,
-    window,
-    matchPage,
-    runAt: new Date(),
-    notes,
-  });
-  return { windows: 1, ...counts, notes };
+  let dailyRows = 0;
+  let landingPageRows = 0;
+  for (const window of windows) {
+    const counts = await syncWindow({
+      property: args.property,
+      provider: args.provider,
+      window,
+      matchPage,
+      runAt: new Date(),
+      notes,
+    });
+    dailyRows += counts.dailyRows;
+    landingPageRows += counts.landingPageRows;
+  }
+  return { windows: windows.length, dailyRows, landingPageRows, notes };
 }
 
 /**

@@ -88,6 +88,7 @@ export async function runAnalyticsSyncJob(
     siteId: property.siteId,
     backfillMonths: property.backfillMonths,
     timeZone: property.timeZone,
+    lastSyncAt: property.lastSyncAt,
   };
   // A resumed or reconnected backfill fetches only the months not stored yet.
   const stored =

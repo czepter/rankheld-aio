@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   backfillWindows,
   incrementalWindow,
+  incrementalWindows,
   todayInZone,
   windowsToFetch,
 } from "../sync";
@@ -24,6 +25,54 @@ describe("incrementalWindow", () => {
     const days =
       (Date.parse(window.to) - Date.parse(window.from)) / 86_400_000 + 1;
     expect(days).toBe(GA_INCREMENTAL_DAYS);
+  });
+});
+
+describe("incrementalWindows", () => {
+  const now = new Date("2026-12-11T05:00:00Z");
+  const since = (lastSyncAt: string | null, months = 14) =>
+    incrementalWindows(now, {
+      backfillMonths: months,
+      lastSyncAt: lastSyncAt ? new Date(lastSyncAt) : null,
+    });
+
+  it("is the last four days after a run of last night", () => {
+    for (const lastSyncAt of [null, "2026-12-11T04:00:00Z"]) {
+      expect(since(lastSyncAt)).toEqual([
+        { from: "2026-12-08", to: "2026-12-11" },
+      ]);
+    }
+  });
+
+  it("goes back to three days before the last successful run, by month", () => {
+    expect(since("2026-10-20T04:00:00Z")).toEqual([
+      { from: "2026-10-17", to: "2026-10-31" },
+      { from: "2026-11-01", to: "2026-11-30" },
+      { from: "2026-12-01", to: "2026-12-11" },
+    ]);
+  });
+
+  it("takes the day of the last run in the site's time zone", () => {
+    expect(
+      incrementalWindows(now, {
+        timeZone: "Pacific/Auckland",
+        backfillMonths: 14,
+        lastSyncAt: new Date("2026-12-01T23:00:00Z"),
+      }),
+    ).toEqual([
+      { from: "2026-11-29", to: "2026-11-30" },
+      {
+        from: "2026-12-01",
+        to: "2026-12-11",
+      },
+    ]);
+  });
+
+  it("never goes back further than the backfill", () => {
+    expect(since("2020-01-01T00:00:00Z", 1)).toEqual([
+      { from: "2026-11-11", to: "2026-11-30" },
+      { from: "2026-12-01", to: "2026-12-11" },
+    ]);
   });
 });
 

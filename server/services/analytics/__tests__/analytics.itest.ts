@@ -846,6 +846,27 @@ describeIntegration("Google Analytics 4 backend", () => {
       expect(dates.has("2026-07-10")).toBe(true);
     });
 
+    it("goes back to the last successful run after an outage", async () => {
+      await backfill();
+      await db
+        .update(projectAnalyticsSources)
+        .set({ lastSyncAt: new Date("2026-05-20T03:00:00Z") })
+        .where(eq(projectAnalyticsSources.id, propertyRowId));
+      const fake = fakeTransport();
+      await runAnalyticsSyncJob(
+        "incremental",
+        { analyticsSourceId: propertyRowId, projectId },
+        { transport: fake.transport, now: NOW },
+      );
+      expect([
+        ...new Set(fake.requests.map((r) => `${r.startDate}..${r.endDate}`)),
+      ]).toEqual([
+        "2026-05-17..2026-05-31",
+        "2026-06-01..2026-06-30",
+        "2026-07-01..2026-07-15",
+      ]);
+    });
+
     it("keeps the thresholding flag the backfill found", async () => {
       await backfill(fakeTransport({ thresholded: true }));
       await runAnalyticsSyncJob(
