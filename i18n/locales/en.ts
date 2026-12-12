@@ -1330,6 +1330,29 @@ export default {
       competition: "Competition",
       difficulty: "Difficulty",
       intent: "Intent",
+      rank: "Rank",
+      trafficEstimated: "Traffic (estimated)",
+      rankingUrl: "Ranking URL",
+      keywordCount: "Keyword count",
+      market: "Market",
+    },
+  },
+  research: {
+    target: {
+      scope: {
+        url: "URL",
+        folder: "Folder",
+        domain: "Domain",
+        subdomains: "Domain with subdomains",
+      },
+      reason: {
+        empty: "Enter a domain or an address.",
+        too_long: "The address is too long (at most 2,048 characters).",
+        unsupported_scheme: "Only http and https addresses are supported.",
+        credentials: "The address must not contain a user name or password.",
+        ip_address: "IP addresses are not supported. Enter a domain name.",
+        invalid_domain: "This is not a valid domain name.",
+      },
     },
   },
   intent: {
