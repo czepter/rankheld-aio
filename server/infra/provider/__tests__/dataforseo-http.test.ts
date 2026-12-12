@@ -158,6 +158,26 @@ describe("dataForSeoRequest", () => {
       expect((error as DataForSeoTransportError).kind).toBe("connection_lost");
     });
 
+    it("treats a 200 whose body is not JSON as a connection lost after sending", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => ({
+          status: 200,
+          json: async () => {
+            throw new SyntaxError("Unexpected token <");
+          },
+        })),
+      );
+      const error = await dataForSeoRequest(
+        "POST",
+        "/v3/x/task_post",
+        [{}],
+        {},
+        config,
+      ).catch((e: unknown) => e);
+      expect(error).toMatchObject({ kind: "connection_lost" });
+    });
+
     it("still returns the status for a body that is not JSON", async () => {
       vi.stubGlobal(
         "fetch",

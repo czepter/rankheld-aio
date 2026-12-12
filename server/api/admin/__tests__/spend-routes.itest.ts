@@ -2,6 +2,7 @@ import { beforeAll, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import {
+  instanceSettings,
   providerCostDaily,
   user as userTable,
 } from "#server/db/schema.postgres";
@@ -80,19 +81,41 @@ describeIntegration("spend settings and limits routes", () => {
     });
   });
 
+  it("lists the settings whose stored value is invalid, with their default as the value", async () => {
+    await withCleanDb(async () => {
+      await makeAdmin();
+      await db.insert(instanceSettings).values([
+        { key: "spend.instanceDailyUsd", value: "twelve" },
+        { key: "spend.adhocCeilingPercent", value: 70 },
+      ]);
+
+      const read = (await callEndpoint(getSettings)) as {
+        values: Record<string, unknown>;
+        invalid: string[];
+      };
+
+      expect(read.invalid).toEqual(["spend.instanceDailyUsd"]);
+      expect(read.values["spend.instanceDailyUsd"]).toBeNull();
+      expect(read.values["spend.adhocCeilingPercent"]).toBe(70);
+    });
+  });
+
   it("returns the defaults, patches a subset and rejects bad input", async () => {
     await withCleanDb(async () => {
       await makeAdmin();
 
       expect(await callEndpoint(getSettings)).toEqual({
-        "spend.instanceDailyUsd": null,
-        "spend.instanceMonthlyUsd": null,
-        "spend.projectMonthlyDefaultUsd": null,
-        "spend.adhocCeilingPercent": 90,
-        "spend.ownersSeeAmounts": true,
-        "research.maxSavedKeywordsPerProject": 25_000,
-        "research.serpPreview.maxReads": 3,
-        "backlinks.enabled": false,
+        values: {
+          "spend.instanceDailyUsd": null,
+          "spend.instanceMonthlyUsd": null,
+          "spend.projectMonthlyDefaultUsd": null,
+          "spend.adhocCeilingPercent": 90,
+          "spend.ownersSeeAmounts": true,
+          "research.maxSavedKeywordsPerProject": 25_000,
+          "research.serpPreview.maxReads": 3,
+          "backlinks.enabled": false,
+        },
+        invalid: [],
       });
 
       const patched = await callEndpoint(patchSettings, {
@@ -102,7 +125,7 @@ describeIntegration("spend settings and limits routes", () => {
           "spend.ownersSeeAmounts": false,
         },
       });
-      expect(patched).toMatchObject({
+      expect(patched.values).toMatchObject({
         "spend.instanceDailyUsd": 12.5,
         "spend.instanceMonthlyUsd": null,
         "spend.ownersSeeAmounts": false,
@@ -125,7 +148,7 @@ describeIntegration("spend settings and limits routes", () => {
         method: "PATCH",
         body: { "spend.instanceDailyUsd": null },
       });
-      expect(cleared).toMatchObject({ "spend.instanceDailyUsd": null });
+      expect(cleared.values).toMatchObject({ "spend.instanceDailyUsd": null });
     });
   });
 

@@ -6,7 +6,12 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 
 import type { SpendScope } from "./errors";
+import { VOLUME_TASK_USD } from "~~/shared/utils/serp-cost-prices";
+import { serpTaskUsd } from "~~/shared/utils/serp-cost-estimate";
+import { DEFAULT_SERP_DEPTH } from "#server/services/serp/constants";
+
 import {
+  fits,
   loadCommitted,
   loadSpendSettings,
   resolveProjectLimits,
@@ -25,6 +30,16 @@ import {
 
 /** From this share of the limit on, the state is `warning`. */
 export const SPEND_WARNING_RATIO = 0.8;
+
+/**
+ * The cheapest task a scheduled run could still post. Once spent plus this
+ * price is over a limit, the guard skips everything, so the owner is told the
+ * limit is reached although the total is a little under it.
+ */
+export const SMALLEST_TASK_USD = Math.min(
+  serpTaskUsd({ depth: DEFAULT_SERP_DEPTH, hasOperator: false }),
+  VOLUME_TASK_USD,
+);
 
 export type ProjectSpendState = "ok" | "warning" | "reached";
 
@@ -93,19 +108,19 @@ export async function getProjectSpend(
   // at once. The skip rows are history (what was left out), not the state.
   let state: ProjectSpendState = "ok";
   let scope: SpendScope | null = null;
-  if (limit !== null && spent >= limit) {
+  const ceiling = settings.adhocCeilingPercent;
+  // Reached means the guard skips the next scheduled task: the limit is
+  // measured against what the cheapest task would add, like the guard does.
+  const blocks = (committedUsd: number, limitUsd: number | null) =>
+    limitUsd !== null &&
+    !fits(committedUsd, SMALLEST_TASK_USD, limitUsd, "scheduled", ceiling);
+  if (blocks(spent, limit)) {
     state = "reached";
     scope = "project_month";
-  } else if (
-    settings.instanceDailyUsd !== null &&
-    committed.instanceDay >= settings.instanceDailyUsd
-  ) {
+  } else if (blocks(committed.instanceDay, settings.instanceDailyUsd)) {
     state = "reached";
     scope = "instance_day";
-  } else if (
-    settings.instanceMonthlyUsd !== null &&
-    committed.instanceMonth >= settings.instanceMonthlyUsd
-  ) {
+  } else if (blocks(committed.instanceMonth, settings.instanceMonthlyUsd)) {
     state = "reached";
     scope = "instance_month";
   } else if (limit !== null && spent >= limit * SPEND_WARNING_RATIO) {

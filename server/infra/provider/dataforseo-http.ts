@@ -27,8 +27,16 @@ export type DataForSeoRequestOptions = {
 
 /** Live and read calls: the answer is waited for, so the wait is bounded. */
 export const DATAFORSEO_LIVE_TIMEOUT_MS = 30_000;
-/** `task_post` can carry up to 100 tasks and is slower to acknowledge. */
-export const DATAFORSEO_TASK_POST_TIMEOUT_MS = 60_000;
+/**
+ * `task_post` can carry up to 100 tasks and is slower to acknowledge. Before
+ * the gateway the queue path called plain `fetch` with no timeout of its own
+ * (undici's default of 5 minutes applied), so every successful post ended
+ * eventually. 3 minutes keeps a slow but successful acknowledgement inside the
+ * bound, while a hung connection still ends well before the job's lock and the
+ * next scheduled run. A timeout here is booked as possibly billed, so too short
+ * a value would turn slow successes into paid-but-unconfirmed batches.
+ */
+export const DATAFORSEO_TASK_POST_TIMEOUT_MS = 180_000;
 
 export type DataForSeoTransportErrorKind =
   /** Login or password missing; nothing was sent. */
@@ -222,6 +230,17 @@ export async function dataForSeoRequest(
       throw new DataForSeoTransportError(
         "http",
         `DataForSEO ${path} failed: HTTP ${response.status}`,
+        response.status,
+        path,
+      );
+    }
+    if (response.json === null || response.json === undefined) {
+      // A 2xx answer that is not JSON: the provider processed the request, and
+      // what it did with it is unknown. Treated like a connection that broke
+      // after sending, never as "nothing happened".
+      throw new DataForSeoTransportError(
+        "connection_lost",
+        `DataForSEO ${path} answered ${response.status} with a body that is not JSON`,
         response.status,
         path,
       );

@@ -259,7 +259,11 @@ describeIntegration("processSerpReconcile", () => {
       abandoned: 0,
       failures: 0,
       foreignSkipped: 0,
+      previewImported: 0,
+      previewStale: 0,
+      previewAbandoned: 0,
       missingFilled: 0,
+      stampsCleared: 0,
     });
 
     const rankings = await db

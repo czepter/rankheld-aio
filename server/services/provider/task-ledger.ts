@@ -10,7 +10,11 @@ import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 import { VOLUME_TASK_USD } from "~~/shared/utils/serp-cost-prices";
 import { serpTaskUsd } from "~~/shared/utils/serp-cost-estimate";
 
-import { writeLedgerAdjustment, writeLedgerEntry } from "./ledger";
+import {
+  createRollupBatch,
+  writeLedgerAdjustment,
+  writeLedgerEntry,
+} from "./ledger";
 import {
   recordUnconfirmedSpend,
   writeTaskResiliently,
@@ -141,15 +145,23 @@ async function recordPostedSerpTasksUnsafe(
   try {
     await inTransaction(async () => {
       const total = emptyTotal();
+      // The daily rollups are written once per day, feature and project for the
+      // whole batch, not once per task.
+      const rollup = createRollupBatch();
       for (const task of tasks) {
         const entry = serpEntry(task, projectsByUnit);
-        const written = await writeLedgerEntry({
-          ...entry,
-          cached: false,
-          charges: [...entry.charges],
-        });
+        const written = await writeLedgerEntry(
+          {
+            ...entry,
+            cached: false,
+            charges: [...entry.charges],
+          },
+          new Date(),
+          rollup,
+        );
         if (written.recorded) addToTotal(total, entry);
       }
+      await rollup.flush();
       await onRecorded?.(total);
     });
     return { complete: true };

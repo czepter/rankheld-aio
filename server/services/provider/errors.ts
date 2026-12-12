@@ -98,6 +98,24 @@ export function classifyDataForSeoStatus(
 }
 
 /**
+ * The provider refused every task a scheduled run posted (empty balance, no
+ * access). Nothing was billed. The run fails with it, so it shows as failed and
+ * the queue retries it.
+ */
+export function allTasksRefusedError(
+  statusCodes: readonly number[],
+): ProviderError {
+  const first = statusCodes[0] ?? null;
+  return new ProviderError(
+    classifyDataForSeoStatus(first),
+    `the provider refused every task of the run (status ${[
+      ...new Set(statusCodes),
+    ].join(", ")})`,
+    first,
+  );
+}
+
+/**
  * Whether a failure with this provider status code is one a second attempt can
  * fix: server-side hiccups (5xxxx) and rate limits. Everything else (bad
  * request, auth, balance) would fail the same way again.

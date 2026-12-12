@@ -1,4 +1,6 @@
+import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
+import { unansweredStampCutoff } from "#server/services/serp/follow-up";
 import {
   importSerpResult,
   importVolumeResult,
@@ -68,6 +70,12 @@ export type SerpReconcileResult = {
   previewAbandoned: number;
   /** Placeholder `failed` rows written for units whose run never happened. */
   missingFilled: number;
+  /**
+   * Units whose post got no answer on an earlier day and never produced a result: the
+   * stamp that kept them out of the daily run is cleared so they are measured
+   * again. A result that arrived is never posted a second time.
+   */
+  stampsCleared: number;
 };
 
 /**
@@ -205,7 +213,24 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
     await logFailure("serp-reconcile-fill-missing", "n/a", error);
   }
 
-  // Sweep 5 — result page previews, last and capped per run: they are a side
+  // Sweep 5 — units whose post got no answer (timeout, lost connection) were
+  // stamped so the run would not post them twice. When their result has not
+  // turned up by the next day (`unansweredStampCutoff`), the provider never got
+  // them: free them before that day's run. After the import sweeps, so a late
+  // result has already landed.
+  let stampsCleared = 0;
+  try {
+    stampsCleared = (
+      await serpKeywordRepo.clearUnansweredStamps(
+        unansweredStampCutoff(new Date()),
+      )
+    ).length;
+  } catch (error) {
+    failures += 1;
+    await logFailure("serp-reconcile-clear-stamps", "n/a", error);
+  }
+
+  // Sweep 6 — result page previews, last and capped per run: they are a side
   // job and must not delay rank tracking. Reads posted over 30 minutes ago are
   // fetched by id, reads still open after 6 hours are abandoned, slow previews
   // close. Apart from the measurement sweeps: no serp_task_log row, no
@@ -244,5 +269,6 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
     previewStale,
     previewAbandoned,
     missingFilled,
+    stampsCleared,
   };
 }

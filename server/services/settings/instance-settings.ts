@@ -17,18 +17,37 @@ import {
 
 const log = componentLogger("instanceSettings");
 
+/**
+ * The invalid value last reported per key. Every read of a setting goes
+ * through `readValue`, so an invalid value would otherwise be logged on every
+ * spend check and every admin page load; it is logged again only when the
+ * stored value changes, or after it was fixed and broke again.
+ */
+const reportedInvalid = new Map<string, string>();
+
+export function __resetReportedInvalidSettingsForTests(): void {
+  reportedInvalid.clear();
+}
+
 function readValue<K extends InstanceSettingKey>(
   key: K,
   stored: unknown,
 ): InstanceSettingValue<K> {
   const parsed = INSTANCE_SETTINGS[key].schema.safeParse(stored);
-  if (!parsed.success) {
+  if (parsed.success) {
+    reportedInvalid.delete(key);
+  } else {
     // A stored value that no longer fits is a data error somebody must fix.
-    // The caller still gets the default; the spend guard asks `invalid` too.
-    log.error(
-      { key, stored },
-      "stored instance setting is invalid, the default is used",
-    );
+    // The caller still gets the default; the spend guard asks `invalid` too,
+    // and the admin settings response lists the key.
+    const fingerprint = JSON.stringify(stored) ?? "undefined";
+    if (reportedInvalid.get(key) !== fingerprint) {
+      reportedInvalid.set(key, fingerprint);
+      log.error(
+        { key, stored },
+        "stored instance setting is invalid, the default is used",
+      );
+    }
   }
   return (
     parsed.success ? parsed.data : INSTANCE_SETTINGS[key].default

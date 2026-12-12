@@ -8,6 +8,7 @@ import {
   providerCostDaily,
   providerCostEntries,
   providerResponseCache,
+  projects,
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
 import {
@@ -672,6 +673,50 @@ describeIntegration("provider gateway", () => {
         });
         expect(sent).toHaveLength(0);
         expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+      });
+    });
+  });
+
+  describe("a project deleted during the call", () => {
+    it("still books the answer: entry, rollups and settlement", async () => {
+      await withCleanDb(async () => {
+        const { ctx, project } = await setup();
+        const guard = new RecordingGuard();
+        setSpendGuard(guard);
+        respond = async () => {
+          await db.delete(projects).where(eq(projects.id, project.id));
+          return answerBody({});
+        };
+
+        const result = await fetchPaaLive(ctx, params);
+
+        expect(result.costUsd).toBe(0.0123);
+        const entries = await db.select().from(providerCostEntries);
+        expect(entries).toHaveLength(1);
+        expect(result.ledgerEntryId).toBe(entries[0]?.id);
+        expect(await db.select().from(providerCharges)).toHaveLength(0);
+        const [actual] = await db.select().from(providerActualDaily);
+        expect(actual?.costUsd).toBe(0.0123);
+        expect(guard.events).toEqual(["reserve", "settle"]);
+      });
+    });
+
+    it("books a billed failure too", async () => {
+      await withCleanDb(async () => {
+        const { ctx, project } = await setup();
+        const guard = new RecordingGuard();
+        setSpendGuard(guard);
+        respond = async () => {
+          await db.delete(projects).where(eq(projects.id, project.id));
+          return answerBody({ status: 50000, cost: 0.002 });
+        };
+
+        await expect(fetchPaaLive(ctx, params)).rejects.toMatchObject({
+          code: "provider_failed",
+        });
+
+        expect(await db.select().from(providerCostEntries)).toHaveLength(1);
+        expect(guard.events).toEqual(["reserve", "settle"]);
       });
     });
   });

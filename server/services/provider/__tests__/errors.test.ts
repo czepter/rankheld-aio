@@ -94,6 +94,24 @@ describe("toProviderError", () => {
     expect(code("http", 500).code).toBe("provider_failed");
   });
 
+  it("counts a gateway error after sending as possibly billed, and nothing else", () => {
+    const billed = (status: number) =>
+      (
+        toProviderError(
+          new DataForSeoTransportError("http", "m", status),
+        ) as ProviderError
+      ).possiblyBilled;
+    expect([408, 502, 504].map(billed)).toEqual([true, true, true]);
+    expect([400, 401, 402, 429, 500, 503].map(billed)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
   it("returns anything else unchanged", () => {
     const other = new Error("boom");
     expect(toProviderError(other)).toBe(other);
