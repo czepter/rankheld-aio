@@ -7,6 +7,30 @@
  * band and bias the average towards it.
  */
 
+import { OPPORTUNITY_WEIGHTS } from "./opportunity-score";
+
+/**
+ * Weights of the query score, in one place so they can be changed in one
+ * edit. With analytics they are the weights of the page ranking; without it
+ * there is no value part.
+ */
+export const STRIKING_DISTANCE_SCORE_WEIGHTS = {
+  withAnalytics: OPPORTUNITY_WEIGHTS,
+  withoutAnalytics: { demand: 0.7, value: 0, reach: 0.3 },
+} as const;
+
+/** Sort options of the list; the first one is the default. */
+export const STRIKING_DISTANCE_SORTS = [
+  "score",
+  "impressions",
+  "clicks",
+  "ctr",
+  "position",
+  "trend",
+] as const;
+
+export type StrikingDistanceSort = (typeof STRIKING_DISTANCE_SORTS)[number];
+
 /**
  * Lower edge of the band, inclusive and unrounded. Not derived from the
  * position buckets (their edges are 3, 10, 20, 50): it is a design decision,
@@ -27,7 +51,7 @@ export const STRIKING_DISTANCE_MAX_POSITION = 20;
  */
 export const STRIKING_DISTANCE_MIN_IMPRESSIONS = 10;
 
-/** Rows returned, highest impressions first. */
+/** Rows that can be listed: the first 100 in the chosen order. */
 export const STRIKING_DISTANCE_LIMIT = 100;
 
 /**

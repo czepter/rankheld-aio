@@ -11,6 +11,7 @@ import {
 import { analyticsSource } from "#server/services/analytics/providers/registry";
 import { asSystem } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
+import { indexLandingTotals } from "#server/services/performance/landing-values";
 import {
   findProjectByIdAsSystem,
   requireOwnedProject,
@@ -22,13 +23,7 @@ import type {
   SearchOpportunityQuery,
   SearchOpportunityRow,
 } from "~~/shared/types/search-opportunities";
-import { sumNullable } from "~~/shared/utils/analytics-metrics";
 import {
-  landingPageKey,
-  pageUrlKey,
-} from "~~/shared/utils/analytics-url-match";
-import {
-  chooseValueBasis,
   OPPORTUNITY_MAX_POSITION,
   OPPORTUNITY_MIN_IMPRESSIONS,
   OPPORTUNITY_MIN_POSITION,
@@ -38,7 +33,6 @@ import {
   reachabilityOf,
   scoreOpportunities,
   type OpportunityCandidate,
-  type OpportunityLandingTotals,
   type OpportunityValueMissingReason,
   type OpportunityValueBasis,
 } from "~~/shared/utils/opportunity-score";
@@ -179,36 +173,10 @@ export async function computeProjectSearchOpportunities(
     return { status: "no_candidates", ...EMPTY_SUMMARY, window };
   }
 
-  // Landing rows summed per normalised host + path. Two spellings of one URL
-  // (`/Blog`, `/blog/`) are one page, the rule of `matchLandingPage`.
-  const landingByKey = new Map<string, OpportunityLandingTotals>();
-  let keyEventsInWindow = 0;
-  let engagementInRows = false;
-  for (const row of landingTotals) {
-    keyEventsInWindow += row.keyEvents ?? 0;
-    engagementInRows ||= row.engagedSessions !== null;
-    const key = landingPageKey(row.host, row.landingPath);
-    if (key === null) continue;
-    const known: OpportunityLandingTotals = landingByKey.get(key) ?? {
-      sessions: 0,
-      engagedSessions: null,
-      keyEvents: null,
-    };
-    known.sessions += row.sessions;
-    known.engagedSessions = sumNullable(
-      known.engagedSessions,
-      row.engagedSessions,
-    );
-    known.keyEvents = sumNullable(known.keyEvents, row.keyEvents);
-    landingByKey.set(key, known);
-  }
-  // Without a single row the source's capability answers.
-  const valueBasis = chooseValueBasis(
-    keyEventsInWindow,
-    landingTotals.length > 0
-      ? engagementInRows
-      : analyticsSource(gaProperty.provider).capabilities.engagedSessions
-          .landingPage,
+  const { valueBasis, totalsOfUrl } = indexLandingTotals(
+    landingTotals,
+    analyticsSource(gaProperty.provider).capabilities.engagedSessions
+      .landingPage,
   );
 
   // The pairs arrive grouped by page, best query first.
@@ -223,14 +191,13 @@ export async function computeProjectSearchOpportunities(
   for (const pair of pairs) {
     let entry = byPage.get(pair.pageUrl);
     if (!entry) {
-      const key = pageUrlKey(pair.pageUrl);
       entry = {
         candidate: {
           pageUrl: pair.pageUrl,
           demandImpressions: pair.pageImpressions,
           avgPosition: pair.pagePositionWeight / pair.pageImpressions,
           candidateQueries: pair.pagePairs,
-          landing: key === null ? null : (landingByKey.get(key) ?? null),
+          landing: totalsOfUrl(pair.pageUrl),
         },
         pageId: pair.pageId,
         topQueries: [],

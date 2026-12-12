@@ -199,6 +199,61 @@ export function valueMissingReasonOf(
   return totals === null ? "no_landing_page" : "too_few_sessions";
 }
 
+/** Shares of the three parts in a score; they sum to 1. */
+export type ScoreWeights = Readonly<{
+  demand: number;
+  value: number;
+  reach: number;
+}>;
+
+export type PartsScore = {
+  demandPct: number;
+  /** Null when the value is missing; the value part then counts as 0. */
+  valuePct: number | null;
+  reachPct: number;
+  /** 0 to 100. */
+  score: number;
+};
+
+/**
+ * The score of every item from its three raw values: each part is the
+ * percentile among all items, weighted. An item without a value counts 0 for
+ * that part and is not part of the population the others are measured against.
+ * Result order matches input order. Shared by the page ranking and the query
+ * score of striking distance.
+ */
+export function scoreParts(
+  items: readonly { demand: number; value: number | null; reach: number }[],
+  weights: ScoreWeights,
+): PartsScore[] {
+  const demandPercentiles = percentileLookup(items.map((item) => item.demand));
+  const reachPercentiles = percentileLookup(items.map((item) => item.reach));
+  const valuePercentiles = percentileLookup(
+    items
+      .map((item) => item.value)
+      .filter((value): value is number => value !== null),
+  );
+
+  return items.map((item) => {
+    const demandPct = demandPercentiles.get(item.demand)!;
+    const reachPct = reachPercentiles.get(item.reach)!;
+    const valuePct =
+      item.value === null ? null : valuePercentiles.get(item.value)!;
+
+    return {
+      demandPct,
+      valuePct,
+      reachPct,
+      score: Math.round(
+        100 *
+          (weights.demand * demandPct +
+            weights.value * (valuePct ?? 0) +
+            weights.reach * reachPct),
+      ),
+    };
+  });
+}
+
 /**
  * Ranks candidate pages. Each part is a percentile among the project's
  * candidate pages; a page without a value stays in the list with a value part
@@ -211,38 +266,22 @@ export function scoreOpportunities(
   candidates: readonly OpportunityCandidate[],
   { valueBasis }: { valueBasis: OpportunityValueBasis },
 ): ScoredOpportunity[] {
-  const demandValues = candidates.map((c) => c.demandImpressions);
-  const reachValues = candidates.map((c) => reachabilityOf(c.avgPosition));
-  const rawValues = candidates.map((c) => valueRawOf(c.landing, valueBasis));
-  const demandPercentiles = percentileLookup(demandValues);
-  const reachPercentiles = percentileLookup(reachValues);
-  const valuePercentiles = percentileLookup(
-    rawValues.filter((value): value is number => value !== null),
-  );
+  const raw = candidates.map((candidate) => ({
+    demand: candidate.demandImpressions,
+    value: valueRawOf(candidate.landing, valueBasis),
+    reach: reachabilityOf(candidate.avgPosition),
+  }));
+  const parts = scoreParts(raw, OPPORTUNITY_WEIGHTS);
 
   const scored = candidates.map((candidate, index): ScoredOpportunity => {
-    const reachRaw = reachValues[index]!;
-    const valueRaw = rawValues[index]!;
-    const demandPct = demandPercentiles.get(candidate.demandImpressions)!;
-    const reachPct = reachPercentiles.get(reachRaw)!;
-    const valuePct = valueRaw === null ? null : valuePercentiles.get(valueRaw)!;
-
-    const score = Math.round(
-      100 *
-        (OPPORTUNITY_WEIGHTS.demand * demandPct +
-          OPPORTUNITY_WEIGHTS.value * (valuePct ?? 0) +
-          OPPORTUNITY_WEIGHTS.reach * reachPct),
-    );
+    const { value: valueRaw, reach: reachRaw } = raw[index]!;
 
     return {
       ...candidate,
+      ...parts[index]!,
       valueRaw,
       valueMissingReason: valueMissingReasonOf(candidate.landing, valueBasis),
       reachRaw,
-      demandPct,
-      valuePct,
-      reachPct,
-      score,
       valueMissing: valueRaw === null,
     };
   });

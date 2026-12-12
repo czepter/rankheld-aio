@@ -27,6 +27,7 @@ import {
   STRIKING_DISTANCE_MAX_WINDOW_DAYS,
   STRIKING_DISTANCE_MIN_IMPRESSIONS,
   STRIKING_DISTANCE_MIN_POSITION,
+  STRIKING_DISTANCE_SCORE_WEIGHTS,
 } from "~~/shared/utils/striking-distance";
 
 type DataRow = Record<string, TableCellValue>;
@@ -109,6 +110,9 @@ const emptyResponse = (): StrikingDistanceResponse => ({
   windowClamped: false,
   dataThrough: null,
   lastSyncAt: null,
+  weights: STRIKING_DISTANCE_SCORE_WEIGHTS.withoutAnalytics,
+  valueBasis: null,
+  analytics: { status: "missing", configured: false },
 });
 
 // Only this view's own route: the heavy project data bundle is not needed.
