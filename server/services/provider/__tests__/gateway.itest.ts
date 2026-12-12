@@ -19,6 +19,7 @@ import {
 } from "#server/infra/provider/dataforseo-http";
 import { asSystem } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
+import { ageAnswers } from "#server/test/age-answers";
 import { makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
@@ -860,6 +861,57 @@ describeIntegration("provider gateway", () => {
           expiredReservations: 0,
           prunedReservations: 0,
         });
+      });
+    });
+
+    it("an expired answer is read only when the caller asks for it, and says stale", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        await fetchPaaLive(ctx, params);
+        const fresh = await fetchPaaLive.peek(ctx, params);
+        const freshAllowed = await fetchPaaLive.peek(ctx, params, {
+          allowExpired: true,
+        });
+        expect(fresh?.stale).toBeFalsy();
+        expect(freshAllowed?.stale).toBe(false);
+
+        await ageAnswers();
+        const [row] = await db.select().from(providerResponseCache);
+
+        // The normal read, the estimate and the call do not see it.
+        expect(await fetchPaaLive.peek(ctx, params)).toBeNull();
+        const estimate = await fetchPaaLive.estimate(ctx, params);
+        expect(estimate.cached).toBe(false);
+        expect(estimate.expectedUsd).toBeGreaterThan(0);
+        const stored = await fetchPaaLive.peek(ctx, params, {
+          allowExpired: true,
+        });
+        expect(stored).toMatchObject({ stale: true, fetchedAt: row!.fetchedAt });
+        // Reading it does not make it a hot copy again.
+        expect(await fetchPaaLive.peek(ctx, params)).toBeNull();
+        expect((await fetchPaaLive.estimate(ctx, params)).cached).toBe(false);
+        expect(sent).toHaveLength(1);
+
+        const again = await fetchPaaLive(ctx, params);
+        expect(again.cached).toBe(false);
+        expect(sent).toHaveLength(2);
+      });
+    });
+
+    it("another project cannot read a stored answer", async () => {
+      await withCleanDb(async () => {
+        const { ctx, owner } = await setup();
+        const other = await makeProject({ userId: owner.id });
+        await fetchPaaLive(ctx, params);
+        await ageAnswers();
+
+        expect(
+          await fetchPaaLive.peek(
+            { ...ctx, projectCuid: other.cuid },
+            params,
+            { allowExpired: true },
+          ),
+        ).toBeNull();
       });
     });
 

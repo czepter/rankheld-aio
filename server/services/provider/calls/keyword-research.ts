@@ -17,7 +17,12 @@ import { ServiceError } from "#server/services/errors";
 import { assertProviderConfigured } from "#server/services/provider/configured";
 import { takeAdsLiveSlot } from "#server/services/provider/rate-limit";
 
-import { defineProviderCall, type ProviderCallFunction } from "../calls";
+import {
+  defineProviderCall,
+  type PeekFunction,
+  type ProviderCallFunction,
+} from "../calls";
+import type { ProviderPeekOptions } from "../types";
 
 import {
   adsAcceptsKeyword,
@@ -150,6 +155,7 @@ function skipWhenEmpty<P, D>(
       cached: true,
       fetchedAt: new Date(),
       ledgerEntryId: 0,
+      answerKey: null,
     };
   }) as ProviderCallFunction<P, D>;
   run.estimate = async (ctx, params) =>
@@ -162,8 +168,12 @@ function skipWhenEmpty<P, D>(
       : call.estimate(ctx, params);
   run.blocked = async (ctx, params) =>
     isEmpty(params) ? false : call.blocked(ctx, params);
-  run.peek = async (ctx, params) => {
-    if (!isEmpty(params)) return call.peek(ctx, params);
+  run.peek = (async (ctx, params, options?: ProviderPeekOptions) => {
+    if (!isEmpty(params)) {
+      return options
+        ? call.peek(ctx, params, options)
+        : call.peek(ctx, params);
+    }
     const now = new Date();
     return {
       data: empty,
@@ -172,8 +182,11 @@ function skipWhenEmpty<P, D>(
       expiresAt: new Date(
         now.getTime() + PROVIDER_FEATURES.keyword_research.ttlSeconds * 1000,
       ),
+      answerKey: null,
+      // Nothing was asked, so nothing can be old.
+      ...(options ? { stale: false } : {}),
     };
-  };
+  }) as PeekFunction<P, D>;
   return run;
 }
 

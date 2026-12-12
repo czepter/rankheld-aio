@@ -113,6 +113,38 @@ async function writeHot(
   }
 }
 
+function answerOf(row: providerCacheRepo.ProviderCacheRow): CachedAnswer {
+  return {
+    payload: row.payload,
+    costUsd: row.costUsd,
+    fetchedAt: row.fetchedAt,
+    expiresAt: row.expiresAt,
+    ledgerEntryId: row.ledgerEntryId,
+  };
+}
+
+/**
+ * The stored answer of a scope, expired or not, with `stale` saying which.
+ * Only for showing a result that was paid for (`peek` with `allowExpired`):
+ * whether a request is free is decided with `readCachedAnswer`, which never
+ * returns an expired one. A stale answer gets no hot copy.
+ */
+export async function readStoredAnswer(
+  scope: CacheScope,
+  cacheKey: string,
+  now: Date,
+): Promise<(CachedAnswer & { stale: boolean }) | null> {
+  const hot = await readHot(scope, cacheKey, now);
+  if (hot) return { ...hot, stale: false };
+
+  const row = await providerCacheRepo.findStored(scope.projectId, cacheKey);
+  if (!row) return null;
+  const answer = answerOf(row);
+  const stale = !(answer.expiresAt.getTime() > now.getTime());
+  if (!stale) await writeHot(scope, cacheKey, answer, now);
+  return { ...answer, stale };
+}
+
 /**
  * The cached answer of a scope, hot copy first. `newerThan` rejects answers
  * fetched before that moment: a `refresh` request, and the callers waiting for
@@ -132,14 +164,7 @@ export async function readCachedAnswer(
 
   const row = await providerCacheRepo.findValid(scope.projectId, cacheKey, now);
   if (!row) return null;
-  const answer: CachedAnswer = {
-    payload: row.payload,
-    costUsd: row.costUsd,
-    fetchedAt: row.fetchedAt,
-    expiresAt: row.expiresAt,
-    ledgerEntryId: row.ledgerEntryId,
-  };
-  const result = fresh(answer);
+  const result = fresh(answerOf(row));
   // A Redis miss with a Postgres hit refills the hot copy.
   if (result) await writeHot(scope, cacheKey, result, now);
   return result;
