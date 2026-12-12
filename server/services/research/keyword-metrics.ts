@@ -3,6 +3,7 @@ import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import type { KeywordResearchRow } from "~~/shared/types/keyword-research";
+import { normalizeSeed } from "~~/shared/utils/keyword-research";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 
 import { openResearchSearch } from "./keyword-research";
@@ -55,12 +56,15 @@ export async function keepResearchMetrics(
     );
   }
 
-  const opened = await openResearchSearch(actor, projectCuid, input.searchCuid);
+  // Only the keywords' own seed is needed: another seed of the search that
+  // failed or expired must not stop the metrics of this one from being kept.
+  const seedKey = normalizeSeed(input.seed);
+  const opened = await openResearchSearch(actor, projectCuid, input.searchCuid, {
+    onlySeed: seedKey,
+  });
   if (opened.expired) return { written: 0, withoutMetrics: wanted.length };
 
-  const seed = opened.result.seeds.find(
-    (candidate) => candidate.seed === normalizeSerpKeyword(input.seed),
-  );
+  const seed = opened.result.seeds.find((candidate) => candidate.seed === seedKey);
   if (!seed) throw new ServiceError(404, "Seed not found in this search");
 
   const rows = new Map<string, Omit<KeywordResearchRow, "isTracked" | "isSaved">>();
@@ -75,7 +79,9 @@ export async function keepResearchMetrics(
 
   const { market } = opened.result;
   const fetchedAt = seed.fetchedAt ? new Date(seed.fetchedAt) : new Date();
-  const { clickstream } = opened.result;
+  // A basic result has no difficulty and intent to give; what is stored of
+  // them from an earlier full result stays.
+  const keepEnrichment = opened.result.coverage !== "full";
   const writes = wanted.flatMap((keyword) => {
     const row = rows.get(keyword);
     if (!row) return [];
@@ -93,11 +99,11 @@ export async function keepResearchMetrics(
         intentSource: row.intent === null ? null : "provider",
         monthlySearches: row.monthlySearches,
         nationalLocationCode: market.nationalLocationCode,
-        clickstream,
+        clickstream: row.clickstream,
         fetchedAt,
       },
     ];
   });
-  await projectKeywordMetricRepo.upsertMany(writes);
+  await projectKeywordMetricRepo.upsertMany(writes, { keepEnrichment });
   return { written: writes.length, withoutMetrics: wanted.length - writes.length };
 }

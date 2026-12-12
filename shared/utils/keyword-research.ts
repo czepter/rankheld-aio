@@ -13,7 +13,7 @@ export type ResearchInputError = {
 };
 
 export const WILDCARD_NEEDS_WORD_MESSAGE =
-  "Platzhalter braucht mindestens ein festes Wort";
+  "A wildcard seed needs at least one fixed word";
 
 /** `a*b` and `a  *  b` both mean the same pattern: stars are words of their own. */
 export function normalizeSeed(seed: string): string {
@@ -39,21 +39,39 @@ export function providerSeed(seed: string): string {
   return isWildcardSeed(seed) ? wildcardLiteralWords(seed).join(" ") : seed;
 }
 
-function escapeRegExp(word: string): string {
-  return word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 /**
  * Matches a keyword against a wildcard seed. Each `*` stands for one or more
- * words; the pattern covers the whole keyword.
+ * words; the pattern covers the whole keyword. Word by word with a table, so
+ * the work is bounded by pattern words times keyword words (no backtracking).
  */
 export function wildcardMatcher(seed: string): (keyword: string) => boolean {
-  const parts = normalizeSeed(seed)
+  const pattern = normalizeSeed(seed)
     .split(" ")
-    .filter((word) => word !== "")
-    .map((word) => (word === "*" ? "[^ ]+(?: [^ ]+)*" : escapeRegExp(word)));
-  const pattern = new RegExp(`^${parts.join(" ")}$`, "u");
-  return (keyword) => pattern.test(normalizeSerpKeyword(keyword));
+    .filter((word) => word !== "");
+  return (keyword) => {
+    const words = normalizeSerpKeyword(keyword)
+      .split(" ")
+      .filter((word) => word !== "");
+    // reach[j]: the pattern words so far can end exactly after keyword word j.
+    let reach = new Array<boolean>(words.length + 1).fill(false);
+    reach[0] = true;
+    for (const part of pattern) {
+      const next = new Array<boolean>(words.length + 1).fill(false);
+      if (part === "*") {
+        let open = false;
+        for (let j = 1; j <= words.length; j += 1) {
+          open = open || reach[j - 1]!;
+          next[j] = open;
+        }
+      } else {
+        for (let j = 1; j <= words.length; j += 1) {
+          next[j] = reach[j - 1]! && words[j - 1] === part;
+        }
+      }
+      reach = next;
+    }
+    return reach[words.length]!;
+  };
 }
 
 export type ParsedSeeds =

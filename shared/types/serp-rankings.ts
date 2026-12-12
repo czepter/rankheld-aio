@@ -212,6 +212,12 @@ export type RankingsListResponse = {
 export type KeywordRankingDetail = {
   id: string;
   keyword: string;
+  /**
+   * UTC days in the selected range on which a spend limit kept this keyword
+   * from being checked for the project ("skipped: spend limit"). Days only:
+   * the rank of such a day is never part of the response.
+   */
+  spendLimitedDays: string[];
   device: SerpKeywordDevice;
   locationCode: number;
   languageCode: string;
@@ -326,6 +332,12 @@ export type RankHistoryPoint = {
 
 export type RankHistoryResponse = {
   history: RankHistoryPoint[];
+  /**
+   * UTC days in the range on which a spend limit kept this keyword from being
+   * checked for the project ("skipped: spend limit"). Days only: the rank of
+   * such a day is never part of the response.
+   */
+  spendLimitedDays: string[];
 };
 
 export type SerpTrendPoint = {

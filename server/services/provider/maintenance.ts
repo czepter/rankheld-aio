@@ -8,11 +8,16 @@ const log = componentLogger("providerMaintenance");
 /** Ledger rows older than this are deleted. The daily rollups are kept. */
 export const LEDGER_RETENTION_MONTHS = 24;
 
+/** Closed spend reservations are kept this long, for tracing a refusal, then deleted. */
+export const RESERVATION_RETENTION_DAYS = 30;
+
 export type DailyMaintenanceSummary = {
   expiredCacheRows: number;
   deletedLedgerEntries: number;
   /** Spend reservations still open after their expiry, marked `expired`. */
   expiredReservations: number;
+  /** Settled, released or expired reservations past their retention, deleted. */
+  prunedReservations: number;
 };
 
 /** The retention cutoff: `months` calendar months before `now`. */
@@ -26,7 +31,8 @@ export function ledgerCutoff(now: Date, months = LEDGER_RETENTION_MONTHS) {
  * The daily housekeeping of the provider gateway (job `daily-maintenance`):
  * expired cache rows go, and so do ledger entries older than 24 months (their
  * charges and adjustments follow by cascade). Reservations a crashed worker left
- * open are marked expired (the sums already ignore them after 15 minutes). The daily rollups are kept: every
+ * open are marked expired (the sums already ignore them after 15 minutes), and
+ * closed ones are deleted after `RESERVATION_RETENTION_DAYS`. The daily rollups are kept: every
  * sum reads them, so deleting old ledger rows changes no figure.
  */
 export async function runDailyMaintenance(
@@ -37,10 +43,14 @@ export async function runDailyMaintenance(
     ledgerCutoff(now),
   );
   const expiredReservations = await spendReservationRepo.sweepExpired(now);
+  const prunedReservations = await spendReservationRepo.deleteClosedBefore(
+    new Date(now.getTime() - RESERVATION_RETENTION_DAYS * 24 * 3600 * 1000),
+  );
   const summary = {
     expiredCacheRows,
     deletedLedgerEntries,
     expiredReservations,
+    prunedReservations,
   };
   log.info(summary, "daily provider maintenance done");
   return summary;

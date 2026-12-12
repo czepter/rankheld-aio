@@ -15,7 +15,8 @@ export type ResearchSearchWrite = {
   paramsHash: string;
   /** What the history list shows. */
   label: string;
-  resultRows: number;
+  /** Left out: a new row has 0, an existing row keeps its count (a failed run found none). */
+  resultRows?: number;
   costUsd: number;
 };
 
@@ -37,7 +38,7 @@ export async function upsert(
       params: row.params,
       paramsHash: row.paramsHash,
       label: row.label,
-      resultRows: row.resultRows,
+      resultRows: row.resultRows ?? 0,
       costUsd: row.costUsd,
     })
     .onConflictDoUpdate({
@@ -50,7 +51,7 @@ export async function upsert(
         userId: row.userId,
         params: row.keepParams ? researchSearches.params : row.params,
         label: row.label,
-        resultRows: row.resultRows,
+        ...(row.resultRows === undefined ? {} : { resultRows: row.resultRows }),
         // What a search cost is what every run of it cost: a repeat from the
         // cache adds 0, a retry or a search after the cache ran out adds what
         // it paid.

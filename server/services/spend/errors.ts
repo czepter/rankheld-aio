@@ -23,6 +23,21 @@ const SCOPE_TEXT: Record<SpendScope, string> = {
   instance_month: "monthly limit of the instance",
 };
 
+/**
+ * Who may read the amounts in the message and in `data`.
+ *
+ * - `none`: nobody (the default). Says which limit held and nothing else.
+ * - `project`: the project's own figures (its monthly limit and what counts
+ *   against it); only for the `project_month` scope, only when
+ *   `spend.ownersSeeAmounts` is on.
+ * - `all`: every figure, for an admin.
+ *
+ * Instance limits and the instance's usage are admin information: an owner
+ * never reads them, whatever the setting says. The figures stay on the error
+ * object for the server's own use (logs, the admin views).
+ */
+export type SpendAmountVisibility = "none" | "project" | "all";
+
 export class SpendLimitReachedError extends ServiceError {
   readonly code = SPEND_LIMIT_REACHED_CODE;
 
@@ -33,19 +48,39 @@ export class SpendLimitReachedError extends ServiceError {
     readonly committedUsd: number,
     readonly requestedUsd: number,
     readonly requestClass: "scheduled" | "adhoc",
+    readonly visibility: SpendAmountVisibility = "none",
   ) {
+    const showAmounts =
+      visibility === "all" ||
+      (visibility === "project" && scope === "project_month");
     super(
       402,
-      `Spend limit reached: the ${SCOPE_TEXT[scope]} is ${limitUsd} USD, ${committedUsd} USD are used or reserved and this request needs up to ${requestedUsd} USD`,
-      {
-        code: SPEND_LIMIT_REACHED_CODE,
-        scope,
-        limitUsd,
-        committedUsd,
-        requestedUsd,
-      },
+      showAmounts
+        ? `Spend limit reached: the ${SCOPE_TEXT[scope]} is ${limitUsd} USD, ${committedUsd} USD are used or reserved and this request needs up to ${requestedUsd} USD`
+        : `Spend limit reached: the ${SCOPE_TEXT[scope]} is reached`,
+      showAmounts
+        ? {
+            code: SPEND_LIMIT_REACHED_CODE,
+            scope,
+            limitUsd,
+            committedUsd,
+            requestedUsd,
+          }
+        : { code: SPEND_LIMIT_REACHED_CODE, scope },
     );
     this.name = "SpendLimitReachedError";
+  }
+
+  /** The same refusal, with the amounts the reader may see. */
+  withVisibility(visibility: SpendAmountVisibility): SpendLimitReachedError {
+    return new SpendLimitReachedError(
+      this.scope,
+      this.limitUsd,
+      this.committedUsd,
+      this.requestedUsd,
+      this.requestClass,
+      visibility,
+    );
   }
 }
 

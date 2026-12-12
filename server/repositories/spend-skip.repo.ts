@@ -9,7 +9,7 @@ export type SkipIncrement = {
   projectId: number | null;
   feature: string;
   scope: string;
-  /** First UTC day of the month the skip belongs to. */
+  /** The UTC day for a daily limit, else the first UTC day of the month. */
   periodStart: string;
   /** Units the latest run skipped. */
   units: number;

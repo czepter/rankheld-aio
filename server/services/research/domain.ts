@@ -4,6 +4,7 @@ import type { ProjectRow } from "#server/repositories/project.repo";
 import { componentLogger } from "#server/infra/logger";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
+import { ProviderError } from "#server/services/provider/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import {
   fetchDomainRankOverview,
@@ -478,7 +479,7 @@ function viewOf(
  */
 async function recordDomainSearch(
   r: Resolved,
-  run: { costUsd: number; resultRows: number; view: DomainSearchView },
+  run: { costUsd: number; resultRows?: number; view: DomainSearchView },
 ): Promise<string | null> {
   try {
     const identity = searchIdentity(r);
@@ -501,6 +502,35 @@ async function recordDomainSearch(
 }
 
 /**
+ * A call that failed but was billed (`ProviderError.billedUsd`) still cost
+ * money: it is added to the search's cost in the history before the error goes
+ * on, so the shown cost includes billed failures. A failure that was not
+ * billed, or whose amount is unknown, leaves no trace.
+ */
+async function recordBilledFailure(
+  r: Resolved,
+  error: unknown,
+  view: DomainSearchView,
+): Promise<void> {
+  const billed = error instanceof ProviderError ? (error.billedUsd ?? 0) : 0;
+  if (billed > 0) await recordDomainSearch(r, { costUsd: billed, view });
+}
+
+/** Runs a paid call; a billed failure is recorded, then raised unchanged. */
+async function billed<T>(
+  r: Resolved,
+  view: DomainSearchView,
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    await recordBilledFailure(r, error, view);
+    throw error;
+  }
+}
+
+/**
  * Totals of the target's host with all its subdomains, whatever the scope. A
  * request above `maxCostUsd` is 422 `cost_above_max`, a project over its limit
  * 402 `spend_limit_reached`; nothing is sent in either case.
@@ -513,9 +543,11 @@ export async function getDomainOverview(
 ): Promise<DomainOverviewResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveRequest(actor, project, input);
-  const result = await fetchDomainRankOverview(r.ctx, overviewParams(r), {
-    maxCostUsd: options.maxCostUsd,
-  });
+  const result = await billed(r, viewOf("overview", {}), () =>
+    fetchDomainRankOverview(r.ctx, overviewParams(r), {
+      maxCostUsd: options.maxCostUsd,
+    }),
+  );
   const answer = result.data;
   const hasData =
     answer.found &&
@@ -585,16 +617,17 @@ async function keywordsPage(
   options: DomainCallOptions,
 ): Promise<DomainKeywordsResult> {
   const params = keywordsParams(r, input);
-  const result = await fetchRankedKeywords(r.ctx, params, {
-    maxCostUsd: options.maxCostUsd,
-  });
+  const view = viewOf("keywords", input, params.pageSize as DomainPageSize);
+  const result = await billed(r, view, () =>
+    fetchRankedKeywords(r.ctx, params, { maxCostUsd: options.maxCostUsd }),
+  );
   const { rows: items, total } = result.data;
   const rows = await markKeywords(r, items);
 
   const searchCuid = await recordDomainSearch(r, {
     costUsd: result.costUsd,
     resultRows: total ?? rows.length,
-    view: viewOf("keywords", input, params.pageSize as DomainPageSize),
+    view,
   });
   return {
     target: targetOf(r),
@@ -632,14 +665,15 @@ async function pagesPage(
   options: DomainCallOptions,
 ): Promise<DomainPagesResult> {
   const params = pagesParams(r, input);
-  const result = await fetchRelevantPages(r.ctx, params, {
-    maxCostUsd: options.maxCostUsd,
-  });
+  const view = viewOf("pages", input, params.pageSize as DomainPageSize);
+  const result = await billed(r, view, () =>
+    fetchRelevantPages(r.ctx, params, { maxCostUsd: options.maxCostUsd }),
+  );
   const { rows, total } = result.data;
   const searchCuid = await recordDomainSearch(r, {
     costUsd: result.costUsd,
     resultRows: total ?? rows.length,
-    view: viewOf("pages", input, params.pageSize as DomainPageSize),
+    view,
   });
   return {
     target: targetOf(r),

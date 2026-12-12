@@ -227,10 +227,16 @@ export function useKeywordRankingDetail(
               query: { startDate: f.startDate, endDate: f.endDate },
             },
           )
-        : Promise.resolve({ history: [] } as RankHistoryResponse);
+        : Promise.resolve({
+            history: [],
+            spendLimitedDays: [],
+          } as RankHistoryResponse);
     },
     {
-      default: (): RankHistoryResponse => ({ history: [] }),
+      default: (): RankHistoryResponse => ({
+        history: [],
+        spendLimitedDays: [],
+      }),
       watch: [() => toValue(keywordId), () => toValue(filters)],
     },
   );

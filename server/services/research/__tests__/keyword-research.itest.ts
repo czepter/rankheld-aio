@@ -1,4 +1,6 @@
-import { eq } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
@@ -36,6 +38,9 @@ const { runDailyMaintenance } = await import(
 const { setProjectSpendLimit } = await import(
   "#server/services/spend/project-spend"
 );
+const { fetchAdsSearchVolume, fetchKeywordOverview, KEYWORD_RESEARCH_TIMEOUT_MS } =
+  await import("#server/services/provider/calls/keyword-research");
+const { LOCK_TTL_SECONDS } = await import("#server/services/provider/cache");
 const research = await import("../keyword-research");
 const metrics = await import("../keyword-metrics");
 const exporter = await import("../keyword-research-export");
@@ -62,19 +67,68 @@ function path_i(i: number): string {
   return `idea${i}`;
 }
 
-function labsItem(keyword: string, position: number) {
+/** Keywords the fake provider has no clickstream volume for. */
+let noClickstream: (keyword: string) => boolean = () => false;
+/** What the fake Google Ads ideas endpoint returns, in the provider's order. */
+let adsIdeasRows: ((keyword: string) => Record<string, unknown>[]) | null = null;
+
+function labsItem(keyword: string, position: number, clickstream = false) {
+  const volume = 1000 - position * 10;
+  const months = (v: number) => [{ year: 2026, month: 1, search_volume: v }];
   return {
     keyword,
     keyword_info: {
-      search_volume: 1000 - position * 10,
+      search_volume: volume,
       cpc: 0.3,
       competition: 0.4,
-      monthly_searches: [{ year: 2026, month: 1, search_volume: 900 }],
+      monthly_searches: months(900),
     },
+    // With clickstream data on the provider adds separate objects and leaves
+    // keyword_info as the plain Google Ads value.
+    ...(clickstream && !noClickstream(keyword)
+      ? {
+          keyword_info_normalized_with_clickstream: {
+            search_volume: Math.round(volume * 0.6),
+            is_normalized: true,
+            monthly_searches: months(540),
+          },
+          clickstream_keyword_info: { search_volume: volume * 100 },
+        }
+      : {}),
     keyword_properties: { keyword_difficulty: 30 + position },
     search_intent_info: { main_intent: "informational" },
   };
 }
+
+/**
+ * The provider's rules for Google Ads keywords, written down independently of
+ * the code under test: the symbols of its help article, any 4-byte character,
+ * 80 characters, 10 words. One refused keyword fails the whole request.
+ */
+function providerRefusesAdsKeyword(keyword: string): boolean {
+  return (
+    keyword.length > 80 ||
+    keyword.split(" ").length > 10 ||
+    /[,!@%^(){}=;~`<>?\\|]/.test(keyword) ||
+    [...keyword].some((c) => (c.codePointAt(0) ?? 0) > 0xffff)
+  );
+}
+
+const refusedAnswer = (cost: number, sentCount: number) => ({
+  status: 200,
+  json: {
+    status_code: 20000,
+    cost,
+    tasks: [
+      {
+        id: `refused-${sentCount}`,
+        status_code: 40501,
+        status_message: "Invalid Field: 'keywords'.",
+        cost,
+      },
+    ],
+  },
+});
 
 function answer(items: unknown[], cost: number) {
   return {
@@ -98,10 +152,13 @@ const transport: DataForSeoTransport = async (request) => {
 
   if (path.endsWith("/keyword_overview/live")) {
     const keywords = body.keywords as string[];
+    if (keywords.some((k) => k.length > 80 || k.split(" ").length > 10)) {
+      return refusedAnswer(0.012, sent.length);
+    }
     return {
       status: 200,
       json: answer(
-        keywords.map((k, i) => labsItem(k, i)),
+        keywords.map((k, i) => labsItem(k, i, body.include_clickstream_data === true)),
         0.012 + 0.00012 * keywords.length,
       ),
     };
@@ -115,12 +172,28 @@ const transport: DataForSeoTransport = async (request) => {
     const names = labsRows(path, keyword, body.limit as number);
     const items =
       path.endsWith("/related_keywords/live")
-        ? names.map((n, i) => ({ keyword_data: labsItem(n, i), depth: 1 }))
-        : names.map((n, i) => labsItem(n, i));
+        ? names.map((n, i) => ({
+            keyword_data: labsItem(n, i, body.include_clickstream_data === true),
+            depth: 1,
+          }))
+        : names.map((n, i) => labsItem(n, i, body.include_clickstream_data === true));
     return { status: 200, json: answer(items, 0.012 + 0.00012 * items.length) };
   }
   if (path.endsWith("/keywords_for_keywords/live")) {
     const keyword = (body.keywords as string[])[0]!;
+    if (providerRefusesAdsKeyword(keyword)) return refusedAnswer(0.09, sent.length);
+    if (adsIdeasRows) {
+      return {
+        status: 200,
+        json: {
+          status_code: 20000,
+          cost: 0.09,
+          tasks: [
+            { id: `ads-${sent.length}`, status_code: 20000, cost: 0.09, result: adsIdeasRows(keyword) },
+          ],
+        },
+      };
+    }
     return {
       status: 200,
       json: {
@@ -142,6 +215,9 @@ const transport: DataForSeoTransport = async (request) => {
   }
   if (path.endsWith("/search_volume/live")) {
     const keywords = body.keywords as string[];
+    if (keywords.some(providerRefusesAdsKeyword) || keywords.length > 1000) {
+      return refusedAnswer(0.09, sent.length);
+    }
     const rows = keywords
       .map((k) => adsVolume(k))
       .filter((row): row is Record<string, unknown> => row !== null);
@@ -161,7 +237,11 @@ const transport: DataForSeoTransport = async (request) => {
 
 async function clearRedis() {
   const redis = getRedis();
-  const keys = await redis.keys("provider:*");
+  const keys = [
+    ...(await redis.keys("provider:*")),
+    // The account-wide request budget of the Google Ads live endpoints.
+    ...(await redis.keys("gsc:rate-limit:provider:*")),
+  ];
   if (keys.length > 0) await redis.del(...keys);
 }
 
@@ -193,7 +273,7 @@ async function seedLocations() {
       countryIsoCode: "PE",
       locationType: "Country",
       defaultLanguageCode: "es",
-      labsLanguageCodes: null,
+      labsLanguageCodes: [],
     },
   ]);
 }
@@ -212,6 +292,8 @@ const savedEnv = {
 
 beforeEach(async () => {
   sent = [];
+  noClickstream = () => false;
+  adsIdeasRows = null;
   labsRows = (_path, keyword, limit) =>
     Array.from({ length: Math.min(limit, 12) }, (_, i) => `${keyword} ${path_i(i)}`);
   adsVolume = (keyword) => ({
@@ -479,7 +561,7 @@ describeIntegration("keyword research", () => {
           ).rejects.toMatchObject({
             statusCode: 400,
             data: { code: "wildcard_needs_word" },
-            message: "Platzhalter braucht mindestens ein festes Wort",
+            message: "A wildcard seed needs at least one fixed word",
           });
         }
         expect(sent).toHaveLength(0);
@@ -610,10 +692,28 @@ describeIntegration("keyword research", () => {
       });
     });
 
-    it("treats a country the locations sync has not covered as basic", async () => {
+    it("reports a country whose coverage was never loaded as unknown, and searches it as basic", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         await db.update(dataforseoLocations).set({ labsLanguageCodes: null }).where(eq(dataforseoLocations.locationCode, DE));
+
+        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, search({ seeds: "x" }));
+        const result = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x" }));
+
+        expect(estimate.coverage).toBe("unknown");
+        expect(result.coverage).toBe("unknown");
+        expect(sent.some((s) => s.path.includes("dataforseo_labs"))).toBe(false);
+        expect(sent.some((s) => s.path.includes("keywords_for_keywords"))).toBe(true);
+        await expect(
+          research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "a*b" })),
+        ).rejects.toMatchObject({ statusCode: 422, data: { code: "wildcard_not_supported" } });
+      });
+    });
+
+    it("reports a country the provider's list leaves out as basic", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await db.update(dataforseoLocations).set({ labsLanguageCodes: [] }).where(eq(dataforseoLocations.locationCode, DE));
 
         const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, search({ seeds: "x" }));
 
@@ -1062,6 +1162,644 @@ describeIntegration("keyword research", () => {
         ).rejects.toMatchObject({ statusCode: 409, data: { code: "result_expired" } });
         expect(sent).toHaveLength(calls);
       });
+    });
+  });
+
+  // ---------------------------------------------------------------------
+  // Review findings (Opus review of 262b72f)
+  // ---------------------------------------------------------------------
+
+  describe("review 1: clickstream volumes", () => {
+    it("shows the clickstream-normalised volume, marks only those rows, and keeps it", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        noClickstream = (keyword) => keyword === "x idea1";
+
+        const run = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x", source: "phrase", clickstream: true }),
+        );
+
+        const byKeyword = new Map(run.seeds[0]!.rows.map((r) => [r.keyword, r]));
+        // keyword_info says 1000, the normalised object 600.
+        expect(byKeyword.get("x idea0")).toMatchObject({ volume: 600, clickstream: true });
+        expect(byKeyword.get("x idea0")!.monthlySearches).toEqual([
+          { year: 2026, month: 1, searchVolume: 540 },
+        ]);
+        // No clickstream for this keyword: the plain value, not marked.
+        expect(byKeyword.get("x idea1")).toMatchObject({ volume: 990, clickstream: false });
+        expect(run.seeds[0]!.overview).toMatchObject({ volume: 600, clickstream: true });
+
+        await metrics.keepResearchMetrics(owner.id, project.cuid, {
+          searchCuid: run.search.cuid,
+          seed: "x",
+          keywords: ["x idea0", "x idea1"],
+        });
+        const kept = new Map(
+          (await db.select().from(projectKeywordMetrics)).map((r) => [r.normalizedKeyword, r]),
+        );
+        expect(kept.get("x idea0")).toMatchObject({ volume: 600, clickstream: true });
+        expect(kept.get("x idea1")).toMatchObject({ volume: 990, clickstream: false });
+      });
+    });
+  });
+
+  describe("review 2: keywords the provider refuses", () => {
+    it("leaves refused keywords out of the local volume batch, so the others still get their values", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        labsRows = (_p, k) => [`${k} one`, `${k} 💒`, `${k}, two`, `${k} three`];
+
+        const result = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "hotel", locationCode: JENA, source: "phrase" }),
+        );
+
+        const volume = sent.filter((s) => s.path.endsWith("/search_volume/live"));
+        expect(volume).toHaveLength(1);
+        expect(volume[0]!.body.keywords).toEqual(["hotel", "hotel one", "hotel three"]);
+        expect(result.localVolumeError).toBeUndefined();
+        const byKeyword = new Map(result.seeds[0]!.rows.map((r) => [r.keyword, r]));
+        expect(byKeyword.get("hotel one")).toMatchObject({ volume: 10 });
+        // Refused: an empty cell, not a paid call that had to fail.
+        expect(byKeyword.get("hotel 💒")).toMatchObject({ volume: null, cpc: null });
+        expect(byKeyword.get("hotel, two")).toMatchObject({ volume: null, cpc: null });
+      });
+    });
+
+    it("does not call Google Ads for a seed it refuses, and prices nothing for it", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const input = search({ seeds: "hotel!\nhotel jena", locationCode: PERU, languageCode: "es" });
+
+        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, input);
+        const result = await research.runKeywordResearch(owner.id, project.cuid, input);
+
+        // Ideas for "hotel jena" and the overview of it: two tasks, none for "hotel!".
+        expect(estimate.expectedUsd).toBeCloseTo(0.18, 6);
+        expect(sent.every((s) => !JSON.stringify(s.body).includes("hotel!"))).toBe(true);
+        expect(result.seeds[0]!.error).toMatchObject({ code: "keyword_not_supported" });
+        expect(result.seeds[1]!.error).toBeUndefined();
+        expect(result.seeds[1]!.rows.length).toBeGreaterThan(0);
+        expect(result.costUsd).toBeCloseTo(0.18, 6);
+      });
+    });
+
+    it("leaves a keyword over 80 characters out of the overview", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const long = `${"word ".repeat(20)}end`;
+
+        const result = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: `hotel\n${long}`, source: "phrase" }),
+        );
+
+        const overview = sent.find((s) => s.path.endsWith("/keyword_overview/live"))!;
+        expect(overview.body.keywords).toEqual(["hotel"]);
+        expect(result.overviewError).toBeUndefined();
+        expect(result.seeds[0]!.overview).not.toBeNull();
+        expect(result.seeds[1]!.overview).toBeNull();
+      });
+    });
+  });
+
+  describe("review 3: a partial failure leaves the paid seeds usable", () => {
+    /** The ideas call of one seed fails without a bill. */
+    const failIdeasOf = (seed: string) =>
+      setDataForSeoTransport(async (request) => {
+        const body = JSON.parse(request.body ?? "[]")[0] as Record<string, unknown>;
+        if (request.url.includes("keyword_ideas") && (body.keywords as string[])[0] === seed) {
+          return { status: 200, json: { status_code: 20000, tasks: [{ status_code: 50000, status_message: "boom", cost: 0 }] } };
+        }
+        return transport(request);
+      });
+
+    it("reopens, exports and keeps the seeds that answered, and lists what is missing", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        failIdeasOf("seed b");
+        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "seed a\nseed b" }));
+        expect(run.seeds[1]!.notice).toBe("partial");
+        const calls = sent.length;
+
+        const opened = await research.openResearchSearch(owner.id, project.cuid, run.search.cuid);
+
+        expect(opened.expired).toBe(false);
+        if (opened.expired) return;
+        expect(opened.result.seeds.map((s) => s.seed)).toEqual(["seed a"]);
+        expect(opened.missing?.seeds).toEqual(["seed b"]);
+        expect(opened.missing?.estimate.expectedUsd).toBeGreaterThan(0);
+
+        const file = await exporter.exportKeywordResearch(owner.id, project.cuid, {
+          searchCuid: run.search.cuid,
+          seed: "seed a",
+          format: "csv",
+          locale: "en",
+        });
+        expect(file.rows).toBeGreaterThan(0);
+        const kept = await metrics.keepResearchMetrics(owner.id, project.cuid, {
+          searchCuid: run.search.cuid,
+          seed: "seed a",
+          keywords: ["seed a idea0"],
+        });
+        expect(kept.written).toBe(1);
+        // The seed that failed has nothing to export.
+        await expect(
+          exporter.exportKeywordResearch(owner.id, project.cuid, {
+            searchCuid: run.search.cuid,
+            seed: "seed b",
+            format: "csv",
+            locale: "en",
+          }),
+        ).rejects.toMatchObject({ statusCode: 409, data: { code: "result_expired" } });
+        expect(sent).toHaveLength(calls);
+      });
+    });
+
+    it("says honestly which seeds are incomplete and when the cache ends", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        failIdeasOf("seed b");
+        await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "seed a\nseed b" }));
+
+        const [item] = await research.listResearchSearches(owner.id, project.cuid);
+
+        expect(item!.incompleteSeeds).toEqual(["seed b"]);
+        expect(item!.cachedUntil).not.toBeNull();
+      });
+    });
+
+    it("keeps a search whose every seed failed from claiming a cache date", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        setDataForSeoTransport(async (request) =>
+          request.url.includes("keyword_overview")
+            ? transport(request)
+            : { status: 200, json: { status_code: 20000, cost: 0.012, tasks: [{ status_code: 40501, status_message: "no", cost: 0.012 }] } },
+        );
+
+        await expect(
+          research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "a", source: "phrase" })),
+        ).rejects.toMatchObject({ statusCode: 502 });
+
+        const [item] = await research.listResearchSearches(owner.id, project.cuid);
+        expect(item!.incompleteSeeds).toEqual(["a"]);
+        expect(item!.cachedUntil).toBeNull();
+      });
+    });
+  });
+
+  describe("review 4: a failed run stops buying", () => {
+    it("adds no related call when one of the two sources failed", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        labsRows = () => ["only one"];
+        setDataForSeoTransport(async (request) =>
+          request.url.includes("keyword_ideas")
+            ? { status: 200, json: { status_code: 20000, tasks: [{ status_code: 50000, status_message: "boom", cost: 0 }] } }
+            : transport(request),
+        );
+
+        const result = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "thin" }));
+
+        // Suggestions answered with 1 row (< 5), ideas failed: no related call.
+        expect(sent.some((s) => s.path.includes("related_keywords"))).toBe(false);
+        expect(result.seeds[0]!.rows).toHaveLength(1);
+        expect(result.seeds[0]!.notice).toBe("partial");
+      });
+    });
+
+    it("buys no local volumes for a seed that has no rows or failed", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        setDataForSeoTransport(async (request) => {
+          const body = JSON.parse(request.body ?? "[]")[0] as Record<string, unknown>;
+          if (request.url.includes("keyword_suggestions") && body.keyword === "bad") {
+            return { status: 200, json: { status_code: 20000, tasks: [{ status_code: 50000, status_message: "boom", cost: 0 }] } };
+          }
+          return transport(request);
+        });
+
+        const result = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "bad\ngood", locationCode: JENA, source: "phrase" }),
+        );
+
+        const local = sent.filter((s) => s.path.endsWith("/search_volume/live"));
+        expect(local).toHaveLength(1);
+        expect(local[0]!.body.keywords).toContain("good one".replace("one", "idea0"));
+        expect(result.seeds[0]!.error).toBeDefined();
+        expect(result.seeds[0]!.rows).toEqual([]);
+      });
+    });
+
+    it("buys no local volumes while part of a seed failed, and shows empty local cells", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        setDataForSeoTransport(async (request) =>
+          request.url.includes("keyword_ideas")
+            ? { status: 200, json: { status_code: 20000, tasks: [{ status_code: 50000, status_message: "boom", cost: 0 }] } }
+            : transport(request),
+        );
+
+        const result = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "partial", locationCode: JENA }),
+        );
+
+        // The rows are not final: a local call now would be paid again after the retry.
+        expect(sent.some((s) => s.path.endsWith("/search_volume/live"))).toBe(false);
+        expect(result.localVolumeError).toMatchObject({ code: "local_volume_skipped" });
+        expect(result.seeds[0]!.rows.length).toBeGreaterThan(0);
+        expect(result.seeds[0]!.rows.every((r) => r.volume === null && r.difficulty !== null)).toBe(true);
+      });
+    });
+
+    it("records a run whose seeds all failed with what was billed, and still raises the error", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        setDataForSeoTransport(async (request) =>
+          request.url.includes("keyword_overview")
+            ? transport(request)
+            : { status: 200, json: { status_code: 20000, cost: 0.012, tasks: [{ status_code: 40501, status_message: "no", cost: 0.012 }] } },
+        );
+
+        await expect(
+          research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "a", source: "phrase" })),
+        ).rejects.toMatchObject({ statusCode: 502 });
+
+        const [history] = await db.select().from(researchSearches);
+        expect(history).toBeDefined();
+        // The failed list call (0.012 billed) and the overview that answered.
+        expect(Number(history!.costUsd)).toBeCloseTo(0.012 + 0.01212, 6);
+      });
+    });
+
+    it("leaves no history row when a failed run paid nothing", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        setDataForSeoTransport(async (request) =>
+          request.url.includes("keyword_overview")
+            ? { status: 200, json: { status_code: 20000, tasks: [{ status_code: 50000, status_message: "boom", cost: 0 }] } }
+            : { status: 200, json: { status_code: 20000, tasks: [{ status_code: 50000, status_message: "boom", cost: 0 }] } },
+        );
+        await expect(
+          research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "a", source: "phrase" })),
+        ).rejects.toMatchObject({ statusCode: 502 });
+        expect(await db.select().from(researchSearches)).toHaveLength(0);
+      });
+    });
+  });
+
+  describe("review 5: coverage nobody loaded is unknown", () => {
+    it("fills the coverage of rows that existed before the migration from the published list", async () => {
+      await withCleanDb(async () => {
+        await db.insert(dataforseoLocations).values([
+          { locationCode: 2276, locationName: "Germany", countryIsoCode: "DE", locationType: "Country", defaultLanguageCode: "de" },
+          { locationCode: 2192, locationName: "Cuba", countryIsoCode: "CU", locationType: "Country", defaultLanguageCode: "es" },
+          { locationCode: 2158, locationName: "Taiwan", countryIsoCode: "TW", locationType: "Country", defaultLanguageCode: "zh-TW" },
+        ]);
+        const sqlText = readFileSync(
+          new URL("../../../db/migrations/postgres/0081_dataforseo_locations_labs_languages.sql", import.meta.url),
+          "utf8",
+        );
+        // The ALTER already ran with the test migrations; run the two data statements.
+        const statements = sqlText
+          .split("--> statement-breakpoint")
+          .map((part) => part.trim())
+          .filter((part) => part.startsWith("--") || part.startsWith("UPDATE"))
+          .map((part) => part.replace(/^--.*$/gm, "").trim())
+          .filter((part) => part.startsWith("UPDATE"));
+        expect(statements).toHaveLength(2);
+        for (const statement of statements) await db.execute(sql.raw(statement));
+
+        const rows = new Map(
+          (await db.select().from(dataforseoLocations)).map((r) => [r.locationCode, r.labsLanguageCodes]),
+        );
+        expect(rows.get(2276)).toEqual(["de"]);
+        expect(rows.get(2158)).toEqual(["zh-TW"]);
+        // Known not to be covered: an empty list, not NULL.
+        expect(rows.get(2192)).toEqual([]);
+      });
+    });
+  });
+
+  describe("review 6: one budget for the whole run", () => {
+    it("refuses the calls that no longer fit once earlier calls cost more than estimated", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        setDataForSeoTransport(async (request) => {
+          const answer = await transport(request);
+          // Every Labs call bills twenty times its price.
+          if (request.url.includes("dataforseo_labs")) {
+            const json = answer.json as { cost: number; tasks: { cost: number }[] };
+            return { ...answer, json: { ...json, cost: json.cost * 20, tasks: json.tasks.map((t) => ({ ...t, cost: t.cost * 20 })) } };
+          }
+          return answer;
+        });
+        const input = search({ seeds: "hotel", locationCode: JENA, source: "phrase" });
+        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, input);
+
+        const result = await research.runKeywordResearch(owner.id, project.cuid, input, {
+          maxCostUsd: estimate.maxUsd,
+        });
+
+        // The local call (0.09) no longer fits the budget the Labs calls used up.
+        expect(sent.some((s) => s.path.endsWith("/search_volume/live"))).toBe(false);
+        expect(result.localVolumeError).toMatchObject({ code: "cost_above_max" });
+      });
+    });
+  });
+
+  describe("review 7: ideas keep the provider's relevance order", () => {
+    it("asks for ideas without a volume sort, and keeps the Google Ads fallback in the provider's order", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "hotel" }));
+        const ideas = sent.find((s) => s.path.endsWith("/keyword_ideas/live"))!;
+        const suggestions = sent.find((s) => s.path.endsWith("/keyword_suggestions/live"))!;
+        expect(ideas.body.order_by).toBeUndefined();
+        expect(suggestions.body.order_by).toEqual(["keyword_info.search_volume,desc"]);
+
+        adsIdeasRows = () => [
+          { keyword: "least wanted", search_volume: 5, cpc: 1, competition_index: 10 },
+          { keyword: "most wanted", search_volume: 9000, cpc: 1, competition_index: 10 },
+          { keyword: "middle", search_volume: 300, cpc: 1, competition_index: 10 },
+        ];
+        const basic = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "tienda", locationCode: PERU, languageCode: "es" }),
+        );
+        const adsBody = sent.find((s) => s.path.endsWith("/keywords_for_keywords/live"))!.body;
+        expect(adsBody.sort_by).toBeUndefined();
+        expect(basic.seeds[0]!.rows.map((r) => r.keyword)).toEqual(["least wanted", "most wanted", "middle"]);
+      });
+    });
+  });
+
+  describe("review 8: kept metrics", () => {
+    it("never replaces newer metrics by older ones", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x", source: "phrase" }));
+        await metrics.keepResearchMetrics(owner.id, project.cuid, { searchCuid: run.search.cuid, seed: "x", keywords: ["x idea0"] });
+        // A fetch from the future is on file: a keep of the older cached answer must not roll it back.
+        await db.update(projectKeywordMetrics).set({ volume: 4242, fetchedAt: new Date(Date.now() + 3_600_000) });
+
+        await metrics.keepResearchMetrics(owner.id, project.cuid, { searchCuid: run.search.cuid, seed: "x", keywords: ["x idea0"] });
+
+        expect((await db.select().from(projectKeywordMetrics))[0]!.volume).toBe(4242);
+      });
+    });
+
+    it("does not let a basic result wipe a stored difficulty and intent", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const full = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x", source: "phrase" }));
+        await metrics.keepResearchMetrics(owner.id, project.cuid, { searchCuid: full.search.cuid, seed: "x", keywords: ["x idea0"] });
+        const before = (await db.select().from(projectKeywordMetrics))[0]!;
+        expect(before).toMatchObject({ difficulty: 30, intent: "informational" });
+
+        // The same market is now only covered by the Google Ads fallback.
+        await db.update(dataforseoLocations).set({ labsLanguageCodes: [] }).where(eq(dataforseoLocations.locationCode, DE));
+        adsIdeasRows = () => [{ keyword: "x idea0", search_volume: 77, cpc: 2, competition_index: 50 }];
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        const basic = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x", source: "phrase" }));
+        expect(basic.coverage).toBe("basic");
+        await metrics.keepResearchMetrics(owner.id, project.cuid, { searchCuid: basic.search.cuid, seed: "x", keywords: ["x idea0"] });
+
+        const after = (await db.select().from(projectKeywordMetrics))[0]!;
+        expect(after).toMatchObject({ volume: 77, difficulty: 30, intent: "informational", intentSource: "provider" });
+      });
+    });
+  });
+
+  describe("review 9: batch calls", () => {
+    const ctx = (owner: string, cuid: string) => ({ actor: owner, projectCuid: cuid, feature: "keyword_research" as const });
+
+    it("throws above the limit instead of cutting the list quietly", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const many = Array.from({ length: 701 }, (_, i) => `keyword ${i}`);
+        await expect(
+          fetchKeywordOverview(ctx(owner.id, project.cuid), { keywords: many, locationCode: DE, languageCode: "de" }),
+        ).rejects.toMatchObject({ statusCode: 400, data: { code: "too_many_keywords" } });
+        const tooMany = Array.from({ length: 1001 }, (_, i) => `keyword ${i}`);
+        await expect(
+          fetchAdsSearchVolume(ctx(owner.id, project.cuid), { keywords: tooMany, locationCode: DE, languageCode: "de" }),
+        ).rejects.toMatchObject({ statusCode: 400, data: { code: "too_many_keywords" } });
+        expect(sent).toHaveLength(0);
+      });
+    });
+
+    it("sends nothing and costs nothing for an empty or fully refused list", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        // The overview refuses over 80 characters or 10 words; Google Ads also refuses symbols.
+        for (const keywords of [[], ["", "  "], [`${"a ".repeat(50)}z`]]) {
+          const overview = await fetchKeywordOverview(ctx(owner.id, project.cuid), { keywords, locationCode: DE, languageCode: "de" });
+          expect(overview.data.rows).toEqual([]);
+          expect(overview.costUsd).toBe(0);
+        }
+        for (const keywords of [[], ["", "  "], ["💒 hochzeit"], ["a, b"], [`${"a ".repeat(50)}z`]]) {
+          const ads = await fetchAdsSearchVolume(ctx(owner.id, project.cuid), { keywords, locationCode: DE, languageCode: "de" });
+          expect(ads.data).toEqual([]);
+          expect(ads.costUsd).toBe(0);
+        }
+        expect(sent).toHaveLength(0);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+        const estimate = await fetchAdsSearchVolume.estimate(ctx(owner.id, project.cuid), { keywords: [], locationCode: DE, languageCode: "de" });
+        expect(estimate.maxUsd).toBe(0);
+      });
+    });
+  });
+
+  describe("review 10: language codes keep their case", () => {
+    it("sends, stores and compares zh-TW as the provider spells it", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await db.insert(dataforseoLocations).values({
+          locationCode: 2158,
+          locationName: "Taiwan",
+          countryIsoCode: "TW",
+          // The provider's research list calls Taiwan a region.
+          locationType: "Region",
+          defaultLanguageCode: "zh-TW",
+          labsLanguageCodes: ["zh-TW"],
+        });
+        const tracked = await makeSerpKeyword({ keyword: "x idea0", normalizedKeyword: "x idea0", locationCode: 2158, languageCode: "zh-TW" });
+        await makeTrackedKeyword({ projectId: project.id, serpKeywordId: tracked.id, keyword: "x idea0", normalizedKeyword: "x idea0" });
+
+        const result = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x", locationCode: 2158, languageCode: "zh-tw", source: "phrase" }),
+        );
+
+        expect(result.coverage).toBe("full");
+        expect(result.market).toMatchObject({ languageCode: "zh-TW", isLocal: false });
+        expect(sent.every((s) => s.body.language_code === "zh-TW")).toBe(true);
+        // A region the provider lists itself is not a city: no local volume call.
+        expect(sent.some((s) => s.path.endsWith("/search_volume/live"))).toBe(false);
+        expect(result.seeds[0]!.rows.find((r) => r.keyword === "x idea0")!.isTracked).toBe(true);
+        const [history] = await db.select().from(researchSearches);
+        expect((history!.params as { languageCode: string }).languageCode).toBe("zh-TW");
+        const [cached] = await db.select().from(providerResponseCache).limit(1);
+        expect(JSON.stringify(cached!.params)).toContain("zh-TW");
+      });
+    });
+  });
+
+  describe("review 11: the basic fallback merges like every other source", () => {
+    it("leaves out the seed and duplicates", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        adsIdeasRows = () => [
+          { keyword: "Tienda", search_volume: 1, cpc: 1, competition_index: 10 },
+          { keyword: "tienda online", search_volume: 5, cpc: 1, competition_index: 10 },
+          { keyword: "Tienda  Online", search_volume: 6, cpc: 1, competition_index: 10 },
+          { keyword: "otra", search_volume: 3, cpc: 1, competition_index: 10 },
+        ];
+
+        const result = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "tienda", locationCode: PERU, languageCode: "es" }),
+        );
+
+        expect(result.seeds[0]!.rows.map((r) => r.keyword)).toEqual(["tienda online", "otra"]);
+      });
+    });
+  });
+
+  describe("review 12: billed failures and retries", () => {
+    it("adds a billed failure to the shown and stored cost", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        setDataForSeoTransport(async (request) => {
+          const body = JSON.parse(request.body ?? "[]")[0] as Record<string, unknown>;
+          if (request.url.includes("keyword_ideas") && (body.keywords as string[])[0] === "b") {
+            return { status: 200, json: { status_code: 20000, cost: 0.012, tasks: [{ status_code: 40501, status_message: "no", cost: 0.012 }] } };
+          }
+          return transport(request);
+        });
+
+        const result = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "a\nb", source: "ideas" }));
+
+        const answered = 0.012 + 0.00012 * 12;
+        expect(result.seeds[1]!.error).toBeDefined();
+        expect(result.seeds[1]!.costUsd).toBeCloseTo(0.012, 6);
+        expect(result.costUsd).toBeCloseTo(answered + 0.012 + 0.012 + 0.00012 * 2, 6);
+        const [history] = await db.select().from(researchSearches);
+        expect(Number(history!.costUsd)).toBeCloseTo(result.costUsd, 6);
+      });
+    });
+
+    it("adds the retry to the history row's cost and buys nothing twice, local volumes included", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        let failB = true;
+        setDataForSeoTransport(async (request) => {
+          const body = JSON.parse(request.body ?? "[]")[0] as Record<string, unknown>;
+          if (failB && request.url.includes("keyword_suggestions") && body.keyword === "b") {
+            return { status: 200, json: { status_code: 20000, tasks: [{ status_code: 50000, status_message: "boom", cost: 0 }] } };
+          }
+          return transport(request);
+        });
+        const input = search({ seeds: "a\nb", locationCode: JENA, source: "phrase" });
+
+        const first = await research.runKeywordResearch(owner.id, project.cuid, input);
+        const localAfterFirst = sent.filter((s) => s.path.endsWith("/search_volume/live")).length;
+        expect(localAfterFirst).toBe(1);
+        failB = false;
+        const retry = await research.runKeywordResearch(owner.id, project.cuid, input);
+
+        // A's list call, A's local call and the overview are free the second time.
+        const local = sent.filter((s) => s.path.endsWith("/search_volume/live"));
+        expect(local).toHaveLength(2);
+        expect(retry.seeds[0]!.cached).toBe(true);
+        expect(retry.seeds[0]!.costUsd).toBe(0);
+        expect(retry.seeds[1]!.error).toBeUndefined();
+        const rows = await db.select().from(researchSearches);
+        expect(rows).toHaveLength(1);
+        expect(Number(rows[0]!.costUsd)).toBeCloseTo(first.costUsd + retry.costUsd, 6);
+        expect(retry.costUsd).toBeGreaterThan(0);
+        expect(first.costUsd).toBeGreaterThan(0);
+        expect(rows[0]!.cuid).toBe(first.search.cuid);
+      });
+    });
+  });
+
+  describe("review 13: the Google Ads request budget", () => {
+    it("holds back the 13th request of a minute with provider_busy instead of a failed paid call", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = (names: string[]) =>
+          research.runKeywordResearch(
+            owner.id,
+            project.cuid,
+            search({ seeds: names.join("\n"), locationCode: JENA, source: "phrase" }),
+          );
+        await run(["a1", "a2", "a3", "a4", "a5"]);
+        await run(["b1", "b2", "b3", "b4", "b5"]);
+        const sentBefore = sent.filter((s) => s.path.endsWith("/search_volume/live")).length;
+        expect(sentBefore).toBe(10);
+
+        const third = await run(["c1", "c2", "c3", "c4", "c5"]);
+
+        const volumeCalls = sent.filter((s) => s.path.endsWith("/search_volume/live")).length;
+        expect(volumeCalls).toBe(12);
+        expect(third.localVolumeError).toMatchObject({ code: "provider_busy" });
+        // The seeds that got no slot show empty local cells, not national numbers.
+        expect(third.seeds.filter((s) => s.rows.every((r) => r.volume === null))).toHaveLength(3);
+      });
+    });
+
+    it("does not spend a slot on an answer the cache holds", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const input = search({ seeds: "a\nb", locationCode: JENA, source: "phrase" });
+        for (let i = 0; i < 20; i += 1) await research.runKeywordResearch(owner.id, project.cuid, input);
+        expect(sent.filter((s) => s.path.endsWith("/search_volume/live"))).toHaveLength(2);
+      });
+    });
+  });
+
+  describe("review nits", () => {
+    it("finds a wildcard seed again however its stars are padded", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "hotel*one", source: "phrase" }));
+        expect(run.seeds[0]!.seed).toBe("hotel * one");
+
+        const file = await exporter.exportKeywordResearch(owner.id, project.cuid, {
+          searchCuid: run.search.cuid,
+          seed: "hotel*one",
+          format: "csv",
+          locale: "en",
+        });
+
+        expect(file.rows).toBeGreaterThanOrEqual(0);
+        await expect(
+          exporter.exportKeywordResearch(owner.id, project.cuid, {
+            searchCuid: run.search.cuid,
+            seed: "hotel * missing",
+            format: "csv",
+            locale: "en",
+          }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+      });
+    });
+
+    it("sets the call timeout below the gateway's request lock", () => {
+      expect(KEYWORD_RESEARCH_TIMEOUT_MS).toBeLessThan(LOCK_TTL_SECONDS * 1000);
     });
   });
 });

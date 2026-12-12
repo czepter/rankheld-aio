@@ -3,7 +3,11 @@ import { getRedis } from "#server/infra/redis";
 import * as projectRepo from "#server/repositories/project.repo";
 import { getLocationByCode } from "#server/services/dataforseo/reference-data";
 import { fetchPaaLive } from "#server/services/provider/calls/serp";
-import { ProviderError } from "#server/services/provider/errors";
+import {
+  CostAboveMaxError,
+  ProviderError,
+} from "#server/services/provider/errors";
+import { SpendLimitReachedError } from "#server/services/spend/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { isOwnSerpSource } from "~~/shared/utils/own-profiles";
 import {
@@ -33,6 +37,24 @@ async function reserveLookup(userId: string): Promise<number> {
   const used = await redis.incr(key);
   await redis.expire(key, 2 * 24 * 60 * 60);
   return used;
+}
+
+/** Puts a lookup back that never reached the provider. */
+async function giveBackLookup(userId: string): Promise<void> {
+  try {
+    await getRedis().decr(lookupKey(userId));
+  } catch (error) {
+    log.warn({ err: error }, "PAA lookup could not be given back");
+  }
+}
+
+/** Refused before anything was sent: nothing was billed, so nothing is used. */
+function refusedBeforeSending(error: unknown): boolean {
+  return (
+    error instanceof SpendLimitReachedError ||
+    error instanceof CostAboveMaxError ||
+    (error instanceof ProviderError && error.code === "provider_not_configured")
+  );
 }
 
 /** Today's count without using a lookup: what an answer from the cache reports. */
@@ -102,6 +124,9 @@ export async function fetchPaaForMcp(input: {
         : {}),
     });
   } catch (error) {
+    if (!preview.cached && refusedBeforeSending(error)) {
+      await giveBackLookup(input.userId);
+    }
     if (error instanceof ProviderError && error.code === "provider_failed") {
       log.warn({ err: error }, "PAA live lookup failed");
       return {

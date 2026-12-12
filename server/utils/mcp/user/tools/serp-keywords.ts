@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { maxCostUsdInput } from "~~/shared/utils/cost-estimate";
 import type { UserToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
 import { userAuthFromCtx } from "../scope-guard";
@@ -59,6 +60,7 @@ const addSerpKeywordsInput = z.object({
   language_code: z.string().min(1).optional(),
   device: z.enum(["desktop", "mobile"]).optional(),
   fetch_frequency: z.enum(["low", "medium", "high"]).optional(),
+  max_cost_usd: maxCostUsdInput,
   confirmToken: z.string().optional(),
 });
 
@@ -67,7 +69,7 @@ export const rankheldAddSerpKeywordsDef: UserToolDef<
 > = {
   name: "rankheld_add_serp_keywords",
   description:
-    "Start SERP tracking for search terms in a project; each new keyword is measured right away and then on its schedule, which costs money. location_code and language_code come from rankheld_search_serp_locations. Defaults: the project's location and language (Germany/de if unset), desktop, medium (weekly; high = daily, low = monthly). A location_code other than the project's, without language_code, uses that location's language. One call sets one location and device; call again for another. Keywords the project already tracks on the same location, language and device are counted as skipped and left unchanged.",
+    "Start SERP tracking for search terms in a project; each new keyword is measured right away and then on its schedule, which costs money; max_cost_usd refuses the call when the worst-case price is above it, and a spend limit can refuse it too. location_code and language_code come from rankheld_search_serp_locations. Defaults: the project's location and language (Germany/de if unset), desktop, medium (weekly; high = daily, low = monthly). A location_code other than the project's, without language_code, uses that location's language. One call sets one location and device; call again for another. Keywords the project already tracks on the same location, language and device are counted as skipped and left unchanged.",
   inputSchema: addSerpKeywordsInput,
   outputSchema: z.looseObject({}),
   destructive: true,

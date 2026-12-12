@@ -331,26 +331,32 @@ export async function importSerpResult(
     await serpDayWithheldRepo.copyToDate(serpKeywordId, postingDay, date);
   }
 
+  // A retrieved result usually reports 0: the price was in the post answer.
+  // Zero is "no cost reported", not a refund, so it must not overwrite the cost
+  // recorded at post time or pull the ledger's actual cost down.
+  const reportedCost =
+    parsed.cost !== null && parsed.cost > 0 ? parsed.cost : null;
+
   if (ranking) {
     await serpMeasurementRepo.recordMeasuredResult({
       ranking,
       measurement,
       providerTaskId: parsed.providerTaskId,
       measuredAt: finishedAt,
-      costUsd: parsed.cost,
+      costUsd: reportedCost,
     });
   } else {
     await serpMeasurementRepo.recordFailedResult({
       measurement,
       providerTaskId: parsed.providerTaskId,
-      costUsd: parsed.cost,
+      costUsd: reportedCost,
     });
   }
 
   // A result that reports another cost than the post answer: the ledger's
   // actual cost follows it (once; a re-import finds nothing left to adjust).
   if (parsed.providerTaskId) {
-    await adjustPostedSerpTaskCost(parsed.providerTaskId, parsed.cost);
+    await adjustPostedSerpTaskCost(parsed.providerTaskId, reportedCost);
   }
 
   await announceMeasurement({
