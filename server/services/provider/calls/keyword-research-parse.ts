@@ -24,6 +24,8 @@ export type ProviderKeywordRow = {
   difficulty: number | null;
   intent: SearchIntent | null;
   monthlySearches: MonthlySearch[] | null;
+  /** Volume and monthly searches are the clickstream-normalised values. */
+  clickstream: boolean;
 };
 
 export type KeywordListAnswer = {
@@ -89,15 +91,28 @@ function labsRow(item: Record<string, unknown>): ProviderKeywordRow | null {
     ? data.search_intent_info
     : {};
   const difficulty = num(properties.keyword_difficulty);
+  // With `include_clickstream_data` the provider adds separate objects: the
+  // volume normalised with clickstream data is the refined one, `keyword_info`
+  // keeps the plain Google Ads value. A keyword the provider has no
+  // clickstream for lacks the object (or its volume): then the plain value
+  // stands and the row is not marked as refined.
+  const normalized = isRecord(data.keyword_info_normalized_with_clickstream)
+    ? data.keyword_info_normalized_with_clickstream
+    : null;
+  const normalizedVolume = normalized ? num(normalized.search_volume) : null;
+  const clickstream = normalizedVolume !== null;
   return {
     keyword,
     normalizedKeyword: normalizeSerpKeyword(keyword),
-    volume: num(info.search_volume),
+    volume: clickstream ? normalizedVolume : num(info.search_volume),
     cpc: num(info.cpc),
     competition: num(info.competition),
     difficulty: difficulty === null ? null : Math.round(difficulty),
     intent: toSearchIntent(intentInfo.main_intent),
-    monthlySearches: monthly(info.monthly_searches),
+    monthlySearches: clickstream
+      ? (monthly(normalized?.monthly_searches) ?? monthly(info.monthly_searches))
+      : monthly(info.monthly_searches),
+    clickstream,
   };
 }
 
@@ -143,22 +158,19 @@ export function parseAdsKeywordList(payload: unknown): AdsKeywordRow[] {
 }
 
 /**
- * Keeps the `keep` rows with the highest volume of a Google Ads ideas answer.
- * The endpoint can return up to 20,000 rows for the price of one task; the
- * cache holds 5 MB, so the stored answer is cut to what a search can show.
+ * Keeps the first `keep` rows of a Google Ads ideas answer, in the provider's
+ * order (relevance). The endpoint can return up to 20,000 rows for the price of
+ * one task; the cache holds 5 MB, so the stored answer is cut to what a search
+ * can show.
  */
 export function trimAdsPayload(payload: unknown, keep: number): unknown {
   if (!isRecord(payload) || !Array.isArray(payload.tasks)) return payload;
   return {
     ...payload,
-    tasks: payload.tasks.map((task) => {
-      if (!isRecord(task) || !Array.isArray(task.result)) return task;
-      const sorted = [...task.result].sort(
-        (a, b) =>
-          (isRecord(b) ? (num(b.search_volume) ?? -1) : -1) -
-          (isRecord(a) ? (num(a.search_volume) ?? -1) : -1),
-      );
-      return { ...task, result: sorted.slice(0, keep) };
-    }),
+    tasks: payload.tasks.map((task) =>
+      isRecord(task) && Array.isArray(task.result)
+        ? { ...task, result: task.result.slice(0, keep) }
+        : task,
+    ),
   };
 }

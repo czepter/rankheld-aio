@@ -50,7 +50,70 @@ describe("parseLabsKeywordList", () => {
           { year: 2026, month: 11, searchVolume: 6000 },
           { year: 2026, month: 10, searchVolume: 0 },
         ],
+        clickstream: false,
       },
+    ]);
+  });
+
+  it("reads the clickstream-normalised volume from its own object", () => {
+    const [row] = parseLabsKeywordList(
+      wrap([
+        {
+          items: [
+            {
+              keyword: "hochzeit deko",
+              keyword_info: {
+                search_volume: 5400,
+                monthly_searches: [{ year: 2026, month: 11, search_volume: 6000 }],
+              },
+              keyword_info_normalized_with_clickstream: {
+                search_volume: 3900,
+                is_normalized: true,
+                monthly_searches: [{ year: 2026, month: 11, search_volume: 4100 }],
+              },
+              clickstream_keyword_info: { search_volume: 123456 },
+            },
+          ],
+        },
+      ]),
+    ).rows;
+    expect(row).toMatchObject({
+      volume: 3900,
+      monthlySearches: [{ year: 2026, month: 11, searchVolume: 4100 }],
+      clickstream: true,
+    });
+  });
+
+  it("falls back to keyword_info and does not mark the row when there is no clickstream volume", () => {
+    const rows = parseLabsKeywordList(
+      wrap([
+        {
+          items: [
+            {
+              keyword: "no object",
+              keyword_info: { search_volume: 70 },
+            },
+            {
+              keyword: "empty object",
+              keyword_info: { search_volume: 80 },
+              keyword_info_normalized_with_clickstream: { search_volume: null },
+            },
+            {
+              // related_keywords nests everything under keyword_data
+              keyword_data: {
+                keyword: "nested",
+                keyword_info: { search_volume: 90 },
+                keyword_info_normalized_with_clickstream: { search_volume: 45 },
+              },
+            },
+          ],
+        },
+      ]),
+    ).rows;
+    expect(rows.map((r) => [r.volume, r.clickstream])).toEqual([
+      [70, false],
+      [80, false],
+      [45, true],
     ]);
   });
 
@@ -170,7 +233,7 @@ describe("parseAdsKeywordList", () => {
 });
 
 describe("trimAdsPayload", () => {
-  it("keeps the rows with the highest volume", () => {
+  it("keeps the first rows in the provider's order, not the highest volumes", () => {
     const payload = wrap([
       { keyword: "low", search_volume: 1 },
       { keyword: "none", search_volume: null },
@@ -179,8 +242,8 @@ describe("trimAdsPayload", () => {
     ]);
     const trimmed = trimAdsPayload(payload, 2);
     expect(parseAdsKeywordList(trimmed).map((r) => r.keyword)).toEqual([
-      "high",
-      "mid",
+      "low",
+      "none",
     ]);
     expect(trimAdsPayload("nope", 2)).toBe("nope");
   });

@@ -458,6 +458,7 @@ async function requestAndRecord<P, N, D>(
         }
       });
       await runAfterCommit(guard, reservation);
+      error.providerError.billedUsd = roundLedgerUsd(error.costUsd);
       throw error.providerError;
     }
     if (error instanceof ProviderError && error.possiblyBilled) {

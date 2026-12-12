@@ -30,6 +30,7 @@ function row(
     difficulty: 40,
     intent: "informational",
     monthlySearches: null,
+    clickstream: false,
     isTracked: false,
     isSaved: false,
     ...patch,
@@ -69,13 +70,13 @@ describe("parseSeeds", () => {
     expect(parseSeeds(42)).toMatchObject({ ok: false, status: 400 });
   });
 
-  it("refuses a wildcard without a literal word, in German", () => {
+  it("refuses a wildcard without a literal word, in English", () => {
     for (const seed of ["*", "* *", " * ", "**"]) {
       expect(parseSeeds(seed)).toEqual({
         ok: false,
         status: 400,
         code: "wildcard_needs_word",
-        message: "Platzhalter braucht mindestens ein festes Wort",
+        message: "A wildcard seed needs at least one fixed word",
       });
     }
   });
@@ -108,6 +109,16 @@ describe("wildcards", () => {
     const matches = wildcardMatcher("c++ * guide");
     expect(matches("c++ beginner guide")).toBe(true);
     expect(matches("cc beginner guide")).toBe(false);
+  });
+
+  it("matches in time bounded by the words, not by backtracking", () => {
+    // A regex of this shape takes exponential time on the failing input.
+    const matches = wildcardMatcher(`${"* a ".repeat(40)}b`);
+    const keyword = `${"a ".repeat(70)}c`;
+    const started = Date.now();
+    expect(matches(keyword)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(200);
+    expect(matches(`${"a ".repeat(40)}b`.replace(/^a /, "x a "))).toBe(false);
   });
 
   it("makes two adjacent stars need two words", () => {

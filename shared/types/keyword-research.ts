@@ -20,9 +20,11 @@ export const MAX_RESEARCH_SEED_LENGTH = 200;
 /**
  * `full`: the provider's research data covers the market (volume, difficulty,
  * intent). `basic`: only the Google Ads fallback answers (volume, CPC,
- * competition).
+ * competition). `unknown`: the list of covered markets has not been loaded yet
+ * (the locations sync never ran); the search runs as `basic` and the UI must
+ * not claim the market is uncovered.
  */
-export type KeywordResearchCoverage = "full" | "basic";
+export type KeywordResearchCoverage = "full" | "basic" | "unknown";
 
 export type MonthlySearch = { year: number; month: number; searchVolume: number };
 
@@ -41,6 +43,12 @@ export type KeywordResearchRow = {
   difficulty: number | null;
   intent: SearchIntent | null;
   monthlySearches: MonthlySearch[] | null;
+  /**
+   * The volume and monthly searches are the provider's clickstream-normalised
+   * values. False when clickstream was not asked for or the provider had none
+   * for this keyword.
+   */
+  clickstream: boolean;
   /** Rows whose words are the same in another order; only on the top row of a group. */
   variants?: KeywordResearchRow[];
   isTracked: boolean;
@@ -85,6 +93,7 @@ export type KeywordSeedOverview = {
   difficulty: number | null;
   intent: SearchIntent | null;
   monthlySearches: MonthlySearch[] | null;
+  clickstream: boolean;
 };
 
 export type KeywordSeedResult = {
@@ -96,7 +105,7 @@ export type KeywordSeedResult = {
   cached: boolean;
   costUsd: number;
   fetchedAt: string | null;
-  /** `wildcard_filtered` | `few_results` */
+  /** `wildcard_filtered` | `partial` (one of the seed's calls failed) */
   notice?: string;
   /** Set when this seed failed; the other seeds are unaffected. */
   error?: { code: string; message: string };
@@ -135,6 +144,8 @@ export type KeywordResearchSearchSummary = {
   lastOpenedAt: string;
   /** Latest moment all cached answers of this search are still valid; null when none is. */
   cachedUntil: string | null;
+  /** Seeds that failed or have no answer left in the cache: a search for them costs again. */
+  incompleteSeeds: string[];
 };
 
 export type SuggestedSeed = { keyword: string; source: "gsc" | "context" };
