@@ -384,7 +384,7 @@ async function bookUnconfirmedSpend<P, N, D>(
   scope: CallScope,
   call: ProviderCall<P, N, D>,
   estimate: CostEstimate,
-): Promise<void> {
+): Promise<number> {
   const costUsd = roundLedgerUsd(estimate.expectedUsd);
   const { complete } = await recordUnconfirmedSpend(
     {
@@ -410,6 +410,8 @@ async function bookUnconfirmedSpend<P, N, D>(
       "possibly billed provider call could not be recorded; reservation kept",
     );
   }
+  // What the ledger holds: nothing when the entry could not be written.
+  return complete ? costUsd : 0;
 }
 
 async function requestAndRecord<P, N, D>(
@@ -453,6 +455,7 @@ async function requestAndRecord<P, N, D>(
             { chargedUsd: written.chargedUsd, actualUsd: error.costUsd },
             written.entryId,
           );
+          error.providerError.billedUsd = written.chargedUsd;
         } else {
           await guard.release(reservation);
         }
@@ -464,7 +467,7 @@ async function requestAndRecord<P, N, D>(
       // A timeout, or a connection that broke after sending: the provider may
       // have billed it. The money stays counted, as an entry at the estimate,
       // so the limits and the admin view see it. Nothing is cached.
-      await bookUnconfirmedSpend(
+      error.billedUsd = await bookUnconfirmedSpend(
         guard,
         reservation,
         ctx,

@@ -37,6 +37,15 @@ export class ProviderError extends ServiceError {
     super(STATUS_BY_CODE[code], message, { code });
     this.name = "ProviderError";
   }
+
+  /**
+   * What the failed request was charged, as the ledger holds it: the reported
+   * cost of a billed failure, or the estimate booked for a request that may
+   * have been billed. 0 when nothing was recorded. Set by the gateway after it
+   * wrote the entry, so a caller that runs several calls can add it to what
+   * the run cost.
+   */
+  billedUsd = 0;
 }
 
 export function isProviderError(error: unknown): error is ProviderError {
