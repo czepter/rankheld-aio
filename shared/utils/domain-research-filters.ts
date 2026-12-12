@@ -19,8 +19,32 @@ function bounds(range: NumberRange | undefined): number {
   return count;
 }
 
-function terms(list: readonly string[] | undefined): number {
-  return (list ?? []).filter((term) => term.trim() !== "").length;
+/**
+ * Terms as they are sent: trimmed, lower case, `%` (the provider's wildcard)
+ * and line breaks turned into spaces, distinct, sorted. Equal filters share a
+ * cache row, and the count of conditions counts what is sent, not what was typed.
+ */
+export function normalizeTerms(list: readonly string[] | undefined): string[] {
+  const out = (list ?? []).map(normalizeSearchText).filter((t) => t !== "");
+  return [...new Set(out)].sort();
+}
+
+/** The free text of a keyword search, normalised like a term. */
+export function normalizeSearchText(search: string | undefined): string {
+  return (search ?? "")
+    .replaceAll("%", " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/** The address search keeps `%`, so only a blank text is no condition there. */
+function searchCondition(
+  search: string | undefined,
+  table: "keywords" | "pages",
+): boolean {
+  if (table === "pages") return (search ?? "").trim() !== "";
+  return normalizeSearchText(search) !== "";
 }
 
 /**
@@ -41,19 +65,20 @@ export function scopeConditionCount(scope: ResearchScope): number {
 export function countFilterConditions(
   filters: CountableFilters | undefined,
   scope: ResearchScope,
+  table: "keywords" | "pages" = "keywords",
 ): number {
   const f = (filters ?? {}) as DomainKeywordFilters &
     DomainPageFilters & { search?: string };
   return (
-    terms(f.include) +
-    terms(f.exclude) +
+    normalizeTerms(f.include).length +
+    normalizeTerms(f.exclude).length +
     bounds(f.traffic) +
     bounds(f.volume) +
     bounds(f.cpc) +
     bounds(f.difficulty) +
     bounds(f.rank) +
     bounds(f.keywordCount) +
-    (typeof f.search === "string" && f.search.trim() !== "" ? 1 : 0) +
+    (searchCondition(f.search, table) ? 1 : 0) +
     scopeConditionCount(scope)
   );
 }

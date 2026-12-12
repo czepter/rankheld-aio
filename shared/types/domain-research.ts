@@ -127,3 +127,24 @@ export type DomainPageAnswer<Row> = {
 
 export type DomainKeywordsResult = DomainPageAnswer<DomainKeywordRow>;
 export type DomainPagesResult = DomainPageAnswer<DomainPageRow>;
+
+/**
+ * What the history keeps of a view: the table last shown with its sort,
+ * filters and page size. Outside the identity of the search, so reopening
+ * shows exactly what was paid for (the same request is a cache hit).
+ */
+export type DomainSearchView = {
+  tab: DomainEstimateKind;
+  sort?: DomainSort<string>;
+  filters?: DomainKeywordFilters | DomainPageFilters;
+  search?: string;
+  pageSize?: DomainPageSize;
+};
+
+/** `params` of a history entry of kind `domain`. */
+export type DomainSearchParams = {
+  target: { host: string; path: string; scope: ResearchScope };
+  locationCode: number;
+  languageCode: string;
+  view: DomainSearchView;
+};

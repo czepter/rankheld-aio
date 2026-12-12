@@ -51,6 +51,12 @@ export type ResearchTarget = {
   scope: ResearchScope;
   /** What the user is looking at, without scheme: `example.com/blog/`. */
   display: string;
+  /**
+   * Only with scope `url`: the address as typed, absolute, with its scheme
+   * (`https` when none was typed), `www.` and query kept, never credentials,
+   * never a fragment. For lookups that need the exact address (RANKH-54).
+   */
+  address?: string;
 };
 
 export type ParsedResearchTarget =
@@ -67,6 +73,8 @@ export function defaultResearchScope(hasPath: boolean): ResearchScope {
 }
 
 const SCHEME = /^([a-z][a-z0-9+.-]*):(?!\d)/i;
+const NON_WEB_SCHEME =
+  /^(mailto|tel|sms|javascript|data|urn|about|blob|file|ftp):/i;
 const IPV4_LIKE = /^[\d.]+$/;
 const LABEL = /^[a-z0-9-]+$/;
 
@@ -97,7 +105,9 @@ function validHost(host: string): boolean {
 
 /** Path of a parsed URL: no query, no fragment, `/` alone means no path. */
 function normalizedPath(pathname: string): string {
-  return pathname === "/" || pathname === "" ? "" : pathname;
+  if (pathname === "/" || pathname === "") return "";
+  // `%c3%bc` and `%C3%BC` are one address.
+  return pathname.replace(/%[0-9a-f]{2}/gi, (escape) => escape.toUpperCase());
 }
 
 /**
@@ -119,6 +129,14 @@ export function parseResearchTarget(
   }
 
   let candidate = raw;
+  // `user:pw@host` reads like a scheme; an `@` in the first segment is a login.
+  if (
+    !/^[a-z][a-z0-9+.-]*:\/\//i.test(candidate) &&
+    !NON_WEB_SCHEME.test(candidate) &&
+    (candidate.split(/[/?#]/)[0] ?? "").includes("@")
+  ) {
+    return { ok: false, reason: "credentials" };
+  }
   const scheme = SCHEME.exec(candidate);
   if (scheme) {
     const name = scheme[1]!.toLowerCase();
@@ -165,10 +183,18 @@ export function parseResearchTarget(
       ? "/"
       : typedPath;
 
-  return {
-    ok: true,
-    target: { host, path, scope: chosen, display: `${host}${path}` },
+  const target: ResearchTarget = {
+    host,
+    path,
+    scope: chosen,
+    display: `${host}${path}`,
   };
+  if (chosen === "url") {
+    const absolute = new URL(url.href);
+    absolute.hash = "";
+    target.address = absolute.href;
+  }
+  return { ok: true, target };
 }
 
 /** Whether `host` is `domain` itself or a name below it. */

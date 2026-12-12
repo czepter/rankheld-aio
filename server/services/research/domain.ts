@@ -10,14 +10,21 @@ import {
   fetchRankedKeywords,
   fetchRelevantPages,
 } from "#server/services/provider/calls/domain-research";
-import type {
-  RankedKeywordsParams,
-  RelevantPagesParams,
+import {
+  buildRankedKeywordsRequest,
+  buildRelevantPagesRequest,
+  longestConditionValue,
+  type RankedKeywordsParams,
+  type RelevantPagesParams,
 } from "#server/services/provider/calls/domain-research-request";
 import type {
   ProviderCallContext,
   ProviderCallEstimate,
 } from "#server/services/provider/types";
+import type {
+  RankedKeywordsAnswer,
+  RelevantPagesAnswer,
+} from "#server/services/provider/calls/domain-research-parse";
 import { projectDomain } from "#server/services/serp/constants";
 import {
   DOMAIN_KEYWORD_SORT_KEYS,
@@ -34,24 +41,28 @@ import {
   type DomainPageFilters,
   type DomainPageSize,
   type DomainPageSortKey,
+  type DomainPageRow,
   type DomainPagesResult,
+  type DomainSearchParams,
+  type DomainSearchView,
   type DomainSort,
   type DomainTargetInput,
   type DomainTargetSummary,
   type NumberRange,
 } from "~~/shared/types/domain-research";
 import { countFilterConditions } from "~~/shared/utils/domain-research-filters";
-import { LABS_MAX_FILTER_CONDITIONS } from "~~/shared/utils/domain-research-prices";
+import {
+  DOMAIN_RESEARCH_PRICES,
+  LABS_MAX_FILTER_CONDITIONS,
+} from "~~/shared/utils/domain-research-prices";
 import {
   RESEARCH_TARGET_MESSAGES,
   isHostWithin,
   parseResearchTarget,
   type ResearchTarget,
 } from "~~/shared/utils/research-target";
-import { translator } from "~~/shared/utils/messages";
+import { hasUnsafeText } from "~~/shared/utils/text-safety";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
-
-import de from "~~/i18n/locales/de";
 
 import { recordSearch } from "./history";
 import { resolveMarket, type ResolvedMarket } from "./market";
@@ -116,8 +127,14 @@ async function resolveRequest(
   actor: Actor,
   project: ProjectRow,
   input: DomainRequestInput,
+  options: { requireCoverage?: boolean } = {},
 ): Promise<Resolved> {
-  const parsed = parseResearchTarget(input.target ?? "", input.scope);
+  // NUL and lone surrogates are not an address, and Postgres refuses them in
+  // the history's JSON after the provider has been paid.
+  const typed = typeof input.target === "string" ? input.target : "";
+  const parsed = hasUnsafeText(typed.trim())
+    ? ({ ok: false, reason: "invalid_domain" } as const)
+    : parseResearchTarget(typed, input.scope);
   if (!parsed.ok) {
     throw new ServiceError(400, RESEARCH_TARGET_MESSAGES[parsed.reason], {
       code: "invalid_target",
@@ -125,6 +142,15 @@ async function resolveRequest(
     });
   }
   const market = await resolveMarket(project, input);
+  // A market the provider is known not to cover has no data to sell. A market
+  // whose coverage was never synced is not "known": it goes through.
+  if (options.requireCoverage !== false && market.coverage === "basic") {
+    throw new ServiceError(
+      422,
+      "The data provider has no domain data for this market",
+      { code: "market_not_covered" },
+    );
+  }
   return {
     actor,
     project,
@@ -158,12 +184,17 @@ function checkTerms(name: string, terms: string[] | undefined): void {
   if (terms.length > MAX_TERMS) {
     throw invalid("invalid_filter", `At most ${MAX_TERMS} ${name} terms`);
   }
-  if (
-    terms.some(
-      (term) => typeof term !== "string" || term.length > MAX_TERM_LENGTH,
-    )
-  ) {
+  if (terms.some((term) => typeof term !== "string")) {
+    throw invalid("invalid_filter", `A ${name} term is not text`);
+  }
+  if (terms.some((term) => term.length > MAX_TERM_LENGTH)) {
     throw invalid("invalid_filter", `A ${name} term is too long`);
+  }
+  if (terms.some(hasUnsafeText)) {
+    throw invalid(
+      "invalid_filter",
+      `A ${name} term has a control character or a broken character`,
+    );
   }
 }
 
@@ -182,8 +213,61 @@ function resolvePaging(input: { page?: number; pageSize?: number }): Paging {
 }
 
 function checkSearch(search: string | undefined): void {
-  if (search !== undefined && search.length > MAX_SEARCH_LENGTH) {
+  if (search === undefined) return;
+  if (typeof search !== "string") {
+    throw invalid("invalid_filter", "The search text is not text");
+  }
+  if (search.length > MAX_SEARCH_LENGTH) {
     throw invalid("invalid_filter", "The search text is too long");
+  }
+  if (hasUnsafeText(search)) {
+    throw invalid(
+      "invalid_filter",
+      "The search text has a control character or a broken character",
+    );
+  }
+}
+
+const KEYWORD_FILTER_KEYS = [
+  "include",
+  "exclude",
+  "traffic",
+  "volume",
+  "cpc",
+  "difficulty",
+  "rank",
+];
+const PAGE_FILTER_KEYS = ["traffic", "keywordCount"];
+
+/** A filter of the other table is refused here, so an estimate and the call agree. */
+function checkFilterKeys(
+  filters: object | undefined,
+  allowed: readonly string[],
+  table: string,
+): void {
+  for (const key of Object.keys(filters ?? {})) {
+    if (!allowed.includes(key)) {
+      throw invalid(
+        "invalid_filter",
+        `The ${table} table has no ${key} filter`,
+      );
+    }
+  }
+}
+
+/**
+ * 400 when a condition's value is longer than the provider takes (a long
+ * scope path or search), before any call. The count of conditions is checked
+ * separately and first.
+ */
+function checkConditionLength(request: { filters?: unknown[] }): void {
+  const limit = DOMAIN_RESEARCH_PRICES.maxConditionValueLength;
+  if (longestConditionValue(request) > limit) {
+    throw invalid(
+      "condition_too_long",
+      `A filter or the address is too long (at most ${limit} characters)`,
+      { limit },
+    );
   }
 }
 
@@ -192,8 +276,13 @@ function checkConditionLimit(
   filters: DomainKeywordFilters | DomainPageFilters | undefined,
   search: string | undefined,
   target: ResearchTarget,
+  table: "keywords" | "pages",
 ): void {
-  const count = countFilterConditions({ ...filters, search }, target.scope);
+  const count = countFilterConditions(
+    { ...filters, search },
+    target.scope,
+    table,
+  );
   if (count > LABS_MAX_FILTER_CONDITIONS) {
     throw invalid(
       "too_many_filters",
@@ -218,6 +307,7 @@ function keywordsParams(
   input: DomainKeywordsInput,
 ): RankedKeywordsParams {
   checkSort(input.sort, DOMAIN_KEYWORD_SORT_KEYS);
+  checkFilterKeys(input.filters, KEYWORD_FILTER_KEYS, "keywords");
   const f = input.filters ?? {};
   checkTerms("include", f.include);
   checkTerms("exclude", f.exclude);
@@ -231,9 +321,9 @@ function keywordsParams(
     checkRange(name, range);
   }
   checkSearch(input.search);
-  checkConditionLimit(input.filters, input.search, r.target);
+  checkConditionLimit(input.filters, input.search, r.target, "keywords");
   const paging = resolvePaging(input);
-  return {
+  const params: RankedKeywordsParams = {
     target: { host: r.target.host, path: r.target.path, scope: r.target.scope },
     locationCode: r.market.nationalLocationCode,
     languageCode: r.market.languageCode,
@@ -242,6 +332,8 @@ function keywordsParams(
     search: input.search,
     ...paging,
   };
+  checkConditionLength(buildRankedKeywordsRequest(params));
+  return params;
 }
 
 function pagesParams(
@@ -249,13 +341,14 @@ function pagesParams(
   input: DomainPagesInput,
 ): RelevantPagesParams {
   checkSort(input.sort, DOMAIN_PAGE_SORT_KEYS);
+  checkFilterKeys(input.filters, PAGE_FILTER_KEYS, "pages");
   const f = input.filters ?? {};
   checkRange("traffic", f.traffic);
   checkRange("keyword count", f.keywordCount);
   checkSearch(input.search);
-  checkConditionLimit(input.filters, input.search, r.target);
+  checkConditionLimit(input.filters, input.search, r.target, "pages");
   const paging = resolvePaging(input);
-  return {
+  const params: RelevantPagesParams = {
     target: { host: r.target.host, path: r.target.path, scope: r.target.scope },
     locationCode: r.market.nationalLocationCode,
     languageCode: r.market.languageCode,
@@ -264,6 +357,18 @@ function pagesParams(
     search: input.search,
     ...paging,
   };
+  checkConditionLength(buildRelevantPagesRequest(params));
+  return params;
+}
+
+/**
+ * A host as the parser writes it (punycode, no `www.`, no trailing dot), so
+ * `bücher.de` and `xn--bcher-kva.de` are one domain. A name the parser refuses
+ * stays as it was typed, lower case.
+ */
+function comparableHost(domain: string): string {
+  const parsed = parseResearchTarget(domain);
+  return parsed.ok ? parsed.target.host : domain.trim().toLowerCase();
 }
 
 function marketOf(r: Resolved): DomainMarket {
@@ -316,43 +421,77 @@ function overviewParams(r: Resolved) {
   };
 }
 
-/** The search that the history stores: what was asked, without paging. */
-function searchParams(r: Resolved) {
+/**
+ * What identifies a search in the history: target, scope and market. The path
+ * has no trailing slash, so `/blog` and `/blog/` are one entry (the request
+ * treats them alike too).
+ */
+function searchIdentity(r: Resolved) {
   return {
-    target: { host: r.target.host, path: r.target.path, scope: r.target.scope },
+    target: {
+      host: r.target.host,
+      path: r.target.path.replace(/\/+$/, ""),
+      scope: r.target.scope,
+    },
     locationCode: r.market.locationCode,
     languageCode: r.market.languageCode,
   };
 }
 
+/** Language-neutral: the name of the target and the market; the scope is in `params`. */
 function searchLabel(r: Resolved): string {
-  const t = translator(de);
-  const parts = [
-    r.target.display,
-    t(`research.target.scope.${r.target.scope}`),
-  ];
+  // No trailing slash: `/blog` and `/blog/` are one entry with one label.
+  const parts = [r.target.display.replace(/\/+$/, "")];
   if (r.market.locationName) parts.push(r.market.locationName);
   return parts.join(" · ");
+}
+
+/** The view of a request: only what was set, so the entry stays small. */
+function viewOf(
+  tab: DomainSearchView["tab"],
+  input: {
+    sort?: DomainSort<string>;
+    filters?: DomainKeywordFilters | DomainPageFilters;
+    search?: string;
+  },
+  pageSize?: DomainPageSize,
+): DomainSearchView {
+  const view: DomainSearchView = { tab };
+  if (input.sort) view.sort = { key: input.sort.key, dir: input.sort.dir };
+  if (input.filters && Object.keys(input.filters).length > 0) {
+    view.filters = input.filters;
+  }
+  if (input.search !== undefined && input.search.trim() !== "") {
+    view.search = input.search;
+  }
+  if (pageSize !== undefined) view.pageSize = pageSize;
+  return view;
 }
 
 /**
  * Records the search after a successful run: what was asked (target, scope,
  * market), once per search whichever of the three calls ran, with the cost of
- * every run added up. The money is spent either way, so a failure here is
+ * every run added up. `params` also holds the last view (tab, sort, filters,
+ * page size), which is not part of the identity, and `resultRows` the rows the
+ * shown table matches. The money is spent either way, so a failure here is
  * logged and the answer is still returned without a cuid.
  */
 async function recordDomainSearch(
   r: Resolved,
-  costUsd: number,
+  run: { costUsd: number; resultRows: number; view: DomainSearchView },
 ): Promise<string | null> {
   try {
+    const identity = searchIdentity(r);
+    const params: DomainSearchParams = { ...identity, view: run.view };
     const row = await recordSearch({
       projectId: r.project.id,
       actor: r.actor,
       kind: DOMAIN_RESEARCH_KIND,
-      params: searchParams(r),
+      params,
+      identity,
       label: searchLabel(r),
-      costUsd,
+      resultRows: run.resultRows,
+      costUsd: run.costUsd,
     });
     return row.cuid;
   } catch (error) {
@@ -385,7 +524,11 @@ export async function getDomainOverview(
   const competitors = await trackedCompetitorRepo.listDomainsByProject(
     project.id,
   );
-  const searchCuid = await recordDomainSearch(r, result.costUsd);
+  const searchCuid = await recordDomainSearch(r, {
+    costUsd: result.costUsd,
+    resultRows: hasData ? (answer.organicKeywords ?? 0) : 0,
+    view: viewOf("overview", {}),
+  });
   return {
     target: targetOf(r),
     market: marketOf(r),
@@ -394,9 +537,12 @@ export async function getDomainOverview(
     estimatedTraffic: hasData ? answer.estimatedTraffic : null,
     organicKeywords: hasData ? answer.organicKeywords : null,
     hasData,
-    isOwnDomain: isHostWithin(r.target.host, projectDomain(project.rootUrl)),
+    isOwnDomain: isHostWithin(
+      r.target.host,
+      comparableHost(projectDomain(project.rootUrl)),
+    ),
     isCompetitor: competitors.some(
-      (competitor) => competitor.domain.toLowerCase() === r.target.host,
+      (competitor) => comparableHost(competitor.domain) === r.target.host,
     ),
     costUsd: result.costUsd,
     cached: result.cached,
@@ -405,18 +551,11 @@ export async function getDomainOverview(
   };
 }
 
-async function keywordsPage(
+/** Rows with the markers of the market: tracked on the board, saved in the project. */
+async function markKeywords(
   r: Resolved,
-  input: DomainKeywordsInput,
-  options: DomainCallOptions,
-  record: boolean,
-): Promise<DomainKeywordsResult> {
-  const params = keywordsParams(r, input);
-  const result = await fetchRankedKeywords(r.ctx, params, {
-    maxCostUsd: options.maxCostUsd,
-  });
-  const { rows: items, total } = result.data;
-
+  items: RankedKeywordsAnswer["rows"],
+): Promise<DomainKeywordRow[]> {
   const normalized = items.map((item) => normalizeSerpKeyword(item.keyword));
   const unique = [...new Set(normalized)];
   const [tracked, saved] = await Promise.all([
@@ -433,15 +572,30 @@ async function keywordsPage(
       unique,
     ),
   ]);
-  const rows: DomainKeywordRow[] = items.map((item, i) => ({
+  return items.map((item, i) => ({
     ...item,
     tracked: tracked.has(normalized[i]!),
     saved: saved.has(normalized[i]!),
   }));
+}
 
-  const searchCuid = record
-    ? await recordDomainSearch(r, result.costUsd)
-    : null;
+async function keywordsPage(
+  r: Resolved,
+  input: DomainKeywordsInput,
+  options: DomainCallOptions,
+): Promise<DomainKeywordsResult> {
+  const params = keywordsParams(r, input);
+  const result = await fetchRankedKeywords(r.ctx, params, {
+    maxCostUsd: options.maxCostUsd,
+  });
+  const { rows: items, total } = result.data;
+  const rows = await markKeywords(r, items);
+
+  const searchCuid = await recordDomainSearch(r, {
+    costUsd: result.costUsd,
+    resultRows: total ?? rows.length,
+    view: viewOf("keywords", input, params.pageSize as DomainPageSize),
+  });
   return {
     target: targetOf(r),
     market: marketOf(r),
@@ -469,23 +623,24 @@ export async function listDomainKeywords(
 ): Promise<DomainKeywordsResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveRequest(actor, project, input);
-  return keywordsPage(r, input, options, true);
+  return keywordsPage(r, input, options);
 }
 
 async function pagesPage(
   r: Resolved,
   input: DomainPagesInput,
   options: DomainCallOptions,
-  record: boolean,
 ): Promise<DomainPagesResult> {
   const params = pagesParams(r, input);
   const result = await fetchRelevantPages(r.ctx, params, {
     maxCostUsd: options.maxCostUsd,
   });
   const { rows, total } = result.data;
-  const searchCuid = record
-    ? await recordDomainSearch(r, result.costUsd)
-    : null;
+  const searchCuid = await recordDomainSearch(r, {
+    costUsd: result.costUsd,
+    resultRows: total ?? rows.length,
+    view: viewOf("pages", input, params.pageSize as DomainPageSize),
+  });
   return {
     target: targetOf(r),
     market: marketOf(r),
@@ -509,15 +664,16 @@ export async function listDomainPages(
 ): Promise<DomainPagesResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveRequest(actor, project, input);
-  return pagesPage(r, input, options, true);
+  return pagesPage(r, input, options);
 }
 
 export type DomainTableName = "keywords" | "pages";
 
 /**
- * The pages of a table that are already loaded, read from the cache only: every
- * page is requested with `maxCostUsd: 0`, so a page that is gone is a 409
- * `result_expired` and an export never pays.
+ * The pages of a table that are already loaded, read from the cache with
+ * `peek`: no request, no ledger entry, no spend check and no provider
+ * credentials. A page that is gone is a 409 `result_expired`, so an export
+ * never pays. The market need not be covered any more: what is cached was.
  */
 export async function loadCachedDomainPages(
   actor: Actor,
@@ -526,42 +682,43 @@ export async function loadCachedDomainPages(
   input: DomainKeywordsInput & DomainPagesInput,
   pages: number[],
 ): Promise<{
-  rows: (DomainKeywordRow | DomainPagesResult["rows"][number])[];
+  rows: (DomainKeywordRow | DomainPageRow)[];
   total: number;
   market: DomainMarket;
 }> {
   const project = await requireOwnedProject(actor, projectCuid);
-  const r = await resolveRequest(actor, project, input);
+  const r = await resolveRequest(actor, project, input, {
+    requireCoverage: false,
+  });
   const wanted = [...new Set(pages)].sort((a, b) => a - b);
   if (wanted.length === 0)
     throw invalid("nothing_loaded", "No loaded page to export");
 
-  const rows: (DomainKeywordRow | DomainPagesResult["rows"][number])[] = [];
+  const rows: (DomainKeywordRow | DomainPageRow)[] = [];
   let total = 0;
   for (const page of wanted) {
-    try {
-      const answer =
-        table === "keywords"
-          ? await keywordsPage(r, { ...input, page }, { maxCostUsd: 0 }, false)
-          : await pagesPage(r, { ...input, page }, { maxCostUsd: 0 }, false);
-      rows.push(...answer.rows);
-      total = answer.total;
-    } catch (error) {
-      if (
-        error instanceof ServiceError &&
-        error.data?.code === "cost_above_max"
-      ) {
-        throw new ServiceError(
-          409,
-          "A loaded page has expired; load it again",
-          {
-            code: "result_expired",
-            page,
-          },
-        );
-      }
-      throw error;
+    const cached =
+      table === "keywords"
+        ? await fetchRankedKeywords.peek(
+            r.ctx,
+            keywordsParams(r, { ...input, page }),
+          )
+        : await fetchRelevantPages.peek(
+            r.ctx,
+            pagesParams(r, { ...input, page }),
+          );
+    if (!cached) {
+      throw new ServiceError(409, "A loaded page has expired; load it again", {
+        code: "result_expired",
+        page,
+      });
     }
+    rows.push(
+      ...(table === "keywords"
+        ? await markKeywords(r, (cached.data as RankedKeywordsAnswer).rows)
+        : (cached.data as RelevantPagesAnswer).rows),
+    );
+    total = cached.data.total ?? 0;
   }
   return { rows, total, market: marketOf(r) };
 }

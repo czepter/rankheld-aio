@@ -39,7 +39,12 @@ export const DOMAIN_RANK_OVERVIEW_PATH = `${LABS_BASE}/domain_rank_overview/live
 export const RANKED_KEYWORDS_PATH = `${LABS_BASE}/ranked_keywords/live`;
 export const RELEVANT_PAGES_PATH = `${LABS_BASE}/relevant_pages/live`;
 
-const TIMEOUT_MS = 60_000;
+/**
+ * Shorter than the 60 s lock the gateway holds on a request: after a timeout
+ * the lock must still be there to be released, or a parallel duplicate could
+ * pay for the same request again.
+ */
+export const DOMAIN_CALL_TIMEOUT_MS = 45_000;
 
 /** Totals of a host with all its subdomains (`domain_rank_overview`). */
 export const fetchDomainRankOverview = defineProviderCall<
@@ -50,7 +55,7 @@ export const fetchDomainRankOverview = defineProviderCall<
   provider: "dataforseo",
   endpoint: DOMAIN_RANK_OVERVIEW_PATH,
   repeatable: false,
-  timeoutMs: TIMEOUT_MS,
+  timeoutMs: DOMAIN_CALL_TIMEOUT_MS,
   normalize: buildDomainOverviewRequest,
   buildBody: (request) => [request],
   estimate: (request) => domainResearchEstimate(request.limit),
@@ -69,7 +74,7 @@ export const fetchRankedKeywords = defineProviderCall<
   provider: "dataforseo",
   endpoint: RANKED_KEYWORDS_PATH,
   repeatable: false,
-  timeoutMs: TIMEOUT_MS,
+  timeoutMs: DOMAIN_CALL_TIMEOUT_MS,
   normalize: buildRankedKeywordsRequest,
   buildBody: (request) => [request],
   estimate: (request) => domainResearchEstimate(request.limit),
@@ -85,7 +90,7 @@ export const fetchRelevantPages = defineProviderCall<
   provider: "dataforseo",
   endpoint: RELEVANT_PAGES_PATH,
   repeatable: false,
-  timeoutMs: TIMEOUT_MS,
+  timeoutMs: DOMAIN_CALL_TIMEOUT_MS,
   normalize: buildRelevantPagesRequest,
   buildBody: (request) => [request],
   estimate: (request) => domainResearchEstimate(request.limit),
