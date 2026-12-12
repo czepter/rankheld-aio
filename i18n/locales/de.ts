@@ -1024,6 +1024,7 @@ export default {
         redirect: "Weiterleitung",
       },
       measuredText: "„{text}“ ({length} Zeichen)",
+      overLimit: "{length} Zeichen, {over} werden abgeschnitten",
       headingSkip: "H{from} → H{to}",
       milliseconds: "{ms} ms",
       noindex: "{directive} ({source})",
