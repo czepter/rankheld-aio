@@ -10,6 +10,7 @@ import {
 import {
   adsAcceptsKeyword,
   adsVolumePriceUsd,
+  keywordWithinLimits,
   labsPriceUsd,
 } from "#server/services/provider/calls/keyword-research-price";
 import type {
@@ -18,6 +19,8 @@ import type {
   ProviderKeywordRow,
 } from "#server/services/provider/calls/keyword-research-parse";
 import type { ProviderCallFunction } from "#server/services/provider/calls";
+import { CostAboveMaxError, ProviderError } from "#server/services/provider/errors";
+import { takeAdsLiveSlot } from "#server/services/provider/rate-limit";
 import type {
   ProviderCachedResult,
   ProviderCallContext,
@@ -45,6 +48,11 @@ import type { ResolvedSearch } from "./keyword-research-input";
  *
  * Nothing here knows which one it is running in, so a reopened search can only
  * ever show what a paid run produced.
+ *
+ * Every seed stands on its own: its list calls, and for a city its local
+ * volume call, are keyed by that seed alone. A seed that failed can therefore
+ * be searched again without buying the others a second time, and a seed can be
+ * reopened or exported while another one has no answer.
  */
 
 /** `auto` adds a related-keywords call when fewer rows than this come back. */
@@ -60,10 +68,22 @@ export type Outcome<D> =
       expiresAt: Date | null;
     }
   | { kind: "missing"; estimate: ProviderCallEstimate }
-  | { kind: "error"; error: ServiceError };
+  | {
+      kind: "error";
+      error: ServiceError;
+      /**
+       * What the failed request may have cost. A billed failure costs money
+       * although it returned nothing; the gateway books it, this makes it show.
+       * The gateway's own estimate stands in when the provider's amount is not
+       * known (a timeout).
+       */
+      billedUsd: number;
+    };
 
 export type Step<D> = {
   name: string;
+  /** A Google Ads live request: one of 12 per minute for the whole account. */
+  ads: boolean;
   run(options: ProviderCallOptions): Promise<ProviderCallResult<D>>;
   peek(): Promise<ProviderCachedResult<D> | null>;
   estimate(): Promise<ProviderCallEstimate>;
@@ -76,19 +96,58 @@ function step<P, D>(
   fn: ProviderCallFunction<P, D>,
   name: string,
   params: P,
+  ads = false,
 ): Step<D> {
   return {
     name,
+    ads,
     run: (options) => fn(ctx, params, options),
     peek: () => fn.peek(ctx, params),
     estimate: () => fn.estimate(ctx, params),
   };
 }
 
-export function runExecutor(options: ProviderCallOptions): Executor {
+function refusedKeyword(): Outcome<never> {
+  return {
+    kind: "error",
+    billedUsd: 0,
+    error: new ServiceError(
+      422,
+      "The data provider does not accept this keyword",
+      { code: "keyword_not_supported" },
+    ),
+  };
+}
+
+/**
+ * Runs the steps against the provider. `maxCostUsd` is one budget for the whole
+ * run, not a ceiling per call: every call reserves its worst case from what is
+ * left, and gives back what it did not cost. A call that no longer fits fails
+ * with `cost_above_max` and nothing is sent for it.
+ */
+export function runExecutor(options: { maxCostUsd?: number }): Executor {
+  let remaining = options.maxCostUsd;
   return async (s) => {
+    /** What this call holds back from the budget until it is settled. */
+    let held = 0;
     try {
-      const result = await s.run(options);
+      let callOptions: ProviderCallOptions = {};
+      if (remaining !== undefined || s.ads) {
+        const estimate = await s.estimate();
+        const worst = estimate.cached ? 0 : estimate.maxUsd;
+        if (remaining !== undefined) {
+          if (worst > remaining + 1e-9) {
+            throw new CostAboveMaxError(worst, Math.max(0, remaining));
+          }
+          callOptions = { maxCostUsd: remaining };
+          remaining -= worst;
+          held = worst;
+        }
+        // After the budget: a call the budget refuses must not use a slot.
+        if (s.ads && !estimate.cached) await takeAdsLiveSlot();
+      }
+      const result = await s.run(callOptions);
+      if (remaining !== undefined) remaining += held - result.costUsd;
       return {
         kind: "ok",
         data: result.data,
@@ -99,8 +158,15 @@ export function runExecutor(options: ProviderCallOptions): Executor {
       };
     } catch (error) {
       // A failed call is that seed's failure; the other seeds go on.
-      if (error instanceof ServiceError) return { kind: "error", error };
-      throw error;
+      if (!(error instanceof ServiceError)) throw error;
+      let billedUsd = 0;
+      if (error instanceof ProviderError && error.possiblyBilled) {
+        // The amount the provider billed when it said so, else the price the
+        // gateway booked for the request.
+        billedUsd = error.billedUsd ?? (await s.estimate()).expectedUsd;
+      }
+      if (remaining !== undefined) remaining += held - billedUsd;
+      return { kind: "error", error, billedUsd };
     }
   };
 }
@@ -120,17 +186,27 @@ export const peekExecutor: Executor = async (s) => {
   return { kind: "missing", estimate: await s.estimate() };
 };
 
-/** A Google Ads row as a research row: no difficulty, no intent. */
+/** A Google Ads row as a research row: no difficulty, no intent, no clickstream. */
 function adsToRow(row: AdsKeywordRow): ProviderKeywordRow {
-  return { ...row, difficulty: null, intent: null };
+  return { ...row, difficulty: null, intent: null, clickstream: false };
 }
+
+export type SeedLocal = {
+  outcomes: Outcome<AdsKeywordRow[]>[];
+  byKeyword: Map<string, AdsKeywordRow>;
+  /** Keywords the local call would carry when the rows are not known yet. */
+  unknownKeywordCount: number | null;
+};
 
 export type SeedAssembly = {
   seed: string;
   /** Rows of the market's national (or, for `basic`, the picked) location. */
   rows: ProviderKeywordRow[];
   requested: number;
+  /** The seed's list calls. */
   outcomes: Outcome<unknown>[];
+  /** The local volume call of a city or region search; null for a country. */
+  local: SeedLocal | null;
   /** A related call could still follow (only while an estimate cannot know). */
   relatedPossible: boolean;
   /** Every answer the rows depend on is known. */
@@ -145,17 +221,93 @@ export type Assembly = {
     outcome: Outcome<unknown>;
     byKeyword: Map<string, ProviderKeywordRow>;
   } | null;
-  local: {
-    outcomes: Outcome<AdsKeywordRow[]>[];
-    byKeyword: Map<string, AdsKeywordRow>;
-    /** Keywords a local call would carry when the rows are not known yet. */
-    unknownKeywordCount: number | null;
-  } | null;
 };
 
 function halves(limit: number): [number, number] {
   const first = Math.floor(limit / 2);
   return [first, limit - first];
+}
+
+/** All outcomes a seed's rows depend on: its list calls and its local call. */
+export function seedOutcomes(seed: SeedAssembly): Outcome<unknown>[] {
+  return [...seed.outcomes, ...(seed.local?.outcomes ?? [])];
+}
+
+/** The keywords a seed's local call carries: the seed itself and its rows. */
+export function localVolumeKeywords(
+  seed: string,
+  rows: readonly ProviderKeywordRow[],
+): string[] {
+  const all = new Set<string>();
+  if (!isWildcardSeed(seed)) all.add(seed);
+  for (const row of rows) all.add(row.normalizedKeyword);
+  return [...all].filter(adsAcceptsKeyword).sort();
+}
+
+async function assembleLocal(
+  r: ResolvedSearch,
+  exec: Executor,
+  seed: string,
+  rows: readonly ProviderKeywordRow[],
+  state: { missing: boolean; failed: boolean },
+): Promise<SeedLocal | null> {
+  // Labs works per country; a city or region gets its own volume, CPC and
+  // competition from Google Ads, one call per 1,000 keywords of this seed.
+  if (r.market.coverage !== "full" || !r.market.isLocal) return null;
+  if (state.missing) {
+    // An estimate cannot know the rows yet: price the most a seed can carry.
+    return {
+      outcomes: [],
+      byKeyword: new Map(),
+      unknownKeywordCount: r.limit + (isWildcardSeed(seed) ? 0 : 1),
+    };
+  }
+  // Nothing to look up: no call (a call for an empty seed would still cost).
+  if (rows.length === 0) return null;
+  if (state.failed) {
+    // Part of the seed failed. Its rows are not final, so a local call would
+    // be paid for a keyword set that changes with the retry. Local cells stay
+    // empty, never the national values.
+    return {
+      outcomes: [
+        {
+          kind: "error",
+          billedUsd: 0,
+          error: new ServiceError(
+            409,
+            "Local volumes were not requested because part of this seed failed",
+            { code: "local_volume_skipped" },
+          ),
+        },
+      ],
+      byKeyword: new Map(),
+      unknownKeywordCount: null,
+    };
+  }
+  const keywords = localVolumeKeywords(seed, rows);
+  const steps: Step<AdsKeywordRow[]>[] = [];
+  for (let i = 0; i < keywords.length; i += ADS_VOLUME_KEYWORDS_PER_CALL) {
+    steps.push(
+      step(
+        r.ctx,
+        fetchAdsSearchVolume,
+        "localVolume",
+        {
+          keywords: keywords.slice(i, i + ADS_VOLUME_KEYWORDS_PER_CALL),
+          locationCode: r.market.locationCode,
+          languageCode: r.market.languageCode,
+        },
+        true,
+      ),
+    );
+  }
+  const outcomes = await Promise.all(steps.map((s) => exec(s)));
+  const byKeyword = new Map<string, AdsKeywordRow>();
+  for (const outcome of outcomes) {
+    if (outcome.kind !== "ok") continue;
+    for (const row of outcome.data) byKeyword.set(row.normalizedKeyword, row);
+  }
+  return { outcomes, byKeyword, unknownKeywordCount: null };
 }
 
 async function assembleSeed(
@@ -179,21 +331,30 @@ async function assembleSeed(
   let relatedPossible = false;
   let notice: string | undefined;
 
-  if (market.coverage === "basic") {
+  if (market.coverage !== "full") {
     // Only the Google Ads fallback answers. It is asked in the picked market
-    // itself, so a city's numbers are already local.
-    const outcome = await exec(
-      step(ctx, fetchAdsKeywordIdeas, "adsIdeas", {
-        keyword,
-        locationCode: market.locationCode,
-        languageCode: market.languageCode,
-      }),
-    );
-    outcomes.push(outcome);
-    if (outcome.kind === "ok") {
-      rows = outcome.data
-        .map(adsToRow)
-        .sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1));
+    // itself, so a city's numbers are already local. A keyword the endpoint
+    // refuses is not sent: it would fail without returning anything.
+    if (!adsAcceptsKeyword(keyword)) {
+      outcomes.push(refusedKeyword());
+    } else {
+      const outcome = await exec(
+        step(
+          ctx,
+          fetchAdsKeywordIdeas,
+          "adsIdeas",
+          {
+            keyword,
+            locationCode: market.locationCode,
+            languageCode: market.languageCode,
+          },
+          true,
+        ),
+      );
+      outcomes.push(outcome);
+      if (outcome.kind === "ok") {
+        rows = mergeResearchRows([outcome.data.map(adsToRow)], keyword);
+      }
     }
   } else {
     const primary: Step<KeywordListAnswer>[] = [];
@@ -220,8 +381,12 @@ async function assembleSeed(
 
     const isAuto = !wildcard && r.source === "auto";
     if (isAuto) {
-      const known = results.every((o) => o.kind !== "missing");
-      if (!known) {
+      // Related keywords fill a thin result. They are bought only when both
+      // sources answered: after a failure the rows are not final, and a retry
+      // would pay for the related call a second time.
+      if (results.some((o) => o.kind === "error")) {
+        // nothing more is bought for this seed
+      } else if (results.some((o) => o.kind === "missing")) {
         relatedPossible = true;
       } else if (rows.length < AUTO_RELATED_THRESHOLD) {
         const [half] = halves(limit);
@@ -247,17 +412,28 @@ async function assembleSeed(
   const failures = outcomes.filter(
     (o): o is Extract<Outcome<unknown>, { kind: "error" }> => o.kind === "error",
   );
-  const complete = outcomes.every((o) => o.kind !== "missing") && !relatedPossible;
   const hasAnswer = outcomes.some((o) => o.kind === "ok");
   let error: ServiceError | undefined;
   if (failures.length > 0 && !hasAnswer) error = failures[0]!.error;
   else if (failures.length > 0) notice = notice ?? "partial";
+
+  const local = await assembleLocal(r, exec, seed, rows, {
+    missing: outcomes.some((o) => o.kind === "missing") || relatedPossible,
+    failed: failures.length > 0,
+  });
+
+  const complete =
+    outcomes.every((o) => o.kind !== "missing") &&
+    !relatedPossible &&
+    (local?.outcomes ?? []).every((o) => o.kind !== "missing") &&
+    local?.unknownKeywordCount == null;
 
   return {
     seed,
     rows,
     requested: limit,
     outcomes,
+    local,
     relatedPossible,
     complete,
     ...(notice ? { notice } : {}),
@@ -266,7 +442,9 @@ async function assembleSeed(
 }
 
 function overviewKeywords(r: ResolvedSearch): string[] {
-  return r.seeds.filter((seed) => !isWildcardSeed(seed));
+  const accepts =
+    r.market.coverage === "full" ? keywordWithinLimits : adsAcceptsKeyword;
+  return r.seeds.filter((seed) => !isWildcardSeed(seed) && accepts(seed));
 }
 
 async function assembleOverview(
@@ -292,11 +470,17 @@ async function assembleOverview(
     return { outcome, byKeyword };
   }
   const outcome = await exec(
-    step(ctx, fetchAdsSearchVolume, "adsOverview", {
-      keywords,
-      locationCode: market.locationCode,
-      languageCode: market.languageCode,
-    }),
+    step(
+      ctx,
+      fetchAdsSearchVolume,
+      "adsOverview",
+      {
+        keywords,
+        locationCode: market.locationCode,
+        languageCode: market.languageCode,
+      },
+      true,
+    ),
   );
   if (outcome.kind === "ok") {
     for (const row of outcome.data) {
@@ -306,73 +490,32 @@ async function assembleOverview(
   return { outcome, byKeyword };
 }
 
-/** The keywords a city search asks local volumes for: every row, and the seeds. */
-export function localVolumeKeywords(
-  r: ResolvedSearch,
-  seeds: readonly SeedAssembly[],
-): string[] {
-  const all = new Set<string>(overviewKeywords(r));
-  for (const seed of seeds) {
-    for (const row of seed.rows) {
-      if (adsAcceptsKeyword(row.normalizedKeyword)) all.add(row.normalizedKeyword);
-    }
-  }
-  return [...all].sort();
-}
-
-async function assembleLocal(
-  r: ResolvedSearch,
-  exec: Executor,
-  seeds: readonly SeedAssembly[],
-): Promise<Assembly["local"]> {
-  // Labs works per country; a city or region gets its own volume, CPC and
-  // competition from Google Ads, one call per 1,000 keywords.
-  if (r.market.coverage !== "full" || !r.market.isLocal) return null;
-  if (!seeds.every((seed) => seed.complete)) {
-    return {
-      outcomes: [],
-      byKeyword: new Map(),
-      unknownKeywordCount: r.seeds.length * r.limit + r.seeds.length,
-    };
-  }
-  const keywords = localVolumeKeywords(r, seeds);
-  const steps: Step<AdsKeywordRow[]>[] = [];
-  for (let i = 0; i < keywords.length; i += ADS_VOLUME_KEYWORDS_PER_CALL) {
-    steps.push(
-      step(r.ctx, fetchAdsSearchVolume, "localVolume", {
-        keywords: keywords.slice(i, i + ADS_VOLUME_KEYWORDS_PER_CALL),
-        locationCode: r.market.locationCode,
-        languageCode: r.market.languageCode,
-      }),
-    );
-  }
-  const outcomes = await Promise.all(steps.map((s) => exec(s)));
-  const byKeyword = new Map<string, AdsKeywordRow>();
-  for (const outcome of outcomes) {
-    if (outcome.kind !== "ok") continue;
-    for (const row of outcome.data) byKeyword.set(row.normalizedKeyword, row);
-  }
-  return { outcomes, byKeyword, unknownKeywordCount: null };
-}
-
+/**
+ * Assembles the search. `onlySeed` limits the rows to one seed (export and kept
+ * metrics need only their own); the overview call still carries every seed's
+ * keyword, because that is the question the cache holds the answer to.
+ */
 export async function assemble(
   r: ResolvedSearch,
   exec: Executor,
+  options: { onlySeed?: string } = {},
 ): Promise<Assembly> {
-  const [seeds, overview] = await Promise.all([
-    Promise.all(r.seeds.map((seed) => assembleSeed(r, exec, seed))),
+  const seeds =
+    options.onlySeed === undefined
+      ? r.seeds
+      : r.seeds.filter((seed) => seed === options.onlySeed);
+  const [assembled, overview] = await Promise.all([
+    Promise.all(seeds.map((seed) => assembleSeed(r, exec, seed))),
     assembleOverview(r, exec),
   ]);
-  const local = await assembleLocal(r, exec, seeds);
-  return { seeds, overview, local };
+  return { seeds: assembled, overview };
 }
 
 /** Every answer the assembly depends on, in one list. */
 export function allOutcomes(assembly: Assembly): Outcome<unknown>[] {
   return [
-    ...assembly.seeds.flatMap((seed) => seed.outcomes),
+    ...assembly.seeds.flatMap(seedOutcomes),
     ...(assembly.overview ? [assembly.overview.outcome] : []),
-    ...(assembly.local?.outcomes ?? []),
   ];
 }
 
@@ -416,15 +559,16 @@ export function priceAssembly(
     });
   }
 
-  if (assembly.local) {
+  const localSeeds = assembly.seeds.filter((seed) => seed.local);
+  if (localSeeds.length > 0) {
     assumptions.push({ key: "localVolume" });
-    if (assembly.local.unknownKeywordCount !== null) {
-      const usd = adsVolumePriceUsd(assembly.local.unknownKeywordCount);
+    for (const seed of localSeeds) {
+      const count = seed.local!.unknownKeywordCount;
+      if (count === null) continue;
+      const usd = adsVolumePriceUsd(count);
       expectedUsd += usd;
       maxUsd += usd;
-      units += Math.ceil(
-        assembly.local.unknownKeywordCount / ADS_VOLUME_KEYWORDS_PER_CALL,
-      );
+      units += Math.ceil(count / ADS_VOLUME_KEYWORDS_PER_CALL);
     }
   }
 

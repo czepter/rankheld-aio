@@ -7,12 +7,19 @@ import {
   LABS_OVERVIEW_KEYWORDS_PER_CALL,
 } from "~~/shared/utils/serp-cost-prices";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
-import type { CostEstimate } from "~~/shared/utils/cost-estimate";
+import {
+  ZERO_COST_ESTIMATE,
+  type CostEstimate,
+} from "~~/shared/utils/cost-estimate";
+import { PROVIDER_FEATURES } from "~~/shared/utils/provider-features";
 
-import { defineProviderCall } from "../calls";
+import { ServiceError } from "#server/services/errors";
+
+import { defineProviderCall, type ProviderCallFunction } from "../calls";
 
 import {
   adsAcceptsKeyword,
+  keywordWithinLimits,
   labsPriceUsd,
 } from "./keyword-research-price";
 import {
@@ -100,11 +107,71 @@ function normalizedKeywordSet(keywords: readonly string[]): string[] {
   return [...new Set(keywords.map(normalizeSerpKeyword).filter((k) => k !== ""))].sort();
 }
 
+/**
+ * The keywords a batch call takes: normalised, the ones the provider refuses
+ * left out, and never more than `max`. Too many is a caller bug, not something
+ * to cut quietly (the price and the cache key would no longer match the
+ * request), so it throws before anything is sent.
+ */
+function batchKeywords(
+  keywords: readonly string[],
+  accepts: (keyword: string) => boolean,
+  max: number,
+): string[] {
+  const accepted = normalizedKeywordSet(keywords).filter(accepts);
+  if (accepted.length > max) {
+    throw new ServiceError(
+      400,
+      `At most ${max} keywords per request, got ${accepted.length}`,
+      { code: "too_many_keywords" },
+    );
+  }
+  return accepted;
+}
+
+/**
+ * A batch call with nothing to ask is not sent (and not billed): it answers
+ * with `empty`, cached and free. The gateway itself would send the request.
+ */
+function skipWhenEmpty<P, D>(
+  call: ProviderCallFunction<P, D>,
+  isEmpty: (params: P) => boolean,
+  empty: D,
+): ProviderCallFunction<P, D> {
+  const run = (async (ctx, params, options) => {
+    if (!isEmpty(params)) return call(ctx, params, options);
+    return {
+      data: empty,
+      costUsd: 0,
+      cached: true,
+      fetchedAt: new Date(),
+      ledgerEntryId: 0,
+    };
+  }) as ProviderCallFunction<P, D>;
+  run.estimate = async (ctx, params) =>
+    isEmpty(params)
+      ? { ...ZERO_COST_ESTIMATE, cached: true, pricesAsOf: KEYWORD_RESEARCH_PRICES_AS_OF }
+      : call.estimate(ctx, params);
+  run.peek = async (ctx, params) => {
+    if (!isEmpty(params)) return call.peek(ctx, params);
+    const now = new Date();
+    return {
+      data: empty,
+      costUsd: 0,
+      fetchedAt: now,
+      expiresAt: new Date(
+        now.getTime() + PROVIDER_FEATURES.keyword_research.ttlSeconds * 1000,
+      ),
+    };
+  };
+  return run;
+}
+
 function normalizeLabsList(params: LabsListParams): NormalizedLabsListParams {
   return {
     keyword: normalizeSerpKeyword(params.keyword),
     locationCode: params.locationCode,
-    languageCode: params.languageCode.trim().toLowerCase(),
+    languageCode: params.languageCode.trim(),
     limit: Math.min(
       LABS_MAX_ROWS_PER_CALL,
       Math.max(1, Math.trunc(params.limit)),
@@ -140,7 +207,12 @@ function labsEstimate(
   };
 }
 
-const LABS_TIMEOUT_MS = 60_000;
+/**
+ * Shorter than the gateway's request lock (60 s): a request that times out
+ * must be over before the lock of an identical request can expire.
+ */
+export const KEYWORD_RESEARCH_TIMEOUT_MS = 45_000;
+const LABS_TIMEOUT_MS = KEYWORD_RESEARCH_TIMEOUT_MS;
 
 /** Terms that contain the seed's words (`keyword_suggestions`). */
 export const fetchKeywordSuggestions = defineProviderCall<
@@ -188,7 +260,8 @@ export const fetchKeywordIdeas = defineProviderCall<
       limit: n.limit,
       include_serp_info: false,
       ...(n.clickstream ? { include_clickstream_data: true } : {}),
-      order_by: ["keyword_info.search_volume,desc"],
+      // No `order_by`: the provider's default for ideas is relevance, which is
+      // the order a research table starts with.
     },
   ],
   estimate: (n) => labsEstimate(n.limit, n.clickstream),
@@ -229,22 +302,18 @@ function normalizeOverview(
   params: LabsOverviewParams,
 ): NormalizedLabsOverviewParams {
   return {
-    keywords: normalizedKeywordSet(params.keywords).slice(
-      0,
+    keywords: batchKeywords(
+      params.keywords,
+      keywordWithinLimits,
       LABS_OVERVIEW_KEYWORDS_PER_CALL,
     ),
     locationCode: params.locationCode,
-    languageCode: params.languageCode.trim().toLowerCase(),
+    languageCode: params.languageCode.trim(),
     clickstream: params.clickstream === true,
   };
 }
 
-/**
- * Metrics for given keywords (`keyword_overview`): the seed card of research
- * and, for RANKH-50, the refresh of kept keywords. At most 700 keywords per
- * call (UNVERIFIED limit); the caller batches.
- */
-export const fetchKeywordOverview = defineProviderCall<
+const fetchKeywordOverviewCall = defineProviderCall<
   LabsOverviewParams,
   NormalizedLabsOverviewParams,
   KeywordListAnswer
@@ -267,6 +336,19 @@ export const fetchKeywordOverview = defineProviderCall<
   parse: parseLabsKeywordList,
 });
 
+/**
+ * Metrics for given keywords (`keyword_overview`): the seed card of research
+ * and, for RANKH-50, the refresh of kept keywords. At most 700 keywords per
+ * call (UNVERIFIED limit): more throws `too_many_keywords`, the caller batches.
+ * Keywords over 80 characters or 10 words are left out, and a call with
+ * nothing left is not sent.
+ */
+export const fetchKeywordOverview = skipWhenEmpty(
+  fetchKeywordOverviewCall,
+  (params) => normalizeOverview(params).keywords.length === 0,
+  { rows: [], totalCount: 0 } satisfies KeywordListAnswer,
+);
+
 function adsEstimate(): CostEstimate {
   return {
     expectedUsd: ADS_LIVE_TASK_USD,
@@ -287,17 +369,27 @@ export const fetchAdsKeywordIdeas = defineProviderCall<
   endpoint: ADS_KEYWORDS_FOR_KEYWORDS_PATH,
   repeatable: false,
   timeoutMs: LABS_TIMEOUT_MS,
-  normalize: (params) => ({
-    keyword: normalizeSerpKeyword(params.keyword),
-    locationCode: params.locationCode,
-    languageCode: params.languageCode.trim().toLowerCase(),
-  }),
+  normalize: (params) => {
+    const keyword = normalizeSerpKeyword(params.keyword);
+    if (!adsAcceptsKeyword(keyword)) {
+      throw new ServiceError(
+        422,
+        "The data provider does not accept this keyword",
+        { code: "keyword_not_supported" },
+      );
+    }
+    return {
+      keyword,
+      locationCode: params.locationCode,
+      languageCode: params.languageCode.trim(),
+    };
+  },
   buildBody: (n) => [
     {
       keywords: [n.keyword].slice(0, ADS_IDEAS_KEYWORDS_PER_CALL),
       location_code: n.locationCode,
       language_code: n.languageCode,
-      sort_by: "search_volume",
+      // No `sort_by`: the default is relevance, the order research shows.
     },
   ],
   estimate: () => adsEstimate(),
@@ -305,12 +397,23 @@ export const fetchAdsKeywordIdeas = defineProviderCall<
   parse: parseAdsKeywordList,
 });
 
-/**
- * Volume, CPC and competition for given keywords in a market, also a city or
- * region (`search_volume`, live). Terms the endpoint refuses (over 80
- * characters or 10 words) are left out; they get an empty local cell.
- */
-export const fetchAdsSearchVolume = defineProviderCall<
+function normalizeAdsVolume(params: AdsVolumeParams): {
+  keywords: string[];
+  locationCode: number;
+  languageCode: string;
+} {
+  return {
+    keywords: batchKeywords(
+      params.keywords,
+      adsAcceptsKeyword,
+      ADS_VOLUME_KEYWORDS_PER_CALL,
+    ),
+    locationCode: params.locationCode,
+    languageCode: params.languageCode.trim(),
+  };
+}
+
+const fetchAdsSearchVolumeCall = defineProviderCall<
   AdsVolumeParams,
   { keywords: string[]; locationCode: number; languageCode: string },
   AdsKeywordRow[]
@@ -319,13 +422,7 @@ export const fetchAdsSearchVolume = defineProviderCall<
   endpoint: ADS_SEARCH_VOLUME_PATH,
   repeatable: false,
   timeoutMs: LABS_TIMEOUT_MS,
-  normalize: (params) => ({
-    keywords: normalizedKeywordSet(params.keywords)
-      .filter(adsAcceptsKeyword)
-      .slice(0, ADS_VOLUME_KEYWORDS_PER_CALL),
-    locationCode: params.locationCode,
-    languageCode: params.languageCode.trim().toLowerCase(),
-  }),
+  normalize: normalizeAdsVolume,
   buildBody: (n) => [
     {
       keywords: n.keywords,
@@ -337,3 +434,15 @@ export const fetchAdsSearchVolume = defineProviderCall<
   parse: parseAdsKeywordList,
 });
 
+/**
+ * Volume, CPC and competition for given keywords in a market, also a city or
+ * region (`search_volume`, live). One refused keyword fails the whole request
+ * at the provider, so terms it would refuse (see `adsAcceptsKeyword`) are left
+ * out here and get an empty cell. More than 1,000 keywords throws
+ * `too_many_keywords`; a call with nothing left is not sent.
+ */
+export const fetchAdsSearchVolume = skipWhenEmpty(
+  fetchAdsSearchVolumeCall,
+  (params) => normalizeAdsVolume(params).keywords.length === 0,
+  [] as AdsKeywordRow[],
+);

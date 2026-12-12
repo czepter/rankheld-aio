@@ -108,8 +108,10 @@ Three limits, all unset on a fresh instance, which refuses nothing:
   transaction, so spent and reserved never count the same money twice.
 - Two request classes. `adhoc` (a person asked) stops at the ceiling
   (`spend.adhocCeilingPercent`, default 90 %) of every limit; `scheduled` (the
-  nightly rank checks) may use all of it, so a person cannot starve the nightly
-  run and the nightly run cannot lock people out of the last 10 %.
+  nightly rank checks) may use all of it. A person therefore cannot starve the
+  nightly run, and the nightly run may use the last 10 % of a limit, so after
+  it people can no longer start ad-hoc requests until the limit resets or is
+  raised.
 - Rank checks are decided per tracker. A project over its limit is left out of a
   unit's payers; the unit is still posted when another tracker is within its
   limit, and the project's day is stored in `serp_day_withheld` so it does not

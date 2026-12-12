@@ -199,6 +199,46 @@ describeIntegration("rank checks against the spend limits", () => {
     });
   });
 
+  it("never withholds a day from a project that was charged for it earlier the same day", async () => {
+    await withCleanDb(async () => {
+      const { a, b, unit } = await twoProjectsOnOneUnit();
+      await limit(a.cuid, 5);
+      await limit(b.cuid, 5);
+
+      // First check of the day: both pay.
+      await enqueueSerpTasks([unit.id]);
+      await db.update(serpTaskLog).set({ retrievedAt: new Date() });
+      expect(await db.select().from(serpDayWithheld)).toHaveLength(0);
+
+      // A second check the same day, now A is over its limit: B pays alone.
+      await limit(a.cuid, 0);
+      await enqueueSerpTasks([unit.id]);
+
+      // A paid for the day at the first check, so it must still see it.
+      expect(await db.select().from(serpDayWithheld)).toHaveLength(0);
+      expect(await chargesOf(a.id)).toHaveLength(1);
+    });
+  });
+
+  it("shows a project the day once it is charged for it, after an earlier check had withheld it", async () => {
+    await withCleanDb(async () => {
+      const { a, b, unit } = await twoProjectsOnOneUnit();
+      await limit(a.cuid, 0);
+      await limit(b.cuid, 5);
+
+      await enqueueSerpTasks([unit.id]);
+      expect(await db.select().from(serpDayWithheld)).toHaveLength(1);
+      await db.update(serpTaskLog).set({ retrievedAt: new Date() });
+
+      // A's limit is raised and the unit is checked again the same day.
+      await limit(a.cuid, 5);
+      await enqueueSerpTasks([unit.id]);
+
+      expect(await chargesOf(a.id)).toHaveLength(1);
+      expect(await db.select().from(serpDayWithheld)).toHaveLength(0);
+    });
+  });
+
   it("does not carry a withheld result forward to later days", async () => {
     await withCleanDb(async () => {
       const { a, b, unit } = await twoProjectsOnOneUnit("low");

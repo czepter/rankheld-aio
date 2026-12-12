@@ -47,8 +47,10 @@ import {
   peekExecutor,
   priceAssembly,
   runExecutor,
+  seedOutcomes,
   type Assembly,
   type Outcome,
+  type SeedAssembly,
 } from "./keyword-research-pipeline";
 import { listSavedKeywordSet } from "./saved-markers";
 
@@ -129,15 +131,16 @@ export async function estimateKeywordResearch(
   return estimateResolved(r);
 }
 
-async function estimateResolved(
+/** Every answer of the seed is in the cache (or the seed needs none). */
+function seedCached(seed: SeedAssembly): boolean {
+  return seed.complete && seedOutcomes(seed).every((o) => o.kind === "ok");
+}
+
+function estimateOf(
   r: ResolvedSearch,
-): Promise<KeywordResearchEstimate> {
-  const assembly = await assemble(r, peekExecutor);
+  assembly: Assembly,
+): KeywordResearchEstimate {
   const price = priceAssembly(r, assembly);
-  const cached = assembly.seeds.map((seed) => ({
-    seed: seed.seed,
-    cached: seed.complete && seed.outcomes.every((o) => o.kind === "ok"),
-  }));
   const allCached = price.maxUsd === 0 && price.units === 0;
   return {
     expectedUsd: roundCost(price.expectedUsd),
@@ -145,10 +148,19 @@ async function estimateResolved(
     units: price.units,
     assumptions: allCached ? [{ key: "cached" }] : price.assumptions,
     pricesAsOf: KEYWORD_RESEARCH_PRICES_AS_OF,
-    seeds: cached,
+    seeds: assembly.seeds.map((seed) => ({
+      seed: seed.seed,
+      cached: seedCached(seed),
+    })),
     coverage: r.market.coverage,
     market: marketOf(r),
   };
+}
+
+async function estimateResolved(
+  r: ResolvedSearch,
+): Promise<KeywordResearchEstimate> {
+  return estimateOf(r, await assemble(r, peekExecutor));
 }
 
 function roundCost(value: number): number {
@@ -160,15 +172,28 @@ function marketOf(r: ResolvedSearch) {
   return market;
 }
 
-/** Cached-until of a search: the earliest end of its answers' lifetime. */
+/**
+ * Cached-until of a search: the earliest end of the answers' lifetime, over
+ * the seeds that can still be opened (every answer they need is known). A seed
+ * that failed has nothing cached to wait for, so it does not shorten or
+ * lengthen the date; when no seed can be opened there is no date.
+ */
 function cachedUntilOf(assembly: Assembly): Date | null {
   const ttlMs = PROVIDER_FEATURES.keyword_research.ttlSeconds * 1000;
   let earliest: number | null = null;
-  for (const outcome of allOutcomes(assembly)) {
-    if (outcome.kind !== "ok") continue;
-    const end = outcome.fetchedAt.getTime() + ttlMs;
-    earliest = earliest === null ? end : Math.min(earliest, end);
-  }
+  const consider = (outcomes: Outcome<unknown>[]) => {
+    for (const outcome of outcomes) {
+      if (outcome.kind !== "ok") continue;
+      const end = outcome.fetchedAt.getTime() + ttlMs;
+      earliest = earliest === null ? end : Math.min(earliest, end);
+    }
+  };
+  const openable = assembly.seeds.filter(
+    (seed) => !seed.error && seedOutcomes(seed).every((o) => o.kind !== "error"),
+  );
+  if (openable.length === 0) return null;
+  for (const seed of openable) consider(seedOutcomes(seed));
+  if (assembly.overview) consider([assembly.overview.outcome]);
   return earliest === null ? null : new Date(earliest);
 }
 
@@ -180,6 +205,7 @@ function withLocalValues<
     cpc: number | null;
     competition: number | null;
     monthlySearches: ProviderKeywordRow["monthlySearches"];
+    clickstream: boolean;
   },
 >(row: T, key: string, local: LocalIndex | null): T {
   if (!local) return row;
@@ -191,6 +217,8 @@ function withLocalValues<
     cpc: value?.cpc ?? null,
     competition: value?.competition ?? null,
     monthlySearches: value?.monthlySearches ?? null,
+    // Local numbers come from Google Ads, never from clickstream.
+    clickstream: false,
   };
 }
 
@@ -212,16 +240,25 @@ function firstError(outcomes: Outcome<unknown>[]): ServiceError | null {
   return null;
 }
 
+/** What the outcomes cost: the answers paid for and the failures that were billed. */
+function costOf(outcomes: Outcome<unknown>[]): number {
+  return outcomes.reduce((sum, o) => {
+    if (o.kind === "ok") return sum + o.costUsd;
+    if (o.kind === "error") return sum + o.billedUsd;
+    return sum;
+  }, 0);
+}
+
 async function buildSeeds(
   r: ResolvedSearch,
   assembly: Assembly,
 ): Promise<Omit<KeywordResearchResult, "search">> {
-  const localOutcomes = assembly.local?.outcomes ?? [];
-  // A failed local call must not show national numbers under a local heading.
-  const local: LocalIndex | null = assembly.local
-    ? assembly.local.byKeyword
-    : null;
-  const localError = firstError(localOutcomes);
+  // A city or region shows Google Ads values only. A seed whose local call did
+  // not happen or failed has empty cells, never the national numbers.
+  const isLocalMarket = r.market.coverage === "full" && r.market.isLocal;
+  const localError = firstError(
+    assembly.seeds.flatMap((seed) => seed.local?.outcomes ?? []),
+  );
 
   const allKeywords = new Set<string>();
   for (const seed of assembly.seeds) {
@@ -244,6 +281,9 @@ async function buildSeeds(
   ]);
 
   const seeds: KeywordSeedResult[] = assembly.seeds.map((seed) => {
+    const local: LocalIndex | null = isLocalMarket
+      ? (seed.local?.byKeyword ?? new Map())
+      : null;
     let rows: KeywordResearchRow[] = seed.rows.map((row) => ({
       ...withLocalValues(row, row.normalizedKeyword, local),
       isTracked: tracked.has(row.normalizedKeyword),
@@ -253,17 +293,19 @@ async function buildSeeds(
 
     const overviewRow = assembly.overview?.byKeyword.get(seed.seed);
     const overview: KeywordSeedOverview | null = overviewRow
-      ? (({ volume, cpc, competition, difficulty, intent, monthlySearches }) => ({
+      ? (({ volume, cpc, competition, difficulty, intent, monthlySearches, clickstream }) => ({
           volume,
           cpc,
           competition,
           difficulty,
           intent,
           monthlySearches,
+          clickstream,
         }))(withLocalValues(overviewRow, seed.seed, local))
       : null;
 
-    const oks = seed.outcomes.filter(
+    const outcomes = seedOutcomes(seed);
+    const oks = outcomes.filter(
       (o): o is Extract<Outcome<unknown>, { kind: "ok" }> => o.kind === "ok",
     );
     const fetchedAt =
@@ -277,17 +319,13 @@ async function buildSeeds(
       requested: seed.requested,
       returned: seed.rows.length,
       cached: oks.length > 0 && oks.every((o) => o.cached),
-      costUsd: oks.reduce((sum, o) => sum + o.costUsd, 0),
+      costUsd: roundCost(costOf(outcomes)),
       fetchedAt: fetchedAt ? fetchedAt.toISOString() : null,
       ...(seed.notice ? { notice: seed.notice } : {}),
       ...(seed.error ? { error: errorInfo(seed.error) } : {}),
     };
   });
 
-  const costUsd = allOutcomes(assembly).reduce(
-    (sum, o) => (o.kind === "ok" ? sum + o.costUsd : sum),
-    0,
-  );
   const overviewError =
     assembly.overview?.outcome.kind === "error"
       ? errorInfo(assembly.overview.outcome.error)
@@ -296,7 +334,8 @@ async function buildSeeds(
     coverage: r.market.coverage,
     market: marketOf(r),
     clickstream: r.clickstream,
-    costUsd: roundCost(costUsd),
+    // Everything this run paid: answers and billed failures alike.
+    costUsd: roundCost(costOf(allOutcomes(assembly))),
     seeds,
     ...(overviewError ? { overviewError } : {}),
     ...(localError ? { localVolumeError: errorInfo(localError) } : {}),
@@ -307,6 +346,18 @@ function paramsHash(params: StoredSearchParams): string {
   // Whether variants are grouped is a view; it must not make a second history row.
   const { groupVariants: _view, ...search } = params;
   return createHash("sha256").update(canonicalJson(search)).digest("hex");
+}
+
+/** Seeds that cannot be opened from the cache: failed, or an answer is missing. */
+function incompleteSeedsOf(assembly: Assembly): string[] {
+  return assembly.seeds
+    .filter(
+      (seed) =>
+        seed.error ||
+        !seed.complete ||
+        seedOutcomes(seed).some((o) => o.kind !== "ok"),
+    )
+    .map((seed) => seed.seed);
 }
 
 async function recordSearch(
@@ -322,9 +373,15 @@ async function recordSearch(
       projectId: r.project.id,
       userId: isSystemContext(r.actor) ? null : r.actor,
       kind: KEYWORD_RESEARCH_KIND,
-      params: { ...params, cachedUntil: cachedUntil?.toISOString() ?? null },
+      params: {
+        ...params,
+        cachedUntil: cachedUntil?.toISOString() ?? null,
+        incompleteSeeds: incompleteSeedsOf(assembly),
+      },
       paramsHash: paramsHash(params),
       resultRows,
+      // Added to what the search cost before: a retry of a failed seed pays
+      // only for that seed, and the row shows what the whole search cost.
       costUsd: built.costUsd,
     });
     // The 21st search removes the oldest, in the same transaction.
@@ -341,13 +398,16 @@ async function recordSearch(
 /**
  * Runs a search: one call per seed and source through the gateway (cache, cost
  * ledger, spend guard), then the history row. `maxCostUsd` is the most the
- * caller agrees to pay, normally the `maxUsd` of the estimate it was shown.
+ * caller agrees to pay for the whole run, normally the `maxUsd` of the estimate
+ * it was shown.
  *
  * Everything is checked before the first call: a worst case above
  * `maxCostUsd` is 422 `cost_above_max`, a project or instance over its limit is
- * 402 `spend_limit_reached`, and nothing is sent in either case. A seed whose
- * calls fail carries its error and the other seeds go on; when every seed
- * failed the first failure is raised as it is.
+ * 402 `spend_limit_reached`, and nothing is sent in either case. During the
+ * run the same maximum is one budget shared by all calls. A seed whose calls
+ * fail carries its error and the other seeds go on; when every seed failed the
+ * first failure is raised as it is, after the history row was written if
+ * anything was paid on the way.
  */
 export async function runKeywordResearch(
   actor: Actor,
@@ -377,12 +437,15 @@ export async function runKeywordResearch(
     r,
     runExecutor({ maxCostUsd: options.maxCostUsd }),
   );
-  if (assembly.seeds.every((seed) => seed.error)) {
-    throw assembly.seeds[0]!.error!;
-  }
-
   const built = await buildSeeds(r, assembly);
+  const allFailed = assembly.seeds.every((seed) => seed.error);
+  // A failed run that paid nothing leaves no trace. One that paid (a billed
+  // failure, or a seed that answered before the others failed) is recorded
+  // with what it cost, so the money does not vanish from the history.
+  if (allFailed && built.costUsd === 0) throw assembly.seeds[0]!.error!;
+
   const cuid = await recordSearch(r, assembly, built);
+  if (allFailed) throw assembly.seeds[0]!.error!;
   return { search: { cuid }, ...built };
 }
 
@@ -390,7 +453,10 @@ function summaryOf(
   row: researchSearchRepo.ResearchSearchRow,
   now: Date,
 ): KeywordResearchSearchSummary {
-  const params = row.params as StoredSearchParams & { cachedUntil?: string | null };
+  const params = row.params as StoredSearchParams & {
+    cachedUntil?: string | null;
+    incompleteSeeds?: string[];
+  };
   const until = params.cachedUntil ? new Date(params.cachedUntil) : null;
   return {
     cuid: row.cuid,
@@ -406,6 +472,7 @@ function summaryOf(
     createdAt: row.createdAt.toISOString(),
     lastOpenedAt: row.lastOpenedAt.toISOString(),
     cachedUntil: until && until.getTime() > now.getTime() ? until.toISOString() : null,
+    incompleteSeeds: params.incompleteSeeds ?? [],
   };
 }
 
@@ -425,7 +492,19 @@ export async function listResearchSearches(
 }
 
 export type OpenedSearch =
-  | { expired: false; result: KeywordResearchResult }
+  | {
+      expired: false;
+      result: KeywordResearchResult;
+      /**
+       * Seeds with no answer in the cache (they failed, or their answers
+       * expired) and what searching them again would cost. Null when every
+       * seed is shown.
+       */
+      missing: {
+        seeds: string[];
+        estimate: KeywordResearchEstimate;
+      } | null;
+    }
   | {
       expired: true;
       search: { cuid: string };
@@ -433,14 +512,21 @@ export type OpenedSearch =
     };
 
 /**
- * Reopens a search from the cache. Every call of the search still cached: the
- * full result, `cached` and free. Otherwise `expired` with the price of
- * searching again. A read never pays and never calls the provider.
+ * Reopens a search from the cache. Judged seed by seed: every seed whose calls
+ * are all still cached is shown, `cached` and free; the others are listed in
+ * `missing` with the price of searching them again. Only when no seed can be
+ * shown the answer is `expired`. A read never pays and never calls the
+ * provider.
+ *
+ * `onlySeed` asks for one seed alone (export, kept metrics): the other seeds
+ * of the search are not looked at, and when that seed is missing the answer is
+ * `expired`.
  */
 export async function openResearchSearch(
   actor: Actor,
   projectCuid: string,
   searchCuid: string,
+  options: { onlySeed?: string } = {},
 ): Promise<OpenedSearch> {
   const project = await requireOwnedProject(actor, projectCuid);
   const row = await researchSearchRepo.findByCuid(project.id, searchCuid);
@@ -456,32 +542,32 @@ export async function openResearchSearch(
     clickstream: stored.clickstream,
     groupVariants: stored.groupVariants,
   });
-  const assembly = await assemble(r, peekExecutor);
-  const price = priceAssembly(r, assembly);
-  const complete =
-    assembly.seeds.every((seed) => seed.complete) &&
-    allOutcomes(assembly).every((o) => o.kind === "ok") &&
-    assembly.local?.unknownKeywordCount == null;
-  if (!complete) {
+  if (options.onlySeed !== undefined && !r.seeds.includes(options.onlySeed)) {
+    throw new ServiceError(404, "Seed not found in this search");
+  }
+  const assembly = await assemble(r, peekExecutor, {
+    onlySeed: options.onlySeed,
+  });
+  const shown = assembly.seeds.filter((seed) => seed.complete);
+  const missingSeeds = assembly.seeds.filter((seed) => !seed.complete);
+  if (shown.length === 0) {
     return {
       expired: true,
       search: { cuid: row.cuid },
-      estimate: {
-        expectedUsd: roundCost(price.expectedUsd),
-        maxUsd: roundCost(price.maxUsd),
-        units: price.units,
-        assumptions: price.assumptions,
-        pricesAsOf: KEYWORD_RESEARCH_PRICES_AS_OF,
-        seeds: assembly.seeds.map((seed) => ({
-          seed: seed.seed,
-          cached: seed.complete && seed.outcomes.every((o) => o.kind === "ok"),
-        })),
-        coverage: r.market.coverage,
-        market: marketOf(r),
-      },
+      estimate: estimateOf(r, assembly),
     };
   }
   await researchSearchRepo.touch(row.id);
-  const built = await buildSeeds(r, assembly);
-  return { expired: false, result: { search: { cuid: row.cuid }, ...built } };
+  const built = await buildSeeds(r, { ...assembly, seeds: shown });
+  return {
+    expired: false,
+    result: { search: { cuid: row.cuid }, ...built },
+    missing:
+      missingSeeds.length > 0
+        ? {
+            seeds: missingSeeds.map((seed) => seed.seed),
+            estimate: estimateOf(r, { ...assembly, seeds: missingSeeds }),
+          }
+        : null,
+  };
 }

@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
 
 import { db, runInTransaction } from "#server/db";
 import { dataforseoLocations } from "#server/db/schema.postgres";
@@ -13,7 +13,11 @@ export type DataForSeoLocationRow = {
 
 /** A location with the languages the provider's research data covers for it. */
 export type DataForSeoLocationCoverageRow = DataForSeoLocationRow & {
-  /** Null = the research data does not cover this location. */
+  /**
+   * The languages the research data covers, in the provider's spelling. An
+   * empty list: the location is not covered. Null: the coverage was never
+   * loaded, nobody knows.
+   */
   labsLanguageCodes: string[] | null;
 };
 
@@ -119,8 +123,10 @@ export async function upsertMany(
 }
 
 /**
- * The country row of an ISO code, with its research coverage. Research data is
- * national, so a city or region asks its country.
+ * The row research data comes from for an ISO code, with its coverage. Research
+ * data is national, so a city or region asks its country. That is the country
+ * row; Hong Kong and Taiwan are "Region" in the provider's research list, so a
+ * row that carries coverage counts as well when no country row does.
  */
 export async function findCountryWithCoverage(
   countryIsoCode: string,
@@ -134,8 +140,15 @@ export async function findCountryWithCoverage(
     .where(
       and(
         eq(dataforseoLocations.countryIsoCode, countryIsoCode),
-        eq(dataforseoLocations.locationType, "Country"),
+        or(
+          eq(dataforseoLocations.locationType, "Country"),
+          sql`coalesce(cardinality(${dataforseoLocations.labsLanguageCodes}), 0) > 0`,
+        ),
       ),
+    )
+    .orderBy(
+      sql`(${dataforseoLocations.locationType} = 'Country') DESC`,
+      asc(dataforseoLocations.locationCode),
     )
     .limit(1);
   return row;
@@ -143,8 +156,9 @@ export async function findCountryWithCoverage(
 
 /**
  * Replaces the research coverage: the given locations get their language
- * codes, every other location gets NULL (not covered). In one transaction, so
- * a failed sync leaves the old coverage in place.
+ * codes, every other location gets an empty list (not covered, as opposed to
+ * NULL, never loaded). In one transaction, so a failed sync leaves the old
+ * coverage in place.
  */
 export async function replaceLabsLanguageCodes(
   coverage: { locationCode: number; languageCodes: string[] }[],
@@ -152,8 +166,7 @@ export async function replaceLabsLanguageCodes(
   await runInTransaction(async () => {
     await db
       .update(dataforseoLocations)
-      .set({ labsLanguageCodes: null })
-      .where(sql`${dataforseoLocations.labsLanguageCodes} IS NOT NULL`);
+      .set({ labsLanguageCodes: [] });
     for (let i = 0; i < coverage.length; i += 200) {
       const batch = coverage
         .slice(i, i + 200)
@@ -167,4 +180,14 @@ export async function replaceLabsLanguageCodes(
       `);
     }
   });
+}
+
+/** Whether some location has never had its research coverage loaded. */
+export async function hasLocationsWithoutCoverage(): Promise<boolean> {
+  const [row] = await db
+    .select({ one: sql<number>`1` })
+    .from(dataforseoLocations)
+    .where(sql`${dataforseoLocations.labsLanguageCodes} IS NULL`)
+    .limit(1);
+  return row !== undefined;
 }

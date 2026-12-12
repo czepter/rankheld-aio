@@ -17,7 +17,8 @@ export type ResearchSearchWrite = {
 
 /**
  * Records a search. The same search again (same project, kind and params hash)
- * updates its row: new params text, row count, cost and `last_opened_at`.
+ * updates its row: new params text, row count, `last_opened_at`, and adds its
+ * cost to the row's (the row shows what the whole search has cost).
  * `created_at` stays the first run.
  */
 export async function upsert(row: ResearchSearchWrite): Promise<ResearchSearchRow> {
@@ -42,9 +43,9 @@ export async function upsert(row: ResearchSearchWrite): Promise<ResearchSearchRo
         userId: row.userId,
         params: row.params,
         resultRows: row.resultRows,
-        // A repeat from the cache costs 0; the row keeps what the search cost
-        // when it was paid for.
-        costUsd: sql`CASE WHEN excluded.cost_usd > 0 THEN excluded.cost_usd ELSE ${researchSearches.costUsd} END`,
+        // What the search cost in total: a retry that buys the seed that failed
+        // adds its price, a repeat from the cache adds 0.
+        costUsd: sql`${researchSearches.costUsd} + excluded.cost_usd`,
         lastOpenedAt: sql`now()`,
       },
     })
