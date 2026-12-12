@@ -15,12 +15,16 @@ describe("instance settings registry", () => {
     }
     expect(INSTANCE_SETTINGS["spend.adhocCeilingPercent"].default).toBe(90);
     expect(INSTANCE_SETTINGS["spend.ownersSeeAmounts"].default).toBe(true);
+    // Backlink data needs the provider's product: off until an operator says so.
+    expect(INSTANCE_SETTINGS["backlinks.enabled"].default).toBe(false);
   });
 
   it("recognises only registered keys", () => {
     expect(isInstanceSettingKey("spend.instanceDailyUsd")).toBe(true);
     expect(isInstanceSettingKey("toString")).toBe(false);
-    expect(INSTANCE_SETTING_KEYS).toHaveLength(5);
+    // Every task adds its keys to the registry; a fixed count would conflict at every merge.
+    expect(INSTANCE_SETTING_KEYS).toContain("backlinks.enabled");
+    expect(INSTANCE_SETTING_KEYS).toContain("spend.ownersSeeAmounts");
   });
 });
 

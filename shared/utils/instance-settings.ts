@@ -31,6 +31,8 @@ export const INSTANCE_SETTINGS = {
   },
   /** Whether project owners see amounts (their monthly total and limit). */
   "spend.ownersSeeAmounts": { schema: z.boolean(), default: true },
+  /** Backlink research (RANKH-54): off until the operator has the provider's backlinks product. */
+  "backlinks.enabled": { schema: z.boolean(), default: false },
 } as const;
 
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;

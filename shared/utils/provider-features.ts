@@ -33,6 +33,10 @@ export const PROVIDER_FEATURES = {
   keyword_research: { ttlSeconds: 24 * HOUR, scheduled: false },
   /** Domain research (RANKH-52): overview, ranked keywords, top pages. Results live 12 h. */
   domain_research: { ttlSeconds: 12 * HOUR, scheduled: false },
+  /** Backlink overview and tables (RANKH-54, RANKH-55). Results live 6 h. */
+  backlinks: { ttlSeconds: 6 * HOUR, scheduled: false },
+  /** The own-domain backlink archive (RANKH-54): a cron records a snapshot; always asks anew. */
+  backlink_archive: { ttlSeconds: 0, scheduled: true },
 } as const satisfies Record<string, ProviderFeatureDefinition>;
 
 export type ProviderFeatureKey = keyof typeof PROVIDER_FEATURES;
