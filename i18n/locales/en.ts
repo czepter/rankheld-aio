@@ -1335,6 +1335,26 @@ export default {
       rankingUrl: "Ranking URL",
       keywordCount: "Keyword count",
       market: "Market",
+      domain: "Domain",
+      sharedKeywords: "Shared keywords",
+      visibilityEstimated: "Visibility (estimated)",
+      avgPosition: "Avg. position",
+      tracked: "Tracked",
+      saved: "Saved",
+    },
+    values: {
+      discoveryStatus: {
+        own: "You",
+        tracked: "Already a competitor",
+        declined: "Declined",
+        new: "New",
+      },
+      gapState: {
+        missing: "Missing",
+        weak: "Weak",
+        shared: "Shared",
+        own_only: "Only me",
+      },
     },
   },
   research: {
