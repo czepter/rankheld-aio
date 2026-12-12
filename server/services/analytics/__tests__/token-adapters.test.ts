@@ -277,3 +277,52 @@ describe("answers of an unexpected shape", () => {
     ).rejects.toMatchObject({ code: "QUERY_ERROR" });
   });
 });
+
+describe("Matomo entry pages that are too large", () => {
+  /** Answers over the size cap for ranges longer than `fits` days. */
+  const serveUpTo = (fits: number) =>
+    serve(({ params }) => {
+      const [from, to] = params.get("date")!.split(",") as [string, string];
+      const days: string[] = [];
+      for (
+        let time = Date.parse(from);
+        time <= Date.parse(to);
+        time += 86_400_000
+      ) {
+        days.push(new Date(time).toISOString().slice(0, 10));
+      }
+      if (days.length > fits) {
+        return { body: " ".repeat(10 * 1024 * 1024 + 1) };
+      }
+      return {
+        body: Object.fromEntries(
+          days.map((date) => [
+            date,
+            [
+              {
+                url: `https://${FAKE_SITE_HOST}/a`,
+                entry_nb_visits: 1,
+                entry_nb_uniq_visitors: 1,
+              },
+            ],
+          ]),
+        ),
+      };
+    });
+  const week = { from: "2026-07-01", to: "2026-07-07" };
+
+  it("are asked for in halves, down to what fits", async () => {
+    serveUpTo(2);
+    const { rows } = await providerOf("matomo").fetchLandingPages(site, week);
+    expect(rows.map((row) => row.date)).toEqual(
+      [1, 2, 3, 4, 5, 6, 7].map((day) => `2026-07-0${day}`),
+    );
+  });
+
+  it("fail when a single day is too large", async () => {
+    serveUpTo(0);
+    await expect(
+      providerOf("matomo").fetchLandingPages(site, week),
+    ).rejects.toMatchObject({ code: "TOO_LARGE" });
+  });
+});

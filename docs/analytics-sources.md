@@ -61,6 +61,7 @@ Umami has no channel filter. Rankheld filters the referrer by the domains Umami 
 - An installation keeps a limited number of pages per day (500 by default) and folds the rest into one "Others" row. That row is not stored; the source shows the note `other_row`.
 - An installation can be set up to not compute a filtered view on demand. It then answers with nothing. If the whole first period has visits but none from search, the note `segment_empty` is shown.
 - Unique visitors must be available for single days.
+- Entry pages are asked for a week at a time. An answer over 10 MB is asked for again in halves, down to a single day.
 - The budget is 120 requests a minute per connection, so at most 240 in any minute.
 
 ## Plausible

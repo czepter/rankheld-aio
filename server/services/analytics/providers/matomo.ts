@@ -25,7 +25,7 @@ import type {
   AnalyticsSite,
   AnalyticsSyncWindow,
 } from "./types";
-import { splitWindow } from "./windows";
+import { daysOfWindow, splitWindow } from "./windows";
 
 /**
  * Matomo's Reporting API. The token goes in the POST body only, never in the
@@ -172,6 +172,35 @@ export const createMatomoProvider: AnalyticsAdapter = ({
     }
   }
 
+  /**
+   * The entry pages of a range, per day. A range whose answer is too large is
+   * asked for again in halves, down to a single day.
+   */
+  async function entryPagesByDay(
+    siteId: string,
+    window: AnalyticsSyncWindow,
+  ): Promise<[string, unknown][]> {
+    try {
+      return byDay(
+        await report(MATOMO_METHODS.entryPages, siteId, window, {
+          segment: MATOMO_ORGANIC_SEGMENT,
+          flat: "1",
+          filter_limit: "-1",
+        }),
+      );
+    } catch (error) {
+      const days = daysOfWindow(window).length;
+      const tooLarge =
+        error instanceof AnalyticsClientError && error.code === "TOO_LARGE";
+      if (!tooLarge || days === 1) throw error;
+      const entries: [string, unknown][] = [];
+      for (const half of splitWindow(window, Math.ceil(days / 2))) {
+        entries.push(...(await entryPagesByDay(siteId, half)));
+      }
+      return entries;
+    }
+  }
+
   /** Visits without the organic segment in the window, to tell them apart. */
   async function hasAnyVisits(siteId: string, window: AnalyticsSyncWindow) {
     const answer = await report(MATOMO_METHODS.visits, siteId, window);
@@ -247,13 +276,7 @@ export const createMatomoProvider: AnalyticsAdapter = ({
       const notes = { ...EMPTY_ANALYTICS_SYNC_NOTES };
       const rows: AnalyticsLandingRow[] = [];
       for (const part of splitWindow(window, MATOMO_ENTRY_DAYS_PER_REQUEST)) {
-        const answer = await report(
-          MATOMO_METHODS.entryPages,
-          site.siteId,
-          part,
-          { segment: MATOMO_ORGANIC_SEGMENT, flat: "1", filter_limit: "-1" },
-        );
-        for (const [date, list] of byDay(answer)) {
+        for (const [date, list] of await entryPagesByDay(site.siteId, part)) {
           if (list === null || list === "") continue;
           for (const item of asList(list)) {
             const row = asRecord(item);
