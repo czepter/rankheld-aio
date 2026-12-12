@@ -110,6 +110,8 @@ export type DomainOverviewResult = {
   amountsVisible: boolean;
   cached: boolean;
   fetchedAt: string;
+  /** The answer is past its cache time: asking again pays again. */
+  stale: boolean;
   searchCuid: string | null;
 };
 
@@ -125,7 +127,10 @@ export type DomainPageAnswer<Row> = {
   costUsd: number | null;
   amountsVisible: boolean;
   cached: boolean;
+  /** When this page was fetched; every page keeps its own date. */
   fetchedAt: string;
+  /** This page is past its cache time: loading it again pays again. */
+  stale: boolean;
   searchCuid: string | null;
 };
 

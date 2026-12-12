@@ -55,10 +55,10 @@ export type DiscoveryExportInput = {
 };
 
 /**
- * The export of the discovered domains: the cached answer run through the same
- * `filterRows` as the page. It reads the cache with `peek` only, so an export
- * never pays, writes no ledger entry and needs no credentials; when the answer
- * is gone it is 409 `result_expired`.
+ * The export of the discovered domains: the stored answer, expired or not, run
+ * through the same `filterRows` as the page. It only reads, so an export never
+ * pays, writes no ledger entry and needs no credentials; when the answer is
+ * gone it is 409 `result_expired`. The file name carries the date of the data.
  */
 export async function exportCompetitorDiscovery(
   actor: Actor,
@@ -97,7 +97,7 @@ export async function exportCompetitorDiscovery(
     fileName: exportFileName(
       project.name,
       competitorDiscoveryTable.key,
-      new Date().toISOString().slice(0, 10),
+      opened.result.fetchedAt.slice(0, 10),
       null,
       input.format,
     ),
@@ -122,9 +122,9 @@ export type GapExportInput = {
 };
 
 /**
- * The export of the keyword gap: the cached blocks run through the same
+ * The export of the keyword gap: the stored blocks run through the same
  * `filterRows` and `sortRows` as the page, with the state and one rank column
- * per compared domain. It reads the cache with `peek` only, so an export never
+ * per compared domain. It only reads, expired blocks included, so an export never
  * pays. What was paid stays exportable per domain: a domain that is incomplete
  * is exported as far as it is loaded and named in `missing`; only when nothing
  * is left it is 409 `result_expired`.
@@ -188,7 +188,7 @@ export async function exportKeywordGap(
     fileName: exportFileName(
       project.name,
       table.key,
-      new Date().toISOString().slice(0, 10),
+      (result.fetchedAt ?? new Date().toISOString()).slice(0, 10),
       null,
       input.format,
     ),

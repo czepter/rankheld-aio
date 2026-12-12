@@ -183,7 +183,10 @@ export type BacklinkTablePage<Row> = {
   spamFiltered: boolean;
   costUsd: number | null;
   cached: boolean;
+  /** When this page was fetched; every page keeps its own date. */
   fetchedAt: string;
+  /** This page is past its cache time: loading it again pays again. */
+  stale: boolean;
   searchCuid: string | null;
 };
 

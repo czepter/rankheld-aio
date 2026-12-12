@@ -99,6 +99,8 @@ export type DiscoveryResult = {
   amountsVisible: boolean;
   cached: boolean;
   fetchedAt: string;
+  /** The answer is past its cache time: searching again pays again. */
+  stale: boolean;
   searchCuid: string | null;
 };
 
@@ -254,6 +256,10 @@ export type GapDomainInfo = {
   truncated: boolean;
   /** Blocks of this domain that are not loaded and would be needed to finish. */
   missingBlocks: number;
+  /** The oldest of this domain's loaded blocks; null without one. */
+  fetchedAt: string | null;
+  /** A loaded block is past its cache time: running again pays for it. */
+  stale: boolean;
   error?: ResearchErrorInfo;
 };
 
@@ -272,7 +278,11 @@ export type GapResult = {
   uncertainCounts: GapCounts;
   /** Rows without a state: the own list or a competitor list needed for it is not loaded. */
   undecided: number;
-  /** Every domain is complete. */
+  /**
+   * Every domain is complete and its blocks come from one fetch. A reopened
+   * result that joins older and newer blocks is not complete, and what rests
+   * on a keyword being absent from such a list is uncertain.
+   */
   complete: boolean;
   /** Domains with something missing, with the reason; the rest stays usable. */
   missing: { domain: string; reason: "failed" | "partial" | "not_loaded" }[];
@@ -291,7 +301,10 @@ export type GapResult = {
   amountsVisible: boolean;
   /** Nothing was fetched from the provider by this call. */
   cached: boolean;
+  /** The oldest of all loaded blocks; each domain carries its own. */
   fetchedAt: string | null;
+  /** Some loaded block is past its cache time. */
+  stale: boolean;
   searchCuid: string | null;
 };
 

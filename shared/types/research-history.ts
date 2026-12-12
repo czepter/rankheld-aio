@@ -33,4 +33,6 @@ export type ResearchSearchSummary = {
   costUsd: number | null;
   createdAt: string;
   lastRunAt: string;
+  /** The entry keeps a stored answer, so reopening it shows a result at no cost. */
+  viewable: boolean;
 };

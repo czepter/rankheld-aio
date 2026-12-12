@@ -6,6 +6,7 @@ import {
 import type { ShownAmounts } from "~~/shared/utils/cost-estimate";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
+import * as researchSearchRepo from "#server/repositories/research-search.repo";
 import type { ProjectRow } from "#server/repositories/project.repo";
 import { componentLogger } from "#server/infra/logger";
 import type { Actor } from "#server/services/context";
@@ -29,6 +30,7 @@ import type {
   ProviderCallEstimate,
 } from "#server/services/provider/types";
 import type {
+  DomainOverviewAnswer,
   RankedKeywordsAnswer,
   RelevantPagesAnswer,
 } from "#server/services/provider/calls/domain-research-parse";
@@ -71,9 +73,10 @@ import {
 import { decodedText, hasUnsafeText } from "~~/shared/utils/text-safety";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 
-import { recordSearch } from "./history";
+import { hashSearchIdentity, recordSearch } from "./history";
 import { resolveMarket, type ResolvedMarket } from "./market";
 import { listSavedKeywordSet } from "./saved-markers";
+import { linkSearchAnswers } from "./search-answers";
 
 const log = componentLogger("domainResearch");
 
@@ -518,7 +521,12 @@ function viewOf(
  */
 async function recordDomainSearch(
   r: Resolved,
-  run: { costUsd: number; resultRows?: number; view: DomainSearchView },
+  run: {
+    costUsd: number;
+    resultRows?: number;
+    view: DomainSearchView;
+    answerKey?: string | null;
+  },
 ): Promise<string | null> {
   try {
     const identity = searchIdentity(r);
@@ -532,6 +540,7 @@ async function recordDomainSearch(
       label: searchLabel(r),
       resultRows: run.resultRows,
       costUsd: run.costUsd,
+      answerKeys: [run.answerKey ?? null],
     });
     return row.cuid;
   } catch (error) {
@@ -569,6 +578,62 @@ async function billed<T>(
   }
 }
 
+/** How an answer was obtained: paid for now, or read from what is stored. */
+type Answered = {
+  costUsd: number;
+  cached: boolean;
+  fetchedAt: Date;
+  stale: boolean;
+  searchCuid: string | null;
+};
+
+function provenance(answered: Answered) {
+  return {
+    costUsd: answered.costUsd,
+    amountsVisible: true,
+    cached: answered.cached,
+    fetchedAt: answered.fetchedAt.toISOString(),
+    stale: answered.stale,
+    searchCuid: answered.searchCuid,
+  };
+}
+
+/** An answer without organic keywords or traffic has no figures to show. */
+function hasOverviewData(answer: DomainOverviewAnswer): boolean {
+  return (
+    answer.found &&
+    ((answer.organicKeywords ?? 0) > 0 || (answer.estimatedTraffic ?? 0) > 0)
+  );
+}
+
+async function overviewResult(
+  r: Resolved,
+  answer: DomainOverviewAnswer,
+  answered: Answered,
+): Promise<DomainOverviewResult> {
+  const hasData = hasOverviewData(answer);
+  const competitors = await trackedCompetitorRepo.listDomainsByProject(
+    r.project.id,
+  );
+  return {
+    target: targetOf(r),
+    market: marketOf(r),
+    totalsScope: "subdomains",
+    // No data shows no figures: a zero would read as a measurement.
+    estimatedTraffic: hasData ? answer.estimatedTraffic : null,
+    organicKeywords: hasData ? answer.organicKeywords : null,
+    hasData,
+    isOwnDomain: isHostWithin(
+      r.target.host,
+      comparableHost(projectDomain(r.project.rootUrl)),
+    ),
+    isCompetitor: competitors.some(
+      (competitor) => comparableHost(competitor.domain) === r.target.host,
+    ),
+    ...provenance(answered),
+  };
+}
+
 /**
  * Totals of the target's host with all its subdomains, whatever the scope. A
  * request above `maxCostUsd` is 422 `cost_above_max`, a project over its limit
@@ -590,39 +655,16 @@ export async function getDomainOverview(
     ),
   );
   const answer = result.data;
-  const hasData =
-    answer.found &&
-    ((answer.organicKeywords ?? 0) > 0 || (answer.estimatedTraffic ?? 0) > 0);
-
-  const competitors = await trackedCompetitorRepo.listDomainsByProject(
-    project.id,
-  );
   const searchCuid = await recordDomainSearch(r, {
     costUsd: result.costUsd,
-    resultRows: hasData ? (answer.organicKeywords ?? 0) : 0,
+    resultRows: hasOverviewData(answer) ? (answer.organicKeywords ?? 0) : 0,
     view: viewOf("overview", {}),
+    answerKey: result.answerKey,
   });
-  return shownCharge(actor, {
-    target: targetOf(r),
-    market: marketOf(r),
-    totalsScope: "subdomains",
-    // No data shows no figures: a zero would read as a measurement.
-    estimatedTraffic: hasData ? answer.estimatedTraffic : null,
-    organicKeywords: hasData ? answer.organicKeywords : null,
-    hasData,
-    isOwnDomain: isHostWithin(
-      r.target.host,
-      comparableHost(projectDomain(project.rootUrl)),
-    ),
-    isCompetitor: competitors.some(
-      (competitor) => comparableHost(competitor.domain) === r.target.host,
-    ),
-    costUsd: result.costUsd,
-    amountsVisible: true,
-    cached: result.cached,
-    fetchedAt: result.fetchedAt.toISOString(),
-    searchCuid,
-  });
+  return shownCharge(
+    actor,
+    await overviewResult(r, answer, { ...result, stale: false, searchCuid }),
+  );
 }
 
 /** Rows with the markers of the market: tracked on the board, saved in the project. */
@@ -653,6 +695,41 @@ async function markKeywords(
   }));
 }
 
+async function keywordsResult(
+  r: Resolved,
+  params: RankedKeywordsParams,
+  data: RankedKeywordsAnswer,
+  answered: Answered,
+): Promise<DomainKeywordsResult> {
+  const rows = await markKeywords(r, data.rows);
+  return {
+    target: targetOf(r),
+    market: marketOf(r),
+    rows,
+    total: data.total ?? rows.length,
+    page: params.page,
+    pageSize: params.pageSize as DomainPageSize,
+    ...provenance(answered),
+  };
+}
+
+function pagesResult(
+  r: Resolved,
+  params: RelevantPagesParams,
+  data: RelevantPagesAnswer,
+  answered: Answered,
+): DomainPagesResult {
+  return {
+    target: targetOf(r),
+    market: marketOf(r),
+    rows: data.rows,
+    total: data.total ?? data.rows.length,
+    page: params.page,
+    pageSize: params.pageSize as DomainPageSize,
+    ...provenance(answered),
+  };
+}
+
 async function keywordsPage(
   r: Resolved,
   input: DomainKeywordsInput,
@@ -663,27 +740,18 @@ async function keywordsPage(
   const result = await billed(r, view, () =>
     fetchRankedKeywords(r.ctx, params, { maxCostUsd: options.maxCostUsd }),
   );
-  const { rows: items, total } = result.data;
-  const rows = await markKeywords(r, items);
-
+  const { rows, total } = result.data;
   const searchCuid = await recordDomainSearch(r, {
     costUsd: result.costUsd,
     resultRows: total ?? rows.length,
     view,
+    answerKey: result.answerKey,
   });
-  return {
-    target: targetOf(r),
-    market: marketOf(r),
-    rows,
-    total: total ?? rows.length,
-    page: params.page,
-    pageSize: params.pageSize as DomainPageSize,
-    costUsd: result.costUsd,
-    amountsVisible: true,
-    cached: result.cached,
-    fetchedAt: result.fetchedAt.toISOString(),
+  return keywordsResult(r, params, result.data, {
+    ...result,
+    stale: false,
     searchCuid,
-  };
+  });
 }
 
 /**
@@ -720,20 +788,13 @@ async function pagesPage(
     costUsd: result.costUsd,
     resultRows: total ?? rows.length,
     view,
+    answerKey: result.answerKey,
   });
-  return {
-    target: targetOf(r),
-    market: marketOf(r),
-    rows,
-    total: total ?? rows.length,
-    page: params.page,
-    pageSize: params.pageSize as DomainPageSize,
-    costUsd: result.costUsd,
-    amountsVisible: true,
-    cached: result.cached,
-    fetchedAt: result.fetchedAt.toISOString(),
+  return pagesResult(r, params, result.data, {
+    ...result,
+    stale: false,
     searchCuid,
-  };
+  });
 }
 
 /** One page of the target's pages with organic traffic, sorted, filtered and paged at the provider. */
@@ -753,11 +814,93 @@ export async function listDomainPages(
 
 export type DomainTableName = "keywords" | "pages";
 
+/** The history entry of this target and market, if the list still has it. */
+function entryOf(r: Resolved) {
+  return researchSearchRepo.findByParamsHash(
+    r.project.id,
+    DOMAIN_RESEARCH_KIND,
+    hashSearchIdentity(searchIdentity(r)),
+  );
+}
+
+function gone(page?: number): ServiceError {
+  return new ServiceError(409, "The result has expired; load it again", {
+    code: "result_expired",
+    ...(page === undefined ? {} : { page }),
+  });
+}
+
 /**
- * The pages of a table that are already loaded, read from the cache with
- * `peek`: no request, no ledger entry, no spend check and no provider
+ * Shows a stored answer of domain research again, also after its cache time
+ * (then `stale`): the overview or one table page of exactly this request.
+ * Never pays and never calls the provider; an answer that is not stored any
+ * more is 409 `result_expired`. The market need not be covered any more: what
+ * is stored was.
+ */
+export async function reopenDomainResearch(
+  actor: Actor,
+  projectCuid: string,
+  input: DomainEstimateInput,
+): Promise<DomainOverviewResult | DomainKeywordsResult | DomainPagesResult> {
+  const project = await requireOwnedProject(actor, projectCuid);
+  const r = await resolveRequest(actor, project, input, {
+    requireCoverage: false,
+  });
+  const entry = await entryOf(r);
+  /** The figures of a stored answer, kept readable under the entry. */
+  const served = async (hit: {
+    fetchedAt: Date;
+    stale: boolean;
+    answerKey: string | null;
+  }): Promise<Answered> => {
+    if (entry) {
+      await researchSearchRepo.touch(entry.id);
+      await linkSearchAnswers(project.id, entry.id, [hit.answerKey]);
+    }
+    return {
+      costUsd: 0,
+      cached: true,
+      fetchedAt: hit.fetchedAt,
+      stale: hit.stale,
+      searchCuid: entry?.cuid ?? null,
+    };
+  };
+  const stored = { allowExpired: true } as const;
+  const result = async () => {
+    switch (input.kind) {
+      case "overview": {
+        const hit = await fetchDomainRankOverview.peek(
+          r.ctx,
+          overviewParams(r),
+          stored,
+        );
+        if (!hit) throw gone();
+        return overviewResult(r, hit.data, await served(hit));
+      }
+      case "keywords": {
+        const params = keywordsParams(r, input);
+        const hit = await fetchRankedKeywords.peek(r.ctx, params, stored);
+        if (!hit) throw gone(params.page);
+        return keywordsResult(r, params, hit.data, await served(hit));
+      }
+      case "pages": {
+        const params = pagesParams(r, input);
+        const hit = await fetchRelevantPages.peek(r.ctx, params, stored);
+        if (!hit) throw gone(params.page);
+        return pagesResult(r, params, hit.data, await served(hit));
+      }
+      default:
+        throw invalid("invalid_kind", "Unknown kind of search");
+    }
+  };
+  return shownCharge(actor, await result());
+}
+
+/**
+ * The pages of a table that are already loaded, read from what is stored,
+ * expired or not: no request, no ledger entry, no spend check and no provider
  * credentials. A page that is gone is a 409 `result_expired`, so an export
- * never pays. The market need not be covered any more: what is cached was.
+ * never pays. `fetchedAt` is the oldest of the pages.
  */
 export async function loadCachedDomainPages(
   actor: Actor,
@@ -769,6 +912,7 @@ export async function loadCachedDomainPages(
   rows: (DomainKeywordRow | DomainPageRow)[];
   total: number;
   market: DomainMarket;
+  fetchedAt: Date;
 }> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveRequest(actor, project, input, {
@@ -779,6 +923,8 @@ export async function loadCachedDomainPages(
     throw invalid("nothing_loaded", "No loaded page to export");
 
   const rows: (DomainKeywordRow | DomainPageRow)[] = [];
+  const answerKeys: (string | null)[] = [];
+  let oldest = Number.POSITIVE_INFINITY;
   // The provider's count of what matches; a page without one says nothing.
   let total: number | null = null;
   for (const page of wanted) {
@@ -787,31 +933,38 @@ export async function loadCachedDomainPages(
         ? await fetchRankedKeywords.peek(
             r.ctx,
             keywordsParams(r, { ...input, page }),
+            { allowExpired: true },
           )
         : await fetchRelevantPages.peek(
             r.ctx,
             pagesParams(r, { ...input, page }),
+            { allowExpired: true },
           );
-    if (!cached) {
-      throw new ServiceError(409, "A loaded page has expired; load it again", {
-        code: "result_expired",
-        page,
-      });
-    }
+    if (!cached) throw gone(page);
     rows.push(
       ...(table === "keywords"
         ? await markKeywords(r, (cached.data as RankedKeywordsAnswer).rows)
         : (cached.data as RelevantPagesAnswer).rows),
     );
     total = cached.data.total ?? total;
+    answerKeys.push(cached.answerKey);
+    oldest = Math.min(oldest, cached.fetchedAt.getTime());
   }
-  return { rows, total: total ?? rows.length, market: marketOf(r) };
+  const entry = await entryOf(r);
+  if (entry) await linkSearchAnswers(project.id, entry.id, answerKeys);
+  return {
+    rows,
+    total: total ?? rows.length,
+    market: marketOf(r),
+    fetchedAt: new Date(oldest),
+  };
 }
 
 /**
- * The keyword rows of the loaded pages, for saving them: cache only (`peek`),
- * so never a paid call. Unlike an export, a page that has expired is no error:
- * its keywords are saved without metrics.
+ * The keyword rows of the loaded pages, for saving them: stored answers only,
+ * expired or not, so never a paid call, each row with the date of its page.
+ * Unlike an export, a page that is gone is no error: its keywords are saved
+ * without metrics.
  */
 export async function peekDomainKeywords(
   actor: Actor,
@@ -830,6 +983,7 @@ export async function peekDomainKeywords(
     const cached = await fetchRankedKeywords.peek(
       r.ctx,
       keywordsParams(r, { ...input, page }),
+      { allowExpired: true },
     );
     if (!cached) continue;
     const { fetchedAt } = cached;

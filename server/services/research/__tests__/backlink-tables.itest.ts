@@ -4,10 +4,13 @@ import { eq } from "drizzle-orm";
 import { db } from "#server/db";
 import {
   providerCostEntries,
+  providerResponseCache,
   researchSearches,
   user,
 } from "#server/db/schema.postgres";
 import { setDataForSeoTransport } from "#server/infra/provider/dataforseo-http";
+import { ageAnswers, storedFetchTimes } from "#server/test/age-answers";
+import { BACKLINK_TABLE_LIMITS } from "~~/shared/utils/backlink-table-limits";
 import { makePage, makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 import { clearProviderRedis } from "#server/test/backlinks-fake-provider";
@@ -21,7 +24,10 @@ const { setProjectSpendLimit } =
   await import("#server/services/spend/project-spend");
 const { updateInstanceSettings } =
   await import("#server/services/settings/instance-settings");
+const { runDailyMaintenance } =
+  await import("#server/services/provider/maintenance");
 const tables = await import("../backlink-tables");
+const backlinks = await import("../backlinks");
 const exporter = await import("../backlink-tables-export");
 
 const fake = createTablesFakeProvider();
@@ -926,6 +932,180 @@ describeIntegration("backlink fix list", () => {
         ),
       ).toMatchObject({ statusCode: 400, data: { code: "not_own_domain" } });
       expect(fake.sent).toHaveLength(0);
+    });
+  });
+
+  describe("old results stay viewable", () => {
+    it("reopens every table page after the cache time, stale, without a call", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const first = {
+          links: await tables.listBacklinks(owner.id, project.cuid, TARGET),
+          referring_domains: await tables.listReferringDomains(
+            owner.id,
+            project.cuid,
+            TARGET,
+          ),
+          pages: await tables.listLinkedPages(owner.id, project.cuid, TARGET),
+        };
+        await ageAnswers();
+        const [oldest] = await storedFetchTimes();
+        const calls = fake.sent.length;
+        const spent = await ledgerSum();
+
+        for (const table of ["links", "referring_domains", "pages"] as const) {
+          expect(first[table].stale, table).toBe(false);
+          const opened = await tables.reopenBacklinkTable(
+            owner.id,
+            project.cuid,
+            table,
+            TARGET,
+          );
+          expect(opened, table).toMatchObject({
+            stale: true,
+            cached: true,
+            costUsd: 0,
+            rows: first[table].rows,
+            total: first[table].total,
+            searchCuid: first[table].searchCuid,
+          });
+          expect(opened.fetchedAt >= oldest!, table).toBe(true);
+        }
+        expect(fake.sent).toHaveLength(calls);
+        expect(await ledgerSum()).toBe(spent);
+      });
+    });
+
+    it("never prices an expired page at zero, pays it again and then shows it fresh", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await tables.listBacklinks(owner.id, project.cuid, TARGET);
+        await ageAnswers();
+        const calls = fake.sent.length;
+
+        const estimate = await tables.estimateBacklinkTableRequest(
+          owner.id,
+          project.cuid,
+          { ...TARGET, kind: "links" },
+        );
+        expect(estimate).toMatchObject({ cached: false });
+        const loadAll = await tables.estimateBacklinkTableRequest(
+          owner.id,
+          project.cuid,
+          {
+            ...TARGET,
+            kind: "load_all",
+            table: "links",
+            rows: 100,
+          },
+        );
+        expect(loadAll).toMatchObject({ cached: false, cachedBlocks: 0 });
+        const again = await tables.listBacklinks(
+          owner.id,
+          project.cuid,
+          TARGET,
+        );
+
+        expect(again).toMatchObject({ cached: false, stale: false });
+        expect(fake.sent).toHaveLength(calls + 1);
+        expect(
+          await tables.reopenBacklinkTable(
+            owner.id,
+            project.cuid,
+            "links",
+            TARGET,
+          ),
+        ).toMatchObject({ stale: false });
+      });
+    });
+
+    it("exports the loaded pages of an old result with the date of the data", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const first = await tables.listBacklinks(
+          owner.id,
+          project.cuid,
+          TARGET,
+        );
+        await ageAnswers();
+        const [oldest] = await storedFetchTimes();
+        const calls = fake.sent.length;
+
+        const file = await exporter.exportBacklinkTable(
+          owner.id,
+          project.cuid,
+          {
+            ...TARGET,
+            table: "links",
+            load: "loaded",
+            pages: [1],
+            format: "csv",
+            locale: "en",
+          },
+        );
+
+        expect(file.rows).toBe(first.rows.length);
+        expect(file.fileName).toContain(`-${oldest!.slice(0, 10)}.csv`);
+        expect(fake.sent).toHaveLength(calls);
+      });
+    });
+
+    it("keeps summary, history and the viewed page readable after 'Alle laden' with more blocks than a search keeps", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.links = manyDomains(65);
+        const overview = await backlinks.getBacklinkOverview(
+          owner.id,
+          project.cuid,
+          TARGET,
+        );
+        const page = await tables.listBacklinks(owner.id, project.cuid, TARGET);
+        const before = fake.sent.length;
+        const rows = BACKLINK_TABLE_LIMITS.blockRows.links;
+        // One row per block: many blocks without tens of thousands of rows.
+        BACKLINK_TABLE_LIMITS.blockRows.links = 1;
+        try {
+          await exporter.exportBacklinkTable(owner.id, project.cuid, {
+            ...TARGET,
+            table: "links",
+            load: "all",
+            rows: 65,
+            maxCostUsd: 100,
+            format: "csv",
+            locale: "en",
+          });
+        } finally {
+          BACKLINK_TABLE_LIMITS.blockRows.links = rows;
+        }
+        expect(fake.sent.length - before).toBeGreaterThan(60);
+
+        await ageAnswers();
+        await runDailyMaintenance(new Date());
+        // Nothing is left that no one can open: summary, history and the page.
+        expect(await db.select().from(providerResponseCache)).toHaveLength(3);
+        const calls = fake.sent.length;
+        const spent = await ledgerSum();
+
+        const reopened = await backlinks.reopenBacklinkOverview(
+          owner.id,
+          project.cuid,
+          TARGET,
+        );
+        expect(reopened.missing).toEqual([]);
+        expect(reopened.summary).toMatchObject({ stale: true });
+        expect(reopened.history).toMatchObject({ stale: true });
+        expect(overview.summary).not.toBeNull();
+        expect(
+          await tables.reopenBacklinkTable(
+            owner.id,
+            project.cuid,
+            "links",
+            TARGET,
+          ),
+        ).toMatchObject({ rows: page.rows, stale: true, costUsd: 0 });
+        expect(fake.sent).toHaveLength(calls);
+        expect(await ledgerSum()).toBe(spent);
+      });
     });
   });
 });

@@ -163,6 +163,7 @@ const TABLES = [
   // snapshot or a claim never survives into another test.
   "backlink_snapshots",
   "backlink_archive_runs",
+  "research_search_answers",
 ] as const;
 
 /**

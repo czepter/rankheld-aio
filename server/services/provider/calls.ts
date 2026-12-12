@@ -12,7 +12,25 @@ import type {
   ProviderCallEstimate,
   ProviderCallOptions,
   ProviderCallResult,
+  ProviderPeekOptions,
+  ProviderStoredResult,
 } from "./types";
+
+/**
+ * The cached answer, or null. Reads only: never pays, writes no ledger entry.
+ * A stale answer comes only with `allowExpired`, and then as another type.
+ */
+export type PeekFunction<P, D> = {
+  (
+    ctx: ProviderCallContext,
+    params: P,
+  ): Promise<ProviderCachedResult<D> | null>;
+  (
+    ctx: ProviderCallContext,
+    params: P,
+    options: ProviderPeekOptions,
+  ): Promise<ProviderStoredResult<D> | null>;
+};
 
 /**
  * A paid call type, as one exported function.
@@ -35,11 +53,8 @@ export type ProviderCallFunction<P, D> = {
   ): Promise<ProviderCallResult<D>>;
   /** What the call would cost now; 0 when the cache would answer. */
   estimate(ctx: ProviderCallContext, params: P): Promise<ProviderCallEstimate>;
-  /** The cached answer, or null. Reads only: never pays, writes no ledger entry. */
-  peek(
-    ctx: ProviderCallContext,
-    params: P,
-  ): Promise<ProviderCachedResult<D> | null>;
+  /** See `PeekFunction`. */
+  peek: PeekFunction<P, D>;
   /**
    * An identical request may still be billed (it timed out or failed after the
    * provider may have charged), so a call now is refused for a few minutes.
@@ -70,7 +85,10 @@ export function defineProviderCall<P, N, D>(
   const run = ((ctx, params, options) =>
     callProvider(ctx, call, params, options)) as ProviderCallFunction<P, D>;
   run.estimate = (ctx, params) => estimateProviderCall(ctx, call, params);
-  run.peek = (ctx, params) => peekProviderCall(ctx, call, params);
+  run.peek = ((ctx, params, options?: ProviderPeekOptions) =>
+    options
+      ? peekProviderCall(ctx, call, params, options)
+      : peekProviderCall(ctx, call, params)) as PeekFunction<P, D>;
   run.blocked = (ctx, params) => isProviderCallBlocked(ctx, call, params);
   return run;
 }

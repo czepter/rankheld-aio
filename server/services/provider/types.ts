@@ -40,16 +40,40 @@ export type ProviderCallResult<D> = {
   cached: boolean;
   fetchedAt: Date;
   ledgerEntryId: number;
+  /**
+   * Key of the stored answer, so a research search can keep it readable
+   * (`linkSearchAnswers`). Null when nothing is stored.
+   */
+  answerKey: string | null;
 };
 
-/** What `peek` finds in the cache: the answer and when it was paid for. */
-export type ProviderCachedResult<D> = {
+type ProviderAnswerRead<D> = {
   data: D;
   /** What the answer cost when it was fetched. */
   costUsd: number;
   fetchedAt: Date;
   expiresAt: Date;
+  /** See `ProviderCallResult.answerKey`. */
+  answerKey: string | null;
 };
+
+/**
+ * What `peek` finds in the cache: an answer a request would get for free.
+ * Never stale, which is why a `ProviderStoredResult` does not fit here.
+ */
+export type ProviderCachedResult<D> = ProviderAnswerRead<D> & {
+  stale?: false;
+};
+
+/**
+ * What `peek` with `allowExpired` finds: the stored answer, which may be past
+ * its lifetime. For showing a paid result again, never for deciding a price.
+ */
+export type ProviderStoredResult<D> = ProviderAnswerRead<D> & {
+  stale: boolean;
+};
+
+export type ProviderPeekOptions = { allowExpired: true };
 
 /** The estimate of RANKH-43, plus whether the answer would come from the cache. */
 export type ProviderCallEstimate = CostEstimate & { cached: boolean };

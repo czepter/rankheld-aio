@@ -26,6 +26,7 @@ import type {
   ProviderCallEstimate,
   ProviderCallOptions,
   ProviderCallResult,
+  ProviderStoredResult,
 } from "#server/services/provider/types";
 import { ADS_VOLUME_KEYWORDS_PER_CALL } from "~~/shared/utils/serp-cost-prices";
 import {
@@ -42,8 +43,9 @@ import type { ResolvedSearch } from "./keyword-research-input";
  * the executor differs:
  *
  *   run      calls the provider through the gateway (cache first, ledger, spend)
- *   peek     reads the cache only: reopening a search, export, kept metrics
- *   estimate peek, and what every missing answer would cost
+ *   stored   reads what was paid for, expired or not: reopening a search,
+ *            export, kept metrics
+ *   estimate reads the live cache only, and what every missing answer would cost
  *
  * Nothing here knows which one it is running in, so a reopened search can only
  * ever show what a paid run produced.
@@ -65,6 +67,10 @@ export type Outcome<D> =
       costUsd: number;
       fetchedAt: Date;
       expiresAt: Date | null;
+      /** Past its cache time; only `storedExecutor` finds such an answer. */
+      stale: boolean;
+      /** Key of the stored answer, to keep it readable under the search. */
+      answerKey: string | null;
     }
   | {
       kind: "missing";
@@ -97,6 +103,8 @@ export type Step<D> = {
   ads: boolean;
   run(options: ProviderCallOptions): Promise<ProviderCallResult<D>>;
   peek(): Promise<ProviderCachedResult<D> | null>;
+  /** The paid answer, expired or not; for showing it, never for a price. */
+  stored(): Promise<ProviderStoredResult<D> | null>;
   estimate(): Promise<ProviderCallEstimate>;
   /** An identical request is still held after a possibly billed failure. */
   blocked(): Promise<boolean>;
@@ -116,6 +124,7 @@ function step<P, D>(
     ads,
     run: (options) => fn(ctx, params, options),
     peek: () => fn.peek(ctx, params),
+    stored: () => fn.peek(ctx, params, { allowExpired: true }),
     estimate: () => fn.estimate(ctx, params),
     blocked: () => fn.blocked(ctx, params),
   };
@@ -165,6 +174,8 @@ export function runExecutor(options: { maxCostUsd?: number }): Executor {
         costUsd: result.costUsd,
         fetchedAt: result.fetchedAt,
         expiresAt: null,
+        stale: false,
+        answerKey: result.answerKey,
       };
     } catch (error) {
       // A failed call is that seed's failure; the other seeds go on.
@@ -181,8 +192,10 @@ export function runExecutor(options: { maxCostUsd?: number }): Executor {
   };
 }
 
-export const peekExecutor: Executor = async (s) => {
-  const hit = await s.peek();
+async function readOutcome<D>(
+  s: Step<D>,
+  hit: ProviderCachedResult<D> | ProviderStoredResult<D> | null,
+): Promise<Outcome<D>> {
   if (hit) {
     return {
       kind: "ok",
@@ -191,6 +204,8 @@ export const peekExecutor: Executor = async (s) => {
       costUsd: 0,
       fetchedAt: hit.fetchedAt,
       expiresAt: hit.expiresAt,
+      stale: hit.stale ?? false,
+      answerKey: hit.answerKey,
     };
   }
   return {
@@ -198,7 +213,15 @@ export const peekExecutor: Executor = async (s) => {
     estimate: await s.estimate(),
     blocked: await s.blocked(),
   };
-};
+}
+
+/** What a run would be served for free; an expired answer counts as missing. */
+export const peekExecutor: Executor = async (s) =>
+  readOutcome(s, await s.peek());
+
+/** What was paid for, expired or not. Never use it to price anything. */
+export const storedExecutor: Executor = async (s) =>
+  readOutcome(s, await s.stored());
 
 /** A Google Ads row as a research row: no difficulty, no intent, no clickstream. */
 function adsToRow(row: AdsKeywordRow): ProviderKeywordRow {
@@ -373,6 +396,7 @@ async function assembleLocalBatches(
   exec: Executor,
   seeds: SeedAssembly[],
   stored: readonly string[][],
+  overlap: boolean,
 ): Promise<string[][]> {
   if (r.market.coverage !== "full" || !r.market.isLocal) return [];
 
@@ -396,15 +420,25 @@ async function assembleLocalBatches(
     }
   }
 
-  // Stored batches whose seeds all still have rows; no seed in two batches.
+  // Stored batches whose seeds all still have rows, newest first. A run uses no
+  // seed twice. A read (`overlap`) may take an older batch for the seeds no
+  // newer one carries: asking it costs nothing, and after a refresh that failed
+  // for one seed it is where that seed's local volumes are.
   const byName = new Map(candidates.map((seed) => [seed.seed, seed]));
   const taken = new Set<string>();
-  const groups: SeedAssembly[][] = [];
+  /** `carried` shapes the call; `owners` are the seeds it answers. */
+  type Group = { carried: SeedAssembly[]; owners: SeedAssembly[] };
+  const groups: Group[] = [];
   for (const batch of stored) {
     if (batch.length === 0 || !batch.every((name) => byName.has(name))) continue;
-    if (batch.some((name) => taken.has(name))) continue;
-    for (const name of batch) taken.add(name);
-    groups.push(batch.map((name) => byName.get(name)!));
+    const owners = batch.filter((name) => !taken.has(name));
+    if (owners.length === 0) continue;
+    if (!overlap && owners.length < batch.length) continue;
+    for (const name of owners) taken.add(name);
+    groups.push({
+      carried: batch.map((name) => byName.get(name)!),
+      owners: owners.map((name) => byName.get(name)!),
+    });
   }
   const rest = candidates.filter((seed) => !taken.has(seed.seed));
   if (rest.length > 0) {
@@ -420,16 +454,16 @@ async function assembleLocalBatches(
         };
       }
     } else {
-      groups.push(rest);
+      groups.push({ carried: rest, owners: rest });
     }
   }
 
   const recorded: string[][] = [];
   await Promise.all(
-    groups.map(async (group) => {
-      const { outcomes, byKeyword } = await runLocalBatch(r, exec, group);
-      const batchSeeds = group.map((seed) => seed.seed);
-      for (const seed of group) {
+    groups.map(async ({ carried, owners }) => {
+      const { outcomes, byKeyword } = await runLocalBatch(r, exec, carried);
+      const batchSeeds = carried.map((seed) => seed.seed);
+      for (const seed of owners) {
         seed.local = { outcomes, byKeyword, unknownKeywordCount: null, batchSeeds };
       }
       if (outcomes.every((o) => o.kind === "ok")) recorded.push(batchSeeds);
@@ -553,6 +587,8 @@ async function assembleSeed(
   // (`assembleLocalBatches`), because a batch spans the seeds.
   const primaryComplete =
     outcomes.every((o) => o.kind !== "missing") && !relatedPossible;
+  // A read with some of the answers stored shows what they hold.
+  if (hasAnswer && !primaryComplete) notice = notice ?? "partial";
 
   return {
     seed,
@@ -627,7 +663,12 @@ async function assembleOverview(
 export async function assemble(
   r: ResolvedSearch,
   exec: Executor,
-  options: { onlySeed?: string; localBatches?: readonly string[][] } = {},
+  options: {
+    onlySeed?: string;
+    localBatches?: readonly string[][];
+    /** A read that pays nothing may use overlapping stored batches. */
+    overlapBatches?: boolean;
+  } = {},
 ): Promise<Assembly> {
   // A stored batch counts only while every seed of it is still in the search.
   const stored = (options.localBatches ?? []).filter((batch) =>
@@ -645,7 +686,13 @@ export async function assemble(
     Promise.all(wanted.map((seed) => assembleSeed(r, exec, seed))),
     assembleOverview(r, exec),
   ]);
-  const localBatches = await assembleLocalBatches(r, exec, assembled, stored);
+  const localBatches = await assembleLocalBatches(
+    r,
+    exec,
+    assembled,
+    stored,
+    options.overlapBatches ?? false,
+  );
   const seeds =
     options.onlySeed === undefined
       ? assembled

@@ -3290,6 +3290,33 @@ export const researchSearches = pgTable(
 );
 
 /**
+ * The stored provider answers a research search uses (RANKH-49b). An expired
+ * answer is kept while a row here refers to it; removing the search drops its
+ * rows and the daily maintenance then drops the answer.
+ */
+export const researchSearchAnswers = pgTable(
+  "research_search_answers",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    searchId: integer("search_id")
+      .notNull()
+      .references(() => researchSearches.id, { onDelete: "cascade" }),
+    cacheId: bigint("cache_id", { mode: "number" })
+      .notNull()
+      .references(() => providerResponseCache.id, { onDelete: "cascade" }),
+    linkedAt: timestamp("linked_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    searchCacheUnique: uniqueIndex(
+      "research_search_answers_search_cache_unique",
+    ).on(table.searchId, table.cacheId),
+    cacheIdx: index("research_search_answers_cache_idx").on(table.cacheId),
+  }),
+);
+
+/**
  * The one tag set of a project (RANKH-47), shared by tracked and saved
  * keywords. `normalized_name` (trimmed, lower case) keeps "Brand" and "brand"
  * apart no more. Renaming or recolouring keeps every link.

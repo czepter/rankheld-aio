@@ -26,6 +26,7 @@ import {
   isLockHeldAfterPossibleBill,
   lockTtlSecondsFor,
   readCachedAnswer,
+  readStoredAnswer,
   rememberCachedAnswer,
   tryAcquireRequestLock,
   type CachedAnswer,
@@ -56,6 +57,8 @@ import type {
   ProviderCallEstimate,
   ProviderCallOptions,
   ProviderCallResult,
+  ProviderPeekOptions,
+  ProviderStoredResult,
 } from "./types";
 
 const log = componentLogger("providerGateway");
@@ -306,6 +309,7 @@ async function serveCached<P, N, D>(
   scope: CallScope,
   call: ProviderCall<P, N, D>,
   answer: CachedAnswer,
+  cacheKey: string,
 ): Promise<ProviderCallResult<D>> {
   const written = await inTransaction(() =>
     writeLedgerEntry({
@@ -327,6 +331,7 @@ async function serveCached<P, N, D>(
     cached: true,
     fetchedAt: answer.fetchedAt,
     ledgerEntryId: written.recorded ? written.entryId : 0,
+    answerKey: cacheKey,
   };
 }
 
@@ -654,6 +659,7 @@ async function requestAndRecord<P, N, D>(
     cached: false,
     fetchedAt: now,
     ledgerEntryId: entryId,
+    answerKey: cachedInPostgres ? cache.key : null,
   };
 }
 
@@ -682,7 +688,7 @@ export async function callProvider<P, N, D>(
 
   if (ttlSeconds > 0 && !refresh) {
     const hit = await readCachedAnswer(cacheScope, cacheKey, startedAt);
-    if (hit) return serveCached(ctx, scope, call, hit);
+    if (hit) return serveCached(ctx, scope, call, hit, cacheKey);
   }
 
   const estimate = call.estimate(normalized);
@@ -707,7 +713,7 @@ export async function callProvider<P, N, D>(
     refresh ? startedAt : undefined,
   );
   if (outcome.kind === "cached") {
-    return serveCached(ctx, scope, call, outcome.answer);
+    return serveCached(ctx, scope, call, outcome.answer, cacheKey);
   }
   // A request that may have been billed keeps the lock until it expires, so
   // an identical request cannot pay for the same question again right away.
@@ -768,29 +774,47 @@ export async function estimateProviderCall<P, N, D>(
 /**
  * The answer the cache holds right now, or null. Reads only: no request, no
  * ledger entry, no reservation, and no credentials needed. Resolves ownership
- * like the call itself. For pages that reopen a paid result ("a read never
- * pays") and for planners that need to know what a repeat would cost.
+ * like the call itself. For planners that need to know what a repeat would cost.
+ *
+ * With `allowExpired` it also finds an answer past its lifetime and says so in
+ * `stale`: for pages that show a paid result again ("a read never pays").
  */
+export function peekProviderCall<P, N, D>(
+  ctx: ProviderCallContext,
+  call: ProviderCall<P, N, D>,
+  params: P,
+): Promise<ProviderCachedResult<D> | null>;
+export function peekProviderCall<P, N, D>(
+  ctx: ProviderCallContext,
+  call: ProviderCall<P, N, D>,
+  params: P,
+  options: ProviderPeekOptions,
+): Promise<ProviderStoredResult<D> | null>;
 export async function peekProviderCall<P, N, D>(
   ctx: ProviderCallContext,
   call: ProviderCall<P, N, D>,
   params: P,
-): Promise<ProviderCachedResult<D> | null> {
+  options?: ProviderPeekOptions,
+): Promise<ProviderCachedResult<D> | ProviderStoredResult<D> | null> {
   const scope = await resolveCallScope(ctx);
   if (PROVIDER_FEATURES[ctx.feature].ttlSeconds <= 0) return null;
   const normalized = call.normalize(params);
-  const hit = await readCachedAnswer(
-    { projectId: scope.projectId },
-    buildCacheKey(call.provider, call.endpoint, normalized),
-    new Date(),
-  );
-  if (!hit) return null;
-  return {
+  const cacheKey = buildCacheKey(call.provider, call.endpoint, normalized);
+  const cacheScope = { projectId: scope.projectId };
+  const read = (hit: CachedAnswer) => ({
     data: call.parse(hit.payload),
     costUsd: hit.costUsd,
     fetchedAt: hit.fetchedAt,
     expiresAt: hit.expiresAt,
-  };
+    answerKey: cacheKey,
+  });
+
+  if (options?.allowExpired) {
+    const stored = await readStoredAnswer(cacheScope, cacheKey, new Date());
+    return stored ? { ...read(stored), stale: stored.stale } : null;
+  }
+  const hit = await readCachedAnswer(cacheScope, cacheKey, new Date());
+  return hit ? read(hit) : null;
 }
 
 /**

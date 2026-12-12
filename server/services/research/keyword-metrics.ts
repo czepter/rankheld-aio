@@ -61,6 +61,8 @@ export async function keepResearchMetrics(
   const seedKey = normalizeSeed(input.seed);
   const opened = await openResearchSearch(actor, projectCuid, input.searchCuid, {
     onlySeed: seedKey,
+    // Saving calls this inside its transaction.
+    readOnly: true,
   });
   if (opened.expired) return { written: 0, withoutMetrics: wanted.length };
   // A city search whose local volumes are missing shows empty local cells.

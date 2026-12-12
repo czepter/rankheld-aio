@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import * as answerRepo from "#server/repositories/research-search-answer.repo";
 import * as researchSearchRepo from "#server/repositories/research-search.repo";
 import { inTransaction } from "#server/repositories/transaction.repo";
 import type { Actor } from "#server/services/context";
@@ -15,6 +16,8 @@ import {
   type ResearchSearchSummary,
 } from "~~/shared/types/research-history";
 
+import { linkSearchAnswers } from "./search-answers";
+
 export { RESEARCH_HISTORY_LIMIT };
 
 /**
@@ -22,8 +25,9 @@ export { RESEARCH_HISTORY_LIMIT };
  * the answer. A repeated search updates `last_run_at`, so it moves to the top
  * without a second row; after each write everything beyond the newest
  * `RESEARCH_HISTORY_LIMIT` of that project and kind is deleted, in the same
- * transaction. Reopening an entry sends the same request again: inside the
- * cache time the gateway answers it at no cost.
+ * transaction. An entry also keeps the stored answers of its calls
+ * (`search-answers.ts`), so reopening it shows the paid result after the cache
+ * time too; only a new search pays again.
  */
 
 export type RecordSearchInput = {
@@ -39,6 +43,8 @@ export type RecordSearchInput = {
   keepParams?: boolean;
   resultRows?: number;
   costUsd?: number;
+  /** `answerKey` of every call this run was answered by: kept readable under the entry. */
+  answerKeys?: readonly (string | null)[];
 };
 
 export function hashSearchIdentity(identity: unknown): string {
@@ -48,7 +54,7 @@ export function hashSearchIdentity(identity: unknown): string {
 export async function recordSearch(
   input: RecordSearchInput,
 ): Promise<researchSearchRepo.ResearchSearchRow> {
-  return inTransaction(async () => {
+  const saved = await inTransaction(async () => {
     const saved = await researchSearchRepo.upsert({
       projectId: input.projectId,
       userId: isSystemContext(input.actor) ? null : input.actor,
@@ -67,11 +73,15 @@ export async function recordSearch(
     );
     return saved;
   });
+  // After the commit: a refused link must never undo the record of a paid run.
+  await linkSearchAnswers(input.projectId, saved.id, input.answerKeys ?? []);
+  return saved;
 }
 
 export function toSearchSummary(
   row: researchSearchRepo.ResearchSearchRow,
   showAmounts: boolean,
+  viewable: boolean,
 ): ResearchSearchSummary {
   return {
     cuid: row.cuid,
@@ -82,6 +92,7 @@ export function toSearchSummary(
     costUsd: showAmounts ? row.costUsd : null,
     createdAt: row.createdAt.toISOString(),
     lastRunAt: row.lastRunAt.toISOString(),
+    viewable,
   };
 }
 
@@ -103,7 +114,12 @@ export async function listSearches(
     RESEARCH_HISTORY_LIMIT,
   );
   const showAmounts = await amountsVisibleTo(actor);
-  return rows.map((row) => toSearchSummary(row, showAmounts));
+  const viewable = await answerRepo.searchIdsWithAnswers(
+    rows.map((row) => row.id),
+  );
+  return rows.map((row) =>
+    toSearchSummary(row, showAmounts, viewable.has(row.id)),
+  );
 }
 
 /** Removes one entry. Another project's entry is a 404, like a missing one. */

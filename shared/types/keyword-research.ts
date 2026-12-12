@@ -124,6 +124,11 @@ export type KeywordSeedResult = {
    */
   costUsd: number | null;
   fetchedAt: string | null;
+  /**
+   * The shown figures are past their cache time: a new search pays again.
+   * `fetchedAt` is the oldest of them.
+   */
+  stale: boolean;
   /** `wildcard_filtered` | `partial` (one of the seed's calls failed) */
   notice?: string;
   /**
@@ -178,6 +183,8 @@ export type KeywordResearchSearchSummary = {
   lastOpenedAt: string;
   /** Latest moment all cached answers of this search are still valid; null when none is. */
   cachedUntil: string | null;
+  /** Reopening the entry shows a stored result at no cost, also after `cachedUntil`. */
+  viewable: boolean;
   /** Seeds that failed or have no answer left in the cache: a search for them costs again. */
   incompleteSeeds: string[];
 };

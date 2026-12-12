@@ -43,6 +43,8 @@ export type BacklinkSummaryResult = {
   costUsd: number | null;
   cached: boolean;
   fetchedAt: string;
+  /** The figures are past their cache time: loading them again pays again. */
+  stale: boolean;
   searchCuid: string | null;
 };
 
@@ -72,6 +74,8 @@ export type BacklinkHistoryResult = {
   costUsd: number | null;
   cached: boolean;
   fetchedAt: string;
+  /** The points are past their cache time: loading them again pays again. */
+  stale: boolean;
   searchCuid: string | null;
 };
 
@@ -79,7 +83,7 @@ export type BacklinkPart = "summary" | "history";
 
 /**
  * A part of an overview that is not there, with the public reason code:
- * `expired` (reopen found no cached answer), `scope_not_supported`, or the code
+ * `expired` (reopen found no stored answer), `scope_not_supported`, or the code
  * of the failure (`backlinks_not_activated`, `spend_limit_reached`,
  * `cost_above_max`, `provider_failed`, ...).
  */

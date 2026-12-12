@@ -31,7 +31,12 @@ function searchLabel(r: BacklinkResolved): string {
 export async function recordTableSearch(
   r: BacklinkResolved,
   prepared: PreparedTable,
-  run: { costUsd: number; resultRows?: number },
+  run: {
+    costUsd: number;
+    resultRows?: number;
+    /** The stored answers this run was served by. */
+    answerKeys?: (string | null)[];
+  },
 ): Promise<string | null> {
   try {
     const target = {
@@ -50,6 +55,7 @@ export async function recordTableSearch(
         ? { keepParams: true }
         : { resultRows: run.resultRows }),
       costUsd: run.costUsd,
+      answerKeys: run.answerKeys,
     });
     return row.cuid;
   } catch (error) {

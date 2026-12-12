@@ -17,6 +17,7 @@ import {
   mockSession,
 } from "#server/test/endpoint";
 import { makeProject, makeUser } from "#server/test/factories";
+import { ageAnswers } from "#server/test/age-answers";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 installNitroGlobals();
@@ -425,6 +426,44 @@ describeIntegration("domain research endpoints", () => {
         ).toMatchObject({ statusCode: 400, data: { code: "invalid_filter" } });
       }
       expect(sent).toHaveLength(0);
+    });
+  });
+
+  it("reopens a stored page after its cache time, free, and refuses strangers and unknown pages", async () => {
+    await withCleanDb(async () => {
+      const { default: reopen } =
+        await import("#server/api/projects/[cuid]/research/domain/reopen.post");
+      const { owner, stranger, project } = await seed();
+      const params = { cuid: project.cuid };
+      const request = body({ kind: "keywords" });
+      await mockSession(null);
+      expect(
+        await failure(() => callEndpoint(reopen, { params, body: request })),
+      ).toMatchObject({ statusCode: 401 });
+
+      await mockSession(owner.id);
+      await callEndpoint(keywords, { params, body: body() });
+      await ageAnswers();
+      const calls = sent.length;
+
+      expect(
+        await callEndpoint(reopen, { params, body: request }),
+      ).toMatchObject({ stale: true, cached: true, costUsd: 0, total: 42 });
+      expect(
+        await failure(() =>
+          callEndpoint(reopen, { params, body: { ...request, page: 2 } }),
+        ),
+      ).toMatchObject({ statusCode: 409, data: { code: "result_expired" } });
+      expect(
+        await failure(() =>
+          callEndpoint(reopen, { params, body: { ...request, extra: 1 } }),
+        ),
+      ).toMatchObject({ statusCode: 400 });
+      await mockSession(stranger.id);
+      expect(
+        await failure(() => callEndpoint(reopen, { params, body: request })),
+      ).toMatchObject({ statusCode: 404 });
+      expect(sent).toHaveLength(calls);
     });
   });
 });

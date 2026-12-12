@@ -1471,6 +1471,10 @@ export default {
     },
   },
   research: {
+    history: {
+      retention:
+        "Innerhalb von {hours} Stunden kostenlos wiederholbar. Lesbar, solange die Suche in der Liste steht.",
+    },
     backlinks: {
       sources: {
         scheduled: "Aufgezeichnet (täglich oder wöchentlich)",

@@ -67,8 +67,10 @@ import {
   loadGap,
   peekFetcher,
   runFetcher,
+  storedFetcher,
   summarizeDomain,
   worstCaseBlocks,
+  type BlockFetcher,
   type BlockOutcome,
   type DomainLoad,
   type DomainSummary,
@@ -82,6 +84,7 @@ import {
 } from "#server/services/spend/owner-amounts";
 import { getProjectBrandSpec } from "./project-context";
 import { listSavedKeywordSet } from "./saved-markers";
+import { linkSearchAnswers } from "./search-answers";
 
 const log = componentLogger("keywordGap");
 
@@ -371,20 +374,44 @@ function rawPrice(r: Resolved, summaries: readonly DomainSummary[]): RawPrice {
   };
 }
 
-async function peekWalk(r: Resolved) {
-  const loads = await loadGap(
-    r.targets,
-    r.rowsPerDomain,
-    peekFetcher(r.ctx, r.market),
-    { stopOnFailure: false },
-  );
+async function readWalk(r: Resolved, fetcher: BlockFetcher) {
+  const loads = await loadGap(r.targets, r.rowsPerDomain, fetcher, {
+    stopOnFailure: false,
+  });
   const summaries = loads.map((load) => summarizeDomain(load, r.rowsPerDomain));
   return { loads, summaries };
 }
 
+/** What a run would get for free: the price is read from this, never from `storedWalk`. */
+const peekWalk = (r: Resolved) => readWalk(r, peekFetcher(r.ctx, r.market));
+
+/** What was paid for, expired or not: what a reopened search shows. */
+const storedWalk = (r: Resolved) =>
+  readWalk(r, storedFetcher(r.ctx, r.market, r.project.id));
+
+type OkBlock = Extract<BlockOutcome, { kind: "ok" }>;
+
+function okBlocks(blocks: readonly BlockOutcome[]): OkBlock[] {
+  return blocks.filter((block): block is OkBlock => block?.kind === "ok");
+}
+
+function oldest(blocks: readonly OkBlock[]): string | null {
+  return blocks.length > 0
+    ? new Date(
+        Math.min(...blocks.map((block) => block.fetchedAt.getTime())),
+      ).toISOString()
+    : null;
+}
+
+function answerKeysOf(loads: readonly DomainLoad[]): (string | null)[] {
+  return loads.flatMap((load) =>
+    okBlocks(load.blocks).map((block) => block.answerKey),
+  );
+}
+
 /**
- * Every keyword row the cache holds of a stored comparison, for saving them:
- * never a paid call. An expired comparison gives no rows.
+ * Every keyword row stored of a comparison, expired or not, each with the date
+ * of its block, for saving them: never a paid call.
  */
 export async function peekGapKeywords(
   actor: Actor,
@@ -410,7 +437,7 @@ export async function peekGapKeywords(
     },
     stored.ownHost,
   );
-  const { loads } = await peekWalk(r);
+  const { loads } = await storedWalk(r);
   const rows = loads.flatMap((load) =>
     load.blocks.flatMap((block) =>
       block?.kind === "ok"
@@ -552,14 +579,18 @@ async function buildResult(
 ): Promise<GapResult> {
   const { loads, summaries } = walk;
   // A list is usable when some block is loaded, and exhaustive when it is
-  // complete and holds every row the provider has: a keyword that is not in a
-  // list that is cut off may still be ranked by that domain.
+  // complete, from one fetch and holds every row the provider has: a keyword
+  // that is not in a list that is cut off or pieced together may still be
+  // ranked by that domain.
   const listOf = (i: number): GapList | null => {
     const summary = summaries[i]!;
     return summary.status === "complete" || summary.status === "partial"
       ? {
           rows: summary.rows,
-          exhaustive: summary.status === "complete" && !summary.truncated,
+          exhaustive:
+            summary.status === "complete" &&
+            !summary.truncated &&
+            summary.oneFetch,
         }
       : null;
   };
@@ -609,20 +640,13 @@ async function buildResult(
       totalRows: summary.totalRows,
       truncated: summary.truncated,
       missingBlocks: summary.missingBlocks,
+      fetchedAt: oldest(okBlocks(load.blocks)),
+      stale: okBlocks(load.blocks).some((block) => block.stale),
       ...(summary.error ? { error: errorInfo(summary.error) } : {}),
     };
   });
 
-  const oks = loads.flatMap((load) =>
-    load.blocks.filter(
-      (block): block is Extract<BlockOutcome, { kind: "ok" }> =>
-        block?.kind === "ok",
-    ),
-  );
-  const fetchedAt =
-    oks.length > 0
-      ? new Date(Math.min(...oks.map((block) => block.fetchedAt.getTime())))
-      : null;
+  const oks = loads.flatMap((load) => okBlocks(load.blocks));
 
   return {
     market: marketOf(r.market),
@@ -634,7 +658,7 @@ async function buildResult(
       uncertainCounts: uncertain,
       undecided,
     }))(countGapRows(rows)),
-    complete: domains.every((domain) => domain.status === "complete"),
+    complete: summaries.every((s) => s.status === "complete" && s.oneFetch),
     missing: domains.flatMap((domain) =>
       domain.status === "complete"
         ? []
@@ -652,7 +676,8 @@ async function buildResult(
     costUsd: shownAmount(meta.costUsd, meta.visible),
     amountsVisible: meta.visible,
     cached: oks.every((block) => block.cached),
-    fetchedAt: fetchedAt ? fetchedAt.toISOString() : null,
+    fetchedAt: oldest(oks),
+    stale: oks.some((block) => block.stale),
     searchCuid: meta.searchCuid,
   };
 }
@@ -669,14 +694,16 @@ function searchLabel(r: Resolved): string {
  * the answer is still returned without a cuid.
  *
  * The number of rows and the view are stored but are not part of the identity.
- * A later, smaller run must not shrink the entry: while the blocks of the larger
- * run are still cached the entry keeps its row count and the number of rows it
- * was made with, and a run that sends no view keeps the view stored.
+ * A later, smaller run must not shrink the entry: while the stored blocks of the
+ * larger run hold more rows than this run loaded, the entry keeps its row count
+ * and the number of rows it was made with, and a run that sends no view keeps
+ * the view stored.
  */
 async function recordGap(
   r: Resolved,
   rows: number,
   costUsd: number,
+  answerKeys: (string | null)[],
 ): Promise<string | null> {
   try {
     const identity = {
@@ -695,13 +722,14 @@ async function recordGap(
     let rowsPerDomain = r.rowsPerDomain;
     let resultRows = rows;
     if (before && before.rowsPerDomain > r.rowsPerDomain) {
-      const larger = await peekWalk({
+      const larger = await storedWalk({
         ...r,
         rowsPerDomain: before.rowsPerDomain,
       });
-      if (larger.summaries.every((s) => s.status === "complete")) {
+      const kept = larger.summaries.reduce((sum, s) => sum + s.loadedRows, 0);
+      if (kept > rows) {
         rowsPerDomain = before.rowsPerDomain;
-        resultRows = larger.summaries.reduce((sum, s) => sum + s.loadedRows, 0);
+        resultRows = kept;
       }
     }
 
@@ -723,6 +751,7 @@ async function recordGap(
       // A run that loaded nothing keeps the count of the earlier one.
       resultRows: resultRows > 0 ? resultRows : undefined,
       costUsd,
+      answerKeys,
     });
     return saved.cuid;
   } catch (error) {
@@ -805,7 +834,12 @@ export async function runKeywordGap(
   const loadedRows = summaries.reduce((sum, s) => sum + s.loadedRows, 0);
   // Recorded before the Search Console read: the money is spent, and the
   // result must be reopenable whatever happens afterwards.
-  const searchCuid = await recordGap(r, loadedRows, budget.spentUsd);
+  const searchCuid = await recordGap(
+    r,
+    loadedRows,
+    budget.spentUsd,
+    answerKeysOf(loads),
+  );
   return buildResult(
     r,
     { loads, summaries },
@@ -820,11 +854,13 @@ function storedParamsOf(
 }
 
 /**
- * Reopens a search from the cache. Whatever the cache still holds is shown, per
+ * Reopens a search from its stored blocks, also after their cache time (then
+ * the domain and the result say `stale`). Whatever is stored is shown, per
  * domain: `complete` when every block is there, otherwise the domains that are
- * incomplete are listed with the price of finishing them. Only when no domain
- * has anything left it is `expired`, with the price of searching again. A read
- * never pays, never needs credentials and writes no ledger entry.
+ * incomplete are listed. `estimate` is what running it now would cost (expired
+ * blocks are paid again), null when a run would be free. Only when no domain
+ * has anything left it is `expired`. A read never pays, never needs credentials
+ * and writes no ledger entry.
  */
 export async function openKeywordGap(
   actor: Actor,
@@ -852,8 +888,9 @@ export async function openKeywordGap(
     stored.ownHost,
   );
   const visible = await ownerAmountsVisible(actor);
-  const walk = await peekWalk(r);
-  const estimate = toEstimate(r, walk.loads, walk.summaries, visible);
+  const walk = await storedWalk(r);
+  const live = await peekWalk(r);
+  const estimate = toEstimate(r, live.loads, live.summaries, visible);
   const usable = walk.summaries.some(
     (s) => s.status === "complete" || s.status === "partial",
   );
@@ -861,6 +898,7 @@ export async function openKeywordGap(
     return { expired: true, search: { cuid: row.cuid }, estimate };
   }
   if (options.touch !== false) await researchSearchRepo.touch(row.id);
+  await linkSearchAnswers(project.id, row.id, answerKeysOf(walk.loads));
   return {
     expired: false,
     result: await buildResult(r, walk, {
