@@ -151,6 +151,7 @@ export async function syncWindow(args: {
   matchPage: (host: string, path: string) => number | null;
   runAt: Date;
   notes: AnalyticsSyncNotes;
+  probeEmptySegment?: boolean;
 }): Promise<{ dailyRows: number; landingPageRows: number }> {
   const { property, provider, window, matchPage, runAt, notes } = args;
   const site = {
@@ -158,7 +159,9 @@ export async function syncWindow(args: {
     timeZone: property.timeZone ?? null,
   };
 
-  const daily = await provider.fetchDaily(site, window);
+  const daily = await provider.fetchDaily(site, window, {
+    probeEmptySegment: args.probeEmptySegment,
+  });
   addNotes(notes, daily.notes);
   const fetched = await provider.fetchLandingPages(site, window);
   addNotes(notes, fetched.notes);
@@ -251,11 +254,17 @@ export async function runBackfill(args: {
       matchPage,
       runAt: new Date(),
       notes,
+      // Asked until one window answers the question, and not at all when
+      // organic days are stored already.
+      probeEmptySegment: !args.stored && !dailyRows && !notes.segmentEmpty,
     });
     dailyRows += counts.dailyRows;
     landingPageRows += counts.landingPageRows;
     await args.onProgress?.(index + 1, windows.length);
   }
+
+  // Organic days in any window show that the segment works.
+  if (dailyRows > 0) delete notes.segmentEmpty;
 
   log.info(
     { analyticsSourceId: args.property.id, windows: windows.length },

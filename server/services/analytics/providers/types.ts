@@ -52,6 +52,13 @@ export interface AnalyticsProvider {
   fetchDaily(
     site: AnalyticsSiteRef,
     window: AnalyticsSyncWindow,
+    options?: {
+      /**
+       * An empty organic answer is to be told apart from a source that cannot
+       * work out the segment; the note `segmentEmpty` says so.
+       */
+      probeEmptySegment?: boolean;
+    },
   ): Promise<AnalyticsFetch<AnalyticsDailyRow>>;
   /** One row per day and landing page. */
   fetchLandingPages(

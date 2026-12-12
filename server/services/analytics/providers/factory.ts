@@ -2,6 +2,7 @@ import type { AnalyticsTokenProviderId } from "~~/shared/utils/analytics-sources
 
 import { analyticsApiBase } from "./base-url";
 import { createAnalyticsHttp, type AnalyticsHttp } from "./http";
+import { createMatomoProvider } from "./matomo";
 import { analyticsSource } from "./registry";
 import type { AnalyticsProvider, AnalyticsRateLimit } from "./types";
 
@@ -28,8 +29,9 @@ export type AnalyticsAdapter = (
   context: AnalyticsAdapterContext,
 ) => AnalyticsProvider;
 
-const ADAPTERS: Partial<Record<AnalyticsTokenProviderId, AnalyticsAdapter>> =
-  {};
+const ADAPTERS: Partial<Record<AnalyticsTokenProviderId, AnalyticsAdapter>> = {
+  matomo: createMatomoProvider,
+};
 
 export function createTokenProvider(
   credentials: AnalyticsTokenCredentials,
