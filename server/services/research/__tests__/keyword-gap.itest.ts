@@ -7,6 +7,7 @@ import {
   providerCostEntries,
   projects,
   providerResponseCache,
+  projectBrandRules,
   projectKeywordMetrics,
   researchSearches,
   savedKeywords,
@@ -688,6 +689,32 @@ describeIntegration("keyword gap", () => {
         expect(
           result.rows.find((r) => r.normalizedKeyword === "only mine")!.tracked,
         ).toBe(false);
+      });
+    });
+
+    it("suggests the brand rules of the project before the domain labels", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await db.insert(projectBrandRules).values([
+          {
+            projectId: project.id,
+            effect: "brand",
+            mode: "contains",
+            term: "Muster Haus",
+            normalizedTerm: "muster haus",
+          },
+          {
+            projectId: project.id,
+            effect: "not_brand",
+            mode: "contains",
+            term: "Musterbrief",
+            normalizedTerm: "musterbrief",
+          },
+        ]);
+        const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+        expect(result.suggestedBrandTerms[0]).toBe("muster haus");
+        expect(result.suggestedBrandTerms).not.toContain("musterbrief");
+        expect(result.suggestedBrandTerms).toContain("rivale");
       });
     });
 
