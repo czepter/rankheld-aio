@@ -93,7 +93,8 @@ describe("oauth-consent page", () => {
     const page = read("app/pages/oauth-consent.vue");
     // Every scope the user-facing MCP can ask for, taken from the server's list.
     for (const scope of MCP_SCOPES) {
-      expect(page).toContain(`"${scope}":`);
+      // A key with a colon is quoted, `offline_access` is not.
+      expect(page).toContain(scope.includes(":") ? `"${scope}":` : `${scope}:`);
     }
   });
 
