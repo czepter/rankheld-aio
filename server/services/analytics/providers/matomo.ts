@@ -244,8 +244,8 @@ export const createMatomoProvider: AnalyticsAdapter = ({
                 sessions,
                 row[MATOMO_ENTRY_METRICS.bounces],
               ),
-              keyEvents: asNumber(row[MATOMO_ENTRY_METRICS.conversions]),
-              revenue: asNumber(row[MATOMO_ENTRY_METRICS.revenue]),
+              keyEvents: null,
+              revenue: null,
             });
           }
         }

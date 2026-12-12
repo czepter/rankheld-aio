@@ -1,5 +1,7 @@
 # Google Analytics 4 Setup
 
+Google Analytics is one of the analytics sources a project can read; Matomo, Plausible and Umami are described in [analytics-sources.md](analytics-sources.md).
+
 Rankheld can read the organic-search part of a Google Analytics 4 property. The connection is separate from the Search Console connection: it has its own consent screen, its own redirect URI and its own stored token. A project can have Search Console without Analytics and the other way round.
 
 Official references:
