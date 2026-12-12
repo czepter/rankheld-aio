@@ -1,6 +1,7 @@
 import {
   callProvider,
   estimateProviderCall,
+  isProviderCallBlocked,
   peekProviderCall,
 } from "./gateway";
 
@@ -39,6 +40,12 @@ export type ProviderCallFunction<P, D> = {
     ctx: ProviderCallContext,
     params: P,
   ): Promise<ProviderCachedResult<D> | null>;
+  /**
+   * An identical request may still be billed (it timed out or failed after the
+   * provider may have charged), so a call now is refused for a few minutes.
+   * Reads only.
+   */
+  blocked(ctx: ProviderCallContext, params: P): Promise<boolean>;
 };
 
 export type ProviderCallDefinition<P, N, D> = Omit<
@@ -64,5 +71,6 @@ export function defineProviderCall<P, N, D>(
     callProvider(ctx, call, params, options)) as ProviderCallFunction<P, D>;
   run.estimate = (ctx, params) => estimateProviderCall(ctx, call, params);
   run.peek = (ctx, params) => peekProviderCall(ctx, call, params);
+  run.blocked = (ctx, params) => isProviderCallBlocked(ctx, call, params);
   return run;
 }

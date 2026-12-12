@@ -676,6 +676,19 @@ describeIntegration("provider gateway", () => {
     });
   });
 
+  describe("the request", () => {
+    it("sends a language code with its region in the case the provider knows", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+
+        await fetchPaaLive(ctx, { ...params, languageCode: "zh-TW" });
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]?.body).toContain('"language_code":"zh-TW"');
+      });
+    });
+  });
+
   describe("the cache write", () => {
     it("keeps the ledger entry, the charge and the settlement when the cache row is refused", async () => {
       await withCleanDb(async () => {
