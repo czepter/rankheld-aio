@@ -137,10 +137,17 @@ describe("the wide detail tables", () => {
     },
   );
 
-  it("keeps the member table's container sizing", () => {
-    expect(read("GroupMemberTable")).toContain(
-      '<AppTableScroll v-else class="@container"',
-    );
+  it.each([
+    "GroupMemberTable",
+    "PageDetailQueries",
+    "PageDetailTrackedKeywords",
+    "KeywordDetailHistoricalPages",
+    "AuditPageTable",
+  ])("%s cuts names only when the row is full", (name) => {
+    const table = read(name);
+
+    expect(table).toContain("w-full max-w-0 min-w-[150px]");
+    expect(table).not.toMatch(/max-w-\[\d+px\] truncate/);
   });
 
   it("pins the SERP group's action column, header and cells", () => {
