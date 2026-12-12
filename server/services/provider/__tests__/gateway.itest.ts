@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import {
@@ -11,6 +11,7 @@ import {
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
 import {
+  DATAFORSEO_LIVE_TIMEOUT_MS,
   DataForSeoTransportError,
   setDataForSeoTransport,
   type DataForSeoTransport,
@@ -20,8 +21,11 @@ import { ServiceError } from "#server/services/errors";
 import { makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
+import { POSSIBLY_BILLED_TTL_SECONDS, lockTtlSecondsFor } from "../cache";
 import { fetchPaaLive } from "../calls/serp";
 import { CostAboveMaxError, ProviderError } from "../errors";
+import * as providerCacheRepo from "#server/repositories/provider-cache.repo";
+
 import { runDailyMaintenance } from "../maintenance";
 import {
   setSpendGuard,
@@ -515,6 +519,81 @@ describeIntegration("provider gateway", () => {
       });
     });
 
+    it("writes the timeout marker with an expiry, even when the lock ran out first", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        setDataForSeoTransport(async (request) => {
+          sent.push({ url: request.url, body: request.body });
+          // The call outlived its lock: the key is gone when the timeout lands.
+          const redis = getRedis();
+          const locks = await redis.keys("provider:lock:*");
+          if (locks.length > 0) await redis.del(...locks);
+          throw new DataForSeoTransportError("timeout", "slow", null);
+        });
+
+        await expect(fetchPaaLive(ctx, params)).rejects.toMatchObject({
+          code: "provider_timeout",
+        });
+
+        const redis = getRedis();
+        const [key] = await redis.keys("provider:lock:*");
+        expect(key).toBeDefined();
+        // -1 would mean "never expires": KEEPTTL on a missing key.
+        const ttl = await redis.ttl(key!);
+        expect(ttl).toBeGreaterThan(0);
+        expect(ttl).toBeLessThanOrEqual(POSSIBLY_BILLED_TTL_SECONDS);
+
+        // The marker answers an identical request without a second paid call.
+        await expect(fetchPaaLive(ctx, params)).rejects.toMatchObject({
+          code: "provider_timeout",
+        });
+        expect(sent).toHaveLength(1);
+      });
+    });
+
+    it("gives the timeout marker a bounded lifetime when the lock was still held", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        setDataForSeoTransport(async (request) => {
+          sent.push({ url: request.url, body: request.body });
+          throw new DataForSeoTransportError("timeout", "slow", null);
+        });
+
+        await expect(fetchPaaLive(ctx, params)).rejects.toMatchObject({
+          code: "provider_timeout",
+        });
+
+        const redis = getRedis();
+        const [key] = await redis.keys("provider:lock:*");
+        const ttl = await redis.ttl(key!);
+        expect(ttl).toBeGreaterThan(0);
+        expect(ttl).toBeLessThanOrEqual(POSSIBLY_BILLED_TTL_SECONDS);
+      });
+    });
+
+    it("holds the lock for longer than the whole call can take", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        let lockTtl = 0;
+        setDataForSeoTransport(async (request) => {
+          sent.push({ url: request.url, body: request.body });
+          const redis = getRedis();
+          const [key] = await redis.keys("provider:lock:*");
+          lockTtl = await redis.ttl(key!);
+          return { status: 200, json: answerBody({}) };
+        });
+
+        await fetchPaaLive(ctx, params);
+
+        // A repeatable call may spend two full timeouts (2 x 30 s) before it
+        // answers; the old fixed lock of 60 s ran out before that.
+        expect(lockTtl).toBeGreaterThan(60);
+        expect(lockTtl).toBeLessThanOrEqual(
+          lockTtlSecondsFor(2 * DATAFORSEO_LIVE_TIMEOUT_MS),
+        );
+      });
+    });
+
     it("does not retry a transient error that was billed", async () => {
       await withCleanDb(async () => {
         const { ctx } = await setup();
@@ -551,6 +630,69 @@ describeIntegration("provider gateway", () => {
         });
         expect(sent).toHaveLength(0);
         expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+      });
+    });
+  });
+
+  describe("the cache write", () => {
+    it("keeps the ledger entry, the charge and the settlement when the cache row is refused", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        const guard = new RecordingGuard();
+        setSpendGuard(guard);
+        const upsert = vi
+          .spyOn(providerCacheRepo, "upsert")
+          .mockRejectedValueOnce(new Error("jsonb refused"));
+
+        const result = await fetchPaaLive(ctx, params);
+        upsert.mockRestore();
+
+        expect(result.cached).toBe(false);
+        expect(result.costUsd).toBe(0.0123);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(1);
+        expect(await db.select().from(providerCharges)).toHaveLength(1);
+        expect(guard.events).toEqual(["reserve", "settle"]);
+        expect(await db.select().from(providerResponseCache)).toHaveLength(0);
+        const [actual] = await db.select().from(providerActualDaily);
+        expect(actual?.costUsd).toBe(0.0123);
+      });
+    });
+
+    it("stores an answer that holds NUL and a lone surrogate, without them", async () => {
+      await withCleanDb(async () => {
+        const { ctx } = await setup();
+        respond = () => {
+          const body = answerBody({}) as {
+            tasks: { result: { items: unknown[] }[] }[];
+          };
+          body.tasks[0]!.result[0]!.items = [
+            {
+              type: "organic",
+              rank_group: 1,
+              rank_absolute: 1,
+              domain: "a.de",
+              url: "https://a.de/",
+              title: "a\u0000b\ud800c \ud83d\ude00",
+            },
+          ];
+          return body;
+        };
+
+        const first = await fetchPaaLive(ctx, params);
+
+        expect(first.cached).toBe(false);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(1);
+        const rows = await db.select().from(providerResponseCache);
+        expect(rows).toHaveLength(1);
+        const stored = JSON.stringify(rows[0]?.payload);
+        expect(stored).not.toContain("\\u0000");
+        expect(stored).toContain("ab\uFFFDc");
+        // A valid pair (an emoji) is untouched.
+        expect(stored).toContain("\ud83d\ude00");
+        // And it is a real cache row: the repeat is free.
+        const second = await fetchPaaLive(ctx, params);
+        expect(second.cached).toBe(true);
+        expect(sent).toHaveLength(1);
       });
     });
   });
