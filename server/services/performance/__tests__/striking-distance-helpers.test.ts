@@ -400,7 +400,7 @@ describe("shapeRows", () => {
     shapeRows({
       rows: scoreStrikingQueries(matches, {
         values: landing,
-        analyticsConnected: true,
+        analyticsConnected: landing !== null,
       }),
       values: landing,
       idByNormalizedQuery: ids,
