@@ -1387,6 +1387,22 @@ export default {
     previous: "Previous",
     next: "Next",
   },
+  cost: {
+    assumptions: {
+      cached: "The answer is already stored, so nothing is requested again.",
+      depth: "Each check reads the top {depth} results.",
+      liveSerp:
+        "Fetched live, including the extra pages needed to check the result.",
+      monthlyForecast:
+        "Forecast from the current schedule of all tracked keywords.",
+      monthlyRise: "Counted in the monthly cost from the next scheduled check.",
+      operators:
+        "{count} keyword with a search operator costs five times as much | {count} keywords with search operators cost five times as much",
+      paaClicks: "Opens {clicks} questions, each one costs extra.",
+      retries:
+        "The worst case includes up to {count} repeat attempts per check.",
+    },
+  },
   costEstimate: {
     oneTime: "One-time now: up to {worst} (typically {typical})",
     monthly: "Then per month: up to {worst} (typically {typical})",

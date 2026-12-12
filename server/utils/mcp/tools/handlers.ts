@@ -212,6 +212,7 @@ export function createRankheldMcpToolHandlers() {
         languageCode: input.language_code as string | undefined,
         device: input.device as "desktop" | "mobile" | undefined,
         clickDepth: (input.click_depth as number | undefined) ?? 4,
+        maxCostUsd: input.max_cost_usd as number | undefined,
       }),
     rankheld_search_serp_locations: ({ input }: ToolHandlerInput) =>
       searchSerpLocationsForMcp({

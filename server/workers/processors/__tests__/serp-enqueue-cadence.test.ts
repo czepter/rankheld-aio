@@ -20,6 +20,7 @@ vi.mock("#server/services/serp/enqueue-spend", () => ({
     postable: batch,
     payingProjects: undefined,
     withhold: async () => undefined,
+    charged: async () => undefined,
     markPosted: () => undefined,
     settle: async () => undefined,
     finish: async () => undefined,
