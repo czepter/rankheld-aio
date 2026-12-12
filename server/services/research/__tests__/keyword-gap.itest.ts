@@ -1,0 +1,783 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { db } from "#server/db";
+import {
+  dataforseoLocations,
+  providerCostEntries,
+  providerResponseCache,
+  researchSearches,
+  user,
+} from "#server/db/schema.postgres";
+import { getRedis } from "#server/infra/redis";
+import { setDataForSeoTransport } from "#server/infra/provider/dataforseo-http";
+import {
+  makeDaily,
+  makeDailyQuery,
+  makeGscProperty,
+  makeProject,
+  makeSerpKeyword,
+  makeTrackedKeyword,
+  makeUser,
+} from "#server/test/factories";
+import {
+  RANKED_KEYWORDS_PATH,
+  fakeTransport,
+  newFake,
+  rankedItem,
+  type FakeBehaviour,
+  type FakeRanked,
+} from "#server/test/competitor-fake-transport";
+import { describeIntegration, withCleanDb } from "#server/test/harness";
+
+const { updateInstanceSettings } =
+  await import("#server/services/settings/instance-settings");
+const gap = await import("../keyword-gap");
+const exporter = await import("../competitor-research-export");
+
+const DE = 2276;
+let fake: FakeBehaviour;
+
+/** A list of `total` rows named `<prefix> i`, rank i+1. */
+const generated = (prefix: string, total: number): FakeRanked => ({
+  total,
+  item: (i) => rankedItem(`${prefix} ${i}`, i + 1),
+});
+
+/** A list of fixed rows. */
+const fixed = (rows: [string, number][]): FakeRanked => ({
+  total: rows.length,
+  item: (i) => rankedItem(rows[i]![0], rows[i]![1]),
+});
+
+const input = (over: Record<string, unknown> = {}) => ({
+  competitors: ["rivale.de"],
+  locationCode: DE,
+  languageCode: "de",
+  ...over,
+});
+
+const rankedCalls = (host?: string) =>
+  fake.sent.filter(
+    (c) => c.path === RANKED_KEYWORDS_PATH && (!host || c.body.target === host),
+  );
+
+async function setup(rootUrl = "https://www.example.com") {
+  await db.insert(dataforseoLocations).values({
+    locationCode: DE,
+    locationName: "Germany",
+    countryIsoCode: "DE",
+    locationType: "Country",
+    defaultLanguageCode: "de",
+    labsLanguageCodes: ["de", "en"],
+  });
+  const owner = await makeUser();
+  const project = await makeProject({ userId: owner.id, rootUrl });
+  return { owner, project };
+}
+
+async function makeAdmin() {
+  await db
+    .insert(user)
+    .values({
+      id: "admin-1",
+      name: "Admin",
+      email: "admin@example.com",
+      emailVerified: true,
+      role: "admin",
+    })
+    .onConflictDoNothing();
+}
+
+async function ledgerTotal() {
+  const entries = await db.select().from(providerCostEntries);
+  return entries.reduce((sum, e) => sum + e.costUsd, 0);
+}
+
+const savedEnv = {
+  login: process.env.DATAFORSEO_LOGIN,
+  password: process.env.DATAFORSEO_PASSWORD,
+};
+
+beforeEach(async () => {
+  fake = newFake();
+  fake.ranked.set(
+    "example.com",
+    fixed([
+      ["shared ok", 5],
+      ["shared weak", 40],
+      ["only mine", 3],
+    ]),
+  );
+  fake.ranked.set(
+    "rivale.de",
+    fixed([
+      ["shared ok", 3],
+      ["shared weak", 2],
+      ["wärmepumpe kosten", 1],
+    ]),
+  );
+  fake.ranked.set("andere.de", fixed([["other topic", 1]]));
+  process.env.DATAFORSEO_LOGIN = "test-login";
+  process.env.DATAFORSEO_PASSWORD = "test-password";
+  setDataForSeoTransport(fakeTransport(fake));
+  const redis = getRedis();
+  const keys = await redis.keys("provider:*");
+  if (keys.length > 0) await redis.del(...keys);
+});
+
+afterEach(() => {
+  setDataForSeoTransport(null);
+  for (const [name, value] of [
+    ["DATAFORSEO_LOGIN", savedEnv.login],
+    ["DATAFORSEO_PASSWORD", savedEnv.password],
+  ] as const) {
+    if (value === undefined) Reflect.deleteProperty(process.env, name);
+    else process.env[name] = value;
+  }
+});
+
+describeIntegration("keyword gap", () => {
+  it("compares the lists: missing, weak, shared and own only, with one rank column per domain", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+
+      expect(rankedCalls()).toHaveLength(2);
+      expect(rankedCalls("example.com")[0]!.body).toMatchObject({
+        location_code: DE,
+        language_code: "de",
+        limit: 500,
+        offset: 0,
+      });
+      const byKeyword = Object.fromEntries(
+        result.rows.map((r) => [r.normalizedKeyword, r]),
+      );
+      expect(byKeyword["wärmepumpe kosten"]).toMatchObject({
+        state: "missing",
+        ownRank: null,
+        bestCompetitorRank: 1,
+      });
+      expect(byKeyword["shared weak"]).toMatchObject({
+        state: "shared",
+        weak: true,
+        ownRank: 40,
+        bestCompetitorRank: 2,
+      });
+      expect(byKeyword["shared ok"]).toMatchObject({
+        state: "shared",
+        weak: false,
+      });
+      expect(byKeyword["only mine"]).toMatchObject({ state: "own_only" });
+      expect(result.counts).toEqual({
+        missing: 1,
+        weak: 1,
+        shared: 2,
+        own_only: 1,
+      });
+      expect(result.domains.map((d) => [d.domain, d.role, d.status])).toEqual([
+        ["example.com", "own", "complete"],
+        ["rivale.de", "competitor", "complete"],
+      ]);
+      expect(result.complete).toBe(true);
+      expect(result.missing).toEqual([]);
+      expect(result.costUsd).toBeCloseTo(await ledgerTotal(), 8);
+      expect(result.costUsd).toBeCloseTo(2 * 0.012 + 0.00012 * 6, 8);
+    });
+  });
+
+  it("counts truncated lists: 1,000 loaded of 48,210, in two blocks of 500", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      fake.ranked.set("rivale.de", generated("big", 48_210));
+      const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+
+      const rival = result.domains.find((d) => d.domain === "rivale.de")!;
+      expect(rival).toMatchObject({
+        status: "complete",
+        loadedRows: 1000,
+        totalRows: 48_210,
+        truncated: true,
+      });
+      const own = result.domains.find((d) => d.role === "own")!;
+      expect(own).toMatchObject({
+        loadedRows: 3,
+        totalRows: 3,
+        truncated: false,
+      });
+      expect(
+        rankedCalls("rivale.de").map((c) => [c.body.offset, c.body.limit]),
+      ).toEqual([
+        [0, 500],
+        [500, 500],
+      ]);
+    });
+  });
+
+  it("pays only for the blocks it does not hold when a second comparison shares the own domain", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      await gap.runKeywordGap(owner.id, project.cuid, input());
+      const second = await gap.runKeywordGap(
+        owner.id,
+        project.cuid,
+        input({ competitors: ["andere.de"] }),
+      );
+      expect(rankedCalls("example.com")).toHaveLength(1);
+      expect(rankedCalls("andere.de")).toHaveLength(1);
+      expect(second.costUsd).toBeCloseTo(0.012 + 0.00012, 8);
+      expect(await db.select().from(researchSearches)).toHaveLength(2);
+    });
+  });
+
+  it("loads only the extra blocks when 3,000 rows follow 1,000", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      fake.ranked.set("rivale.de", generated("big", 48_210));
+      await gap.runKeywordGap(owner.id, project.cuid, input());
+      const before = rankedCalls("rivale.de").length;
+      const result = await gap.runKeywordGap(
+        owner.id,
+        project.cuid,
+        input({ rowsPerDomain: 3000 }),
+      );
+      expect(
+        rankedCalls("rivale.de")
+          .slice(before)
+          .map((c) => c.body.offset),
+      ).toEqual([1000, 1500, 2000, 2500]);
+      expect(rankedCalls("example.com")).toHaveLength(1);
+      expect(
+        result.domains.find((d) => d.domain === "rivale.de")!.loadedRows,
+      ).toBe(3000);
+      // one history entry per comparison, however many rows it asked for
+      expect(await db.select().from(researchSearches)).toHaveLength(1);
+    });
+  });
+
+  describe("failure per domain", () => {
+    it("keeps the paid blocks when a later block fails, reopens and exports them with what is missing", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.ranked.set("rivale.de", generated("big", 48_210));
+        fake.failWhen = (c) =>
+          c.body.target === "rivale.de" && c.body.offset === 1000
+            ? { statusCode: 50000, cost: 0.012 }
+            : null;
+
+        const result = await gap.runKeywordGap(
+          owner.id,
+          project.cuid,
+          input({ rowsPerDomain: 3000 }),
+        );
+        const rival = result.domains.find((d) => d.domain === "rivale.de")!;
+        expect(rival).toMatchObject({
+          status: "partial",
+          loadedRows: 1000,
+          truncated: true,
+        });
+        expect(rival.missingBlocks).toBe(4);
+        expect(rival.error).toEqual({
+          code: expect.any(String),
+          message: expect.any(String),
+        });
+        expect(result.complete).toBe(false);
+        expect(result.missing).toEqual([
+          { domain: "rivale.de", reason: "partial" },
+        ]);
+        // blocks behind the failed one were not sent
+        expect(rankedCalls("rivale.de").map((c) => c.body.offset)).toEqual([
+          0, 500, 1000,
+        ]);
+        // shown and stored cost include the billed failure and match the ledger
+        expect(result.costUsd).toBeCloseTo(await ledgerTotal(), 8);
+        const [stored] = await db.select().from(researchSearches);
+        expect(stored!.costUsd).toBeCloseTo(await ledgerTotal(), 8);
+
+        const sentBefore = fake.sent.length;
+        process.env.DATAFORSEO_LOGIN = "";
+        const opened = await gap.openKeywordGap(
+          owner.id,
+          project.cuid,
+          result.searchCuid!,
+        );
+        expect(opened.expired).toBe(false);
+        if (!opened.expired) {
+          expect(opened.result.missing).toEqual([
+            { domain: "rivale.de", reason: "partial" },
+          ]);
+          expect(opened.result.costUsd).toBe(0);
+          expect(opened.estimate).not.toBeNull();
+        }
+        const file = await exporter.exportKeywordGap(owner.id, project.cuid, {
+          searchCuid: result.searchCuid!,
+          format: "csv",
+          locale: "en",
+        });
+        expect(file.missing).toEqual(["rivale.de"]);
+        expect(file.rows).toBeGreaterThan(0);
+        expect(fake.sent).toHaveLength(sentBefore);
+      });
+    });
+
+    it("sends no competitor call when the own first block failed, and records what was billed", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.failWhen = (c) =>
+          c.body.target === "example.com"
+            ? { statusCode: 50000, cost: 0.012 }
+            : null;
+        const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+        expect(rankedCalls()).toHaveLength(1);
+        expect(result.domains.map((d) => [d.domain, d.status])).toEqual([
+          ["example.com", "failed"],
+          ["rivale.de", "not_loaded"],
+        ]);
+        expect(result.rows.every((r) => r.state === null)).toBe(true);
+        expect(result.costUsd).toBeCloseTo(0.012, 8);
+        expect(result.costUsd).toBeCloseTo(await ledgerTotal(), 8);
+      });
+    });
+
+    it("raises the first failure when nothing was loaded and nothing was billed", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.failWhen = () => ({ statusCode: 50000, cost: 0 });
+        await expect(
+          gap.runKeywordGap(owner.id, project.cuid, input()),
+        ).rejects.toBeDefined();
+        expect(rankedCalls()).toHaveLength(1);
+        expect(await db.select().from(researchSearches)).toHaveLength(0);
+      });
+    });
+  });
+
+  describe("checks before any paid call", () => {
+    const refused = async (
+      body: Record<string, unknown>,
+      code: string,
+      status = 400,
+    ) => {
+      const { owner, project } = await setup();
+      await expect(
+        gap.runKeywordGap(owner.id, project.cuid, input(body)),
+      ).rejects.toMatchObject({ statusCode: status, data: { code } });
+      expect(fake.sent).toHaveLength(0);
+    };
+
+    it("no competitor", async () => {
+      await withCleanDb(() =>
+        refused({ competitors: [] }, "invalid_competitor"),
+      );
+    });
+    it("four competitors", async () => {
+      await withCleanDb(() =>
+        refused(
+          { competitors: ["a.de", "b.de", "c.de", "d.de"] },
+          "too_many_competitors",
+        ),
+      );
+    });
+    it("the own domain as competitor, also in another spelling", async () => {
+      await withCleanDb(() =>
+        refused(
+          { competitors: ["WWW.Example.com"] },
+          "own_domain_as_competitor",
+        ),
+      );
+    });
+    it("a competitor with a path", async () => {
+      await withCleanDb(() =>
+        refused({ competitors: ["rivale.de/blog"] }, "invalid_competitor"),
+      );
+    });
+    it("a row count the story does not offer", async () => {
+      await withCleanDb(() =>
+        refused({ rowsPerDomain: 2000 }, "invalid_rows_per_domain"),
+      );
+    });
+    it("an invalid view", async () => {
+      await withCleanDb(() =>
+        refused({ view: { tab: "everything" } }, "invalid_view"),
+      );
+    });
+    it("more than 20 brand terms", async () => {
+      await withCleanDb(() =>
+        refused(
+          {
+            view: {
+              filter: {
+                brandTerms: Array.from({ length: 21 }, (_, i) => `b${i}`),
+              },
+            },
+          },
+          "too_many_brand_terms",
+        ),
+      );
+    });
+    it("a foreign project: 404", async () => {
+      await withCleanDb(async () => {
+        const { project } = await setup();
+        const stranger = await makeUser();
+        for (const run of [
+          () => gap.runKeywordGap(stranger.id, project.cuid, input()),
+          () => gap.estimateKeywordGap(stranger.id, project.cuid, input()),
+          () => gap.openKeywordGap(stranger.id, project.cuid, "x"),
+          () =>
+            exporter.exportKeywordGap(stranger.id, project.cuid, {
+              searchCuid: "x",
+              format: "csv",
+              locale: "en",
+            }),
+        ]) {
+          await expect(run()).rejects.toMatchObject({ statusCode: 404 });
+        }
+        expect(fake.sent).toHaveLength(0);
+      });
+    });
+  });
+
+  describe("money", () => {
+    it("estimates the whole run without a call, and 0 once it is cached", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const before = await gap.estimateKeywordGap(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        expect(before).toMatchObject({ cached: false, amountsVisible: true });
+        expect(before.units).toBeGreaterThan(0);
+        expect(fake.sent).toHaveLength(0);
+        await gap.runKeywordGap(owner.id, project.cuid, input());
+        const after = await gap.estimateKeywordGap(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        expect(after).toMatchObject({ cached: true, units: 0, maxUsd: 0 });
+      });
+    });
+
+    it("checks the ceiling against the sum of all blocks before the first call", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const estimate = await gap.estimateKeywordGap(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        // enough for one call, not for the run
+        await expect(
+          gap.runKeywordGap(owner.id, project.cuid, input(), {
+            maxCostUsd: (estimate.maxUsd ?? 0) / 2,
+          }),
+        ).rejects.toMatchObject({
+          statusCode: 422,
+          data: { code: "cost_above_max" },
+        });
+        expect(fake.sent).toHaveLength(0);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+
+        const ok = await gap.runKeywordGap(owner.id, project.cuid, input(), {
+          maxCostUsd: estimate.maxUsd ?? 0,
+        });
+        expect(ok.complete).toBe(true);
+      });
+    });
+
+    it("hides every amount while owners may not see amounts", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await makeAdmin();
+        await updateInstanceSettings("admin-1", {
+          "spend.ownersSeeAmounts": false,
+        });
+        const estimate = await gap.estimateKeywordGap(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        expect(estimate).toMatchObject({
+          expectedUsd: null,
+          maxUsd: null,
+          amountsVisible: false,
+        });
+        const error = (await gap
+          .runKeywordGap(owner.id, project.cuid, input(), { maxCostUsd: 0.001 })
+          .catch((e: unknown) => e)) as {
+          statusCode: number;
+          data: Record<string, unknown>;
+        };
+        expect(error.statusCode).toBe(422);
+        expect(JSON.stringify(error.data)).not.toMatch(/\d+\.\d+/);
+        const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+        expect(result.costUsd).toBeNull();
+        expect(result.amountsVisible).toBe(false);
+      });
+    });
+
+    it("pays once for identical starts at the same time", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await Promise.all([
+          gap.runKeywordGap(owner.id, project.cuid, input()),
+          gap.runKeywordGap(owner.id, project.cuid, input()),
+        ]);
+        expect(rankedCalls("example.com")).toHaveLength(1);
+        expect(rankedCalls("rivale.de")).toHaveLength(1);
+        expect(await db.select().from(researchSearches)).toHaveLength(1);
+      });
+    });
+  });
+
+  describe("Search Console and markers", () => {
+    it("takes the own rank from Search Console for a competitor keyword the provider does not show", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const property = await makeGscProperty({
+          projectId: project.id,
+          userId: owner.id,
+        });
+        await makeDaily({
+          propertyId: property.id,
+          date: "2026-07-10",
+          impressions: 50,
+        });
+        await makeDailyQuery({
+          propertyId: property.id,
+          date: "2026-07-10",
+          query: "wärmepumpe kosten",
+          impressions: 12,
+          clicks: 1,
+          position: 9,
+        });
+        // outside the 90-day window
+        await makeDailyQuery({
+          propertyId: property.id,
+          date: "2026-03-01",
+          query: "shared weak",
+          impressions: 500,
+          position: 2,
+        });
+        const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+        const row = result.rows.find(
+          (r) => r.normalizedKeyword === "wärmepumpe kosten",
+        )!;
+        expect(row).toMatchObject({
+          state: "shared",
+          ownSource: "gsc",
+          ownRank: null,
+          gsc: { impressions: 12, clicks: 1 },
+        });
+        expect(result.gscConnected).toBe(true);
+        expect(result.gscWindow).toEqual({
+          from: "2026-04-12",
+          to: "2026-07-10",
+        });
+        expect(
+          result.rows.find((r) => r.normalizedKeyword === "shared weak")!.gsc,
+        ).toBeNull();
+      });
+    });
+
+    it("says Search Console is not connected, instead of treating missing as zero", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+        expect(result.gscConnected).toBe(false);
+        expect(result.gscWindow).toBeNull();
+      });
+    });
+
+    it("marks keywords the project tracks in the market", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const serp = await makeSerpKeyword({
+          keyword: "Shared OK",
+          normalizedKeyword: "shared ok",
+          locationCode: DE,
+          languageCode: "de",
+        });
+        await makeTrackedKeyword({
+          projectId: project.id,
+          serpKeywordId: serp.id,
+          keyword: "Shared OK",
+          normalizedKeyword: "shared ok",
+        });
+        const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+        expect(
+          result.rows.find((r) => r.normalizedKeyword === "shared ok")!.tracked,
+        ).toBe(true);
+        expect(
+          result.rows.find((r) => r.normalizedKeyword === "only mine")!.tracked,
+        ).toBe(false);
+      });
+    });
+
+    it("suggests the first label of each compared domain as brand terms", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+        expect(result.suggestedBrandTerms).toEqual(
+          expect.arrayContaining(["example", "rivale"]),
+        );
+      });
+    });
+  });
+
+  describe("history, reopen and export", () => {
+    it("stores the view with the search so a paid view reopens exactly, and never as identity", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const view = {
+          tab: "weak" as const,
+          sort: "volume" as const,
+          direction: "asc" as const,
+          filter: { q: "shared", brandTerms: ["example"] },
+        };
+        const first = await gap.runKeywordGap(
+          owner.id,
+          project.cuid,
+          input({ view }),
+        );
+        expect(first.view).toEqual(view);
+        const second = await gap.runKeywordGap(
+          owner.id,
+          project.cuid,
+          input({ view: { tab: "missing" } }),
+        );
+        expect(second.searchCuid).toBe(first.searchCuid);
+        expect(await db.select().from(researchSearches)).toHaveLength(1);
+        const opened = await gap.openKeywordGap(
+          owner.id,
+          project.cuid,
+          first.searchCuid!,
+        );
+        expect(opened.expired).toBe(false);
+        if (!opened.expired)
+          expect(opened.result.view).toEqual({ tab: "missing" });
+      });
+    });
+
+    it("treats competitors in another order as the same comparison", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const a = await gap.runKeywordGap(
+          owner.id,
+          project.cuid,
+          input({ competitors: ["rivale.de", "andere.de"] }),
+        );
+        const b = await gap.runKeywordGap(
+          owner.id,
+          project.cuid,
+          input({ competitors: ["andere.de", "RIVALE.de"] }),
+        );
+        expect(b.searchCuid).toBe(a.searchCuid);
+        expect(rankedCalls("rivale.de")).toHaveLength(1);
+      });
+    });
+
+    it("reopens from the cache for free and is expired only when no domain has anything left", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await gap.runKeywordGap(owner.id, project.cuid, input());
+        const opened = await gap.openKeywordGap(
+          owner.id,
+          project.cuid,
+          run.searchCuid!,
+        );
+        expect(opened).toMatchObject({ expired: false, estimate: null });
+        expect(rankedCalls()).toHaveLength(2);
+
+        await db.delete(providerResponseCache);
+        const redis = getRedis();
+        const keys = await redis.keys("provider:*");
+        if (keys.length > 0) await redis.del(...keys);
+        const gone = await gap.openKeywordGap(
+          owner.id,
+          project.cuid,
+          run.searchCuid!,
+        );
+        expect(gone.expired).toBe(true);
+        await expect(
+          exporter.exportKeywordGap(owner.id, project.cuid, {
+            searchCuid: run.searchCuid!,
+            format: "csv",
+            locale: "en",
+          }),
+        ).rejects.toMatchObject({
+          statusCode: 409,
+          data: { code: "result_expired" },
+        });
+        expect(rankedCalls()).toHaveLength(2);
+      });
+    });
+
+    it("exports the tab with the state and a rank column per domain, without credentials", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await gap.runKeywordGap(owner.id, project.cuid, input());
+        process.env.DATAFORSEO_LOGIN = "";
+        const file = await exporter.exportKeywordGap(owner.id, project.cuid, {
+          searchCuid: run.searchCuid!,
+          format: "csv",
+          locale: "en",
+          view: "missing",
+        });
+        expect(file.rows).toBe(1);
+        expect(file.total).toBe(4);
+        expect(file.body).toContain("wärmepumpe kosten");
+        expect(file.body).not.toContain("only mine");
+        expect(file.body).toContain("rivale.de");
+        expect(file.fileName).toContain("missing");
+        expect(file.missing).toEqual([]);
+      });
+    });
+
+    it("lists the 20 most recent searches of the kind at most", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const history = await import("../history");
+        for (let i = 0; i < 22; i += 1) {
+          fake.ranked.set(`c${i}.de`, fixed([["x", 1]]));
+          await gap.runKeywordGap(
+            owner.id,
+            project.cuid,
+            input({ competitors: [`c${i}.de`] }),
+          );
+        }
+        const list = await history.listSearches(
+          owner.id,
+          project.cuid,
+          gap.KEYWORD_GAP_KIND,
+        );
+        expect(list).toHaveLength(20);
+      });
+    });
+  });
+
+  it("refuses a market the provider does not cover with 422 and sends nothing", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      await db.insert(dataforseoLocations).values({
+        locationCode: 2000,
+        locationName: "Nowhere",
+        countryIsoCode: "XX",
+        locationType: "Country",
+        defaultLanguageCode: "xx",
+        labsLanguageCodes: null,
+      });
+      await expect(
+        gap.runKeywordGap(
+          owner.id,
+          project.cuid,
+          input({ locationCode: 2000, languageCode: "xx" }),
+        ),
+      ).rejects.toMatchObject({
+        statusCode: 422,
+        data: { code: "market_not_covered" },
+      });
+      expect(fake.sent).toHaveLength(0);
+    });
+  });
+});

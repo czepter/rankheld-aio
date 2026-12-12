@@ -1,0 +1,656 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { db } from "#server/db";
+import {
+  dataforseoLocations,
+  providerCostEntries,
+  providerResponseCache,
+  researchSearches,
+  trackedCompetitors,
+  user,
+} from "#server/db/schema.postgres";
+import { getRedis } from "#server/infra/redis";
+import { setDataForSeoTransport } from "#server/infra/provider/dataforseo-http";
+import {
+  makeProject,
+  makeTrackedCompetitor,
+  makeTrackedCompetitorDecline,
+  makeUser,
+} from "#server/test/factories";
+import {
+  SERP_COMPETITORS_PATH,
+  fakeTransport,
+  newFake,
+  type FakeBehaviour,
+} from "#server/test/competitor-fake-transport";
+import { describeIntegration, withCleanDb } from "#server/test/harness";
+
+const { setProjectSpendLimit } =
+  await import("#server/services/spend/project-spend");
+const { updateInstanceSettings } =
+  await import("#server/services/settings/instance-settings");
+const discovery = await import("../competitor-discovery");
+const exporter = await import("../competitor-research-export");
+
+const DE = 2276;
+let fake: FakeBehaviour;
+
+const competitor = (
+  domain: string,
+  keywordsCount: number,
+  over: Record<string, unknown> = {},
+) => ({
+  domain,
+  avg_position: 4.5,
+  median_position: 4,
+  rating: 80,
+  etv: 100 * keywordsCount,
+  keywords_count: keywordsCount,
+  visibility: keywordsCount / 10,
+  ...over,
+});
+
+const input = (over: Record<string, unknown> = {}) => ({
+  keywords: ["wärmepumpe kosten", "Wärmepumpe Preis", "wärmepumpe kosten"],
+  locationCode: DE,
+  languageCode: "de",
+  ...over,
+});
+
+async function setup(rootUrl = "https://example.com") {
+  await db.insert(dataforseoLocations).values({
+    locationCode: DE,
+    locationName: "Germany",
+    countryIsoCode: "DE",
+    locationType: "Country",
+    defaultLanguageCode: "de",
+    labsLanguageCodes: ["de", "en"],
+  });
+  const owner = await makeUser();
+  const project = await makeProject({ userId: owner.id, rootUrl });
+  return { owner, project };
+}
+
+async function makeAdmin() {
+  await db
+    .insert(user)
+    .values({
+      id: "admin-1",
+      name: "Admin",
+      email: "admin@example.com",
+      emailVerified: true,
+      role: "admin",
+    })
+    .onConflictDoNothing();
+}
+
+const savedEnv = {
+  login: process.env.DATAFORSEO_LOGIN,
+  password: process.env.DATAFORSEO_PASSWORD,
+};
+
+beforeEach(async () => {
+  fake = newFake();
+  fake.competitors = [
+    competitor("small.de", 1),
+    competitor("rivale.de", 5),
+    competitor("example.com", 3),
+    competitor("www.tracked.de", 2),
+    competitor("declined.de", 2),
+    competitor("wikipedia.org", 9),
+    competitor("blocked-by-me.de", 4),
+    competitor("shop.blocked-by-me.de", 4),
+  ];
+  process.env.DATAFORSEO_LOGIN = "test-login";
+  process.env.DATAFORSEO_PASSWORD = "test-password";
+  setDataForSeoTransport(fakeTransport(fake));
+  const redis = getRedis();
+  const keys = await redis.keys("provider:*");
+  if (keys.length > 0) await redis.del(...keys);
+});
+
+afterEach(() => {
+  setDataForSeoTransport(null);
+  for (const [name, value] of [
+    ["DATAFORSEO_LOGIN", savedEnv.login],
+    ["DATAFORSEO_PASSWORD", savedEnv.password],
+  ] as const) {
+    if (value === undefined) Reflect.deleteProperty(process.env, name);
+    else process.env[name] = value;
+  }
+});
+
+const calls = () => fake.sent.filter((c) => c.path === SERP_COMPETITORS_PATH);
+
+describeIntegration("competitor discovery", () => {
+  it("sends one request with the normalised, de-duplicated keywords and sorts by shared keywords", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      const result = await discovery.runCompetitorDiscovery(
+        owner.id,
+        project.cuid,
+        input(),
+      );
+
+      expect(calls()).toHaveLength(1);
+      expect(calls()[0]!.body).toMatchObject({
+        keywords: ["wärmepumpe kosten", "wärmepumpe preis"],
+        location_code: DE,
+        language_code: "de",
+        item_types: ["local_pack", "organic"],
+        limit: 100,
+      });
+      expect(result.keywordsUsed).toEqual([
+        "wärmepumpe kosten",
+        "wärmepumpe preis",
+      ]);
+      // wikipedia.org is a known platform: hidden by the block list
+      expect(result.domains.map((d) => d.domain)).toEqual([
+        "rivale.de",
+        "blocked-by-me.de",
+        "shop.blocked-by-me.de",
+        "example.com",
+        "declined.de",
+        "tracked.de",
+        "small.de",
+      ]);
+      expect(result.hiddenByBlocklist).toBe(1);
+      expect(result.costUsd).toBeCloseTo(0.012 + 0.00012 * 8, 8);
+      expect(result.cached).toBe(false);
+      expect(result.searchCuid).toEqual(expect.any(String));
+    });
+  });
+
+  it("marks own, tracked, declined and new domains, punycode-aware", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup("https://www.example.com");
+      await makeTrackedCompetitor({
+        projectId: project.id,
+        domain: "tracked.de",
+      });
+      await makeTrackedCompetitorDecline({
+        projectId: project.id,
+        domain: "DECLINED.de",
+      });
+      const result = await discovery.runCompetitorDiscovery(
+        owner.id,
+        project.cuid,
+        input(),
+      );
+      const status = Object.fromEntries(
+        result.domains.map((d) => [d.domain, d.status]),
+      );
+      expect(status).toMatchObject({
+        "example.com": "own",
+        "tracked.de": "tracked",
+        "declined.de": "declined",
+        "rivale.de": "new",
+      });
+    });
+  });
+
+  it("compares umlaut domains with their punycode form", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup("https://bücher.de");
+      fake.competitors = [
+        competitor("xn--bcher-kva.de", 3),
+        competitor("a.de", 1),
+      ];
+      const result = await discovery.runCompetitorDiscovery(
+        owner.id,
+        project.cuid,
+        input({ excludeDomains: ["A.DE"] }),
+      );
+      expect(result.domains.map((d) => [d.domain, d.status])).toEqual([
+        ["xn--bcher-kva.de", "own"],
+      ]);
+      expect(result.hiddenByExclusion).toBe(1);
+    });
+  });
+
+  it("changes the block list and the exclusions without a second paid call", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      await discovery.runCompetitorDiscovery(owner.id, project.cuid, input());
+      const showAll = await discovery.runCompetitorDiscovery(
+        owner.id,
+        project.cuid,
+        input({ useBlocklist: false }),
+      );
+      const excluded = await discovery.runCompetitorDiscovery(
+        owner.id,
+        project.cuid,
+        input({ excludeDomains: ["blocked-by-me.de"] }),
+      );
+      expect(calls()).toHaveLength(1);
+      expect(showAll.domains.map((d) => d.domain)).toContain("wikipedia.org");
+      expect(showAll.cached).toBe(true);
+      expect(showAll.costUsd).toBe(0);
+      // an excluded domain hides the domains below it too
+      expect(excluded.domains.map((d) => d.domain)).not.toContain(
+        "shop.blocked-by-me.de",
+      );
+      expect(excluded.hiddenByExclusion).toBe(2);
+    });
+  });
+
+  it("keeps a tracked or declined domain visible although the block list names it", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup();
+      await makeTrackedCompetitor({
+        projectId: project.id,
+        domain: "wikipedia.org",
+      });
+      const result = await discovery.runCompetitorDiscovery(
+        owner.id,
+        project.cuid,
+        input(),
+      );
+      expect(
+        result.domains.find((d) => d.domain === "wikipedia.org"),
+      ).toMatchObject({
+        status: "tracked",
+      });
+      expect(result.hiddenByBlocklist).toBe(0);
+    });
+  });
+
+  describe("checks before any paid call", () => {
+    const refused = async (
+      body: Record<string, unknown>,
+      code: string,
+      status = 400,
+    ) => {
+      const { owner, project } = await setup();
+      await expect(
+        discovery.runCompetitorDiscovery(owner.id, project.cuid, input(body)),
+      ).rejects.toMatchObject({ statusCode: status, data: { code } });
+      expect(fake.sent).toHaveLength(0);
+    };
+
+    it("0 keywords", async () => {
+      await withCleanDb(() => refused({ keywords: [] }, "invalid_keywords"));
+    });
+    it("101 keywords", async () => {
+      await withCleanDb(() =>
+        refused(
+          { keywords: Array.from({ length: 101 }, (_, i) => `keyword ${i}`) },
+          "too_many_keywords",
+        ),
+      );
+    });
+    it("a keyword of 201 characters", async () => {
+      await withCleanDb(() =>
+        refused({ keywords: ["a".repeat(201)] }, "keyword_too_long"),
+      );
+    });
+    it("control characters", async () => {
+      await withCleanDb(() =>
+        refused({ keywords: ["a\u0000b"] }, "invalid_keyword"),
+      );
+    });
+    it("51 excluded domains", async () => {
+      await withCleanDb(() =>
+        refused(
+          {
+            excludeDomains: Array.from({ length: 51 }, (_, i) => `site${i}.de`),
+          },
+          "too_many_excluded_domains",
+        ),
+      );
+    });
+    it("an unknown result type", async () => {
+      await withCleanDb(() =>
+        refused({ resultTypes: ["images"] }, "invalid_result_types"),
+      );
+    });
+    it("a market the provider does not cover: 422", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await db.insert(dataforseoLocations).values({
+          locationCode: 2000,
+          locationName: "Nowhere",
+          countryIsoCode: "XX",
+          locationType: "Country",
+          defaultLanguageCode: "xx",
+          labsLanguageCodes: null,
+        });
+        await expect(
+          discovery.runCompetitorDiscovery(
+            owner.id,
+            project.cuid,
+            input({ locationCode: 2000, languageCode: "xx" }),
+          ),
+        ).rejects.toMatchObject({
+          statusCode: 422,
+          data: { code: "market_not_covered" },
+        });
+        expect(fake.sent).toHaveLength(0);
+      });
+    });
+    it("a project that is not the user's: 404 on every service", async () => {
+      await withCleanDb(async () => {
+        const { project } = await setup();
+        const stranger = await makeUser();
+        for (const run of [
+          () =>
+            discovery.runCompetitorDiscovery(
+              stranger.id,
+              project.cuid,
+              input(),
+            ),
+          () =>
+            discovery.estimateCompetitorDiscovery(
+              stranger.id,
+              project.cuid,
+              input(),
+            ),
+          () =>
+            discovery.openCompetitorDiscovery(stranger.id, project.cuid, "x"),
+          () =>
+            discovery.addDiscoveredCompetitors(stranger.id, project.cuid, [
+              "a.de",
+            ]),
+          () =>
+            exporter.exportCompetitorDiscovery(stranger.id, project.cuid, {
+              searchCuid: "x",
+              format: "csv",
+              locale: "en",
+            }),
+        ]) {
+          await expect(run()).rejects.toMatchObject({ statusCode: 404 });
+        }
+        expect(fake.sent).toHaveLength(0);
+      });
+    });
+  });
+
+  describe("money", () => {
+    it("estimates without a call, 0 once the answer is cached", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const before = await discovery.estimateCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        expect(before).toMatchObject({
+          units: 1,
+          cached: false,
+          amountsVisible: true,
+        });
+        expect(before.maxUsd).toBeCloseTo(0.012 + 0.00012 * 100, 8);
+        expect(fake.sent).toHaveLength(0);
+
+        await discovery.runCompetitorDiscovery(owner.id, project.cuid, input());
+        const after = await discovery.estimateCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        expect(after).toMatchObject({ units: 0, cached: true, maxUsd: 0 });
+      });
+    });
+
+    it("refuses with 422 cost_above_max and sends nothing", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await expect(
+          discovery.runCompetitorDiscovery(owner.id, project.cuid, input(), {
+            maxCostUsd: 0.001,
+          }),
+        ).rejects.toMatchObject({
+          statusCode: 422,
+          data: { code: "cost_above_max" },
+        });
+        expect(fake.sent).toHaveLength(0);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(0);
+      });
+    });
+
+    it("refuses with 402 spend_limit_reached, leaks no instance figures and sends nothing", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await makeAdmin();
+        await setProjectSpendLimit("admin-1", project.cuid, 0.001);
+        const error = (await discovery
+          .runCompetitorDiscovery(owner.id, project.cuid, input())
+          .catch((e: unknown) => e)) as {
+          statusCode: number;
+          data: Record<string, unknown>;
+        };
+        expect(error.statusCode).toBe(402);
+        expect(error.data).toEqual({
+          code: "spend_limit_reached",
+          scope: expect.any(String),
+        });
+        expect(fake.sent).toHaveLength(0);
+      });
+    });
+
+    it("shows no amount while owners may not see amounts, and the ceiling error names none", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await makeAdmin();
+        await updateInstanceSettings("admin-1", {
+          "spend.ownersSeeAmounts": false,
+        });
+
+        const estimate = await discovery.estimateCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        expect(estimate).toMatchObject({
+          expectedUsd: null,
+          maxUsd: null,
+          amountsVisible: false,
+        });
+        await expect(
+          discovery.runCompetitorDiscovery(owner.id, project.cuid, input(), {
+            maxCostUsd: 0.001,
+          }),
+        ).rejects.toMatchObject({
+          statusCode: 422,
+          data: { code: "cost_above_max" },
+        });
+        const error = (await discovery
+          .runCompetitorDiscovery(owner.id, project.cuid, input(), {
+            maxCostUsd: 0.001,
+          })
+          .catch((e: unknown) => e)) as { data: Record<string, unknown> };
+        expect(JSON.stringify(error.data)).not.toMatch(/\d+\.\d+/);
+
+        const result = await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        expect(result.costUsd).toBeNull();
+        expect(result.amountsVisible).toBe(false);
+      });
+    });
+
+    it("records a billed failure with its cost, and the ledger agrees", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.failWhen = () => ({ statusCode: 50000, cost: 0.012 });
+        await expect(
+          discovery.runCompetitorDiscovery(owner.id, project.cuid, input()),
+        ).rejects.toMatchObject({ code: expect.any(String) });
+        const entries = await db.select().from(providerCostEntries);
+        const ledger = entries.reduce((sum, e) => sum + e.costUsd, 0);
+        expect(ledger).toBeCloseTo(0.012, 8);
+        const searches = await db.select().from(researchSearches);
+        expect(searches).toHaveLength(1);
+        expect(searches[0]!.costUsd).toBeCloseTo(ledger, 8);
+      });
+    });
+
+    it("pays once for identical starts at the same time", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const results = await Promise.all([
+          discovery.runCompetitorDiscovery(owner.id, project.cuid, input()),
+          discovery.runCompetitorDiscovery(owner.id, project.cuid, input()),
+        ]);
+        expect(calls()).toHaveLength(1);
+        expect(results.filter((r) => !r.cached)).toHaveLength(1);
+        const entries = await db.select().from(providerCostEntries);
+        expect(entries.filter((e) => !e.cached)).toHaveLength(1);
+      });
+    });
+  });
+
+  describe("history, reopen and export", () => {
+    it("records a search with the parameters, keeps one per identity and reopens it for free", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const first = await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        const again = await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input({ excludeDomains: ["small.de"] }),
+        );
+        // exclusions are not part of the identity: one history entry
+        expect(again.searchCuid).toBe(first.searchCuid);
+        expect(await db.select().from(researchSearches)).toHaveLength(1);
+
+        const entriesBefore = await db.select().from(providerCostEntries);
+        const opened = await discovery.openCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          first.searchCuid!,
+        );
+        expect(opened.expired).toBe(false);
+        if (!opened.expired) {
+          expect(opened.result.cached).toBe(true);
+          expect(opened.result.costUsd).toBe(0);
+          expect(opened.result.domains.map((d) => d.domain)).not.toContain(
+            "small.de",
+          );
+        }
+        expect(calls()).toHaveLength(1);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(
+          entriesBefore.length,
+        );
+      });
+    });
+
+    it("answers expired with the price when the cache is gone, and pays nothing", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const first = await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        const redis = getRedis();
+        const keys = await redis.keys("provider:*");
+        if (keys.length > 0) await redis.del(...keys);
+        await db.delete(providerResponseCache);
+        const opened = await discovery.openCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          first.searchCuid!,
+        );
+        expect(opened.expired).toBe(true);
+        if (opened.expired) expect(opened.estimate.units).toBe(1);
+        expect(calls()).toHaveLength(1);
+      });
+    });
+
+    it("exports the cached answer with the filter, never paying", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const first = await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        process.env.DATAFORSEO_LOGIN = "";
+        const file = await exporter.exportCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          {
+            searchCuid: first.searchCuid!,
+            format: "csv",
+            locale: "en",
+            domains: ["rivale.de"],
+          },
+        );
+        expect(file.rows).toBe(1);
+        expect(file.body).toContain("rivale.de");
+        expect(file.body).not.toContain("small.de");
+        expect(calls()).toHaveLength(1);
+      });
+    });
+  });
+
+  describe("add to the board", () => {
+    it("adds one competitor per domain, skips what cannot be added and says why", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup("https://www.example.com");
+        await makeTrackedCompetitor({
+          projectId: project.id,
+          domain: "tracked.de",
+        });
+        await makeTrackedCompetitorDecline({
+          projectId: project.id,
+          domain: "declined.de",
+        });
+        const result = await discovery.addDiscoveredCompetitors(
+          owner.id,
+          project.cuid,
+          [
+            "rivale.de",
+            "WWW.Example.com",
+            "tracked.de",
+            "declined.de",
+            "not a domain",
+            "rivale.de/blog",
+          ],
+        );
+        expect(result.added.map((a) => a.domain)).toEqual(["rivale.de"]);
+        expect(result.skipped).toEqual(
+          expect.arrayContaining([
+            { domain: "example.com", reason: "own" },
+            { domain: "tracked.de", reason: "already_tracked" },
+            { domain: "declined.de", reason: "declined" },
+            { domain: "not a domain", reason: "invalid" },
+            { domain: "rivale.de/blog", reason: "invalid" },
+          ]),
+        );
+        const rows = await db.select().from(trackedCompetitors);
+        expect(rows.filter((r) => r.domain === "rivale.de")).toHaveLength(1);
+        expect(fake.sent).toHaveLength(0);
+      });
+    });
+
+    it("refuses an empty list and more than 100 domains", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await expect(
+          discovery.addDiscoveredCompetitors(owner.id, project.cuid, []),
+        ).rejects.toMatchObject({
+          statusCode: 400,
+          data: { code: "invalid_domains" },
+        });
+        await expect(
+          discovery.addDiscoveredCompetitors(
+            owner.id,
+            project.cuid,
+            Array.from({ length: 101 }, (_, i) => `d${i}.de`),
+          ),
+        ).rejects.toMatchObject({
+          statusCode: 400,
+          data: { code: "too_many_domains" },
+        });
+      });
+    });
+  });
+});

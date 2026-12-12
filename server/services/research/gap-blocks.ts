@@ -1,0 +1,398 @@
+import { ServiceError } from "#server/services/errors";
+import { fetchRankedKeywords } from "#server/services/provider/calls/domain-research";
+import { domainResearchEstimate } from "#server/services/provider/calls/domain-research-price";
+import type { RankedKeywordItem } from "#server/services/provider/calls/domain-research-parse";
+import type { RankedKeywordsParams } from "#server/services/provider/calls/domain-research-request";
+import {
+  CostAboveMaxError,
+  ProviderError,
+} from "#server/services/provider/errors";
+import type { ProviderCallContext } from "#server/services/provider/types";
+import { SpendLimitReachedError } from "#server/services/spend/errors";
+import { GAP_BLOCK_ROWS } from "~~/shared/types/competitor-research";
+
+import { forOwner } from "./owner-amounts";
+
+/**
+ * Loads the ranked keywords of the compared domains in blocks (RANKH-53).
+ *
+ * A domain's list is its top rows by estimated traffic, no filters, loaded in
+ * blocks of `GAP_BLOCK_ROWS`. Every block is one request and one cache row, so
+ * a second comparison that shares a domain pays only for the blocks it does not
+ * hold, and a later block that fails leaves the earlier, paid blocks readable.
+ *
+ * The same walk runs two ways, only the fetcher differs:
+ *
+ *   run   calls the provider through the gateway, inside one running budget
+ *   peek  reads the cache only: estimate, reopen and export. Never pays.
+ *
+ * The order of a run is a chain of dependencies, and a paid call is never
+ * sent after one it depends on failed: the own domain's first block first (the
+ * gap is meaningless without it), then the competitors' first blocks, then each
+ * domain's remaining blocks one after the other (a block is only usable behind
+ * its predecessor). Domains run side by side.
+ */
+
+export type GapTarget = { host: string; role: "own" | "competitor" };
+
+export type BlockOutcome =
+  | {
+      kind: "ok";
+      rows: RankedKeywordItem[];
+      total: number | null;
+      /** Rows the block asked for; fewer rows back than this means the list ended. */
+      limit: number;
+      cached: boolean;
+      costUsd: number;
+      fetchedAt: Date;
+    }
+  | {
+      kind: "missing";
+      limit: number;
+      expectedUsd: number;
+      maxUsd: number;
+    }
+  | { kind: "error"; error: ServiceError }
+  | { kind: "skipped"; reason: "dependency" | "budget" | "halted" };
+
+export type BlockFetcher = (
+  host: string,
+  index: number,
+  limit: number,
+) => Promise<BlockOutcome>;
+
+export type Market = { nationalLocationCode: number; languageCode: string };
+
+export function blockParams(
+  market: Market,
+  host: string,
+  index: number,
+  limit: number,
+): RankedKeywordsParams {
+  return {
+    target: { host, path: "", scope: "subdomains" },
+    locationCode: market.nationalLocationCode,
+    languageCode: market.languageCode,
+    page: 1,
+    pageSize: limit,
+    offset: index * GAP_BLOCK_ROWS,
+  };
+}
+
+/** The rows block `index` asks for: a full block, or what is left of the wanted rows once the total is known. */
+export function blockLimit(
+  index: number,
+  rowsPerDomain: number,
+  total: number | null,
+): number {
+  if (index === 0) return GAP_BLOCK_ROWS;
+  const wanted = Math.min(rowsPerDomain, total ?? rowsPerDomain);
+  return Math.max(1, Math.min(GAP_BLOCK_ROWS, wanted - index * GAP_BLOCK_ROWS));
+}
+
+/** Blocks a domain needs in the worst case, before anything is known about it. */
+export function worstCaseBlocks(rowsPerDomain: number): number {
+  return Math.ceil(rowsPerDomain / GAP_BLOCK_ROWS);
+}
+
+/**
+ * The blocks behind the first one, once the first is known: none when the list
+ * ended inside it, otherwise up to the wanted rows (never beyond the total).
+ */
+export function remainingBlockIndices(
+  rowsPerDomain: number,
+  first: { rows: number; limit: number; total: number | null },
+): number[] {
+  if (first.rows < first.limit) return [];
+  const wanted = Math.min(rowsPerDomain, first.total ?? rowsPerDomain);
+  const count = Math.ceil(wanted / GAP_BLOCK_ROWS);
+  return Array.from({ length: Math.max(0, count - 1) }, (_, i) => i + 1);
+}
+
+export type DomainLoad = {
+  target: GapTarget;
+  /** Outcomes by block index; a block that was never considered has none. */
+  blocks: BlockOutcome[];
+  /** Blocks the walk planned, 0 until the first block is known. */
+  planned: number;
+};
+
+async function inPool<T>(
+  items: readonly T[],
+  size: number,
+  work: (item: T) => Promise<void>,
+): Promise<void> {
+  let next = 0;
+  const lane = async () => {
+    while (next < items.length) {
+      const item = items[next++]!;
+      await work(item);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(size, items.length) }, () => lane()),
+  );
+}
+
+/** Domains loaded side by side; the provider's request rate is the limit. */
+const PARALLEL_DOMAINS = 4;
+
+export async function loadGap(
+  targets: readonly GapTarget[],
+  rowsPerDomain: number,
+  fetcher: BlockFetcher,
+  options: { stopOnFailure: boolean },
+): Promise<DomainLoad[]> {
+  const loads: DomainLoad[] = targets.map((target) => ({
+    target,
+    blocks: [],
+    planned: 0,
+  }));
+  const isOk = (load: DomainLoad) => load.blocks[0]?.kind === "ok";
+  const first = async (load: DomainLoad) => {
+    load.blocks[0] = await fetcher(
+      load.target.host,
+      0,
+      blockLimit(0, rowsPerDomain, null),
+    );
+  };
+
+  const [own, ...competitors] = loads;
+  // 1. The own domain: nothing else is worth paying for without it.
+  await first(own!);
+  // 2. The competitors' first blocks.
+  if (options.stopOnFailure && !isOk(own!)) {
+    for (const load of competitors) {
+      load.blocks[0] = { kind: "skipped", reason: "dependency" };
+    }
+  } else {
+    await inPool(competitors, PARALLEL_DOMAINS, first);
+  }
+  // 3. The rest of every domain, one block after the other.
+  await inPool(loads, PARALLEL_DOMAINS, async (load) => {
+    const head = load.blocks[0];
+    if (head?.kind !== "ok") return;
+    const rest = remainingBlockIndices(rowsPerDomain, {
+      rows: head.rows.length,
+      limit: head.limit,
+      total: head.total,
+    });
+    load.planned = 1 + rest.length;
+    let broken = false;
+    for (const index of rest) {
+      if (broken && options.stopOnFailure) {
+        load.blocks[index] = { kind: "skipped", reason: "dependency" };
+        continue;
+      }
+      const outcome = await fetcher(
+        load.target.host,
+        index,
+        blockLimit(index, rowsPerDomain, head.total),
+      );
+      load.blocks[index] = outcome;
+      if (outcome.kind !== "ok") broken = true;
+    }
+  });
+  return loads;
+}
+
+export type DomainSummary = {
+  /** The usable list: the blocks from the start without a gap behind them. */
+  rows: RankedKeywordItem[];
+  status: "complete" | "partial" | "failed" | "not_loaded";
+  loadedRows: number;
+  totalRows: number | null;
+  truncated: boolean;
+  /** Blocks of the plan that are not in the usable list. */
+  missingBlocks: number;
+  error?: ServiceError;
+  /** Blocks a run still has to pay for to finish this domain, with their cost (peek mode). */
+  missingUsd: { expectedUsd: number; maxUsd: number; units: number };
+};
+
+/**
+ * What a walk gives for one domain. The list is the prefix of blocks that are
+ * all loaded: a block behind a missing one is paid and cached but left out
+ * until the gap is filled, because a list with a hole would read as keywords
+ * the domain does not rank for.
+ */
+export function summarizeDomain(
+  load: DomainLoad,
+  rowsPerDomain: number,
+): DomainSummary {
+  const head = load.blocks[0];
+  const rows: RankedKeywordItem[] = [];
+  let lastFull = true;
+  let prefix = 0;
+  for (let index = 0; index < load.blocks.length; index += 1) {
+    const block = load.blocks[index];
+    if (block?.kind !== "ok") break;
+    rows.push(...block.rows);
+    prefix += 1;
+    lastFull = block.rows.length >= block.limit;
+  }
+
+  const firstError = load.blocks.find(
+    (block): block is Extract<BlockOutcome, { kind: "error" }> =>
+      block?.kind === "error",
+  );
+  const missingUsd = { expectedUsd: 0, maxUsd: 0, units: 0 };
+  for (const block of load.blocks) {
+    if (block?.kind === "missing") {
+      missingUsd.expectedUsd += block.expectedUsd;
+      missingUsd.maxUsd += block.maxUsd;
+      missingUsd.units += 1;
+    }
+  }
+
+  if (head?.kind !== "ok") {
+    const blocksNeeded = worstCaseBlocks(rowsPerDomain);
+    return {
+      rows: [],
+      status: head?.kind === "error" ? "failed" : "not_loaded",
+      loadedRows: 0,
+      totalRows: null,
+      truncated: false,
+      missingBlocks: blocksNeeded,
+      ...(firstError ? { error: firstError.error } : {}),
+      missingUsd,
+    };
+  }
+
+  const planned = Math.max(load.planned, prefix);
+  const totalRows = head.total ?? (lastFull ? null : rows.length);
+  const complete = prefix >= planned;
+  return {
+    rows,
+    status: complete ? "complete" : "partial",
+    loadedRows: rows.length,
+    totalRows,
+    truncated: totalRows !== null ? rows.length < totalRows : lastFull,
+    missingBlocks: planned - prefix,
+    ...(firstError ? { error: firstError.error } : {}),
+    missingUsd,
+  };
+}
+
+// ------------------------------------------------------------------- fetchers
+
+/** A read of the cache: the block, or what it would cost. Never pays, writes no ledger entry. */
+export function peekFetcher(
+  ctx: ProviderCallContext,
+  market: Market,
+): BlockFetcher {
+  return async (host, index, limit) => {
+    const params = blockParams(market, host, index, limit);
+    const hit = await fetchRankedKeywords.peek(ctx, params);
+    if (hit) {
+      return {
+        kind: "ok",
+        rows: hit.data.rows,
+        total: hit.data.total,
+        limit,
+        cached: true,
+        costUsd: 0,
+        fetchedAt: hit.fetchedAt,
+      };
+    }
+    const price = domainResearchEstimate(limit);
+    return {
+      kind: "missing",
+      limit,
+      expectedUsd: price.expectedUsd,
+      maxUsd: price.maxUsd,
+    };
+  };
+}
+
+/**
+ * One running budget over every call of a run. A call holds its worst-case
+ * price while it is in flight and settles to what it really cost, failed calls
+ * included, so what the budget has spent is what the ledger holds for the run.
+ */
+export class RunBudget {
+  spentUsd = 0;
+  /** Set by an error that every further call would meet too. */
+  halted = false;
+  private heldUsd = 0;
+
+  constructor(private readonly ceilingUsd: number | undefined) {}
+
+  /** The call's ceiling and its settle step, or null when the worst case does not fit any more. */
+  hold(worstUsd: number): {
+    ceilingUsd: number | undefined;
+    settle(actualUsd: number): void;
+  } | null {
+    if (
+      this.ceilingUsd !== undefined &&
+      this.spentUsd + this.heldUsd + worstUsd > this.ceilingUsd + 1e-9
+    ) {
+      return null;
+    }
+    const ceilingUsd =
+      this.ceilingUsd === undefined
+        ? undefined
+        : this.ceilingUsd - this.spentUsd - this.heldUsd;
+    this.heldUsd += worstUsd;
+    let settled = false;
+    return {
+      ceilingUsd,
+      settle: (actualUsd) => {
+        if (settled) return;
+        settled = true;
+        this.heldUsd -= worstUsd;
+        this.spentUsd += actualUsd;
+      },
+    };
+  }
+}
+
+/** Errors that every further call of the run would meet as well. */
+function isHaltingError(error: unknown): boolean {
+  if (error instanceof SpendLimitReachedError) return true;
+  if (error instanceof CostAboveMaxError) return true;
+  return (
+    error instanceof ProviderError &&
+    (error.code === "provider_out_of_balance" ||
+      error.code === "provider_rate_limited" ||
+      error.code === "provider_not_configured")
+  );
+}
+
+export function runFetcher(
+  ctx: ProviderCallContext,
+  market: Market,
+  budget: RunBudget,
+  amountsVisible: boolean,
+): BlockFetcher {
+  return async (host, index, limit) => {
+    if (budget.halted) return { kind: "skipped", reason: "halted" };
+    const params = blockParams(market, host, index, limit);
+    // What this block would cost now: 0 when the cache holds it.
+    const estimate = await fetchRankedKeywords.estimate(ctx, params);
+    const hold = budget.hold(estimate.maxUsd);
+    if (!hold) return { kind: "skipped", reason: "budget" };
+    try {
+      const result = await fetchRankedKeywords(ctx, params, {
+        maxCostUsd: hold.ceilingUsd,
+      });
+      hold.settle(result.costUsd);
+      return {
+        kind: "ok",
+        rows: result.data.rows,
+        total: result.data.total,
+        limit,
+        cached: result.cached,
+        costUsd: result.costUsd,
+        fetchedAt: result.fetchedAt,
+      };
+    } catch (error) {
+      // A failed call may still have been billed; the budget counts it.
+      hold.settle(error instanceof ProviderError ? error.billedUsd : 0);
+      if (isHaltingError(error)) budget.halted = true;
+      const owner = forOwner(error, amountsVisible);
+      if (owner instanceof ServiceError) return { kind: "error", error: owner };
+      throw owner;
+    }
+  };
+}

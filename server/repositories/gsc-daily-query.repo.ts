@@ -308,6 +308,71 @@ export async function aggregatedQueriesByDateRange(
     .execute()) as AggregatedQueryRow[];
 }
 
+export type QueryImpressionsRow = {
+  query: string;
+  impressions: number;
+  clicks: number;
+  /** Impression-weighted average position; null when no impressions. */
+  position: number | null;
+};
+
+/** Queries per `IN` list: far below the driver's parameter limit. */
+const QUERY_BATCH = 1000;
+
+/**
+ * Impressions, clicks and the impression-weighted position of the given
+ * queries over a date range (`gsc_daily_query`, all countries), for the keyword
+ * gap (RANKH-53). One query per 1,000 queries, on the index
+ * `(project_gsc_property_id, query, date)`; the date range is required, so no
+ * call scans the whole history.
+ *
+ * `queries` are compared as stored: Search Console writes them lower case and
+ * with single spaces, which is what `normalizeProjectKeywordQuery` produces,
+ * so callers pass normalised queries. A query without a single impression in
+ * the range is not returned: "no row" and "no impressions" mean the same.
+ */
+export async function impressionsByQueries(
+  propertyIds: number[],
+  queries: string[],
+  startDate: string,
+  endDate: string,
+): Promise<QueryImpressionsRow[]> {
+  if (propertyIds.length === 0 || queries.length === 0) return [];
+  const found: QueryImpressionsRow[] = [];
+  for (let i = 0; i < queries.length; i += QUERY_BATCH) {
+    const rows = await db
+      .select({
+        query: gscDailyQuery.query,
+        impressions: sql<string>`SUM(${gscDailyQuery.impressions})`,
+        clicks: sql<string>`SUM(${gscDailyQuery.clicks})`,
+        position: sql<string | null>`
+          SUM(${gscDailyQuery.position} * ${gscDailyQuery.impressions}) * 1.0 /
+          NULLIF(SUM(${gscDailyQuery.impressions}), 0)
+        `,
+      })
+      .from(gscDailyQuery)
+      .where(
+        and(
+          inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+          inArray(gscDailyQuery.query, queries.slice(i, i + QUERY_BATCH)),
+          gte(gscDailyQuery.date, startDate),
+          lte(gscDailyQuery.date, endDate),
+        ),
+      )
+      .groupBy(gscDailyQuery.query)
+      .having(sql`SUM(${gscDailyQuery.impressions}) > 0`);
+    for (const row of rows) {
+      found.push({
+        query: row.query,
+        impressions: Number(row.impressions),
+        clicks: Number(row.clicks),
+        position: row.position === null ? null : Number(row.position),
+      });
+    }
+  }
+  return found;
+}
+
 export type AggregatedQueryPageRow = {
   query: string;
   pageId: number | null;

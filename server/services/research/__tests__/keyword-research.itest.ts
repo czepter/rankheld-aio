@@ -30,12 +30,10 @@ import { describeIntegration, withCleanDb } from "#server/test/harness";
 const mocks = vi.hoisted(() => ({ sendEmail: vi.fn(async () => undefined) }));
 vi.mock("#server/emails/send", () => ({ sendEmail: mocks.sendEmail }));
 
-const { runDailyMaintenance } = await import(
-  "#server/services/provider/maintenance"
-);
-const { setProjectSpendLimit } = await import(
-  "#server/services/spend/project-spend"
-);
+const { runDailyMaintenance } =
+  await import("#server/services/provider/maintenance");
+const { setProjectSpendLimit } =
+  await import("#server/services/spend/project-spend");
 const research = await import("../keyword-research");
 const metrics = await import("../keyword-metrics");
 const exporter = await import("../keyword-research-export");
@@ -48,8 +46,14 @@ let labsRows: (path: string, keyword: string, limit: number) => string[] = (
   _path,
   keyword,
   limit,
-) => Array.from({ length: Math.min(limit, 12) }, (_, i) => `${keyword} ${path_i(i)}`);
-let adsVolume: (keyword: string) => Record<string, unknown> | null = (keyword) => ({
+) =>
+  Array.from(
+    { length: Math.min(limit, 12) },
+    (_, i) => `${keyword} ${path_i(i)}`,
+  );
+let adsVolume: (keyword: string) => Record<string, unknown> | null = (
+  keyword,
+) => ({
   keyword,
   search_volume: 10,
   cpc: 0.5,
@@ -93,7 +97,9 @@ function answer(items: unknown[], cost: number) {
 
 const transport: DataForSeoTransport = async (request) => {
   const path = new URL(request.url).pathname;
-  const body = (JSON.parse(request.body ?? "[]") as Record<string, unknown>[])[0]!;
+  const body = (
+    JSON.parse(request.body ?? "[]") as Record<string, unknown>[]
+  )[0]!;
   sent.push({ path, body });
 
   if (path.endsWith("/keyword_overview/live")) {
@@ -113,10 +119,9 @@ const transport: DataForSeoTransport = async (request) => {
   ) {
     const keyword = (body.keyword ?? (body.keywords as string[])[0]) as string;
     const names = labsRows(path, keyword, body.limit as number);
-    const items =
-      path.endsWith("/related_keywords/live")
-        ? names.map((n, i) => ({ keyword_data: labsItem(n, i), depth: 1 }))
-        : names.map((n, i) => labsItem(n, i));
+    const items = path.endsWith("/related_keywords/live")
+      ? names.map((n, i) => ({ keyword_data: labsItem(n, i), depth: 1 }))
+      : names.map((n, i) => labsItem(n, i));
     return { status: 200, json: answer(items, 0.012 + 0.00012 * items.length) };
   }
   if (path.endsWith("/keywords_for_keywords/live")) {
@@ -132,8 +137,18 @@ const transport: DataForSeoTransport = async (request) => {
             status_code: 20000,
             cost: 0.09,
             result: [
-              { keyword: `${keyword} ads one`, search_volume: 500, cpc: 1.2, competition_index: 55 },
-              { keyword: `${keyword} ads two`, search_volume: 0, cpc: null, competition_index: null },
+              {
+                keyword: `${keyword} ads one`,
+                search_volume: 500,
+                cpc: 1.2,
+                competition_index: 55,
+              },
+              {
+                keyword: `${keyword} ads two`,
+                search_volume: 0,
+                cpc: null,
+                competition_index: null,
+              },
             ],
           },
         ],
@@ -151,7 +166,12 @@ const transport: DataForSeoTransport = async (request) => {
         status_code: 20000,
         cost: 0.09,
         tasks: [
-          { id: `vol-${sent.length}`, status_code: 20000, cost: 0.09, result: rows },
+          {
+            id: `vol-${sent.length}`,
+            status_code: 20000,
+            cost: 0.09,
+            result: rows,
+          },
         ],
       },
     };
@@ -213,7 +233,10 @@ const savedEnv = {
 beforeEach(async () => {
   sent = [];
   labsRows = (_path, keyword, limit) =>
-    Array.from({ length: Math.min(limit, 12) }, (_, i) => `${keyword} ${path_i(i)}`);
+    Array.from(
+      { length: Math.min(limit, 12) },
+      (_, i) => `${keyword} ${path_i(i)}`,
+    );
   adsVolume = (keyword) => ({
     keyword,
     search_volume: 10,
@@ -246,7 +269,8 @@ const search = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const cheapestPaths = (paths: string[]) => paths.map((p) => p.split("/").at(-2));
+const cheapestPaths = (paths: string[]) =>
+  paths.map((p) => p.split("/").at(-2));
 
 describeIntegration("keyword research", () => {
   describe("estimate and run", () => {
@@ -318,7 +342,9 @@ describeIntegration("keyword research", () => {
 
         const entries = await db.select().from(providerCostEntries);
         expect(entries).toHaveLength(5);
-        expect(entries.every((e) => e.feature === "keyword_research")).toBe(true);
+        expect(entries.every((e) => e.feature === "keyword_research")).toBe(
+          true,
+        );
         expect(entries.every((e) => e.cached === false)).toBe(true);
       });
     });
@@ -326,10 +352,18 @@ describeIntegration("keyword research", () => {
     it("answers a repeat from the cache: no call, only free cached ledger entries, one history row", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const first = await research.runKeywordResearch(owner.id, project.cuid, search());
+        const first = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search(),
+        );
         const callsAfterFirst = sent.length;
 
-        const second = await research.runKeywordResearch(owner.id, project.cuid, search());
+        const second = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search(),
+        );
 
         expect(sent).toHaveLength(callsAfterFirst);
         expect(second.costUsd).toBe(0);
@@ -351,7 +385,11 @@ describeIntegration("keyword research", () => {
         const { owner, project } = await setup();
         await research.runKeywordResearch(owner.id, project.cuid, search());
 
-        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, search());
+        const estimate = await research.estimateKeywordResearch(
+          owner.id,
+          project.cuid,
+          search(),
+        );
 
         expect(estimate.expectedUsd).toBe(0);
         expect(estimate.maxUsd).toBe(0);
@@ -362,8 +400,18 @@ describeIntegration("keyword research", () => {
     it("switching 'group variants' costs nothing and adds no history row", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        labsRows = (_p, k) => [`${k} a b`, `${k} b a`, `${k} c`, `${k} d`, `${k} e`];
-        await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x" }));
+        labsRows = (_p, k) => [
+          `${k} a b`,
+          `${k} b a`,
+          `${k} c`,
+          `${k} d`,
+          `${k} e`,
+        ];
+        await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x" }),
+        );
         const calls = sent.length;
 
         const grouped = await research.runKeywordResearch(
@@ -384,28 +432,60 @@ describeIntegration("keyword research", () => {
     it("doubles the Labs price, sends the flag and keeps it with the kept metrics", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const plain = await research.estimateKeywordResearch(owner.id, project.cuid, search({ seeds: "x", source: "phrase" }));
-        const refined = await research.estimateKeywordResearch(owner.id, project.cuid, search({ seeds: "x", source: "phrase", clickstream: true }));
+        const plain = await research.estimateKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x", source: "phrase" }),
+        );
+        const refined = await research.estimateKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x", source: "phrase", clickstream: true }),
+        );
         expect(refined.expectedUsd).toBeCloseTo(plain.expectedUsd * 2, 6);
         expect(refined.assumptions.map((a) => a.key)).toContain("clickstream");
 
-        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x", source: "phrase", clickstream: true }));
+        const run = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x", source: "phrase", clickstream: true }),
+        );
 
-        expect(sent.every((s) => s.body.include_clickstream_data === true)).toBe(true);
+        expect(
+          sent.every((s) => s.body.include_clickstream_data === true),
+        ).toBe(true);
         expect(run.clickstream).toBe(true);
-        await metrics.keepResearchMetrics(owner.id, project.cuid, { searchCuid: run.search.cuid, seed: "x", keywords: ["x idea0"] });
-        expect((await db.select().from(projectKeywordMetrics))[0]!.clickstream).toBe(true);
+        await metrics.keepResearchMetrics(owner.id, project.cuid, {
+          searchCuid: run.search.cuid,
+          seed: "x",
+          keywords: ["x idea0"],
+        });
+        expect(
+          (await db.select().from(projectKeywordMetrics))[0]!.clickstream,
+        ).toBe(true);
       });
     });
 
     it("sends no flag when off, and flags the related price as unverified when on", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x", source: "phrase" }));
-        expect(sent.some((s) => "include_clickstream_data" in s.body)).toBe(false);
+        await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x", source: "phrase" }),
+        );
+        expect(sent.some((s) => "include_clickstream_data" in s.body)).toBe(
+          false,
+        );
 
-        const related = await research.estimateKeywordResearch(owner.id, project.cuid, search({ seeds: "y", source: "related", clickstream: true }));
-        expect(related.assumptions.map((a) => a.key)).toContain("priceUnverified");
+        const related = await research.estimateKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "y", source: "related", clickstream: true }),
+        );
+        expect(related.assumptions.map((a) => a.key)).toContain(
+          "priceUnverified",
+        );
       });
     });
   });
@@ -414,9 +494,14 @@ describeIntegration("keyword research", () => {
     it("adds one related call when fewer than 5 rows come back", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        labsRows = (path, k) => (path.includes("related") ? [`${k} r1`, `${k} r2`] : [`${k} s1`]);
+        labsRows = (path, k) =>
+          path.includes("related") ? [`${k} r1`, `${k} r2`] : [`${k} s1`];
 
-        const result = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "solo" }));
+        const result = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "solo" }),
+        );
 
         const related = sent.filter((s) => s.path.includes("related_keywords"));
         expect(related).toHaveLength(1);
@@ -434,9 +519,15 @@ describeIntegration("keyword research", () => {
         const { owner, project } = await setup();
         labsRows = (_p, k) => Array.from({ length: 5 }, (_, i) => `${k} n${i}`);
 
-        await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "solo" }));
+        await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "solo" }),
+        );
 
-        expect(sent.some((s) => s.path.includes("related_keywords"))).toBe(false);
+        expect(sent.some((s) => s.path.includes("related_keywords"))).toBe(
+          false,
+        );
       });
     });
 
@@ -453,7 +544,9 @@ describeIntegration("keyword research", () => {
         // 2 lists of 75 rows + overview of 1 keyword; related (75 rows) is only possible.
         expect(estimate.expectedUsd).toBeCloseTo(2 * 0.021 + 0.01212, 6);
         expect(estimate.maxUsd).toBeCloseTo(estimate.expectedUsd + 0.021, 6);
-        expect(estimate.assumptions.map((a) => a.key)).toContain("relatedMayFollow");
+        expect(estimate.assumptions.map((a) => a.key)).toContain(
+          "relatedMayFollow",
+        );
       });
     });
 
@@ -461,10 +554,19 @@ describeIntegration("keyword research", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
 
-        await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x", source: "related", limit: 300 }));
+        await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x", source: "related", limit: 300 }),
+        );
 
-        expect(cheapestPaths(sent.map((s) => s.path)).sort()).toEqual(["keyword_overview", "related_keywords"]);
-        expect(sent.find((s) => s.path.includes("related"))!.body.limit).toBe(300);
+        expect(cheapestPaths(sent.map((s) => s.path)).sort()).toEqual([
+          "keyword_overview",
+          "related_keywords",
+        ]);
+        expect(sent.find((s) => s.path.includes("related"))!.body.limit).toBe(
+          300,
+        );
       });
     });
   });
@@ -475,7 +577,11 @@ describeIntegration("keyword research", () => {
         const { owner, project } = await setup();
         for (const seeds of ["*", "* *"]) {
           await expect(
-            research.runKeywordResearch(owner.id, project.cuid, search({ seeds })),
+            research.runKeywordResearch(
+              owner.id,
+              project.cuid,
+              search({ seeds }),
+            ),
           ).rejects.toMatchObject({
             statusCode: 400,
             data: { code: "wildcard_needs_word" },
@@ -503,7 +609,9 @@ describeIntegration("keyword research", () => {
           search({ seeds: "best * for dogs" }),
         );
 
-        const lists = sent.filter((s) => s.path.includes("keyword_suggestions"));
+        const lists = sent.filter((s) =>
+          s.path.includes("keyword_suggestions"),
+        );
         expect(lists).toHaveLength(1);
         expect(lists[0]!.body.keyword).toBe("best for dogs");
         expect(lists[0]!.body.limit).toBe(150);
@@ -526,9 +634,16 @@ describeIntegration("keyword research", () => {
           research.runKeywordResearch(
             owner.id,
             project.cuid,
-            search({ seeds: "best * for dogs", locationCode: PERU, languageCode: "es" }),
+            search({
+              seeds: "best * for dogs",
+              locationCode: PERU,
+              languageCode: "es",
+            }),
           ),
-        ).rejects.toMatchObject({ statusCode: 422, data: { code: "wildcard_not_supported" } });
+        ).rejects.toMatchObject({
+          statusCode: 422,
+          data: { code: "wildcard_not_supported" },
+        });
       });
     });
   });
@@ -565,8 +680,20 @@ describeIntegration("keyword research", () => {
         );
 
         const [zero, nothing] = result.seeds[0]!.rows;
-        expect(zero).toMatchObject({ volume: 0, cpc: 0, difficulty: null, intent: null });
-        expect(nothing).toMatchObject({ volume: null, cpc: null, competition: null, difficulty: null, intent: null, monthlySearches: null });
+        expect(zero).toMatchObject({
+          volume: 0,
+          cpc: 0,
+          difficulty: null,
+          intent: null,
+        });
+        expect(nothing).toMatchObject({
+          volume: null,
+          cpc: null,
+          competition: null,
+          difficulty: null,
+          intent: null,
+          monthlySearches: null,
+        });
       });
     });
   });
@@ -592,8 +719,12 @@ describeIntegration("keyword research", () => {
         );
 
         expect(result.coverage).toBe("basic");
-        expect(sent.some((s) => s.path.includes("dataforseo_labs"))).toBe(false);
-        const ideas = sent.find((s) => s.path.includes("keywords_for_keywords"))!;
+        expect(sent.some((s) => s.path.includes("dataforseo_labs"))).toBe(
+          false,
+        );
+        const ideas = sent.find((s) =>
+          s.path.includes("keywords_for_keywords"),
+        )!;
         expect(ideas.body.location_code).toBe(PERU);
         const rows = result.seeds[0]!.rows;
         expect(rows[0]).toMatchObject({
@@ -605,17 +736,32 @@ describeIntegration("keyword research", () => {
           intent: null,
         });
         // A real 0 stays 0 and a missing CPC stays empty.
-        expect(rows[1]).toMatchObject({ volume: 0, cpc: null, competition: null });
-        expect(result.seeds[0]!.overview).toMatchObject({ volume: 10, difficulty: null, intent: null });
+        expect(rows[1]).toMatchObject({
+          volume: 0,
+          cpc: null,
+          competition: null,
+        });
+        expect(result.seeds[0]!.overview).toMatchObject({
+          volume: 10,
+          difficulty: null,
+          intent: null,
+        });
       });
     });
 
     it("treats a country the locations sync has not covered as basic", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await db.update(dataforseoLocations).set({ labsLanguageCodes: null }).where(eq(dataforseoLocations.locationCode, DE));
+        await db
+          .update(dataforseoLocations)
+          .set({ labsLanguageCodes: null })
+          .where(eq(dataforseoLocations.locationCode, DE));
 
-        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, search({ seeds: "x" }));
+        const estimate = await research.estimateKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x" }),
+        );
 
         expect(estimate.coverage).toBe("basic");
       });
@@ -624,7 +770,11 @@ describeIntegration("keyword research", () => {
     it("treats a language the provider does not cover as basic", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, search({ seeds: "x", languageCode: "fr" }));
+        const estimate = await research.estimateKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x", languageCode: "fr" }),
+        );
         expect(estimate.coverage).toBe("basic");
       });
     });
@@ -634,7 +784,13 @@ describeIntegration("keyword research", () => {
     it("replaces volume, CPC and competition with local values and keeps difficulty and intent national", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        labsRows = (_p, k) => [`${k} one`, `${k} two`, `${k} three`, `${k} four`, `${k} five`];
+        labsRows = (_p, k) => [
+          `${k} one`,
+          `${k} two`,
+          `${k} three`,
+          `${k} four`,
+          `${k} five`,
+        ];
         adsVolume = (keyword) =>
           keyword.endsWith("two")
             ? null
@@ -654,7 +810,9 @@ describeIntegration("keyword research", () => {
 
         const labs = sent.filter((s) => s.path.includes("dataforseo_labs"));
         expect(labs.every((s) => s.body.location_code === DE)).toBe(true);
-        const local = sent.filter((s) => s.path.endsWith("/search_volume/live"));
+        const local = sent.filter((s) =>
+          s.path.endsWith("/search_volume/live"),
+        );
         expect(local).toHaveLength(1);
         expect(local[0]!.body.location_code).toBe(JENA);
 
@@ -664,7 +822,9 @@ describeIntegration("keyword research", () => {
           nationalLocationName: "Germany",
           isLocal: true,
         });
-        const byKeyword = new Map(result.seeds[0]!.rows.map((r) => [r.keyword, r]));
+        const byKeyword = new Map(
+          result.seeds[0]!.rows.map((r) => [r.keyword, r]),
+        );
         expect(byKeyword.get("hotel one")).toMatchObject({
           volume: 7,
           cpc: 0.9,
@@ -703,15 +863,29 @@ describeIntegration("keyword research", () => {
         const { owner, project } = await setup();
         setDataForSeoTransport(async (request) => {
           if (new URL(request.url).pathname.endsWith("/search_volume/live")) {
-            return { status: 200, json: { status_code: 50000, tasks: [{ status_code: 50000, status_message: "boom", cost: 0 }] } };
+            return {
+              status: 200,
+              json: {
+                status_code: 50000,
+                tasks: [
+                  { status_code: 50000, status_message: "boom", cost: 0 },
+                ],
+              },
+            };
           }
           return transport(request);
         });
 
-        const result = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "hotel", locationCode: JENA }));
+        const result = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "hotel", locationCode: JENA }),
+        );
 
         expect(result.localVolumeError).toBeDefined();
-        expect(result.seeds[0]!.rows.every((r) => r.volume === null)).toBe(true);
+        expect(result.seeds[0]!.rows.every((r) => r.volume === null)).toBe(
+          true,
+        );
       });
     });
   });
@@ -720,15 +894,48 @@ describeIntegration("keyword research", () => {
     it("marks a keyword tracked on mobile only, in the same market", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        labsRows = (_p, k) => [`${k} one`, `${k} two`, `${k} three`, `${k} four`, `${k} five`];
-        const mobile = await makeSerpKeyword({ keyword: "hotel one", normalizedKeyword: "hotel one", locationCode: DE, languageCode: "de", device: "mobile" });
-        await makeTrackedKeyword({ projectId: project.id, serpKeywordId: mobile.id, keyword: "hotel one", normalizedKeyword: "hotel one" });
-        const other = await makeSerpKeyword({ keyword: "hotel two", normalizedKeyword: "hotel two", locationCode: 2840, languageCode: "en" });
-        await makeTrackedKeyword({ projectId: project.id, serpKeywordId: other.id, keyword: "hotel two", normalizedKeyword: "hotel two" });
+        labsRows = (_p, k) => [
+          `${k} one`,
+          `${k} two`,
+          `${k} three`,
+          `${k} four`,
+          `${k} five`,
+        ];
+        const mobile = await makeSerpKeyword({
+          keyword: "hotel one",
+          normalizedKeyword: "hotel one",
+          locationCode: DE,
+          languageCode: "de",
+          device: "mobile",
+        });
+        await makeTrackedKeyword({
+          projectId: project.id,
+          serpKeywordId: mobile.id,
+          keyword: "hotel one",
+          normalizedKeyword: "hotel one",
+        });
+        const other = await makeSerpKeyword({
+          keyword: "hotel two",
+          normalizedKeyword: "hotel two",
+          locationCode: 2840,
+          languageCode: "en",
+        });
+        await makeTrackedKeyword({
+          projectId: project.id,
+          serpKeywordId: other.id,
+          keyword: "hotel two",
+          normalizedKeyword: "hotel two",
+        });
 
-        const result = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "hotel" }));
+        const result = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "hotel" }),
+        );
 
-        const byKeyword = new Map(result.seeds[0]!.rows.map((r) => [r.keyword, r.isTracked]));
+        const byKeyword = new Map(
+          result.seeds[0]!.rows.map((r) => [r.keyword, r.isTracked]),
+        );
         expect(byKeyword.get("hotel one")).toBe(true);
         expect(byKeyword.get("hotel two")).toBe(false);
       });
@@ -740,8 +947,13 @@ describeIntegration("keyword research", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         await expect(
-          research.runKeywordResearch(owner.id, project.cuid, search(), { maxCostUsd: 0.01 }),
-        ).rejects.toMatchObject({ statusCode: 422, data: { code: "cost_above_max" } });
+          research.runKeywordResearch(owner.id, project.cuid, search(), {
+            maxCostUsd: 0.01,
+          }),
+        ).rejects.toMatchObject({
+          statusCode: 422,
+          data: { code: "cost_above_max" },
+        });
         expect(sent).toHaveLength(0);
         expect(await db.select().from(researchSearches)).toHaveLength(0);
       });
@@ -750,8 +962,17 @@ describeIntegration("keyword research", () => {
     it("accepts the estimate's own maxUsd", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const estimate = await research.estimateKeywordResearch(owner.id, project.cuid, search());
-        const result = await research.runKeywordResearch(owner.id, project.cuid, search(), { maxCostUsd: estimate.maxUsd });
+        const estimate = await research.estimateKeywordResearch(
+          owner.id,
+          project.cuid,
+          search(),
+        );
+        const result = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search(),
+          { maxCostUsd: estimate.maxUsd },
+        );
         expect(result.seeds).toHaveLength(2);
       });
     });
@@ -759,12 +980,24 @@ describeIntegration("keyword research", () => {
     it("answers 402 spend_limit_reached for a project over its limit and calls nothing", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await db.insert(user).values({ id: "admin-1", name: "Admin", email: "admin@example.com", emailVerified: true, role: "admin" }).onConflictDoNothing();
+        await db
+          .insert(user)
+          .values({
+            id: "admin-1",
+            name: "Admin",
+            email: "admin@example.com",
+            emailVerified: true,
+            role: "admin",
+          })
+          .onConflictDoNothing();
         await setProjectSpendLimit("admin-1", project.cuid, 0.01);
 
         await expect(
           research.runKeywordResearch(owner.id, project.cuid, search()),
-        ).rejects.toMatchObject({ statusCode: 402, data: { code: "spend_limit_reached" } });
+        ).rejects.toMatchObject({
+          statusCode: 402,
+          data: { code: "spend_limit_reached" },
+        });
         expect(sent).toHaveLength(0);
       });
     });
@@ -775,7 +1008,10 @@ describeIntegration("keyword research", () => {
         process.env.DATAFORSEO_LOGIN = "";
         await expect(
           research.runKeywordResearch(owner.id, project.cuid, search()),
-        ).rejects.toMatchObject({ statusCode: 503, data: { code: "provider_not_configured" } });
+        ).rejects.toMatchObject({
+          statusCode: 503,
+          data: { code: "provider_not_configured" },
+        });
       });
     });
 
@@ -783,19 +1019,37 @@ describeIntegration("keyword research", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         setDataForSeoTransport(async (request) => {
-          const body = JSON.parse(request.body ?? "[]")[0] as Record<string, unknown>;
-          const keyword = (body.keyword ?? (body.keywords as string[])[0]) as string;
+          const body = JSON.parse(request.body ?? "[]")[0] as Record<
+            string,
+            unknown
+          >;
+          const keyword = (body.keyword ??
+            (body.keywords as string[])[0]) as string;
           if (keyword === "bad" && !request.url.includes("overview")) {
-            return { status: 200, json: { status_code: 20000, tasks: [{ status_code: 40501, status_message: "invalid", cost: 0 }] } };
+            return {
+              status: 200,
+              json: {
+                status_code: 20000,
+                tasks: [
+                  { status_code: 40501, status_message: "invalid", cost: 0 },
+                ],
+              },
+            };
           }
           return transport(request);
         });
 
-        const result = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "good\nbad" }));
+        const result = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "good\nbad" }),
+        );
 
         expect(result.seeds[0]!.error).toBeUndefined();
         expect(result.seeds[0]!.rows.length).toBeGreaterThan(0);
-        expect(result.seeds[1]!.error).toMatchObject({ code: "provider_failed" });
+        expect(result.seeds[1]!.error).toMatchObject({
+          code: "provider_failed",
+        });
         expect(result.seeds[1]!.rows).toEqual([]);
       });
     });
@@ -803,9 +1057,36 @@ describeIntegration("keyword research", () => {
     it("rejects 150/300/500 violations, sources and a sixth seed", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await expect(research.runKeywordResearch(owner.id, project.cuid, search({ limit: 200 }))).rejects.toMatchObject({ statusCode: 400, data: { code: "invalid_limit" } });
-        await expect(research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "a,b,c,d,e,f" }))).rejects.toMatchObject({ statusCode: 400, data: { code: "too_many_seeds" } });
-        await expect(research.runKeywordResearch(owner.id, project.cuid, search({ locationCode: 999 }))).rejects.toMatchObject({ statusCode: 400, data: { code: "unknown_location" } });
+        await expect(
+          research.runKeywordResearch(
+            owner.id,
+            project.cuid,
+            search({ limit: 200 }),
+          ),
+        ).rejects.toMatchObject({
+          statusCode: 400,
+          data: { code: "invalid_limit" },
+        });
+        await expect(
+          research.runKeywordResearch(
+            owner.id,
+            project.cuid,
+            search({ seeds: "a,b,c,d,e,f" }),
+          ),
+        ).rejects.toMatchObject({
+          statusCode: 400,
+          data: { code: "too_many_seeds" },
+        });
+        await expect(
+          research.runKeywordResearch(
+            owner.id,
+            project.cuid,
+            search({ locationCode: 999 }),
+          ),
+        ).rejects.toMatchObject({
+          statusCode: 400,
+          data: { code: "unknown_location" },
+        });
         expect(sent).toHaveLength(0);
       });
     });
@@ -816,12 +1097,29 @@ describeIntegration("keyword research", () => {
         const stranger = await makeUser();
         const calls = [
           () => research.suggestSeeds(stranger.id, project.cuid),
-          () => research.estimateKeywordResearch(stranger.id, project.cuid, search()),
-          () => research.runKeywordResearch(stranger.id, project.cuid, search()),
+          () =>
+            research.estimateKeywordResearch(
+              stranger.id,
+              project.cuid,
+              search(),
+            ),
+          () =>
+            research.runKeywordResearch(stranger.id, project.cuid, search()),
           () => research.listResearchSearches(stranger.id, project.cuid),
           () => research.openResearchSearch(stranger.id, project.cuid, "x"),
-          () => metrics.keepResearchMetrics(stranger.id, project.cuid, { searchCuid: "x", seed: "x", keywords: ["a"] }),
-          () => exporter.exportKeywordResearch(stranger.id, project.cuid, { searchCuid: "x", seed: "x", format: "csv", locale: "en" }),
+          () =>
+            metrics.keepResearchMetrics(stranger.id, project.cuid, {
+              searchCuid: "x",
+              seed: "x",
+              keywords: ["a"],
+            }),
+          () =>
+            exporter.exportKeywordResearch(stranger.id, project.cuid, {
+              searchCuid: "x",
+              seed: "x",
+              format: "csv",
+              locale: "en",
+            }),
         ];
         for (const call of calls) {
           await expect(call()).rejects.toMatchObject({ statusCode: 404 });
@@ -834,9 +1132,15 @@ describeIntegration("keyword research", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         const second = await makeProject({ userId: owner.id });
-        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x" }));
+        const run = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x" }),
+        );
 
-        await expect(research.openResearchSearch(owner.id, second.cuid, run.search.cuid)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(
+          research.openResearchSearch(owner.id, second.cuid, run.search.cuid),
+        ).rejects.toMatchObject({ statusCode: 404 });
       });
     });
   });
@@ -845,17 +1149,34 @@ describeIntegration("keyword research", () => {
     it("keeps 20 searches; the 21st removes the oldest", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const first = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "seed 0", source: "phrase" }));
+        const first = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "seed 0", source: "phrase" }),
+        );
         for (let i = 1; i <= 20; i += 1) {
-          await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: `seed ${i}`, source: "phrase" }));
+          await research.runKeywordResearch(
+            owner.id,
+            project.cuid,
+            search({ seeds: `seed ${i}`, source: "phrase" }),
+          );
         }
 
-        const list = await research.listResearchSearches(owner.id, project.cuid);
+        const list = await research.listResearchSearches(
+          owner.id,
+          project.cuid,
+        );
 
         expect(list).toHaveLength(20);
         expect(list.map((s) => s.cuid)).not.toContain(first.search.cuid);
         expect(list[0]!.seeds).toEqual(["seed 20"]);
-        expect(list[0]).toMatchObject({ locationCode: DE, languageCode: "de", limit: 150, source: "phrase", clickstream: false });
+        expect(list[0]).toMatchObject({
+          locationCode: DE,
+          languageCode: "de",
+          limit: 150,
+          source: "phrase",
+          clickstream: false,
+        });
         expect(list[0]!.cachedUntil).not.toBeNull();
         expect(await db.select().from(researchSearches)).toHaveLength(20);
       });
@@ -864,38 +1185,61 @@ describeIntegration("keyword research", () => {
     it("reopens from the cache for free", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const run = await research.runKeywordResearch(owner.id, project.cuid, search());
+        const run = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search(),
+        );
         const calls = sent.length;
         const ledger = (await db.select().from(providerCostEntries)).length;
 
-        const opened = await research.openResearchSearch(owner.id, project.cuid, run.search.cuid);
+        const opened = await research.openResearchSearch(
+          owner.id,
+          project.cuid,
+          run.search.cuid,
+        );
 
         expect(opened.expired).toBe(false);
         if (opened.expired) return;
         expect(sent).toHaveLength(calls);
         expect(opened.result.costUsd).toBe(0);
         expect(opened.result.seeds.every((s) => s.cached)).toBe(true);
-        expect(opened.result.seeds.map((s) => s.rows.length)).toEqual(run.seeds.map((s) => s.rows.length));
+        expect(opened.result.seeds.map((s) => s.rows.length)).toEqual(
+          run.seeds.map((s) => s.rows.length),
+        );
         // A read leaves no ledger entry.
-        expect(await db.select().from(providerCostEntries)).toHaveLength(ledger);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(
+          ledger,
+        );
       });
     });
 
     it("offers the estimate and sends nothing once the answers are gone", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const run = await research.runKeywordResearch(owner.id, project.cuid, search());
+        const run = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search(),
+        );
         await db.delete(providerResponseCache);
         await clearRedis();
         const calls = sent.length;
 
-        const opened = await research.openResearchSearch(owner.id, project.cuid, run.search.cuid);
+        const opened = await research.openResearchSearch(
+          owner.id,
+          project.cuid,
+          run.search.cuid,
+        );
 
         expect(opened.expired).toBe(true);
         if (!opened.expired) return;
         expect(opened.estimate.expectedUsd).toBeGreaterThan(0);
         expect(sent).toHaveLength(calls);
-        const [list] = await research.listResearchSearches(owner.id, project.cuid);
+        const [list] = await research.listResearchSearches(
+          owner.id,
+          project.cuid,
+        );
         expect(list!.cachedUntil).not.toBeNull();
       });
     });
@@ -903,10 +1247,23 @@ describeIntegration("keyword research", () => {
     it("lets maintenance expire old answers and then reports no cached-until", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x" }));
-        await db.update(researchSearches).set({ params: { ...(await db.select().from(researchSearches))[0]!.params as object, cachedUntil: "2020-01-01T00:00:00.000Z" } });
+        const run = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x" }),
+        );
+        await db.update(researchSearches).set({
+          params: {
+            ...((await db.select().from(researchSearches))[0]!
+              .params as object),
+            cachedUntil: "2020-01-01T00:00:00.000Z",
+          },
+        });
         await runDailyMaintenance();
-        const [item] = await research.listResearchSearches(owner.id, project.cuid);
+        const [item] = await research.listResearchSearches(
+          owner.id,
+          project.cuid,
+        );
         expect(item!.cuid).toBe(run.search.cuid);
         expect(item!.cachedUntil).toBeNull();
       });
@@ -915,7 +1272,11 @@ describeIntegration("keyword research", () => {
     it("works for a system actor too", async () => {
       await withCleanDb(async () => {
         const { project } = await setup();
-        const result = await research.runKeywordResearch(asSystem("test"), project.cuid, search({ seeds: "x" }));
+        const result = await research.runKeywordResearch(
+          asSystem("test"),
+          project.cuid,
+          search({ seeds: "x" }),
+        );
         expect(result.seeds).toHaveLength(1);
         const [history] = await db.select().from(researchSearches);
         expect(history!.userId).toBeNull();
@@ -928,9 +1289,24 @@ describeIntegration("keyword research", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         const property = await makeGscProperty({ projectId: project.id });
-        await makeDaily({ propertyId: property.id, date: "2026-12-01", impressions: 1 });
-        const q = (query: string, position: number, impressions: number, date = "2026-12-01") =>
-          makeDailyQuery({ propertyId: property.id, date, query, position, impressions });
+        await makeDaily({
+          propertyId: property.id,
+          date: "2026-12-01",
+          impressions: 1,
+        });
+        const q = (
+          query: string,
+          position: number,
+          impressions: number,
+          date = "2026-12-01",
+        ) =>
+          makeDailyQuery({
+            propertyId: property.id,
+            date,
+            query,
+            position,
+            impressions,
+          });
         await q("in band four", 4, 100);
         await q("in band six", 6, 300);
         await q("in band eleven", 11, 200);
@@ -964,7 +1340,11 @@ describeIntegration("keyword research", () => {
     it("writes the numbers of the cached result for the keywords a project keeps", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "hotel", locationCode: JENA }));
+        const run = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "hotel", locationCode: JENA }),
+        );
         const calls = sent.length;
 
         const kept = await metrics.keepResearchMetrics(owner.id, project.cuid, {
@@ -997,15 +1377,33 @@ describeIntegration("keyword research", () => {
     it("replaces earlier metrics and writes nothing for an expired result", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x" }));
-        await metrics.keepResearchMetrics(owner.id, project.cuid, { searchCuid: run.search.cuid, seed: "x", keywords: ["x idea0"] });
+        const run = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x" }),
+        );
+        await metrics.keepResearchMetrics(owner.id, project.cuid, {
+          searchCuid: run.search.cuid,
+          seed: "x",
+          keywords: ["x idea0"],
+        });
         await db.update(projectKeywordMetrics).set({ volume: 1 });
-        await metrics.keepResearchMetrics(owner.id, project.cuid, { searchCuid: run.search.cuid, seed: "x", keywords: ["x idea0"] });
-        expect((await db.select().from(projectKeywordMetrics))[0]!.volume).toBe(1000);
+        await metrics.keepResearchMetrics(owner.id, project.cuid, {
+          searchCuid: run.search.cuid,
+          seed: "x",
+          keywords: ["x idea0"],
+        });
+        expect((await db.select().from(projectKeywordMetrics))[0]!.volume).toBe(
+          1000,
+        );
 
         await db.delete(providerResponseCache);
         await clearRedis();
-        const kept = await metrics.keepResearchMetrics(owner.id, project.cuid, { searchCuid: run.search.cuid, seed: "x", keywords: ["x idea1"] });
+        const kept = await metrics.keepResearchMetrics(owner.id, project.cuid, {
+          searchCuid: run.search.cuid,
+          seed: "x",
+          keywords: ["x idea1"],
+        });
         expect(kept).toEqual({ written: 0, withoutMetrics: 1 });
       });
     });
@@ -1014,9 +1412,17 @@ describeIntegration("keyword research", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         const second = await makeProject({ userId: owner.id });
-        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x" }));
+        const run = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x" }),
+        );
         await expect(
-          metrics.keepResearchMetrics(owner.id, second.cuid, { searchCuid: run.search.cuid, seed: "x", keywords: ["x idea0"] }),
+          metrics.keepResearchMetrics(owner.id, second.cuid, {
+            searchCuid: run.search.cuid,
+            seed: "x",
+            keywords: ["x idea0"],
+          }),
         ).rejects.toMatchObject({ statusCode: 404 });
         expect(await db.select().from(projectKeywordMetrics)).toHaveLength(0);
       });
@@ -1027,24 +1433,40 @@ describeIntegration("keyword research", () => {
     it("exports the filtered, sorted table from the cache and never pays", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x" }));
+        const run = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x" }),
+        );
         const calls = sent.length;
 
-        const file = await exporter.exportKeywordResearch(owner.id, project.cuid, {
-          searchCuid: run.search.cuid,
-          seed: "x",
-          format: "csv",
-          locale: "en",
-          filter: { q: "idea1" },
-          sort: "volume",
-          direction: "asc",
-        });
+        const file = await exporter.exportKeywordResearch(
+          owner.id,
+          project.cuid,
+          {
+            searchCuid: run.search.cuid,
+            seed: "x",
+            format: "csv",
+            locale: "en",
+            filter: { q: "idea1" },
+            sort: "volume",
+            direction: "asc",
+          },
+        );
 
         expect(sent).toHaveLength(calls);
-        expect(file.fileName).toMatch(/-keyword-research-\d{4}-\d{2}-\d{2}\.csv$/);
+        expect(file.fileName).toMatch(
+          /-keyword-research-\d{4}-\d{2}-\d{2}\.csv$/,
+        );
         const lines = file.body.replace("﻿", "").trim().split("\r\n");
-        expect(lines[0]).toBe("Keyword,Volume,CPC,Competition,Difficulty,Intent");
-        expect(lines.slice(1).map((l) => l.split(",")[0])).toEqual(["x idea11", "x idea10", "x idea1"]);
+        expect(lines[0]).toBe(
+          "Keyword,Volume,CPC,Competition,Difficulty,Intent",
+        );
+        expect(lines.slice(1).map((l) => l.split(",")[0])).toEqual([
+          "x idea11",
+          "x idea10",
+          "x idea1",
+        ]);
         expect(file.rows).toBe(3);
       });
     });
@@ -1052,14 +1474,26 @@ describeIntegration("keyword research", () => {
     it("answers 409 result_expired once the result is gone", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const run = await research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "x" }));
+        const run = await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "x" }),
+        );
         await db.delete(providerResponseCache);
         await clearRedis();
         const calls = sent.length;
 
         await expect(
-          exporter.exportKeywordResearch(owner.id, project.cuid, { searchCuid: run.search.cuid, seed: "x", format: "csv", locale: "de" }),
-        ).rejects.toMatchObject({ statusCode: 409, data: { code: "result_expired" } });
+          exporter.exportKeywordResearch(owner.id, project.cuid, {
+            searchCuid: run.search.cuid,
+            seed: "x",
+            format: "csv",
+            locale: "de",
+          }),
+        ).rejects.toMatchObject({
+          statusCode: 409,
+          data: { code: "result_expired" },
+        });
         expect(sent).toHaveLength(calls);
       });
     });
