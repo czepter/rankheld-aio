@@ -36,6 +36,21 @@ export function requireNumber(value: unknown): number {
   return number;
 }
 
+/**
+ * The visit count of one entry. No visits is an empty entry, a null or empty
+ * count, or a zero. Anything else is not read as "no visits": that would
+ * remove stored days.
+ */
+export function visitCount(
+  entry: Record<string, unknown>,
+  field: string,
+): number {
+  if (Object.keys(entry).length === 0) return 0;
+  const value = entry[field];
+  if (value === null || value === "") return 0;
+  return requireNumber(value);
+}
+
 export function asText(value: unknown): string | null {
   if (typeof value === "number") return String(value);
   return typeof value === "string" && value.trim() ? value.trim() : null;

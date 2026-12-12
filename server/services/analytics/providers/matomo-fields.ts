@@ -9,6 +9,9 @@
  *   `nb_conversions_entry` / `revenue_entry`, but which request returns them
  *   is not confirmed, so both are stored as null per landing page;
  * - a day with visits and an empty `Goals.get` entry is read as 0 conversions;
+ * - a report for a range is keyed by every day of it and nothing else; a day
+ *   without data is `[]`, null or an empty record. Any other shape fails the
+ *   sync instead of being read as no visits;
  * - the "Others" row is recognised by `is_summary`, or by having no URL and a
  *   label ending in "Others" (asked for in English);
  * - revenue is what goals report; shop orders are not asked for separately.

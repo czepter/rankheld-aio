@@ -7,6 +7,7 @@ import {
   asText,
   requireNumber,
   unexpectedAnswer,
+  visitCount,
 } from "./answers";
 import { AnalyticsClientError, isAnalyticsReauthError } from "./errors";
 import type { AnalyticsAdapter } from "./factory";
@@ -58,16 +59,19 @@ function toSite(value: unknown): AnalyticsSite {
   };
 }
 
-/** A ranged report: one entry per day, `[]` for a day without data. */
+/** A ranged report: one entry per day, and nothing but days. */
 function byDay(answer: unknown): [string, unknown][] {
-  return Object.entries(asRecord(answer)).filter(([date]) =>
-    /^\d{4}-\d{2}-\d{2}$/.test(date),
-  );
+  const entries = Object.entries(asRecord(answer));
+  const days = entries.every(([date]) => /^\d{4}-\d{2}-\d{2}$/.test(date));
+  if (entries.length === 0 || !days) throw unexpectedAnswer();
+  return entries;
 }
 
 /** The numbers of one day, or null for a day without any. */
 function dayValues(value: unknown): Record<string, unknown> | null {
+  if (value === null || value === "") return null;
   if (Array.isArray(value)) {
+    if (value.length > 1) throw unexpectedAnswer();
     return value.length === 1 ? asRecord(value[0]) : null;
   }
   return asRecord(value);
@@ -171,10 +175,10 @@ export const createMatomoProvider: AnalyticsAdapter = ({
   /** Visits without the organic segment in the window, to tell them apart. */
   async function hasAnyVisits(siteId: string, window: AnalyticsSyncWindow) {
     const answer = await report(MATOMO_METHODS.visits, siteId, window);
-    return byDay(answer).some(
-      ([, value]) =>
-        (asNumber(dayValues(value)?.[MATOMO_DAY_METRICS.visits]) ?? 0) > 0,
-    );
+    return byDay(answer).some(([, value]) => {
+      const day = dayValues(value);
+      return day !== null && visitCount(day, MATOMO_DAY_METRICS.visits) > 0;
+    });
   }
 
   return {
@@ -206,12 +210,18 @@ export const createMatomoProvider: AnalyticsAdapter = ({
       const rows: AnalyticsDailyRow[] = [];
       for (const [date, value] of visits) {
         const day = dayValues(value);
-        const sessions = asNumber(day?.[MATOMO_DAY_METRICS.visits]) ?? 0;
-        if (!day || sessions === 0) continue;
+        if (!day) continue;
+        const sessions = visitCount(day, MATOMO_DAY_METRICS.visits);
+        if (sessions === 0) continue;
         const goalsValue = goals?.get(date);
         const goal = goalsValue === undefined ? null : dayValues(goalsValue);
-        const measured = (metric: string) =>
-          goals === null ? null : (asNumber(goal?.[metric]) ?? 0);
+        // A day without goals has none; a value that cannot be read is
+        // unknown, not zero.
+        const measured = (metric: string) => {
+          if (goals === null) return null;
+          if (!goal || Object.keys(goal).length === 0) return 0;
+          return asNumber(goal[metric]);
+        };
         rows.push({
           date,
           sessions,
@@ -244,6 +254,7 @@ export const createMatomoProvider: AnalyticsAdapter = ({
           { segment: MATOMO_ORGANIC_SEGMENT, flat: "1", filter_limit: "-1" },
         );
         for (const [date, list] of byDay(answer)) {
+          if (list === null || list === "") continue;
           for (const item of asList(list)) {
             const row = asRecord(item);
             const address = asText(row.url);
@@ -258,7 +269,7 @@ export const createMatomoProvider: AnalyticsAdapter = ({
               }
               continue;
             }
-            const sessions = asNumber(row[MATOMO_ENTRY_METRICS.visits]) ?? 0;
+            const sessions = visitCount(row, MATOMO_ENTRY_METRICS.visits);
             if (sessions === 0 || !URL.canParse(address)) continue;
             const url = new URL(address);
             rows.push({

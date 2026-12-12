@@ -7,6 +7,7 @@ import {
   asText,
   requireNumber,
   unexpectedAnswer,
+  visitCount,
 } from "./answers";
 import { AnalyticsClientError, isAnalyticsReauthError } from "./errors";
 import type { AnalyticsAdapter } from "./factory";
@@ -162,6 +163,7 @@ export const createUmamiProvider: AnalyticsAdapter = ({
       ).map(asRecord);
       const known = seen.size;
       for (const entry of page) {
+        if (!("name" in entry)) throw unexpectedAnswer();
         const landingPath = asText(entry.name);
         if (landingPath === null || seen.has(landingPath)) continue;
         seen.add(landingPath);
@@ -208,7 +210,7 @@ export const createUmamiProvider: AnalyticsAdapter = ({
         );
         if (!("visits" in stats)) throw unexpectedAnswer();
         // A day without a visit sums to nothing.
-        if (!asNumber(stats.visits)) continue;
+        if (visitCount(stats, "visits") === 0) continue;
         rows.push({ date, ...countsOf(stats) });
       }
       return { rows, notes: { ...EMPTY_ANALYTICS_SYNC_NOTES } };

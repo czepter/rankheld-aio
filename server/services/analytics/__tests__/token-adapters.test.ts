@@ -154,3 +154,126 @@ describe("a Matomo site the token may not view", () => {
     });
   });
 });
+
+describe("answers of an unexpected shape", () => {
+  const matomo = (answers: Record<string, unknown>) =>
+    serve(({ params }) => ({
+      body: answers[params.get("method")!] ?? { [DAY]: [] },
+    }));
+  const daily = () => providerOf("matomo").fetchDaily(site, WINDOW);
+  const pages = () => providerOf("matomo").fetchLandingPages(site, WINDOW);
+
+  it.each([
+    ["no day at all", { value: 3 }],
+    ["an empty answer", {}],
+    ["a key that is no day", { [DAY]: [], total: 3 }],
+    ["a day without the visit count", { [DAY]: { visits: 3 } }],
+    ["a visit count that is no number", { [DAY]: { nb_visits: "many" } }],
+    ["a day of two entries", { [DAY]: [{}, {}] }],
+    ["a day that is a text", { [DAY]: "none" }],
+  ])("Matomo with %s is not a day without visits", async (_name, answer) => {
+    matomo({ "VisitsSummary.get": answer });
+    await expect(daily()).rejects.toMatchObject({ code: "QUERY_ERROR" });
+  });
+
+  it.each([
+    ["an empty list", []],
+    ["null", null],
+    ["an empty record", {}],
+    ["a count of zero", { nb_visits: 0 }],
+    ["a count of null", { nb_visits: null }],
+    ["an empty count", { nb_visits: "" }],
+  ])("Matomo with %s is a day without visits", async (_name, value) => {
+    matomo({ "VisitsSummary.get": { [DAY]: value } });
+    await expect(daily()).resolves.toMatchObject({ rows: [] });
+  });
+
+  const visits = { [DAY]: { nb_visits: 5, nb_uniq_visitors: 4 } };
+
+  it.each([
+    ["revenue that is no number", { nb_conversions: 2, revenue: "12,50 €" }],
+    ["no revenue field", { nb_conversions: 2 }],
+  ])("stores Matomo %s as unknown", async (_name, goals) => {
+    matomo({ "VisitsSummary.get": visits, "Goals.get": { [DAY]: goals } });
+    const { rows } = await daily();
+    expect(rows[0]).toMatchObject({ keyEvents: 2, revenue: null });
+  });
+
+  it("stores Matomo goals of an unexpected shape as unknown", async () => {
+    matomo({ "VisitsSummary.get": visits, "Goals.get": { value: 1 } });
+    const { rows } = await daily();
+    expect(rows[0]).toMatchObject({ keyEvents: null, revenue: null });
+  });
+
+  it("reads a day without goals as none", async () => {
+    matomo({ "VisitsSummary.get": visits });
+    const { rows } = await daily();
+    expect(rows[0]).toMatchObject({ keyEvents: 0, revenue: 0 });
+  });
+
+  it.each([
+    ["without the visit count", { url: "https://a.test/x", visits: 3 }],
+    ["with a count that is no number", { url: "x", entry_nb_visits: {} }],
+  ])("refuses a Matomo entry page %s", async (_name, row) => {
+    matomo({ "Actions.getEntryPageUrls": { [DAY]: [row] } });
+    await expect(pages()).rejects.toMatchObject({ code: "QUERY_ERROR" });
+  });
+
+  const umami = (stats: unknown, entries: unknown = []) =>
+    serve(({ url }) => {
+      if (url.pathname.endsWith("/stats")) return { body: stats };
+      if (url.pathname.endsWith("/expanded")) return { body: entries };
+      return { body: { id: FAKE_UMAMI_WEBSITE, domain: FAKE_SITE_HOST } };
+    });
+
+  it.each([
+    ["an object", { visits: { value: 3 }, visitors: 2 }],
+    ["a text", { visits: "many", visitors: 2 }],
+    ["missing", { pageviews: 3 }],
+  ])("refuses an Umami visit count that is %s", async (_name, stats) => {
+    umami(stats);
+    await expect(
+      providerOf("umami").fetchDaily(umamiSite, WINDOW),
+    ).rejects.toMatchObject({ code: "QUERY_ERROR" });
+  });
+
+  it("reads an Umami day of nulls as one without visits", async () => {
+    umami({ visits: null, visitors: null });
+    await expect(
+      providerOf("umami").fetchDaily(umamiSite, WINDOW),
+    ).resolves.toMatchObject({ rows: [] });
+  });
+
+  it("refuses an Umami entry page without a name", async () => {
+    umami({}, [{ x: "/a", visits: 3, visitors: 2 }]);
+    await expect(
+      providerOf("umami").fetchLandingPages(umamiSite, WINDOW),
+    ).rejects.toMatchObject({ code: "QUERY_ERROR" });
+  });
+
+  const plausible = (dimensions: string[], metrics: unknown[] = [3, 2, 0]) =>
+    serve(() => ({
+      body: {
+        results: [{ dimensions, metrics }],
+        meta: { total_rows: 1 },
+      },
+    }));
+
+  it.each([
+    ["no day", () => plausible([])],
+    ["a day that is none", () => plausible(["total"])],
+    ["a visit count of null", () => plausible([DAY], [null, 2, 0])],
+  ])("refuses a Plausible row with %s", async (_name, arrange) => {
+    arrange();
+    await expect(
+      providerOf("plausible").fetchDaily(plausibleSite, WINDOW),
+    ).rejects.toMatchObject({ code: "QUERY_ERROR" });
+  });
+
+  it("refuses a Plausible entry page row without its page", async () => {
+    plausible([DAY]);
+    await expect(
+      providerOf("plausible").fetchLandingPages(plausibleSite, WINDOW),
+    ).rejects.toMatchObject({ code: "QUERY_ERROR" });
+  });
+});

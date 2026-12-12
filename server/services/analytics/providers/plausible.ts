@@ -44,13 +44,24 @@ class RejectedQuery extends AnalyticsClientError {
 
 type ResultRow = { dimensions: string[]; counts: AnalyticsCounts };
 
-function toRow(value: unknown): ResultRow {
+/** A result row of a query for the given dimensions. */
+function toRow(value: unknown, dimensions: string[]): ResultRow {
   const row = asRecord(value);
+  // A row without the asked dimensions would be dropped further on, and the
+  // stored rows of its day with it.
+  const values = asList(row.dimensions).map((d) => asText(d) ?? "");
+  const day = dimensions.indexOf(PLAUSIBLE_DIMENSIONS.day);
+  if (
+    values.length !== dimensions.length ||
+    (day >= 0 && !/^\d{4}-\d{2}-\d{2}$/.test(values[day]!))
+  ) {
+    throw unexpectedAnswer();
+  }
   const metrics = asList(row.metrics);
   const sessions = Math.round(requireNumber(metrics[0]));
   const bounceRate = asNumber(metrics[2]);
   return {
-    dimensions: asList(row.dimensions).map((d) => asText(d) ?? ""),
+    dimensions: values,
     counts: {
       sessions,
       activeUsers: Math.round(requireNumber(metrics[1])),
@@ -133,7 +144,7 @@ export const createPlausibleProvider: AnalyticsAdapter = ({
           include: { total_rows: true },
         }),
       );
-      const page = asList(answer.results).map(toRow);
+      const page = asList(answer.results).map((row) => toRow(row, dimensions));
       received += page.length;
       const known = rows.length;
       for (const row of page) {
