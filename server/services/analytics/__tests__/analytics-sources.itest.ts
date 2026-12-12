@@ -19,6 +19,7 @@ import {
   type FakeSourceOptions,
 } from "#server/test/analytics-fake-server";
 import { fakeMatomo } from "#server/test/analytics-fake-matomo";
+import { fakePlausible } from "#server/test/analytics-fake-plausible";
 import { makePage, makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, truncateAll } from "#server/test/harness";
 import { ServiceError } from "#server/services/errors";
@@ -110,6 +111,18 @@ const CASES: SourceCase[] = [
     keyEvents: 3,
     revenue: 12.5,
     fake: fakeMatomo,
+  },
+  {
+    provider: "plausible",
+    name: "Plausible",
+    baseUrl: "https://plausible.example.test",
+    siteId: FAKE_SITE_HOST,
+    engagementBasis: "bounce",
+    // From the bounce rate in whole percent: 10 % of 20, 6 % of 17.
+    engaged: { day: 18, page: 16 },
+    keyEvents: null,
+    revenue: null,
+    fake: fakePlausible,
   },
 ];
 
@@ -556,5 +569,77 @@ describeIntegration("analytics sources reached with a token", () => {
         !request.params.has("segment"),
     );
     expect(unsegmented).toHaveLength(5);
+  });
+
+  it("lists the sites of the hosted Plausible and pages through answers", async () => {
+    const server = fakeAnalyticsServer(
+      fakePlausible({
+        token: TOKEN,
+        days: days(),
+        pageSize: 1,
+        rejectCombined: true,
+      }),
+    );
+    const created = await createTokenConnection(userId, {
+      provider: "plausible",
+      hosting: "cloud",
+      token: TOKEN,
+    });
+    expect(created).toMatchObject({
+      hosting: "cloud",
+      baseUrl: null,
+      siteSelection: "list",
+      sites: [{ siteId: FAKE_SITE_HOST, timeZone: "Europe/Berlin" }],
+    });
+    await connectAnalyticsSource(userId, projectCuid, {
+      provider: "plausible",
+      connectionId: created.id,
+      siteId: FAKE_SITE_HOST,
+    });
+    const [row] = await db.select().from(projectAnalyticsSources);
+    expect(row).toMatchObject({ baseUrl: null, timeZone: "Europe/Berlin" });
+    await runAnalyticsSyncJob(
+      "incremental",
+      { analyticsSourceId: row!.id, projectId },
+      { now: NOW },
+    );
+    await db.update(projectAnalyticsSources).set({ backfillStatus: "queued" });
+    await runAnalyticsSyncJob(
+      "backfill",
+      { analyticsSourceId: row!.id, projectId },
+      { now: NOW },
+    );
+
+    // Day and entry page are refused together, so every day is asked alone.
+    expect(await db.select().from(analyticsDaily)).toHaveLength(3);
+    expect(await db.select().from(analyticsDailyLandingPage)).toHaveLength(6);
+    expect(new Set(server.requests.map((r) => r.url.host))).toEqual(
+      new Set(["plausible.io"]),
+    );
+  });
+
+  it("asks for a typed domain on an own Plausible and names a plan problem", async () => {
+    fakeAnalyticsServer(fakePlausible({ token: TOKEN, days: days() }));
+    const input = {
+      provider: "plausible" as const,
+      hosting: "own" as const,
+      baseUrl: "https://plausible.example.test",
+      token: TOKEN,
+    };
+    expect(
+      (await failureOf(createTokenConnection(userId, input))).data,
+    ).toMatchObject({ code: "analytics_site_required" });
+
+    fakeAnalyticsServer(() => ({ status: 402 }));
+    expect(
+      (
+        await failureOf(
+          createTokenConnection(userId, {
+            ...input,
+            siteId: FAKE_SITE_HOST,
+          }),
+        )
+      ).data,
+    ).toMatchObject({ code: "analytics_plan_required" });
   });
 });

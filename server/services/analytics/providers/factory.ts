@@ -1,8 +1,9 @@
 import type { AnalyticsTokenProviderId } from "~~/shared/utils/analytics-sources";
 
 import { analyticsApiBase } from "./base-url";
-import { createAnalyticsHttp, type AnalyticsHttp } from "./http";
+import type { AnalyticsHttpOptions } from "./http";
 import { createMatomoProvider } from "./matomo";
+import { createPlausibleProvider } from "./plausible";
 import { analyticsSource } from "./registry";
 import type { AnalyticsProvider, AnalyticsRateLimit } from "./types";
 
@@ -20,7 +21,8 @@ export type AnalyticsAdapterContext = {
   /** Where the API is, without a trailing slash. */
   apiBase: string;
   token: string;
-  http: AnalyticsHttp;
+  /** For the adapter's client: the request budget of the connection. */
+  httpOptions: AnalyticsHttpOptions;
   rateLimit: AnalyticsRateLimit;
   hosted: boolean;
 };
@@ -31,6 +33,7 @@ export type AnalyticsAdapter = (
 
 const ADAPTERS: Partial<Record<AnalyticsTokenProviderId, AnalyticsAdapter>> = {
   matomo: createMatomoProvider,
+  plausible: createPlausibleProvider,
 };
 
 export function createTokenProvider(
@@ -47,10 +50,10 @@ export function createTokenProvider(
   return adapter({
     apiBase: analyticsApiBase(provider, credentials.baseUrl),
     token: credentials.token,
-    http: createAnalyticsHttp({
+    httpOptions: {
       budget: rateLimit,
       maxWaitSeconds: access.maxWaitSeconds,
-    }),
+    },
     rateLimit,
     hosted: credentials.baseUrl === null,
   });

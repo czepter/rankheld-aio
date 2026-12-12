@@ -10,6 +10,7 @@ import {
 } from "./answers";
 import { AnalyticsClientError } from "./errors";
 import type { AnalyticsAdapter } from "./factory";
+import { createAnalyticsHttp } from "./http";
 import {
   MATOMO_DAY_METRICS,
   MATOMO_ENTRY_DAYS_PER_REQUEST,
@@ -81,9 +82,11 @@ const notBounced = (visits: number, bounces: unknown): number | null => {
 export const createMatomoProvider: AnalyticsAdapter = ({
   apiBase,
   token,
-  http,
+  httpOptions,
   rateLimit,
 }) => {
+  const http = createAnalyticsHttp(httpOptions);
+
   async function call(
     method: string,
     params: Record<string, string> = {},
