@@ -12,7 +12,11 @@ import type { ProjectRow } from "#server/repositories/project.repo";
 import * as savedKeywordRepo from "#server/repositories/saved-keyword.repo";
 import type { MarketKey } from "#server/repositories/saved-keyword.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
-import { asSystem, isSystemContext, type Actor } from "#server/services/context";
+import {
+  asSystem,
+  isSystemContext,
+  type Actor,
+} from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { publishProjectEvent } from "#server/services/events/project-events";
 import {
@@ -24,7 +28,10 @@ import {
   fetchAdsSearchVolume,
   fetchKeywordOverview,
 } from "#server/services/provider/calls/keyword-research";
-import { adsAcceptsKeyword } from "#server/services/provider/calls/keyword-research-price";
+import {
+  adsAcceptsKeyword,
+  keywordWithinLimits,
+} from "#server/services/provider/calls/keyword-research-price";
 import type {
   AdsKeywordRow,
   KeywordListAnswer,
@@ -48,10 +55,9 @@ import {
   LABS_OVERVIEW_KEYWORDS_PER_CALL,
   ADS_VOLUME_KEYWORDS_PER_CALL,
 } from "~~/shared/utils/serp-cost-prices";
-import {
-  METRICS_FRESH_HOURS,
-} from "~~/shared/utils/saved-keywords";
+import { METRICS_FRESH_HOURS } from "~~/shared/utils/saved-keywords";
 
+import { takeAdsLiveSlot } from "#server/services/provider/rate-limit";
 import { resolveMarket } from "./keyword-research-input";
 import { assertIds } from "./saved-keywords";
 
@@ -62,17 +68,6 @@ export const REFRESH_STALE_MINUTES = 30;
 /** Waits for a throttled call (`provider_busy`) before the run gives up. */
 const BUSY_WAIT_MS = 6000;
 const BUSY_MAX_WAITS = 200;
-
-/** The overview endpoint takes terms up to 80 characters and 10 words. */
-const OVERVIEW_MAX_CHARS = 80;
-const OVERVIEW_MAX_WORDS = 10;
-
-function overviewAcceptsKeyword(keyword: string): boolean {
-  return (
-    keyword.length <= OVERVIEW_MAX_CHARS &&
-    keyword.split(" ").length <= OVERVIEW_MAX_WORDS
-  );
-}
 
 const FEATURE = "keyword_metrics" as const;
 
@@ -124,7 +119,12 @@ export async function planRefresh(
   }
 
   const freshAfter = Date.now() - METRICS_FRESH_HOURS * 3600_000;
-  const plan: RefreshPlan = { batches: [], toFetch: 0, skippedFresh: 0, unsupported: 0 };
+  const plan: RefreshPlan = {
+    batches: [],
+    toFetch: 0,
+    skippedFresh: 0,
+    unsupported: 0,
+  };
 
   for (const market of markets.values()) {
     const sample = market.values().next().value as MarketKey;
@@ -159,7 +159,7 @@ export async function planRefresh(
     plan.skippedFresh += normalized.length - stale.length;
 
     const accepts =
-      resolved.coverage === "full" ? overviewAcceptsKeyword : adsAcceptsKeyword;
+      resolved.coverage === "full" ? keywordWithinLimits : adsAcceptsKeyword;
     const fetchable = stale.filter(accepts);
     plan.unsupported += stale.length - fetchable.length;
 
@@ -172,7 +172,8 @@ export async function planRefresh(
         locationCode,
         languageCode,
         nationalLocationCode: resolved.nationalLocationCode,
-        coverage: resolved.coverage,
+        // An unknown coverage runs as basic: Google Ads only, in the picked location.
+        coverage: resolved.coverage === "full" ? "full" : "basic",
         isLocal: resolved.isLocal,
         keywords: fetchable.slice(i, i + size),
       });
@@ -183,8 +184,16 @@ export async function planRefresh(
 }
 
 type BatchCalls = {
-  overview: { keywords: string[]; locationCode: number; languageCode: string } | null;
-  ads: { keywords: string[]; locationCode: number; languageCode: string } | null;
+  overview: {
+    keywords: string[];
+    locationCode: number;
+    languageCode: string;
+  } | null;
+  ads: {
+    keywords: string[];
+    locationCode: number;
+    languageCode: string;
+  } | null;
 };
 
 /**
@@ -196,14 +205,14 @@ type BatchCalls = {
 function callsOf(batch: KeywordMetricsRefreshBatch): BatchCalls {
   const adsKeywords = batch.keywords.filter(adsAcceptsKeyword);
   const ads =
-    (batch.coverage === "basic" || batch.isLocal) && adsKeywords.length > 0
+    (batch.coverage !== "full" || batch.isLocal) && adsKeywords.length > 0
       ? {
           keywords: adsKeywords,
           locationCode: batch.locationCode,
           languageCode: batch.languageCode,
         }
       : null;
-  const overviewKeywords = batch.keywords.filter(overviewAcceptsKeyword);
+  const overviewKeywords = batch.keywords.filter(keywordWithinLimits);
   const overview =
     batch.coverage === "full" && overviewKeywords.length > 0
       ? {
@@ -236,7 +245,10 @@ async function estimatePlan(
     units += estimate.units;
     pricesAsOf ??= estimate.pricesAsOf;
     for (const assumption of estimate.assumptions) {
-      assumptions.set(`${assumption.key}${JSON.stringify(assumption.params ?? {})}`, assumption);
+      assumptions.set(
+        `${assumption.key}${JSON.stringify(assumption.params ?? {})}`,
+        assumption,
+      );
     }
   };
   // The run sends every call through the cache (no `cache: "refresh"`), so a
@@ -246,7 +258,8 @@ async function estimatePlan(
   // job runs; the per-call ceiling and the spend limits hold then.
   for (const batch of plan.batches) {
     const calls = callsOf(batch);
-    if (calls.overview) add(await fetchKeywordOverview.estimate(ctx, calls.overview));
+    if (calls.overview)
+      add(await fetchKeywordOverview.estimate(ctx, calls.overview));
     if (calls.ads) add(await fetchAdsSearchVolume.estimate(ctx, calls.ads));
   }
   return {
@@ -270,7 +283,9 @@ async function resolveKeys(
   if (input.scope === "selection") {
     ids = [...new Set(input.ids ?? [])];
     if (ids.length === 0) {
-      throw new ServiceError(400, "A selection needs ids", { code: "ids_required" });
+      throw new ServiceError(400, "A selection needs ids", {
+        code: "ids_required",
+      });
     }
     assertIds(ids);
   }
@@ -319,9 +334,13 @@ export function toRunDto(row: KeywordMetricsRefreshProgressRow): RefreshRunDto {
 }
 
 function refreshOpenError(): ServiceError {
-  return new ServiceError(409, "A refresh is already running for this project", {
-    code: "refresh_open",
-  });
+  return new ServiceError(
+    409,
+    "A refresh is already running for this project",
+    {
+      code: "refresh_open",
+    },
+  );
 }
 
 async function publishRun(
@@ -367,7 +386,8 @@ export async function checkRefresh(
   if (plan.toFetch === 0) return { plan, estimate };
 
   await keywordMetricsRefreshRepo.failStale(project.id, REFRESH_STALE_MINUTES);
-  if (await keywordMetricsRefreshRepo.findOpen(project.id)) throw refreshOpenError();
+  if (await keywordMetricsRefreshRepo.findOpen(project.id))
+    throw refreshOpenError();
   // Also when everything is cached and the estimate is 0: the cache may
   // expire before the job runs, and then a paid call is possible.
   assertProviderConfigured();
@@ -408,7 +428,10 @@ export async function launchRefresh(
       { jobId: `keyword-metrics-refresh-${run.cuid}` },
     );
   } catch (error) {
-    log.error({ err: error, runId: run.id }, "could not queue a metric refresh");
+    log.error(
+      { err: error, runId: run.id },
+      "could not queue a metric refresh",
+    );
     await keywordMetricsRefreshRepo.finish(run.id, null, {
       status: "failed",
       errorCode: "enqueue_failed",
@@ -512,11 +535,12 @@ type Spent = { usd: number; fetchedAt: Date | null };
 /**
  * One call of a batch, through the cache: a cached answer is free and keeps
  * its own `fetchedAt`. Waits while the provider is busy. A call that failed
- * with a possibly billed request is counted at its estimate, as the gateway
- * books it. When the batch was left in flight by a delivery that died, the
+ * after the provider billed it counts what the provider billed (`billedUsd`);
+ * a possibly billed one (timeout) counts at its estimate, as the gateway books it. When the batch was left in flight by a delivery that died, the
  * call may have been billed already and is NEVER sent again: the cached answer
  * of that call is used when it is newer than the run, otherwise the outcome is
- * unknown and the batch fails.
+ * unknown and the batch fails. `paced` calls (Google Ads) take a slot of the
+ * installation's request budget before they are sent.
  */
 async function callOnce<P, D>(
   fn: ProviderCallFunction<P, D>,
@@ -526,10 +550,12 @@ async function callOnce<P, D>(
   deps: RefreshDependencies,
   touch: () => Promise<boolean>,
   spent: Spent,
+  paced = false,
 ): Promise<D> {
   const take = (costUsd: number, fetchedAt: Date) => {
     spent.usd += costUsd;
-    if (!spent.fetchedAt || fetchedAt < spent.fetchedAt) spent.fetchedAt = fetchedAt;
+    if (!spent.fetchedAt || fetchedAt < spent.fetchedAt)
+      spent.fetchedAt = fetchedAt;
   };
   if (options.resumeSince) {
     const hit = await fn.peek(ctx, params);
@@ -542,27 +568,43 @@ async function callOnce<P, D>(
   }
   for (let waits = 0; ; waits += 1) {
     try {
+      // Google Ads live calls share one budget of requests per minute across
+      // the installation: a call that would go out takes a slot first, and a
+      // spent budget ends in `provider_busy`, which is waited for below.
+      if (paced && !(await fn.estimate(ctx, params)).cached) {
+        await takeAdsLiveSlot();
+      }
       const result = await fn(
         ctx,
         params,
-        options.maxCostUsd !== undefined ? { maxCostUsd: options.maxCostUsd } : undefined,
+        options.maxCostUsd !== undefined
+          ? { maxCostUsd: options.maxCostUsd }
+          : undefined,
       );
       take(result.costUsd, result.fetchedAt);
       return result.data;
     } catch (error) {
-      if (error instanceof ProviderError && error.possiblyBilled) {
-        const estimate = await fn.estimate(ctx, params).catch(() => null);
-        spent.usd += roundLedgerUsd(estimate?.expectedUsd ?? 0);
+      if (error instanceof ProviderError) {
+        if (error.billedUsd !== null) {
+          // The provider billed a failed request and said how much.
+          spent.usd += roundLedgerUsd(error.billedUsd);
+        } else if (error.possiblyBilled) {
+          const estimate = await fn.estimate(ctx, params).catch(() => null);
+          spent.usd += roundLedgerUsd(estimate?.expectedUsd ?? 0);
+        }
       }
       if (!isBusy(error) || waits >= deps.maxBusyWaits) throw error;
       await deps.sleep(BUSY_WAIT_MS);
       // The run is alive while it waits: keep it from looking abandoned.
-      if (!(await touch())) throw new OutcomeUnknown("another delivery owns the run");
+      if (!(await touch()))
+        throw new OutcomeUnknown("another delivery owns the run");
     }
   }
 }
 
-type MetricsWrite = Parameters<typeof projectKeywordMetricRepo.upsertMany>[0][number];
+type MetricsWrite = Parameters<
+  typeof projectKeywordMetricRepo.upsertMany
+>[0][number];
 
 /**
  * Calls the provider for one batch and builds its metric rows. Writes nothing.
@@ -603,6 +645,7 @@ async function fetchBatch(
       deps,
       touch,
       spent,
+      true,
     );
     for (const row of answer) ads.set(row.normalizedKeyword, row);
   }
@@ -611,7 +654,7 @@ async function fetchBatch(
   const at = spent.fetchedAt ?? new Date();
   return batch.keywords.map((keyword): MetricsWrite => {
     const labs = overview.get(keyword);
-    const local = batch.coverage === "basic" || batch.isLocal;
+    const local = batch.coverage !== "full" || batch.isLocal;
     // City, region and basic markets take volume, CPC and competition from the
     // local Google Ads answer; a keyword without one stays empty, never national.
     const volumeSource = local ? ads.get(keyword) : labs;
@@ -635,20 +678,23 @@ async function fetchBatch(
   });
 }
 
-function remaining(maxCostUsd: number | undefined, spent: number): number | undefined {
+function remaining(
+  maxCostUsd: number | undefined,
+  spent: number,
+): number | undefined {
   return maxCostUsd === undefined ? undefined : Math.max(0, maxCostUsd - spent);
 }
 
 /**
  * Rows a batch may write. A keyword that left the saved list and the
  * trackings while its batch was in flight gets no row (nothing would ever
- * clean it up), and a row never replaces newer metrics.
+ * clean it up). A row never replaces newer metrics: the upsert refuses an
+ * older `fetched_at` itself.
  */
 async function writableRows(
   projectId: number,
   batch: KeywordMetricsRefreshBatch,
   rows: MetricsWrite[],
-  existing: Map<string, Date>,
 ): Promise<MetricsWrite[]> {
   const normalized = rows.map((row) => row.normalizedKeyword);
   const [saved, tracked] = await Promise.all([
@@ -665,13 +711,10 @@ async function writableRows(
       normalized,
     ),
   ]);
-  return rows.filter((row) => {
-    if (!saved.has(row.normalizedKeyword) && !tracked.has(row.normalizedKeyword)) {
-      return false;
-    }
-    const kept = existing.get(row.normalizedKeyword);
-    return !(kept && row.fetchedAt && kept.getTime() > row.fetchedAt.getTime());
-  });
+  return rows.filter(
+    (row) =>
+      saved.has(row.normalizedKeyword) || tracked.has(row.normalizedKeyword),
+  );
 }
 
 /**
@@ -696,7 +739,8 @@ export async function runKeywordMetricsRefresh(
   const run = await keywordMetricsRefreshRepo.claim(runId, token);
   if (!run) return null;
 
-  const actor: Actor = run.createdByUserId ?? asSystem("keyword-metrics-refresh");
+  const actor: Actor =
+    run.createdByUserId ?? asSystem("keyword-metrics-refresh");
   const project = await findProjectByIdAsSystem(
     asSystem("keyword-metrics-refresh"),
     run.projectId,
@@ -720,13 +764,16 @@ export async function runKeywordMetricsRefresh(
   });
   let stopCode: string | null = null;
   let current = run.nextBatch;
-  const touch = () => keywordMetricsRefreshRepo.markInFlight(run.id, token, current);
+  const touch = () =>
+    keywordMetricsRefreshRepo.markInFlight(run.id, token, current);
 
   for (; current < run.batches.length; current += 1) {
     const planned = run.batches[current]!;
     const resumeSince =
       run.inFlightBatch === current ? (run.startedAt ?? new Date(0)) : null;
-    if (!(await keywordMetricsRefreshRepo.markInFlight(run.id, token, current))) {
+    if (
+      !(await keywordMetricsRefreshRepo.markInFlight(run.id, token, current))
+    ) {
       return null; // another delivery owns the run now
     }
     let doneDelta = 0;
@@ -768,16 +815,25 @@ export async function runKeywordMetricsRefresh(
           touch,
           spent,
         );
-        const writable = await writableRows(project.id, batch, rows, existing);
-        if (writable.length > 0) await projectKeywordMetricRepo.upsertMany(writable);
+        const writable = await writableRows(project.id, batch, rows);
+        if (writable.length > 0)
+          await projectKeywordMetricRepo.upsertMany(writable, {
+            keepEnrichment: batch.coverage !== "full",
+          });
       }
       doneDelta = planned.keywords.length;
     } catch (error) {
       failedDelta = planned.keywords.length;
       if (error instanceof ServiceError && stopsRun(error)) {
-        stopCode = typeof error.data?.code === "string" ? error.data.code : `http_${error.statusCode}`;
+        stopCode =
+          typeof error.data?.code === "string"
+            ? error.data.code
+            : `http_${error.statusCode}`;
       } else if (error instanceof OutcomeUnknown) {
-        log.warn({ runId, batch: current }, "batch outcome unknown, not sent again");
+        log.warn(
+          { runId, batch: current },
+          "batch outcome unknown, not sent again",
+        );
       } else {
         log.warn({ err: error, runId, batch: current }, "metric batch failed");
       }

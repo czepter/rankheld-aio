@@ -17,7 +17,7 @@ import {
   setDataForSeoTransport,
   type DataForSeoTransport,
 } from "#server/infra/provider/dataforseo-http";
-import { ServiceError } from "#server/services/errors";
+import type { ServiceError } from "#server/services/errors";
 import {
   makeProject,
   makeSerpKeyword,
@@ -28,34 +28,11 @@ import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 const mocks = vi.hoisted(() => ({
   sendEmail: vi.fn(async () => undefined),
-  busyFailures: { overview: 0, code: "provider_busy" },
 }));
 vi.mock("#server/emails/send", () => ({ sendEmail: mocks.sendEmail }));
 
-// The overview call throws `provider_busy` while `busyFailures.overview` is
-// above zero, as the gateway will when the provider throttles live Ads calls.
-vi.mock("#server/services/provider/calls/keyword-research", async (importOriginal) => {
-  const original =
-    await importOriginal<
-      typeof import("#server/services/provider/calls/keyword-research")
-    >();
-  const real = original.fetchKeywordOverview;
-  const wrapped = Object.assign(
-    async (...args: Parameters<typeof real>) => {
-      if (mocks.busyFailures.overview > 0) {
-        mocks.busyFailures.overview -= 1;
-        throw new ServiceError(503, "The provider is busy", { code: mocks.busyFailures.code });
-      }
-      return real(...args);
-    },
-    { estimate: real.estimate, peek: real.peek },
-  );
-  return { ...original, fetchKeywordOverview: wrapped };
-});
-
-const { updateInstanceSettings } = await import(
-  "#server/services/settings/instance-settings"
-);
+const { updateInstanceSettings } =
+  await import("#server/services/settings/instance-settings");
 const research = await import("../keyword-research");
 const saved = await import("../saved-keywords");
 const tags = await import("../keyword-tags");
@@ -63,12 +40,17 @@ const importer = await import("../saved-keyword-import");
 const refresh = await import("../keyword-metrics-refresh");
 const exporter = await import("../saved-keywords-export");
 const markers = await import("../saved-markers");
-const refreshRepo = await import("#server/repositories/keyword-metrics-refresh.repo");
+const refreshRepo =
+  await import("#server/repositories/keyword-metrics-refresh.repo");
 
 type Sent = { path: string; body: Record<string, unknown> };
 let sent: Sent[] = [];
 /** How many Google Ads search volume requests time out before one answers. */
 let adsTimeouts = 0;
+/** How many Google Ads search volume requests the provider answers with HTTP 429. */
+let adsRateLimits = 0;
+/** The amount the provider bills for a failed Google Ads request; null: requests succeed. */
+let adsBilledFailure: number | null = null;
 
 function labsItem(keyword: string, position: number) {
   return {
@@ -101,7 +83,9 @@ function answer(items: unknown[], cost: number) {
 
 const transport: DataForSeoTransport = async (request) => {
   const path = new URL(request.url).pathname;
-  const body = (JSON.parse(request.body ?? "[]") as Record<string, unknown>[])[0]!;
+  const body = (
+    JSON.parse(request.body ?? "[]") as Record<string, unknown>[]
+  )[0]!;
   sent.push({ path, body });
   if (path.endsWith("/keyword_overview/live")) {
     const keywords = body.keywords as string[];
@@ -113,15 +97,45 @@ const transport: DataForSeoTransport = async (request) => {
       ),
     };
   }
-  if (path.endsWith("/keyword_suggestions/live") || path.endsWith("/keyword_ideas/live")) {
+  if (
+    path.endsWith("/keyword_suggestions/live") ||
+    path.endsWith("/keyword_ideas/live")
+  ) {
     const keyword = (body.keyword ?? (body.keywords as string[])[0]) as string;
-    const items = Array.from({ length: 5 }, (_, i) => labsItem(`${keyword} idea${i}`, i));
+    const items = Array.from({ length: 5 }, (_, i) =>
+      labsItem(`${keyword} idea${i}`, i),
+    );
     return { status: 200, json: answer(items, 0.03) };
   }
   if (path.endsWith("/search_volume/live")) {
     if (adsTimeouts > 0) {
       adsTimeouts -= 1;
       throw new DataForSeoTransportError("timeout", "slow", null);
+    }
+    if (adsRateLimits > 0) {
+      adsRateLimits -= 1;
+      return {
+        status: 429,
+        json: { status_code: 42900, status_message: "Too many requests" },
+      };
+    }
+    if (adsBilledFailure !== null) {
+      return {
+        status: 200,
+        json: {
+          status_code: 20000,
+          cost: adsBilledFailure,
+          tasks: [
+            {
+              id: "failed-task",
+              status_code: 40501,
+              status_message: "Invalid Field: 'keywords'.",
+              cost: adsBilledFailure,
+              result: null,
+            },
+          ],
+        },
+      };
     }
     const keywords = body.keywords as string[];
     const rows = keywords.map((keyword) => ({
@@ -137,7 +151,14 @@ const transport: DataForSeoTransport = async (request) => {
       json: {
         status_code: 20000,
         cost: 0.09,
-        tasks: [{ id: `vol-${sent.length}`, status_code: 20000, cost: 0.09, result: rows }],
+        tasks: [
+          {
+            id: `vol-${sent.length}`,
+            status_code: 20000,
+            cost: 0.09,
+            result: rows,
+          },
+        ],
       },
     };
   }
@@ -146,7 +167,11 @@ const transport: DataForSeoTransport = async (request) => {
 
 async function clearRedis() {
   const redis = getRedis();
-  const keys = await redis.keys("provider:*");
+  const keys = [
+    ...(await redis.keys("provider:*")),
+    // The account-wide request budget of the Google Ads live endpoints.
+    ...(await redis.keys("gsc:rate-limit:provider:*")),
+  ];
   if (keys.length > 0) await redis.del(...keys);
 }
 
@@ -188,8 +213,8 @@ const savedEnv = {
 beforeEach(async () => {
   sent = [];
   adsTimeouts = 0;
-  mocks.busyFailures.overview = 0;
-  mocks.busyFailures.code = "provider_busy";
+  adsRateLimits = 0;
+  adsBilledFailure = null;
   process.env.DATAFORSEO_LOGIN = "test-login";
   process.env.DATAFORSEO_PASSWORD = "test-password";
   setDataForSeoTransport(transport);
@@ -207,7 +232,8 @@ afterEach(() => {
   }
 });
 
-const overviewCalls = () => sent.filter((s) => s.path.endsWith("/keyword_overview/live"));
+const overviewCalls = () =>
+  sent.filter((s) => s.path.endsWith("/keyword_overview/live"));
 
 async function rejection(promise: Promise<unknown>) {
   try {
@@ -231,7 +257,11 @@ describeIntegration("saved keywords", () => {
         const callsBefore = sent.length;
 
         const result = await saved.saveKeywords(owner.id, project.cuid, {
-          from: { kind: "research", searchCuid: run.search.cuid, seed: "hochzeit" },
+          from: {
+            kind: "research",
+            searchCuid: run.search.cuid,
+            seed: "hochzeit",
+          },
           keywords: ["hochzeit idea0", "hochzeit idea1"],
           tags: ["Wedding"],
         });
@@ -260,16 +290,20 @@ describeIntegration("saved keywords", () => {
     it("marks saved keywords of a result as saved (isSaved)", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await saved.saveKeywords(owner.id, project.cuid, { items: items(["Hotel Jena"]) });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["Hotel Jena"]),
+        });
         const set = await markers.listSavedKeywordSet(project.id, DE, "de", [
           "hotel jena",
           "hotel berlin",
         ]);
         expect([...set]).toEqual(["hotel jena"]);
         // Another market does not count.
-        expect(await markers.listSavedKeywordSet(project.id, JENA, "de", ["hotel jena"])).toEqual(
-          new Set(),
-        );
+        expect(
+          await markers.listSavedKeywordSet(project.id, JENA, "de", [
+            "hotel jena",
+          ]),
+        ).toEqual(new Set());
       });
     });
 
@@ -289,11 +323,15 @@ describeIntegration("saved keywords", () => {
           items: items(["Hotel Jena"], JENA),
         });
 
-        const list = await saved.listSavedKeywords(owner.id, project.cuid, { sort: "keyword" });
+        const list = await saved.listSavedKeywords(owner.id, project.cuid, {
+          sort: "keyword",
+        });
         expect(list.total).toBe(2);
         const national = list.items.find((i) => i.locationCode === DE)!;
         expect(national.tags.map((t) => t.name).sort()).toEqual(["a", "b"]);
-        expect(list.items.find((i) => i.locationCode === JENA)!.tags).toEqual([]);
+        expect(list.items.find((i) => i.locationCode === JENA)!.tags).toEqual(
+          [],
+        );
         // A manual save has no metrics.
         expect(national.metricsFetchedAt).toBeNull();
       });
@@ -302,7 +340,9 @@ describeIntegration("saved keywords", () => {
     it("refuses a save above the limit with the remaining capacity and saves nothing", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await updateInstanceSettings(owner.id, { "research.maxSavedKeywordsPerProject": 20 });
+        await updateInstanceSettings(owner.id, {
+          "research.maxSavedKeywordsPerProject": 20,
+        });
         await saved.saveKeywords(owner.id, project.cuid, {
           items: items(Array.from({ length: 10 }, (_, i) => `first ${i}`)),
         });
@@ -313,8 +353,14 @@ describeIntegration("saved keywords", () => {
           }),
         );
         expect(error.statusCode).toBe(422);
-        expect(error.data).toMatchObject({ code: "over_limit", remaining: 10, limit: 20 });
-        expect((await saved.listSavedKeywords(owner.id, project.cuid)).total).toBe(10);
+        expect(error.data).toMatchObject({
+          code: "over_limit",
+          remaining: 10,
+          limit: 20,
+        });
+        expect(
+          (await saved.listSavedKeywords(owner.id, project.cuid)).total,
+        ).toBe(10);
 
         // Existing keywords cost no capacity.
         await saved.saveKeywords(owner.id, project.cuid, {
@@ -323,7 +369,9 @@ describeIntegration("saved keywords", () => {
             ...Array.from({ length: 10 }, (_, i) => `third ${i}`),
           ]),
         });
-        expect((await saved.listSavedKeywords(owner.id, project.cuid)).total).toBe(20);
+        expect(
+          (await saved.listSavedKeywords(owner.id, project.cuid)).total,
+        ).toBe(20);
       });
     });
 
@@ -337,7 +385,9 @@ describeIntegration("saved keywords", () => {
         );
         expect(many.statusCode).toBe(400);
         const market = await rejection(
-          saved.saveKeywords(owner.id, project.cuid, { items: items(["x"], 999999) }),
+          saved.saveKeywords(owner.id, project.cuid, {
+            items: items(["x"], 999999),
+          }),
         );
         expect(market.statusCode).toBe(400);
       });
@@ -348,10 +398,14 @@ describeIntegration("saved keywords", () => {
         const { project } = await setup();
         const stranger = await makeUser();
         for (const call of [
-          () => saved.saveKeywords(stranger.id, project.cuid, { items: items(["x"]) }),
+          () =>
+            saved.saveKeywords(stranger.id, project.cuid, {
+              items: items(["x"]),
+            }),
           () => saved.listSavedKeywords(stranger.id, project.cuid),
           () => tags.listTags(stranger.id, project.cuid),
-          () => importer.previewImport(stranger.id, project.cuid, { text: "x" }),
+          () =>
+            importer.previewImport(stranger.id, project.cuid, { text: "x" }),
           () =>
             refresh.startMetricsRefresh(stranger.id, project.cuid, {
               target: "saved",
@@ -369,7 +423,12 @@ describeIntegration("saved keywords", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         await saved.saveKeywords(owner.id, project.cuid, {
-          items: items(["alpha shoes", "beta shoes", "gamma boots", "delta hat"]),
+          items: items([
+            "alpha shoes",
+            "beta shoes",
+            "gamma boots",
+            "delta hat",
+          ]),
           tags: ["shop"],
         });
         await saved.saveKeywords(owner.id, project.cuid, {
@@ -400,11 +459,15 @@ describeIntegration("saved keywords", () => {
           "beta shoes",
           "delta hat",
         ]);
-        const ascending = await saved.listSavedKeywords(owner.id, project.cuid, {
-          location: [DE],
-          sort: "volume",
-          dir: "asc",
-        });
+        const ascending = await saved.listSavedKeywords(
+          owner.id,
+          project.cuid,
+          {
+            location: [DE],
+            sort: "volume",
+            dir: "asc",
+          },
+        );
         expect(ascending.items.at(-1)!.keyword).toBe("delta hat");
 
         const filtered = await saved.listSavedKeywords(owner.id, project.cuid, {
@@ -419,18 +482,31 @@ describeIntegration("saved keywords", () => {
           tag: [tagged[0]!.id],
         });
         expect(byTag.total).toBe(4);
-        expect(tagged[0]).toMatchObject({ name: "shop", savedCount: 4, trackedCount: 0 });
+        expect(tagged[0]).toMatchObject({
+          name: "shop",
+          savedCount: 4,
+          trackedCount: 0,
+        });
 
         const page = await saved.listSavedKeywords(owner.id, project.cuid, {
           sort: "keyword",
           pageSize: 50,
         });
-        expect(page).toMatchObject({ total: 6, count: 6, limit: 25000, pageSize: 50 });
-        const secondPage = await saved.listSavedKeywords(owner.id, project.cuid, {
-          sort: "keyword",
+        expect(page).toMatchObject({
+          total: 6,
+          count: 6,
+          limit: 25000,
           pageSize: 50,
-          page: 2,
         });
+        const secondPage = await saved.listSavedKeywords(
+          owner.id,
+          project.cuid,
+          {
+            sort: "keyword",
+            pageSize: 50,
+            page: 2,
+          },
+        );
         expect(secondPage.items).toEqual([]);
       });
     });
@@ -453,7 +529,9 @@ describeIntegration("saved keywords", () => {
         await saved.saveKeywords(owner.id, project.cuid, {
           items: items(["tracked one", "other"]),
         });
-        const list = await saved.listSavedKeywords(owner.id, project.cuid, { sort: "keyword" });
+        const list = await saved.listSavedKeywords(owner.id, project.cuid, {
+          sort: "keyword",
+        });
         expect(list.items.map((i) => [i.keyword, i.isTracked])).toEqual([
           ["other", false],
           ["tracked one", true],
@@ -466,13 +544,20 @@ describeIntegration("saved keywords", () => {
     it("creates, renames and refuses duplicate tag names", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const tag = await tags.createTag(owner.id, project.cuid, { name: "Brand" });
+        const tag = await tags.createTag(owner.id, project.cuid, {
+          name: "Brand",
+        });
         expect(tag.color).toBeGreaterThanOrEqual(1);
         const duplicate = await rejection(
           tags.createTag(owner.id, project.cuid, { name: "brand" }),
         );
-        expect(duplicate).toMatchObject({ statusCode: 409, data: { code: "tag_exists" } });
-        const renamed = await tags.updateTag(owner.id, project.cuid, tag.id, { name: "Brands" });
+        expect(duplicate).toMatchObject({
+          statusCode: 409,
+          data: { code: "tag_exists" },
+        });
+        const renamed = await tags.updateTag(owner.id, project.cuid, tag.id, {
+          name: "Brands",
+        });
         expect(renamed.name).toBe("Brands");
       });
     });
@@ -486,18 +571,24 @@ describeIntegration("saved keywords", () => {
         });
         const [tag] = await tags.listTags(owner.id, project.cuid);
 
-        const refused = await rejection(tags.deleteTag(owner.id, project.cuid, tag!.id));
+        const refused = await rejection(
+          tags.deleteTag(owner.id, project.cuid, tag!.id),
+        );
         expect(refused).toMatchObject({
           statusCode: 409,
           data: { code: "tag_in_use", savedCount: 2, trackedCount: 0 },
         });
         expect(await db.select().from(savedKeywordTags)).toHaveLength(2);
 
-        const done = await tags.deleteTag(owner.id, project.cuid, tag!.id, { force: true });
+        const done = await tags.deleteTag(owner.id, project.cuid, tag!.id, {
+          force: true,
+        });
         expect(done.removedFrom.saved).toBe(2);
         expect(await db.select().from(savedKeywordTags)).toHaveLength(0);
         expect(await db.select().from(keywordTags)).toHaveLength(0);
-        expect((await saved.listSavedKeywords(owner.id, project.cuid)).total).toBe(2);
+        expect(
+          (await saved.listSavedKeywords(owner.id, project.cuid)).total,
+        ).toBe(2);
       });
     });
 
@@ -505,11 +596,15 @@ describeIntegration("saved keywords", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         const other = await makeProject({ userId: owner.id });
-        await saved.saveKeywords(owner.id, other.cuid, { items: items(["z"]), tags: ["theirs"] });
+        await saved.saveKeywords(owner.id, other.cuid, {
+          items: items(["z"]),
+          tags: ["theirs"],
+        });
         const [foreign] = await tags.listTags(owner.id, other.cuid);
 
         expect(
-          (await rejection(tags.deleteTag(owner.id, project.cuid, foreign!.id))).statusCode,
+          (await rejection(tags.deleteTag(owner.id, project.cuid, foreign!.id)))
+            .statusCode,
         ).toBe(404);
         expect(
           (
@@ -528,7 +623,9 @@ describeIntegration("saved keywords", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         const other = await makeProject({ userId: owner.id });
-        await saved.saveKeywords(owner.id, other.cuid, { items: items(["foreign"]) });
+        await saved.saveKeywords(owner.id, other.cuid, {
+          items: items(["foreign"]),
+        });
         const [foreign] = await db
           .select({ id: savedKeywords.id })
           .from(savedKeywords)
@@ -550,7 +647,9 @@ describeIntegration("saved keywords", () => {
         });
         expect(result.affected).toBe(3);
         const list = await saved.listSavedKeywords(owner.id, project.cuid);
-        expect(list.items.every((i) => i.tags.map((t) => t.name).join() === "new")).toBe(true);
+        expect(
+          list.items.every((i) => i.tags.map((t) => t.name).join() === "new"),
+        ).toBe(true);
         expect(
           await db
             .select()
@@ -601,9 +700,13 @@ describeIntegration("saved keywords", () => {
 
         const result = await saved.bulkDelete(owner.id, project.cuid, { ids });
         expect(result.affected).toBe(2);
-        expect((await saved.listSavedKeywords(owner.id, project.cuid)).total).toBe(0);
+        expect(
+          (await saved.listSavedKeywords(owner.id, project.cuid)).total,
+        ).toBe(0);
         const left = await db.select().from(projectKeywordMetrics);
-        expect(left.map((r) => r.normalizedKeyword)).toEqual(["kept by tracking"]);
+        expect(left.map((r) => r.normalizedKeyword)).toEqual([
+          "kept by tracking",
+        ]);
         // The tracking itself stays.
         const again = await saved.bulkDelete(owner.id, project.cuid, { ids });
         expect(again.affected).toBe(0);
@@ -622,9 +725,18 @@ describeIntegration("saved keywords", () => {
     it("previews counts without writing or calling the provider, then imports", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await saved.saveKeywords(owner.id, project.cuid, { items: items(["already here"]) });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["already here"]),
+        });
 
-        const text = ["Keyword", "new one", "New  One", "already here", "", "new two"].join("\n");
+        const text = [
+          "Keyword",
+          "new one",
+          "New  One",
+          "already here",
+          "",
+          "new two",
+        ].join("\n");
         const preview = await importer.previewImport(owner.id, project.cuid, {
           text,
           tag: "imported",
@@ -638,10 +750,16 @@ describeIntegration("saved keywords", () => {
           invalid: 1,
           over_limit: 0,
         });
-        expect(preview.tag).toEqual({ id: null, name: "imported", willBeCreated: true });
+        expect(preview.tag).toEqual({
+          id: null,
+          name: "imported",
+          willBeCreated: true,
+        });
         expect(preview.estimate.keywords).toBe(2);
         expect(preview.estimate.maxUsd).toBeGreaterThan(0);
-        expect((await saved.listSavedKeywords(owner.id, project.cuid)).total).toBe(1);
+        expect(
+          (await saved.listSavedKeywords(owner.id, project.cuid)).total,
+        ).toBe(1);
 
         const result = await importer.importKeywords(owner.id, project.cuid, {
           text,
@@ -649,8 +767,16 @@ describeIntegration("saved keywords", () => {
         });
         expect(result.counts).toEqual(preview.counts);
         expect(result.refresh).toBeNull();
-        const list = await saved.listSavedKeywords(owner.id, project.cuid, { sort: "keyword" });
-        expect(list.items.map((i) => [i.keyword, i.source, i.tags.map((t) => t.name)])).toEqual([
+        const list = await saved.listSavedKeywords(owner.id, project.cuid, {
+          sort: "keyword",
+        });
+        expect(
+          list.items.map((i) => [
+            i.keyword,
+            i.source,
+            i.tags.map((t) => t.name),
+          ]),
+        ).toEqual([
           ["already here", "manual", ["imported"]],
           ["new one", "import", ["imported"]],
           ["new two", "import", ["imported"]],
@@ -661,14 +787,22 @@ describeIntegration("saved keywords", () => {
     it("refuses 2,001 rows and more than 1 MiB", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const rows = Array.from({ length: 2001 }, (_, i) => `kw ${i}`).join("\n");
+        const rows = Array.from({ length: 2001 }, (_, i) => `kw ${i}`).join(
+          "\n",
+        );
         expect(
-          (await rejection(importer.importKeywords(owner.id, project.cuid, { text: rows }))).data,
+          (
+            await rejection(
+              importer.importKeywords(owner.id, project.cuid, { text: rows }),
+            )
+          ).data,
         ).toMatchObject({ code: "too_many_rows" });
         expect(
           (
             await rejection(
-              importer.previewImport(owner.id, project.cuid, { text: "a".repeat(1024 * 1024 + 1) }),
+              importer.previewImport(owner.id, project.cuid, {
+                text: "a".repeat(1024 * 1024 + 1),
+              }),
             )
           ).data,
         ).toMatchObject({ code: "import_too_large" });
@@ -678,14 +812,21 @@ describeIntegration("saved keywords", () => {
     it("marks rows over the limit and imports the rest", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await updateInstanceSettings(owner.id, { "research.maxSavedKeywordsPerProject": 2 });
+        await updateInstanceSettings(owner.id, {
+          "research.maxSavedKeywordsPerProject": 2,
+        });
         const result = await importer.importKeywords(owner.id, project.cuid, {
           text: "one\ntwo\nthree",
           format: "csv",
         });
         expect(result.counts).toMatchObject({ new: 2, over_limit: 1 });
         expect(result.rows).toEqual([
-          { row: 3, keyword: "three", status: "over_limit", reason: "over_limit" },
+          {
+            row: 3,
+            keyword: "three",
+            status: "over_limit",
+            reason: "over_limit",
+          },
         ]);
       });
     });
@@ -701,7 +842,9 @@ describeIntegration("saved keywords", () => {
           }),
         );
         expect(error.data).toMatchObject({ code: "cost_above_max" });
-        expect((await saved.listSavedKeywords(owner.id, project.cuid)).total).toBe(0);
+        expect(
+          (await saved.listSavedKeywords(owner.id, project.cuid)).total,
+        ).toBe(0);
         expect(sent).toHaveLength(0);
       });
     });
@@ -715,18 +858,29 @@ describeIntegration("saved keywords", () => {
         });
         expect(result.refresh).not.toBeNull();
         const [run] = await db.select().from(keywordMetricsRefreshes);
-        expect(run).toMatchObject({ status: "queued", total: 2, target: "saved" });
+        expect(run).toMatchObject({
+          status: "queued",
+          total: 2,
+          target: "saved",
+        });
         expect(sent).toHaveLength(0);
       });
     });
   });
 
   describe("metric refresh", () => {
-    async function saveMany(owner: { id: string }, project: { cuid: string }, count: number) {
+    async function saveMany(
+      owner: { id: string },
+      project: { cuid: string },
+      count: number,
+    ) {
       for (let from = 0; from < count; from += 1000) {
         await saved.saveKeywords(owner.id, project.cuid, {
           items: items(
-            Array.from({ length: Math.min(1000, count - from) }, (_, i) => `kw ${from + i}`),
+            Array.from(
+              { length: Math.min(1000, count - from) },
+              (_, i) => `kw ${from + i}`,
+            ),
           ),
         });
       }
@@ -736,40 +890,75 @@ describeIntegration("saved keywords", () => {
         const { owner, project } = await setup();
         await saveMany(owner, project, 1500);
 
-        const estimate = await refresh.estimateMetricsRefresh(owner.id, project.cuid, {
-          target: "saved",
-          scope: "all",
-        });
+        const estimate = await refresh.estimateMetricsRefresh(
+          owner.id,
+          project.cuid,
+          {
+            target: "saved",
+            scope: "all",
+          },
+        );
         expect(sent).toHaveLength(0);
-        expect(estimate).toMatchObject({ keywords: 1500, batches: 3, skippedFresh: 0 });
+        expect(estimate).toMatchObject({
+          keywords: 1500,
+          batches: 3,
+          skippedFresh: 0,
+        });
         expect(estimate.expectedUsd).toBeCloseTo(3 * 0.012 + 0.00012 * 1500, 6);
 
-        const started = await refresh.startMetricsRefresh(owner.id, project.cuid, {
-          target: "saved",
-          scope: "all",
-          maxCostUsd: estimate.maxUsd,
-        });
+        const started = await refresh.startMetricsRefresh(
+          owner.id,
+          project.cuid,
+          {
+            target: "saved",
+            scope: "all",
+            maxCostUsd: estimate.maxUsd,
+          },
+        );
         expect(started.started).toBe(true);
         expect(sent).toHaveLength(0);
         const [row] = await db.select().from(keywordMetricsRefreshes);
 
         const finished = await refresh.runKeywordMetricsRefresh(row!.id);
-        expect(finished).toMatchObject({ status: "completed", total: 1500, done: 1500, failed: 0 });
-        expect(overviewCalls().map((s) => (s.body.keywords as string[]).length)).toEqual([
-          700, 700, 100,
-        ]);
-        const entries = await db.select().from(providerCostEntries);
-        expect(entries.filter((e) => e.feature === "keyword_metrics")).toHaveLength(3);
-        expect(await db.select().from(projectKeywordMetrics)).toHaveLength(1500);
-
-        const list = await saved.listSavedKeywords(owner.id, project.cuid, { sort: "keyword" });
-        expect(list.items.every((i) => i.volume !== null && i.metricsFetchedAt !== null)).toBe(true);
-
-        const second = await refresh.startMetricsRefresh(owner.id, project.cuid, {
-          target: "saved",
-          scope: "all",
+        expect(finished).toMatchObject({
+          status: "completed",
+          total: 1500,
+          done: 1500,
+          failed: 0,
         });
-        expect(second).toMatchObject({ started: false, run: null, skippedFresh: 1500 });
+        expect(
+          overviewCalls().map((s) => (s.body.keywords as string[]).length),
+        ).toEqual([700, 700, 100]);
+        const entries = await db.select().from(providerCostEntries);
+        expect(
+          entries.filter((e) => e.feature === "keyword_metrics"),
+        ).toHaveLength(3);
+        expect(await db.select().from(projectKeywordMetrics)).toHaveLength(
+          1500,
+        );
+
+        const list = await saved.listSavedKeywords(owner.id, project.cuid, {
+          sort: "keyword",
+        });
+        expect(
+          list.items.every(
+            (i) => i.volume !== null && i.metricsFetchedAt !== null,
+          ),
+        ).toBe(true);
+
+        const second = await refresh.startMetricsRefresh(
+          owner.id,
+          project.cuid,
+          {
+            target: "saved",
+            scope: "all",
+          },
+        );
+        expect(second).toMatchObject({
+          started: false,
+          run: null,
+          skippedFresh: 1500,
+        });
         expect(overviewCalls()).toHaveLength(3);
       });
     });
@@ -777,16 +966,24 @@ describeIntegration("saved keywords", () => {
     it("refreshes a selection only, and a city market through Google Ads for the local volume", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await saved.saveKeywords(owner.id, project.cuid, { items: items(["a", "b"]) });
-        await saved.saveKeywords(owner.id, project.cuid, { items: items(["local"], JENA) });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["a", "b"]),
+        });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["local"], JENA),
+        });
         const rows = await db.select().from(savedKeywords);
         const local = rows.find((r) => r.locationCode === JENA)!;
 
-        const started = await refresh.startMetricsRefresh(owner.id, project.cuid, {
-          target: "saved",
-          scope: "selection",
-          ids: [local.id],
-        });
+        const started = await refresh.startMetricsRefresh(
+          owner.id,
+          project.cuid,
+          {
+            target: "saved",
+            scope: "selection",
+            ids: [local.id],
+          },
+        );
         expect(started.run!.total).toBe(1);
         const [run] = await db.select().from(keywordMetricsRefreshes);
         await refresh.runKeywordMetricsRefresh(run!.id);
@@ -797,10 +994,12 @@ describeIntegration("saved keywords", () => {
           "search_volume",
         ]);
         expect(
-          sent.find((s) => s.path.endsWith("/keyword_overview/live"))!.body.location_code,
+          sent.find((s) => s.path.endsWith("/keyword_overview/live"))!.body
+            .location_code,
         ).toBe(DE);
         expect(
-          sent.find((s) => s.path.endsWith("/search_volume/live"))!.body.location_code,
+          sent.find((s) => s.path.endsWith("/search_volume/live"))!.body
+            .location_code,
         ).toBe(JENA);
         const [metric] = await db.select().from(projectKeywordMetrics);
         expect(metric).toMatchObject({
@@ -827,14 +1026,20 @@ describeIntegration("saved keywords", () => {
           keyword: "tracked one",
           normalizedKeyword: "tracked one",
         });
-        const started = await refresh.startMetricsRefresh(owner.id, project.cuid, {
-          target: "tracked",
-          scope: "all",
-        });
+        const started = await refresh.startMetricsRefresh(
+          owner.id,
+          project.cuid,
+          {
+            target: "tracked",
+            scope: "all",
+          },
+        );
         expect(started.run).toMatchObject({ target: "tracked", total: 1 });
         const [run] = await db.select().from(keywordMetricsRefreshes);
         await refresh.runKeywordMetricsRefresh(run!.id);
-        expect((await db.select().from(projectKeywordMetrics))[0]).toMatchObject({
+        expect(
+          (await db.select().from(projectKeywordMetrics))[0],
+        ).toMatchObject({
           normalizedKeyword: "tracked one",
           volume: 1000,
         });
@@ -845,11 +1050,20 @@ describeIntegration("saved keywords", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         await saveMany(owner, project, 3);
-        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
         const second = await rejection(
-          refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" }),
+          refresh.startMetricsRefresh(owner.id, project.cuid, {
+            target: "saved",
+            scope: "all",
+          }),
         );
-        expect(second).toMatchObject({ statusCode: 409, data: { code: "refresh_open" } });
+        expect(second).toMatchObject({
+          statusCode: 409,
+          data: { code: "refresh_open" },
+        });
         const current = await refresh.getMetricsRefresh(owner.id, project.cuid);
         expect(current).toMatchObject({ status: "queued", total: 3 });
       });
@@ -859,14 +1073,21 @@ describeIntegration("saved keywords", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         await saveMany(owner, project, 3);
-        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
-        await db
-          .update(keywordMetricsRefreshes)
-          .set({ updatedAt: new Date(Date.now() - 31 * 60_000) });
-        const again = await refresh.startMetricsRefresh(owner.id, project.cuid, {
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
           target: "saved",
           scope: "all",
         });
+        await db
+          .update(keywordMetricsRefreshes)
+          .set({ updatedAt: new Date(Date.now() - 31 * 60_000) });
+        const again = await refresh.startMetricsRefresh(
+          owner.id,
+          project.cuid,
+          {
+            target: "saved",
+            scope: "all",
+          },
+        );
         expect(again.started).toBe(true);
         const runs = await db.select().from(keywordMetricsRefreshes);
         expect(runs.map((r) => [r.status, r.errorCode]).sort()).toEqual([
@@ -893,21 +1114,38 @@ describeIntegration("saved keywords", () => {
       });
     });
 
-    it("waits while the provider is busy and sends the batch again; a busy call is not a failure", async () => {
+    it("waits while the Ads request budget is spent and then sends the batch; a held-back call is not a failure", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await saveMany(owner, project, 5);
-        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["a", "b", "c", "d", "e"], JENA),
+        });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
         const [run] = await db.select().from(keywordMetricsRefreshes);
-        mocks.busyFailures.overview = 2;
+        await spendAdsBudget();
         const sleeps: number[] = [];
 
         const finished = await refresh.runKeywordMetricsRefresh(run!.id, {
-          sleep: async (ms) => void sleeps.push(ms),
+          // The minute passes while the run waits.
+          sleep: async (ms) => {
+            sleeps.push(ms);
+            await clearRedis();
+          },
         });
-        expect(sleeps).toHaveLength(2);
-        expect(finished).toMatchObject({ status: "completed", done: 5, failed: 0 });
+        expect(sleeps).toHaveLength(1);
+        expect(finished).toMatchObject({
+          status: "completed",
+          done: 5,
+          failed: 0,
+        });
+        expect(adsCalls()).toHaveLength(1);
+        // The overview was paid once and is not paid again for the retry.
         expect(overviewCalls()).toHaveLength(1);
+        const [row] = await db.select().from(keywordMetricsRefreshes);
+        expect(row!.costUsd).toBeCloseTo(await ledgerSum(), 6);
       });
     });
 
@@ -915,7 +1153,10 @@ describeIntegration("saved keywords", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         await saveMany(owner, project, 1500);
-        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
         const [run] = await db.select().from(keywordMetricsRefreshes);
         // A delivery sent batch 0 and died before it recorded the answer.
         await refreshRepo.claim(run!.id, "dead-delivery");
@@ -923,8 +1164,14 @@ describeIntegration("saved keywords", () => {
 
         const finished = await refresh.runKeywordMetricsRefresh(run!.id);
 
-        expect(overviewCalls().map((s) => (s.body.keywords as string[]).length)).toEqual([700, 100]);
-        expect(finished).toMatchObject({ status: "completed", done: 800, failed: 700 });
+        expect(
+          overviewCalls().map((s) => (s.body.keywords as string[]).length),
+        ).toEqual([700, 100]);
+        expect(finished).toMatchObject({
+          status: "completed",
+          done: 800,
+          failed: 700,
+        });
         expect(await db.select().from(projectKeywordMetrics)).toHaveLength(800);
       });
     });
@@ -933,7 +1180,10 @@ describeIntegration("saved keywords", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         await saveMany(owner, project, 20);
-        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
         const [run] = await db.select().from(keywordMetricsRefreshes);
         await refresh.runKeywordMetricsRefresh(run!.id);
         expect(overviewCalls()).toHaveLength(1);
@@ -957,7 +1207,11 @@ describeIntegration("saved keywords", () => {
 
         const finished = await refresh.runKeywordMetricsRefresh(rerun!.id);
         expect(overviewCalls()).toHaveLength(1);
-        expect(finished).toMatchObject({ status: "completed", done: 20, failed: 0 });
+        expect(finished).toMatchObject({
+          status: "completed",
+          done: 20,
+          failed: 0,
+        });
         expect(await db.select().from(projectKeywordMetrics)).toHaveLength(20);
       });
     });
@@ -966,7 +1220,10 @@ describeIntegration("saved keywords", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         await saveMany(owner, project, 1500);
-        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
         const [run] = await db.select().from(keywordMetricsRefreshes);
         // The project's ceiling no longer covers a call.
         await db
@@ -994,13 +1251,19 @@ describeIntegration("saved keywords", () => {
           items: items(["hotel jena", "cafe"]),
           tags: ["a", "b"],
         });
-        const result = await exporter.exportSavedKeywords(owner.id, project.cuid, {
-          format: "csv",
-          locale: "en",
-          query: { include: ["hotel"] },
-        });
+        const result = await exporter.exportSavedKeywords(
+          owner.id,
+          project.cuid,
+          {
+            format: "csv",
+            locale: "en",
+            query: { include: ["hotel"] },
+          },
+        );
         expect(result).toMatchObject({ rows: 1, total: 1, truncated: false });
-        expect(result.fileName).toMatch(/saved-keywords-\d{4}-\d{2}-\d{2}\.csv$/);
+        expect(result.fileName).toMatch(
+          /saved-keywords-\d{4}-\d{2}-\d{2}\.csv$/,
+        );
         const lines = result.body.trim().split(/\r?\n/);
         expect(lines[0]).toContain("Keyword");
         expect(lines[0]).toContain("Tags");
@@ -1013,6 +1276,12 @@ describeIntegration("saved keywords", () => {
   });
 });
 
+/** Uses up the Google Ads request budget of the minute, as other projects' runs would. */
+async function spendAdsBudget() {
+  const { takeAdsLiveSlot } =
+    await import("#server/services/provider/rate-limit");
+  for (let i = 0; i < 12; i += 1) await takeAdsLiveSlot();
+}
 
 /** The lock a timed-out call keeps for a minute: the test lets the minute pass. */
 async function expireProviderLocks() {
@@ -1026,12 +1295,16 @@ const ledgerSum = async () =>
     .filter((e) => e.feature === "keyword_metrics")
     .reduce((sum, e) => sum + e.costUsd, 0);
 
-const adsCalls = () => sent.filter((s) => s.path.endsWith("/search_volume/live"));
+const adsCalls = () =>
+  sent.filter((s) => s.path.endsWith("/search_volume/live"));
 
 /** Holds the project's saved-list lock from another connection until released. */
 async function holdProjectLock(projectId: number) {
   const { default: postgres } = await import("postgres");
-  const connection = postgres(process.env.TEST_DATABASE_URL!, { max: 1, prepare: false });
+  const connection = postgres(process.env.TEST_DATABASE_URL!, {
+    max: 1,
+    prepare: false,
+  });
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
   let locked!: () => void;
@@ -1066,10 +1339,16 @@ describeIntegration("saved keywords: review fixes", () => {
     it("does not pay the overview again after the Ads call timed out, and stores the cached answer's own time", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await saved.saveKeywords(owner.id, project.cuid, { items: items(["local kw"], JENA) });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["local kw"], JENA),
+        });
         const input = { target: "saved", scope: "all" } as const;
 
-        const first = await refresh.estimateMetricsRefresh(owner.id, project.cuid, input);
+        const first = await refresh.estimateMetricsRefresh(
+          owner.id,
+          project.cuid,
+          input,
+        );
         adsTimeouts = 1;
         await refresh.startMetricsRefresh(owner.id, project.cuid, {
           ...input,
@@ -1083,17 +1362,23 @@ describeIntegration("saved keywords: review fixes", () => {
 
         // An identical request right after a timeout is refused, not paid again.
         await refresh.startMetricsRefresh(owner.id, project.cuid, input);
-        const [immediate] = (await db.select().from(keywordMetricsRefreshes)).filter(
-          (r) => r.status === "queued",
-        );
-        expect(await refresh.runKeywordMetricsRefresh(immediate!.id)).toMatchObject({
+        const [immediate] = (
+          await db.select().from(keywordMetricsRefreshes)
+        ).filter((r) => r.status === "queued");
+        expect(
+          await refresh.runKeywordMetricsRefresh(immediate!.id),
+        ).toMatchObject({
           status: "failed",
         });
         expect(adsCalls()).toHaveLength(1);
         await expireProviderLocks();
 
         // The paid overview is cached: the next estimate leaves it out.
-        const second = await refresh.estimateMetricsRefresh(owner.id, project.cuid, input);
+        const second = await refresh.estimateMetricsRefresh(
+          owner.id,
+          project.cuid,
+          input,
+        );
         expect(second.expectedUsd).toBeLessThan(first.expectedUsd);
         expect(second.expectedUsd).toBeGreaterThan(0);
 
@@ -1116,13 +1401,20 @@ describeIntegration("saved keywords: review fixes", () => {
         for (const from of [0, 1]) {
           await saved.saveKeywords(owner.id, project.cuid, {
             items: items(
-              Array.from({ length: from === 0 ? 700 : 1 }, (_, i) => `city ${from}-${i}`),
+              Array.from(
+                { length: from === 0 ? 700 : 1 },
+                (_, i) => `city ${from}-${i}`,
+              ),
               JENA,
             ),
           });
         }
         const input = { target: "saved", scope: "all" } as const;
-        const estimate = await refresh.estimateMetricsRefresh(owner.id, project.cuid, input);
+        const estimate = await refresh.estimateMetricsRefresh(
+          owner.id,
+          project.cuid,
+          input,
+        );
         expect(estimate.batches).toBe(2);
 
         adsTimeouts = 1;
@@ -1133,7 +1425,11 @@ describeIntegration("saved keywords: review fixes", () => {
         const [run] = await db.select().from(keywordMetricsRefreshes);
         const finished = await refresh.runKeywordMetricsRefresh(run!.id);
 
-        expect(finished).toMatchObject({ status: "completed", done: 1, failed: 700 });
+        expect(finished).toMatchObject({
+          status: "completed",
+          done: 1,
+          failed: 700,
+        });
         const [row] = await db.select().from(keywordMetricsRefreshes);
         expect(row!.costUsd).toBeGreaterThan(0);
         expect(row!.costUsd).toBeCloseTo(await ledgerSum(), 6);
@@ -1144,8 +1440,13 @@ describeIntegration("saved keywords: review fixes", () => {
     it("imports a keyword whose answer is cached with a ceiling of 0 and spends nothing", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await saved.saveKeywords(owner.id, project.cuid, { items: items(["hochzeit"]) });
-        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["hochzeit"]),
+        });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
         const [run1] = await db.select().from(keywordMetricsRefreshes);
         await refresh.runKeywordMetricsRefresh(run1!.id);
         const [first] = await db.select().from(projectKeywordMetrics);
@@ -1153,7 +1454,9 @@ describeIntegration("saved keywords: review fixes", () => {
         const callsBefore = sent.length;
         await db.delete(projectKeywordMetrics);
 
-        const preview = await importer.previewImport(owner.id, project.cuid, { text: "hochzeit" });
+        const preview = await importer.previewImport(owner.id, project.cuid, {
+          text: "hochzeit",
+        });
         // Saved already: nothing new, so nothing to fetch.
         expect(preview.counts.existing).toBe(1);
 
@@ -1165,20 +1468,30 @@ describeIntegration("saved keywords: review fixes", () => {
         expect(result.refresh).not.toBeNull();
 
         // The seed itself again, cached, with a ceiling of 0.
-        await db.delete(savedKeywords).where(eq(savedKeywords.normalizedKeyword, "hochzeit nr 2"));
+        await db
+          .delete(savedKeywords)
+          .where(eq(savedKeywords.normalizedKeyword, "hochzeit nr 2"));
         await db
           .update(keywordMetricsRefreshes)
           .set({ status: "failed", finishedAt: new Date() });
-        const estimate = await refresh.estimateMetricsRefresh(owner.id, project.cuid, {
-          target: "saved",
-          scope: "all",
-        });
+        const estimate = await refresh.estimateMetricsRefresh(
+          owner.id,
+          project.cuid,
+          {
+            target: "saved",
+            scope: "all",
+          },
+        );
         expect(estimate.expectedUsd).toBe(0);
-        const started = await refresh.startMetricsRefresh(owner.id, project.cuid, {
-          target: "saved",
-          scope: "all",
-          maxCostUsd: 0,
-        });
+        const started = await refresh.startMetricsRefresh(
+          owner.id,
+          project.cuid,
+          {
+            target: "saved",
+            scope: "all",
+            maxCostUsd: 0,
+          },
+        );
         expect(started.started).toBe(true);
         const [open] = (await db.select().from(keywordMetricsRefreshes)).filter(
           (r) => r.status === "queued",
@@ -1194,15 +1507,23 @@ describeIntegration("saved keywords: review fixes", () => {
     it("checks the provider and the limits even when everything is cached", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await saved.saveKeywords(owner.id, project.cuid, { items: items(["a"]) });
-        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["a"]),
+        });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
         const [run1] = await db.select().from(keywordMetricsRefreshes);
         await refresh.runKeywordMetricsRefresh(run1!.id);
         await db.delete(projectKeywordMetrics);
 
         Reflect.deleteProperty(process.env, "DATAFORSEO_LOGIN");
         const error = await rejection(
-          refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" }),
+          refresh.startMetricsRefresh(owner.id, project.cuid, {
+            target: "saved",
+            scope: "all",
+          }),
         );
         expect(error.data).toMatchObject({ code: "provider_not_configured" });
       });
@@ -1216,7 +1537,10 @@ describeIntegration("saved keywords: review fixes", () => {
         await saved.saveKeywords(owner.id, project.cuid, {
           items: items(["one", "two", "three", "four", "five"]),
         });
-        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
         const [run] = await db.select().from(keywordMetricsRefreshes);
         // Another run finished in between: "one" and "two" are fresh now.
         await db.insert(projectKeywordMetrics).values(
@@ -1237,10 +1561,14 @@ describeIntegration("saved keywords: review fixes", () => {
         await saved.bulkDelete(owner.id, project.cuid, { ids: [five!.id] });
 
         const finished = await refresh.runKeywordMetricsRefresh(run!.id);
-        expect(finished).toMatchObject({ status: "completed", done: 5, failed: 0 });
-        expect(overviewCalls().map((s) => [...(s.body.keywords as string[])].sort())).toEqual([
-          ["five", "four", "three"],
-        ]);
+        expect(finished).toMatchObject({
+          status: "completed",
+          done: 5,
+          failed: 0,
+        });
+        expect(
+          overviewCalls().map((s) => [...(s.body.keywords as string[])].sort()),
+        ).toEqual([["five", "four", "three"]]);
         const kept = await db.select().from(projectKeywordMetrics);
         expect(kept.map((r) => r.normalizedKeyword).sort()).toEqual([
           "four",
@@ -1253,15 +1581,21 @@ describeIntegration("saved keywords: review fixes", () => {
       });
     });
 
-    it("ends the whole run with the busy code when the waits are used up", async () => {
+    it("ends the whole run with the busy code when the waits are used up, and keeps what the overview cost", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         await saved.saveKeywords(owner.id, project.cuid, {
-          items: items(Array.from({ length: 800 }, (_, i) => `kw ${i}`)),
+          items: items(
+            Array.from({ length: 800 }, (_, i) => `kw ${i}`),
+            JENA,
+          ),
         });
-        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
         const [run] = await db.select().from(keywordMetricsRefreshes);
-        mocks.busyFailures.overview = 1000;
+        await spendAdsBudget();
         const sleeps: number[] = [];
 
         const finished = await refresh.runKeywordMetricsRefresh(run!.id, {
@@ -1275,33 +1609,123 @@ describeIntegration("saved keywords: review fixes", () => {
           failed: 800,
           errorCode: "provider_busy",
         });
-        // The second batch was never tried.
-        expect(mocks.busyFailures.overview).toBe(1000 - 3);
+        // The first batch paid its overview and no Ads request went out; the
+        // second batch was never tried.
+        expect(overviewCalls()).toHaveLength(1);
+        expect(adsCalls()).toHaveLength(0);
+        const [row] = await db.select().from(keywordMetricsRefreshes);
+        expect(row!.costUsd).toBeGreaterThan(0);
+        expect(row!.costUsd).toBeCloseTo(await ledgerSum(), 6);
       });
     });
 
-    it("waits on a rate limit as it does on a busy provider", async () => {
+    it("counts what the provider billed for a failed Ads request, at the amount it reported", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await saved.saveKeywords(owner.id, project.cuid, { items: items(["a", "b"]) });
-        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["a", "b"], JENA),
+        });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
         const [run] = await db.select().from(keywordMetricsRefreshes);
-        mocks.busyFailures.overview = 1;
-        mocks.busyFailures.code = "provider_rate_limited";
+        adsBilledFailure = 0.0123;
+
+        const finished = await refresh.runKeywordMetricsRefresh(run!.id);
+
+        expect(finished).toMatchObject({
+          status: "failed",
+          done: 0,
+          failed: 2,
+        });
+        const ledger = (await db.select().from(providerCostEntries)).filter(
+          (e) => e.feature === "keyword_metrics",
+        );
+        expect(ledger.map((e) => e.costUsd)).toContain(0.0123);
+        const [row] = await db.select().from(keywordMetricsRefreshes);
+        expect(row!.costUsd).toBeCloseTo(await ledgerSum(), 6);
+      });
+    });
+
+    it("refreshes a market without known coverage through Google Ads only, like a basic one", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const PERU = 2604;
+        await db.insert(dataforseoLocations).values({
+          locationCode: PERU,
+          locationName: "Peru",
+          countryIsoCode: "PE",
+          locationType: "Country",
+          defaultLanguageCode: "es",
+          // The locations sync has not loaded this country's coverage.
+          labsLanguageCodes: null,
+        });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["uno", "dos"], PERU, "es"),
+        });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
+        const [run] = await db.select().from(keywordMetricsRefreshes);
+        expect(run!.batches[0]).toMatchObject({ coverage: "basic" });
+
+        const finished = await refresh.runKeywordMetricsRefresh(run!.id);
+
+        expect(finished).toMatchObject({
+          status: "completed",
+          done: 2,
+          failed: 0,
+        });
+        expect(overviewCalls()).toHaveLength(0);
+        expect(adsCalls()).toHaveLength(1);
+        expect(adsCalls()[0]!.body).toMatchObject({
+          location_code: PERU,
+          language_code: "es",
+        });
+        const rows = await db.select().from(projectKeywordMetrics);
+        expect(rows.map((r) => r.volume)).toEqual([70, 70]);
+      });
+    });
+
+    it("waits on a provider rate limit as it does on a busy provider", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["a", "b"], JENA),
+        });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
+        const [run] = await db.select().from(keywordMetricsRefreshes);
+        adsRateLimits = 1;
         const sleeps: number[] = [];
         const finished = await refresh.runKeywordMetricsRefresh(run!.id, {
           sleep: async (ms) => void sleeps.push(ms),
         });
         expect(sleeps).toHaveLength(1);
-        expect(finished).toMatchObject({ status: "completed", done: 2, failed: 0 });
+        expect(finished).toMatchObject({
+          status: "completed",
+          done: 2,
+          failed: 0,
+        });
+        expect(adsCalls()).toHaveLength(2);
+        expect(overviewCalls()).toHaveLength(1);
       });
     });
 
     it("keeps no plan once a run is finished, and polling never reads it", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await saved.saveKeywords(owner.id, project.cuid, { items: items(["a"]) });
-        await refresh.startMetricsRefresh(owner.id, project.cuid, { target: "saved", scope: "all" });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["a"]),
+        });
+        await refresh.startMetricsRefresh(owner.id, project.cuid, {
+          target: "saved",
+          scope: "all",
+        });
         const [run] = await db.select().from(keywordMetricsRefreshes);
         expect(run!.batches).toHaveLength(1);
 
@@ -1310,7 +1734,9 @@ describeIntegration("saved keywords: review fixes", () => {
         await refresh.runKeywordMetricsRefresh(run!.id);
         const [after] = await db.select().from(keywordMetricsRefreshes);
         expect(after!.batches).toEqual([]);
-        expect(await refresh.getMetricsRefresh(owner.id, project.cuid)).toMatchObject({
+        expect(
+          await refresh.getMetricsRefresh(owner.id, project.cuid),
+        ).toMatchObject({
           status: "completed",
           done: 1,
         });
@@ -1322,41 +1748,55 @@ describeIntegration("saved keywords: review fixes", () => {
     it("serialises tag creation, tag edits, bulk tags and saves on the project lock", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await saved.saveKeywords(owner.id, project.cuid, { items: items(["a"]) });
-        const tag = await tags.createTag(owner.id, project.cuid, { name: "first" });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["a"]),
+        });
+        const tag = await tags.createTag(owner.id, project.cuid, {
+          name: "first",
+        });
         const [row] = await db.select().from(savedKeywords);
 
         const release = await holdProjectLock(project.id);
         const writers = [
           tags.createTag(owner.id, project.cuid, { name: "second" }),
           tags.updateTag(owner.id, project.cuid, tag.id, { name: "renamed" }),
-          saved.bulkTags(owner.id, project.cuid, { ids: [row!.id], add: ["third"] }),
+          saved.bulkTags(owner.id, project.cuid, {
+            ids: [row!.id],
+            add: ["third"],
+          }),
           saved.saveKeywords(owner.id, project.cuid, { items: items(["b"]) }),
         ];
         for (const writer of writers) writer.catch(() => undefined);
         expect(await settlesWithin(Promise.all(writers), 400)).toBe(false);
         await release();
         await Promise.all(writers);
-        expect((await tags.listTags(owner.id, project.cuid)).map((t) => t.name).sort()).toEqual([
-          "renamed",
-          "second",
-          "third",
-        ]);
+        expect(
+          (await tags.listTags(owner.id, project.cuid))
+            .map((t) => t.name)
+            .sort(),
+        ).toEqual(["renamed", "second", "third"]);
       });
     });
 
     it("never lets a keyword pass 20 tags or a project pass 200 when many requests run at once", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await saved.saveKeywords(owner.id, project.cuid, { items: items(["a"]) });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["a"]),
+        });
         const [row] = await db.select().from(savedKeywords);
 
         const results = await Promise.allSettled(
           Array.from({ length: 30 }, (_, i) =>
-            saved.bulkTags(owner.id, project.cuid, { ids: [row!.id], add: [`tag ${i}`] }),
+            saved.bulkTags(owner.id, project.cuid, {
+              ids: [row!.id],
+              add: [`tag ${i}`],
+            }),
           ),
         );
-        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(20);
+        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(
+          20,
+        );
         expect(
           await db
             .select()
@@ -1369,7 +1809,9 @@ describeIntegration("saved keywords: review fixes", () => {
             tags.createTag(owner.id, project.cuid, { name: `extra ${i}` }),
           ),
         );
-        expect(created.filter((r) => r.status === "fulfilled")).toHaveLength(180);
+        expect(created.filter((r) => r.status === "fulfilled")).toHaveLength(
+          180,
+        );
         expect(await db.select().from(keywordTags)).toHaveLength(200);
       });
     });
@@ -1392,15 +1834,25 @@ describeIntegration("saved keywords: review fixes", () => {
         });
 
         const text = "capped\nroomy\nbrand new";
-        const preview = await importer.previewImport(owner.id, project.cuid, { text, tag: "wave" });
+        const preview = await importer.previewImport(owner.id, project.cuid, {
+          text,
+          tag: "wave",
+        });
         expect(preview.tagLinksSkipped).toBe(1);
         expect(preview.newSample).toEqual([{ row: 3, keyword: "brand new" }]);
 
-        const result = await importer.importKeywords(owner.id, project.cuid, { text, tag: "wave" });
+        const result = await importer.importKeywords(owner.id, project.cuid, {
+          text,
+          tag: "wave",
+        });
         expect(result.tagLinksSkipped).toBe(1);
         expect(result.counts).toMatchObject({ new: 1, existing: 2 });
-        const list = await saved.listSavedKeywords(owner.id, project.cuid, { sort: "keyword" });
-        const byKeyword = new Map(list.items.map((i) => [i.keyword, i.tags.map((t) => t.name)]));
+        const list = await saved.listSavedKeywords(owner.id, project.cuid, {
+          sort: "keyword",
+        });
+        const byKeyword = new Map(
+          list.items.map((i) => [i.keyword, i.tags.map((t) => t.name)]),
+        );
         expect(byKeyword.get("capped")).toHaveLength(20);
         expect(byKeyword.get("capped")).not.toContain("wave");
         expect(byKeyword.get("roomy")).toEqual(["wave"]);
@@ -1411,7 +1863,9 @@ describeIntegration("saved keywords: review fixes", () => {
     it("keeps updated_at of an existing keyword the import changes nothing on", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        await saved.saveKeywords(owner.id, project.cuid, { items: items(["same"]) });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["same"]),
+        });
         const [before] = await db.select().from(savedKeywords);
         await new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -1428,8 +1882,15 @@ describeIntegration("saved keywords: review fixes", () => {
     it("reports rows with control characters as invalid and refuses them elsewhere", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const text = ["fine", "bad\u0000row", "lone \uD800 surrogate", "ok too"].join("\n");
-        const result = await importer.importKeywords(owner.id, project.cuid, { text });
+        const text = [
+          "fine",
+          "bad\u0000row",
+          "lone \uD800 surrogate",
+          "ok too",
+        ].join("\n");
+        const result = await importer.importKeywords(owner.id, project.cuid, {
+          text,
+        });
         expect(result.counts).toMatchObject({ new: 2, invalid: 2 });
         expect(result.rows.map((r) => r.reason)).toEqual([
           "invalid_characters",
@@ -1438,12 +1899,21 @@ describeIntegration("saved keywords: review fixes", () => {
 
         for (const keyword of ["bad\u0000", "lone \uDC00"]) {
           expect(
-            (await rejection(saved.saveKeywords(owner.id, project.cuid, { items: items([keyword]) })))
-              .statusCode,
+            (
+              await rejection(
+                saved.saveKeywords(owner.id, project.cuid, {
+                  items: items([keyword]),
+                }),
+              )
+            ).statusCode,
           ).toBe(400);
         }
         expect(
-          (await rejection(tags.createTag(owner.id, project.cuid, { name: "bad\u0000" }))).statusCode,
+          (
+            await rejection(
+              tags.createTag(owner.id, project.cuid, { name: "bad\u0000" }),
+            )
+          ).statusCode,
         ).toBe(400);
       });
     });
@@ -1452,7 +1922,9 @@ describeIntegration("saved keywords: review fixes", () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         const text = Array.from({ length: 25 }, (_, i) => `kw ${i}`).join("\n");
-        const preview = await importer.previewImport(owner.id, project.cuid, { text });
+        const preview = await importer.previewImport(owner.id, project.cuid, {
+          text,
+        });
         expect(preview.counts.new).toBe(25);
         expect(preview.newSample).toHaveLength(20);
         expect(preview.newSample[0]).toEqual({ row: 1, keyword: "kw 0" });
