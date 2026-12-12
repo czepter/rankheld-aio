@@ -361,6 +361,65 @@ export const projectGscProperties = pgTable(
   }),
 );
 
+// Google Analytics 4 OAuth connections (per user). Same shape as
+// gsc_connections; a separate table because the consent is separate (RANKH-65).
+export const gaConnections = pgTable("ga_connections", {
+  ...idColumns("ga_connections"),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  googleAccountEmail: text("google_account_email").notNull(),
+  accessTokenEncrypted: text("access_token_encrypted").notNull(),
+  refreshTokenEncrypted: text("refresh_token_encrypted").notNull(),
+  scopes: text("scopes").array().notNull(),
+  /** Access token expiry; see gsc_connections.expires_at. */
+  expiresAt: timestamp("expires_at").notNull(),
+  /** Set when Google refuses the refresh token; cleared on reconnect. */
+  reauthRequiredAt: timestamp("reauth_required_at", { withTimezone: true }),
+  ...timestamps,
+});
+
+export type GaSyncNotesColumn = {
+  sampled: boolean;
+  thresholded: boolean;
+  otherRow: boolean;
+};
+
+// The one Google Analytics property of a project.
+export const projectGaProperties = pgTable(
+  "project_ga_properties",
+  {
+    ...idColumns("project_ga_properties"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** Null after a disconnect that kept the stored days. */
+    gaConnectionId: integer("ga_connection_id").references(
+      () => gaConnections.id,
+      { onDelete: "set null" },
+    ),
+    /** Numeric GA4 property id, without the `properties/` prefix. */
+    propertyId: text("property_id").notNull(),
+    propertyName: text("property_name").notNull(),
+    accountName: text("account_name"),
+    currency: text("currency"),
+    timeZone: text("time_zone"),
+    backfillMonths: integer("backfill_months").notNull().default(14),
+    /** `queued` | `running` | `completed` | `failed` */
+    backfillStatus: text("backfill_status").notNull().default("queued"),
+    lastSyncAt: timestamp("last_sync_at"),
+    lastSyncStatus: text("last_sync_status"),
+    lastSyncNotes: jsonb("last_sync_notes").$type<GaSyncNotesColumn>(),
+    disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => ({
+    projectUniqueIdx: uniqueIndex("project_ga_properties_project_unique").on(
+      table.projectId,
+    ),
+  }),
+);
+
 // Durable sync job state (companion to BullMQ)
 export const syncJobs = pgTable("sync_jobs", {
   ...idColumns("sync_jobs"),
@@ -743,6 +802,88 @@ export const projectGscPropertiesRelations = relations(
     }),
     syncJobs: many(syncJobs),
     syncEvents: many(syncEvents),
+  }),
+);
+
+export const projectGaPropertiesRelations = relations(
+  projectGaProperties,
+  ({ one }) => ({
+    project: one(projects, {
+      fields: [projectGaProperties.projectId],
+      references: [projects.id],
+    }),
+    gaConnection: one(gaConnections, {
+      fields: [projectGaProperties.gaConnectionId],
+      references: [gaConnections.id],
+    }),
+  }),
+);
+
+// Google Analytics 4 hypertables: organic-search numbers per day (ga_daily)
+// and per day and landing page (ga_daily_landing_page). The engagement rate is
+// not stored; it is engaged_sessions / sessions at read time.
+export const gaDaily = pgTable(
+  "ga_daily",
+  {
+    projectGaPropertyId: integer("project_ga_property_id")
+      .notNull()
+      .references(() => projectGaProperties.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    sessions: integer("sessions").notNull(),
+    activeUsers: integer("active_users").notNull(),
+    engagedSessions: integer("engaged_sessions").notNull(),
+    keyEvents: integer("key_events").notNull(),
+    revenue: numeric("revenue", {
+      precision: 18,
+      scale: 4,
+      mode: "number",
+    }).notNull(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("ga_daily_unique").on(
+      table.projectGaPropertyId,
+      table.date,
+    ),
+  }),
+);
+
+export const gaDailyLandingPage = pgTable(
+  "ga_daily_landing_page",
+  {
+    projectGaPropertyId: integer("project_ga_property_id")
+      .notNull()
+      .references(() => projectGaProperties.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    host: text("host").notNull(),
+    /** Path without query string. */
+    landingPath: text("landing_path").notNull(),
+    pageId: integer("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
+    sessions: integer("sessions").notNull(),
+    activeUsers: integer("active_users").notNull(),
+    engagedSessions: integer("engaged_sessions").notNull(),
+    keyEvents: integer("key_events").notNull(),
+    revenue: numeric("revenue", {
+      precision: 18,
+      scale: 4,
+      mode: "number",
+    }).notNull(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("ga_daily_landing_page_unique").on(
+      table.projectGaPropertyId,
+      table.date,
+      table.host,
+      table.landingPath,
+    ),
+    pageIdx: index("ga_daily_landing_page_page_idx").on(
+      table.projectGaPropertyId,
+      table.pageId,
+      table.date,
+    ),
   }),
 );
 

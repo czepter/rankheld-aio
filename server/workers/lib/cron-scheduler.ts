@@ -1,7 +1,12 @@
+import {
+  requeueGaBackfill,
+  shouldRequeueBackfill,
+} from "#server/services/analytics/jobs";
 import type { Cron as CronSchedule } from "croner";
 import { Cron } from "croner";
 import {
   listAllProjects,
+  listGaPropertiesForSync,
   listGscPropertiesWithConnection,
 } from "#server/services/scheduling/fanout";
 import { queues } from "../queues";
@@ -34,6 +39,9 @@ const DAILY_RANKING_ALERTS_CRON = "15 6 * * *";
 const DAILY_RECOMMENDATIONS_CRON = "40 6 * * *";
 // Monday 07:00 UTC, reporting the Monday-to-Sunday week that just ended.
 const WEEKLY_RANKING_SUMMARY_CRON = "0 7 * * 1";
+// 04:30 UTC: analytics numbers for the previous day are mostly complete by
+// then, and the search opportunities job (RANKH-66, 06:50) reads the result.
+const GA_INCREMENTAL_CRON = "30 4 * * *";
 /** After page discovery at 02:00, so new pages are inspected on day one. */
 const GSC_SITE_HEALTH_CRON = "30 3 * * *";
 /** Cache and ledger housekeeping, before the 04:00 SERP dispatch writes new rows. */
@@ -1102,6 +1110,110 @@ export async function scheduleGscSiteHealth() {
         eventType: "failed",
         taskName: "gsc-site-health",
         cronExpression: GSC_SITE_HEALTH_CRON,
+        triggeredBy: "daily-cron",
+        status: "failure",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  log.info("schedule registered");
+  return cron;
+}
+
+/**
+ * Nightly Google Analytics sync: one job per connected property, refetching
+ * the last four days. A connection that needs the user to reconnect, or that
+ * is disconnected, is skipped: every call would only fail again.
+ */
+export async function scheduleGaIncremental() {
+  const log = scheduleLogger("ga-incremental", GA_INCREMENTAL_CRON);
+
+  const cron = new Cron(GA_INCREMENTAL_CRON, async () => {
+    log.info("cron trigger fired");
+    await recordWorkerTaskEvent({
+      source: "cron",
+      eventType: "scheduled",
+      taskName: "ga-incremental",
+      cronExpression: GA_INCREMENTAL_CRON,
+      triggeredBy: "daily-cron",
+      status: "running",
+    });
+
+    try {
+      const properties = await listGaPropertiesForSync();
+      let queued = 0;
+      let skipped = 0;
+      let failed = 0;
+
+      for (const property of properties) {
+        if (
+          property.disconnectedAt ||
+          !property.gaConnection ||
+          property.gaConnection.reauthRequiredAt
+        ) {
+          skipped++;
+          continue;
+        }
+
+        // The nightly run waits for the backfill. A backfill that failed or
+        // got lost would keep it waiting for ever, so queue it again.
+        if (property.backfillStatus !== "completed") {
+          if (shouldRequeueBackfill(property)) {
+            try {
+              await requeueGaBackfill(property);
+              queued++;
+            } catch (error) {
+              log.error(
+                { err: error, projectGaPropertyId: property.id },
+                "failed to queue the analytics backfill again",
+              );
+              failed++;
+            }
+          } else {
+            skipped++;
+          }
+          continue;
+        }
+
+        try {
+          // One job per property and day: a second would fetch the same days.
+          const jobId = `ga-incremental-${property.id}-${new Date().toISOString().slice(0, 10)}`;
+          await queues.gaIncremental.add(
+            jobId,
+            {
+              projectGaPropertyId: property.id,
+              projectId: property.projectId,
+              triggeredBy: "daily-cron",
+            },
+            { jobId },
+          );
+          queued++;
+        } catch (error) {
+          log.error(
+            { err: error, projectGaPropertyId: property.id },
+            "failed to queue fan-out job",
+          );
+          failed++;
+        }
+      }
+
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "completed",
+        taskName: "ga-incremental",
+        cronExpression: GA_INCREMENTAL_CRON,
+        triggeredBy: "daily-cron",
+        status: failed > 0 ? "failure" : "success",
+        summary: { properties: properties.length, queued, skipped, failed },
+      });
+    } catch (error) {
+      log.error({ err: error }, "cron trigger failed");
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "failed",
+        taskName: "ga-incremental",
+        cronExpression: GA_INCREMENTAL_CRON,
         triggeredBy: "daily-cron",
         status: "failure",
         errorMessage: error instanceof Error ? error.message : String(error),

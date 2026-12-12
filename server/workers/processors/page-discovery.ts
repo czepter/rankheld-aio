@@ -18,6 +18,7 @@ import {
   type SitemapEntry,
 } from "#server/services/indexnow/sitemap-state";
 import { queues } from "../queues";
+import { rematchGaLandingPages } from "#server/services/analytics/sync";
 import { parseStringPromise } from "xml2js";
 import { missingRow, toJobError } from "../lib/job-failures";
 import { componentLogger } from "#server/infra/logger";
@@ -687,6 +688,15 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       log.debug({ projectId }, "published discovery event");
     } catch (error) {
       log.warn({ err: error, projectId }, "failed to publish discovery event");
+    }
+
+    // New pages can claim analytics landing pages that had no match before.
+    if (newPagesCreated > 0) {
+      try {
+        await rematchGaLandingPages(projectId);
+      } catch (error) {
+        log.warn({ err: error, projectId }, "failed to rematch landing pages");
+      }
     }
 
     log.info(

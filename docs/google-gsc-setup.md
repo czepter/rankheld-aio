@@ -1,5 +1,7 @@
 # Google Search Console Setup
 
+For Google Analytics 4, which has its own consent and redirect URI, see [google-analytics-setup.md](./google-analytics-setup.md).
+
 This app uses Google OAuth to connect a user's Google Search Console account, then shows a property selection page before any GSC property is linked or synced.
 
 Official references:

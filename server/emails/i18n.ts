@@ -75,6 +75,17 @@ export const emailStrings = {
       noteWarning:
         "Ab 90 % des Limits werden nur noch bereits eingerichtete Prüfungen ausgeführt, manuelle Abfragen werden abgelehnt.",
     },
+    gaAuthExpired: {
+      subject: "Google Analytics Verbindung erneuern",
+      heading: "Google Analytics neu verbinden",
+      intro:
+        "Die Google Analytics Verbindung für {projectName} ist abgelaufen oder wurde widerrufen. Rankheld kann keine neuen Analytics-Daten synchronisieren, bis du die Verbindung erneuerst. Bereits gespeicherte Tage bleiben erhalten.",
+      project: "Projekt",
+      property: "Analytics-Property",
+      googleAccount: "Google-Konto",
+      cta: "Google Analytics neu verbinden",
+      note: "Nach dem erneuten Verbinden laufen die geplanten Synchronisierungen wieder an.",
+    },
     auditCritical: {
       subject: "{projectName}: {headline}",
       headlineOne: "1 neues kritisches Problem",
@@ -252,6 +263,17 @@ export const emailStrings = {
         "New checks and lookups that would pass the limit are held back until the period ends or the limit is raised.",
       noteWarning:
         "From 90% of the limit on, only checks that are already set up run; manual lookups are refused.",
+    },
+    gaAuthExpired: {
+      subject: "Reconnect Google Analytics",
+      heading: "Reconnect Google Analytics",
+      intro:
+        "The Google Analytics connection for {projectName} has expired or was revoked. Rankheld cannot sync new analytics data until you reconnect it. Days that are already stored stay available.",
+      project: "Project",
+      property: "Analytics property",
+      googleAccount: "Google account",
+      cta: "Reconnect Google Analytics",
+      note: "Scheduled syncs will continue after the connection is refreshed.",
     },
     auditCritical: {
       subject: "{projectName}: {headline}",

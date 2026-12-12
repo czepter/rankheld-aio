@@ -29,6 +29,9 @@ export type SyncEventRow = typeof syncEvents.$inferSelect;
 const GSC_SYNC_EVENT_TYPES = [
   "gsc-backfill-complete",
   "gsc-incremental-complete",
+  // Google Analytics syncs are listed in the same log (RANKH-65).
+  "ga-backfill-complete",
+  "ga-incremental-complete",
 ] as const;
 
 /**

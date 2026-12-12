@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   findSetupFactsByProjectId: vi.fn(),
   findByUserAndKey: vi.fn(),
   upsert: vi.fn(),
+  getAnalyticsGate: vi.fn(),
 }));
 
 vi.mock("#server/services/projects/ownership", () => ({
@@ -17,6 +18,9 @@ vi.mock("#server/services/projects/ownership", () => ({
 }));
 vi.mock("#server/repositories/project-setup.repo", () => ({
   findSetupFactsByProjectId: mocks.findSetupFactsByProjectId,
+}));
+vi.mock("#server/services/analytics/gate", () => ({
+  getAnalyticsGate: mocks.getAnalyticsGate,
 }));
 vi.mock("#server/repositories/user-property.repo", () => ({
   findByUserAndKey: mocks.findByUserAndKey,
@@ -57,6 +61,10 @@ const stateOf = (
 describe("getProjectSetupProgress", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.getAnalyticsGate.mockResolvedValue({
+      configured: true,
+      status: "missing",
+    });
     mocks.requireOwnedProject.mockResolvedValue({ id: 5, cuid: CUID });
     mocks.findSetupFactsByProjectId.mockResolvedValue(none);
     mocks.findByUserAndKey.mockResolvedValue(null);
@@ -71,6 +79,16 @@ describe("getProjectSetupProgress", () => {
     expect(progress.totalCount).toBe(5);
     expect(progress.visible).toBe(true);
     expect(progress.dismissalStale).toBe(false);
+  });
+
+  it("carries the analytics gate next to the steps", async () => {
+    mocks.getAnalyticsGate.mockResolvedValue({
+      configured: true,
+      status: "reauth",
+    });
+    const progress = await getProjectSetupProgress(USER, CUID, NOW);
+
+    expect(progress.gates).toEqual({ analytics: "reauth" });
   });
 
   it("checks ownership first and propagates its 404", async () => {
@@ -229,6 +247,10 @@ describe("getProjectSetupProgress", () => {
 describe("dismissProjectSetupChecklist", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.getAnalyticsGate.mockResolvedValue({
+      configured: true,
+      status: "missing",
+    });
     mocks.requireOwnedProject.mockResolvedValue({ id: 5, cuid: CUID });
     mocks.findSetupFactsByProjectId.mockResolvedValue(none);
     mocks.findByUserAndKey.mockResolvedValue(null);

@@ -7,6 +7,8 @@ export type EventType =
   | "error"
   | "gsc-backfill-complete"
   | "gsc-incremental-complete"
+  | "ga-backfill-complete"
+  | "ga-incremental-complete"
   | "rendering-detect-progress"
   | "rendering-detect-complete"
   | "page-status-check-progress"
@@ -88,6 +90,17 @@ export interface GscIncrementalCompleteEvent {
   metadata: {
     rows_written: number;
     property_id: number;
+  };
+}
+
+export interface GaSyncCompleteEvent {
+  type: "ga-backfill-complete" | "ga-incremental-complete";
+  timestamp: string;
+  metadata: {
+    daily_rows: number;
+    landing_page_rows: number;
+    property_id: number;
+    windows: number;
   };
 }
 
@@ -249,6 +262,7 @@ export type ProjectEvent =
   | ErrorEvent
   | GscBackfillCompleteEvent
   | GscIncrementalCompleteEvent
+  | GaSyncCompleteEvent
   | RenderingDetectProgressEvent
   | RenderingDetectCompleteEvent
   | PageStatusCheckProgressEvent

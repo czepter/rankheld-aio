@@ -1,6 +1,7 @@
 export const MCP_SCOPES = [
   "rankheld:project:read",
   "rankheld:analysis:read",
+  "rankheld:analytics:read",
   "rankheld:annotation:write",
   "rankheld:context:write",
   "rankheld:keyword:write",
