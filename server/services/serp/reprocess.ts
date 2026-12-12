@@ -5,6 +5,7 @@ import {
   getTaskStatus,
   hasGotoUrls,
   parseSerpPayload,
+  taskEchoedTag,
 } from "#server/workers/lib/serp/dataforseo";
 import {
   isRankheldOwnedTask,
@@ -13,6 +14,7 @@ import {
 } from "#server/services/serp/import";
 import { getSerpRawStorage } from "#server/infra/serp-raw-storage";
 import { componentLogger } from "#server/infra/logger";
+import { isSerpPreviewTag } from "~~/shared/utils/serp-preview";
 
 const log = componentLogger("serpReprocess");
 
@@ -191,6 +193,7 @@ export type RepairedGotoRanking = {
   date?: string;
   reason?:
     | "foreign-task"
+    | "preview-task"
     | "not-ready"
     | "no-goto"
     | "unresolved"
@@ -259,6 +262,8 @@ async function repairGotoRanking(
   });
 
   const payload = await provider.fetchSerpTaskResult(taskId);
+  // A preview is not a ranking: nothing to repair.
+  if (isSerpPreviewTag(taskEchoedTag(payload))) return fail("preview-task");
   if (!(await isRankheldOwnedTask(payload))) return fail("foreign-task");
   const { statusCode, statusMessage } = getTaskStatus(payload);
   if (statusCode !== null && statusCode !== 20000) {

@@ -1421,6 +1421,9 @@ export default {
       adsTask: "One request to the Google Ads data, whatever the number of keywords",
       retryBlocked:
         "An earlier request timed out and may have been charged. Searching again is refused for a few minutes and costs nothing until then",
+      serpPreviewReads: "{reads} read | {reads} reads",
+      searchOperator: "Search operator: five times the price",
+      pending: "A request is already running",
     },
   },
   costEstimate: {

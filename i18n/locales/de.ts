@@ -1435,6 +1435,9 @@ export default {
       adsTask: "Eine Anfrage an die Google-Ads-Daten, egal wie viele Keywords",
       retryBlocked:
         "Eine frühere Anfrage lief in eine Zeitüberschreitung und wurde womöglich berechnet. Eine erneute Suche wird einige Minuten abgelehnt und kostet bis dahin nichts",
+      serpPreviewReads: "{reads} Abruf | {reads} Abrufe",
+      searchOperator: "Suchoperator: fünffacher Preis",
+      pending: "Abruf läuft bereits",
     },
   },
   costEstimate: {

@@ -24,6 +24,7 @@ import {
 } from "#server/services/serp/measurement";
 import { shouldRecheckMiss } from "#server/services/serp/miss-recheck";
 import { isRankheldSerpTag } from "~~/shared/utils/serp-task-tag";
+import { isSerpPreviewTag } from "~~/shared/utils/serp-preview";
 import { summarizeSerpFeatures } from "~~/shared/utils/serp-measurement";
 import { componentLogger } from "#server/infra/logger";
 import { getSerpRawStorage } from "#server/infra/serp-raw-storage";
@@ -171,8 +172,9 @@ export async function resolveSerpKeywordId(
  * event, project fan-out) and marks the same serp_task_log row retrieved
  * regardless of which path delivered it.
  *
- * A task Rankheld did not post returns `foreign-task` before anything else
- * happens: no write, no provider call, no failure record.
+ * A result page preview task returns `preview-task` and a task Rankheld did not
+ * post returns `foreign-task` before anything else happens: no write, no
+ * provider call, no failure record.
  *
  * task_get / tasks_ready / postback all return HTTP 200 with a real task
  * object even for an in-queue or errored task. Without the status_code guard
@@ -186,6 +188,7 @@ export async function importSerpResult(
 ): Promise<
   | { ok: true; serpKeywordId: number }
   | { ok: false; reason: "foreign-task" }
+  | { ok: false; reason: "preview-task" }
   | { ok: false; reason: "unresolved-tag" }
   | {
       ok: false;
@@ -194,7 +197,15 @@ export async function importSerpResult(
       statusMessage: string;
     }
 > {
-  // Has to stay first: even the failure branch below writes.
+  // A result page preview (RANKH-51) is not a measurement. It has its own tables
+  // and its own importer (`importSerpPreviewResult`); this one writes nothing
+  // for it, even if a later change logged a preview task id somewhere. The tag
+  // can never pass `isRankheldSerpTag`, so this is the second lock on the door.
+  if (isSerpPreviewTag(taskEchoedTag(payload))) {
+    return { ok: false, reason: "preview-task" };
+  }
+
+  // Has to stay first among the writes: even the failure branch below writes.
   if (!(await isRankheldOwnedTask(payload))) {
     // No keyword field and no payload in the log.
     log.info(

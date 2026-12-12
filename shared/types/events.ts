@@ -14,6 +14,7 @@ export type EventType =
   | "serp-measurement-complete"
   | "serp-measurement-partial"
   | "serp-measurement-failed"
+  | "serp-preview"
   | "audit-run-progress"
   | "audit-run-finished"
   | "keyword-metrics-refresh";
@@ -209,6 +210,23 @@ export interface KeywordMetricsRefreshEvent {
   };
 }
 
+/**
+ * A stored read of an on-demand result page preview (RANKH-51), sent on every
+ * stored read so an open panel can say "1 von 3 Abrufen da". Not persisted in
+ * the sync log.
+ */
+export interface SerpPreviewEvent {
+  type: "serp-preview";
+  timestamp: string;
+  metadata: {
+    previewCuid: string;
+    state: "pending" | "done" | "partial" | "failed";
+    readsOk: number;
+    readsFailed: number;
+    readsRequested: number;
+  };
+}
+
 export type ProjectEvent =
   | PageDiscoveryEvent
   | CwvRunEvent
@@ -223,6 +241,7 @@ export type ProjectEvent =
   | SerpMeasurementCompleteEvent
   | SerpMeasurementPartialEvent
   | SerpMeasurementFailedEvent
+  | SerpPreviewEvent
   | AuditRunProgressEvent
   | AuditRunFinishedEvent
   | KeywordMetricsRefreshEvent;

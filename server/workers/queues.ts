@@ -226,6 +226,14 @@ const QUEUE_DEFINITIONS = {
     },
   },
   serpReconcile: { name: "serp-reconcile", jobOptions: {} },
+  /**
+   * One job per delivered result page preview task (RANKH-51): the postback
+   * route only enqueues it, the job fetches the task, resolves goto links and
+   * stores the read. `task_get` is free and the import is idempotent per task,
+   * so the default retry policy fits; the stale sweep catches what a failed
+   * job leaves behind.
+   */
+  serpPreviewImport: { name: "serp-preview-import", jobOptions: {} },
   dataforseoLocationsSync: {
     name: "dataforseo-locations-sync",
     jobOptions: {

@@ -134,6 +134,10 @@ const TABLES = [
   "saved_keywords",
   "saved_keyword_tags",
   "keyword_metrics_refreshes",
+  // On-demand result page previews (RANKH-51). Both cascade from projects; named
+  // so a preview never survives into another test.
+  "serp_previews",
+  "serp_preview_reads",
 ] as const;
 
 /**

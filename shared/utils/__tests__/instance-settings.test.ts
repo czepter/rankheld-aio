@@ -25,6 +25,7 @@ describe("instance settings registry", () => {
       expect.arrayContaining([
         "spend.ownersSeeAmounts",
         "research.maxSavedKeywordsPerProject",
+        "research.serpPreview.maxReads",
       ]),
     );
   });

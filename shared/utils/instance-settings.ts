@@ -36,6 +36,11 @@ export const INSTANCE_SETTINGS = {
     schema: z.number().int().min(1).max(1_000_000),
     default: 25_000,
   },
+  /** Most reads one result page preview may fuse (RANKH-51). The panel offers 1 and this. */
+  "research.serpPreview.maxReads": {
+    schema: z.number().int().min(1).max(3),
+    default: 3,
+  },
 } as const;
 
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;

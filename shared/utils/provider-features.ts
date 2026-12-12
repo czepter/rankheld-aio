@@ -37,6 +37,13 @@ export const PROVIDER_FEATURES = {
   competitor_research: { ttlSeconds: 12 * HOUR, scheduled: false },
   /** Metric refresh of saved and tracked keywords (RANKH-50). Reads through the cache like any other call. */
   keyword_metrics: { ttlSeconds: 24 * HOUR, scheduled: false },
+  /**
+   * On-demand result page preview (RANKH-51): queued reads of a keyword the
+   * project does not track. The TTL is how long a stored preview answers the
+   * same request for free; the preview row itself is the cache, not the
+   * gateway's response cache.
+   */
+  serp_preview: { ttlSeconds: 12 * HOUR, scheduled: false },
 } as const satisfies Record<string, ProviderFeatureDefinition>;
 
 export type ProviderFeatureKey = keyof typeof PROVIDER_FEATURES;

@@ -51,6 +51,10 @@ describe("costEstimate i18n namespace", () => {
     "localVolume",
     "adsTask",
     "retryBlocked",
+    // shared/utils/serp-preview.ts and research/serp-preview.ts
+    "serpPreviewReads",
+    "searchOperator",
+    "pending",
   ];
 
   it("translates every cost assumption in de and en with the same placeholders", () => {
