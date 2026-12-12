@@ -33,12 +33,12 @@ const cell = "px-3.5 py-2.5 whitespace-nowrap";
       </thead>
       <tbody class="divide-y divide-line-soft">
         <tr v-for="page in pages" :key="page.url">
-          <td :class="cell">
+          <td :class="[cell, 'w-full max-w-0 min-w-[150px]']">
             <a
               :href="page.url"
               target="_blank"
               rel="noopener noreferrer nofollow"
-              class="block max-w-[320px] truncate font-mono text-[13px] hover:underline"
+              class="block truncate font-mono text-[13px] hover:underline"
               :title="page.url"
             >
               {{ path(page.url) }}

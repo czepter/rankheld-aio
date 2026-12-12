@@ -56,11 +56,11 @@ const link = (page: { id: string; url: string }) =>
         </thead>
         <tbody>
           <tr v-for="page in pages" :key="page.url">
-            <td>
+            <td class="w-full max-w-0 min-w-[150px]">
               <component
                 :is="link(page) ? NuxtLink : 'span'"
                 :to="link(page) ?? undefined"
-                class="block max-w-[280px] truncate"
+                class="block truncate"
                 :class="link(page) ? 'hover:underline' : ''"
                 :title="page.url"
               >
