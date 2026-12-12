@@ -11,7 +11,7 @@ import { maxCostUsdInput } from "~~/shared/utils/cost-estimate";
 export const keywordResearchBodySchema = z
   .object({
     seeds: z.union([z.string().max(5000), z.array(z.string().max(5000)).max(50)]),
-    locationCode: z.number().int().positive().optional(),
+    locationCode: z.number().int().positive().max(2_147_483_647).optional(),
     languageCode: z.string().max(12).optional(),
     limit: z.number().int().optional(),
     source: z.enum(KEYWORD_RESEARCH_SOURCES).optional(),

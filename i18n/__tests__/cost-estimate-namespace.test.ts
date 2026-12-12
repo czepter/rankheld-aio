@@ -52,6 +52,7 @@ describe("costEstimate i18n namespace", () => {
     "adsTask",
     // research/backlink-load-all.ts
     "backlinkBlocks",
+    "retryBlocked",
   ];
 
   it("translates every cost assumption in de and en with the same placeholders", () => {

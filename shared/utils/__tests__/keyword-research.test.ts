@@ -38,6 +38,14 @@ function row(
 }
 
 describe("parseSeeds", () => {
+  it("refuses control characters in a seed with 400 (N10)", () => {
+    for (const bad of ["a\u0000b", "a\u001bb", "a\u0085b", "\u007f"]) {
+      expect(parseSeeds(bad)).toMatchObject({ ok: false, status: 400, code: "invalid_seeds" });
+    }
+    // Tabs and line breaks are separators or spaces, not errors.
+    expect(parseSeeds("a\tb")).toEqual({ ok: true, seeds: ["a b"] });
+  });
+
   it("splits lines and commas, trims, normalises and removes duplicates", () => {
     const parsed = parseSeeds("  Hochzeit Deko, hochzeit  deko\nTorte \n\n");
     expect(parsed).toEqual({ ok: true, seeds: ["hochzeit deko", "torte"] });

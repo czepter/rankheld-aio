@@ -38,7 +38,8 @@ const targetFields = {
   // Longer than the parser's limit on purpose: it answers `too_long` itself.
   target: z.string().max(5000),
   scope: z.enum(RESEARCH_SCOPES).optional(),
-  locationCode: z.number().int().positive().optional(),
+  // As the keyword research body: the column is a 32-bit integer.
+  locationCode: z.number().int().positive().max(2_147_483_647).optional(),
   languageCode: z.string().max(12).optional(),
 };
 

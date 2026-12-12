@@ -64,9 +64,10 @@ export async function syncDataForSeoLocationsAndLanguages(): Promise<{
 
   // Which markets the research data covers (RANKH-49). The provider's own list
   // wins. When it cannot be read, or comes back empty, the published list built
-  // into the app fills the column, but only for locations that have no coverage
-  // yet: the first sync of a fresh install never leaves it unknown, and a later
-  // hiccup does not replace a good list with an older one. A database failure
+  // into the app fills the column, but only the rows that have no value yet
+  // (NULL): the first sync of a fresh install never leaves it unknown, and a
+  // later hiccup does not overwrite a live list, nor mark a market the live
+  // list covers as not covered because the older list lacks it. A database failure
   // keeps the old coverage: the two lists above are still worth having.
   let labsLocationsCovered: number | null = null;
   try {
@@ -76,19 +77,19 @@ export async function syncDataForSeoLocationsAndLanguages(): Promise<{
     } catch (error) {
       log.warn({ err: error }, "could not read the research coverage list");
     }
-    if (
-      coverage.length === 0 &&
-      (await dataforseoLocationRepo.hasLocationsWithoutCoverage())
-    ) {
-      log.warn("using the built-in research coverage list");
-      coverage = LABS_COVERAGE_FALLBACK.map((row) => ({
-        locationCode: row.locationCode,
-        languageCodes: [...row.languageCodes],
-      }));
-    }
     if (coverage.length > 0) {
       await dataforseoLocationRepo.replaceLabsLanguageCodes(coverage);
       labsLocationsCovered = coverage.length;
+    } else if (await dataforseoLocationRepo.hasLocationsWithoutCoverage()) {
+      log.warn("using the built-in research coverage list");
+      // Only the rows that have no value yet: a live list loaded earlier stays.
+      await dataforseoLocationRepo.fillMissingLabsLanguageCodes(
+        LABS_COVERAGE_FALLBACK.map((row) => ({
+          locationCode: row.locationCode,
+          languageCodes: [...row.languageCodes],
+        })),
+      );
+      labsLocationsCovered = LABS_COVERAGE_FALLBACK.length;
     }
   } catch (error) {
     log.warn({ err: error }, "could not store the research coverage list");

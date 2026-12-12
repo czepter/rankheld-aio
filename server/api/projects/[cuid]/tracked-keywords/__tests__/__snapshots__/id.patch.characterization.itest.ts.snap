@@ -42,6 +42,7 @@ exports[`PATCH /api/projects/[cuid]/tracked-keywords/[id] characterization > per
   "pending": true,
   "position": null,
   "searchVolume": null,
+  "spendLimitedDays": [],
   "targetPageUrl": "/alpha",
   "worstPosition": null,
   "worstPositionDate": null,
