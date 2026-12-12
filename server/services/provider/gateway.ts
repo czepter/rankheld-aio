@@ -450,6 +450,7 @@ async function requestAndRecord<P, N, D>(
 
   let sent: SentAnswer;
   try {
+    options.onSend?.();
     sent = await send(call, normalized);
   } catch (error) {
     if (error instanceof BilledFailure && error.costUsd > 0) {

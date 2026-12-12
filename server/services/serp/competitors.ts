@@ -4,6 +4,8 @@ import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { AGGREGATOR_DOMAIN_BLOCKLIST } from "~~/shared/utils/aggregator-domain-blocklist";
 import { avgPosition } from "~~/shared/utils/serp-position";
+import { ServiceError } from "#server/services/errors";
+import { getCompetitorLimit } from "#server/services/research/project-context";
 import { projectDomain } from "./constants";
 import { toItems, visibilityScore } from "./ranking-shapes";
 
@@ -212,19 +214,38 @@ export async function listCompetitorsWithSummary(
   });
 }
 
-/** Inserts one tracked competitor. Throws on a duplicate `(projectId, domain)` — see module docstring. */
+/**
+ * Inserts one tracked competitor. Throws on a duplicate `(projectId, domain)`
+ * (see module docstring) and refuses a new one above the project's limit, as
+ * the bulk add does: the count and the insert share the competitor lock. A
+ * board that is already above the limit keeps what it has.
+ */
 export async function addCompetitor(
   projectId: number,
   domain: string,
   label: string | null,
 ): Promise<{ id: string; domain: string; label: string | null }> {
   const normalized = normalizeDomain(domain);
-  const row = await trackedCompetitorRepo.insert({
-    projectId,
-    domain: normalized,
-    label,
+  const limit = await getCompetitorLimit(projectId);
+  return trackedCompetitorRepo.withCompetitorLock(projectId, async () => {
+    const board = await trackedCompetitorRepo.listByProject(projectId);
+    // A domain that is on the board already is the duplicate the insert reports.
+    if (
+      board.length >= limit &&
+      !board.some((row) => row.domain === normalized)
+    ) {
+      throw new ServiceError(409, `A project may track ${limit} competitors`, {
+        code: "limit_reached",
+        limit,
+      });
+    }
+    const row = await trackedCompetitorRepo.insert({
+      projectId,
+      domain: normalized,
+      label,
+    });
+    return { id: row.cuid, domain: row.domain, label: row.label };
   });
-  return { id: row.cuid, domain: row.domain, label: row.label };
 }
 
 export type RemoveCompetitorResult =

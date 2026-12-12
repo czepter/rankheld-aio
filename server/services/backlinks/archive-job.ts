@@ -216,6 +216,7 @@ export async function runBacklinkArchiveFor(
   }
 
   let result;
+  let sent = false;
   try {
     result = await fetchBacklinkSummary(
       { actor, projectCuid: project.cuid, feature: "backlink_archive" },
@@ -223,7 +224,7 @@ export async function runBacklinkArchiveFor(
         target: { host: ownHostOf(project), path: "", scope: "subdomains" },
         includeSpam: true,
       },
-      { cache: "refresh" },
+      { cache: "refresh", onSend: () => (sent = true) },
     );
   } catch (raw) {
     const error = translateBacklinkFailure(raw);
@@ -265,7 +266,14 @@ export async function runBacklinkArchiveFor(
       );
       throw error;
     }
-    await end(project.id, day, "failed", failureCode(error));
+    // An error of our own before the request left is no paid attempt: the day
+    // stays free and the next run does not wait out the interval.
+    await end(
+      project.id,
+      day,
+      sent ? "failed" : "skipped_provider",
+      failureCode(error),
+    );
     throw error;
   }
 

@@ -37,6 +37,11 @@ export type ClassifyGapInput = {
   competitorsAvailable?: boolean;
   /** Every compared competitor list holds every row the provider has. Default true. */
   competitorsExhaustive?: boolean;
+  /**
+   * A competitor whose list lacks this keyword and is cut off may still rank
+   * for it. Default: a list is not exhaustive and a competitor has no entry.
+   */
+  unseenCompetitor?: boolean;
   own: GapSide;
   /** One entry per compared competitor. */
   competitors: readonly GapSide[];
@@ -52,7 +57,8 @@ export type GapClassification = {
    * The state cannot change if more rows were loaded. False when it rests on
    * the absence of a keyword from a list that is truncated or partial: a
    * `missing` row against an own list that is not exhaustive, an `own_only` row
-   * against competitor lists that are not. A row without a state is not certain.
+   * against competitor lists that are not, and a `shared` row that such a list
+   * could still turn weak. A row without a state is not certain.
    */
   certain: boolean;
 };
@@ -74,8 +80,10 @@ export type GapClassification = {
  * list) may still be ranked by that domain, so absence proves nothing there:
  * `missing` is then uncertain, and `own_only` needs every competitor list to be
  * usable at all (otherwise the state is open: null) and exhaustive to be certain.
- * A row that rests on a rank that was seen (`shared`) is certain; `weak` only
- * gets stronger with more rows.
+ * A `shared` row rests on ranks that were seen, and `weak` only gets stronger
+ * with more rows. It is uncertain only while a competitor missing from the row
+ * could still make it weak: its list is cut off and the own position is more
+ * than `GAP_WEAK_DISTANCE` behind the best rank there is.
  */
 export function classifyGap(input: ClassifyGapInput): GapClassification {
   if (input.ownAvailable === false) {
@@ -116,8 +124,24 @@ export function classifyGap(input: ClassifyGapInput): GapClassification {
       ? input.ownExhaustive !== false
       : state === "own_only"
         ? input.competitorsExhaustive !== false
-        : state === "shared";
+        : state === "shared" && (weak || !couldBecomeWeak(input, ownSource));
   return { state, weak, ownSource, certain };
+}
+
+/** Whether rows that were not loaded could turn this `shared` row into `weak`. */
+function couldBecomeWeak(
+  input: ClassifyGapInput,
+  ownSource: GapOwnSource | null,
+): boolean {
+  const unseen =
+    input.unseenCompetitor ??
+    (input.competitorsExhaustive === false &&
+      input.competitors.some((side) => side === null));
+  const own =
+    ownSource === "provider"
+      ? (input.own?.rank ?? null)
+      : (input.gsc?.position ?? null);
+  return unseen && own !== null && own - 1 > GAP_WEAK_DISTANCE;
 }
 
 /** The best (lowest) rank among the known ones; null when none is known. */
@@ -220,6 +244,10 @@ export function buildGapRows(input: BuildGapInput): GapRow[] {
       ownExhaustive,
       competitorsAvailable,
       competitorsExhaustive,
+      unseenCompetitor: competitors.some(
+        (entry, i) =>
+          entry === null && input.competitors[i]?.exhaustive !== true,
+      ),
       own,
       competitors,
       gsc,

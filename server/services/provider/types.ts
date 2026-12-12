@@ -26,6 +26,11 @@ export type ProviderCallOptions = {
   maxCostUsd?: number;
   /** `refresh` skips the cache lookup and overwrites the stored answer. */
   cache?: "use" | "refresh";
+  /**
+   * Called right before the request leaves. A failure without this call sent
+   * nothing and cost nothing.
+   */
+  onSend?: () => void;
 };
 
 export type ProviderCallResult<D> = {

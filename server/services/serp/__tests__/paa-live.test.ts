@@ -19,6 +19,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("#server/db", () => ({ db: {} }));
+vi.mock("#server/services/spend/amounts-visible", () => ({
+  amountsVisibleTo: async () => true,
+}));
 vi.mock("#server/infra/logger", () => ({
   componentLogger: () => ({ info: vi.fn(), warn: vi.fn() }),
 }));

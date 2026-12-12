@@ -341,6 +341,32 @@ describe("certainty of a state", () => {
     });
   });
 
+  it("calls shared uncertain only while an unseen competitor rank could make it weak", () => {
+    const shared = (own: number, over: object = {}) =>
+      classifyGap({
+        own: { rank: own },
+        competitors: [{ rank: 9 }, null],
+        competitorsExhaustive: false,
+        gsc: null,
+        ...over,
+      });
+    // Own 14: a competitor at rank 3 or better would be more than 10 ahead.
+    expect(shared(14)).toMatchObject({ weak: false, certain: false });
+    // Own 11: not even rank 1 is more than 10 ahead.
+    expect(shared(11)).toMatchObject({ weak: false, certain: true });
+    // Already weak: more rows cannot take that back.
+    expect(shared(30)).toMatchObject({ weak: true, certain: true });
+    expect(shared(14, { competitorsExhaustive: true })).toMatchObject({
+      certain: true,
+    });
+    expect(shared(14, { unseenCompetitor: false })).toMatchObject({
+      certain: true,
+    });
+    expect(
+      shared(14, { competitors: [{ rank: 9 }, { rank: 8 }] }),
+    ).toMatchObject({ certain: true });
+  });
+
   it("splits the counts and lets a filter hide the uncertain rows", () => {
     const rows = rowsOf(false, false);
     const { counts, uncertain } = countGapRows(rows);

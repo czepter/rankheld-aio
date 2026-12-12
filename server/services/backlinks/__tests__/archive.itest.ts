@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asc, eq } from "drizzle-orm";
 
 import { db } from "#server/db";
@@ -10,6 +10,7 @@ import {
   user,
 } from "#server/db/schema.postgres";
 import { setDataForSeoTransport } from "#server/infra/provider/dataforseo-http";
+import { getSpendGuard } from "#server/services/provider/spend-guard";
 import { updateBacklinkArchiveIntervalById } from "#server/repositories/project.repo";
 import { makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
@@ -516,6 +517,30 @@ describeIntegration("backlink archive", () => {
           code: "provider_timeout",
         });
         expect(await job.listDueBacklinkArchives(at("2026-12-14"))).toEqual([]);
+      });
+    });
+
+    it("an internal error before anything was sent is no attempt: a later run records", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await switchOn(owner, project);
+        fake.sent = [];
+        const reserve = vi
+          .spyOn(getSpendGuard(), "reserve")
+          .mockRejectedValueOnce(new Error("connection lost"));
+
+        await expect(
+          job.runBacklinkArchiveFor(project.cuid, at("2026-12-14")),
+        ).rejects.toThrow("connection lost");
+        reserve.mockRestore();
+        expect(fake.sent).toHaveLength(0);
+        const [run] = await db.select().from(backlinkArchiveRuns);
+        expect(run!.state).toBe("skipped_provider");
+
+        expect(
+          await job.runBacklinkArchiveFor(project.cuid, at("2026-12-15")),
+        ).toEqual({ status: "recorded", day: "2026-12-15" });
+        expect(fake.sent).toHaveLength(1);
       });
     });
 
