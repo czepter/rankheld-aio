@@ -89,9 +89,7 @@ export async function deleteExpired(now: Date): Promise<number> {
           db
             .select({ id: researchSearchAnswers.id })
             .from(researchSearchAnswers)
-            .where(
-              eq(researchSearchAnswers.cacheId, providerResponseCache.id),
-            ),
+            .where(eq(researchSearchAnswers.cacheId, providerResponseCache.id)),
         ),
       ),
     )

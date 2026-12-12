@@ -170,9 +170,7 @@ function skipWhenEmpty<P, D>(
     isEmpty(params) ? false : call.blocked(ctx, params);
   run.peek = (async (ctx, params, options?: ProviderPeekOptions) => {
     if (!isEmpty(params)) {
-      return options
-        ? call.peek(ctx, params, options)
-        : call.peek(ctx, params);
+      return options ? call.peek(ctx, params, options) : call.peek(ctx, params);
     }
     const now = new Date();
     return {

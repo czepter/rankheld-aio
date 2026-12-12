@@ -521,11 +521,7 @@ async function recordKeywordSearch(
       incompleteSeeds: incompleteSeedsOf(assembly),
       // The local volume batches that were answered in full, so reopening
       // and a retry ask for the same calls.
-      localBatches: keptBatches(
-        r.seeds,
-        assembly.localBatches,
-        earlierBatches,
-      ),
+      localBatches: keptBatches(r.seeds, assembly.localBatches, earlierBatches),
     },
     identity,
     label: params.seeds.join(", "),
@@ -655,9 +651,7 @@ export async function listResearchSearches(
   const now = new Date();
   const showAmounts = await amountsVisibleTo(actor);
   const kept = await answerRepo.searchIdsWithAnswers(rows.map((row) => row.id));
-  return rows.map((row) =>
-    summaryOf(row, now, showAmounts, kept.has(row.id)),
-  );
+  return rows.map((row) => summaryOf(row, now, showAmounts, kept.has(row.id)));
 }
 
 export type OpenedSearch =

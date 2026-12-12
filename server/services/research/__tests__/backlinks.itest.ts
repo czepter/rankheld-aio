@@ -1021,7 +1021,11 @@ describeIntegration("backlink overview", () => {
     const target = { target: "example.org" };
     const run = async () => {
       const { owner, project } = await setup();
-      const first = await backlinks.getBacklinkOverview(owner.id, project.cuid, target);
+      const first = await backlinks.getBacklinkOverview(
+        owner.id,
+        project.cuid,
+        target,
+      );
       await ageAnswers();
       return { owner, project, first };
     };
@@ -1030,11 +1034,18 @@ describeIntegration("backlink overview", () => {
       await withCleanDb(async () => {
         const { owner, project, first } = await run();
         const [oldest] = await storedFetchTimes();
-        expect([first.summary!.stale, first.history!.stale]).toEqual([false, false]);
+        expect([first.summary!.stale, first.history!.stale]).toEqual([
+          false,
+          false,
+        ]);
         const sentBefore = fake.sent.length;
         const ledgerBefore = await ledgerSum();
 
-        const opened = await backlinks.reopenBacklinkOverview(owner.id, project.cuid, target);
+        const opened = await backlinks.reopenBacklinkOverview(
+          owner.id,
+          project.cuid,
+          target,
+        );
 
         expect(opened.missing).toEqual([]);
         expect(opened.summary).toMatchObject({
@@ -1045,10 +1056,17 @@ describeIntegration("backlink overview", () => {
           searchCuid: first.summary!.searchCuid,
         });
         expect(opened.summary!.fetchedAt >= oldest!).toBe(true);
-        expect(opened.history).toMatchObject({ stale: true, points: first.history!.points });
+        expect(opened.history).toMatchObject({
+          stale: true,
+          points: first.history!.points,
+        });
         expect(fake.sent).toHaveLength(sentBefore);
         expect(await ledgerSum()).toBe(ledgerBefore);
-        const [entry] = await history.listSearches(owner.id, project.cuid, "backlinks");
+        const [entry] = await history.listSearches(
+          owner.id,
+          project.cuid,
+          "backlinks",
+        );
         expect(entry!.viewable).toBe(true);
       });
     });
@@ -1059,18 +1077,38 @@ describeIntegration("backlink overview", () => {
         const sentBefore = fake.sent.length;
 
         for (const kind of ["summary", "history"] as const) {
-          const estimate = await backlinks.estimateBacklinkRequest(owner.id, project.cuid, { ...target, kind });
+          const estimate = await backlinks.estimateBacklinkRequest(
+            owner.id,
+            project.cuid,
+            { ...target, kind },
+          );
           expect(estimate, kind).toMatchObject({ cached: false });
         }
         await expect(
-          backlinks.getBacklinkOverview(owner.id, project.cuid, target, { maxCostUsd: 0 }),
-        ).rejects.toMatchObject({ statusCode: 422, data: { code: "cost_above_max" } });
-        const again = await backlinks.getBacklinkOverview(owner.id, project.cuid, target);
+          backlinks.getBacklinkOverview(owner.id, project.cuid, target, {
+            maxCostUsd: 0,
+          }),
+        ).rejects.toMatchObject({
+          statusCode: 422,
+          data: { code: "cost_above_max" },
+        });
+        const again = await backlinks.getBacklinkOverview(
+          owner.id,
+          project.cuid,
+          target,
+        );
 
         expect(again.summary).toMatchObject({ cached: false, stale: false });
         expect(fake.sent).toHaveLength(sentBefore + 2);
-        const opened = await backlinks.reopenBacklinkOverview(owner.id, project.cuid, target);
-        expect([opened.summary!.stale, opened.history!.stale]).toEqual([false, false]);
+        const opened = await backlinks.reopenBacklinkOverview(
+          owner.id,
+          project.cuid,
+          target,
+        );
+        expect([opened.summary!.stale, opened.history!.stale]).toEqual([
+          false,
+          false,
+        ]);
       });
     });
 
@@ -1081,7 +1119,11 @@ describeIntegration("backlink overview", () => {
 
         await backlinks.getBacklinkOverview(owner.id, project.cuid, target);
 
-        const opened = await backlinks.reopenBacklinkOverview(owner.id, project.cuid, target);
+        const opened = await backlinks.reopenBacklinkOverview(
+          owner.id,
+          project.cuid,
+          target,
+        );
         expect(opened.summary).toMatchObject({ stale: false });
         expect(opened.history).toMatchObject({ stale: true });
       });
@@ -1112,7 +1154,11 @@ describeIntegration("backlink overview", () => {
         const other = await makeProject({ userId: owner.id });
         expect(project.cuid).not.toBe(other.cuid);
 
-        const opened = await backlinks.reopenBacklinkOverview(owner.id, other.cuid, target);
+        const opened = await backlinks.reopenBacklinkOverview(
+          owner.id,
+          other.cuid,
+          target,
+        );
 
         expect(opened.summary).toBeNull();
         expect(opened.history).toBeNull();

@@ -239,7 +239,7 @@ export async function exportBacklinkTable(
   let cut = false;
   let costUsd: number | null = null;
   /** When the data of the file was fetched. */
-  let fetchedAt: Date | null = null;
+  let fetchedAt: Date | null;
 
   if (input.load === "all") {
     const plan = resolveLoadAll(r, input);

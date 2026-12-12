@@ -886,7 +886,10 @@ describeIntegration("provider gateway", () => {
         const stored = await fetchPaaLive.peek(ctx, params, {
           allowExpired: true,
         });
-        expect(stored).toMatchObject({ stale: true, fetchedAt: row!.fetchedAt });
+        expect(stored).toMatchObject({
+          stale: true,
+          fetchedAt: row!.fetchedAt,
+        });
         // Reading it does not make it a hot copy again.
         expect(await fetchPaaLive.peek(ctx, params)).toBeNull();
         expect((await fetchPaaLive.estimate(ctx, params)).cached).toBe(false);
@@ -906,11 +909,9 @@ describeIntegration("provider gateway", () => {
         await ageAnswers();
 
         expect(
-          await fetchPaaLive.peek(
-            { ...ctx, projectCuid: other.cuid },
-            params,
-            { allowExpired: true },
-          ),
+          await fetchPaaLive.peek({ ...ctx, projectCuid: other.cuid }, params, {
+            allowExpired: true,
+          }),
         ).toBeNull();
       });
     });

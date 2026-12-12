@@ -881,12 +881,24 @@ describeIntegration("competitor discovery", () => {
   describe("old results stay viewable", () => {
     const run = async () => {
       const { owner, project } = await setup();
-      const first = await discovery.runCompetitorDiscovery(owner.id, project.cuid, input());
+      const first = await discovery.runCompetitorDiscovery(
+        owner.id,
+        project.cuid,
+        input(),
+      );
       await ageAnswers();
       return { owner, project, first };
     };
-    const reopen = async (owner: { id: string }, projectCuid: string, searchCuid: string) => {
-      const opened = await discovery.openCompetitorDiscovery(owner.id, projectCuid, searchCuid);
+    const reopen = async (
+      owner: { id: string },
+      projectCuid: string,
+      searchCuid: string,
+    ) => {
+      const opened = await discovery.openCompetitorDiscovery(
+        owner.id,
+        projectCuid,
+        searchCuid,
+      );
       if (opened.expired) throw new Error("expected a result");
       return opened.result;
     };
@@ -899,10 +911,19 @@ describeIntegration("competitor discovery", () => {
 
         const result = await reopen(owner, project.cuid, first.searchCuid!);
 
-        expect(result).toMatchObject({ stale: true, fetchedAt, costUsd: 0, cached: true });
+        expect(result).toMatchObject({
+          stale: true,
+          fetchedAt,
+          costUsd: 0,
+          cached: true,
+        });
         expect(result.domains).toEqual(first.domains);
         expect(calls()).toHaveLength(1);
-        const [entry] = await history.listSearches(owner.id, project.cuid, "competitors");
+        const [entry] = await history.listSearches(
+          owner.id,
+          project.cuid,
+          "competitors",
+        );
         expect(entry!.viewable).toBe(true);
       });
     });
@@ -911,14 +932,24 @@ describeIntegration("competitor discovery", () => {
       await withCleanDb(async () => {
         const { owner, project, first } = await run();
 
-        const estimate = await discovery.estimateCompetitorDiscovery(owner.id, project.cuid, input());
+        const estimate = await discovery.estimateCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
         expect(estimate.cached).toBe(false);
         expect(estimate.expectedUsd).toBeGreaterThan(0);
-        const again = await discovery.runCompetitorDiscovery(owner.id, project.cuid, input());
+        const again = await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
 
         expect(again).toMatchObject({ cached: false, stale: false });
         expect(calls()).toHaveLength(2);
-        expect((await reopen(owner, project.cuid, first.searchCuid!)).stale).toBe(false);
+        expect(
+          (await reopen(owner, project.cuid, first.searchCuid!)).stale,
+        ).toBe(false);
       });
     });
 
@@ -926,7 +957,12 @@ describeIntegration("competitor discovery", () => {
       await withCleanDb(async () => {
         const { owner, project, first } = await run();
         setDataForSeoTransport(async () => {
-          throw new DataForSeoTransportError("connection", "offline", null, "/");
+          throw new DataForSeoTransportError(
+            "connection",
+            "offline",
+            null,
+            "/",
+          );
         });
 
         await expect(
@@ -944,11 +980,15 @@ describeIntegration("competitor discovery", () => {
         const { owner, project, first } = await run();
         const [fetchedAt] = await storedFetchTimes();
 
-        const file = await exporter.exportCompetitorDiscovery(owner.id, project.cuid, {
-          searchCuid: first.searchCuid!,
-          format: "csv",
-          locale: "en",
-        });
+        const file = await exporter.exportCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          {
+            searchCuid: first.searchCuid!,
+            format: "csv",
+            locale: "en",
+          },
+        );
 
         expect(file.rows).toBe(first.domains.length);
         expect(file.fileName).toContain(`-${fetchedAt!.slice(0, 10)}.csv`);

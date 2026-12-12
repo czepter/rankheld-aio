@@ -940,7 +940,11 @@ describeIntegration("backlink fix list", () => {
         const { owner, project } = await setup();
         const first = {
           links: await tables.listBacklinks(owner.id, project.cuid, TARGET),
-          referring_domains: await tables.listReferringDomains(owner.id, project.cuid, TARGET),
+          referring_domains: await tables.listReferringDomains(
+            owner.id,
+            project.cuid,
+            TARGET,
+          ),
           pages: await tables.listLinkedPages(owner.id, project.cuid, TARGET),
         };
         await ageAnswers();
@@ -950,7 +954,12 @@ describeIntegration("backlink fix list", () => {
 
         for (const table of ["links", "referring_domains", "pages"] as const) {
           expect(first[table].stale, table).toBe(false);
-          const opened = await tables.reopenBacklinkTable(owner.id, project.cuid, table, TARGET);
+          const opened = await tables.reopenBacklinkTable(
+            owner.id,
+            project.cuid,
+            table,
+            TARGET,
+          );
           expect(opened, table).toMatchObject({
             stale: true,
             cached: true,
@@ -973,39 +982,66 @@ describeIntegration("backlink fix list", () => {
         await ageAnswers();
         const calls = fake.sent.length;
 
-        const estimate = await tables.estimateBacklinkTableRequest(owner.id, project.cuid, { ...TARGET, kind: "links" });
+        const estimate = await tables.estimateBacklinkTableRequest(
+          owner.id,
+          project.cuid,
+          { ...TARGET, kind: "links" },
+        );
         expect(estimate).toMatchObject({ cached: false });
-        const loadAll = await tables.estimateBacklinkTableRequest(owner.id, project.cuid, {
-          ...TARGET,
-          kind: "load_all",
-          table: "links",
-          rows: 100,
-        });
+        const loadAll = await tables.estimateBacklinkTableRequest(
+          owner.id,
+          project.cuid,
+          {
+            ...TARGET,
+            kind: "load_all",
+            table: "links",
+            rows: 100,
+          },
+        );
         expect(loadAll).toMatchObject({ cached: false, cachedBlocks: 0 });
-        const again = await tables.listBacklinks(owner.id, project.cuid, TARGET);
+        const again = await tables.listBacklinks(
+          owner.id,
+          project.cuid,
+          TARGET,
+        );
 
         expect(again).toMatchObject({ cached: false, stale: false });
         expect(fake.sent).toHaveLength(calls + 1);
-        expect(await tables.reopenBacklinkTable(owner.id, project.cuid, "links", TARGET)).toMatchObject({ stale: false });
+        expect(
+          await tables.reopenBacklinkTable(
+            owner.id,
+            project.cuid,
+            "links",
+            TARGET,
+          ),
+        ).toMatchObject({ stale: false });
       });
     });
 
     it("exports the loaded pages of an old result with the date of the data", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
-        const first = await tables.listBacklinks(owner.id, project.cuid, TARGET);
+        const first = await tables.listBacklinks(
+          owner.id,
+          project.cuid,
+          TARGET,
+        );
         await ageAnswers();
         const [oldest] = await storedFetchTimes();
         const calls = fake.sent.length;
 
-        const file = await exporter.exportBacklinkTable(owner.id, project.cuid, {
-          ...TARGET,
-          table: "links",
-          load: "loaded",
-          pages: [1],
-          format: "csv",
-          locale: "en",
-        });
+        const file = await exporter.exportBacklinkTable(
+          owner.id,
+          project.cuid,
+          {
+            ...TARGET,
+            table: "links",
+            load: "loaded",
+            pages: [1],
+            format: "csv",
+            locale: "en",
+          },
+        );
 
         expect(file.rows).toBe(first.rows.length);
         expect(file.fileName).toContain(`-${oldest!.slice(0, 10)}.csv`);
