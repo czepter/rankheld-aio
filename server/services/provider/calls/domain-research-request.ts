@@ -218,6 +218,12 @@ export type RankedKeywordsParams = {
    * is shorter than the others, which a page number cannot express.
    */
   offset?: number;
+  /**
+   * A second sort rule on the keyword, so rows of equal traffic keep one order
+   * and the blocks of a list read with `offset` neither lose nor repeat a row.
+   * Off by default: it changes the request, and with it the cache key.
+   */
+  stableOrder?: boolean;
 };
 
 /** The filters of the keywords table, in a fixed order so equal requests share a cache row. */
@@ -266,7 +272,10 @@ export function buildRankedKeywordsRequest(
     language_code: p.languageCode.trim(),
     item_types: ["organic"],
     ...(filters ? { filters } : {}),
-    order_by: [`${KEYWORD_SORT_FIELD[sort.key]},${sort.dir}`],
+    order_by: [
+      `${KEYWORD_SORT_FIELD[sort.key]},${sort.dir}`,
+      ...(p.stableOrder ? [`${DOMAIN_FIELD_PATHS.keywords.keyword},asc`] : []),
+    ],
     ...paging(p.page, p.pageSize, p.offset),
   };
 }

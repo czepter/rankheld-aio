@@ -66,10 +66,12 @@ export async function exportCompetitorDiscovery(
   input: DiscoveryExportInput,
 ): Promise<Exported> {
   const project = await requireOwnedProject(actor, projectCuid);
+  // An export is not a visit: it leaves the search where it is in the history.
   const opened = await openCompetitorDiscovery(
     actor,
     projectCuid,
     input.searchCuid,
+    { touch: false },
   );
   if (opened.expired) {
     throw new ServiceError(409, "The result has expired; search again", {
@@ -133,7 +135,10 @@ export async function exportKeywordGap(
   input: GapExportInput,
 ): Promise<Exported> {
   const project = await requireOwnedProject(actor, projectCuid);
-  const opened = await openKeywordGap(actor, projectCuid, input.searchCuid);
+  // An export is not a visit: it leaves the search where it is in the history.
+  const opened = await openKeywordGap(actor, projectCuid, input.searchCuid, {
+    touch: false,
+  });
   if (opened.expired) {
     throw new ServiceError(409, "The result has expired; search again", {
       code: "result_expired",
@@ -154,6 +159,9 @@ export async function exportKeywordGap(
     input.direction,
   ).map((row): GapExportRow => ({
     ...row,
+    certaintyLabel: t(
+      `exports.values.certainty.${row.certain ? "certain" : "uncertain"}`,
+    ),
     stateLabel:
       row.state === null
         ? ""

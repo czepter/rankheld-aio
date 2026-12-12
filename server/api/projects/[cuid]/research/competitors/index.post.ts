@@ -2,7 +2,10 @@ import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
 import { runCompetitorDiscovery } from "#server/services/research/competitor-discovery";
 import { auth } from "#server/utils/auth";
-import { discoveryBodySchema } from "#server/utils/competitor-research-body";
+import {
+  discoveryBodySchema,
+  routeId,
+} from "#server/utils/competitor-research-body";
 import { handleServiceError } from "#server/utils/service-error-http";
 
 /** Finds the domains that rank for a list of keywords. Paid; `maxCostUsd` is the ceiling the caller agreed to. */
@@ -16,14 +19,9 @@ export default defineEventHandler(async (event) => {
   }
   const { maxCostUsd, ...input } = body.data;
   try {
-    return await runCompetitorDiscovery(
-      session.user.id,
-      cuid as string,
-      input,
-      {
-        maxCostUsd,
-      },
-    );
+    return await runCompetitorDiscovery(session.user.id, routeId(cuid), input, {
+      maxCostUsd,
+    });
   } catch (error) {
     handleServiceError(error);
   }

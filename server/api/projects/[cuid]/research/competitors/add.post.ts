@@ -2,7 +2,10 @@ import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
 import { addDiscoveredCompetitors } from "#server/services/research/competitor-discovery";
 import { auth } from "#server/utils/auth";
-import { addCompetitorsBodySchema } from "#server/utils/competitor-research-body";
+import {
+  addCompetitorsBodySchema,
+  routeId,
+} from "#server/utils/competitor-research-body";
 import { handleServiceError } from "#server/utils/service-error-http";
 
 /**
@@ -21,7 +24,7 @@ export default defineEventHandler(async (event) => {
   try {
     return await addDiscoveredCompetitors(
       session.user.id,
-      cuid as string,
+      routeId(cuid),
       body.data.domains,
     );
   } catch (error) {

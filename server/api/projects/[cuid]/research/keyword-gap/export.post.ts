@@ -9,13 +9,17 @@ import { z } from "zod";
 
 import { exportKeywordGap } from "#server/services/research/competitor-research-export";
 import { auth } from "#server/utils/auth";
-import { gapViewSchema } from "#server/utils/competitor-research-body";
+import {
+  gapViewSchema,
+  idSchema,
+  routeId,
+} from "#server/utils/competitor-research-body";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { GAP_VIEWS } from "~~/shared/types/competitor-research";
 
 const bodySchema = z
   .object({
-    searchCuid: z.string().min(1).max(64),
+    searchCuid: idSchema,
     format: z.enum(["csv", "tsv"]),
     locale: z.enum(["de", "en"]),
     view: z.enum(GAP_VIEWS).optional(),
@@ -47,7 +51,7 @@ export default defineEventHandler(async (event) => {
   try {
     const result = await exportKeywordGap(
       session.user.id,
-      cuid as string,
+      routeId(cuid),
       body.data,
     );
     setResponseHeaders(event, {

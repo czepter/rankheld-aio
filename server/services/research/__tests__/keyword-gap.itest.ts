@@ -1,9 +1,11 @@
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { db } from "#server/db";
 import {
   dataforseoLocations,
   providerCostEntries,
+  projects,
   providerResponseCache,
   researchSearches,
   user,
@@ -625,6 +627,306 @@ describeIntegration("keyword gap", () => {
     });
   });
 
+  describe("incomplete lists", () => {
+    it("leaves the state open for keywords that only a missing competitor list could decide", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.failWhen = (c) =>
+          c.body.target === "rivale.de"
+            ? { statusCode: 50000, cost: 0.012 }
+            : null;
+        fake.ranked.set(
+          "andere.de",
+          fixed([
+            ["shared ok", 4],
+            ["other topic", 1],
+          ]),
+        );
+        const result = await gap.runKeywordGap(
+          owner.id,
+          project.cuid,
+          input({ competitors: ["rivale.de", "andere.de"] }),
+        );
+        const by = Object.fromEntries(
+          result.rows.map((r) => [r.normalizedKeyword, r]),
+        );
+        // "only mine" would be own_only, but rivale.de could rank for it
+        expect(by["only mine"]).toMatchObject({ state: null, certain: false });
+        expect(by["shared ok"]).toMatchObject({
+          state: "shared",
+          certain: true,
+        });
+        expect(by["other topic"]).toMatchObject({ state: "missing" });
+        expect(result.undecided).toBeGreaterThan(0);
+        expect(result.counts.own_only).toBe(0);
+        expect(result.missing).toEqual([
+          { domain: "rivale.de", reason: "failed" },
+        ]);
+      });
+    });
+
+    it("marks a missing keyword as uncertain while the own list is cut off, and certain when it is fully loaded", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.ranked.set("example.com", generated("own", 48_210));
+        const cut = await gap.runKeywordGap(owner.id, project.cuid, input());
+        expect(cut.domains.find((d) => d.role === "own")!.truncated).toBe(true);
+        const row = cut.rows.find(
+          (r) => r.normalizedKeyword === "wärmepumpe kosten",
+        )!;
+        expect(row).toMatchObject({ state: "missing", certain: false });
+        expect(cut.uncertainCounts.missing).toBe(cut.counts.missing);
+
+        const file = await exporter.exportKeywordGap(owner.id, project.cuid, {
+          searchCuid: cut.searchCuid!,
+          format: "csv",
+          locale: "en",
+          view: "missing",
+        });
+        expect(file.body).toContain("Uncertain");
+        const hidden = await exporter.exportKeywordGap(owner.id, project.cuid, {
+          searchCuid: cut.searchCuid!,
+          format: "csv",
+          locale: "en",
+          view: "missing",
+          filter: { hideUncertain: true },
+        });
+        expect(hidden.rows).toBe(0);
+      });
+    });
+
+    it("keeps a fully loaded own list exactly as before", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+        expect(result.rows.every((r) => r.certain)).toBe(true);
+        expect(result.uncertainCounts).toEqual({
+          missing: 0,
+          weak: 0,
+          shared: 0,
+          own_only: 0,
+        });
+        expect(result.undecided).toBe(0);
+      });
+    });
+
+    it("goes on to the next block when the provider's total says so, although a row of the first block was unusable", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.ranked.set("rivale.de", {
+          total: 1200,
+          item: (i) =>
+            i === 3
+              ? { keyword_data: { keyword: "" } }
+              : rankedItem(`row ${i}`, i + 1),
+        });
+        const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+        const rival = result.domains.find((d) => d.domain === "rivale.de")!;
+        expect(rankedCalls("rivale.de").map((c) => c.body.offset)).toEqual([
+          0, 500,
+        ]);
+        expect(rival).toMatchObject({
+          status: "complete",
+          loadedRows: 999,
+          totalRows: 1200,
+          truncated: true,
+        });
+      });
+    });
+
+    it("sends a second sort rule so rows of equal traffic keep one order between the blocks", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await gap.runKeywordGap(owner.id, project.cuid, input());
+        for (const call of rankedCalls()) {
+          expect(call.body.order_by).toEqual([
+            "ranked_serp_element.serp_item.etv,desc",
+            "keyword_data.keyword,asc",
+          ]);
+        }
+      });
+    });
+  });
+
+  describe("market", () => {
+    it("treats de and DE as one market: paid once, and the spelling of the coverage list goes out", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await gap.runKeywordGap(
+          owner.id,
+          project.cuid,
+          input({ languageCode: "DE" }),
+        );
+        const again = await gap.runKeywordGap(
+          owner.id,
+          project.cuid,
+          input({ languageCode: "de" }),
+        );
+        expect(rankedCalls()).toHaveLength(2);
+        expect(again.market.languageCode).toBe("de");
+        expect(await db.select().from(researchSearches)).toHaveLength(1);
+        for (const call of rankedCalls()) {
+          expect(call.body.language_code).toBe("de");
+        }
+      });
+    });
+
+    it("lets a market with unknown coverage through: nobody has said it is uncovered", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await db.insert(dataforseoLocations).values({
+          locationCode: 2250,
+          locationName: "France",
+          countryIsoCode: "FR",
+          locationType: "Country",
+          defaultLanguageCode: "fr",
+          labsLanguageCodes: null,
+        });
+        const result = await gap.runKeywordGap(
+          owner.id,
+          project.cuid,
+          input({ locationCode: 2250, languageCode: "fr" }),
+        );
+        expect(result.market.coverage).toBe("unknown");
+        expect(rankedCalls().length).toBeGreaterThan(0);
+      });
+    });
+  });
+
+  describe("stored entry", () => {
+    it("is not shrunk by a later, smaller run while the larger one is cached, and keeps its view", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.ranked.set("rivale.de", generated("big", 48_210));
+        const view = { tab: "weak" as const, sort: "keyword" as const };
+        const large = await gap.runKeywordGap(
+          owner.id,
+          project.cuid,
+          input({ rowsPerDomain: 3000, view }),
+        );
+        const [afterLarge] = await db.select().from(researchSearches);
+        const small = await gap.runKeywordGap(owner.id, project.cuid, input());
+        expect(small.searchCuid).toBe(large.searchCuid);
+        const [stored] = await db.select().from(researchSearches);
+        expect(stored!.resultRows).toBe(afterLarge!.resultRows);
+        expect(stored!.params).toMatchObject({ rowsPerDomain: 3000, view });
+        const opened = await gap.openKeywordGap(
+          owner.id,
+          project.cuid,
+          small.searchCuid!,
+        );
+        if (opened.expired) throw new Error("expected a result");
+        expect(opened.result.rowsPerDomain).toBe(3000);
+        expect(opened.result.view).toEqual(view);
+      });
+    });
+
+    it("takes the smaller run when the blocks of the larger one are gone", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.ranked.set("rivale.de", generated("big", 48_210));
+        await gap.runKeywordGap(
+          owner.id,
+          project.cuid,
+          input({ rowsPerDomain: 3000 }),
+        );
+        await db.delete(providerResponseCache);
+        const redis = getRedis();
+        const keys = await redis.keys("provider:*");
+        if (keys.length > 0) await redis.del(...keys);
+        await gap.runKeywordGap(owner.id, project.cuid, input());
+        const [stored] = await db.select().from(researchSearches);
+        expect(stored!.params).toMatchObject({ rowsPerDomain: 1000 });
+      });
+    });
+
+    it("reopens after the project's domain changed, with the own host it was made with", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await gap.runKeywordGap(owner.id, project.cuid, input());
+        await db
+          .update(projects)
+          .set({ rootUrl: "https://new-name.example" })
+          .where(eq(projects.cuid, project.cuid));
+        const opened = await gap.openKeywordGap(
+          owner.id,
+          project.cuid,
+          run.searchCuid!,
+        );
+        if (opened.expired) throw new Error("expected a result");
+        expect(opened.result.domains[0]).toMatchObject({
+          domain: "example.com",
+          role: "own",
+          status: "complete",
+        });
+        // a new run on the new domain is another comparison
+        fake.ranked.set("new-name.example", fixed([["x", 1]]));
+        const fresh = await gap.runKeywordGap(owner.id, project.cuid, input());
+        expect(fresh.searchCuid).not.toBe(run.searchCuid);
+      });
+    });
+
+    it("is not moved up the history by an export, but by a reopen", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await gap.runKeywordGap(owner.id, project.cuid, input());
+        const lastRun = async () =>
+          (await db.select().from(researchSearches))[0]!.lastRunAt.getTime();
+        const first = await lastRun();
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        await exporter.exportKeywordGap(owner.id, project.cuid, {
+          searchCuid: run.searchCuid!,
+          format: "csv",
+          locale: "en",
+        });
+        expect(await lastRun()).toBe(first);
+        await gap.openKeywordGap(owner.id, project.cuid, run.searchCuid!);
+        expect(await lastRun()).toBeGreaterThan(first);
+      });
+    });
+  });
+
+  describe("history", () => {
+    it("shows the cost of both kinds to an owner only while owners may see amounts", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const history = await import("../history");
+        const discovery = await import("../competitor-discovery");
+        fake.competitors = [
+          {
+            domain: "rivale.de",
+            keywords_count: 1,
+            etv: 1,
+            avg_position: 1,
+            visibility: 0.1,
+          },
+        ];
+        await gap.runKeywordGap(owner.id, project.cuid, input());
+        await discovery.runCompetitorDiscovery(owner.id, project.cuid, {
+          keywords: ["a b"],
+          locationCode: DE,
+          languageCode: "de",
+        });
+        const costs = async () =>
+          [gap.KEYWORD_GAP_KIND, discovery.DISCOVERY_RESEARCH_KIND].map(
+            async (kind) =>
+              (await history.listSearches(owner.id, project.cuid, kind))[0]!
+                .costUsd,
+          );
+        for (const cost of await Promise.all(await costs())) {
+          expect(cost).toBeGreaterThan(0);
+        }
+        await makeAdmin();
+        await updateInstanceSettings("admin-1", {
+          "spend.ownersSeeAmounts": false,
+        });
+        for (const cost of await Promise.all(await costs())) {
+          expect(cost).toBeNull();
+        }
+      });
+    });
+  });
+
   describe("history, reopen and export", () => {
     it("stores the view with the search so a paid view reopens exactly, and never as identity", async () => {
       await withCleanDb(async () => {
@@ -765,7 +1067,7 @@ describeIntegration("keyword gap", () => {
         countryIsoCode: "XX",
         locationType: "Country",
         defaultLanguageCode: "xx",
-        labsLanguageCodes: null,
+        labsLanguageCodes: ["en"],
       });
       await expect(
         gap.runKeywordGap(

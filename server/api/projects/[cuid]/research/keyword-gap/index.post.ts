@@ -2,7 +2,7 @@ import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
 import { runKeywordGap } from "#server/services/research/keyword-gap";
 import { auth } from "#server/utils/auth";
-import { gapBodySchema } from "#server/utils/competitor-research-body";
+import { gapBodySchema, routeId } from "#server/utils/competitor-research-body";
 import { handleServiceError } from "#server/utils/service-error-http";
 
 /** Compares the own domain with up to three competitors. Paid; `maxCostUsd` is a running budget over every call of the run. */
@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   }
   const { maxCostUsd, ...input } = body.data;
   try {
-    return await runKeywordGap(session.user.id, cuid as string, input, {
+    return await runKeywordGap(session.user.id, routeId(cuid), input, {
       maxCostUsd,
     });
   } catch (error) {

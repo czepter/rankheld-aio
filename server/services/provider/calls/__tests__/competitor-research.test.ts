@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { SERP_COMPETITORS_LIMITS } from "~~/shared/utils/competitor-research-prices";
 
+import { buildRankedKeywordsRequest } from "../domain-research-request";
 import { parseSerpCompetitors } from "../competitor-research-parse";
 import { buildSerpCompetitorsRequest } from "../competitor-research-request";
 
@@ -103,6 +104,7 @@ describe("parseSerpCompetitors", () => {
         estimatedTraffic: 1200.5,
         sharedKeywords: 7,
         visibility: 0.31,
+        keywordPositions: null,
       },
       {
         domain: "zero.de",
@@ -112,6 +114,7 @@ describe("parseSerpCompetitors", () => {
         estimatedTraffic: 0,
         sharedKeywords: 0,
         visibility: null,
+        keywordPositions: null,
       },
     ]);
   });
@@ -126,5 +129,61 @@ describe("parseSerpCompetitors", () => {
       rows: [],
       total: null,
     });
+  });
+});
+
+describe("parseSerpCompetitors keywords_positions", () => {
+  it("reads the positions per keyword, null when the provider gave none", () => {
+    const parsed = parseSerpCompetitors({
+      tasks: [
+        {
+          result: [
+            {
+              total_count: 2,
+              items: [
+                {
+                  domain: "a.de",
+                  keywords_positions: {
+                    "kw one": [3, 7],
+                    "kw two": 5,
+                    bad: "x",
+                  },
+                },
+                { domain: "b.de", keywords_positions: {} },
+                { domain: "c.de" },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(parsed.rows.map((r) => r.keywordPositions)).toEqual([
+      { "kw one": [3, 7], "kw two": [5] },
+      null,
+      null,
+    ]);
+  });
+});
+
+describe("ranked keywords in blocks", () => {
+  const params = {
+    target: { host: "a.de", path: "", scope: "subdomains" as const },
+    locationCode: 2276,
+    languageCode: "de",
+    page: 1,
+    pageSize: 500,
+    offset: 500,
+  };
+
+  it("adds the keyword as a second sort rule only when asked: the domain research requests stay as they are", () => {
+    expect(buildRankedKeywordsRequest(params).order_by).toEqual([
+      "ranked_serp_element.serp_item.etv,desc",
+    ]);
+    const stable = buildRankedKeywordsRequest({ ...params, stableOrder: true });
+    expect(stable.order_by).toEqual([
+      "ranked_serp_element.serp_item.etv,desc",
+      "keyword_data.keyword,asc",
+    ]);
+    expect(stable).toMatchObject({ limit: 500, offset: 500 });
   });
 });

@@ -72,6 +72,8 @@ describe("block arithmetic", () => {
       offset: 1000,
     });
     expect(p.filters).toBeUndefined();
+    // rows of equal traffic keep one order between the blocks
+    expect(p.stableOrder).toBe(true);
   });
 
   it("plans the blocks behind the first from what the first says", () => {
@@ -90,6 +92,14 @@ describe("block arithmetic", () => {
     ]);
     // the list ended inside the first block
     expect(remainingBlockIndices(3000, first(120, 120))).toEqual([]);
+    // the provider's total decides: a block with fewer usable rows than asked
+    // for (a row the reader could not use) is no end of the list
+    expect(remainingBlockIndices(3000, first(497, 48_210))).toEqual([
+      1, 2, 3, 4, 5,
+    ]);
+    expect(remainingBlockIndices(1000, first(497, 700))).toEqual([1]);
+    // without a total a short block ends the list
+    expect(remainingBlockIndices(3000, first(497, null))).toEqual([]);
     expect(remainingBlockIndices(1000, first(500, 500))).toEqual([]);
   });
 });
@@ -110,6 +120,21 @@ describe("summarizeDomain", () => {
       truncated: true,
       missingBlocks: 0,
     });
+  });
+
+  it("does not call a finished list truncated because a row was left out of a block", () => {
+    const s = summarizeDomain(load([ok(497, 500, 500)], 1), 1000);
+    expect(s).toMatchObject({
+      status: "complete",
+      loadedRows: 497,
+      totalRows: 500,
+      truncated: false,
+    });
+    const cut = summarizeDomain(load([ok(497, 500, 900), ok(400)], 2), 1000);
+    expect(cut.truncated).toBe(false);
+    expect(summarizeDomain(load([ok(497, 500, 5000)], 1), 500).truncated).toBe(
+      true,
+    );
   });
 
   it("is not truncated when everything the provider has is loaded", () => {

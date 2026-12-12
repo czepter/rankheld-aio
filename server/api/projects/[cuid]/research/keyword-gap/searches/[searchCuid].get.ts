@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getRouterParams } from "h3";
 
 import { openKeywordGap } from "#server/services/research/keyword-gap";
 import { auth } from "#server/utils/auth";
+import { routeId } from "#server/utils/competitor-research-body";
 import { handleServiceError } from "#server/utils/service-error-http";
 
 /**
@@ -15,8 +16,8 @@ export default defineEventHandler(async (event) => {
   try {
     return await openKeywordGap(
       session.user.id,
-      cuid as string,
-      searchCuid as string,
+      routeId(cuid),
+      routeId(searchCuid),
     );
   } catch (error) {
     handleServiceError(error);

@@ -1,5 +1,4 @@
 import type { Actor } from "#server/services/context";
-import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import {
   COST_ABOVE_MAX_CODE,
@@ -9,7 +8,7 @@ import {
   SPEND_LIMIT_REACHED_CODE,
   SpendLimitReachedError,
 } from "#server/services/spend/errors";
-import { loadSpendSettings } from "#server/services/spend/limits";
+import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 
 /**
@@ -21,11 +20,10 @@ import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
  * is what the provider billed, so the charged amount of a run is the sum of
  * what its calls cost, failed and unconfirmed calls included (`chargedUsd`).
  *
- * System actors (an agent acting for the instance) see amounts.
+ * System actors (an agent acting for the instance) and instance admins see amounts.
  */
 export async function ownerAmountsVisible(actor: Actor): Promise<boolean> {
-  if (isSystemContext(actor)) return true;
-  return (await loadSpendSettings()).ownersSeeAmounts;
+  return amountsVisibleTo(actor);
 }
 
 /** An amount as the owner may see it: the number, or null when amounts are hidden. */

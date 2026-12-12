@@ -7,32 +7,27 @@ import { resolveMarket, type ResolvedMarket } from "./market";
 /**
  * The market of a competitor research request, ready to send.
  *
- * - The language code keeps the case it was given in: `zh-TW` is not `zh-tw`.
- *   `resolveMarket` validates in lower case; the code that goes to the provider
- *   is the spelling the caller (or the project default) used.
- * - A market the provider is known not to cover is 422 `market_not_covered`
- *   before anything is sent: both calls are Labs calls, they have no fallback,
- *   and a paid request that must fail is never sent.
+ * `resolveMarket` writes the language back in the spelling of the coverage list
+ * (`zh-TW`, not `zh-tw`), so `de` and `DE` are one market and one cache row.
+ * A market the provider is known not to cover (`basic`) is 422
+ * `market_not_covered` before anything is sent: both calls are Labs calls, they
+ * have no fallback, and a paid request that must fail is never sent. A market
+ * whose coverage was never loaded (`unknown`) is let through: nobody has said it
+ * is uncovered.
  */
 export async function resolveCompetitorMarket(
   project: ProjectRow,
   input: { locationCode?: number; languageCode?: string },
 ): Promise<ResolvedMarket> {
   const market = await resolveMarket(project, input);
-  const spelled = [input.languageCode?.trim(), project.defaultSerpLanguageCode]
-    .filter((code): code is string => typeof code === "string" && code !== "")
-    .find((code) => code.toLowerCase() === market.languageCode);
-  const resolved: ResolvedMarket = spelled
-    ? { ...market, languageCode: spelled }
-    : market;
-  if (resolved.coverage !== "full") {
+  if (market.coverage === "basic") {
     throw new ServiceError(
       422,
       "The data provider has no research data for this market",
       { code: "market_not_covered" },
     );
   }
-  return resolved;
+  return market;
 }
 
 export function marketOf(market: ResolvedMarket): DomainMarket {

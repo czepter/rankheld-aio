@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getRouterParams } from "h3";
 
 import { openCompetitorDiscovery } from "#server/services/research/competitor-discovery";
 import { auth } from "#server/utils/auth";
+import { routeId } from "#server/utils/competitor-research-body";
 import { handleServiceError } from "#server/utils/service-error-http";
 
 /** Reopens a competitor search from the cache. A read never pays: an expired answer comes back with the price of searching again. */
@@ -12,8 +13,8 @@ export default defineEventHandler(async (event) => {
   try {
     return await openCompetitorDiscovery(
       session.user.id,
-      cuid as string,
-      searchCuid as string,
+      routeId(cuid),
+      routeId(searchCuid),
     );
   } catch (error) {
     handleServiceError(error);

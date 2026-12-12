@@ -3,7 +3,7 @@ import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.
 import type { ProjectRow } from "#server/repositories/project.repo";
 import { componentLogger } from "#server/infra/logger";
 import type { Actor } from "#server/services/context";
-import { ServiceError, isUniqueViolation } from "#server/services/errors";
+import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { fetchSerpCompetitors } from "#server/services/provider/calls/competitor-research";
 import type {
@@ -16,7 +16,7 @@ import type {
   ProviderCallContext,
   ProviderCallEstimate,
 } from "#server/services/provider/types";
-import { addCompetitor } from "#server/services/serp/competitors";
+import { normalizeDomain } from "#server/services/serp/competitors";
 import { projectDomain } from "#server/services/serp/constants";
 import {
   DISCOVERY_DOMAIN_LIMIT,
@@ -33,6 +33,7 @@ import {
 import { AGGREGATOR_DOMAIN_BLOCKLIST } from "~~/shared/utils/aggregator-domain-blocklist";
 import {
   comparableHost,
+  isGeneralSite,
   isWithinDomain,
   parseDiscoveryKeywords,
   parseDomainInput,
@@ -197,14 +198,86 @@ async function loadStanding(project: ProjectRow): Promise<Standing> {
 }
 
 /**
+ * One domain from the rows that name it (`a.de` and `www.a.de` are one host
+ * after normalisation). When every row says which positions it holds per
+ * keyword, the merge is exact: the keywords are the union, the position per
+ * keyword the best one, and the traffic and visibility add up. A row without
+ * that detail cannot be merged exactly: the row with more shared keywords is
+ * kept as it is rather than a guess.
+ */
+function mergeRows(
+  host: string,
+  rows: readonly SerpCompetitorItem[],
+): DomainFigures {
+  if (rows.length === 1) return figuresOf(rows[0]!);
+  if (rows.every((row) => row.keywordPositions !== null)) {
+    const best = new Map<string, number>();
+    for (const row of rows) {
+      for (const [keyword, positions] of Object.entries(
+        row.keywordPositions!,
+      )) {
+        const top = Math.min(...positions);
+        const known = best.get(keyword);
+        if (known === undefined || top < known) best.set(keyword, top);
+      }
+    }
+    const sum = (pick: (row: SerpCompetitorItem) => number | null) =>
+      rows.some((row) => pick(row) !== null)
+        ? rows.reduce((total, row) => total + (pick(row) ?? 0), 0)
+        : null;
+    return {
+      providerVisibility: sum((row) => row.visibility),
+      estimatedTraffic: sum((row) => row.estimatedTraffic),
+      avgPosition:
+        best.size === 0
+          ? null
+          : [...best.values()].reduce((a, b) => a + b, 0) / best.size,
+      sharedKeywords: best.size,
+    };
+  }
+  log.warn(
+    { host, rows: rows.length },
+    "rows of one domain without positions per keyword: kept the larger one",
+  );
+  const largest = [...rows].sort(
+    (a, b) => (b.sharedKeywords ?? -1) - (a.sharedKeywords ?? -1),
+  )[0]!;
+  return figuresOf(largest);
+}
+
+type DomainFigures = Pick<
+  DiscoveredDomain,
+  "providerVisibility" | "estimatedTraffic" | "avgPosition" | "sharedKeywords"
+>;
+
+function figuresOf(row: SerpCompetitorItem): DomainFigures {
+  return {
+    providerVisibility: row.visibility,
+    estimatedTraffic: row.estimatedTraffic,
+    avgPosition: row.avgPosition,
+    sharedKeywords: row.sharedKeywords,
+  };
+}
+
+/** The tracked competitor this host is a subdomain of, if any. */
+function trackedParentOf(host: string, tracked: ReadonlySet<string>) {
+  for (const domain of tracked) {
+    if (domain !== host && isWithinDomain(host, domain)) return domain;
+  }
+  return null;
+}
+
+/**
  * The returned domains with the server-side exclusions applied. Exclusions and
  * the block list are not part of the request, so changing them reads the same
  * cache row. Both compare domains after `parseResearchTarget` on both sides.
  *
+ * - Rows of one host (`a.de`, `www.a.de`) are merged, not dropped.
  * - The own domain is always shown (marked, for comparison).
  * - An excluded domain, or one below it, is hidden whatever its status.
  * - The block list hides only domains that are still new: a competitor the
  *   user tracks or declined has been decided on, and stays visible.
+ * - A subdomain of a tracked competitor stays its own row and names the parent.
  */
 export function shapeDiscoveredDomains(
   rows: readonly SerpCompetitorItem[],
@@ -215,14 +288,15 @@ export function shapeDiscoveredDomains(
   hiddenByBlocklist: number;
   hiddenByExclusion: number;
 } {
-  const seen = new Set<string>();
+  const byHost = new Map<string, SerpCompetitorItem[]>();
+  for (const row of rows) {
+    const host = comparableHost(row.domain);
+    byHost.set(host, [...(byHost.get(host) ?? []), row]);
+  }
   const domains: DiscoveredDomain[] = [];
   let hiddenByBlocklist = 0;
   let hiddenByExclusion = 0;
-  for (const row of rows) {
-    const host = comparableHost(row.domain);
-    if (seen.has(host)) continue;
-    seen.add(host);
+  for (const [host, group] of byHost) {
     const status: DiscoveredDomainStatus = isWithinDomain(host, standing.own)
       ? "own"
       : standing.tracked.has(host)
@@ -248,11 +322,11 @@ export function shapeDiscoveredDomains(
     }
     domains.push({
       domain: host,
-      providerVisibility: row.visibility,
-      estimatedTraffic: row.estimatedTraffic,
-      avgPosition: row.avgPosition,
-      sharedKeywords: row.sharedKeywords,
+      ...mergeRows(host, group),
       status,
+      trackedParent:
+        status === "tracked" ? null : trackedParentOf(host, standing.tracked),
+      generalSite: isGeneralSite(host),
     });
   }
   domains.sort(compareDomains);
@@ -312,6 +386,7 @@ async function buildResult(
   const standing = await loadStanding(r.project);
   const shaped = shapeDiscoveredDomains(answer.rows, standing, r.params);
   return {
+    providerTotal: answer.total,
     market: marketOf(r.market),
     keywordsUsed: r.params.keywords,
     resultTypes: r.params.resultTypes,
@@ -382,6 +457,7 @@ export async function openCompetitorDiscovery(
   actor: Actor,
   projectCuid: string,
   searchCuid: string,
+  options: { touch?: boolean } = {},
 ): Promise<DiscoveryOpened> {
   const project = await requireOwnedProject(actor, projectCuid);
   const row = await researchSearchRepo.findByCuid(project.id, searchCuid);
@@ -409,7 +485,7 @@ export async function openCompetitorDiscovery(
       ),
     };
   }
-  await researchSearchRepo.touch(row.id);
+  if (options.touch !== false) await researchSearchRepo.touch(row.id);
   return {
     expired: false,
     result: await buildResult(r, hit.data, {
@@ -449,43 +525,47 @@ export async function addDiscoveredCompetitors(
     );
   }
 
-  const [standing, limit] = await Promise.all([
-    loadStanding(project),
-    getCompetitorLimit(project.id),
-  ]);
-  let free = Math.max(0, limit - standing.tracked.size);
-
+  const limit = await getCompetitorLimit(project.id);
   const added: AddDiscoveredResult["added"] = [];
   const skipped: AddDiscoveredResult["skipped"] = [];
-  const handled = new Set<string>();
   const skip = (domain: string, reason: AddCompetitorSkipReason) =>
     skipped.push({ domain, reason });
 
-  for (const item of domains) {
-    const typed = typeof item === "string" ? item : String(item);
-    const parsed = parseDomainInput(item);
-    if (!parsed.ok) {
-      skip(typed, "invalid");
-      continue;
-    }
-    const host = parsed.host;
-    if (handled.has(host)) continue;
-    handled.add(host);
-    if (isWithinDomain(host, standing.own)) skip(host, "own");
-    else if (standing.declined.has(host)) skip(host, "declined");
-    else if (standing.tracked.has(host)) skip(host, "already_tracked");
-    else if (free <= 0) skip(host, "limit_reached");
-    else {
-      try {
-        const competitor = await addCompetitor(project.id, host, null);
-        added.push({ domain: competitor.domain, id: competitor.id });
-        free -= 1;
-      } catch (error) {
-        // A parallel add of the same domain: the unique key says it is there.
-        if (!isUniqueViolation(error)) throw error;
-        skip(host, "already_tracked");
+  // The count of the board and the inserts are one transaction under the
+  // project's competitor lock, so adds that start together cannot pass the limit.
+  await trackedCompetitorRepo.withCompetitorLock(project.id, async () => {
+    const standing = await loadStanding(project);
+    let free = Math.max(0, limit - standing.tracked.size);
+    const handled = new Set<string>();
+    for (const item of domains) {
+      const typed = typeof item === "string" ? item : String(item);
+      const parsed = parseDomainInput(item);
+      if (!parsed.ok) {
+        skip(typed, "invalid");
+        continue;
+      }
+      const host = parsed.host;
+      if (handled.has(host)) continue;
+      handled.add(host);
+      if (isWithinDomain(host, standing.own)) skip(host, "own");
+      else if (standing.declined.has(host)) skip(host, "declined");
+      else if (standing.tracked.has(host)) skip(host, "already_tracked");
+      else if (free <= 0) skip(host, "limit_reached");
+      else {
+        const row = await trackedCompetitorRepo.insertIgnoringDuplicate({
+          projectId: project.id,
+          domain: normalizeDomain(host),
+          label: null,
+        });
+        if (row) {
+          added.push({ domain: row.domain, id: row.cuid });
+          free -= 1;
+        } else {
+          // Added on the board by hand while this ran.
+          skip(host, "already_tracked");
+        }
       }
     }
-  }
+  });
   return { added, skipped, limit };
 }

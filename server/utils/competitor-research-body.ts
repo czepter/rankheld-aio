@@ -1,3 +1,4 @@
+import { createError } from "h3";
 import { z } from "zod";
 
 import {
@@ -14,8 +15,29 @@ import { maxCostUsdInput } from "~~/shared/utils/cost-estimate";
  * any rule is read.
  */
 
+/** The largest value of a Postgres integer: a location code above it is a 400, not a 500. */
+const MAX_LOCATION_CODE = 2_147_483_647;
+
+/**
+ * An id in a path or a body (project, search). Letters, digits, `_` and `-`
+ * only: a NUL byte or anything else is a 400 here instead of a database error.
+ */
+export const idSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+$/);
+
+export function routeId(value: unknown): string {
+  const parsed = idSchema.safeParse(value);
+  if (!parsed.success) {
+    throw createError({ statusCode: 400, statusMessage: "Invalid id" });
+  }
+  return parsed.data;
+}
+
 const market = {
-  locationCode: z.number().int().positive().optional(),
+  locationCode: z.number().int().positive().max(MAX_LOCATION_CODE).optional(),
   languageCode: z.string().max(12).optional(),
 };
 
@@ -62,6 +84,7 @@ export const gapViewSchema = z
         ownRank: range.optional(),
         bestCompetitorRank: range.optional(),
         brandTerms: z.array(z.string().max(200)).max(100).optional(),
+        hideUncertain: z.boolean().optional(),
       })
       .strict()
       .optional(),

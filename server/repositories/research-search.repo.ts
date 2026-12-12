@@ -127,6 +127,26 @@ export async function findByCuid(
   return row ?? null;
 }
 
+/** The search of this project, kind and identity, if there is one. */
+export async function findByHash(
+  projectId: number,
+  kind: string,
+  paramsHash: string,
+): Promise<ResearchSearchRow | null> {
+  const [row] = await db
+    .select()
+    .from(researchSearches)
+    .where(
+      and(
+        eq(researchSearches.projectId, projectId),
+        eq(researchSearches.kind, kind),
+        eq(researchSearches.paramsHash, paramsHash),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
 export async function touch(id: number): Promise<void> {
   await db
     .update(researchSearches)

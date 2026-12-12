@@ -35,7 +35,6 @@ import {
   type ResearchErrorInfo,
 } from "~~/shared/types/competitor-research";
 import {
-  hasUnsafeText,
   isWithinDomain,
   parseDomainInput,
   parseDomainList,
@@ -44,11 +43,13 @@ import {
   GAP_GSC_WINDOW_DAYS,
   buildGapRows,
   countGapRows,
-  firstLabels,
+  type GapList,
 } from "~~/shared/utils/keyword-gap";
 import { DOMAIN_RESEARCH_PRICES } from "~~/shared/utils/domain-research-prices";
+import { hasUnsafeText } from "~~/shared/utils/text-safety";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 
+import { brandLabels } from "./brand-terms";
 import { marketOf, resolveCompetitorMarket } from "./competitor-market";
 import {
   RunBudget,
@@ -62,7 +63,7 @@ import {
   type DomainSummary,
   type GapTarget,
 } from "./gap-blocks";
-import { recordSearch } from "./history";
+import { hashSearchIdentity, recordSearch } from "./history";
 import { forOwner, ownerAmountsVisible, shownAmount } from "./owner-amounts";
 import { getBrandTerms } from "./project-context";
 import { listSavedKeywordSet } from "./saved-markers";
@@ -76,6 +77,8 @@ export type GapCallOptions = { maxCostUsd?: number };
 
 /** What was asked, stored with the search so reopening sends the same requests. */
 export type StoredGapParams = {
+  /** The own host at the time of the search: an entry reopens after the project's domain changed. */
+  ownHost: string;
   competitors: string[];
   locationCode: number;
   languageCode: string;
@@ -163,6 +166,9 @@ function checkView(view: unknown): GapViewState | null {
         throw invalid("invalid_view", "A filter text is invalid");
       }
     }
+    if (f.hideUncertain !== undefined && typeof f.hideUncertain !== "boolean") {
+      throw invalid("invalid_view", "hideUncertain is true or false");
+    }
     checkRange("volume", f.volume);
     checkRange("difficulty", f.difficulty);
     checkRange("own rank", f.ownRank);
@@ -201,8 +207,10 @@ async function resolveGap(
   actor: Actor,
   project: ProjectRow,
   input: GapInput,
+  /** The own host a stored search was made with; the project's domain for a new one. */
+  storedOwnHost?: string,
 ): Promise<Resolved> {
-  const own = parseDomainInput(projectDomain(project.rootUrl));
+  const own = parseDomainInput(storedOwnHost ?? projectDomain(project.rootUrl));
   if (!own.ok) {
     throw new ServiceError(
       422,
@@ -433,7 +441,7 @@ async function suggestedBrandTerms(r: Resolved): Promise<string[]> {
   const terms: string[] = [];
   for (const term of [
     ...(await getBrandTerms(r.project.id)),
-    ...firstLabels([r.ownHost, ...r.competitors], GAP_MAX_BRAND_TERMS),
+    ...brandLabels([r.ownHost, ...r.competitors], GAP_MAX_BRAND_TERMS),
   ]) {
     const normalized = normalizeSerpKeyword(term);
     if (normalized !== "" && !terms.includes(normalized))
@@ -454,16 +462,24 @@ async function buildResult(
   },
 ): Promise<GapResult> {
   const { loads, summaries } = walk;
-  const listOf = (i: number) =>
-    summaries[i]!.status === "complete" || summaries[i]!.status === "partial"
-      ? summaries[i]!.rows
+  // A list is usable when some block is loaded, and exhaustive when it is
+  // complete and holds every row the provider has: a keyword that is not in a
+  // list that is cut off may still be ranked by that domain.
+  const listOf = (i: number): GapList | null => {
+    const summary = summaries[i]!;
+    return summary.status === "complete" || summary.status === "partial"
+      ? {
+          rows: summary.rows,
+          exhaustive: summary.status === "complete" && !summary.truncated,
+        }
       : null;
+  };
   const ownList = listOf(0);
   const competitorLists = r.competitors.map((_, i) => listOf(i + 1));
 
   const keys = new Set<string>();
   for (const list of [ownList, ...competitorLists]) {
-    for (const row of list ?? []) {
+    for (const row of list?.rows ?? []) {
       const key = normalizeSerpKeyword(row.keyword);
       if (key !== "") keys.add(key);
     }
@@ -524,7 +540,11 @@ async function buildResult(
     rowsPerDomain: r.rowsPerDomain,
     domains,
     rows,
-    counts: countGapRows(rows),
+    ...(({ counts, uncertain, undecided }) => ({
+      counts,
+      uncertainCounts: uncertain,
+      undecided,
+    }))(countGapRows(rows)),
     complete: domains.every((domain) => domain.status === "complete"),
     missing: domains.flatMap((domain) =>
       domain.status === "complete"
@@ -557,9 +577,12 @@ function searchLabel(r: Resolved): string {
  * Records the search: what was asked, once per comparison, with the cost of
  * every run added up (failed calls included, so the stored figure is what the
  * ledger holds). The money is spent either way, so a failure here is logged and
- * the answer is still returned without a cuid. The number of rows and the view
- * are stored but are not part of the identity: loading 3,000 rows per domain
- * moves the same entry up.
+ * the answer is still returned without a cuid.
+ *
+ * The number of rows and the view are stored but are not part of the identity.
+ * A later, smaller run must not shrink the entry: while the blocks of the larger
+ * run are still cached the entry keeps its row count and the number of rows it
+ * was made with, and a run that sends no view keeps the view stored.
  */
 async function recordGap(
   r: Resolved,
@@ -567,25 +590,48 @@ async function recordGap(
   costUsd: number,
 ): Promise<string | null> {
   try {
+    const identity = {
+      ownHost: r.ownHost,
+      competitors: [...r.competitors].sort(),
+      locationCode: r.market.locationCode,
+      languageCode: r.market.languageCode,
+    };
+    const previous = await researchSearchRepo.findByHash(
+      r.project.id,
+      KEYWORD_GAP_KIND,
+      hashSearchIdentity(identity),
+    );
+    const before = previous ? storedParamsOf(previous) : null;
+
+    let rowsPerDomain = r.rowsPerDomain;
+    let resultRows = rows;
+    if (before && before.rowsPerDomain > r.rowsPerDomain) {
+      const larger = await peekWalk({
+        ...r,
+        rowsPerDomain: before.rowsPerDomain,
+      });
+      if (larger.summaries.every((s) => s.status === "complete")) {
+        rowsPerDomain = before.rowsPerDomain;
+        resultRows = larger.summaries.reduce((sum, s) => sum + s.loadedRows, 0);
+      }
+    }
+
     const params: StoredGapParams = {
+      ownHost: r.ownHost,
       competitors: r.competitors,
       locationCode: r.market.locationCode,
       languageCode: r.market.languageCode,
-      rowsPerDomain: r.rowsPerDomain,
-      view: r.view,
+      rowsPerDomain,
+      view: r.view ?? before?.view ?? null,
     };
     const saved = await recordSearch({
       projectId: r.project.id,
       actor: r.actor,
       kind: KEYWORD_GAP_KIND,
       params,
-      identity: {
-        competitors: [...r.competitors].sort(),
-        locationCode: params.locationCode,
-        languageCode: params.languageCode,
-      },
+      identity,
       label: searchLabel(r),
-      resultRows: rows,
+      resultRows,
       costUsd,
     });
     return saved.cuid;
@@ -694,6 +740,7 @@ export async function openKeywordGap(
   actor: Actor,
   projectCuid: string,
   searchCuid: string,
+  options: { touch?: boolean } = {},
 ): Promise<GapOpened> {
   const project = await requireOwnedProject(actor, projectCuid);
   const row = await researchSearchRepo.findByCuid(project.id, searchCuid);
@@ -701,13 +748,19 @@ export async function openKeywordGap(
     throw new ServiceError(404, "Search not found");
   }
   const stored = storedParamsOf(row);
-  const r = await resolveGap(actor, project, {
-    competitors: stored.competitors,
-    locationCode: stored.locationCode,
-    languageCode: stored.languageCode,
-    rowsPerDomain: stored.rowsPerDomain,
-    view: stored.view ?? undefined,
-  });
+  const r = await resolveGap(
+    actor,
+    project,
+    {
+      competitors: stored.competitors,
+      locationCode: stored.locationCode,
+      languageCode: stored.languageCode,
+      rowsPerDomain: stored.rowsPerDomain,
+      view: stored.view ?? undefined,
+      // Entries made before the own host was stored use the project's domain.
+    },
+    stored.ownHost,
+  );
   const visible = await ownerAmountsVisible(actor);
   const walk = await peekWalk(r);
   const estimate = toEstimate(r, walk.loads, walk.summaries, visible);
@@ -717,7 +770,7 @@ export async function openKeywordGap(
   if (!usable) {
     return { expired: true, search: { cuid: row.cuid }, estimate };
   }
-  await researchSearchRepo.touch(row.id);
+  if (options.touch !== false) await researchSearchRepo.touch(row.id);
   return {
     expired: false,
     result: await buildResult(r, walk, {

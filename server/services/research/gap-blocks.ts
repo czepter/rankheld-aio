@@ -1,3 +1,4 @@
+import { componentLogger } from "#server/infra/logger";
 import { ServiceError } from "#server/services/errors";
 import { fetchRankedKeywords } from "#server/services/provider/calls/domain-research";
 import { domainResearchEstimate } from "#server/services/provider/calls/domain-research-price";
@@ -12,6 +13,8 @@ import { SpendLimitReachedError } from "#server/services/spend/errors";
 import { GAP_BLOCK_ROWS } from "~~/shared/types/competitor-research";
 
 import { forOwner } from "./owner-amounts";
+
+const log = componentLogger("keywordGap");
 
 /**
  * Loads the ranked keywords of the compared domains in blocks (RANKH-53).
@@ -76,6 +79,8 @@ export function blockParams(
     page: 1,
     pageSize: limit,
     offset: index * GAP_BLOCK_ROWS,
+    // Rows of equal traffic keep one order, so no block loses or repeats a row.
+    stableOrder: true,
   };
 }
 
@@ -96,14 +101,17 @@ export function worstCaseBlocks(rowsPerDomain: number): number {
 }
 
 /**
- * The blocks behind the first one, once the first is known: none when the list
- * ended inside it, otherwise up to the wanted rows (never beyond the total).
+ * The blocks behind the first one, once the first is known, up to the wanted
+ * rows and never beyond the total. The provider's total decides when it gave
+ * one: a block with fewer usable rows than asked for is no proof that the list
+ * ended, a row the reader could not use is left out of it. Without a total, a
+ * short first block ends the list.
  */
 export function remainingBlockIndices(
   rowsPerDomain: number,
   first: { rows: number; limit: number; total: number | null },
 ): number[] {
-  if (first.rows < first.limit) return [];
+  if (first.total === null && first.rows < first.limit) return [];
   const wanted = Math.min(rowsPerDomain, first.total ?? rowsPerDomain);
   const count = Math.ceil(wanted / GAP_BLOCK_ROWS);
   return Array.from({ length: Math.max(0, count - 1) }, (_, i) => i + 1);
@@ -224,11 +232,14 @@ export function summarizeDomain(
   const rows: RankedKeywordItem[] = [];
   let lastFull = true;
   let prefix = 0;
+  /** Rows the loaded blocks asked for: where the list is covered up to. */
+  let covered = 0;
   for (let index = 0; index < load.blocks.length; index += 1) {
     const block = load.blocks[index];
     if (block?.kind !== "ok") break;
     rows.push(...block.rows);
     prefix += 1;
+    covered += block.limit;
     lastFull = block.rows.length >= block.limit;
   }
 
@@ -260,6 +271,7 @@ export function summarizeDomain(
   }
 
   const planned = Math.max(load.planned, prefix);
+  // The provider's total, when it gave one; else a short last block says the list ended.
   const totalRows = head.total ?? (lastFull ? null : rows.length);
   const complete = prefix >= planned;
   return {
@@ -267,7 +279,9 @@ export function summarizeDomain(
     status: complete ? "complete" : "partial",
     loadedRows: rows.length,
     totalRows,
-    truncated: totalRows !== null ? rows.length < totalRows : lastFull,
+    // Judged by the rows the blocks covered, not by the usable rows: a row the
+    // reader left out of a block does not make a finished list look cut off.
+    truncated: head.total !== null ? covered < head.total : lastFull,
     missingBlocks: planned - prefix,
     ...(firstError ? { error: firstError.error } : {}),
     missingUsd,
@@ -368,11 +382,12 @@ export function runFetcher(
   return async (host, index, limit) => {
     if (budget.halted) return { kind: "skipped", reason: "halted" };
     const params = blockParams(market, host, index, limit);
-    // What this block would cost now: 0 when the cache holds it.
-    const estimate = await fetchRankedKeywords.estimate(ctx, params);
-    const hold = budget.hold(estimate.maxUsd);
-    if (!hold) return { kind: "skipped", reason: "budget" };
+    let hold: ReturnType<RunBudget["hold"]> = null;
     try {
+      // What this block would cost now: 0 when the cache holds it.
+      const estimate = await fetchRankedKeywords.estimate(ctx, params);
+      hold = budget.hold(estimate.maxUsd);
+      if (!hold) return { kind: "skipped", reason: "budget" };
       const result = await fetchRankedKeywords(ctx, params, {
         maxCostUsd: hold.ceilingUsd,
       });
@@ -388,11 +403,20 @@ export function runFetcher(
       };
     } catch (error) {
       // A failed call may still have been billed; the budget counts it.
-      hold.settle(error instanceof ProviderError ? (error.billedUsd ?? 0) : 0);
+      hold?.settle(error instanceof ProviderError ? (error.billedUsd ?? 0) : 0);
       if (isHaltingError(error)) budget.halted = true;
       const owner = forOwner(error, amountsVisible);
       if (owner instanceof ServiceError) return { kind: "error", error: owner };
-      throw owner;
+      // Whatever else it is, the blocks paid so far must still be recorded and
+      // shown: it ends the run here and says nothing about itself.
+      log.error({ err: owner, host }, "unexpected error while loading a block");
+      budget.halted = true;
+      return {
+        kind: "error",
+        error: new ServiceError(500, "An unexpected error stopped the run", {
+          code: "internal_error",
+        }),
+      };
     }
   };
 }

@@ -17,6 +17,12 @@ export type SerpCompetitorItem = {
   sharedKeywords: number | null;
   /** The provider's visibility estimate for these keywords. */
   visibility: number | null;
+  /**
+   * The positions the domain holds, by keyword searched: what lets two rows of
+   * one domain (`a.de` and `www.a.de`) be merged exactly instead of guessed at.
+   * Null when the provider gave none.
+   */
+  keywordPositions: Record<string, number[]> | null;
 };
 
 export type SerpCompetitorsAnswer = {
@@ -30,6 +36,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function num(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * `keywords_positions`: keyword to the positions held. A number or a list of
+ * numbers per keyword; anything else is ignored. Null for an empty or missing
+ * field, so no merge pretends to know what it does not.
+ */
+function positionsOf(value: unknown): Record<string, number[]> | null {
+  if (!isRecord(value)) return null;
+  const out: Record<string, number[]> = {};
+  for (const [keyword, raw] of Object.entries(value)) {
+    const list = (Array.isArray(raw) ? raw : [raw]).filter(
+      (entry): entry is number =>
+        typeof entry === "number" && Number.isFinite(entry),
+    );
+    if (list.length > 0) out[keyword] = list;
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 /** `serp_competitors`: one row per competing domain; a search without rows answers `items: null`. */
@@ -59,6 +83,7 @@ export function parseSerpCompetitors(payload: unknown): SerpCompetitorsAnswer {
           estimatedTraffic: num(item.etv),
           sharedKeywords: num(item.keywords_count),
           visibility: num(item.visibility),
+          keywordPositions: positionsOf(item.keywords_positions),
         });
       }
     }

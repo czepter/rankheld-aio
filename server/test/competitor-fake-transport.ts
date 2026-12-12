@@ -103,11 +103,50 @@ function wrap(
   };
 }
 
+/** Spellings the provider knows, case-sensitive: `DE` and `zh-tw` are refused. */
+const LANGUAGE_CODES = new Set(["de", "en", "fr", "zh-TW", "sr-Latn"]);
+
+const ORDER_FIELDS = new Set([
+  "ranked_serp_element.serp_item.etv",
+  "ranked_serp_element.serp_item.rank_group",
+  "keyword_data.keyword",
+  "keyword_data.keyword_info.search_volume",
+  "keyword_data.keyword_info.cpc",
+  "keyword_data.keyword_properties.keyword_difficulty",
+  "rating",
+  "etv",
+  "avg_position",
+  "keywords_count",
+  "visibility",
+]);
+
+function validateOrderBy(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (!Array.isArray(value) || value.length === 0 || value.length > 3) {
+    return "order_by takes one to three rules";
+  }
+  for (const rule of value) {
+    const [field, direction, ...rest] = String(rule).split(",");
+    if (rest.length > 0 || !ORDER_FIELDS.has(field ?? "")) {
+      return `Unknown order_by field ${String(rule)}`;
+    }
+    if (direction !== "asc" && direction !== "desc") {
+      return `Unknown order_by direction ${String(rule)}`;
+    }
+  }
+  return null;
+}
+
 function validateCommon(body: Record<string, unknown>): string | null {
   if (typeof body.location_code !== "number") return "Missing location_code";
   if (typeof body.language_code !== "string" || body.language_code === "") {
     return "Missing language_code";
   }
+  if (!LANGUAGE_CODES.has(body.language_code)) {
+    return `Unknown language_code ${body.language_code}`;
+  }
+  const order = validateOrderBy(body.order_by);
+  if (order) return order;
   const limit = body.limit;
   if (
     limit !== undefined &&
@@ -195,6 +234,10 @@ export function fakeTransport(fake: FakeBehaviour): DataForSeoTransport {
 
     if (path === RANKED_KEYWORDS_PATH) {
       const target = String(body.target ?? "");
+      // A domain: lower case, no scheme, no path, no www.
+      if (!/^(?!www\.)[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(target)) {
+        return rejection(`Invalid target ${target}`);
+      }
       const data = fake.ranked.get(target);
       const offset = Number(body.offset ?? 0);
       const limit = Number(body.limit ?? 100);

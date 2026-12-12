@@ -9,11 +9,12 @@ import { z } from "zod";
 
 import { exportCompetitorDiscovery } from "#server/services/research/competitor-research-export";
 import { auth } from "#server/utils/auth";
+import { idSchema, routeId } from "#server/utils/competitor-research-body";
 import { handleServiceError } from "#server/utils/service-error-http";
 
 const bodySchema = z
   .object({
-    searchCuid: z.string().min(1).max(64),
+    searchCuid: idSchema,
     format: z.enum(["csv", "tsv"]),
     locale: z.enum(["de", "en"]),
     domains: z.array(z.string().max(300)).max(200).optional(),
@@ -48,7 +49,7 @@ export default defineEventHandler(async (event) => {
   try {
     const result = await exportCompetitorDiscovery(
       session.user.id,
-      cuid as string,
+      routeId(cuid),
       body.data,
     );
     setResponseHeaders(event, {

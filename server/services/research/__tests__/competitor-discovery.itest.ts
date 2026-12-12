@@ -313,7 +313,7 @@ describeIntegration("competitor discovery", () => {
           countryIsoCode: "XX",
           locationType: "Country",
           defaultLanguageCode: "xx",
-          labsLanguageCodes: null,
+          labsLanguageCodes: ["en"],
         });
         await expect(
           discovery.runCompetitorDiscovery(
@@ -587,6 +587,203 @@ describeIntegration("competitor discovery", () => {
         expect(file.body).toContain("rivale.de");
         expect(file.body).not.toContain("small.de");
         expect(calls()).toHaveLength(1);
+      });
+    });
+  });
+
+  describe("merging and marks", () => {
+    it("merges a.de and www.a.de exactly from the positions per keyword", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.competitors = [
+          competitor("a.de", 2, {
+            etv: 100,
+            visibility: 0.1,
+            keywords_positions: {
+              "wärmepumpe kosten": [8],
+              "wärmepumpe preis": [3],
+            },
+          }),
+          competitor("www.a.de", 2, {
+            etv: 50,
+            visibility: 0.05,
+            keywords_positions: {
+              "wärmepumpe kosten": [2],
+              "wärmepumpe test": [10],
+            },
+          }),
+        ];
+        const result = await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        expect(result.domains).toHaveLength(1);
+        expect(result.domains[0]).toMatchObject({
+          domain: "a.de",
+          sharedKeywords: 3,
+          estimatedTraffic: 150,
+          // best position per keyword: (2 + 3 + 10) / 3
+          avgPosition: 5,
+        });
+        expect(result.domains[0]!.providerVisibility).toBeCloseTo(0.15, 8);
+        expect(result.providerTotal).toBe(2);
+      });
+    });
+
+    it("keeps the larger row, not a guess, when the positions are missing", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.competitors = [competitor("a.de", 2), competitor("www.a.de", 5)];
+        const result = await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        expect(result.domains).toHaveLength(1);
+        expect(result.domains[0]!.sharedKeywords).toBe(5);
+      });
+    });
+
+    it("keeps a subdomain of a tracked competitor as its own row and names the parent", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await makeTrackedCompetitor({
+          projectId: project.id,
+          domain: "rivale.de",
+        });
+        fake.competitors = [
+          competitor("rivale.de", 5),
+          competitor("shop.rivale.de", 3),
+          competitor("other.de", 2),
+        ];
+        const result = await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        const by = Object.fromEntries(result.domains.map((d) => [d.domain, d]));
+        expect(by["rivale.de"]).toMatchObject({
+          status: "tracked",
+          trackedParent: null,
+        });
+        expect(by["shop.rivale.de"]).toMatchObject({
+          status: "new",
+          trackedParent: "rivale.de",
+        });
+        expect(by["other.de"]).toMatchObject({ trackedParent: null });
+      });
+    });
+
+    it("marks general sites instead of removing them", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.competitors = [
+          competitor("reddit.com", 5),
+          competitor("google.de", 4),
+          competitor("ebay.co.uk", 3),
+          competitor("rivale.de", 2),
+        ];
+        const result = await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        const marks = Object.fromEntries(
+          result.domains.map((d) => [d.domain, d.generalSite]),
+        );
+        expect(marks).toEqual({
+          "reddit.com": true,
+          "google.de": true,
+          "ebay.co.uk": true,
+          "rivale.de": false,
+        });
+      });
+    });
+
+    it("is not moved up the history by an export", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const run = await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        const lastRun = async () =>
+          (await db.select().from(researchSearches))[0]!.lastRunAt.getTime();
+        const first = await lastRun();
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        await exporter.exportCompetitorDiscovery(owner.id, project.cuid, {
+          searchCuid: run.searchCuid!,
+          format: "csv",
+          locale: "en",
+        });
+        expect(await lastRun()).toBe(first);
+      });
+    });
+
+    it("treats de and DE as one market", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input({ languageCode: "DE" }),
+        );
+        await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input({ languageCode: "de" }),
+        );
+        expect(calls()).toHaveLength(1);
+        expect(calls()[0]!.body.language_code).toBe("de");
+      });
+    });
+  });
+
+  describe("add to the board at the same time", () => {
+    it("holds the limit of 100 when two adds start at the same time", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        for (let i = 0; i < 98; i += 1) {
+          await makeTrackedCompetitor({
+            projectId: project.id,
+            domain: `tracked${i}.de`,
+          });
+        }
+        const [a, b] = await Promise.all([
+          discovery.addDiscoveredCompetitors(owner.id, project.cuid, [
+            "x1.de",
+            "x2.de",
+          ]),
+          discovery.addDiscoveredCompetitors(owner.id, project.cuid, [
+            "y1.de",
+            "y2.de",
+          ]),
+        ]);
+        expect(a.added.length + b.added.length).toBe(2);
+        const skipped = [...a.skipped, ...b.skipped];
+        expect(skipped).toHaveLength(2);
+        expect(skipped.every((s) => s.reason === "limit_reached")).toBe(true);
+        expect(await db.select().from(trackedCompetitors)).toHaveLength(100);
+      });
+    });
+
+    it("does not fail the bulk when a domain was added by hand in the meantime", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        const results = await Promise.all([
+          discovery.addDiscoveredCompetitors(owner.id, project.cuid, [
+            "same.de",
+          ]),
+          discovery.addDiscoveredCompetitors(owner.id, project.cuid, [
+            "same.de",
+          ]),
+        ]);
+        expect(results.flatMap((r) => r.added)).toHaveLength(1);
+        expect(results.flatMap((r) => r.skipped)).toEqual([
+          { domain: "same.de", reason: "already_tracked" },
+        ]);
       });
     });
   });
