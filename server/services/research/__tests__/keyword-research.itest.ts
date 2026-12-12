@@ -2066,6 +2066,50 @@ describeIntegration("keyword research", () => {
     });
   });
 
+  describe("round 3 N10: input that is no valid id answers 4xx, never 500", () => {
+    it("rejects a location code above a Postgres integer with 400 and sends nothing", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        for (const locationCode of [2_147_483_648, 99_999_999_999, 2_147_483_647]) {
+          await expect(
+            research.estimateKeywordResearch(owner.id, project.cuid, search({ locationCode })),
+          ).rejects.toMatchObject({ statusCode: 400, data: { code: "unknown_location" } });
+          await expect(
+            research.runKeywordResearch(owner.id, project.cuid, search({ locationCode })),
+          ).rejects.toMatchObject({ statusCode: 400, data: { code: "unknown_location" } });
+        }
+        expect(sent).toHaveLength(0);
+      });
+    });
+
+    it("answers 404 for a search id with control characters, on open, export and metrics", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        for (const searchCuid of ["abc\u0000def", "\u0001", "a b", "x".repeat(65), ""]) {
+          await expect(
+            research.openResearchSearch(owner.id, project.cuid, searchCuid),
+          ).rejects.toMatchObject({ statusCode: 404 });
+          await expect(
+            exporter.exportKeywordResearch(owner.id, project.cuid, { searchCuid, seed: "a", format: "csv", locale: "en" }),
+          ).rejects.toMatchObject({ statusCode: 404 });
+          await expect(
+            metrics.keepResearchMetrics(owner.id, project.cuid, { searchCuid, seed: "a", keywords: ["a"] }),
+          ).rejects.toMatchObject({ statusCode: 404 });
+        }
+      });
+    });
+
+    it("refuses a seed with a control character before anything is sent or paid", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await expect(
+          research.runKeywordResearch(owner.id, project.cuid, search({ seeds: "hotel\u0000" })),
+        ).rejects.toMatchObject({ statusCode: 400, data: { code: "invalid_seeds" } });
+        expect(sent).toHaveLength(0);
+      });
+    });
+  });
+
   describe("review nits", () => {
     it("finds a wildcard seed again however its stars are padded", async () => {
       await withCleanDb(async () => {

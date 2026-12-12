@@ -59,6 +59,9 @@ export const KEYWORD_RESEARCH_KIND = "keyword_ideas";
 /** Searches kept per project and kind. */
 export const RESEARCH_HISTORY_LIMIT = 20;
 
+/** What a search id looks like: letters, digits, `-` and `_`, at most 64. */
+const SEARCH_CUID = /^[A-Za-z0-9_-]{1,64}$/;
+
 const SEED_SUGGESTION_LIMIT = 10;
 const SEED_WINDOW_DAYS = 28;
 const SEED_MIN_IMPRESSIONS = 10;
@@ -580,7 +583,11 @@ export async function openResearchSearch(
   options: { onlySeed?: string } = {},
 ): Promise<OpenedSearch> {
   const project = await requireOwnedProject(actor, projectCuid);
-  const row = await researchSearchRepo.findByCuid(project.id, searchCuid);
+  // An id that cannot be one (control characters, a NUL byte Postgres refuses)
+  // is a search that does not exist, not a database error.
+  const row = SEARCH_CUID.test(searchCuid)
+    ? await researchSearchRepo.findByCuid(project.id, searchCuid)
+    : null;
   if (!row) throw new ServiceError(404, "Search not found");
 
   const stored = row.params as StoredSearchParams;
