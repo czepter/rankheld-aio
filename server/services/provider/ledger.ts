@@ -51,9 +51,74 @@ export function utcDay(at: Date): string {
   return at.toISOString().slice(0, 10);
 }
 
+/**
+ * Collects the daily rollup additions of many entries and writes them once per
+ * key: a batch of 100 tasks otherwise does one rollup upsert per task and
+ * charge. Pass it to `writeLedgerEntry` and call `flush` inside the same
+ * transaction, after the last entry; sums are rounded once at the end.
+ */
+export type RollupBatch = {
+  flush(): Promise<void>;
+};
+
+type RollupBatchInternal = RollupBatch & {
+  addActual(row: Parameters<typeof providerCostRepo.addActualDaily>[0]): void;
+  addCost(row: Parameters<typeof providerCostRepo.addCostDaily>[0]): void;
+};
+
+export function createRollupBatch(): RollupBatch {
+  const actual = new Map<
+    string,
+    Parameters<typeof providerCostRepo.addActualDaily>[0]
+  >();
+  const cost = new Map<
+    string,
+    Parameters<typeof providerCostRepo.addCostDaily>[0]
+  >();
+  const batch: RollupBatchInternal = {
+    addActual(row) {
+      const key = [row.day, row.scope, row.provider, row.feature].join("|");
+      const held = actual.get(key);
+      if (held) {
+        held.costUsd += row.costUsd;
+        held.calls += row.calls;
+        held.cachedCalls += row.cachedCalls;
+      } else actual.set(key, { ...row });
+    },
+    addCost(row) {
+      const key = [row.day, row.projectId, row.provider, row.feature].join("|");
+      const held = cost.get(key);
+      if (held) {
+        held.chargedUsd += row.chargedUsd;
+        held.calls += row.calls;
+        held.cachedCalls += row.cachedCalls;
+      } else cost.set(key, { ...row });
+    },
+    async flush() {
+      // A fixed order, so two batches never lock the same rows crosswise.
+      for (const [, row] of [...actual].sort(([a], [b]) => (a < b ? -1 : 1))) {
+        await providerCostRepo.addActualDaily({
+          ...row,
+          costUsd: roundLedgerUsd(row.costUsd),
+        });
+      }
+      for (const [, row] of [...cost].sort(([a], [b]) => (a < b ? -1 : 1))) {
+        await providerCostRepo.addCostDaily({
+          ...row,
+          chargedUsd: roundLedgerUsd(row.chargedUsd),
+        });
+      }
+      actual.clear();
+      cost.clear();
+    },
+  };
+  return batch;
+}
+
 export async function writeLedgerEntry(
   input: LedgerEntryInput,
   now: Date = new Date(),
+  rollup?: RollupBatch,
 ): Promise<LedgerWriteResult> {
   const costUsd = roundLedgerUsd(input.costUsd);
   const charges = input.charges.map((charge) => ({
@@ -88,7 +153,18 @@ export async function writeLedgerEntry(
   );
 
   const day = utcDay(now);
-  await providerCostRepo.addActualDaily({
+  const batch = rollup as RollupBatchInternal | undefined;
+  const write = {
+    actual: batch
+      ? (row: Parameters<typeof providerCostRepo.addActualDaily>[0]) =>
+          batch.addActual(row)
+      : providerCostRepo.addActualDaily,
+    cost: batch
+      ? (row: Parameters<typeof providerCostRepo.addCostDaily>[0]) =>
+          batch.addCost(row)
+      : providerCostRepo.addCostDaily,
+  };
+  await write.actual({
     day,
     scope,
     provider: input.provider,
@@ -98,7 +174,7 @@ export async function writeLedgerEntry(
     cachedCalls: input.cached ? 1 : 0,
   });
   for (const charge of charges) {
-    await providerCostRepo.addCostDaily({
+    await write.cost({
       day,
       projectId: charge.projectId,
       provider: input.provider,
