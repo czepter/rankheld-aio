@@ -4,11 +4,14 @@
 // country table switch, the best page, the previous/year trend and the window
 // anchored on the newest data day.
 //
-// NOT RUN where it was written: no Postgres was available (see AGENTS.md —
-// integration tests only ever run against TEST_DATABASE_URL).
-
 import { beforeAll, expect, it, vi } from "vitest";
 
+import { db } from "#server/db";
+import {
+  analyticsDailyLandingPage,
+  gaConnections,
+  projectAnalyticsSources,
+} from "#server/db/schema.postgres";
 import {
   callEndpoint,
   installNitroGlobals,
@@ -18,6 +21,7 @@ import {
   makeDaily,
   makeDailyQuery,
   makeDailyQueryCountry,
+  FIXED_NOW,
   makeDailyQueryPage,
   makeGscProperty,
   makeKeywordQuery,
@@ -26,6 +30,10 @@ import {
   makeUser,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
+import type {
+  StrikingDistanceQueryDetail,
+  StrikingDistanceResponse,
+} from "~~/shared/types/striking-distance";
 
 installNitroGlobals();
 
@@ -37,27 +45,7 @@ const START = "2026-07-01";
 const END = "2026-07-28";
 const RANGE = { startDate: START, endDate: END, country: "all" };
 
-type Row = {
-  id: string | null;
-  query: string;
-  impressions: number;
-  clicks: number;
-  ctr: number;
-  position: number;
-  bestPage: { url: string; impressions: number } | null;
-  change: number | null;
-};
-
-type Response = {
-  rows: Row[];
-  totalMatches: number;
-  hasProperty: boolean;
-  window: { startDate: string; endDate: string } | null;
-  comparisonWindow: { startDate: string; endDate: string } | null;
-  windowClamped: boolean;
-  dataThrough: string | null;
-  lastSyncAt: string | null;
-};
+type Response = StrikingDistanceResponse;
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -65,12 +53,87 @@ describeIntegration(
   "GET /api/projects/:cuid/search-console/opportunities",
   () => {
     let handler: typeof import("#server/api/projects/[cuid]/search-console/opportunities.get").default;
+    let panelHandler: typeof import("#server/api/projects/[cuid]/search-console/opportunities/query.get").default;
 
     beforeAll(async () => {
       handler = (
         await import("#server/api/projects/[cuid]/search-console/opportunities.get")
       ).default;
+      panelHandler = (
+        await import("#server/api/projects/[cuid]/search-console/opportunities/query.get")
+      ).default;
     });
+
+    const panel = (
+      cuid: string,
+      text: string,
+      query: Record<string, string> = RANGE,
+    ): Promise<StrikingDistanceQueryDetail> =>
+      callEndpoint<StrikingDistanceQueryDetail>(panelHandler, {
+        params: { cuid },
+        query: { ...query, query: text },
+      });
+
+    /** A query-and-page row on 2026-07-10. */
+    const pageRow = (
+      propertyId: number,
+      query: string,
+      path: string,
+      impressions: number,
+      extra: { clicks?: number; position?: number; date?: string } = {},
+    ) =>
+      makeDailyQueryPage({
+        propertyId,
+        date: extra.date ?? "2026-07-10",
+        query,
+        pageUrl: `https://site.example.com${path}`,
+        impressions,
+        clicks: extra.clicks ?? 0,
+        position: extra.position ?? 9,
+      });
+
+    /** A connected analytics property with one landing-page row per path. */
+    const seedAnalytics = async (
+      projectId: number,
+      userId: string,
+      keyEventsByPath: Record<string, number>,
+    ) => {
+      const [connection] = await db
+        .insert(gaConnections)
+        .values({
+          userId,
+          googleAccountEmail: "ga@example.com",
+          accessTokenEncrypted: "enc-access",
+          refreshTokenEncrypted: "enc-refresh",
+          scopes: ["https://www.googleapis.com/auth/analytics.readonly"],
+          expiresAt: new Date(FIXED_NOW.getTime() + 3_600_000),
+        })
+        .returning({ id: gaConnections.id });
+      const [source] = await db
+        .insert(projectAnalyticsSources)
+        .values({
+          projectId,
+          gaConnectionId: connection!.id,
+          provider: "google",
+          siteId: "123456",
+          siteName: "Example GA4",
+        })
+        .returning({ id: projectAnalyticsSources.id });
+
+      await db.insert(analyticsDailyLandingPage).values(
+        Object.entries(keyEventsByPath).map(([landingPath, keyEvents]) => ({
+          analyticsSourceId: source!.id,
+          date: "2026-07-10",
+          host: "site.example.com",
+          landingPath,
+          sessions: 100,
+          activeUsers: 100,
+          engagedSessions: 50,
+          keyEvents,
+          fetchedAt: FIXED_NOW,
+        })),
+      );
+    };
 
     const seedProject = async (suffix: string, lastSyncAt?: Date) => {
       const owner = await makeUser({ id: `opp-owner-${suffix}` });
@@ -182,7 +245,10 @@ describeIntegration(
         await day(property.id, "tie a", 10, 1006);
         await mockSession(owner.id);
 
-        const response = await call(project.cuid);
+        const response = await call(project.cuid, {
+          ...RANGE,
+          sort: "impressions",
+        });
 
         expect(response.rows).toHaveLength(100);
         expect(response.totalMatches).toBe(107);
@@ -502,6 +568,318 @@ describeIntegration(
 
         await expect(call(project.cuid)).rejects.toMatchObject({
           statusCode: 401,
+        });
+      });
+    });
+
+    it("ranks every part against all matches, not only the returned rows", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, property } = await seedProject("allpct");
+
+        for (let index = 1; index <= 120; index += 1) {
+          await day(property.id, `query ${index}`, 10, 100 + index);
+        }
+        // Outside the band: part of no population.
+        await day(property.id, "too good", 2, 9000);
+        await mockSession(owner.id);
+
+        const first = await call(project.cuid, { ...RANGE, limit: "1" });
+        const hundredth = await call(project.cuid, {
+          ...RANGE,
+          limit: "1",
+          offset: "99",
+        });
+
+        expect(first.totalMatches).toBe(120);
+        expect(first.rows).toHaveLength(1);
+        expect(first.rows[0]?.query).toBe("query 120");
+        // 119 of 120 matches have less demand.
+        expect(first.rows[0]?.demand.percentile).toBeCloseTo(119.5 / 120, 4);
+        // The 100th row is still above the 20 rows past the limit.
+        expect(hundredth.rows[0]?.demand.percentile).toBeCloseTo(20.5 / 120, 4);
+      });
+    });
+
+    it("scores without analytics from demand 70 and reachability 30", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, property } = await seedProject("noga");
+
+        await day(property.id, "big and far", 18, 1000);
+        await day(property.id, "small and near", 6, 100);
+        await pageRow(property.id, "big and far", "/a", 1000);
+        await mockSession(owner.id);
+
+        const response = await call(project.cuid);
+
+        expect(response.analytics.status).toBe("missing");
+        expect(response.valueBasis).toBeNull();
+        expect(response.weights).toEqual({
+          demand: 0.7,
+          value: 0,
+          reach: 0.3,
+        });
+        expect(response.rows.map((r) => [r.query, r.score])).toEqual([
+          ["big and far", 60],
+          ["small and near", 40],
+        ]);
+        expect(response.rows[0]).toMatchObject({
+          value: { raw: null, percentile: null, weight: 0, points: 0 },
+          valueMissingReason: "analytics_not_connected",
+          bestPage: {
+            url: "https://site.example.com/a",
+            impressions: 1000,
+          },
+        });
+      });
+    });
+
+    it("adds the key events of the best page, and counts an unmatched one as 0", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, property } = await seedProject("value");
+        await seedAnalytics(project.id, owner.id, {
+          "/none": 0,
+          "/many": 10,
+          "/weaker": 500,
+        });
+
+        await day(property.id, "no events", 12, 1000);
+        await day(property.id, "many events", 6, 500);
+        await day(property.id, "unmatched", 18, 500);
+        await day(property.id, "pageless", 18, 500);
+        await pageRow(property.id, "no events", "/none", 900);
+        await pageRow(property.id, "many events", "/many", 400);
+        // Not the best page of the query, whatever it brings.
+        await pageRow(property.id, "many events", "/weaker", 100);
+        await pageRow(property.id, "unmatched", "/no-analytics", 500);
+        await mockSession(owner.id);
+
+        const response = await call(project.cuid);
+        const rows = Object.fromEntries(response.rows.map((r) => [r.query, r]));
+
+        expect(response.analytics.status).toBe("ok");
+        expect(response.valueBasis).toBe("key_events");
+        expect(response.weights).toEqual({
+          demand: 0.5,
+          value: 0.3,
+          reach: 0.2,
+        });
+        expect(rows["no events"]?.value).toMatchObject({
+          raw: 0,
+          basis: "key_events",
+          percentile: 0.25,
+        });
+        expect(rows["many events"]?.value).toMatchObject({
+          raw: 10,
+          percentile: 0.75,
+        });
+        for (const query of ["unmatched", "pageless"]) {
+          expect(rows[query]).toMatchObject({
+            value: { raw: null, percentile: null, points: 0 },
+            valueMissing: true,
+            valueMissingReason: "no_landing_page",
+          });
+        }
+      });
+    });
+
+    it("lifts a query past the 100-row cut when its page brings the value", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, property } = await seedProject("lift");
+        await seedAnalytics(project.id, owner.id, { "/money": 50, "/idle": 0 });
+
+        for (let index = 1; index <= 110; index += 1) {
+          await day(property.id, `filler ${index}`, 10, 100 + index);
+          await pageRow(property.id, `filler ${index}`, "/idle", 100 + index);
+        }
+        await day(property.id, "small but valuable", 6, 20);
+        await pageRow(property.id, "small but valuable", "/money", 20);
+        await mockSession(owner.id);
+
+        const byScore = await call(project.cuid);
+        const byImpressions = await call(project.cuid, {
+          ...RANGE,
+          sort: "impressions",
+        });
+
+        expect(byScore.rows.map((r) => r.query)).toContain(
+          "small but valuable",
+        );
+        expect(byImpressions.rows.map((r) => r.query)).not.toContain(
+          "small but valuable",
+        );
+      });
+    });
+
+    it("sorts by trend across all matches, new queries last", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, property } = await seedProject("trendsort");
+
+        await day(property.id, "new one", 8, 900);
+        await day(property.id, "loser", 8, 800);
+        await day(property.id, "loser", 6, 800, "2026-06-10");
+        await day(property.id, "winner", 8, 50);
+        await day(property.id, "winner", 15, 50, "2026-06-10");
+        await mockSession(owner.id);
+
+        const response = await call(project.cuid, {
+          ...RANGE,
+          sort: "trend",
+        });
+
+        expect(response.rows.map((r) => [r.query, r.change])).toEqual([
+          ["winner", 7],
+          ["loser", -2],
+          ["new one", null],
+        ]);
+      });
+    });
+
+    it("scores within the country's matches and takes the best page across countries", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, property } = await seedProject("ctry");
+        await seedAnalytics(project.id, owner.id, { "/a": 3 });
+
+        await day(property.id, "german query", 9, 9000);
+        await day(property.id, "elsewhere", 9, 9000);
+        await makeDailyQueryCountry({
+          propertyId: property.id,
+          date: "2026-07-10",
+          query: "german query",
+          country: "deu",
+          position: 7,
+          impressions: 50,
+        });
+        await pageRow(property.id, "german query", "/a", 9000);
+        await mockSession(owner.id);
+
+        const response = await call(project.cuid, {
+          ...RANGE,
+          country: "deu",
+        });
+
+        expect(response.totalMatches).toBe(1);
+        expect(response.rows[0]).toMatchObject({
+          impressions: 50,
+          position: 7,
+          demand: { percentile: 0.5 },
+          value: { raw: 3, percentile: 0.5 },
+          score: 50,
+          bestPage: {
+            url: "https://site.example.com/a",
+            impressions: 9000,
+          },
+        });
+      });
+    });
+
+    it("shows one query day by day with its ranking pages", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, property } = await seedProject("panel");
+        const text = "a/b?c=d&e=%20#f + 'g' müller 🎉";
+
+        await day(property.id, text, 8, 300, "2026-07-10");
+        await day(property.id, text, 6.5, 100, "2026-07-12");
+        await day(property.id, "another query", 3, 100, "2026-07-10");
+        await pageRow(property.id, text, "/low", 40, { position: 11 });
+        await pageRow(property.id, text, "/top", 300, {
+          clicks: 9,
+          position: 8,
+        });
+        await pageRow(property.id, text, "/top", 100, {
+          clicks: 1,
+          position: 6,
+          date: "2026-07-12",
+        });
+        await pageRow(property.id, "another query", "/other", 999);
+        await mockSession(owner.id);
+
+        const detail = await panel(project.cuid, text);
+
+        expect(detail.query).toBe(text);
+        expect(detail.window).toEqual({ startDate: START, endDate: END });
+        expect(detail.positions).toHaveLength(28);
+        expect(
+          detail.positions.filter((entry) => entry.position !== null),
+        ).toEqual([
+          { date: "2026-07-10", position: 8 },
+          { date: "2026-07-12", position: 6.5 },
+        ]);
+        expect(detail.pages).toEqual([
+          {
+            url: "https://site.example.com/top",
+            impressions: 400,
+            clicks: 10,
+            position: 7.5,
+          },
+          {
+            url: "https://site.example.com/low",
+            impressions: 40,
+            clicks: 0,
+            position: 11,
+          },
+        ]);
+        // The first page is the best page of the list.
+        const list = await call(project.cuid);
+        expect(list.rows.find((r) => r.query === text)?.bestPage?.url).toBe(
+          detail.pages[0]!.url,
+        );
+      });
+    });
+
+    it("follows the country for the positions and says the pages are for all countries", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, property } = await seedProject("panelctry");
+
+        await day(property.id, "shoes", 12, 900);
+        await makeDailyQueryCountry({
+          propertyId: property.id,
+          date: "2026-07-10",
+          query: "shoes",
+          country: "deu",
+          position: 7,
+          impressions: 50,
+        });
+        await pageRow(property.id, "shoes", "/shoes", 900, { position: 12 });
+        await mockSession(owner.id);
+
+        const detail = await panel(project.cuid, "shoes", {
+          ...RANGE,
+          country: "deu",
+        });
+
+        expect(detail.country).toBe("deu");
+        expect(detail.pageAttributionCountryScope).toBe("all");
+        expect(
+          detail.positions.find((entry) => entry.date === "2026-07-10"),
+        ).toEqual({ date: "2026-07-10", position: 7 });
+        expect(detail.pages).toMatchObject([
+          { url: "https://site.example.com/shoes", impressions: 900 },
+        ]);
+      });
+    });
+
+    it("answers empty for a query without data and 404 for another owner's project", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, property } = await seedProject("panelown");
+        await day(property.id, "mine", 9, 500);
+        await pageRow(property.id, "mine", "/mine", 500);
+        await mockSession(owner.id);
+
+        const unknown = await panel(project.cuid, "never searched");
+
+        expect(unknown.pages).toEqual([]);
+        expect(
+          unknown.positions.every((entry) => entry.position === null),
+        ).toBe(true);
+
+        const stranger = await makeUser({ id: "opp-panel-stranger" });
+        await mockSession(stranger.id);
+
+        await expect(panel(project.cuid, "mine")).rejects.toMatchObject({
+          statusCode: 404,
+        });
+        await expect(panel("does-not-exist", "mine")).rejects.toMatchObject({
+          statusCode: 404,
         });
       });
     });

@@ -2,17 +2,28 @@
 // Everything that decides WHICH window is evaluated and HOW a row is shaped
 // lives here so it can be unit-tested without a database.
 
+import type { LandingValues } from "#server/services/performance/landing-values";
 import { subtractDaysIso } from "#server/utils/date-window";
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
 import type {
   StrikingDistanceRow,
+  StrikingDistanceValueMissingReason,
   StrikingDistanceWindow,
 } from "~~/shared/types/striking-distance";
 import type { GscBrandFilter } from "~~/shared/utils/gsc-filter-support";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import {
+  reachabilityOf,
+  scoreParts,
+  valueMissingReasonOf,
+  valueRawOf,
+  type PartsScore,
+} from "~~/shared/utils/opportunity-score";
+import {
   defaultStrikingDistanceRange,
   STRIKING_DISTANCE_MAX_WINDOW_DAYS,
+  STRIKING_DISTANCE_SCORE_WEIGHTS,
+  type StrikingDistanceSort,
 } from "~~/shared/utils/striking-distance";
 
 export type StrikingDistanceFilters = {
@@ -99,60 +110,6 @@ export function resolveWindow(
   };
 }
 
-type QueryPageInput = {
-  query: string;
-  pageUrl: string;
-  impressions: unknown;
-  clicks: unknown;
-};
-
-/**
- * Per query, the page with the most impressions; on a tie more clicks, then
- * the smaller URL. Impressions rather than best position: a single hit at
- * position 3 does not make a page the one to optimise.
- */
-export function pickBestPages(
-  rows: QueryPageInput[],
-): Map<string, { url: string; impressions: number }> {
-  const best = new Map<
-    string,
-    { url: string; impressions: number; clicks: number }
-  >();
-
-  for (const row of rows) {
-    const candidate = {
-      url: row.pageUrl,
-      impressions: Number(row.impressions),
-      clicks: Number(row.clicks),
-    };
-    const current = best.get(row.query);
-
-    if (
-      !current ||
-      candidate.impressions > current.impressions ||
-      (candidate.impressions === current.impressions &&
-        (candidate.clicks > current.clicks ||
-          (candidate.clicks === current.clicks && candidate.url < current.url)))
-    ) {
-      best.set(row.query, candidate);
-    }
-  }
-
-  return new Map(
-    [...best].map(([query, page]) => [
-      query,
-      { url: page.url, impressions: page.impressions },
-    ]),
-  );
-}
-
-type CurrentQueryInput = {
-  query: string;
-  clicks: unknown;
-  impressions: unknown;
-  position: unknown;
-};
-
 const round = (value: number, decimals: number) => {
   const factor = 10 ** decimals;
 
@@ -160,17 +117,209 @@ const round = (value: number, decimals: number) => {
   return Math.round(value * factor) / factor + 0;
 };
 
+const compareText = (left: string, right: string) =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+export type StrikingDistancePageTotals = {
+  url: string;
+  impressions: number;
+  clicks: number;
+  position: number;
+};
+
+/**
+ * The order of the pages of one query: most impressions, then more clicks,
+ * then the smaller URL. The first one is the best page, the same rule the list
+ * query applies in SQL.
+ */
+export function compareQueryPages(
+  left: StrikingDistancePageTotals,
+  right: StrikingDistancePageTotals,
+): number {
+  return (
+    right.impressions - left.impressions ||
+    right.clicks - left.clicks ||
+    compareText(left.url, right.url)
+  );
+}
+
+/** Every day from `startDate` to `endDate`, both included. */
+function daysOf(window: StrikingDistanceWindow): string[] {
+  return Array.from({ length: daysInclusive(window) }, (_, index) =>
+    subtractDaysIso(window.startDate, -index),
+  );
+}
+
+/**
+ * Impression-weighted position per day of the window, two decimals; null for a
+ * day without a row. Several properties of one project are weighted together.
+ */
+export function dailyPositions(
+  window: StrikingDistanceWindow,
+  rows: readonly { date: string; position: number; impressions: number }[],
+): { date: string; position: number | null }[] {
+  const sums = new Map<string, { weighted: number; weight: number }>();
+
+  for (const row of rows) {
+    const weight = Math.max(row.impressions, 1);
+    const sum = sums.get(row.date) ?? { weighted: 0, weight: 0 };
+    sum.weighted += row.position * weight;
+    sum.weight += weight;
+    sums.set(row.date, sum);
+  }
+
+  return daysOf(window).map((date) => {
+    const sum = sums.get(date);
+
+    return { date, position: sum ? round(sum.weighted / sum.weight, 2) : null };
+  });
+}
+
+type MatchInput = {
+  query: string;
+  clicks: unknown;
+  impressions: unknown;
+  position: unknown;
+  previousPosition: unknown;
+  bestPageUrl: string | null;
+  bestPageImpressions: unknown;
+};
+
+/** A match with its score; numbers unrounded, so that sorting uses them. */
+export type ScoredStrikingQuery = PartsScore & {
+  query: string;
+  clicks: number;
+  impressions: number;
+  position: number;
+  previousPosition: number | null;
+  bestPage: { url: string; impressions: number } | null;
+  valueRaw: number | null;
+  reachRaw: number;
+  valueMissingReason: StrikingDistanceValueMissingReason | null;
+};
+
+export type StrikingDistanceScoring = {
+  /** `null`: analytics is not connected. */
+  values: LandingValues | null;
+};
+
+export const strikingDistanceWeights = (analyticsConnected: boolean) =>
+  analyticsConnected
+    ? STRIKING_DISTANCE_SCORE_WEIGHTS.withAnalytics
+    : STRIKING_DISTANCE_SCORE_WEIGHTS.withoutAnalytics;
+
+/**
+ * Scores every match against all others. `matches` must be all queries of the
+ * band, not a page of them: the parts are percentiles.
+ */
+export function scoreStrikingQueries(
+  matches: readonly MatchInput[],
+  { values }: StrikingDistanceScoring,
+): ScoredStrikingQuery[] {
+  const queries = matches.map((row) => {
+    const position = Number(row.position);
+    const totals =
+      values && row.bestPageUrl ? values.totalsOfUrl(row.bestPageUrl) : null;
+    const valueRaw = values ? valueRawOf(totals, values.valueBasis) : null;
+
+    return {
+      query: row.query,
+      clicks: Number(row.clicks),
+      impressions: Number(row.impressions),
+      position,
+      previousPosition:
+        row.previousPosition === null ? null : Number(row.previousPosition),
+      bestPage:
+        row.bestPageUrl === null
+          ? null
+          : {
+              url: row.bestPageUrl,
+              impressions: Number(row.bestPageImpressions),
+            },
+      valueRaw,
+      reachRaw: reachabilityOf(position),
+      valueMissingReason: values
+        ? valueMissingReasonOf(totals, values.valueBasis)
+        : ("analytics_not_connected" as const),
+    };
+  });
+
+  const parts = scoreParts(
+    queries.map((row) => ({
+      demand: row.impressions,
+      value: row.valueRaw,
+      reach: row.reachRaw,
+    })),
+    strikingDistanceWeights(values !== null),
+  );
+
+  return queries.map((row, index) => ({ ...row, ...parts[index]! }));
+}
+
+const changeOf = (row: ScoredStrikingQuery) =>
+  row.previousPosition === null ? null : row.previousPosition - row.position;
+
+const ctrOf = (row: ScoredStrikingQuery) =>
+  row.impressions > 0 ? row.clicks / row.impressions : 0;
+
+/** The leading key of each sort; higher comes first. */
+const SORT_KEYS: Record<
+  StrikingDistanceSort,
+  (row: ScoredStrikingQuery) => number
+> = {
+  score: (row) => row.score,
+  impressions: (row) => row.impressions,
+  clicks: (row) => row.clicks,
+  ctr: ctrOf,
+  // The best average position is the smallest number.
+  position: (row) => -row.position,
+  // Biggest gain first; a query without a comparison value comes last.
+  trend: (row) => changeOf(row) ?? Number.NEGATIVE_INFINITY,
+};
+
+/**
+ * A copy in the chosen order. Ties go to the higher score, then more
+ * impressions, then the query text, so paging never repeats or skips a row.
+ */
+export function sortStrikingQueries(
+  rows: readonly ScoredStrikingQuery[],
+  sort: StrikingDistanceSort,
+): ScoredStrikingQuery[] {
+  const key = SORT_KEYS[sort];
+
+  return [...rows].sort((left, right) => {
+    const a = key(left);
+    const b = key(right);
+    // Not `b - a`: two rows without a trend would give NaN.
+    if (a !== b) return b > a ? 1 : -1;
+
+    return (
+      right.score - left.score ||
+      right.impressions - left.impressions ||
+      compareText(left.query, right.query)
+    );
+  });
+}
+
 export function shapeRows(input: {
-  current: CurrentQueryInput[];
-  previousPositions: Map<string, number>;
-  bestPages: Map<string, { url: string; impressions: number }>;
+  rows: readonly ScoredStrikingQuery[];
+  values: LandingValues | null;
   idByNormalizedQuery: Map<string, string>;
 }): StrikingDistanceRow[] {
-  return input.current.map((row) => {
-    const clicks = Number(row.clicks);
-    const impressions = Number(row.impressions);
-    const position = Number(row.position);
-    const previous = input.previousPositions.get(row.query);
+  const weights = strikingDistanceWeights(input.values !== null);
+  const part = <TRaw>(
+    raw: TRaw,
+    percentile: number | null,
+    weight: number,
+  ) => ({
+    raw,
+    percentile: percentile === null ? null : round(percentile, 4),
+    weight,
+    points: round(100 * weight * (percentile ?? 0), 4),
+  });
+
+  return input.rows.map((row) => {
+    const change = changeOf(row);
 
     return {
       id:
@@ -178,13 +327,26 @@ export function shapeRows(input: {
           normalizeProjectKeywordQuery(row.query),
         ) ?? null,
       query: row.query,
-      impressions,
-      clicks,
-      ctr: impressions > 0 ? round((clicks / impressions) * 100, 2) : 0,
-      position: round(position, 2),
-      bestPage: input.bestPages.get(row.query) ?? null,
+      impressions: row.impressions,
+      clicks: row.clicks,
+      ctr: round(ctrOf(row) * 100, 2),
+      position: round(row.position, 2),
+      bestPage: row.bestPage,
       // Same sign as every rank delta in the app: positive means better.
-      change: previous === undefined ? null : round(previous - position, 1),
+      change: change === null ? null : round(change, 1),
+      score: row.score,
+      demand: part(row.impressions, row.demandPct, weights.demand),
+      value: {
+        ...part(
+          row.valueRaw === null ? null : round(row.valueRaw, 4),
+          row.valuePct,
+          weights.value,
+        ),
+        basis: input.values?.valueBasis ?? null,
+      },
+      reachability: part(round(row.reachRaw, 4), row.reachPct, weights.reach),
+      valueMissing: row.valueRaw === null,
+      valueMissingReason: row.valueMissingReason,
     };
   });
 }

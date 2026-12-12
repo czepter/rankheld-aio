@@ -1,7 +1,27 @@
+import type {
+  OpportunityValueBasis,
+  OpportunityValueMissingReason,
+  ScoreWeights,
+} from "../utils/opportunity-score";
+import type { SearchOpportunityPart } from "./search-opportunities";
+
 export type StrikingDistanceWindow = {
   startDate: string;
   endDate: string;
 };
+
+/**
+ * One part of a query score, shaped like a part of the page ranking. The
+ * percentile is the place among ALL queries in the band (0 to 1), `points`
+ * what the part adds to the score (`100 × weight × percentile`).
+ */
+export type StrikingDistancePart<TRaw> = SearchOpportunityPart<TRaw> & {
+  points: number;
+};
+
+/** Why a query has no business value. */
+export type StrikingDistanceValueMissingReason =
+  "analytics_not_connected" | OpportunityValueMissingReason;
 
 export type StrikingDistanceRow = {
   /**
@@ -24,9 +44,27 @@ export type StrikingDistanceRow = {
   bestPage: { url: string; impressions: number } | null;
   /** previous position minus current position: positive is better. `null` without a previous value. */
   change: number | null;
+  /** 0 to 100, rounded. */
+  score: number;
+  /** `raw` is the impressions of the window. */
+  demand: StrikingDistancePart<number>;
+  /**
+   * `raw` is what the best page's landing page did in the window, in the unit
+   * of `basis`. Without analytics `raw`, `percentile` and `basis` are null and
+   * the weight is 0: there is no value part.
+   */
+  value: StrikingDistancePart<number | null> & {
+    basis: OpportunityValueBasis | null;
+  };
+  /** `raw` is `(21 − position) / 17`. */
+  reachability: StrikingDistancePart<number>;
+  /** True when `value.raw` is null. */
+  valueMissing: boolean;
+  valueMissingReason: StrikingDistanceValueMissingReason | null;
 };
 
 export type StrikingDistanceResponse = {
+  /** The requested page of the first 100 matches in the requested order. */
   rows: StrikingDistanceRow[];
   /** Queries inside the band before the row limit. */
   totalMatches: number;
@@ -40,4 +78,38 @@ export type StrikingDistanceResponse = {
   dataThrough: string | null;
   /** ISO timestamp of the last property sync. */
   lastSyncAt: string | null;
+  /** Weights the scores were built with; `value` is 0 without analytics. */
+  weights: ScoreWeights;
+  /** Unit of the value part; null without analytics or without data. */
+  valueBasis: OpportunityValueBasis | null;
+  analytics: {
+    /** `ok` | `missing` | `reauth`, as the setup gates report it. */
+    status: "ok" | "missing" | "reauth";
+    /** The instance has Google OAuth set up at all. */
+    configured: boolean;
+  };
+};
+
+/** The detail panel of one query. */
+export type StrikingDistanceQueryDetail = {
+  query: string;
+  hasProperty: boolean;
+  /** The same window as the list; null without data in the range. */
+  window: StrikingDistanceWindow | null;
+  /** Country of the daily positions, as requested (`all` or ISO 3166-1 alpha-3). */
+  country: string;
+  /** One entry per day of the window; null on a day without data. */
+  positions: { date: string; position: number | null }[];
+  /** Pages that ranked for the query, most impressions first. */
+  pages: {
+    url: string;
+    impressions: number;
+    clicks: number;
+    position: number;
+  }[];
+  /**
+   * Always `all`: query and page exist only without a country, so under a
+   * country filter `pages` still covers all countries.
+   */
+  pageAttributionCountryScope: "all";
 };
