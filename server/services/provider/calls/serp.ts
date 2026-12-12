@@ -44,6 +44,27 @@ type NormalizedPaaLiveParams = {
   clickDepth: number;
 };
 
+/**
+ * `de` stays `de`, `zh-TW` stays `zh-TW`. The provider's codes keep the case of
+ * the region (`zh-TW`, `pt-BR`), so lower-casing the whole code made it unknown.
+ * Input in any case is brought to that form: language lower, a two-letter
+ * region upper, a four-letter script title-case.
+ */
+export function canonicalPaaLanguageCode(code: string): string {
+  return code
+    .trim()
+    .split(/[-_]/)
+    .map((part, index) => {
+      if (index === 0) return part.toLowerCase();
+      if (part.length === 2) return part.toUpperCase();
+      if (part.length === 4) {
+        return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+      }
+      return part;
+    })
+    .join("-");
+}
+
 /** Google's redirect links name google.com as the source; resolving is free. */
 async function resolveRedirects(payload: unknown): Promise<unknown> {
   const urls = collectGotoUrls(payload);
@@ -75,7 +96,7 @@ export const fetchPaaLive = defineProviderCall<
   normalize: (params) => ({
     keyword: normalizeSerpKeyword(params.keyword),
     locationCode: params.locationCode,
-    languageCode: params.languageCode.trim().toLowerCase(),
+    languageCode: canonicalPaaLanguageCode(params.languageCode),
     device: isSerpKeywordDevice(params.device) ? params.device : "desktop",
     clickDepth: Math.min(4, Math.max(0, Math.trunc(params.clickDepth))),
   }),
