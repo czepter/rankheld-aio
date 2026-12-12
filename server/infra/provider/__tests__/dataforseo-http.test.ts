@@ -4,6 +4,7 @@ import {
   DataForSeoTransportError,
   dataForSeoRequest,
   isDataForSeoConfigured,
+  isPreSendFailure,
   setDataForSeoTransport,
   type DataForSeoConfig,
 } from "../dataforseo-http";
@@ -77,7 +78,7 @@ describe("dataForSeoRequest", () => {
 
   it("reports a connection failure as such", async () => {
     setDataForSeoTransport(async () => {
-      throw new Error("ECONNRESET");
+      throw new Error("connect ECONNREFUSED 127.0.0.1:443");
     });
     await expect(
       dataForSeoRequest("GET", "/v3/x", undefined, {}, config),
@@ -106,5 +107,95 @@ describe("dataForSeoRequest", () => {
     expect(error).toBeInstanceOf(DataForSeoTransportError);
     expect((error as DataForSeoTransportError).kind).toBe("timeout");
     expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  describe("with the real transport", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("reports a timeout while the body is read as a timeout, not as an empty answer", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => ({
+          status: 200,
+          json: async () => {
+            const error = new Error("The operation was aborted");
+            error.name = "TimeoutError";
+            throw error;
+          },
+        })),
+      );
+      const error = await dataForSeoRequest(
+        "GET",
+        "/v3/x",
+        undefined,
+        {},
+        config,
+      ).catch((e: unknown) => e);
+      expect((error as DataForSeoTransportError).kind).toBe("timeout");
+    });
+
+    it("reports a connection that breaks while the body is read as lost after sending", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => ({
+          status: 200,
+          json: async () => {
+            throw new TypeError("terminated", {
+              cause: Object.assign(new Error("read ECONNRESET"), {
+                code: "ECONNRESET",
+              }),
+            });
+          },
+        })),
+      );
+      const error = await dataForSeoRequest(
+        "GET",
+        "/v3/x",
+        undefined,
+        {},
+        config,
+      ).catch((e: unknown) => e);
+      expect((error as DataForSeoTransportError).kind).toBe("connection_lost");
+    });
+
+    it("still returns the status for a body that is not JSON", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => ({
+          status: 502,
+          json: async () => {
+            throw new SyntaxError("Unexpected token <");
+          },
+        })),
+      );
+      const error = await dataForSeoRequest(
+        "GET",
+        "/v3/x",
+        undefined,
+        {},
+        config,
+      ).catch((e: unknown) => e);
+      expect(error).toMatchObject({ kind: "http", httpStatus: 502 });
+    });
+  });
+});
+
+describe("isPreSendFailure", () => {
+  it("accepts only failures that happen before anything is sent", () => {
+    expect(
+      isPreSendFailure(new Error("connect ECONNREFUSED 1.2.3.4:443")),
+    ).toBe(true);
+    expect(
+      isPreSendFailure(
+        new TypeError("fetch failed", {
+          cause: Object.assign(new Error("getaddrinfo ENOTFOUND x"), {
+            code: "ENOTFOUND",
+          }),
+        }),
+      ),
+    ).toBe(true);
+    expect(isPreSendFailure(new Error("read ECONNRESET"))).toBe(false);
+    expect(isPreSendFailure(new Error("socket hang up"))).toBe(false);
+    expect(isPreSendFailure("nope")).toBe(false);
   });
 });

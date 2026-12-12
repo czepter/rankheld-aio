@@ -1,4 +1,5 @@
 import { enqueueSerpTasks } from "#server/services/serp/enqueue";
+import { toJobError } from "#server/workers/lib/job-failures";
 
 type SerpEnqueueJob = {
   data?: {
@@ -14,5 +15,10 @@ type SerpEnqueueJob = {
  * file's doc comment.
  */
 export async function processSerpEnqueue(job: SerpEnqueueJob) {
-  return enqueueSerpTasks(job.data?.serpKeywordIds);
+  try {
+    return await enqueueSerpTasks(job.data?.serpKeywordIds);
+  } catch (error) {
+    // A post that may have been billed is not repeated by a job retry.
+    throw toJobError(error);
+  }
 }

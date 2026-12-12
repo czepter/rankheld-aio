@@ -19,7 +19,8 @@ vi.mock("#server/services/serp/enqueue-spend", () => ({
   planRankCheckBatch: async (batch: unknown[]) => ({
     postable: batch,
     payingProjects: undefined,
-    accepted: async () => undefined,
+    withhold: async () => undefined,
+    markPosted: () => undefined,
     settle: async () => undefined,
     finish: async () => undefined,
   }),
@@ -27,7 +28,8 @@ vi.mock("#server/services/serp/enqueue-spend", () => ({
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
 vi.mock("#server/services/provider/task-ledger", () => ({
-  recordPostedSerpTasks: vi.fn(async () => undefined),
+  recordPostedSerpTasks: vi.fn(async () => ({ complete: true })),
+  recordUnconfirmedSerpTasks: vi.fn(async () => ({ complete: true })),
 }));
 vi.mock("../../lib/serp/dataforseo", () => ({
   DataForSeoSerpProvider: vi.fn(function () {

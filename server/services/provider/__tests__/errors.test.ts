@@ -85,6 +85,10 @@ describe("toProviderError", () => {
       code: "provider_failed",
       possiblyBilled: false,
     });
+    expect(code("connection_lost")).toMatchObject({
+      code: "provider_failed",
+      possiblyBilled: true,
+    });
     expect(code("http", 402).code).toBe("provider_out_of_balance");
     expect(code("http", 429).code).toBe("provider_rate_limited");
     expect(code("http", 500).code).toBe("provider_failed");

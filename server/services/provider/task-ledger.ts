@@ -11,6 +11,11 @@ import { VOLUME_TASK_USD } from "~~/shared/utils/serp-cost-prices";
 import { serpTaskUsd } from "~~/shared/utils/serp-cost-estimate";
 
 import { writeLedgerAdjustment, writeLedgerEntry } from "./ledger";
+import {
+  recordUnconfirmedSpend,
+  writeTaskResiliently,
+  type TaskLedgerEntry,
+} from "./task-recording";
 
 import type { VolumeTaskPost } from "#server/workers/lib/serp/provider";
 
@@ -61,6 +66,34 @@ export function serpTaskCharges(
   }));
 }
 
+/** What `recordPostedSerpTasks` wrote, for whoever settles reservations. */
+export type RecordedSerpTasks = {
+  chargedByProject: ReadonlyMap<number, number>;
+  actualUsd: number;
+};
+
+const SERP_FEATURE = "rank_tracking";
+
+function serpEntry(
+  task: PostedSerpTask,
+  projectsByUnit: ReadonlyMap<number, readonly number[]>,
+): TaskLedgerEntry {
+  return {
+    provider: PROVIDER,
+    feature: SERP_FEATURE,
+    endpoint: SERP_TASK_POST_PATH,
+    units: 1,
+    costUsd: task.costUsd ?? 0,
+    externalTaskId: task.providerTaskId,
+    userId: null,
+    actorReason: "serp-enqueue",
+    charges: serpTaskCharges(
+      task,
+      projectsByUnit.get(task.serpKeywordId) ?? [],
+    ),
+  };
+}
+
 /**
  * Writes the ledger for a batch of posted SERP tasks. `payingProjects` limits
  * who is charged per unit; without it every active tracker pays (what the
@@ -68,74 +101,210 @@ export function serpTaskCharges(
  *
  * Idempotent per task id. Never throws into the enqueue job: the tasks are
  * already posted and billed, and failing the job would re-post and pay twice.
+ *
+ * The batch is written in one transaction. When that fails (a project deleted
+ * while the batch was posted breaks the charge's foreign key, for one), every
+ * task is written on its own with `writeTaskResiliently`: charges for projects
+ * that no longer exist are dropped, and a task that still cannot be written
+ * with charges is written without them, so the provider cost is never lost.
+ * The result says whether every task is in the ledger. When it is not, the
+ * caller must keep its reservations (they expire on their own) rather than
+ * release money that was spent.
+ *
+ * `onRecorded` runs with what was recorded. On the single-transaction path it
+ * runs inside that transaction.
  */
 export async function recordPostedSerpTasks(
   tasks: readonly PostedSerpTask[],
   payingProjects?: ReadonlyMap<number, readonly number[]>,
-  /**
-   * Runs inside the ledger transaction with what was recorded, so the spend
-   * reservations of the batch are settled in the same commit as the entries.
-   */
-  onRecorded?: (recorded: {
-    chargedByProject: ReadonlyMap<number, number>;
-    actualUsd: number;
-  }) => Promise<void>,
-): Promise<void> {
-  if (tasks.length === 0) return;
+  onRecorded?: (recorded: RecordedSerpTasks) => Promise<void>,
+): Promise<{ complete: boolean }> {
+  if (tasks.length === 0) return { complete: true };
   try {
-    const trackers = payingProjects
-      ? null
-      : await trackedKeywordRepo.listActiveTrackersBySerpKeywordIds(
-          tasks.map((task) => task.serpKeywordId),
-        );
-    const projectsByUnit = new Map<number, number[]>();
-    if (payingProjects) {
-      for (const [unitId, projectIds] of payingProjects) {
-        projectsByUnit.set(unitId, [...projectIds]);
-      }
-    } else {
-      for (const tracker of trackers ?? []) {
-        const list = projectsByUnit.get(tracker.serpKeywordId) ?? [];
-        list.push(tracker.projectId);
-        projectsByUnit.set(tracker.serpKeywordId, list);
-      }
-    }
-
-    await inTransaction(async () => {
-      const chargedByProject = new Map<number, number>();
-      let actualUsd = 0;
-      for (const task of tasks) {
-        const projectIds = projectsByUnit.get(task.serpKeywordId) ?? [];
-        const charges = serpTaskCharges(task, projectIds);
-        const written = await writeLedgerEntry({
-          provider: PROVIDER,
-          feature: "rank_tracking",
-          endpoint: SERP_TASK_POST_PATH,
-          units: 1,
-          costUsd: task.costUsd ?? 0,
-          cached: false,
-          externalTaskId: task.providerTaskId,
-          userId: null,
-          actorReason: "serp-enqueue",
-          charges,
-        });
-        if (!written.recorded) continue;
-        actualUsd += task.costUsd ?? 0;
-        for (const charge of charges) {
-          chargedByProject.set(
-            charge.projectId,
-            (chargedByProject.get(charge.projectId) ?? 0) + charge.chargedUsd,
-          );
-        }
-      }
-      await onRecorded?.({ chargedByProject, actualUsd });
-    });
+    return await recordPostedSerpTasksUnsafe(tasks, payingProjects, onRecorded);
   } catch (error) {
     log.error(
       { err: error, tasks: tasks.map((task) => task.providerTaskId) },
       "posted SERP tasks could not be written to the cost ledger",
     );
+    return { complete: false };
   }
+}
+
+async function recordPostedSerpTasksUnsafe(
+  tasks: readonly PostedSerpTask[],
+  payingProjects?: ReadonlyMap<number, readonly number[]>,
+  onRecorded?: (recorded: RecordedSerpTasks) => Promise<void>,
+): Promise<{ complete: boolean }> {
+  const projectsByUnit = await payersOrNone(tasks, payingProjects);
+
+  try {
+    await inTransaction(async () => {
+      const total = emptyTotal();
+      for (const task of tasks) {
+        const entry = serpEntry(task, projectsByUnit);
+        const written = await writeLedgerEntry({
+          ...entry,
+          cached: false,
+          charges: [...entry.charges],
+        });
+        if (written.recorded) addToTotal(total, entry);
+      }
+      await onRecorded?.(total);
+    });
+    return { complete: true };
+  } catch (error) {
+    log.warn(
+      { err: error, tasks: tasks.map((task) => task.providerTaskId) },
+      "batch ledger write failed; writing task by task",
+    );
+  }
+
+  const total = emptyTotal();
+  let complete = true;
+  for (const task of tasks) {
+    const result = await writeTaskResiliently(serpEntry(task, projectsByUnit));
+    if (result.status === "recorded") addToTotal(total, result);
+    else if (result.status === "failed") complete = false;
+  }
+  if (complete && onRecorded) {
+    try {
+      await inTransaction(() => onRecorded(total));
+    } catch (error) {
+      complete = false;
+      log.error({ err: error }, "settling a recorded SERP batch failed");
+    }
+  }
+  return { complete };
+}
+
+type Total = { chargedByProject: Map<number, number>; actualUsd: number };
+
+function emptyTotal(): Total {
+  return { chargedByProject: new Map(), actualUsd: 0 };
+}
+
+function addToTotal(
+  total: Total,
+  recorded: {
+    costUsd?: number;
+    actualUsd?: number;
+    charges?: readonly { projectId: number; chargedUsd: number }[];
+    chargedByProject?: ReadonlyMap<number, number>;
+  },
+): void {
+  total.actualUsd += recorded.actualUsd ?? recorded.costUsd ?? 0;
+  const byProject =
+    recorded.chargedByProject ??
+    new Map(
+      (recorded.charges ?? []).map((charge) => [
+        charge.projectId,
+        charge.chargedUsd,
+      ]),
+    );
+  for (const [projectId, usd] of byProject) {
+    total.chargedByProject.set(
+      projectId,
+      (total.chargedByProject.get(projectId) ?? 0) + usd,
+    );
+  }
+}
+
+async function payersOrNone(
+  tasks: readonly Pick<PostedSerpTask, "serpKeywordId">[],
+  payingProjects?: ReadonlyMap<number, readonly number[]>,
+): Promise<Map<number, number[]>> {
+  try {
+    return await resolvePayingProjects(tasks, payingProjects);
+  } catch (error) {
+    log.error(
+      { err: error },
+      "payers of posted SERP tasks could not be read; recording without charges",
+    );
+    return new Map();
+  }
+}
+
+async function resolvePayingProjects(
+  tasks: readonly Pick<PostedSerpTask, "serpKeywordId">[],
+  payingProjects?: ReadonlyMap<number, readonly number[]>,
+): Promise<Map<number, number[]>> {
+  const projectsByUnit = new Map<number, number[]>();
+  if (payingProjects) {
+    for (const [unitId, projectIds] of payingProjects) {
+      projectsByUnit.set(unitId, [...projectIds]);
+    }
+    return projectsByUnit;
+  }
+  const trackers = await trackedKeywordRepo.listActiveTrackersBySerpKeywordIds(
+    tasks.map((task) => task.serpKeywordId),
+  );
+  for (const tracker of trackers) {
+    const list = projectsByUnit.get(tracker.serpKeywordId) ?? [];
+    list.push(tracker.projectId);
+    projectsByUnit.set(tracker.serpKeywordId, list);
+  }
+  return projectsByUnit;
+}
+
+/**
+ * A SERP batch whose answer never arrived (a timeout, a connection that broke
+ * after sending) may have been billed. One entry per unit at its price keeps
+ * that money in the books (`recordUnconfirmedSpend`); the tasks themselves are
+ * picked up by the reconcile sweep when they turn up. Entries carry no task id,
+ * so they never collide with the real ones. Never throws.
+ */
+export async function recordUnconfirmedSerpTasks(
+  units: readonly Pick<
+    PostedSerpTask,
+    "serpKeywordId" | "hasOperator" | "depthForProject"
+  >[],
+  payingProjects?: ReadonlyMap<number, readonly number[]>,
+  onRecorded?: (recorded: RecordedSerpTasks) => Promise<void>,
+): Promise<{ complete: boolean }> {
+  if (units.length === 0) return { complete: true };
+  const projectsByUnit = await payersOrNone(units, payingProjects);
+
+  const total = emptyTotal();
+  let complete = true;
+  for (const unit of units) {
+    const charges = serpTaskCharges(
+      unit,
+      projectsByUnit.get(unit.serpKeywordId) ?? [],
+    );
+    // One instance depth for every project until RANKH-46: a unit has one price.
+    const price = serpTaskUsd({
+      depth: unit.depthForProject(0),
+      hasOperator: unit.hasOperator,
+    });
+    let recordedHere: Parameters<typeof addToTotal>[1] | null = null;
+    const { complete: ok } = await recordUnconfirmedSpend(
+      {
+        provider: PROVIDER,
+        feature: SERP_FEATURE,
+        endpoint: SERP_TASK_POST_PATH,
+        units: 1,
+        estimatedUsd: price,
+        userId: null,
+        actorReason: "serp-enqueue",
+        charges,
+      },
+      async (recorded) => {
+        recordedHere = recorded;
+      },
+    );
+    if (ok && recordedHere) addToTotal(total, recordedHere);
+    else complete = false;
+  }
+  if (complete && onRecorded) {
+    try {
+      await inTransaction(() => onRecorded(total));
+    } catch (error) {
+      complete = false;
+      log.error({ err: error }, "settling an unconfirmed SERP batch failed");
+    }
+  }
+  return { complete };
 }
 
 /**
@@ -147,10 +316,15 @@ export async function recordPostedSerpTasks(
  */
 export async function recordPostedVolumeTasks(
   tasks: readonly VolumeTaskPost[],
-): Promise<void> {
-  if (tasks.length === 0) return;
-  try {
-    for (const task of tasks) {
+  onRecorded?: (recorded: RecordedSerpTasks) => Promise<void>,
+): Promise<{ complete: boolean }> {
+  if (tasks.length === 0) return { complete: true };
+  const total = emptyTotal();
+  let complete = true;
+  // Each entry on its own (`writeTaskResiliently`): one that cannot be written
+  // must not take the others (already posted and paid) down with it.
+  for (const task of tasks) {
+    try {
       const keywords = [...new Set(task.keywords)];
       if (keywords.length === 0) continue;
       const trackers = await trackedKeywordRepo.listActiveTrackersByKeywordUnit(
@@ -176,46 +350,99 @@ export async function recordPostedVolumeTasks(
       const tracked = trackedKeywords.size;
       const untracked = keywords.length - tracked;
 
-      await inTransaction(async () => {
-        if (tracked > 0) {
-          await writeLedgerEntry({
-            provider: PROVIDER,
-            feature: "search_volume",
-            endpoint: VOLUME_TASK_POST_PATH,
-            units: tracked,
-            costUsd: actualPart * tracked,
-            cached: false,
-            externalTaskId: task.providerTaskId,
-            userId: null,
-            actorReason: "serp-volume-enqueue",
-            charges: [...keywordsByProject].map(([projectId, set]) => ({
-              projectId,
-              chargedUsd: chargePart * set.size,
-            })),
-          });
-        }
-        if (untracked > 0) {
-          await writeLedgerEntry({
-            provider: PROVIDER,
-            feature: "search_volume",
-            endpoint: VOLUME_TASK_POST_PATH,
-            units: untracked,
-            costUsd: actualPart * untracked,
-            cached: false,
-            externalTaskId: `${task.providerTaskId}:unassigned`,
-            userId: null,
-            actorReason: "serp-volume-enqueue",
-            charges: [],
-          });
-        }
-      });
+      const entries: TaskLedgerEntry[] = [];
+      if (tracked > 0) {
+        entries.push({
+          provider: PROVIDER,
+          feature: "search_volume",
+          endpoint: VOLUME_TASK_POST_PATH,
+          units: tracked,
+          costUsd: actualPart * tracked,
+          externalTaskId: task.providerTaskId,
+          userId: null,
+          actorReason: "serp-volume-enqueue",
+          charges: [...keywordsByProject].map(([projectId, set]) => ({
+            projectId,
+            chargedUsd: chargePart * set.size,
+          })),
+        });
+      }
+      if (untracked > 0) {
+        entries.push({
+          provider: PROVIDER,
+          feature: "search_volume",
+          endpoint: VOLUME_TASK_POST_PATH,
+          units: untracked,
+          costUsd: actualPart * untracked,
+          externalTaskId: `${task.providerTaskId}:unassigned`,
+          userId: null,
+          actorReason: "serp-volume-enqueue",
+          charges: [],
+        });
+      }
+      for (const entry of entries) {
+        const result = await writeTaskResiliently(entry);
+        if (result.status === "recorded") addToTotal(total, result);
+        else if (result.status === "failed") complete = false;
+      }
+    } catch (error) {
+      complete = false;
+      log.error(
+        { err: error, providerTaskId: task.providerTaskId },
+        "posted volume task could not be written to the cost ledger",
+      );
     }
-  } catch (error) {
-    log.error(
-      { err: error, tasks: tasks.map((task) => task.providerTaskId) },
-      "posted volume tasks could not be written to the cost ledger",
-    );
   }
+  if (complete && onRecorded) {
+    try {
+      await inTransaction(() => onRecorded(total));
+    } catch (error) {
+      complete = false;
+      log.error({ err: error }, "settling a recorded volume batch failed");
+    }
+  }
+  return { complete };
+}
+
+/**
+ * A volume post whose answer never arrived may be billed. One system entry per
+ * location/language group at the task price (no charges: nobody is known to
+ * pay for a task that was never confirmed). Never throws.
+ */
+export async function recordUnconfirmedVolumeBatch(
+  inputs: readonly { locationCode: number; languageCode: string }[],
+  onRecorded?: (recorded: RecordedSerpTasks) => Promise<void>,
+): Promise<{ complete: boolean }> {
+  const groups = new Set(
+    inputs.map((input) => `${input.locationCode}:${input.languageCode}`),
+  );
+  const total = emptyTotal();
+  let complete = true;
+  for (const _group of groups) {
+    const { complete: ok } = await recordUnconfirmedSpend(
+      {
+        provider: PROVIDER,
+        feature: "search_volume",
+        endpoint: VOLUME_TASK_POST_PATH,
+        units: 1,
+        estimatedUsd: VOLUME_TASK_USD,
+        userId: null,
+        actorReason: "serp-volume-enqueue",
+        charges: [],
+      },
+      async (recorded) => addToTotal(total, recorded),
+    );
+    if (!ok) complete = false;
+  }
+  if (complete && onRecorded) {
+    try {
+      await inTransaction(() => onRecorded(total));
+    } catch (error) {
+      complete = false;
+      log.error({ err: error }, "settling an unconfirmed volume batch failed");
+    }
+  }
+  return { complete };
 }
 
 /**
