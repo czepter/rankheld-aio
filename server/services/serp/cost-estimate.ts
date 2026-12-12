@@ -1,4 +1,6 @@
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
+import type { Actor } from "#server/services/context";
+import { shownEstimate } from "#server/services/spend/owner-amounts";
 import {
   addUsdRanges,
   countSerpOperatorKeywords,
@@ -19,6 +21,7 @@ import {
   ZERO_COST_ESTIMATE,
   type CostAssumption,
   type CostEstimate,
+  type ShownAmounts,
   type WithEstimate,
 } from "~~/shared/utils/cost-estimate";
 import {
@@ -329,4 +332,17 @@ export async function getProjectMonthlyForecast(
       SERP_COST_PRICES_AS_OF,
     ),
   };
+}
+
+/**
+ * A response as its caller may see it: `estimate` follows
+ * `spend.ownersSeeAmounts`. The older ranges stay as they are, the current
+ * pages are built on them.
+ */
+export async function withShownEstimate<T extends { estimate: CostEstimate }>(
+  actor: Actor,
+  response: Promise<T>,
+): Promise<Omit<T, "estimate"> & { estimate: ShownAmounts<CostEstimate> }> {
+  const answer = await response;
+  return { ...answer, estimate: await shownEstimate(actor, answer.estimate) };
 }

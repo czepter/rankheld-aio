@@ -518,6 +518,33 @@ describeIntegration("owner amounts on every paid route", () => {
     Reflect.deleteProperty(process.env, "DATAFORSEO_PASSWORD");
   });
 
+  // These two also carry the ranges from before the setting existed, which the
+  // current pages render; only the shared `estimate` field follows it.
+  it.each([
+    ["forecast", "serp-cost-estimate.get", { method: "GET" }],
+    [
+      "add",
+      "serp-cost-estimate.post",
+      post({ action: "add", keywords: ["hotel jena"] }),
+    ],
+  ] as [string, string, Request][])(
+    "rank tracking %s estimate field",
+    async (_name, file, request) => {
+      for (const seesAmounts of [false, true]) {
+        await withCleanDb(async () => {
+          const project = await seed(seesAmounts);
+          const answer = await call(project.cuid, file, request);
+          expect(answer.status, answer.message).toBe(200);
+          const { estimate } = answer.body as {
+            estimate: { maxUsd: number | null; amountsVisible: boolean };
+          };
+          expect(estimate.amountsVisible).toBe(seesAmounts);
+          expect(estimate.maxUsd === null).toBe(!seesAmounts);
+        });
+      }
+    },
+  );
+
   it.each(CASES)("$name", async (testCase) => {
     for (const seesAmounts of [false, true]) {
       await clearProviderRedis();

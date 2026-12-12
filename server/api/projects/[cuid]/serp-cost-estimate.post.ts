@@ -6,6 +6,7 @@ import {
   estimateAddKeywords,
   estimateBulkKeywords,
   MAX_ESTIMATE_KEYWORDS,
+  withShownEstimate,
 } from "#server/services/serp/cost-estimate";
 import type { RowPatch } from "#server/services/serp/budget";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -66,22 +67,25 @@ export default defineEventHandler(
         if (keywords.length > MAX_ESTIMATE_KEYWORDS) {
           throw createError({ statusCode: 400, message: "Too many keywords" });
         }
-        return await estimateAddKeywords(project, {
-          keywords,
-          device: typeof body.device === "string" ? body.device : undefined,
-          fetchFrequency:
-            typeof body.fetchFrequency === "string"
-              ? body.fetchFrequency
-              : undefined,
-          locationCode:
-            typeof body.locationCode === "number"
-              ? body.locationCode
-              : undefined,
-          languageCode:
-            typeof body.languageCode === "string" && body.languageCode
-              ? body.languageCode
-              : undefined,
-        });
+        return await withShownEstimate(
+          session.user.id,
+          estimateAddKeywords(project, {
+            keywords,
+            device: typeof body.device === "string" ? body.device : undefined,
+            fetchFrequency:
+              typeof body.fetchFrequency === "string"
+                ? body.fetchFrequency
+                : undefined,
+            locationCode:
+              typeof body.locationCode === "number"
+                ? body.locationCode
+                : undefined,
+            languageCode:
+              typeof body.languageCode === "string" && body.languageCode
+                ? body.languageCode
+                : undefined,
+          }),
+        );
       }
 
       if (body?.action === "bulk") {
@@ -102,10 +106,13 @@ export default defineEventHandler(
         if (isSerpFetchFrequency(body.fetchFrequency)) {
           action.fetchFrequency = body.fetchFrequency;
         }
-        return await estimateBulkKeywords(
-          project.id,
-          ids,
-          Object.keys(action).length > 0 ? action : undefined,
+        return await withShownEstimate(
+          session.user.id,
+          estimateBulkKeywords(
+            project.id,
+            ids,
+            Object.keys(action).length > 0 ? action : undefined,
+          ),
         );
       }
 

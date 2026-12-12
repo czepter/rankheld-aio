@@ -1,7 +1,10 @@
 import { createError, defineEventHandler, getRouterParams } from "h3";
 
 import { requireOwnedProject } from "#server/services/projects/ownership";
-import { getProjectMonthlyForecast } from "#server/services/serp/cost-estimate";
+import {
+  getProjectMonthlyForecast,
+  withShownEstimate,
+} from "#server/services/serp/cost-estimate";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 import type { ProjectCostForecast } from "~~/shared/utils/serp-cost-estimate";
@@ -18,7 +21,10 @@ export default defineEventHandler(
         session.user.id,
         cuid as string,
       );
-      return await getProjectMonthlyForecast(project.id);
+      return await withShownEstimate(
+        session.user.id,
+        getProjectMonthlyForecast(project.id),
+      );
     } catch (error) {
       handleServiceError(error);
     }
