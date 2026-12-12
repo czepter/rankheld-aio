@@ -50,6 +50,7 @@ describe("costEstimate i18n namespace", () => {
     "relatedMayFollow",
     "localVolume",
     "adsTask",
+    "retryBlocked",
   ];
 
   it("translates every cost assumption in de and en with the same placeholders", () => {

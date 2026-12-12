@@ -12,6 +12,7 @@ import {
 } from "#server/db/schema.postgres";
 import { getRedis } from "#server/infra/redis";
 import {
+  DataForSeoTransportError,
   setDataForSeoTransport,
   type DataForSeoTransport,
 } from "#server/infra/provider/dataforseo-http";
@@ -1764,6 +1765,91 @@ describeIntegration("domain research", () => {
             tracked: false,
             saved: false,
           });
+        });
+      });
+    });
+
+    describe("a location code that is no integer of the database", () => {
+      it("answers 400 unknown_location and sends nothing", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          for (const locationCode of [2_147_483_648, 99_999_999_999]) {
+            for (const call of [
+              () =>
+                domain.getDomainOverview(
+                  owner.id,
+                  project.cuid,
+                  req({ locationCode }),
+                ),
+              () =>
+                domain.listDomainKeywords(
+                  owner.id,
+                  project.cuid,
+                  req({ locationCode }),
+                ),
+              () =>
+                domain.estimateDomainRequest(owner.id, project.cuid, {
+                  ...req({ locationCode }),
+                  kind: "pages",
+                }),
+            ]) {
+              expect(await refused(call())).toMatchObject({
+                statusCode: 400,
+                data: { code: "unknown_location" },
+              });
+            }
+          }
+          expect(sent).toHaveLength(0);
+        });
+      });
+    });
+
+    describe("a retry that is held back", () => {
+      it("is named in the estimate after a failure that may have been billed, and only then", async () => {
+        await withCleanDb(async () => {
+          const { owner, project } = await setup();
+          const keywords = (kind: "keywords" | "pages" | "overview") => ({
+            ...req(),
+            kind,
+          });
+          const before = await domain.estimateDomainRequest(
+            owner.id,
+            project.cuid,
+            keywords("keywords"),
+          );
+          expect(before.assumptions.map((a) => a.key)).not.toContain(
+            "retryBlocked",
+          );
+
+          setDataForSeoTransport(async (request) => {
+            const body = JSON.parse(request.body ?? "[]")[0] as Record<
+              string,
+              unknown
+            >;
+            sent.push({ path: new URL(request.url).pathname, body });
+            throw new DataForSeoTransportError("timeout", "slow", null);
+          });
+          await expect(
+            domain.listDomainKeywords(owner.id, project.cuid, req()),
+          ).rejects.toMatchObject({
+            code: expect.stringMatching(/^provider_/),
+          });
+
+          const held = await domain.estimateDomainRequest(
+            owner.id,
+            project.cuid,
+            keywords("keywords"),
+          );
+          expect(held.assumptions.map((a) => a.key)).toContain("retryBlocked");
+          // Another request is not held.
+          const other = await domain.estimateDomainRequest(
+            owner.id,
+            project.cuid,
+            keywords("overview"),
+          );
+          expect(other.assumptions.map((a) => a.key)).not.toContain(
+            "retryBlocked",
+          );
         });
       });
     });

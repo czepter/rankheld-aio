@@ -14,6 +14,8 @@ import {
 import { PROVIDER_FEATURES } from "~~/shared/utils/provider-features";
 
 import { ServiceError } from "#server/services/errors";
+import { assertProviderConfigured } from "#server/services/provider/configured";
+import { takeAdsLiveSlot } from "#server/services/provider/rate-limit";
 
 import { defineProviderCall, type ProviderCallFunction } from "../calls";
 
@@ -152,6 +154,8 @@ function skipWhenEmpty<P, D>(
     isEmpty(params)
       ? { ...ZERO_COST_ESTIMATE, cached: true, pricesAsOf: KEYWORD_RESEARCH_PRICES_AS_OF }
       : call.estimate(ctx, params);
+  run.blocked = async (ctx, params) =>
+    isEmpty(params) ? false : call.blocked(ctx, params);
   run.peek = async (ctx, params) => {
     if (!isEmpty(params)) return call.peek(ctx, params);
     const now = new Date();
@@ -349,6 +353,36 @@ export const fetchKeywordOverview = skipWhenEmpty(
   { rows: [], totalCount: 0 } satisfies KeywordListAnswer,
 );
 
+/**
+ * A Google Ads live call takes one of the account's 12 requests per minute
+ * before it is sent, whoever calls it (research, saved keywords, anything
+ * later). The slot comes first: nothing is reserved or locked yet, so a refusal
+ * leaves nothing behind. A cached answer takes no slot, and neither does a call
+ * the gateway would refuse anyway (no credentials, not the caller's project,
+ * worst case above the caller's maximum).
+ */
+function withAdsLiveSlot<P, D>(
+  call: ProviderCallFunction<P, D>,
+): ProviderCallFunction<P, D> {
+  const run = (async (ctx, params, options) => {
+    assertProviderConfigured();
+    const cached =
+      options?.cache !== "refresh" && (await call.peek(ctx, params)) !== null;
+    if (!cached) {
+      const estimate = await call.estimate(ctx, params);
+      const refused =
+        options?.maxCostUsd !== undefined &&
+        estimate.maxUsd > options.maxCostUsd + 1e-9;
+      if (!refused && estimate.maxUsd > 0) await takeAdsLiveSlot();
+    }
+    return call(ctx, params, options);
+  }) as ProviderCallFunction<P, D>;
+  run.estimate = call.estimate;
+  run.peek = call.peek;
+  run.blocked = call.blocked;
+  return run;
+}
+
 function adsEstimate(): CostEstimate {
   return {
     expectedUsd: ADS_LIVE_TASK_USD,
@@ -359,8 +393,7 @@ function adsEstimate(): CostEstimate {
   };
 }
 
-/** Ideas where the research data has no coverage (`keywords_for_keywords`, live). */
-export const fetchAdsKeywordIdeas = defineProviderCall<
+const fetchAdsKeywordIdeasCall = defineProviderCall<
   AdsIdeasParams,
   { keyword: string; locationCode: number; languageCode: string },
   AdsKeywordRow[]
@@ -396,6 +429,9 @@ export const fetchAdsKeywordIdeas = defineProviderCall<
   refine: async (payload) => trimAdsPayload(payload, ADS_IDEAS_KEEP_ROWS),
   parse: parseAdsKeywordList,
 });
+
+/** Ideas where the research data has no coverage (`keywords_for_keywords`, live). */
+export const fetchAdsKeywordIdeas = withAdsLiveSlot(fetchAdsKeywordIdeasCall);
 
 function normalizeAdsVolume(params: AdsVolumeParams): {
   keywords: string[];
@@ -441,8 +477,10 @@ const fetchAdsSearchVolumeCall = defineProviderCall<
  * out here and get an empty cell. More than 1,000 keywords throws
  * `too_many_keywords`; a call with nothing left is not sent.
  */
-export const fetchAdsSearchVolume = skipWhenEmpty(
-  fetchAdsSearchVolumeCall,
-  (params) => normalizeAdsVolume(params).keywords.length === 0,
-  [] as AdsKeywordRow[],
+export const fetchAdsSearchVolume = withAdsLiveSlot(
+  skipWhenEmpty(
+    fetchAdsSearchVolumeCall,
+    (params) => normalizeAdsVolume(params).keywords.length === 0,
+    [] as AdsKeywordRow[],
+  ),
 );

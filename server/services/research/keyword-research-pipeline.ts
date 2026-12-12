@@ -20,7 +20,6 @@ import type {
 } from "#server/services/provider/calls/keyword-research-parse";
 import type { ProviderCallFunction } from "#server/services/provider/calls";
 import { CostAboveMaxError, ProviderError } from "#server/services/provider/errors";
-import { takeAdsLiveSlot } from "#server/services/provider/rate-limit";
 import type {
   ProviderCachedResult,
   ProviderCallContext,
@@ -67,7 +66,16 @@ export type Outcome<D> =
       fetchedAt: Date;
       expiresAt: Date | null;
     }
-  | { kind: "missing"; estimate: ProviderCallEstimate }
+  | {
+      kind: "missing";
+      estimate: ProviderCallEstimate;
+      /**
+       * An identical request may still be billed (it timed out or failed after
+       * the provider may have charged). Asking again is refused for a few
+       * minutes, so a retry buys nothing before then.
+       */
+      blocked: boolean;
+    }
   | {
       kind: "error";
       error: ServiceError;
@@ -82,11 +90,16 @@ export type Outcome<D> =
 
 export type Step<D> = {
   name: string;
-  /** A Google Ads live request: one of 12 per minute for the whole account. */
+  /**
+   * A Google Ads live request. The request limit is taken by the call itself
+   * (`withAdsLiveSlot`), so this only says what kind of call the step is.
+   */
   ads: boolean;
   run(options: ProviderCallOptions): Promise<ProviderCallResult<D>>;
   peek(): Promise<ProviderCachedResult<D> | null>;
   estimate(): Promise<ProviderCallEstimate>;
+  /** An identical request is still held after a possibly billed failure. */
+  blocked(): Promise<boolean>;
 };
 
 export type Executor = <D>(step: Step<D>) => Promise<Outcome<D>>;
@@ -104,6 +117,7 @@ function step<P, D>(
     run: (options) => fn(ctx, params, options),
     peek: () => fn.peek(ctx, params),
     estimate: () => fn.estimate(ctx, params),
+    blocked: () => fn.blocked(ctx, params),
   };
 }
 
@@ -132,19 +146,15 @@ export function runExecutor(options: { maxCostUsd?: number }): Executor {
     let held = 0;
     try {
       let callOptions: ProviderCallOptions = {};
-      if (remaining !== undefined || s.ads) {
+      if (remaining !== undefined) {
         const estimate = await s.estimate();
         const worst = estimate.cached ? 0 : estimate.maxUsd;
-        if (remaining !== undefined) {
-          if (worst > remaining + 1e-9) {
-            throw new CostAboveMaxError(worst, Math.max(0, remaining));
-          }
-          callOptions = { maxCostUsd: remaining };
-          remaining -= worst;
-          held = worst;
+        if (worst > remaining + 1e-9) {
+          throw new CostAboveMaxError(worst, Math.max(0, remaining));
         }
-        // After the budget: a call the budget refuses must not use a slot.
-        if (s.ads && !estimate.cached) await takeAdsLiveSlot();
+        callOptions = { maxCostUsd: remaining };
+        remaining -= worst;
+        held = worst;
       }
       const result = await s.run(callOptions);
       if (remaining !== undefined) remaining += held - result.costUsd;
@@ -183,7 +193,11 @@ export const peekExecutor: Executor = async (s) => {
       expiresAt: hit.expiresAt,
     };
   }
-  return { kind: "missing", estimate: await s.estimate() };
+  return {
+    kind: "missing",
+    estimate: await s.estimate(),
+    blocked: await s.blocked(),
+  };
 };
 
 /** A Google Ads row as a research row: no difficulty, no intent, no clickstream. */
@@ -192,10 +206,19 @@ function adsToRow(row: AdsKeywordRow): ProviderKeywordRow {
 }
 
 export type SeedLocal = {
+  /** The calls of the local batch this seed belongs to, shared with its batchmates. */
   outcomes: Outcome<AdsKeywordRow[]>[];
   byKeyword: Map<string, AdsKeywordRow>;
-  /** Keywords the local call would carry when the rows are not known yet. */
+  /**
+   * Keywords this seed would add to a local batch that is not bought yet and
+   * whose calls the cache cannot answer (an estimate); null otherwise.
+   */
   unknownKeywordCount: number | null;
+  /**
+   * The seeds whose keywords one local batch carries, this one included, in
+   * order; empty when this seed is not part of a batch.
+   */
+  batchSeeds: string[];
 };
 
 export type SeedAssembly = {
@@ -209,7 +232,9 @@ export type SeedAssembly = {
   local: SeedLocal | null;
   /** A related call could still follow (only while an estimate cannot know). */
   relatedPossible: boolean;
-  /** Every answer the rows depend on is known. */
+  /** The seed's list calls are all answered (its rows are final). */
+  primaryComplete: boolean;
+  /** Every answer the rows depend on is known, local volumes included. */
   complete: boolean;
   notice?: string;
   error?: ServiceError;
@@ -221,6 +246,11 @@ export type Assembly = {
     outcome: Outcome<unknown>;
     byKeyword: Map<string, ProviderKeywordRow>;
   } | null;
+  /**
+   * The local volume batches that were answered in full, as the seeds each
+   * carries. Stored with the search so a reopen asks for the same batch.
+   */
+  localBatches: string[][];
 };
 
 function halves(limit: number): [number, number] {
@@ -244,56 +274,35 @@ export function localVolumeKeywords(
   return [...all].filter(adsAcceptsKeyword).sort();
 }
 
-async function assembleLocal(
+/** Most keywords one local call carries (the provider's limit). */
+const LOCAL_CHUNK = ADS_VOLUME_KEYWORDS_PER_CALL;
+
+/** What a seed would put into a local batch, at most (its rows are not known). */
+function worstLocalKeywords(r: ResolvedSearch, seed: string): number {
+  return r.limit + (isWildcardSeed(seed) ? 0 : 1);
+}
+
+/** The local batch of a group of seeds: one call per 1,000 distinct keywords. */
+async function runLocalBatch(
   r: ResolvedSearch,
   exec: Executor,
-  seed: string,
-  rows: readonly ProviderKeywordRow[],
-  state: { missing: boolean; failed: boolean },
-): Promise<SeedLocal | null> {
-  // Labs works per country; a city or region gets its own volume, CPC and
-  // competition from Google Ads, one call per 1,000 keywords of this seed.
-  if (r.market.coverage !== "full" || !r.market.isLocal) return null;
-  if (state.missing) {
-    // An estimate cannot know the rows yet: price the most a seed can carry.
-    return {
-      outcomes: [],
-      byKeyword: new Map(),
-      unknownKeywordCount: r.limit + (isWildcardSeed(seed) ? 0 : 1),
-    };
-  }
-  // Nothing to look up: no call (a call for an empty seed would still cost).
-  if (rows.length === 0) return null;
-  if (state.failed) {
-    // Part of the seed failed. Its rows are not final, so a local call would
-    // be paid for a keyword set that changes with the retry. Local cells stay
-    // empty, never the national values.
-    return {
-      outcomes: [
-        {
-          kind: "error",
-          billedUsd: 0,
-          error: new ServiceError(
-            409,
-            "Local volumes were not requested because part of this seed failed",
-            { code: "local_volume_skipped" },
-          ),
-        },
-      ],
-      byKeyword: new Map(),
-      unknownKeywordCount: null,
-    };
-  }
-  const keywords = localVolumeKeywords(seed, rows);
+  group: SeedAssembly[],
+): Promise<{
+  outcomes: Outcome<AdsKeywordRow[]>[];
+  byKeyword: Map<string, AdsKeywordRow>;
+}> {
+  const keywords = [
+    ...new Set(group.flatMap((s) => localVolumeKeywords(s.seed, s.rows))),
+  ].sort();
   const steps: Step<AdsKeywordRow[]>[] = [];
-  for (let i = 0; i < keywords.length; i += ADS_VOLUME_KEYWORDS_PER_CALL) {
+  for (let i = 0; i < keywords.length; i += LOCAL_CHUNK) {
     steps.push(
       step(
         r.ctx,
         fetchAdsSearchVolume,
         "localVolume",
         {
-          keywords: keywords.slice(i, i + ADS_VOLUME_KEYWORDS_PER_CALL),
+          keywords: keywords.slice(i, i + LOCAL_CHUNK),
           locationCode: r.market.locationCode,
           languageCode: r.market.languageCode,
         },
@@ -307,7 +316,130 @@ async function assembleLocal(
     if (outcome.kind !== "ok") continue;
     for (const row of outcome.data) byKeyword.set(row.normalizedKeyword, row);
   }
-  return { outcomes, byKeyword, unknownKeywordCount: null };
+  return { outcomes, byKeyword };
+}
+
+function skippedLocal(): SeedLocal {
+  // Part of the seed failed. Its rows are not final, so a local call would be
+  // paid for a keyword set that changes with the retry. Local cells stay empty,
+  // never the national values.
+  return {
+    outcomes: [
+      {
+        kind: "error",
+        billedUsd: 0,
+        error: new ServiceError(
+          409,
+          "Local volumes were not requested because part of this seed failed",
+          { code: "local_volume_skipped" },
+        ),
+      },
+    ],
+    byKeyword: new Map(),
+    unknownKeywordCount: null,
+    batchSeeds: [],
+  };
+}
+
+function localComplete(seed: SeedAssembly): boolean {
+  return (
+    seed.local === null ||
+    (seed.local.unknownKeywordCount === null &&
+      seed.local.outcomes.every((o) => o.kind !== "missing"))
+  );
+}
+
+/**
+ * The local volumes of a city or region search (Labs works per country; the
+ * city's own volume, CPC and competition come from Google Ads). The whole
+ * search shares its calls: the seeds that answered are one batch, one call per
+ * 1,000 distinct keywords, not one call per seed.
+ *
+ * A batch that was answered in full is remembered with the search
+ * (`stored`), so reopening and exporting ask for the very same call, and a
+ * retry of a failed seed does not buy the others again: a stored batch is used
+ * as it was while all its seeds still answer, and the seeds that were not in
+ * one (the retried ones) form a new batch of their own.
+ *
+ * Seeds that cannot be batched yet stay out: a seed with a failed call buys
+ * nothing and shows empty local cells, a seed without rows needs no call, and a
+ * seed whose list answer is not known (an estimate) is priced at the most it
+ * can carry, together with the seeds that join its batch.
+ *
+ * Fills `seed.local` and `seed.complete`; returns the batches answered in full.
+ */
+async function assembleLocalBatches(
+  r: ResolvedSearch,
+  exec: Executor,
+  seeds: SeedAssembly[],
+  stored: readonly string[][],
+): Promise<string[][]> {
+  if (r.market.coverage !== "full" || !r.market.isLocal) return [];
+
+  const candidates: SeedAssembly[] = [];
+  const unknown: SeedAssembly[] = [];
+  for (const seed of seeds) {
+    if (!seed.primaryComplete) {
+      unknown.push(seed);
+      seed.local = {
+        outcomes: [],
+        byKeyword: new Map(),
+        unknownKeywordCount: worstLocalKeywords(r, seed.seed),
+        batchSeeds: [],
+      };
+    } else if (seed.rows.length === 0) {
+      seed.local = null;
+    } else if (seed.outcomes.some((o) => o.kind === "error")) {
+      seed.local = skippedLocal();
+    } else {
+      candidates.push(seed);
+    }
+  }
+
+  // Stored batches whose seeds all still have rows; no seed in two batches.
+  const byName = new Map(candidates.map((seed) => [seed.seed, seed]));
+  const taken = new Set<string>();
+  const groups: SeedAssembly[][] = [];
+  for (const batch of stored) {
+    if (batch.length === 0 || !batch.every((name) => byName.has(name))) continue;
+    if (batch.some((name) => taken.has(name))) continue;
+    for (const name of batch) taken.add(name);
+    groups.push(batch.map((name) => byName.get(name)!));
+  }
+  const rest = candidates.filter((seed) => !taken.has(seed.seed));
+  if (rest.length > 0) {
+    if (unknown.length > 0) {
+      // The batch the unknown seeds will join cannot be read from the cache:
+      // price what it would carry at most, once for all of them together.
+      for (const seed of rest) {
+        seed.local = {
+          outcomes: [],
+          byKeyword: new Map(),
+          unknownKeywordCount: localVolumeKeywords(seed.seed, seed.rows).length,
+          batchSeeds: [],
+        };
+      }
+    } else {
+      groups.push(rest);
+    }
+  }
+
+  const recorded: string[][] = [];
+  await Promise.all(
+    groups.map(async (group) => {
+      const { outcomes, byKeyword } = await runLocalBatch(r, exec, group);
+      const batchSeeds = group.map((seed) => seed.seed);
+      for (const seed of group) {
+        seed.local = { outcomes, byKeyword, unknownKeywordCount: null, batchSeeds };
+      }
+      if (outcomes.every((o) => o.kind === "ok")) recorded.push(batchSeeds);
+    }),
+  );
+
+  for (const seed of seeds) {
+    seed.complete = seed.primaryComplete && localComplete(seed);
+  }
+  return recorded;
 }
 
 async function assembleSeed(
@@ -417,25 +549,20 @@ async function assembleSeed(
   if (failures.length > 0 && !hasAnswer) error = failures[0]!.error;
   else if (failures.length > 0) notice = notice ?? "partial";
 
-  const local = await assembleLocal(r, exec, seed, rows, {
-    missing: outcomes.some((o) => o.kind === "missing") || relatedPossible,
-    failed: failures.length > 0,
-  });
-
-  const complete =
-    outcomes.every((o) => o.kind !== "missing") &&
-    !relatedPossible &&
-    (local?.outcomes ?? []).every((o) => o.kind !== "missing") &&
-    local?.unknownKeywordCount == null;
+  // Local volumes follow once every seed's own answers are in
+  // (`assembleLocalBatches`), because a batch spans the seeds.
+  const primaryComplete =
+    outcomes.every((o) => o.kind !== "missing") && !relatedPossible;
 
   return {
     seed,
     rows,
     requested: limit,
     outcomes,
-    local,
+    local: null,
     relatedPossible,
-    complete,
+    primaryComplete,
+    complete: primaryComplete,
     ...(notice ? { notice } : {}),
     ...(error ? { error } : {}),
   };
@@ -493,30 +620,55 @@ async function assembleOverview(
 /**
  * Assembles the search. `onlySeed` limits the rows to one seed (export and kept
  * metrics need only their own); the overview call still carries every seed's
- * keyword, because that is the question the cache holds the answer to.
+ * keyword, because that is the question the cache holds the answer to, and the
+ * seed's local volumes come from the batch it was bought in (`localBatches`:
+ * the batches the search stored), so the seeds of that batch are looked at too.
  */
 export async function assemble(
   r: ResolvedSearch,
   exec: Executor,
-  options: { onlySeed?: string } = {},
+  options: { onlySeed?: string; localBatches?: readonly string[][] } = {},
 ): Promise<Assembly> {
-  const seeds =
-    options.onlySeed === undefined
-      ? r.seeds
-      : r.seeds.filter((seed) => seed === options.onlySeed);
+  // A stored batch counts only while every seed of it is still in the search.
+  const stored = (options.localBatches ?? []).filter((batch) =>
+    batch.every((name) => r.seeds.includes(name)),
+  );
+  let wanted = r.seeds;
+  if (options.onlySeed !== undefined) {
+    const mates = new Set([options.onlySeed]);
+    for (const batch of stored) {
+      if (batch.includes(options.onlySeed)) for (const name of batch) mates.add(name);
+    }
+    wanted = r.seeds.filter((seed) => mates.has(seed));
+  }
   const [assembled, overview] = await Promise.all([
-    Promise.all(seeds.map((seed) => assembleSeed(r, exec, seed))),
+    Promise.all(wanted.map((seed) => assembleSeed(r, exec, seed))),
     assembleOverview(r, exec),
   ]);
-  return { seeds: assembled, overview };
+  const localBatches = await assembleLocalBatches(r, exec, assembled, stored);
+  const seeds =
+    options.onlySeed === undefined
+      ? assembled
+      : assembled.filter((seed) => seed.seed === options.onlySeed);
+  return { seeds, overview, localBatches };
 }
 
-/** Every answer the assembly depends on, in one list. */
+/**
+ * Every answer the assembly depends on, in one list. The seeds of a local batch
+ * share its calls, which count once.
+ */
 export function allOutcomes(assembly: Assembly): Outcome<unknown>[] {
   return [
-    ...assembly.seeds.flatMap(seedOutcomes),
-    ...(assembly.overview ? [assembly.overview.outcome] : []),
+    ...new Set([
+      ...assembly.seeds.flatMap(seedOutcomes),
+      ...(assembly.overview ? [assembly.overview.outcome] : []),
+    ]),
   ];
+}
+
+/** An answer the seed needs is held after a possibly billed failure. */
+export function seedBlocked(seed: SeedAssembly): boolean {
+  return seedOutcomes(seed).some((o) => o.kind === "missing" && o.blocked);
 }
 
 export type AssemblyEstimate = {
@@ -562,15 +714,25 @@ export function priceAssembly(
   const localSeeds = assembly.seeds.filter((seed) => seed.local);
   if (localSeeds.length > 0) {
     assumptions.push({ key: "localVolume" });
-    for (const seed of localSeeds) {
-      const count = seed.local!.unknownKeywordCount;
-      if (count === null) continue;
-      const usd = adsVolumePriceUsd(count);
+    // Seeds whose batch cannot be read yet are bought together: one call per
+    // 1,000 keywords of all of them, not one per seed.
+    const keywords = localSeeds.reduce(
+      (sum, seed) => sum + (seed.local!.unknownKeywordCount ?? 0),
+      0,
+    );
+    if (keywords > 0) {
+      const usd = adsVolumePriceUsd(keywords);
       expectedUsd += usd;
       maxUsd += usd;
-      units += Math.ceil(count / ADS_VOLUME_KEYWORDS_PER_CALL);
+      units += Math.ceil(keywords / ADS_VOLUME_KEYWORDS_PER_CALL);
     }
   }
+
+  const blocked =
+    assembly.seeds.some(seedBlocked) ||
+    (assembly.overview?.outcome.kind === "missing" &&
+      assembly.overview.outcome.blocked);
+  if (blocked) assumptions.push({ key: "retryBlocked" });
 
   const seen = new Set<string>();
   return {

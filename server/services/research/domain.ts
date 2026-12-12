@@ -401,13 +401,30 @@ export async function estimateDomainRequest(
 ): Promise<ProviderCallEstimate> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveRequest(actor, project, input);
+  const priced = async <P>(
+    call: {
+      estimate(ctx: Resolved["ctx"], params: P): Promise<ProviderCallEstimate>;
+      blocked(ctx: Resolved["ctx"], params: P): Promise<boolean>;
+    },
+    params: P,
+  ): Promise<ProviderCallEstimate> => {
+    const estimate = await call.estimate(r.ctx, params);
+    // A retry held back after a billed failure is not sent: say so.
+    if (!estimate.cached && (await call.blocked(r.ctx, params))) {
+      return {
+        ...estimate,
+        assumptions: [...estimate.assumptions, { key: "retryBlocked" }],
+      };
+    }
+    return estimate;
+  };
   switch (input.kind) {
     case "overview":
-      return fetchDomainRankOverview.estimate(r.ctx, overviewParams(r));
+      return priced(fetchDomainRankOverview, overviewParams(r));
     case "keywords":
-      return fetchRankedKeywords.estimate(r.ctx, keywordsParams(r, input));
+      return priced(fetchRankedKeywords, keywordsParams(r, input));
     case "pages":
-      return fetchRelevantPages.estimate(r.ctx, pagesParams(r, input));
+      return priced(fetchRelevantPages, pagesParams(r, input));
     default:
       throw invalid("invalid_kind", "Unknown kind of estimate");
   }

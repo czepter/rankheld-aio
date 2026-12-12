@@ -200,6 +200,9 @@ describeIntegration("domain research endpoints", () => {
       expect(await call(overview, body({ maxCostUsd: "free" }))).toMatchObject({
         statusCode: 400,
       });
+      expect(
+        await call(keywords, body({ locationCode: 2_147_483_648 })),
+      ).toMatchObject({ statusCode: 400 });
       expect(await call(keywords, { locationCode: DE })).toMatchObject({
         statusCode: 400,
       });

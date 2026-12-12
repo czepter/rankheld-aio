@@ -9,6 +9,8 @@ describe("canonicalLanguageCode", () => {
     expect(canonicalLanguageCode("ZH-CN")).toBe("zh-CN");
     expect(canonicalLanguageCode("sr-latn")).toBe("sr-Latn");
     expect(canonicalLanguageCode(" DE ")).toBe("de");
+    expect(canonicalLanguageCode(" pt_br ")).toBe("pt-BR");
+    expect(canonicalLanguageCode("zh-hant-TW")).toBe("zh-Hant-TW");
   });
 
   it("compares without regard to case", () => {

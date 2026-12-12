@@ -57,6 +57,9 @@ function isLimit(value: unknown): value is KeywordResearchLimit {
   return (KEYWORD_RESEARCH_LIMITS as readonly unknown[]).includes(value);
 }
 
+/** Largest value of a Postgres `integer`, the type of `location_code`. */
+export const MAX_LOCATION_CODE = 2_147_483_647;
+
 function isSource(value: unknown): value is KeywordResearchSource {
   return (KEYWORD_RESEARCH_SOURCES as readonly unknown[]).includes(value);
 }
@@ -85,7 +88,13 @@ export async function resolveMarket(
     typeof input.locationCode === "number"
       ? input.locationCode
       : (project.defaultSerpLocationCode ?? DEFAULT_SERP_LOCATION_CODE);
-  if (!Number.isInteger(locationCode) || locationCode <= 0) {
+  // A location code is a 32-bit integer in the database: a larger number would
+  // reach Postgres as an out-of-range value and answer 500.
+  if (
+    !Number.isInteger(locationCode) ||
+    locationCode <= 0 ||
+    locationCode > MAX_LOCATION_CODE
+  ) {
     throw new ServiceError(400, "Invalid location", { code: "unknown_location" });
   }
   const location = await dataforseoLocationRepo.findByCode(locationCode);
