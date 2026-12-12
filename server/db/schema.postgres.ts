@@ -901,6 +901,8 @@ export const gaDailyLandingPage = pgTable(
       table.pageId,
       table.date,
     ),
+    // Deleting a page sets page_id to null here.
+    pageIdIdx: index("ga_daily_landing_page_page_id_idx").on(table.pageId),
   }),
 );
 
@@ -3277,7 +3279,9 @@ export const savedKeywords = pgTable(
     ...timestamps,
   },
   (table) => ({
-    marketUnique: uniqueIndex("saved_keywords_project_keyword_market_unique").on(
+    marketUnique: uniqueIndex(
+      "saved_keywords_project_keyword_market_unique",
+    ).on(
       table.projectId,
       table.normalizedKeyword,
       table.locationCode,
@@ -3356,7 +3360,9 @@ export const keywordMetricsRefreshes = pgTable(
     ...timestamps,
   },
   (table) => ({
-    openPerProject: uniqueIndex("keyword_metrics_refreshes_one_open_per_project")
+    openPerProject: uniqueIndex(
+      "keyword_metrics_refreshes_one_open_per_project",
+    )
       .on(table.projectId)
       .where(sql`${table.status} in ('queued', 'running')`),
     projectIdx: index("keyword_metrics_refreshes_project_idx").on(

@@ -20,6 +20,9 @@ CREATE UNIQUE INDEX "ga_daily_landing_page_unique" ON "ga_daily_landing_page" US
 --> statement-breakpoint
 CREATE INDEX "ga_daily_landing_page_page_idx" ON "ga_daily_landing_page" USING btree ("project_ga_property_id","page_id","date");
 --> statement-breakpoint
+-- page_id alone: deleting a page sets it to null here.
+CREATE INDEX "ga_daily_landing_page_page_id_idx" ON "ga_daily_landing_page" USING btree ("page_id");
+--> statement-breakpoint
 SELECT create_hypertable('ga_daily_landing_page', 'date', chunk_time_interval => INTERVAL '7 days', if_not_exists => TRUE);
 --> statement-breakpoint
 ALTER TABLE ga_daily_landing_page SET (
