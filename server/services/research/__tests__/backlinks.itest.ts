@@ -160,12 +160,14 @@ describeIntegration("backlink overview", () => {
         await ask("example.org", "domain");
         await ask("example.org/blog/", "folder");
         await ask("example.org/blog/post", "url");
+        await ask("http://www.example.org/blog/post?x=1#top", "url");
 
         expect(fake.refused).toHaveLength(0);
         expect(fake.sent.map((s) => s.body.target)).toEqual([
           "example.org",
           "https://example.org/blog/",
           "https://example.org/blog/post",
+          "http://www.example.org/blog/post?x=1",
         ]);
         expect(fake.sent[0]!.body.include_subdomains).toBe(false);
         expect(fake.sent[1]!.body).not.toHaveProperty("include_subdomains");

@@ -24,10 +24,9 @@ export type BacklinkRequestTarget = {
   path: string;
   scope: ResearchScope;
   /**
-   * The absolute address the user entered (scheme, host with `www.` as given,
-   * path, no query), for `url` and `folder`. The parser of RANKH-52 drops the
-   * scheme and `www.`; the D1 branch is adding this field to its result. Until
-   * that is merged `ABSOLUTE_ADDRESS_FALLBACK` below rebuilds an address.
+   * For scope `url` only: the address as typed, absolute, with its scheme,
+   * `www.` and query (`ResearchTarget.address` of the shared parser). A folder
+   * has none and is asked for as `https://host/path/`.
    */
   address?: string;
 };
@@ -36,10 +35,9 @@ export type BacklinkRequestTarget = {
 export const BACKLINK_SPAM_FIELD = "backlink_spam_score";
 
 /**
- * ABSOLUTE ADDRESS, the one spot to change when the parser result carries the
- * entered address: without it a page is asked for as `https://host/path`.
- * UNVERIFIED: a page that exists only on `http://` or only under `www.` may be
- * a different page for the provider.
+ * The absolute address of a page or folder. UNVERIFIED: a folder asked for as
+ * `https://host/path/` may not be what the provider counts as that folder, and
+ * a page on `http://` or under `www.` may be a different page for it.
  */
 function absoluteAddress(target: BacklinkRequestTarget, path: string): string {
   return target.address ?? `https://${target.host}${path}`;

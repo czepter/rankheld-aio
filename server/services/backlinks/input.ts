@@ -16,6 +16,7 @@ import {
   parseResearchTarget,
   type ResearchTarget,
 } from "~~/shared/utils/research-target";
+import { hasUnsafeText } from "~~/shared/utils/text-safety";
 
 import { assertBacklinksEnabled, amountsVisibleTo } from "./gate";
 
@@ -33,10 +34,8 @@ export function badRequest(
   return new ServiceError(400, message, { code, ...extra });
 }
 
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/;
-const LONE_SURROGATE =
-  /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+/** Direction marks and overrides: invisible, and they reorder what is shown. */
+const DIRECTION = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
 
 /**
  * Free text that goes to the provider or into a stored label: no control
@@ -44,7 +43,7 @@ const LONE_SURROGATE =
  * such text would otherwise be sent (and billed) or stored as it is.
  */
 export function assertCleanText(value: string, name: string): void {
-  if (CONTROL.test(value) || LONE_SURROGATE.test(value)) {
+  if (hasUnsafeText(value) || DIRECTION.test(value)) {
     throw badRequest(
       "invalid_text",
       `The ${name} contains characters that are not allowed`,
@@ -121,6 +120,7 @@ export async function resolveBacklinkRequest(
       host: target.host,
       path: target.path,
       scope: target.scope,
+      ...(target.address !== undefined ? { address: target.address } : {}),
     },
     includeSpam: input.includeSpam === true,
     showAmounts: await amountsVisibleTo(actor),
