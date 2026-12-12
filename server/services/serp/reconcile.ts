@@ -1,3 +1,4 @@
+import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import {
   importSerpResult,
@@ -53,7 +54,16 @@ export type SerpReconcileResult = {
   foreignSkipped: number;
   /** Placeholder `failed` rows written for units whose run never happened. */
   missingFilled: number;
+  /**
+   * Units whose post got no answer a day ago and never produced a result: the
+   * stamp that kept them out of the daily run is cleared so they are measured
+   * again. A result that arrived is never posted a second time.
+   */
+  stampsCleared: number;
 };
+
+/** How long an unanswered post waits for its result before it is measured again. */
+export const UNANSWERED_STAMP_GRACE_MS = 24 * 3_600_000;
 
 /**
  * Fallback import for tasks DataForSEO completed but never successfully
@@ -172,6 +182,22 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
     await logFailure("serp-reconcile-fill-missing", "n/a", error);
   }
 
+  // Sweep 5 — units whose post got no answer (timeout, lost connection) were
+  // stamped so the run would not post them twice. When their result has not
+  // turned up a day later, the provider never got them: free them for the next
+  // run. After the import sweeps, so a late result has already landed.
+  let stampsCleared = 0;
+  try {
+    stampsCleared = (
+      await serpKeywordRepo.clearUnansweredStamps(
+        new Date(Date.now() - UNANSWERED_STAMP_GRACE_MS),
+      )
+    ).length;
+  } catch (error) {
+    failures += 1;
+    await logFailure("serp-reconcile-clear-stamps", "n/a", error);
+  }
+
   return {
     tasksReadySerp,
     tasksReadyVolume,
@@ -180,5 +206,6 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
     failures,
     foreignSkipped,
     missingFilled,
+    stampsCleared,
   };
 }

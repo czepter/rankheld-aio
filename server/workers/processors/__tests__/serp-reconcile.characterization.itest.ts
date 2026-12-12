@@ -260,6 +260,7 @@ describeIntegration("processSerpReconcile", () => {
       failures: 0,
       foreignSkipped: 0,
       missingFilled: 0,
+      stampsCleared: 0,
     });
 
     const rankings = await db

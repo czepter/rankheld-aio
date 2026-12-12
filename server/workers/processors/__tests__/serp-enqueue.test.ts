@@ -250,6 +250,8 @@ describe("processSerpEnqueue in-flight dedup", () => {
       skippedInFlight: 0,
       droppedNoTaskId: 1,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
 
     // Only the unit that actually reached the provider is logged. The
@@ -291,6 +293,8 @@ describe("processSerpEnqueue in-flight dedup", () => {
       skippedInFlight: 1,
       droppedNoTaskId: 0,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
   });
 
@@ -313,6 +317,8 @@ describe("processSerpEnqueue in-flight dedup", () => {
       skippedInFlight: 1,
       droppedNoTaskId: 0,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
   });
 });

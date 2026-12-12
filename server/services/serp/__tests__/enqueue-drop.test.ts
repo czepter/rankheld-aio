@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   findOpenSerpKeywordIds: vi.fn(async () => []),
   insertLogRowsIgnoringDuplicates: vi.fn(async () => undefined),
   enqueue: vi.fn(),
+  flush: vi.fn(async () => undefined),
   recordPosted: vi.fn(async () => ({ complete: true })),
   recordUnconfirmed: vi.fn(async () => ({ complete: true })),
 }));
@@ -20,7 +21,7 @@ vi.mock("#server/services/serp/enqueue-spend", () => ({
     unitsSkipped: 0,
     add: vi.fn(),
     countUnit: vi.fn(),
-    flush: vi.fn(async () => undefined),
+    flush: mocks.flush,
   }),
   planRankCheckBatch: async (batch: unknown[]) => ({
     postable: batch,
@@ -109,6 +110,8 @@ describe("enqueueSerpTasks — units without a provider task id", () => {
       skippedInFlight: 0,
       droppedNoTaskId: 1,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     // Unit 11 is NOT stamped, so it stays due and the next run retries it.
     expect(mocks.updateLastEnqueuedAtByIds).toHaveBeenCalledTimes(1);
@@ -127,6 +130,8 @@ describe("enqueueSerpTasks — units without a provider task id", () => {
       skippedInFlight: 0,
       droppedNoTaskId: 1,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     expect(mocks.updateLastEnqueuedAtByIds).not.toHaveBeenCalled();
     expect(mocks.insertLogRowsIgnoringDuplicates).not.toHaveBeenCalled();
@@ -147,6 +152,8 @@ describe("enqueueSerpTasks — units without a provider task id", () => {
       skippedInFlight: 0,
       droppedNoTaskId: 0,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     expect(mocks.updateLastEnqueuedAtByIds.mock.calls[0]![0]).toEqual([10, 11]);
   });
@@ -176,6 +183,8 @@ describe("enqueueSerpTasks — units without an active tracking", () => {
       skippedInFlight: 0,
       droppedNoTaskId: 0,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     expect(mocks.enqueue).not.toHaveBeenCalled();
     expect(mocks.updateLastEnqueuedAtByIds).not.toHaveBeenCalled();
@@ -243,21 +252,132 @@ describe("enqueueSerpTasks — tasks the provider refused", () => {
     expect(mocks.updateLastEnqueuedAtByIds.mock.calls[0]![0]).toHaveLength(100);
   });
 
-  it("counts a batch that timed out as spend, stamps it and rethrows", async () => {
+  it("counts a batch that timed out as spend, stamps it and does not throw", async () => {
     mocks.findMeasurableByIds.mockResolvedValue([unit(10, "a"), unit(11, "b")]);
     mocks.enqueue.mockRejectedValue(
       new ProviderError("provider_timeout", "timed out", null, true),
     );
 
     const { enqueueSerpTasks } = await import("../enqueue");
-    await expect(enqueueSerpTasks([10, 11])).rejects.toMatchObject({
-      code: "provider_timeout",
-    });
+    const result = await enqueueSerpTasks([10, 11]);
 
+    expect(result).toMatchObject({ enqueued: 0, unconfirmed: 2, deferred: 0 });
     expect(mocks.updateLastEnqueuedAtByIds.mock.calls[0]![0]).toEqual([10, 11]);
     expect(mocks.recordUnconfirmed).toHaveBeenCalledTimes(1);
     expect(mocks.recordUnconfirmed.mock.calls[0]![0]).toHaveLength(2);
     expect(mocks.insertLogRowsIgnoringDuplicates).not.toHaveBeenCalled();
+  });
+
+  it("stops after a batch without an answer and hands the untried batches to a follow-up with their ids", async () => {
+    const units = Array.from({ length: 250 }, (_value, index) =>
+      unit(100 + index, `k${index}`),
+    );
+    mocks.findMeasurableByIds.mockResolvedValue(units);
+    mocks.enqueue.mockRejectedValue(
+      new ProviderError("provider_timeout", "timed out", null, true),
+    );
+    const scheduler = vi.fn(async () => undefined);
+
+    const { enqueueSerpTasks } = await import("../enqueue");
+    const result = await enqueueSerpTasks(
+      units.map((u) => u.id),
+      { scheduler },
+    );
+
+    // One attempt, one booking: an outage must not post every batch.
+    expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+    expect(mocks.recordUnconfirmed).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ unconfirmed: 100, deferred: 150 });
+    expect(scheduler).toHaveBeenCalledTimes(1);
+    const [queue, ids, followUp] = scheduler.mock.calls[0] as unknown as [
+      string,
+      number[],
+      number,
+    ];
+    expect(queue).toBe("serp-enqueue");
+    expect(followUp).toBe(1);
+    expect(ids).toEqual(units.slice(100).map((u) => u.id));
+  });
+
+  it("does not schedule another follow-up once the limit is reached", async () => {
+    const units = Array.from({ length: 150 }, (_value, index) =>
+      unit(100 + index, `k${index}`),
+    );
+    mocks.findMeasurableByIds.mockResolvedValue(units);
+    mocks.enqueue.mockRejectedValue(
+      new ProviderError("provider_timeout", "timed out", null, true),
+    );
+    const scheduler = vi.fn(async () => undefined);
+
+    const { enqueueSerpTasks } = await import("../enqueue");
+    const { MAX_FOLLOW_UPS } = await import("../follow-up");
+    const result = await enqueueSerpTasks(
+      units.map((u) => u.id),
+      { scheduler, followUp: MAX_FOLLOW_UPS },
+    );
+
+    expect(scheduler).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ unconfirmed: 100, deferred: 0 });
+  });
+
+  it("flushes the skipped units even when the run fails", async () => {
+    mocks.findMeasurableByIds.mockResolvedValue([unit(10, "a")]);
+    mocks.enqueue.mockRejectedValue(
+      new ProviderError("provider_failed", "refused", null, false),
+    );
+
+    const { enqueueSerpTasks } = await import("../enqueue");
+    await expect(enqueueSerpTasks([10])).rejects.toBeInstanceOf(ProviderError);
+
+    expect(mocks.flush).toHaveBeenCalledTimes(1);
+  });
+
+  it("still books and stamps a posted batch when the task log insert fails, and does not post it again", async () => {
+    mocks.findMeasurableByIds.mockResolvedValue([unit(10, "a"), unit(11, "b")]);
+    mocks.enqueue.mockResolvedValue([
+      { providerTaskId: "task-10", costUsd: 0.0018 },
+      { providerTaskId: "task-11", costUsd: 0.0018 },
+    ]);
+    mocks.insertLogRowsIgnoringDuplicates.mockRejectedValue(
+      new Error("deadlock detected"),
+    );
+
+    const { enqueueSerpTasks } = await import("../enqueue");
+    const result = await enqueueSerpTasks([10, 11]);
+
+    expect(result).toMatchObject({ enqueued: 2 });
+    expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+    expect(mocks.recordPosted).toHaveBeenCalledTimes(1);
+    expect(mocks.updateLastEnqueuedAtByIds.mock.calls[0]![0]).toEqual([10, 11]);
+  });
+
+  it("stamps a posted batch even when the ledger write throws", async () => {
+    mocks.findMeasurableByIds.mockResolvedValue([unit(10, "a")]);
+    mocks.enqueue.mockResolvedValue([{ providerTaskId: "task-10" }]);
+    mocks.recordPosted.mockRejectedValue(new Error("ledger down"));
+
+    const { enqueueSerpTasks } = await import("../enqueue");
+    await expect(enqueueSerpTasks([10])).rejects.toThrow("ledger down");
+
+    expect(mocks.updateLastEnqueuedAtByIds.mock.calls[0]![0]).toEqual([10]);
+  });
+
+  it("fails the run when the provider refuses every task of a batch, without booking or stamping", async () => {
+    mocks.findMeasurableByIds.mockResolvedValue([unit(10, "a"), unit(11, "b")]);
+    mocks.enqueue.mockResolvedValue([
+      { providerTaskId: null, costUsd: null, rejectedStatusCode: 40210 },
+      { providerTaskId: null, costUsd: null, rejectedStatusCode: 40210 },
+    ]);
+
+    const { enqueueSerpTasks } = await import("../enqueue");
+    await expect(enqueueSerpTasks([10, 11])).rejects.toMatchObject({
+      code: "provider_out_of_balance",
+      possiblyBilled: false,
+    });
+
+    expect(mocks.recordPosted).not.toHaveBeenCalled();
+    expect(mocks.recordUnconfirmed).not.toHaveBeenCalled();
+    expect(mocks.updateLastEnqueuedAtByIds).not.toHaveBeenCalled();
   });
 
   it("does not count a failure that cannot have been billed", async () => {

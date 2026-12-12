@@ -85,6 +85,8 @@ describeIntegration("processSerpEnqueue", () => {
       skippedInFlight: 0,
       droppedNoTaskId: 0,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     expect(enqueueMock).not.toHaveBeenCalled();
   });
@@ -107,6 +109,8 @@ describeIntegration("processSerpEnqueue", () => {
       skippedInFlight: 0,
       droppedNoTaskId: 0,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     expect(enqueueMock).toHaveBeenCalledTimes(1);
     const [batch] = enqueueMock.mock.calls[0]!;
@@ -169,6 +173,8 @@ describeIntegration("processSerpEnqueue", () => {
       skippedInFlight: 0,
       droppedNoTaskId: 0,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     const [batch] = enqueueMock.mock.calls[0]!;
     expect(batch).toHaveLength(1);
@@ -247,6 +253,8 @@ describeIntegration("processSerpEnqueue", () => {
       skippedInFlight: 1,
       droppedNoTaskId: 0,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     const [batch] = enqueueMock.mock.calls[0]!;
     expect(batch).toHaveLength(1);
@@ -278,6 +286,8 @@ describeIntegration("processSerpEnqueue", () => {
       skippedInFlight: 0,
       droppedNoTaskId: 0,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
   });
 
@@ -302,6 +312,8 @@ describeIntegration("processSerpEnqueue", () => {
       skippedInFlight: 0,
       droppedNoTaskId: 0,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
   });
 
@@ -325,6 +337,8 @@ describeIntegration("processSerpEnqueue", () => {
       skippedInFlight: 1,
       droppedNoTaskId: 0,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     expect(enqueueMock).not.toHaveBeenCalled();
   });
@@ -378,6 +392,8 @@ describeIntegration("processSerpEnqueue", () => {
       skippedInFlight: 0,
       droppedNoTaskId: 1,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     const logRows = await db
       .select()
@@ -422,6 +438,8 @@ describeIntegration("processSerpEnqueue", () => {
       skippedInFlight: 0,
       droppedNoTaskId: 0,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     const rows = await db
       .select()
@@ -476,6 +494,8 @@ describeIntegration("processSerpEnqueue", () => {
       skippedInFlight: 0,
       droppedNoTaskId: 0,
       skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     };
     expect(cron).toEqual(none);
     expect(retry).toEqual(none);

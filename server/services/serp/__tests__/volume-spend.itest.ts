@@ -94,7 +94,7 @@ describeIntegration("search volume under the spend limits", () => {
         { selectPendingVolumeUnits: async () => [unit], provider: fake },
       );
 
-      expect(result).toEqual({ enqueued: 0 });
+      expect(result).toEqual({ enqueued: 0, unconfirmed: 0, deferred: 0 });
       expect(fake.calls).toHaveLength(0);
       const skips = await db.select().from(spendSkips);
       expect(skips).toHaveLength(1);
@@ -121,7 +121,7 @@ describeIntegration("search volume under the spend limits", () => {
         { selectPendingVolumeUnits: async () => [unit], provider: fake },
       );
 
-      expect(result).toEqual({ enqueued: 1 });
+      expect(result).toEqual({ enqueued: 1, unconfirmed: 0, deferred: 0 });
       const reservations = await db.select().from(spendReservations);
       expect(reservations.length).toBeGreaterThan(0);
       expect(reservations.every((r) => r.state === "settled")).toBe(true);

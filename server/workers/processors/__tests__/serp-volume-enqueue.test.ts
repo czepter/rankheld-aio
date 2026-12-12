@@ -1,5 +1,4 @@
-import { UnrecoverableError } from "bullmq";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProviderError } from "#server/services/provider/errors";
 import type { VolumeFetchInput } from "../../lib/serp/provider";
@@ -31,6 +30,10 @@ const unit = (k: string, loc = 2276, lang = "de") => ({
 });
 
 describe("processSerpVolumeEnqueue", () => {
+  beforeEach(() => {
+    ledger.unconfirmed.mockClear();
+  });
+
   it("enqueues pending units as volume fetch inputs", async () => {
     const enqueueVolume = vi.fn(async () => []);
     const selectPending = vi.fn(async () => [unit("seo tool"), unit("seo")]);
@@ -45,7 +48,7 @@ describe("processSerpVolumeEnqueue", () => {
     );
 
     expect(selectPending).toHaveBeenCalledWith(undefined);
-    expect(result).toEqual({ enqueued: 2 });
+    expect(result).toEqual({ enqueued: 2, unconfirmed: 0, deferred: 0 });
     expect(enqueueVolume).toHaveBeenCalledWith([
       { keyword: "seo tool", locationCode: 2276, languageCode: "de" },
       { keyword: "seo", locationCode: 2276, languageCode: "de" },
@@ -81,7 +84,7 @@ describe("processSerpVolumeEnqueue", () => {
       },
     );
 
-    expect(result).toEqual({ enqueued: 0 });
+    expect(result).toEqual({ enqueued: 0, unconfirmed: 0, deferred: 0 });
     expect(enqueueVolume).not.toHaveBeenCalled();
   });
 
@@ -99,7 +102,7 @@ describe("processSerpVolumeEnqueue", () => {
       },
     );
 
-    expect(result).toEqual({ enqueued: 1500 });
+    expect(result).toEqual({ enqueued: 1500, unconfirmed: 0, deferred: 0 });
     expect(enqueueVolume).toHaveBeenCalledTimes(2);
     expect(enqueueVolume.mock.calls[0][0]).toHaveLength(1000);
     expect(enqueueVolume.mock.calls[1][0]).toHaveLength(500);
@@ -132,7 +135,7 @@ describe("processSerpVolumeEnqueue", () => {
     expect(enqueueVolume).toHaveBeenCalledWith([
       { keyword: "a", locationCode: 2276, languageCode: "de" },
     ]);
-    expect(result).toEqual({ enqueued: 1 });
+    expect(result).toEqual({ enqueued: 1, unconfirmed: 0, deferred: 0 });
     expect(finish).toHaveBeenCalledTimes(1);
   });
 
@@ -154,26 +157,93 @@ describe("processSerpVolumeEnqueue", () => {
     );
 
     expect(enqueueVolume).not.toHaveBeenCalled();
-    expect(result).toEqual({ enqueued: 0 });
+    expect(result).toEqual({ enqueued: 0, unconfirmed: 0, deferred: 0 });
     expect(finish).toHaveBeenCalledTimes(1);
   });
 
-  it("never retries a batch that timed out: the job fails for good", async () => {
+  it("books a batch that timed out once, stops, and hands the untried batches to a follow-up with their ids", async () => {
+    const many = Array.from({ length: 2500 }, (_, i) => ({
+      ...unit(`kw-${i}`),
+      serpKeywordIds: [i + 1],
+    }));
     const enqueueVolume = vi.fn(async () => {
       throw new ProviderError("provider_timeout", "slow", null, true);
     });
+    const scheduler = vi.fn(async () => undefined);
+    const finish = vi.fn(async () => undefined);
 
+    const result = await processSerpVolumeEnqueue(
+      { data: {} },
+      {
+        selectPendingVolumeUnits: async () => many,
+        provider: { enqueueVolume },
+        planBatch: async (batch) => ({ ...(await admitAll(batch)), finish }),
+        scheduler,
+      },
+    );
+
+    // One attempt and one booking, however many batches are left.
+    expect(enqueueVolume).toHaveBeenCalledTimes(1);
+    expect(ledger.unconfirmed).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ enqueued: 0, unconfirmed: 1000, deferred: 1500 });
+    expect(finish).toHaveBeenCalledTimes(1);
+    const [queue, ids, followUp] = scheduler.mock.calls[0] as unknown as [
+      string,
+      number[],
+      number,
+    ];
+    expect(queue).toBe("serp-volume");
+    expect(followUp).toBe(1);
+    expect(ids).toHaveLength(1500);
+    expect(ids[0]).toBe(1001);
+  });
+
+  it("does not defer past the follow-up limit", async () => {
+    const many = Array.from({ length: 1500 }, (_, i) => ({
+      ...unit(`kw-${i}`),
+      serpKeywordIds: [i + 1],
+    }));
+    const scheduler = vi.fn(async () => undefined);
+    const { MAX_FOLLOW_UPS } = await import("#server/services/serp/follow-up");
+
+    const result = await processSerpVolumeEnqueue(
+      { data: { followUp: MAX_FOLLOW_UPS } },
+      {
+        selectPendingVolumeUnits: async () => many,
+        provider: {
+          enqueueVolume: async () => {
+            throw new ProviderError("provider_timeout", "slow", null, true);
+          },
+        },
+        planBatch: admitAll,
+        scheduler,
+      },
+    );
+
+    expect(scheduler).not.toHaveBeenCalled();
+    expect(result.deferred).toBe(0);
+  });
+
+  it("still fails a batch that cannot have been billed so the queue retries it", async () => {
     await expect(
       processSerpVolumeEnqueue(
         { data: {} },
         {
           selectPendingVolumeUnits: async () => [unit("a")],
-          provider: { enqueueVolume },
+          provider: {
+            enqueueVolume: async () => {
+              throw new ProviderError(
+                "provider_failed",
+                "refused",
+                null,
+                false,
+              );
+            },
+          },
           planBatch: admitAll,
         },
       ),
-    ).rejects.toBeInstanceOf(UnrecoverableError);
-    // The money that may have been spent is booked once, not lost.
-    expect(ledger.unconfirmed).toHaveBeenCalledTimes(1);
+    ).rejects.toMatchObject({ code: "provider_failed" });
+    expect(ledger.unconfirmed).not.toHaveBeenCalled();
   });
 });
