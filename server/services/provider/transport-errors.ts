@@ -28,6 +28,10 @@ export function toProviderError(error: unknown): unknown {
         false,
       );
     case "connection":
+      // Failed before the request was sent: cannot have been billed.
       return new ProviderError("provider_failed", error.message, null, false);
+    case "connection_lost":
+      // The connection broke after the request may have been sent.
+      return new ProviderError("provider_failed", error.message, null, true);
   }
 }

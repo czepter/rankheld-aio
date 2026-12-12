@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { UrlValidationError } from "#server/infra/outbound/url-policy";
 import { ServiceError } from "#server/services/errors";
+import { ProviderError } from "#server/services/provider/errors";
 
 import {
   isPermanentUrlValidationFailure,
@@ -102,5 +103,24 @@ describe("toJobError", () => {
     const original = new Error("ECONNRESET");
     expect(toJobError(original)).toBe(original);
     expect(toJobError("a string")).toBe("a string");
+  });
+});
+
+describe("toJobError — provider calls that may have been billed", () => {
+  it("never retries a timeout or a lost connection: the retry would pay twice", () => {
+    const timeout = new ProviderError("provider_timeout", "slow", null, true);
+    expect(toJobError(timeout)).toBeInstanceOf(UnrecoverableError);
+    const lost = new ProviderError("provider_failed", "reset", null, true);
+    expect(toJobError(lost)).toBeInstanceOf(UnrecoverableError);
+  });
+
+  it("keeps the retries for a provider failure that cannot have been billed", () => {
+    const refused = new ProviderError(
+      "provider_failed",
+      "refused",
+      null,
+      false,
+    );
+    expect(toJobError(refused)).toBe(refused);
   });
 });
