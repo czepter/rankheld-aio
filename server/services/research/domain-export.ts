@@ -44,8 +44,9 @@ export type DomainExportInput = (DomainKeywordsInput & DomainPagesInput) & {
 
 /**
  * The export of the rows already loaded for the current filter and sort. Every
- * loaded page is read from the cache with `maxCostUsd: 0`, so an export can
- * never spend money: a page that has expired is 409 `result_expired`.
+ * loaded page is read from what is stored, expired or not, so an export can
+ * never spend money: a page that is gone is 409 `result_expired`. The file
+ * name carries the date of the oldest page.
  * `total` is what the filter matches at the provider, so the menu can say
  * "Exportiert die geladenen 300 von 4.812 Zeilen."
  */
@@ -99,7 +100,7 @@ export async function exportDomainTable(
       input.table === "keywords"
         ? domainKeywordsTable.key
         : domainPagesTable.key,
-      new Date().toISOString().slice(0, 10),
+      loaded.fetchedAt.toISOString().slice(0, 10),
       null,
       input.format,
     ),

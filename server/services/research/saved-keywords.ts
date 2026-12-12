@@ -135,8 +135,12 @@ function tableCandidates(
   keywords: string[],
 ): SaveCandidates {
   const { locationCode, languageCode, nationalLocationCode } = table.market;
+  // A keyword on two pages or blocks takes the figures measured last: the map
+  // keeps what was set last.
   const shown = new Map(
-    table.rows.map((row) => [normalizeSerpKeyword(row.keyword), row]),
+    [...table.rows]
+      .sort((a, b) => a.fetchedAt.getTime() - b.fetchedAt.getTime())
+      .map((row) => [normalizeSerpKeyword(row.keyword), row]),
   );
   return {
     source,
@@ -167,8 +171,9 @@ type SaveResolvers = {
 const SAVE_RESOLVERS: SaveResolvers = {
   /**
    * A keyword of a research result is saved in the market it was researched
-   * in. Its metrics come from the provider cache (never a paid call, never the
-   * browser's numbers); an expired result saves the keywords without them.
+   * in. Its metrics come from the stored answer (never a paid call, never the
+   * browser's numbers) with the date they were measured; a result that is gone
+   * saves the keywords without them.
    */
   research: async (actor, project, from, keywords) => {
     const search = await researchSearchRepo.findByCuid(project.id, from.searchCuid);

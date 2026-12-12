@@ -18,6 +18,7 @@ import {
   setDataForSeoTransport,
   type DataForSeoTransport,
 } from "#server/infra/provider/dataforseo-http";
+import { ageAnswers, storedFetchTimes } from "#server/test/age-answers";
 import {
   makeDailyQuery,
   makeGscProperty,
@@ -2111,6 +2112,160 @@ describeIntegration("domain research", () => {
             "(?i)(?:%C3%9Cber%20Uns|Über Uns|Über%20Uns)",
           ]);
         });
+      });
+    });
+  });
+
+  describe("old results stay viewable", () => {
+    const table = { sort: { key: "traffic", dir: "desc" as const }, pageSize: 50 };
+    const runAll = async () => {
+      const { owner, project } = await setup();
+      const overview = await domain.getDomainOverview(owner.id, project.cuid, req());
+      const keywords = await domain.listDomainKeywords(owner.id, project.cuid, req(table));
+      const pages = await domain.listDomainPages(owner.id, project.cuid, req());
+      await ageAnswers();
+      return { owner, project, overview, keywords, pages };
+    };
+    const reopen = (ownerId: string, projectCuid: string, over: Record<string, unknown>) =>
+      domain.reopenDomainResearch(ownerId, projectCuid, { ...req(), kind: "overview", ...over });
+
+    it("reopens the overview and both tables after the cache time, stale, without a call", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, overview, keywords, pages } = await runAll();
+        const [oldest] = await storedFetchTimes();
+        expect([overview.stale, keywords.stale, pages.stale]).toEqual([false, false, false]);
+        const calls = sent.length;
+        const ledger = (await db.select().from(providerCostEntries)).length;
+
+        const again = {
+          overview: await reopen(owner.id, project.cuid, {}),
+          keywords: await reopen(owner.id, project.cuid, { kind: "keywords", ...table }),
+          pages: await reopen(owner.id, project.cuid, { kind: "pages" }),
+        };
+
+        expect(again.overview).toMatchObject({
+          stale: true,
+          cached: true,
+          costUsd: 0,
+          fetchedAt: oldest,
+          estimatedTraffic: overview.estimatedTraffic,
+          searchCuid: overview.searchCuid,
+        });
+        expect(again.keywords).toMatchObject({ stale: true, costUsd: 0, rows: keywords.rows, total: keywords.total });
+        expect(again.pages).toMatchObject({ stale: true, costUsd: 0, rows: pages.rows, total: pages.total });
+        expect(sent).toHaveLength(calls);
+        expect(await db.select().from(providerCostEntries)).toHaveLength(ledger);
+        const [entry] = await history.listSearches(owner.id, project.cuid, "domain");
+        expect(entry!.viewable).toBe(true);
+      });
+    });
+
+    it("never prices an expired answer at zero and pays each call again", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await runAll();
+        const calls = sent.length;
+
+        for (const kind of ["overview", "keywords", "pages"] as const) {
+          const estimate = await domain.estimateDomainRequest(owner.id, project.cuid, {
+            ...req(kind === "keywords" ? table : {}),
+            kind,
+          });
+          expect(estimate.cached, kind).toBe(false);
+          expect(estimate.expectedUsd, kind).toBeGreaterThan(0);
+        }
+        const fresh = await domain.getDomainOverview(owner.id, project.cuid, req());
+
+        expect(fresh).toMatchObject({ cached: false, stale: false });
+        expect(sent).toHaveLength(calls + 1);
+        expect(await reopen(owner.id, project.cuid, {})).toMatchObject({ stale: false });
+        // The other tables keep their own, older date.
+        expect(await reopen(owner.id, project.cuid, { kind: "pages" })).toMatchObject({ stale: true });
+      });
+    });
+
+    it("keeps the old result readable when the refresh fails", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, overview } = await runAll();
+        setDataForSeoTransport(async () => {
+          throw new DataForSeoTransportError("connection", "offline", null, "/");
+        });
+
+        await expect(domain.getDomainOverview(owner.id, project.cuid, req())).rejects.toThrow();
+
+        expect(await reopen(owner.id, project.cuid, {})).toMatchObject({
+          stale: true,
+          estimatedTraffic: overview.estimatedTraffic,
+        });
+      });
+    });
+
+    it("keeps the date of every page apart", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await domain.listDomainKeywords(owner.id, project.cuid, req({ ...table, page: 1 }));
+        await ageAnswers();
+        await domain.listDomainKeywords(owner.id, project.cuid, req({ ...table, page: 2 }));
+
+        const first = await reopen(owner.id, project.cuid, { kind: "keywords", ...table, page: 1 });
+        const second = await reopen(owner.id, project.cuid, { kind: "keywords", ...table, page: 2 });
+
+        expect([first.stale, second.stale]).toEqual([true, false]);
+        expect(first.fetchedAt < second.fetchedAt).toBe(true);
+      });
+    });
+
+    it("says result_expired for an answer that is not stored, and hides it from another project", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await runAll();
+        const other = await makeProject({ userId: owner.id });
+        const calls = sent.length;
+
+        await expect(reopen(owner.id, project.cuid, { target: "other.example" })).rejects.toMatchObject({
+          statusCode: 409,
+          data: { code: "result_expired" },
+        });
+        await expect(reopen(owner.id, other.cuid, {})).rejects.toMatchObject({
+          statusCode: 409,
+          data: { code: "result_expired" },
+        });
+        const stranger = await makeUser();
+        await expect(reopen(stranger.id, project.cuid, {})).rejects.toMatchObject({ statusCode: 404 });
+        expect(sent).toHaveLength(calls);
+      });
+    });
+
+    it("exports old pages with the date of the data, and saves without overwriting newer metrics", async () => {
+      await withCleanDb(async () => {
+        const { owner, project, keywords } = await runAll();
+        const [oldest] = await storedFetchTimes();
+        const calls = sent.length;
+
+        const file = await exporter.exportDomainTable(owner.id, project.cuid, {
+          ...req(table),
+          table: "keywords",
+          pages: [1],
+          format: "csv",
+          locale: "en",
+        });
+        expect(file.rows).toBe(keywords.rows.length);
+        expect(file.fileName).toContain(`-${oldest!.slice(0, 10)}.csv`);
+
+        const keyword = keywords.rows[0]!.keyword;
+        const save = () =>
+          saved.saveKeywords(owner.id, project.cuid, {
+            from: { kind: "domain", ...req(table), pages: [1] },
+            keywords: [keyword],
+          });
+        expect(await save()).toEqual({ created: 1, updated: 0, withoutMetrics: 0 });
+        const [old] = await db.select().from(projectKeywordMetrics);
+        expect(old!.fetchedAt.getTime()).toBeLessThan(Date.now() - 2 * 86_400_000);
+
+        const newer = new Date();
+        await db.update(projectKeywordMetrics).set({ volume: 7, fetchedAt: newer });
+        await save();
+        const [kept] = await db.select().from(projectKeywordMetrics);
+        expect(kept).toMatchObject({ volume: 7, fetchedAt: newer });
+        expect(sent).toHaveLength(calls);
       });
     });
   });
