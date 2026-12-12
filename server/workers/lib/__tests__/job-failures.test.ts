@@ -114,6 +114,11 @@ describe("toJobError — provider calls that may have been billed", () => {
     expect(toJobError(lost)).toBeInstanceOf(UnrecoverableError);
   });
 
+  it("keeps the retries for a rate limit: the same job succeeds after the backoff", () => {
+    const limited = new ProviderError("provider_rate_limited", "429", 429);
+    expect(toJobError(limited)).toBe(limited);
+  });
+
   it("keeps the retries for a provider failure that cannot have been billed", () => {
     const refused = new ProviderError(
       "provider_failed",

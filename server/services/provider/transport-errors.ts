@@ -5,6 +5,18 @@ import {
 } from "#server/services/provider/errors";
 
 /**
+ * HTTP errors a gateway or proxy produces after it may have passed the request
+ * on: the provider can have processed and billed it although the answer says
+ * otherwise. Every other error status (400, 401, 402, 429, 500, 503) is the
+ * provider refusing before it did any work.
+ */
+const POSSIBLY_BILLED_HTTP_STATUSES = new Set([408, 502, 504]);
+
+export function isPossiblyBilledHttpStatus(status: number | null): boolean {
+  return status !== null && POSSIBLY_BILLED_HTTP_STATUSES.has(status);
+}
+
+/**
  * Translates a transport failure into the gateway's error. A `ProviderError`
  * passes through; anything that is not a transport error is returned as is, so
  * a caller can `throw toProviderError(error)` in every catch block.
@@ -25,7 +37,7 @@ export function toProviderError(error: unknown): unknown {
         classifyHttpStatus(error.httpStatus ?? 0),
         error.message,
         error.httpStatus,
-        false,
+        isPossiblyBilledHttpStatus(error.httpStatus),
       );
     case "connection":
       // Failed before the request was sent: cannot have been billed.
