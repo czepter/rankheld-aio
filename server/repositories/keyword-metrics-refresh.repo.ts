@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, lt, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -9,6 +9,17 @@ import {
 export type KeywordMetricsRefreshRow =
   typeof keywordMetricsRefreshes.$inferSelect;
 export type { KeywordMetricsRefreshBatch };
+
+/** A run without its plan: what progress polling and the DTO need. */
+export type KeywordMetricsRefreshProgressRow = Omit<
+  KeywordMetricsRefreshRow,
+  "batches"
+>;
+
+// The plan (`batches`) can hold thousands of keywords; polling never loads it.
+const { batches: _batches, ...PROGRESS_COLUMNS } = getTableColumns(
+  keywordMetricsRefreshes,
+);
 
 export type NewRefresh = {
   projectId: number;
@@ -26,12 +37,12 @@ export type NewRefresh = {
  */
 export async function insertIfNoneOpen(
   run: NewRefresh,
-): Promise<KeywordMetricsRefreshRow | null> {
+): Promise<KeywordMetricsRefreshProgressRow | null> {
   const [row] = await db
     .insert(keywordMetricsRefreshes)
     .values(run)
     .onConflictDoNothing()
-    .returning();
+    .returning(PROGRESS_COLUMNS);
   return row ?? null;
 }
 
@@ -48,9 +59,9 @@ export async function findById(
 
 export async function findOpen(
   projectId: number,
-): Promise<KeywordMetricsRefreshRow | null> {
+): Promise<KeywordMetricsRefreshProgressRow | null> {
   const [row] = await db
-    .select()
+    .select(PROGRESS_COLUMNS)
     .from(keywordMetricsRefreshes)
     .where(
       and(
@@ -65,11 +76,11 @@ export async function findOpen(
 /** The open run, else the newest one. */
 export async function findCurrent(
   projectId: number,
-): Promise<KeywordMetricsRefreshRow | null> {
+): Promise<KeywordMetricsRefreshProgressRow | null> {
   const open = await findOpen(projectId);
   if (open) return open;
   const [row] = await db
-    .select()
+    .select(PROGRESS_COLUMNS)
     .from(keywordMetricsRefreshes)
     .where(eq(keywordMetricsRefreshes.projectId, projectId))
     .orderBy(desc(keywordMetricsRefreshes.id))
@@ -159,13 +170,15 @@ export async function finish(
     errorCode: string | null;
     failedDelta?: number;
   },
-): Promise<KeywordMetricsRefreshRow | null> {
+): Promise<KeywordMetricsRefreshProgressRow | null> {
   const [row] = await db
     .update(keywordMetricsRefreshes)
     .set({
       status: result.status,
       errorCode: result.errorCode,
       inFlightBatch: null,
+      // A finished run keeps no plan: nothing reads it again.
+      batches: [],
       failed: sql`${keywordMetricsRefreshes.failed} + ${result.failedDelta ?? 0}`,
       finishedAt: sql`now()`,
       updatedAt: sql`now()`,
@@ -177,7 +190,7 @@ export async function finish(
         ...(token ? [eq(keywordMetricsRefreshes.workerToken, token)] : []),
       ),
     )
-    .returning();
+    .returning(PROGRESS_COLUMNS);
   return row ?? null;
 }
 
@@ -195,6 +208,7 @@ export async function failStale(
     .set({
       status: "failed",
       errorCode: "abandoned",
+      batches: [],
       finishedAt: sql`now()`,
       updatedAt: sql`now()`,
     })

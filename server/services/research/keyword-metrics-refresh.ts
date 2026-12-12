@@ -5,7 +5,7 @@ import { componentLogger } from "#server/infra/logger";
 import * as keywordMetricsRefreshRepo from "#server/repositories/keyword-metrics-refresh.repo";
 import type {
   KeywordMetricsRefreshBatch,
-  KeywordMetricsRefreshRow,
+  KeywordMetricsRefreshProgressRow,
 } from "#server/repositories/keyword-metrics-refresh.repo";
 import * as projectKeywordMetricRepo from "#server/repositories/project-keyword-metric.repo";
 import type { ProjectRow } from "#server/repositories/project.repo";
@@ -31,6 +31,7 @@ import type {
   ProviderKeywordRow,
 } from "#server/services/provider/calls/keyword-research-parse";
 import { assertProviderConfigured } from "#server/services/provider/configured";
+import { ProviderError } from "#server/services/provider/errors";
 import type { ProviderCallContext } from "#server/services/provider/types";
 import { checkSpend } from "#server/services/spend/check";
 import { queues } from "#server/workers/queues";
@@ -48,11 +49,11 @@ import {
   ADS_VOLUME_KEYWORDS_PER_CALL,
 } from "~~/shared/utils/serp-cost-prices";
 import {
-  MAX_SAVED_KEYWORDS_PER_REQUEST,
   METRICS_FRESH_HOURS,
 } from "~~/shared/utils/saved-keywords";
 
 import { resolveMarket } from "./keyword-research-input";
+import { assertIds } from "./saved-keywords";
 
 const log = componentLogger("keywordMetricsRefresh");
 
@@ -238,10 +239,11 @@ async function estimatePlan(
       assumptions.set(`${assumption.key}${JSON.stringify(assumption.params ?? {})}`, assumption);
     }
   };
-  // A refresh always asks the provider (`cache: "refresh"`), so the estimate is
-  // the price of the call. `estimate()` reports 0 when an identical answer is
-  // cached; a refresh batch only repeats a cached one when its keywords' metrics
-  // were deleted within 24 hours, and the per-call `maxCostUsd` still holds.
+  // The run sends every call through the cache (no `cache: "refresh"`), so a
+  // call whose answer is cached costs nothing and `estimate()` says so. The
+  // cache lives 24 hours, as long as a metric counts as fresh: a cached answer
+  // is never older than what the plan skips. The cache can expire before the
+  // job runs; the per-call ceiling and the spend limits hold then.
   for (const batch of plan.batches) {
     const calls = callsOf(batch);
     if (calls.overview) add(await fetchKeywordOverview.estimate(ctx, calls.overview));
@@ -270,13 +272,7 @@ async function resolveKeys(
     if (ids.length === 0) {
       throw new ServiceError(400, "A selection needs ids", { code: "ids_required" });
     }
-    if (ids.length > MAX_SAVED_KEYWORDS_PER_REQUEST) {
-      throw new ServiceError(
-        400,
-        `At most ${MAX_SAVED_KEYWORDS_PER_REQUEST} ids per request`,
-        { code: "too_many_ids" },
-      );
-    }
+    assertIds(ids);
   }
   return input.target === "saved"
     ? savedKeywordRepo.listMarketKeys(project.id, ids)
@@ -307,7 +303,7 @@ export async function estimateRefreshForKeys(
 // Start
 // ---------------------------------------------------------------------------
 
-export function toRunDto(row: KeywordMetricsRefreshRow): RefreshRunDto {
+export function toRunDto(row: KeywordMetricsRefreshProgressRow): RefreshRunDto {
   return {
     cuid: row.cuid,
     target: row.target as RefreshTarget,
@@ -331,7 +327,7 @@ function refreshOpenError(): ServiceError {
 async function publishRun(
   projectId: number,
   row: Pick<
-    KeywordMetricsRefreshRow,
+    KeywordMetricsRefreshProgressRow,
     "cuid" | "status" | "done" | "total" | "failed"
   >,
 ): Promise<void> {
@@ -372,13 +368,13 @@ export async function checkRefresh(
 
   await keywordMetricsRefreshRepo.failStale(project.id, REFRESH_STALE_MINUTES);
   if (await keywordMetricsRefreshRepo.findOpen(project.id)) throw refreshOpenError();
-  if (estimate.maxUsd > 0) {
-    assertProviderConfigured();
-    await checkSpend(spendContext(actor, project), estimate, {
-      maxCostUsd: options.maxCostUsd,
-      class: "adhoc",
-    });
-  }
+  // Also when everything is cached and the estimate is 0: the cache may
+  // expire before the job runs, and then a paid call is possible.
+  assertProviderConfigured();
+  await checkSpend(spendContext(actor, project), estimate, {
+    maxCostUsd: options.maxCostUsd,
+    class: "adhoc",
+  });
   return { plan, estimate };
 }
 
@@ -469,12 +465,17 @@ export async function getMetricsRefresh(
 export type RefreshDependencies = {
   sleep: (ms: number) => Promise<unknown>;
   publish: typeof publishRun;
+  /** Waits for a throttled call before the run gives up. */
+  maxBusyWaits: number;
 };
 
 const defaultDependencies: RefreshDependencies = {
   sleep: (ms) => sleepMs(ms),
   publish: publishRun,
+  maxBusyWaits: BUSY_MAX_WAITS,
 };
+
+const BUSY_CODES = ["provider_busy", "provider_rate_limited"];
 
 /** Errors that end the run: every further batch would fail the same way. */
 function stopsRun(error: ServiceError): boolean {
@@ -484,28 +485,38 @@ function stopsRun(error: ServiceError): boolean {
     code === "spend_limit_reached" ||
     code === "cost_above_max" ||
     code === "provider_not_configured" ||
-    code === "provider_out_of_balance"
+    code === "provider_out_of_balance" ||
+    // The waits are used up: the provider is not answering this run.
+    (code !== null && BUSY_CODES.includes(code))
   );
 }
 
 /**
- * The provider throttles live Google Ads calls. A throttled call was not sent,
- * so it is waited for and sent again; it is not a failure and never billed.
+ * The provider throttles live calls (busy, or a rate limit). A throttled call
+ * was not sent, so it is waited for and sent again; it is not a failure and
+ * never billed.
  */
 function isBusy(error: unknown): boolean {
-  return error instanceof ServiceError && error.data?.code === "provider_busy";
+  return (
+    error instanceof ServiceError &&
+    typeof error.data?.code === "string" &&
+    BUSY_CODES.includes(error.data.code)
+  );
 }
 
 class OutcomeUnknown extends Error {}
 
-type CallResult<D> = { data: D; costUsd: number; fetchedAt: Date };
+/** What the calls of one batch cost so far, and the oldest answer they used. */
+type Spent = { usd: number; fetchedAt: Date | null };
 
 /**
- * One call of a batch. Normally: the gateway call with `cache: "refresh"`,
- * waiting while the provider is busy. When the batch was left in flight by a
- * delivery that died, the call may have been billed already and is NEVER sent
- * again: the cached answer of that call is used when it is newer than the run,
- * otherwise the outcome is unknown and the batch fails.
+ * One call of a batch, through the cache: a cached answer is free and keeps
+ * its own `fetchedAt`. Waits while the provider is busy. A call that failed
+ * with a possibly billed request is counted at its estimate, as the gateway
+ * books it. When the batch was left in flight by a delivery that died, the
+ * call may have been billed already and is NEVER sent again: the cached answer
+ * of that call is used when it is newer than the run, otherwise the outcome is
+ * unknown and the batch fails.
  */
 async function callOnce<P, D>(
   fn: ProviderCallFunction<P, D>,
@@ -514,23 +525,36 @@ async function callOnce<P, D>(
   options: { maxCostUsd?: number; resumeSince: Date | null },
   deps: RefreshDependencies,
   touch: () => Promise<boolean>,
-): Promise<CallResult<D>> {
+  spent: Spent,
+): Promise<D> {
+  const take = (costUsd: number, fetchedAt: Date) => {
+    spent.usd += costUsd;
+    if (!spent.fetchedAt || fetchedAt < spent.fetchedAt) spent.fetchedAt = fetchedAt;
+  };
   if (options.resumeSince) {
     const hit = await fn.peek(ctx, params);
     if (hit && hit.fetchedAt.getTime() >= options.resumeSince.getTime()) {
-      return { data: hit.data, costUsd: 0, fetchedAt: hit.fetchedAt };
+      // The dead delivery paid for it: count what it cost.
+      take(hit.costUsd, hit.fetchedAt);
+      return hit.data;
     }
     throw new OutcomeUnknown("a possibly billed call is not sent twice");
   }
   for (let waits = 0; ; waits += 1) {
     try {
-      const result = await fn(ctx, params, {
-        cache: "refresh",
-        ...(options.maxCostUsd !== undefined ? { maxCostUsd: options.maxCostUsd } : {}),
-      });
-      return { data: result.data, costUsd: result.costUsd, fetchedAt: result.fetchedAt };
+      const result = await fn(
+        ctx,
+        params,
+        options.maxCostUsd !== undefined ? { maxCostUsd: options.maxCostUsd } : undefined,
+      );
+      take(result.costUsd, result.fetchedAt);
+      return result.data;
     } catch (error) {
-      if (!isBusy(error) || waits >= BUSY_MAX_WAITS) throw error;
+      if (error instanceof ProviderError && error.possiblyBilled) {
+        const estimate = await fn.estimate(ctx, params).catch(() => null);
+        spent.usd += roundLedgerUsd(estimate?.expectedUsd ?? 0);
+      }
+      if (!isBusy(error) || waits >= deps.maxBusyWaits) throw error;
       await deps.sleep(BUSY_WAIT_MS);
       // The run is alive while it waits: keep it from looking abandoned.
       if (!(await touch())) throw new OutcomeUnknown("another delivery owns the run");
@@ -540,7 +564,11 @@ async function callOnce<P, D>(
 
 type MetricsWrite = Parameters<typeof projectKeywordMetricRepo.upsertMany>[0][number];
 
-/** Calls the provider for one batch and builds its metric rows. Writes nothing. */
+/**
+ * Calls the provider for one batch and builds its metric rows. Writes nothing.
+ * `spent` is filled call by call, so the caller knows what the batch cost even
+ * when a later call of it fails.
+ */
 async function fetchBatch(
   batch: KeywordMetricsRefreshBatch,
   ctx: ProviderCallContext,
@@ -548,44 +576,40 @@ async function fetchBatch(
   options: { maxCostUsd?: number; resumeSince: Date | null },
   deps: RefreshDependencies,
   touch: () => Promise<boolean>,
-): Promise<{ rows: MetricsWrite[]; costUsd: number }> {
+  spent: Spent,
+): Promise<MetricsWrite[]> {
   const calls = callsOf(batch);
-  let costUsd = 0;
-  let fetchedAt: Date | null = null;
-  const track = (result: CallResult<unknown>) => {
-    costUsd += result.costUsd;
-    if (!fetchedAt || result.fetchedAt < fetchedAt) fetchedAt = result.fetchedAt;
-  };
 
   const overview = new Map<string, ProviderKeywordRow>();
   if (calls.overview) {
-    const result = await callOnce<unknown, KeywordListAnswer>(
+    const answer = await callOnce<unknown, KeywordListAnswer>(
       fetchKeywordOverview as ProviderCallFunction<unknown, KeywordListAnswer>,
       ctx,
       { ...calls.overview, clickstream: false },
-      { ...options, maxCostUsd: remaining(options.maxCostUsd, costUsd) },
+      { ...options, maxCostUsd: remaining(options.maxCostUsd, spent.usd) },
       deps,
       touch,
+      spent,
     );
-    track(result);
-    for (const row of result.data.rows) overview.set(row.normalizedKeyword, row);
+    for (const row of answer.rows) overview.set(row.normalizedKeyword, row);
   }
   const ads = new Map<string, AdsKeywordRow>();
   if (calls.ads) {
-    const result = await callOnce<unknown, AdsKeywordRow[]>(
+    const answer = await callOnce<unknown, AdsKeywordRow[]>(
       fetchAdsSearchVolume as ProviderCallFunction<unknown, AdsKeywordRow[]>,
       ctx,
       calls.ads,
-      { ...options, maxCostUsd: remaining(options.maxCostUsd, costUsd) },
+      { ...options, maxCostUsd: remaining(options.maxCostUsd, spent.usd) },
       deps,
       touch,
+      spent,
     );
-    track(result);
-    for (const row of result.data) ads.set(row.normalizedKeyword, row);
+    for (const row of answer) ads.set(row.normalizedKeyword, row);
   }
 
-  const at = fetchedAt ?? new Date();
-  const rows = batch.keywords.map((keyword): MetricsWrite => {
+  // The answer's own age, not now: a cached answer is as old as it is.
+  const at = spent.fetchedAt ?? new Date();
+  return batch.keywords.map((keyword): MetricsWrite => {
     const labs = overview.get(keyword);
     const local = batch.coverage === "basic" || batch.isLocal;
     // City, region and basic markets take volume, CPC and competition from the
@@ -609,11 +633,45 @@ async function fetchBatch(
       fetchedAt: at,
     };
   });
-  return { rows, costUsd };
 }
 
 function remaining(maxCostUsd: number | undefined, spent: number): number | undefined {
   return maxCostUsd === undefined ? undefined : Math.max(0, maxCostUsd - spent);
+}
+
+/**
+ * Rows a batch may write. A keyword that left the saved list and the
+ * trackings while its batch was in flight gets no row (nothing would ever
+ * clean it up), and a row never replaces newer metrics.
+ */
+async function writableRows(
+  projectId: number,
+  batch: KeywordMetricsRefreshBatch,
+  rows: MetricsWrite[],
+  existing: Map<string, Date>,
+): Promise<MetricsWrite[]> {
+  const normalized = rows.map((row) => row.normalizedKeyword);
+  const [saved, tracked] = await Promise.all([
+    savedKeywordRepo.listSavedInMarket(
+      projectId,
+      batch.locationCode,
+      batch.languageCode,
+      normalized,
+    ),
+    trackedKeywordRepo.listTrackedInMarket(
+      projectId,
+      batch.locationCode,
+      batch.languageCode,
+      normalized,
+    ),
+  ]);
+  return rows.filter((row) => {
+    if (!saved.has(row.normalizedKeyword) && !tracked.has(row.normalizedKeyword)) {
+      return false;
+    }
+    const kept = existing.get(row.normalizedKeyword);
+    return !(kept && row.fetchedAt && kept.getTime() > row.fetchedAt.getTime());
+  });
 }
 
 /**
@@ -622,9 +680,12 @@ function remaining(maxCostUsd: number | undefined, spent: number): number | unde
  * batch. The batch that was in flight when a delivery died is never sent a
  * second time (see `callOnce`).
  *
- * A batch that fails counts its keywords as failed and the run goes on; an
- * error that every batch would hit (limit reached, balance, project gone) ends
- * the run with that code and counts the rest as failed. A throttled call waits.
+ * Right before a batch is sent, keywords whose metrics are fresh by now (a
+ * run that finished in between) are left out. A batch that fails counts its
+ * keywords as failed and the run goes on; what it already spent counts toward
+ * the run's cost either way. An error that every batch would hit (limit
+ * reached, balance, a provider that stays busy) ends the run with that code
+ * and counts the rest as failed.
  */
 export async function runKeywordMetricsRefresh(
   runId: number,
@@ -649,6 +710,7 @@ export async function runKeywordMetricsRefresh(
     return finished ? toRunDto(finished) : null;
   }
   const ctx = callContext(actor, project.cuid);
+  const progress = { done: run.done, failed: run.failed, cost: run.costUsd };
   const snapshot = () => ({
     cuid: run.cuid,
     status: "running" as const,
@@ -656,13 +718,12 @@ export async function runKeywordMetricsRefresh(
     total: run.total,
     failed: progress.failed,
   });
-  const progress = { done: run.done, failed: run.failed, cost: run.costUsd };
   let stopCode: string | null = null;
-  const touch = () => keywordMetricsRefreshRepo.markInFlight(run.id, token, current);
   let current = run.nextBatch;
+  const touch = () => keywordMetricsRefreshRepo.markInFlight(run.id, token, current);
 
   for (; current < run.batches.length; current += 1) {
-    const batch = run.batches[current]!;
+    const planned = run.batches[current]!;
     const resumeSince =
       run.inFlightBatch === current ? (run.startedAt ?? new Date(0)) : null;
     if (!(await keywordMetricsRefreshRepo.markInFlight(run.id, token, current))) {
@@ -670,24 +731,49 @@ export async function runKeywordMetricsRefresh(
     }
     let doneDelta = 0;
     let failedDelta = 0;
-    let costDelta = 0;
+    const spent: Spent = { usd: 0, fetchedAt: null };
     try {
-      const { rows, costUsd } = await fetchBatch(
-        batch,
-        ctx,
-        project.id,
-        {
-          maxCostUsd: remaining(run.maxCostUsd ?? undefined, progress.cost),
-          resumeSince,
-        },
-        deps,
-        touch,
+      const existing = new Map(
+        (
+          await projectKeywordMetricRepo.listForKeywords(
+            project.id,
+            planned.locationCode,
+            planned.languageCode,
+            planned.keywords,
+          )
+        ).map((row) => [row.normalizedKeyword, row.fetchedAt]),
       );
-      await projectKeywordMetricRepo.upsertMany(rows);
-      doneDelta = batch.keywords.length;
-      costDelta = costUsd;
+      // A batch that was in flight keeps its exact keywords: its call is looked
+      // up in the cache by them.
+      const freshAfter = Date.now() - METRICS_FRESH_HOURS * 3600_000;
+      const batch = resumeSince
+        ? planned
+        : {
+            ...planned,
+            keywords: planned.keywords.filter((keyword) => {
+              const at = existing.get(keyword);
+              return !(at && at.getTime() > freshAfter);
+            }),
+          };
+      if (batch.keywords.length > 0) {
+        const rows = await fetchBatch(
+          batch,
+          ctx,
+          project.id,
+          {
+            maxCostUsd: remaining(run.maxCostUsd ?? undefined, progress.cost),
+            resumeSince,
+          },
+          deps,
+          touch,
+          spent,
+        );
+        const writable = await writableRows(project.id, batch, rows, existing);
+        if (writable.length > 0) await projectKeywordMetricRepo.upsertMany(writable);
+      }
+      doneDelta = planned.keywords.length;
     } catch (error) {
-      failedDelta = batch.keywords.length;
+      failedDelta = planned.keywords.length;
       if (error instanceof ServiceError && stopsRun(error)) {
         stopCode = typeof error.data?.code === "string" ? error.data.code : `http_${error.statusCode}`;
       } else if (error instanceof OutcomeUnknown) {
@@ -696,6 +782,8 @@ export async function runKeywordMetricsRefresh(
         log.warn({ err: error, runId, batch: current }, "metric batch failed");
       }
     }
+    // What the batch spent counts whether it succeeded or not.
+    const costDelta = roundLedgerUsd(spent.usd);
     progress.done += doneDelta;
     progress.failed += failedDelta;
     progress.cost += costDelta;
