@@ -421,6 +421,13 @@
       "when": 1788200000024,
       "tag": "0059_serp_ai_overview_sections",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1788200000025,
+      "tag": "0060_project_google_business_name",
+      "breakpoints": true
     }
   ]
 }
