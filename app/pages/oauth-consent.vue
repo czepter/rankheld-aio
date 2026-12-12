@@ -39,7 +39,8 @@ const requestedScopes = computed(() =>
 const SCOPE_LABELS: Record<string, string> = {
   "rankheld:project:read": "Read your projects and SEO data",
   "rankheld:analysis:read": "Read Core Web Vitals and performance analysis",
-  "rankheld:analytics:read": "Read the Google Analytics data of your projects",
+  "rankheld:analytics:read":
+    "Read the analytics data of your projects (Google Analytics, Matomo, Plausible or Umami)",
   "rankheld:annotation:write": "Create and edit performance annotations",
   "rankheld:context:write": "Create and edit project agent context",
   "rankheld:keyword:write":

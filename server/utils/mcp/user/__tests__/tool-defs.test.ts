@@ -1,6 +1,12 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it, vi } from "vitest";
 
-import { RANKHELD_USER_TOOL_DEFS, userAuthFromCtx } from "../tool-defs";
+import {
+  RANKHELD_USER_MCP_INSTRUCTIONS,
+  RANKHELD_USER_TOOL_DEFS,
+  userAuthFromCtx,
+} from "../tool-defs";
 import {
   wrapTool,
   type ToolRunContext,
@@ -204,6 +210,22 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
         ],
         isError: true,
       });
+    },
+  );
+});
+
+describe("texts about the analytics scope", () => {
+  const consentPage = readFileSync(
+    new URL("../../../../../app/pages/oauth-consent.vue", import.meta.url),
+    "utf8",
+  );
+  const label = /"rankheld:analytics:read":\s*"([^"]+)"/.exec(consentPage)?.[1];
+
+  it.each(["Google Analytics", "Matomo", "Plausible", "Umami"])(
+    "name %s",
+    (source) => {
+      expect(RANKHELD_USER_MCP_INSTRUCTIONS).toContain(source);
+      expect(label).toContain(source);
     },
   );
 });
