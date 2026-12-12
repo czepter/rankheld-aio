@@ -38,6 +38,10 @@ const { t } = useI18n();
 const VISIBLE = 20;
 const showAll = ref(false);
 const sortMode = ref<SortMode>("gap");
+const sortOptions = computed(() => [
+  { value: "gap", label: t("detail.competitor.sort.gap") },
+  { value: "volume", label: t("detail.competitor.sort.volume") },
+]);
 
 // Same join the keywords page uses: match the ranking URL against the
 // project's known pages so the cell can link inward (/onpage/pages/:cuid)
@@ -129,20 +133,12 @@ function barText(row: (typeof tableRows.value)[number]) {
           )
         }}
       </span>
-      <label
-        class="inline-flex h-8 max-w-full items-center gap-2 rounded-md bg-raised pr-1 pl-3 text-[13.5px] text-fg-3"
-      >
-        {{ $t("detail.competitor.sortLabel") }}
-        <select
-          v-model="sortMode"
-          class="h-7 min-w-0 cursor-pointer rounded-[6px] bg-raised text-fg"
-        >
-          <option value="gap">{{ $t("detail.competitor.sort.gap") }}</option>
-          <option value="volume">
-            {{ $t("detail.competitor.sort.volume") }}
-          </option>
-        </select>
-      </label>
+      <AppFilterSelect
+        :model-value="sortMode"
+        :label="$t('detail.competitor.sortLabel')"
+        :options="sortOptions"
+        @update:model-value="sortMode = $event as SortMode"
+      />
     </div>
 
     <p v-if="sortedRows.length === 0" class="py-3.5 text-sm text-fg-2">

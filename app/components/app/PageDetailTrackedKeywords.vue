@@ -61,10 +61,10 @@ const link = (id: string) =>
         </thead>
         <tbody>
           <tr v-for="row in keywords" :key="row.id">
-            <td>
+            <td class="w-full max-w-0 min-w-[150px]">
               <NuxtLink
                 :to="link(row.id)"
-                class="block max-w-[320px] truncate hover:underline"
+                class="block truncate hover:underline"
                 :title="row.keyword"
               >
                 {{ row.keyword }}

@@ -242,6 +242,9 @@ export const projects = pgTable(
     backlinkArchiveVersion: integer("backlink_archive_version")
       .notNull()
       .default(0),
+    // Name of the Google business profile. Local pack entries link to Google
+    // only, so this is what recognises the project among them.
+    googleBusinessName: text("google_business_name"),
     ...timestamps,
   },
   (table) => ({

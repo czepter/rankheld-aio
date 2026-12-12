@@ -4,3 +4,7 @@ export const MAX_MAX_PAGES = 10_000;
 export const DEFAULT_MAX_PAGES = 50;
 export const MAX_EXCLUDE_PATTERNS = 20;
 export const MAX_EXCLUDE_PATTERN_LENGTH = 200;
+
+/** Past these lengths a search result cuts the title or description off. */
+export const TITLE_MAX_LENGTH = 60;
+export const DESCRIPTION_MAX_LENGTH = 160;

@@ -220,6 +220,16 @@ export async function findOwnProfileUrlsById(
   return rows[0]?.ownProfileUrls ?? [];
 }
 
+export async function updateGoogleBusinessNameById(
+  projectId: number,
+  name: string | null,
+): Promise<void> {
+  await db
+    .update(projects)
+    .set({ googleBusinessName: name })
+    .where(eq(projects.id, projectId));
+}
+
 export async function updateOwnProfileUrlsById(
   projectId: number,
   urls: string[],

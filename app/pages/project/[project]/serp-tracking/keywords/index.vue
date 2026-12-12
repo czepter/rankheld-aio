@@ -142,6 +142,39 @@ const activeView = computed(() =>
   ),
 );
 
+/* "Rankings" or the block matrix; both in the URL, so the overview can link
+   straight to one block. */
+const queryValue = (name: string) => {
+  const value = route.query[name];
+  return (Array.isArray(value) ? value[0] : value) ?? null;
+};
+const layout = computed({
+  get: () => (queryValue("layout") === "blocks" ? "blocks" : "rankings"),
+  set: (value: string) => {
+    router.replace({
+      query: {
+        ...route.query,
+        layout: value === "blocks" ? "blocks" : undefined,
+        block: undefined,
+      },
+    });
+  },
+});
+const blockFilter = computed({
+  get: () => queryValue("block") ?? "all",
+  set: (value: string) => {
+    router.replace({
+      query: { ...route.query, block: value === "all" ? undefined : value },
+    });
+  },
+});
+const layoutOptions = computed(() =>
+  ["rankings", "blocks"].map((value) => ({
+    value,
+    label: t(`serpBlocks.layout.${value}`),
+  })),
+);
+
 function clearView() {
   return router.replace({ query: { ...route.query, view: undefined } });
 }
@@ -299,6 +332,22 @@ function rowHref(row: Record<string, unknown>) {
     `/project/${projectId}/serp-tracking/rankings/${row.id as string}`,
   );
 }
+
+/* Ranked keywords first, like the table's default sort. */
+const matrixRows = computed(() =>
+  visibleKeywords.value
+    .map((keyword) => ({
+      id: keyword.id,
+      keyword: keyword.keyword,
+      position: keyword.position,
+      href: rowHref({ id: keyword.id }),
+    }))
+    .sort(
+      (a, b) =>
+        (a.position ?? UNRANKED_SORT_VALUE) -
+        (b.position ?? UNRANKED_SORT_VALUE),
+    ),
+);
 
 function sortValueFor(row: Record<string, unknown>, columnKey: string) {
   if (columnKey === "position") {
@@ -475,6 +524,12 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
         @reset="resetPopoverFilters"
       />
 
+      <RhSegmented
+        v-model="layout"
+        :options="layoutOptions"
+        :label="$t('serpBlocks.layout.label')"
+      />
+
       <div v-if="activeView">
         <RhButton
           variant="secondary"
@@ -500,147 +555,156 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
         {{ $t("listPages.keywords.optionsFailed") }}
       </p>
 
-      <p
-        v-if="listState === 'ready' && !hasAnyChange"
-        class="text-xs text-muted-foreground"
-      >
-        {{ $t("serp.keywordsPage.deltaColumn.pendingSecondMeasurement") }}
-      </p>
-
-      <AppBudgetExceededNotice
-        v-if="bulkStatus?.kind === 'budget'"
-        :limit-usd="bulkStatus.exceeded.limitUsd"
-        :forecast-after-usd="bulkStatus.exceeded.forecastAfterUsd"
-      />
-      <p
-        v-else-if="bulkStatusMessage"
-        :role="bulkStatus?.kind === 'error' ? 'alert' : 'status'"
-        :class="
-          bulkStatus?.kind === 'error'
-            ? 'text-xs text-destructive'
-            : 'text-xs text-muted-foreground'
-        "
-      >
-        {{ bulkStatusMessage }}
-      </p>
-
-      <AppKeywordBulkActionBar
-        v-if="selectedIds.length > 0"
-        :count="selectedIds.length"
-        :groups="groupsData.groups"
-        :pages="pageOptions.pages"
-        :estimate="bulkEstimate"
-        @assign-group="onBulkGroup"
-        @assign-target-page="onBulkTargetPage"
-        @set-frequency="onBulkFrequency"
-        @set-active="onBulkActive"
-        @clear="selectedIds = []"
+      <AppSerpBlockMatrix
+        v-if="layout === 'blocks'"
+        v-model:block="blockFilter"
+        :project-id="projectId"
+        :keywords="matrixRows"
       />
 
-      <label
-        class="flex w-fit items-center gap-1.5 text-xs text-muted-foreground"
-      >
-        <input
-          type="checkbox"
-          :checked="allVisibleSelected"
-          class="size-4 rounded border-border"
-          @change="toggleAllVisible"
+      <template v-else>
+        <p
+          v-if="listState === 'ready' && !hasAnyChange"
+          class="text-xs text-muted-foreground"
+        >
+          {{ $t("serp.keywordsPage.deltaColumn.pendingSecondMeasurement") }}
+        </p>
+
+        <AppBudgetExceededNotice
+          v-if="bulkStatus?.kind === 'budget'"
+          :limit-usd="bulkStatus.exceeded.limitUsd"
+          :forecast-after-usd="bulkStatus.exceeded.forecastAfterUsd"
         />
-        {{ $t("serp.keywordsPage.selectAllVisible") }}
-      </label>
+        <p
+          v-else-if="bulkStatusMessage"
+          :role="bulkStatus?.kind === 'error' ? 'alert' : 'status'"
+          :class="
+            bulkStatus?.kind === 'error'
+              ? 'text-xs text-destructive'
+              : 'text-xs text-muted-foreground'
+          "
+        >
+          {{ bulkStatusMessage }}
+        </p>
 
-      <!-- Not paginated: "select all visible" means every filtered row. -->
-      <RhListTable
-        :columns="keywordColumns"
-        :rows="keywordRows as unknown as DataRow[]"
-        :state="listState"
-        :page-size="0"
-        :labels="listLabels"
-        :empty-text="emptyText"
-        :row-href="rowHref"
-        link-column-key="keyword"
-        :sort-value-for="sortValueFor"
-        :row-sorts-last="rowSortsLast"
-        :initial-sort="{ columnKey: 'position', direction: 'asc' }"
-      >
-        <template #cell-select="{ row }">
+        <AppKeywordBulkActionBar
+          v-if="selectedIds.length > 0"
+          :count="selectedIds.length"
+          :groups="groupsData.groups"
+          :pages="pageOptions.pages"
+          :estimate="bulkEstimate"
+          @assign-group="onBulkGroup"
+          @assign-target-page="onBulkTargetPage"
+          @set-frequency="onBulkFrequency"
+          @set-active="onBulkActive"
+          @clear="selectedIds = []"
+        />
+
+        <label
+          class="flex w-fit items-center gap-1.5 text-xs text-muted-foreground"
+        >
           <input
             type="checkbox"
-            :checked="selectedIds.includes(row.id as string)"
-            :aria-label="row.keyword as string"
-            class="relative z-10 size-4 rounded border-border"
-            @click.stop
-            @change="toggleRow(row.id as string)"
+            :checked="allVisibleSelected"
+            class="size-4 rounded border-border"
+            @change="toggleAllVisible"
           />
-        </template>
-        <template #cell-keyword="{ row }">
-          <span class="rh-clip-min block">
-            <span class="flex items-center gap-1.5">
-              <span
-                class="rh-clip font-medium text-foreground"
-                :title="row.keyword as string"
-                >{{ row.keyword }}</span
-              >
-              <Icon
-                v-if="row.device === 'mobile'"
-                name="lucide:smartphone"
-                class="size-3 shrink-0 text-muted-foreground"
-                :title="$t('serp.device.mobile')"
-              />
-              <span
-                v-if="showsPausedBadge && (row.active as unknown) === false"
-                class="rounded-full border border-border px-1.5 text-[10px] text-muted-foreground"
-                >{{ $t("serp.keywordsPage.statusFilterPaused") }}</span
-              >
-            </span>
-            <span class="rh-clip text-xs text-muted-foreground">
-              <span
-                :title="(row.locationName as NullableString) ?? undefined"
-                >{{ row.location }}</span
-              >
-              ·
-              {{
-                $t(`serp.keywordsPage.frequencyLabels.${row.fetchFrequency}`)
-              }}
-            </span>
-          </span>
-        </template>
-        <template #cell-position="{ row }">
-          <AppKeywordRankCell
-            :position="row.position as NullableNumber"
-            :pending="row.pending as unknown as boolean"
-          />
-        </template>
-        <template #cell-change="{ row }">
-          <AppRankDeltaCell :change="row.change as NullableNumber" />
-        </template>
-        <template #cell-volume="{ row }">
-          <AppSearchVolumeCell :volume="row.volume as NullableNumber" />
-        </template>
-        <template #cell-rankingPage="{ row }">
-          <div class="rh-clip-box rh-clip-min">
-            <AppRankingPageCell
-              :url="row.rankingUrl as NullableString"
-              :title="row.rankingTitle as NullableString"
-              :to="row.rankingPageTo as NullableString"
-              :cannibalization-urls="row.cannibalizationUrls as string[]"
-              title-in-tooltip
+          {{ $t("serp.keywordsPage.selectAllVisible") }}
+        </label>
+
+        <!-- Not paginated: "select all visible" means every filtered row. -->
+        <RhListTable
+          :columns="keywordColumns"
+          :rows="keywordRows as unknown as DataRow[]"
+          :state="listState"
+          :page-size="0"
+          :labels="listLabels"
+          :empty-text="emptyText"
+          :row-href="rowHref"
+          link-column-key="keyword"
+          :sort-value-for="sortValueFor"
+          :row-sorts-last="rowSortsLast"
+          :initial-sort="{ columnKey: 'position', direction: 'asc' }"
+        >
+          <template #cell-select="{ row }">
+            <input
+              type="checkbox"
+              :checked="selectedIds.includes(row.id as string)"
+              :aria-label="row.keyword as string"
+              class="relative z-10 size-4 rounded border-border"
+              @click.stop
+              @change="toggleRow(row.id as string)"
             />
-          </div>
-        </template>
-        <template #cell-competitor="{ row }">
-          <AppKeywordCompetitorCell
-            :summary="
-              row.competitors as unknown as TrackedKeywordCompetitorSummary
-            "
-          />
-        </template>
-        <template #cell-features="{ row }">
-          <AppKeywordSerpFeatureCell
-            :features="row.features as SerpFeatureFlag[]"
-          />
-        </template>
-      </RhListTable>
+          </template>
+          <template #cell-keyword="{ row }">
+            <span class="rh-clip-min block">
+              <span class="flex items-center gap-1.5">
+                <span
+                  class="rh-clip font-medium text-foreground"
+                  :title="row.keyword as string"
+                  >{{ row.keyword }}</span
+                >
+                <Icon
+                  v-if="row.device === 'mobile'"
+                  name="lucide:smartphone"
+                  class="size-3 shrink-0 text-muted-foreground"
+                  :title="$t('serp.device.mobile')"
+                />
+                <span
+                  v-if="showsPausedBadge && (row.active as unknown) === false"
+                  class="rounded-full border border-border px-1.5 text-[10px] text-muted-foreground"
+                  >{{ $t("serp.keywordsPage.statusFilterPaused") }}</span
+                >
+              </span>
+              <span class="rh-clip text-xs text-muted-foreground">
+                <span
+                  :title="(row.locationName as NullableString) ?? undefined"
+                  >{{ row.location }}</span
+                >
+                ·
+                {{
+                  $t(`serp.keywordsPage.frequencyLabels.${row.fetchFrequency}`)
+                }}
+              </span>
+            </span>
+          </template>
+          <template #cell-position="{ row }">
+            <AppKeywordRankCell
+              :position="row.position as NullableNumber"
+              :pending="row.pending as unknown as boolean"
+            />
+          </template>
+          <template #cell-change="{ row }">
+            <AppRankDeltaCell :change="row.change as NullableNumber" />
+          </template>
+          <template #cell-volume="{ row }">
+            <AppSearchVolumeCell :volume="row.volume as NullableNumber" />
+          </template>
+          <template #cell-rankingPage="{ row }">
+            <div class="rh-clip-box rh-clip-min">
+              <AppRankingPageCell
+                :url="row.rankingUrl as NullableString"
+                :title="row.rankingTitle as NullableString"
+                :to="row.rankingPageTo as NullableString"
+                :cannibalization-urls="row.cannibalizationUrls as string[]"
+                title-in-tooltip
+              />
+            </div>
+          </template>
+          <template #cell-competitor="{ row }">
+            <AppKeywordCompetitorCell
+              :summary="
+                row.competitors as unknown as TrackedKeywordCompetitorSummary
+              "
+            />
+          </template>
+          <template #cell-features="{ row }">
+            <AppKeywordSerpFeatureCell
+              :features="row.features as SerpFeatureFlag[]"
+            />
+          </template>
+        </RhListTable>
+      </template>
     </section>
   </div>
 </template>

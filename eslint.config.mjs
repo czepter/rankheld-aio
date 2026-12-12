@@ -13,6 +13,22 @@ export default withNuxt(
     },
   },
   {
+    // A native <select> opens the operating system's menu, which ignores the
+    // theme. Use the Select components from app/components/ui/select, or
+    // AppFilterSelect / AppActionSelect for a filter or a command.
+    files: ["app/**/*.vue"],
+    rules: {
+      "vue/no-restricted-html-elements": [
+        "error",
+        {
+          element: "select",
+          message:
+            "Use Select from app/components/ui/select (or AppFilterSelect / AppActionSelect), not a native <select>.",
+        },
+      ],
+    },
+  },
+  {
     // Every adapter kind in the codebase, in one block: REST (server/api),
     // MCP and the rest of server/utils, background jobs (server/workers),
     // the two .well-known documents (server/routes) and mail rendering and

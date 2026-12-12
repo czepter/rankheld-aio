@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import {
+  type GroupMemberSort,
+  type GroupMemberSortKey,
+  nextGroupMemberSort,
+  sortGroupMembers,
+} from "~/utils/group-member-sort";
+import {
   DETAIL_TABLE_CLASS,
   formatAveragePosition,
   formatCount,
   formatPercentValue,
 } from "~/utils/detail-format";
 
-/* The members of a group by clicks: a filter, six rows, then all of them. */
+/* The members of a group, by clicks until a header says otherwise: a filter, six rows, then all of them. */
 const props = defineProps<{
   title: string;
   nameLabel: string;
@@ -30,18 +36,41 @@ const VISIBLE = 6;
 const BAR_MAX = 40;
 const filter = ref("");
 const showAll = ref(false);
+const sort = ref<GroupMemberSort>({ key: "clicks", dir: "desc" });
+const toggleSort = (key: GroupMemberSortKey) => {
+  sort.value = nextGroupMemberSort(sort.value, key);
+};
+const arrowIcon = computed(() =>
+  sort.value.dir === "asc" ? "lucide:arrow-up" : "lucide:arrow-down",
+);
+const COLUMNS: Array<{ key: GroupMemberSortKey; label: string }> = [
+  { key: "clicks", label: "detail.metrics.clicks" },
+  { key: "impressions", label: "detail.metrics.impressionsShort" },
+  { key: "ctr", label: "detail.metrics.ctr" },
+  { key: "position", label: "detail.metrics.avgPosition" },
+  { key: "change", label: "detail.metrics.change" },
+];
+const HEAD_BUTTON_CLASS =
+  "inline-flex w-full cursor-pointer items-center gap-1 hover:text-fg";
+const ariaSort = (key: GroupMemberSortKey) =>
+  sort.value.key !== key
+    ? "none"
+    : sort.value.dir === "asc"
+      ? "ascending"
+      : "descending";
 
 const matching = computed(() => {
   const term = filter.value.trim().toLocaleLowerCase("de-DE");
-  return [...props.rows]
-    .filter(
+  return sortGroupMembers(
+    props.rows.filter(
       (row) =>
         !term ||
         `${row.name} ${row.detail ?? ""}`
           .toLocaleLowerCase("de-DE")
           .includes(term),
-    )
-    .sort((a, b) => b.clicks - a.clicks);
+    ),
+    sort.value,
+  );
 });
 const visible = computed(() =>
   showAll.value ? matching.value : matching.value.slice(0, VISIBLE),
@@ -84,28 +113,57 @@ const barWidth = (clicks: number) =>
       {{ $t("detail.group.noFilterHit") }}
     </p>
     <!-- Six columns have to fit the 744px beside the rail at 1440px and 584px
-         at 1280px: tight cells, and a name that takes what the five number
-         columns (about 440px) leave, between 150px and 280px. -->
-    <AppTableScroll v-else class="@container" :label="title">
+         at 1280px: tight cells, and a name column that takes whatever the five
+         number columns leave (never under 150px) and cuts a name only when
+         that is used up. -->
+    <AppTableScroll v-else :label="title">
       <table :class="[DETAIL_TABLE_CLASS, '[&_td]:px-2 [&_th]:px-2']">
         <thead>
           <tr>
-            <th>{{ nameLabel }}</th>
-            <th aria-sort="descending">{{ $t("detail.metrics.clicks") }} ↓</th>
-            <th class="text-right">
-              {{ $t("detail.metrics.impressionsShort") }}
+            <th :aria-sort="ariaSort('name')">
+              <button
+                type="button"
+                :class="HEAD_BUTTON_CLASS"
+                @click="toggleSort('name')"
+              >
+                {{ nameLabel }}
+                <Icon
+                  v-if="sort.key === 'name'"
+                  :name="arrowIcon"
+                  class="size-3"
+                  aria-hidden="true"
+                />
+              </button>
             </th>
-            <th class="text-right">{{ $t("detail.metrics.ctr") }}</th>
-            <th class="text-right">{{ $t("detail.metrics.avgPosition") }}</th>
-            <th class="text-right">{{ $t("detail.metrics.change") }}</th>
+            <th
+              v-for="column in COLUMNS"
+              :key="column.key"
+              :class="column.key === 'clicks' ? '' : 'text-right'"
+              :aria-sort="ariaSort(column.key)"
+            >
+              <button
+                type="button"
+                :class="[
+                  HEAD_BUTTON_CLASS,
+                  column.key === 'clicks' ? '' : 'justify-end',
+                ]"
+                @click="toggleSort(column.key)"
+              >
+                {{ $t(column.label) }}
+                <Icon
+                  v-if="sort.key === column.key"
+                  :name="arrowIcon"
+                  class="size-3"
+                  aria-hidden="true"
+                />
+              </button>
+            </th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="row in visible" :key="`${row.name}:${row.detail ?? ''}`">
-            <td>
-              <div
-                class="max-w-[clamp(150px,calc(100cqw_-_440px),280px)] min-w-[150px]"
-              >
+            <td class="w-full max-w-0 min-w-[150px]">
+              <div>
                 <NuxtLink
                   v-if="row.to"
                   :to="row.to"

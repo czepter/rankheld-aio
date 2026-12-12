@@ -1185,6 +1185,35 @@ describe("isVolumePostback", () => {
   });
 });
 
+describe("image block entries", () => {
+  it("takes the domain from the page when the entry names none", () => {
+    const parsed = parseSerpPayload({
+      tasks: [
+        {
+          result: [
+            {
+              items: [
+                {
+                  type: "images",
+                  rank_absolute: 8,
+                  items: [
+                    { url: "https://example.com/bauch/" },
+                    { url: "https://www.google.com/imgres?q=x" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(parsed.featureItems.map((item) => item.domain)).toEqual([
+      "example.com",
+      null,
+    ]);
+  });
+});
+
 describe("buildSerpTaskPostBody", () => {
   it("includes postback fields and maps device to os", () => {
     const [body] = buildSerpTaskPostBody(
@@ -1211,6 +1240,23 @@ describe("buildSerpTaskPostBody", () => {
       postback_url: "https://app.example/api/serp/postback/secret",
       postback_data: "advanced",
     });
+  });
+
+  it("asks DataForSEO to load an asynchronous AI overview", () => {
+    const [body] = buildSerpTaskPostBody(
+      [
+        {
+          keyword: "x",
+          locationCode: 1,
+          languageCode: "en",
+          device: "desktop",
+          depth: 10,
+          tag: "t",
+        },
+      ],
+      null,
+    );
+    expect(body).toMatchObject({ load_async_ai_overview: true });
   });
 
   it("asks DataForSEO to resolve poisoned SERPs", () => {
