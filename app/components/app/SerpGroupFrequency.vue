@@ -43,19 +43,26 @@ async function applyBulkFrequency() {
       {{ t("serp.groupDetail.setFrequencyLabel") }}
     </label>
     <div class="flex flex-wrap gap-2">
-      <select
-        :id="selectId"
-        v-model="bulkFrequency"
-        class="h-[34px] min-w-0 cursor-pointer rounded-md bg-raised px-3 text-sm text-fg"
+      <Select
+        :model-value="bulkFrequency"
+        @update:model-value="bulkFrequency = $event as SerpFetchFrequency"
       >
-        <option
-          v-for="tier in SERP_FETCH_FREQUENCIES"
-          :key="tier"
-          :value="tier"
+        <SelectTrigger
+          :id="selectId"
+          class="h-[34px] min-w-0 rounded-md border-0 bg-raised px-3 text-sm text-fg shadow-none focus-visible:ring-0 dark:bg-raised dark:hover:bg-raised"
         >
-          {{ t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
-        </option>
-      </select>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent align="start">
+          <SelectItem
+            v-for="tier in SERP_FETCH_FREQUENCIES"
+            :key="tier"
+            :value="tier"
+          >
+            {{ t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
+          </SelectItem>
+        </SelectContent>
+      </Select>
       <RhButton
         variant="secondary"
         class="disabled:cursor-default disabled:opacity-50"

@@ -36,16 +36,22 @@ const groups = computed(() =>
   checkGroups(props.checks?.checks ?? [], props.view),
 );
 
-const select = (key: string, event: Event) =>
-  emit("view", {
-    [key]: (event.target as HTMLSelectElement).value || undefined,
-  });
+const setView = (key: string, value: string) =>
+  emit("view", { [key]: value || undefined });
+const { t } = useI18n();
+const severityOptions = computed(() =>
+  SEVERITIES.map((severity) => ({
+    value: severity,
+    label: t(`audit.severity.${severity}`),
+  })),
+);
+const changeOptions = computed(() => [
+  { value: "new", label: t("audit.change.new") },
+  { value: "open", label: t("audit.change.open") },
+]);
 const order = (byClicks: boolean) =>
   emit("view", { order: byClicks ? "clicks" : undefined });
 
-const filterClass =
-  "inline-flex h-[34px] items-center gap-2 rounded-md bg-raised pr-1 pl-3 text-[13.5px] text-fg-3";
-const selectClass = "h-7 cursor-pointer rounded-[6px] bg-raised text-fg";
 const segClass = (on: boolean) => [
   "h-7 cursor-pointer rounded-[6px] px-2.5 text-[13.5px]",
   on ? "bg-seg-on text-fg shadow-seg" : "text-fg-3 hover:text-fg",
@@ -55,35 +61,21 @@ const segClass = (on: boolean) => [
 <template>
   <div>
     <RhFilterBar>
-      <label :class="filterClass">
-        {{ $t("audit.issues.severity") }}
-        <select
-          :class="selectClass"
-          :value="view.severity ?? ''"
-          @change="select('severity', $event)"
-        >
-          <option value="">{{ $t("audit.filter.all") }}</option>
-          <option
-            v-for="severity in SEVERITIES"
-            :key="severity"
-            :value="severity"
-          >
-            {{ $t(`audit.severity.${severity}`) }}
-          </option>
-        </select>
-      </label>
-      <label v-if="run.summary?.comparison" :class="filterClass">
-        {{ $t("audit.issues.change") }}
-        <select
-          :class="selectClass"
-          :value="view.change ?? ''"
-          @change="select('change', $event)"
-        >
-          <option value="">{{ $t("audit.filter.all") }}</option>
-          <option value="new">{{ $t("audit.change.new") }}</option>
-          <option value="open">{{ $t("audit.change.open") }}</option>
-        </select>
-      </label>
+      <AppFilterSelect
+        :label="$t('audit.issues.severity')"
+        :all-label="$t('audit.filter.all')"
+        :options="severityOptions"
+        :model-value="view.severity ?? ''"
+        @update:model-value="setView('severity', $event)"
+      />
+      <AppFilterSelect
+        v-if="run.summary?.comparison"
+        :label="$t('audit.issues.change')"
+        :all-label="$t('audit.filter.all')"
+        :options="changeOptions"
+        :model-value="view.change ?? ''"
+        @update:model-value="setView('change', $event)"
+      />
       <template #actions>
         <div
           class="inline-flex gap-0.5 rounded-md bg-raised p-0.5"

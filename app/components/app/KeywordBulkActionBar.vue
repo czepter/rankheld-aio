@@ -41,28 +41,21 @@ const emit = defineEmits<{
   clear: [];
 }>();
 
-// Each select is a fire-and-reset command, not bound state: the bar acts on a
-// selection, so there is no single "current value" to display afterwards.
-function onGroup(event: Event) {
-  const target = event.target as HTMLSelectElement;
-  if (target.value === "") return;
-  emit("assign-group", target.value === "__none__" ? null : target.value);
-  target.value = "";
-}
-
-function onTargetPage(event: Event) {
-  const target = event.target as HTMLSelectElement;
-  if (target.value === "") return;
-  emit("assign-target-page", target.value === "__none__" ? null : target.value);
-  target.value = "";
-}
-
-function onFrequency(event: Event) {
-  const target = event.target as HTMLSelectElement;
-  if (target.value === "") return;
-  emit("set-frequency", target.value as SerpFetchFrequency);
-  target.value = "";
-}
+const NONE = "__none__";
+const groupOptions = computed(() => [
+  { value: NONE, label: t("serp.keywordsPage.bulkBar.removeGroup") },
+  ...props.groups.map((g) => ({ value: g.id, label: g.name })),
+]);
+const pageOptions = computed(() => [
+  { value: NONE, label: t("serp.keywordsPage.bulkBar.removeTargetPage") },
+  ...props.pages.map((p) => ({ value: p.id, label: p.url })),
+]);
+const frequencyOptions = computed(() =>
+  SERP_FETCH_FREQUENCIES.map((tier) => ({
+    value: tier,
+    label: frequencyOptionLabel(tier),
+  })),
+);
 </script>
 
 <template>
@@ -75,48 +68,22 @@ function onFrequency(event: Event) {
       {{ $t("serp.keywordsPage.bulkBar.selectedCount", { count }) }}
     </span>
 
-    <select
-      class="h-8 rounded-sm border border-border bg-secondary px-2 text-xs"
-      :aria-label="$t('serp.keywordsPage.bulkBar.assignGroup')"
-      @change="onGroup"
-    >
-      <option value="">
-        {{ $t("serp.keywordsPage.bulkBar.assignGroup") }}
-      </option>
-      <option value="__none__">
-        {{ $t("serp.keywordsPage.bulkBar.removeGroup") }}
-      </option>
-      <option v-for="g in groups" :key="g.id" :value="g.id">
-        {{ g.name }}
-      </option>
-    </select>
-
-    <select
-      class="h-8 max-w-64 rounded-sm border border-border bg-secondary px-2 text-xs"
-      :aria-label="$t('serp.keywordsPage.bulkBar.assignTargetPage')"
-      @change="onTargetPage"
-    >
-      <option value="">
-        {{ $t("serp.keywordsPage.bulkBar.assignTargetPage") }}
-      </option>
-      <option value="__none__">
-        {{ $t("serp.keywordsPage.bulkBar.removeTargetPage") }}
-      </option>
-      <option v-for="p in pages" :key="p.id" :value="p.id">{{ p.url }}</option>
-    </select>
-
-    <select
-      class="h-8 rounded-sm border border-border bg-secondary px-2 text-xs"
-      :aria-label="$t('serp.keywordsPage.bulkBar.setFrequency')"
-      @change="onFrequency"
-    >
-      <option value="">
-        {{ $t("serp.keywordsPage.bulkBar.setFrequency") }}
-      </option>
-      <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
-        {{ frequencyOptionLabel(tier) }}
-      </option>
-    </select>
+    <AppActionSelect
+      :label="$t('serp.keywordsPage.bulkBar.assignGroup')"
+      :options="groupOptions"
+      @pick="emit('assign-group', $event === NONE ? null : $event)"
+    />
+    <AppActionSelect
+      class="max-w-64"
+      :label="$t('serp.keywordsPage.bulkBar.assignTargetPage')"
+      :options="pageOptions"
+      @pick="emit('assign-target-page', $event === NONE ? null : $event)"
+    />
+    <AppActionSelect
+      :label="$t('serp.keywordsPage.bulkBar.setFrequency')"
+      :options="frequencyOptions"
+      @pick="emit('set-frequency', $event as SerpFetchFrequency)"
+    />
 
     <Button variant="outline" size="sm" @click="emit('set-active', false)">
       {{ $t("serp.keywordsPage.bulkBar.pause") }}

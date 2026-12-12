@@ -78,10 +78,34 @@ onBeforeUnmount(() => {
   if (typing) clearTimeout(typing);
 });
 
-const select = (key: string, event: Event) =>
-  emit("view", {
-    [key]: (event.target as HTMLSelectElement).value || undefined,
-  });
+const setFilter = (key: string, value: string) =>
+  emit("view", { [key]: value || undefined });
+const { t } = useI18n();
+const statusOptions = [2, 3, 4, 5].map((status) => ({
+  value: String(status),
+  label: `${status}xx`,
+}));
+const RESULTS = [
+  "fetched",
+  "redirected",
+  "error_http",
+  "error_network",
+  "blocked",
+  "rate_limited",
+  "non_html",
+];
+const resultOptions = computed(() =>
+  RESULTS.map((result) => ({
+    value: result,
+    label: t(`audit.result.${result}`),
+  })),
+);
+const wordsOptions = computed(() =>
+  ["thin", "medium", "long"].map((words) => ({
+    value: words,
+    label: t(`audit.filter.${words}`),
+  })),
+);
 const toggleFilter = (key: "missingAlt" | "slow") =>
   emit("view", {
     [key]: props.view.filters[key] ? undefined : "true",
@@ -145,9 +169,6 @@ const images = (page: AuditPageDto) =>
 
 const head = "px-3 py-2.5 font-medium whitespace-nowrap";
 const cell = "px-3 py-2.5 whitespace-nowrap";
-const filterClass =
-  "inline-flex h-[34px] items-center gap-2 rounded-md bg-raised pr-1 pl-3 text-[13.5px] text-fg-3";
-const selectClass = "h-7 cursor-pointer rounded-[6px] bg-raised text-fg";
 const chipClass = (on: boolean | undefined) => [
   "h-[34px] cursor-pointer rounded-md border px-3 text-[13.5px]",
   on
@@ -160,57 +181,27 @@ const chipClass = (on: boolean | undefined) => [
   <div>
     <RhFilterBar class="mb-4">
       <RhSearchField v-model="search" :label="$t('audit.filter.search')" />
-      <label :class="filterClass">
-        {{ $t("audit.pages.status") }}
-        <select
-          :class="selectClass"
-          :value="view.filters.status ?? ''"
-          @change="select('status', $event)"
-        >
-          <option value="">{{ $t("audit.filter.all") }}</option>
-          <option v-for="status in [2, 3, 4, 5]" :key="status" :value="status">
-            {{ status }}xx
-          </option>
-        </select>
-      </label>
-      <label :class="filterClass">
-        {{ $t("audit.pages.result") }}
-        <select
-          :class="selectClass"
-          :value="view.filters.result ?? ''"
-          @change="select('result', $event)"
-        >
-          <option value="">{{ $t("audit.filter.all") }}</option>
-          <option
-            v-for="result in [
-              'fetched',
-              'redirected',
-              'error_http',
-              'error_network',
-              'blocked',
-              'rate_limited',
-              'non_html',
-            ]"
-            :key="result"
-            :value="result"
-          >
-            {{ $t(`audit.result.${result}`) }}
-          </option>
-        </select>
-      </label>
-      <label :class="filterClass">
-        {{ $t("audit.pages.words") }}
-        <select
-          :class="selectClass"
-          :value="view.filters.words ?? ''"
-          @change="select('words', $event)"
-        >
-          <option value="">{{ $t("audit.filter.all") }}</option>
-          <option value="thin">{{ $t("audit.filter.thin") }}</option>
-          <option value="medium">{{ $t("audit.filter.medium") }}</option>
-          <option value="long">{{ $t("audit.filter.long") }}</option>
-        </select>
-      </label>
+      <AppFilterSelect
+        :label="$t('audit.pages.status')"
+        :all-label="$t('audit.filter.all')"
+        :options="statusOptions"
+        :model-value="String(view.filters.status ?? '')"
+        @update:model-value="setFilter('status', $event)"
+      />
+      <AppFilterSelect
+        :label="$t('audit.pages.result')"
+        :all-label="$t('audit.filter.all')"
+        :options="resultOptions"
+        :model-value="view.filters.result ?? ''"
+        @update:model-value="setFilter('result', $event)"
+      />
+      <AppFilterSelect
+        :label="$t('audit.pages.words')"
+        :all-label="$t('audit.filter.all')"
+        :options="wordsOptions"
+        :model-value="view.filters.words ?? ''"
+        @update:model-value="setFilter('words', $event)"
+      />
       <button
         type="button"
         :class="chipClass(view.filters.missingAlt)"
