@@ -10,8 +10,18 @@ const props = withDefaults(
     layout?: "stack" | "row";
     /** Shows only the country and region, or only the language. */
     only?: "location" | "language";
+    /** Shows the language before the region field. */
+    languageFirst?: boolean;
+    regionLabel?: string;
+    /** Muted word at the right of the region label, e.g. "optional". */
+    regionHint?: string;
   }>(),
-  { layout: "stack", only: undefined },
+  {
+    layout: "stack",
+    only: undefined,
+    regionLabel: undefined,
+    regionHint: undefined,
+  },
 );
 const showLocation = computed(() => props.only !== "language");
 const showLanguage = computed(() => props.only !== "location");
@@ -169,6 +179,20 @@ function selectRegion(location: DataForSeoLocationDto) {
   regionResults.value = [];
 }
 
+/** Back to the whole country; the language stays as picked. */
+function clearRegion() {
+  const country = countries.value.find(
+    (c) => c.countryIsoCode === selectedCountryIso.value,
+  );
+  if (country) locationCode.value = country.locationCode;
+  regionSearch.value = "";
+  regionResults.value = [];
+}
+
+const hasRegion = computed(
+  () => locationCode.value !== null && !selectedCountry.value,
+);
+
 function formatLocationName(name: string) {
   return name.replaceAll(",", ", ");
 }
@@ -214,8 +238,17 @@ function formatLocationName(name: string) {
       </Combobox>
     </div>
 
-    <div v-if="showLocation && selectedCountryIso" class="space-y-1.5">
-      <Label>{{ $t("detail.location.region") }}</Label>
+    <div
+      v-if="showLocation && selectedCountryIso"
+      class="space-y-1.5"
+      :class="props.languageFirst ? 'order-last' : ''"
+    >
+      <div class="flex justify-between gap-2">
+        <Label>{{ props.regionLabel ?? $t("detail.location.region") }}</Label>
+        <span v-if="props.regionHint" class="text-[13px] text-fg-3">{{
+          props.regionHint
+        }}</span>
+      </div>
       <Combobox
         :model-value="undefined"
         :open-on-click="true"
@@ -229,6 +262,15 @@ function formatLocationName(name: string) {
             class="w-full"
             @input="regionSearch = ($event.target as HTMLInputElement).value"
           />
+          <button
+            v-if="hasRegion"
+            type="button"
+            class="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
+            :aria-label="$t('detail.location.clearRegion')"
+            @click="clearRegion"
+          >
+            <Icon name="lucide:x" class="size-4" aria-hidden="true" />
+          </button>
         </ComboboxAnchor>
         <ComboboxContent v-if="regionSearch.trim().length >= 2">
           <ComboboxEmpty
