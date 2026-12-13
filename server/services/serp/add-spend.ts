@@ -1,5 +1,8 @@
 import { checkSpend } from "#server/services/spend/check";
-import { hidingAmounts } from "#server/services/spend/owner-amounts";
+import {
+  agreedCeiling,
+  hidingAmounts,
+} from "#server/services/spend/owner-amounts";
 
 import { estimateAddKeywords, type AddEstimateInput } from "./cost-estimate";
 
@@ -10,7 +13,8 @@ import { estimateAddKeywords, type AddEstimateInput } from "./cost-estimate";
  * limits" before creating anything, and refuses with `cost_above_max` (422) or
  * `spend_limit_reached` (402). The job reserves again when it posts.
  *
- * `maxCostUsd` is the `maxUsd` of the estimate the caller was shown.
+ * `maxCostUsd` is the `maxUsd` of the estimate the caller was shown (see
+ * `agreedCeiling` for a caller who may not see amounts).
  */
 export async function assertAddKeywordsAffordable(
   project: {
@@ -23,6 +27,11 @@ export async function assertAddKeywordsAffordable(
   maxCostUsd: number | undefined,
 ): Promise<void> {
   const { estimate } = await estimateAddKeywords(project, input);
+  const ceiling = await agreedCeiling(
+    project.userId,
+    { maxCostUsd },
+    () => estimate,
+  );
   await hidingAmounts(project.userId, () =>
     checkSpend(
       {
@@ -32,7 +41,7 @@ export async function assertAddKeywordsAffordable(
         feature: "rank_tracking",
       },
       estimate,
-      { maxCostUsd, class: "adhoc" },
+      { maxCostUsd: ceiling, class: "adhoc" },
     ),
   );
 }

@@ -125,36 +125,39 @@ export function confirmRequired(
  * The ceiling a caller agreed to, where one is required. A caller who sees
  * amounts names it (`maxCostUsd`). One who does not says `confirmed: true`,
  * and the server's own estimate is the ceiling. Undefined: not confirmed.
+ *
+ * A caller who may not see amounts never sets the ceiling: a `maxCostUsd` of
+ * theirs only counts as confirmation. Held against the price, it would tell
+ * them the price through free 422 refusals.
  */
 export function confirmedCeiling(
   input: { maxCostUsd?: number; confirmed?: boolean },
   estimate: { maxUsd: number },
   visible: boolean,
 ): number | undefined {
-  if (input.maxCostUsd !== undefined) return input.maxCostUsd;
-  return !visible && input.confirmed === true ? estimate.maxUsd : undefined;
+  if (visible) return input.maxCostUsd;
+  return input.maxCostUsd !== undefined || input.confirmed === true
+    ? estimate.maxUsd
+    : undefined;
 }
 
 /** What a caller agreed to, as a paid service takes it. */
 export type CostCeiling = { maxCostUsd?: number; confirmed?: boolean };
 
 /**
- * The ceiling of a run where no confirmation is demanded: the amount the caller
- * names; for `confirmed` from a caller who may not see amounts the server's own
- * estimate (the rule of `confirmedCeiling`); otherwise none. The estimate is
- * only computed when it is needed.
+ * The ceiling of a run where no confirmation is demanded: the amount a caller
+ * who sees amounts names; for a `maxCostUsd` or `confirmed` from one who does
+ * not, the server's own estimate (the rule of `confirmedCeiling`); otherwise
+ * none. The estimate is only computed when it is needed.
  */
 export async function agreedCeiling(
   actor: Actor,
   input: CostCeiling,
   estimate: () => Promise<{ maxUsd: number }> | { maxUsd: number },
 ): Promise<number | undefined> {
-  if (input.maxCostUsd !== undefined || input.confirmed !== true) {
-    return input.maxCostUsd;
+  if (input.maxCostUsd === undefined && input.confirmed !== true) {
+    return undefined;
   }
-  return confirmedCeiling(
-    input,
-    await estimate(),
-    await amountsVisibleTo(actor),
-  );
+  if (await amountsVisibleTo(actor)) return input.maxCostUsd;
+  return confirmedCeiling(input, await estimate(), false);
 }

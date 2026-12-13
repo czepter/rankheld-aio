@@ -230,6 +230,8 @@ type Case = {
   before?: [string, Request][];
   request: (hidden: boolean) => Request;
   status?: number | number[];
+  /** Where an owner who may not see amounts gets another status. */
+  hiddenStatus?: number;
 };
 
 const post = (body: unknown): Request => ({ body });
@@ -276,6 +278,7 @@ const CASES: Case[] = [
       file: `${domain}/${kind}.post`,
       request: tooLow(target),
       status: 422,
+      hiddenStatus: 200,
     },
   ]),
   {
@@ -293,6 +296,7 @@ const CASES: Case[] = [
     file: `${keywords}/index.post`,
     request: tooLow(seeds),
     status: 422,
+    hiddenStatus: 200,
   },
   {
     name: "competitor discovery estimate",
@@ -309,6 +313,7 @@ const CASES: Case[] = [
     file: `${competitors}/index.post`,
     request: tooLow(discovery),
     status: 422,
+    hiddenStatus: 200,
   },
   {
     name: "keyword gap estimate",
@@ -325,6 +330,7 @@ const CASES: Case[] = [
     file: `${keywordGap}/index.post`,
     request: tooLow(gap),
     status: 422,
+    hiddenStatus: 200,
   },
   ...["summary", "history"].flatMap((kind): Case[] => [
     {
@@ -342,6 +348,7 @@ const CASES: Case[] = [
       file: `${backlinks}/${kind}.post`,
       request: tooLow(link),
       status: 422,
+      hiddenStatus: 200,
     },
   ]),
   ...[
@@ -364,6 +371,7 @@ const CASES: Case[] = [
       file: `${backlinks}/${file}.post`,
       request: tooLow(link),
       status: 422,
+      hiddenStatus: 200,
     },
   ]),
   {
@@ -405,6 +413,7 @@ const CASES: Case[] = [
     file: `${backlinks}/tables/export.post`,
     request: tooLow(loadAll),
     status: 422,
+    hiddenStatus: 200,
   },
   {
     name: "archive estimate",
@@ -436,6 +445,7 @@ const CASES: Case[] = [
       body: { interval: "weekly", maxCostUsd: 0 },
     }),
     status: 422,
+    hiddenStatus: 200,
   },
   {
     name: "saved keyword import preview",
@@ -452,6 +462,7 @@ const CASES: Case[] = [
     file: "saved-keywords/import.post",
     request: tooLow({ ...lines, fetchMetrics: true }),
     status: 422,
+    hiddenStatus: 200,
   },
   {
     name: "metric refresh estimate",
@@ -472,12 +483,14 @@ const CASES: Case[] = [
     before: [["saved-keywords/import.post", post(lines)]],
     request: tooLow({ target: "saved", scope: "all" }),
     status: 422,
+    hiddenStatus: 202,
   },
   {
     name: "rank tracking add above the maximum",
     file: "tracked-keywords/index.post",
     request: tooLow({ keywords: ["hotel jena"] }),
     status: 422,
+    hiddenStatus: 200,
   },
   {
     name: "result page preview estimate",
@@ -495,6 +508,7 @@ const CASES: Case[] = [
     file: "serp-previews/index.post",
     request: tooLow(preview),
     status: 422,
+    hiddenStatus: 201,
   },
 ];
 
@@ -660,6 +674,38 @@ describeIntegration("owner amounts on every paid route", () => {
     }
   });
 
+  /* A ceiling of 0 would otherwise answer "is the price above this?" for free:
+     without visible amounts it only counts as confirmation. */
+  it.each<[string, string, Request, number]>([
+    ["domain overview", `${domain}/overview.post`, post(target), 200],
+    ["Alle laden", `${backlinks}/tables/export.post`, post(loadAll), 200],
+    [
+      "archive on",
+      "backlinks/archive.put",
+      { method: "PUT", body: { interval: "weekly" } },
+      200,
+    ],
+    [
+      "adding tracked keywords",
+      "tracked-keywords/index.post",
+      post({ keywords: ["hotel jena"] }),
+      200,
+    ],
+  ])("ignores a hidden maximum: %s", async (_name, file, request, status) => {
+    for (const seesAmounts of [false, true]) {
+      /* A cached answer is free and passes any ceiling. */
+      await clearProviderRedis();
+      await withCleanDb(async () => {
+        const project = await seed(seesAmounts);
+        const answer = await call(project.cuid, file, {
+          ...request,
+          body: { ...(request!.body as object), maxCostUsd: 0 },
+        });
+        expect(answer.status, answer.message).toBe(seesAmounts ? 422 : status);
+      });
+    }
+  });
+
   it("an add above the planned budget warns only with amounts and goes through", async () => {
     for (const seesAmounts of [false, true]) {
       await withCleanDb(async () => {
@@ -728,7 +774,11 @@ describeIntegration("owner amounts on every paid route", () => {
           testCase.file,
           testCase.request(!seesAmounts),
         );
-        expect(answer.status, answer.message).toBe(testCase.status ?? 200);
+        expect(answer.status, answer.message).toBe(
+          (seesAmounts ? undefined : testCase.hiddenStatus) ??
+            testCase.status ??
+            200,
+        );
         const found = amountsOf(answer);
         if (!seesAmounts) expect(found).toEqual([]);
         else if (!NO_AMOUNT_EVER.has(testCase.name)) {

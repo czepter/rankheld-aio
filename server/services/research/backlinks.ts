@@ -562,9 +562,7 @@ async function runBacklinkOverview(
     parts.push("history");
   }
 
-  const budget = new RunBudget(options.maxCostUsd);
-  if (options.maxCostUsd !== undefined) {
-    // The whole action must fit before anything is sent.
+  const estimate = async () => {
     const estimates = await Promise.all([
       fetchBacklinkSummary.estimate(r.ctx, {
         target: r.requestTarget,
@@ -574,8 +572,12 @@ async function runBacklinkOverview(
         ? [fetchBacklinkHistory.estimate(r.ctx, historyParams(r))]
         : []),
     ]);
-    budget.assertCovers(estimates.reduce((sum, e) => sum + e.maxUsd, 0));
-  }
+    return { maxUsd: estimates.reduce((sum, e) => sum + e.maxUsd, 0) };
+  };
+  const maxCostUsd = await agreedCeiling(actor, options, estimate);
+  const budget = new RunBudget(maxCostUsd);
+  // The whole action must fit before anything is sent.
+  if (maxCostUsd !== undefined) budget.assertCovers((await estimate()).maxUsd);
 
   const run = await runParts(r, parts, budget);
   if (!run.summary && !run.history) {

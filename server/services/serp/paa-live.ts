@@ -9,6 +9,7 @@ import {
   ProviderError,
 } from "#server/services/provider/errors";
 import { SpendLimitReachedError } from "#server/services/spend/errors";
+import { agreedCeiling } from "#server/services/spend/owner-amounts";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { isOwnSerpSource } from "~~/shared/utils/own-profiles";
 import {
@@ -119,10 +120,13 @@ export async function fetchPaaForMcp(input: {
 
   let result;
   try {
+    const maxCostUsd = await agreedCeiling(
+      input.userId,
+      { maxCostUsd: input.maxCostUsd },
+      () => preview,
+    );
     result = await fetchPaaLive(ctx, params, {
-      ...(input.maxCostUsd !== undefined
-        ? { maxCostUsd: input.maxCostUsd }
-        : {}),
+      ...(maxCostUsd !== undefined ? { maxCostUsd } : {}),
     });
   } catch (error) {
     if (!preview.cached && refusedBeforeSending(error)) {

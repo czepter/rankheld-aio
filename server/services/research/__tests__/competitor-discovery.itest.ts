@@ -433,7 +433,7 @@ describeIntegration("competitor discovery", () => {
       });
     });
 
-    it("shows no amount while owners may not see amounts, and the ceiling error names none", async () => {
+    it("shows no amount while owners may not see amounts, and ignores their maximum", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
         await makeAdmin();
@@ -451,25 +451,12 @@ describeIntegration("competitor discovery", () => {
           maxUsd: null,
           amountsVisible: false,
         });
-        await expect(
-          discovery.runCompetitorDiscovery(owner.id, project.cuid, input(), {
-            maxCostUsd: 0.001,
-          }),
-        ).rejects.toMatchObject({
-          statusCode: 422,
-          data: { code: "cost_above_max" },
-        });
-        const error = (await discovery
-          .runCompetitorDiscovery(owner.id, project.cuid, input(), {
-            maxCostUsd: 0.001,
-          })
-          .catch((e: unknown) => e)) as { data: Record<string, unknown> };
-        expect(JSON.stringify(error.data)).not.toMatch(/\d+\.\d+/);
-
+        /* Far under the price: not held against it, which would tell it. */
         const result = await discovery.runCompetitorDiscovery(
           owner.id,
           project.cuid,
           input(),
+          { maxCostUsd: 0.001 },
         );
         expect(result.costUsd).toBeNull();
         expect(result.amountsVisible).toBe(false);

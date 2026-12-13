@@ -582,15 +582,15 @@ describeIntegration("keyword gap", () => {
           maxUsd: null,
           amountsVisible: false,
         });
-        const error = (await gap
-          .runKeywordGap(owner.id, project.cuid, input(), { maxCostUsd: 0.001 })
-          .catch((e: unknown) => e)) as {
-          statusCode: number;
-          data: Record<string, unknown>;
-        };
-        expect(error.statusCode).toBe(422);
-        expect(JSON.stringify(error.data)).not.toMatch(/\d+\.\d+/);
-        const result = await gap.runKeywordGap(owner.id, project.cuid, input());
+        /* Far under the price: not held against it, which would tell it. */
+        const result = await gap.runKeywordGap(
+          owner.id,
+          project.cuid,
+          input(),
+          {
+            maxCostUsd: 0.001,
+          },
+        );
         expect(result.costUsd).toBeNull();
         expect(result.amountsVisible).toBe(false);
       });

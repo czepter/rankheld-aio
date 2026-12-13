@@ -243,8 +243,11 @@ export async function exportBacklinkTable(
 
   if (input.load === "all") {
     const plan = resolveLoadAll(r, input);
+    /* A named ceiling counts only from a caller who sees amounts. */
     const estimate =
-      input.maxCostUsd === undefined ? await estimateLoadAll(r, plan) : null;
+      input.maxCostUsd === undefined || !r.showAmounts
+        ? await estimateLoadAll(r, plan)
+        : null;
     const ceiling = estimate
       ? confirmedCeiling(input, estimate, r.showAmounts)
       : input.maxCostUsd;
