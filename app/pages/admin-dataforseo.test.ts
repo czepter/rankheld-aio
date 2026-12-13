@@ -10,7 +10,7 @@ describe("admin DataForSEO page", () => {
 
   it("fetches spend and keyword data and can toggle active state", () => {
     const source = readFileSync("app/pages/admin/dataforseo.vue", "utf8");
-    expect(source).toContain("/api/admin/dataforseo/spend");
+    expect(source).toContain("AdminCostReport");
     expect(source).toContain("/api/admin/dataforseo/keywords");
     expect(source).toContain('method: "PATCH"');
   });

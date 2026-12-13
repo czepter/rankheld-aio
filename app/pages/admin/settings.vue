@@ -153,5 +153,7 @@ async function runPageStatusChecks() {
         </div>
       </CardContent>
     </Card>
+
+    <AdminSpendSettings />
   </div>
 </template>

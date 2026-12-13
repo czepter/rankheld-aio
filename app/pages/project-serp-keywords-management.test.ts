@@ -43,7 +43,7 @@ describe("keywords management page", () => {
     expect(source).toContain("bulk-group");
     expect(source).toContain("bulk-target-page");
     expect(source).toContain("bulk-active");
-    expect(source).toContain("bulk-frequency");
+    expect(source).toContain("AppKeywordBulkConfirm");
   });
 
   it("uses i18n for all page copy, not hardcoded German", () => {
@@ -135,7 +135,7 @@ describe("keywords management page", () => {
   });
 
   it("confirms a bulk frequency write by switching to that frequency filter", () => {
-    expect(source).toContain("frequencyFilter.value = fetchFrequency");
+    expect(source).toContain("frequencyFilter.value = change.fetchFrequency");
   });
 
   it("uses the rebuilt filter bar", () => {
@@ -205,8 +205,8 @@ describe("keywords management page", () => {
       source.indexOf("const onBulkGroup"),
     );
     expect(bulkPostBody).toContain("try {");
-    expect(bulkPostBody).toContain("} catch (error) {");
-    expect(bulkPostBody).toContain(': { kind: "error" }');
+    expect(bulkPostBody).toContain("} catch {");
+    expect(bulkPostBody).toContain('{ kind: "error" }');
     expect(source).toContain(
       "bulkStatus?.kind === 'error' ? 'alert' : 'status'",
     );

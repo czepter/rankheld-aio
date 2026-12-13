@@ -66,6 +66,11 @@ export type SpendWarning = {
 export type PaidActionOptions<I, E extends PaidEstimate, R> = {
   projectId: string;
   /**
+   * The write buys nothing by itself, it changes what the nightly checks cost.
+   * Spend limits do not stop it, so no limit note is shown.
+   */
+  scheduleOnly?: boolean;
+  /**
    * What is priced and then bought. It is read once when the bar opens, and
    * the bar closes when it changes while open: a price never outlives it.
    */
@@ -157,7 +162,9 @@ export function usePaidAction<I, E extends PaidEstimate, R>(
   /* Only the newest estimate may set the state. */
   let latest = 0;
 
-  const standing = computed(() => standingNotice(spend.value ?? null));
+  const standing = computed(() =>
+    options.scheduleOnly ? null : standingNotice(spend.value ?? null),
+  );
 
   const limit = computed<LimitNotice | null>(() => {
     if (!refused.value) return standing.value;
@@ -175,7 +182,7 @@ export function usePaidAction<I, E extends PaidEstimate, R>(
 
   const warning = computed<SpendWarning | null>(() => {
     const now = spend.value;
-    if (!now || now.state !== "warning") return null;
+    if (options.scheduleOnly || now?.state !== "warning") return null;
     const ceiling = ceilingOf(now);
     if (ceiling === null || now.monthSpentUsd === null) return null;
     return {

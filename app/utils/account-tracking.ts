@@ -121,6 +121,19 @@ export function budgetExceededFromError(error: unknown): BudgetExceeded | null {
   return { limitUsd, forecastBeforeUsd, forecastAfterUsd };
 }
 
+/**
+ * Whether an error is the budget refusal at all. Owners who may not see amounts
+ * get it without the figures, so `budgetExceededFromError` answers null.
+ */
+export function isBudgetRefusal(error: unknown): boolean {
+  const outer = (error as { data?: unknown } | null)?.data;
+  const inner = (outer as { data?: unknown } | null)?.data ?? outer;
+  return (
+    (inner as { code?: unknown } | null | undefined)?.code ===
+    SERP_BUDGET_EXCEEDED_CODE
+  );
+}
+
 /** Share of a bar, 0 to 1. */
 export function meterShare(part: number, whole: number): number {
   if (!(whole > 0) || !(part > 0)) return 0;

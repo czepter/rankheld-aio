@@ -5,7 +5,7 @@ import {
 } from "~~/shared/utils/serp-fetch-frequency";
 import {
   formatUsdEstimate,
-  type BulkCostEstimate,
+  type ShownBulkCostEstimate,
 } from "~~/shared/utils/serp-cost-estimate";
 
 const props = defineProps<{
@@ -13,7 +13,7 @@ const props = defineProps<{
   groups: { id: string; name: string }[];
   pages: { id: string; url: string }[];
   /** Monthly cost effect of the selection; null while loading or unavailable. */
-  estimate?: BulkCostEstimate | null;
+  estimate?: ShownBulkCostEstimate | null;
 }>();
 
 const { t, locale } = useI18n();
@@ -26,7 +26,7 @@ function usd(value: number) {
 // text: there is no later step at which to show it.
 function frequencyOptionLabel(tier: SerpFetchFrequency) {
   const label = t(`serp.keywordsPage.frequencyLabels.${tier}`);
-  if (!props.estimate) return label;
+  if (!props.estimate?.byFrequency) return label;
   return t("costEstimate.frequencyOption", {
     label,
     amount: usd(props.estimate.byFrequency[tier].worstCaseUsd),
@@ -97,7 +97,7 @@ const frequencyOptions = computed(() =>
     </Button>
 
     <p
-      v-if="estimate"
+      v-if="estimate?.current && estimate.reactivate"
       class="basis-full text-xs text-muted-foreground"
       role="status"
     >

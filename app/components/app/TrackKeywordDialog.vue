@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+
+import {
+  usePaidAction,
+  type CostConsent,
+  type PaidEstimate,
+} from "~/composables/usePaidAction";
 import type { CreateTrackedKeywordsResponse } from "~~/shared/types/serp-rankings";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import {
@@ -7,12 +14,12 @@ import {
 } from "~~/shared/utils/serp-fetch-frequency";
 import {
   budgetExceededFromError,
+  isBudgetRefusal,
   SYSTEM_TRACKING_DEFAULTS,
-  type BudgetExceeded,
 } from "~/utils/account-tracking";
 import {
-  formatUsdEstimate,
-  type AddCostEstimate,
+  measurementsPerMonth,
+  type ShownAddCostEstimate,
 } from "~~/shared/utils/serp-cost-estimate";
 
 const props = defineProps<{
@@ -26,7 +33,10 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ tracked: []; defaultOpened: [] }>();
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
+const { $toast } = useNuxtApp();
+const { usd, usdMax, count } = useMoney();
+const base = `/api/projects/${encodeURIComponent(props.projectId)}`;
 
 const open = ref(false);
 const keywordsInput = ref("");
@@ -34,9 +44,7 @@ const keywordsInput = ref("");
 // server resolves it (account default, then system default).
 const device = ref<SerpKeywordDevice | null>(null);
 const fetchFrequency = ref<SerpFetchFrequency | null>(null);
-const submitting = ref(false);
 watch(open, (isOpen) => {
-  budgetBlock.value = null;
   if (isOpen && props.initialKeywords?.length) {
     keywordsInput.value = props.initialKeywords.join("\n");
   }
@@ -68,11 +76,6 @@ const shownFrequency = computed(
     accountTracking.value?.defaults.fetchFrequency ??
     SYSTEM_TRACKING_DEFAULTS.fetchFrequency,
 );
-const budgetBlock = ref<BudgetExceeded | null>(null);
-watch(keywordsInput, () => {
-  budgetBlock.value = null;
-});
-
 const serpDefaultsHeaders = import.meta.server
   ? useRequestHeaders(["cookie"])
   : undefined;
@@ -107,63 +110,149 @@ const parsedKeywords = computed(() =>
 // estimate describes what would actually be created.
 const MAX_KEYWORDS_PER_REQUEST = 500;
 
-const estimateBody = computed(() =>
-  open.value && parsedKeywords.value.length > 0
-    ? {
-        action: "add",
-        keywords: parsedKeywords.value.slice(0, MAX_KEYWORDS_PER_REQUEST),
-        device: device.value ?? undefined,
-        fetchFrequency: fetchFrequency.value ?? undefined,
-        locationCode: locationCode.value ?? undefined,
-        languageCode: languageCode.value ?? undefined,
-      }
-    : null,
-);
-// Advisory only: a failed estimate shows a hint and never blocks submit().
-const {
-  estimate,
-  failed: estimateFailed,
-  pending: estimatePending,
-} = useSerpCostEstimate<AddCostEstimate>(props.projectId, estimateBody);
+type AddBody = {
+  keywords: string[];
+  device?: SerpKeywordDevice;
+  fetchFrequency?: SerpFetchFrequency;
+  locationCode?: number;
+  languageCode?: string;
+};
 
-function usd(value: number) {
-  return formatUsdEstimate(value, locale.value);
-}
+const addBody = (): AddBody => ({
+  keywords: parsedKeywords.value.slice(0, MAX_KEYWORDS_PER_REQUEST),
+  device: device.value ?? undefined,
+  fetchFrequency: fetchFrequency.value ?? undefined,
+  locationCode: locationCode.value ?? undefined,
+  languageCode: languageCode.value ?? undefined,
+});
 
-async function submit() {
+type Quote = PaidEstimate & { response: ShownAddCostEstimate };
+
+const paid = usePaidAction({
+  projectId: props.projectId,
+  input: addBody,
+  estimate: async (body): Promise<Quote> => {
+    const response = await $fetch<ShownAddCostEstimate>(
+      `${base}/serp-cost-estimate`,
+      { method: "POST", body: { action: "add", ...body } },
+    );
+    return { ...response.estimate, response };
+  },
+  run: (body, consent: CostConsent) =>
+    $fetch<CreateTrackedKeywordsResponse>(`${base}/tracked-keywords`, {
+      method: "POST",
+      body: { ...body, ...consent },
+    }),
+  onDone: (result, { free }) => {
+    if (free && result.created > 0) {
+      $toast.success(
+        t("cost.add.free", { count: result.created }, result.created),
+      );
+    }
+    keywordsInput.value = "";
+    open.value = false;
+    emit("tracked");
+  },
+  errorText: (error) => {
+    if (!isBudgetRefusal(error)) return undefined;
+    const facts = budgetExceededFromError(error);
+    return facts
+      ? t("costEstimate.budgetExceeded", {
+          limit: usd(facts.limitUsd),
+          after: usd(facts.forecastAfterUsd),
+        })
+      : t("cost.add.overBudgetHidden");
+  },
+});
+
+watch(open, (isOpen) => {
+  if (!isOpen) paid.cancel();
+});
+
+function next() {
   if (parsedKeywords.value.length === 0) {
     errorMessage.value = t("serp.trackDialog.errorEmpty");
     return;
   }
-  if (estimate.value?.budget?.exceeds) return;
-  submitting.value = true;
   errorMessage.value = null;
-  budgetBlock.value = null;
-  try {
-    await $fetch<CreateTrackedKeywordsResponse>(
-      `/api/projects/${encodeURIComponent(props.projectId)}/tracked-keywords`,
-      {
-        method: "POST",
-        body: {
-          keywords: parsedKeywords.value,
-          device: device.value ?? undefined,
-          fetchFrequency: fetchFrequency.value ?? undefined,
-          locationCode: locationCode.value ?? undefined,
-          languageCode: languageCode.value ?? undefined,
-        },
-      },
-    );
-    keywordsInput.value = "";
-    open.value = false;
-    emit("tracked");
-  } catch (error) {
-    const exceeded = budgetExceededFromError(error);
-    if (exceeded) budgetBlock.value = exceeded;
-    else errorMessage.value = t("serp.trackDialog.errorSubmit");
-  } finally {
-    submitting.value = false;
-  }
+  return paid.open();
 }
+
+const quote = computed(() => paid.estimate as Quote | null);
+const budget = computed(() => quote.value?.response.budget ?? null);
+const { data: spend } = useProjectSpend(props.projectId);
+
+/** "Erste Messung, üblich", "höchstens" and "Danach im Monat". */
+const rows = computed(() => {
+  const current = quote.value;
+  if (!current) return undefined;
+  const added = current.response.newKeywords;
+  if (current.expectedUsd === null || current.response.monthly === null) {
+    const retries = Number(
+      current.assumptions?.find((entry) => entry.key === "retries")?.params
+        ?.count ?? 0,
+    );
+    const monthly = Math.round(
+      added * measurementsPerMonth(shownFrequency.value),
+    );
+    const units = (label: string, value: number, about = false) => ({
+      label: t(label),
+      value: about
+        ? t("cost.add.about", { amount: count(value) })
+        : count(value)!,
+      note: t("cost.unitWord", value),
+    });
+    return [
+      units("cost.add.usual", added),
+      units("cost.add.atMost", added * (1 + retries)),
+      units("cost.add.monthly", monthly, true),
+    ];
+  }
+  return [
+    { label: t("cost.add.usual"), value: usd(current.expectedUsd)! },
+    { label: t("cost.add.atMost"), value: usdMax(current.maxUsd)! },
+    {
+      label: t("cost.add.monthly"),
+      value: t("cost.add.about", {
+        amount: usd(current.response.monthly.typicalUsd),
+      }),
+    },
+  ];
+});
+
+/** The planned budget and the operator's limit, when there are any. */
+const footRows = computed(() => {
+  const lines: { label: string; value: string; note?: string }[] = [];
+  if (quote.value?.expectedUsd === null) return lines;
+  if (budget.value) {
+    lines.push({
+      label: t("cost.add.planned"),
+      value: t("cost.add.forecastAfter", {
+        amount: usd(budget.value.forecastAfterUsd),
+      }),
+      note: t("cost.add.ofBudget", { amount: usd(budget.value.limitUsd) }),
+    });
+  }
+  const now = spend.value;
+  if (now && now.monthSpentUsd !== null && now.monthLimitUsd !== null) {
+    lines.push({
+      label: t("cost.add.operator"),
+      value: usd(now.monthSpentUsd)!,
+      note: t("cost.add.ofSpent", { amount: usd(now.monthLimitUsd) }),
+    });
+  }
+  return lines;
+});
+
+const alreadyTracked = computed(() => {
+  const response = quote.value?.response;
+  return response && response.alreadyTracked > 0
+    ? t("costEstimate.alreadyTracked", {
+        new: response.newKeywords,
+        tracked: response.alreadyTracked,
+      })
+    : undefined;
+});
 </script>
 
 <template>
@@ -173,7 +262,7 @@ async function submit() {
         triggerLabel ?? $t("serp.rankings.addKeyword")
       }}</Button>
     </DialogTrigger>
-    <DialogContent class="max-w-sm">
+    <DialogContent class="max-h-[90dvh] max-w-md overflow-y-auto">
       <DialogHeader>
         <DialogTitle>{{ $t("serp.trackDialog.title") }}</DialogTitle>
       </DialogHeader>
@@ -233,82 +322,49 @@ async function submit() {
         v-model:location-code="locationCode"
         v-model:language-code="languageCode"
       />
-      <div
-        v-if="estimateBody"
-        class="space-y-1 rounded-sm border border-border bg-secondary/40 px-3 py-2 text-xs"
-        :aria-busy="estimatePending"
-        role="status"
-      >
-        <p v-if="estimateFailed" class="text-muted-foreground">
-          {{ $t("costEstimate.unavailable") }}
-        </p>
-        <template v-else-if="estimate">
-          <p v-if="estimate.alreadyTracked > 0">
-            {{
-              $t("costEstimate.alreadyTracked", {
-                new: estimate.newKeywords,
-                tracked: estimate.alreadyTracked,
-              })
-            }}
-          </p>
-          <template v-if="estimate.newKeywords > 0">
-            <p class="font-medium">
-              {{
-                $t("costEstimate.oneTime", {
-                  worst: usd(estimate.oneTime.worstCaseUsd),
-                  typical: usd(estimate.oneTime.typicalUsd),
-                })
-              }}
-            </p>
-            <p>
-              {{
-                $t("costEstimate.monthly", {
-                  worst: usd(estimate.monthly.worstCaseUsd),
-                  typical: usd(estimate.monthly.typicalUsd),
-                })
-              }}
-            </p>
-            <p
-              v-if="estimate.operatorKeywords > 0"
-              class="text-muted-foreground"
-            >
-              {{
-                $t(
-                  "costEstimate.operatorNote",
-                  { count: estimate.operatorKeywords },
-                  estimate.operatorKeywords,
-                )
-              }}
-            </p>
-          </template>
-        </template>
-      </div>
-      <AppBudgetExceededNotice
-        v-if="estimate?.budget?.exceeds"
-        :limit-usd="estimate.budget.limitUsd"
-        :forecast-after-usd="estimate.budget.forecastAfterUsd"
-      />
-      <AppBudgetExceededNotice
-        v-else-if="budgetBlock"
-        :limit-usd="budgetBlock.limitUsd"
-        :forecast-after-usd="budgetBlock.forecastAfterUsd"
-      />
       <p v-if="errorMessage" role="alert" class="text-xs text-destructive">
         {{ errorMessage }}
       </p>
-      <DialogFooter>
+      <AppPaidActionConfirm
+        :action="paid"
+        :title="$t('cost.add.title')"
+        :subtitle="alreadyTracked"
+        :verb="$t('cost.add.verb')"
+        :failed-text="$t('cost.add.failed')"
+        :confirm-disabled="budget?.exceeds"
+        :rows="rows"
+        :foot-rows="footRows"
+        layout="stacked"
+        block-note
+      >
+        <p
+          v-if="quote && quote.response.operatorKeywords > 0"
+          class="mt-2 text-[12.5px] text-fg-3"
+        >
+          {{
+            $t(
+              "costEstimate.operatorNote",
+              { count: quote.response.operatorKeywords },
+              quote.response.operatorKeywords,
+            )
+          }}
+        </p>
+        <AppBudgetExceededNotice
+          v-if="budget?.exceeds"
+          class="mt-2.5"
+          :limit-usd="budget.limitUsd"
+          :forecast-after-usd="budget.forecastAfterUsd"
+        />
+      </AppPaidActionConfirm>
+      <DialogFooter v-if="paid.phase === 'closed'">
         <Button variant="outline" @click="open = false">{{
           $t("serp.trackDialog.cancel")
         }}</Button>
         <Button
-          :disabled="submitting || estimate?.budget?.exceeds === true"
-          @click="submit"
+          :disabled="parsedKeywords.length === 0 || !!paid.blocked"
+          @click="next"
         >
-          {{
-            submitting
-              ? $t("serp.trackDialog.submitting")
-              : $t("serp.trackDialog.submit")
-          }}
+          {{ $t("cost.add.next") }}
         </Button>
       </DialogFooter>
     </DialogContent>

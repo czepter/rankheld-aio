@@ -66,6 +66,8 @@ const props = withDefaults(
     failedText?: string;
     /** Show the limit note also while the bar is closed. */
     blockNote?: boolean;
+    /** The feature knows the write would be refused; say why in the slot. */
+    confirmDisabled?: boolean;
   }>(),
   {
     subtitle: undefined,
@@ -514,7 +516,7 @@ const SECONDARY = `${BUTTON} cursor-pointer bg-raised text-fg hover:bg-btn-hover
           v-else-if="showQuote"
           type="button"
           :class="[PRIMARY, 'disabled:cursor-default disabled:opacity-50']"
-          :disabled="running || !!estimate?.blocked"
+          :disabled="running || !!estimate?.blocked || confirmDisabled"
           data-paid-confirm-button
           @click="action.confirm()"
         >

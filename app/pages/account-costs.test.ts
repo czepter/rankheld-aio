@@ -1,0 +1,171 @@
+/* The account's cost page: rows with amounts and with units, the account-wide
+   budget, and its loading and failure states. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as vue from "vue";
+import type { Component } from "vue";
+
+import { useMoney } from "../composables/useMoney";
+import { germanT } from "../test/locale-t";
+import { loadSfc, vue as sfcVue } from "../test/load-sfc";
+import { click, findAll, mount, settle, textOf } from "../test/mount";
+import { uiKit } from "../test/ui-kit";
+import * as money from "../utils/money";
+import type {
+  AccountCostOverview,
+  AccountProjectCost,
+} from "../../shared/utils/account-tracking";
+
+const project = (
+  month: Partial<AccountProjectCost["month"]> = {},
+  total: AccountProjectCost["total"] = { typicalUsd: 4, worstCaseUsd: 6 },
+) =>
+  ({
+    cuid: "abc",
+    name: "Shop",
+    total,
+    monthlyUnits: 312,
+    month: {
+      spentUsd: 3,
+      units: 140,
+      limitUsd: 15,
+      limitSource: "own",
+      limitUsedPercent: 20,
+      reached: false,
+      endsOn: null,
+      ...month,
+    },
+  }) as AccountProjectCost;
+
+const overview = (
+  changes: Partial<AccountCostOverview> = {},
+): AccountCostOverview => ({
+  amountsVisible: true,
+  budgetUsd: 10,
+  pricesAsOf: "2026-12-01",
+  total: { typicalUsd: 4, worstCaseUsd: 6 },
+  keywords: 3,
+  overBudget: false,
+  projects: [project()],
+  ...changes,
+});
+
+const HIDDEN = overview({
+  amountsVisible: false,
+  budgetUsd: null,
+  total: null,
+  projects: [project({ spentUsd: null, limitUsd: null }, null)],
+});
+
+async function open(data: AccountCostOverview | null, error?: Error) {
+  const i18n = () => ({ t: germanT, locale: vue.ref("de") });
+  vi.stubGlobal("useI18n", i18n);
+  const refresh = vi.fn();
+  const component = await loadSfc("app/pages/account/costs.vue", {
+    modules: { "~/utils/money": money },
+    globals: {
+      definePageMeta: () => {},
+      computed: sfcVue.computed,
+      useI18n: i18n,
+      useMoney,
+      useLocalePath: () => (path: string) => path,
+      useFetch: async () => ({
+        data: sfcVue.ref(data),
+        error: sfcVue.ref(error ?? null),
+        refresh,
+      }),
+    },
+    render: true,
+  });
+  /* The page awaits its data, so it needs a suspense boundary. */
+  const root = mount(
+    {
+      render: () =>
+        sfcVue.h(sfcVue.Suspense, null, {
+          default: () => sfcVue.h(component),
+        }),
+    },
+    () => ({}),
+    (app) => {
+      uiKit(app);
+      app.component("AppAccountSettingsShell", {
+        setup:
+          (_props: unknown, { slots }: { slots: { default?: () => never } }) =>
+          () =>
+            sfcVue.h("main", slots.default?.()),
+      });
+      app.component("AppPlannedBudgetForm", {
+        props: ["budgetUsd", "forecastUsd"],
+        setup: (props: unknown) => () => {
+          const form = props as { budgetUsd: number; forecastUsd: number };
+          return sfcVue.h(
+            "form",
+            `Budget ${form.budgetUsd} / ${form.forecastUsd}`,
+          );
+        },
+      } as Component);
+    },
+  );
+  await settle();
+  return {
+    root,
+    refresh,
+    text: () => textOf(root).replace(/\s/g, " "),
+  };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("account cost page", () => {
+  it("shows a placeholder while there is no answer", async () => {
+    const page = await open(null);
+
+    expect(
+      findAll(page.root, (node) => "data-loading" in node.props),
+    ).toHaveLength(1);
+  });
+
+  it("offers to retry a failed load", async () => {
+    const page = await open(null, new Error("down"));
+
+    click(page.root, germanT("cost.confirm.retry"));
+
+    expect(page.refresh).toHaveBeenCalled();
+  });
+
+  it("lists each project and puts the budget beside the forecast of all", async () => {
+    const page = await open(overview());
+
+    expect(page.text()).toContain("Shop 4,00 $ 3,00 $ 15,00 $");
+    expect(page.text()).toContain("Budget 10 / 4");
+    expect(findAll(page.root, (node) => node.tag === "a")[0]!.props.href).toBe(
+      "/project/abc/settings/costs",
+    );
+  });
+
+  it("shows units, a share of the limit and no budget when amounts are hidden", async () => {
+    const page = await open(HIDDEN);
+
+    expect(page.text()).toContain("Shop 312 140 20 %");
+    expect(page.text()).not.toContain("$");
+    expect(page.text()).not.toContain("Budget");
+  });
+
+  it("says when the budget is exceeded and when a limit is reached", async () => {
+    const page = await open(
+      overview({
+        overBudget: true,
+        projects: [project({ reached: true, endsOn: "2027-01-01" })],
+      }),
+    );
+
+    expect(page.text()).toContain(germanT("account.costs.overBudget"));
+    expect(page.text()).toContain("01.01.2027");
+    expect(page.text()).toContain(germanT("account.costs.reached"));
+  });
+
+  it("says so without a project", async () => {
+    const page = await open(overview({ projects: [] }));
+
+    expect(page.text()).toContain(germanT("account.costs.empty"));
+  });
+});
