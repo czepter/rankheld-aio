@@ -7,10 +7,10 @@ import {
 } from "#server/services/serp/cost-estimate";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
-import type { ProjectCostForecast } from "~~/shared/utils/serp-cost-estimate";
+import type { ShownProjectCostForecast } from "~~/shared/utils/serp-cost-estimate";
 
 export default defineEventHandler(
-  async (event): Promise<ProjectCostForecast> => {
+  async (event): Promise<ShownProjectCostForecast> => {
     const session = await auth.api.getSession({ headers: event.headers });
     if (!session?.user?.id) throw createError({ statusCode: 401 });
 

@@ -35,6 +35,8 @@ vi.mock("#server/utils/auth", () => ({
 
 const { updateInstanceSettings } =
   await import("#server/services/settings/instance-settings");
+const { updateAccountTrackingSettings } =
+  await import("#server/services/account/tracking-settings");
 
 const DE = 2276;
 const market = { locationCode: DE, languageCode: "de" };
@@ -145,7 +147,7 @@ async function seed(ownersSeeAmounts: boolean) {
     rootUrl: "https://example.com",
   });
   await mockSession(owner.id);
-  return project;
+  return { ...project, userId: owner.id };
 }
 
 type Answer = {
@@ -518,8 +520,6 @@ describeIntegration("owner amounts on every paid route", () => {
     Reflect.deleteProperty(process.env, "DATAFORSEO_PASSWORD");
   });
 
-  // These two also carry the ranges from before the setting existed, which the
-  // current pages render; only the shared `estimate` field follows it.
   it.each([
     ["forecast", "serp-cost-estimate.get", { method: "GET" }],
     [
@@ -528,11 +528,14 @@ describeIntegration("owner amounts on every paid route", () => {
       post({ action: "add", keywords: ["hotel jena"] }),
     ],
   ] as [string, string, Request][])(
-    "rank tracking %s estimate field",
+    "rank tracking %s estimate and ranges",
     async (_name, file, request) => {
       for (const seesAmounts of [false, true]) {
         await withCleanDb(async () => {
           const project = await seed(seesAmounts);
+          await updateAccountTrackingSettings(project.userId, {
+            monthlyBudgetUsd: 10,
+          });
           const answer = await call(project.cuid, file, request);
           expect(answer.status, answer.message).toBe(200);
           const { estimate } = answer.body as {
@@ -540,10 +543,86 @@ describeIntegration("owner amounts on every paid route", () => {
           };
           expect(estimate.amountsVisible).toBe(seesAmounts);
           expect(estimate.maxUsd === null).toBe(!seesAmounts);
+          if (seesAmounts) expect(amountsOf(answer)).not.toEqual([]);
+          else expect(amountsOf(answer)).toEqual([]);
         });
       }
     },
   );
+
+  it("rank tracking bulk estimate", async () => {
+    for (const seesAmounts of [false, true]) {
+      await withCleanDb(async () => {
+        const project = await seed(seesAmounts);
+        const { keywords } = (
+          await call(
+            project.cuid,
+            "tracked-keywords/index.post",
+            post({ keywords: ["hotel jena"] }),
+          )
+        ).body as { keywords: { id: string }[] };
+        const answer = await call(
+          project.cuid,
+          "serp-cost-estimate.post",
+          post({
+            action: "bulk",
+            ids: keywords.map((keyword) => keyword.id),
+            fetchFrequency: "high",
+          }),
+        );
+        expect(answer.status, answer.message).toBe(200);
+        if (seesAmounts) expect(amountsOf(answer)).not.toEqual([]);
+        else expect(amountsOf(answer)).toEqual([]);
+      });
+    }
+  });
+
+  it("a budget refusal names amounts only to an owner who sees them", async () => {
+    for (const seesAmounts of [false, true]) {
+      await withCleanDb(async () => {
+        const project = await seed(seesAmounts);
+        await updateAccountTrackingSettings(project.userId, {
+          monthlyBudgetUsd: 0,
+        });
+        const answer = await call(
+          project.cuid,
+          "tracked-keywords/index.post",
+          post({ keywords: ["hotel jena"] }),
+        );
+        expect(answer.status).toBe(409);
+        expect(answer.data).toMatchObject({ code: "serp_budget_exceeded" });
+        if (seesAmounts) expect(amountsOf(answer)).not.toEqual([]);
+        else expect(amountsOf(answer)).toEqual([]);
+      });
+    }
+  });
+
+  it("the account cost overview", async () => {
+    for (const seesAmounts of [false, true]) {
+      await withCleanDb(async () => {
+        const project = await seed(seesAmounts);
+        await updateAccountTrackingSettings(project.userId, {
+          monthlyBudgetUsd: 10,
+        });
+        await call(
+          project.cuid,
+          "tracked-keywords/index.post",
+          post({ keywords: ["hotel jena"] }),
+        );
+        const handler = (await import("#server/api/account/tracking-costs.get"))
+          .default;
+        const { body } = await callEndpointWithResponse<{
+          amountsVisible: boolean;
+          budgetUsd: number | null;
+          projects: { monthlyUnits: number; month: { units: number } }[];
+        }>(handler, { method: "GET" });
+        expect(body.amountsVisible).toBe(seesAmounts);
+        expect(body.projects[0]!.monthlyUnits).toBeGreaterThan(0);
+        if (seesAmounts) expect(body.budgetUsd).toBe(10);
+        else expect(amounts(body)).toEqual([]);
+      });
+    }
+  });
 
   it.each(CASES)("$name", async (testCase) => {
     for (const seesAmounts of [false, true]) {

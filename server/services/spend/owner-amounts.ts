@@ -13,6 +13,7 @@ import {
   roundLedgerUsd,
   type ShownAmounts,
 } from "~~/shared/utils/cost-estimate";
+import { SERP_BUDGET_EXCEEDED_CODE } from "~~/shared/utils/account-tracking";
 
 /**
  * What an owner may see of money (RANKH-43, decision 8). One rule for every
@@ -70,6 +71,7 @@ export async function shownEstimate<
  *   that a limit was reached and which one (a state and a scope), nothing else.
  * - `cost_above_max` names the estimate's worst case: only while amounts are
  *   visible.
+ * - `serp_budget_exceeded` names the budget and the forecast: the same.
  * - Everything else passes as it is (provider errors carry a public code).
  */
 export function forOwner(error: unknown, amountsVisible: boolean): unknown {
@@ -84,16 +86,28 @@ export function forOwner(error: unknown, amountsVisible: boolean): unknown {
       code: COST_ABOVE_MAX_CODE,
     });
   }
+  if (isBudgetRefusal(error) && !amountsVisible) {
+    return new ServiceError(error.statusCode, error.message, {
+      code: SERP_BUDGET_EXCEEDED_CODE,
+    });
+  }
   return error;
+}
+
+function isBudgetRefusal(error: unknown): error is ServiceError {
+  return (
+    error instanceof ServiceError &&
+    error.data?.code === SERP_BUDGET_EXCEEDED_CODE
+  );
 }
 
 export const COST_ABOVE_MAX_HIDDEN =
   "The estimated cost is above the maximum you allowed";
 
 /**
- * Runs a paid action and takes the amounts out of a `cost_above_max` refusal
- * when the caller may not see them. A spend limit refusal needs no help here:
- * the guard already words it for its reader.
+ * Runs a paid action and takes the amounts out of a `cost_above_max` or budget
+ * refusal when the caller may not see them. A spend limit refusal needs no help
+ * here: the guard already words it for its reader.
  */
 export async function hidingAmounts<T>(
   actor: Actor,
@@ -102,7 +116,9 @@ export async function hidingAmounts<T>(
   try {
     return await work();
   } catch (error) {
-    if (!(error instanceof CostAboveMaxError)) throw error;
+    if (!(error instanceof CostAboveMaxError) && !isBudgetRefusal(error)) {
+      throw error;
+    }
     throw forOwner(error, await amountsVisibleTo(actor));
   }
 }

@@ -1,75 +1,35 @@
 import * as projectRepo from "#server/repositories/project.repo";
 import * as providerCostRepo from "#server/repositories/provider-cost.repo";
 import {
+  loadCommitted,
   loadSpendSettings,
   resolveProjectLimits,
-  spendPeriods,
-  type ProjectLimit,
 } from "#server/services/spend/limits";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
+import type {
+  ProviderCostFeatureRow,
+  ProviderCostPeriod,
+  ProviderCostProjectRow,
+  ProviderCostsReport,
+} from "~~/shared/types/provider-costs";
 
 /**
- * Cost views for the admin console (ADR-010). Every number comes from the two
- * daily rollups, never from the ledger: `provider_actual_daily` (what the
+ * Cost views for the admin console (ADR-010). The period's numbers come from
+ * the two daily rollups, never from the ledger; the running month and day also
+ * count open reservations, like the limits do: `provider_actual_daily` (what the
  * instance pays the provider) and `provider_cost_daily` (what projects were
  * charged). The difference is margin: shared tasks are charged in full to every
  * tracking project, so the charges add up to more than the actual cost.
  */
 
 export const PROVIDER_COST_PERIODS = ["today", "month", "90d"] as const;
-export type ProviderCostPeriod = (typeof PROVIDER_COST_PERIODS)[number];
+export type { ProviderCostPeriod, ProviderCostsReport };
 
 export function isProviderCostPeriod(
   value: unknown,
 ): value is ProviderCostPeriod {
   return (PROVIDER_COST_PERIODS as readonly unknown[]).includes(value);
 }
-
-export type ProviderCostFeatureRow = {
-  feature: string;
-  actualUsd: number;
-  chargedUsd: number;
-  marginUsd: number;
-  calls: number;
-  cachedCalls: number;
-};
-
-export type ProviderCostProjectRow = {
-  /** Null for the aggregated row of deleted projects. */
-  projectCuid: string | null;
-  name: string | null;
-  deleted: boolean;
-  chargedUsd: number;
-  /** The project's own limit or the instance default (RANKH-43); null for deleted projects. */
-  limit: ProjectLimit | null;
-  /** What the project was charged this UTC month, whatever the report's period is. */
-  monthChargedUsd: number | null;
-  byFeature: {
-    feature: string;
-    chargedUsd: number;
-    calls: number;
-    cachedCalls: number;
-  }[];
-};
-
-export type ProviderCostsReport = {
-  period: ProviderCostPeriod;
-  /** First UTC day of the period, `YYYY-MM-DD`. */
-  since: string;
-  /** First UTC day the ledger has data for, or null. There is no backfill. */
-  recordedSince: string | null;
-  /** What the instance paid the provider. */
-  actualUsd: number;
-  /** The sum of all charges. */
-  chargedUsd: number;
-  /** Charged minus the actual cost of entries that belong to a project. */
-  marginUsd: number;
-  /** Actual cost of entries that belong to no project ("Nicht zugeordnet"). */
-  unassignedUsd: number;
-  byFeature: ProviderCostFeatureRow[];
-  /** A project row has no actual cost: shared tasks belong to no single project. */
-  projects: ProviderCostProjectRow[];
-};
 
 function utcDay(at: Date): string {
   return at.toISOString().slice(0, 10);
@@ -86,6 +46,29 @@ export function periodRange(
   const start = new Date(now);
   start.setUTCDate(start.getUTCDate() - 89);
   return { since: utcDay(start), until };
+}
+
+/** Every UTC day from `since` to `until`, with 0 where nothing was booked. */
+function fillDays(
+  since: string,
+  until: string,
+  actual: readonly { day: string; costUsd: number }[],
+  charged: readonly { day: string; chargedUsd: number }[],
+): ProviderCostsReport["days"] {
+  const actualByDay = new Map(actual.map((row) => [row.day, row.costUsd]));
+  const chargedByDay = new Map(charged.map((row) => [row.day, row.chargedUsd]));
+  const days: ProviderCostsReport["days"] = [];
+  const cursor = new Date(`${since}T00:00:00.000Z`);
+  while (utcDay(cursor) <= until) {
+    const day = utcDay(cursor);
+    days.push({
+      day,
+      actualUsd: roundLedgerUsd(actualByDay.get(day) ?? 0),
+      chargedUsd: roundLedgerUsd(chargedByDay.get(day) ?? 0),
+    });
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return days;
 }
 
 export async function getProviderCosts(
@@ -191,14 +174,11 @@ export async function getProviderCosts(
   }
   // Limit and month-to-date per project: the report's period may be longer or
   // shorter than the month the limit counts over.
-  const { day, monthStart } = spendPeriods(now);
-  const [settings, monthCharged] = await Promise.all([
+  const [settings, committed, actualDays, chargedDays] = await Promise.all([
     loadSpendSettings(),
-    providerCostRepo.sumChargedByProject(
-      [...identities.keys()],
-      monthStart,
-      day,
-    ),
+    loadCommitted([...identities.keys()], now),
+    providerCostRepo.sumActualDailyByDay(since, until),
+    providerCostRepo.sumChargedDailyByDay(since, until),
   ]);
   const limits = await resolveProjectLimits(
     [...identities.keys()],
@@ -208,7 +188,9 @@ export async function getProviderCosts(
     const row = rowsByKey.get(identity.cuid);
     if (!row) continue;
     row.limit = limits.get(projectId) ?? null;
-    row.monthChargedUsd = roundLedgerUsd(monthCharged.get(projectId) ?? 0);
+    row.monthChargedUsd = roundLedgerUsd(
+      committed.projectMonth.get(projectId) ?? 0,
+    );
   }
 
   const projects = [...rowsByKey.values()]
@@ -238,5 +220,12 @@ export async function getProviderCosts(
     unassignedUsd: roundLedgerUsd(unassigned),
     byFeature,
     projects,
+    days: fillDays(since, until, actualDays, chargedDays),
+    instance: {
+      todayUsd: roundLedgerUsd(committed.instanceDay),
+      dailyLimitUsd: settings.instanceDailyUsd,
+      monthUsd: roundLedgerUsd(committed.instanceMonth),
+      monthlyLimitUsd: settings.instanceMonthlyUsd,
+    },
   };
 }

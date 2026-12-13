@@ -97,6 +97,12 @@ export function forecastFromRows(
   return {
     ...costBasis(),
     keywords: active.length,
+    monthlyUnits: Math.round(
+      active.reduce(
+        (sum, row) => sum + measurementsPerMonth(row.fetchFrequency),
+        0,
+      ),
+    ),
     serp: roundUsdRange(serp),
     volumeUsd,
     total: roundUsdRange(

@@ -187,6 +187,72 @@ export async function getProjectSpend(
   };
 }
 
+/** One project's running month, as the account overview shows it. */
+export type ProjectMonthSummary = {
+  /** Charged plus open reservations: the figure `getProjectSpend` shows. */
+  spentUsd: number;
+  calls: number;
+  limit: ProjectLimit;
+  /** The limit stops the next scheduled task. */
+  reached: boolean;
+  /** When a reached limit ends by waiting, `YYYY-MM-DD`; else null. */
+  endsOn: string | null;
+};
+
+/**
+ * The running month of several projects, without any ownership check: the
+ * caller passes the ids of projects it has already established as the user's.
+ */
+export async function getProjectMonthSummaries(
+  projectIds: number[],
+  now: Date = new Date(),
+): Promise<Map<number, ProjectMonthSummary>> {
+  const period = spendPeriods(now);
+  const settings = await loadSpendSettings();
+  const limits = await resolveProjectLimits(
+    projectIds,
+    settings.projectMonthlyDefaultUsd,
+  );
+  const blocks = (committedUsd: number, limitUsd: number) =>
+    !fits(
+      committedUsd,
+      SMALLEST_TASK_USD,
+      limitUsd,
+      "scheduled",
+      settings.adhocCeilingPercent,
+    );
+  const entries = await Promise.all(
+    projectIds.map(async (projectId) => {
+      const rows = await spendReservationRepo.readProjectMonthByFeature(
+        projectId,
+        period,
+        now,
+      );
+      const spentUsd = roundLedgerUsd(
+        rows.reduce((sum, row) => sum + row.usd, 0),
+      );
+      const limit = limits.get(projectId) ?? {
+        limitUsd: null,
+        source: "none" as const,
+      };
+      const reached =
+        limit.limitUsd !== null && blocks(spentUsd, limit.limitUsd);
+      const summary: ProjectMonthSummary = {
+        spentUsd,
+        calls: rows.reduce((sum, row) => sum + row.calls, 0),
+        limit,
+        reached,
+        endsOn:
+          reached && !blocks(0, limit.limitUsd!)
+            ? nextPeriodStart(now, "month")
+            : null,
+      };
+      return [projectId, summary] as const;
+    }),
+  );
+  return new Map(entries);
+}
+
 /** `"inherit"` removes the project's own row; a number or null is stored. */
 export type ProjectLimitInput = number | null | "inherit";
 

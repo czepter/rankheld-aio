@@ -6,6 +6,7 @@ import {
   VOLUME_KEYWORDS_PER_TASK,
 } from "./serp-cost-prices";
 import type { SerpBudgetCheck } from "./account-tracking";
+import type { CostEstimate, ShownAmounts } from "./cost-estimate";
 import type { SerpFetchFrequency } from "./serp-fetch-frequency";
 
 /**
@@ -218,8 +219,34 @@ export type BulkCostEstimate = SerpCostBasis & {
 export type ProjectCostForecast = SerpCostBasis & {
   /** Active tracking rows (one per keyword and device). */
   keywords: number;
+  /** Measurements per month of those rows: what owners see without amounts. */
+  monthlyUnits: number;
   serp: UsdRange;
   /** One search-volume refresh per month and location/language group. */
   volumeUsd: number;
   total: UsdRange;
 };
+
+/**
+ * The same responses as the caller receives them: every USD figure is `null`
+ * while the owner may not see amounts (`spend.ownersSeeAmounts`). `estimate`
+ * keeps its units.
+ */
+type Hidden<T, K extends keyof T> = Omit<T, K> & { [P in K]: T[P] | null };
+
+type WithShownEstimate<T> = T & { estimate: ShownAmounts<CostEstimate> };
+
+export type ShownAddCostEstimate = WithShownEstimate<
+  Hidden<AddCostEstimate, "oneTime" | "monthly">
+>;
+
+export type ShownBulkCostEstimate = WithShownEstimate<
+  Hidden<
+    BulkCostEstimate,
+    "current" | "byFrequency" | "byFrequencyAll" | "reactivate"
+  >
+>;
+
+export type ShownProjectCostForecast = WithShownEstimate<
+  Hidden<ProjectCostForecast, "serp" | "volumeUsd" | "total">
+>;
