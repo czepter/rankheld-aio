@@ -3,12 +3,9 @@ import type { Actor } from "#server/services/context";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import {
   START_PAGE_ITEMS,
+  type StartPageChecklist,
   type StartPageItem,
 } from "~~/shared/utils/start-page-checklist";
-
-export type StartPageChecklist = {
-  items: { id: StartPageItem; checked: boolean }[];
-};
 
 const view = (checked: string[]): StartPageChecklist => ({
   items: START_PAGE_ITEMS.map((id) => ({ id, checked: checked.includes(id) })),

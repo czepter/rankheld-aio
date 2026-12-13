@@ -8,3 +8,7 @@ export const START_PAGE_ITEMS = [
   "about_with_photo",
 ] as const;
 export type StartPageItem = (typeof START_PAGE_ITEMS)[number];
+
+export type StartPageChecklist = {
+  items: { id: StartPageItem; checked: boolean }[];
+};

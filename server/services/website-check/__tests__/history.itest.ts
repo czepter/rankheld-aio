@@ -8,6 +8,7 @@ import { db } from "#server/db";
 import { auditFindings, auditRuns } from "#server/db/schema.postgres";
 import {
   makeGscProperty,
+  makePage,
   makeProject,
   makeUserForVerification,
 } from "#server/test/factories";
@@ -34,6 +35,9 @@ const runs = await import("#server/services/audit/runs");
 const schedules = await import("#server/services/audit/schedule");
 const history = await import("#server/services/website-check/history");
 const { removeRunData } = await import("#server/services/audit/finish");
+const { getWebsiteCheckList } =
+  await import("#server/services/website-check/list");
+const targets = await import("#server/services/website-check/targets");
 
 const url = (path: string) => `https://www.example.com${path}`;
 
@@ -57,6 +61,7 @@ const DOWN: Routes = { ...CLEAN, [url("/a")]: { status: 500, body: "down" } };
 
 let userId: string;
 let projectCuid: string;
+let projectId: number;
 
 async function crawl(routes: Routes, trigger: "manual" | "schedule") {
   const view = await runs.startAuditRun(
@@ -97,6 +102,7 @@ describeIntegration("traffic light history", () => {
     userId = user.id;
     const project = await makeProject({ userId, rootUrl: url("/") });
     projectCuid = project.cuid;
+    projectId = project.id;
     await makeGscProperty({
       projectId: project.id,
       userId,
@@ -151,6 +157,47 @@ describeIntegration("traffic light history", () => {
     expect(down.states["server-error"]).toBe("red");
     expect(down.states["missing-title"]).toBe("unchecked");
     expect(down.states["duplicate-title"]).toBe("unchecked");
+  });
+
+  it("lists the pages of the last audit, worst first, with their past lights", async () => {
+    const other = await makeUserForVerification({});
+    await expect(getWebsiteCheckList(userId, projectCuid)).resolves.toEqual({
+      run: null,
+      counts: { pages: 0, red: 0, yellow: 0, green: 0 },
+      pages: [],
+    });
+
+    const page = await makePage({
+      projectId,
+      url: url("/a"),
+      statusCode: 200,
+    });
+    await crawl(CLEAN, "manual");
+    await crawl(BROKEN, "manual");
+    await targets.savePageTarget(userId, projectCuid, page.cuid, {
+      keyword: "Fotograf",
+      place: "Jena",
+    });
+
+    const list = await getWebsiteCheckList(userId, projectCuid);
+
+    expect(list.counts.pages).toBe(2);
+    expect(list.counts.red).toBe(1);
+    const [worst] = list.pages;
+    expect(worst).toMatchObject({
+      url: url("/a"),
+      pageId: page.cuid,
+      light: "red",
+      target: { keyword: "Fotograf", place: "Jena" },
+      suggestion: null,
+    });
+    expect(worst!.open[0]).toBe("missing-title");
+    expect(worst!.history).toHaveLength(2);
+    expect(worst!.history.at(-1)).toBe("red");
+
+    await expect(
+      getWebsiteCheckList(other.id, projectCuid),
+    ).rejects.toMatchObject({ statusCode: 404 });
   });
 
   it("refuses another user and an unknown check", async () => {

@@ -31,3 +31,8 @@ export type PageTargetList = {
   /** Pages matching search and filter. */
   matching: number;
 };
+
+export type PageTargetState = {
+  target: PageTargetValue | null;
+  suggestion: PageTargetSuggestion | null;
+};

@@ -2,6 +2,11 @@
  * What one check said about one page in one run. `unchecked` means the check
  * could not be judged there, which is neither better nor worse than before.
  */
+import type {
+  PageTargetSuggestion,
+  PageTargetValue,
+} from "../utils/page-target";
+
 export type CheckState = "green" | "yellow" | "red" | "unchecked";
 
 export type RecordedRunRef = { runId: string; startedAt: string | null };
@@ -50,4 +55,24 @@ export type WebsiteCheckPage = {
     state: CheckState;
     value: Record<string, unknown> | null;
   }[];
+};
+
+export type WebsiteCheckListItem = {
+  url: string;
+  /** `null`: the audit reached an address the project does not list as a page. */
+  pageId: string | null;
+  light: CheckState;
+  target: PageTargetValue | null;
+  suggestion: PageTargetSuggestion | null;
+  /** Checks that are not green, red ones first. */
+  open: string[];
+  /** The light over the last runs that reached the page, oldest first. */
+  history: CheckState[];
+};
+
+export type WebsiteCheckList = {
+  /** `null` until an audit recorded states. */
+  run: RecordedRunRef | null;
+  counts: { pages: number; red: number; yellow: number; green: number };
+  pages: WebsiteCheckListItem[];
 };

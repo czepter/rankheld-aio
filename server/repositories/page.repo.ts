@@ -187,6 +187,17 @@ export async function findByProjectAndUrl(
   return rows[0] ?? null;
 }
 
+export async function listRefsByUrls(
+  projectId: number,
+  urls: string[],
+): Promise<{ id: number; cuid: string; url: string }[]> {
+  if (urls.length === 0) return [];
+  return db
+    .select({ id: pages.id, cuid: pages.cuid, url: pages.url })
+    .from(pages)
+    .where(and(eq(pages.projectId, projectId), inArray(pages.url, urls)));
+}
+
 /** A project's pages by cuid; a cuid of another project matches nothing. */
 export async function findByProjectAndCuids(
   projectId: number,

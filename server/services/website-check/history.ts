@@ -18,13 +18,13 @@ import type {
 
 export const HISTORY_RUNS = 30;
 
-const runView = (run: { cuid: string; startedAt: Date | null }) => ({
+export const runView = (run: { cuid: string; startedAt: Date | null }) => ({
   runId: run.cuid,
   startedAt: run.startedAt?.toISOString() ?? null,
 });
 
 /** `states` names every judged check; the light is its worst one. */
-function pageStates(
+export function pageStates(
   row: stateRepo.AuditPageStateRow,
   judgedChecks: string[],
 ): PageStates {

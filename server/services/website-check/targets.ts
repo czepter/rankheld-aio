@@ -20,6 +20,7 @@ import {
   MAX_TARGET_PLACE_LENGTH,
   type PageTargetFilter,
   type PageTargetList,
+  type PageTargetState,
   type PageTargetSuggestion,
   type PageTargetValue,
 } from "~~/shared/utils/page-target";
@@ -90,7 +91,7 @@ export async function listPageTargets(
  * tracked keyword assigned to it, the search query bringing it the most
  * visitors, an assigned search query. Brand searches are never suggested.
  */
-async function suggestTargets(
+export async function suggestTargets(
   projectId: number,
   pages: { pageId: number; url: string }[],
 ): Promise<Map<number, PageTargetSuggestion>> {
@@ -115,36 +116,51 @@ async function suggestTargets(
   ]);
 
   const generic = (term: string) => classifyBrand(term, spec) === "non_brand";
+  /* One pass each: this runs over every page of an audit. */
+  const firstGeneric = <K, R>(
+    rows: R[],
+    key: (row: R) => K,
+    term: (row: R) => string,
+  ) => {
+    const found = new Map<K, R>();
+    for (const row of rows) {
+      if (!found.has(key(row)) && generic(term(row))) found.set(key(row), row);
+    }
+    return found;
+  };
+  const byTracked = firstGeneric(
+    tracked,
+    (row) => row.pageId,
+    (row) => row.keyword,
+  );
+  const bySearch = firstGeneric(
+    searched,
+    (row) => row.pageUrl,
+    (row) => row.query,
+  );
+  const byAssigned = firstGeneric(
+    assigned,
+    (row) => row.pageId,
+    (row) => row.query,
+  );
 
   for (const page of pages) {
-    const fromTracked = tracked.find(
-      (row) => row.pageId === page.pageId && generic(row.keyword),
-    );
+    const fromTracked = byTracked.get(page.pageId);
+    const fromSearch = bySearch.get(page.url);
+    const fromAssigned = byAssigned.get(page.pageId);
     if (fromTracked) {
       suggestions.set(page.pageId, {
         keyword: fromTracked.keyword,
         source: "tracked",
       });
-      continue;
-    }
-
-    const fromSearch = searched.find(
-      (row) => row.pageUrl === page.url && generic(row.query),
-    );
-    if (fromSearch) {
+    } else if (fromSearch) {
       suggestions.set(page.pageId, {
         keyword: fromSearch.query,
         source: "search",
         clicks: fromSearch.clicks,
         impressions: fromSearch.impressions,
       });
-      continue;
-    }
-
-    const fromAssigned = assigned.find(
-      (row) => row.pageId === page.pageId && generic(row.query),
-    );
-    if (fromAssigned) {
+    } else if (fromAssigned) {
       suggestions.set(page.pageId, {
         keyword: fromAssigned.query,
         source: "assigned",
@@ -153,6 +169,27 @@ async function suggestTargets(
   }
 
   return suggestions;
+}
+
+/** One page's confirmed target, or what would be proposed for it. */
+export async function getPageTarget(
+  actor: Actor,
+  projectCuid: string,
+  pageCuid: string,
+): Promise<PageTargetState> {
+  const project = await requireOwnedProject(actor, projectCuid);
+  const page = await requirePage(project.id, pageCuid);
+  const [row] = await pageTargetRepo.findByPageIds([page.id]);
+  if (row) {
+    return {
+      target: { keyword: row.keyword, place: row.place },
+      suggestion: null,
+    };
+  }
+  const suggestions = await suggestTargets(project.id, [
+    { pageId: page.id, url: page.url },
+  ]);
+  return { target: null, suggestion: suggestions.get(page.id) ?? null };
 }
 
 const collapse = (value: string) => value.trim().replace(/\s+/g, " ");

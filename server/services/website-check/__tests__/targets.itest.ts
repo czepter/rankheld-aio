@@ -4,6 +4,7 @@ import { beforeEach, expect, it } from "vitest";
 
 import * as brandRuleRepo from "#server/repositories/project-brand-rule.repo";
 import {
+  getPageTarget,
   listPageTargets,
   removePageTarget,
   savePageTarget,
@@ -209,5 +210,37 @@ describeIntegration("page targets", () => {
     await expect(
       savePageTarget(userId, project.cuid, foreign.cuid, { keyword: "x" }),
     ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("answers one page with its target, else with what is proposed", async () => {
+    const hochzeit = await page("/hochzeit");
+    const serp = await makeSerpKeyword({
+      keyword: "hochzeitsfotograf",
+      normalizedKeyword: "hochzeitsfotograf",
+    });
+    await makeTrackedKeyword({
+      projectId: project.id,
+      serpKeywordId: serp.id,
+      keyword: "hochzeitsfotograf",
+      normalizedKeyword: "hochzeitsfotograf",
+      targetPageId: hochzeit.id,
+    });
+
+    await expect(
+      getPageTarget(userId, project.cuid, hochzeit.cuid),
+    ).resolves.toEqual({
+      target: null,
+      suggestion: { keyword: "hochzeitsfotograf", source: "tracked" },
+    });
+
+    await savePageTarget(userId, project.cuid, hochzeit.cuid, {
+      keyword: "Hochzeitsfotograf",
+    });
+    await expect(
+      getPageTarget(userId, project.cuid, hochzeit.cuid),
+    ).resolves.toEqual({
+      target: { keyword: "Hochzeitsfotograf", place: null },
+      suggestion: null,
+    });
   });
 });
