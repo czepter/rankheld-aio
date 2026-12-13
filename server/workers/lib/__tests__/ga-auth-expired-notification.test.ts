@@ -82,7 +82,7 @@ describe("notifyGaAuthExpired", () => {
     const call = deps.sendEmail.mock.calls[0]![0];
     expect(call.template).toBe("GaAuthExpired");
     expect(call.props.link).toBe(
-      "https://app.example/project/p1/settings/integrations",
+      "https://app.example/project/p1/settings/analytics",
     );
   });
 

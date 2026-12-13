@@ -232,6 +232,29 @@ describeIntegration("IndexNow", () => {
       expect((await reject(deleteKey(userA, A.cuid))).statusCode).toBe(404);
     });
 
+    it("says when the key was made and what was sent lately", async () => {
+      const f = fakes();
+      await readyProject(f);
+      expect(await getOverview(userA, A.cuid, f.deps)).toMatchObject({
+        keyCreatedAt: expect.any(String),
+        lastSubmissionAt: null,
+        urlsLast7Days: 0,
+      });
+
+      await submitUrls(
+        userA,
+        A.cuid,
+        {
+          source: "pasted",
+          urls: ["https://example.com/a", "https://example.com/b"],
+        },
+        f.deps,
+      );
+      const after = await getOverview(userA, A.cuid, f.deps);
+      expect(after.urlsLast7Days).toBe(2);
+      expect(after.lastSubmissionAt).not.toBeNull();
+    });
+
     it("reports an unconfigured project without a key", async () => {
       const overview = await getOverview(userA, A.cuid);
 

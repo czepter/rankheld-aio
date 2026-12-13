@@ -52,6 +52,7 @@ import { runAnalyticsSyncJob } from "#server/services/analytics/jobs";
 import {
   getAnalyticsSummary,
   getPageAnalytics,
+  listAnalyticsSyncEvents,
   runArchiveReport,
 } from "#server/services/analytics/read";
 import {
@@ -59,8 +60,12 @@ import {
   listTokenConnections,
   replaceConnectionToken,
 } from "#server/services/analytics/token-connections";
-import { publishProjectEvent } from "#server/services/events/project-events";
+import {
+  createGaSyncCompleteEvent,
+  publishProjectEvent,
+} from "#server/services/events/project-events";
 import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
+import { insertEvent } from "#server/repositories/sync-event.repo";
 import { enqueueGaBackfill } from "#server/utils/ga-sync";
 import {
   notifyGaAuthExpired,
@@ -468,6 +473,61 @@ describeIntegration("analytics sources reached with a token", () => {
         "2026-07-13",
         "2026-07-14",
       ]);
+    });
+
+    it("gives the UI what its connection list and report ranges need", async () => {
+      serve();
+      await connect((await createConnection()).id);
+      await sync("backfill");
+
+      const status = await getAnalyticsConnectionStatus(userId, projectCuid);
+      const [connection] = await db.select().from(analyticsTokenConnections);
+      expect(status.property).toMatchObject({
+        baseUrl: source.baseUrl,
+        tokenStoredAt: connection!.updatedAt.toISOString(),
+      });
+
+      const year = await getAnalyticsSummary(userId, projectCuid, NOW, 365);
+      if (!year.hasData) throw new Error("no data");
+      expect(year).toMatchObject({
+        dataFrom: "2025-06-10",
+        range: { startDate: "2025-07-15", endDate: "2026-07-14" },
+        current: { sessions: 50 },
+        previous: { sessions: 10 },
+      });
+
+      const event = createGaSyncCompleteEvent("incremental", {
+        dailyRows: 5,
+        landingPageRows: 9,
+        windows: 1,
+        propertyId: 1,
+      });
+      for (const type of [
+        event.type,
+        "serp-measurement-complete",
+        event.type,
+      ]) {
+        await insertEvent({
+          projectId,
+          type,
+          title: "t",
+          metadata: event.metadata,
+          createdAt: NOW,
+        });
+      }
+      const first = await listAnalyticsSyncEvents(userId, projectCuid, {
+        limit: 1,
+      });
+      expect(first).toMatchObject({
+        total: 2,
+        items: [{ type: "ga-incremental-complete", dailyRows: 5 }],
+      });
+      const rest = await listAnalyticsSyncEvents(userId, projectCuid, {
+        limit: 1,
+        cursor: first.nextCursor,
+      });
+      expect(rest.items).toHaveLength(1);
+      expect(rest.nextCursor).toBeNull();
     });
 
     it("keeps or deletes the stored days on disconnect", async () => {

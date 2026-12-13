@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
       code,
       session.user.email,
     );
-    const base = `/project/${encodeURIComponent(result.projectCuid)}/settings/integrations`;
+    const base = `/project/${encodeURIComponent(result.projectCuid)}/settings/analytics`;
 
     if (result.kind !== "connected") {
       return sendRedirect(event, appRedirect(`${base}?ga=${result.kind}`));

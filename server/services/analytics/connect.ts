@@ -615,6 +615,10 @@ export async function getAnalyticsConnectionStatus(
       googleAccountEmail: row.gaConnection?.googleAccountEmail ?? null,
       connectionLabel: row.tokenConnection?.label ?? null,
       connectionId: connection?.id ?? null,
+      /** Null for the hosted service and for Google. */
+      baseUrl: row.tokenConnection?.baseUrl ?? null,
+      /* Only storing a token moves `updated_at`; reauth marks leave it. */
+      tokenStoredAt: row.tokenConnection?.updatedAt.toISOString() ?? null,
       backfillMonths: row.backfillMonths,
       backfillStatus: row.backfillStatus,
       lastSyncAt: row.lastSyncAt?.toISOString() ?? null,

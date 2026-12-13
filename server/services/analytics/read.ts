@@ -1,5 +1,6 @@
 import * as analyticsDailyRepo from "#server/repositories/analytics-daily.repo";
 import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
+import * as syncEventRepo from "#server/repositories/sync-event.repo";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { previousWindow, subtractDaysIso } from "#server/utils/date-window";
@@ -52,14 +53,16 @@ export function figuresOf(totals: AnalyticsTotals): AnalyticsFigures {
 }
 
 /**
- * The dashboard card "Organische Besucher". Reads `analytics_daily` only: the last 28
- * days that have stored data, the 28 before, and the daily series. Nothing
- * here calls Google, so a failing transport leaves the card intact.
+ * The dashboard card "Organische Besucher". Reads `analytics_daily` only: the
+ * last `days` days that have stored data (28 unless asked otherwise), as many
+ * before, and the daily series. Nothing here calls Google, so a failing
+ * transport leaves the card intact.
  */
 export async function getAnalyticsSummary(
   userId: string,
   projectCuid: string,
   now: Date = new Date(),
+  days: number = ANALYTICS_SUMMARY_DAYS,
 ) {
   const project = await requireOwnedProject(userId, projectCuid);
   const property = await analyticsSourceRepo.findByProjectIdWithConnection(
@@ -110,7 +113,7 @@ export async function getAnalyticsSummary(
   if (!bounds) return { ...common, hasData: false as const };
 
   const range: AnalyticsDateRange = {
-    startDate: subtractDaysIso(bounds.last, ANALYTICS_SUMMARY_DAYS - 1),
+    startDate: subtractDaysIso(bounds.last, days - 1),
     endDate: bounds.last,
   };
   const previous = previousWindow(range.startDate, range.endDate);
@@ -134,6 +137,8 @@ export async function getAnalyticsSummary(
     hasData: true as const,
     range,
     previousRange: previous,
+    /* A comparison range starting before this is only partly stored. */
+    dataFrom: bounds.first,
     dataThrough: bounds.last,
     current: figuresOf(settleTotals(current, property.provider, "day")),
     previous: figuresOf(settleTotals(before, property.provider, "day")),
@@ -237,6 +242,41 @@ export async function listUnmatchedLandingPages(
   };
 }
 
+const SYNC_EVENT_TYPES = [
+  "ga-backfill-complete",
+  "ga-incremental-complete",
+] as const;
+
+/** The finished analytics syncs of a project, newest first. */
+export async function listAnalyticsSyncEvents(
+  userId: string,
+  projectCuid: string,
+  page: { cursor?: number | null; limit: number },
+) {
+  const project = await requireOwnedProject(userId, projectCuid);
+  const [rows, total] = await Promise.all([
+    syncEventRepo.listByProjectAndTypesPaged(project.id, SYNC_EVENT_TYPES, {
+      cursor: page.cursor,
+      limit: page.limit + 1,
+    }),
+    syncEventRepo.countByProjectAndTypes(project.id, SYNC_EVENT_TYPES),
+  ]);
+  const shown = rows.slice(0, page.limit);
+  return {
+    total,
+    nextCursor: rows.length > page.limit ? shown.at(-1)!.id : null,
+    items: shown.map((row) => {
+      const metadata = (row.metadata ?? {}) as Record<string, unknown>;
+      return {
+        id: row.id,
+        type: row.type as (typeof SYNC_EVENT_TYPES)[number],
+        createdAt: row.createdAt.toISOString(),
+        dailyRows: Number(metadata.daily_rows ?? 0),
+      };
+    }),
+  };
+}
+
 /** The reports every source has, because they read the archive. */
 export const ARCHIVE_REPORT_KEYS = [
   "organic_summary",
@@ -314,6 +354,7 @@ export async function runArchiveReport(
       landingPath: row.landingPath,
       matchedPage: row.pageId !== null,
       sessions: row.sessions,
+      activeUsers: row.activeUsers,
       engagementRate: engagementRate(row.engagedSessions, row.sessions),
       keyEvents: row.keyEvents,
       revenue: row.revenue,

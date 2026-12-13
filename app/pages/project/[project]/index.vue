@@ -358,6 +358,8 @@ const MOVERS_BASIS = `${formatDayRange(
           <p v-else class="mt-5 text-sm text-fg-2">{{ onpageCard.notice }}</p>
         </RhCard>
       </div>
+
+      <AppOverviewAnalyticsCard :project-id="projectId" />
     </div>
 
     <h2 class="mt-10 mb-4 text-[17px] font-medium text-fg-2">
