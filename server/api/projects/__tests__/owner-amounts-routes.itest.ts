@@ -561,6 +561,10 @@ describeIntegration("owner amounts on every paid route", () => {
             post({ keywords: ["hotel jena"] }),
           )
         ).body as { keywords: { id: string }[] };
+        /* Set after the keyword is tracked, so the check has a budget to report. */
+        await updateAccountTrackingSettings(project.userId, {
+          monthlyBudgetUsd: 10,
+        });
         const answer = await call(
           project.cuid,
           "serp-cost-estimate.post",
@@ -571,6 +575,8 @@ describeIntegration("owner amounts on every paid route", () => {
           }),
         );
         expect(answer.status, answer.message).toBe(200);
+        const { budget } = answer.body as { budget: object | null };
+        expect(budget === null).toBe(!seesAmounts);
         if (seesAmounts) expect(amountsOf(answer)).not.toEqual([]);
         else expect(amountsOf(answer)).toEqual([]);
       });
