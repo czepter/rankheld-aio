@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 
 import AppPaidActionConfirm from "~/components/app/PaidActionConfirm.vue";
+import type { CostRow } from "~/composables/useMoney";
 import { usePaidAction, type CostConsent } from "~/composables/usePaidAction";
 import {
   emptyForm,
@@ -21,7 +22,9 @@ import {
 } from "~/utils/research-keywords";
 import {
   MAX_RESEARCH_SEEDS,
+  type KeywordResearchCostRow,
   type KeywordResearchEstimate,
+  type KeywordResearchList,
   type KeywordResearchResult,
   type KeywordResearchSearchSummary,
   type SuggestedSeed,
@@ -351,20 +354,61 @@ const subtitleOf = (body: SearchBody) =>
     .filter(Boolean)
     .join(" · ");
 
+const listNames = (lists: KeywordResearchList[]) =>
+  new Intl.ListFormat(locale.value, { type: "conjunction" }).format(
+    lists.map((list) =>
+      t(
+        `research.keywords.form.sources.${list === "adsIdeas" ? "ideas" : list}`,
+      ),
+    ),
+  );
+function costLabel(row: KeywordResearchCostRow, market: number): string {
+  if (row.kind === "seed") {
+    return t("research.keywords.confirm.seedLists", {
+      seed: row.seed,
+      lists: listNames(row.lists),
+    });
+  }
+  if (row.kind === "local") {
+    return t("research.keywords.confirm.localVolume", {
+      place: names.place(market),
+    });
+  }
+  const key = ["overviewOne", "overviewTwo"][row.terms - 1] ?? "overviewMany";
+  return t(`research.keywords.confirm.${key}`, { count: row.terms });
+}
+
+/** "2 Abfragen · 0,042 $", or the units alone when the price is hidden. */
+function costLine(row: KeywordResearchCostRow, market: number): CostRow {
+  const label = costLabel(row, market);
+  if (row.cached) {
+    return {
+      label,
+      value: t(
+        row.expectedUsd === null
+          ? "research.keywords.confirm.cached"
+          : "research.keywords.confirm.cachedFree",
+      ),
+    };
+  }
+  const line = money.row(label, row.expectedUsd, row.units);
+  if (row.expectedUsd === null) return line;
+  const calls = t(
+    "research.keywords.confirm.calls",
+    { count: row.units },
+    row.units,
+  );
+  return { ...line, value: `${calls} · ${line.value}` };
+}
+
 const lines = computed(() => {
   const answer = quote.value;
   if (!answer) return undefined;
-  const cached = answer.seeds
-    .filter((entry) => entry.cached)
-    .map((entry) => ({
-      label: entry.seed,
-      value: t("research.keywords.confirm.cached"),
-    }));
   const related = answer.assumptions.some(
     (assumption) => assumption.key === "relatedMayFollow",
   );
   return [
-    ...cached,
+    ...answer.breakdown.map((row) => costLine(row, answer.market.locationCode)),
     money.row(
       t("research.keywords.confirm.expected"),
       answer.expectedUsd,

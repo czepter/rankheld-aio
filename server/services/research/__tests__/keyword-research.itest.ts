@@ -40,6 +40,9 @@ const { runDailyMaintenance } = await import(
 const { setProjectSpendLimit } = await import(
   "#server/services/spend/project-spend"
 );
+const { updateInstanceSettings } = await import(
+  "#server/services/settings/instance-settings"
+);
 const { fetchAdsSearchVolume, fetchKeywordOverview, KEYWORD_RESEARCH_TIMEOUT_MS } =
   await import("#server/services/provider/calls/keyword-research");
 const { LOCK_TTL_SECONDS } = await import("#server/services/provider/cache");
@@ -547,6 +550,137 @@ describeIntegration("keyword research", () => {
 
         expect(cheapestPaths(sent.map((s) => s.path)).sort()).toEqual(["keyword_overview", "related_keywords"]);
         expect(sent.find((s) => s.path.includes("related"))!.body.limit).toBe(300);
+      });
+    });
+  });
+
+  describe("cost breakdown", () => {
+    type Estimate = Awaited<
+      ReturnType<typeof research.estimateKeywordResearch>
+    >;
+    const expectLinesToAddUp = (estimate: Estimate) => {
+      const total = (key: "units" | "expectedUsd" | "maxUsd") =>
+        estimate.breakdown.reduce((sum, row) => sum + row[key]!, 0);
+      expect(total("units")).toBe(estimate.units);
+      expect(total("expectedUsd")).toBeCloseTo(estimate.expectedUsd!, 9);
+      expect(total("maxUsd")).toBeCloseTo(estimate.maxUsd!, 9);
+    };
+    const estimateOf = async (overrides: Record<string, unknown>) => {
+      const { owner, project } = await setup();
+      return research.estimateKeywordResearch(
+        owner.id,
+        project.cuid,
+        search(overrides),
+      );
+    };
+
+    it("has a line per seed, one for the terms and one for the city, adding up to the totals", async () => {
+      await withCleanDb(async () => {
+        const estimate = await estimateOf({ locationCode: JENA });
+
+        expect(estimate.breakdown).toMatchObject([
+          {
+            kind: "seed",
+            seed: "hochzeit deko",
+            lists: ["phrase", "ideas"],
+            units: 2,
+            cached: false,
+          },
+          {
+            kind: "seed",
+            seed: "hochzeit torte",
+            lists: ["phrase", "ideas"],
+            units: 2,
+            cached: false,
+          },
+          { kind: "overview", terms: 2, units: 1, cached: false },
+          { kind: "local", units: 1, cached: false },
+        ]);
+        const [seed, , overview, local] = estimate.breakdown;
+        expect(seed!.expectedUsd).toBeCloseTo(0.042, 9);
+        // The related list `auto` may add belongs to the seed's maximum.
+        expect(seed!.maxUsd).toBeCloseTo(0.063, 9);
+        expect(overview!.expectedUsd).toBeCloseTo(0.01224, 9);
+        expect(local!.expectedUsd).toBeCloseTo(0.09, 9);
+        expectLinesToAddUp(estimate);
+      });
+    });
+
+    it("lines up the Google Ads fallback the same way", async () => {
+      await withCleanDb(async () => {
+        const estimate = await estimateOf({
+          seeds: "hotel",
+          locationCode: PERU,
+          languageCode: "es",
+        });
+
+        expect(estimate.breakdown).toMatchObject([
+          { kind: "seed", seed: "hotel", lists: ["adsIdeas"], units: 1 },
+          { kind: "overview", terms: 1, units: 1 },
+        ]);
+        expectLinesToAddUp(estimate);
+      });
+    });
+
+    it("shows what the cache holds at 0 next to what is still to buy", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await research.runKeywordResearch(
+          owner.id,
+          project.cuid,
+          search({ seeds: "hochzeit deko" }),
+        );
+
+        const estimate = await research.estimateKeywordResearch(
+          owner.id,
+          project.cuid,
+          search(),
+        );
+
+        expect(estimate.breakdown).toMatchObject([
+          {
+            seed: "hochzeit deko",
+            units: 0,
+            cached: true,
+            expectedUsd: 0,
+            maxUsd: 0,
+          },
+          { seed: "hochzeit torte", units: 2, cached: false },
+          { kind: "overview", terms: 2, units: 1, cached: false },
+        ]);
+        expectLinesToAddUp(estimate);
+      });
+    });
+
+    it("has no amounts in the lines for an owner who may not see them", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await db
+          .insert(user)
+          .values({
+            id: "admin-1",
+            name: "Admin",
+            email: "admin@example.com",
+            emailVerified: true,
+            role: "admin",
+          })
+          .onConflictDoNothing();
+        await updateInstanceSettings("admin-1", {
+          "spend.ownersSeeAmounts": false,
+        });
+
+        const estimate = await research.estimateKeywordResearch(
+          owner.id,
+          project.cuid,
+          search(),
+        );
+
+        expect(estimate.expectedUsd).toBeNull();
+        expect(estimate.breakdown.map((row) => row.units)).toEqual([2, 2, 1]);
+        for (const row of estimate.breakdown) {
+          expect(row.expectedUsd).toBeNull();
+          expect(row.maxUsd).toBeNull();
+        }
       });
     });
   });

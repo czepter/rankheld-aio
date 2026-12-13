@@ -19,7 +19,10 @@ import type {
   ProviderKeywordRow,
 } from "#server/services/provider/calls/keyword-research-parse";
 import type { ProviderCallFunction } from "#server/services/provider/calls";
-import { CostAboveMaxError, ProviderError } from "#server/services/provider/errors";
+import {
+  CostAboveMaxError,
+  ProviderError,
+} from "#server/services/provider/errors";
 import type {
   ProviderCachedResult,
   ProviderCallContext,
@@ -35,6 +38,12 @@ import {
   providerSeed,
   wildcardMatcher,
 } from "~~/shared/utils/keyword-research";
+
+import type { CostEstimate } from "~~/shared/utils/cost-estimate";
+import type {
+  KeywordResearchCostRow,
+  KeywordResearchList,
+} from "~~/shared/types/keyword-research";
 
 import type { ResolvedSearch } from "./keyword-research-input";
 
@@ -251,6 +260,8 @@ export type SeedAssembly = {
   requested: number;
   /** The seed's list calls. */
   outcomes: Outcome<unknown>[];
+  /** The list each of `outcomes` asked for, in the same order. */
+  lists: KeywordResearchList[];
   /** The local volume call of a city or region search; null for a country. */
   local: SeedLocal | null;
   /** A related call could still follow (only while an estimate cannot know). */
@@ -430,7 +441,8 @@ async function assembleLocalBatches(
   type Group = { carried: SeedAssembly[]; owners: SeedAssembly[] };
   const groups: Group[] = [];
   for (const batch of stored) {
-    if (batch.length === 0 || !batch.every((name) => byName.has(name))) continue;
+    if (batch.length === 0 || !batch.every((name) => byName.has(name)))
+      continue;
     const owners = batch.filter((name) => !taken.has(name));
     if (owners.length === 0) continue;
     if (!overlap && owners.length < batch.length) continue;
@@ -464,7 +476,12 @@ async function assembleLocalBatches(
       const { outcomes, byKeyword } = await runLocalBatch(r, exec, carried);
       const batchSeeds = carried.map((seed) => seed.seed);
       for (const seed of owners) {
-        seed.local = { outcomes, byKeyword, unknownKeywordCount: null, batchSeeds };
+        seed.local = {
+          outcomes,
+          byKeyword,
+          unknownKeywordCount: null,
+          batchSeeds,
+        };
       }
       if (outcomes.every((o) => o.kind === "ok")) recorded.push(batchSeeds);
     }),
@@ -493,6 +510,7 @@ async function assembleSeed(
   });
 
   const outcomes: Outcome<unknown>[] = [];
+  const lists: KeywordResearchList[] = [];
   let rows: ProviderKeywordRow[] = [];
   let relatedPossible = false;
   let notice: string | undefined;
@@ -501,6 +519,7 @@ async function assembleSeed(
     // Only the Google Ads fallback answers. It is asked in the picked market
     // itself, so a city's numbers are already local. A keyword the endpoint
     // refuses is not sent: it would fail without returning anything.
+    lists.push("adsIdeas");
     if (!adsAcceptsKeyword(keyword)) {
       outcomes.push(refusedKeyword());
     } else {
@@ -524,18 +543,24 @@ async function assembleSeed(
     }
   } else {
     const primary: Step<KeywordListAnswer>[] = [];
+    const add = (list: KeywordResearchList, next: Step<KeywordListAnswer>) => {
+      lists.push(list);
+      primary.push(next);
+    };
+    const suggestions = (limitRows: number) =>
+      step(ctx, fetchKeywordSuggestions, "suggestions", labs(limitRows));
+    const ideas = (limitRows: number) =>
+      step(ctx, fetchKeywordIdeas, "ideas", labs(limitRows));
     if (wildcard || r.source === "phrase") {
-      primary.push(step(ctx, fetchKeywordSuggestions, "suggestions", labs(limit)));
+      add("phrase", suggestions(limit));
     } else if (r.source === "ideas") {
-      primary.push(step(ctx, fetchKeywordIdeas, "ideas", labs(limit)));
+      add("ideas", ideas(limit));
     } else if (r.source === "related") {
-      primary.push(step(ctx, fetchRelatedKeywords, "related", labs(limit)));
+      add("related", step(ctx, fetchRelatedKeywords, "related", labs(limit)));
     } else {
       const [a, b] = halves(limit);
-      primary.push(
-        step(ctx, fetchKeywordSuggestions, "suggestions", labs(a)),
-        step(ctx, fetchKeywordIdeas, "ideas", labs(b)),
-      );
+      add("phrase", suggestions(a));
+      add("ideas", ideas(b));
     }
 
     const results = await Promise.all(primary.map((s) => exec(s)));
@@ -560,6 +585,7 @@ async function assembleSeed(
           step(ctx, fetchRelatedKeywords, "related", labs(half)),
         );
         outcomes.push(related);
+        lists.push("related");
         if (related.kind === "ok") {
           rows = mergeResearchRows([rows, related.data.rows], keyword);
         }
@@ -576,7 +602,8 @@ async function assembleSeed(
   rows = rows.slice(0, limit);
 
   const failures = outcomes.filter(
-    (o): o is Extract<Outcome<unknown>, { kind: "error" }> => o.kind === "error",
+    (o): o is Extract<Outcome<unknown>, { kind: "error" }> =>
+      o.kind === "error",
   );
   const hasAnswer = outcomes.some((o) => o.kind === "ok");
   let error: ServiceError | undefined;
@@ -595,6 +622,7 @@ async function assembleSeed(
     rows,
     requested: limit,
     outcomes,
+    lists,
     local: null,
     relatedPossible,
     primaryComplete,
@@ -628,7 +656,8 @@ async function assembleOverview(
       }),
     );
     if (outcome.kind === "ok") {
-      for (const row of outcome.data.rows) byKeyword.set(row.normalizedKeyword, row);
+      for (const row of outcome.data.rows)
+        byKeyword.set(row.normalizedKeyword, row);
     }
     return { outcome, byKeyword };
   }
@@ -678,7 +707,8 @@ export async function assemble(
   if (options.onlySeed !== undefined) {
     const mates = new Set([options.onlySeed]);
     for (const batch of stored) {
-      if (batch.includes(options.onlySeed)) for (const name of batch) mates.add(name);
+      if (batch.includes(options.onlySeed))
+        for (const name of batch) mates.add(name);
     }
     wanted = r.seeds.filter((seed) => mates.has(seed));
   }
@@ -723,7 +753,99 @@ export type AssemblyEstimate = {
   maxUsd: number;
   units: number;
   assumptions: CostEstimate["assumptions"];
+  /** Where the three figures above come from, line by line. */
+  breakdown: KeywordResearchCostRow[];
 };
+
+type Price = { units: number; expectedUsd: number; maxUsd: number };
+
+/** The price of the answers of one line that are still to buy. */
+function priceOutcomes(outcomes: readonly Outcome<unknown>[]): Price {
+  const price = { units: 0, expectedUsd: 0, maxUsd: 0 };
+  for (const outcome of outcomes) {
+    if (outcome.kind !== "missing") continue;
+    price.units += outcome.estimate.units;
+    price.expectedUsd += outcome.estimate.expectedUsd;
+    price.maxUsd += outcome.estimate.maxUsd;
+  }
+  return price;
+}
+
+/** A line with nothing to buy whose every answer is there: from the cache. */
+function fromCache(
+  price: Price,
+  outcomes: readonly Outcome<unknown>[],
+): boolean {
+  return price.units === 0 && outcomes.every((o) => o.kind === "ok");
+}
+
+/**
+ * One line per seed, one for the figures of the searched terms and one for the
+ * local volumes of a city. A line that neither costs anything nor comes from
+ * the cache (a keyword the provider refuses) is left out.
+ */
+function breakdownOf(
+  r: ResolvedSearch,
+  assembly: Assembly,
+): KeywordResearchCostRow[] {
+  const rows: KeywordResearchCostRow[] = [];
+  const add = (row: KeywordResearchCostRow) => {
+    if (row.units > 0 || row.cached) rows.push(row);
+  };
+
+  for (const seed of assembly.seeds) {
+    const price = priceOutcomes(seed.outcomes);
+    if (seed.relatedPossible) {
+      const [half] = halves(r.limit);
+      price.maxUsd += labsPriceUsd(half, r.clickstream);
+    }
+    add({
+      kind: "seed",
+      seed: seed.seed,
+      lists:
+        price.units === 0
+          ? seed.lists
+          : seed.lists.filter((_, i) => seed.outcomes[i]!.kind === "missing"),
+      ...price,
+      cached: fromCache(price, seed.outcomes),
+    });
+  }
+
+  if (assembly.overview) {
+    const outcomes = [assembly.overview.outcome];
+    const price = priceOutcomes(outcomes);
+    add({
+      kind: "overview",
+      terms: overviewKeywords(r).length,
+      ...price,
+      cached: fromCache(price, outcomes),
+    });
+  }
+
+  const localSeeds = assembly.seeds.filter((seed) => seed.local);
+  if (localSeeds.length > 0) {
+    // The seeds of a batch share its calls, which count once.
+    const outcomes = [
+      ...new Set(localSeeds.flatMap((seed) => seed.local!.outcomes)),
+    ];
+    const price = priceOutcomes(outcomes);
+    // Seeds whose batch cannot be read yet are bought together: one call per
+    // 1,000 keywords of all of them, not one per seed.
+    const keywords = localSeeds.reduce(
+      (sum, seed) => sum + (seed.local!.unknownKeywordCount ?? 0),
+      0,
+    );
+    if (keywords > 0) {
+      const usd = adsVolumePriceUsd(keywords);
+      price.units += Math.ceil(keywords / ADS_VOLUME_KEYWORDS_PER_CALL);
+      price.expectedUsd += usd;
+      price.maxUsd += usd;
+    }
+    add({ kind: "local", ...price, cached: fromCache(price, outcomes) });
+  }
+
+  return rows;
+}
 
 /**
  * What a run would cost: every missing answer at its own price. Two things an
@@ -735,44 +857,26 @@ export function priceAssembly(
   r: ResolvedSearch,
   assembly: Assembly,
 ): AssemblyEstimate {
-  let expectedUsd = 0;
-  let maxUsd = 0;
-  let units = 0;
+  const breakdown = breakdownOf(r, assembly);
+  const total = (of: (row: KeywordResearchCostRow) => number) =>
+    breakdown.reduce((sum, row) => sum + of(row), 0);
   const assumptions: AssemblyEstimate["assumptions"] = [];
 
   for (const outcome of allOutcomes(assembly)) {
     if (outcome.kind !== "missing") continue;
-    expectedUsd += outcome.estimate.expectedUsd;
-    maxUsd += outcome.estimate.maxUsd;
-    units += outcome.estimate.units;
     assumptions.push(...outcome.estimate.assumptions);
   }
 
   const relatedSeeds = assembly.seeds.filter((seed) => seed.relatedPossible);
   if (relatedSeeds.length > 0) {
-    const [half] = halves(r.limit);
-    maxUsd += relatedSeeds.length * labsPriceUsd(half, r.clickstream);
     assumptions.push({
       key: "relatedMayFollow",
       params: { seeds: relatedSeeds.length },
     });
   }
 
-  const localSeeds = assembly.seeds.filter((seed) => seed.local);
-  if (localSeeds.length > 0) {
+  if (assembly.seeds.some((seed) => seed.local)) {
     assumptions.push({ key: "localVolume" });
-    // Seeds whose batch cannot be read yet are bought together: one call per
-    // 1,000 keywords of all of them, not one per seed.
-    const keywords = localSeeds.reduce(
-      (sum, seed) => sum + (seed.local!.unknownKeywordCount ?? 0),
-      0,
-    );
-    if (keywords > 0) {
-      const usd = adsVolumePriceUsd(keywords);
-      expectedUsd += usd;
-      maxUsd += usd;
-      units += Math.ceil(keywords / ADS_VOLUME_KEYWORDS_PER_CALL);
-    }
   }
 
   const blocked =
@@ -783,9 +887,10 @@ export function priceAssembly(
 
   const seen = new Set<string>();
   return {
-    expectedUsd,
-    maxUsd,
-    units,
+    expectedUsd: total((row) => row.expectedUsd!),
+    maxUsd: total((row) => row.maxUsd!),
+    units: total((row) => row.units),
+    breakdown,
     assumptions: assumptions.filter((a) => {
       const key = `${a.key}:${JSON.stringify(a.params ?? {})}`;
       if (seen.has(key)) return false;

@@ -148,7 +148,24 @@ export async function estimateKeywordResearch(
 ): Promise<ShownAmounts<KeywordResearchEstimate>> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveSearch(actor, project, input);
-  return shownEstimate(actor, await estimateResolved(r));
+  return shownResearchEstimate(actor, await estimateResolved(r));
+}
+
+/** The estimate as the caller may see it, its lines included. */
+async function shownResearchEstimate(
+  actor: Actor,
+  estimate: KeywordResearchEstimate,
+): Promise<ShownAmounts<KeywordResearchEstimate>> {
+  const shown = await shownEstimate(actor, estimate);
+  if (shown.amountsVisible) return shown;
+  return {
+    ...shown,
+    breakdown: shown.breakdown.map((row) => ({
+      ...row,
+      expectedUsd: null,
+      maxUsd: null,
+    })),
+  };
 }
 
 /**
@@ -200,6 +217,11 @@ function estimateOf(
     units: price.units,
     assumptions: allCached ? [{ key: "cached" }] : price.assumptions,
     pricesAsOf: KEYWORD_RESEARCH_PRICES_AS_OF,
+    breakdown: price.breakdown.map((row) => ({
+      ...row,
+      expectedUsd: roundCost(row.expectedUsd!),
+      maxUsd: roundCost(row.maxUsd!),
+    })),
     seeds: assembly.seeds.map((seed) => ({
       seed: seed.seed,
       cached: seedCached(seed),
@@ -584,10 +606,7 @@ async function runSearch(
   const storedBatches = await storedBatchesOf(r);
   const estimate = await estimateResolved(r, storedBatches);
   const maxCostUsd = await agreedCeiling(actor, options, () => estimate);
-  if (
-    maxCostUsd !== undefined &&
-    estimate.maxUsd > maxCostUsd + 1e-9
-  ) {
+  if (maxCostUsd !== undefined && estimate.maxUsd > maxCostUsd + 1e-9) {
     throw new CostAboveMaxError(estimate.maxUsd, maxCostUsd);
   }
   if (estimate.maxUsd > 0) {
@@ -598,11 +617,9 @@ async function runSearch(
     });
   }
 
-  const assembly = await assemble(
-    r,
-    runExecutor({ maxCostUsd }),
-    { localBatches: storedBatches },
-  );
+  const assembly = await assemble(r, runExecutor({ maxCostUsd }), {
+    localBatches: storedBatches,
+  });
   const built = await buildSeeds(r, assembly);
   const allFailed = assembly.seeds.every((seed) => seed.error);
   // A failed run that paid nothing leaves no trace. One that paid (a billed
@@ -756,7 +773,7 @@ export async function openResearchSearch(
     const live = await assemble(r, peekExecutor, read);
     const names =
       seeds === "all" ? null : new Set(seeds.map((seed) => seed.seed));
-    return shownEstimate(
+    return shownResearchEstimate(
       actor,
       estimateOf(r, {
         ...live,

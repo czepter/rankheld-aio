@@ -42,10 +42,46 @@ const RESULT = {
   seeds: [{ seed: "hochzeitsfotograf jena", rows: [], fetchedAt: null }],
 };
 
+const line = (row: object, units: number, usd: number) => ({
+  ...row,
+  units,
+  cached: units === 0,
+  expectedUsd: usd,
+  maxUsd: usd,
+});
+const BREAKDOWN = [
+  line(
+    {
+      kind: "seed",
+      seed: "hochzeitsfotograf jena",
+      lists: ["phrase", "ideas"],
+    },
+    2,
+    0.042,
+  ),
+  line(
+    { kind: "seed", seed: "hochzeitsreportage", lists: ["phrase", "ideas"] },
+    0,
+    0,
+  ),
+  line({ kind: "overview", terms: 2 }, 1, 0.012),
+  line({ kind: "local" }, 1, 0.004),
+];
+const HIDDEN = {
+  expectedUsd: null,
+  maxUsd: null,
+  breakdown: BREAKDOWN.map((row) => ({
+    ...row,
+    expectedUsd: null,
+    maxUsd: null,
+  })),
+};
+
 const QUOTE = {
   expectedUsd: 0.1,
   maxUsd: 0.13,
-  units: 5,
+  units: 4,
+  breakdown: BREAKDOWN,
   assumptions: [],
   seeds: [{ seed: "hochzeitsfotograf jena", cached: false }],
   coverage: "full",
@@ -142,10 +178,45 @@ describe("keyword research page", () => {
     expect(page.text()).toContain("Keine Ergebnisse für diesen Begriff");
   });
 
+  it("lists what each query buys before the totals", async () => {
+    const page = await mountPage(PAGE, answers());
+
+    await search(page);
+    const text = page.text().replace(/\s+/g, " ");
+
+    expect(text).toMatch(
+      /hochzeitsfotograf jena: Phrase und Ideen 2 Abfragen · 0,042 \$/,
+    );
+    expect(text).toMatch(
+      /hochzeitsreportage: Phrase und Ideen aus dem Cache, 0 \$/,
+    );
+    expect(text).toMatch(/Kennzahlen der beiden Begriffe 1 Abfrage · 0,012 \$/);
+    expect(text).toMatch(/Lokales Volumen für .*? 1 Abfrage · 0,004 \$/);
+    expect(text).toMatch(/Erwartet 0,10 \$ Höchstens 0,13 \$/);
+  });
+
+  it("counts the lines in units without visible amounts", async () => {
+    const page = await mountPage(
+      PAGE,
+      answers({ quote: { ...QUOTE, ...HIDDEN } }),
+    );
+
+    await search(page);
+    const text = page.text().replace(/\s+/g, " ");
+
+    expect(text).toMatch(
+      /hochzeitsfotograf jena: Phrase und Ideen 2 Einheiten/,
+    );
+    expect(text).toMatch(/hochzeitsreportage: Phrase und Ideen aus dem Cache/);
+    expect(text).toMatch(/Kennzahlen der beiden Begriffe 1 Einheit/);
+    expect(text).toMatch(/Erwartet 4 Einheiten/);
+    expect(text).not.toContain("$");
+  });
+
   it("shows units and sends `confirmed` without visible amounts", async () => {
     const page = await mountPage(
       PAGE,
-      answers({ quote: { ...QUOTE, expectedUsd: null, maxUsd: null } }),
+      answers({ quote: { ...QUOTE, ...HIDDEN } }),
     );
 
     await search(page);

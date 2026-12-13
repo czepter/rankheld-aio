@@ -84,7 +84,36 @@ export type KeywordResearchMarket = {
   isLocal: boolean;
 };
 
+/** A provider list a seed asks for. `adsIdeas` is the Google Ads fallback. */
+export type KeywordResearchList = "phrase" | "ideas" | "related" | "adsIdeas";
+
+/**
+ * One line of what a search buys. Over all lines `units`, `expectedUsd` and
+ * `maxUsd` add up to those of the estimate.
+ */
+export type KeywordResearchCostRow = {
+  /** Provider calls still to buy; 0 when the line comes from the cache. */
+  units: number;
+  cached: boolean;
+  /** Null while owners may not see amounts, as is `maxUsd`. */
+  expectedUsd: number | null;
+  /** With the related list `auto` may add for a seed. */
+  maxUsd: number | null;
+} & (
+  | {
+      /** The idea lists of one seed: the ones still to buy, when cached all. */
+      kind: "seed";
+      seed: string;
+      lists: KeywordResearchList[];
+    }
+  /** The figures of the searched terms themselves. */
+  | { kind: "overview"; terms: number }
+  /** Volume, CPC and competition of the city or region. */
+  | { kind: "local" }
+);
+
 export type KeywordResearchEstimate = CostEstimate & {
+  breakdown: KeywordResearchCostRow[];
   seeds: {
     seed: string;
     cached: boolean;
