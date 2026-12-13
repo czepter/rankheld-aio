@@ -64,8 +64,13 @@ describe("AppSidebar one-level nav", () => {
     ]) {
       expect(source).toContain(path);
     }
-    // Reached from the Maßnahmen page and the Search Console overview.
-    expect(source).not.toContain("/search-console/opportunities");
+    // Striking Distance is a top-level link below Maßnahmen, not a group item.
+    expect(source.indexOf("nav.dashboard.strikingDistance")).toBeGreaterThan(
+      source.indexOf("nav.dashboard.recommendations"),
+    );
+    expect(source.indexOf("nav.dashboard.strikingDistance")).toBeLessThan(
+      source.indexOf('key: "searchConsole"'),
+    );
   });
 
   it("links Maßnahmen after Übersicht and feeds its badge from the count route", () => {

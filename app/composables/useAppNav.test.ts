@@ -199,6 +199,7 @@ describe("useAppNav German output", () => {
     expect(outline(nav)).toEqual([
       ["Übersicht", "/project/p"],
       ["Maßnahmen", "/project/p/recommendations"],
+      ["Striking Distance", "/project/p/search-console/opportunities"],
       {
         "Search Console": [
           ["Übersicht", "/project/p/search-console"],
@@ -281,6 +282,30 @@ describe("useAppNav Maßnahmen entry", () => {
   });
 });
 
+describe("useAppNav Striking Distance entry", () => {
+  it("is a plain link right after Maßnahmen", () => {
+    const { nav } = setup({ path: "/project/p", project: "p", mode: "real" });
+    const entry = nav.projectNav.value[2];
+
+    expect(entry).toMatchObject({
+      kind: "link",
+      to: "/project/p/search-console/opportunities",
+      label: "Striking Distance",
+    });
+  });
+
+  it("does not make the Search Console group current on its route", () => {
+    const { nav } = setup({
+      path: "/project/p/search-console/opportunities",
+      project: "p",
+      mode: "real",
+    });
+
+    expect(nav.currentGroupKey.value).toBeNull();
+    expect(nav.isActive("/project/p/search-console/opportunities")).toBe(true);
+  });
+});
+
 describe("useAppNav follows the locale", () => {
   it("re-renders English labels after the locale switches", () => {
     const { nav, locale } = setup({
@@ -294,13 +319,14 @@ describe("useAppNav follows the locale", () => {
       );
 
     expect(labels()[0]).toBe("Übersicht");
-    expect(labels()[7]).toBe("Notizen");
+    expect(labels()[8]).toBe("Notizen");
 
     locale.value = "en";
 
     expect(labels()).toEqual([
       "Overview",
       "Actions",
+      "Striking Distance",
       "Search Console",
       "SERP Tracking",
       "Research",

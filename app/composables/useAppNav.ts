@@ -16,6 +16,8 @@ export type NavGroup = {
   title: string;
   /** Every route at or below this path belongs to the group. */
   base: string;
+  /** Routes under the base that belong to a plain link elsewhere in the nav. */
+  excludePrefixes?: string[];
   items: NavItem[];
 };
 
@@ -56,10 +58,18 @@ export const useAppNav = () => {
       badge: "recommendations",
     },
     {
+      kind: "link",
+      to: localePath(`${projectBase.value}/search-console/opportunities`),
+      label: t("nav.dashboard.strikingDistance"),
+    },
+    {
       kind: "group",
       key: "searchConsole",
       title: t("nav.groups.searchConsole"),
       base: localePath(`${projectBase.value}/search-console`),
+      excludePrefixes: [
+        localePath(`${projectBase.value}/search-console/opportunities`),
+      ],
       items: [
         {
           to: localePath(`${projectBase.value}/search-console`),
@@ -236,6 +246,9 @@ export const useAppNav = () => {
     const group = projectNav.value.find(
       (entry) =>
         entry.kind === "group" &&
+        !entry.excludePrefixes?.some((prefix) =>
+          route.path.startsWith(prefix),
+        ) &&
         (route.path === entry.base || route.path.startsWith(`${entry.base}/`)),
     );
     return group?.kind === "group" ? group.key : null;

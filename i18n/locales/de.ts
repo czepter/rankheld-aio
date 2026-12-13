@@ -646,6 +646,7 @@ export default {
     dashboard: {
       performance: "Übersicht",
       recommendations: "Maßnahmen",
+      strikingDistance: "Striking Distance",
       analytics: "Analytics",
     },
     searchConsole: {
