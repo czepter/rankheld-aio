@@ -1,5 +1,5 @@
-/* Test-only: mounts an analytics screen on plain objects with the Nuxt auto
-   imports stood in, so a test can read it and click it. */
+/* Test-only: mounts an analytics screen (`mount.ts`) with the Nuxt auto
+   imports and the shared components stood in, so a test can read and click it. */
 import { vi } from "vitest";
 import type * as VueTypes from "vue";
 
@@ -7,74 +7,7 @@ import * as analyticsUi from "../utils/analytics-ui";
 import * as rhDelta from "../utils/rh-delta";
 import { loadSfc, vue } from "./load-sfc";
 import { germanT } from "./locale-t";
-
-type Node = {
-  tag: string;
-  text: string;
-  value: string;
-  checked: boolean;
-  props: Record<string, unknown>;
-  children: Node[];
-  parent: Node | null;
-  addEventListener: () => void;
-  focus: () => void;
-};
-
-const node = (tag: string, text = ""): Node => ({
-  tag,
-  text,
-  value: "",
-  checked: false,
-  props: {},
-  children: [],
-  parent: null,
-  addEventListener: () => {},
-  focus: () => {},
-});
-
-const remove = (child: Node) => {
-  const siblings = child.parent?.children;
-  if (siblings) siblings.splice(siblings.indexOf(child), 1);
-  child.parent = null;
-};
-
-const { createApp } = vue.createRenderer<Node, Node>({
-  createElement: (tag) => node(tag),
-  createText: (text) => node("#text", text),
-  createComment: () => node("#comment"),
-  setText: (target, text) => {
-    target.text = text;
-  },
-  setElementText: (target, text) => {
-    target.children = [{ ...node("#text", text), parent: target }];
-  },
-  insert: (child, parent, anchor) => {
-    remove(child);
-    const at = anchor ? parent.children.indexOf(anchor) : -1;
-    parent.children.splice(at < 0 ? parent.children.length : at, 0, child);
-    child.parent = parent;
-  },
-  remove,
-  patchProp: (element, key, _previous, value) => {
-    element.props[key] = value;
-  },
-  parentNode: (target) => target.parent,
-  nextSibling: (target) =>
-    target.parent?.children[target.parent.children.indexOf(target) + 1] ?? null,
-});
-
-const all = (from: Node, match: (n: Node) => boolean): Node[] => [
-  ...(match(from) ? [from] : []),
-  ...from.children.flatMap((child) => all(child, match)),
-];
-
-const textOf = (from: Node): string => {
-  const raw = (target: Node): string =>
-    target.tag === "#comment"
-      ? ""
-      : target.text + target.children.map(raw).join("");
-  return raw(from).replace(/\s+/g, " ").trim();
-};
+import { findAll, mount, textOf } from "./mount";
 
 /* A stand-in for a shared component: its texts and slots, its events. */
 const stub = (tag: string, show: string[] = []) =>
@@ -217,29 +150,33 @@ export async function mountScreen(
     },
   });
 
-  const root = node("root");
-  const app = createApp({
+  const host = {
     render: () =>
       vue.h(vue.Suspense, null, {
         default: () => vue.h(component as never, props),
       }),
-  });
-  for (const [name, stand] of Object.entries(COMPONENTS)) {
-    app.component(name, stand);
-  }
-  for (const name of children) app.component(name, stub(`x-${name}`));
-  app.mount(root);
+  };
+  const root = mount(
+    host,
+    () => ({}),
+    (app) => {
+      for (const [name, stand] of Object.entries(COMPONENTS)) {
+        app.component(name, stand);
+      }
+      for (const name of children) app.component(name, stub(`x-${name}`));
+    },
+  );
   await flush();
 
-  const buttons = () => all(root, (n) => n.tag === "button");
+  const buttons = () => findAll(root, (n) => n.tag === "button");
   return {
     fetch: $fetch,
     text: () => textOf(root),
-    has: (tag: string) => all(root, (n) => n.tag === tag).length > 0,
+    has: (tag: string) => findAll(root, (n) => n.tag === tag).length > 0,
     button: (label: string) => buttons().find((n) => textOf(n) === label),
     /** The words of the link to this route. */
     link(to: string) {
-      const found = all(root, (n) => n.tag === "a" && n.props.to === to)[0];
+      const found = findAll(root, (n) => n.tag === "a" && n.props.to === to)[0];
       return found && textOf(found);
     },
     async click(label: string) {
@@ -251,12 +188,12 @@ export async function mountScreen(
     },
     /** Sets the value of the n-th stubbed field through its v-model. */
     async fill(tag: string, at: number, value: string) {
-      const field = all(root, (n) => n.tag === tag)[at];
+      const field = findAll(root, (n) => n.tag === tag)[at];
       (field!.props["onUpdate:modelValue"] as (v: string) => void)(value);
       await flush();
     },
     async submit() {
-      const form = all(root, (n) => n.tag === "form")[0]!;
+      const form = findAll(root, (n) => n.tag === "form")[0]!;
       (form.props.onSubmit as (event: { preventDefault: () => void }) => void)({
         preventDefault: () => {},
       });
