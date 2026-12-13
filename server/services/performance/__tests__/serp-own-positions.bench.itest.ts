@@ -3,7 +3,9 @@
 //
 // Off by default so CI does not pay for the seeding: run it with
 //   SERP_BENCH=1 pnpm vitest run --project integration serp-own-positions.bench
-// against a throwaway *_test database. SERP_BENCH_RUNS sets the repetitions.
+// against a throwaway *_test database. SERP_BENCH_RUNS sets the repetitions;
+// SERP_BENCH_BACKFILL=0 skips the own-position backfill, which times the
+// fallback that computes every day from its items.
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
@@ -13,6 +15,7 @@ import {
   loadTrackedMarkets,
   trendOfMarket,
 } from "#server/services/performance/serp-tracking";
+import { backfillOwnPositionsBatch } from "#server/services/serp/own-positions";
 import { getProjectSerpOpportunities } from "#server/services/performance/serp-opportunities";
 import { makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
@@ -118,6 +121,24 @@ suite("SERP reads on 300 keywords x 90 days", () => {
   it("times the Striking Distance SERP part, the SERP-Keywords tab and the tracking list", async () => {
     await withCleanDb(async () => {
       const { owner, project } = await seed();
+      if (process.env.SERP_BENCH_BACKFILL !== "0") {
+        const started = performance.now();
+        let cursor: number | undefined;
+        let positions = 0;
+        for (;;) {
+          const batch = await backfillOwnPositionsBatch({
+            dryRun: false,
+            units: 50,
+            cursor,
+          });
+          positions += batch.positions;
+          if (batch.nextCursor === null) break;
+          cursor = batch.nextCursor;
+        }
+        process.stderr.write(
+          `[bench] backfill: ${positions} positions in ${(performance.now() - started).toFixed(0)} ms\n`,
+        );
+      }
       const loadMarkets = async () => {
         const loaded = await loadTrackedMarkets({
           id: project.id,
