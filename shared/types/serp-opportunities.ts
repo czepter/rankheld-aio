@@ -20,6 +20,7 @@ export type SerpOpportunityRow = {
   key: string;
   keyword: string;
   locationCode: number;
+  languageCode: string;
   /** Cached name, e.g. "Jena,Thuringia,Germany"; null for a code the cache lacks. */
   locationName: string | null;
   groupId: string | null;

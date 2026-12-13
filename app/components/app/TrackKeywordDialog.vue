@@ -19,23 +19,29 @@ const props = defineProps<{
   /** Prefills the list when the dialog opens. */
   initialKeywords?: string[];
   triggerLabel?: string;
-  triggerVariant?: "default" | "secondary";
+  triggerVariant?: "default" | "secondary" | "link";
+  /** Preselects the device when the dialog opens, e.g. to add mobile to a desktop keyword. */
+  initialDevice?: SerpKeywordDevice;
+  /** The caller opens the dialog itself, through `v-model:open`. */
+  hideTrigger?: boolean;
 }>();
 const emit = defineEmits<{ tracked: []; defaultOpened: [] }>();
 
 const { t } = useI18n();
 const { $toast } = useNuxtApp();
 
-const open = ref(false);
+const open = defineModel<boolean>("open", { default: false });
 const keywordsInput = ref("");
 // Null until the user picks: an unset value is left out of the request, so the
 // server resolves it (account default, then system default).
 const device = ref<SerpKeywordDevice | null>(null);
 const fetchFrequency = ref<SerpFetchFrequency | null>(null);
 watch(open, (isOpen) => {
-  if (isOpen && props.initialKeywords?.length) {
+  if (!isOpen) return;
+  if (props.initialKeywords?.length) {
     keywordsInput.value = props.initialKeywords.join("\n");
   }
+  if (props.initialDevice) device.value = props.initialDevice;
 });
 const errorMessage = ref<string | null>(null);
 
@@ -139,7 +145,7 @@ function next() {
 
 <template>
   <Dialog v-model:open="open">
-    <DialogTrigger as-child>
+    <DialogTrigger v-if="!hideTrigger" as-child>
       <Button :variant="triggerVariant">{{
         triggerLabel ?? $t("serp.rankings.addKeyword")
       }}</Button>

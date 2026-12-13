@@ -175,6 +175,7 @@ describe("serpKeywordsTable", () => {
             key: "foto|2276|de",
             keyword: "foto jena",
             locationCode: 2276,
+            languageCode: "de",
             locationName: "Jena",
             groupId: null,
             groupName: "Marke",

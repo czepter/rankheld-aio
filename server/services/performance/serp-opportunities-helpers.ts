@@ -103,6 +103,7 @@ export function scoreMarkets(
       key: market.key,
       keyword: market.keyword,
       locationCode: market.locationCode,
+      languageCode: market.languageCode,
       locationName: market.locationName,
       groupId: market.groupId,
       groupName: market.groupName,
