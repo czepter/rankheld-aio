@@ -37,7 +37,11 @@ const filters = {
 
 /** Every reader of mobile runs, with the numbers it returns. */
 async function readEverything() {
-  const technical = await getProjectPagesTechnicalOverview(userId, projectCuid);
+  const technical = await getProjectPagesTechnicalOverview(
+    userId,
+    projectCuid,
+    filters,
+  );
   const list = await getProjectPages(
     userId,
     projectCuid,

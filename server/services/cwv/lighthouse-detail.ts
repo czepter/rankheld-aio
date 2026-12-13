@@ -116,6 +116,18 @@ export function groupByCategory(
   })).filter((group) => group.audits.length > 0);
 }
 
+/** How many runs the history of a device lists. */
+export const LIGHTHOUSE_HISTORY_LIMIT = 8;
+
+/** One earlier run; a failed one has an error and no numbers. */
+export type LighthouseHistoryRun = {
+  at: string;
+  performanceScore: number | null;
+  lcp: number | null;
+  errorMessage: string | null;
+  runDurationMs: number | null;
+};
+
 export type PageLighthouse = {
   device: LighthouseDevice;
   page: { cuid: string; url: string };
@@ -142,6 +154,8 @@ export type PageLighthouse = {
   failedAudits: FailedAuditGroup[] | null;
   /** The latest run of this device failed after the last success. */
   error: { message: string; at: string } | null;
+  /** The device's latest runs, newest first. */
+  history: LighthouseHistoryRun[];
 };
 
 /**
@@ -205,9 +219,15 @@ export async function getPageLighthouse(
     pageCuid,
   );
 
-  const [run, failure] = await Promise.all([
+  const [run, failure, recent] = await Promise.all([
     cwvRunRepo.findLatestSuccessful(project.id, measured.id, device),
     cwvRunRepo.findLatestFailed(project.id, measured.id, device),
+    cwvRunRepo.listRecentForPageDevice(
+      project.id,
+      measured.id,
+      device,
+      LIGHTHOUSE_HISTORY_LIMIT,
+    ),
   ]);
   const failedAudits = await failedAuditsOf(
     project.id,
@@ -240,6 +260,13 @@ export async function getPageLighthouse(
     inp: { available: false, reason: "lab-only" },
     failedAudits: failedAudits ? groupByCategory(failedAudits) : null,
     error,
+    history: recent.map((row) => ({
+      at: row.capturedAt.toISOString(),
+      performanceScore: row.performanceScore,
+      lcp: row.lcp,
+      errorMessage: row.errorMessage,
+      runDurationMs: row.runDurationMs,
+    })),
   };
 }
 
@@ -252,28 +279,34 @@ export function fileKey(value: string): string {
     .slice(0, 40);
 }
 
+/**
+ * The failed audits of a page as one JSON file: of one device, or of both,
+ * where each audit carries what either device found.
+ */
 export async function exportPageLighthouse(
   actor: Actor,
   projectCuid: string,
   pageCuid: string,
   options: { device: unknown; category?: unknown },
 ): Promise<{ body: string; fileName: string }> {
-  const device = parseDevice(options.device);
+  const devices =
+    options.device === "both"
+      ? [...LIGHTHOUSE_DEVICES]
+      : [parseDevice(options.device)];
   const category = parseCategory(options.category);
   const { project, measured } = await findPage(actor, projectCuid, pageCuid);
 
-  const run = await cwvRunRepo.findLatestSuccessful(
-    project.id,
-    measured.id,
-    device,
+  const read = await Promise.all(
+    devices.map(async (device) => {
+      const run = await cwvRunRepo.findLatestSuccessful(
+        project.id,
+        measured.id,
+        device,
+      );
+      const audits = await failedAuditsOf(project.id, measured.id, device, run);
+      return { device, run, audits };
+    }),
   );
-  const failedAudits = await failedAuditsOf(
-    project.id,
-    measured.id,
-    device,
-    run,
-  );
-  const audits = onlyCategory(failedAudits ?? [], category);
 
   let path = "";
   try {
@@ -281,25 +314,65 @@ export async function exportPageLighthouse(
   } catch {
     // The key then names the page by its id alone.
   }
-  const key = ["lighthouse", fileKey(path) || "page", device, category]
+  const key = [
+    "lighthouse",
+    fileKey(path) || "page",
+    options.device === "both" ? null : devices[0],
+    category,
+  ]
     .filter(Boolean)
     .join("-");
-  const date = (run?.capturedAt ?? new Date()).toISOString().slice(0, 10);
+  const newest = read
+    .map((entry) => entry.run?.capturedAt)
+    .filter((date) => date !== undefined)
+    .sort((a, b) => b.getTime() - a.getTime())[0];
+  const date = (newest ?? new Date()).toISOString().slice(0, 10);
+  const measurementOf = (entry: (typeof read)[number]) => ({
+    capturedAt: entry.run?.capturedAt.toISOString() ?? null,
+    lighthouseVersion: entry.run?.lighthouseVersion ?? null,
+    auditsAvailable: entry.audits !== null,
+  });
+  const auditsOf = (entry: (typeof read)[number]) =>
+    onlyCategory(entry.audits ?? [], category);
+
+  const head = { url: measured.url, category: category ?? null };
+  let content: object;
+  if (options.device === "both") {
+    const merged = new Map<string, Record<string, unknown>>();
+    for (const entry of read) {
+      for (const audit of auditsOf(entry)) {
+        const { id, category, title, description, ...found } = audit;
+        const row = merged.get(id) ?? {
+          id,
+          category,
+          title,
+          description,
+          mobile: null,
+          desktop: null,
+        };
+        row[entry.device] = found;
+        merged.set(id, row);
+      }
+    }
+    content = {
+      ...head,
+      devices: Object.fromEntries(
+        read.map((entry) => [entry.device, measurementOf(entry)]),
+      ),
+      audits: [...merged.values()],
+    };
+  } else {
+    const [entry] = read as [(typeof read)[number]];
+    content = {
+      ...head,
+      device: entry.device,
+      ...measurementOf(entry),
+      audits: auditsOf(entry),
+    };
+  }
 
   return {
-    body: JSON.stringify(
-      {
-        url: measured.url,
-        device,
-        category: category ?? null,
-        capturedAt: run?.capturedAt.toISOString() ?? null,
-        lighthouseVersion: run?.lighthouseVersion ?? null,
-        auditsAvailable: failedAudits !== null,
-        audits,
-      },
-      null,
-      2,
-    ),
+    body: JSON.stringify(content, null, 2),
     fileName: exportFileName(project.name, key, date, null, "json"),
   };
 }

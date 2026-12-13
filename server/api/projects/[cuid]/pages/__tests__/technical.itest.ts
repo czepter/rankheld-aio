@@ -359,4 +359,56 @@ describeIntegration("GET /api/projects/:cuid/pages/technical", () => {
       ).rejects.toMatchObject({ statusCode: 404 });
     });
   });
+  it("gives each page its clicks and what the crawl read", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "pages-technical-clicks" });
+      const project = await makeProject({
+        userId: owner.id,
+        rootUrl: "https://clicks.example.com",
+      });
+      const property = await makeGscProperty({ projectId: project.id });
+      const page = await makePage({
+        projectId: project.id,
+        url: "https://clicks.example.com/a",
+        statusCode: 200,
+      });
+      await makePage({
+        projectId: project.id,
+        url: "https://clicks.example.com/b",
+      });
+      const day = (daysBack: number) =>
+        new Date(FIXED_NOW.getTime() - daysBack * 86_400_000)
+          .toISOString()
+          .slice(0, 10);
+      for (const [daysBack, clicks] of [
+        [5, 7],
+        [6, 4],
+      ] as const) {
+        await makeDailyPage({
+          propertyId: property.id,
+          date: day(daysBack),
+          pageUrl: page.url,
+          pageId: page.id,
+          clicks,
+          impressions: 20,
+        });
+      }
+
+      await mockSession(owner.id);
+      const result = await callEndpoint<ProjectPagesTechnicalResult>(handler, {
+        params: { cuid: project.cuid },
+      });
+      const byUrl = Object.fromEntries(result.pages.map((p) => [p.url, p]));
+
+      expect(byUrl["https://clicks.example.com/a"]).toMatchObject({
+        clicks: 11,
+        metaRobots: null,
+        robotsBlocked: null,
+        lastStatusCheckAt: null,
+      });
+      expect(byUrl["https://clicks.example.com/b"]).toMatchObject({
+        clicks: 0,
+      });
+    });
+  });
 });

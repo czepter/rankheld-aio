@@ -12,7 +12,8 @@ import { auth } from "#server/utils/auth";
 import { handleServiceError } from "#server/utils/service-error-http";
 
 const querySchema = z.object({
-  device: z.enum(["mobile", "desktop"]).default("mobile"),
+  /** `both` puts mobile and desktop into one file. */
+  device: z.enum(["mobile", "desktop", "both"]).default("mobile"),
   category: z
     .enum(["performance", "accessibility", "best-practices", "seo"])
     .optional(),
