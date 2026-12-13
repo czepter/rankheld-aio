@@ -39,7 +39,7 @@ type Sent = { method?: string; body?: unknown };
 
 async function mount(
   rules: BrandRulesResponse | null = saved,
-  { render = true, status = "success", locale = "de" } = {},
+  { render = true, status = "success", previewStatus = "", locale = "de" } = {},
 ) {
   const t = locale === "en" ? englishT : germanT;
   const sent: { url: string; options: Sent }[] = [];
@@ -63,12 +63,13 @@ async function mount(
       sent.push({ url, options });
       return url.endsWith("/preview") ? preview : saved;
     },
-    useAsyncData: async (key: string, load: () => Promise<unknown>) => ({
-      data: vue.ref(
-        key.startsWith("brand-rules-preview") ? await load() : rules,
-      ),
-      status: vue.ref(status),
-    }),
+    useAsyncData: async (key: string, load: () => Promise<unknown>) => {
+      const isPreview = key.startsWith("brand-rules-preview");
+      return {
+        data: vue.ref(isPreview ? await load() : rules),
+        status: vue.ref((isPreview && previewStatus) || status),
+      };
+    },
   };
   const modules = {
     "@vueuse/core": { useDebounceFn: (run: () => void) => run },
@@ -196,6 +197,13 @@ describe("Markenregeln", () => {
 
     expect(html).toContain("Lädt …");
     expect(html).not.toContain("Speichern");
+  });
+
+  it("keeps the preview on screen while the next one is on the way", async () => {
+    const { html } = await mount(saved, { previewStatus: "pending" });
+
+    expect(html).toContain("412");
+    expect(html).not.toContain("Lädt …");
   });
 
   it("previews the filled rules and saves them without empty rows", async () => {
