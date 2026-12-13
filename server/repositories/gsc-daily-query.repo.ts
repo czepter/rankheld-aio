@@ -786,16 +786,14 @@ export type KeywordReachRow = {
   top1: unknown;
   top3: unknown;
   top10: unknown;
+  total: unknown;
 };
 
 /**
  * Period "reach": count of distinct queries whose BEST position across the
  * whole `[startDate, endDate]` window falls in the top1/top3/top10 bucket
- * (as opposed to `rankingKeywordDailyCounts`, which counts per-day). Mirrors
- * server/api/projects/[cuid]/overview.get.ts's `keywordReach` closure,
- * including the `position <= 10` filter inside the inner MIN(position)
- * subquery (rows outside top 10 on their best day can never contribute to
- * any bucket, so the subquery narrows before the outer COUNT).
+ * (as opposed to `rankingKeywordDailyCounts`, which counts per-day). `total`
+ * is every distinct query of the window, whatever its position.
  *
  * The caller (the overview service, Task 4) is responsible for bounding how
  * many of these run concurrently — see
@@ -827,7 +825,6 @@ export async function keywordReachCounts(
               inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
               gte(gscDailyQuery.date, startDate),
               lte(gscDailyQuery.date, endDate),
-              lte(gscDailyQuery.position, 10),
             ),
           )
           .groupBy(sql`${gscDailyQuery.query}`)
@@ -846,7 +843,6 @@ export async function keywordReachCounts(
               gte(gscDailyQueryCountry.date, startDate),
               lte(gscDailyQueryCountry.date, endDate),
               eq(gscDailyQueryCountry.country, country),
-              lte(gscDailyQueryCountry.position, 10),
             ),
           )
           .groupBy(sql`${gscDailyQueryCountry.query}`)
@@ -857,6 +853,7 @@ export async function keywordReachCounts(
       top1: sql`COUNT(*) FILTER (WHERE ${reachRows.bestPosition} <= 1)`,
       top3: sql`COUNT(*) FILTER (WHERE ${reachRows.bestPosition} <= 3)`,
       top10: sql`COUNT(*) FILTER (WHERE ${reachRows.bestPosition} <= 10)`,
+      total: sql`COUNT(*)`,
     })
     .from(reachRows)
     .execute();
