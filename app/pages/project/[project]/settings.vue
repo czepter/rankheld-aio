@@ -5,6 +5,7 @@ definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
 
 const route = useRoute();
 const localePath = useLocalePath();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 
 /* Shares its request with the Search Console sub-page. */
@@ -25,6 +26,18 @@ const entries = computed(() => [
     key: "serp-tracking",
     label: "SERP-Tracking",
     to: localePath(`${base}/serp-tracking`),
+    dot: null,
+  },
+  {
+    key: "integrations",
+    label: t("settingsNav.integrations"),
+    to: localePath(`${base}/integrations`),
+    dot: null,
+  },
+  {
+    key: "costs",
+    label: t("settingsNav.costs"),
+    to: localePath(`${base}/costs`),
     dot: null,
   },
   {

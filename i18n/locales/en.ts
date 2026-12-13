@@ -288,6 +288,7 @@ export default {
       users: "Users",
       workers: "Worker logs",
       dataforseo: "DataForSEO",
+      costs: "Costs",
       settings: "Settings",
     },
     dashboard: {
@@ -539,10 +540,15 @@ export default {
     propertiesLoading: "Loading properties …",
     propertiesFailed: "Could not be loaded.",
   },
+  settingsNav: {
+    integrations: "Integrations",
+    costs: "Costs",
+  },
   nav: {
     groups: {
       searchConsole: "Search Console",
       serpTracking: "SERP Tracking",
+      research: "Research",
       onpage: "OnPage",
       annotations: "Notes",
       properties: "Properties",
@@ -550,6 +556,7 @@ export default {
     dashboard: {
       performance: "Overview",
       recommendations: "Actions",
+      analytics: "Analytics",
     },
     searchConsole: {
       overview: "Overview",
@@ -562,6 +569,15 @@ export default {
       keywords: "Keywords",
       groups: "Groups",
       competitors: "Competitors",
+    },
+    research: {
+      keywords: "Keywords",
+      savedKeywords: "Saved keywords",
+      serpPreview: "SERP preview",
+      domain: "Domain",
+      competitors: "Competitors",
+      keywordGap: "Keyword gap",
+      backlinks: "Backlinks",
     },
     onpage: {
       overview: "Overview",

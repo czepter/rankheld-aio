@@ -33,6 +33,7 @@ describe("admin operations shell", () => {
     expect(sidebar).toContain('localePath("/admin")');
     expect(sidebar).toContain('localePath("/admin/users")');
     expect(sidebar).toContain('localePath("/admin/workers")');
+    expect(sidebar).toContain('localePath("/admin/costs")');
     expect(sidebar).toContain('localePath("/admin/settings")');
     // The active item is a filled surface, not an accent bar on the left.
     expect(sidebar).toContain("bg-sidebar-accent");

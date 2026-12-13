@@ -10,12 +10,45 @@ const source = read("../../composables/useAppNav.ts");
 const sidebar = read("AppSidebar.vue");
 
 describe("AppSidebar one-level nav", () => {
-  it("has the three foldable area groups", () => {
+  it("has the four foldable area groups", () => {
     // The wording lives in i18n/locales; the composable names the keys.
-    for (const key of ["searchConsole", "serpTracking", "onpage"]) {
+    for (const key of ["searchConsole", "serpTracking", "research", "onpage"]) {
       expect(source).toContain(`key: "${key}"`);
       expect(source).toContain(`title: t("nav.groups.${key}")`);
     }
+  });
+
+  it("lists the areas in the agreed order", () => {
+    const places = [
+      "nav.dashboard.performance",
+      "nav.dashboard.recommendations",
+      "nav.groups.searchConsole",
+      "nav.groups.serpTracking",
+      "nav.groups.research",
+      "nav.groups.onpage",
+      "nav.dashboard.analytics",
+      "nav.groups.annotations",
+      "nav.bottom.projectSettings",
+    ].map((key) => source.indexOf(`t("${key}")`));
+
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+  });
+
+  it("links research items under the research folder, in this order", () => {
+    const paths = [...source.matchAll(/\/research\/([a-z-]+)/g)].map(
+      (match) => match[1],
+    );
+
+    expect(paths).toEqual([
+      "keywords",
+      "saved-keywords",
+      "serp-preview",
+      "domain",
+      "competitors",
+      "keyword-gap",
+      "backlinks",
+    ]);
   });
 
   it("has no upper-case headings", () => {
@@ -78,7 +111,13 @@ describe("AppSidebar one-level nav", () => {
   it("keeps every settings sub-page reachable from the project settings", () => {
     expect(source).toContain("nav.bottom.projectSettings");
     const settings = read("../../pages/project/[project]/settings.vue");
-    for (const page of ["search-console", "serp-tracking", "project"]) {
+    for (const page of [
+      "search-console",
+      "serp-tracking",
+      "integrations",
+      "costs",
+      "project",
+    ]) {
       expect(settings).toContain("${base}/" + page);
     }
   });

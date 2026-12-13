@@ -110,6 +110,42 @@ export const useAppNav = () => {
     },
     {
       kind: "group",
+      key: "research",
+      title: t("nav.groups.research"),
+      base: localePath(`${projectBase.value}/research`),
+      items: [
+        {
+          to: localePath(`${projectBase.value}/research/keywords`),
+          label: t("nav.research.keywords"),
+        },
+        {
+          to: localePath(`${projectBase.value}/research/saved-keywords`),
+          label: t("nav.research.savedKeywords"),
+        },
+        {
+          to: localePath(`${projectBase.value}/research/serp-preview`),
+          label: t("nav.research.serpPreview"),
+        },
+        {
+          to: localePath(`${projectBase.value}/research/domain`),
+          label: t("nav.research.domain"),
+        },
+        {
+          to: localePath(`${projectBase.value}/research/competitors`),
+          label: t("nav.research.competitors"),
+        },
+        {
+          to: localePath(`${projectBase.value}/research/keyword-gap`),
+          label: t("nav.research.keywordGap"),
+        },
+        {
+          to: localePath(`${projectBase.value}/research/backlinks`),
+          label: t("nav.research.backlinks"),
+        },
+      ],
+    },
+    {
+      kind: "group",
       key: "onpage",
       title: t("nav.groups.onpage"),
       base: localePath(`${projectBase.value}/onpage`),
@@ -144,6 +180,11 @@ export const useAppNav = () => {
           label: t("nav.onpage.audit"),
         },
       ],
+    },
+    {
+      kind: "link",
+      to: localePath(`${projectBase.value}/analytics`),
+      label: t("nav.dashboard.analytics"),
     },
     {
       kind: "link",
