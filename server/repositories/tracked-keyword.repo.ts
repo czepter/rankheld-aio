@@ -460,7 +460,6 @@ export async function searchByProject(
   return db
     .select({
       id: trackedKeywords.cuid,
-      serpKeywordId: trackedKeywords.serpKeywordId,
       keyword: trackedKeywords.keyword,
       device: serpKeywords.device,
       languageCode: serpKeywords.languageCode,
