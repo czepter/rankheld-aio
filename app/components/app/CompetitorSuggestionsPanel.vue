@@ -9,7 +9,12 @@ type Suggestion = {
 
 const VISIBLE_SUGGESTIONS = 5;
 
-const props = defineProps<{ open: boolean; suggestions: Suggestion[] }>();
+const props = defineProps<{
+  open: boolean;
+  suggestions: Suggestion[];
+  /** The paid search for competitors beyond the tracked keywords. */
+  findHref?: string;
+}>();
 defineEmits<{
   "update:open": [value: boolean];
   add: [domain: string];
@@ -40,6 +45,12 @@ const hiddenCount = computed(() =>
         <SheetDescription>{{
           $t("serp.competitors.suggestions.description")
         }}</SheetDescription>
+        <div v-if="findHref" class="mt-1">
+          <RhButton variant="secondary" :to="findHref">
+            <Icon name="lucide:search" class="size-3.5" aria-hidden="true" />
+            {{ $t("research.competitors.findMore") }}
+          </RhButton>
+        </div>
       </SheetHeader>
 
       <div class="px-4 pb-4">

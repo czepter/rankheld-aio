@@ -154,6 +154,12 @@ const busy = computed(
   () => state.value === "ready" && detailRequest.status.value === "pending",
 );
 
+const gapHref = computed(() =>
+  localePath({
+    path: `/project/${projectId}/research/keyword-gap`,
+    query: { competitor: detail.value?.competitor.domain },
+  }),
+);
 const title = computed(
   () => detail.value?.competitor.domain ?? t("serp.competitors.title"),
 );
@@ -269,6 +275,9 @@ async function untrack() {
           @update:filters="updateFilters"
         />
         <template v-if="detail">
+          <RhButton variant="secondary" :to="gapHref">
+            {{ $t("research.gap.title") }}
+          </RhButton>
           <div
             v-if="confirmingUntrack"
             class="flex flex-wrap items-center gap-2"
