@@ -1,19 +1,21 @@
 import * as dataforseoLocationRepo from "#server/repositories/dataforseo-location.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
+import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
-import {
-  ownItemForDomain,
-  ownRankForDomain,
-} from "#server/workers/lib/serp/dataforseo";
 import { createProjectPageResolver } from "#server/utils/project-pages";
 import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import { DEFAULT_SERP_LANGUAGE, DEFAULT_SERP_LOCATION_CODE } from "./constants";
-import { ownDuplicateUrls, toFeatures, toItems } from "./ranking-shapes";
+import {
+  completeOwnPositions,
+  ownPositionDomain,
+  type OwnPositionValue,
+} from "./own-positions";
+import { toFeatures, toItems } from "./ranking-shapes";
 import {
   loadTrackedKeywordGroupsWithRules,
   resolveTrackedKeywordGroup,
@@ -24,7 +26,14 @@ import {
   summarizeKeywordCompetitors,
 } from "./keyword-competitors";
 
-type RankingRow = serpRankingRepo.SerpRankingRow;
+/**
+ * One measured day of a unit as the listing reads it: no `items`, but the own
+ * position of the project's domain (stored, or computed for a day that has none
+ * stored yet).
+ */
+export type RankingRow = serpOwnPositionRepo.RankingSummaryRow & {
+  own: OwnPositionValue;
+};
 type TrackedRow = trackedKeywordRepo.TrackedKeywordRow;
 
 /** The two measured days a DTO's position, change and competitor state come from. */
@@ -108,11 +117,16 @@ export async function buildTrackedKeywordDtos(
   const keywordById = new Map(keywordRows.map((k) => [k.id, k]));
 
   // Measured days per unit in the window, newest first (the query orders by
-  // date descending, and a unit has at most one row per day).
-  const rankingRows = await serpRankingRepo.listBySerpKeywordIds(
-    serpKeywordIds,
-    options.sinceDate,
-    projectId,
+  // date descending, and a unit has at most one row per day). Only what the
+  // listing shows of a day is read: the own position, never the top 100.
+  const rankingRows = await completeOwnPositions(
+    await serpOwnPositionRepo.listSummariesSince(
+      serpKeywordIds,
+      ownPositionDomain(domain),
+      options.sinceDate,
+      projectId,
+    ),
+    domain,
   );
   const rowsByKeyword = new Map<number, RankingRow[]>();
   for (const row of rankingRows) {
@@ -121,6 +135,34 @@ export async function buildTrackedKeywordDtos(
     rowsByKeyword.set(row.serpKeywordId, rows);
   }
   const pick = await options.pick(serpKeywordIds);
+  const pairs = tracked.map(
+    (row) =>
+      [row, pick(rowsByKeyword.get(row.serpKeywordId) ?? [], row)] as const,
+  );
+
+  // The competitors on a SERP need its items, and only the two days a DTO is
+  // built from. Without tracked competitors nothing of the top 100 is read.
+  const itemsByDay = new Map<string, ReturnType<typeof toItems>>();
+  if (trackedCompetitors.length > 0) {
+    const days = new Map<string, { serpKeywordId: number; date: string }>();
+    for (const [, ranking] of pairs) {
+      for (const day of [ranking.current, ranking.previous]) {
+        if (day) {
+          days.set(`${day.serpKeywordId}|${day.date}`, {
+            serpKeywordId: day.serpKeywordId,
+            date: day.date,
+          });
+        }
+      }
+    }
+    for (const row of await serpRankingRepo.listItemsByUnitDates([
+      ...days.values(),
+    ])) {
+      itemsByDay.set(`${row.serpKeywordId}|${row.date}`, toItems(row.items));
+    }
+  }
+  const itemsOf = (day: RankingRow | null) =>
+    day ? (itemsByDay.get(`${day.serpKeywordId}|${day.date}`) ?? []) : null;
 
   const normalizedKeywords = [
     ...new Set(keywordRows.map((k) => k.normalizedKeyword)),
@@ -153,20 +195,13 @@ export async function buildTrackedKeywordDtos(
     .map((row) => isoDay(row.createdAt))
     .sort()[0]!;
 
-  return tracked.map((row) => {
+  return pairs.map(([row, ranking]) => {
     const unit = keywordById.get(row.serpKeywordId);
-    const ranking = pick(rowsByKeyword.get(row.serpKeywordId) ?? [], row);
-    const currentItems = ranking.current ? toItems(ranking.current.items) : [];
-    const currentItem = ranking.current
-      ? ownItemForDomain(currentItems, domain)
-      : null;
-    const currentRank = currentItem?.rank ?? null;
-    const previousItems = ranking.previous
-      ? toItems(ranking.previous.items)
-      : null;
-    const previousRank = previousItems
-      ? ownRankForDomain(previousItems, domain)
-      : null;
+    const currentItems = itemsOf(ranking.current) ?? [];
+    const currentOwn = ranking.current?.own ?? null;
+    const currentRank = currentOwn?.rank ?? null;
+    const previousItems = itemsOf(ranking.previous);
+    const previousRank = ranking.previous?.own.rank ?? null;
     const competitors =
       trackedCompetitors.length === 0
         ? { top: null, ahead: 0, onSerp: 0, tracked: 0 }
@@ -189,8 +224,8 @@ export async function buildTrackedKeywordDtos(
           `${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`,
         )
       : undefined;
-    const rankingPage = currentItem?.url
-      ? resolvePage(currentItem.url)
+    const rankingPage = currentOwn?.url
+      ? resolvePage(currentOwn.url)
       : undefined;
     const resolvedGroup = resolveTrackedKeywordGroup(
       row.normalizedKeyword,
@@ -226,8 +261,8 @@ export async function buildTrackedKeywordDtos(
         ? ranking.current.fetchedAt.toISOString()
         : null,
       pending: !ranking.current,
-      rankingUrl: currentItem?.url ?? null,
-      rankingTitle: currentItem?.title ?? null,
+      rankingUrl: currentOwn?.url ?? null,
+      rankingTitle: currentOwn?.title ?? null,
       rankingPage: rankingPage
         ? {
             id: rankingPage.cuid,
@@ -236,7 +271,7 @@ export async function buildTrackedKeywordDtos(
           }
         : null,
       competitors,
-      cannibalizationUrls: ownDuplicateUrls(currentItems, domain),
+      cannibalizationUrls: currentOwn?.duplicateUrls ?? [],
       groupId: resolvedGroup?.cuid ?? null,
       groupName: resolvedGroup?.name ?? null,
       // Manual pin takes priority in resolveTrackedKeywordGroup, so a non-null

@@ -96,6 +96,7 @@ const TABLES = [
   "serp_task_log",
   "serp_measurements",
   "serp_rankings",
+  "serp_own_positions",
   "serp_keywords",
   "keyword_search_volume",
   // Added for sub-project 5: dataforseo_locations/dataforseo_languages have

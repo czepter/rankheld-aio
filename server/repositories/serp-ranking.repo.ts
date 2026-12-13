@@ -10,10 +10,12 @@ import {
   lt,
   lte,
   or,
+  sql,
 } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpRankings } from "#server/db/schema.postgres";
+import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
 import { visibleTo } from "#server/repositories/serp-day-withheld.repo";
 import { subtractDaysIso } from "#server/utils/date-window";
 
@@ -107,32 +109,43 @@ export async function updateRankingPayloadExtras(
   row: RankingPayloadExtras,
   /** Write only while the row still belongs to the copy that was parsed. */
   parsedFrom?: { rawStorageKey: string },
+  /**
+   * The own positions of the new items, one per domain tracking the unit.
+   * Written in the same transaction, and only when the row was updated.
+   */
+  ownPositions?: readonly serpOwnPositionRepo.NewOwnPosition[],
 ): Promise<void> {
-  await db
-    .update(serpRankings)
-    .set({
-      items: row.items,
-      features: row.features,
-      featureItems: row.featureItems,
-      aiOverviewSections: row.aiOverviewSections,
-      resultCount: row.resultCount,
-      seResultsCount: row.seResultsCount,
-      checkUrl: row.checkUrl,
-      itemTypes: row.itemTypes,
-      spellCorrection: row.spellCorrection,
-      refinementChips: row.refinementChips,
-      topDomain: row.topDomain,
-      topDomainRank: row.topDomainRank,
-    })
-    .where(
-      and(
-        eq(serpRankings.serpKeywordId, row.serpKeywordId),
-        eq(serpRankings.date, row.date),
-        parsedFrom
-          ? eq(serpRankings.rawStorageKey, parsedFrom.rawStorageKey)
-          : undefined,
-      ),
-    );
+  await db.transaction(async (tx) => {
+    const updated = await tx
+      .update(serpRankings)
+      .set({
+        items: row.items,
+        features: row.features,
+        featureItems: row.featureItems,
+        aiOverviewSections: row.aiOverviewSections,
+        resultCount: row.resultCount,
+        seResultsCount: row.seResultsCount,
+        checkUrl: row.checkUrl,
+        itemTypes: row.itemTypes,
+        spellCorrection: row.spellCorrection,
+        refinementChips: row.refinementChips,
+        topDomain: row.topDomain,
+        topDomainRank: row.topDomainRank,
+      })
+      .where(
+        and(
+          eq(serpRankings.serpKeywordId, row.serpKeywordId),
+          eq(serpRankings.date, row.date),
+          parsedFrom
+            ? eq(serpRankings.rawStorageKey, parsedFrom.rawStorageKey)
+            : undefined,
+        ),
+      )
+      .returning({ date: serpRankings.date });
+    if (updated.length > 0 && ownPositions) {
+      await serpOwnPositionRepo.upsertMany(ownPositions, tx);
+    }
+  });
 }
 
 /**
@@ -715,4 +728,41 @@ export async function listUnitDatesInRange(
       ),
     )
     .orderBy(serpRankings.date);
+}
+
+export type UnitDate = { serpKeywordId: number; date: string };
+
+/** Pairs per query; each pair is two parameters. */
+const UNIT_DATE_CHUNK = 200;
+
+/**
+ * The stored items of exactly these (unit, day) rows. For the few days a
+ * reader needs more than the own position of (competitors) or cannot find it
+ * for yet (not computed). Visibility is the caller's business: it names days it
+ * already saw. Returns `[]` without querying for no pairs.
+ */
+export async function listItemsByUnitDates(
+  pairs: readonly UnitDate[],
+): Promise<{ serpKeywordId: number; date: string; items: unknown }[]> {
+  const found: { serpKeywordId: number; date: string; items: unknown }[] = [];
+  for (let start = 0; start < pairs.length; start += UNIT_DATE_CHUNK) {
+    const values = sql.join(
+      pairs
+        .slice(start, start + UNIT_DATE_CHUNK)
+        .map((pair) => sql`(${pair.serpKeywordId}::int, ${pair.date}::date)`),
+      sql`, `,
+    );
+    const rows = await db
+      .select({
+        serpKeywordId: serpRankings.serpKeywordId,
+        date: serpRankings.date,
+        items: serpRankings.items,
+      })
+      .from(serpRankings)
+      .where(
+        sql`(${serpRankings.serpKeywordId}, ${serpRankings.date}) IN (${values})`,
+      );
+    found.push(...rows);
+  }
+  return found;
 }

@@ -22,6 +22,11 @@ const mocks = vi.hoisted(() => ({
   logInfo: vi.fn(),
 }));
 
+// Own positions are stored with the ranking; their computation is covered in
+// own-positions.test.ts and the write-path itests.
+vi.mock("#server/services/serp/own-positions", () => ({
+  ownPositionRowsForRanking: async () => [],
+}));
 vi.mock("#server/db", () => ({ db: {} }));
 vi.mock("#server/infra/logger", () => ({
   componentLogger: () => ({

@@ -2141,6 +2141,47 @@ export const serpRankings = pgTable(
   }),
 );
 
+// The project's own place in a stored SERP, computed once when the SERP is
+// stored. T1 hypertable keyed on the DOMAIN, not on a project: the own position
+// depends on the technical unit and the domain only, so projects that track the
+// same domain share rows, and a project that changes its domain needs rows for
+// the new domain only. One row per (unit, domain, day) whenever the day has a
+// serp_rankings row: `rank` null means "measured, not in the stored top list"
+// and is distinct from "no row" (not computed yet, readers fall back to
+// serp_rankings.items). Values are exactly what `ownItemForDomain` and
+// `ownDuplicateUrls` give for that day's items (server/services/serp/own-position.ts).
+export const serpOwnPositions = pgTable(
+  "serp_own_positions",
+  {
+    serpKeywordId: integer("serp_keyword_id")
+      .notNull()
+      .references(() => serpKeywords.id, { onDelete: "cascade" }),
+    // Comparable form of the project domain: punycode, lower case, no www.
+    domain: text("domain").notNull(),
+    date: date("date").notNull(),
+    // Best organic rank of the domain that day; null when it is not in the list.
+    rank: integer("rank"),
+    // URL and title of that best item; null together with rank.
+    url: text("url"),
+    title: text("title"),
+    // Every own URL on the SERP when there is more than one (cannibalization),
+    // otherwise empty.
+    duplicateUrls: text("duplicate_urls").array().notNull().default([]),
+    computedAt: timestamp("computed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    // Serves the range read and the latest-per-(unit, domain) read (a backward
+    // scan of the same index).
+    unique: uniqueIndex("serp_own_positions_unique").on(
+      table.serpKeywordId,
+      table.domain,
+      table.date,
+    ),
+  }),
+);
+
 // Per-measurement diagnostics — one row per technical unit and UTC day (see
 // migration 0038). `depth_fetched` is the GAPLESS depth from position 1, so an
 // absent own domain only means "not ranking" when status = 'ok'. No position

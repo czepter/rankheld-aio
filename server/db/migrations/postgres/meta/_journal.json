@@ -652,6 +652,13 @@
       "when": 1789000097000,
       "tag": "0097_clear_old_redirect_page_signals",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1789000098000,
+      "tag": "0098_serp_own_positions",
+      "breakpoints": true
     }
   ]
 }

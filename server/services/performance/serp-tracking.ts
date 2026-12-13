@@ -1,12 +1,15 @@
+import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import {
   buildTrackedKeywordDtos,
   pickLatestTwo,
+  type RankingRow,
 } from "#server/services/serp/list";
-import { getTrackedKeywordHistory } from "#server/services/serp/history";
-import { toItems } from "#server/services/serp/ranking-shapes";
-import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
+import {
+  completeOwnPositions,
+  ownPositionDomain,
+} from "#server/services/serp/own-positions";
 import type { StrikingDistanceSerpPositions } from "~~/shared/types/striking-distance";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 import {
@@ -15,8 +18,6 @@ import {
   trendOf,
   type TrackedMarket,
 } from "./serp-tracking-helpers";
-
-type RankingRow = serpRankingRepo.SerpRankingRow;
 
 type TrackedProject = { id: number; domain: string };
 
@@ -58,7 +59,6 @@ export async function loadTrackedMarkets(
 export function trendOfMarket(
   market: TrackedMarket,
   loaded: TrackedMarkets,
-  domain: string,
   sinceDate: string,
 ): (number | null)[] {
   const device = bestDeviceOf(market);
@@ -68,7 +68,7 @@ export function trendOfMarket(
   return trendOf(
     rows.map((row) => ({
       date: row.date,
-      rank: ownRankForDomain(toItems(row.items), domain),
+      rank: row.own.rank,
     })),
     sinceDate,
   );
@@ -97,20 +97,22 @@ export async function serpPositionsOf(
       )
     : units;
 
+  // Own positions of the window straight from the stored table: the history
+  // endpoint's competitor and click data is not part of a position series.
   const positionsOf = async (device: "desktop" | "mobile") => {
     const unit = inMarket.find((candidate) => candidate.device === device);
     if (!unit) return null;
-    const history = await getTrackedKeywordHistory(
-      project.id,
+    const days = await completeOwnPositions(
+      await serpOwnPositionRepo.listRange(
+        [unit.serpKeywordId],
+        ownPositionDomain(project.domain),
+        window.startDate,
+        window.endDate,
+        project.id,
+      ),
       project.domain,
-      unit.id,
-      window.startDate,
-      window.endDate,
     );
-    return (history ?? []).map((point) => ({
-      date: point.date,
-      position: point.exactRank,
-    }));
+    return days.map((day) => ({ date: day.date, position: day.own.rank }));
   };
 
   const [desktop, mobile] = await Promise.all([

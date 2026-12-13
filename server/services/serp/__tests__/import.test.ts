@@ -21,6 +21,11 @@ const mocks = vi.hoisted(() => ({
   planRetry: vi.fn(async (_id: number, previous: number) => previous),
 }));
 
+// Own positions are stored with the ranking; their computation is covered in
+// own-positions.test.ts and the write-path itests.
+vi.mock("#server/services/serp/own-positions", () => ({
+  ownPositionRowsForRanking: async () => [],
+}));
 vi.mock("#server/repositories/serp-day-withheld.repo", () => ({
   copyToDate: vi.fn(async () => undefined),
 }));

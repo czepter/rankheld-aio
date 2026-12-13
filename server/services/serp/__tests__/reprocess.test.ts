@@ -19,6 +19,11 @@ const mocks = vi.hoisted(() => ({
   isRankheldOwnedTask: vi.fn(async (_payload: unknown) => true),
 }));
 
+// Own positions are stored with the ranking; their computation is covered in
+// own-positions.test.ts and the write-path itests.
+vi.mock("#server/services/serp/own-positions", () => ({
+  ownPositionRowsForRanking: async () => [],
+}));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   updateRankingPayloadExtras: mocks.updateRankingPayloadExtras,
   findProviderRefs: mocks.findProviderRefs,

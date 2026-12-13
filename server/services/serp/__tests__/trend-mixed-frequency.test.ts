@@ -18,9 +18,13 @@ vi.mock("#server/repositories/tracked-keyword.repo", () => ({
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findByIds: vi.fn(async () => mocks.units),
 }));
-vi.mock("#server/repositories/serp-ranking.repo", () => ({
-  listDateItemsBySerpKeywordIdsInRange: vi.fn(
-    async (_ids: number[], from: string, to: string) => inRange(from, to),
+vi.mock("#server/repositories/serp-own-position.repo", () => ({
+  listRange: vi.fn(
+    async (_ids: number[], domain: string, from: string, to: string) =>
+      (await import("#server/test/own-position-rows")).withStoredOwn(
+        inRange(from, to),
+        domain,
+      ),
   ),
 }));
 vi.mock("#server/repositories/serp-measurement.repo", () => ({

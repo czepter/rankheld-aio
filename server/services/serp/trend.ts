@@ -1,8 +1,7 @@
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
-import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
+import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
-import { ownItemForDomain } from "#server/workers/lib/serp/dataforseo";
 import { subtractDaysIso } from "#server/utils/date-window";
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
 import type {
@@ -23,8 +22,12 @@ import {
   SERP_CARRY_LOOKBACK_DAYS,
 } from "./carry-forward";
 import {
+  completeOwnPositions,
+  ownPositionDomain,
+  type OwnPositionValue,
+} from "./own-positions";
+import {
   meanVisibilityWeight,
-  toItems,
   unweightedVisibilityScore,
   visibilityScore,
   visibilityScoreFromWeights,
@@ -82,13 +85,15 @@ export async function getProjectSerpLatestDayBreakdown(
     };
   }
 
-  const { measuredOn, rows } =
-    await serpRankingRepo.listLatestDayBySerpKeywordIds(
-      serpKeywordIds,
-      startDate,
-      endDate,
-      projectId,
-    );
+  const latest = await serpOwnPositionRepo.listLatestDay(
+    serpKeywordIds,
+    ownPositionDomain(domain),
+    startDate,
+    endDate,
+    projectId,
+  );
+  const { measuredOn } = latest;
+  const rows = await completeOwnPositions(latest.rows, domain);
 
   return {
     measuredOn,
@@ -96,14 +101,26 @@ export async function getProjectSerpLatestDayBreakdown(
       rows: measuredOn
         ? [
             ...rows,
-            ...(await carriedRows(serpKeywordIds, rows, measuredOn, projectId)),
+            ...(await carriedRows(
+              serpKeywordIds,
+              rows,
+              measuredOn,
+              projectId,
+              domain,
+            )),
           ]
         : rows,
       serpKeywordIds,
-      domain,
     }),
   };
 }
+
+const NOT_RANKING: OwnPositionValue = {
+  rank: null,
+  url: null,
+  title: null,
+  duplicateUrls: [],
+};
 
 /** Last results of the units that were not due on `day`. */
 async function carriedRows(
@@ -111,6 +128,7 @@ async function carriedRows(
   measured: readonly { serpKeywordId: number }[],
   day: string,
   projectId: number,
+  domain: string,
 ) {
   const have = new Set(measured.map((row) => row.serpKeywordId));
   const missing = serpKeywordIds.filter((id) => !have.has(id));
@@ -118,18 +136,26 @@ async function carriedRows(
 
   const from = subtractDaysIso(day, SERP_CARRY_LOOKBACK_DAYS);
   const [rows, measurements, units] = await Promise.all([
-    serpRankingRepo.listDateItemsAndFeaturesBySerpKeywordIdsInRange(
-      missing,
-      from,
-      day,
-      projectId,
-    ),
+    serpOwnPositionRepo
+      .listRangeWithFeatures(
+        missing,
+        ownPositionDomain(domain),
+        from,
+        day,
+        projectId,
+      )
+      .then((found) => completeOwnPositions(found, domain)),
     serpMeasurementRepo.listByUnitsInRange(missing, from, day, projectId),
     serpKeywordRepo.findByIds(missing),
   ]);
 
   // `day` itself has no row for these units, so it has to be named as a day.
-  const marker = { serpKeywordId: 0, date: day, items: [], features: [] };
+  const marker = {
+    serpKeywordId: 0,
+    date: day,
+    own: NOT_RANKING,
+    features: [] as string[],
+  };
   return carryForwardRankings({
     rows: [...rows, marker],
     measurements,
@@ -150,15 +176,13 @@ async function carriedRows(
 export function summarizeLatestDayRankings({
   rows,
   serpKeywordIds,
-  domain,
 }: {
   rows: readonly {
     serpKeywordId: number;
-    items: unknown;
+    own: Pick<OwnPositionValue, "rank">;
     features: string[];
   }[];
   serpKeywordIds: readonly number[];
-  domain: string;
 }): Omit<SerpLatestDayBreakdown, "measuredOn"> {
   const rankBuckets = emptyRankBuckets();
   const featureCounts: Partial<Record<SerpFeatureFlag, number>> = {};
@@ -167,8 +191,8 @@ export function summarizeLatestDayRankings({
   for (const row of rows) {
     measuredKeywordIds.add(row.serpKeywordId);
 
-    const item = ownItemForDomain(toItems(row.items), domain);
-    rankBuckets[item ? bucketForRank(item.rank) : "unranked"] += 1;
+    const { rank } = row.own;
+    rankBuckets[rank !== null ? bucketForRank(rank) : "unranked"] += 1;
 
     // `features` is a text[] column; a keyword counts once per feature it
     // shows, even if the provider repeats the flag.
@@ -214,12 +238,15 @@ export async function getProjectSerpTrend(
 
   const from = subtractDaysIso(startDate, SERP_CARRY_LOOKBACK_DAYS);
   const [rows, measurements, units] = await Promise.all([
-    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
-      serpKeywordIds,
-      from,
-      endDate,
-      projectId,
-    ),
+    serpOwnPositionRepo
+      .listRange(
+        serpKeywordIds,
+        ownPositionDomain(domain),
+        from,
+        endDate,
+        projectId,
+      )
+      .then((found) => completeOwnPositions(found, domain)),
     serpMeasurementRepo.listByUnitsInRange(
       serpKeywordIds,
       from,
@@ -229,10 +256,9 @@ export async function getProjectSerpTrend(
     serpKeywordRepo.findByIds(serpKeywordIds),
   ]);
 
-  return buildSerpTrend({
-    ...carryForwardRankings({ rows, measurements, units, startDate, endDate }),
-    domain,
-  });
+  return buildSerpTrend(
+    carryForwardRankings({ rows, measurements, units, startDate, endDate }),
+  );
 }
 
 type TrendMeasurement = {
@@ -257,11 +283,13 @@ type TrendMeasurement = {
 export function buildSerpTrend({
   rows,
   measurements,
-  domain,
 }: {
-  rows: readonly { serpKeywordId: number; date: string; items: unknown }[];
+  rows: readonly {
+    serpKeywordId: number;
+    date: string;
+    own: Pick<OwnPositionValue, "rank" | "url">;
+  }[];
   measurements: readonly TrendMeasurement[];
-  domain: string;
 }): SerpTrendPoint[] {
   const measurementByKey = new Map(
     measurements.map((m) => [`${m.serpKeywordId}|${m.date}`, m]),
@@ -305,11 +333,15 @@ export function buildSerpTrend({
     const measurement = measurementByKey.get(key);
     const status = (measurement?.status ??
       "unknown_legacy") as SerpMeasurementStatus;
-    const item = ownItemForDomain(toItems(row.items), domain);
+    const rank = row.own.rank;
+    const url = row.own.url;
 
     if (status !== "ok" && status !== "unknown_legacy") bucket.incomplete += 1;
     if (
-      !isValidObservation(status === "unknown_legacy" ? "ok" : status, !!item)
+      !isValidObservation(
+        status === "unknown_legacy" ? "ok" : status,
+        rank !== null,
+      )
     ) {
       bucket.unknown += 1;
       continue;
@@ -319,9 +351,11 @@ export function buildSerpTrend({
     if (measurement?.depthFetched != null) {
       bucket.depths.push(measurement.depthFetched);
     }
-    bucket.ranks.push(item?.rank ?? null);
-    if (item && item.rank <= 10) bucket.pagesTop10.add(item.url);
-    if (item && item.rank <= 3) bucket.pagesTop3.add(item.url);
+    bucket.ranks.push(rank);
+    if (rank !== null && url !== null) {
+      if (rank <= 10) bucket.pagesTop10.add(url);
+      if (rank <= 3) bucket.pagesTop3.add(url);
+    }
   }
 
   // Outcomes without a stored SERP (failed / empty / never arrived): the day
@@ -472,12 +506,15 @@ export async function getProjectSerpWindowSummary(
   if (serpKeywordIds.length === 0) return EMPTY_WINDOW_SUMMARY;
 
   const [rows, measurements] = await Promise.all([
-    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
-      serpKeywordIds,
-      startDate,
-      endDate,
-      projectId,
-    ),
+    serpOwnPositionRepo
+      .listRange(
+        serpKeywordIds,
+        ownPositionDomain(domain),
+        startDate,
+        endDate,
+        projectId,
+      )
+      .then((found) => completeOwnPositions(found, domain)),
     serpMeasurementRepo.listByUnitsInRange(
       serpKeywordIds,
       startDate,
@@ -495,21 +532,21 @@ export async function getProjectSerpWindowSummary(
   const observedByKeyword = new Map<number, (number | null)[]>();
   const dailyRanks = new Map<string, (number | null)[]>();
   for (const row of rows) {
-    const item = ownItemForDomain(toItems(row.items), domain);
-    if (item) {
+    const rank = row.own.rank;
+    if (rank !== null) {
       const list = ranksByKeyword.get(row.serpKeywordId) ?? [];
-      list.push(item.rank);
+      list.push(rank);
       ranksByKeyword.set(row.serpKeywordId, list);
     }
     const status = (statusByKey.get(`${row.serpKeywordId}|${row.date}`) ??
       "ok") as SerpMeasurementStatus;
-    if (isValidObservation(status, !!item)) {
+    if (isValidObservation(status, rank !== null)) {
       const observed = observedByKeyword.get(row.serpKeywordId) ?? [];
-      observed.push(item?.rank ?? null);
+      observed.push(rank);
       observedByKeyword.set(row.serpKeywordId, observed);
     }
     const dayList = dailyRanks.get(row.date) ?? [];
-    dayList.push(item?.rank ?? null);
+    dayList.push(rank);
     dailyRanks.set(row.date, dayList);
   }
 
