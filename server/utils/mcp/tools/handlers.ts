@@ -15,7 +15,7 @@ import {
   getOwnProfilesWithSuggestions,
   removeOwnProfiles,
 } from "#server/services/projects/own-profiles";
-import { setKeywordQueryTargetPageForUser } from "#server/services/performance/target-pages";
+import { applyKeywordTargetChange } from "#server/services/performance/keyword-target-change";
 import { getProjectRecommendations } from "#server/services/recommendations/report";
 import { getSerpKeywordHistoryForMcp } from "#server/services/serp/mcp-history";
 import { fetchPaaForMcp } from "#server/services/serp/paa-live";
@@ -168,18 +168,7 @@ export function createRankheldMcpToolHandlers() {
   };
 
   const keywordTargetPageRepository = {
-    setKeywordTargetPageForUser: (input: {
-      userId: string;
-      projectCuid: string;
-      keywordQueryCuidOrText: string;
-      targetPageCuid: string;
-    }) =>
-      setKeywordQueryTargetPageForUser(
-        input.userId,
-        input.projectCuid,
-        input.keywordQueryCuidOrText,
-        input.targetPageCuid,
-      ),
+    setKeywordTargetPageForUser: applyKeywordTargetChange,
   };
 
   return {

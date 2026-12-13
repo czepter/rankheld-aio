@@ -94,6 +94,26 @@ function finiteNumberOrNull(value: unknown) {
   return Number.isFinite(numericValue) ? numericValue : null;
 }
 
+/** A keyword query of the project, by its cuid or by its query text. */
+export async function findKeywordQuery(
+  projectId: number,
+  keywordQueryCuidOrText: string,
+) {
+  const normalizedQuery = normalizeProjectKeywordQuery(
+    decodeRouteParam(keywordQueryCuidOrText),
+  );
+  return (
+    (await targetPageRepo.findKeywordQueryByProjectAndCuid(
+      projectId,
+      keywordQueryCuidOrText,
+    )) ??
+    (await targetPageRepo.findKeywordQueryByProjectAndNormalizedQuery(
+      projectId,
+      normalizedQuery,
+    ))
+  );
+}
+
 async function resolveKeywordQueryForUser(
   userId: string,
   projectCuid: string,
@@ -101,18 +121,10 @@ async function resolveKeywordQueryForUser(
 ) {
   const project = await requireOwnedProject(userId, projectCuid);
 
-  const rawQueryText = decodeRouteParam(keywordQueryCuidOrText);
-  const normalizedQuery = normalizeProjectKeywordQuery(rawQueryText);
-
-  const keywordQuery =
-    (await targetPageRepo.findKeywordQueryByProjectAndCuid(
-      project.id,
-      keywordQueryCuidOrText,
-    )) ??
-    (await targetPageRepo.findKeywordQueryByProjectAndNormalizedQuery(
-      project.id,
-      normalizedQuery,
-    ));
+  const keywordQuery = await findKeywordQuery(
+    project.id,
+    keywordQueryCuidOrText,
+  );
 
   if (!keywordQuery) throw new ServiceError(404, "Keyword query not found");
   if (keywordQuery.normalizedQuery === UNASSIGNED_KEYWORD_NORMALIZED_QUERY) {
