@@ -223,6 +223,8 @@ export type AuditScheduleDto = {
   frequency: AuditScheduleFrequency;
   options: AuditOptions;
   notifyOnNewCritical: boolean;
+  /** Mail when a scheduled run makes any check of any page worse. */
+  notifyOnWorsening: boolean;
   nextRunAt: string;
   lastSkipReason: string | null;
   lastSkippedAt: string | null;

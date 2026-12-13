@@ -106,8 +106,15 @@ export type PageCheck = {
   needsBody?: boolean;
   /** Not judged on a cut document. */
   needsWholeDocument?: boolean;
+  /** Which pages it can say anything about; content pages when left out. */
+  applies?: (page: PageFacts, traits: PageTraits) => boolean;
   rule: (page: PageFacts, traits: PageTraits) => FindingValue | null;
 };
+
+const anyAnswer = () => true;
+const onIndexable = (_: PageFacts, traits: PageTraits) => traits.indexable;
+const onSuccess = (page: PageFacts) =>
+  (page.statusCode ?? 0) >= 200 && (page.statusCode ?? 0) <= 299;
 
 /** At most one of the four answers a URL can fail with. */
 function answerOf(page: PageFacts) {
@@ -142,6 +149,13 @@ function tooShort(text: string | null, min: number): number | null {
 const measured = (size: number | null, key: string, text: string | null) =>
   size === null ? null : { length: size, [key]: text };
 
+/** Whether the page's JSON-LD describes this rich result feature at all. */
+const hasFeature =
+  (feature: Exclude<StructuredDataGroup, "invalid-json">) =>
+  (page: PageFacts, traits: PageTraits) =>
+    traits.content &&
+    !!page.structuredData?.features.some((entry) => entry.feature === feature);
+
 /** The codes a page's JSON-LD earns for one rich result feature. */
 const featureMessages =
   (
@@ -162,6 +176,7 @@ export const PAGE_CHECKS: PageCheck[] = [
   {
     id: "blocked-page",
     severity: "critical",
+    applies: anyAnswer,
     rule: (page) =>
       answerOf(page) === "blocked"
         ? { status: page.statusCode, signal: page.blockReason ?? "forbidden" }
@@ -170,6 +185,7 @@ export const PAGE_CHECKS: PageCheck[] = [
   {
     id: "server-error",
     severity: "critical",
+    applies: anyAnswer,
     rule: statusWhen("server-error"),
   },
   {
@@ -188,9 +204,15 @@ export const PAGE_CHECKS: PageCheck[] = [
   {
     id: "rate-limited-page",
     severity: "warning",
+    applies: anyAnswer,
     rule: statusWhen("rate-limited"),
   },
-  { id: "broken-page", severity: "warning", rule: statusWhen("broken") },
+  {
+    id: "broken-page",
+    severity: "warning",
+    applies: anyAnswer,
+    rule: statusWhen("broken"),
+  },
   {
     id: "missing-meta-description",
     severity: "warning",
@@ -228,6 +250,7 @@ export const PAGE_CHECKS: PageCheck[] = [
   {
     id: "thin-content",
     severity: "warning",
+    applies: onIndexable,
     needsBody: true,
     needsWholeDocument: true,
     rule: (page, traits) =>
@@ -248,6 +271,7 @@ export const PAGE_CHECKS: PageCheck[] = [
   {
     id: "no-outgoing-links",
     severity: "warning",
+    applies: onIndexable,
     needsBody: true,
     needsWholeDocument: true,
     rule: (page, traits) =>
@@ -315,6 +339,7 @@ export const PAGE_CHECKS: PageCheck[] = [
   {
     id: "slow-response",
     severity: "info",
+    applies: onSuccess,
     rule: (page) => {
       const status = page.statusCode ?? 0;
       return status >= 200 &&
@@ -356,6 +381,8 @@ export const PAGE_CHECKS: PageCheck[] = [
     id: STRUCTURED_DATA_CHECK_IDS["invalid-json"].errors,
     severity: "warning",
     needsWholeDocument: true,
+    applies: (page, traits) =>
+      traits.content && (page.structuredData?.blocks ?? 0) > 0,
     rule: onContent((page) =>
       (page.structuredData?.parseErrors ?? 0) > 0
         ? {
@@ -370,11 +397,13 @@ export const PAGE_CHECKS: PageCheck[] = [
       {
         id: STRUCTURED_DATA_CHECK_IDS[feature].errors,
         severity: "warning" as const,
+        applies: hasFeature(feature),
         rule: featureMessages(feature, "errors"),
       },
       {
         id: STRUCTURED_DATA_CHECK_IDS[feature].warnings!,
         severity: "info" as const,
+        applies: hasFeature(feature),
         rule: featureMessages(feature, "warnings"),
       },
     ],
@@ -445,6 +474,9 @@ export function judgePage(page: PageFacts) {
     !(check.needsBody && traits.renderSuspected) &&
     !(check.needsWholeDocument && page.htmlTruncated === true);
 
+  const groups = GROUP_CHECKS.filter(
+    (check) => judged(check) && check.eligible(page, traits),
+  );
   return {
     findings: PAGE_CHECKS.filter(judged).flatMap((check) => {
       const value = check.rule(page, traits);
@@ -452,9 +484,15 @@ export function judgePage(page: PageFacts) {
         ? [{ checkId: check.id, severity: check.severity, value }]
         : [];
     }),
-    groups: GROUP_CHECKS.filter(
-      (check) => judged(check) && check.eligible(page, traits),
-    ).map((check) => check.column),
+    groups: groups.map((check) => check.column),
+    /** Page and group checks that cannot say anything about this page. */
+    unchecked: [
+      ...PAGE_CHECKS.filter(
+        (check) =>
+          !(judged(check) && (check.applies?.(page, traits) ?? traits.content)),
+      ),
+      ...GROUP_CHECKS.filter((check) => !groups.includes(check)),
+    ].map((check) => check.id),
   };
 }
 
@@ -656,3 +694,30 @@ export const BODY_CHECKS = [...PAGE_CHECKS, ...GROUP_CHECKS]
 export const WHOLE_DOCUMENT_CHECKS = [...PAGE_CHECKS, ...GROUP_CHECKS]
   .filter((check) => check.needsWholeDocument)
   .map((check) => check.id);
+
+/** Every check that says something about single pages. */
+export const PAGE_STATE_CHECKS = AUDIT_CHECKS.filter(
+  (check) => check.scope !== "run",
+).map((check) => check.id);
+
+/** A page the run got an answer from; only those get a traffic light. */
+export const wasReached = (page: PageFacts) =>
+  page.statusCode !== null &&
+  page.crawlResult !== "error_network" &&
+  page.crawlResult !== "rate_limited";
+
+/** The link and redirect checks that cannot say anything about this page. */
+export function uncheckedGraphChecks(
+  page: PageFacts,
+  run: { isComplete: boolean; excludePaths: string[] },
+): string[] {
+  const { content } = traitsOf(page);
+  const redirect = page.crawlResult === "redirected";
+  return [
+    ...(content ? [] : ["broken-internal-link"]),
+    ...(redirect ? [] : ["redirect-chain", "redirect-loop"]),
+    ...(content && GRAPH_CHECKS["orphan-page"].applies(run)
+      ? []
+      : ["orphan-page"]),
+  ];
+}

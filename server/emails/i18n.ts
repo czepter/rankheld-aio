@@ -99,6 +99,19 @@ export const emailStrings = {
       cta: "Probleme ansehen",
       note: "Abschalten lässt sich diese Mail im Zeitplan des Site-Audits.",
     },
+    auditWorsened: {
+      subject: "{projectName}: {headline}",
+      headlineOne: "1 Prüfung hat sich verschlechtert",
+      headlineMany: "{count} Prüfungen haben sich verschlechtert",
+      intro:
+        "Im geplanten Site-Audit für {projectName} vom {date} steht schlechter da als bei der letzten Prüfung:",
+      critical: "Kritisch",
+      warning: "Hinweis",
+      pagesOne: "1 Seite",
+      pagesMany: "{count} Seiten",
+      cta: "Probleme ansehen",
+      note: "Abschalten lässt sich diese Mail im Zeitplan des Site-Audits.",
+    },
     rankingSummary: {
       subject: "Wochenbericht {projectName}: {headline}",
       eyebrow: "Wochenbericht · KW {week}",
@@ -285,6 +298,19 @@ export const emailStrings = {
       headlineMany: "{count} new critical issues",
       intro:
         "The scheduled site audit of {projectName} on {date} found what was not there in the run before.",
+      pagesOne: "1 page",
+      pagesMany: "{count} pages",
+      cta: "View issues",
+      note: "You can switch this email off in the site audit schedule.",
+    },
+    auditWorsened: {
+      subject: "{projectName}: {headline}",
+      headlineOne: "1 check got worse",
+      headlineMany: "{count} checks got worse",
+      intro:
+        "The scheduled site audit of {projectName} on {date} looks worse than the last time here:",
+      critical: "Critical",
+      warning: "Hint",
       pagesOne: "1 page",
       pagesMany: "{count} pages",
       cta: "View issues",

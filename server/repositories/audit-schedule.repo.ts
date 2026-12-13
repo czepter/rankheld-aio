@@ -65,6 +65,7 @@ export async function findNotificationContext(projectId: number) {
   const rows = await db
     .select({
       notifyOnNewCritical: auditSchedules.notifyOnNewCritical,
+      notifyOnWorsening: auditSchedules.notifyOnWorsening,
       projectCuid: projects.cuid,
       projectName: projects.name,
       ownerEmail: user.email,

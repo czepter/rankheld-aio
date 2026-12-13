@@ -5,6 +5,7 @@
 
 import * as findingRepo from "#server/repositories/audit-finding.repo";
 import type { NewAuditFinding } from "#server/repositories/audit-finding.repo";
+import * as stateRepo from "#server/repositories/audit-page-state.repo";
 import * as pageRepo from "#server/repositories/audit-page.repo";
 import * as runRepo from "#server/repositories/audit-run.repo";
 import type { AuditRunRow } from "#server/repositories/audit-run.repo";
@@ -15,8 +16,11 @@ import {
   GRAPH_CHECKS,
   GROUP_CHECKS,
   judgePage,
+  PAGE_STATE_CHECKS,
   redirectPaths,
   RUN_CHECKS,
+  uncheckedGraphChecks,
+  wasReached,
   WHOLE_DOCUMENT_CHECKS,
   type DuplicateColumn,
   type FindingValue,
@@ -36,6 +40,8 @@ const PAGE_BATCH = 1_000;
 export type Evaluation = {
   findings: AuditFindingCounts;
   comparison?: AuditComparison;
+  /** Set when the run recorded a traffic light per page. */
+  judgedChecks?: string[];
 };
 
 async function runFacts(run: AuditRunRow): Promise<RunFacts> {
@@ -62,8 +68,17 @@ async function writeFindings(
   run: AuditRunRow,
   facts: RunFacts,
   tx: findingRepo.AuditFindingExecutor,
-): Promise<void> {
+): Promise<stateRepo.NewAuditPageState[]> {
   let pending: NewAuditFinding[] = [];
+  /** Per reached page; findings move a check out of `unchecked`. */
+  const states = new Map<
+    number,
+    {
+      url: string;
+      unchecked: Set<string>;
+      raised: Map<string, AuditSeverity>;
+    }
+  >();
   const add = async (
     checkId: string,
     severity: AuditSeverity,
@@ -71,6 +86,7 @@ async function writeFindings(
     value: FindingValue,
     groupKey?: string,
   ) => {
+    if (page) states.get(page.id)?.raised.set(checkId, severity);
     pending.push({
       runId: run.id,
       projectId: run.projectId,
@@ -102,7 +118,17 @@ async function writeFindings(
       tx,
     );
     for (const page of pages) {
-      const { findings, groups } = judgePage(page);
+      const { findings, groups, unchecked } = judgePage(page);
+      if (wasReached(page)) {
+        states.set(page.id, {
+          url: page.url,
+          unchecked: new Set([
+            ...unchecked,
+            ...uncheckedGraphChecks(page, orphanRun(run)),
+          ]),
+          raised: new Map(),
+        });
+      }
       for (const { checkId, severity, value } of findings) {
         await add(checkId, severity, page, value);
       }
@@ -180,6 +206,18 @@ async function writeFindings(
     if (value) await add(check.id, check.severity, null, value);
   }
   await flush();
+
+  return [...states.values()].map(({ url, unchecked, raised }) => {
+    const listed = [...raised.entries()];
+    return {
+      runId: run.id,
+      projectId: run.projectId,
+      url,
+      red: listed.filter(([, s]) => s === "critical").map(([id]) => id),
+      yellow: listed.filter(([, s]) => s !== "critical").map(([id]) => id),
+      unchecked: [...unchecked].filter((id) => !raised.has(id)),
+    };
+  });
 }
 
 const orphanRun = (run: AuditRunRow) => ({
@@ -220,14 +258,19 @@ export async function evaluateRun(run: AuditRunRow): Promise<Evaluation> {
   // make runs of other projects wait for this whole evaluation.
   await findingRepo.analyzeCrawl();
 
+  // A cancelled or failed run saw too little to say what a page's light is.
+  const recorded = run.status === "completed" || run.status === "blocked";
+
   await findingRepo.replaceByRun(run.id, async (tx) => {
-    await writeFindings(run, facts, tx);
+    const states = await writeFindings(run, facts, tx);
+    if (recorded) await stateRepo.replaceByRun(run.id, states, tx);
     await findingRepo.analyzeFindings(tx);
     if (previous) await findingRepo.markNew(run.id, previous.id, tx);
   });
 
   const { counts, change, changeOf } = await countFindings(run.id);
-  if (!previous) return { findings: counts };
+  const judged = recorded ? { judgedChecks: PAGE_STATE_CHECKS } : {};
+  if (!previous) return { findings: counts, ...judged };
 
   const gone = await findingRepo.countGone({
     runId: run.id,
@@ -251,6 +294,7 @@ export async function evaluateRun(run: AuditRunRow): Promise<Evaluation> {
     }
   }
   return {
+    ...judged,
     findings: counts,
     comparison: {
       previousRun: previous.cuid,

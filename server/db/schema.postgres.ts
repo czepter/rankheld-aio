@@ -2513,6 +2513,8 @@ export const auditRuns = pgTable(
     blockReason: text("block_reason").$type<AuditBlockReason>(),
     errorMessage: text("error_message"),
     summary: jsonb("summary").$type<AuditSummary>(),
+    /** The page checks this run judged; null where no states were recorded. */
+    judgedChecks: jsonb("judged_checks").$type<string[]>(),
     /** Pages and links were removed; the run and its summary stay. */
     prunedAt: timestamp("pruned_at"),
     ...timestamps,
@@ -2522,6 +2524,38 @@ export const auditRuns = pgTable(
       .on(table.projectId)
       .where(sql`${table.status} in ('queued', 'running')`),
     projectIdx: index("audit_runs_project_idx").on(table.projectId, table.id),
+  }),
+);
+
+/**
+ * The traffic light of each page a run reached, kept when the run's pages and
+ * findings are pruned (RANKH-91). Only what is not green is listed: a check in
+ * the run's `judgedChecks` that is named nowhere was green.
+ */
+export const auditPageStates = pgTable(
+  "audit_page_states",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    runId: bigint("run_id", { mode: "number" })
+      .notNull()
+      .references(() => auditRuns.id, { onDelete: "cascade" }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    red: jsonb("red").$type<string[]>().notNull(),
+    yellow: jsonb("yellow").$type<string[]>().notNull(),
+    unchecked: jsonb("unchecked").$type<string[]>().notNull(),
+  },
+  (table) => ({
+    runUrlUnique: uniqueIndex("audit_page_states_run_url_unique").on(
+      table.runId,
+      table.url,
+    ),
+    projectUrlIdx: index("audit_page_states_project_url_idx").on(
+      table.projectId,
+      table.url,
+    ),
   }),
 );
 
@@ -2760,6 +2794,8 @@ export const auditSchedules = pgTable("audit_schedules", {
   notifyOnNewCritical: boolean("notify_on_new_critical")
     .notNull()
     .default(true),
+  /** Mail the owner when a scheduled run makes any check of a page worse. */
+  notifyOnWorsening: boolean("notify_on_worsening").notNull().default(false),
   /** Why the last due run did not start. */
   lastSkipReason: text("last_skip_reason"),
   lastSkippedAt: timestamp("last_skipped_at"),
