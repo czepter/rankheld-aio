@@ -80,7 +80,7 @@ describe("SERP keyword detail", () => {
   });
 
   it("saves the draft in one request and keeps it when that fails", () => {
-    expect(trackingDialog).toMatch(/try\s*{\s*await \$fetch\(/);
+    expect(trackingDialog).toMatch(/try\s*{\s*await sendPatch\(\)/);
     expect(trackingDialog).toContain('method: "PATCH", body: patch.value');
     // a failure must not throw the draft away: no remount, no reset in catch
     expect(trackingDialog).not.toContain("revision");
@@ -96,12 +96,15 @@ describe("SERP keyword detail", () => {
 
   it("closes and refreshes only after a successful save", () => {
     const body = trackingDialog.slice(
-      trackingDialog.indexOf("async function save"),
+      trackingDialog.indexOf("async function write"),
     );
-    expect(body.indexOf('emit("changed")')).toBeGreaterThan(
-      body.indexOf("await $fetch("),
+    expect(body.indexOf("finish()")).toBeGreaterThan(
+      body.indexOf("await sendPatch()"),
     );
-    expect(body.indexOf('emit("changed")')).toBeLessThan(body.indexOf("catch"));
+    expect(body.indexOf("finish()")).toBeLessThan(body.indexOf("catch"));
+    expect(trackingDialog).toMatch(
+      /function finish\(\) {\s*emit\("changed"\);/,
+    );
   });
 
   it("surfaces a failed track-competitor POST instead of failing silently", () => {

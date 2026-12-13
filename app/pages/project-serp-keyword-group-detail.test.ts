@@ -40,15 +40,13 @@ describe("tracked keyword group detail page", () => {
   });
 
   it("offers a bulk fetch-frequency action for the group's keywords", () => {
-    expect(frequency).toContain("/tracked-keywords/bulk-frequency");
+    expect(frequency).toContain("<AppKeywordBulkConfirm");
     expect(frequency).toContain("SERP_FETCH_FREQUENCIES");
     expect(source).toContain("<AppSerpGroupFrequency");
   });
 
   it("says when a removal or a bulk change failed", () => {
     expect(source).toContain("detail.serpGroup.removeError");
-    expect(frequency).toContain("detail.serpGroup.frequencyError");
-    expect(frequency).toContain('role="alert"');
   });
 
   it("surfaces the ranking URL and a cannibalization signal per keyword", () => {

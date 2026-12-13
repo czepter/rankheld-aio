@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import type {
-  CreateTrackedKeywordsResponse,
   KeywordRankingDetail,
   SerpSnapshot,
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
+import {
+  useAddKeywordsPaid,
+  type AddKeywordsBody,
+} from "~/composables/useAddKeywordsPaid";
+import { SYSTEM_TRACKING_DEFAULTS } from "~/utils/account-tracking";
 import { relatedSearches } from "~/utils/serp-snapshot-insights";
 
 /* Searches Google lists as related. A tracked one links to its keyword page
    with its position; the others can be tracked in place, with this keyword's
-   device, place and language. */
+   device, place and language, after the price is confirmed. */
 const props = defineProps<{
   projectId: string;
   snapshot: SerpSnapshot;
@@ -25,37 +29,44 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: "tracked"): void }>();
 
 const { t } = useI18n();
-const { $toast } = useNuxtApp();
 
 const rows = computed(() =>
   relatedSearches(props.snapshot, props.tracked, props.detail),
 );
 
-const pending = ref<string[]>([]);
+/* The search whose confirm step is open. */
+const selected = ref<string | null>(null);
+const { data: accountTracking } = useAccountTracking();
 
-async function track(query: string) {
-  if (pending.value.includes(query)) return;
-  pending.value = [...pending.value, query];
-  try {
-    await $fetch<CreateTrackedKeywordsResponse>(
-      `/api/projects/${encodeURIComponent(props.projectId)}/tracked-keywords`,
-      {
-        method: "POST",
-        body: {
-          keywords: [query],
-          device: props.detail.device,
-          locationCode: props.detail.locationCode,
-          languageCode: props.detail.languageCode,
-        },
-      },
-    );
+const add = useAddKeywordsPaid({
+  projectId: props.projectId,
+  input: (): AddKeywordsBody => ({
+    keywords: selected.value ? [selected.value] : [],
+    device: props.detail.device,
+    locationCode: props.detail.locationCode,
+    languageCode: props.detail.languageCode,
+  }),
+  frequency: () =>
+    accountTracking.value?.defaults.fetchFrequency ??
+    SYSTEM_TRACKING_DEFAULTS.fetchFrequency,
+  onDone: () => {
+    selected.value = null;
     /* The list reloads; the row turns into the tracked state with it. */
     emit("tracked");
-  } catch {
-    $toast.error(t("serp.detail.relatedSearches.trackError"));
-  } finally {
-    pending.value = pending.value.filter((item) => item !== query);
-  }
+  },
+});
+
+const busy = computed(
+  () => add.paid.phase === "estimating" || add.paid.phase === "running",
+);
+
+async function track(query: string) {
+  if (busy.value) return;
+  add.paid.cancel();
+  selected.value = query;
+  /* The action drops a price as soon as its input changes, hence the tick. */
+  await nextTick();
+  await add.paid.open();
 }
 </script>
 
@@ -65,42 +76,45 @@ async function track(query: string) {
     :title="t('serp.detail.relatedSearches.title')"
   >
     <dl class="mt-1 divide-y divide-line-soft">
-      <div
-        v-for="row in rows"
-        :key="row.query"
-        class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
-      >
-        <dt class="min-w-0 [overflow-wrap:anywhere]">
-          <NuxtLink
-            v-if="row.tracked"
-            :to="pathFor(row.tracked.id)"
-            class="text-blue-ink hover:underline"
-            >{{ row.query }}</NuxtLink
-          >
-          <span v-else class="text-fg-2">{{ row.query }}</span>
-        </dt>
-        <dd class="shrink-0 text-right">
-          <span v-if="row.tracked" class="text-fg">{{
-            row.tracked.position === null
-              ? t("serp.detail.relatedSearches.unranked")
-              : t("detail.keyword.rail.shortPosition", {
-                  position: row.tracked.position,
-                })
-          }}</span>
-          <button
-            v-else
-            type="button"
-            class="cursor-pointer text-blue-ink hover:underline disabled:cursor-default disabled:text-fg-3 disabled:no-underline"
-            :disabled="pending.includes(row.query)"
-            @click="track(row.query)"
-          >
-            {{
-              pending.includes(row.query)
-                ? t("serp.detail.relatedSearches.tracking")
-                : t("serp.detail.relatedSearches.track")
-            }}
-          </button>
-        </dd>
+      <div v-for="row in rows" :key="row.query" class="py-2.5 text-sm">
+        <div class="flex items-baseline justify-between gap-4">
+          <dt class="min-w-0 [overflow-wrap:anywhere]">
+            <NuxtLink
+              v-if="row.tracked"
+              :to="pathFor(row.tracked.id)"
+              class="text-blue-ink hover:underline"
+              >{{ row.query }}</NuxtLink
+            >
+            <span v-else class="text-fg-2">{{ row.query }}</span>
+          </dt>
+          <dd class="shrink-0 text-right">
+            <span v-if="row.tracked" class="text-fg">{{
+              row.tracked.position === null
+                ? t("serp.detail.relatedSearches.unranked")
+                : t("detail.keyword.rail.shortPosition", {
+                    position: row.tracked.position,
+                  })
+            }}</span>
+            <button
+              v-else
+              type="button"
+              class="cursor-pointer text-blue-ink hover:underline disabled:cursor-default disabled:text-fg-3 disabled:no-underline"
+              :disabled="busy || !!add.paid.blocked"
+              @click="track(row.query)"
+            >
+              {{
+                selected === row.query && add.paid.phase === "running"
+                  ? t("serp.detail.relatedSearches.tracking")
+                  : t("serp.detail.relatedSearches.track")
+              }}
+            </button>
+          </dd>
+        </div>
+        <AppAddKeywordsConfirm
+          v-if="selected === row.query && !row.tracked"
+          class="mt-2"
+          :add="add"
+        />
       </div>
     </dl>
   </RhRowList>

@@ -18,6 +18,7 @@ import {
   isBudgetRefusal,
   type BudgetExceeded,
 } from "~/utils/account-tracking";
+import type { BulkChange } from "~/utils/bulk-change";
 import {
   draftPatch,
   isDraftDirty,
@@ -50,6 +51,8 @@ const failed = ref(false);
 const budgetBlock = ref<BudgetExceeded | null>(null);
 /* A budget refusal without figures: the owner may not see amounts. */
 const budgetBlockHidden = ref(false);
+/* A change that raises the monthly cost, waiting in the confirm bar. */
+const pending = ref<BulkChange | null>(null);
 
 watch(
   open,
@@ -60,6 +63,7 @@ watch(
     failed.value = false;
     budgetBlock.value = null;
     budgetBlockHidden.value = false;
+    pending.value = null;
   },
   { immediate: true },
 );
@@ -68,6 +72,13 @@ const patch = computed(() =>
   draftPatch(props.detail, draft.value, props.pages),
 );
 const dirty = computed(() => isDraftDirty(patch.value));
+/* A price never outlives the change it was asked for. */
+watch(
+  () => JSON.stringify(patch.value),
+  () => {
+    pending.value = null;
+  },
+);
 
 // What the cadences cost for this one keyword. The prices do not depend on
 // the draft; the draft only names the change the budget is checked for.
@@ -95,19 +106,42 @@ const cost = computed(() =>
 const usd = (value: number) => formatUsdEstimate(value, locale.value);
 const overBudget = computed(() => estimate.value?.budget?.exceeds === true);
 
-async function save() {
+const sendPatch = () =>
+  $fetch(
+    `/api/projects/${encodeURIComponent(props.projectId)}/tracked-keywords/${encodeURIComponent(props.detail.id)}`,
+    { method: "PATCH", body: patch.value },
+  );
+
+function finish() {
+  emit("changed");
+  open.value = false;
+}
+
+function save() {
   if (saving.value || !dirty.value || overBudget.value) return;
+  const { active, fetchFrequency } = patch.value;
+  /* Reactivating or another frequency can cost more: that step decides, and
+     runs at once when it does not. */
+  if (active !== false && (active || fetchFrequency)) {
+    failed.value = false;
+    pending.value = {
+      ids: [props.detail.id],
+      ...(active ? { active } : {}),
+      ...(fetchFrequency ? { fetchFrequency } : {}),
+    };
+    return;
+  }
+  return write();
+}
+
+async function write() {
   saving.value = true;
   failed.value = false;
   budgetBlock.value = null;
   budgetBlockHidden.value = false;
   try {
-    await $fetch(
-      `/api/projects/${encodeURIComponent(props.projectId)}/tracked-keywords/${encodeURIComponent(props.detail.id)}`,
-      { method: "PATCH", body: patch.value },
-    );
-    emit("changed");
-    open.value = false;
+    await sendPatch();
+    finish();
   } catch (error) {
     const exceeded = budgetExceededFromError(error);
     if (exceeded) budgetBlock.value = exceeded;
@@ -236,7 +270,18 @@ const placeLine = computed(() =>
             </span>
           </p>
         </div>
-        <div class="flex gap-2">
+        <AppKeywordBulkConfirm
+          v-if="pending"
+          :key="JSON.stringify(pending)"
+          class="w-full"
+          :project-id="projectId"
+          :change="pending"
+          :rows="[detail]"
+          :apply="sendPatch"
+          @done="finish"
+          @closed="pending = null"
+        />
+        <div v-else class="flex gap-2">
           <RhButton :disabled="saving || !dirty || overBudget" @click="save">
             <Icon
               :name="failed ? 'lucide:refresh-cw' : 'lucide:check'"

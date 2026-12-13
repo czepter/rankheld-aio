@@ -207,9 +207,14 @@ describe("account settings routes", () => {
     const detail = read("app/components/app/KeywordDetailTrackingDialog.vue");
     const bulk = read("app/components/app/KeywordBulkConfirm.vue");
 
+    const add =
+      read("app/composables/useAddKeywordsPaid.ts") +
+      read("app/components/app/AddKeywordsConfirm.vue");
+
     expect(track).toContain("useAccountTracking()");
-    expect(track).toContain("budget?.exceeds");
-    expect(track).toContain("budgetExceededFromError");
+    expect(track).toContain("useAddKeywordsPaid");
+    expect(add).toContain("budget?.exceeds");
+    expect(add).toContain("budgetExceededFromError");
     expect(detail).toContain("overBudget");
     expect(detail).toContain("budgetExceededFromError");
     expect(bulk).toContain("budget?.exceeds");

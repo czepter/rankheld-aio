@@ -17,6 +17,8 @@ const props = defineProps<{
   change: BulkChange;
   /** The selected rows, for the units shown when amounts are hidden. */
   rows: { active: boolean; fetchFrequency: SerpFetchFrequency }[];
+  /** Writes the change itself, instead of the bulk routes. */
+  apply?: () => Promise<unknown>;
 }>();
 
 const emit = defineEmits<{
@@ -42,11 +44,16 @@ const paid = usePaidAction({
     );
     return { ...response.estimate, response };
   },
-  run: (change) =>
-    $fetch<{ updated: number }>(
+  run: async (change) => {
+    if (props.apply) {
+      await props.apply();
+      return { updated: change.ids.length };
+    }
+    return $fetch<{ updated: number }>(
       `${base}/tracked-keywords/${change.fetchFrequency ? "bulk-frequency" : "bulk-active"}`,
       { method: "POST", body: change },
-    ),
+    );
+  },
   onDone: (result) => emit("done", result.updated, props.change),
   errorText: (error) => {
     if (!isBudgetRefusal(error)) return undefined;

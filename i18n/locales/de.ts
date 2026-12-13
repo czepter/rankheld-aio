@@ -4019,7 +4019,6 @@ export default {
         track: "+ verfolgen",
         tracking: "wird hinzugefügt",
         unranked: "–",
-        trackError: "Verfolgen fehlgeschlagen. Bitte erneut versuchen.",
       },
       noFeature: {
         ai_overview: "keine KI-Übersicht",
@@ -5103,7 +5102,6 @@ export default {
       rulesError: "Die Regeln konnten nicht geladen werden.",
       removeError: "Das Keyword konnte nicht aus der Gruppe entfernt werden.",
       apply: "Übernehmen",
-      frequencyError: "Die Abruf-Häufigkeit konnte nicht gesetzt werden.",
       kpi: {
         keywords: "Keywords",
         ranking: "davon rankend",

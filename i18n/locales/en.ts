@@ -3984,7 +3984,6 @@ export default {
         track: "+ track",
         tracking: "adding",
         unranked: "–",
-        trackError: "Tracking failed. Please try again.",
       },
       noFeature: {
         ai_overview: "no AI overview",
@@ -5057,7 +5056,6 @@ export default {
       rulesError: "The rules could not be loaded.",
       removeError: "The keyword could not be removed from the group.",
       apply: "Apply",
-      frequencyError: "The fetch frequency could not be set.",
       kpi: {
         keywords: "Keywords",
         ranking: "of them ranking",

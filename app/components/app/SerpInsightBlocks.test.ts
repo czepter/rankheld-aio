@@ -116,14 +116,15 @@ describe("rail: questions and related searches", () => {
   });
 
   it("creates the keyword with this keyword's device, location and language", () => {
-    expect(related).toContain("/tracked-keywords");
-    expect(related).toContain('method: "POST"');
+    /* The write is the paid step every keyword form uses. */
+    expect(related).toContain("useAddKeywordsPaid(");
     expect(related).toContain("device: props.detail.device");
     expect(related).toContain("locationCode: props.detail.locationCode");
     expect(related).toContain("languageCode: props.detail.languageCode");
-    expect(related).not.toContain("fetchFrequency");
+    /* The server resolves the frequency: the body names none. */
+    expect(related).not.toContain("fetchFrequency:");
     expect(related).toContain('emit("tracked")');
-    expect(related).toContain("$toast.error");
+    expect(related).toContain("<AppAddKeywordsConfirm");
   });
 
   it("is wired into the detail page", () => {

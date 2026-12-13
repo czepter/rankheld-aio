@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as vue from "vue";
 
 import { useMoney } from "../../composables/useMoney";
-import { usePaidAction } from "../../composables/usePaidAction";
+import { useAddKeywordsPaid } from "../../composables/useAddKeywordsPaid";
 import { useProjectSpend } from "../../composables/useProjectSpend";
 import { germanT } from "../../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../../test/load-sfc";
@@ -21,7 +21,6 @@ import {
 import { uiKit } from "../../test/ui-kit";
 import * as accountTracking from "../../utils/account-tracking";
 import * as money from "../../utils/money";
-import * as estimateUtils from "../../../shared/utils/serp-cost-estimate";
 import * as frequency from "../../../shared/utils/serp-fetch-frequency";
 
 const quote = ({ hidden = false, exceeds = false } = {}) => ({
@@ -76,14 +75,17 @@ async function open(answer = quote()) {
   const dialog = await loadSfc("app/components/app/TrackKeywordDialog.vue", {
     modules: {
       vue: sfc,
-      "~/composables/usePaidAction": { usePaidAction },
+      "~/composables/useAddKeywordsPaid": { useAddKeywordsPaid },
       "~/utils/account-tracking": accountTracking,
-      "~~/shared/utils/serp-cost-estimate": estimateUtils,
       "~~/shared/utils/serp-fetch-frequency": frequency,
     },
     globals,
     render: true,
   });
+  const addConfirm = await loadSfc(
+    "app/components/app/AddKeywordsConfirm.vue",
+    { modules: { vue: sfc }, globals, render: true },
+  );
   const onTracked = vi.fn();
   const root = mount(
     {
@@ -96,6 +98,7 @@ async function open(answer = quote()) {
     (app) => {
       uiKit(app);
       app.component("AppPaidActionConfirm", confirm);
+      app.component("AppAddKeywordsConfirm", addConfirm);
       for (const name of [
         "Dialog",
         "DialogTrigger",
