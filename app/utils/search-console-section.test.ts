@@ -11,10 +11,8 @@ import {
   EMPTY_PERIOD,
   extraKpis,
   LOSSES_VIEW,
-  lossRows,
   positionBars,
   queryView,
-  positionComparisonAvailable,
   searchConsoleStrip,
   TOP10_INFO,
   topPageRows,
@@ -46,6 +44,10 @@ const overview = (extra: Partial<ProjectOverviewData> = {}) =>
     impressionsDeltaPercent: 8.1,
     ctrDeltaPoints: 0.1,
     positionDelta: -0.8,
+    keywordsTotal: 3184,
+    keywordsDelta: 212,
+    pagesTotal: 187,
+    pagesDelta: 6,
     keywordsTop1Total: 14,
     keywordsTop1Delta: 3,
     keywordsTop3Total: 47,
@@ -69,6 +71,8 @@ const uncompared = () =>
     impressionsDeltaPercent: null,
     ctrDeltaPoints: null,
     positionDelta: null,
+    keywordsDelta: 3184,
+    pagesDelta: 187,
     keywordsTop1Delta: 14,
     keywordsTop3Delta: 47,
     keywordsTop10Delta: 128,
@@ -158,7 +162,7 @@ describe("Search Console KPI strip", () => {
 });
 
 describe("further counts", () => {
-  it("keeps the five counts no other page has, with real changes", () => {
+  it("keeps the seven counts no other page has, with real changes", () => {
     expect(
       extraKpis(overview(), window).map((kpi) => [
         kpi.label,
@@ -167,8 +171,10 @@ describe("further counts", () => {
         kpi.tone,
       ]),
     ).toEqual([
+      ["Keywords gesamt", "3.184", "+212", "better"],
       ["Keywords Top 1", "14", "+3", "better"],
       ["Keywords Top 3", "47", "−2", "worse"],
+      ["Seiten gesamt", "187", "+6", "better"],
       ["Seiten Top 10", "62", "±0", "neutral"],
       ["Neue Keywords", "9", "+9", "better"],
       ["Neue Seiten", "2", "+1", "better"],
@@ -177,8 +183,10 @@ describe("further counts", () => {
 
   it("explains the best-day counts in the label's tooltip", () => {
     expect(extraKpis(overview(), window).map((kpi) => kpi.info)).toEqual([
+      undefined,
       "An mindestens einem Tag im Zeitraum.",
       "An mindestens einem Tag im Zeitraum.",
+      undefined,
       "An mindestens einem Tag im Zeitraum.",
       undefined,
       undefined,
@@ -187,7 +195,7 @@ describe("further counts", () => {
 
   it("drops every change when the comparison window is empty", () => {
     expect(extraKpis(uncompared(), window).map((kpi) => kpi.change)).toEqual(
-      Array(5).fill(null),
+      Array(7).fill(null),
     );
   });
 
@@ -200,12 +208,20 @@ describe("further counts", () => {
     const spark = (key: string) => kpis.find((kpi) => kpi.key === key)?.spark;
     expect(spark("keywordsTop1")).toEqual([null, 4, null, 6, null]);
     expect(spark("newPages")).toEqual([null, 2, null, 0, null]);
-    expect(kpis.every((kpi) => kpi.spark?.length === 5)).toBe(true);
+    /* The two totals have no series by day. */
+    expect(
+      kpis.filter((kpi) => kpi.spark === undefined).map((kpi) => kpi.key),
+    ).toEqual(["keywords", "pages"]);
+    expect(kpis.every((kpi) => !kpi.spark || kpi.spark.length === 5)).toBe(
+      true,
+    );
   });
 
   it("lists no zeros for a period without any data", () => {
     const nothing = overview({
       trend: [],
+      keywordsTotal: 0,
+      pagesTotal: 0,
       keywordsTop1Total: 0,
       keywordsTop3Total: 0,
       pagesTop10Total: 0,
@@ -238,78 +254,10 @@ describe("clicks per day and position", () => {
       "4–10",
       "11–20",
       "21–50",
-      "51+",
+      "über 50",
     ]);
     expect(bars[1]!.text).toBe("Position 4–10: 1 Klick");
     expect(bars.map((bar) => bar.values)).toEqual([[0], [1], [2], [3], [4]]);
-  });
-});
-
-describe("position losses", () => {
-  const query = (id: string, extra: Partial<QueryRow>): QueryRow => ({
-    id,
-    query: id,
-    firstSeenDate: null,
-    lastSeenDate: null,
-    targetPage: null,
-    targetStatus: "unset",
-    clicks: 50,
-    impressions: 100,
-    ctr: 50,
-    position: 7.8,
-    change: -1,
-    ...extra,
-  });
-
-  it("takes real declines with clicks, the largest first, four of them", () => {
-    const rows = lossRows(germanT, [
-      query("synthetic", { change: -9, isSynthetic: true }),
-      query("unchanged", { change: 0 }),
-      query("better", { change: 4 }),
-      query("unknown", { change: null }),
-      query("no clicks", { change: -8, clicks: 0 }),
-      query("small", { change: -0.2 }),
-      query("equal, few", { change: -3.7, clicks: 1 }),
-      query("equal, many", { change: -3.7, clicks: 120 }),
-      query("middle", { change: -2 }),
-      query("largest", { change: -6 }),
-    ]);
-
-    expect(rows.map((row) => row.id)).toEqual([
-      "largest",
-      "equal, many",
-      "equal, few",
-      "middle",
-    ]);
-    expect(rows[1]).toMatchObject({
-      secondary: "Ø Position 7,8 · 120 Klicks",
-      value: "3,7 schlechter",
-      tone: "worse",
-    });
-    expect(rows[2]!.secondary).toContain("1 Klick");
-  });
-
-  it("is only comparable when both halves lie in the window and have data", () => {
-    const today = "2026-11-30";
-    const check = (
-      startDate: string,
-      endDate: string,
-      through: string | null,
-    ) => positionComparisonAvailable({ startDate, endDate }, through, today);
-
-    /* The default three months, data two days behind. */
-    expect(check("2026-08-31", today, "2026-11-28")).toBe(true);
-    expect(check("2026-11-16", today, "2026-11-23")).toBe(true);
-    /* A custom window in the past. */
-    expect(check("2026-09-01", "2026-09-30", "2026-11-28")).toBe(false);
-    /* Starting five days ago, so there is nothing before. */
-    expect(check("2026-11-25", today, "2026-11-28")).toBe(false);
-    expect(check("2026-11-17", today, "2026-11-28")).toBe(false);
-    /* Stale or missing data. */
-    expect(check("2026-08-31", today, "2026-11-22")).toBe(false);
-    expect(check("2026-08-31", today, null)).toBe(false);
-    /* A window ending before the newest data day cuts the recent half. */
-    expect(check("2026-08-31", "2026-11-27", "2026-11-28")).toBe(false);
   });
 });
 
@@ -350,7 +298,7 @@ describe("query list views", () => {
     );
   });
 
-  it("lists the losses as the overview does, the largest first", () => {
+  it("lists the losses with clicks, the largest first", () => {
     const view = queryView(LOSSES_VIEW)!;
     const rows = [
       query("small", { change: -1 }),
@@ -382,7 +330,7 @@ describe("top pages", () => {
     change: 99,
   });
 
-  it("takes four pages with clicks, relative to the first", () => {
+  it("takes five pages with clicks, relative to the first", () => {
     const rows = topPageRows(
       [
         page("c", 10),
@@ -391,20 +339,22 @@ describe("top pages", () => {
         page("a", 8214),
         page("b", 4107),
         page("d", 5),
-        page("e", 1),
+        page("e", 2),
+        page("f", 1),
       ],
       "example.com",
     );
 
-    expect(rows.map((row) => row.id)).toEqual(["a", "b", "c", "d"]);
+    expect(rows.map((row) => row.id)).toEqual(["a", "b", "c", "d", "e"]);
     expect(rows[0]).toMatchObject({
       path: "/a",
-      secondary: "8.214 Klicks · CTR 4,1 %",
+      secondary: "Position 3,0",
+      value: "8.214",
       pct: 100,
     });
     expect(rows[1]!.pct).toBe(50);
     /* The position change is no click change and is not shown. */
-    expect(JSON.stringify(rows)).not.toContain("99");
+    expect(rows.every((row) => !("change" in row))).toBe(true);
     expect(topPageRows([page("zero", 0)], "example.com")).toEqual([]);
   });
 });
