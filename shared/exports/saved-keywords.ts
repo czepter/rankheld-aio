@@ -28,7 +28,9 @@ export const savedKeywordsTable: ExportTable<SavedKeywordExportRow> = {
     column("competition", "decimal", (row) => row.competition),
     column("difficulty", "integer", (row) => row.difficulty),
     column("intent", "text", (row) => row.intent),
-    column("tags", "text", (row) => row.tags.map((tag) => tag.name).join(" | ")),
+    column("tags", "text", (row) =>
+      row.tags.map((tag) => tag.name).join(" | "),
+    ),
     column("metricsUpdated", "datetime", (row) =>
       row.metricsFetchedAt ? new Date(row.metricsFetchedAt) : null,
     ),

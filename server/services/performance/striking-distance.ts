@@ -28,6 +28,7 @@ import {
   strikingDistanceWeights,
   type StrikingDistanceFilters,
 } from "#server/services/performance/striking-distance-helpers";
+import type { Actor } from "#server/services/context";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { withDbRetry } from "#server/utils/db-retry";
 import type {
@@ -144,12 +145,12 @@ async function resolveEvaluation(
  * that has data, because Google's reporting lag varies.
  */
 export async function getProjectStrikingDistance(
-  userId: string,
+  actor: Actor,
   projectCuid: string,
   filters: StrikingDistanceFilters & StrikingDistanceListing,
   today: Date = new Date(),
 ): Promise<StrikingDistanceResponse> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireOwnedProject(actor, projectCuid);
   const {
     sort = STRIKING_DISTANCE_SORTS[0],
     limit = STRIKING_DISTANCE_LIMIT,
