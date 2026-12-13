@@ -33,6 +33,11 @@ export type IndexNowOverview = {
   /** What the file has to contain: the key, nothing else. */
   fileContent: string | null;
   hosts: Array<IndexNowHostState & { fileUrl: string | null }>;
+  keyCreatedAt: string | null;
+  /** Null until URLs were sent once. */
+  lastSubmissionAt: string | null;
+  /** Accepted URLs of the last seven days. */
+  urlsLast7Days: number;
   settings: { autoSubmit: boolean; autoDailyCap: number };
   /** Sitemap URLs a submission would send now. */
   pending: { new: number; changed: number; sitemapHasLastmod: boolean };
@@ -71,19 +76,25 @@ export async function getOverview(
       hosts: viewHosts(hostsFor(project.rootUrl, { hosts: [] }), null),
       settings: MANUAL_STATE,
       pending: { new: 0, changed: 0, sitemapHasLastmod: false },
+      keyCreatedAt: null,
+      lastSubmissionAt: null,
+      urlsLast7Days: 0,
       limits: { maxUrlsPerRequest: INDEXNOW_MAX_URLS_PER_REQUEST },
     };
   }
 
   const since = freshSitemapSince(deps.now());
   const hostNames = hostsFor(project.rootUrl, row).map((state) => state.host);
-  const counts = await urlStateRepo.countPending(
+  const counts = await urlStateRepo.countPending(project.id, since, hostNames);
+  const recent = await submissionRepo.recentStats(
     project.id,
-    since,
-    hostNames,
+    new Date(deps.now().getTime() - 7 * 86_400_000),
   );
   return {
     configured: true,
+    keyCreatedAt: row.createdAt.toISOString(),
+    lastSubmissionAt: recent.lastSentAt?.toISOString() ?? null,
+    urlsLast7Days: recent.acceptedUrls,
     key: row.key,
     fileName: indexNowKeyFileName(row.key),
     fileContent: row.key,

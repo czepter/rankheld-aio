@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, lt, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { indexnowSubmissions } from "#server/db/schema.postgres";
@@ -65,4 +65,41 @@ export async function deleteOlderThan(cutoff: Date): Promise<number> {
     .where(lt(indexnowSubmissions.createdAt, cutoff))
     .returning({ id: indexnowSubmissions.id });
   return rows.length;
+}
+
+/**
+ * When URLs were last sent, and how many of those sent since `since` were
+ * accepted. Rows that sent nothing do not count.
+ */
+export async function recentStats(
+  projectId: number,
+  since: Date,
+): Promise<{ lastSentAt: Date | null; acceptedUrls: number }> {
+  const [last] = await db
+    .select({ createdAt: indexnowSubmissions.createdAt })
+    .from(indexnowSubmissions)
+    .where(
+      and(
+        eq(indexnowSubmissions.projectId, projectId),
+        gt(indexnowSubmissions.urlCount, 0),
+      ),
+    )
+    .orderBy(desc(indexnowSubmissions.createdAt))
+    .limit(1);
+  const [sum] = await db
+    .select({
+      total: sql<number>`coalesce(sum(${indexnowSubmissions.urlCount}), 0)::int`,
+    })
+    .from(indexnowSubmissions)
+    .where(
+      and(
+        eq(indexnowSubmissions.projectId, projectId),
+        eq(indexnowSubmissions.result, "accepted"),
+        gte(indexnowSubmissions.createdAt, since),
+      ),
+    );
+  return {
+    lastSentAt: last?.createdAt ?? null,
+    acceptedUrls: sum?.total ?? 0,
+  };
 }
