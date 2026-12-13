@@ -486,7 +486,7 @@ describe("Search Console overview", () => {
       "Position 1–3: 2,840 clicks",
       "Position over 50: 1 click",
       "Position 5.9",
-      "Chances as a table",
+      "Opportunities as a table",
       "Search query",
       "Avg. CTR at this rank",
       "6,110",
