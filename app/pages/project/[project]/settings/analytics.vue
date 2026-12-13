@@ -30,7 +30,14 @@ const { data, error, pending, refresh } = await useAsyncData(
   },
 );
 
-const property = computed(() => data.value?.status.property ?? null);
+/* A failed reload empties `data`. The last answer stays on screen, so a
+   running backfill keeps being read. */
+const shown = shallowRef(data.value);
+watch(data, (value) => {
+  if (value) shown.value = value;
+});
+
+const property = computed(() => shown.value?.status.property ?? null);
 const connected = computed(
   () => !!property.value && !property.value.disconnectedAt,
 );
@@ -68,8 +75,8 @@ async function openSetup(
   from: AnalyticsProperty,
   mode: "source" | "site" | "reconnect",
 ) {
-  previousSource.value = data.value?.status.providerName ?? null;
-  chosen.value = mode === "source" ? null : data.value!.status.provider;
+  previousSource.value = shown.value?.status.providerName ?? null;
+  chosen.value = mode === "source" ? null : shown.value!.status.provider;
   formOpen.value = true;
   await refresh();
 }
@@ -105,74 +112,80 @@ async function deleteStored() {
 </script>
 
 <template>
-  <p v-if="!data && pending" class="text-sm text-fg-2">
+  <p v-if="!shown && pending" class="text-sm text-fg-2">
     {{ t("analyticsUi.common.loading") }}
   </p>
-  <RhCard v-else-if="!data || error">
-    <p class="text-sm text-destructive" role="alert">
-      {{ t("analyticsUi.common.statusFailed") }}
-    </p>
-    <Button variant="outline" size="sm" class="mt-3" @click="refresh()">
-      {{ t("analyticsUi.common.retry") }}
-    </Button>
-  </RhCard>
-  <AppIntegrationsAnalyticsConnected
-    v-else-if="connected"
-    :key="property!.cuid"
-    :project-id="projectId"
-    :status="data.status"
-    @refresh="refresh()"
-    @setup="openSetup"
-  />
   <div v-else class="space-y-6">
-    <h2 class="font-serif text-[23px] leading-tight font-normal text-fg">
-      {{ t("analyticsUi.title") }}
-    </h2>
-
-    <RhCard v-if="kept" data-disconnected>
-      <p class="text-[15px] font-medium text-fg">
-        {{
-          t("analyticsUi.connected.disconnectedSince", {
-            date: formatDate(kept.disconnectedAt!, locale),
-          })
-        }}
+    <RhCard v-if="!shown || error">
+      <p class="text-sm text-destructive" role="alert">
+        {{ t("analyticsUi.common.statusFailed") }}
       </p>
-      <p class="mt-1 text-sm text-fg-2">
-        {{
-          t("analyticsUi.connected.disconnectedText", {
-            days: keptDays,
-            date: formatDate(kept.disconnectedAt!, locale),
-          })
-        }}
-      </p>
-      <p v-if="deleteError" class="mt-2 text-sm text-destructive" role="alert">
-        {{ deleteError }}
-      </p>
-      <div class="mt-4 flex flex-wrap gap-2">
-        <Button size="sm" @click="openSetup(kept, 'reconnect')">
-          {{ t("analyticsUi.connected.reconnect") }}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          :loading="deleting"
-          @click="deleteStored"
-        >
-          {{ t("analyticsUi.connected.deleteStored") }}
-        </Button>
-      </div>
+      <Button variant="outline" size="sm" class="mt-3" @click="refresh()">
+        {{ t("analyticsUi.common.retry") }}
+      </Button>
     </RhCard>
-
-    <AppIntegrationsAnalyticsSetup
-      v-if="showSetup || googleConnectionId || googleProblem"
+    <AppIntegrationsAnalyticsConnected
+      v-if="shown && connected"
+      :key="property!.cuid"
       :project-id="projectId"
-      :providers="data.providers"
-      :initial-provider="chosen"
-      :stored="kept"
-      :stored-source="previousSource ?? data.status.providerName"
-      :google-connection-id="googleConnectionId"
-      :google-problem="googleProblem"
-      @connected="onConnected"
+      :status="shown.status"
+      @refresh="refresh()"
+      @setup="openSetup"
     />
+    <template v-else-if="shown">
+      <h2 class="font-serif text-[23px] leading-tight font-normal text-fg">
+        {{ t("analyticsUi.title") }}
+      </h2>
+
+      <RhCard v-if="kept" data-disconnected>
+        <p class="text-[15px] font-medium text-fg">
+          {{
+            t("analyticsUi.connected.disconnectedSince", {
+              date: formatDate(kept.disconnectedAt!, locale),
+            })
+          }}
+        </p>
+        <p class="mt-1 text-sm text-fg-2">
+          {{
+            t("analyticsUi.connected.disconnectedText", {
+              days: keptDays,
+              date: formatDate(kept.disconnectedAt!, locale),
+            })
+          }}
+        </p>
+        <p
+          v-if="deleteError"
+          class="mt-2 text-sm text-destructive"
+          role="alert"
+        >
+          {{ deleteError }}
+        </p>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <Button size="sm" @click="openSetup(kept, 'reconnect')">
+            {{ t("analyticsUi.connected.reconnect") }}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            :loading="deleting"
+            @click="deleteStored"
+          >
+            {{ t("analyticsUi.connected.deleteStored") }}
+          </Button>
+        </div>
+      </RhCard>
+
+      <AppIntegrationsAnalyticsSetup
+        v-if="showSetup || googleConnectionId || googleProblem"
+        :project-id="projectId"
+        :providers="shown.providers"
+        :initial-provider="chosen"
+        :stored="kept"
+        :stored-source="previousSource ?? shown.status.providerName"
+        :google-connection-id="googleConnectionId"
+        :google-problem="googleProblem"
+        @connected="onConnected"
+      />
+    </template>
   </div>
 </template>

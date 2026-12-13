@@ -219,21 +219,23 @@ const oauthHref = computed(
     `/api/analytics/oauth-start?projectCuid=${encodeURIComponent(props.projectId)}`,
 );
 
-/* A running backfill is read again until it ends. */
+/* A running backfill is read again until it ends. It plans the next read
+   itself: a failed one brings no new status to react to. */
 let poll: ReturnType<typeof setTimeout> | null = null;
 const stopPolling = () => {
   if (poll) clearTimeout(poll);
   poll = null;
 };
+function schedulePoll() {
+  stopPolling();
+  if (!running.value) return;
+  poll = setTimeout(() => {
+    emit("refresh");
+    schedulePoll();
+  }, 15_000);
+}
 onMounted(() => {
-  watch(
-    () => props.status,
-    () => {
-      stopPolling();
-      if (running.value) poll = setTimeout(() => emit("refresh"), 15_000);
-    },
-    { immediate: true },
-  );
+  watch(() => props.status, schedulePoll, { immediate: true });
 });
 onBeforeUnmount(stopPolling);
 

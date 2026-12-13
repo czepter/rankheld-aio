@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { apiFailure, mountScreen, type Fetch } from "../test/analytics-screen";
+import {
+  apiFailure,
+  flush,
+  mountScreen,
+  type Fetch,
+} from "../test/analytics-screen";
 
 const PAGE = "app/pages/project/[project]/settings/analytics.vue";
 const SETUP = "app/components/app/integrations/AnalyticsSetup.vue";
@@ -92,6 +97,24 @@ describe("analytics settings page", () => {
       "/api/projects/p1/analytics-connect",
       { method: "DELETE", body: { deleteData: true } },
     );
+  });
+
+  it("keeps the source on screen when a reload fails", async () => {
+    let down = false;
+    const screen = await mountScreen(PAGE, {
+      fetch: async (url, options) => {
+        if (down) throw apiFailure(500);
+        return page(connected({ backfillStatus: "running" }))(url, options);
+      },
+      children: ["AppIntegrationsAnalyticsConnected"],
+    });
+
+    down = true;
+    screen.emit("x-AppIntegrationsAnalyticsConnected", "onRefresh");
+    await flush();
+
+    expect(screen.text()).toContain("Der Status konnte nicht geladen werden.");
+    expect(screen.has("x-AppIntegrationsAnalyticsConnected")).toBe(true);
   });
 
   it("says when the status could not be loaded", async () => {
@@ -262,6 +285,25 @@ describe("connected analytics", () => {
       "/api/analytics/token-connections/7/token",
       { method: "POST", body: { token: "new-token-12345" } },
     );
+  });
+
+  it("keeps reading a running backfill without a new status", async () => {
+    vi.useFakeTimers();
+    const onRefresh = vi.fn();
+    await mountScreen(CONNECTED, {
+      props: {
+        projectId: "p1",
+        status: connected({ backfillStatus: "running" }),
+        onRefresh,
+      },
+      fetch: async () => ({ total: 0, nextCursor: null, items: [] }),
+      children: ["AppIntegrationsAnalyticsDisconnectDialog"],
+    });
+
+    await vi.advanceTimersByTimeAsync(45_000);
+    vi.useRealTimers();
+
+    expect(onRefresh).toHaveBeenCalledTimes(3);
   });
 
   it("shows how far a running backfill is", async () => {

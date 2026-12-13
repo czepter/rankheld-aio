@@ -119,6 +119,7 @@ export async function mountScreen(
       ref: vue.ref,
       computed: vue.computed,
       watch: vue.watch,
+      shallowRef: vue.shallowRef,
       onMounted: vue.onMounted,
       onBeforeUnmount: vue.onBeforeUnmount,
       definePageMeta: () => {},
@@ -139,6 +140,8 @@ export async function mountScreen(
             data.value = await handler();
             error.value = null;
           } catch (failure) {
+            /* Like Nuxt: a failed load also empties the data. */
+            data.value = null;
             error.value = failure;
           }
         };
@@ -178,6 +181,10 @@ export async function mountScreen(
     link(to: string) {
       const found = findAll(root, (n) => n.tag === "a" && n.props.to === to)[0];
       return found && textOf(found);
+    },
+    /** Fires an event of the first element with this tag. */
+    emit(tag: string, event: string) {
+      (findAll(root, (n) => n.tag === tag)[0]!.props[event] as () => void)();
     },
     async click(label: string) {
       const found = buttons().find((n) => textOf(n) === label);
