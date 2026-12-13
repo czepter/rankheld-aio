@@ -15,3 +15,8 @@ export function assertProviderConfigured(): void {
     );
   }
 }
+
+/** For pages that say "not set up" before anyone presses a paid button. */
+export function isProviderConfigured(): boolean {
+  return isDataForSeoConfigured();
+}
