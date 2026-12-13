@@ -202,22 +202,17 @@ describe("account settings routes", () => {
     expect(read("i18n/locales/en.ts")).toContain("seven times");
   });
 
-  it("blocks keyword dialogs over budget and prefills account defaults", () => {
+  it("warns in the keyword dialogs over budget and prefills account defaults", () => {
     const track = read("app/components/app/TrackKeywordDialog.vue");
-    const detail = read("app/components/app/KeywordDetailTrackingDialog.vue");
+    const add = read("app/components/app/AddKeywordsConfirm.vue");
     const bulk = read("app/components/app/KeywordBulkConfirm.vue");
-
-    const add =
-      read("app/composables/useAddKeywordsPaid.ts") +
-      read("app/components/app/AddKeywordsConfirm.vue");
+    const research = read("app/components/app/ResearchTrackDialog.vue");
 
     expect(track).toContain("useAccountTracking()");
     expect(track).toContain("useAddKeywordsPaid");
-    expect(add).toContain("budget?.exceeds");
-    expect(add).toContain("budgetExceededFromError");
-    expect(detail).toContain("overBudget");
-    expect(detail).toContain("budgetExceededFromError");
-    expect(bulk).toContain("budget?.exceeds");
-    expect(bulk).toContain("budgetExceededFromError");
+    for (const source of [add, bulk, research]) {
+      expect(source).toContain(":budget-exceeded=");
+      expect(source).not.toMatch(/confirm-disabled|blocked: .*budget/);
+    }
   });
 });

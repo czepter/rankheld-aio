@@ -145,7 +145,7 @@ describe("KeywordBulkConfirm", () => {
     );
   });
 
-  it("does not offer to confirm above the planned budget", async () => {
+  it("warns above the planned budget and still confirms", async () => {
     const step = await open(
       quote(1.2, {
         limitUsd: 5,
@@ -158,7 +158,7 @@ describe("KeywordBulkConfirm", () => {
     const button = findAll(step.root, (node) => node.tag === "button").find(
       (node) => textOf(node) === confirmLabel,
     )!;
-    expect(isDisabled(button)).toBe(true);
-    expect(step.text()).toContain(germanT("cost.bulk.over"));
+    expect(isDisabled(button)).toBe(false);
+    expect(step.text()).toContain(germanT("cost.budgetOver"));
   });
 });

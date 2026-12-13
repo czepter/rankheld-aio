@@ -16,7 +16,7 @@ defineProps<{
     :subtitle="add.alreadyTracked"
     :verb="$t('cost.add.verb')"
     :failed-text="$t('cost.add.failed')"
-    :confirm-disabled="add.budget?.exceeds"
+    :budget-exceeded="add.budget?.exceeds"
     :rows="add.rows"
     :foot-rows="add.footRows"
     layout="stacked"
@@ -34,11 +34,5 @@ defineProps<{
         )
       }}
     </p>
-    <AppBudgetExceededNotice
-      v-if="add.budget?.exceeds"
-      class="mt-2.5"
-      :limit-usd="add.budget.limitUsd"
-      :forecast-after-usd="add.budget.forecastAfterUsd"
-    />
   </AppPaidActionConfirm>
 </template>

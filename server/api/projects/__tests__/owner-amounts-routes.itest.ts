@@ -508,7 +508,9 @@ const NO_AMOUNT_EVER = new Set([
 ]);
 
 const metrics = { target: "saved", scope: "all" };
-const imported: [string, Request][] = [["saved-keywords/import.post", post(lines)]];
+const imported: [string, Request][] = [
+  ["saved-keywords/import.post", post(lines)],
+];
 
 /** Every paid route that takes `maxCostUsd`, with a body it accepts. */
 const CONFIRMABLE: [
@@ -658,22 +660,29 @@ describeIntegration("owner amounts on every paid route", () => {
     }
   });
 
-  it("a budget refusal names amounts only to an owner who sees them", async () => {
+  it("an add above the planned budget warns only with amounts and goes through", async () => {
     for (const seesAmounts of [false, true]) {
       await withCleanDb(async () => {
         const project = await seed(seesAmounts);
         await updateAccountTrackingSettings(project.userId, {
           monthlyBudgetUsd: 0,
         });
-        const answer = await call(
+        const estimate = await call(
+          project.cuid,
+          "serp-cost-estimate.post",
+          post({ action: "add", keywords: ["hotel jena"] }),
+        );
+        const { budget } = estimate.body as {
+          budget: { exceeds: boolean } | null;
+        };
+        expect(budget?.exceeds ?? null).toBe(seesAmounts ? true : null);
+
+        const added = await call(
           project.cuid,
           "tracked-keywords/index.post",
           post({ keywords: ["hotel jena"] }),
         );
-        expect(answer.status).toBe(409);
-        expect(answer.data).toMatchObject({ code: "serp_budget_exceeded" });
-        if (seesAmounts) expect(amountsOf(answer)).not.toEqual([]);
-        else expect(amountsOf(answer)).toEqual([]);
+        expect(added.status, added.message).toBeLessThan(300);
       });
     }
   });

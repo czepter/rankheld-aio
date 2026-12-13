@@ -2757,6 +2757,7 @@ export default {
     next: "Next",
   },
   cost: {
+    budgetOver: "The forecast is above your planned budget.",
     unitWord: "unit | units",
     chips: {
       depth: "Depth {depth}",
@@ -2836,7 +2837,6 @@ export default {
       operator: "Operator limit",
       ofSpent: "of {amount} spent",
       free: "{count} keyword added. It costs nothing. | {count} keywords added. It costs nothing.",
-      overBudgetHidden: "This exceeds your monthly budget.",
     },
     bulk: {
       failed:
@@ -2850,7 +2850,6 @@ export default {
       keywords: "{count} keyword | {count} keywords",
       forecastAfter: "Forecast afterwards",
       ofPlanned: "of {amount} planned budget",
-      over: "The forecast is above your planned budget.",
       confirm: "Confirm",
     },
     limit: {
@@ -3231,9 +3230,6 @@ export default {
     alreadyTracked: "{new} new, {tracked} already tracked",
     operatorNote:
       "{count} keyword with a search operator costs five times as much | {count} keywords with search operators cost five times as much",
-    budgetExceeded:
-      "This exceeds your monthly budget of {limit} (forecast afterwards {after}).",
-    budgetLink: "View costs",
     forecast: "Forecast: up to {worst} per month, typically {typical}",
     frequencyOption: "{label} · up to {amount}/month",
     bulkCurrent: "Currently up to {amount}/month",

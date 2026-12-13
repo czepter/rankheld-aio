@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  budgetExceededFromError,
   clearTrackingDefaultsPatch,
   effectiveTrackingDefaults,
   meterShare,
@@ -82,29 +81,6 @@ describe("parseBudgetInput", () => {
     for (const raw of ["-5", "abc", "1000001"]) {
       expect(parseBudgetInput(raw)).toEqual({ ok: false, reason: "invalid" });
     }
-  });
-});
-
-describe("budgetExceededFromError", () => {
-  const facts = {
-    code: "serp_budget_exceeded",
-    limitUsd: 10,
-    forecastBeforeUsd: 9,
-    forecastAfterUsd: 12,
-  };
-
-  it("reads the facts out of an h3 error body", () => {
-    expect(
-      budgetExceededFromError({ statusCode: 409, data: { data: facts } }),
-    ).toEqual({ limitUsd: 10, forecastBeforeUsd: 9, forecastAfterUsd: 12 });
-  });
-
-  it("ignores other errors", () => {
-    expect(budgetExceededFromError(new Error("x"))).toBeNull();
-    expect(
-      budgetExceededFromError({ data: { data: { code: "other" } } }),
-    ).toBeNull();
-    expect(budgetExceededFromError(null)).toBeNull();
   });
 });
 

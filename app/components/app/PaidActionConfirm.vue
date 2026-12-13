@@ -26,6 +26,7 @@
  * - A free answer (cache) runs at once, without a bar.
  * - The bar handles loading, price rose (422), limit reached (402), running and
  *   failure. The page only reacts in `onDone`.
+ * - `budget-exceeded`: the planned budget warns, it never blocks.
  * - `paid.blocked`: disable the trigger. Add `block-note` on a form so the
  *   reason shows while the bar is closed (once per page is enough).
  * - Prices inside `rows`/`facts`/`subtitle` come from `useMoney()`, which turns
@@ -67,6 +68,8 @@ const props = withDefaults(
     blockNote?: boolean;
     /** The feature knows the write would be refused; say why in the slot. */
     confirmDisabled?: boolean;
+    /** The forecast after this action is above the owner's planned budget. */
+    budgetExceeded?: boolean;
   }>(),
   {
     subtitle: undefined,
@@ -276,6 +279,9 @@ const notes = computed<Note[]>(() => {
   if (phase.value !== "ready" && phase.value !== "running") return [];
 
   const list: Note[] = [];
+  if (props.budgetExceeded) {
+    list.push({ tone: "warn", text: t("cost.budgetOver") });
+  }
   if (priceNote.value) list.push({ tone: "warn", text: priceNote.value });
   if (estimate.value?.blocked) {
     list.push({ tone: "warn", text: t("cost.assumptions.retryBlocked") });

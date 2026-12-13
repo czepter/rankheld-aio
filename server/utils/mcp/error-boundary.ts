@@ -15,7 +15,6 @@ import {
   type SpendScope,
 } from "#server/services/spend/errors";
 import { componentLogger } from "#server/infra/logger";
-import { SERP_BUDGET_EXCEEDED_CODE } from "~~/shared/utils/account-tracking";
 
 const log = componentLogger("mcp");
 
@@ -37,13 +36,6 @@ const SAFE_SERVICE_ERROR_MESSAGES: Partial<Record<number, string>> = {
   404: "Project not found",
   409: "The request conflicts with existing state.",
 };
-
-/**
- * A refusal by the account's monthly SERP budget says so, so an agent can act
- * on it. Fixed text: no amounts, which are summed over the owner's projects.
- */
-const SERP_BUDGET_MESSAGE =
-  "Monthly SERP budget exceeded: this change would raise the forecast above the monthly SERP budget of the account, so nothing was saved. Add fewer keywords, use a lower fetch_frequency, or ask the user to raise the budget in the account settings.";
 
 /**
  * Fixed texts for the provider gateway's codes (ADR-010). The code is a public
@@ -107,10 +99,6 @@ export type SafeMcpError = {
  */
 export function toSafeMcpServiceError(error: unknown): SafeMcpError | null {
   if (!(error instanceof ServiceError)) return null;
-
-  if (error.data?.code === SERP_BUDGET_EXCEEDED_CODE) {
-    return { statusCode: error.statusCode, message: SERP_BUDGET_MESSAGE };
-  }
 
   if (error instanceof ProviderError) {
     return {

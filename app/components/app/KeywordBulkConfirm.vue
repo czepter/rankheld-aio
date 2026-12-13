@@ -4,10 +4,6 @@
 import { computed, onMounted, watch } from "vue";
 
 import { usePaidAction, type PaidEstimate } from "~/composables/usePaidAction";
-import {
-  budgetExceededFromError,
-  isBudgetRefusal,
-} from "~/utils/account-tracking";
 import { addedMeasurements, type BulkChange } from "~/utils/bulk-change";
 import type { ShownBulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
@@ -27,7 +23,6 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const localePath = useLocalePath();
 const { usd, count } = useMoney();
 const base = `/api/projects/${encodeURIComponent(props.projectId)}`;
 
@@ -55,16 +50,6 @@ const paid = usePaidAction({
     );
   },
   onDone: (result) => emit("done", result.updated, props.change),
-  errorText: (error) => {
-    if (!isBudgetRefusal(error)) return undefined;
-    const facts = budgetExceededFromError(error);
-    return facts
-      ? t("costEstimate.budgetExceeded", {
-          limit: usd(facts.limitUsd),
-          after: usd(facts.forecastAfterUsd),
-        })
-      : t("cost.add.overBudgetHidden");
-  },
 });
 
 onMounted(() => void paid.open());
@@ -133,20 +118,6 @@ const rows = computed(() => {
     :chips="[]"
     :confirm-text="t('cost.bulk.confirm')"
     :failed-text="t('cost.bulk.failed')"
-    :confirm-disabled="budget?.exceeds"
-  >
-    <p
-      v-if="budget?.exceeds"
-      role="alert"
-      class="mt-2.5 rounded-md bg-amber-bg px-3.5 py-3 text-[13.5px] text-fg-2"
-    >
-      {{ t("cost.bulk.over") }}
-      <NuxtLink
-        :to="localePath('/account/costs')"
-        class="font-medium underline underline-offset-2"
-      >
-        {{ t("costEstimate.budgetLink") }}
-      </NuxtLink>
-    </p>
-  </AppPaidActionConfirm>
+    :budget-exceeded="budget?.exceeds"
+  />
 </template>

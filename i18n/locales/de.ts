@@ -2778,6 +2778,7 @@ export default {
     next: "Weiter",
   },
   cost: {
+    budgetOver: "Die Prognose liegt über deinem geplanten Budget.",
     unitWord: "Einheit | Einheiten",
     chips: {
       depth: "Tiefe {depth}",
@@ -2858,7 +2859,6 @@ export default {
       operator: "Limit des Betreibers",
       ofSpent: "von {amount} ausgegeben",
       free: "{count} Keyword hinzugefügt. Es fallen keine Kosten an. | {count} Keywords hinzugefügt. Es fallen keine Kosten an.",
-      overBudgetHidden: "Das überschreitet dein Monatsbudget.",
     },
     bulk: {
       failed:
@@ -2872,7 +2872,6 @@ export default {
       keywords: "{count} Keyword | {count} Keywords",
       forecastAfter: "Prognose danach",
       ofPlanned: "von {amount} geplantem Budget",
-      over: "Die Prognose liegt über deinem geplanten Budget.",
       confirm: "Bestätigen",
     },
     limit: {
@@ -3263,9 +3262,6 @@ export default {
     alreadyTracked: "{new} neu, {tracked} bereits verfolgt",
     operatorNote:
       "{count} Keyword mit Suchoperator kostet das Fünffache | {count} Keywords mit Suchoperator kosten das Fünffache",
-    budgetExceeded:
-      "Das überschreitet dein Monatsbudget von {limit} (Prognose danach {after}).",
-    budgetLink: "Kosten ansehen",
     forecast: "Prognose: höchstens {worst} pro Monat, üblich {typical}",
     frequencyOption: "{label} · höchstens {amount}/Monat",
     bulkCurrent: "Aktuell höchstens {amount}/Monat",

@@ -86,7 +86,6 @@ const paid = usePaidAction({
       maxUsd: visible ? answer.monthly.worstCaseUsd : null,
       units: answer.estimate.units,
       assumptions: [],
-      blocked: answer.budget?.exceeds === true,
     };
   },
   run: (body, consent) =>
@@ -236,14 +235,9 @@ const frequencies = computed(() =>
         :title="$t('research.keywords.track.confirmTitle')"
         :verb="$t('research.keywords.track.verb')"
         :rows="rows"
+        :budget-exceeded="quote?.budget?.exceeds"
         up-to
-      >
-        <AppBudgetExceededNotice
-          v-if="quote?.budget?.exceeds"
-          :limit-usd="quote.budget.limitUsd"
-          :forecast-after-usd="quote.budget.forecastAfterUsd"
-        />
-      </AppPaidActionConfirm>
+      />
     </DialogContent>
   </Dialog>
 </template>

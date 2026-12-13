@@ -112,7 +112,6 @@ async function open(answer = quote()) {
         "SelectContent",
         "SelectItem",
         "AppSerpLocationPicker",
-        "AppBudgetExceededNotice",
       ]) {
         app.component(name, {
           setup:
@@ -197,12 +196,12 @@ describe("TrackKeywordDialog", () => {
     expect(dialog.creates()[0]![1]).not.toHaveProperty("body.maxCostUsd");
   });
 
-  it("does not offer to confirm above the planned budget", async () => {
+  it("warns above the planned budget and still confirms", async () => {
     const dialog = await open(quote({ exceeds: true }));
 
     await dialog.next();
 
-    expect(isDisabled(dialog.confirmButton())).toBe(true);
-    expect(dialog.creates()).toEqual([]);
+    expect(dialog.text()).toContain(germanT("cost.budgetOver"));
+    expect(isDisabled(dialog.confirmButton())).toBe(false);
   });
 });

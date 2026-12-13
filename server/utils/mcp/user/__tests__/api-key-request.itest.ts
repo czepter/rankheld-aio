@@ -9,7 +9,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import { mcpToolInvocations, user } from "#server/db/schema.postgres";
-import { updateAccountTrackingSettings } from "#server/services/account/tracking-settings";
 import {
   authenticateApiKey,
   createApiKey,
@@ -18,7 +17,6 @@ import {
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 import {
   seedIsolationWorld,
-  snapshotRows,
   type IsolationWorld,
 } from "#server/test/mcp-isolation-matrix";
 import { authenticateAdminMcpRequest } from "#server/utils/mcp/admin/auth";
@@ -340,20 +338,6 @@ describeIntegration("API keys on /api/mcp", () => {
         })
       ).isError,
     ).toBe(false);
-  });
-
-  it("is held to the owner's SERP budget", async () => {
-    await updateAccountTrackingSettings(world.userA, { monthlyBudgetUsd: 0 });
-    const client = await connect((await newKey()).key);
-    const args = { project_cuid: world.A1.project, keywords: ["over budget"] };
-    const dryRun = await call(client, "rankheld_add_serp_keywords", args);
-    const before = await snapshotRows();
-    const result = await call(client, "rankheld_add_serp_keywords", {
-      ...args,
-      confirmToken: dryRun.structured.confirmToken,
-    });
-    expect(result.isError).toBe(true);
-    expect(await snapshotRows()).toEqual(before);
   });
 
   it("writes the same audit log, naming the key", async () => {

@@ -97,9 +97,6 @@ export type SerpBudgetCheck = {
   exceeds: boolean;
 };
 
-/** `code` of the 409 `ServiceError.data` when a change is blocked by the budget. */
-export const SERP_BUDGET_EXCEEDED_CODE = "serp_budget_exceeded";
-
 /** Upper bound for the monthly budget, to catch typos (extra zeros). */
 export const MAX_MONTHLY_BUDGET_USD = 1_000_000;
 

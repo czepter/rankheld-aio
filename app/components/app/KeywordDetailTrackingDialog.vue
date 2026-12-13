@@ -13,11 +13,6 @@ import {
   SheetDescription,
   SheetTitle,
 } from "~/components/ui/sheet";
-import {
-  budgetExceededFromError,
-  isBudgetRefusal,
-  type BudgetExceeded,
-} from "~/utils/account-tracking";
 import type { BulkChange } from "~/utils/bulk-change";
 import {
   draftPatch,
@@ -48,9 +43,6 @@ const { t, locale } = useI18n();
 const draft = ref<TrackingDraft>({});
 const saving = ref(false);
 const failed = ref(false);
-const budgetBlock = ref<BudgetExceeded | null>(null);
-/* A budget refusal without figures: the owner may not see amounts. */
-const budgetBlockHidden = ref(false);
 /* A change that raises the monthly cost, waiting in the confirm bar. */
 const pending = ref<BulkChange | null>(null);
 
@@ -61,8 +53,6 @@ watch(
     draft.value = {};
     saving.value = false;
     failed.value = false;
-    budgetBlock.value = null;
-    budgetBlockHidden.value = false;
     pending.value = null;
   },
   { immediate: true },
@@ -104,7 +94,6 @@ const cost = computed(() =>
   trackingCost(props.detail, draft.value, estimate.value),
 );
 const usd = (value: number) => formatUsdEstimate(value, locale.value);
-const overBudget = computed(() => estimate.value?.budget?.exceeds === true);
 
 const sendPatch = () =>
   $fetch(
@@ -118,7 +107,7 @@ function finish() {
 }
 
 function save() {
-  if (saving.value || !dirty.value || overBudget.value) return;
+  if (saving.value || !dirty.value) return;
   const { active, fetchFrequency } = patch.value;
   /* Reactivating or another frequency can cost more: that step decides, and
      runs at once when it does not. */
@@ -137,16 +126,11 @@ function save() {
 async function write() {
   saving.value = true;
   failed.value = false;
-  budgetBlock.value = null;
-  budgetBlockHidden.value = false;
   try {
     await sendPatch();
     finish();
-  } catch (error) {
-    const exceeded = budgetExceededFromError(error);
-    if (exceeded) budgetBlock.value = exceeded;
-    else if (isBudgetRefusal(error)) budgetBlockHidden.value = true;
-    else failed.value = true;
+  } catch {
+    failed.value = true;
   } finally {
     saving.value = false;
   }
@@ -225,20 +209,7 @@ const placeLine = computed(() =>
         class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-line bg-overlay px-5 py-4 sm:px-7"
       >
         <div class="min-w-0 flex-1 basis-48 text-[13px]" aria-live="polite">
-          <AppBudgetExceededNotice
-            v-if="estimate?.budget?.exceeds"
-            :limit-usd="estimate.budget.limitUsd"
-            :forecast-after-usd="estimate.budget.forecastAfterUsd"
-          />
-          <AppBudgetExceededNotice
-            v-else-if="budgetBlock"
-            :limit-usd="budgetBlock.limitUsd"
-            :forecast-after-usd="budgetBlock.forecastAfterUsd"
-          />
-          <p v-else-if="budgetBlockHidden" role="alert" class="text-red">
-            {{ $t("cost.add.overBudgetHidden") }}
-          </p>
-          <p v-else-if="failed" class="text-red">
+          <p v-if="failed" class="text-red">
             {{ $t("serp.detail.tracking.saveFailed") }}
           </p>
           <p v-else-if="cost.kind === 'units'" class="text-fg-2">
@@ -282,7 +253,7 @@ const placeLine = computed(() =>
           @closed="pending = null"
         />
         <div v-else class="flex gap-2">
-          <RhButton :disabled="saving || !dirty || overBudget" @click="save">
+          <RhButton :disabled="saving || !dirty" @click="save">
             <Icon
               :name="failed ? 'lucide:refresh-cw' : 'lucide:check'"
               class="size-4"

@@ -130,14 +130,13 @@ requestedUsd }`. The MCP boundary answers with a fixed message per scope and no
 
 ### Relation to the owner's monthly SERP budget (PR #133)
 
-The budget of `server/services/serp/budget.ts` (`monthlyBudgetUsd`, answer 409
-`serp_budget_exceeded`) is a forecast gate: when the owner adds keywords, or
-reactivates or speeds up rows, it compares the typical monthly forecast with
-the owner's figure. The spend limits are the other half: realized spend, held
-at execution time, per project and for the whole instance, answer 402
-`spend_limit_reached`. The owner budget says "this plan is too expensive", a
-spend limit says "no more money is spent this period". Both stay; neither
-replaces the other.
+The budget of `server/services/serp/budget.ts` (`monthlyBudgetUsd`) is planned,
+not enforced: the estimates for adding keywords and for reactivating or speeding
+up rows compare the typical monthly forecast with the owner's figure, and the
+confirm step warns when it is above. No write is refused, and without visible
+amounts there is no warning. The spend limits are the enforced half: realized
+spend, held at execution time, per project and for the whole instance, answer
+402 `spend_limit_reached`.
 
 ## Consequences
 

@@ -11,10 +11,6 @@ import {
   type PaidEstimate,
 } from "~/composables/usePaidAction";
 import { useProjectSpend } from "~/composables/useProjectSpend";
-import {
-  budgetExceededFromError,
-  isBudgetRefusal,
-} from "~/utils/account-tracking";
 import type { CreateTrackedKeywordsResponse } from "~~/shared/types/serp-rankings";
 import {
   measurementsPerMonth,
@@ -64,16 +60,6 @@ export function useAddKeywordsPaid(options: {
         body: { ...body, ...consent },
       }),
     onDone: (result, { free }) => options.onDone(result, { free }),
-    errorText: (error) => {
-      if (!isBudgetRefusal(error)) return undefined;
-      const facts = budgetExceededFromError(error);
-      return facts
-        ? t("costEstimate.budgetExceeded", {
-            limit: usd(facts.limitUsd),
-            after: usd(facts.forecastAfterUsd),
-          })
-        : t("cost.add.overBudgetHidden");
-    },
   });
 
   const quote = computed(() => paid.estimate as Quote | null);
