@@ -25,6 +25,7 @@ const values = (changes: Record<string, unknown> = {}) => ({
   "spend.projectMonthlyDefaultUsd": null,
   "spend.adhocCeilingPercent": 90,
   "spend.ownersSeeAmounts": true,
+  "backlinks.enabled": false,
   ...changes,
 });
 
@@ -146,6 +147,26 @@ describe("AdminSpendSettings", () => {
     expect(card.fetch.mock.calls[0]).toEqual([
       "/api/admin/settings",
       { method: "PATCH", body: { "spend.instanceMonthlyUsd": null } },
+    ]);
+  });
+
+  it("turns backlink data on", async () => {
+    const card = await open();
+    const toggle = findAll(
+      card.root,
+      (node) =>
+        node.props["aria-label"] === germanT("admin.limits.backlinks"),
+    )[0]!;
+
+    (toggle.props["onUpdate:modelValue"] as (on: boolean) => void)(true);
+    await settle();
+    await card.save();
+
+    expect(card.fetch.mock.calls).toEqual([
+      [
+        "/api/admin/settings",
+        { method: "PATCH", body: { "backlinks.enabled": true } },
+      ],
     ]);
   });
 

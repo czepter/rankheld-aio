@@ -479,6 +479,8 @@ export default {
       ceilingHint: "Above it only the nightly checks run.",
       owners: "Owners see amounts",
       ownersHint: "Off: project owners only see units.",
+      backlinks: "Enable backlink data",
+      backlinksHint: "Lookups cost money.",
       placeholder: "no limit",
       today: "today {amount}",
       reset: "Reset",

@@ -46,6 +46,7 @@ const form = reactive({
   "spend.projectMonthlyDefaultUsd": "",
   ceiling: "",
   owners: true,
+  backlinks: false,
 });
 
 const decimal = (value: number) =>
@@ -64,6 +65,7 @@ function fill() {
   }
   form.ceiling = String(values["spend.adhocCeilingPercent"]);
   form.owners = values["spend.ownersSeeAmounts"];
+  form.backlinks = values["backlinks.enabled"];
 }
 watch(stored, fill, { immediate: true });
 
@@ -105,6 +107,13 @@ const patch = computed(() => {
   const ownersKey = "spend.ownersSeeAmounts";
   if (form.owners !== values[ownersKey] || isInvalidStored(ownersKey)) {
     changes[ownersKey] = form.owners;
+  }
+  const backlinksKey = "backlinks.enabled";
+  if (
+    form.backlinks !== values[backlinksKey] ||
+    isInvalidStored(backlinksKey)
+  ) {
+    changes[backlinksKey] = form.backlinks;
   }
   return changes;
 });
@@ -325,6 +334,28 @@ const INPUT =
           </p>
         </div>
         <Switch v-model="form.owners" :aria-label="t('admin.limits.owners')" />
+      </div>
+
+      <div :class="ROW">
+        <div class="min-w-0">
+          <p class="text-[14.5px] font-medium text-fg">
+            {{ t("admin.limits.backlinks") }}
+          </p>
+          <p class="text-[13.5px] text-fg-2">
+            {{ t("admin.limits.backlinksHint") }}
+          </p>
+          <p
+            v-if="isInvalidStored('backlinks.enabled')"
+            role="alert"
+            class="mt-1 text-[13px] text-red"
+          >
+            {{ t("admin.limits.storedInvalid") }}
+          </p>
+        </div>
+        <Switch
+          v-model="form.backlinks"
+          :aria-label="t('admin.limits.backlinks')"
+        />
       </div>
 
       <div class="flex justify-end gap-2 border-t border-line pt-4">

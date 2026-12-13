@@ -251,6 +251,7 @@ async function setup(
     answers?: Record<string, Answer>;
     query?: Record<string, string>;
     admin?: boolean;
+    spend?: Record<string, unknown>;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -295,7 +296,7 @@ async function setup(
   /* `v-model` on the text field asks who owns it before it writes the value. */
   vi.stubGlobal("Document", vi.fn());
   vi.stubGlobal("ShadowRoot", vi.fn());
-  const spendData = sfc.ref({ ...spend });
+  const spendData = sfc.ref({ ...spend, ...options.spend });
   vi.stubGlobal("useAsyncData", () => ({
     data: spendData,
     refresh: async () => {},
@@ -564,6 +565,19 @@ describe("backlinks page", () => {
     const user = await setup({ answers: off, admin: false });
     expect(user.text()).toContain("Bitte an die Administration wenden.");
     expect(user.text()).not.toContain("Zur Einstellung");
+  });
+
+  it("sends a reached limit to the project's cost page", async () => {
+    const page = await setup({
+      spend: { state: "reached", scope: "project", monthSpentUsd: 15 },
+    });
+
+    expect(page.text()).toContain("Limit ansehen");
+    const link = findAll(
+      page.root,
+      (n) => n.props.to === "/project/p/settings/costs",
+    )[0];
+    expect(link && textOf(link)).toBe("Limit ansehen");
   });
 
   it("loads a table only on a click and shows foreign text as text", async () => {

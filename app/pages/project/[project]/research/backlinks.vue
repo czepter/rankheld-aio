@@ -412,7 +412,7 @@ async function setRange(full: boolean) {
 const gateLink = computed(() =>
   gate.value
     ? localePath("/admin/settings")
-    : localePath(`/project/${projectId}/settings`),
+    : localePath(`/project/${projectId}/settings/costs`),
 );
 const notice = computed(() => {
   if (gate.value) {

@@ -482,6 +482,8 @@ export default {
       ceilingHint: "Darüber laufen nur noch die nächtlichen Messungen.",
       owners: "Besitzer sehen Beträge",
       ownersHint: "Aus: Projektbesitzer sehen nur Einheiten.",
+      backlinks: "Backlink-Daten freischalten",
+      backlinksHint: "Abrufe kosten Geld.",
       placeholder: "kein Limit",
       today: "heute {amount}",
       reset: "Zurücksetzen",
