@@ -8,6 +8,7 @@ import {
   settle,
   type Call,
 } from "../test/domain-page";
+import { findAll, textOf } from "../test/mount";
 
 const market = {
   locationCode: 2276,
@@ -156,6 +157,29 @@ describe("domain research", () => {
     expect(page.sent("/domain/overview")).not.toHaveProperty("maxCostUsd");
     expect(page.sent("/domain/keywords")).not.toHaveProperty("maxCostUsd");
     expect(page.text()).toContain("blog ideen");
+  });
+
+  it("tracks the selection in the research tracking dialog", async () => {
+    const page = await search();
+    await page.press(page.one("data-paid-confirm-button"));
+
+    await page.change(page.one("data-select-row"));
+    await page.press(
+      findAll(
+        page.root,
+        (node) => node.tag === "button" && textOf(node).trim() === "Tracken",
+      )[0]!,
+    );
+
+    const [dialog] = findAll(
+      page.root,
+      (node) => node.tag === "AppResearchTrackDialog",
+    );
+    expect(dialog!.props).toMatchObject({
+      keywords: ["blog ideen"],
+      "location-code": 2276,
+      "language-code": "de",
+    });
   });
 
   it("opens a cached search at once, also without visible amounts", async () => {

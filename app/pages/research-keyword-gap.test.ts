@@ -7,7 +7,7 @@ import {
   refusal,
   type Call,
 } from "../test/domain-page";
-import { findAll } from "../test/mount";
+import { findAll, textOf } from "../test/mount";
 
 const gapRow = (keyword: string, patch: Record<string, unknown> = {}) => ({
   keyword,
@@ -154,6 +154,25 @@ describe("keyword gap", () => {
     expect(page.text()).toContain("Fehlend 1");
     expect(page.text()).not.toContain("beta");
     expect(page.calls).toHaveLength(before);
+  });
+
+  it("tracks the selection in the research tracking dialog", async () => {
+    const page = await loaded();
+
+    const [box] = findAll(page.root, (node) => node.props.type === "checkbox");
+    await page.change(box!);
+    await page.press(
+      findAll(
+        page.root,
+        (node) => node.tag === "button" && textOf(node).trim() === "Tracken",
+      )[0]!,
+    );
+
+    const [dialog] = findAll(
+      page.root,
+      (node) => node.tag === "AppResearchTrackDialog",
+    );
+    expect(dialog!.props.keywords).not.toHaveLength(0);
   });
 
   it("offers the longer lists with their price per domain", async () => {

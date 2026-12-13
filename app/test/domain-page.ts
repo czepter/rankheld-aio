@@ -220,6 +220,10 @@ export async function mountPage(
     (node.props.onClick as () => void)();
     await settle();
   };
+  const change = async (node: TestNode) => {
+    (node.props.onChange as (event: object) => void)({ target: node });
+    await settle();
+  };
   const submit = async () => {
     const [form] = findAll(root, (node) => node.tag === "form");
     (form!.props.onSubmit as (event: object) => void)({
@@ -240,6 +244,7 @@ export async function mountPage(
     one,
     type,
     press,
+    change,
     submit,
     sent,
   };

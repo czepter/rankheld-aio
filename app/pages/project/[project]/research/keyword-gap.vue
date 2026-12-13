@@ -500,12 +500,10 @@ async function save() {
   }
 }
 
-const tracking = ref<{ key: number; keywords: string[] } | null>(null);
+/** The keywords the open tracking dialog is about. */
+const tracking = ref<string[] | null>(null);
 function track() {
-  tracking.value = {
-    key: (tracking.value?.key ?? 0) + 1,
-    keywords: [...selected.value],
-  };
+  tracking.value = [...selected.value];
 }
 
 const exportFile = (format: "csv" | "tsv") =>
@@ -944,18 +942,23 @@ const TEXT_LINK =
         </div>
       </template>
 
-      <Suspense v-if="tracking">
-        <AppTrackKeywordDialog
-          :key="tracking.key"
-          :project-id="projectId"
-          hide-trigger
-          default-open
-          :initial-keywords="tracking.keywords"
-          :initial-location-code="shown?.locationCode"
-          :initial-language-code="shown?.languageCode"
-          @tracked="selected = []"
-        />
-      </Suspense>
+      <AppResearchTrackDialog
+        v-if="tracking"
+        :open="true"
+        :project-id="projectId"
+        :keywords="tracking"
+        :location-code="shown?.locationCode ?? null"
+        :language-code="shown?.languageCode ?? null"
+        :subtitle="
+          t(
+            'research.keywords.track.fromResearch',
+            { count: tracking.length },
+            tracking.length,
+          )
+        "
+        @update:open="tracking = null"
+        @tracked="selected = []"
+      />
     </template>
   </div>
 </template>
