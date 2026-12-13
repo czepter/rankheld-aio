@@ -133,7 +133,11 @@ async function fetchPage(url: string): Promise<PageFetchResult> {
   const statusCode = normalizeWebsiteStatusCode(result.firstStatus);
   const finalStatusCode = normalizeWebsiteStatusCode(result.finalStatus);
   const answered = result.error === null && finalStatusCode !== null;
-  const redirected = result.hops.length > 1;
+  // A 3xx is a redirect even when the chain stops there (no Location, or a
+  // target that may not be fetched): the URL still has no document of its own.
+  const redirected =
+    result.hops.length > 1 ||
+    (statusCode !== null && statusCode >= 300 && statusCode < 400);
   // The document at the end of a redirect is the target's, not this URL's.
   const read =
     answered &&
