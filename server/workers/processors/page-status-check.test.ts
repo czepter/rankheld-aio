@@ -298,6 +298,48 @@ describe("processPageStatusCheck", () => {
     );
   });
 
+  it.each([
+    ["without a Location", {}],
+    ["to a target that may not be fetched", { location: "http://127.0.0.1/" }],
+  ])(
+    "clears stored signals when the URL answers a redirect %s",
+    async (_case, headers: Record<string, string>) => {
+      mocks.loadPageForStatusCheck.mockResolvedValueOnce({
+        id: 191,
+        projectId: 50,
+        url: "https://50mm-freunde.de/story/redirect-source/",
+        renderingMode: "static",
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = input.toString();
+          if (url === "https://50mm-freunde.de/story/redirect-source/") {
+            return new Response(null, { status: 301, headers });
+          }
+          if (url === "https://50mm-freunde.de/robots.txt") {
+            return new Response("User-agent: *\nAllow: /", { status: 200 });
+          }
+          throw new Error(`Unexpected fetch: ${url}`);
+        }),
+      );
+
+      await processPageStatusCheck({ data: { pageId: 191 } });
+
+      // The chain ends after one hop, but the URL still has no document of
+      // its own: what an earlier check stored here must go.
+      expect(mocks.updatePageAfterStatusCheck).toHaveBeenCalledWith(
+        191,
+        expect.objectContaining({
+          statusCode: 301,
+          title: null,
+          canonicalUrl: null,
+          metaRobots: null,
+        }),
+      );
+    },
+  );
+
   it("stores the redirect response status when the checked URL redirects", async () => {
     mocks.loadPageForStatusCheck.mockResolvedValueOnce({
       id: 191,

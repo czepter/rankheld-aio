@@ -3,6 +3,7 @@ import type {
   OpportunityValueMissingReason,
   ScoreWeights,
 } from "../utils/opportunity-score";
+import type { SerpFetchFrequency } from "../utils/serp-fetch-frequency";
 import type { SearchOpportunityPart } from "./search-opportunities";
 
 export type StrikingDistanceWindow = {
@@ -28,6 +29,37 @@ export type StrikingDistanceValueMissingReason =
   | "analytics_not_connected"
   | "no_analytics_data"
   | OpportunityValueMissingReason;
+
+/**
+ * One device of a tracked keyword, as the SERP tracking last measured it.
+ * `position` is null while the first measurement is pending and on a day the
+ * project does not rank.
+ */
+export type StrikingDistanceSerpDevice = {
+  /** tracked_keywords cuid, for the keyword page. */
+  trackedKeywordId: string;
+  position: number | null;
+  previousPosition: number | null;
+  /** previous position minus current position: positive is better. */
+  change: number | null;
+  /** No measurement yet. */
+  pending: boolean;
+};
+
+/**
+ * What the SERP tracking knows about a keyword: a device that is not tracked is
+ * null. Search volume and ranking URL belong to the keyword, not to a device.
+ */
+export type StrikingDistanceSerp = {
+  desktop: StrikingDistanceSerpDevice | null;
+  mobile: StrikingDistanceSerpDevice | null;
+  searchVolume: number | null;
+  /** The page that ranks today on the better device; null when none ranks. */
+  rankingUrl: string | null;
+  fetchFrequency: SerpFetchFrequency;
+  /** ISO timestamp of the newest measurement of either device. */
+  lastMeasuredAt: string | null;
+};
 
 export type StrikingDistanceRow = {
   /**
@@ -67,6 +99,11 @@ export type StrikingDistanceRow = {
   /** True when `value.raw` is null. */
   valueMissing: boolean;
   valueMissingReason: StrikingDistanceValueMissingReason | null;
+  /**
+   * The tracked keyword the query matches (same normalisation as the keyword
+   * queries). `null` when the project does not track it.
+   */
+  serp: StrikingDistanceSerp | null;
 };
 
 export type StrikingDistanceResponse = {
@@ -118,4 +155,15 @@ export type StrikingDistanceQueryDetail = {
    * country filter `pages` still covers all countries.
    */
   pageAttributionCountryScope: "all";
+  /**
+   * The SERP position per measured day of the same window, per tracked device;
+   * null for a device the project does not track.
+   */
+  serpPositions: StrikingDistanceSerpPositions;
+};
+
+/** Days on which a tracked device was measured; a day without rank is null. */
+export type StrikingDistanceSerpPositions = {
+  desktop: { date: string; position: number | null }[] | null;
+  mobile: { date: string; position: number | null }[] | null;
 };

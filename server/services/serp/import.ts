@@ -23,6 +23,7 @@ import {
   resolveStartedAt,
 } from "#server/services/serp/measurement";
 import { shouldRecheckMiss } from "#server/services/serp/miss-recheck";
+import { ownPositionRowsForRanking } from "#server/services/serp/own-positions";
 import { isRankheldSerpTag } from "~~/shared/utils/serp-task-tag";
 import { isSerpPreviewTag } from "~~/shared/utils/serp-preview";
 import { summarizeSerpFeatures } from "~~/shared/utils/serp-measurement";
@@ -351,6 +352,7 @@ export async function importSerpResult(
   if (ranking) {
     await serpMeasurementRepo.recordMeasuredResult({
       ranking,
+      ownPositions: await ownPositionRowsForRanking(ranking),
       measurement,
       providerTaskId: parsed.providerTaskId,
       measuredAt: finishedAt,

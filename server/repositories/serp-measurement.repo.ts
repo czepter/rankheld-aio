@@ -4,6 +4,7 @@ import { db } from "#server/db";
 import { serpMeasurements } from "#server/db/schema.postgres";
 import { visibleTo } from "#server/repositories/serp-day-withheld.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
+import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 
@@ -92,6 +93,12 @@ async function upsertMeasurement(
  */
 export async function recordMeasuredResult(input: {
   ranking: serpRankingRepo.UpsertRankingInput | null;
+  /**
+   * The own positions of the ranking, one per domain tracking the unit. Stored
+   * with it, so a stored day never lacks them: a crash between the two would
+   * only make readers compute that day from its items.
+   */
+  ownPositions?: readonly serpOwnPositionRepo.NewOwnPosition[];
   measurement: NewSerpMeasurementRow;
   providerTaskId: string | null;
   measuredAt: Date;
@@ -102,6 +109,7 @@ export async function recordMeasuredResult(input: {
     const accepted = await upsertMeasurement(input.measurement, tx);
     if (accepted && input.ranking) {
       await serpRankingRepo.upsertRanking(input.ranking, tx);
+      await serpOwnPositionRepo.upsertMany(input.ownPositions ?? [], tx);
     }
     await serpKeywordRepo.updateLastMeasuredAt(
       input.measurement.serpKeywordId,

@@ -1,5 +1,6 @@
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
+import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { asSystem } from "#server/services/context";
@@ -8,8 +9,10 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 import { toIsoDate } from "#server/services/serp/clock";
 import { projectDomain } from "#server/services/serp/constants";
 import { isUnitDueOn } from "#server/services/serp/measurement";
-import { toItems } from "#server/services/serp/ranking-shapes";
-import { ownItemForDomain } from "#server/workers/lib/serp/dataforseo";
+import {
+  completeOwnPositions,
+  ownPositionDomain,
+} from "#server/services/serp/own-positions";
 import {
   diagnoseTimeline,
   type SerpTimelineEntry,
@@ -111,17 +114,20 @@ async function loadPositions(
   from: string,
   to: string,
 ): Promise<RankingLookup> {
-  const rows = await serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
-    ids,
-    from,
-    to,
+  const rows = await completeOwnPositions(
+    await serpOwnPositionRepo.listRange(
+      ids,
+      ownPositionDomain(scope.domain),
+      from,
+      to,
+    ),
+    scope.domain,
   );
   const lookup: RankingLookup = new Map();
   for (const row of rows) {
-    const item = ownItemForDomain(toItems(row.items), scope.domain);
     lookup.set(`${row.serpKeywordId}|${row.date}`, {
-      position: item?.rank ?? null,
-      url: item?.url ?? null,
+      position: row.own.rank,
+      url: row.own.url,
     });
   }
   return lookup;

@@ -115,8 +115,14 @@ const { data: preview, status: previewStatus } = await useAsyncData(
   },
   { default: () => null, watch: [sent] },
 );
+/* The next answer replaces the shown one in place: "Lädt …" is for the first. */
 const previewState = computed(() =>
-  sectionState(previewStatus.value, preview.value),
+  sectionState(
+    previewStatus.value === "pending" && preview.value
+      ? "success"
+      : previewStatus.value,
+    preview.value,
+  ),
 );
 
 const matches = (id: number) => {

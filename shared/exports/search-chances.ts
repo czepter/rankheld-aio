@@ -1,10 +1,11 @@
-/** The exportable tables of Striking Distance: queries and pages. */
+/** The exportable tables of Striking Distance: queries, tracked keywords and pages. */
 
 import type { Translate } from "../utils/messages";
 import type { OpportunityValueBasis } from "../utils/opportunity-score";
 import type { ExportColumn, ExportTable } from "../utils/table-export";
 
 import type { SearchOpportunityRow } from "../types/search-opportunities";
+import type { SerpOpportunityRow } from "../types/serp-opportunities";
 import type { StrikingDistanceRow } from "../types/striking-distance";
 
 const column = <Row>(
@@ -40,6 +41,28 @@ export const strikingDistanceTable = (
     column("position", "decimal", (row) => row.position),
     column("trend", "decimal", (row) => row.change),
     column("bestPage", "url", (row) => row.bestPage?.url ?? null),
+    column("value", "decimal", (row) => row.value.raw),
+    column("valueUnit", "text", (row) =>
+      unit(t, row.value.basis, row.value.raw),
+    ),
+    column("desktop", "integer", (row) => row.serp?.desktop?.position),
+    column("mobile", "integer", (row) => row.serp?.mobile?.position),
+  ],
+});
+
+export const serpKeywordsTable = (
+  t: Translate,
+): ExportTable<SerpOpportunityRow> => ({
+  key: "serp-keywords",
+  columns: [
+    column("keyword", "text", (row) => row.keyword),
+    column("score", "integer", (row) => row.score),
+    column("volume", "integer", (row) => row.searchVolume),
+    column("desktop", "integer", (row) => row.desktop?.position),
+    column("mobile", "integer", (row) => row.mobile?.position),
+    column("rankingUrl", "url", (row) => row.rankingUrl),
+    column("location", "text", (row) => row.locationName),
+    column("group", "text", (row) => row.groupName),
     column("value", "decimal", (row) => row.value.raw),
     column("valueUnit", "text", (row) =>
       unit(t, row.value.basis, row.value.raw),

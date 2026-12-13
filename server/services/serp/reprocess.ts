@@ -12,6 +12,7 @@ import {
   resolveGotoPayload,
   resolveSerpKeywordId,
 } from "#server/services/serp/import";
+import { ownPositionRowsForRanking } from "#server/services/serp/own-positions";
 import { getSerpRawStorage } from "#server/infra/serp-raw-storage";
 import { componentLogger } from "#server/infra/logger";
 import { isSerpPreviewTag } from "~~/shared/utils/serp-preview";
@@ -113,9 +114,11 @@ export async function reprocessStoredRawPayload(
 
   if (!options.dryRun) {
     // A newer crawl may have taken over the day since the batch was read.
+    const extras = payloadExtras(row.serpKeywordId, row.date, parsed);
     await serpRankingRepo.updateRankingPayloadExtras(
-      payloadExtras(row.serpKeywordId, row.date, parsed),
+      extras,
       { rawStorageKey: row.rawStorageKey },
+      await ownPositionRowsForRanking(extras),
     );
   }
 
@@ -288,8 +291,11 @@ async function repairGotoRanking(
   if (row === null) return fail("row-missing");
   if (row.providerTaskId !== taskId) return fail("superseded");
 
+  const extras = payloadExtras(serpKeywordId, date, parsed);
   await serpRankingRepo.updateRankingPayloadExtras(
-    payloadExtras(serpKeywordId, date, parsed),
+    extras,
+    undefined,
+    await ownPositionRowsForRanking(extras),
   );
 
   const result: RepairedGotoRanking = { taskId, ok: true, serpKeywordId, date };

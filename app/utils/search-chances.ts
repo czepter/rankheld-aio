@@ -1,6 +1,11 @@
 /* What the two tabs of Striking Distance print for a score and its parts. */
 import type { SearchOpportunityRow } from "~~/shared/types/search-opportunities";
-import type { StrikingDistanceRow } from "~~/shared/types/striking-distance";
+import type { SerpOpportunityRow } from "~~/shared/types/serp-opportunities";
+import type {
+  StrikingDistanceRow,
+  StrikingDistanceSerp,
+  StrikingDistanceSerpDevice,
+} from "~~/shared/types/striking-distance";
 import type { OpportunityValueBasis } from "~~/shared/utils/opportunity-score";
 import { formatInt, formatPosition } from "./prototype-format";
 
@@ -137,6 +142,102 @@ export function queryParts(
       position: formatPosition(row.position, locale),
     }),
     change: chancePositionChange(t, row.change, locale),
+    rank: rankText(t, "reach", row.reachability.percentile),
+    missing: false,
+  });
+  return parts;
+}
+
+/**
+ * A SERP position change: whole places, positive is better. Without a previous
+ * measurement there is nothing to show (a keyword that was just tracked is not
+ * "new" in the sense of a query).
+ */
+export function serpPositionChange(
+  change: number | null,
+): PositionChange | null {
+  if (change === null) return null;
+  if (change === 0) return { text: "±0", tone: "neutral" };
+  return change > 0
+    ? { text: `▲ ${change}`, tone: "better" }
+    : { text: `▼ ${-change}`, tone: "worse" };
+}
+
+/**
+ * The device the list shows under "SERP heute": desktop, or mobile for a
+ * keyword that is only tracked there.
+ */
+export function serpPrimary(
+  serp: StrikingDistanceSerp,
+): { device: "desktop" | "mobile"; value: StrikingDistanceSerpDevice } | null {
+  if (serp.desktop) return { device: "desktop", value: serp.desktop };
+  if (serp.mobile) return { device: "mobile", value: serp.mobile };
+  return null;
+}
+
+/** The parts of a tracked-keyword score: search volume instead of impressions. */
+export function serpKeywordParts(
+  t: Translate,
+  row: SerpOpportunityRow,
+  locale = "de",
+): ScorePart[] {
+  const hidden =
+    row.valueMissingReason === "analytics_not_connected" ||
+    row.valueMissingReason === "no_analytics_data";
+  const parts: ScorePart[] = [
+    {
+      key: "demand",
+      points: row.demand.points,
+      name: t("chances.parts.demand"),
+      measure:
+        row.searchVolume === null
+          ? t("chances.serp.measure.volumeNone")
+          : t("chances.serp.measure.volume", {
+              count: formatInt(row.searchVolume, locale),
+            }),
+      change: null,
+      rank: rankText(t, "demand", row.demand.percentile),
+      missing: row.searchVolume === null,
+    },
+  ];
+  if (!hidden) {
+    const present = row.value.raw !== null && row.value.basis !== null;
+    parts.push({
+      key: "value",
+      points: present ? row.value.points : 0,
+      name: t("chances.parts.value"),
+      measure: present
+        ? valueMeasure(t, row.value.basis!, row.value.raw!, true, locale)
+        : missingMeasure(t, row.valueMissingReason),
+      change: null,
+      rank: present ? rankText(t, "value", row.value.percentile) : null,
+      missing: !present,
+    });
+  }
+  const { desktop, mobile } = row;
+  const mobileBest =
+    mobile?.position != null &&
+    (desktop?.position == null || mobile.position < desktop.position);
+  const best = mobileBest
+    ? mobile
+    : desktop?.position != null
+      ? desktop
+      : mobile;
+  /* The device is named only where there is a second one to tell it from. */
+  const key =
+    desktop && mobile
+      ? mobileBest
+        ? "positionMobile"
+        : "positionDesktop"
+      : "position";
+  parts.push({
+    key: "reach",
+    points: row.reachability.points,
+    name: t("chances.parts.reach"),
+    measure: t(`chances.serp.measure.${key}`, {
+      position: formatPosition(row.bestPosition, locale),
+    }),
+    change: serpPositionChange(best?.change ?? null),
     rank: rankText(t, "reach", row.reachability.percentile),
     missing: false,
   });

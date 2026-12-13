@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { SerpRankingRow } from "#server/repositories/serp-ranking.repo";
 import type { TrackedKeywordRow } from "#server/repositories/tracked-keyword.repo";
 import {
   listTrackedKeywordDtos,
   pickLatestTwo,
+  type RankingRow,
 } from "#server/services/serp/list";
+import { withStoredOwn } from "#server/test/own-position-rows";
 
 // The listing (and with it the UI delta "+3 since the last measurement") must
 // not change when the alert run gets its own pair selection. A measurement is
@@ -21,10 +22,15 @@ vi.mock("#server/repositories/tracked-keyword.repo", () => ({
 }));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   recentRankingsLowerBound: () => "2026-08-12",
-  listBySerpKeywordIds: async (_ids: number[], since: string) =>
-    db.rankings
-      .filter((r) => (r.date as string) >= since)
-      .sort((a, b) => (b.date as string).localeCompare(a.date as string)),
+}));
+vi.mock("#server/repositories/serp-own-position.repo", () => ({
+  listSummariesSince: async (_ids: number[], domain: string, since: string) =>
+    withStoredOwn(
+      db.rankings
+        .filter((r) => (r.date as string) >= since)
+        .sort((a, b) => (b.date as string).localeCompare(a.date as string)),
+      domain,
+    ),
 }));
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findByIds: async (ids: number[]) =>
@@ -57,10 +63,10 @@ vi.mock("#server/repositories/page.repo", () => ({
 }));
 
 /** The reduction list.ts used before the pair selection became exchangeable. */
-function previousLoop(rows: readonly SerpRankingRow[]) {
+function previousLoop(rows: readonly RankingRow[]) {
   const latest = new Map<
     number,
-    { current: SerpRankingRow | null; previous: SerpRankingRow | null }
+    { current: RankingRow | null; previous: RankingRow | null }
   >();
   for (const row of rows) {
     const entry = latest.get(row.serpKeywordId) ?? {
@@ -92,7 +98,7 @@ const ranking = (serpKeywordId: number, date: string, ownRank: number | null) =>
           ],
     features: [],
     fetchedAt: new Date(`${date}T04:00:00.000Z`),
-  }) as unknown as SerpRankingRow;
+  }) as unknown as RankingRow;
 
 const tracking = (id: number, serpKeywordId: number) =>
   ({

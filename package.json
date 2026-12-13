@@ -34,7 +34,8 @@
     "db:test:reset": "node scripts/db-test-reset.mjs",
     "prod:export": "node scripts/prod-export.mjs",
     "prod:import": "node scripts/prod-import.mjs",
-    "serp:reprocess-raw": "tsx scripts/serp-reprocess-raw.ts"
+    "serp:reprocess-raw": "tsx scripts/serp-reprocess-raw.ts",
+    "serp:backfill-own-positions": "tsx scripts/serp-backfill-own-positions.ts"
   },
   "dependencies": {
     "@internationalized/date": "^3.12.2",

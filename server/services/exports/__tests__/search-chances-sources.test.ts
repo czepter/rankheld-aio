@@ -3,10 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   striking: vi.fn(),
   pages: vi.fn(),
+  serp: vi.fn(),
 }));
 
 vi.mock("#server/services/performance/striking-distance", () => ({
   getProjectStrikingDistance: mocks.striking,
+}));
+vi.mock("#server/services/performance/serp-opportunities", () => ({
+  getProjectSerpOpportunities: mocks.serp,
 }));
 vi.mock("#server/services/performance/search-opportunities", () => ({
   getProjectSearchOpportunities: mocks.pages,
@@ -41,6 +45,7 @@ const row = (query: string) => ({
 beforeEach(() => {
   mocks.striking.mockReset();
   mocks.pages.mockReset();
+  mocks.serp.mockReset();
 });
 
 describe("striking-distance export", () => {
@@ -97,6 +102,52 @@ describe("striking-distance export", () => {
         (key) => key,
       ),
     ).toThrow("Invalid export request");
+  });
+});
+
+describe("serp-keywords export", () => {
+  it("asks for the whole list with the filters and order on screen and cuts it by the search text", async () => {
+    const keyword = (text: string) => ({
+      keyword: text,
+      score: 50,
+      searchVolume: 100,
+      desktop: { position: 6 },
+      mobile: null,
+      rankingUrl: null,
+      locationName: null,
+      groupName: null,
+      value: { raw: null, basis: null },
+    });
+    mocks.serp.mockResolvedValue({
+      rows: [keyword("foto jena"), keyword("passbild")],
+      totalMatches: 2,
+      lastMeasuredAt: "2026-12-10T05:00:00.000Z",
+    });
+
+    const table = await SOURCES["serp-keywords"]!.run(
+      "user-1",
+      "cuid-1",
+      {
+        scope: "all",
+        filters: { device: "mobile", location: 2276, search: "FOTO" },
+        sort: { key: "volume", direction: "desc" },
+      },
+      50_000,
+      (key) => key,
+    );
+
+    expect(mocks.serp).toHaveBeenCalledWith("user-1", "cuid-1", {
+      device: "mobile",
+      location: 2276,
+      sort: "volume",
+      limit: 100,
+      offset: 0,
+    });
+    expect(table.key).toBe("serp-keywords");
+    expect(table.rows).toBe(1);
+    expect(table.write("tsv")).toContain("foto jena");
+    expect(table.write("tsv")).not.toContain("passbild");
+    expect(table.date.toISOString().slice(0, 10)).toBe("2026-12-10");
   });
 });
 

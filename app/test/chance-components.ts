@@ -4,6 +4,9 @@ import * as prototypeFormat from "../utils/prototype-format";
 import * as searchChances from "../utils/search-chances";
 import * as sectionStateUtils from "../utils/section-state";
 import * as brandUtils from "../../shared/utils/project-keyword-query-paths";
+import * as pagePaths from "../utils/project-page-paths";
+import * as serpNormalize from "../../shared/utils/serp-keyword-normalize";
+import * as serpScore from "../../shared/utils/serp-keyword-score";
 import * as strikingDistance from "../../shared/utils/striking-distance";
 import { loadSfc, renderToString, vue } from "./load-sfc";
 import { englishT, germanT } from "./locale-t";
@@ -15,6 +18,9 @@ const modules = {
   "~/utils/search-chances": searchChances,
   "~/utils/section-state": sectionStateUtils,
   "~~/shared/utils/project-keyword-query-paths": brandUtils,
+  "~/utils/project-page-paths": pagePaths,
+  "~~/shared/utils/serp-keyword-normalize": serpNormalize,
+  "~~/shared/utils/serp-keyword-score": serpScore,
   "~~/shared/utils/striking-distance": strikingDistance,
 };
 
@@ -32,7 +38,13 @@ const stub =
     { slots }: { slots: { default?: () => unknown } },
   ) =>
     vue.h(tag, [
-      ...shown.map((name) => String(props[name] ?? "")),
+      ...shown.map((name) =>
+        String(
+          props[name] ??
+            props[name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)] ??
+            "",
+        ),
+      ),
       slots.default?.() as never,
     ]);
 
@@ -50,6 +62,15 @@ async function chanceComponents(
     useI18n: () => ({ t, locale: vue.ref(locale) }),
     useLocalePath: () => (path: string) => path,
     useReturnFocus: () => {},
+    /* The price shows only where there is something to track. */
+    useTrackEstimate: (_project: string, keywords: unknown) => ({
+      first: vue.computed(() =>
+        (vue.toValue(keywords as never) as string[]).length ? "0,20 $" : null,
+      ),
+      monthly: vue.computed(() =>
+        (vue.toValue(keywords as never) as string[]).length ? "1,20 $" : null,
+      ),
+    }),
     useSectionResource: (_project: string, resource: string) =>
       resources[resource] ?? answered(null, "pending"),
   };
@@ -69,6 +90,9 @@ async function chanceComponents(
     "ChanceSkeleton",
     "ChanceQueryPanel",
     "ChancePagePanel",
+    "ChanceSerpBlock",
+    "ChanceSerpPanel",
+    "ChanceSerpEmpty",
   ]) {
     children.push([`App${child}`, await load(child)]);
   }
@@ -77,8 +101,12 @@ async function chanceComponents(
     ["RhButton", stub("button", "to")],
     ["RhSearchField", stub("input", "label")],
     ["AppFilterSelect", stub("select-stub", "label")],
+    ["RhSparkline", stub("spark")],
     ["RhLineChart", stub("chart", "summary")],
-    ["AppTrackKeywordDialog", stub("track", "triggerLabel")],
+    [
+      "AppTrackKeywordDialog",
+      stub("track-dialog", "triggerLabel", "initialKeywords"),
+    ],
     ["AppNoteCreateDialog", () => null],
     ["Icon", () => null],
   );

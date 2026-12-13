@@ -9,6 +9,8 @@ import {
   CHANGE_CLASS,
   chancePositionChange,
   queryParts,
+  serpPositionChange,
+  serpPrimary,
 } from "~/utils/search-chances";
 import type { SectionState } from "~/utils/section-state";
 import type {
@@ -53,6 +55,8 @@ const emit = defineEmits<{
     }>,
   ];
   retry: [];
+  /** Keywords were added to the tracking: the list has to be read again. */
+  tracked: [];
 }>();
 
 const search = defineModel<string>("search", { required: true });
@@ -145,10 +149,24 @@ const brandOptions = computed(() => [
   { value: "non_branded", label: t("chances.brand.nonBranded") },
 ]);
 
+/* ── Tracking from a row: one dialog for the list, one price ─────────── */
+
+const trackOpen = ref(false);
+const trackQuery = ref("");
+function track(row: StrikingDistanceRow) {
+  trackQuery.value = row.query;
+  trackOpen.value = true;
+}
+/* Every untracked row costs the same; one estimate prices them all. */
+const sample = computed(() => rows.value.find((row) => !row.serp)?.query);
+const trackPrice = useTrackEstimate(props.projectId, () =>
+  sample.value ? [sample.value] : [],
+);
+
 const settings = computed(() => `/project/${props.projectId}/settings`);
 const path = (url: string) => displayProjectRelativeUrl(url, props.domain);
 const gridColumns =
-  "grid-cols-[minmax(0,1fr)_auto_auto] md:grid-cols-[minmax(0,1fr)_92px_72px_130px]";
+  "grid-cols-[minmax(0,1fr)_auto_auto] md:grid-cols-[minmax(0,1fr)_92px_72px_104px_130px]";
 </script>
 
 <template>
@@ -263,35 +281,38 @@ const gridColumns =
             <span>{{ $t("chances.query") }}</span>
             <span class="text-right">{{ $t("chances.impressions") }}</span>
             <span class="text-right">{{ $t("chances.position") }}</span>
+            <span class="text-right">{{ $t("chances.serp.column") }}</span>
             <span>{{ $t("chances.score") }}</span>
           </div>
           <ul>
             <li
               v-for="row in shown"
               :key="row.query"
-              class="border-b border-line-soft"
+              class="relative border-b border-line-soft transition-colors hover:bg-hover"
+              :class="selected?.query === row.query ? 'xl:bg-hover' : ''"
             >
-              <button
-                type="button"
-                class="grid w-full cursor-pointer items-center gap-x-4 px-5 py-3 text-left transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                :class="[
-                  gridColumns,
-                  selected?.query === row.query ? 'xl:bg-hover' : '',
-                ]"
-                :aria-current="
-                  selected?.query === row.query ? 'true' : undefined
-                "
-                @click="open(row)"
+              <div
+                class="grid items-center gap-x-4 px-5 py-3"
+                :class="gridColumns"
               >
                 <span class="min-w-0">
-                  <span class="block text-sm break-words text-fg">{{
-                    row.query
-                  }}</span>
-                  <span
-                    v-if="row.bestPage"
-                    class="hidden truncate font-mono text-[12.5px] text-fg-2 md:block"
-                    >{{ path(row.bestPage.url) }}</span
+                  <button
+                    type="button"
+                    class="block w-full cursor-pointer text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+                    :aria-current="
+                      selected?.query === row.query ? 'true' : undefined
+                    "
+                    @click="open(row)"
                   >
+                    <span class="block text-sm break-words text-fg">{{
+                      row.query
+                    }}</span>
+                    <span
+                      v-if="row.bestPage"
+                      class="hidden truncate font-mono text-[12.5px] text-fg-2 md:block"
+                      >{{ path(row.bestPage.url) }}</span
+                    >
+                  </button>
                   <span class="block text-[12.5px] text-fg-2 md:hidden">
                     {{
                       $t("chances.positionValue", {
@@ -308,6 +329,11 @@ const gridColumns =
                         chancePositionChange(t, row.change, locale).text
                       }}</span
                     >
+                    <template v-if="row.serp && serpPrimary(row.serp)">
+                      <span aria-hidden="true"> · </span>
+                      {{ $t("chances.serp.column") }}
+                      {{ serpPrimary(row.serp)!.value.position ?? "–" }}
+                    </template>
                   </span>
                 </span>
                 <span class="hidden text-right text-sm tabular-nums md:block">
@@ -331,6 +357,57 @@ const gridColumns =
                     }}</span
                   >
                 </span>
+                <span class="hidden text-right text-sm tabular-nums md:block">
+                  <template v-if="row.serp && serpPrimary(row.serp)">
+                    <span class="sr-only"
+                      >{{ $t("chances.serp.column") }}
+                    </span>
+                    <span
+                      v-if="serpPrimary(row.serp)!.value.position !== null"
+                      class="block"
+                      >{{ serpPrimary(row.serp)!.value.position
+                      }}<span
+                        v-if="serpPrimary(row.serp)!.device === 'mobile'"
+                        class="ml-1 text-[12.5px] text-fg-3"
+                        >{{ $t("chances.serp.mobile") }}</span
+                      ></span
+                    >
+                    <span v-else class="block text-[12.5px] text-fg-3">{{
+                      $t("chances.serp.pending")
+                    }}</span>
+                    <span
+                      v-if="
+                        serpPositionChange(serpPrimary(row.serp)!.value.change)
+                      "
+                      class="block text-[12.5px]"
+                      :class="
+                        CHANGE_CLASS[
+                          serpPositionChange(
+                            serpPrimary(row.serp)!.value.change,
+                          )!.tone
+                        ]
+                      "
+                      >{{
+                        serpPositionChange(serpPrimary(row.serp)!.value.change)!
+                          .text
+                      }}</span
+                    >
+                  </template>
+                  <template v-else>
+                    <button
+                      type="button"
+                      class="relative inline-flex h-7 cursor-pointer items-center rounded-md bg-raised px-2.5 text-[13px] font-medium text-fg transition-colors hover:bg-btn-hover"
+                      @click="track(row)"
+                    >
+                      {{ $t("chances.serp.track") }}
+                    </button>
+                    <span
+                      v-if="trackPrice.first.value"
+                      class="block text-[12.5px] text-fg-3"
+                      >{{ trackPrice.first.value }}</span
+                    >
+                  </template>
+                </span>
                 <span class="contents md:flex md:items-center md:gap-4">
                   <AppScoreStack
                     class="w-[76px] md:w-20"
@@ -341,7 +418,7 @@ const gridColumns =
                     >{{ row.score }}
                   </span>
                 </span>
-              </button>
+              </div>
             </li>
           </ul>
           <p v-if="!shown.length && !loadingMore" class="px-5 py-6 text-sm">
@@ -394,9 +471,18 @@ const gridColumns =
             :row="selected"
             :filter-query="filterQuery"
             :domain="domain"
+            @tracked="emit('tracked')"
           />
         </div>
       </div>
     </div>
+
+    <AppTrackKeywordDialog
+      v-model:open="trackOpen"
+      hide-trigger
+      :project-id="projectId"
+      :initial-keywords="[trackQuery]"
+      @tracked="emit('tracked')"
+    />
   </div>
 </template>

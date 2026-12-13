@@ -258,6 +258,14 @@ const QUEUE_DEFINITIONS = {
   },
   serpReconcile: { name: "serp-reconcile", jobOptions: {} },
   /**
+   * The history of a project's domain in `serp_own_positions`, after it
+   * started tracking units or changed its domain. Reads stored rankings only,
+   * costs nothing and is idempotent, so the defaults fit; a missed job is
+   * caught by the nightly maintenance run, and readers compute the days it has
+   * not stored yet.
+   */
+  serpOwnPositions: { name: "serp-own-positions", jobOptions: {} },
+  /**
    * One job per delivered result page preview task (RANKH-51): the postback
    * route only enqueues it, the job fetches the task, resolves goto links and
    * stores the read. `task_get` is free and the import is idempotent per task,

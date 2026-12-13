@@ -64,8 +64,13 @@ describe("AppSidebar one-level nav", () => {
     ]) {
       expect(source).toContain(path);
     }
-    // Reached from the Maßnahmen page and the Search Console overview.
-    expect(source).not.toContain("/search-console/opportunities");
+    // Striking Distance is a sub-page of Maßnahmen, not a Search Console item.
+    expect(source.indexOf("nav.dashboard.strikingDistance")).toBeGreaterThan(
+      source.indexOf('key: "recommendations"'),
+    );
+    expect(source.indexOf("nav.dashboard.strikingDistance")).toBeLessThan(
+      source.indexOf('key: "searchConsole"'),
+    );
   });
 
   it("links Maßnahmen after Übersicht and feeds its badge from the count route", () => {
@@ -77,6 +82,8 @@ describe("AppSidebar one-level nav", () => {
     );
     expect(source).toContain('badge: "recommendations"');
     expect(sidebar).toContain("useRecommendationCount(projectId)");
+    // Folded group keeps the count visible.
+    expect(sidebar).toContain("groupBadge(entry)");
     expect(read("../../composables/useRecommendationCount.ts")).toContain(
       "/recommendations/count",
     );

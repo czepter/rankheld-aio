@@ -22,6 +22,8 @@ const props = defineProps<{
   domain: string;
 }>();
 
+const emit = defineEmits<{ tracked: [] }>();
+
 const { t, locale } = useI18n();
 const chartPosition = (value: number) => formatPosition(value, locale.value);
 const localePath = useLocalePath();
@@ -43,21 +45,54 @@ const state = computed(() => sectionState(status.value, data.value));
 const parts = computed(() => queryParts(t, props.row, locale.value));
 const path = (url: string) => displayProjectRelativeUrl(url, props.domain);
 
+/* The SERP line is the desktop one, the mobile one where only that is tracked. */
+const serpPoints = computed(
+  () =>
+    data.value?.serpPositions.desktop ??
+    data.value?.serpPositions.mobile ??
+    null,
+);
+
 const series = computed(() => [
   {
     key: "position",
-    name: t("chances.position"),
+    name: serpPoints.value
+      ? t("chances.serp.seriesGsc")
+      : t("chances.position"),
     color: "blue" as const,
     points: (data.value?.positions ?? []).map((day) => ({
       date: day.date,
       value: day.position,
     })),
   },
+  ...(serpPoints.value
+    ? [
+        {
+          key: "serp",
+          name: t("chances.serp.seriesSerp"),
+          color: "orange" as const,
+          points: serpPoints.value.map((day) => ({
+            date: day.date,
+            value: day.position,
+          })),
+        },
+      ]
+    : []),
 ]);
 
 const hasPositions = computed(() =>
-  series.value[0]!.points.some((point) => point.value !== null),
+  series.value.some((line) =>
+    line.points.some((point) => point.value !== null),
+  ),
 );
+
+const serpKeywordPath = computed(() => {
+  const serp = props.row.serp;
+  const id = serp?.desktop?.trackedKeywordId ?? serp?.mobile?.trackedKeywordId;
+  return id
+    ? localePath(`/project/${props.projectId}/serp-tracking/rankings/${id}`)
+    : null;
+});
 
 const detailPath = computed(() =>
   props.row.id
@@ -114,6 +149,15 @@ defineExpose({
       </p>
     </div>
 
+    <AppChanceSerpBlock
+      class="mt-5"
+      heading
+      :project-id="projectId"
+      :keyword="row.query"
+      :serp="row.serp"
+      @tracked="emit('tracked')"
+    />
+
     <AppChanceParts
       class="mt-6"
       :parts="parts"
@@ -121,7 +165,11 @@ defineExpose({
     />
 
     <h3 class="mt-7 text-[13.5px] font-medium text-fg-2">
-      {{ $t("chances.positionPerDay") }}
+      {{
+        serpPoints
+          ? $t("chances.serp.positionPerDay")
+          : $t("chances.positionPerDay")
+      }}
     </h3>
     <p v-if="state === 'loading'" class="mt-3 text-sm text-fg-3">
       {{ $t("chances.loading") }}
@@ -144,7 +192,14 @@ defineExpose({
         :height="180"
         :format="chartPosition"
         :locale="locale"
-        :summary="$t('chances.chartSummary', { query: row.query })"
+        :summary="
+          $t(
+            serpPoints ? 'chances.serp.chartSummary' : 'chances.chartSummary',
+            {
+              query: row.query,
+            },
+          )
+        "
       />
       <p v-else class="mt-3 text-sm text-fg-3">{{ $t("chances.noData") }}</p>
 
@@ -194,12 +249,13 @@ defineExpose({
     </template>
 
     <div class="mt-5 flex flex-wrap items-center gap-2">
-      <AppTrackKeywordDialog
-        :project-id="projectId"
-        :initial-keywords="[row.query]"
-        :trigger-label="$t('chances.track')"
-        trigger-variant="secondary"
-      />
+      <RhButton
+        v-if="serpKeywordPath"
+        variant="secondary"
+        :to="serpKeywordPath"
+      >
+        {{ $t("chances.serp.openKeyword") }}
+      </RhButton>
       <RhButton variant="secondary" @click="noteOpen = true">
         {{ $t("chances.note") }}
       </RhButton>

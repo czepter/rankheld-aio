@@ -34,8 +34,20 @@ vi.mock("#server/repositories/serp-ranking.repo", () => ({
     startDate: string,
     endDate: string,
   ) => mocks.rows.filter((r) => r.date >= startDate && r.date <= endDate),
-  listBySerpKeywordIds: async () => [...mocks.rows].reverse(),
+  listItemsByUnitDates: async (
+    pairs: { serpKeywordId: number; date: string }[],
+  ) =>
+    (await import("#server/test/own-position-rows")).itemsOfDays(mocks.rows)(
+      pairs,
+    ),
   recentRankingsLowerBound: () => "2026-01-01",
+}));
+vi.mock("#server/repositories/serp-own-position.repo", () => ({
+  listSummariesSince: async (_ids: number[], domain: string) =>
+    (await import("#server/test/own-position-rows")).withStoredOwn(
+      [...mocks.rows].reverse(),
+      domain,
+    ),
 }));
 vi.mock("#server/repositories/tracked-keyword.repo", () => {
   const tracked = {

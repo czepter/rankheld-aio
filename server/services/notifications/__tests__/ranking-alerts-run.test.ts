@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RankingAlertProps } from "#server/emails/templates/rankingAlert";
 import type { ProjectNotificationContextRow } from "#server/repositories/project.repo";
 import { runRankingAlertsForProject } from "#server/services/notifications/ranking-alerts";
+import { withStoredOwn } from "#server/test/own-position-rows";
 
 // The whole alert path without a database: the real candidate loader, the real
 // DTO builder of the listing, the freshness rule and the alert rules, over an
@@ -64,10 +65,15 @@ vi.mock("#server/repositories/tracked-keyword.repo", () => ({
 }));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   recentRankingsLowerBound: () => "2000-01-01",
-  listBySerpKeywordIds: async (ids: number[], since: string) =>
-    db.rankings
-      .filter((r) => ids.includes(r.serpKeywordId) && r.date >= since)
-      .sort((a, b) => b.date.localeCompare(a.date)),
+}));
+vi.mock("#server/repositories/serp-own-position.repo", () => ({
+  listSummariesSince: async (ids: number[], domain: string, since: string) =>
+    withStoredOwn(
+      db.rankings
+        .filter((r) => ids.includes(r.serpKeywordId) && r.date >= since)
+        .sort((a, b) => b.date.localeCompare(a.date)),
+      domain,
+    ),
 }));
 vi.mock("#server/repositories/serp-measurement.repo", () => ({
   listByUnitsInRange: async (ids: number[], from: string, to: string) =>
