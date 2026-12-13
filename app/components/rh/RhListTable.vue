@@ -28,6 +28,7 @@ const props = withDefaults(
       align?: "left" | "right" | "center";
       ariaLabel?: string;
       clip?: boolean;
+      sortable?: boolean;
     }>;
     rows: Array<Record<string, TableCellValue>>;
     state: SectionState;
@@ -104,6 +105,8 @@ const rangeText = computed(() => {
     :class="$attrs.class"
     :data-section-state="state"
   >
+    <!-- What belongs to the list and stands above its table. -->
+    <slot name="top" />
     <!-- Positioned: the sort button's `sr-only` text is absolute, and a scroll
          box only holds such an element if it is its containing block. Without
          this the whole page scrolls sideways. -->
