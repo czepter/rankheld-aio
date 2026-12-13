@@ -408,7 +408,7 @@ describe("PaidActionConfirm with visible amounts", () => {
 describe("PaidActionConfirm with hidden amounts", () => {
   const spend = { ...SPEND, monthSpentUsd: null, monthLimitUsd: null };
 
-  it("shows units and sends no amount", async () => {
+  it("shows units, sends `confirmed: true` and no amount", async () => {
     const { open, text, press, run } = await setup({
       spend,
       estimate: async () => HIDDEN,
@@ -419,49 +419,7 @@ describe("PaidActionConfirm with hidden amounts", () => {
     expect(text()).not.toContain("$");
     await press("Suchen");
 
-    expect(run.mock.calls).toEqual([[{ seeds: ["a"] }, {}]]);
-  });
-
-  it("sends `confirmed: true` to a route that demands it", async () => {
-    const { open, press, run, onDone } = await setup({
-      spend,
-      estimate: async () => HIDDEN,
-      run: async (_input: unknown, consent: CostConsent) => {
-        if (!consent.confirmed)
-          throw refusal(400, { code: "confirm_required" });
-        return "done";
-      },
-    });
-
-    await open();
-    await press("Suchen");
-
-    expect(run.mock.calls.map((call) => call[1])).toEqual([
-      {},
-      { confirmed: true },
-    ]);
-    expect(onDone).toHaveBeenCalled();
-  });
-
-  it("reads the code from a failed file download", async () => {
-    const { open, press, run } = await setup({
-      spend,
-      estimate: async () => HIDDEN,
-      run: async (_input: unknown, consent: CostConsent) => {
-        if (consent.confirmed) return "file";
-        throw Object.assign(new Error("refused"), {
-          statusCode: 400,
-          data: new Blob([
-            JSON.stringify({ data: { code: "confirm_required" } }),
-          ]),
-        });
-      },
-    });
-
-    await open();
-    await press("Suchen");
-
-    expect(run).toHaveBeenLastCalledWith({ seeds: ["a"] }, { confirmed: true });
+    expect(run.mock.calls).toEqual([[{ seeds: ["a"] }, { confirmed: true }]]);
   });
 
   it("states a reached limit without amounts", async () => {

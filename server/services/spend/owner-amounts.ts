@@ -150,3 +150,23 @@ export function confirmedCeiling(
   if (input.maxCostUsd !== undefined) return input.maxCostUsd;
   return !visible && input.confirmed === true ? estimate.maxUsd : undefined;
 }
+
+/** What a caller agreed to, as a paid service takes it. */
+export type CostCeiling = { maxCostUsd?: number; confirmed?: boolean };
+
+/**
+ * The ceiling of a run where no confirmation is demanded: the amount the caller
+ * names; for `confirmed` from a caller who may not see amounts the server's own
+ * estimate (the rule of `confirmedCeiling`); otherwise none. The estimate is
+ * only computed when it is needed.
+ */
+export async function agreedCeiling(
+  actor: Actor,
+  input: CostCeiling,
+  estimate: () => Promise<{ maxUsd: number }> | { maxUsd: number },
+): Promise<number | undefined> {
+  if (input.maxCostUsd !== undefined || input.confirmed !== true) {
+    return input.maxCostUsd;
+  }
+  return confirmedCeiling(input, await estimate(), await amountsVisibleTo(actor));
+}

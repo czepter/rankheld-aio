@@ -37,6 +37,8 @@ import {
   COST_ABOVE_MAX_HIDDEN,
   hidingAmounts,
   shownEstimate,
+  agreedCeiling,
+  type CostCeiling,
 } from "#server/services/spend/owner-amounts";
 import type { ShownAmounts } from "~~/shared/utils/cost-estimate";
 import { KEYWORD_RESEARCH_PRICES_AS_OF } from "~~/shared/utils/serp-cost-prices";
@@ -556,7 +558,7 @@ export async function runKeywordResearch(
   actor: Actor,
   projectCuid: string,
   input: KeywordResearchInput,
-  options: { maxCostUsd?: number } = {},
+  options: CostCeiling = {},
 ): Promise<KeywordResearchResult> {
   return hidingAmounts(actor, async () => {
     const { search, ...built } = await runSearch(
@@ -574,30 +576,31 @@ async function runSearch(
   actor: Actor,
   projectCuid: string,
   input: KeywordResearchInput,
-  options: { maxCostUsd?: number },
+  options: CostCeiling,
 ): Promise<KeywordResearchResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveSearch(actor, project, input);
 
   const storedBatches = await storedBatchesOf(r);
   const estimate = await estimateResolved(r, storedBatches);
+  const maxCostUsd = await agreedCeiling(actor, options, () => estimate);
   if (
-    options.maxCostUsd !== undefined &&
-    estimate.maxUsd > options.maxCostUsd + 1e-9
+    maxCostUsd !== undefined &&
+    estimate.maxUsd > maxCostUsd + 1e-9
   ) {
-    throw new CostAboveMaxError(estimate.maxUsd, options.maxCostUsd);
+    throw new CostAboveMaxError(estimate.maxUsd, maxCostUsd);
   }
   if (estimate.maxUsd > 0) {
     assertProviderConfigured();
     await checkSpend(spendContext(r), estimate, {
-      maxCostUsd: options.maxCostUsd,
+      maxCostUsd,
       class: "adhoc",
     });
   }
 
   const assembly = await assemble(
     r,
-    runExecutor({ maxCostUsd: options.maxCostUsd }),
+    runExecutor({ maxCostUsd }),
     { localBatches: storedBatches },
   );
   const built = await buildSeeds(r, assembly);

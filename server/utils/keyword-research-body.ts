@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { KEYWORD_RESEARCH_SOURCES } from "~~/shared/types/keyword-research";
-import { maxCostUsdInput } from "~~/shared/utils/cost-estimate";
+import { paidConsentFields } from "~~/shared/utils/cost-estimate";
 
 /**
  * The request body of keyword research. Shape only: the service owns the rules
@@ -21,5 +21,5 @@ export const keywordResearchBodySchema = z
   .strict();
 
 export const keywordResearchRunBodySchema = keywordResearchBodySchema.extend({
-  maxCostUsd: maxCostUsdInput,
+  ...paidConsentFields,
 });

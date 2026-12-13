@@ -64,8 +64,10 @@ import de from "~~/i18n/locales/de";
 import { hashSearchIdentity, recordSearch } from "./history";
 import { linkSearchAnswers } from "./search-answers";
 import {
+  agreedCeiling,
   hideEstimate,
   hidingAmounts,
+  type CostCeiling,
 } from "#server/services/spend/owner-amounts";
 import type { ShownAmounts } from "~~/shared/utils/cost-estimate";
 
@@ -74,7 +76,7 @@ const log = componentLogger("backlinkResearch");
 /** Kind of the shared research history (`research_searches`). */
 export const BACKLINK_RESEARCH_KIND = "backlinks";
 
-export type BacklinkCallOptions = { maxCostUsd?: number };
+export type BacklinkCallOptions = CostCeiling;
 
 export type BacklinkSummaryInput = BacklinkRequestInput;
 export type BacklinkHistoryInput = {
@@ -461,7 +463,14 @@ async function runBacklinkSummary(
   options: BacklinkCallOptions,
 ): Promise<BacklinkSummaryResult> {
   const r = await resolveBacklinkRequest(actor, projectCuid, input);
-  const budget = new RunBudget(options.maxCostUsd);
+  const budget = new RunBudget(
+    await agreedCeiling(actor, options, () =>
+      fetchBacklinkSummary.estimate(r.ctx, {
+        target: r.requestTarget,
+        includeSpam: r.includeSpam,
+      }),
+    ),
+  );
   const run = await runParts(r, ["summary"], budget);
   if (!run.summary) {
     // A billed failure is still part of the search's cost.
@@ -500,7 +509,11 @@ async function runBacklinkHistory(
   const r = await resolveBacklinkRequest(actor, projectCuid, input, {
     history: true,
   });
-  const budget = new RunBudget(options.maxCostUsd);
+  const budget = new RunBudget(
+    await agreedCeiling(actor, options, () =>
+      fetchBacklinkHistory.estimate(r.ctx, historyParams(r)),
+    ),
+  );
   const run = await runParts(r, ["history"], budget);
   if (!run.history) {
     if (budget.total > 0)

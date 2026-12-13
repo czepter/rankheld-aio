@@ -19,6 +19,8 @@ export type SerpPreviewRequestBody = {
   reads?: number;
   /** Start only: the most the caller agrees to pay. */
   maxCostUsd?: number;
+  /** Instead of `maxCostUsd`, by an owner who may not see amounts. */
+  confirmed?: boolean;
   /** Start only: fetch again although a stored preview is still fresh. A paid step. */
   refresh?: boolean;
 };

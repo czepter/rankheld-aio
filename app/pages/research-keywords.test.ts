@@ -141,7 +141,7 @@ describe("keyword research page", () => {
     expect(page.text()).toContain("Keine Ergebnisse für diesen Begriff");
   });
 
-  it("shows units and sends no ceiling without visible amounts", async () => {
+  it("shows units and sends `confirmed` without visible amounts", async () => {
     const page = await mountPage(
       PAGE,
       answers({ quote: { ...QUOTE, expectedUsd: null, maxUsd: null } }),
@@ -152,7 +152,9 @@ describe("keyword research page", () => {
     expect(page.text()).not.toContain("$");
     await page.press("Suchen");
 
-    expect(bought(page).map((call) => call.body)).toEqual([BODY]);
+    expect(bought(page).map((call) => call.body)).toEqual([
+      { ...BODY, confirmed: true },
+    ]);
   });
 
   it("opens an old search with its date and buys it again on demand", async () => {

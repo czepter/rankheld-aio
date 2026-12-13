@@ -21,8 +21,7 @@
  * <RhButton :disabled="!!paid.blocked" @click="paid.open()">Suchen</RhButton>
  * <AppPaidActionConfirm :action="paid" title="Suche bestätigen" verb="suchen" />
  * ```
- * - `consent` is `{ maxCostUsd }`, or without visible amounts `{}`; a route
- *   that answers `confirm_required` is then called again with
+ * - `consent` is `{ maxCostUsd }`, or without visible amounts
  *   `{ confirmed: true }`. Always spread it, never build these fields yourself.
  * - A free answer (cache) runs at once, without a bar.
  * - The bar handles loading, price rose (422), limit reached (402), running and

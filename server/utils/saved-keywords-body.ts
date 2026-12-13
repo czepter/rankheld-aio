@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { domainKeywordsBodySchema } from "#server/utils/domain-research-body";
-import { maxCostUsdInput } from "~~/shared/utils/cost-estimate";
+import { paidConsentFields } from "~~/shared/utils/cost-estimate";
 import {
   MAX_ID,
   MAX_SAVED_KEYWORD_LENGTH,
@@ -38,7 +38,7 @@ const saveFrom = z.discriminatedUnion("kind", [
     })
     .strict(),
   domainKeywordsBodySchema
-    .omit({ maxCostUsd: true, page: true })
+    .omit({ maxCostUsd: true, confirmed: true, page: true })
     .extend({
       kind: z.literal("domain"),
       pages: z.array(z.number().int().positive()).min(1).max(250),
@@ -95,7 +95,7 @@ export const importBodySchema = z
   .object({
     ...importFields,
     fetchMetrics: z.boolean().optional(),
-    maxCostUsd: maxCostUsdInput,
+    ...paidConsentFields,
   })
   .strict();
 
@@ -132,5 +132,5 @@ export const refreshBodySchema = z
   .strict();
 
 export const refreshRunBodySchema = refreshBodySchema.extend({
-  maxCostUsd: maxCostUsdInput,
+  ...paidConsentFields,
 });

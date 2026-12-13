@@ -204,11 +204,11 @@ async function quote(
   return freeWhenCached(await post<Estimate>(`${api}/estimate`, body));
 }
 
-/* Each call is capped at its own price; hidden amounts send no cap. */
+/* Each call is capped at its own price; hidden amounts send `confirmed`. */
 const cap = (consent: CostConsent, part: Estimate | undefined) =>
-  consent.maxCostUsd !== undefined && typeof part?.maxUsd === "number"
-    ? { maxCostUsd: part.maxUsd }
-    : {};
+  consent.maxCostUsd === undefined || typeof part?.maxUsd !== "number"
+    ? consent
+    : { maxCostUsd: part.maxUsd };
 
 function errorText(error: unknown) {
   const { code, data } = errorData(error);

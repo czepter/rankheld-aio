@@ -704,8 +704,8 @@ describe("backlinks page", () => {
     expect(page.text()).toContain("Alle 288 Zeilen laden");
     await page.press("Laden");
     const all = page.posts("tables/export").slice(1);
-    expect(all.map((call) => call.body!.confirmed)).toEqual([undefined, true]);
-    expect(all[1]!.body).toMatchObject({ load: "all", rows: 288 });
+    expect(all.map((call) => call.body!.confirmed)).toEqual([true]);
+    expect(all[0]!.body).toMatchObject({ load: "all", rows: 288 });
     expect(click).toHaveBeenCalledTimes(2);
   });
 

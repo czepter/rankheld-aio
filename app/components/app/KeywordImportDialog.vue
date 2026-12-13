@@ -130,9 +130,7 @@ const paid = usePaidAction({
       body: {
         ...input,
         fetchMetrics: true,
-        ...(consent.maxCostUsd === undefined
-          ? {}
-          : { maxCostUsd: consent.maxCostUsd }),
+        ...consent,
       },
     }),
   onDone: done,

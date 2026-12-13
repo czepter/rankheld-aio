@@ -1,6 +1,8 @@
 import {
   hidingAmounts,
   shownEstimate,
+  agreedCeiling,
+  type CostCeiling,
 } from "#server/services/spend/owner-amounts";
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleepMs } from "node:timers/promises";
@@ -405,7 +407,12 @@ async function publishRun(
   );
 }
 
-export type CheckedRefresh = { plan: RefreshPlan; estimate: RefreshEstimate };
+export type CheckedRefresh = {
+  plan: RefreshPlan;
+  estimate: RefreshEstimate;
+  /** The ceiling the run is held to; undefined = none. */
+  maxCostUsd: number | undefined;
+};
 
 /**
  * Everything that can refuse a refresh, without writing or calling the
@@ -417,11 +424,12 @@ export async function checkRefresh(
   actor: Actor,
   project: ProjectRow,
   keys: readonly MarketKey[],
-  options: { maxCostUsd?: number } = {},
+  options: CostCeiling = {},
 ): Promise<CheckedRefresh> {
   const plan = await planRefresh(project, keys);
   const estimate = await estimatePlan(actor, project, plan);
-  if (plan.toFetch === 0) return { plan, estimate };
+  const maxCostUsd = await agreedCeiling(actor, options, () => estimate);
+  if (plan.toFetch === 0) return { plan, estimate, maxCostUsd };
 
   await keywordMetricsRefreshRepo.failStale(project.id, REFRESH_STALE_MINUTES);
   if (await keywordMetricsRefreshRepo.findOpen(project.id))
@@ -431,11 +439,11 @@ export async function checkRefresh(
   assertProviderConfigured();
   await hidingAmounts(actor, () =>
     checkSpend(spendContext(actor, project), estimate, {
-      maxCostUsd: options.maxCostUsd,
+      maxCostUsd,
       class: "adhoc",
     }),
   );
-  return { plan, estimate };
+  return { plan, estimate, maxCostUsd };
 }
 
 /** Creates the run of a checked plan and queues its job. */
@@ -444,7 +452,6 @@ export async function launchRefresh(
   project: ProjectRow,
   target: RefreshTarget,
   checked: CheckedRefresh,
-  options: { maxCostUsd?: number } = {},
 ): Promise<StartRefreshResult> {
   const { plan } = checked;
   if (plan.toFetch === 0) {
@@ -454,7 +461,7 @@ export async function launchRefresh(
     projectId: project.id,
     createdByUserId: isSystemContext(actor) ? null : actor,
     target,
-    maxCostUsd: options.maxCostUsd ?? null,
+    maxCostUsd: checked.maxCostUsd ?? null,
     batches: plan.batches,
     total: plan.toFetch,
     skippedFresh: plan.skippedFresh,
@@ -492,22 +499,23 @@ export async function startRefreshForKeys(
   project: ProjectRow,
   target: RefreshTarget,
   keys: readonly MarketKey[],
-  options: { maxCostUsd?: number } = {},
+  options: CostCeiling = {},
 ): Promise<StartRefreshResult> {
   const checked = await checkRefresh(actor, project, keys, options);
-  return launchRefresh(actor, project, target, checked, options);
+  return launchRefresh(actor, project, target, checked);
 }
 
 /** Starts a refresh for a selection or for all saved or tracked keywords. */
 export async function startMetricsRefresh(
   actor: Actor,
   projectCuid: string,
-  input: RefreshInput & { maxCostUsd?: number },
+  input: RefreshInput & CostCeiling,
 ): Promise<StartRefreshResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   const keys = await resolveKeys(project, input);
   return startRefreshForKeys(actor, project, input.target, keys, {
     maxCostUsd: input.maxCostUsd,
+    confirmed: input.confirmed,
   });
 }
 

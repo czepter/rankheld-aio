@@ -6,7 +6,7 @@ import {
   GAP_SORT_KEYS,
   GAP_VIEWS,
 } from "~~/shared/types/competitor-research";
-import { maxCostUsdInput } from "~~/shared/utils/cost-estimate";
+import { paidConsentFields } from "~~/shared/utils/cost-estimate";
 
 /**
  * Request bodies of competitor discovery and the keyword gap (RANKH-53). Shape
@@ -58,7 +58,7 @@ export const discoveryFields = {
 export const discoveryEstimateBodySchema = z.object(discoveryFields).strict();
 
 export const discoveryBodySchema = z
-  .object({ ...discoveryFields, maxCostUsd: maxCostUsdInput })
+  .object({ ...discoveryFields, ...paidConsentFields })
   .strict();
 
 export const addCompetitorsBodySchema = z
@@ -103,6 +103,6 @@ export const gapBodySchema = z
   .object({
     ...gapFields,
     view: gapViewSchema.optional(),
-    maxCostUsd: maxCostUsdInput,
+    ...paidConsentFields,
   })
   .strict();

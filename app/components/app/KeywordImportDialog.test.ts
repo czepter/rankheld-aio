@@ -105,7 +105,7 @@ describe("keyword import dialog", () => {
     expect(page.text()).toContain("Import abgeschlossen");
   });
 
-  it("sends no ceiling when the owner sees no amounts", async () => {
+  it("sends `confirmed` and no ceiling when the owner sees no amounts", async () => {
     const page = await mountDialog(
       answers({ expectedUsd: null, maxUsd: null, units: 2 }),
     );
@@ -114,7 +114,7 @@ describe("keyword import dialog", () => {
     await page.press("Importieren");
 
     expect(imported(page).map((call) => call.body)).toEqual([
-      { ...INPUT, fetchMetrics: true },
+      { ...INPUT, fetchMetrics: true, confirmed: true },
     ]);
   });
 

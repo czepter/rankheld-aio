@@ -14,10 +14,11 @@ export default defineEventHandler(async (event) => {
   if (!body.success) {
     throw createError({ statusCode: 400, statusMessage: "Invalid body" });
   }
-  const { maxCostUsd, ...input } = body.data;
+  const { maxCostUsd, confirmed, ...input } = body.data;
   try {
     return await getDomainOverview(session.user.id, cuid as string, input, {
       maxCostUsd,
+      confirmed,
     });
   } catch (error) {
     handleServiceError(error);

@@ -48,6 +48,8 @@ import {
   forOwner,
   ownerAmountsVisible,
   shownAmount,
+  agreedCeiling,
+  type CostCeiling,
 } from "#server/services/spend/owner-amounts";
 import { getCompetitorLimit } from "./project-context";
 
@@ -56,7 +58,7 @@ const log = componentLogger("competitorDiscovery");
 /** Kind of the shared research history (`research_searches`). */
 export const DISCOVERY_RESEARCH_KIND = "competitors";
 
-export type DiscoveryCallOptions = { maxCostUsd?: number };
+export type DiscoveryCallOptions = CostCeiling;
 
 /** What was asked, stored with the search so reopening sends the same request. */
 export type StoredDiscoveryParams = {
@@ -436,11 +438,12 @@ export async function runCompetitorDiscovery(
   const r = await resolveDiscovery(actor, project, input);
   const visible = await ownerAmountsVisible(actor);
 
+  const maxCostUsd = await agreedCeiling(actor, options, () =>
+    fetchSerpCompetitors.estimate(r.ctx, r.call),
+  );
   let result;
   try {
-    result = await fetchSerpCompetitors(r.ctx, r.call, {
-      maxCostUsd: options.maxCostUsd,
-    });
+    result = await fetchSerpCompetitors(r.ctx, r.call, { maxCostUsd });
   } catch (error) {
     if (error instanceof ProviderError && (error.billedUsd ?? 0) > 0) {
       await recordDiscovery(r, 0, error.billedUsd ?? 0);

@@ -427,9 +427,7 @@ const paid = usePaidAction({
       method: "POST",
       body: {
         ...body,
-        ...(consent.maxCostUsd === undefined
-          ? {}
-          : { maxCostUsd: consent.maxCostUsd }),
+        ...consent,
       },
     }),
   onDone: (result) => {

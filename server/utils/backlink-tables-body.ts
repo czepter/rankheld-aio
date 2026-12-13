@@ -7,7 +7,7 @@ import {
   BACKLINK_TABLE_ESTIMATE_KINDS,
 } from "~~/shared/types/backlink-tables";
 import { BACKLINK_TABLE_NAMES } from "~~/shared/utils/backlink-table-limits";
-import { maxCostUsdInput } from "~~/shared/utils/cost-estimate";
+import { paidConsentFields } from "~~/shared/utils/cost-estimate";
 import { RESEARCH_SCOPES } from "~~/shared/utils/research-target";
 
 /**
@@ -80,7 +80,7 @@ export const backlinkLinksBodySchema = z
     ...tableFields,
     ...linkFields,
     filters: backlinkLinkFiltersSchema.optional(),
-    maxCostUsd: maxCostUsdInput,
+    ...paidConsentFields,
   })
   .strict();
 
@@ -88,7 +88,7 @@ export const backlinkDomainsBodySchema = z
   .object({
     ...tableFields,
     filters: backlinkDomainFiltersSchema.optional(),
-    maxCostUsd: maxCostUsdInput,
+    ...paidConsentFields,
   })
   .strict();
 
@@ -96,7 +96,7 @@ export const backlinkPagesBodySchema = z
   .object({
     ...tableFields,
     filters: backlinkPageFiltersSchema.optional(),
-    maxCostUsd: maxCostUsdInput,
+    ...paidConsentFields,
   })
   .strict();
 
@@ -133,8 +133,7 @@ export const backlinkTablesExportBodySchema = z
     ...anyTableFields,
     pages: z.array(z.number().int()).max(1000).optional(),
     rows: z.number().int().optional(),
-    maxCostUsd: maxCostUsdInput,
-    confirmed: z.boolean().optional(),
+    ...paidConsentFields,
     format: z.enum(["csv", "tsv"]),
     locale: z.enum(["de", "en"]),
   })

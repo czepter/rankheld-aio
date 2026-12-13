@@ -2,6 +2,7 @@ import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
 import {
   hidingAmounts,
   shownEstimate,
+  agreedCeiling,
 } from "#server/services/spend/owner-amounts";
 import type { ShownAmounts } from "~~/shared/utils/cost-estimate";
 import { createId } from "@paralleldrive/cuid2";
@@ -494,7 +495,7 @@ async function startPreview(
       { actor, projectCuid, feature: FEATURE },
       {
         estimate,
-        maxCostUsd: body.maxCostUsd,
+        maxCostUsd: await agreedCeiling(actor, body, () => estimate),
         endpoint: SERP_TASK_POST_PATH,
         fallbackTaskUsd: serpTaskUsd({
           depth: request.depth,

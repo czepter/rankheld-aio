@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { maxCostUsdInput } from "~~/shared/utils/cost-estimate";
+import { paidConsentFields } from "~~/shared/utils/cost-estimate";
 import { RESEARCH_SCOPES } from "~~/shared/utils/research-target";
 
 /**
@@ -55,7 +55,7 @@ const tableFields = {
 };
 
 export const domainOverviewBodySchema = z
-  .object({ ...targetFields, maxCostUsd: maxCostUsdInput })
+  .object({ ...targetFields, ...paidConsentFields })
   .strict();
 
 export const domainKeywordsBodySchema = z
@@ -63,7 +63,7 @@ export const domainKeywordsBodySchema = z
     ...targetFields,
     ...tableFields,
     filters: domainKeywordFiltersSchema.optional(),
-    maxCostUsd: maxCostUsdInput,
+    ...paidConsentFields,
   })
   .strict();
 
@@ -72,7 +72,7 @@ export const domainPagesBodySchema = z
     ...targetFields,
     ...tableFields,
     filters: domainPageFiltersSchema.optional(),
-    maxCostUsd: maxCostUsdInput,
+    ...paidConsentFields,
   })
   .strict();
 

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { hasSerpOperator, serpTaskUsd } from "./serp-cost-estimate";
 import { SERP_COST_PRICES_AS_OF } from "./serp-cost-prices";
 import {
-  maxCostUsdInput,
+  paidConsentFields,
   roundLedgerUsd,
   type CostEstimate,
 } from "./cost-estimate";
@@ -229,6 +229,6 @@ export const SerpPreviewRequestSchema = z.object({
   device: z.enum(["desktop", "mobile"]).optional(),
   depth: z.number().optional(),
   reads: z.number().optional(),
-  maxCostUsd: maxCostUsdInput,
+  ...paidConsentFields,
   refresh: z.boolean().optional(),
 });

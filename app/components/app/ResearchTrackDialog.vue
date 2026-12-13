@@ -95,7 +95,7 @@ const paid = usePaidAction({
       body: {
         ...body,
         ...(consent.maxCostUsd === undefined || startMaxUsd === null
-          ? {}
+          ? consent
           : { maxCostUsd: startMaxUsd }),
       },
     }),

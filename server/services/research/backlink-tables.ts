@@ -1,4 +1,8 @@
-import { forOwner, hideEstimate } from "#server/services/spend/owner-amounts";
+import {
+  forOwner,
+  hideEstimate,
+  agreedCeiling,
+} from "#server/services/spend/owner-amounts";
 import type { ShownAmounts } from "~~/shared/utils/cost-estimate";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
@@ -91,11 +95,12 @@ async function runPage(
   prepared: PreparedTable,
   options: BacklinkTableCallOptions,
 ): Promise<BacklinkTablePage<BacklinkTableRow>> {
+  const maxCostUsd = await agreedCeiling(r.actor, options, () =>
+    prepared.estimate(r.ctx, pageWindow(prepared)),
+  );
   let result: ProviderCallResult<BacklinkTableData>;
   try {
-    result = await prepared.call(r.ctx, pageWindow(prepared), {
-      maxCostUsd: options.maxCostUsd,
-    });
+    result = await prepared.call(r.ctx, pageWindow(prepared), { maxCostUsd });
   } catch (error) {
     // What a billed failure was charged is part of the search's cost.
     const billed = billedUsdOf(error);

@@ -15,9 +15,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "Invalid body" });
   }
   try {
-    const { maxCostUsd, ...input } = body.data;
+    const { maxCostUsd, confirmed, ...input } = body.data;
     return await listReferringDomains(session.user.id, cuid as string, input, {
       maxCostUsd,
+      confirmed,
     });
   } catch (error) {
     handleServiceError(error);

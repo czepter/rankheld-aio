@@ -117,3 +117,12 @@ export function roundLedgerUsd(value: number): number {
  * Omitted: no ceiling from the caller (spend limits still apply).
  */
 export const maxCostUsdInput = z.number().min(0).max(1_000_000).optional();
+
+/**
+ * What a paid request body carries: the ceiling the user confirmed, or, from
+ * an owner who may not see amounts, only `confirmed`.
+ */
+export const paidConsentFields = {
+  maxCostUsd: maxCostUsdInput,
+  confirmed: z.boolean().optional(),
+};

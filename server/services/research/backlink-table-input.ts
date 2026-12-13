@@ -1,3 +1,4 @@
+import type { CostCeiling } from "#server/services/spend/owner-amounts";
 import {
   assertCleanText,
   badRequest,
@@ -68,7 +69,7 @@ import { domainKeyOf } from "~~/shared/utils/domain-key";
  * exactly what the call refuses.
  */
 
-export type BacklinkTableCallOptions = { maxCostUsd?: number };
+export type BacklinkTableCallOptions = CostCeiling;
 
 export type BacklinkTableRow =
   BacklinkLinkRow | BacklinkDomainRow | BacklinkPageRow;

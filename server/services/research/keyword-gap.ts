@@ -81,6 +81,8 @@ import {
   forOwner,
   ownerAmountsVisible,
   shownAmount,
+  agreedCeiling,
+  type CostCeiling,
 } from "#server/services/spend/owner-amounts";
 import { getProjectBrandSpec } from "./project-context";
 import { listSavedKeywordSet } from "./saved-markers";
@@ -91,7 +93,7 @@ const log = componentLogger("keywordGap");
 /** Kind of the shared research history (`research_searches`). */
 export const KEYWORD_GAP_KIND = "keyword_gap";
 
-export type GapCallOptions = { maxCostUsd?: number };
+export type GapCallOptions = CostCeiling;
 
 /** What was asked, stored with the search so reopening sends the same requests. */
 export type StoredGapParams = {
@@ -794,17 +796,18 @@ export async function runKeywordGap(
 
   const before = await peekWalk(r);
   const estimate = rawPrice(r, before.summaries);
+  const maxCostUsd = await agreedCeiling(actor, options, () => estimate);
   try {
     if (
-      options.maxCostUsd !== undefined &&
-      estimate.maxUsd > options.maxCostUsd + 1e-9
+      maxCostUsd !== undefined &&
+      estimate.maxUsd > maxCostUsd + 1e-9
     ) {
-      throw new CostAboveMaxError(estimate.maxUsd, options.maxCostUsd);
+      throw new CostAboveMaxError(estimate.maxUsd, maxCostUsd);
     }
     if (estimate.maxUsd > 0) {
       assertProviderConfigured();
       await checkSpend(spendContext(r), estimate, {
-        maxCostUsd: options.maxCostUsd,
+        maxCostUsd: maxCostUsd,
         class: "adhoc",
       });
     }
@@ -812,7 +815,7 @@ export async function runKeywordGap(
     throw forOwner(error, visible);
   }
 
-  const budget = new RunBudget(options.maxCostUsd);
+  const budget = new RunBudget(maxCostUsd);
   const loads = await loadGap(
     r.targets,
     r.rowsPerDomain,

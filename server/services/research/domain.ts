@@ -2,6 +2,8 @@ import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
 import {
   hidingAmounts,
   shownEstimate,
+  agreedCeiling,
+  type CostCeiling,
 } from "#server/services/spend/owner-amounts";
 import type { ShownAmounts } from "~~/shared/utils/cost-estimate";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
@@ -110,7 +112,7 @@ export type DomainPagesInput = DomainRequestInput & {
 export type DomainEstimateInput = DomainKeywordsInput &
   DomainPagesInput & { kind: DomainEstimateKind };
 
-export type DomainCallOptions = { maxCostUsd?: number };
+export type DomainCallOptions = CostCeiling;
 
 type Resolved = {
   actor: Actor;
@@ -647,13 +649,14 @@ export async function getDomainOverview(
 ): Promise<DomainOverviewResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   const r = await resolveRequest(actor, project, input);
-  const result = await hidingAmounts(actor, () =>
-    billed(r, viewOf("overview", {}), () =>
-      fetchDomainRankOverview(r.ctx, overviewParams(r), {
-        maxCostUsd: options.maxCostUsd,
-      }),
-    ),
-  );
+  const result = await hidingAmounts(actor, async () => {
+    const maxCostUsd = await agreedCeiling(actor, options, () =>
+      fetchDomainRankOverview.estimate(r.ctx, overviewParams(r)),
+    );
+    return billed(r, viewOf("overview", {}), () =>
+      fetchDomainRankOverview(r.ctx, overviewParams(r), { maxCostUsd }),
+    );
+  });
   const answer = result.data;
   const searchCuid = await recordDomainSearch(r, {
     costUsd: result.costUsd,
@@ -737,8 +740,11 @@ async function keywordsPage(
 ): Promise<DomainKeywordsResult> {
   const params = keywordsParams(r, input);
   const view = viewOf("keywords", input, params.pageSize as DomainPageSize);
+  const maxCostUsd = await agreedCeiling(r.actor, options, () =>
+    fetchRankedKeywords.estimate(r.ctx, params),
+  );
   const result = await billed(r, view, () =>
-    fetchRankedKeywords(r.ctx, params, { maxCostUsd: options.maxCostUsd }),
+    fetchRankedKeywords(r.ctx, params, { maxCostUsd }),
   );
   const { rows, total } = result.data;
   const searchCuid = await recordDomainSearch(r, {
@@ -780,8 +786,11 @@ async function pagesPage(
 ): Promise<DomainPagesResult> {
   const params = pagesParams(r, input);
   const view = viewOf("pages", input, params.pageSize as DomainPageSize);
+  const maxCostUsd = await agreedCeiling(r.actor, options, () =>
+    fetchRelevantPages.estimate(r.ctx, params),
+  );
   const result = await billed(r, view, () =>
-    fetchRelevantPages(r.ctx, params, { maxCostUsd: options.maxCostUsd }),
+    fetchRelevantPages(r.ctx, params, { maxCostUsd }),
   );
   const { rows, total } = result.data;
   const searchCuid = await recordDomainSearch(r, {

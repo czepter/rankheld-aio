@@ -83,7 +83,7 @@ export function useBacklinkOverview(options: {
       /* Each call gets its own ceiling out of the one that was shown. */
       const ceiling = (part: PaidEstimate | null) =>
         consent.maxCostUsd === undefined || !part || part.maxUsd === null
-          ? {}
+          ? consent
           : { maxCostUsd: part.maxUsd };
       const summary = await $fetch<BacklinkSummaryResult>(`${base}/summary`, {
         method: "POST",

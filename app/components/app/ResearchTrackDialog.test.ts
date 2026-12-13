@@ -50,7 +50,7 @@ describe("research track dialog", () => {
     });
   });
 
-  it("sends no ceiling when the owner sees no amounts", async () => {
+  it("sends `confirmed` and no ceiling when the owner sees no amounts", async () => {
     const page = await mountDialog(
       answers(
         estimate({
@@ -67,7 +67,7 @@ describe("research track dialog", () => {
     expect(page.text()).not.toContain("$");
     await page.press("Tracken");
 
-    expect(page.calls.at(-1)!.body).toEqual(INPUT);
+    expect(page.calls.at(-1)!.body).toEqual({ ...INPUT, confirmed: true });
   });
 
   it("does not start by itself when nothing is new", async () => {

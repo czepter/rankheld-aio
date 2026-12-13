@@ -1,3 +1,4 @@
+import type { CostCeiling } from "#server/services/spend/owner-amounts";
 import * as savedKeywordRepo from "#server/repositories/saved-keyword.repo";
 import type { ProjectRow } from "#server/repositories/project.repo";
 import type { Actor } from "#server/services/context";
@@ -182,7 +183,7 @@ async function countTagLinksSkipped(
 export async function importKeywords(
   actor: Actor,
   projectCuid: string,
-  input: ImportInput & { fetchMetrics?: boolean; maxCostUsd?: number },
+  input: ImportInput & CostCeiling & { fetchMetrics?: boolean },
 ): Promise<ImportResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   const analysis = await analyse(project, input);
@@ -192,6 +193,7 @@ export async function importKeywords(
     input.fetchMetrics && classified.fresh.length > 0
       ? await checkRefresh(actor, project, keysOf(analysis), {
           maxCostUsd: input.maxCostUsd,
+          confirmed: input.confirmed,
         })
       : null;
 
@@ -218,9 +220,7 @@ export async function importKeywords(
       refreshSkipped = "nothing_to_fetch";
     } else {
       try {
-        const started = await launchRefresh(actor, project, "saved", checked, {
-          maxCostUsd: input.maxCostUsd,
-        });
+        const started = await launchRefresh(actor, project, "saved", checked);
         refresh = started.run ? { cuid: started.run.cuid } : null;
         if (!started.run) refreshSkipped = "nothing_to_fetch";
       } catch (error) {

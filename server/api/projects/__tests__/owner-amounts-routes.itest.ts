@@ -5,6 +5,7 @@ import { db } from "#server/db";
 import {
   dataforseoLanguages,
   dataforseoLocations,
+  keywordMetricsRefreshes,
   user,
 } from "#server/db/schema.postgres";
 import {
@@ -506,6 +507,44 @@ const NO_AMOUNT_EVER = new Set([
   "result page preview",
 ]);
 
+const metrics = { target: "saved", scope: "all" };
+const imported: [string, Request][] = [["saved-keywords/import.post", post(lines)]];
+
+/** Every paid route that takes `maxCostUsd`, with a body it accepts. */
+const CONFIRMABLE: [
+  name: string,
+  file: string,
+  body: Record<string, unknown>,
+  status: number,
+  before?: [string, Request][],
+][] = [
+  ["domain overview", `${domain}/overview.post`, target, 200],
+  ["domain keywords", `${domain}/keywords.post`, target, 200],
+  ["domain pages", `${domain}/pages.post`, target, 200],
+  ["keyword research", `${keywords}/index.post`, seeds, 200],
+  ["competitor discovery", `${competitors}/index.post`, discovery, 200],
+  ["keyword gap", `${keywordGap}/index.post`, gap, 200],
+  ["backlink summary", `${backlinks}/summary.post`, link, 200],
+  ["backlink history", `${backlinks}/history.post`, link, 200],
+  ["backlink links", `${backlinks}/links.post`, link, 200],
+  ["referring domains", `${backlinks}/referring-domains.post`, link, 200],
+  ["linked pages", `${backlinks}/pages.post`, link, 200],
+  [
+    "saved keyword import with metrics",
+    "saved-keywords/import.post",
+    { ...lines, fetchMetrics: true },
+    200,
+  ],
+  ["metric refresh", "keyword-metrics/refresh.post", metrics, 202, imported],
+  [
+    "rank tracking add",
+    "tracked-keywords/index.post",
+    { keywords: ["hotel jena"] },
+    200,
+  ],
+  ["result page preview", "serp-previews/index.post", preview, 201],
+];
+
 describeIntegration("owner amounts on every paid route", () => {
   beforeEach(async () => {
     process.env.DATAFORSEO_LOGIN = "test-login";
@@ -549,6 +588,42 @@ describeIntegration("owner amounts on every paid route", () => {
       }
     },
   );
+
+  it.each(CONFIRMABLE)(
+    "%s takes confirmed instead of an amount",
+    async (_name, file, body, status, before = []) => {
+      await withCleanDb(async () => {
+        const project = await seed(false);
+        for (const [first, request] of before) {
+          await call(project.cuid, first, request);
+        }
+        const answer = await call(
+          project.cuid,
+          file,
+          post({ ...body, confirmed: true }),
+        );
+        expect(answer.status, answer.message).toBe(status);
+        expect(amountsOf(answer)).toEqual([]);
+      });
+    },
+  );
+
+  it("holds a confirmed run to the server's estimate only without amounts", async () => {
+    for (const seesAmounts of [false, true]) {
+      await withCleanDb(async () => {
+        const project = await seed(seesAmounts);
+        await call(project.cuid, "saved-keywords/import.post", post(lines));
+        await call(
+          project.cuid,
+          "keyword-metrics/refresh.post",
+          post({ ...metrics, confirmed: true }),
+        );
+        const [run] = await db.select().from(keywordMetricsRefreshes);
+        if (seesAmounts) expect(run!.maxCostUsd).toBeNull();
+        else expect(run!.maxCostUsd).toBeGreaterThan(0);
+      });
+    }
+  });
 
   it("rank tracking bulk estimate", async () => {
     for (const seesAmounts of [false, true]) {

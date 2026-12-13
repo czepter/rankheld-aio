@@ -22,9 +22,8 @@ export type PaidEstimate = {
 };
 
 /**
- * Goes into the body of the paid request. With visible amounts the shown
- * ceiling; without, nothing, or `confirmed: true` on the routes that demand a
- * confirmation.
+ * Goes into the body of the paid request: the shown ceiling, or without
+ * visible amounts `confirmed: true`.
  */
 export type CostConsent = { maxCostUsd?: number; confirmed?: true };
 
@@ -249,20 +248,12 @@ export function usePaidAction<I, E extends PaidEstimate, R>(
   async function execute(quote: E, free: boolean) {
     phase.value = "running";
     const consent: CostConsent =
-      quote.maxUsd === null ? {} : { maxCostUsd: quote.maxUsd };
+      quote.maxUsd === null
+        ? { confirmed: true }
+        : { maxCostUsd: quote.maxUsd };
     let result: R;
     try {
-      try {
-        result = await options.run(priced, consent);
-      } catch (failure) {
-        /* Without amounts there is no ceiling to send; a route that demands a
-           confirmation gets it now. Nothing was bought by the refusal. */
-        const facts = await errorFacts(failure);
-        if (quote.maxUsd !== null || facts.code !== "confirm_required") {
-          throw failure;
-        }
-        result = await options.run(priced, { confirmed: true });
-      }
+      result = await options.run(priced, consent);
     } catch (failure) {
       const facts = await errorFacts(failure);
       if (facts.code === "cost_above_max") {

@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 
 import AppPaidActionConfirm from "~/components/app/PaidActionConfirm.vue";
-import { usePaidAction } from "~/composables/usePaidAction";
+import { usePaidAction, type CostConsent } from "~/composables/usePaidAction";
 import {
   emptyForm,
   formOf,
@@ -151,14 +151,12 @@ async function estimate(body: SearchBody): Promise<Estimate> {
     blocked: open.length > 0 && open.every((entry) => entry.blocked),
   } as Estimate;
 }
-const run = (body: SearchBody, consent: { maxCostUsd?: number }) =>
+const run = (body: SearchBody, consent: CostConsent) =>
   $fetch<KeywordResearchResult>(`${base}/research/keywords`, {
     method: "POST",
     body: {
       ...body,
-      ...(consent.maxCostUsd === undefined
-        ? {}
-        : { maxCostUsd: consent.maxCostUsd }),
+      ...consent,
     },
   });
 const errorText = (error: unknown) =>

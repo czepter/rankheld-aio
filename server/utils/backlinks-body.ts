@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { BACKLINK_ARCHIVE_INTERVALS } from "~~/shared/utils/backlink-archive";
-import { maxCostUsdInput } from "~~/shared/utils/cost-estimate";
+import { paidConsentFields } from "~~/shared/utils/cost-estimate";
 import { RESEARCH_SCOPES } from "~~/shared/utils/research-target";
 
 /**
@@ -21,12 +21,12 @@ export const backlinkSummaryBodySchema = z
     ...targetFields,
     /** The spam switch on "all links" (`spam=all` in the page URL). */
     includeSpam: z.boolean().optional(),
-    maxCostUsd: maxCostUsdInput,
+    ...paidConsentFields,
   })
   .strict();
 
 export const backlinkHistoryBodySchema = z
-  .object({ ...targetFields, maxCostUsd: maxCostUsdInput })
+  .object({ ...targetFields, ...paidConsentFields })
   .strict();
 
 export const backlinkReopenBodySchema = z
@@ -52,7 +52,6 @@ export const backlinkEstimateBodySchema = z
 export const backlinkArchiveBodySchema = z
   .object({
     interval: z.enum(BACKLINK_ARCHIVE_INTERVALS),
-    maxCostUsd: maxCostUsdInput,
-    confirmed: z.boolean().optional(),
+    ...paidConsentFields,
   })
   .strict();
