@@ -793,7 +793,9 @@ export type KeywordReachRow = {
  * Period "reach": count of distinct queries whose BEST position across the
  * whole `[startDate, endDate]` window falls in the top1/top3/top10 bucket
  * (as opposed to `rankingKeywordDailyCounts`, which counts per-day). `total`
- * is every distinct query of the window, whatever its position.
+ * is every distinct query of the window, whatever its position. It is counted
+ * on its own, so the grouping only reads rows that can reach a bucket
+ * (`position <= 10`).
  *
  * The caller (the overview service, Task 4) is responsible for bounding how
  * many of these run concurrently — see
@@ -810,6 +812,20 @@ export async function keywordReachCounts(
 ): Promise<KeywordReachRow | undefined> {
   if (propertyIds.length === 0) return undefined;
 
+  const inWindow =
+    country === "all"
+      ? and(
+          inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+          gte(gscDailyQuery.date, startDate),
+          lte(gscDailyQuery.date, endDate),
+        )
+      : and(
+          inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
+          gte(gscDailyQueryCountry.date, startDate),
+          lte(gscDailyQueryCountry.date, endDate),
+          eq(gscDailyQueryCountry.country, country),
+        );
+
   const reachRows =
     country === "all"
       ? db
@@ -820,13 +836,7 @@ export async function keywordReachCounts(
             ),
           })
           .from(gscDailyQuery)
-          .where(
-            and(
-              inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
-              gte(gscDailyQuery.date, startDate),
-              lte(gscDailyQuery.date, endDate),
-            ),
-          )
+          .where(and(inWindow, lte(gscDailyQuery.position, 10)))
           .groupBy(sql`${gscDailyQuery.query}`)
           .as("ranking_keyword_reach_rows")
       : db
@@ -837,14 +847,7 @@ export async function keywordReachCounts(
             ),
           })
           .from(gscDailyQueryCountry)
-          .where(
-            and(
-              inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
-              gte(gscDailyQueryCountry.date, startDate),
-              lte(gscDailyQueryCountry.date, endDate),
-              eq(gscDailyQueryCountry.country, country),
-            ),
-          )
+          .where(and(inWindow, lte(gscDailyQueryCountry.position, 10)))
           .groupBy(sql`${gscDailyQueryCountry.query}`)
           .as("ranking_keyword_reach_rows");
 
@@ -853,12 +856,24 @@ export async function keywordReachCounts(
       top1: sql`COUNT(*) FILTER (WHERE ${reachRows.bestPosition} <= 1)`,
       top3: sql`COUNT(*) FILTER (WHERE ${reachRows.bestPosition} <= 3)`,
       top10: sql`COUNT(*) FILTER (WHERE ${reachRows.bestPosition} <= 10)`,
-      total: sql`COUNT(*)`,
     })
     .from(reachRows)
     .execute();
 
-  return row as KeywordReachRow | undefined;
+  /* One after the other: the caller bounds how many queries run at once. */
+  const [all] = await (
+    country === "all"
+      ? db
+          .select({ total: sql`COUNT(DISTINCT ${gscDailyQuery.query})` })
+          .from(gscDailyQuery)
+          .where(inWindow)
+      : db
+          .select({ total: sql`COUNT(DISTINCT ${gscDailyQueryCountry.query})` })
+          .from(gscDailyQueryCountry)
+          .where(inWindow)
+  ).execute();
+
+  return { ...row!, total: all!.total };
 }
 
 /**

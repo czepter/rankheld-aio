@@ -539,7 +539,7 @@ export type PageReachRow = {
  * to `rankingPageDailyCounts`, which counts per-day). Mirrors
  * server/api/projects/[cuid]/overview.get.ts's `pageReach` closure,
  * including the `position <= 10` filter inside the inner MIN(position)
- * subquery.
+ * subquery. `total` is every distinct page of the window, counted on its own.
  *
  * See `keywordReachCounts` in gsc-daily-query.repo.ts for the note on why
  * the `REACH_QUERY_CONCURRENCY` bound stays in the service layer (Task 4)
@@ -554,6 +554,20 @@ export async function pageReachCounts(
 ): Promise<PageReachRow | undefined> {
   if (propertyIds.length === 0) return undefined;
 
+  const inWindow =
+    country === "all"
+      ? and(
+          inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+          gte(gscDailyPage.date, startDate),
+          lte(gscDailyPage.date, endDate),
+        )
+      : and(
+          inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
+          gte(gscDailyPageCountry.date, startDate),
+          lte(gscDailyPageCountry.date, endDate),
+          eq(gscDailyPageCountry.country, country),
+        );
+
   const reachRows =
     country === "all"
       ? db
@@ -564,13 +578,7 @@ export async function pageReachCounts(
             ),
           })
           .from(gscDailyPage)
-          .where(
-            and(
-              inArray(gscDailyPage.projectGscPropertyId, propertyIds),
-              gte(gscDailyPage.date, startDate),
-              lte(gscDailyPage.date, endDate),
-            ),
-          )
+          .where(and(inWindow, lte(gscDailyPage.position, 10)))
           .groupBy(sql`${gscDailyPage.pageUrl}`)
           .as("ranking_page_reach_rows")
       : db
@@ -581,26 +589,33 @@ export async function pageReachCounts(
             ),
           })
           .from(gscDailyPageCountry)
-          .where(
-            and(
-              inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
-              gte(gscDailyPageCountry.date, startDate),
-              lte(gscDailyPageCountry.date, endDate),
-              eq(gscDailyPageCountry.country, country),
-            ),
-          )
+          .where(and(inWindow, lte(gscDailyPageCountry.position, 10)))
           .groupBy(sql`${gscDailyPageCountry.pageUrl}`)
           .as("ranking_page_reach_rows");
 
   const [row] = await db
     .select({
       top10: sql`COUNT(*) FILTER (WHERE ${reachRows.bestPosition} <= 10)`,
-      total: sql`COUNT(*)`,
     })
     .from(reachRows)
     .execute();
 
-  return row as PageReachRow | undefined;
+  /* One after the other: the caller bounds how many queries run at once. */
+  const [all] = await (
+    country === "all"
+      ? db
+          .select({ total: sql`COUNT(DISTINCT ${gscDailyPage.pageUrl})` })
+          .from(gscDailyPage)
+          .where(inWindow)
+      : db
+          .select({
+            total: sql`COUNT(DISTINCT ${gscDailyPageCountry.pageUrl})`,
+          })
+          .from(gscDailyPageCountry)
+          .where(inWindow)
+  ).execute();
+
+  return { ...row!, total: all!.total };
 }
 
 /**
