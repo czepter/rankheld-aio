@@ -164,6 +164,7 @@ const TABLES = [
   "backlink_snapshots",
   "backlink_archive_runs",
   "research_search_answers",
+  "page_targets",
 ] as const;
 
 /**

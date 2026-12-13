@@ -1459,6 +1459,32 @@ export const pages = pgTable(
   }),
 );
 
+/**
+ * The one main keyword (and optional place) a page is meant to be found for.
+ * Only what the owner confirmed is stored here; suggestions are computed on
+ * read (RANKH-84).
+ */
+export const pageTargets = pgTable(
+  "page_targets",
+  {
+    ...idColumns("page_targets"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    keyword: text("keyword").notNull(),
+    /** Free text in the language of the page, e.g. a town. */
+    place: text("place"),
+    ...timestamps,
+  },
+  (table) => ({
+    pageUnique: uniqueIndex("page_targets_page_unique").on(table.pageId),
+    projectIdx: index("page_targets_project_idx").on(table.projectId),
+  }),
+);
+
 // Page state events hypertable (append-only time-series)
 export const pageStateEvents = pgTable("page_state_events", {
   pageId: integer("page_id")

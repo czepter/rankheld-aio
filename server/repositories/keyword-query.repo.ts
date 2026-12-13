@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -305,4 +305,27 @@ export async function countWithoutTarget(
   `)) as unknown as { count: number; example: string | null }[];
 
   return rows[0] ?? { count: 0, example: null };
+}
+
+/** Search queries assigned to one of these pages, most recently seen first. */
+export async function listByTargetPageIds(
+  projectId: number,
+  pageIds: number[],
+): Promise<{ pageId: number; query: string }[]> {
+  if (pageIds.length === 0) return [];
+  const rows = await db
+    .select({
+      pageId: keywordQueries.targetPageId,
+      query: keywordQueries.query,
+    })
+    .from(keywordQueries)
+    .where(
+      and(
+        eq(keywordQueries.projectId, projectId),
+        inArray(keywordQueries.targetPageId, pageIds),
+      ),
+    )
+    .orderBy(desc(keywordQueries.lastSeenDate), asc(keywordQueries.id));
+
+  return rows.map((row) => ({ pageId: row.pageId!, query: row.query }));
 }
