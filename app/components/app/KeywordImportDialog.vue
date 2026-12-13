@@ -3,7 +3,7 @@
  * "Keywords hinzufügen" in three steps: lines or a CSV file, the check before
  * anything is written, and what happened.
  */
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 
 import AppPaidActionConfirm from "~/components/app/PaidActionConfirm.vue";
 import { usePaidAction, type PaidAction } from "~/composables/usePaidAction";
@@ -115,6 +115,11 @@ watch(
     }, 500);
   },
 );
+
+onBeforeUnmount(() => {
+  clearTimeout(timer);
+  latest += 1;
+});
 
 const paid = usePaidAction({
   projectId: props.projectId,

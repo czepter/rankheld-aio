@@ -91,6 +91,21 @@ describe("keyword import dialog", () => {
     expect(imported(page)).toHaveLength(0);
   });
 
+  it("asks for no preview once it is gone", async () => {
+    const page = await mountDialog(
+      answers({ expectedUsd: 0.09, maxUsd: 0.11, units: 1 }),
+    );
+    const box = page.all((node) => node.tag === "textarea")[0]!;
+    await page.fire(box, "onInput", { target: { value: "a" } });
+
+    page.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+
+    expect(page.calls.filter((call) => call.url.endsWith("preview"))).toEqual(
+      [],
+    );
+  });
+
   it("imports with metrics for the confirmed ceiling", async () => {
     const page = await mountDialog(
       answers({ expectedUsd: 0.09, maxUsd: 0.11, units: 1 }),

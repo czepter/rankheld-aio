@@ -189,10 +189,12 @@ export async function mountPage(
     render: () =>
       vue.h(vue.Suspense, null, { default: () => vue.h(page, props) }),
   };
+  let mounted: { unmount: () => void } | undefined;
   const root = mount(
     host,
     () => ({}),
     (app) => {
+      mounted = app;
       app.config.globalProperties.$t = germanT as never;
       app.config.warnHandler = () => {};
       for (const [name, stub] of Object.entries(STUBS)) {
@@ -205,6 +207,7 @@ export async function mountPage(
   const all = (test: (node: TestNode) => boolean) => findAll(root, test);
   return {
     root,
+    unmount: () => mounted!.unmount(),
     calls,
     route,
     all,
