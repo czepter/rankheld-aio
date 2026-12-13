@@ -1,6 +1,7 @@
 /* The brand against non-brand table of the Search Console overview. */
 import type { BrandSplitPoint } from "~~/shared/types/gsc-brand";
 import { previousIsoWindow, shiftIsoDay } from "./iso-day";
+import { localeTag, percentSign } from "./locale-tag";
 import {
   deltaTone,
   formatPercentDelta,
@@ -84,12 +85,6 @@ export type SplitRow = {
   brand: SplitCell;
 };
 
-const number = (value: number, digits = 0) =>
-  value.toLocaleString("de-DE", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-
 const relative = (now: number, before: number | undefined) =>
   before ? ((now - before) / before) * 100 : null;
 
@@ -112,7 +107,14 @@ export function splitRows(
   t: DeltaTranslate,
   current: readonly BrandSplitPoint[],
   previous: readonly BrandSplitPoint[] | null,
+  locale = "de",
 ): SplitRow[] {
+  const number = (value: number, digits = 0) =>
+    value.toLocaleString(localeTag(locale), {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+  const percent = (delta: number) => formatPercentDelta(delta, locale);
   const now = {
     brand: segmentTotals(current, "brand"),
     nonBrand: segmentTotals(current, "nonBrand"),
@@ -145,7 +147,7 @@ export function splitRows(
   return [
     row("share", (segment) => ({
       value: clicks
-        ? `${Math.round((now[segment].clicks / clicks) * 100)} %`
+        ? `${Math.round((now[segment].clicks / clicks) * 100)}${percentSign(locale)}`
         : "—",
       change: null,
       tone: "neutral",
@@ -154,7 +156,7 @@ export function splitRows(
       cell(
         number(now[segment].clicks),
         relative(now[segment].clicks, before?.[segment].clicks),
-        formatPercentDelta,
+        percent,
         { digits: 1 },
       ),
     ),
@@ -162,15 +164,17 @@ export function splitRows(
       cell(
         number(now[segment].impressions),
         relative(now[segment].impressions, before?.[segment].impressions),
-        formatPercentDelta,
+        percent,
         { digits: 1 },
       ),
     ),
     row("ctr", (segment) =>
       cell(
-        now[segment].ctr === null ? "—" : `${number(now[segment].ctr!, 2)} %`,
+        now[segment].ctr === null
+          ? "—"
+          : `${number(now[segment].ctr!, 2)}${percentSign(locale)}`,
         difference(segment, (totals) => totals.ctr),
-        (delta) => formatPointDelta(t, delta),
+        (delta) => formatPointDelta(t, delta, locale),
       ),
     ),
     row("position", (segment) =>
@@ -179,7 +183,7 @@ export function splitRows(
           ? "—"
           : number(now[segment].position!, 1),
         difference(segment, (totals) => totals.position),
-        (delta) => formatPositionDelta(t, delta),
+        (delta) => formatPositionDelta(t, delta, locale),
         { lowerIsBetter: true, digits: 1 },
       ),
     ),

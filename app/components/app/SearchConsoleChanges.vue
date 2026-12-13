@@ -25,7 +25,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ dimension: [value: string] }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const largest = computed(() =>
   largestChange([...(props.data?.gained ?? []), ...(props.data?.lost ?? [])]),
@@ -39,6 +39,7 @@ const columns = computed(() =>
       largest: largest.value,
       domain: props.domain,
       brandSpec: props.brandSpec,
+      locale: locale.value,
     }),
   })),
 );

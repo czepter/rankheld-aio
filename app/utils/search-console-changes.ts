@@ -7,6 +7,7 @@ import {
   classifyBrand,
   type BrandMatchSpec,
 } from "~~/shared/utils/brand-match";
+import { localeTag } from "./locale-tag";
 import { displayProjectRelativeUrl } from "./prototype-format";
 
 export type ChangeTag = "new" | "dropped" | "brand";
@@ -24,16 +25,6 @@ export type ChangeListRow = {
   pct: number;
 };
 
-const count = (value: number) => value.toLocaleString("de-DE");
-
-const position = (value: number | null) =>
-  value === null
-    ? "–"
-    : value.toLocaleString("de-DE", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      });
-
 export function changeRows(
   rows: readonly GscChangeRow[],
   options: {
@@ -42,9 +33,19 @@ export function changeRows(
     domain: string;
     /** Null while no brand term or rule exists: then nothing is tagged. */
     brandSpec: BrandMatchSpec | null;
+    locale?: string;
   },
 ): ChangeListRow[] {
   const { dimension, largest, domain, brandSpec } = options;
+  const tag = localeTag(options.locale ?? "de");
+  const count = (value: number) => value.toLocaleString(tag);
+  const position = (value: number | null) =>
+    value === null
+      ? "–"
+      : value.toLocaleString(tag, {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        });
   return rows.map((row) => {
     const tags: ChangeTag[] = [];
     if (row.state !== "existing") tags.push(row.state);

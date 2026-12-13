@@ -12,20 +12,20 @@ import {
   type GscPeriod,
 } from "~/utils/gsc-period";
 import { comparisonRange } from "~/utils/brand-split";
+import { localeTag, percentSign } from "~/utils/locale-tag";
 import { noteMarks, type OverviewNote } from "~/utils/overview-notes";
 import { displayDomain } from "~/utils/prototype-format";
 import { projectPagePath } from "~/utils/project-page-paths";
-import { formatShortDay } from "~/utils/rh-chart";
+import { formatAxisDay, formatShortDay } from "~/utils/rh-chart";
 import {
   clicksPerDay,
   extraKpis,
   positionBars,
-  rangeLabel,
   searchConsoleStrip,
   topPageRows,
   type QueryInsights,
 } from "~/utils/search-console-section";
-import { sectionState, stateText } from "~/utils/section-state";
+import { sectionState, type SectionState } from "~/utils/section-state";
 import { withStrikingDistanceDefaultRange } from "~/utils/striking-distance-filters";
 import {
   normalizeProjectPerformanceFilters,
@@ -303,11 +303,19 @@ const countryTitle = computed(() =>
 /* ── KPI strips ────────────────────────────────────────────────────────── */
 
 const kpis = computed(() =>
-  searchConsoleStrip(t, overviewState.value, overview.value, filters.value),
+  searchConsoleStrip(
+    t,
+    overviewState.value,
+    overview.value,
+    filters.value,
+    locale.value,
+  ),
 );
 
 const extras = computed(() =>
-  overview.value ? extraKpis(overview.value, filters.value) : [],
+  overview.value
+    ? extraKpis(t, overview.value, filters.value, locale.value)
+    : [],
 );
 
 /* ── Brand split, or the unsplit clicks while there is none ────────────── */
@@ -331,22 +339,31 @@ const clickRows = computed(() =>
   [...trend.value].sort((a, b) => b.date.localeCompare(a.date)),
 );
 
-const count = (value: number) => value.toLocaleString("de-DE");
+const tag = computed(() => localeTag(locale.value));
+const count = (value: number) => value.toLocaleString(tag.value);
 
 /** For the ratios (0 to 1) of the overview and query-insights answers. */
 const percent = (ratio: number) =>
-  `${(ratio * 100).toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`;
+  `${(ratio * 100).toLocaleString(tag.value, { maximumFractionDigits: 1 })}${percentSign(locale.value)}`;
 
 const decimal = (value: number) =>
-  value.toLocaleString("de-DE", {
+  value.toLocaleString(tag.value, {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   });
 
 /* ── Lists ─────────────────────────────────────────────────────────────── */
 
+/** What a block says instead of its content while it is not ready. */
+const stateNotice = (state: Exclude<SectionState, "ready">) =>
+  t(state === "failed" ? "searchConsole.loadFailed" : "searchConsole.loading");
+
 const bars = computed(() => {
-  const rows = positionBars(insights.value?.positionBuckets ?? []);
+  const rows = positionBars(
+    t,
+    insights.value?.positionBuckets ?? [],
+    locale.value,
+  );
   const largest = Math.max(0, ...rows.map((row) => row.values[0]!));
   return rows.map((row) => ({
     key: row.key,
@@ -357,38 +374,44 @@ const bars = computed(() => {
   }));
 });
 const barsNotice = computed(() => {
-  if (insightsState.value !== "ready") return stateText(insightsState.value);
-  return insights.value!.totalQueries === 0 ? "Keine Daten." : null;
+  if (insightsState.value !== "ready") return stateNotice(insightsState.value);
+  return insights.value!.totalQueries === 0 ? t("searchConsole.noData") : null;
 });
 
-const longDay = new Intl.DateTimeFormat("de-DE", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  timeZone: "UTC",
-});
+const longDay = (isoDay: string) =>
+  new Intl.DateTimeFormat(tag.value, {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${isoDay}T00:00:00Z`));
 /* Named only when the server's 90-day limit cut the period. */
 const barsSubtitle = computed(() => {
   const from = insights.value?.scannedFrom;
   return from && from > filters.value.startDate
-    ? `Daten ab ${longDay.format(new Date(`${from}T00:00:00Z`))}`
+    ? t("searchConsole.dataFrom", { date: longDay(from) })
     : undefined;
 });
 
 const topPages = computed(() =>
   pagesState.value === "ready"
-    ? topPageRows(pagesRequest.data.value!.pages, domainName.value)
+    ? topPageRows(
+        pagesRequest.data.value!.pages,
+        domainName.value,
+        t,
+        locale.value,
+      )
     : [],
 );
 const pagesNotice = computed(() => {
-  if (pagesState.value !== "ready") return stateText(pagesState.value);
-  return topPages.value.length === 0 ? "Keine Daten." : null;
+  if (pagesState.value !== "ready") return stateNotice(pagesState.value);
+  return topPages.value.length === 0 ? t("searchConsole.noData") : null;
 });
 
 const opportunities = computed(() => insights.value?.opportunities ?? []);
 const opportunitiesNotice = computed(() => {
-  if (insightsState.value !== "ready") return stateText(insightsState.value);
-  return opportunities.value.length === 0 ? "Keine Chancen." : null;
+  if (insightsState.value !== "ready") return stateNotice(insightsState.value);
+  return opportunities.value.length === 0 ? t("searchConsole.noChances") : null;
 });
 
 /* ── Links: each carries the page's current filter ─────────────────────── */
@@ -452,12 +475,12 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
     </RhPageHeader>
 
     <RhCard v-if="!connected" class="mt-[30px] text-sm text-fg-2">
-      Search Console nicht verbunden.
+      {{ $t("searchConsole.notConnected") }}
       <NuxtLink
         :to="localePath(`${projectBase}/settings/search-console`)"
         class="rh-link"
       >
-        Verbinden
+        {{ $t("searchConsole.connect") }}
       </NuxtLink>
     </RhCard>
 
@@ -550,7 +573,16 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
               rebuilding ? $t('searchConsole.split.rebuilding') : undefined
             "
             :state="overviewState"
-            :empty-text="trend.length === 0 ? 'Keine Daten.' : null"
+            :empty-text="trend.length === 0 ? t('searchConsole.noData') : null"
+            :chart-label="$t('searchConsole.chartView')"
+            :table-label="$t('searchConsole.tableView')"
+            :table-region-label="
+              t('searchConsole.asTable', {
+                title: t('searchConsole.clicksPerDay'),
+              })
+            "
+            :loading-text="$t('searchConsole.loading')"
+            :failed-text="$t('searchConsole.loadFailed')"
           >
             <template #chart>
               <RhLineChart
@@ -559,29 +591,41 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
                 :series="[
                   {
                     key: 'clicks',
-                    name: 'Klicks',
+                    name: t('searchConsole.kpi.clicks'),
                     color: 'blue',
                     points: clickPoints,
                   },
                 ]"
                 :marks="marks"
                 axis="count"
-                :summary="`Klicks pro Tag ${rangeLabel(filters)}`"
+                :locale="locale"
+                :summary="
+                  t('searchConsole.clicksRange', {
+                    from: formatAxisDay(filters.startDate, locale),
+                    to: formatAxisDay(filters.endDate, locale),
+                  })
+                "
               />
             </template>
             <template #table>
               <table class="rh-table">
                 <thead>
                   <tr>
-                    <th>Tag</th>
-                    <th class="text-right">Klicks</th>
-                    <th class="text-right">Impressionen</th>
-                    <th class="text-right">CTR</th>
+                    <th>{{ $t("searchConsole.split.day") }}</th>
+                    <th class="text-right">
+                      {{ $t("searchConsole.kpi.clicks") }}
+                    </th>
+                    <th class="text-right">
+                      {{ $t("searchConsole.kpi.impressions") }}
+                    </th>
+                    <th class="text-right">
+                      {{ $t("searchConsole.kpi.ctr") }}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="row in clickRows" :key="row.date">
-                    <td>{{ formatShortDay(row.date) }}</td>
+                    <td>{{ formatShortDay(row.date, locale) }}</td>
                     <td class="text-right">{{ count(row.clicks) }}</td>
                     <td class="text-right">{{ count(row.impressions) }}</td>
                     <td class="text-right">
@@ -596,7 +640,7 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
             v-if="notesRequest.error.value && overviewState === 'ready'"
             class="mt-3 text-[13px] text-fg-2"
           >
-            Die Notizen konnten nicht geladen werden.
+            {{ $t("searchConsole.notesFailed") }}
           </p>
         </div>
       </template>
@@ -696,17 +740,23 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
             v-else
             class="mt-3.5 overflow-x-auto"
             role="region"
-            aria-label="Chancen als Tabelle"
+            :aria-label="
+              t('searchConsole.asTable', { title: t('searchConsole.chances') })
+            "
             tabindex="0"
           >
             <table class="rh-table">
               <thead>
                 <tr>
-                  <th>Suchanfrage</th>
-                  <th class="text-right">Impressionen</th>
-                  <th class="text-right">CTR</th>
-                  <th class="text-right">Ø CTR im Rang</th>
-                  <th class="text-right">Position</th>
+                  <th>{{ $t("searchConsole.query") }}</th>
+                  <th class="text-right">
+                    {{ $t("searchConsole.kpi.impressions") }}
+                  </th>
+                  <th class="text-right">{{ $t("searchConsole.kpi.ctr") }}</th>
+                  <th class="text-right">
+                    {{ $t("searchConsole.bucketCtr") }}
+                  </th>
+                  <th class="text-right">{{ $t("searchConsole.position") }}</th>
                 </tr>
               </thead>
               <tbody>

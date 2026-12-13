@@ -5,6 +5,7 @@ import * as brandSplit from "../utils/brand-split";
 import * as countryArticle from "../utils/country-article";
 import * as gscPeriod from "../utils/gsc-period";
 import * as isoDay from "../utils/iso-day";
+import * as localeTag from "../utils/locale-tag";
 import * as overviewNotes from "../utils/overview-notes";
 import * as projectPagePaths from "../utils/project-page-paths";
 import * as performanceFilters from "../utils/project-performance-filters";
@@ -19,7 +20,7 @@ import * as brandMatch from "../../shared/utils/brand-match";
 import * as countryNames from "../../shared/utils/country-names";
 import * as queryPaths from "../../shared/utils/project-keyword-query-paths";
 import { loadSfc, renderToString, vue } from "../test/load-sfc";
-import { germanT } from "../test/locale-t";
+import { englishT, germanT } from "../test/locale-t";
 
 const pagePath = "app/pages/project/[project]/search-console/index.vue";
 const source = readFileSync(pagePath, "utf8");
@@ -29,6 +30,7 @@ const modules = {
   "~/utils/country-article": countryArticle,
   "~/utils/gsc-period": gscPeriod,
   "~/utils/iso-day": isoDay,
+  "~/utils/locale-tag": localeTag,
   "~/utils/overview-notes": overviewNotes,
   "~/utils/project-page-paths": projectPagePaths,
   "~/utils/project-performance-filters": performanceFilters,
@@ -184,7 +186,9 @@ async function renderPage({
   overrides = {},
   connected = true,
   pending = [] as string[],
+  locale = "de" as "de" | "en",
 } = {}) {
+  const t = locale === "en" ? englishT : germanT;
   const requests: string[] = [];
   const data = { ...answers, ...overrides } as Record<string, unknown>;
   const globals = {
@@ -196,7 +200,7 @@ async function renderPage({
     createError: (error: unknown) => error,
     useRoute: () => ({ params: { project: "c1" }, query }),
     useRouter: () => ({ replace: () => {} }),
-    useI18n: () => ({ t: germanT, locale: vue.ref("de") }),
+    useI18n: () => ({ t, locale: vue.ref(locale) }),
     useLocalePath: () => (path: string) => path,
     useProjectData: async () => ({
       projects: vue.ref([
@@ -228,7 +232,7 @@ async function renderPage({
       vue.h(vue.Suspense, null, { default: () => vue.h(Page as never) }),
   });
   const Page = await load(pagePath);
-  app.config.globalProperties.$t = germanT as never;
+  app.config.globalProperties.$t = t as never;
   for (const [name, file] of [
     ["AppSearchConsoleChanges", "app/SearchConsoleChanges"],
     ["AppBrandSplitCard", "app/BrandSplitCard"],
@@ -239,15 +243,43 @@ async function renderPage({
   ] as const) {
     app.component(name, await load(`app/components/${file}.vue`));
   }
-  app.component("NuxtLink", stub("a", "to"));
+  app.component("NuxtLink", stub("a", "to", "aria-label"));
   app.component("RhPageHeader", stub("header", "title", "description"));
   app.component("RhCard", stub("section"));
-  app.component("RhChartCard", stub("figure", "title", "subtitle"));
-  app.component("RhKpiStrip", (props: { kpis: { label: string }[] }) =>
-    vue.h(
-      "dl",
-      props.kpis.map((kpi) => vue.h("dt", kpi.label)),
-    ),
+  app.component("RhChartCard", await load("app/components/rh/RhChartCard.vue"));
+  app.component("RhSegToggle", stub("seg", "chartLabel", "tableLabel"));
+  app.component(
+    "RhKpiStrip",
+    (props: {
+      kpis: {
+        label: string;
+        value: string;
+        unit?: string;
+        change: string | null;
+        note?: string;
+        info?: string;
+        infoLabel?: string;
+      }[];
+    }) =>
+      vue.h(
+        "dl",
+        props.kpis.map((kpi) =>
+          vue.h(
+            "dt",
+            [
+              kpi.label,
+              kpi.value,
+              kpi.unit,
+              kpi.change,
+              kpi.note,
+              kpi.info,
+              kpi.infoLabel,
+            ]
+              .filter(Boolean)
+              .join(" | "),
+          ),
+        ),
+      ),
   );
   app.component("RhLineChart", stub("chart", "summary"));
   app.component("AppFilterSelect", stub("select-stub", "label"));
@@ -424,6 +456,78 @@ describe("Search Console overview", () => {
 
     expect(html).toContain("Daten ab 10.09.2026");
     expect(whole).not.toContain("Daten ab");
+  });
+
+  it("reads in English, with English numbers and dates", async () => {
+    const { html } = await renderPage({
+      locale: "en",
+      query: { startDate: "2026-01-01", endDate: "2026-12-09" },
+      overrides: {
+        "query-insights": {
+          ...(answers["query-insights"] as object),
+          positionBuckets: [
+            { bucket: "top3", queries: 4, clicks: 2840, impressions: 9000 },
+            { bucket: "top51plus", queries: 1, clicks: 1, impressions: 40 },
+          ],
+        },
+      },
+    });
+
+    for (const text of [
+      "Total keywords | 3,184 | +212",
+      "Total pages",
+      "Clicks | 6,420 | +6.8%",
+      "Search queries in the top 10",
+      "About Keywords top 1",
+      "Clicks per day, brand and non-brand",
+      "Data from 10/09/2026",
+      "over 50",
+      "Clicks by position",
+      "Position 1–3: 2,840 clicks",
+      "Position over 50: 1 click",
+      "Position 5.9",
+      "Chances as a table",
+      "Search query",
+      "Avg. CTR at this rank",
+      "6,110",
+      "1.4%",
+      "Clicks 142 → 214",
+      "Position – → 4.9",
+    ]) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toMatch(
+      /Klicks|Seiten|Suchanfrage|Impressionen|Keine|Daten|gesamt|über|Chancen|Tabelle|Diagramm|Erklärung/,
+    );
+  });
+
+  it.each([
+    ["unsplit clicks", { "search-console/brand-split": undefined }],
+    ["no data", { overview: overview([]), pages: { pages: [] } }],
+  ])("has no German left with %s", async (_name, overrides) => {
+    const { html } = await renderPage({ locale: "en", overrides });
+
+    expect(html).toContain("Clicks per day");
+    expect(html).not.toMatch(
+      /Klicks|Seiten|Impressionen|Keine|gesamt|Tabelle|Diagramm|Lädt|Notizen/,
+    );
+  });
+
+  it("says in English what is loading and what failed", async () => {
+    const { html } = await renderPage({
+      locale: "en",
+      pending: ["query-insights", "pages"],
+    });
+
+    expect(html).toContain("Loading …");
+    expect(html).not.toContain("Lädt");
+  });
+
+  it("says in English that Search Console is not connected", async () => {
+    const { html } = await renderPage({ locale: "en", connected: false });
+
+    expect(html).toContain("Search Console is not connected.");
+    expect(html).toContain("Connect");
   });
 
   it("offers no search type or device filter", () => {

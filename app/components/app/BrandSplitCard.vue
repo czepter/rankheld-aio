@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /* Clicks per day of brand and non-brand searches, with both side by side. */
 import { splitRows, type SplitRow } from "~/utils/brand-split";
+import { localeTag } from "~/utils/locale-tag";
 import { listDays, formatShortDay } from "~/utils/rh-chart";
 import { DELTA_TONE_CLASS } from "~/utils/rh-delta";
 import type { NoteMark } from "~/utils/overview-notes";
@@ -17,13 +18,15 @@ const props = defineProps<{
   marks?: NoteMark[];
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const count = (value: number) => value.toLocaleString(localeTag(locale.value));
 
 const rows = computed(() =>
   splitRows(
     t,
     props.split.series,
     props.previous?.status === "ready" ? props.previous.series : null,
+    locale.value,
   ),
 );
 
@@ -51,7 +54,7 @@ const series = computed(() => {
 const withoutQuery = computed(() => {
   const { propertyClicks, brandClicks, nonBrandClicks } = props.split.totals;
   const rest = propertyClicks - brandClicks - nonBrandClicks;
-  return rest > 0 ? rest.toLocaleString("de-DE") : null;
+  return rest > 0 ? count(rest) : null;
 });
 
 const days = computed(() =>
@@ -62,7 +65,15 @@ const label = (row: SplitRow) => t(`searchConsole.split.rows.${row.key}`);
 </script>
 
 <template>
-  <RhChartCard :title="$t('searchConsole.split.title')" state="ready">
+  <RhChartCard
+    :title="$t('searchConsole.split.title')"
+    state="ready"
+    :chart-label="$t('searchConsole.chartView')"
+    :table-label="$t('searchConsole.tableView')"
+    :table-region-label="
+      t('searchConsole.asTable', { title: t('searchConsole.split.title') })
+    "
+  >
     <template #chart>
       <div
         class="grid items-start gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_440px]"
@@ -74,6 +85,7 @@ const label = (row: SplitRow) => t(`searchConsole.split.rows.${row.key}`);
           :marks="marks"
           axis="count"
           :height="300"
+          :locale="locale"
           :summary="$t('searchConsole.split.summary')"
         />
         <div class="min-w-0">
@@ -147,12 +159,12 @@ const label = (row: SplitRow) => t(`searchConsole.split.rows.${row.key}`);
         </thead>
         <tbody>
           <tr v-for="point in days" :key="point.date">
-            <td>{{ formatShortDay(point.date) }}</td>
+            <td>{{ formatShortDay(point.date, locale) }}</td>
             <td class="text-right">
-              {{ point.nonBrand.clicks.toLocaleString("de-DE") }}
+              {{ count(point.nonBrand.clicks) }}
             </td>
             <td class="text-right">
-              {{ point.brand.clicks.toLocaleString("de-DE") }}
+              {{ count(point.brand.clicks) }}
             </td>
           </tr>
         </tbody>

@@ -8,13 +8,11 @@ import type {
 import {
   fullStop,
   clicksPerDay,
-  EMPTY_PERIOD,
   extraKpis,
   LOSSES_VIEW,
   positionBars,
   queryView,
   searchConsoleStrip,
-  TOP10_INFO,
   topPageRows,
 } from "./search-console-section";
 import { germanT } from "../test/locale-t";
@@ -94,7 +92,9 @@ describe("Search Console KPI strip", () => {
       ["Ø Position", "12,4", "0,8 besser"],
       ["Suchanfragen in den Top 10", "128", "+11"],
     ]);
-    expect(kpis[4]!.info).toBe(TOP10_INFO);
+    expect(kpis[4]!.info).toBe(
+      "An mindestens einem Tag im Zeitraum auf Position 10 oder besser.",
+    );
     expect(kpis[4]!.tone).toBe("better");
   });
 
@@ -148,7 +148,7 @@ describe("Search Console KPI strip", () => {
       ["loading", null, "Lädt …"],
       ["failed", null, "Konnte nicht geladen werden."],
       ["failed", overview(), "Konnte nicht geladen werden."],
-      ["ready", overview({ trend: [] }), EMPTY_PERIOD],
+      ["ready", overview({ trend: [] }), "Keine Daten."],
     ] as const) {
       const kpis = searchConsoleStrip(germanT, state, data, window);
       expect(kpis).toHaveLength(5);
@@ -164,7 +164,7 @@ describe("Search Console KPI strip", () => {
 describe("further counts", () => {
   it("keeps the seven counts no other page has, with real changes", () => {
     expect(
-      extraKpis(overview(), window).map((kpi) => [
+      extraKpis(germanT, overview(), window).map((kpi) => [
         kpi.label,
         kpi.value,
         kpi.change,
@@ -182,7 +182,9 @@ describe("further counts", () => {
   });
 
   it("explains the best-day counts in the label's tooltip", () => {
-    expect(extraKpis(overview(), window).map((kpi) => kpi.info)).toEqual([
+    expect(
+      extraKpis(germanT, overview(), window).map((kpi) => kpi.info),
+    ).toEqual([
       undefined,
       "An mindestens einem Tag im Zeitraum.",
       "An mindestens einem Tag im Zeitraum.",
@@ -194,9 +196,9 @@ describe("further counts", () => {
   });
 
   it("drops every change when the comparison window is empty", () => {
-    expect(extraKpis(uncompared(), window).map((kpi) => kpi.change)).toEqual(
-      Array(7).fill(null),
-    );
+    expect(
+      extraKpis(germanT, uncompared(), window).map((kpi) => kpi.change),
+    ).toEqual(Array(7).fill(null));
   });
 
   it("draws each count over the window, a day without data being a gap", () => {
@@ -204,7 +206,7 @@ describe("further counts", () => {
       point("2026-11-26", { keywordsTop1: 4, newPages: 2 }),
       point("2026-11-28", { keywordsTop1: 6, newPages: 0 }),
     ];
-    const kpis = extraKpis(overview({ trend }), window);
+    const kpis = extraKpis(germanT, overview({ trend }), window);
     const spark = (key: string) => kpis.find((kpi) => kpi.key === key)?.spark;
     expect(spark("keywordsTop1")).toEqual([null, 4, null, 6, null]);
     expect(spark("newPages")).toEqual([null, 2, null, 0, null]);
@@ -228,7 +230,7 @@ describe("further counts", () => {
       newKeywordsTotal: 0,
       newPagesTotal: 0,
     });
-    expect(extraKpis(nothing, window)).toEqual([]);
+    expect(extraKpis(germanT, nothing, window)).toEqual([]);
   });
 });
 
@@ -245,6 +247,7 @@ describe("clicks per day and position", () => {
 
   it("draws the five position steps from their clicks", () => {
     const bars = positionBars(
+      germanT,
       ["top3", "top4to10", "top11to20", "top21to50", "top51plus"].map(
         (bucket, n) => ({ bucket, queries: 5, clicks: n, impressions: 9 }),
       ),
@@ -343,6 +346,7 @@ describe("top pages", () => {
         page("f", 1),
       ],
       "example.com",
+      germanT,
     );
 
     expect(rows.map((row) => row.id)).toEqual(["a", "b", "c", "d", "e"]);
@@ -355,7 +359,7 @@ describe("top pages", () => {
     expect(rows[1]!.pct).toBe(50);
     /* The position change is no click change and is not shown. */
     expect(rows.every((row) => !("change" in row))).toBe(true);
-    expect(topPageRows([page("zero", 0)], "example.com")).toEqual([]);
+    expect(topPageRows([page("zero", 0)], "example.com", germanT)).toEqual([]);
   });
 });
 

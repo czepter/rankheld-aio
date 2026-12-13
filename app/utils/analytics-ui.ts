@@ -10,6 +10,7 @@ import {
   type DeltaTone,
   type DeltaTranslate,
 } from "./rh-delta";
+import { localeTag } from "./locale-tag";
 import { listDays } from "./rh-chart";
 
 export type ApiError = {
@@ -70,9 +71,6 @@ export function analyticsErrorText(
 
 const zonedDay = (iso: string) =>
   iso.length === 10 ? new Date(`${iso}T12:00:00Z`) : new Date(iso);
-
-const localeTag = (locale: string) =>
-  locale.startsWith("en") ? "en-GB" : "de-DE";
 
 /** "02.12.2026" */
 export const formatDate = (iso: string, locale = "de") =>
