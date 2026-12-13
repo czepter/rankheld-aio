@@ -55,7 +55,7 @@ describe("dialogs and reused components", () => {
 
   it("shows a note's date as a day, not as an ISO string", () => {
     expect(template("app/components/app/AnnotationDetailModal.vue")).toContain(
-      "formatIsoDay(selectedAnnotation.date)",
+      "formatIsoDay(selectedAnnotation.date, locale)",
     );
   });
 });

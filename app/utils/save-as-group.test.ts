@@ -8,6 +8,7 @@ import {
   SAVE_GROUP_NO_TERM,
   SAVE_GROUP_TERM_TOO_LONG,
 } from "./save-as-group";
+import { germanT } from "../test/locale-t";
 
 const read = (path: string) =>
   readFileSync(resolve(import.meta.dirname, path), "utf8");
@@ -42,11 +43,9 @@ describe("saving the text filter as a group", () => {
       groupSaveErrorMessage({
         data: { statusMessage: "Gruppenname bereits vergeben" },
       }),
-    ).toBe("Eine Gruppe mit diesem Namen existiert bereits.");
+    ).toBe("detail.group.duplicateName");
     for (const error of [new Error("offline"), { data: {} }, null]) {
-      expect(groupSaveErrorMessage(error)).toBe(
-        "Die Gruppe konnte nicht gespeichert werden.",
-      );
+      expect(groupSaveErrorMessage(error)).toBe("detail.group.saveError");
     }
   });
 });
@@ -72,7 +71,7 @@ describe("the button on the query list", () => {
   it("is disabled with a visible reason", () => {
     expect(page).toContain(':disabled="saveGroupDraft.prefill === null"');
     expect(page).toContain('id="save-group-reason"');
-    expect(page).toContain("{{ saveGroupDraft.reason }}");
+    expect(page).toContain("{{ $t(saveGroupDraft.reason) }}");
   });
 
   it("returns the focus to the button when the dialog closes", () => {
@@ -92,8 +91,12 @@ describe("the button on the query list", () => {
   });
 
   it("says what the group does not keep", () => {
-    expect(page).toContain(
+    expect(page).toContain('$t("searchConsole.queries.notSaved")');
+    expect(germanT("searchConsole.queries.notSaved")).toBe(
       "Land und Zeitraum werden nicht in der Gruppe gespeichert.",
     );
+    /* The reasons are keys that exist. */
+    expect(germanT(SAVE_GROUP_NO_TERM)).toBe("Erst nach einem Begriff filtern");
+    expect(germanT(SAVE_GROUP_TERM_TOO_LONG)).toBe("Begriff ist zu lang");
   });
 });

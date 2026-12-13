@@ -327,11 +327,11 @@ export default withNuxt(
   {
     // Server code never calls `fetch` itself: a URL that came from a user goes
     // through `safeFetch` (server/infra/outbound), which checks every hop. The
-    // file exempted here calls a fixed first-party endpoint; its target is
+    // file exempted here calls a fixed first-party endpoint (the DataForSEO transport); its target is
     // configuration, not input.
     files: ["server/**/*.ts"],
     ignores: [
-      "server/workers/lib/serp/dataforseo.ts",
+      "server/infra/provider/dataforseo-http.ts",
       "server/test/**/*.ts",
       "**/__tests__/**",
       "**/*.test.ts",

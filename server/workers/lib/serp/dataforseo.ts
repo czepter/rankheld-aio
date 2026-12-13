@@ -13,8 +13,11 @@ import type {
   SerpFetchInput,
   SerpProvider,
   SerpResult,
+  SerpTaskPost,
+  RejectedVolumeGroup,
   VolumeFetchInput,
   VolumeResult,
+  VolumeTaskPost,
 } from "./provider";
 import {
   isSerpKeywordDevice,
@@ -22,20 +25,26 @@ import {
   type SerpKeywordUnit,
 } from "~~/shared/utils/serp-keyword-normalize";
 import { componentLogger } from "#server/infra/logger";
+import {
+  dataForSeoRequest,
+  readDataForSeoConfig,
+} from "#server/infra/provider/dataforseo-http";
+import { toProviderError } from "#server/services/provider/transport-errors";
 
 const log = componentLogger("serp");
 
 /**
- * DataForSEO backend — the only vendor-specific file (see the DataForSEO spec).
- * Tracking uses the standard queue + postback; the live endpoint serves only
- * on-demand PAA research. Credentials are account-wide (HTTP Basic), read from
- * the environment because the worker runs as a standalone bundle without Nuxt
- * runtimeConfig.
+ * DataForSEO backend: the body builders and parsers of the vendor. Rank
+ * tracking uses the standard queue + postback. Live (synchronous) calls exist
+ * only behind the provider gateway (`server/services/provider`, ADR-010), which
+ * uses the builders and parsers below. Every request, queued or live, is sent
+ * through `server/infra/provider/dataforseo-http.ts`, the one place that holds
+ * the credentials; the class in this file never touches `fetch` itself.
  */
 
-const SERP_TASK_POST_PATH = "/v3/serp/google/organic/task_post";
-const SERP_LIVE_PATH = "/v3/serp/google/organic/live/advanced";
-const VOLUME_TASK_POST_PATH =
+export const SERP_TASK_POST_PATH = "/v3/serp/google/organic/task_post";
+export const SERP_LIVE_PATH = "/v3/serp/google/organic/live/advanced";
+export const VOLUME_TASK_POST_PATH =
   "/v3/keywords_data/google_ads/search_volume/task_post";
 const SERP_TASKS_READY_PATH = "/v3/serp/google/organic/tasks_ready";
 const SERP_TASK_GET_PATH = "/v3/serp/google/organic/task_get/advanced";
@@ -570,7 +579,7 @@ export function parseSerpPayload(payload: unknown): SerpResult {
     spellCorrection,
     refinementChips,
     providerTaskId,
-    cost: asNumberOrNull(task?.cost) ?? 0,
+    cost: asNumberOrNull(task?.cost),
     unitKey: taskUnitKey(task),
     measuredDate: taskMeasuredDate(task),
     depthRequested: taskDepthRequested(task),
@@ -600,7 +609,7 @@ export function getTaskStatus(payload: unknown): {
  * A domain as both sides of own-domain matching spell it: punycode (what
  * `new URL().hostname` gives the project side), lower case, without `www.`.
  */
-function comparableDomain(domain: string): string {
+export function comparableDomain(domain: string): string {
   return (domainToASCII(domain) || domain.toLowerCase()).replace(/^www\./, "");
 }
 
@@ -836,16 +845,9 @@ function derivePostbackUrl(): string | null {
 
 function readConfig(): DataForSeoConfig {
   return {
-    login: process.env.DATAFORSEO_LOGIN ?? "",
-    password: process.env.DATAFORSEO_PASSWORD ?? "",
-    baseUrl: process.env.DATAFORSEO_BASE_URL ?? "https://api.dataforseo.com",
+    ...readDataForSeoConfig(),
     postbackUrl: derivePostbackUrl(),
   };
-}
-
-function authHeader(config: DataForSeoConfig): string {
-  const raw = `${config.login}:${config.password}`;
-  return `Basic ${Buffer.from(raw).toString("base64")}`;
 }
 
 /** Build the task_post body for SERP fetches (Standard queue + postback). */
@@ -931,32 +933,37 @@ export function buildVolumeTaskPostBody(
   });
 }
 
-function extractTaskIds(payload: unknown): { providerTaskId: string }[] {
-  const task =
-    isRecord(payload) && Array.isArray(payload.tasks) ? payload : null;
-  if (!task) return [];
-  return (task.tasks as unknown[])
-    .map((t) => (isRecord(t) ? asString(t.id) : ""))
-    .filter((id) => id.length > 0)
-    .map((providerTaskId) => ({ providerTaskId }));
-}
-
 /**
- * Same shape as extractTaskIds but keeps one entry PER SUBMITTED TASK (never
- * filters), so callers can correlate DataForSEO's response back to the input
+ * One entry PER SUBMITTED TASK (never filters), so callers can correlate DataForSEO's response back to the input
  * they submitted by array index — needed so serp-enqueue can log a
  * provider_task_id per dispatched unit even when some tasks in the batch
- * come back without an id.
+ * come back without an id. `costUsd` is the `cost` of the task_post answer,
+ * null when the provider left it out.
+ *
+ * Exported so every feature that posts paid tasks reads the answer the same
+ * way. Every task carries its own `status_code`. A task outside 2xxxx was refused
+ * (40210 for an empty balance, 40501 for a bad parameter): it has no accepted
+ * task id for us, whatever the envelope says, and is reported through
+ * `rejectedStatusCode`. A task without a `status_code` counts as accepted.
  */
-function extractSerpTaskIdsAligned(
-  payload: unknown,
-): { providerTaskId: string | null }[] {
+export function extractTaskPosts(payload: unknown): SerpTaskPost[] {
   const task =
     isRecord(payload) && Array.isArray(payload.tasks) ? payload : null;
   if (!task) return [];
   return (task.tasks as unknown[]).map((t) => {
     const id = isRecord(t) ? asString(t.id) : "";
-    return { providerTaskId: id.length > 0 ? id : null };
+    const statusCode = isRecord(t) ? asNumberOrNull(t.status_code) : null;
+    if (statusCode !== null && (statusCode < 20000 || statusCode >= 30000)) {
+      return {
+        providerTaskId: null,
+        costUsd: null,
+        rejectedStatusCode: statusCode,
+      };
+    }
+    return {
+      providerTaskId: id.length > 0 ? id : null,
+      costUsd: isRecord(t) ? asNumberOrNull(t.cost) : null,
+    };
   });
 }
 
@@ -969,61 +976,80 @@ export class DataForSeoSerpProvider
     this.config = { ...readConfig(), ...config };
   }
 
+  /**
+   * Every request goes through the shared transport, so a missing login or
+   * password raises `provider_not_configured` before anything is sent, and a
+   * timeout or an HTTP error arrives as a `ProviderError`.
+   */
   private async post(path: string, body: unknown): Promise<unknown> {
-    const response = await fetch(`${this.config.baseUrl}${path}`, {
-      method: "POST",
-      headers: {
-        Authorization: authHeader(this.config),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) {
-      throw new Error(
-        `DataForSEO ${path} failed: ${response.status} ${response.statusText}`,
-      );
+    try {
+      return await dataForSeoRequest("POST", path, body, {}, this.config);
+    } catch (error) {
+      throw toProviderError(error);
     }
-    return response.json();
   }
 
   private async get(path: string): Promise<unknown> {
-    const response = await fetch(`${this.config.baseUrl}${path}`, {
-      method: "GET",
-      headers: { Authorization: authHeader(this.config) },
-    });
-    if (!response.ok) {
-      throw new Error(
-        `DataForSEO ${path} failed: ${response.status} ${response.statusText}`,
-      );
+    try {
+      return await dataForSeoRequest("GET", path, undefined, {}, this.config);
+    } catch (error) {
+      throw toProviderError(error);
     }
-    return response.json();
   }
 
-  async enqueue(
-    inputs: SerpFetchInput[],
-  ): Promise<{ providerTaskId: string | null }[]> {
+  async enqueue(inputs: SerpFetchInput[]): Promise<SerpTaskPost[]> {
     if (inputs.length === 0) return [];
     const body = buildSerpTaskPostBody(inputs, this.config.postbackUrl);
     const payload = await this.post(SERP_TASK_POST_PATH, body);
-    return extractSerpTaskIdsAligned(payload);
+    return extractTaskPosts(payload);
   }
 
   parse(payload: unknown): SerpResult {
     return parseSerpPayload(payload);
   }
 
-  /** One-off SERP for PAA research, answered in the same request. */
-  async fetchPaaLive(input: PaaLiveInput): Promise<unknown> {
-    return this.post(SERP_LIVE_PATH, buildPaaLiveBody(input));
+  /** The accepted volume tasks. Use `enqueueVolumeDetailed` to see the refused groups. */
+  async enqueueVolume(inputs: VolumeFetchInput[]): Promise<VolumeTaskPost[]> {
+    return (await this.enqueueVolumeDetailed(inputs)).tasks;
   }
 
-  async enqueueVolume(
-    inputs: VolumeFetchInput[],
-  ): Promise<{ providerTaskId: string }[]> {
-    if (inputs.length === 0) return [];
+  /**
+   * Posts the volume groups and reports both sides: the accepted tasks (to
+   * record and charge) and the groups the provider refused inside an otherwise
+   * fine answer, with the task's own status code. A refused group costs nothing.
+   */
+  async enqueueVolumeDetailed(inputs: VolumeFetchInput[]): Promise<{
+    tasks: VolumeTaskPost[];
+    rejected: RejectedVolumeGroup[];
+  }> {
+    if (inputs.length === 0) return { tasks: [], rejected: [] };
     const body = buildVolumeTaskPostBody(inputs, this.config.postbackUrl);
     const payload = await this.post(VOLUME_TASK_POST_PATH, body);
-    return extractTaskIds(payload);
+    const answers = extractTaskPosts(payload);
+    // One task per location/language group, answered in request order.
+    const tasks: VolumeTaskPost[] = [];
+    const rejected: RejectedVolumeGroup[] = [];
+    body.forEach((group, index) => {
+      const answer = answers[index];
+      if (answer?.rejectedStatusCode !== undefined) {
+        rejected.push({
+          locationCode: group.location_code as number,
+          languageCode: group.language_code as string,
+          keywords: group.keywords as string[],
+          statusCode: answer.rejectedStatusCode,
+        });
+        return;
+      }
+      if (!answer?.providerTaskId) return;
+      tasks.push({
+        providerTaskId: answer.providerTaskId,
+        costUsd: answer.costUsd,
+        locationCode: group.location_code as number,
+        languageCode: group.language_code as string,
+        keywords: group.keywords as string[],
+      });
+    });
+    return { tasks, rejected };
   }
 
   parseVolume(payload: unknown): VolumeResult[] {
@@ -1117,17 +1143,11 @@ export type DataForSeoLanguageRaw = {
 };
 
 async function getJson(path: string): Promise<unknown> {
-  const config = readConfig();
-  const response = await fetch(`${config.baseUrl}${path}`, {
-    method: "GET",
-    headers: { Authorization: authHeader(config) },
-  });
-  if (!response.ok) {
-    throw new Error(
-      `DataForSEO ${path} failed: ${response.status} ${response.statusText}`,
-    );
+  try {
+    return await dataForSeoRequest("GET", path);
+  } catch (error) {
+    throw toProviderError(error);
   }
-  return response.json();
 }
 
 /** DataForSEO wraps every response in { tasks: [{ result: [...] }] }. */
@@ -1174,4 +1194,34 @@ export async function fetchDataForSeoLanguages(): Promise<
     .filter(
       (row) => row.languageCode.length > 0 && row.languageName.length > 0,
     );
+}
+
+const LABS_LOCATIONS_PATH = "/v3/dataforseo_labs/locations_and_languages";
+
+export type DataForSeoLabsCoverageRaw = {
+  locationCode: number;
+  languageCodes: string[];
+};
+
+/**
+ * The countries and languages the provider's research data (Labs) covers. A
+ * free reference call. One entry per location with at least one language.
+ */
+export async function fetchDataForSeoLabsCoverage(): Promise<
+  DataForSeoLabsCoverageRaw[]
+> {
+  const payload = await getJson(LABS_LOCATIONS_PATH);
+  return extractResultRows(payload)
+    .map((row) => ({
+      locationCode: asNumberOrNull(row.location_code) ?? 0,
+      languageCodes: (Array.isArray(row.available_languages)
+        ? row.available_languages
+        : []
+      )
+        .map((language) =>
+          isRecord(language) ? asString(language.language_code) : "",
+        )
+        .filter((code) => code.length > 0),
+    }))
+    .filter((row) => row.locationCode > 0 && row.languageCodes.length > 0);
 }

@@ -2,6 +2,7 @@ import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpMeasurements } from "#server/db/schema.postgres";
+import { visibleTo } from "#server/repositories/serp-day-withheld.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
@@ -94,6 +95,8 @@ export async function recordMeasuredResult(input: {
   measurement: NewSerpMeasurementRow;
   providerTaskId: string | null;
   measuredAt: Date;
+  /** The cost the retrieved result reported; null keeps the posted cost. */
+  costUsd?: number | null;
 }): Promise<void> {
   await db.transaction(async (tx) => {
     const accepted = await upsertMeasurement(input.measurement, tx);
@@ -106,7 +109,11 @@ export async function recordMeasuredResult(input: {
       tx,
     );
     if (input.providerTaskId) {
-      await serpTaskLogRepo.markRetrieved(input.providerTaskId, tx);
+      await serpTaskLogRepo.markRetrieved(
+        input.providerTaskId,
+        tx,
+        input.costUsd ?? null,
+      );
     }
   });
 }
@@ -119,11 +126,17 @@ export async function recordMeasuredResult(input: {
 export async function recordFailedResult(input: {
   measurement: NewSerpMeasurementRow;
   providerTaskId: string | null;
+  /** The cost the retrieved result reported; null keeps the posted cost. */
+  costUsd?: number | null;
 }): Promise<void> {
   await db.transaction(async (tx) => {
     await upsertMeasurement(input.measurement, tx);
     if (input.providerTaskId) {
-      await serpTaskLogRepo.markRetrieved(input.providerTaskId, tx);
+      await serpTaskLogRepo.markRetrieved(
+        input.providerTaskId,
+        tx,
+        input.costUsd ?? null,
+      );
     }
   });
 }
@@ -150,6 +163,7 @@ export async function listByUnitsInRange(
   serpKeywordIds: number[],
   from: string,
   to: string,
+  visibleToProject?: number,
 ): Promise<SerpMeasurementRow[]> {
   if (serpKeywordIds.length === 0) return [];
   return db
@@ -157,6 +171,11 @@ export async function listByUnitsInRange(
     .from(serpMeasurements)
     .where(
       and(
+        visibleTo(
+          visibleToProject,
+          serpMeasurements.serpKeywordId,
+          serpMeasurements.date,
+        ),
         inArray(serpMeasurements.serpKeywordId, serpKeywordIds),
         gte(serpMeasurements.date, from),
         lte(serpMeasurements.date, to),

@@ -27,6 +27,7 @@ import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
 import { jobLogger } from "../lib/job-logger";
 import { refreshProjectKeywordQueriesForProject } from "#server/services/gsc/keyword-queries-refresh";
+import { enqueueBrandRollup } from "#server/services/gsc/brand-rollup-enqueue";
 
 const GSC_LEVELS = new Set<GscLevel>([
   "daily",
@@ -261,6 +262,18 @@ export async function processGscBackfill(job: GscBackfillJob) {
       level === "daily_query_country"
     ) {
       await refreshProjectKeywordQueriesForProject(projectId);
+      // Brand / non-brand chart rollup: a full build when none exists yet,
+      // otherwise the days this level just wrote. The query x page level does
+      // not feed it.
+      if (level !== "daily_query_page") {
+        await enqueueBrandRollup({
+          projectId,
+          projectGscPropertyId,
+          startDate: startDateStr,
+          endDate: endDateStr,
+          triggeredBy: "gsc-backfill",
+        });
+      }
     }
 
     const completedBackfillLevels =

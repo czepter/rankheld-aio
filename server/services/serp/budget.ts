@@ -1,16 +1,11 @@
 import * as budgetLockRepo from "#server/repositories/budget-lock.repo";
 import * as projectRepo from "#server/repositories/project.repo";
 import { getAccountTrackingSettings } from "#server/services/account/tracking-settings";
-import { ServiceError } from "#server/services/errors";
 import {
   evaluateSerpBudget,
-  SERP_BUDGET_EXCEEDED_CODE,
   type SerpBudgetCheck,
 } from "~~/shared/utils/account-tracking";
-import {
-  SERP_FETCH_FREQUENCIES,
-  type SerpFetchFrequency,
-} from "~~/shared/utils/serp-fetch-frequency";
+import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import {
   forecastFromRows,
   listForecastRowsByProject,
@@ -20,28 +15,22 @@ import {
 /**
  * Monthly SERP budget of the account that owns a project.
  *
- * The budget is compared against the typical forecast summed over every
- * project the owner has. It only gates changes that raise the forecast
- * (new keywords, reactivation, a faster cadence); changes that keep or lower
- * it are always allowed, even when the account is already over its limit.
+ * The budget is planned, not enforced: it only warns, and only spend limits
+ * stop a paid action. The estimates of adding and of bulk changes compare it
+ * against the typical forecast summed over every project the owner has.
  *
  * Whose budget: always the project's OWNER, looked up from the project id.
- * The write paths take a project id, not an actor, so every caller — request
- * handlers, MCP tools, workers under `asSystem` — is held to the same limit,
- * and nobody can spend an owner's budget by acting on their project. The one
- * deliberate exception is the admin toggle `updateTrackedKeywordActive`,
- * which is an operator override and does not check.
  */
 
 /** A change to one project's tracking rows. */
 export type RowsChange = (rows: ForecastRow[]) => ForecastRow[];
 
 /**
- * Runs a budget check and the write that follows it as one unit per owner:
- * concurrent adds or raises for the same account queue up, so each check sees
- * the previous write. A project without an owner runs `fn` unlocked.
+ * Runs a tracking write as one unit per owner: concurrent adds or changes for
+ * the same account queue up, each in one transaction, so the second sees what
+ * the first wrote. A project without an owner runs `fn` unlocked.
  */
-export async function withBudgetLock<T>(
+export async function withOwnerLock<T>(
   projectId: number,
   fn: () => Promise<T>,
   context?: { userId: string },
@@ -59,11 +48,8 @@ export async function withBudgetLock<T>(
  */
 export async function checkSerpBudget(
   projectId: number,
-  /**
-   * Built only when the owner has a limit, so the common path stays cheap.
-   * Returns `null` when the change cannot raise the cost: nothing to check.
-   */
-  change: () => RowsChange | null | Promise<RowsChange | null>,
+  /** Built only when the owner has a budget, so the common path stays cheap. */
+  change: () => RowsChange | Promise<RowsChange>,
   context?: { userId: string },
 ): Promise<SerpBudgetCheck | null> {
   const userId =
@@ -75,7 +61,6 @@ export async function checkSerpBudget(
   if (monthlyBudgetUsd === null) return null;
 
   const apply = await change();
-  if (!apply) return null;
 
   const ownedIds = (await projectRepo.listByUser(userId)).map((p) => p.id);
   if (!ownedIds.includes(projectId)) ownedIds.push(projectId);
@@ -93,22 +78,6 @@ export async function checkSerpBudget(
 
   return evaluateSerpBudget(monthlyBudgetUsd, before, after);
 }
-
-export function assertWithinBudget(check: SerpBudgetCheck | null): void {
-  if (!check?.exceeds) return;
-  throw new ServiceError(409, "Monthly SERP budget exceeded", {
-    code: SERP_BUDGET_EXCEEDED_CODE,
-    limitUsd: check.limitUsd,
-    forecastBeforeUsd: check.forecastBeforeUsd,
-    forecastAfterUsd: check.forecastAfterUsd,
-  });
-}
-
-const FREQUENCY_RANK: Record<SerpFetchFrequency, number> = {
-  low: 0,
-  medium: 1,
-  high: 2,
-};
 
 /** Rows that become active tracked keywords of the given cadence. */
 export function addRowsChange(
@@ -149,20 +118,4 @@ export function patchRowsChange(
           }
         : row,
     );
-}
-
-/**
- * Whether `patch` could raise the cost of a row in this state. A cheap
- * pre-filter so pausing, regrouping and no-op writes never query anything.
- */
-export function patchCanRaiseCost(
-  row: { active: boolean; fetchFrequency: string },
-  patch: RowPatch,
-): boolean {
-  const activeAfter = patch.active ?? row.active;
-  if (!activeAfter) return false;
-  if (!row.active) return true;
-  const from = SERP_FETCH_FREQUENCIES.find((f) => f === row.fetchFrequency);
-  if (patch.fetchFrequency === undefined || from === undefined) return false;
-  return FREQUENCY_RANK[patch.fetchFrequency] > FREQUENCY_RANK[from];
 }

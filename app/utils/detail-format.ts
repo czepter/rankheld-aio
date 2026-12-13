@@ -1,30 +1,32 @@
-/* Formatting and shared classes of the detail pages. German number and date
-   format. Dates are pinned to a time zone, so the server and the browser print
-   the same text and hydration finds no difference. */
+/* Formatting and shared classes of the detail pages. Numbers and dates are
+   German unless a locale is passed. Dates are pinned to a time zone, so the
+   server and the browser print the same text and hydration finds no
+   difference. */
+import { localeDate, localeNumber, localeTag, percentSign } from "./locale-tag";
 import { formatPositionDelta, type DeltaTranslate } from "./rh-delta";
 
 const DISPLAY_TIME_ZONE = "Europe/Berlin";
 
-const dayFormatter = new Intl.DateTimeFormat("de-DE", {
+const dayFormat = localeDate({
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
   timeZone: "UTC",
 });
 
-const fullDayFormatter = new Intl.DateTimeFormat("de-DE", {
+const fullDayFormat = localeDate({
   dateStyle: "full",
   timeZone: "UTC",
 });
 
-const timestampDayFormatter = new Intl.DateTimeFormat("de-DE", {
+const timestampDayFormat = localeDate({
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
   timeZone: DISPLAY_TIME_ZONE,
 });
 
-const dateTimeFormatter = new Intl.DateTimeFormat("de-DE", {
+const dateTimeFormat = localeDate({
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
@@ -36,22 +38,23 @@ const dateTimeFormatter = new Intl.DateTimeFormat("de-DE", {
 const utcDay = (isoDay: string) => new Date(`${isoDay}T00:00:00.000Z`);
 
 const printed = (
-  formatter: Intl.DateTimeFormat,
+  format: (date: Date, locale: string) => string,
   date: Date,
   fallback: string,
-) => (Number.isNaN(date.getTime()) ? fallback : formatter.format(date));
+  locale: string,
+) => (Number.isNaN(date.getTime()) ? fallback : format(date, locale));
 
 /** "29.11.2026" from a calendar day; anything else comes back unchanged. */
-export const formatIsoDay = (isoDay: string) =>
-  printed(dayFormatter, utcDay(isoDay), isoDay);
+export const formatIsoDay = (isoDay: string, locale = "de") =>
+  printed(dayFormat, utcDay(isoDay), isoDay, locale);
 
 /** "Sonntag, 29. November 2026" */
-export const formatFullDay = (isoDay: string) =>
-  printed(fullDayFormatter, utcDay(isoDay), isoDay);
+export const formatFullDay = (isoDay: string, locale = "de") =>
+  printed(fullDayFormat, utcDay(isoDay), isoDay, locale);
 
 /** The day of a timestamp, "29.11.2026". */
-export const formatTimestampDay = (value: string) =>
-  printed(timestampDayFormatter, new Date(value), value);
+export const formatTimestampDay = (value: string, locale = "de") =>
+  printed(timestampDayFormat, new Date(value), value, locale);
 
 const isoTimestampDayFormatter = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
@@ -61,47 +64,58 @@ const isoTimestampDayFormatter = new Intl.DateTimeFormat("en-CA", {
 });
 
 /** The same day as `formatTimestampDay`, as "2026-11-29" for a date field. */
-export const timestampIsoDay = (value: string) =>
-  printed(isoTimestampDayFormatter, new Date(value), value);
+export const timestampIsoDay = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : isoTimestampDayFormatter.format(date);
+};
 
 /** "29.11.2026, 05:14" */
-export const formatDateTime = (value: string) =>
-  printed(dateTimeFormatter, new Date(value), value);
+export const formatDateTime = (value: string, locale = "de") =>
+  printed(dateTimeFormat, new Date(value), value, locale);
 
-const numberFormatter = (minimum: number, maximum: number) =>
-  new Intl.NumberFormat("de-DE", {
-    minimumFractionDigits: minimum,
-    maximumFractionDigits: maximum,
-  });
+const integer = localeNumber({ maximumFractionDigits: 0 });
+const oneDecimal = localeNumber({
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const upToOne = localeNumber({ maximumFractionDigits: 1 });
+const upToTwo = localeNumber({ maximumFractionDigits: 2 });
 
-const integer = numberFormatter(0, 0);
-const oneDecimal = numberFormatter(1, 1);
-const upToOne = numberFormatter(0, 1);
-const upToTwo = numberFormatter(0, 2);
-
-export const formatCount = (value: number) => integer.format(value);
+export const formatCount = (value: number, locale = "de") =>
+  integer(value, locale);
 
 /** An average position, "7,1". */
-export const formatAveragePosition = (value: number | null | undefined) =>
-  typeof value === "number" ? oneDecimal.format(value) : "—";
+export const formatAveragePosition = (
+  value: number | null | undefined,
+  locale = "de",
+) => (typeof value === "number" ? oneDecimal(value, locale) : "—");
 
 /** A percentage given as 0-100, without the sign: "5,2". */
-export const formatPercentNumber = (value: number) => upToTwo.format(value);
+export const formatPercentNumber = (value: number, locale = "de") =>
+  upToTwo(value, locale);
 
 /** A percentage given as 0-100, "5,2 %". */
-export const formatPercentValue = (value: number) =>
-  `${formatPercentNumber(value)} %`;
+export const formatPercentValue = (value: number, locale = "de") =>
+  `${formatPercentNumber(value, locale)}${percentSign(locale)}`;
 
-export const formatDecimal = (value: number) => upToOne.format(value);
+export const formatDecimal = (value: number, locale = "de") =>
+  upToOne(value, locale);
 
 /**
  * A rank change that is already signed for improvement (previous minus
  * current, positive = climbed), as the tracked-keyword payloads carry it.
  */
-export function formatRankChange(t: DeltaTranslate, change: number | null) {
+export function formatRankChange(
+  t: DeltaTranslate,
+  change: number | null,
+  locale = "de",
+) {
   if (change === null) return null;
-  const text = formatPositionDelta(t, -change);
-  return Number.isInteger(change) ? text.replace(",0 ", " ") : text;
+  const text = formatPositionDelta(t, -change, locale);
+  const noDecimal = localeTag(locale) === "de-DE" ? ",0 " : ".0 ";
+  return Number.isInteger(change) ? text.replace(noDecimal, " ") : text;
 }
 
 /** The path of a URL, for the short mono rows. */

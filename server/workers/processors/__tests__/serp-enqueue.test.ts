@@ -7,7 +7,37 @@ const mocks = vi.hoisted(() => ({
   enqueue: vi.fn(),
 }));
 
+// The spend guard has its own tests; here it lets every unit through.
+vi.mock("#server/services/serp/enqueue-spend", () => ({
+  createSkipCollector: () => ({
+    unitsSkipped: 0,
+    add: vi.fn(),
+    countUnit: vi.fn(),
+    flush: vi.fn(async () => undefined),
+  }),
+  planRankCheckBatch: async (batch: unknown[]) => ({
+    postable: batch,
+    payingProjects: undefined,
+    withhold: async () => undefined,
+    charged: async () => undefined,
+    markPosted: () => undefined,
+    settle: async () => undefined,
+    finish: async () => undefined,
+  }),
+}));
+
 vi.mock("#server/db", () => ({ db: mocks.db }));
+// The claim is one `UPDATE … RETURNING`; enqueue-same-day.itest.ts covers it.
+vi.mock("#server/repositories/serp-keyword.repo", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  claimForPost: vi.fn(async (ids: number[]) => ids),
+  releaseClaim: vi.fn(async () => undefined),
+}));
+// The cost ledger has its own integration test; here it must not touch the mocked db.
+vi.mock("#server/services/provider/task-ledger", () => ({
+  recordPostedSerpTasks: vi.fn(async () => ({ complete: true })),
+  recordUnconfirmedSerpTasks: vi.fn(async () => ({ complete: true })),
+}));
 vi.mock("../../lib/serp/dataforseo", () => ({
   DataForSeoSerpProvider: vi.fn(function () {
     return {
@@ -149,6 +179,7 @@ describe("processSerpEnqueue serp_task_log insert", () => {
           locationCode: 1,
           languageCode: "de",
           device: "desktop",
+          active: true,
           fetchFrequency: "high",
           lastEnqueuedAt: null,
         },
@@ -158,6 +189,7 @@ describe("processSerpEnqueue serp_task_log insert", () => {
           locationCode: 1,
           languageCode: "de",
           device: "desktop",
+          active: true,
           fetchFrequency: "high",
           lastEnqueuedAt: null,
         },
@@ -169,7 +201,7 @@ describe("processSerpEnqueue serp_task_log insert", () => {
 
     expect(insertMock).toHaveBeenCalledTimes(1);
     expect(insertValuesMock).toHaveBeenCalledWith([
-      { serpKeywordId: 10, providerTaskId: "task-1" },
+      { serpKeywordId: 10, providerTaskId: "task-1", costUsd: null },
     ]);
     // A retried BullMQ job could re-dispatch the same provider task; without
     // onConflictDoNothing the unique index on provider_task_id would throw
@@ -186,6 +218,7 @@ describe("processSerpEnqueue in-flight dedup", () => {
       locationCode: 1,
       languageCode: "de",
       device: "desktop",
+      active: true,
       fetchFrequency: "high",
       lastEnqueuedAt: null,
     };
@@ -225,6 +258,9 @@ describe("processSerpEnqueue in-flight dedup", () => {
       enqueued: 1,
       skippedInFlight: 0,
       droppedNoTaskId: 1,
+      skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
 
     // Only the unit that actually reached the provider is logged. The
@@ -232,7 +268,7 @@ describe("processSerpEnqueue in-flight dedup", () => {
     // serp-enqueue-drop.test.ts, which mocks the repository so it can read
     // the id list directly rather than through a Drizzle SQL object.
     expect(insertValuesMock).toHaveBeenCalledWith([
-      { serpKeywordId: 10, providerTaskId: "task-10" },
+      { serpKeywordId: 10, providerTaskId: "task-10", costUsd: null },
     ]);
     expect(updateSetMock).toHaveBeenCalledTimes(1);
   });
@@ -265,6 +301,9 @@ describe("processSerpEnqueue in-flight dedup", () => {
       enqueued: 1,
       skippedInFlight: 1,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
   });
 
@@ -286,6 +325,9 @@ describe("processSerpEnqueue in-flight dedup", () => {
       enqueued: 0,
       skippedInFlight: 1,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
   });
 });

@@ -1,39 +1,33 @@
-const germanIntegerFormatter = new Intl.NumberFormat("de-DE", {
-  maximumFractionDigits: 0,
-});
+/* Numbers of the lists. German format unless a locale is passed. */
+import { localeNumber, percentSign } from "./locale-tag";
 
-const germanCompactFormatter = new Intl.NumberFormat("de-DE", {
-  maximumFractionDigits: 1,
-});
-
-const germanPercentFormatter = new Intl.NumberFormat("de-DE", {
+const integer = localeNumber({ maximumFractionDigits: 0 });
+const upToOne = localeNumber({ maximumFractionDigits: 1 });
+const percent = localeNumber({
   minimumFractionDigits: 1,
   maximumFractionDigits: 2,
 });
-
-const germanPositionFormatter = new Intl.NumberFormat("de-DE", {
+const oneDecimal = localeNumber({
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
 
-const germanTrendFormatter = new Intl.NumberFormat("de-DE", {
-  maximumFractionDigits: 1,
-});
+export const formatInt = (value: number, locale = "de") =>
+  integer(value, locale);
 
-export const formatInt = (value: number) =>
-  germanIntegerFormatter.format(value);
+export const formatCompact = (value: number, locale = "de") =>
+  upToOne(value, locale);
 
-export const formatCompact = (value: number) =>
-  germanCompactFormatter.format(value);
+export const formatPct = (value: number, locale = "de") =>
+  `${percent(value, locale)}${percentSign(locale)}`;
 
-export const formatPct = (value: number) =>
-  `${germanPercentFormatter.format(value)} %`;
+export const formatPosition = (value: number, locale = "de") =>
+  oneDecimal(value, locale);
 
-export const formatPosition = (value: number) =>
-  germanPositionFormatter.format(value);
-
-export const formatOptionalPosition = (value: number | null | undefined) =>
-  typeof value === "number" ? formatPosition(value) : "—";
+export const formatOptionalPosition = (
+  value: number | null | undefined,
+  locale = "de",
+) => (typeof value === "number" ? formatPosition(value, locale) : "—");
 
 export const displayUrl = (url: string) => url.replace(/^https?:\/\//i, "");
 
@@ -78,26 +72,26 @@ export function displayProjectRelativeUrl(
   return `${parsedUrl.pathname}${parsedUrl.search}${parsedUrl.hash}`;
 }
 
-export const formatTrendChange = (change: number | null) => {
+export const formatTrendChange = (change: number | null, locale = "de") => {
   if (change === null) return "—";
 
-  const formattedChange = germanTrendFormatter.format(change);
+  const formattedChange = upToOne(change, locale);
   if (change > 0) return `↑ +${formattedChange}`;
   if (change < 0) return `↓ ${formattedChange}`;
   return "0";
 };
 
 /**
- * Same German-formatted, explicitly-signed number as formatTrendChange, but
+ * Same explicitly-signed number as formatTrendChange, but
  * without the ↑/↓ prefix. Everywhere else in this UI those arrows mean
  * "improved"/"worsened" for a metric with a direction; a bare arithmetic
  * difference (e.g. GSC avg. position minus exact SERP rank, labelled
  * "Differenz") doesn't carry that meaning and shouldn't borrow the glyph.
  */
-export const formatSignedNumber = (value: number | null) => {
+export const formatSignedNumber = (value: number | null, locale = "de") => {
   if (value === null) return "—";
 
-  const formatted = germanTrendFormatter.format(value);
+  const formatted = upToOne(value, locale);
   if (value > 0) return `+${formatted}`;
   return formatted;
 };

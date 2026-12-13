@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 
+import { indexLandingTotals } from "#server/services/performance/landing-values";
 import {
+  compareQueryPages,
+  dailyPositions,
   lookupRange,
-  pickBestPages,
   requestedRange,
   resolveWindow,
+  scoreStrikingQueries,
   shapeRows,
+  sortStrikingQueries,
   type StrikingDistanceFilters,
 } from "#server/services/performance/striking-distance-helpers";
 
@@ -157,165 +161,345 @@ describe("resolveWindow", () => {
   });
 });
 
-describe("pickBestPages", () => {
-  it("picks the page with the most impressions per query", () => {
-    const best = pickBestPages([
-      { query: "a", pageUrl: "https://x.test/low", impressions: 10, clicks: 9 },
-      {
-        query: "a",
-        pageUrl: "https://x.test/high",
-        impressions: 500,
-        clicks: 1,
-      },
-      { query: "b", pageUrl: "https://x.test/b", impressions: 7, clicks: 0 },
-    ]);
-
-    expect(best.get("a")).toEqual({
-      url: "https://x.test/high",
-      impressions: 500,
-    });
-    expect(best.get("b")).toEqual({ url: "https://x.test/b", impressions: 7 });
+describe("compareQueryPages", () => {
+  const page = (url: string, impressions: number, clicks: number) => ({
+    url,
+    impressions,
+    clicks,
+    position: 9,
   });
 
-  it("breaks an impressions tie by clicks, then by the smaller URL", () => {
-    const byClicks = pickBestPages([
-      { query: "a", pageUrl: "https://x.test/a", impressions: 100, clicks: 1 },
-      { query: "a", pageUrl: "https://x.test/b", impressions: 100, clicks: 5 },
-    ]);
-    const byUrl = pickBestPages([
-      { query: "a", pageUrl: "https://x.test/z", impressions: 100, clicks: 5 },
-      { query: "a", pageUrl: "https://x.test/m", impressions: 100, clicks: 5 },
-    ]);
-
-    expect(byClicks.get("a")?.url).toBe("https://x.test/b");
-    expect(byUrl.get("a")?.url).toBe("https://x.test/m");
-  });
-
-  it("does not depend on the input order", () => {
-    const rows = [
-      { query: "a", pageUrl: "https://x.test/1", impressions: 50, clicks: 2 },
-      { query: "a", pageUrl: "https://x.test/2", impressions: 50, clicks: 2 },
-      { query: "a", pageUrl: "https://x.test/3", impressions: 49, clicks: 9 },
+  it("orders by impressions, then clicks, then the smaller URL", () => {
+    const pages = [
+      page("https://x.test/low", 10, 9),
+      page("https://x.test/z", 100, 5),
+      page("https://x.test/m", 100, 5),
+      page("https://x.test/clicked", 100, 6),
+      page("https://x.test/high", 500, 1),
     ];
 
-    expect(pickBestPages(rows).get("a")).toEqual(
-      pickBestPages([...rows].reverse()).get("a"),
+    expect([...pages].sort(compareQueryPages).map((row) => row.url)).toEqual([
+      "https://x.test/high",
+      "https://x.test/clicked",
+      "https://x.test/m",
+      "https://x.test/z",
+      "https://x.test/low",
+    ]);
+  });
+});
+
+describe("dailyPositions", () => {
+  it("gives every day of the window, null without data, weighted across properties", () => {
+    expect(
+      dailyPositions({ startDate: "2026-07-01", endDate: "2026-07-03" }, [
+        { date: "2026-07-01", position: 8, impressions: 300 },
+        { date: "2026-07-01", position: 12, impressions: 100 },
+        { date: "2026-07-03", position: 6.666, impressions: 0 },
+      ]),
+    ).toEqual([
+      { date: "2026-07-01", position: 9 },
+      { date: "2026-07-02", position: null },
+      { date: "2026-07-03", position: 6.67 },
+    ]);
+  });
+});
+
+/** Landing values from (path, key events, sessions, engaged) rows. */
+const values = (
+  rows: [string, number, number?, number?][],
+  engagementCapable = true,
+) =>
+  indexLandingTotals(
+    rows.map(([landingPath, keyEvents, sessions = 100, engaged = 50]) => ({
+      host: "x.test",
+      landingPath,
+      sessions,
+      engagedSessions: engaged,
+      keyEvents,
+    })),
+    engagementCapable,
+  );
+
+const match = (
+  query: string,
+  impressions: number,
+  position: number,
+  page: string | null = null,
+  extra: { clicks?: number; previousPosition?: number | null } = {},
+) => ({
+  query,
+  clicks: extra.clicks ?? 0,
+  impressions,
+  position,
+  previousPosition: extra.previousPosition ?? null,
+  bestPageUrl: page === null ? null : `https://x.test${page}`,
+  bestPageImpressions: page === null ? null : impressions,
+});
+
+/** The three rows of the page-score acceptance example. */
+const EXAMPLE = [
+  match("a", 1000, 12, "/a"),
+  match("b", 500, 4, "/b"),
+  match("c", 500, 20, "/unmatched"),
+];
+
+const byQuery = <T extends { query: string }>(rows: T[]) =>
+  Object.fromEntries(rows.map((row) => [row.query, row]));
+
+describe("scoreStrikingQueries", () => {
+  it("weighs demand 50, value 30, reachability 20, with percentiles over all matches", () => {
+    const rows = byQuery(
+      scoreStrikingQueries(EXAMPLE, {
+        values: values([
+          ["/a", 0],
+          ["/b", 10],
+        ]),
+        analyticsConnected: true,
+      }),
     );
+
+    expect([rows.a!.score, rows.b!.score, rows.c!.score]).toEqual([59, 56, 20]);
+    expect(rows.a!.demandPct).toBeCloseTo(0.833, 3);
+    expect(rows.b!.demandPct).toBeCloseTo(0.333, 3);
+    expect(rows.a!.valuePct).toBe(0.25);
+    expect(rows.b!.valuePct).toBe(0.75);
+    expect(rows.b!.reachPct).toBeCloseTo(0.833, 3);
   });
 
-  it("accepts numeric strings, which is what SUM() returns", () => {
-    const best = pickBestPages([
-      {
-        query: "a",
-        pageUrl: "https://x.test/1",
-        impressions: "90",
-        clicks: "1",
-      },
-      {
-        query: "a",
-        pageUrl: "https://x.test/2",
-        impressions: "100",
-        clicks: "0",
-      },
-    ]);
+  it("leaves a query without a matched page at value 0 and out of the value population", () => {
+    const rows = byQuery(
+      scoreStrikingQueries([...EXAMPLE, match("d", 500, 20)], {
+        values: values([
+          ["/a", 0],
+          ["/b", 10],
+        ]),
+        analyticsConnected: true,
+      }),
+    );
 
-    expect(best.get("a")).toEqual({
-      url: "https://x.test/2",
-      impressions: 100,
+    expect(rows.c).toMatchObject({
+      valueRaw: null,
+      valuePct: null,
+      valueMissingReason: "no_landing_page",
+    });
+    // No query-and-page row at all reads the same.
+    expect(rows.d).toMatchObject({
+      valueRaw: null,
+      valuePct: null,
+      valueMissingReason: "no_landing_page",
+    });
+    // Still the percentiles of the two queries that have a value.
+    expect(rows.a!.valuePct).toBe(0.25);
+    expect(rows.b!.valuePct).toBe(0.75);
+  });
+
+  it("uses demand 70 and reachability 30 without analytics", () => {
+    const rows = byQuery(
+      scoreStrikingQueries(EXAMPLE, {
+        values: null,
+        analyticsConnected: false,
+      }),
+    );
+
+    expect([rows.a!.score, rows.b!.score, rows.c!.score]).toEqual([73, 48, 28]);
+    for (const row of Object.values(rows)) {
+      expect(row).toMatchObject({
+        valueRaw: null,
+        valuePct: null,
+        valueMissingReason: "analytics_not_connected",
+      });
+    }
+  });
+
+  it("falls back to the engagement rate without a key event, and says when sessions are too few", () => {
+    const landing = values([
+      ["/a", 0, 100, 80],
+      ["/b", 0, 9, 9],
+    ]);
+    const rows = byQuery(
+      scoreStrikingQueries(EXAMPLE, {
+        values: landing,
+        analyticsConnected: true,
+      }),
+    );
+
+    expect(landing.valueBasis).toBe("engagement_rate");
+    expect(rows.a).toMatchObject({ valueRaw: 0.8, valueMissingReason: null });
+    expect(rows.b).toMatchObject({
+      valueRaw: null,
+      valueMissingReason: "too_few_sessions",
     });
   });
 });
 
-describe("shapeRows", () => {
-  const base = {
-    current: [
-      { query: "alpha", clicks: 30, impressions: 1000, position: 8.123456 },
-    ],
-    previousPositions: new Map<string, number>(),
-    bestPages: new Map<string, { url: string; impressions: number }>(),
-    idByNormalizedQuery: new Map<string, string>(),
-  };
+describe("indexLandingTotals", () => {
+  it("sums the spellings of one URL", () => {
+    const landing = values([
+      ["/Blog", 2],
+      ["/blog/", 3],
+    ]);
 
-  it("derives the CTR in percent from the sums, with two decimals", () => {
-    const [row] = shapeRows({
-      ...base,
-      current: [{ query: "alpha", clicks: 1, impressions: 3, position: 8 }],
-    });
-
-    expect(row?.ctr).toBe(33.33);
+    expect(landing.valueBasis).toBe("key_events");
+    expect(
+      landing.totalsOfUrl("http://www.x.test/blog?utm=1#top"),
+    ).toMatchObject({ keyEvents: 5, sessions: 200 });
+    expect(landing.totalsOfUrl("https://x.test/other")).toBeNull();
+    expect(landing.totalsOfUrl("not a url")).toBeNull();
   });
 
-  it("rounds the position to two decimals", () => {
-    expect(shapeRows(base)[0]?.position).toBe(8.12);
+  it("asks the source's capability when the window has no row", () => {
+    expect(values([], true).valueBasis).toBe("engagement_rate");
+    expect(values([], false).valueBasis).toBe("visits");
+  });
+});
+
+describe("sortStrikingQueries", () => {
+  const rows = scoreStrikingQueries(
+    [
+      match("gained", 100, 8, null, { clicks: 50, previousPosition: 12 }),
+      match("lost", 900, 6, null, { clicks: 9, previousPosition: 5 }),
+      match("new", 400, 15, null, { clicks: 100 }),
+    ],
+    { values: null, analyticsConnected: false },
+  );
+  const order = (sort: Parameters<typeof sortStrikingQueries>[1]) =>
+    sortStrikingQueries(rows, sort).map((row) => row.query);
+
+  it.each([
+    ["score", ["lost", "new", "gained"]],
+    ["impressions", ["lost", "new", "gained"]],
+    ["clicks", ["new", "gained", "lost"]],
+    ["ctr", ["gained", "new", "lost"]],
+    ["position", ["lost", "gained", "new"]],
+    ["trend", ["gained", "lost", "new"]],
+  ] as const)("sorts by %s", (sort, expected) => {
+    expect(order(sort)).toEqual(expected);
+  });
+
+  it("breaks ties by score, impressions and query, whatever the input order", () => {
+    const tied = scoreStrikingQueries(
+      [match("b", 100, 9), match("a", 100, 9), match("c", 100, 9)],
+      { values: null, analyticsConnected: false },
+    );
+
+    // None has a trend: the key itself is equal for all three.
+    for (const input of [tied, [...tied].reverse()]) {
+      expect(
+        sortStrikingQueries(input, "trend").map((row) => row.query),
+      ).toEqual(["a", "b", "c"]);
+    }
+  });
+});
+
+describe("shapeRows", () => {
+  const shape = (
+    matches: Parameters<typeof scoreStrikingQueries>[0],
+    landing: ReturnType<typeof values> | null = null,
+    ids = new Map<string, string>(),
+  ) =>
+    shapeRows({
+      rows: scoreStrikingQueries(matches, {
+        values: landing,
+        analyticsConnected: landing !== null,
+      }),
+      values: landing,
+      idByNormalizedQuery: ids,
+    });
+
+  it("derives the CTR in percent from the sums and rounds the position", () => {
+    const [row] = shape([match("a", 3, 8.123456, null, { clicks: 1 })]);
+
+    expect(row).toMatchObject({ ctr: 33.33, position: 8.12 });
   });
 
   it("signs the trend as previous minus current: positive is better", () => {
-    const improved = shapeRows({
-      ...base,
-      previousPositions: new Map([["alpha", 12.5]]),
-    });
-    const worsened = shapeRows({
-      ...base,
-      previousPositions: new Map([["alpha", 6]]),
-    });
+    const rows = shape([
+      match("up", 50, 8.1, null, { previousPosition: 12.5 }),
+      match("down", 40, 8.1, null, { previousPosition: 6 }),
+      match("same", 30, 8.1, null, { previousPosition: 8.1 }),
+      match("new", 20, 8.1),
+    ]);
 
-    expect(improved[0]?.change).toBe(4.4);
-    expect(worsened[0]?.change).toBe(-2.1);
-  });
-
-  it("returns null as the trend when there is no previous value", () => {
-    expect(shapeRows(base)[0]?.change).toBeNull();
-  });
-
-  it("returns zero, not negative zero, for an unchanged position", () => {
-    const [row] = shapeRows({
-      ...base,
-      previousPositions: new Map([["alpha", 8.123456]]),
-    });
-
-    expect(Object.is(row?.change, 0)).toBe(true);
+    expect(rows.map((row) => row.change)).toEqual([4.4, -2.1, 0, null]);
+    expect(Object.is(rows[2]!.change, 0)).toBe(true);
   });
 
   it("accepts numeric strings from the database", () => {
-    const [row] = shapeRows({
-      ...base,
-      current: [
-        { query: "alpha", clicks: "30", impressions: "1000", position: "8" },
-      ],
-    });
+    const [row] = shape([
+      {
+        query: "a",
+        clicks: "30",
+        impressions: "1000",
+        position: "8",
+        previousPosition: "10",
+        bestPageUrl: "https://x.test/a",
+        bestPageImpressions: "900",
+      },
+    ]);
 
-    expect(row).toMatchObject({ clicks: 30, impressions: 1000, position: 8 });
+    expect(row).toMatchObject({
+      clicks: 30,
+      impressions: 1000,
+      position: 8,
+      change: 2,
+      bestPage: { url: "https://x.test/a", impressions: 900 },
+    });
   });
 
-  it("attaches the best page and the keyword id, and leaves both null when unknown", () => {
-    const rows = shapeRows({
-      ...base,
-      current: [
-        { query: "Alpha  Beta", clicks: 1, impressions: 20, position: 9 },
-        { query: "gamma", clicks: 1, impressions: 20, position: 9 },
-      ],
-      bestPages: new Map([
-        ["Alpha  Beta", { url: "https://x.test/a", impressions: 20 }],
+  it("gives raw value, percentile, weight and points of every part", () => {
+    const [row] = shape(
+      EXAMPLE,
+      values([
+        ["/a", 0],
+        ["/b", 10],
       ]),
-      idByNormalizedQuery: new Map([["alpha beta", "kq_1"]]),
-    });
+    );
 
-    expect(rows[0]).toMatchObject({
-      id: "kq_1",
-      bestPage: { url: "https://x.test/a", impressions: 20 },
+    expect(row).toMatchObject({
+      score: 59,
+      demand: {
+        raw: 1000,
+        percentile: 0.8333,
+        weight: 0.5,
+        points: 41.6667,
+      },
+      value: {
+        raw: 0,
+        basis: "key_events",
+        percentile: 0.25,
+        weight: 0.3,
+        points: 7.5,
+      },
+      reachability: { raw: 0.5294, percentile: 0.5, weight: 0.2, points: 10 },
+      valueMissing: false,
+      valueMissingReason: null,
     });
-    expect(rows[1]).toMatchObject({ id: null, bestPage: null });
   });
 
-  it("keeps the order it is given", () => {
-    const rows = shapeRows({
-      ...base,
-      current: [
-        { query: "b", clicks: 0, impressions: 50, position: 9 },
-        { query: "a", clicks: 0, impressions: 20, position: 9 },
-      ],
-    });
+  it("has an empty value part with weight 0 without analytics", () => {
+    const [row] = shape(EXAMPLE);
 
-    expect(rows.map((row) => row.query)).toEqual(["b", "a"]);
+    expect(row?.value).toEqual({
+      raw: null,
+      basis: null,
+      percentile: null,
+      weight: 0,
+      points: 0,
+    });
+    expect(row).toMatchObject({
+      valueMissing: true,
+      valueMissingReason: "analytics_not_connected",
+    });
+  });
+
+  it("attaches the keyword id by normalized query and leaves it null when unknown", () => {
+    const rows = shape(
+      [match("Alpha  Beta", 20, 9), match("gamma", 20, 9)],
+      null,
+      new Map([["alpha beta", "kq_1"]]),
+    );
+
+    expect(rows.map((row) => row.id)).toEqual(["kq_1", null]);
+    expect(rows[1]?.bestPage).toBeNull();
   });
 });

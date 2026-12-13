@@ -11,6 +11,7 @@ describe("serp-rankings detail DTOs", () => {
     const detail: KeywordRankingDetail = {
       id: "kw_123",
       keyword: "seo tool",
+      spendLimitedDays: [],
       device: "desktop",
       locationCode: 2276,
       languageCode: "de",

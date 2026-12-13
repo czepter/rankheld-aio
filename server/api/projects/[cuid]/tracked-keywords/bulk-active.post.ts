@@ -5,6 +5,7 @@ import {
   bulkUpdateTrackedKeywords,
   MAX_BULK_TRACKED_KEYWORD_IDS,
 } from "#server/services/serp/writes";
+import { hidingAmounts } from "#server/services/spend/owner-amounts";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
@@ -31,9 +32,10 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 400, statusMessage: "Invalid active" });
     }
 
-    const result = await bulkUpdateTrackedKeywords(project.id, ids, {
-      active: body.active,
-    });
+    const active = body.active;
+    const result = await hidingAmounts(session.user.id, () =>
+      bulkUpdateTrackedKeywords(project.id, ids, { active }),
+    );
 
     return { ok: true, updated: result.updated };
   } catch (error) {

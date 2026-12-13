@@ -118,3 +118,13 @@ export async function clearReauthRequired(id: number): Promise<void> {
     .where(eq(gscConnections.id, id))
     .execute();
 }
+
+/** Whether the user has any Search Console connection (a live grant). */
+export async function existsForUser(userId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: gscConnections.id })
+    .from(gscConnections)
+    .where(eq(gscConnections.userId, userId))
+    .limit(1);
+  return rows.length > 0;
+}

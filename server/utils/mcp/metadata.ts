@@ -1,9 +1,13 @@
 export const MCP_SCOPES = [
   "rankheld:project:read",
   "rankheld:analysis:read",
+  "rankheld:analytics:read",
   "rankheld:annotation:write",
   "rankheld:context:write",
   "rankheld:keyword:write",
+  // Asks search engines to look at URLs (Google URL inspection, IndexNow). No
+  // provider cost.
+  "rankheld:indexing:write",
   "offline_access",
 ] as const;
 

@@ -15,6 +15,7 @@ import {
   type RhAxisKind,
   type RhSeriesColor,
 } from "~/utils/rh-chart";
+import { localeTag } from "~/utils/locale-tag";
 
 const props = withDefaults(
   defineProps<{
@@ -41,20 +42,25 @@ const props = withDefaults(
     format?: (value: number) => string;
     /** Appended to the y labels, end labels and hover texts, e.g. " %". */
     unit?: string;
+    /** The language of the dates and of the default number format. */
+    locale?: string;
   }>(),
   {
     inverted: false,
     marks: () => [],
     height: 236,
     axis: "position",
-    format: (value: number) =>
-      value.toLocaleString("de-DE", { maximumFractionDigits: 1 }),
+    format: undefined,
     unit: "",
+    locale: "de",
   },
 );
 
 /** A value as the chart prints it. */
-const withUnit = (value: number) => `${props.format(value)}${props.unit}`;
+const number = (value: number) =>
+  props.format?.(value) ??
+  value.toLocaleString(localeTag(props.locale), { maximumFractionDigits: 1 });
+const withUnit = (value: number) => `${number(value)}${props.unit}`;
 
 const frame = ref<HTMLElement | null>(null);
 /* The initial width is what the server renders with. */
@@ -122,7 +128,7 @@ const chart = computed(() => {
       run.map((point) => ({
         x: point.x,
         y: y(point.value),
-        text: `${line.name}, ${formatAxisDay(point.date)}: ${withUnit(point.value)}`,
+        text: `${line.name}, ${formatAxisDay(point.date, props.locale)}: ${withUnit(point.value)}`,
       })),
     );
     const last = lineSegments(placed).at(-1)?.at(-1);
@@ -159,7 +165,7 @@ const chart = computed(() => {
     grid: ticks.map((tick) => ({ tick, y: y(tick) })),
     xTicks: tickIndexes(days.length, xTickCount(plotWidth)).map((index) => ({
       x: x(index),
-      label: formatAxisDay(days[index]!),
+      label: formatAxisDay(days[index]!, props.locale),
     })),
     marks: props.marks.flatMap((mark) => {
       const index = markIndex(mark.date, days);

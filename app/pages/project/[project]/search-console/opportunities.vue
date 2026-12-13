@@ -1,35 +1,27 @@
 <script setup lang="ts">
-import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import {
-  displayUrl,
-  formatInt,
-  formatPct,
-  formatPosition,
-} from "~/utils/prototype-format";
-import { barPercent, largest, sumOf } from "~/utils/rh-list";
+  activeGscPeriod,
+  gscPeriodRange,
+  periodText,
+  type GscPeriod,
+} from "~/utils/gsc-period";
+import { displayDomain } from "~/utils/prototype-format";
 import { sectionState } from "~/utils/section-state";
-import type {
-  ProjectPerformanceFilterQuery,
-  ProjectPerformanceFilters,
-} from "~/utils/project-performance-filters";
 import {
-  DEFAULT_PROJECT_PERFORMANCE_FILTERS,
   normalizeProjectPerformanceFilters,
-  PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
-  PROJECT_PERFORMANCE_PERIOD_OPTIONS,
-  projectPerformanceFiltersToQuery,
+  type ProjectPerformanceFilterQuery,
 } from "~/utils/project-performance-filters";
 import { withStrikingDistanceDefaultRange } from "~/utils/striking-distance-filters";
+import type {
+  BrandRulesResponse,
+  GscCountriesResponse,
+} from "~~/shared/types/gsc-brand";
 import type { StrikingDistanceResponse } from "~~/shared/types/striking-distance";
-import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
+import { countryName } from "~~/shared/utils/country-names";
 import {
-  STRIKING_DISTANCE_MAX_POSITION,
-  STRIKING_DISTANCE_MAX_WINDOW_DAYS,
-  STRIKING_DISTANCE_MIN_IMPRESSIONS,
-  STRIKING_DISTANCE_MIN_POSITION,
+  STRIKING_DISTANCE_SORTS,
+  type StrikingDistanceSort,
 } from "~~/shared/utils/striking-distance";
-
-type DataRow = Record<string, TableCellValue>;
 
 definePageMeta({
   middleware: "auth",
@@ -38,277 +30,254 @@ definePageMeta({
 });
 
 const route = useRoute();
-const localePath = useLocalePath();
-const { t } = useI18n();
+const router = useRouter();
+const { t, locale } = useI18n();
 const projectId = route.params.project as string;
 
-// Zeitraum and Land only: the GSC tables have no device or search-type
-// dimension, so those controls would do nothing. Without dates in the URL the
-// view shows the last 28 days (not the 3 months of the shared filter).
-const performanceFilters = computed(() =>
+/* Without an id this loads the project list only, which the sidebar shares. */
+const { projects } = await useProjectData();
+const project = computed(
+  () => projects.value.find((item) => item.id === projectId) ?? null,
+);
+if (!project.value) {
+  throw createError({ statusCode: 404, message: "Project not found" });
+}
+const domain = computed(() => displayDomain(project.value?.domain ?? ""));
+
+useHead({ title: () => t("opportunities.title") });
+
+const tab = computed(() =>
+  route.query.tab === "seiten" ? "pages" : "queries",
+);
+
+/* ── Filters of the queries tab, all in the URL ──────────────────────── */
+
+// Without dates in the URL the view shows the last 28 days, not the 3 months
+// of the shared filter.
+const filters = computed(() =>
   normalizeProjectPerformanceFilters(
     withStrikingDistanceDefaultRange(
       route.query as ProjectPerformanceFilterQuery,
     ),
   ),
 );
-
-const visiblePerformanceFilterQuery = (
-  filters: Partial<ProjectPerformanceFilters>,
-) => {
-  const query = projectPerformanceFiltersToQuery({
-    ...performanceFilters.value,
-    ...filters,
-    searchType: DEFAULT_PROJECT_PERFORMANCE_FILTERS.searchType,
-    device: DEFAULT_PROJECT_PERFORMANCE_FILTERS.device,
-  });
-
-  return {
-    country: query.country,
-    startDate: query.startDate,
-    endDate: query.endDate,
-    compare: query.compare,
-  };
-};
-
-const normalizedFilterQuery = computed(() => visiblePerformanceFilterQuery({}));
-const filterQueryString = computed(() =>
-  new URLSearchParams(normalizedFilterQuery.value).toString(),
+const brand = computed(() =>
+  route.query.brand === "branded" || route.query.brand === "non_branded"
+    ? route.query.brand
+    : "all",
 );
-
-const updatePerformanceFilters = async (
-  nextFilters: Partial<ProjectPerformanceFilters>,
-) => {
-  await navigateTo({
-    path: route.path,
-    query: {
-      ...route.query,
-      period: undefined,
-      searchType: undefined,
-      device: undefined,
-      ...visiblePerformanceFilterQuery(nextFilters),
-    },
-  });
-};
-
-const updatePerformanceFilter = async (key: "country", value: string) =>
-  updatePerformanceFilters({
-    [key]: value,
-  } as Partial<ProjectPerformanceFilters>);
-
-const fetchOptions = import.meta.server
-  ? { headers: useRequestHeaders(["cookie"]) }
-  : undefined;
-
-const emptyResponse = (): StrikingDistanceResponse => ({
-  rows: [],
-  totalMatches: 0,
-  hasProperty: true,
-  window: null,
-  comparisonWindow: null,
-  windowClamped: false,
-  dataThrough: null,
-  lastSyncAt: null,
-});
-
-// Only this view's own route: the heavy project data bundle is not needed.
-const { data, error, status } = await useAsyncData(
-  computed(() => `striking-distance:${projectId}:${filterQueryString.value}`),
+const sort = computed<StrikingDistanceSort>(
   () =>
-    $fetch<StrikingDistanceResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/search-console/opportunities?${filterQueryString.value}`,
-      fetchOptions,
-    ),
-  { default: emptyResponse, watch: [filterQueryString] },
+    STRIKING_DISTANCE_SORTS.find((value) => value === route.query.sort) ??
+    STRIKING_DISTANCE_SORTS[0],
 );
 
-if (error.value?.statusCode === 404) {
-  throw createError({ statusCode: 404, message: "Project not found" });
+const requestFilters = computed(() => ({
+  country: filters.value.country,
+  startDate: filters.value.startDate,
+  endDate: filters.value.endDate,
+  compare: filters.value.compare,
+  brand: brand.value,
+}));
+const filterQuery = computed(() =>
+  new URLSearchParams(requestFilters.value).toString(),
+);
+const listQuery = computed(() => `${filterQuery.value}&sort=${sort.value}`);
+
+type FilterChange = Partial<{
+  sort: string;
+  country: string;
+  brand: string;
+  period: string;
+  compare: string;
+}>;
+
+function change({ period, ...next }: FilterChange) {
+  const range = period ? gscPeriodRange(period as GscPeriod) : {};
+  void router.replace({
+    query: { ...route.query, ...next, ...range },
+  });
 }
 
-useHead({ title: () => t("opportunities.title") });
+const period = computed(() => activeGscPeriod(filters.value));
+/* The list evaluates at most 90 days, so there is no 12-month choice. */
+const periodOptions = computed(() =>
+  (["7d", "28d", "3m"] as const).map((value) => ({
+    value,
+    label: t(`gscPeriod.${value}`),
+  })),
+);
+const compareOptions = computed(() => [
+  { value: "previous", label: t("gscPeriod.previous") },
+  { value: "year", label: t("gscPeriod.year") },
+]);
 
-/* The default answer holds no window, which reads as "no data". */
-const listState = computed(() => sectionState(status.value, data.value));
-const listLabels = useRhListLabels();
+/* ── Data ────────────────────────────────────────────────────────────── */
 
-const summaryText = computed(() =>
-  t("opportunities.summary", {
-    shown: formatInt(data.value.rows.length),
-    total: formatInt(data.value.totalMatches),
-  }),
+const headers = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
+const api = `/api/projects/${encodeURIComponent(projectId)}`;
+
+/* The pages tab has its own request; this one waits until it is looked at. */
+const { data, status, refresh } = await useAsyncData(
+  computed(
+    () =>
+      `striking-distance:${projectId}:${tab.value === "queries" ? listQuery.value : "idle"}`,
+  ),
+  () =>
+    tab.value === "queries"
+      ? $fetch<StrikingDistanceResponse>(
+          `${api}/search-console/opportunities?${listQuery.value}&limit=50&offset=0`,
+          { headers },
+        )
+      : Promise.resolve(null),
+  { default: () => null },
 );
 
-const description = computed(() =>
-  t("opportunities.description", {
-    min: STRIKING_DISTANCE_MIN_POSITION,
-    max: STRIKING_DISTANCE_MAX_POSITION,
-    minImpressions: STRIKING_DISTANCE_MIN_IMPRESSIONS,
-  }),
+const state = computed(() => sectionState(status.value, data.value));
+
+const [countriesRequest, brandRequest] = await Promise.all([
+  useSectionResource<GscCountriesResponse>(
+    projectId,
+    "search-console/countries",
+    computed(
+      () =>
+        `startDate=${filters.value.startDate}&endDate=${filters.value.endDate}`,
+    ),
+  ),
+  useSectionResource<BrandRulesResponse>(projectId, "brand-rules"),
+]);
+
+const language = computed(() => (locale.value === "en" ? "en" : "de"));
+const countryOptions = computed(() => {
+  const listed = (countriesRequest.data.value?.countries ?? []).map(
+    (entry) => ({ value: entry.code, label: entry.name[language.value] }),
+  );
+  const selected = filters.value.country;
+  /* A country from the URL without data stays selectable. */
+  if (selected !== "all" && !listed.some((item) => item.value === selected)) {
+    listed.push({
+      value: selected,
+      label: countryName(selected, language.value),
+    });
+  }
+  return [{ value: "all", label: t("chances.allCountries") }, ...listed];
+});
+const hasBrandTerms = computed(
+  () => brandRequest.data.value?.hasBrandTerms ?? false,
 );
 
-const emptyText = computed(() => {
-  if (!data.value.hasProperty) return t("opportunities.empty.noProperty");
-  if (!data.value.window) return t("opportunities.empty.noData");
+/* ── Header ──────────────────────────────────────────────────────────── */
 
-  return t("opportunities.empty.noMatches", {
-    min: STRIKING_DISTANCE_MIN_POSITION,
-    max: STRIKING_DISTANCE_MAX_POSITION,
+const description = computed(() => {
+  if (tab.value !== "queries") return undefined;
+  const { window, comparisonWindow } = data.value ?? {};
+  if (!window || !comparisonWindow) return undefined;
+  return t("chances.windows", {
+    current: periodText(window, locale.value),
+    previous: periodText(comparisonWindow, locale.value),
   });
 });
 
-/* ── Table ───────────────────────────────────────────────────────────────── */
+const search = ref("");
+const pageSearch = ref("");
+const mapping = ref("");
 
-const columns = computed(() => [
-  { key: "query", label: t("opportunities.columns.query"), clip: true },
-  {
-    key: "impressions",
-    label: t("opportunities.columns.impressions"),
-    align: "right" as const,
-  },
-  {
-    key: "clicks",
-    label: t("opportunities.columns.clicks"),
-    align: "right" as const,
-  },
-  {
-    key: "ctr",
-    label: t("opportunities.columns.ctr"),
-    align: "right" as const,
-  },
-  {
-    key: "position",
-    label: t("opportunities.columns.position"),
-    align: "right" as const,
-  },
-  {
-    key: "bestPage",
-    label: t("opportunities.columns.bestPage"),
-    clip: true,
-  },
-  {
-    key: "trend",
-    label: t("opportunities.columns.trend"),
-    align: "right" as const,
-  },
+const queryExport = computed(() => ({
+  ...requestFilters.value,
+  ...(search.value.trim() ? { search: search.value.trim() } : {}),
+}));
+const pageExport = computed(() => ({
+  valueMissing: mapping.value === "missing",
+  ...(pageSearch.value.trim() ? { search: pageSearch.value.trim() } : {}),
+}));
+
+const tabs = computed(() => [
+  { key: "queries", label: t("chances.tabs.queries"), tab: undefined },
+  { key: "pages", label: t("chances.tabs.pages"), tab: "seiten" },
 ]);
-
-const maxClicks = computed(() =>
-  largest(data.value.rows.map((row) => row.clicks)),
-);
-const sumText = computed(() =>
-  t("listPages.opportunities.clicksSum", {
-    clicks: formatInt(sumOf(data.value.rows.map((row) => row.clicks))),
-  }),
-);
-/* With more matches than rows, the row count is not the total. */
-const totalText = computed(() =>
-  data.value.totalMatches > data.value.rows.length
-    ? t("listPages.opportunities.shownTotal", {
-        count: formatInt(data.value.rows.length),
-      })
-    : null,
-);
-
-// The cells show formatted text; the *Sort fields carry the numbers so a
-// column sorts by value rather than by the German-formatted string.
-const rows = computed<DataRow[]>(() =>
-  data.value.rows.map((row) => ({
-    query: row.query,
-    impressions: formatInt(row.impressions),
-    impressionsSort: row.impressions,
-    clicks: formatInt(row.clicks),
-    clicksSort: row.clicks,
-    clicksShare: barPercent(row.clicks, maxClicks.value),
-    ctr: formatPct(row.ctr),
-    ctrSort: row.ctr,
-    position: formatPosition(row.position),
-    positionSort: row.position,
-    bestPage: row.bestPage ? displayUrl(row.bestPage.url) : "—",
-    trend: row.change,
-    // A query without a keyword_queries row has no detail page to open.
-    to: row.id
-      ? localePath(
-          `${projectKeywordQueryPath(projectId, { id: row.id, query: row.query })}?${filterQueryString.value}`,
-        )
-      : "",
-  })),
-);
-
-const rowHref = (row: DataRow) =>
-  typeof row.to === "string" && row.to.length > 0 ? row.to : undefined;
-
-const trendOf = (row: DataRow) =>
-  typeof row.trend === "number" ? row.trend : null;
-
-const sortValueFor = (row: DataRow, columnKey: string) => {
-  const sortValue = row[`${columnKey}Sort`];
-
-  return sortValue === undefined ? undefined : sortValue;
-};
 </script>
 
 <template>
-  <div class="px-[34px] pt-[30px] pb-14">
+  <div class="px-4 pt-6 pb-14 md:px-[34px] md:pt-[30px]">
     <RhPageHeader :title="t('opportunities.title')" :description="description">
       <template #actions>
-        <AppPrototypeDateRangeFilter
-          :label="t('opportunities.filterPeriod')"
-          :compare="performanceFilters.compare"
-          :date-range="{
-            start: performanceFilters.startDate,
-            end: performanceFilters.endDate,
-          }"
-          :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
-          @update:filters="updatePerformanceFilters"
-        />
+        <div v-if="tab === 'queries'" class="hidden items-start gap-2 md:flex">
+          <RhSegmented
+            :model-value="period"
+            :options="periodOptions"
+            :label="t('gscPeriod.label')"
+            @update:model-value="change({ period: $event })"
+          />
+          <AppFilterSelect
+            :label="t('gscPeriod.compare')"
+            :options="compareOptions"
+            :model-value="filters.compare"
+            @update:model-value="change({ compare: $event })"
+          />
+          <RhExportMenu
+            :project-id="projectId"
+            table="striking-distance"
+            :filters="queryExport"
+            :sort="{ key: sort, direction: 'desc' }"
+          />
+        </div>
+        <div v-else class="hidden md:block">
+          <RhExportMenu
+            :project-id="projectId"
+            table="page-opportunities"
+            :filters="pageExport"
+          />
+        </div>
       </template>
     </RhPageHeader>
 
-    <RhFilterBar class="mt-[26px]">
-      <AppPrototypeSelectFilter
-        :label="t('opportunities.filterCountry')"
-        :model-value="performanceFilters.country"
-        :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
-        @update:model-value="updatePerformanceFilter('country', $event)"
-      />
-    </RhFilterBar>
-
-    <section class="mt-3.5 space-y-2.5">
-      <template v-if="listState === 'ready'">
-        <p class="text-[13px] text-fg-2">{{ summaryText }}</p>
-        <p v-if="data.windowClamped" class="text-[13px] text-amber">
-          {{
-            t("opportunities.windowClamped", {
-              days: STRIKING_DISTANCE_MAX_WINDOW_DAYS,
-            })
-          }}
-        </p>
-      </template>
-
-      <RhListTable
-        :columns="columns"
-        :rows="rows"
-        :state="listState"
-        :labels="listLabels"
-        :reset-key="filterQueryString"
-        :sum-text="sumText"
-        :total-text="totalText"
-        :row-href="rowHref"
-        link-column-key="query"
-        :sort-value-for="sortValueFor"
-        :empty-text="emptyText"
+    <nav
+      class="mt-6 flex gap-1 border-b border-line-soft"
+      :aria-label="t('chances.tabs.label')"
+    >
+      <NuxtLink
+        v-for="entry in tabs"
+        :key="entry.key"
+        :to="{ path: route.path, query: { ...route.query, tab: entry.tab } }"
+        class="-mb-px border-b-2 px-3.5 py-2.5 text-sm no-underline"
+        :class="
+          tab === entry.key
+            ? 'border-fg font-medium text-fg'
+            : 'border-transparent text-fg-2 hover:text-fg'
+        "
+        :aria-current="tab === entry.key ? 'page' : undefined"
       >
-        <template #cell-clicks="{ row }">
-          <RhBarCell
-            :value="String(row.clicks)"
-            :percent="Number(row.clicksShare)"
-          />
-        </template>
-        <template #cell-trend="{ row }">
-          <AppRankDeltaCell :change="trendOf(row)" />
-        </template>
-      </RhListTable>
-    </section>
+        {{ entry.label }}
+      </NuxtLink>
+    </nav>
+
+    <div class="mt-4">
+      <AppChancesQueries
+        v-if="tab === 'queries'"
+        v-model:search="search"
+        :project-id="projectId"
+        :domain="domain"
+        :data="data"
+        :state="state"
+        :list-query="listQuery"
+        :filter-query="filterQuery"
+        :sort="sort"
+        :country="filters.country"
+        :brand="brand"
+        :has-brand-terms="hasBrandTerms"
+        :country-options="countryOptions"
+        :period-options="periodOptions"
+        :period="period"
+        @filter="change"
+        @retry="refresh()"
+      />
+      <AppChancesPages
+        v-else
+        v-model:search="pageSearch"
+        v-model:mapping="mapping"
+        :project-id="projectId"
+        :domain="domain"
+      />
+    </div>
   </div>
 </template>

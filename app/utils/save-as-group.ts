@@ -8,8 +8,9 @@ import { normalizeProjectKeywordQuery } from "../../shared/utils/keyword-query-n
 export const GROUP_NAME_MAX = 120;
 export const GROUP_TERM_MAX = 200;
 
-export const SAVE_GROUP_NO_TERM = "Erst nach einem Begriff filtern";
-export const SAVE_GROUP_TERM_TOO_LONG = "Begriff ist zu lang";
+/* Translation keys: the page shows them in the chosen language. */
+export const SAVE_GROUP_NO_TERM = "searchConsole.queries.noTerm";
+export const SAVE_GROUP_TERM_TOO_LONG = "searchConsole.queries.termTooLong";
 
 /** What the new-group form starts with. */
 export type KeywordGroupPrefill = { name: string; term: string };
@@ -30,6 +31,7 @@ export function saveAsGroupDraft(
   return { prefill: { name: term, term }, reason: null };
 }
 
+/** The translation key of the message for a failed save. */
 export function groupSaveErrorMessage(error: unknown) {
   const data = (
     error as { data?: { statusMessage?: string; message?: string } } | null
@@ -40,6 +42,6 @@ export function groupSaveErrorMessage(error: unknown) {
     (error as { statusMessage?: string } | null)?.statusMessage;
 
   return statusMessage === "Gruppenname bereits vergeben"
-    ? "Eine Gruppe mit diesem Namen existiert bereits."
-    : "Die Gruppe konnte nicht gespeichert werden.";
+    ? "detail.group.duplicateName"
+    : "detail.group.saveError";
 }

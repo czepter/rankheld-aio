@@ -84,6 +84,9 @@ describeIntegration("processSerpEnqueue", () => {
       enqueued: 0,
       skippedInFlight: 0,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     expect(enqueueMock).not.toHaveBeenCalled();
   });
@@ -105,6 +108,9 @@ describeIntegration("processSerpEnqueue", () => {
       enqueued: 1,
       skippedInFlight: 0,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     expect(enqueueMock).toHaveBeenCalledTimes(1);
     const [batch] = enqueueMock.mock.calls[0]!;
@@ -166,6 +172,9 @@ describeIntegration("processSerpEnqueue", () => {
       enqueued: 1,
       skippedInFlight: 0,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     const [batch] = enqueueMock.mock.calls[0]!;
     expect(batch).toHaveLength(1);
@@ -243,6 +252,9 @@ describeIntegration("processSerpEnqueue", () => {
       enqueued: 1,
       skippedInFlight: 1,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     const [batch] = enqueueMock.mock.calls[0]!;
     expect(batch).toHaveLength(1);
@@ -273,6 +285,9 @@ describeIntegration("processSerpEnqueue", () => {
       enqueued: 1,
       skippedInFlight: 0,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
   });
 
@@ -296,6 +311,9 @@ describeIntegration("processSerpEnqueue", () => {
       enqueued: 1,
       skippedInFlight: 0,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
   });
 
@@ -318,6 +336,9 @@ describeIntegration("processSerpEnqueue", () => {
       enqueued: 0,
       skippedInFlight: 1,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     expect(enqueueMock).not.toHaveBeenCalled();
   });
@@ -345,7 +366,8 @@ describeIntegration("processSerpEnqueue", () => {
     expect(enqueueMock.mock.calls[1]![0]).toHaveLength(100);
     expect(enqueueMock.mock.calls[2]![0]).toHaveLength(5);
     void units;
-  });
+    // 205 units are about 4 s of inserts alone; the default 5 s is too close.
+  }, 30_000);
 
   // Re-recorded. This used to pin the silent-loss behaviour: a unit the
   // provider accepted but returned no task id for was counted as enqueued and
@@ -370,6 +392,9 @@ describeIntegration("processSerpEnqueue", () => {
       enqueued: 0,
       skippedInFlight: 0,
       droppedNoTaskId: 1,
+      skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     const logRows = await db
       .select()
@@ -413,6 +438,9 @@ describeIntegration("processSerpEnqueue", () => {
       enqueued: 2,
       skippedInFlight: 0,
       droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
     });
     const rows = await db
       .select()
@@ -462,7 +490,14 @@ describeIntegration("processSerpEnqueue", () => {
       data: { serpKeywordIds: [onlyPaused.id, orphan.id] },
     });
 
-    const none = { enqueued: 0, skippedInFlight: 0, droppedNoTaskId: 0 };
+    const none = {
+      enqueued: 0,
+      skippedInFlight: 0,
+      droppedNoTaskId: 0,
+      skippedSpendLimit: 0,
+      unconfirmed: 0,
+      deferred: 0,
+    };
     expect(cron).toEqual(none);
     expect(retry).toEqual(none);
     expect(enqueueMock).not.toHaveBeenCalled();

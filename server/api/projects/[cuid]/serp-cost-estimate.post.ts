@@ -1,19 +1,21 @@
 import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
 import { requireOwnedProject } from "#server/services/projects/ownership";
+import { ownerAmountsVisible } from "#server/services/spend/owner-amounts";
 import { MAX_BULK_TRACKED_KEYWORD_IDS } from "#server/services/serp/writes";
 import {
   estimateAddKeywords,
   estimateBulkKeywords,
   MAX_ESTIMATE_KEYWORDS,
+  withShownEstimate,
 } from "#server/services/serp/cost-estimate";
 import type { RowPatch } from "#server/services/serp/budget";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type {
-  AddCostEstimate,
-  BulkCostEstimate,
+  ShownAddCostEstimate,
+  ShownBulkCostEstimate,
 } from "~~/shared/utils/serp-cost-estimate";
 
 type EstimateBody = {
@@ -44,7 +46,7 @@ function parseKeywords(input: unknown): string[] {
 }
 
 export default defineEventHandler(
-  async (event): Promise<AddCostEstimate | BulkCostEstimate> => {
+  async (event): Promise<ShownAddCostEstimate | ShownBulkCostEstimate> => {
     const session = await auth.api.getSession({ headers: event.headers });
     if (!session?.user?.id) throw createError({ statusCode: 401 });
 
@@ -66,7 +68,7 @@ export default defineEventHandler(
         if (keywords.length > MAX_ESTIMATE_KEYWORDS) {
           throw createError({ statusCode: 400, message: "Too many keywords" });
         }
-        return await estimateAddKeywords(project, {
+        const input = {
           keywords,
           device: typeof body.device === "string" ? body.device : undefined,
           fetchFrequency:
@@ -81,7 +83,13 @@ export default defineEventHandler(
             typeof body.languageCode === "string" && body.languageCode
               ? body.languageCode
               : undefined,
-        });
+        };
+        // The budget is an amount: not worth computing when it is hidden anyway.
+        const withBudget = await ownerAmountsVisible(session.user.id);
+        return await withShownEstimate(
+          session.user.id,
+          estimateAddKeywords(project, input, { withBudget }),
+        );
       }
 
       if (body?.action === "bulk") {
@@ -102,10 +110,13 @@ export default defineEventHandler(
         if (isSerpFetchFrequency(body.fetchFrequency)) {
           action.fetchFrequency = body.fetchFrequency;
         }
-        return await estimateBulkKeywords(
-          project.id,
-          ids,
-          Object.keys(action).length > 0 ? action : undefined,
+        return await withShownEstimate(
+          session.user.id,
+          estimateBulkKeywords(
+            project.id,
+            ids,
+            Object.keys(action).length > 0 ? action : undefined,
+          ),
         );
       }
 

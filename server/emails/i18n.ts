@@ -56,6 +56,38 @@ export const emailStrings = {
       cta: "Google Search Console neu verbinden",
       note: "Nach dem erneuten Verbinden laufen die geplanten Synchronisierungen wieder an.",
     },
+    spendLimit: {
+      subject: "Kostenlimit {level}: {scopeLabel}",
+      heading: "Kostenlimit zu {percent} % erreicht",
+      intro:
+        "Der Verbrauch hat {percent} % des Limits erreicht: {scopeLabel}, Zeitraum {period}.",
+      levelWarning: "80 %",
+      levelReached: "100 %",
+      scopeProjectMonth: "Monatslimit des Projekts {projectName}",
+      scopeInstanceDay: "Tageslimit der Instanz",
+      scopeInstanceMonth: "Monatslimit der Instanz",
+      limit: "Limit",
+      used: "Verbraucht",
+      period: "Zeitraum",
+      cta: "Kostenlimits ansehen",
+      noteReached:
+        "Neue Prüfungen und Abfragen, die das Limit überschreiten würden, werden ausgesetzt, bis der Zeitraum endet oder das Limit angehoben wird.",
+      noteWarning:
+        "Ab 90 % des Limits werden nur noch bereits eingerichtete Prüfungen ausgeführt, manuelle Abfragen werden abgelehnt.",
+    },
+    gaAuthExpired: {
+      subject: "{source} Verbindung erneuern",
+      heading: "{source} neu verbinden",
+      intro:
+        "Die {source} Verbindung für {projectName} ist abgelaufen oder wurde widerrufen. Rankheld kann keine neuen Analytics-Daten synchronisieren, bis du die Verbindung erneuerst. Bereits gespeicherte Tage bleiben erhalten.",
+      project: "Projekt",
+      property: "Analytics-Property",
+      site: "Website",
+      googleAccount: "Google-Konto",
+      connection: "Verbindung",
+      cta: "{source} neu verbinden",
+      note: "Nach dem erneuten Verbinden laufen die geplanten Synchronisierungen wieder an.",
+    },
     auditCritical: {
       subject: "{projectName}: {headline}",
       headlineOne: "1 neues kritisches Problem",
@@ -138,7 +170,6 @@ export const emailStrings = {
       stepExpandContent: "Inhalt ausbauen",
       stepAddAltTexts: "Alt-Texte ergänzen",
       stepFixLcp: "Ladezeit des größten Elements (LCP) verbessern",
-      stepFixInp: "Reaktionszeit (INP) verbessern",
       stepFixCls: "Layout-Verschiebungen (CLS) beheben",
     },
     rankingAlert: {
@@ -214,6 +245,38 @@ export const emailStrings = {
       property: "Property",
       googleAccount: "Google account",
       cta: "Reconnect Google Search Console",
+      note: "Scheduled syncs will continue after the connection is refreshed.",
+    },
+    spendLimit: {
+      subject: "Spend limit {level}: {scopeLabel}",
+      heading: "Spend limit {percent}% reached",
+      intro:
+        "Spending has reached {percent}% of the limit: {scopeLabel}, period {period}.",
+      levelWarning: "80%",
+      levelReached: "100%",
+      scopeProjectMonth: "Monthly limit of project {projectName}",
+      scopeInstanceDay: "Daily limit of the instance",
+      scopeInstanceMonth: "Monthly limit of the instance",
+      limit: "Limit",
+      used: "Used",
+      period: "Period",
+      cta: "View spend limits",
+      noteReached:
+        "New checks and lookups that would pass the limit are held back until the period ends or the limit is raised.",
+      noteWarning:
+        "From 90% of the limit on, only checks that are already set up run; manual lookups are refused.",
+    },
+    gaAuthExpired: {
+      subject: "Reconnect {source}",
+      heading: "Reconnect {source}",
+      intro:
+        "The {source} connection for {projectName} has expired or was revoked. Rankheld cannot sync new analytics data until you reconnect it. Days that are already stored stay available.",
+      project: "Project",
+      property: "Analytics property",
+      site: "Website",
+      googleAccount: "Google account",
+      connection: "Connection",
+      cta: "Reconnect {source}",
       note: "Scheduled syncs will continue after the connection is refreshed.",
     },
     auditCritical: {
@@ -298,7 +361,6 @@ export const emailStrings = {
       stepExpandContent: "Expand the content",
       stepAddAltTexts: "Add alt texts",
       stepFixLcp: "Improve the largest element's load time (LCP)",
-      stepFixInp: "Improve responsiveness (INP)",
       stepFixCls: "Fix layout shifts (CLS)",
     },
     rankingAlert: {

@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
-import { trackedKeywords } from "#server/db/schema.postgres";
+import { trackedKeywords, user } from "#server/db/schema.postgres";
 import {
   makeDataforseoLanguage,
   makeDataforseoLocation,
@@ -10,11 +10,18 @@ import {
   makeUser,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
+import { CostAboveMaxError } from "#server/services/provider/errors";
+import { SpendLimitReachedError } from "#server/services/spend/errors";
+import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import {
   addSerpKeywordsForMcp,
   listSerpKeywordsForMcp,
   searchSerpLocationsForMcp,
 } from "../mcp-keywords";
+
+vi.mock("#server/emails/send", () => ({
+  sendEmail: vi.fn(async () => undefined),
+}));
 
 async function seed() {
   await makeDataforseoLanguage({ languageCode: "de", languageName: "German" });
@@ -132,6 +139,52 @@ describeIntegration("MCP SERP keywords", () => {
           .from(trackedKeywords)
           .where(eq(trackedKeywords.projectId, project.id)),
       ).toEqual([]);
+    });
+  });
+
+  it("refuses an add above maxCostUsd and writes nothing", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await seed();
+
+      await expect(
+        addSerpKeywordsForMcp({
+          userId: owner.id,
+          projectCuid: project.cuid,
+          keywords: ["fotograf jena"],
+          maxCostUsd: 0,
+        }),
+      ).rejects.toBeInstanceOf(CostAboveMaxError);
+      expect(await db.select().from(trackedKeywords)).toHaveLength(0);
+    });
+  });
+
+  it("holds an add back at the ad hoc ceiling of a project limit", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await seed();
+      await db
+        .insert(user)
+        .values({
+          id: "mcpkw-admin",
+          name: "Admin",
+          email: "mcpkw-admin@example.com",
+          emailVerified: true,
+          role: "admin",
+        })
+        .onConflictDoNothing();
+      // A limit below the price of one first measurement: the add must stop
+      // before anything is created, like the web route.
+      await updateInstanceSettings("mcpkw-admin", {
+        "spend.projectMonthlyDefaultUsd": 0.01,
+      } as never);
+
+      await expect(
+        addSerpKeywordsForMcp({
+          userId: owner.id,
+          projectCuid: project.cuid,
+          keywords: ["fotograf jena"],
+        }),
+      ).rejects.toBeInstanceOf(SpendLimitReachedError);
+      expect(await db.select().from(trackedKeywords)).toHaveLength(0);
     });
   });
 

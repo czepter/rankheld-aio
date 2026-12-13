@@ -5,16 +5,25 @@
  * guard (proving the service's own ownership check).
  */
 import { asc } from "drizzle-orm";
-import { beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { z } from "zod";
 
 import { db } from "#server/db";
+import { setDataForSeoTransport } from "#server/infra/provider/dataforseo-http";
 import {
+  analyticsDaily,
+  analyticsTokenConnections,
+  indexnowKeys,
+  indexnowSubmissions,
+  indexnowUrlState,
   keywordQueries,
   mcpProjectContexts,
+  pageInspectionEvents,
   pages,
   performanceAnnotationKeywords,
   performanceAnnotationPages,
   performanceAnnotations,
+  projectAnalyticsSources,
   projects,
   serpKeywords,
   syncEvents,
@@ -51,6 +60,41 @@ import {
 import { RANKHELD_USER_TOOL_DEFS } from "#server/utils/mcp/user/tool-defs";
 
 export const ISOLATION_SECRET = "isolation-matrix-secret-32-characters-x";
+
+/** One analytics source with a stored day, so reads have something to leak. */
+async function seedAnalytics(projectId: number, userId: string, label: string) {
+  const [connection] = await db
+    .insert(analyticsTokenConnections)
+    .values({
+      cuid: `iso-analytics-${label}`,
+      userId,
+      provider: "matomo",
+      baseUrl: `https://stats-${label.toLowerCase()}.example`,
+      label: `Tenant ${label} stats`,
+      tokenEncrypted: "enc-token",
+    })
+    .returning({ id: analyticsTokenConnections.id });
+  const [source] = await db
+    .insert(projectAnalyticsSources)
+    .values({
+      projectId,
+      provider: "matomo",
+      tokenConnectionId: connection!.id,
+      siteId: "1",
+      siteName: `Tenant ${label} site`,
+    })
+    .returning({ id: projectAnalyticsSources.id });
+  await db.insert(analyticsDaily).values({
+    analyticsSourceId: source!.id,
+    date: "2026-07-05",
+    sessions: 10,
+    activeUsers: 9,
+    engagedSessions: 8,
+    keyEvents: 1,
+    revenue: 1,
+    fetchedAt: new Date("2026-07-06T00:00:00.000Z"),
+  });
+}
 
 type Tenant = IsolationIds & { name: string; rootUrl: string };
 
@@ -111,6 +155,7 @@ async function seedProject(userId: string, label: string): Promise<Tenant> {
     annotationId: annotation.id,
     page: `${rootUrl}/landing`,
   });
+  await seedAnalytics(project.id, userId, label);
   await makeSyncEvent({
     projectId: project.id,
     title: `Tenant ${label} sync`,
@@ -157,10 +202,45 @@ export async function seedIsolationWorld(): Promise<IsolationWorld> {
   };
 }
 
+/** Whether a tool's input schema declares `param` as an array. */
+function isListField(schema: z.ZodType, param: string): boolean {
+  const property = (
+    z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as {
+      properties?: Record<
+        string,
+        { type?: string; anyOf?: Array<{ type?: string }> }
+      >;
+    }
+  ).properties?.[param];
+  return (
+    property?.type === "array" ||
+    (property?.anyOf ?? []).some((option) => option.type === "array")
+  );
+}
+
 /** Every row a write tool could touch, for "nothing changed" checks. */
 export async function snapshotRows() {
   return {
     projects: await db.select().from(projects).orderBy(asc(projects.id)),
+    analyticsSources: await db
+      .select()
+      .from(projectAnalyticsSources)
+      .orderBy(asc(projectAnalyticsSources.id)),
+    analyticsTokenConnections: await db
+      .select()
+      .from(analyticsTokenConnections)
+      .orderBy(asc(analyticsTokenConnections.id)),
+    analyticsDaily: await db
+      .select()
+      .from(analyticsDaily)
+      .orderBy(asc(analyticsDaily.analyticsSourceId), asc(analyticsDaily.date)),
+    pageInspectionEvents: await db
+      .select()
+      .from(pageInspectionEvents)
+      .orderBy(
+        asc(pageInspectionEvents.pageId),
+        asc(pageInspectionEvents.capturedAt),
+      ),
     annotations: await db
       .select()
       .from(performanceAnnotations)
@@ -197,6 +277,18 @@ export async function snapshotRows() {
       .from(mcpProjectContexts)
       .orderBy(asc(mcpProjectContexts.id)),
     syncEvents: await db.select().from(syncEvents).orderBy(asc(syncEvents.id)),
+    indexnowKeys: await db
+      .select()
+      .from(indexnowKeys)
+      .orderBy(asc(indexnowKeys.projectId)),
+    indexnowSubmissions: await db
+      .select()
+      .from(indexnowSubmissions)
+      .orderBy(asc(indexnowSubmissions.id)),
+    indexnowUrlState: await db
+      .select()
+      .from(indexnowUrlState)
+      .orderBy(asc(indexnowUrlState.projectId), asc(indexnowUrlState.url)),
   };
 }
 
@@ -239,6 +331,43 @@ export function runIsolationMatrix(
       const name = def.name;
       let world: IsolationWorld;
       let fixture: IsolationFixture;
+
+      // The live PAA lookup is billed and goes through the provider gateway:
+      // a configured provider and a transport that answers offline.
+      const savedEnv = {
+        login: process.env.DATAFORSEO_LOGIN,
+        password: process.env.DATAFORSEO_PASSWORD,
+      };
+      beforeAll(() => {
+        process.env.DATAFORSEO_LOGIN = "isolation-login";
+        process.env.DATAFORSEO_PASSWORD = "isolation-password";
+        setDataForSeoTransport(async () => ({
+          status: 200,
+          json: {
+            status_code: 20000,
+            cost: 0,
+            tasks: [
+              {
+                id: "offline",
+                status_code: 20000,
+                status_message: "Ok.",
+                cost: 0,
+                result: [{ items: [] }],
+              },
+            ],
+          },
+        }));
+      });
+      afterAll(() => {
+        setDataForSeoTransport(null);
+        for (const [key, value] of [
+          ["DATAFORSEO_LOGIN", savedEnv.login],
+          ["DATAFORSEO_PASSWORD", savedEnv.password],
+        ] as const) {
+          if (value === undefined) Reflect.deleteProperty(process.env, key);
+          else process.env[key] = value;
+        }
+      });
 
       beforeAll(async () => {
         expect(
@@ -384,12 +513,15 @@ export function runIsolationMatrix(
       );
 
       for (const child of def.access.children ?? []) {
+        // A field that takes a list gets the id inside a list: a bare string
+        // would fail the input schema and never reach the ownership check.
+        const takesList = isListField(def.inputSchema, child.param);
         const probe = (value: string) => {
           const dropped = fixture.without?.[child.param] ?? [];
           return Object.fromEntries(
             Object.entries({
               ...fixture.input(world.A1),
-              [child.param]: value,
+              [child.param]: takesList ? [value] : value,
             }).filter(([field]) => !dropped.includes(field)),
           );
         };

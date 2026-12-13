@@ -16,6 +16,8 @@ type Column = {
   /** A long text (query, title, URL, rules). In the "rh" look it is cut off
    * after a set width; `title` and keyboard focus on the row show all of it. */
   clip?: boolean;
+  /** `false` draws the heading as plain text, e.g. over checkboxes. */
+  sortable?: boolean;
 };
 
 type DataRow = Record<string, TableCellValue>;
@@ -52,9 +54,16 @@ const props = withDefaults(
     page?: number;
     /** ARIA role of the empty text, e.g. "alert" for a failed request. */
     emptyRole?: "alert" | "status";
+    /** Rows answering true get a second line, the `row-detail` slot. */
+    hasRowDetail?: (row: DataRow) => boolean;
+    /** Read out after the heading of the sorted column. */
+    sortAscendingLabel?: string;
+    sortDescendingLabel?: string;
   }>(),
   {
     emptyText: "Keine Daten verfügbar.",
+    sortAscendingLabel: "Sortierung aufsteigend",
+    sortDescendingLabel: "Sortierung absteigend",
   },
 );
 
@@ -71,7 +80,7 @@ const sortState = ref<SortState>({
 });
 
 const sortDirectionLabel = (direction: SortDirection) =>
-  direction === "asc" ? "aufsteigend" : "absteigend";
+  direction === "asc" ? props.sortAscendingLabel : props.sortDescendingLabel;
 
 const toSortable = (value: unknown): TableCellValue | null | undefined => {
   if (value === null || value === undefined) {
@@ -255,14 +264,22 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
             alignmentClass(column.align),
           ]"
           :aria-sort="
-            sortState.columnKey === column.key
-              ? sortState.direction === 'asc'
-                ? 'ascending'
-                : 'descending'
-              : 'none'
+            column.sortable === false
+              ? undefined
+              : sortState.columnKey === column.key
+                ? sortState.direction === 'asc'
+                  ? 'ascending'
+                  : 'descending'
+                : 'none'
           "
         >
+          <span v-if="column.sortable === false">
+            <span :class="column.label ? undefined : 'sr-only'">
+              {{ column.label || column.ariaLabel }}
+            </span>
+          </span>
           <button
+            v-else
             type="button"
             class="inline-flex w-full items-center gap-1 transition-colors hover:text-foreground/90"
             :class="[
@@ -290,7 +307,6 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
               ↕
             </span>
             <span v-if="sortState.columnKey === column.key" class="sr-only">
-              Sortierung
               {{ sortDirectionLabel(sortState.direction) }}
             </span>
           </button>
@@ -298,61 +314,69 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
       </tr>
     </thead>
     <tbody>
-      <tr
-        v-for="(row, rowIndex) in visibleRows"
-        :key="rowIndex"
-        :class="[
-          'border-b border-border last:border-0 hover:bg-secondary/40',
-          destinationForRow(row) ? 'cursor-pointer' : '',
-        ]"
-        :role="
-          anchorMode ? undefined : destinationForRow(row) ? 'link' : undefined
-        "
-        :tabindex="
-          anchorMode ? undefined : destinationForRow(row) ? 0 : undefined
-        "
-        @click="anchorMode ? undefined : navigateToRow(row)"
-        @keydown="anchorMode ? undefined : handleRowKeydown($event, row)"
-      >
-        <td
-          v-for="column in columns"
-          :key="column.key"
+      <template v-for="(row, rowIndex) in visibleRows" :key="rowIndex">
+        <tr
           :class="[
-            isRh
-              ? 'px-3.5 py-2.5 text-sm whitespace-nowrap'
-              : 'px-4 py-2 text-[13px]',
-            alignmentClass(column.align),
-            valueColumnClass(column.align),
-            typeof row[column.key] === 'number' ? 'tabular-nums' : '',
-            isUrlLike(row[column.key]) ? 'text-primary/90' : 'text-foreground',
-            anchorMode && column.key === anchorColumnKey ? 'relative' : '',
+            'border-b border-border last:border-0 hover:bg-secondary/40',
+            hasRowDetail?.(row) ? 'border-b-0' : '',
+            destinationForRow(row) ? 'cursor-pointer' : '',
           ]"
+          :role="
+            anchorMode ? undefined : destinationForRow(row) ? 'link' : undefined
+          "
+          :tabindex="
+            anchorMode ? undefined : destinationForRow(row) ? 0 : undefined
+          "
+          @click="anchorMode ? undefined : navigateToRow(row)"
+          @keydown="anchorMode ? undefined : handleRowKeydown($event, row)"
         >
-          <NuxtLink
-            v-if="
-              anchorMode && column.key === anchorColumnKey && hrefForRow(row)
-            "
-            :to="hrefForRow(row)"
-            class="absolute inset-0"
-            :aria-label="String(row[column.key] ?? '')"
-            :title="clipTitle(row, column)"
-          />
-          <slot :name="`cell-${column.key}`" :row="row" :column="column">
-            <span
-              v-if="clipTitle(row, column) !== undefined"
-              class="rh-clip rh-clip-min"
+          <td
+            v-for="column in columns"
+            :key="column.key"
+            :class="[
+              isRh
+                ? 'px-3.5 py-2.5 text-sm whitespace-nowrap'
+                : 'px-4 py-2 text-[13px]',
+              alignmentClass(column.align),
+              valueColumnClass(column.align),
+              typeof row[column.key] === 'number' ? 'tabular-nums' : '',
+              isUrlLike(row[column.key])
+                ? 'text-primary/90'
+                : 'text-foreground',
+              anchorMode && column.key === anchorColumnKey ? 'relative' : '',
+            ]"
+          >
+            <NuxtLink
+              v-if="
+                anchorMode && column.key === anchorColumnKey && hrefForRow(row)
+              "
+              :to="hrefForRow(row)"
+              class="absolute inset-0"
+              :aria-label="String(row[column.key] ?? '')"
               :title="clipTitle(row, column)"
-            >
-              {{ row[column.key] }}
-            </span>
-            <template v-else>
-              <span :class="props.cellContentClass?.(row, column)">
+            />
+            <slot :name="`cell-${column.key}`" :row="row" :column="column">
+              <span
+                v-if="clipTitle(row, column) !== undefined"
+                class="rh-clip rh-clip-min"
+                :title="clipTitle(row, column)"
+              >
                 {{ row[column.key] }}
               </span>
-            </template>
-          </slot>
-        </td>
-      </tr>
+              <template v-else>
+                <span :class="props.cellContentClass?.(row, column)">
+                  {{ row[column.key] }}
+                </span>
+              </template>
+            </slot>
+          </td>
+        </tr>
+        <tr v-if="hasRowDetail?.(row)" class="border-b border-border">
+          <td :colspan="columns.length" class="px-3.5 pt-0 pb-2.5">
+            <slot name="row-detail" :row="row" />
+          </td>
+        </tr>
+      </template>
       <tr v-if="rows.length === 0" class="border-b border-border last:border-0">
         <td
           :colspan="columns.length || 1"

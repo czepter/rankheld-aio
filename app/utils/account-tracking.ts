@@ -1,6 +1,5 @@
 import {
   MAX_MONTHLY_BUDGET_USD,
-  SERP_BUDGET_EXCEEDED_CODE,
   type AccountTrackingDefaults,
   type AccountTrackingPatch,
 } from "~~/shared/utils/account-tracking";
@@ -92,33 +91,6 @@ export function parseBudgetInput(raw: string): BudgetInput {
     return { ok: false, reason: "invalid" };
   }
   return { ok: true, value: Math.round(value * 100) / 100 };
-}
-
-export type BudgetExceeded = {
-  limitUsd: number;
-  forecastBeforeUsd: number;
-  forecastAfterUsd: number;
-};
-
-/**
- * The budget facts of a 409 `serp_budget_exceeded` response, or null for any
- * other error. A $fetch error carries the h3 body as `data`, whose own
- * `data` holds what the service attached.
- */
-export function budgetExceededFromError(error: unknown): BudgetExceeded | null {
-  const outer = (error as { data?: unknown } | null)?.data;
-  const inner = (outer as { data?: unknown } | null)?.data ?? outer;
-  const payload = inner as Partial<BudgetExceeded> & { code?: unknown };
-  if (!payload || payload.code !== SERP_BUDGET_EXCEEDED_CODE) return null;
-  const { limitUsd, forecastBeforeUsd, forecastAfterUsd } = payload;
-  if (
-    typeof limitUsd !== "number" ||
-    typeof forecastBeforeUsd !== "number" ||
-    typeof forecastAfterUsd !== "number"
-  ) {
-    return null;
-  }
-  return { limitUsd, forecastBeforeUsd, forecastAfterUsd };
 }
 
 /** Share of a bar, 0 to 1. */

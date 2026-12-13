@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { ServiceError } from "#server/services/errors";
+import { ProviderError } from "#server/services/provider/errors";
 import { handleServiceError } from "#server/utils/service-error-http";
 
 const API_DIR = fileURLToPath(new URL("../../api", import.meta.url));
@@ -43,6 +44,42 @@ describe("handleServiceError", () => {
         statusCode: 404,
         statusMessage: "Project not found",
       });
+    }
+  });
+
+  it("forwards only the code of a ProviderError, never its message", () => {
+    try {
+      handleServiceError(
+        new ProviderError("provider_out_of_balance", "internal: balance 0.00"),
+      );
+      expect.unreachable("handleServiceError must throw");
+    } catch (error) {
+      expect(error).toMatchObject({
+        statusCode: 503,
+        data: { code: "provider_out_of_balance" },
+      });
+      expect(
+        (error as { statusMessage?: string }).statusMessage ?? "",
+      ).not.toContain("balance 0.00");
+    }
+  });
+
+  it("forwards only the code of a ProviderError below 500 too", () => {
+    try {
+      handleServiceError(
+        new ProviderError(
+          "provider_rate_limited",
+          "DataForSEO /v3/serp/google: too many requests",
+        ),
+      );
+      expect.unreachable("handleServiceError must throw");
+    } catch (error) {
+      expect(error).toMatchObject({
+        statusCode: 429,
+        data: { code: "provider_rate_limited" },
+      });
+      expect(JSON.stringify(error)).not.toMatch(/DataForSEO|v3\/serp|too many/);
+      expect((error as { statusMessage?: string }).statusMessage).toBeFalsy();
     }
   });
 

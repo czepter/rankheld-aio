@@ -271,7 +271,7 @@ const saveGroup = (payload: {
           />
           <AppSerpGroupFrequency
             :project-id="projectId"
-            :keyword-ids="keywords.map((keyword) => keyword.id)"
+            :keywords="keywords"
             @applied="detailRequest.refresh()"
           />
           <AppDetailDeleteGroup

@@ -2,6 +2,7 @@ import { getRedis } from "#server/infra/redis";
 import * as syncEventRepo from "#server/repositories/sync-event.repo";
 
 import type { ProjectEvent } from "#shared/types/events";
+import type { GscLevel } from "#shared/types/gsc";
 import { componentLogger } from "#server/infra/logger";
 
 const log = componentLogger("projectEvents");
@@ -16,6 +17,22 @@ function formatEventNumber(value: number) {
   return new Intl.NumberFormat("de-DE").format(value);
 }
 
+/* German names of the data levels, the same words as the app's
+ * `searchConsole.sync.levelName` so a stored row reads like the page. */
+const LEVEL_NAME_DE: Record<GscLevel, string> = {
+  daily: "Täglich",
+  daily_query: "Suchanfragen",
+  daily_page: "Seiten",
+  daily_query_page: "Suchanfragen + Seiten",
+  daily_country: "Länder",
+  daily_query_country: "Suchanfragen + Länder",
+  daily_page_country: "Seiten + Länder",
+};
+
+function levelNameDe(level: string) {
+  return LEVEL_NAME_DE[level as GscLevel] ?? level;
+}
+
 function mapProjectEventToLog(event: ProjectEvent) {
   if (event.type === "progress") {
     const task = String(event.metadata.task ?? "Sync");
@@ -27,7 +44,7 @@ function mapProjectEventToLog(event: ProjectEvent) {
   }
 
   if (event.type === "gsc-backfill-complete") {
-    const level = String(event.metadata.level ?? "GSC");
+    const level = levelNameDe(String(event.metadata.level ?? "GSC"));
     const rows = Number(event.metadata.total_rows_written ?? 0);
     return {
       title: `Backfill ${level} abgeschlossen`,
@@ -40,6 +57,20 @@ function mapProjectEventToLog(event: ProjectEvent) {
     return {
       title: "GSC Incremental Sync abgeschlossen",
       detail: `${formatEventNumber(rows)} Zeilen`,
+    };
+  }
+
+  if (event.type === "ga-backfill-complete") {
+    return {
+      title: "Analytics Backfill abgeschlossen",
+      detail: `${formatEventNumber(Number(event.metadata.daily_rows ?? 0))} Tage, ${formatEventNumber(Number(event.metadata.landing_page_rows ?? 0))} Landingpage-Zeilen`,
+    };
+  }
+
+  if (event.type === "ga-incremental-complete") {
+    return {
+      title: "Analytics Sync abgeschlossen",
+      detail: `${formatEventNumber(Number(event.metadata.daily_rows ?? 0))} Tage, ${formatEventNumber(Number(event.metadata.landing_page_rows ?? 0))} Landingpage-Zeilen`,
     };
   }
 
@@ -161,12 +192,14 @@ export function createCwvRunEvent(
     best_practices: number;
     seo: number;
   },
+  device: "mobile" | "desktop" = "mobile",
 ): ProjectEvent {
   return {
     type: "cwv-run",
     timestamp: new Date().toISOString(),
     metadata: {
       page_url: pageUrl,
+      device,
       metrics,
       scores,
     },
@@ -222,6 +255,29 @@ export function createGscBackfillCompleteEvent(
       page_count: pageCount,
       total_rows_written: totalRowsWritten,
       level,
+    },
+  };
+}
+
+/** Create a Google Analytics sync completion event. */
+export function createGaSyncCompleteEvent(
+  kind: "backfill" | "incremental",
+  counts: {
+    dailyRows: number;
+    landingPageRows: number;
+    windows: number;
+    propertyId: number;
+  },
+): ProjectEvent {
+  return {
+    type:
+      kind === "backfill" ? "ga-backfill-complete" : "ga-incremental-complete",
+    timestamp: new Date().toISOString(),
+    metadata: {
+      daily_rows: counts.dailyRows,
+      landing_page_rows: counts.landingPageRows,
+      windows: counts.windows,
+      property_id: counts.propertyId,
     },
   };
 }

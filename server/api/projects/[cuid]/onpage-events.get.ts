@@ -34,6 +34,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "Invalid group" });
   }
 
+  const rawPage = firstValue(query.page);
+  const pageCuid =
+    typeof rawPage === "string" && /^[\w-]{1,64}$/.test(rawPage)
+      ? rawPage
+      : null;
+  if (rawPage !== undefined && rawPage !== "" && pageCuid === null) {
+    throw createError({ statusCode: 400, statusMessage: "Invalid page" });
+  }
+
   /* `limit=0` asks for the counts only, as the sidebar badge does. */
   const rawLimit = firstValue(query.limit);
   const limit = rawLimit === undefined ? undefined : Number(rawLimit);
@@ -45,6 +54,7 @@ export default defineEventHandler(async (event) => {
     return await getOnpageEvents(session.user.id, cuid as string, {
       days: parsePeriodDays(rawDays),
       groupCuid,
+      pageCuid,
       limit,
     });
   } catch (error) {

@@ -29,6 +29,7 @@ export function searchTrendMetrics(
   t: Translate,
   trend: readonly SearchTrendPoint[],
   subtitle: string,
+  locale = "de",
 ): DetailChartMetric[] {
   const series = (
     key: string,
@@ -66,7 +67,7 @@ export function searchTrendMetrics(
       ...base("ctr"),
       kind: "line",
       axis: "ratio",
-      format: formatPercentValue,
+      format: (value: number) => formatPercentValue(value, locale),
       series: series("ctr", clickRate),
     },
     {
@@ -74,7 +75,7 @@ export function searchTrendMetrics(
       kind: "line",
       axis: "position",
       inverted: true,
-      format: formatAveragePosition,
+      format: (value: number) => formatAveragePosition(value, locale),
       series: series("position", (point) => knownPosition(point.position)),
     },
   ];

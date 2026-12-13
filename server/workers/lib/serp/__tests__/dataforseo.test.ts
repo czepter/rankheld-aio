@@ -108,12 +108,12 @@ describe("parseSerpPayload", () => {
     expect(result.cost).toBe(0.006);
   });
 
-  it("defaults cost to 0 when the field is absent", () => {
+  it("reports cost as null when the field is absent", () => {
     const payload = {
       tasks: [{ id: "task-123", tag: "run-abc:42", result: [{ items: [] }] }],
     };
     const result = parseSerpPayload(payload);
-    expect(result.cost).toBe(0);
+    expect(result.cost).toBeNull();
   });
 
   it("ignores organic rows without rank or url, and unknown non-organic types", () => {

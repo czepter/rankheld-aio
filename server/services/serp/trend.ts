@@ -87,13 +87,17 @@ export async function getProjectSerpLatestDayBreakdown(
       serpKeywordIds,
       startDate,
       endDate,
+      projectId,
     );
 
   return {
     measuredOn,
     ...summarizeLatestDayRankings({
       rows: measuredOn
-        ? [...rows, ...(await carriedRows(serpKeywordIds, rows, measuredOn))]
+        ? [
+            ...rows,
+            ...(await carriedRows(serpKeywordIds, rows, measuredOn, projectId)),
+          ]
         : rows,
       serpKeywordIds,
       domain,
@@ -106,6 +110,7 @@ async function carriedRows(
   serpKeywordIds: readonly number[],
   measured: readonly { serpKeywordId: number }[],
   day: string,
+  projectId: number,
 ) {
   const have = new Set(measured.map((row) => row.serpKeywordId));
   const missing = serpKeywordIds.filter((id) => !have.has(id));
@@ -117,8 +122,9 @@ async function carriedRows(
       missing,
       from,
       day,
+      projectId,
     ),
-    serpMeasurementRepo.listByUnitsInRange(missing, from, day),
+    serpMeasurementRepo.listByUnitsInRange(missing, from, day, projectId),
     serpKeywordRepo.findByIds(missing),
   ]);
 
@@ -212,8 +218,14 @@ export async function getProjectSerpTrend(
       serpKeywordIds,
       from,
       endDate,
+      projectId,
     ),
-    serpMeasurementRepo.listByUnitsInRange(serpKeywordIds, from, endDate),
+    serpMeasurementRepo.listByUnitsInRange(
+      serpKeywordIds,
+      from,
+      endDate,
+      projectId,
+    ),
     serpKeywordRepo.findByIds(serpKeywordIds),
   ]);
 
@@ -464,8 +476,14 @@ export async function getProjectSerpWindowSummary(
       serpKeywordIds,
       startDate,
       endDate,
+      projectId,
     ),
-    serpMeasurementRepo.listByUnitsInRange(serpKeywordIds, startDate, endDate),
+    serpMeasurementRepo.listByUnitsInRange(
+      serpKeywordIds,
+      startDate,
+      endDate,
+      projectId,
+    ),
   ]);
   const statusByKey = new Map(
     measurements.map((m) => [`${m.serpKeywordId}|${m.date}`, m.status]),

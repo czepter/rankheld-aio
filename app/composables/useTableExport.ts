@@ -16,18 +16,29 @@ export type TableExportNotice = {
 const fileName = (disposition: string | null) =>
   disposition?.match(/filename="([^"]+)"/)?.[1] ?? "export.csv";
 
-export function useTableExport(projectId: string, table: () => string) {
+/**
+ * `path` replaces `exports/<table>` for a table with its own export route under
+ * the project, which then also takes its own body.
+ */
+export function useTableExport(
+  projectId: string,
+  table: () => string,
+  path?: () => string,
+) {
   const { locale } = useI18n();
   const busy = ref(false);
   const notice = ref<TableExportNotice | null>(null);
 
-  async function run(format: "csv" | "tsv", request: TableExportRequest) {
+  async function run(
+    format: "csv" | "tsv",
+    request: TableExportRequest | Record<string, unknown>,
+  ) {
     if (busy.value) return;
     busy.value = true;
     notice.value = null;
     try {
       const answer = $fetch.raw<Blob, string>(
-        `/api/projects/${encodeURIComponent(projectId)}/exports/${table()}`,
+        `/api/projects/${encodeURIComponent(projectId)}/${path?.() ?? `exports/${table()}`}`,
         {
           method: "POST",
           body: { ...request, format, locale: locale.value },

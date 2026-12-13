@@ -65,6 +65,26 @@ describe("pickFirstThisWeek", () => {
     });
   });
 
+  it("never names a retired step as the first one", () => {
+    const result = pickFirstThisWeek(
+      report(
+        [],
+        [
+          card("/a", 3, [
+            ["fix-inp", "open"],
+            ["expand-content", "open"],
+          ]),
+          card("/b", 2, [["fix-inp", "open"]]),
+        ],
+      ),
+      "l",
+    );
+    expect(result?.cards.map((entry) => entry.step)).toEqual([
+      "expand-content",
+      null,
+    ]);
+  });
+
   it("works with cards only and with a card without an open step", () => {
     const result = pickFirstThisWeek(
       report([], [card("/a", 3, [["shorten-title", "done"]])]),

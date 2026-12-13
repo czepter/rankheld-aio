@@ -47,7 +47,16 @@ describe("GET /api/projects/:cuid/search-console/opportunities", () => {
     expect(mocks.getProjectStrikingDistance).toHaveBeenCalledWith(
       "user-1",
       "p1",
-      { country: "all", compare: "previous", startDate: null, endDate: null },
+      {
+        country: "all",
+        compare: "previous",
+        brand: "all",
+        startDate: null,
+        endDate: null,
+        sort: "score",
+        limit: 100,
+        offset: 0,
+      },
     );
   });
 
@@ -68,10 +77,39 @@ describe("GET /api/projects/:cuid/search-console/opportunities", () => {
       {
         country: "deu",
         compare: "year",
+        brand: "all",
         startDate: "2026-10-01",
         endDate: "2026-10-28",
+        sort: "score",
+        limit: 100,
+        offset: 0,
       },
     );
+  });
+
+  it("passes sort and paging through", async () => {
+    await callEndpoint(handler, {
+      params: { cuid: "p1" },
+      query: { sort: "trend", limit: "25", offset: "50" },
+    });
+
+    expect(mocks.getProjectStrikingDistance).toHaveBeenCalledWith(
+      "user-1",
+      "p1",
+      expect.objectContaining({ sort: "trend", limit: 25, offset: 50 }),
+    );
+  });
+
+  it.each<Record<string, string>>([
+    { sort: "query" },
+    { limit: "101" },
+    { limit: "0" },
+    { offset: "-1" },
+  ])("answers 400 for %o and calls no service", async (query) => {
+    await expect(
+      callEndpoint(handler, { params: { cuid: "p1" }, query }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(mocks.getProjectStrikingDistance).not.toHaveBeenCalled();
   });
 
   it("answers 404 for a project the user does not own", async () => {

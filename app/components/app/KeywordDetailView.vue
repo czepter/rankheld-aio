@@ -33,7 +33,7 @@ const props = defineProps<{ source: KeywordDetailSource; routeId: string }>();
 const route = useRoute();
 const localePath = useLocalePath();
 const { $toast } = useNuxtApp();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const projectId = route.params.project as string;
 const base = `/api/projects/${encodeURIComponent(projectId)}`;
 const headers = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
@@ -341,6 +341,7 @@ const baseKpis = computed(() =>
     snapshot: snapshot.value,
     row: gscRow.value,
     deltas: queryDetail.value?.deltas ?? null,
+    locale: locale.value,
   }),
 );
 
@@ -467,7 +468,7 @@ const relatedFacts = computed<RhFact[]>(() =>
         )
       : undefined,
     value: t("detail.keyword.rail.shortPosition", {
-      position: formatAveragePosition(row.position),
+      position: formatAveragePosition(row.position, locale.value),
     }),
   })),
 );
@@ -478,6 +479,7 @@ const periodFacts = computed(() =>
     detail: detail.value,
     snapshot: snapshot.value,
     coverage: showQuery.value ? queryDetail.value!.coverage : null,
+    locale: locale.value,
   }),
 );
 
@@ -490,7 +492,7 @@ const dataFacts = computed<RhFact[]>(() => {
       facts.push({
         key,
         label: t(`detail.keyword.facts.${key}`),
-        value: formatIsoDay(value),
+        value: formatIsoDay(value, locale.value),
       });
     }
   };

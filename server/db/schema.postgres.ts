@@ -12,13 +12,23 @@ import {
   uniqueIndex,
   date,
   real,
+  doublePrecision,
   index,
+  check,
   primaryKey,
   serial,
+  numeric,
+  type AnyPgColumn,
+  unique,
+  customType,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
 import { idColumns, timestamps } from "./helpers";
+import type {
+  AnalyticsProviderId,
+  AnalyticsTokenProviderId,
+} from "../../shared/utils/analytics-sources";
 import type {
   AuditBlockReason,
   AuditCrawlResult,
@@ -31,8 +41,20 @@ import type {
   AuditSummary,
   AuditTrigger,
 } from "../../shared/types/audit";
+import type {
+  AuditLighthouseReason,
+  AuditLighthouseStatus,
+  LighthouseDevice,
+  LighthouseFailedAudit,
+} from "../../shared/types/lighthouse";
 import type { RichResultIssue } from "../../shared/types/inspection";
 import type { StructuredDataSummary } from "../../shared/types/structured-data";
+import type {
+  IndexNowHostState,
+  IndexNowResult,
+  IndexNowSkippedUrl,
+  IndexNowSource,
+} from "../../shared/utils/indexnow";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -192,6 +214,11 @@ export const projects = pgTable(
       .references(() => user.id),
     name: text("name").notNull(),
     rootUrl: text("root_url").notNull(),
+    /**
+     * Deprecated: no code reads or writes it, the device is chosen per run.
+     * Kept in this release so the previous image still works after a
+     * rollback; the next release drops it.
+     */
     cwvDeviceProfile: text("cwv_device_profile").notNull().default("mobile"),
     cwvEnabled: boolean("cwv_enabled").notNull().default(true),
     renderingMode: text("rendering_mode").notNull().default("auto"),
@@ -204,6 +231,17 @@ export const projects = pgTable(
     // (`instagram.com/brand`, see shared/utils/own-profiles.ts). Organic
     // results on them count as the project's own; matched at read time.
     ownProfileUrls: text("own_profile_urls").array().notNull().default([]),
+    // The own-domain backlink archive (RANKH-54): off | weekly | daily. Paid and
+    // scheduled, so it starts only when the user switches it on.
+    backlinkArchiveInterval: text("backlink_archive_interval")
+      .$type<"off" | "weekly" | "daily">()
+      .notNull()
+      .default("off"),
+    // Increases with every change of the interval, so a change that waited for
+    // a paid seed request cannot overwrite a newer one (switching off wins).
+    backlinkArchiveVersion: integer("backlink_archive_version")
+      .notNull()
+      .default(0),
     // Name of the Google business profile. Local pack entries link to Google
     // only, so this is what recognises the project among them.
     googleBusinessName: text("google_business_name"),
@@ -331,6 +369,10 @@ export const projectGscProperties = pgTable(
     backfillMonths: integer("backfill_months").notNull().default(3),
     lastSyncAt: timestamp("last_sync_at"),
     lastSyncStatus: text("last_sync_status"),
+    /** The nightly site health job re-inspects pages. False: it does not. */
+    urlInspectionRecheck: boolean("url_inspection_recheck")
+      .notNull()
+      .default(true),
     ...timestamps,
   },
   (table) => ({
@@ -340,6 +382,110 @@ export const projectGscProperties = pgTable(
     propertyUniqueIdx: uniqueIndex("project_gsc_properties_unique").on(
       table.projectId,
       table.propertyUrl,
+    ),
+  }),
+);
+
+// Google Analytics 4 OAuth connections (per user). Same shape as
+// gsc_connections; a separate table because the consent is separate (RANKH-65).
+export const gaConnections = pgTable("ga_connections", {
+  ...idColumns("ga_connections"),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  googleAccountEmail: text("google_account_email").notNull(),
+  accessTokenEncrypted: text("access_token_encrypted").notNull(),
+  refreshTokenEncrypted: text("refresh_token_encrypted").notNull(),
+  scopes: text("scopes").array().notNull(),
+  /** Access token expiry; see gsc_connections.expires_at. */
+  expiresAt: timestamp("expires_at").notNull(),
+  /** Set when Google refuses the refresh token; cleared on reconnect. */
+  reauthRequiredAt: timestamp("reauth_required_at", { withTimezone: true }),
+  ...timestamps,
+});
+
+export type AnalyticsSyncNotesColumn = {
+  sampled: boolean;
+  thresholded: boolean;
+  otherRow: boolean;
+  /** Missing in rows stored before the note existed. */
+  segmentEmpty?: boolean;
+};
+
+// Matomo, Plausible and Umami are reached with a token (RANKH-65b), not with
+// an OAuth grant; ga_connections stays for Google.
+export const analyticsTokenConnections = pgTable(
+  "analytics_token_connections",
+  {
+    ...idColumns("analytics_token_connections"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    provider: text("provider").$type<AnalyticsTokenProviderId>().notNull(),
+    /** Null for the hosted service of the source. */
+    baseUrl: text("base_url"),
+    label: text("label").notNull(),
+    tokenEncrypted: text("token_encrypted").notNull(),
+    /** Set when the source refuses the token; cleared when it is replaced. */
+    reauthRequiredAt: timestamp("reauth_required_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => ({
+    userIdx: index("analytics_token_connections_user_idx").on(table.userId),
+    providerCheck: check(
+      "analytics_token_connections_provider_check",
+      sql`${table.provider} IN ('matomo', 'plausible', 'umami')`,
+    ),
+  }),
+);
+
+// The one analytics source of a project.
+export const projectAnalyticsSources = pgTable(
+  "project_analytics_sources",
+  {
+    ...idColumns("project_analytics_sources"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    provider: text("provider").$type<AnalyticsProviderId>().notNull(),
+    /** Google sources; null after a disconnect that kept the stored days. */
+    gaConnectionId: integer("ga_connection_id").references(
+      () => gaConnections.id,
+      { onDelete: "set null" },
+    ),
+    /** All other sources; null after a disconnect that kept the stored days. */
+    tokenConnectionId: integer("token_connection_id").references(
+      () => analyticsTokenConnections.id,
+      { onDelete: "set null" },
+    ),
+    /** The instance the site is on; null for Google and hosted services. */
+    baseUrl: text("base_url"),
+    /** The GA4 property id, the Matomo site id, the domain or website id. */
+    siteId: text("site_id").notNull(),
+    siteName: text("site_name").notNull(),
+    accountName: text("account_name"),
+    currency: text("currency"),
+    timeZone: text("time_zone"),
+    backfillMonths: integer("backfill_months").notNull().default(14),
+    /** `queued` | `running` | `completed` | `failed` */
+    backfillStatus: text("backfill_status").notNull().default("queued"),
+    lastSyncAt: timestamp("last_sync_at"),
+    lastSyncStatus: text("last_sync_status"),
+    lastSyncNotes: jsonb("last_sync_notes").$type<AnalyticsSyncNotesColumn>(),
+    disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => ({
+    projectUniqueIdx: uniqueIndex(
+      "project_analytics_sources_project_unique",
+    ).on(table.projectId),
+    providerCheck: check(
+      "project_analytics_sources_provider_check",
+      sql`${table.provider} IN ('google', 'matomo', 'plausible', 'umami')`,
+    ),
+    connectionCheck: check(
+      "project_analytics_sources_connection_check",
+      sql`(${table.provider} = 'google' AND ${table.tokenConnectionId} IS NULL) OR (${table.provider} <> 'google' AND ${table.gaConnectionId} IS NULL)`,
     ),
   }),
 );
@@ -625,6 +771,84 @@ export const mcpProjectContexts = pgTable(
   }),
 );
 
+// Editable extra brand patterns of a project (RANKH-62). The brand name and its
+// variants come from the project context; these rows add `contains`, `exact`
+// and `starts_with` patterns, each either marking queries as brand or taking
+// them out of it. Applied to stored rows, so a change needs no resync.
+export const projectBrandRules = pgTable(
+  "project_brand_rules",
+  {
+    ...idColumns("project_brand_rules"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    effect: text("effect", { enum: ["brand", "not_brand"] }).notNull(),
+    mode: text("mode", {
+      enum: ["contains", "exact", "starts_with"],
+    }).notNull(),
+    term: text("term").notNull(),
+    normalizedTerm: text("normalized_term").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    uniqueRule: uniqueIndex("project_brand_rules_unique").on(
+      table.projectId,
+      table.effect,
+      table.mode,
+      table.normalizedTerm,
+    ),
+  }),
+);
+
+// Per-day brand / non-brand rollup of the query levels (RANKH-62). Charts read
+// this instead of scanning `gsc_daily_query` for every page view. `country` is
+// `all` (filled from gsc_daily_query) or a country code (filled from
+// gsc_daily_query_country); `all` is never derived by adding countries.
+// `rules_hash` names the brand terms and rules a row was computed with.
+export const gscBrandDaily = pgTable(
+  "gsc_brand_daily",
+  {
+    projectGscPropertyId: integer("project_gsc_property_id")
+      .notNull()
+      .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    country: text("country").notNull(),
+    segment: text("segment", { enum: ["brand", "non_brand"] }).notNull(),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    // Sum of position x impressions; divide by impressions for the average.
+    positionWeight: doublePrecision("position_weight").notNull(),
+    rulesHash: text("rules_hash").notNull(),
+  },
+  (table) => ({
+    unique: uniqueIndex("gsc_brand_daily_unique").on(
+      table.projectGscPropertyId,
+      table.date,
+      table.country,
+      table.segment,
+    ),
+  }),
+);
+
+// Which brand rules the rollup of a property was last completely built for.
+// A different hash (or an interrupted build) means a full rebuild; otherwise a
+// sync only refreshes the dates it synced.
+export const gscBrandRollupState = pgTable("gsc_brand_rollup_state", {
+  projectGscPropertyId: integer("project_gsc_property_id")
+    .primaryKey()
+    .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+  rulesHash: text("rules_hash").notNull(),
+  status: text("status", { enum: ["building", "ready"] }).notNull(),
+  /**
+   * While `building`: the last day of the last month that is rebuilt for
+   * `rules_hash`. A retry resumes after it instead of starting over.
+   */
+  builtThrough: date("built_through"),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
 // Relations
 export const projectsRelations = relations(projects, ({ many, one }) => ({
   gscProperties: many(projectGscProperties),
@@ -648,6 +872,161 @@ export const projectGscPropertiesRelations = relations(
     }),
     syncJobs: many(syncJobs),
     syncEvents: many(syncEvents),
+  }),
+);
+
+export const projectAnalyticsSourcesRelations = relations(
+  projectAnalyticsSources,
+  ({ one }) => ({
+    project: one(projects, {
+      fields: [projectAnalyticsSources.projectId],
+      references: [projects.id],
+    }),
+    gaConnection: one(gaConnections, {
+      fields: [projectAnalyticsSources.gaConnectionId],
+      references: [gaConnections.id],
+    }),
+    tokenConnection: one(analyticsTokenConnections, {
+      fields: [projectAnalyticsSources.tokenConnectionId],
+      references: [analyticsTokenConnections.id],
+    }),
+  }),
+);
+
+// Analytics hypertables: organic-search numbers per day (analytics_daily) and
+// per day and landing page (analytics_daily_landing_page), whatever the source.
+// The engagement rate is not stored; it is engaged_sessions / sessions at read
+// time. A metric the source does not measure is null, never 0.
+export const analyticsDaily = pgTable(
+  "analytics_daily",
+  {
+    analyticsSourceId: integer("project_analytics_source_id")
+      .notNull()
+      .references(() => projectAnalyticsSources.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    sessions: integer("sessions").notNull(),
+    activeUsers: integer("active_users").notNull(),
+    engagedSessions: integer("engaged_sessions"),
+    keyEvents: integer("key_events"),
+    revenue: numeric("revenue", {
+      precision: 18,
+      scale: 4,
+      mode: "number",
+    }),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("analytics_daily_unique").on(
+      table.analyticsSourceId,
+      table.date,
+    ),
+  }),
+);
+
+export const analyticsDailyLandingPage = pgTable(
+  "analytics_daily_landing_page",
+  {
+    analyticsSourceId: integer("project_analytics_source_id")
+      .notNull()
+      .references(() => projectAnalyticsSources.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    host: text("host").notNull(),
+    /** Path without query string. */
+    landingPath: text("landing_path").notNull(),
+    pageId: integer("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
+    sessions: integer("sessions").notNull(),
+    activeUsers: integer("active_users").notNull(),
+    engagedSessions: integer("engaged_sessions"),
+    keyEvents: integer("key_events"),
+    revenue: numeric("revenue", {
+      precision: 18,
+      scale: 4,
+      mode: "number",
+    }),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("analytics_daily_landing_page_unique").on(
+      table.analyticsSourceId,
+      table.date,
+      table.host,
+      table.landingPath,
+    ),
+    pageIdx: index("analytics_daily_landing_page_page_idx").on(
+      table.analyticsSourceId,
+      table.pageId,
+      table.date,
+    ),
+    // Deleting a page sets page_id to null here.
+    pageIdIdx: index("analytics_daily_landing_page_page_id_idx").on(
+      table.pageId,
+    ),
+  }),
+);
+
+export type SearchOpportunityTopQuery = {
+  query: string;
+  impressions: number;
+  clicks: number;
+  position: number;
+};
+
+// Page-level search opportunities (RANKH-66): one row per candidate page,
+// replaced per project in one transaction by the nightly job. A plain table,
+// not a hypertable: it holds the latest run only, no history.
+export const searchOpportunities = pgTable(
+  "search_opportunities",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** Keyed by URL: a candidate page may have no `pages` row. */
+    pageUrl: text("page_url").notNull(),
+    pageId: integer("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
+    windowStart: date("window_start").notNull(),
+    windowEnd: date("window_end").notNull(),
+    demandImpressions: integer("demand_impressions").notNull(),
+    candidateQueries: integer("candidate_queries").notNull(),
+    avgPosition: real("avg_position").notNull(),
+    /** `key_events` | `engagement_rate`. One basis per project and run. */
+    valueBasis: text("value_basis").notNull(),
+    /** Null: no matched landing-page row (or too few sessions for the rate). */
+    valueRaw: real("value_raw"),
+    demandPct: real("demand_pct").notNull(),
+    /** Null while `value_raw` is null; the value part then counts as 0. */
+    valuePct: real("value_pct"),
+    /** `no_landing_page` | `too_few_sessions`; null while `value_raw` is set. */
+    valueMissingReason: text("value_missing_reason"),
+    reachPct: real("reach_pct").notNull(),
+    score: integer("score").notNull(),
+    topQueries: jsonb("top_queries")
+      .$type<SearchOpportunityTopQuery[]>()
+      .notNull(),
+    /**
+     * How much analytics data the window holds, so a sparse window can be
+     * labelled: first and last day with a landing-page row, and how many
+     * days of the window have one. Null dates and 0 days: none.
+     */
+    gaFirstDay: date("ga_first_day"),
+    gaLastDay: date("ga_last_day"),
+    gaDaysWithData: integer("ga_days_with_data").notNull(),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.projectId, table.pageUrl] }),
+    // Matches the read order (score, demand, URL) so a page of the list is an
+    // index scan; every column is NOT NULL, NULLS LAST is only spelled out so
+    // the query and the index agree.
+    scoreIdx: index("search_opportunities_project_score_idx").on(
+      table.projectId,
+      table.score.desc(),
+      table.demandImpressions.desc(),
+      table.pageUrl,
+    ),
   }),
 );
 
@@ -1223,6 +1602,14 @@ export const cwvRuns = pgTable(
     inp: real("inp"),
     cls: real("cls"),
     fcp: real("fcp"),
+    /** Milliseconds, `server-response-time`. */
+    ttfb: real("ttfb"),
+    /** Milliseconds, `speed-index`. */
+    speedIndex: real("speed_index"),
+    /** Milliseconds, `total-blocking-time`: the lab metric for responsiveness. */
+    tbt: real("tbt"),
+    /** Milliseconds, `interactive`; null when Lighthouse no longer reports it. */
+    tti: real("tti"),
     performanceScore: integer("performance_score"),
     accessibilityScore: integer("accessibility_score"),
     bestPracticesScore: integer("best_practices_score"),
@@ -1238,6 +1625,38 @@ export const cwvRuns = pgTable(
       table.pageId,
       table.capturedAt.desc(),
     ),
+  }),
+);
+
+/**
+ * The failed audits of the latest successful run of a page and device. One
+ * row per pair, replaced by the next run: the audits are what a developer
+ * reads, the history of them is not.
+ */
+export const cwvRunDetails = pgTable(
+  "cwv_run_details",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    device: text("device").$type<LighthouseDevice>().notNull(),
+    /** The `cwv_runs` row these audits belong to. */
+    runCuid: text("run_cuid").notNull(),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+    failedAudits: jsonb("failed_audits")
+      .$type<LighthouseFailedAudit[]>()
+      .notNull()
+      .default([]),
+  },
+  (table) => ({
+    pk: primaryKey({
+      name: "cwv_run_details_pk",
+      columns: [table.pageId, table.device],
+    }),
+    projectIdx: index("cwv_run_details_project_idx").on(table.projectId),
   }),
 );
 
@@ -1490,6 +1909,10 @@ export const serpTaskLog = pgTable(
     // task never delivered a result. Presence removes the row from the open
     // index and from the stale-row sweep so it stops being re-task_get'd.
     abandonedAt: timestamp("abandoned_at", { withTimezone: true }),
+    // What the provider reported for this task: the `cost` of the task_post
+    // answer, overwritten by the cost of the retrieved result when that is
+    // non-null. Null for tasks posted before the ledger existed.
+    costUsd: doublePrecision("cost_usd"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1874,6 +2297,31 @@ export const pageInspectionEvents = pgTable(
     richResultsVerdict: text("rich_results_verdict"),
     richResultIssues: jsonb("rich_result_issues").$type<RichResultIssue[]>(),
     errorMessage: text("error_message"),
+    /** `schedule` (nightly job), `user` (UI) or `mcp` (agent). */
+    source: text("source").notNull().default("schedule"),
+    /** The user who asked, for `user` and `mcp`; no FK (hypertable). */
+    requestedBy: text("requested_by"),
+    /** Sitemaps Google found the page in (`indexStatusResult.sitemap`). */
+    referringSitemaps: jsonb("referring_sitemaps").$type<string[]>(),
+    /** Pages Google found a link to this page on. */
+    referringUrls: jsonb("referring_urls").$type<string[]>(),
+    /** Google's mobile usability block; null when it returned none. */
+    mobileUsability: jsonb("mobile_usability").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    /** Link to the page in Search Console. */
+    inspectionLink: text("inspection_link"),
+    /**
+     * Names of the fields that differ from the previous successful reading of
+     * the page; empty on the first one. See `INSPECTION_DIFF_FIELDS`.
+     */
+    changedFields: text("changed_fields")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** Google's `inspectionResult` as received. */
+    raw: jsonb("raw").$type<Record<string, unknown> | null>(),
   },
   (table) => ({
     pageCapturedIdx: index("page_inspection_events_page_captured_idx").on(
@@ -1967,6 +2415,9 @@ export const dataforseoLocations = pgTable(
     // Derived at sync time: DataForSEO's per-location language data, or the
     // country-iso-code fallback map for gaps/ambiguous multi-language countries.
     defaultLanguageCode: text("default_language_code").notNull(),
+    // Languages the provider's research (Labs) data covers for this location,
+    // from the monthly locations sync. NULL = not covered (RANKH-49).
+    labsLanguageCodes: text("labs_language_codes").array(),
     ...timestamps,
   },
   (table) => ({
@@ -2211,6 +2662,66 @@ export const auditFindings = pgTable(
   }),
 );
 
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "bytea",
+});
+
+/**
+ * Lighthouse measurements of an audit run: at most 10 pages, each for mobile
+ * and desktop. Rows are written when the pages are chosen (`pending`) and
+ * filled by the `audit-lighthouse` queue. Separate from `cwv_runs` because an
+ * audited URL need not be a known page. Removed together with the run's pages.
+ */
+export const auditLighthouseRuns = pgTable(
+  "audit_lighthouse_runs",
+  {
+    ...idColumns("audit_lighthouse_runs"),
+    runId: bigint("run_id", { mode: "number" })
+      .notNull()
+      .references(() => auditRuns.id, { onDelete: "cascade" }),
+    // No foreign key, like `audit_findings.audit_page_id`.
+    auditPageId: bigint("audit_page_id", { mode: "number" }).notNull(),
+    /** Kept here: the pages of an old run are removed. */
+    url: text("url").notNull(),
+    device: text("device").$type<LighthouseDevice>().notNull(),
+    reason: text("reason").$type<AuditLighthouseReason>().notNull(),
+    /** `/blog/*` when the page stands for a URL pattern. */
+    pattern: text("pattern"),
+    status: text("status")
+      .$type<AuditLighthouseStatus>()
+      .notNull()
+      .default("pending"),
+    lcp: real("lcp"),
+    fid: real("fid"),
+    inp: real("inp"),
+    cls: real("cls"),
+    fcp: real("fcp"),
+    ttfb: real("ttfb"),
+    speedIndex: real("speed_index"),
+    tbt: real("tbt"),
+    tti: real("tti"),
+    performanceScore: integer("performance_score"),
+    accessibilityScore: integer("accessibility_score"),
+    bestPracticesScore: integer("best_practices_score"),
+    seoScore: integer("seo_score"),
+    failedAudits: jsonb("failed_audits").$type<LighthouseFailedAudit[]>(),
+    /** gzip of the Lighthouse result without its screenshots. */
+    payloadGz: bytea("payload_gz"),
+    lighthouseVersion: text("lighthouse_version"),
+    runDurationMs: integer("run_duration_ms"),
+    errorMessage: text("error_message"),
+    measuredAt: timestamp("measured_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    runPageDevice: uniqueIndex(
+      "audit_lighthouse_runs_run_page_device_unique",
+    ).on(table.runId, table.auditPageId, table.device),
+  }),
+);
+
 export const auditSchedules = pgTable("audit_schedules", {
   projectId: integer("project_id")
     .primaryKey()
@@ -2331,5 +2842,959 @@ export const recommendationSteps = pgTable(
   },
   (table) => ({
     pk: primaryKey({ columns: [table.cardId, table.stepKey] }),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Provider gateway (ADR-010): response cache and cost ledger.
+// ---------------------------------------------------------------------------
+
+/**
+ * The actual provider cost: what the instance pays, once per billed call or
+ * task. What a project is charged lives in `provider_charges`.
+ */
+export const providerCostEntries = pgTable(
+  "provider_cost_entries",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    /** `project` when at least one charge belongs to it, `system` when none does. */
+    scope: text("scope").$type<"project" | "system">().notNull(),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    /** The `asSystem(...)` reason, or null for a user actor. */
+    actorReason: text("actor_reason"),
+    provider: text("provider").notNull(),
+    feature: text("feature").notNull(),
+    endpoint: text("endpoint").notNull(),
+    units: integer("units").notNull().default(1),
+    /** Exactly what the provider reported; never a price from the price table. */
+    costUsd: numeric("cost_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }).notNull(),
+    cached: boolean("cached").notNull().default(false),
+    externalTaskId: text("external_task_id"),
+    /** Set on an adjustment: the entry whose cost this one corrects. */
+    adjustsEntryId: bigint("adjusts_entry_id", { mode: "number" }).references(
+      (): AnyPgColumn => providerCostEntries.id,
+      { onDelete: "cascade" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    // A re-delivered or re-imported task is a no-op.
+    externalTaskUnique: uniqueIndex(
+      "provider_cost_entries_external_task_unique",
+    )
+      .on(table.provider, table.externalTaskId)
+      .where(
+        sql`${table.externalTaskId} is not null and ${table.cached} = false and ${table.adjustsEntryId} is null`,
+      ),
+    createdIdx: index("provider_cost_entries_created_idx").on(
+      table.createdAt.desc(),
+    ),
+    adjustsIdx: index("provider_cost_entries_adjusts_idx")
+      .on(table.adjustsEntryId)
+      .where(sql`${table.adjustsEntryId} is not null`),
+  }),
+);
+
+/**
+ * What one project is charged for an entry: the full price of the task for that
+ * project alone. `project_id` is set to null when the project is deleted, so
+ * cost history survives.
+ *
+ * Deliberately NOT `NULLS NOT DISTINCT` (unlike the draft in RANKH-42): two
+ * deleted projects charged for the same shared task would both become null and
+ * the second deletion would fail on the unique key.
+ */
+export const providerCharges = pgTable(
+  "provider_charges",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    entryId: bigint("entry_id", { mode: "number" })
+      .notNull()
+      .references(() => providerCostEntries.id, { onDelete: "cascade" }),
+    projectId: integer("project_id").references(() => projects.id, {
+      onDelete: "set null",
+    }),
+    feature: text("feature").notNull(),
+    chargedUsd: numeric("charged_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    entryProjectUnique: uniqueIndex("provider_charges_entry_project_unique").on(
+      table.entryId,
+      table.projectId,
+    ),
+    projectCreatedIdx: index("provider_charges_project_created_idx").on(
+      table.projectId,
+      table.createdAt.desc(),
+    ),
+    createdIdx: index("provider_charges_created_idx").on(
+      table.createdAt.desc(),
+    ),
+  }),
+);
+
+/**
+ * The charged amount per day, project, provider and feature. Every sum the
+ * admin views and the spend limits read comes from here, never from the ledger.
+ * `project_id` has no foreign key on purpose: a deleted project keeps its rows,
+ * and a set-null cascade would merge rows of different projects into one key.
+ * Days are UTC.
+ */
+export const providerCostDaily = pgTable(
+  "provider_cost_daily",
+  {
+    day: date("day").notNull(),
+    projectId: integer("project_id"),
+    provider: text("provider").notNull(),
+    feature: text("feature").notNull(),
+    chargedUsd: numeric("charged_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    calls: integer("calls").notNull().default(0),
+    cachedCalls: integer("cached_calls").notNull().default(0),
+  },
+  (table) => ({
+    unique: unique("provider_cost_daily_unique")
+      .on(table.day, table.projectId, table.provider, table.feature)
+      .nullsNotDistinct(),
+  }),
+);
+
+/** The actual provider cost per day, scope, provider and feature (UTC days). */
+export const providerActualDaily = pgTable(
+  "provider_actual_daily",
+  {
+    day: date("day").notNull(),
+    scope: text("scope").$type<"project" | "system">().notNull(),
+    provider: text("provider").notNull(),
+    feature: text("feature").notNull(),
+    costUsd: numeric("cost_usd", { precision: 14, scale: 8, mode: "number" })
+      .notNull()
+      .default(0),
+    calls: integer("calls").notNull().default(0),
+    cachedCalls: integer("cached_calls").notNull().default(0),
+  },
+  (table) => ({
+    pk: primaryKey({
+      columns: [table.day, table.scope, table.provider, table.feature],
+    }),
+  }),
+);
+
+/**
+ * A paid answer kept for reuse. Always scoped to one project (or the system
+ * scope): a cache hit is instant and costs nothing, which would tell one
+ * project what another one researched.
+ */
+export const providerResponseCache = pgTable(
+  "provider_response_cache",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    projectId: integer("project_id").references(() => projects.id, {
+      onDelete: "cascade",
+    }),
+    cacheKey: text("cache_key").notNull(),
+    provider: text("provider").notNull(),
+    endpoint: text("endpoint").notNull(),
+    feature: text("feature").notNull(),
+    params: jsonb("params").$type<unknown>().notNull(),
+    /** The provider's response, so a parser fix applies to cached rows too. */
+    payload: jsonb("payload").$type<unknown>().notNull(),
+    costUsd: numeric("cost_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }).notNull(),
+    ledgerEntryId: bigint("ledger_entry_id", { mode: "number" }).references(
+      () => providerCostEntries.id,
+      { onDelete: "set null" },
+    ),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => ({
+    scopeKeyUnique: unique("provider_response_cache_scope_key_unique")
+      .on(table.projectId, table.cacheKey)
+      .nullsNotDistinct(),
+    expiresIdx: index("provider_response_cache_expires_idx").on(
+      table.expiresAt,
+    ),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Spend limits (RANKH-43): instance settings, project limits, reservations,
+// stored skip reasons and the per-project visibility of shared rankings.
+// ---------------------------------------------------------------------------
+
+/**
+ * The instance settings store. One typed registry of keys
+ * (`shared/utils/instance-settings.ts`) validates every value; a missing row
+ * means the registry's default. No secrets in here.
+ */
+export const instanceSettings = pgTable("instance_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").$type<unknown>().notNull(),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * A project's own monthly limit. No row: the instance default applies. A row
+ * with a value: that limit. A row with null: explicitly unlimited.
+ */
+export const projectSpendLimits = pgTable("project_spend_limits", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  monthlyUsd: numeric("monthly_usd", {
+    precision: 12,
+    scale: 2,
+    mode: "number",
+  }),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * Money held for a request that has not finished. `reserved_usd` is the paying
+ * project's worst-case charge (counts against project limits),
+ * `reserved_actual_usd` the worst-case provider cost (counts against the
+ * instance limits). An `open` reservation older than `expires_at` is ignored
+ * by every sum and swept by `daily-maintenance`.
+ */
+export const spendReservations = pgTable(
+  "spend_reservations",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    projectId: integer("project_id").references(() => projects.id, {
+      onDelete: "cascade",
+    }),
+    userId: text("user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    feature: text("feature").notNull(),
+    class: text("class").$type<"scheduled" | "adhoc">().notNull(),
+    reservedUsd: numeric("reserved_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }).notNull(),
+    reservedActualUsd: numeric("reserved_actual_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }).notNull(),
+    state: text("state")
+      .$type<"open" | "settled" | "released" | "expired">()
+      .notNull()
+      .default("open"),
+    settledUsd: numeric("settled_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }),
+    settledActualUsd: numeric("settled_actual_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }),
+    ledgerEntryId: bigint("ledger_entry_id", { mode: "number" }).references(
+      () => providerCostEntries.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (table) => ({
+    openProjectIdx: index("spend_reservations_open_project_idx")
+      .on(table.projectId)
+      .where(sql`${table.state} = 'open'`),
+    openExpiresIdx: index("spend_reservations_open_expires_idx")
+      .on(table.expiresAt)
+      .where(sql`${table.state} = 'open'`),
+  }),
+);
+
+/**
+ * Why work did not run: one row per project, feature, scope and period, counted
+ * up on every skipped run. `units` is what the latest run skipped, not a
+ * running total.
+ */
+export const spendSkips = pgTable(
+  "spend_skips",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id").references(() => projects.id, {
+      onDelete: "cascade",
+    }),
+    feature: text("feature").notNull(),
+    scope: text("scope").notNull(),
+    periodStart: date("period_start").notNull(),
+    units: integer("units").notNull(),
+    occurrences: integer("occurrences").notNull().default(1),
+    firstAt: timestamp("first_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastAt: timestamp("last_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    uniquePeriod: unique("spend_skips_project_feature_scope_period_unique")
+      .on(table.projectId, table.feature, table.scope, table.periodStart)
+      .nullsNotDistinct(),
+  }),
+);
+
+/**
+ * A unit's result that a project does not see for a day, because the project
+ * was over its limit when the task was posted. No row means visible. Every
+ * project-scoped read of `serp_measurements` and `serp_rankings` filters on it.
+ */
+export const serpDayWithheld = pgTable(
+  "serp_day_withheld",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    serpKeywordId: integer("serp_keyword_id")
+      .notNull()
+      .references(() => serpKeywords.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    pk: primaryKey({
+      columns: [table.projectId, table.serpKeywordId, table.date],
+    }),
+    unitDateIdx: index("serp_day_withheld_unit_date_idx").on(
+      table.serpKeywordId,
+      table.date,
+    ),
+  }),
+);
+
+/**
+ * What a project keeps of researched keywords (RANKH-49): volume, CPC,
+ * competition, difficulty and intent per project, keyword and market. Written
+ * only for keywords the project keeps (saved, tracked from research,
+ * refreshed); research results themselves live in the provider cache. Read by
+ * the saved list (RANKH-50) and the tracked list's difficulty column
+ * (RANKH-48). Never shared between projects: one project's paid numbers must
+ * not reach another.
+ */
+export const projectKeywordMetrics = pgTable(
+  "project_keyword_metrics",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    normalizedKeyword: text("normalized_keyword").notNull(),
+    // A country, region or city. Volume, CPC and competition are local to it.
+    locationCode: integer("location_code").notNull(),
+    languageCode: text("language_code").notNull(),
+    volume: integer("volume"),
+    cpc: real("cpc"),
+    competition: real("competition"),
+    difficulty: smallint("difficulty"),
+    intent: text("intent"),
+    intentSource: text("intent_source"), // provider
+    monthlySearches: jsonb("monthly_searches"), // [{ year, month, searchVolume }]
+    // Where difficulty and intent come from when location_code is a city.
+    nationalLocationCode: integer("national_location_code"),
+    clickstream: boolean("clickstream").notNull().default(false),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    pk: primaryKey({
+      name: "project_keyword_metrics_pk",
+      columns: [
+        table.projectId,
+        table.normalizedKeyword,
+        table.locationCode,
+        table.languageCode,
+      ],
+    }),
+  }),
+);
+
+/**
+ * History of paid research searches of a project (RANKH-49, shared with the
+ * later research tasks through `kind`). The newest 20 per project and kind are
+ * kept; repeating a search updates its row.
+ */
+export const researchSearches = pgTable(
+  "research_searches",
+  {
+    ...idColumns("research_searches"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    kind: text("kind").notNull(), // keyword_ideas | domain | ...
+    params: jsonb("params").notNull(),
+    paramsHash: text("params_hash").notNull(),
+    // What the list shows, for example "example.com/blog/ · Ordner · Germany".
+    label: text("label").notNull().default(""),
+    resultRows: integer("result_rows").notNull().default(0),
+    costUsd: doublePrecision("cost_usd").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    paramsUnique: uniqueIndex(
+      "research_searches_project_kind_params_unique",
+    ).on(table.projectId, table.kind, table.paramsHash),
+    recentIdx: index("research_searches_project_kind_run_idx").on(
+      table.projectId,
+      table.kind,
+      table.lastRunAt.desc(),
+    ),
+  }),
+);
+
+/**
+ * The stored provider answers a research search uses (RANKH-49b). An expired
+ * answer is kept while a row here refers to it; removing the search drops its
+ * rows and the daily maintenance then drops the answer.
+ */
+export const researchSearchAnswers = pgTable(
+  "research_search_answers",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    searchId: integer("search_id")
+      .notNull()
+      .references(() => researchSearches.id, { onDelete: "cascade" }),
+    cacheId: bigint("cache_id", { mode: "number" })
+      .notNull()
+      .references(() => providerResponseCache.id, { onDelete: "cascade" }),
+    linkedAt: timestamp("linked_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    searchCacheUnique: uniqueIndex(
+      "research_search_answers_search_cache_unique",
+    ).on(table.searchId, table.cacheId),
+    cacheIdx: index("research_search_answers_cache_idx").on(table.cacheId),
+  }),
+);
+
+/**
+ * The one tag set of a project (RANKH-47), shared by tracked and saved
+ * keywords. `normalized_name` (trimmed, lower case) keeps "Brand" and "brand"
+ * apart no more. Renaming or recolouring keeps every link.
+ */
+export const keywordTags = pgTable(
+  "keyword_tags",
+  {
+    ...idColumns("keyword_tags"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    normalizedName: text("normalized_name").notNull(),
+    // 1 to 8, mapped to design tokens in one place.
+    color: smallint("color").notNull().default(1),
+    ...timestamps,
+  },
+  (table) => ({
+    projectNameUnique: uniqueIndex("keyword_tags_project_name_unique").on(
+      table.projectId,
+      table.normalizedName,
+    ),
+  }),
+);
+
+/**
+ * A keyword the project keeps without tracking it (RANKH-50). Metrics are not
+ * copied onto the row: the list joins `project_keyword_metrics` by project,
+ * keyword and market. The same keyword in two markets is two rows.
+ */
+export const savedKeywords = pgTable(
+  "saved_keywords",
+  {
+    ...idColumns("saved_keywords"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    // As entered, trimmed.
+    keyword: text("keyword").notNull(),
+    normalizedKeyword: text("normalized_keyword").notNull(),
+    locationCode: integer("location_code").notNull(),
+    languageCode: text("language_code").notNull(),
+    source: text("source").notNull(), // research | import | manual | domain
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    ...timestamps,
+  },
+  (table) => ({
+    marketUnique: uniqueIndex(
+      "saved_keywords_project_keyword_market_unique",
+    ).on(
+      table.projectId,
+      table.normalizedKeyword,
+      table.locationCode,
+      table.languageCode,
+    ),
+    recentIdx: index("saved_keywords_project_created_idx").on(
+      table.projectId,
+      table.createdAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
+    ),
+  }),
+);
+
+export const savedKeywordTags = pgTable(
+  "saved_keyword_tags",
+  {
+    savedKeywordId: bigint("saved_keyword_id", { mode: "number" })
+      .notNull()
+      .references(() => savedKeywords.id, { onDelete: "cascade" }),
+    tagId: bigint("tag_id", { mode: "number" })
+      .notNull()
+      .references(() => keywordTags.id, { onDelete: "cascade" }),
+  },
+  (table) => ({
+    pk: primaryKey({
+      name: "saved_keyword_tags_pk",
+      columns: [table.savedKeywordId, table.tagId],
+    }),
+    tagIdx: index("saved_keyword_tags_tag_idx").on(table.tagId),
+  }),
+);
+
+/** One batch of a metric refresh: a market and up to 700 keywords. */
+export type KeywordMetricsRefreshBatch = {
+  locationCode: number;
+  languageCode: string;
+  nationalLocationCode: number;
+  coverage: "full" | "basic";
+  isLocal: boolean;
+  keywords: string[];
+};
+
+/**
+ * A metric refresh of saved or tracked keywords (RANKH-50). The plan is stored
+ * with the run, so a job that is delivered again continues where it stopped
+ * and never sends a batch twice: `in_flight_batch` names the batch whose
+ * provider call may already have been billed.
+ */
+export const keywordMetricsRefreshes = pgTable(
+  "keyword_metrics_refreshes",
+  {
+    ...idColumns("keyword_metrics_refreshes"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    target: text("target").notNull(), // saved | tracked
+    status: text("status").notNull().default("queued"), // queued | running | completed | failed
+    // The ceiling the caller agreed to; null = none.
+    maxCostUsd: doublePrecision("max_cost_usd"),
+    batches: jsonb("batches").$type<KeywordMetricsRefreshBatch[]>().notNull(),
+    total: integer("total").notNull().default(0),
+    done: integer("done").notNull().default(0),
+    failed: integer("failed").notNull().default(0),
+    skippedFresh: integer("skipped_fresh").notNull().default(0),
+    costUsd: doublePrecision("cost_usd").notNull().default(0),
+    nextBatch: integer("next_batch").notNull().default(0),
+    inFlightBatch: integer("in_flight_batch"),
+    // Which delivery of the job owns the run; an older one stops.
+    workerToken: text("worker_token"),
+    errorCode: text("error_code"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => ({
+    openPerProject: uniqueIndex(
+      "keyword_metrics_refreshes_one_open_per_project",
+    )
+      .on(table.projectId)
+      .where(sql`${table.status} in ('queued', 'running')`),
+    projectIdx: index("keyword_metrics_refreshes_project_idx").on(
+      table.projectId,
+      table.id,
+    ),
+  }),
+);
+
+/**
+ * An on-demand result page preview of a keyword the project may not track
+ * (RANKH-51). Its own object: no `serp_keywords` row, no `serp_task_log` row,
+ * nothing in `serp_rankings` or `serp_measurements`. The stored row is also the
+ * 12-hour cache of the same request.
+ *
+ * At most one `pending` preview per project and request key; the partial unique
+ * index makes two parallel requests post once.
+ */
+export const serpPreviews = pgTable(
+  "serp_previews",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    cuid: text("cuid")
+      .notNull()
+      .unique("serp_previews_cuid_unique")
+      .$defaultFn(() => createId()),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    requestedByUserId: text("requested_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    source: text("source").$type<"ui" | "mcp">().notNull(),
+    keyword: text("keyword").notNull(),
+    normalizedKeyword: text("normalized_keyword").notNull(),
+    locationCode: integer("location_code").notNull(),
+    languageCode: text("language_code").notNull(),
+    device: text("device").$type<"desktop" | "mobile">().notNull(),
+    /** 10 or 100. */
+    depth: integer("depth").notNull(),
+    readsRequested: integer("reads_requested").notNull(),
+    readsOk: integer("reads_ok").notNull().default(0),
+    readsFailed: integer("reads_failed").notNull().default(0),
+    state: text("state")
+      .$type<"pending" | "done" | "partial" | "failed">()
+      .notNull()
+      .default("pending"),
+    /** The fused rows, the features and feature items of the first usable read. Set when the preview closes. */
+    result: jsonb("result"),
+    expectedUsd: numeric("expected_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    }).notNull(),
+    /** What the posted reads cost, as the provider reported it. Instance data: never shown to an owner. */
+    costUsd: numeric("cost_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    /** What the project was charged for the posted reads: the figure an owner may see. */
+    chargedUsd: numeric("charged_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    /** Why a failed preview failed without a result (`not_posted`, `start_failed`, `no_reads`); null otherwise. */
+    failureReason: text("failure_reason"),
+    spendReservationId: bigint("spend_reservation_id", {
+      mode: "number",
+    }).references(() => spendReservations.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    /** Completion plus the feature's cache lifetime. Null while pending. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+  },
+  (table) => ({
+    pendingKeyUnique: uniqueIndex("serp_previews_pending_key_unique")
+      .on(
+        table.projectId,
+        table.normalizedKeyword,
+        table.locationCode,
+        table.languageCode,
+        table.device,
+        table.depth,
+      )
+      .where(sql`${table.state} = 'pending'`),
+    projectCreatedIdx: index("serp_previews_project_created_idx").on(
+      table.projectId,
+      sql`${table.createdAt} DESC`,
+    ),
+    createdIdx: index("serp_previews_created_idx").on(table.createdAt),
+    reservationIdx: index("serp_previews_spend_reservation_idx").on(
+      table.spendReservationId,
+    ),
+  }),
+);
+
+/**
+ * One provider task of a preview. `provider_task_id` is null for a slot the
+ * provider accepted without an id (recorded as `failed`).
+ */
+export const serpPreviewReads = pgTable(
+  "serp_preview_reads",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    previewId: bigint("preview_id", { mode: "number" })
+      .notNull()
+      .references(() => serpPreviews.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    providerTaskId: text("provider_task_id"),
+    state: text("state")
+      .$type<"posted" | "ok" | "partial" | "empty" | "failed" | "abandoned">()
+      .notNull()
+      .default("posted"),
+    items: jsonb("items"),
+    features: jsonb("features"),
+    featureItems: jsonb("feature_items"),
+    depthFetched: integer("depth_fetched"),
+    /** The provider's own status code when it refused this task; null otherwise. */
+    statusCode: integer("status_code"),
+    costUsd: numeric("cost_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    postedAt: timestamp("posted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    retrievedAt: timestamp("retrieved_at", { withTimezone: true }),
+  },
+  (table) => ({
+    providerTaskUnique: uniqueIndex(
+      "serp_preview_reads_provider_task_unique",
+    ).on(table.providerTaskId),
+    previewSeqUnique: uniqueIndex("serp_preview_reads_preview_seq_unique").on(
+      table.previewId,
+      table.seq,
+    ),
+    postedIdx: index("serp_preview_reads_posted_idx")
+      .on(table.postedAt)
+      .where(sql`${table.state} = 'posted'`),
+  }),
+);
+
+/**
+ * A project's IndexNow key. The key is not a secret: the protocol has the site
+ * publish it as `<key>.txt`, so it is stored in clear text. One per project,
+ * never per instance: a shared key file would prove ownership of a host for
+ * every project on it.
+ */
+export const indexnowKeys = pgTable("indexnow_keys", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  key: text("key").notNull().unique("indexnow_keys_key_unique"),
+  /** The bare and the `www` host with the state of their key file. */
+  hosts: jsonb("hosts").$type<IndexNowHostState[]>().notNull().default([]),
+  autoSubmit: boolean("auto_submit").notNull().default(false),
+  // 1 to 10,000 (CHECK in the migration).
+  autoDailyCap: integer("auto_daily_cap").notNull().default(500),
+  /**
+   * Automatic submit was switched on before any sitemap crawl existed. The
+   * first crawl after that only records what is there as the baseline.
+   */
+  baselinePending: boolean("baseline_pending").notNull().default(false),
+  createdBy: text("created_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/** One row per request sent to a search engine, failed ones included. */
+export const indexnowSubmissions = pgTable(
+  "indexnow_submissions",
+  {
+    ...idColumns("indexnow_submissions"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    host: text("host").notNull(),
+    source: text("source").$type<IndexNowSource>().notNull(),
+    urlCount: integer("url_count").notNull(),
+    skippedCount: integer("skipped_count").notNull().default(0),
+    /** At most 200 entries; `skippedCount` is the full number. */
+    skipped: jsonb("skipped")
+      .$type<IndexNowSkippedUrl[]>()
+      .notNull()
+      .default([]),
+    /** Changes the daily cap left for tomorrow ("auto" rows only). */
+    deferredCount: integer("deferred_count").notNull().default(0),
+    /** The cap that was in force when the row was written. */
+    dailyCap: integer("daily_cap"),
+    endpoint: text("endpoint").notNull(),
+    responseStatus: integer("response_status"),
+    fallbackUsed: boolean("fallback_used").notNull().default(false),
+    result: text("result").$type<IndexNowResult>().notNull(),
+    /** An `IndexNowErrorCode`, or null for an accepted request. */
+    error: text("error"),
+    requestedBy: text("requested_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    projectCreatedIdx: index("indexnow_submissions_project_created_idx").on(
+      table.projectId,
+      table.createdAt.desc(),
+    ),
+  }),
+);
+
+/**
+ * What IndexNow knows about each URL: what was sent last, and what the sitemap
+ * says now. It is what makes "each change once" checkable.
+ *
+ * - new: never sent and not part of the baseline,
+ * - changed: the sitemap's `lastmod` is later than the one sent last.
+ *
+ * `baseline` marks rows seeded when automatic submit was switched on, so the
+ * site that already existed is not announced.
+ */
+export const indexnowUrlState = pgTable(
+  "indexnow_url_state",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    /** The URL's host with its port, lower case; always derived from `url`. */
+    host: text("host").generatedAlwaysAs(
+      sql`lower(substring("url" from '^https?://([^/?#]+)'))`,
+    ),
+    lastSubmittedAt: timestamp("last_submitted_at", { withTimezone: true }),
+    /** The `lastmod` sent last. */
+    lastLastmod: timestamp("last_lastmod", { withTimezone: true }),
+    /** The `lastmod` the latest sitemap crawl listed. */
+    sitemapLastmod: timestamp("sitemap_lastmod", { withTimezone: true }),
+    /** The latest crawl that listed the URL; null for URLs only ever pasted. */
+    seenAt: timestamp("seen_at", { withTimezone: true }),
+    baseline: boolean("baseline").notNull().default(false),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.projectId, table.url] }),
+    pendingIdx: index("indexnow_url_state_project_seen_idx").on(
+      table.projectId,
+      table.seenAt,
+    ),
+  }),
+);
+
+/**
+ * One row per project and UTC day with the backlink figures of the project's
+ * own domain (RANKH-54). `scheduled` and `manual` rows are measured for all
+ * links (the spam switch off) and the scope `subdomains`, so the archive does
+ * not depend on a display setting; a `provider_history` row is the provider's
+ * monthly point on the provider's own date, and the provider does not say
+ * whether it includes subdomains. Plain table: at most one row a day, kept for
+ * good (no retention).
+ */
+export const backlinkSnapshots = pgTable(
+  "backlink_snapshots",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    // scheduled | manual | provider_history
+    source: text("source").notNull(),
+    backlinks: bigint("backlinks", { mode: "number" }),
+    referringDomains: bigint("referring_domains", { mode: "number" }),
+    referringPages: bigint("referring_pages", { mode: "number" }),
+    rank: integer("rank"),
+    backlinksSpamScore: integer("backlinks_spam_score"),
+    targetSpamScore: integer("target_spam_score"),
+    brokenBacklinks: bigint("broken_backlinks", { mode: "number" }),
+    brokenPages: bigint("broken_pages", { mode: "number" }),
+    newBacklinks: bigint("new_backlinks", { mode: "number" }),
+    lostBacklinks: bigint("lost_backlinks", { mode: "number" }),
+    newReferringDomains: bigint("new_referring_domains", { mode: "number" }),
+    lostReferringDomains: bigint("lost_referring_domains", { mode: "number" }),
+    ledgerEntryId: bigint("ledger_entry_id", { mode: "number" }).references(
+      () => providerCostEntries.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    projectDayUnique: uniqueIndex("backlink_snapshots_project_day_unique").on(
+      table.projectId,
+      table.day,
+    ),
+  }),
+);
+
+/**
+ * One row per project and UTC day for the archive cron (RANKH-54). Inserted
+ * before the paid request is sent, so a retry of the same job, a stalled job
+ * that runs again or a second cron run finds it and sends nothing: the
+ * request may have been billed even when its job did not finish. A run that
+ * is known to have cost nothing (a skip, a refused request) ends in a
+ * `skipped_*` state that the next run of the day may replace. The states
+ * `started`, `done` and `failed` count as a paid attempt: the due rule waits
+ * a full interval after them.
+ */
+export const backlinkArchiveRuns = pgTable(
+  "backlink_archive_runs",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    // started | done | failed | skipped_disabled | skipped_spend | skipped_not_activated | skipped_provider
+    state: text("state").notNull(),
+    // A public reason code of the outcome, for example `spend_limit_reached`.
+    code: text("code"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    projectDayUnique: uniqueIndex(
+      "backlink_archive_runs_project_day_unique",
+    ).on(table.projectId, table.day),
   }),
 );

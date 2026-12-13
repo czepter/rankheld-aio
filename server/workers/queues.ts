@@ -98,6 +98,21 @@ const QUEUE_DEFINITIONS = {
       removeOnFail: { age: 30 * DAY, count: 100 },
     },
   },
+  /**
+   * Google Analytics (RANKH-65). The 14-month backfill is month by month and
+   * hard-limited by the property's token quota, so, like the Search Console
+   * backfill, a retry starts after a minute rather than 5s. The nightly run
+   * refetches five days and takes the defaults.
+   */
+  gaBackfill: {
+    name: "ga-backfill",
+    jobOptions: {
+      backoff: { type: "exponential", delay: 60_000 },
+      removeOnComplete: { age: 7 * DAY, count: 100 },
+      removeOnFail: { age: 30 * DAY, count: 100 },
+    },
+  },
+  gaIncremental: { name: "ga-incremental", jobOptions: {} },
   gscFreshnessProbe: { name: "gsc-freshness-probe", jobOptions: {} },
   gscIncremental: { name: "gsc-incremental", jobOptions: {} },
   /**
@@ -147,6 +162,14 @@ const QUEUE_DEFINITIONS = {
     jobOptions: {},
   },
   t2Derive: { name: "t2-derive", jobOptions: {} },
+  /**
+   * Brand / non-brand rollup of the Search Console query levels (RANKH-62):
+   * after every sync for the synced days, and as a full rebuild when the brand
+   * rules change. Reads and writes only our own tables, so the default retry
+   * fits; a retry resumes safely because every range is deleted and rebuilt in
+   * one transaction.
+   */
+  brandRollup: { name: "brand-rollup", jobOptions: {} },
 
   /**
    * Daily OnPage rollup. No custom retention: one job a day, and knowing
@@ -173,6 +196,14 @@ const QUEUE_DEFINITIONS = {
    * services/recommendations/enqueue.ts).
    */
   recommendations: { name: "recommendations", jobOptions: {} },
+
+  /**
+   * Page-level search opportunities (RANKH-66): the nightly fan-out and the
+   * per-project ranking. Reads two aggregates, writes one transaction, so the
+   * default retry policy fits (see services/performance/
+   * search-opportunities-enqueue.ts).
+   */
+  searchOpportunities: { name: "search-opportunities", jobOptions: {} },
 
   /**
    * Cache warming is the one genuinely disposable queue: it recomputes a
@@ -226,6 +257,14 @@ const QUEUE_DEFINITIONS = {
     },
   },
   serpReconcile: { name: "serp-reconcile", jobOptions: {} },
+  /**
+   * One job per delivered result page preview task (RANKH-51): the postback
+   * route only enqueues it, the job fetches the task, resolves goto links and
+   * stores the read. `task_get` is free and the import is idempotent per task,
+   * so the default retry policy fits; the stale sweep catches what a failed
+   * job leaves behind.
+   */
+  serpPreviewImport: { name: "serp-preview-import", jobOptions: {} },
   dataforseoLocationsSync: {
     name: "dataforseo-locations-sync",
     jobOptions: {
@@ -243,6 +282,59 @@ const QUEUE_DEFINITIONS = {
   siteAudit: { name: "site-audit", jobOptions: {} },
   /** Starts due schedules; apart, so that long runs cannot hold it back. */
   siteAuditTick: { name: "site-audit-tick", jobOptions: {} },
+
+  /**
+   * One job per saved/tracked keyword metric refresh. A retry is safe: the run
+   * stores its plan and progress, continues with the next batch, and never
+   * sends the batch that was in flight again (a call that may already have
+   * been billed). Two attempts, the second after 30s.
+   */
+  keywordMetricsRefresh: {
+    name: "keyword-metrics-refresh",
+    jobOptions: {
+      attempts: 2,
+      backoff: { type: "exponential", delay: 30_000 },
+    },
+  },
+
+  /**
+   * Daily housekeeping that belongs to no feature: expired provider cache rows,
+   * old cost-ledger entries (and, with the spend limits, expired reservations).
+   * Idempotent deletes, so the default retry policy fits.
+   */
+  maintenance: { name: "maintenance", jobOptions: {} },
+
+  /**
+   * One Lighthouse measurement of a page of an audit run, at most 20 a run.
+   * Runs one at a time (concurrency 1, see workers/index.ts), as does every
+   * browser call of the worker (one browser slot). A measurement
+   * that failed is tried once more, later: the page may only have been busy.
+   */
+  auditLighthouse: {
+    name: "audit-lighthouse",
+    jobOptions: {
+      attempts: 2,
+      backoff: { type: "exponential", delay: 30_000 },
+      removeOnComplete: { age: 6 * HOUR, count: 200 },
+      removeOnFail: { age: 7 * DAY, count: 500 },
+    },
+  },
+
+  /**
+   * Tells the search engines about a project's new and changed sitemap URLs,
+   * once per crawl. The default retry is safe: what was accepted is recorded
+   * per URL, so a retry sends only what is still pending.
+   */
+  indexnowAutoSubmit: { name: "indexnow-auto-submit", jobOptions: {} },
+
+  /**
+   * The own-domain backlink archive (RANKH-54): a fan-out job that enqueues one
+   * job per due project, and those jobs. The fan-out may retry (it only lists
+   * and enqueues, with one job id per project and day). A project job sends a
+   * paid request and is added with `attempts: 1`, see the processor: a request
+   * that may have been billed is never sent again by a retry.
+   */
+  backlinkArchive: { name: "backlink-archive", jobOptions: {} },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }
@@ -320,6 +412,8 @@ export const processorConfig = {
     name: "gsc-freshness-probe-processor",
   },
   gscIncremental: { concurrency: 4, name: "gsc-incremental-processor" },
+  gaBackfill: { concurrency: 1, name: "ga-backfill-processor" },
+  gaIncremental: { concurrency: 2, name: "ga-incremental-processor" },
   gscSiteHealth: { concurrency: 2, name: "gsc-site-health-processor" },
   pageStatusCheck: { concurrency: 4, name: "page-status-processor" },
   unassignedKeywordDerive: {
@@ -327,10 +421,16 @@ export const processorConfig = {
     name: "unassigned-keyword-derive-processor",
   },
   t2Derive: { concurrency: 4, name: "t2-derive-processor" },
+  // One at a time: two jobs for the same property must not rebuild together.
+  brandRollup: { concurrency: 1, name: "brand-rollup-processor" },
   onpageRollup: { concurrency: 1, name: "onpage-rollup-processor" },
   rankingSummary: { concurrency: 1, name: "ranking-summary-processor" },
   rankingAlerts: { concurrency: 1, name: "ranking-alerts-processor" },
   recommendations: { concurrency: 2, name: "recommendations-processor" },
+  searchOpportunities: {
+    concurrency: 2,
+    name: "search-opportunities-processor",
+  },
   cacheWarm: { concurrency: 4, name: "cache-warm-processor" },
 };
 

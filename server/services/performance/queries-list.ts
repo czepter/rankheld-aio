@@ -4,6 +4,7 @@ import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as unassignedKeywordDailyRepo from "#server/repositories/unassigned-keyword-daily.repo";
 import { computeKeywordTargetStatus } from "#server/services/performance/target-pages";
+import { resolveBrandScope } from "#server/services/gsc/brand";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type {
@@ -97,6 +98,10 @@ export async function getProjectQueries(
     .toISOString()
     .split("T")[0] as string;
 
+  // The cap of 500 is taken after the brand filter, so "non-brand" lists the
+  // top 500 non-brand queries.
+  const brandScope = await resolveBrandScope(project.id, filters.brand);
+
   const queryRows = (await gscDailyQueryRepo.aggregatedQueriesByDateRange(
     propertyIds,
     filters.startDate,
@@ -104,6 +109,7 @@ export async function getProjectQueries(
     filters.country,
     sevenDaysAgoStr,
     fourteenDaysAgoStr,
+    brandScope,
   )) as AggregatedQueryRow[];
 
   const visibleQueryTexts = Array.from(
@@ -159,13 +165,16 @@ export async function getProjectQueries(
     filters.country === "all"
       ? UNASSIGNED_KEYWORD_COUNTRY_ALL
       : filters.country;
-  const unassignedRow =
-    await unassignedKeywordDailyRepo.sumWithSeenRangeByDateRange(
-      propertyIds,
-      filters.startDate,
-      filters.endDate,
-      unassignedCountry,
-    );
+  // The "not assigned" row has no query text, so a brand filter cannot place
+  // it on either side; it is left out then.
+  const unassignedRow = brandScope
+    ? null
+    : await unassignedKeywordDailyRepo.sumWithSeenRangeByDateRange(
+        propertyIds,
+        filters.startDate,
+        filters.endDate,
+        unassignedCountry,
+      );
 
   /* Without data from before the period, "first seen in it" says nothing:
      every query would count as new. */

@@ -3,9 +3,12 @@ import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { projectDomain } from "#server/services/serp/constants";
 import { createTrackedKeywords } from "#server/services/serp/keyword-units";
+import { assertAddKeywordsAffordable } from "#server/services/serp/add-spend";
+import { hidingAmounts } from "#server/services/spend/owner-amounts";
 import { listTrackedKeywordDtos } from "#server/services/serp/list";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
+import { maxCostUsdInput } from "~~/shared/utils/cost-estimate";
 import { afterTrackedKeywordsAdded } from "#server/utils/serp-keyword-added";
 import type {
   CreateTrackedKeywordsRequest,
@@ -46,14 +49,37 @@ export default defineEventHandler(
         throw createError({ statusCode: 400, message: "No valid keywords" });
       }
 
+      // The price check comes before anything is written: the first measurement
+      // runs in a queue job, so this is the only moment to refuse with 402/422.
+      const maxCost = maxCostUsdInput.safeParse(body?.maxCostUsd);
+      if (!maxCost.success) {
+        throw createError({
+          statusCode: 400,
+          message: "maxCostUsd must be a non-negative number",
+        });
+      }
+      await assertAddKeywordsAffordable(
+        project,
+        {
+          keywords,
+          device: body?.device,
+          fetchFrequency: body?.fetchFrequency,
+          locationCode: body?.locationCode,
+          languageCode: body?.languageCode,
+        },
+        maxCost.data,
+      );
+
       // Anything the request leaves out is filled by the service: project
       // default, then account default, then system default.
-      const result = await createTrackedKeywords(project.id, keywords, {
-        locationCode: body?.locationCode,
-        languageCode: body?.languageCode,
-        device: body?.device,
-        fetchFrequency: body?.fetchFrequency,
-      });
+      const result = await hidingAmounts(session.user.id, () =>
+        createTrackedKeywords(project.id, keywords, {
+          locationCode: body?.locationCode,
+          languageCode: body?.languageCode,
+          device: body?.device,
+          fetchFrequency: body?.fetchFrequency,
+        }),
+      );
 
       await afterTrackedKeywordsAdded(project.id, result);
 

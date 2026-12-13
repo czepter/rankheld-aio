@@ -170,6 +170,12 @@ export type CreateTrackedKeywordsRequest = {
   locationCode?: number;
   languageCode?: string;
   fetchFrequency?: SerpFetchFrequency;
+  /**
+   * The most the caller agrees to pay for the first measurement, normally the
+   * `estimate.maxUsd` it was shown. Above it the request is refused (422
+   * `cost_above_max`) and nothing is created.
+   */
+  maxCostUsd?: number;
 };
 
 export type CreateTrackedKeywordsResponse = {
@@ -208,6 +214,12 @@ export type RankingsListResponse = {
 export type KeywordRankingDetail = {
   id: string;
   keyword: string;
+  /**
+   * UTC days in the selected range on which a spend limit kept this keyword
+   * from being checked for the project ("skipped: spend limit"). Days only:
+   * the rank of such a day is never part of the response.
+   */
+  spendLimitedDays: string[];
   device: SerpKeywordDevice;
   locationCode: number;
   languageCode: string;
@@ -322,6 +334,12 @@ export type RankHistoryPoint = {
 
 export type RankHistoryResponse = {
   history: RankHistoryPoint[];
+  /**
+   * UTC days in the range on which a spend limit kept this keyword from being
+   * checked for the project ("skipped: spend limit"). Days only: the rank of
+   * such a day is never part of the response.
+   */
+  spendLimitedDays: string[];
 };
 
 export type SerpTrendPoint = {

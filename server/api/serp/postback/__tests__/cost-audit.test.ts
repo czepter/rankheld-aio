@@ -26,6 +26,9 @@ const createSerpMeasurementCompleteEventMock = vi.fn((serpKeywordId, date) => ({
   date,
 }));
 
+vi.mock("#server/repositories/serp-day-withheld.repo", () => ({
+  copyToDate: vi.fn(async () => undefined),
+}));
 vi.mock("#server/db", () => ({ db: dbMock }));
 // The real logger validates the whole server env on first use.
 vi.mock("#server/infra/logger", () => ({

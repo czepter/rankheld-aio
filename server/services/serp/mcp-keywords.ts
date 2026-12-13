@@ -4,6 +4,7 @@ import {
   listLanguages,
   searchLocations,
 } from "#server/services/dataforseo/reference-data";
+import { assertAddKeywordsAffordable } from "#server/services/serp/add-spend";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { projectDomain } from "#server/services/serp/constants";
 import {
@@ -99,6 +100,8 @@ export type McpAddSerpKeywordsInput = {
   languageCode?: string;
   device?: SerpKeywordDevice;
   fetchFrequency?: SerpFetchFrequency;
+  /** Refuse when the estimated worst case is above this amount. */
+  maxCostUsd?: number;
 };
 
 export type McpAddSerpKeywordsResult =
@@ -184,6 +187,21 @@ export async function addSerpKeywordsForMcp(
   if (resolved.status !== "ok") return resolved;
   const { unit, fetchFrequency } = resolved;
   let { location } = resolved;
+
+  // Same up-front check as the web route: the first measurement runs in a
+  // queue job, so this is the only moment to refuse. It counts as ad hoc
+  // spend (stops at 90 % of a limit), not as scheduled.
+  await assertAddKeywordsAffordable(
+    project,
+    {
+      keywords: input.keywords,
+      device: unit.device,
+      fetchFrequency,
+      locationCode: unit.locationCode,
+      languageCode: unit.languageCode,
+    },
+    input.maxCostUsd,
+  );
 
   const result = await createTrackedKeywords(project.id, input.keywords, {
     ...unit,

@@ -165,6 +165,10 @@ export type ProjectOverviewData = {
   impressionsDeltaPercent: number | null;
   ctrDeltaPoints: number | null;
   positionDelta: number | null;
+  keywordsTotal: number;
+  keywordsDelta: number;
+  pagesTotal: number;
+  pagesDelta: number;
   keywordsTop1Total: number;
   keywordsTop1Delta: number;
   keywordsTop3Total: number;

@@ -87,6 +87,14 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
     }),
   },
   rankheld_list_recommendations: { input: onlyProject },
+  rankheld_analytics_report: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      report: "organic_summary",
+      date_range: { from: "2026-07-01", to: "2026-07-31" },
+    }),
+  },
+  rankheld_list_page_opportunities: { input: onlyProject },
   rankheld_get_annotation_timeline: { input: onlyProject },
   rankheld_get_measure_board: { input: onlyProject },
   rankheld_create_annotation: {
@@ -110,6 +118,13 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
       content: "isolation probe",
     }),
   },
+  rankheld_get_indexnow_status: { input: onlyProject },
+  rankheld_submit_indexnow: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      urls: ["https://isolation-probe.example/page"],
+    }),
+  },
   rankheld_set_keyword_target_page: {
     input: (ids) => ({
       project_cuid: ids.project,
@@ -117,6 +132,20 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
       target_page_cuid: ids.children.page,
     }),
     without: { keyword_query: ["keyword_query_cuid"] },
+  },
+  rankheld_inspect_urls: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      urls: ["https://isolation-probe.example/landing"],
+    }),
+    // The foreign page id must be the only target, so it reaches the lookup.
+    without: { page_cuids: ["urls"] },
+  },
+  rankheld_get_url_inspections: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      page_cuid: ids.children.page,
+    }),
   },
 };
 

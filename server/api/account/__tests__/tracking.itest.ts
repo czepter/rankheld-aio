@@ -1,5 +1,6 @@
 import { beforeAll, expect, it, vi } from "vitest";
 
+import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
 import {
   callEndpoint,
   installNitroGlobals,
@@ -18,6 +19,9 @@ import type {
 } from "~~/shared/utils/account-tracking";
 
 installNitroGlobals();
+
+const { getProjectSpend, setProjectSpendLimit } =
+  await import("#server/services/spend/project-spend");
 
 vi.mock("#server/utils/auth", () => ({
   auth: { api: { getSession: vi.fn() } },
@@ -233,6 +237,42 @@ describeIntegration("/api/account/tracking", () => {
         overview.projects[0]!.forecast.total,
       );
       expect(overview.projects[2]!.total.typicalUsd).toBe(0);
+    });
+  });
+
+  it("reports each project's running month against its limit", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      await mockSession(user.id);
+      const project = await makeProject({
+        userId: user.id,
+        rootUrl: "https://month.example",
+      });
+      await track(project.id, "a", { fetchFrequency: "low" });
+      await setProjectSpendLimit(user.id, project.cuid, 1);
+      await spendReservationRepo.insert({
+        projectId: project.id,
+        userId: user.id,
+        feature: "rank_tracking",
+        class: "adhoc",
+        reservedUsd: 1,
+        reservedActualUsd: 0.5,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+
+      const overview = await callEndpoint<AccountCostOverview>(costs);
+      const owned = await getProjectSpend(user.id, project.cuid);
+
+      expect(overview.amountsVisible).toBe(true);
+      expect(overview.projects[0]!.month).toMatchObject({
+        spentUsd: owned.monthSpentUsd,
+        limitUsd: 1,
+        limitSource: "own",
+        limitUsedPercent: 100,
+        reached: true,
+        reachedScope: "project_month",
+      });
+      expect(overview.projects[0]!.monthlyUnits).toBeGreaterThan(0);
     });
   });
 

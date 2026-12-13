@@ -65,6 +65,10 @@ globalThis.__dbClient = db.$client;
  * re-migration mid-run.
  */
 const TABLES = [
+  "audit_lighthouse_runs",
+  "cwv_run_details",
+  // Page-level search opportunities (RANKH-66). Cascades from "projects".
+  "search_opportunities",
   "recommendation_steps",
   "recommendation_cards",
   "recommendation_rules",
@@ -80,6 +84,13 @@ const TABLES = [
   "sync_events",
   "project_gsc_properties",
   "gsc_connections",
+  // Google Analytics (RANKH-65). They cascade from "projects"/"user" too;
+  // named so a fixture that inserts into them can never leave rows behind.
+  "analytics_daily_landing_page",
+  "analytics_daily",
+  "project_analytics_sources",
+  "analytics_token_connections",
+  "ga_connections",
   "projects",
   "user",
   "serp_task_log",
@@ -108,6 +119,51 @@ const TABLES = [
   "admin_mcp_invocations",
   // Cascades from "user"; named so a key never survives into another test.
   "mcp_api_keys",
+  // Provider gateway (ADR-010). The two rollups have no foreign key at all and
+  // the other three cascade from projects/user; all five are named so a ledger
+  // row never survives into another test.
+  "provider_charges",
+  "provider_cost_entries",
+  "provider_cost_daily",
+  "provider_actual_daily",
+  "provider_response_cache",
+  // Spend limits (RANKH-43). The project tables cascade from projects/user;
+  // named so a limit, reservation or withheld day never survives into another
+  // test. instance_settings has no foreign key to a truncated root.
+  "instance_settings",
+  "project_spend_limits",
+  "spend_reservations",
+  "spend_skips",
+  "serp_day_withheld",
+  // Keyword research (RANKH-49). Both cascade from projects; named so a kept
+  // metric or a history row never survives into another test.
+  "project_keyword_metrics",
+  "research_searches",
+  // Saved keywords (RANKH-50). All four cascade from projects; named so a tag,
+  // a saved keyword or a refresh run never survives into another test.
+  "keyword_tags",
+  "saved_keywords",
+  "saved_keyword_tags",
+  "keyword_metrics_refreshes",
+  // On-demand result page previews (RANKH-51). Both cascade from projects; named
+  // so a preview never survives into another test.
+  "serp_previews",
+  "serp_preview_reads",
+  // RANKH-62: all three cascade from projects / project_gsc_properties; named
+  // so a rule or rollup row never survives into another test.
+  "project_brand_rules",
+  "gsc_brand_daily",
+  "gsc_brand_rollup_state",
+  // Cascade from "projects"; named so a key or its log never survives into
+  // another test.
+  "indexnow_url_state",
+  "indexnow_submissions",
+  "indexnow_keys",
+  // Backlink archive (RANKH-54). Both cascade from projects; named so a
+  // snapshot or a claim never survives into another test.
+  "backlink_snapshots",
+  "backlink_archive_runs",
+  "research_search_answers",
 ] as const;
 
 /**

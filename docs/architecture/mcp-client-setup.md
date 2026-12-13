@@ -109,8 +109,12 @@ claude mcp add --transport http rankheld https://rankheld.example.com/api/mcp \
 
 - Scopes are the user MCP scopes: `rankheld:project:read`,
   `rankheld:analysis:read`, `rankheld:annotation:write`,
-  `rankheld:context:write`, `rankheld:keyword:write`. Nothing is preselected;
-  `rankheld:keyword:write` causes provider costs. A key never gets
+  `rankheld:context:write`, `rankheld:keyword:write`,
+  `rankheld:indexing:write`. Nothing is preselected; `rankheld:keyword:write`
+  causes provider costs. `rankheld:indexing:write` covers two things: asking
+  Google about a page's index status, which spends the Search Console
+  property's daily URL inspection quota, and submitting page URLs to search
+  engines. A key never gets
   `rankheld:admin` and does not work on the admin MCP.
 - A key limited to selected projects sees no other project. A project outside
   the selection answers like one that does not exist. Projects added later are

@@ -5,7 +5,7 @@ import type {
 } from "~~/shared/types/serp-rankings";
 import {
   formatUsdEstimate,
-  type BulkCostEstimate,
+  type ShownBulkCostEstimate,
 } from "~~/shared/utils/serp-cost-estimate";
 import {
   Sheet,
@@ -13,10 +13,7 @@ import {
   SheetDescription,
   SheetTitle,
 } from "~/components/ui/sheet";
-import {
-  budgetExceededFromError,
-  type BudgetExceeded,
-} from "~/utils/account-tracking";
+import type { BulkChange } from "~/utils/bulk-change";
 import {
   draftPatch,
   isDraftDirty,
@@ -46,7 +43,8 @@ const { t, locale } = useI18n();
 const draft = ref<TrackingDraft>({});
 const saving = ref(false);
 const failed = ref(false);
-const budgetBlock = ref<BudgetExceeded | null>(null);
+/* A change that raises the monthly cost, waiting in the confirm bar. */
+const pending = ref<BulkChange | null>(null);
 
 watch(
   open,
@@ -55,7 +53,7 @@ watch(
     draft.value = {};
     saving.value = false;
     failed.value = false;
-    budgetBlock.value = null;
+    pending.value = null;
   },
   { immediate: true },
 );
@@ -64,6 +62,13 @@ const patch = computed(() =>
   draftPatch(props.detail, draft.value, props.pages),
 );
 const dirty = computed(() => isDraftDirty(patch.value));
+/* A price never outlives the change it was asked for. */
+watch(
+  () => JSON.stringify(patch.value),
+  () => {
+    pending.value = null;
+  },
+);
 
 // What the cadences cost for this one keyword. The prices do not depend on
 // the draft; the draft only names the change the budget is checked for.
@@ -81,7 +86,7 @@ const estimateBody = computed(() =>
       }
     : null,
 );
-const { estimate } = useSerpCostEstimate<BulkCostEstimate>(
+const { estimate } = useSerpCostEstimate<ShownBulkCostEstimate>(
   props.projectId,
   estimateBody,
 );
@@ -89,24 +94,43 @@ const cost = computed(() =>
   trackingCost(props.detail, draft.value, estimate.value),
 );
 const usd = (value: number) => formatUsdEstimate(value, locale.value);
-const overBudget = computed(() => estimate.value?.budget?.exceeds === true);
 
-async function save() {
-  if (saving.value || !dirty.value || overBudget.value) return;
+const sendPatch = () =>
+  $fetch(
+    `/api/projects/${encodeURIComponent(props.projectId)}/tracked-keywords/${encodeURIComponent(props.detail.id)}`,
+    { method: "PATCH", body: patch.value },
+  );
+
+function finish() {
+  emit("changed");
+  open.value = false;
+}
+
+function save() {
+  if (saving.value || !dirty.value) return;
+  const { active, fetchFrequency } = patch.value;
+  /* Reactivating or another frequency can cost more: that step decides, and
+     runs at once when it does not. */
+  if (active !== false && (active || fetchFrequency)) {
+    failed.value = false;
+    pending.value = {
+      ids: [props.detail.id],
+      ...(active ? { active } : {}),
+      ...(fetchFrequency ? { fetchFrequency } : {}),
+    };
+    return;
+  }
+  return write();
+}
+
+async function write() {
   saving.value = true;
   failed.value = false;
-  budgetBlock.value = null;
   try {
-    await $fetch(
-      `/api/projects/${encodeURIComponent(props.projectId)}/tracked-keywords/${encodeURIComponent(props.detail.id)}`,
-      { method: "PATCH", body: patch.value },
-    );
-    emit("changed");
-    open.value = false;
-  } catch (error) {
-    const exceeded = budgetExceededFromError(error);
-    if (exceeded) budgetBlock.value = exceeded;
-    else failed.value = true;
+    await sendPatch();
+    finish();
+  } catch {
+    failed.value = true;
   } finally {
     saving.value = false;
   }
@@ -185,18 +209,11 @@ const placeLine = computed(() =>
         class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-line bg-overlay px-5 py-4 sm:px-7"
       >
         <div class="min-w-0 flex-1 basis-48 text-[13px]" aria-live="polite">
-          <AppBudgetExceededNotice
-            v-if="estimate?.budget?.exceeds"
-            :limit-usd="estimate.budget.limitUsd"
-            :forecast-after-usd="estimate.budget.forecastAfterUsd"
-          />
-          <AppBudgetExceededNotice
-            v-else-if="budgetBlock"
-            :limit-usd="budgetBlock.limitUsd"
-            :forecast-after-usd="budgetBlock.forecastAfterUsd"
-          />
-          <p v-else-if="failed" class="text-red">
+          <p v-if="failed" class="text-red">
             {{ $t("serp.detail.tracking.saveFailed") }}
+          </p>
+          <p v-else-if="cost.kind === 'units'" class="text-fg-2">
+            {{ $t("costEstimate.forecastUnits", { count: cost.units }) }}
           </p>
           <p v-else-if="cost.kind === 'paused'" class="text-fg-2">
             {{ $t("serp.detail.tracking.costPaused") }}
@@ -224,8 +241,19 @@ const placeLine = computed(() =>
             </span>
           </p>
         </div>
-        <div class="flex gap-2">
-          <RhButton :disabled="saving || !dirty || overBudget" @click="save">
+        <AppKeywordBulkConfirm
+          v-if="pending"
+          :key="JSON.stringify(pending)"
+          class="w-full"
+          :project-id="projectId"
+          :change="pending"
+          :rows="[detail]"
+          :apply="sendPatch"
+          @done="finish"
+          @closed="pending = null"
+        />
+        <div v-else class="flex gap-2">
+          <RhButton :disabled="saving || !dirty" @click="save">
             <Icon
               :name="failed ? 'lucide:refresh-cw' : 'lucide:check'"
               class="size-4"

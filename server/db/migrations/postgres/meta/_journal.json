@@ -428,6 +428,195 @@
       "when": 1788200000025,
       "tag": "0060_project_google_business_name",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1789000060000,
+      "tag": "0060_provider_gateway",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1789000061000,
+      "tag": "0061_serp_task_log_cost",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1789000062000,
+      "tag": "0062_spend_settings_and_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1789000063000,
+      "tag": "0063_spend_reservations_and_skips",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1789000064000,
+      "tag": "0064_serp_day_withheld",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1789000065000,
+      "tag": "0065_lighthouse_detail",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1789000066000,
+      "tag": "0066_audit_lighthouse_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1789000068000,
+      "tag": "0068_gsc_brand_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1789000069000,
+      "tag": "0069_gsc_brand_rollup_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1789000070000,
+      "tag": "0070_url_inspection_manual",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1789000072000,
+      "tag": "0072_indexnow_keys_submissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1789000073000,
+      "tag": "0073_indexnow_url_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1789000074000,
+      "tag": "0074_ga_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1789000075000,
+      "tag": "0075_project_ga_properties",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1789000076000,
+      "tag": "0076_ga_daily",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1789000077000,
+      "tag": "0077_ga_daily_landing_page",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1789000078000,
+      "tag": "0078_search_opportunities",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1789000080000,
+      "tag": "0080_project_keyword_metrics_research_searches",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1789000081000,
+      "tag": "0081_dataforseo_locations_labs_languages",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1789000082000,
+      "tag": "0082_serp_previews",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1789000083000,
+      "tag": "0083_research_searches_shared_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1789000085000,
+      "tag": "0085_saved_keywords",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1789000086000,
+      "tag": "0086_keyword_metrics_refreshes",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1789000089000,
+      "tag": "0089_backlink_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1789000090000,
+      "tag": "0090_backlink_archive_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1789000091000,
+      "tag": "0091_analytics_sources",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1789000092000,
+      "tag": "0092_research_search_answers",
+      "breakpoints": true
     }
   ]
 }

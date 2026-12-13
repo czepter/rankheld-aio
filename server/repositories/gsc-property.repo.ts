@@ -369,3 +369,16 @@ export async function findByProjectIdWithConnection(projectId: number) {
   });
   return property ?? null;
 }
+
+/** Turns the nightly URL re-inspection of a project's property on or off. */
+export async function setUrlInspectionRecheckByProjectId(
+  projectId: number,
+  enabled: boolean,
+): Promise<boolean> {
+  const rows = await db
+    .update(projectGscProperties)
+    .set({ urlInspectionRecheck: enabled })
+    .where(eq(projectGscProperties.projectId, projectId))
+    .returning({ id: projectGscProperties.id });
+  return rows.length > 0;
+}

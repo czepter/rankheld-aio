@@ -23,6 +23,8 @@ export const CONFIRM_ENVELOPE_SCHEMA = z.object({
   args: z.record(z.string(), z.unknown()),
   confirmToken: z.string(),
   note: z.string(),
+  /** What the call would do, for a tool that can tell without doing it. */
+  preview: z.unknown().optional(),
 });
 
 export type ToolRunContext = {
@@ -64,6 +66,12 @@ export type ToolDef<I = unknown> = {
   /** Checked by `wrapTool` before anything else happens. */
   scope?: McpScope;
   access?: McpToolAccess;
+  /**
+   * Destructive tools only: read-only work that tells what the call would do.
+   * Its result goes into the dry-run envelope as `preview`, so the client sees
+   * counts before it confirms. It must not change anything.
+   */
+  dryRun?(args: { input: I; ctx: ToolRunContext }): Promise<unknown>;
   run(args: { input: I; ctx: ToolRunContext }): Promise<unknown>;
 };
 
@@ -165,6 +173,14 @@ export function wrapTool<I>(
           : undefined;
 
       if (typeof confirmToken !== "string") {
+        let preview: unknown;
+        if (def.dryRun) {
+          try {
+            preview = await def.dryRun({ input: parsed.data, ctx });
+          } catch (error) {
+            return fail(error, false);
+          }
+        }
         const token = issueConfirmToken({
           secret: ctx.secret,
           tool: def.name,
@@ -179,6 +195,7 @@ export function wrapTool<I>(
           args: normalizedArgs,
           confirmToken: token,
           note: "Re-call this tool with the returned confirmToken to execute. Token expires in ~2 minutes.",
+          ...(preview !== undefined && { preview }),
         };
         await deps.audit.insert({
           sessionId: ctx.sessionId,

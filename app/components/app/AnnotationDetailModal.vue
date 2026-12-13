@@ -44,6 +44,7 @@ const emit = defineEmits<{
   ];
 }>();
 
+const { locale } = useI18n();
 const isEditing = ref(false);
 const draftDate = ref("");
 const draftNote = ref("");
@@ -126,7 +127,9 @@ function saveDraft() {
           </h3>
           <p class="mt-1 text-xs text-muted-foreground">
             {{
-              selectedAnnotation ? formatIsoDay(selectedAnnotation.date) : ""
+              selectedAnnotation
+                ? formatIsoDay(selectedAnnotation.date, locale)
+                : ""
             }}
           </p>
         </div>

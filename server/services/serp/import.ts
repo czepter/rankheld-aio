@@ -1,4 +1,5 @@
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
+import * as serpDayWithheldRepo from "#server/repositories/serp-day-withheld.repo";
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import {
@@ -12,6 +13,7 @@ import {
   taskEchoedTag,
 } from "#server/workers/lib/serp/dataforseo";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
+import { adjustPostedSerpTaskCost } from "#server/services/provider/task-ledger";
 import {
   announceMeasurement,
   buildMeasurementRow,
@@ -22,6 +24,7 @@ import {
 } from "#server/services/serp/measurement";
 import { shouldRecheckMiss } from "#server/services/serp/miss-recheck";
 import { isRankheldSerpTag } from "~~/shared/utils/serp-task-tag";
+import { isSerpPreviewTag } from "~~/shared/utils/serp-preview";
 import { summarizeSerpFeatures } from "~~/shared/utils/serp-measurement";
 import { componentLogger } from "#server/infra/logger";
 import { getSerpRawStorage } from "#server/infra/serp-raw-storage";
@@ -169,8 +172,9 @@ export async function resolveSerpKeywordId(
  * event, project fan-out) and marks the same serp_task_log row retrieved
  * regardless of which path delivered it.
  *
- * A task Rankheld did not post returns `foreign-task` before anything else
- * happens: no write, no provider call, no failure record.
+ * A result page preview task returns `preview-task` and a task Rankheld did not
+ * post returns `foreign-task` before anything else happens: no write, no
+ * provider call, no failure record.
  *
  * task_get / tasks_ready / postback all return HTTP 200 with a real task
  * object even for an in-queue or errored task. Without the status_code guard
@@ -184,6 +188,7 @@ export async function importSerpResult(
 ): Promise<
   | { ok: true; serpKeywordId: number }
   | { ok: false; reason: "foreign-task" }
+  | { ok: false; reason: "preview-task" }
   | { ok: false; reason: "unresolved-tag" }
   | {
       ok: false;
@@ -192,7 +197,15 @@ export async function importSerpResult(
       statusMessage: string;
     }
 > {
-  // Has to stay first: even the failure branch below writes.
+  // A result page preview (RANKH-51) is not a measurement. It has its own tables
+  // and its own importer (`importSerpPreviewResult`); this one writes nothing
+  // for it, even if a later change logged a preview task id somewhere. The tag
+  // can never pass `isRankheldSerpTag`, so this is the second lock on the door.
+  if (isSerpPreviewTag(taskEchoedTag(payload))) {
+    return { ok: false, reason: "preview-task" };
+  }
+
+  // Has to stay first among the writes: even the failure branch below writes.
   if (!(await isRankheldOwnedTask(payload))) {
     // No keyword field and no payload in the log.
     log.info(
@@ -320,18 +333,41 @@ export async function importSerpResult(
     },
   );
 
+  // A project that was not charged for this task has its day withheld under the
+  // posting day (`startedAt` is when the task was posted). A result stored under
+  // another date (a late or recovered task) carries the same withheld days
+  // along, before it can be read.
+  const postingDay = startedAt.toISOString().slice(0, 10);
+  if (postingDay !== date) {
+    await serpDayWithheldRepo.copyToDate(serpKeywordId, postingDay, date);
+  }
+
+  // A retrieved result usually reports 0: the price was in the post answer.
+  // Zero is "no cost reported", not a refund, so it must not overwrite the cost
+  // recorded at post time or pull the ledger's actual cost down.
+  const reportedCost =
+    parsed.cost !== null && parsed.cost > 0 ? parsed.cost : null;
+
   if (ranking) {
     await serpMeasurementRepo.recordMeasuredResult({
       ranking,
       measurement,
       providerTaskId: parsed.providerTaskId,
       measuredAt: finishedAt,
+      costUsd: reportedCost,
     });
   } else {
     await serpMeasurementRepo.recordFailedResult({
       measurement,
       providerTaskId: parsed.providerTaskId,
+      costUsd: reportedCost,
     });
+  }
+
+  // A result that reports another cost than the post answer: the ledger's
+  // actual cost follows it (once; a re-import finds nothing left to adjust).
+  if (parsed.providerTaskId) {
+    await adjustPostedSerpTaskCost(parsed.providerTaskId, reportedCost);
   }
 
   await announceMeasurement({

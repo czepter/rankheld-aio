@@ -10,7 +10,7 @@ import { exportFileName } from "~~/shared/utils/table-export";
 import de from "~~/i18n/locales/de";
 import en from "~~/i18n/locales/en";
 
-import { SOURCES, type ExportRequest } from "./sources";
+import { SOURCES } from "./sources";
 
 export const EXPORT_ROW_CAP = 50_000;
 
@@ -30,7 +30,10 @@ export async function runExport(
   actor: Actor,
   projectCuid: string,
   tableKey: string,
-  input: ExportRequest & { format: ExportFormat; locale: "de" | "en" },
+  input: { format: ExportFormat; locale: "de" | "en" } & Record<
+    string,
+    unknown
+  >,
 ): Promise<ExportResult> {
   const project = await requireOwnedProject(actor, projectCuid);
   const source = SOURCES[tableKey];
@@ -41,7 +44,15 @@ export async function runExport(
   }
 
   const t = translator(LOCALES[input.locale]);
-  const table = await source(actor, projectCuid, input, EXPORT_ROW_CAP, t);
+  // Everything but the format and the locale is the table's own request.
+  const { format: _format, locale: _locale, ...request } = input;
+  const table = await source.run(
+    actor,
+    projectCuid,
+    request,
+    EXPORT_ROW_CAP,
+    t,
+  );
   return {
     body: table.write(input.format),
     fileName: exportFileName(

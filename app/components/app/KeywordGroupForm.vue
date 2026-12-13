@@ -57,7 +57,7 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const isDrawer = computed(() => props.variant === "drawer");
 
@@ -487,7 +487,7 @@ const previewLabel = computed(() => {
   const prefix = preview.value.capped ? "≥ " : "≈ ";
   const label = t(
     "detail.ruleEditor.previewKeywords",
-    { count: `${prefix}${formatInt(count)}` },
+    { count: `${prefix}${formatInt(count, locale.value)}` },
     count,
   );
   return props.previewNote ? `${label} ${props.previewNote}` : label;
@@ -616,7 +616,7 @@ const submit = () => {
         <span v-if="!previewBlocker && preview.capped" class="text-warning">
           {{
             $t("detail.ruleEditor.capped", {
-              count: formatInt(KEYWORD_GROUP_MATCH_CAP),
+              count: formatInt(KEYWORD_GROUP_MATCH_CAP, locale),
             })
           }}
         </span>

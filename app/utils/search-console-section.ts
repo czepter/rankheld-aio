@@ -5,21 +5,12 @@ import type {
   QueryRow,
 } from "~/composables/useProjectData";
 import { shiftIsoDay } from "./iso-day";
+import { localeTag } from "./locale-tag";
 import { searchConsoleKpis } from "./overview-kpis";
 import { displayProjectRelativeUrl } from "./prototype-format";
-import {
-  deltaTone,
-  formatCountDelta,
-  formatPositionDelta,
-  type DeltaTranslate,
-} from "./rh-delta";
+import { deltaTone, formatCountDelta, type DeltaTranslate } from "./rh-delta";
 import { dailySeries, formatAxisDay } from "./rh-chart";
-import {
-  blankKpi,
-  stateText,
-  type SectionKpi,
-  type SectionState,
-} from "./section-state";
+import { blankKpi, type SectionKpi, type SectionState } from "./section-state";
 
 export type QueryInsights = {
   positionBuckets: {
@@ -41,37 +32,26 @@ export type QueryInsights = {
   scannedFrom: string;
 };
 
-export const EMPTY_PERIOD = "Keine Daten.";
-
-export const TOP10_INFO =
-  "An mindestens einem Tag im Zeitraum auf Position 10 oder besser.";
-
 type Window = { startDate: string; endDate: string };
 
-const count = (value: number) => value.toLocaleString("de-DE");
+const count = (value: number, locale: string) =>
+  value.toLocaleString(localeTag(locale));
 
-const clicksText = (value: number) =>
-  `${count(value)} ${value === 1 ? "Klick" : "Klicks"}`;
-
-const position = (value: number | null) =>
+const position = (value: number | null, locale: string) =>
   value === null
     ? "—"
-    : value.toLocaleString("de-DE", {
+    : value.toLocaleString(localeTag(locale), {
         minimumFractionDigits: 1,
         maximumFractionDigits: 1,
       });
 
 /* ── KPI strip ─────────────────────────────────────────────────────────── */
 
-const STRIP = [
-  { key: "clicks", label: "Klicks" },
-  { key: "impressions", label: "Impressionen" },
-  { key: "ctr", label: "CTR" },
-  { key: "position", label: "Ø Position" },
-  { key: "queriesTop10", label: "Suchanfragen in den Top 10" },
-];
+const STRIP = ["clicks", "impressions", "ctr", "position", "queriesTop10"];
 
-const info = (key: string) => (key === "queriesTop10" ? TOP10_INFO : undefined);
+/** The explanation behind a number, with the name of its button. */
+const explained = (t: DeltaTranslate, label: string, info?: string) =>
+  info ? { info, infoLabel: t("searchConsole.kpi.about", { label }) } : {};
 
 /**
  * The server subtracts the comparison window's counts from the current ones.
@@ -81,8 +61,11 @@ const info = (key: string) => (key === "queriesTop10" ? TOP10_INFO : undefined);
 const hasComparison = (overview: ProjectOverviewData) =>
   overview.impressionsDeltaPercent !== null;
 
-const countChange = (overview: ProjectOverviewData, delta: number) =>
-  hasComparison(overview) ? formatCountDelta(delta) : null;
+const countChange = (
+  overview: ProjectOverviewData,
+  delta: number,
+  locale: string,
+) => (hasComparison(overview) ? formatCountDelta(delta, locale) : null);
 
 type TrendPoint = ProjectOverviewData["trend"][number];
 
@@ -109,40 +92,59 @@ export function searchConsoleStrip(
   state: SectionState,
   overview: ProjectOverviewData | null,
   window: Window,
+  locale = "de",
 ): SectionKpi[] {
+  const label = (key: string) => t(`searchConsole.kpi.${key}`, {});
+  const top10Info = t("searchConsole.kpi.queriesTop10Info", {});
   const without = (note: string) =>
-    STRIP.map(({ key, label }) => blankKpi(key, label, note, info(key)));
+    STRIP.map((key) => ({
+      ...blankKpi(key, label(key), note),
+      ...explained(
+        t,
+        label(key),
+        key === "queriesTop10" ? top10Info : undefined,
+      ),
+    }));
 
   if (state !== "ready" || !overview) {
-    return without(stateText(state === "failed" ? "failed" : "loading"));
+    return without(
+      t(
+        state === "failed"
+          ? "searchConsole.loadFailed"
+          : "searchConsole.loading",
+        {},
+      ),
+    );
   }
-  if (overview.trend.length === 0) return without(EMPTY_PERIOD);
+  if (overview.trend.length === 0) {
+    return without(t("searchConsole.noData", {}));
+  }
 
   const top10: SectionKpi = {
     key: "queriesTop10",
-    label: "Suchanfragen in den Top 10",
-    value: count(overview.keywordsTop10Total),
-    change: countChange(overview, overview.keywordsTop10Delta),
+    label: label("queriesTop10"),
+    value: count(overview.keywordsTop10Total, locale),
+    change: countChange(overview, overview.keywordsTop10Delta, locale),
     tone: hasComparison(overview)
       ? deltaTone(overview.keywordsTop10Delta, { digits: 0 })
       : "neutral",
-    info: TOP10_INFO,
+    ...explained(t, label("queriesTop10"), top10Info),
   };
 
-  return [...searchConsoleKpis(t, overview), top10].map((kpi) => ({
-    ...kpi,
-    /* Without a position now there is nothing a change could describe. */
-    ...(kpi.key === "position" && !(overview.avgPosition > 0)
-      ? { change: null, tone: "neutral" as const }
-      : {}),
-    spark: sparkline(overview.trend, window, SPARKS[kpi.key]!),
-    sparkInverted: kpi.key === "position",
-  }));
+  return [...searchConsoleKpis(t, overview, undefined, locale), top10].map(
+    (kpi) => ({
+      ...kpi,
+      /* Without a position now there is nothing a change could describe. */
+      ...(kpi.key === "position" && !(overview.avgPosition > 0)
+        ? { change: null, tone: "neutral" as const }
+        : {}),
+      spark: sparkline(overview.trend, window, SPARKS[kpi.key]!),
+      sparkInverted: kpi.key === "position",
+    }),
+  );
 }
 
 /* ── Further counts: a second, compact strip ───────────────────────────── */
-
-const BEST_DAY_HINT = "An mindestens einem Tag im Zeitraum.";
 
 const EXTRA_SPARKS: Record<string, (point: TrendPoint) => number | null> = {
   keywordsTop1: (point) => point.keywordsTop1,
@@ -152,66 +154,85 @@ const EXTRA_SPARKS: Record<string, (point: TrendPoint) => number | null> = {
   newPages: (point) => point.newPages,
 };
 
-/** The five counts, each with its total and the server's subtraction. */
+/** The counts, each with its total and the server's subtraction. */
 const extraCounts = (overview: ProjectOverviewData) => [
   {
+    key: "keywords",
+    total: overview.keywordsTotal,
+    delta: overview.keywordsDelta,
+    bestDay: false,
+  },
+  {
     key: "keywordsTop1",
-    label: "Keywords Top 1",
     total: overview.keywordsTop1Total,
     delta: overview.keywordsTop1Delta,
-    hint: BEST_DAY_HINT,
+    bestDay: true,
   },
   {
     key: "keywordsTop3",
-    label: "Keywords Top 3",
     total: overview.keywordsTop3Total,
     delta: overview.keywordsTop3Delta,
-    hint: BEST_DAY_HINT,
+    bestDay: true,
+  },
+  {
+    key: "pages",
+    total: overview.pagesTotal,
+    delta: overview.pagesDelta,
+    bestDay: false,
   },
   {
     key: "pagesTop10",
-    label: "Seiten Top 10",
     total: overview.pagesTop10Total,
     delta: overview.pagesTop10Delta,
-    hint: BEST_DAY_HINT,
+    bestDay: true,
   },
   {
     key: "newKeywords",
-    label: "Neue Keywords",
     total: overview.newKeywordsTotal,
     delta: overview.newKeywordsDelta,
-    hint: null,
+    bestDay: false,
   },
   {
     key: "newPages",
-    label: "Neue Seiten",
     total: overview.newPagesTotal,
     delta: overview.newPagesDelta,
-    hint: null,
+    bestDay: false,
   },
 ];
 
 /** Counts no other page shows. Empty when the period holds no data at all. */
 export function extraKpis(
+  t: DeltaTranslate,
   overview: ProjectOverviewData,
   window: Window,
+  locale = "de",
 ): SectionKpi[] {
   const counts = extraCounts(overview);
   if (overview.trend.length === 0 && counts.every((row) => row.total === 0)) {
     return [];
   }
 
-  return counts.map(({ key, label, total, delta, hint }) => ({
-    key,
-    label,
-    value: count(total),
-    change: countChange(overview, delta),
-    tone: hasComparison(overview)
-      ? deltaTone(delta, { digits: 0 })
-      : ("neutral" as const),
-    info: hint ?? undefined,
-    spark: sparkline(overview.trend, window, EXTRA_SPARKS[key]!),
-  }));
+  return counts.map(({ key, total, delta, bestDay }) => {
+    const label = t(`searchConsole.kpi.${key}`, {});
+    return {
+      key,
+      label,
+      value: count(total, locale),
+      change: countChange(overview, delta, locale),
+      tone: hasComparison(overview)
+        ? deltaTone(delta, { digits: 0 })
+        : ("neutral" as const),
+      ...explained(
+        t,
+        label,
+        bestDay ? t("searchConsole.kpi.bestDayInfo", {}) : undefined,
+      ),
+      /* The totals have no series by day. */
+      spark: EXTRA_SPARKS[key]
+        ? sparkline(overview.trend, window, EXTRA_SPARKS[key])
+        : undefined,
+    };
+  });
 }
 
 /* ── Clicks per day and per position ───────────────────────────────────── */
@@ -228,7 +249,7 @@ const BUCKET_LABELS: Record<string, string> = {
   top4to10: "4–10",
   top11to20: "11–20",
   top21to50: "21–50",
-  top51plus: "51+",
+  top51plus: "über 50",
 };
 
 /** A position step by its bounds, as the server counts them (inclusive). */
@@ -243,11 +264,11 @@ const POSITION_BANDS: Record<string, readonly [number, number]> = {
 export const LOSSES_VIEW = "losses";
 
 /** What a `?view=` value of the query list stands for, or null. */
-export function queryView(value: unknown) {
+export function queryView(value: unknown, t: DeltaTranslate) {
   if (value === LOSSES_VIEW) {
     return {
       key: LOSSES_VIEW,
-      label: "Größte Rückgänge",
+      label: t("searchConsole.changes.lostLargest", {}),
       matches: (row: QueryRow) =>
         !row.isSynthetic &&
         typeof row.change === "number" &&
@@ -262,7 +283,12 @@ export function queryView(value: unknown) {
   if (!band) return null;
   return {
     key: value as string,
-    label: `Position ${BUCKET_LABELS[value as string]}`,
+    label: t("searchConsole.positionOf", {
+      position:
+        value === "top51plus"
+          ? t("searchConsole.over50", {})
+          : BUCKET_LABELS[value as string],
+    }),
     matches: (row: QueryRow) =>
       row.position !== null &&
       row.position > band[0] &&
@@ -271,70 +297,39 @@ export function queryView(value: unknown) {
   };
 }
 
-export function positionBars(buckets: QueryInsights["positionBuckets"]) {
+export function positionBars(
+  t: DeltaTranslate,
+  buckets: QueryInsights["positionBuckets"],
+  locale = "de",
+) {
   return buckets.map((bucket) => {
-    const label = BUCKET_LABELS[bucket.bucket] ?? bucket.bucket;
+    /* The bounds read the same in every language; the open end has a word. */
+    const label =
+      bucket.bucket === "top51plus"
+        ? t("searchConsole.over50", {})
+        : (BUCKET_LABELS[bucket.bucket] ?? bucket.bucket);
     return {
       key: bucket.bucket,
       label,
-      text: `Position ${label}: ${clicksText(bucket.clicks)}`,
+      text: t(
+        "searchConsole.positionClicks",
+        { band: label, clicks: count(bucket.clicks, locale) },
+        bucket.clicks,
+      ),
       values: [bucket.clicks],
     };
   });
 }
 
-/* ── Where clicks get lost ─────────────────────────────────────────────── */
-
-/**
- * The server compares the last 7 days with the 7 before, counted from today,
- * and sends a change of 0 when it cannot. So a list of losses says something
- * only if the window reaches back over both halves and the data reaches into
- * the recent one.
- */
-export function positionComparisonAvailable(
-  window: Window,
-  dataThrough: string | null,
-  today: string,
-) {
-  return (
-    window.startDate <= shiftIsoDay(today, -14) &&
-    dataThrough !== null &&
-    dataThrough >= shiftIsoDay(today, -7) &&
-    window.endDate >= dataThrough
-  );
-}
-
-export const LOSS_ROWS = 4;
-
-/** The largest position declines among queries that still bring clicks. */
-export function lossRows(t: DeltaTranslate, queries: readonly QueryRow[]) {
-  return queries
-    .filter(
-      (row): row is QueryRow & { change: number } =>
-        !row.isSynthetic &&
-        typeof row.change === "number" &&
-        row.change < 0 &&
-        row.clicks > 0,
-    )
-    .sort((a, b) => a.change - b.change || b.clicks - a.clicks)
-    .slice(0, LOSS_ROWS)
-    .map((row) => ({
-      id: row.id,
-      query: row.query,
-      secondary: `Ø Position ${position(row.position)} · ${clicksText(row.clicks)}`,
-      /* `change` is positive for better; the formatter takes the reverse. */
-      value: formatPositionDelta(t, -row.change),
-      tone: "worse" as const,
-    }));
-}
-
 /* ── Top pages ─────────────────────────────────────────────────────────── */
 
-export const TOP_PAGE_ROWS = 4;
+export const TOP_PAGE_ROWS = 5;
 
 export function topPageRows(
   pages: readonly ProjectPageListItem[],
   domain: string,
+  t: DeltaTranslate,
+  locale = "de",
 ) {
   const top = pages
     .filter((page) => page.id && page.clicks > 0)
@@ -342,12 +337,15 @@ export function topPageRows(
     .slice(0, TOP_PAGE_ROWS);
   const first = top[0]?.clicks ?? 0;
 
-  /* `page.change` is a position delta, not a click change, so no value. */
+  /* `page.change` is a position delta, not a click change, so it is not shown. */
   return top.map((page) => ({
     id: page.id,
     url: page.url,
     path: displayProjectRelativeUrl(page.url, domain),
-    secondary: `${clicksText(page.clicks)} · CTR ${page.ctr.toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`,
+    secondary: t("searchConsole.positionOf", {
+      position: position(page.position, locale),
+    }),
+    value: count(page.clicks, locale),
     pct: (page.clicks / first) * 100,
   }));
 }

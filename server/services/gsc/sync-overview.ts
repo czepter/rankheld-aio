@@ -5,6 +5,7 @@ import * as gscSyncRepo from "#server/repositories/gsc-sync.repo";
 import * as syncEventRepo from "#server/repositories/sync-event.repo";
 import * as syncJobRepo from "#server/repositories/sync-job.repo";
 import { ServiceError } from "#server/services/errors";
+import { syncEventMessage } from "#server/services/gsc/sync-event-message";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import {
   enqueueGscBackfill,
@@ -18,6 +19,7 @@ import {
 } from "#server/services/events/project-events";
 import type { SyncJobRow } from "#server/repositories/sync-job.repo";
 import type { GscLevel } from "~~/shared/types/gsc";
+import type { SyncEventMessage } from "#shared/types/sync-events";
 
 /**
  * Split out of server/utils/project-gsc-sync.ts (server/utils db-import
@@ -37,16 +39,6 @@ import type { GscLevel } from "~~/shared/types/gsc";
  * `getProjectByCuidForUser` directly now call `requireOwnedProject` too.
  */
 
-const GSC_LEVEL_LABELS: Record<GscLevel, string> = {
-  daily: "Täglich",
-  daily_query: "Suchanfragen",
-  daily_page: "Seiten",
-  daily_query_page: "Suchanfragen + Seiten",
-  daily_country: "Länder",
-  daily_query_country: "Suchanfragen + Länder",
-  daily_page_country: "Seiten + Länder",
-};
-
 type SyncStatus = "not-started" | "queued" | "running" | "completed" | "failed";
 
 const GSC_INCREMENTAL_KIND = "gsc-incremental";
@@ -55,26 +47,22 @@ export type SyncLogEvent = {
   id: number;
   cuid: string;
   type: string;
+  /** Null for a row without a code: `title` and `detail` are shown then. */
+  message: SyncEventMessage | null;
   title: string;
   detail: string | null;
   metadata: Record<string, unknown> | null;
   createdAt: string;
 };
 
-const QUEUED_EVENT_TITLES: Record<string, string> = {
-  "gsc-incremental queued": "GSC Incremental Sync eingereiht",
-  "gsc-backfill queued": "Backfill eingereiht",
-};
-
 function mapSyncEvent(row: syncEventRepo.SyncEventRow): SyncLogEvent {
-  const queuedTitle =
-    row.type === "progress" ? QUEUED_EVENT_TITLES[row.title] : undefined;
   return {
     id: row.id,
     cuid: row.cuid,
     type: row.type,
-    title: queuedTitle ?? row.title,
-    detail: queuedTitle ? null : row.detail,
+    message: syncEventMessage(row),
+    title: row.title,
+    detail: row.detail,
     metadata: (row.metadata as Record<string, unknown> | null) ?? null,
     createdAt: row.createdAt.toISOString(),
   };
@@ -286,7 +274,6 @@ async function getBackfillCoverage(projectGscPropertyId: number) {
 
   return rows.map((row) => ({
     level: row.level,
-    label: GSC_LEVEL_LABELS[row.level],
     status: "not-started" as SyncStatus,
     percentComplete: null as number | null,
     rowsSynced: row.rowsSynced,
@@ -481,11 +468,6 @@ export async function getProjectGscSyncOverview(args: {
       status: property
         ? getCurrentSyncStatus(levels, latestIncrementalJob)
         : "not-connected",
-      currentTask: activeIncrementalJob
-        ? "GSC Incremental Sync"
-        : activeLevel
-          ? `${GSC_LEVEL_LABELS[activeLevel.level]} Backfill`
-          : null,
       currentLevel: activeIncrementalJob ? null : (activeLevel?.level ?? null),
       percentComplete:
         percentFromPayload(activeIncrementalJob?.payload) ??

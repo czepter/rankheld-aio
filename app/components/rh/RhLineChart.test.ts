@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as localeTag from "../../utils/locale-tag";
 import * as chart from "../../utils/rh-chart";
 import { loadSfc, renderToString, vue } from "../../test/load-sfc";
 
@@ -24,6 +25,7 @@ async function renderAt(width: number, series = TWO) {
         useElementSize: () => ({ width: vue.ref(width) }),
       },
       "~/utils/rh-chart": chart,
+      "~/utils/locale-tag": localeTag,
     },
     globals: { ref: vue.ref, computed: vue.computed },
     render: true,

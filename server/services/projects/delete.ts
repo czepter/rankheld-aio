@@ -1,4 +1,5 @@
 import * as projectDeleteRepo from "#server/repositories/project-delete.repo";
+import { disconnectAnalyticsForProjectDelete } from "#server/services/analytics/connect";
 
 /**
  * Service-layer entry point for DELETE /api/projects/[cuid], relocated from
@@ -19,5 +20,9 @@ export async function deleteProjectForUser(
   args: DeleteProjectForUserArgs,
   database?: ProjectDeleteDatabase,
 ) {
+  // Before the project goes: the analytics grant is revoked and its tokens are
+  // deleted, which the project's own cascade would leave behind (the
+  // connection belongs to the user, not to the project).
+  await disconnectAnalyticsForProjectDelete(args);
   return projectDeleteRepo.deleteProjectForUser(args, database);
 }

@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { projects, user } from "#server/db/schema.postgres";
@@ -287,4 +287,70 @@ export async function findTrackingContextById(
     .where(eq(projects.id, projectId))
     .limit(1);
   return rows[0] ?? null;
+}
+
+/**
+ * Identity (cuid and name) of projects by internal id, for admin views that
+ * list ids from the cost rollups. A deleted project is simply absent.
+ */
+export async function listIdentityByIds(
+  ids: number[],
+): Promise<{ id: number; cuid: string; name: string }[]> {
+  if (ids.length === 0) return [];
+  return db
+    .select({ id: projects.id, cuid: projects.cuid, name: projects.name })
+    .from(projects)
+    .where(inArray(projects.id, ids));
+}
+
+export type BacklinkArchiveInterval = "off" | "weekly" | "daily";
+
+/**
+ * Sets the archive interval and raises the version. With `expectedVersion` the
+ * write happens only when nobody changed the interval since it was read, and
+ * the answer says whether it did; without it the write always happens (the way
+ * to switch the archive off while a request for turning it on is still running).
+ */
+export async function updateBacklinkArchiveIntervalById(
+  projectId: number,
+  interval: BacklinkArchiveInterval,
+  expectedVersion?: number,
+): Promise<boolean> {
+  const rows = await db
+    .update(projects)
+    .set({
+      backlinkArchiveInterval: interval,
+      backlinkArchiveVersion: sql`${projects.backlinkArchiveVersion} + 1`,
+    })
+    .where(
+      and(
+        eq(projects.id, projectId),
+        expectedVersion === undefined
+          ? undefined
+          : eq(projects.backlinkArchiveVersion, expectedVersion),
+      ),
+    )
+    .returning({ id: projects.id });
+  return rows.length > 0;
+}
+
+/** Projects that record their backlink figures (RANKH-54): the cron's candidates, `interval` not `off`. */
+export async function listWithBacklinkArchive(): Promise<
+  {
+    id: number;
+    cuid: string;
+    rootUrl: string;
+    interval: BacklinkArchiveInterval;
+  }[]
+> {
+  const rows = await db
+    .select({
+      id: projects.id,
+      cuid: projects.cuid,
+      rootUrl: projects.rootUrl,
+      interval: projects.backlinkArchiveInterval,
+    })
+    .from(projects)
+    .where(ne(projects.backlinkArchiveInterval, "off"));
+  return rows;
 }

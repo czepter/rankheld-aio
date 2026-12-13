@@ -12,6 +12,7 @@ const props = defineProps<{
   noun: "queries" | "pages";
 }>();
 
+const { locale } = useI18n();
 const SHOWN = 4;
 const shown = computed(() => props.names.slice(0, SHOWN));
 const rest = computed(() => props.names.length - shown.value.length);
@@ -29,7 +30,9 @@ const rest = computed(() => props.names.length - shown.value.length);
         {{
           $t(
             `detail.rules.matches.${noun}`,
-            { count: `${capped ? "≥ " : ""}${formatCount(names.length)}` },
+            {
+              count: `${capped ? "≥ " : ""}${formatCount(names.length, locale)}`,
+            },
             names.length,
           )
         }}
@@ -40,7 +43,7 @@ const rest = computed(() => props.names.length - shown.value.length);
         </li>
       </ul>
       <p v-if="rest > 0" class="py-[3px]">
-        {{ $t("detail.rules.more", { count: formatCount(rest) }) }}
+        {{ $t("detail.rules.more", { count: formatCount(rest, locale) }) }}
       </p>
     </template>
   </div>

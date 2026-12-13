@@ -560,6 +560,12 @@ export async function makeCwvRun(input: {
   bestPracticesScore?: number | null;
   seoScore?: number | null;
   errorMessage?: string | null;
+  ttfb?: number | null;
+  speedIndex?: number | null;
+  tbt?: number | null;
+  tti?: number | null;
+  lighthouseVersion?: string | null;
+  runDurationMs?: number | null;
 }) {
   const [row] = await db
     .insert(cwvRuns)
@@ -578,6 +584,12 @@ export async function makeCwvRun(input: {
       bestPracticesScore: input.bestPracticesScore ?? null,
       seoScore: input.seoScore ?? null,
       errorMessage: input.errorMessage ?? null,
+      ttfb: input.ttfb ?? null,
+      speedIndex: input.speedIndex ?? null,
+      tbt: input.tbt ?? null,
+      tti: input.tti ?? null,
+      lighthouseVersion: input.lighthouseVersion ?? null,
+      runDurationMs: input.runDurationMs ?? null,
     })
     .returning();
 

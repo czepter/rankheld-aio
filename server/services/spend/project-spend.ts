@@ -1,0 +1,301 @@
+import * as projectSpendLimitRepo from "#server/repositories/project-spend-limit.repo";
+import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
+import * as spendSkipRepo from "#server/repositories/spend-skip.repo";
+import type { SpendSkipRow } from "#server/repositories/spend-skip.repo";
+import { asSystem } from "#server/services/context";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
+import type {
+  ProjectFeatureSpend,
+  ProjectSpend,
+  ProjectSpendState,
+} from "~~/shared/types/spend";
+
+import type { SpendScope } from "./errors";
+import { VOLUME_TASK_USD } from "~~/shared/utils/serp-cost-prices";
+import { serpTaskUsd } from "~~/shared/utils/serp-cost-estimate";
+import { DEFAULT_SERP_DEPTH } from "#server/services/serp/constants";
+
+import {
+  fits,
+  loadCommitted,
+  loadSpendSettings,
+  resolveProjectLimits,
+  spendPeriods,
+  type ProjectLimit,
+  type SpendSettings,
+} from "./limits";
+
+/**
+ * What a project owner sees of the limits (RANKH-43), and how an admin sets a
+ * project's own limit.
+ *
+ * Owners never see instance amounts: an instance limit shows up as a state and
+ * a scope, nothing else. Their own monthly total and limit show only while
+ * `spend.ownersSeeAmounts` is on.
+ */
+
+export type { ProjectFeatureSpend, ProjectSpend, ProjectSpendState };
+
+/** From this share of the limit on, the state is `warning`. */
+export const SPEND_WARNING_RATIO = 0.8;
+
+/**
+ * The cheapest task a scheduled run could still post. Once spent plus this
+ * price is over a limit, the guard skips everything, so the owner is told the
+ * limit is reached although the total is a little under it.
+ */
+export const SMALLEST_TASK_USD = Math.min(
+  serpTaskUsd({ depth: DEFAULT_SERP_DEPTH, hasOperator: false }),
+  VOLUME_TASK_USD,
+);
+
+/**
+ * Highest amount first. With amounts hidden the order follows the calls, so it
+ * says nothing about the amounts.
+ */
+function featureEntries(
+  rows: { feature: string; calls: number; usd: number }[],
+  showAmounts: boolean,
+): ProjectFeatureSpend[] {
+  return rows
+    .filter((row) => row.calls > 0 || row.usd !== 0)
+    .sort(
+      (a, b) =>
+        (showAmounts ? b.usd - a.usd : 0) ||
+        b.calls - a.calls ||
+        a.feature.localeCompare(b.feature),
+    )
+    .map((row) => ({
+      feature: row.feature,
+      calls: row.calls,
+      amountUsd: showAmounts ? roundLedgerUsd(row.usd) : null,
+    }));
+}
+
+/** The first day of the next UTC month, or the next UTC day. */
+function nextPeriodStart(now: Date, period: "month" | "day"): string {
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth();
+  const start =
+    period === "month"
+      ? Date.UTC(year, month + 1, 1)
+      : Date.UTC(year, month, now.getUTCDate() + 1);
+  return new Date(start).toISOString().slice(0, 10);
+}
+
+/**
+ * Which limit stops the next scheduled task of a project, and when it ends by
+ * waiting. `scope` is null when none does. Order: project, day, month.
+ */
+function reachedLimit(
+  spentUsd: number,
+  projectLimitUsd: number | null,
+  instance: { instanceDay: number; instanceMonth: number },
+  settings: SpendSettings,
+  now: Date,
+): { scope: SpendScope | null; endsOn: string | null } {
+  // Reached means the guard skips the next scheduled task: the limit is
+  // measured against what the cheapest task would add, like the guard does.
+  const blocks = (committedUsd: number, limitUsd: number | null) =>
+    !fits(
+      committedUsd,
+      SMALLEST_TASK_USD,
+      limitUsd,
+      "scheduled",
+      settings.adhocCeilingPercent,
+    );
+  const reached = (
+    [
+      ["project_month", spentUsd, projectLimitUsd, "month"],
+      ["instance_day", instance.instanceDay, settings.instanceDailyUsd, "day"],
+      [
+        "instance_month",
+        instance.instanceMonth,
+        settings.instanceMonthlyUsd,
+        "month",
+      ],
+    ] as const
+  ).filter(([, committedUsd, limitUsd]) => blocks(committedUsd, limitUsd));
+  // A limit that no task fits under never ends by waiting.
+  const ends =
+    reached.length > 0 &&
+    !reached.some(([, , limitUsd]) => blocks(0, limitUsd));
+  const monthly = reached.some(([, , , length]) => length === "month");
+  return {
+    scope: reached[0]?.[0] ?? null,
+    endsOn: ends ? nextPeriodStart(now, monthly ? "month" : "day") : null,
+  };
+}
+
+/** One entry per feature and scope: daily skips of several days add up. */
+function mergeSkips(rows: SpendSkipRow[]): ProjectSpend["skips"] {
+  const merged = new Map<
+    string,
+    { feature: string; scope: SpendScope; units: number; first: Date }
+  >();
+  for (const row of rows) {
+    const key = `${row.feature}:${row.scope}`;
+    const entry = merged.get(key);
+    if (entry) {
+      entry.units += row.units;
+      if (row.firstAt < entry.first) entry.first = row.firstAt;
+    } else {
+      merged.set(key, {
+        feature: row.feature,
+        scope: row.scope as SpendScope,
+        units: row.units,
+        first: row.firstAt,
+      });
+    }
+  }
+  return [...merged.values()].map((entry) => ({
+    feature: entry.feature,
+    scope: entry.scope,
+    units: entry.units,
+    since: entry.first.toISOString(),
+  }));
+}
+
+export async function getProjectSpend(
+  userId: string,
+  projectCuid: string,
+  now: Date = new Date(),
+): Promise<ProjectSpend> {
+  const project = await requireOwnedProject(userId, projectCuid);
+  const period = spendPeriods(now);
+  const settings = await loadSpendSettings();
+  const limits = await resolveProjectLimits(
+    [project.id],
+    settings.projectMonthlyDefaultUsd,
+  );
+  const limit = limits.get(project.id)?.limitUsd ?? null;
+
+  // The project's total comes from the same read as its parts. `committed`
+  // only supplies the instance sums, which never leave this function.
+  const [committed, featureRows, skipRows] = await Promise.all([
+    loadCommitted([], now),
+    spendReservationRepo.readProjectMonthByFeature(project.id, period, now),
+    spendSkipRepo.listForProject(project.id, period.monthStart),
+  ]);
+  const spent = roundLedgerUsd(
+    featureRows.reduce((sum, row) => sum + row.usd, 0),
+  );
+
+  // The state follows today's numbers: a raised limit or a new day clears it
+  // at once. The skip rows are history (what was left out), not the state.
+  let state: ProjectSpendState = "ok";
+  const ceiling = settings.adhocCeilingPercent;
+  const reached = reachedLimit(spent, limit, committed, settings, now);
+  let scope = reached.scope;
+  if (scope) {
+    state = "reached";
+  } else if (limit !== null && spent >= limit * SPEND_WARNING_RATIO) {
+    state = "warning";
+    scope = "project_month";
+  }
+
+  const showAmounts = settings.ownersSeeAmounts;
+  return {
+    state,
+    scope,
+    month: period.day.slice(0, 7),
+    limitEndsOn: reached.endsOn,
+    monthSpentUsd: showAmounts ? spent : null,
+    monthLimitUsd: showAmounts ? limit : null,
+    adhocCeilingPercent: ceiling,
+    features: featureEntries(featureRows, showAmounts),
+    skips: mergeSkips(skipRows),
+  };
+}
+
+/** One project's running month, as the account overview shows it. */
+export type ProjectMonthSummary = {
+  /** Charged plus open reservations: the figure `getProjectSpend` shows. */
+  spentUsd: number;
+  calls: number;
+  limit: ProjectLimit;
+  /** A limit stops the next scheduled task: the project's or the instance's. */
+  reached: boolean;
+  /** Which one, the project's first; null while none does. */
+  reachedScope: SpendScope | null;
+  /** When a reached limit ends by waiting, `YYYY-MM-DD`; else null. */
+  endsOn: string | null;
+};
+
+/**
+ * The running month of several projects, without any ownership check: the
+ * caller passes the ids of projects it has already established as the user's.
+ */
+export async function getProjectMonthSummaries(
+  projectIds: number[],
+  now: Date = new Date(),
+): Promise<Map<number, ProjectMonthSummary>> {
+  const period = spendPeriods(now);
+  const settings = await loadSpendSettings();
+  // `committed` only supplies the instance sums, which never leave this file.
+  const [limits, committed, months] = await Promise.all([
+    resolveProjectLimits(projectIds, settings.projectMonthlyDefaultUsd),
+    loadCommitted([], now),
+    spendReservationRepo.readProjectMonthTotals(projectIds, period, now),
+  ]);
+  return new Map(
+    projectIds.map((projectId) => {
+      const month = months.get(projectId);
+      const spentUsd = roundLedgerUsd(month?.usd ?? 0);
+      const limit = limits.get(projectId) ?? {
+        limitUsd: null,
+        source: "none" as const,
+      };
+      const reached = reachedLimit(
+        spentUsd,
+        limit.limitUsd,
+        committed,
+        settings,
+        now,
+      );
+      const summary: ProjectMonthSummary = {
+        spentUsd,
+        calls: month?.calls ?? 0,
+        limit,
+        reached: reached.scope !== null,
+        reachedScope: reached.scope,
+        endsOn: reached.endsOn,
+      };
+      return [projectId, summary] as const;
+    }),
+  );
+}
+
+/** `"inherit"` removes the project's own row; a number or null is stored. */
+export type ProjectLimitInput = number | null | "inherit";
+
+export type ProjectLimitResult = {
+  projectCuid: string;
+  limit: ProjectLimit;
+};
+
+export async function setProjectSpendLimit(
+  adminUserId: string,
+  projectCuid: string,
+  monthlyUsd: ProjectLimitInput,
+): Promise<ProjectLimitResult> {
+  const project = await requireOwnedProject(
+    asSystem("admin:spend-limit"),
+    projectCuid,
+  );
+  if (monthlyUsd === "inherit") {
+    await projectSpendLimitRepo.remove(project.id);
+  } else {
+    await projectSpendLimitRepo.upsert(project.id, monthlyUsd, adminUserId);
+  }
+  const settings = await loadSpendSettings();
+  const limits = await resolveProjectLimits(
+    [project.id],
+    settings.projectMonthlyDefaultUsd,
+  );
+  return {
+    projectCuid,
+    limit: limits.get(project.id) ?? { limitUsd: null, source: "none" },
+  };
+}

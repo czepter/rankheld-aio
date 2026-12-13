@@ -3,6 +3,7 @@ import {
   getDataForSeoSpendSummary,
   type DataForSeoSpendSummary,
 } from "#server/services/admin/dataforseo";
+import { getProviderCosts } from "#server/services/admin/provider-costs";
 
 /**
  * Split out of server/utils/admin-stats.ts (spec 5.1), which held raw Drizzle
@@ -101,6 +102,47 @@ export async function listAdminUsers({
  * internally-tracked spend summary (today/month/trend), so that is what this
  * reuses.
  */
-export async function getDataForSeoStatus(): Promise<DataForSeoSpendSummary> {
-  return getDataForSeoSpendSummary();
+export type DataForSeoStatus = DataForSeoSpendSummary & {
+  /** This month, per feature: what the provider billed and what projects were charged. */
+  byFeature: {
+    feature: string;
+    actualUsd: number;
+    chargedUsd: number;
+    marginUsd: number;
+  }[];
+  /** This month, per project: the charged amount. Deleted projects are one row. */
+  byProject: {
+    projectCuid: string | null;
+    name: string | null;
+    deleted: boolean;
+    chargedUsd: number;
+  }[];
+  /** What the instance paid the provider this month. */
+  actualUsd: number;
+  /** Charged minus the actual cost of project entries this month. */
+  marginUsd: number;
+};
+
+export async function getDataForSeoStatus(): Promise<DataForSeoStatus> {
+  const [summary, costs] = await Promise.all([
+    getDataForSeoSpendSummary(),
+    getProviderCosts("month"),
+  ]);
+  return {
+    ...summary,
+    byFeature: costs.byFeature.map((row) => ({
+      feature: row.feature,
+      actualUsd: row.actualUsd,
+      chargedUsd: row.chargedUsd,
+      marginUsd: row.marginUsd,
+    })),
+    byProject: costs.projects.map((row) => ({
+      projectCuid: row.projectCuid,
+      name: row.name,
+      deleted: row.deleted,
+      chargedUsd: row.chargedUsd,
+    })),
+    actualUsd: costs.actualUsd,
+    marginUsd: costs.marginUsd,
+  };
 }

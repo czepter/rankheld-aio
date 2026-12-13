@@ -29,6 +29,7 @@ export async function getTrackedKeywordSnapshot(
   const recent = await serpRankingRepo.listRecentBySerpKeywordId(
     tracked.serpKeywordId,
     2,
+    projectId,
   );
   const [latest, previous] = recent;
   if (!latest) return null;

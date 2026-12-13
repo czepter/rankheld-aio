@@ -16,7 +16,13 @@ export type PinnedResponse = {
 export type Connect = (
   url: URL,
   pinnedIp: string,
-  init: { headers: Record<string, string>; signal: AbortSignal },
+  init: {
+    method: string;
+    headers: Record<string, string>;
+    /** Sent as is, with a content-length. Only for methods that carry one. */
+    body?: Buffer;
+    signal: AbortSignal;
+  },
 ) => Promise<PinnedResponse>;
 
 /**
@@ -80,22 +86,30 @@ function decodedBody(res: IncomingMessage): Readable {
 }
 
 /**
- * One GET to `pinnedIp` instead of whatever the URL's hostname resolves to now.
+ * One request to `pinnedIp` instead of whatever the URL's hostname resolves to now.
  * TLS SNI and certificate checks still use the hostname.
  *
  * Redirects are never followed. `agent: false` keeps a pooled keep-alive socket
  * (connected for an earlier request, maybe to another IP) from being reused past
  * the pin.
  */
-export const pinnedRequest: Connect = (url, pinnedIp, { headers, signal }) => {
+export const pinnedRequest: Connect = (
+  url,
+  pinnedIp,
+  { method, headers, body, signal },
+) => {
   const request = url.protocol === "https:" ? httpsRequest : httpRequest;
 
   return new Promise((resolve, reject) => {
     const req = request(
       url,
       {
-        method: "GET",
-        headers: { "accept-encoding": "gzip, deflate, br", ...headers },
+        method,
+        headers: {
+          "accept-encoding": "gzip, deflate, br",
+          ...(body ? { "content-length": String(body.length) } : {}),
+          ...headers,
+        },
         lookup: pinnedLookup(pinnedIp),
         agent: false,
         signal,
@@ -124,6 +138,6 @@ export const pinnedRequest: Connect = (url, pinnedIp, { headers, signal }) => {
     );
 
     req.on("error", reject);
-    req.end();
+    req.end(body);
   });
 };

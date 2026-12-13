@@ -13,6 +13,7 @@ type AddSerpKeywordsToolInput = {
   language_code?: string;
   device?: McpAddSerpKeywordsInput["device"];
   fetch_frequency?: McpAddSerpKeywordsInput["fetchFrequency"];
+  max_cost_usd?: number;
 };
 
 export type McpSerpKeywordRepository = {
@@ -38,6 +39,7 @@ export async function rankheldAddSerpKeywords(
     languageCode: input.language_code,
     device: input.device,
     fetchFrequency: input.fetch_frequency,
+    maxCostUsd: input.max_cost_usd,
   });
   if (outcome.status !== "added") return outcome;
 

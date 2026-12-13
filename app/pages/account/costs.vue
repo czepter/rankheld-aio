@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import type { AccountCostOverview } from "~~/shared/utils/account-tracking";
-import { formatUsdEstimate } from "~~/shared/utils/serp-cost-estimate";
+import type {
+  AccountCostOverview,
+  AccountProjectCost,
+} from "~~/shared/utils/account-tracking";
+import { formatUtcDay } from "~/utils/money";
 
 definePageMeta({
   middleware: "auth",
@@ -8,260 +11,219 @@ definePageMeta({
   title: "Cost settings",
 });
 
-const { $toast } = useNuxtApp();
 const { t, locale } = useI18n();
 const localePath = useLocalePath();
+const { usd, count } = useMoney();
 
-const { data: overview, refresh } = await useFetch<AccountCostOverview>(
-  "/api/account/tracking-costs",
-  { key: "account-tracking-costs" },
-);
+const {
+  data: overview,
+  error,
+  refresh,
+} = await useFetch<AccountCostOverview>("/api/account/tracking-costs", {
+  key: "account-tracking-costs",
+});
 
-const usd = (value: number) => formatUsdEstimate(value, locale.value);
-
-const budget = computed(() => overview.value?.budgetUsd ?? null);
-const total = computed(() => overview.value?.total ?? null);
 const projects = computed(() => overview.value?.projects ?? []);
-const activeProjects = computed(
-  () => projects.value.filter((project) => project.keywords > 0).length,
-);
-const overBudget = computed(() => overview.value?.overBudget ?? false);
-
-const budgetPercent = computed(() =>
-  budget.value !== null && budget.value > 0 && total.value
-    ? Math.round((total.value.typicalUsd / budget.value) * 100)
-    : null,
-);
-const headroomUsd = computed(() =>
-  budget.value !== null && total.value
-    ? budget.value - total.value.typicalUsd
-    : null,
+/** False: the owner may not see amounts, so units are shown everywhere. */
+const amounts = computed(() => overview.value?.amountsVisible ?? false);
+const reached = computed(() =>
+  projects.value.filter((project) => project.month.reached),
 );
 
-// Bars share the budget when there is one, else the total; over budget the
-// total is the larger of the two, so no bar passes 100 %.
-const meterWhole = computed(() =>
-  Math.max(budget.value ?? 0, total.value?.typicalUsd ?? 0),
-);
-const meterWidth = (typicalUsd: number) =>
-  `${(meterShare(typicalUsd, meterWhole.value) * 100).toFixed(1)}%`;
-
-const pricesAsOf = computed(() => {
-  const value = overview.value?.pricesAsOf;
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? value
-    : new Intl.DateTimeFormat(locale.value, { dateStyle: "medium" }).format(
-        date,
-      );
-});
-
-const budgetInput = ref(budget.value === null ? "" : String(budget.value));
-watch(budget, (value) => {
-  budgetInput.value = value === null ? "" : String(value);
-});
-const budgetSaving = ref(false);
-const budgetError = ref<string | null>(null);
-
-async function saveBudget() {
-  if (budgetSaving.value) return;
-  const parsed = parseBudgetInput(budgetInput.value);
-  if (!parsed.ok) {
-    budgetError.value = t("account.costs.budgetInvalid");
-    return;
-  }
-  budgetError.value = null;
-  if (parsed.value === budget.value) return;
-  budgetSaving.value = true;
-  try {
-    await $fetch("/api/account/tracking", {
-      method: "PATCH",
-      body: { monthlyBudgetUsd: parsed.value },
-    });
-    await Promise.all([refresh(), refreshNuxtData(ACCOUNT_TRACKING_KEY)]);
-    $toast.success(t("account.costs.budgetSaved"));
-  } catch (error) {
-    const status = (error as { statusCode?: number }).statusCode;
-    if (status === 400) {
-      budgetError.value = t("account.costs.budgetInvalid");
-    } else {
-      $toast.error(t("account.costs.budgetSaveFailed"));
-    }
-  } finally {
-    budgetSaving.value = false;
-  }
+function limitText({ name, month }: AccountProjectCost) {
+  /* An instance limit is not the project's, and its amount stays unnamed. */
+  if (month.reachedScope === "instance_day") return t("cost.paused.day");
+  if (month.reachedScope === "instance_month") return t("cost.paused.month");
+  return month.limitUsd === null
+    ? t("account.costs.limitReachedHidden", { name })
+    : t("account.costs.limitReached", { name, limit: usd(month.limitUsd) });
 }
+
+function reachedText(project: AccountProjectCost) {
+  const { endsOn } = project.month;
+  return [
+    limitText(project),
+    endsOn
+      ? t("account.costs.resume", {
+          date: formatUtcDay(endsOn, locale.value),
+        })
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/* An instance limit reads the same for every project, so it shows once. */
+const notices = computed(() => [...new Set(reached.value.map(reachedText))]);
+
+const share = (project: AccountProjectCost) =>
+  Math.min(100, project.month.limitUsedPercent ?? 0);
+
+const TH = "px-3 py-3 text-left text-[13px] font-medium text-fg-2";
+const TD = "border-t border-line-soft px-3 py-3 text-sm text-fg";
+const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
 </script>
 
 <template>
-  <AppAccountSettingsShell :title="$t('account.costs.heading')">
-    <template #actions>
-      <form
-        class="flex flex-col items-start gap-1 sm:items-end"
-        @submit.prevent="saveBudget"
+  <AppAccountSettingsShell :title="t('account.costs.heading')">
+    <div class="space-y-4">
+      <div
+        v-if="error"
+        role="alert"
+        class="flex flex-wrap items-center gap-3 rounded-md bg-red-bg px-4 py-3 text-sm text-fg"
       >
-        <div class="flex items-center gap-2">
-          <label for="account-budget" class="text-sm text-muted-foreground">
-            {{ $t("account.costs.budget") }}
-          </label>
-          <Input
-            id="account-budget"
-            v-model="budgetInput"
-            type="text"
-            inputmode="decimal"
-            class="w-24 text-right tabular-nums"
-            :placeholder="$t('account.costs.budgetPlaceholder')"
-            :aria-invalid="budgetError !== null"
-            :disabled="budgetSaving"
-            @blur="saveBudget"
-          />
-          <span class="text-sm text-muted-foreground">
-            {{ $t("account.costs.budgetSuffix") }}
-          </span>
-        </div>
-        <p v-if="budgetError" role="alert" class="text-xs text-destructive">
-          {{ budgetError }}
-        </p>
-      </form>
-    </template>
-
-    <div v-if="overview && total" class="space-y-6">
-      <Card>
-        <CardContent
-          class="grid gap-y-4 sm:grid-cols-4 sm:divide-x sm:divide-border"
-        >
-          <div class="sm:pr-4">
-            <p class="text-xs text-muted-foreground">
-              {{ $t("account.costs.typical") }}
-            </p>
-            <p
-              class="mt-1 text-2xl font-semibold tabular-nums"
-              :class="overBudget ? 'text-destructive' : ''"
-            >
-              {{ usd(total.typicalUsd) }}
-            </p>
-            <p v-if="budgetPercent !== null" class="mt-0.5 text-xs">
-              {{ $t("account.costs.ofBudget", { percent: budgetPercent }) }}
-            </p>
-          </div>
-          <div class="sm:px-4">
-            <p class="text-xs text-muted-foreground">
-              {{ $t("account.costs.worstCase") }}
-            </p>
-            <p class="mt-1 text-2xl font-semibold tabular-nums">
-              {{ usd(total.worstCaseUsd) }}
-            </p>
-            <p class="mt-0.5 text-xs text-muted-foreground">
-              {{ $t("account.costs.worstCaseNote") }}
-            </p>
-          </div>
-          <div class="sm:px-4">
-            <p class="text-xs text-muted-foreground">
-              {{ $t("account.costs.headroom") }}
-            </p>
-            <template v-if="headroomUsd === null">
-              <p class="mt-1 text-2xl font-semibold text-muted-foreground">
-                {{ $t("account.costs.noLimit") }}
-              </p>
-            </template>
-            <template v-else-if="overBudget">
-              <p
-                class="mt-1 text-2xl font-semibold text-destructive tabular-nums"
-              >
-                {{ usd(-headroomUsd) }}
-              </p>
-              <p class="mt-0.5 text-xs text-destructive">
-                {{ $t("account.costs.overBudget") }}
-              </p>
-            </template>
-            <p v-else class="mt-1 text-2xl font-semibold tabular-nums">
-              {{ usd(headroomUsd) }}
-            </p>
-          </div>
-          <div class="sm:pl-4">
-            <p class="text-xs text-muted-foreground">
-              {{ $t("account.costs.keywords") }}
-            </p>
-            <p class="mt-1 text-2xl font-semibold tabular-nums">
-              {{ overview.keywords }}
-            </p>
-            <p class="mt-0.5 text-xs text-muted-foreground">
-              {{
-                $t(
-                  "account.costs.inProjects",
-                  { count: activeProjects },
-                  activeProjects,
-                )
-              }}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-
-      <section>
-        <h2 class="mb-2 text-sm font-semibold">
-          {{ $t("account.costs.byProject") }}
-        </h2>
-        <Card v-if="overview.keywords === 0">
-          <CardContent class="py-6 text-sm text-muted-foreground">
-            {{ $t("account.costs.empty") }}
-          </CardContent>
-        </Card>
-        <Card v-else>
-          <CardContent class="divide-y divide-border py-0">
-            <NuxtLink
-              v-for="project in projects"
-              :key="project.cuid"
-              :to="
-                localePath(`/project/${project.cuid}/settings/serp-tracking`)
-              "
-              class="grid items-center gap-x-4 gap-y-2 py-3 hover:bg-secondary/40 sm:grid-cols-[minmax(0,1fr)_minmax(80px,200px)_90px]"
-            >
-              <div class="min-w-0">
-                <p class="truncate text-sm font-medium">
-                  {{ project.name }}
-                  <span class="font-normal text-muted-foreground">
-                    {{ project.domain }}
-                  </span>
-                </p>
-                <p class="text-xs text-muted-foreground">
-                  {{
-                    $t(
-                      "account.costs.projectKeywords",
-                      { count: project.keywords },
-                      project.keywords,
-                    )
-                  }}
-                </p>
-              </div>
-              <div
-                class="h-1.5 overflow-hidden rounded-full bg-secondary"
-                role="presentation"
-              >
-                <div
-                  class="h-full rounded-full"
-                  :class="overBudget ? 'bg-destructive' : 'bg-primary'"
-                  :style="{ width: meterWidth(project.total.typicalUsd) }"
-                />
-              </div>
-              <p class="text-right text-sm font-medium tabular-nums">
-                {{ usd(project.total.typicalUsd) }}
-              </p>
-            </NuxtLink>
-          </CardContent>
-        </Card>
-      </section>
-
-      <div class="space-y-1 text-xs text-muted-foreground">
-        <p>{{ $t("account.costs.hint") }}</p>
-        <p v-if="pricesAsOf">
-          {{ $t("account.costs.pricesAsOf", { date: pricesAsOf }) }}
-        </p>
+        {{ t("account.costs.loadFailed") }}
+        <RhButton variant="secondary" @click="refresh()">
+          {{ t("cost.confirm.retry") }}
+        </RhButton>
       </div>
+
+      <div
+        v-else-if="!overview"
+        data-loading
+        class="h-44 animate-pulse rounded-xl bg-raised"
+      />
+
+      <template v-else>
+        <RhCard :title="t('account.costs.monthlyBudget')">
+          <p v-if="!projects.length" class="mt-4 text-sm text-fg-2">
+            {{ t("account.costs.empty") }}
+          </p>
+          <div v-else class="-mx-3 mt-3 overflow-x-auto">
+            <table class="w-full min-w-[520px]">
+              <thead>
+                <tr>
+                  <th :class="TH">{{ t("account.costs.project") }}</th>
+                  <th :class="[TH, 'text-right']">
+                    {{ t("account.costs.forecast") }}
+                  </th>
+                  <th :class="[TH, 'text-right']">
+                    {{ t("account.costs.thisMonth") }}
+                  </th>
+                  <th :class="[TH, amounts ? 'text-right' : '']">
+                    {{ t("account.costs.limit") }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="project in projects" :key="project.cuid">
+                  <td :class="TD">
+                    <NuxtLink
+                      :to="
+                        localePath(`/project/${project.cuid}/settings/costs`)
+                      "
+                      class="hover:underline"
+                    >
+                      {{ project.name }}
+                    </NuxtLink>
+                  </td>
+                  <td :class="NUM">
+                    {{
+                      project.total
+                        ? usd(project.total.typicalUsd)
+                        : count(project.monthlyUnits)
+                    }}
+                  </td>
+                  <td :class="NUM">
+                    {{
+                      amounts
+                        ? usd(project.month.spentUsd)
+                        : count(project.month.units)
+                    }}
+                  </td>
+                  <td :class="[TD, amounts ? 'text-right' : '']">
+                    <span
+                      v-if="project.month.limitSource === 'none'"
+                      class="text-fg-3"
+                    >
+                      {{ t("account.costs.noLimit") }}
+                    </span>
+                    <template v-else-if="amounts">
+                      <span class="tabular-nums">{{
+                        usd(project.month.limitUsd)
+                      }}</span>
+                      <span
+                        v-if="project.month.reached"
+                        class="ml-2 rounded-full bg-red-bg px-2 py-0.5 text-xs text-red"
+                      >
+                        {{ t("account.costs.reached") }}
+                      </span>
+                      <span
+                        v-else-if="project.month.limitSource === 'default'"
+                        class="ml-1 text-fg-3"
+                      >
+                        {{ t("account.costs.standard") }}
+                      </span>
+                    </template>
+                    <span v-else class="flex items-center gap-2.5">
+                      <span
+                        class="block h-1.5 min-w-20 flex-1 overflow-hidden rounded-full bg-track"
+                        aria-hidden="true"
+                      >
+                        <span
+                          class="block h-full rounded-full"
+                          :class="project.month.reached ? 'bg-red' : 'bg-blue'"
+                          :style="{
+                            width: `${project.month.reached ? 100 : share(project)}%`,
+                          }"
+                        />
+                      </span>
+                      <span class="text-[13px] whitespace-nowrap text-fg-2">
+                        {{
+                          project.month.reached
+                            ? t("account.costs.reached")
+                            : `${share(project)} %`
+                        }}
+                      </span>
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div
+            v-if="amounts && overview.total"
+            class="mt-4 border-t border-line pt-4"
+          >
+            <p class="mb-2.5 text-[14.5px] font-medium text-fg">
+              {{ t("account.costs.planned") }}
+            </p>
+            <AppPlannedBudgetForm
+              :budget-usd="overview.budgetUsd"
+              :forecast-usd="overview.total.typicalUsd"
+              @saved="refresh()"
+            />
+          </div>
+        </RhCard>
+
+        <div
+          v-if="overview.overBudget"
+          role="status"
+          class="flex items-start gap-2.5 rounded-md bg-amber-bg px-3.5 py-3 text-[13.5px] text-fg-2"
+        >
+          <Icon
+            name="lucide:info"
+            class="mt-0.5 size-4 shrink-0 text-amber"
+            aria-hidden="true"
+          />
+          {{ t("account.costs.overBudget") }}
+        </div>
+
+        <div
+          v-for="notice in notices"
+          :key="notice"
+          role="alert"
+          class="flex items-start gap-2.5 rounded-md bg-amber-bg px-3.5 py-3 text-[13.5px] text-fg-2"
+        >
+          <Icon
+            name="lucide:info"
+            class="mt-0.5 size-4 shrink-0 text-amber"
+            aria-hidden="true"
+          />
+          {{ notice }}
+        </div>
+      </template>
     </div>
-    <p v-else class="text-sm text-muted-foreground">
-      {{ $t("account.costs.loadFailed") }}
-    </p>
   </AppAccountSettingsShell>
 </template>

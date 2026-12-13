@@ -2,6 +2,7 @@ import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as pageRepo from "#server/repositories/page.repo";
+import * as pageInspectionRepo from "#server/repositories/page-inspection-event.repo";
 import * as recommendationRunRepo from "#server/repositories/recommendation-run.repo";
 import {
   getClsStatus,
@@ -299,6 +300,17 @@ export type ProjectPageTechnicalRow = {
   inSitemap: boolean;
   /** Exact membership is `inSitemap`; this also credits a redirect whose target is listed. */
   sitemapState: SitemapState;
+  /** Google's verdict of the newest URL inspection; null if never inspected. */
+  googleVerdict: string | null;
+  /** When that inspection ran, ISO. */
+  googleInspectedAt: string | null;
+  /** What the crawl last read, for Rankheld's own indexability. */
+  metaRobots: string | null;
+  robotsBlocked: boolean | null;
+  /** When the page was last checked, ISO; null if never. */
+  lastStatusCheckAt: string | null;
+  /** Search Console clicks of the requested period. */
+  clicks: number;
   /** Counted by the noindex row of "Maßnahmen"; absent otherwise. */
   noindexWithClicks?: boolean;
   /** Counted by the canonical row of "Maßnahmen"; absent otherwise. */
@@ -318,6 +330,35 @@ export type ProjectPagesTechnicalResult = {
     >;
   };
 };
+
+/**
+ * Search Console clicks per page address, attributed like the pages list: a
+ * row of a non-canonical address counts for its canonical page.
+ */
+async function clicksByPageKey(
+  projectId: number,
+  pageRows: Awaited<ReturnType<typeof pageRepo.listByProjectId>>,
+  filters: ProjectPerformanceRequestFilters,
+  now: Date,
+): Promise<Map<string, number>> {
+  const properties = await gscPropertyRepo.findByProjectIds([projectId]);
+  if (properties.length === 0) return new Map();
+  const { recentSince, previousSince } = calculateTrendWindows(now);
+  const rows = (await gscDailyPageRepo.aggregatedPagesByDateRange(
+    properties.map((property) => property.id),
+    filters.startDate,
+    filters.endDate,
+    filters.country,
+    recentSince,
+    previousSince,
+  )) as DailyPageRow[];
+  const clicks = new Map<string, number>();
+  for (const page of aggregateProjectPages(rows, pageRows)) {
+    const key = pageIdentityKey(page.url) ?? page.url;
+    clicks.set(key, (clicks.get(key) ?? 0) + page.clicks);
+  }
+  return clicks;
+}
 
 function worstCwvStatus(statuses: Array<CwvStatus | null>): CwvStatus | null {
   const present = statuses.filter(
@@ -363,14 +404,17 @@ async function pagesFlaggedByRules(projectId: number) {
 
 /**
  * Technical/onpage overview: CWV status, HTTP status/lifecycle state, and
- * sitemap membership per page — independent of GSC connection, date range,
- * or country (unlike `getProjectPages` above, which is GSC-click-driven and
- * silently returns nothing for a project with no connected property). The
+ * sitemap membership per page. Every page of the crawl is listed whether or
+ * not Search Console is connected (unlike `getProjectPages` above, which is
+ * GSC-click-driven and silently returns nothing for a project with no
+ * connected property); `filters` only choose the period of `clicks`. The
  * `pages` table is the bridge entity this reads directly off of.
  */
 export async function getProjectPagesTechnicalOverview(
   userId: string,
   projectCuid: string,
+  filters: ProjectPerformanceRequestFilters,
+  now: Date = new Date(),
 ): Promise<ProjectPagesTechnicalResult> {
   const project = await requireOwnedProject(userId, projectCuid);
 
@@ -380,6 +424,12 @@ export async function getProjectPagesTechnicalOverview(
     pageRows,
   );
   const flagged = await pagesFlaggedByRules(project.id);
+  const clicks = await clicksByPageKey(project.id, pageRows, filters, now);
+  const latestGoogleVerdictByPageId = new Map(
+    (await pageInspectionRepo.listLatestVerdictsForProject(project.id)).map(
+      (row) => [row.pageId, row],
+    ),
+  );
 
   const cwvRuns = await cwvRunRepo.listByProjectIdOrderedByCapturedAtDesc(
     project.id,
@@ -443,6 +493,11 @@ export async function getProjectPagesTechnicalOverview(
       );
       summary[lifecycleState]++;
       summary.httpStatusDistribution[statusBucket(page.statusCode)]++;
+      // Either spelling of the address may have been the one inspected.
+      const google = variants
+        .map((v) => latestGoogleVerdictByPageId.get(v.id))
+        .filter((row) => row !== undefined)
+        .sort((a, b) => b.capturedAt.getTime() - a.capturedAt.getTime())[0];
 
       return {
         id: page.cuid,
@@ -458,6 +513,12 @@ export async function getProjectPagesTechnicalOverview(
           null,
         inSitemap,
         sitemapState,
+        googleVerdict: google?.verdict ?? null,
+        googleInspectedAt: google?.capturedAt.toISOString() ?? null,
+        metaRobots: page.metaRobots,
+        robotsBlocked: page.robotsBlocked,
+        lastStatusCheckAt: page.lastStatusCheckAt?.toISOString() ?? null,
+        clicks: clicks.get(pageIdentityKey(page.url) ?? page.url) ?? 0,
         ...(variants.some((v) => flagged.noindex.has(v.url)) && {
           noindexWithClicks: true,
         }),

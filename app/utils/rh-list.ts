@@ -7,6 +7,7 @@ import {
   SECTION_LOADING,
   type SectionState,
 } from "./section-state";
+import { localeTag } from "./locale-tag";
 
 export const RH_PAGE_SIZE = 25;
 
@@ -65,8 +66,11 @@ export const emptyRowsText = (options: {
     : options.noData;
 
 /** A count in a header sentence or tile; no number while not ready. */
-export const readyCount = (state: SectionState, value: number) =>
-  state === "ready" ? value.toLocaleString("de-DE") : "—";
+export const readyCount = (
+  state: SectionState,
+  value: number,
+  locale = "de",
+) => (state === "ready" ? value.toLocaleString(localeTag(locale)) : "—");
 
 /** Sort key of a position: an unknown one is not better than the first place. */
 export const positionSortValue = (position: number | null | undefined) =>
@@ -80,6 +84,11 @@ export type RhListLabels = {
   previous: string;
   next: string;
   range: (from: number, to: number, total: string) => string;
+  /** What is read out for the sorted column; German without them. */
+  sortAscending?: string;
+  sortDescending?: string;
+  /** The language of the total; German without it. */
+  locale?: string;
 };
 
 export const RH_LIST_LABELS: RhListLabels = {

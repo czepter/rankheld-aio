@@ -2,6 +2,7 @@
 
 exports[`GET /api/projects/:cuid/pages/:slug characterization > matches the committed response contract 1`] = `
 {
+  "analytics": null,
   "coverage": {
     "queryCount": 2,
     "queryCountDelta": 1,
@@ -152,6 +153,7 @@ exports[`GET /api/projects/:cuid/pages/:slug characterization > matches the comm
 
 exports[`GET /api/projects/:cuid/pages/:slug characterization > reports its query attribution as all-country when a country filter is set 1`] = `
 {
+  "analytics": null,
   "coverage": {
     "queryCount": 1,
     "queryCountDelta": 1,

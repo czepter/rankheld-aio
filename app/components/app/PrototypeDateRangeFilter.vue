@@ -24,7 +24,7 @@ const emit = defineEmits<{
   "update:filters": [value: Partial<ProjectPerformanceFilters>];
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 /* The options carry German labels; here they are named by their value. */
 const periodLabel = (value: ProjectPerformancePeriod) =>
@@ -127,7 +127,7 @@ function formatDisplayDate(value: string) {
     return value;
   }
 
-  return `${day}.${month}.${year}`;
+  return [day, month, year].join(locale.value === "de" ? "." : "/");
 }
 </script>
 

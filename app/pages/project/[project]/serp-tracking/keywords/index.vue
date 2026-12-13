@@ -5,11 +5,8 @@ import type {
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
-import type { BulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
-import {
-  budgetExceededFromError,
-  type BudgetExceeded,
-} from "~/utils/account-tracking";
+import type { BulkChange } from "~/utils/bulk-change";
+import type { ShownBulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { addedInPeriod } from "~/utils/added-in-period";
 import {
@@ -424,7 +421,6 @@ function resetPopoverFilters() {
 
 type BulkStatus =
   | { kind: "error" }
-  | { kind: "budget"; exceeded: BudgetExceeded }
   | { kind: "none-updated" }
   | { kind: "group-rule-matched"; count: number };
 
@@ -439,7 +435,7 @@ const bulkEstimateBody = computed(() =>
     ? { action: "bulk", ids: selectedIds.value }
     : null,
 );
-const { estimate: bulkEstimate } = useSerpCostEstimate<BulkCostEstimate>(
+const { estimate: bulkEstimate } = useSerpCostEstimate<ShownBulkCostEstimate>(
   projectId,
   bulkEstimateBody,
 );
@@ -449,7 +445,6 @@ const bulkStatusMessage = computed(() => {
   if (!status) return null;
   if (status.kind === "error")
     return t("serp.keywordsPage.bulkBar.errorUpdate");
-  if (status.kind === "budget") return null;
   if (status.kind === "none-updated")
     return t("serp.keywordsPage.bulkBar.noneUpdated");
   return t("serp.keywordsPage.bulkBar.groupStillAssigned", {
@@ -485,11 +480,8 @@ async function bulkPost(path: string, body: Record<string, unknown>) {
         bulkStatus.value = { kind: "group-rule-matched", count: stillGrouped };
       }
     }
-  } catch (error) {
-    const exceeded = budgetExceededFromError(error);
-    bulkStatus.value = exceeded
-      ? { kind: "budget", exceeded }
-      : { kind: "error" };
+  } catch {
+    bulkStatus.value = { kind: "error" };
   }
 }
 
@@ -497,14 +489,38 @@ const onBulkGroup = (groupId: string | null) =>
   bulkPost("bulk-group", { groupId });
 const onBulkTargetPage = (targetPageId: string | null) =>
   bulkPost("bulk-target-page", { targetPageId });
-const onBulkActive = (active: boolean) => bulkPost("bulk-active", { active });
 
-// Switching the filter to the written value brings the changed rows together.
-async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
-  await bulkPost("bulk-frequency", { fetchFrequency });
-  if (bulkStatus.value === null) {
-    frequencyFilter.value = fetchFrequency;
+/* A faster cadence and reactivating raise the monthly cost, so they go through
+   the confirm step; it runs them right away when nothing gets more expensive. */
+const pendingChange = ref<BulkChange | null>(null);
+const selectedRows = computed(() =>
+  data.value.keywords.filter((k) => selectedIds.value.includes(k.id)),
+);
+watch(selectedIds, () => {
+  pendingChange.value = null;
+});
+
+function onBulkActive(active: boolean) {
+  if (!active) return bulkPost("bulk-active", { active });
+  bulkStatus.value = null;
+  pendingChange.value = { ids: selectedIds.value, active: true };
+}
+
+function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
+  bulkStatus.value = null;
+  pendingChange.value = { ids: selectedIds.value, fetchFrequency };
+}
+
+async function onBulkConfirmed(updated: number, change: BulkChange) {
+  pendingChange.value = null;
+  selectedIds.value = [];
+  await refresh();
+  if (updated === 0) {
+    bulkStatus.value = { kind: "none-updated" };
+    return;
   }
+  // Switching the filter to the written value brings the changed rows together.
+  if (change.fetchFrequency) frequencyFilter.value = change.fetchFrequency;
 }
 </script>
 
@@ -525,6 +541,8 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
       </template>
     </RhPageHeader>
     <section class="mt-[26px] space-y-3.5">
+      <AppSerpPausedNotice :project-id="projectId" />
+
       <AppKeywordFilterBar
         v-model:search="search"
         v-model:status="statusFilter"
@@ -585,13 +603,8 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
           {{ $t("serp.keywordsPage.deltaColumn.pendingSecondMeasurement") }}
         </p>
 
-        <AppBudgetExceededNotice
-          v-if="bulkStatus?.kind === 'budget'"
-          :limit-usd="bulkStatus.exceeded.limitUsd"
-          :forecast-after-usd="bulkStatus.exceeded.forecastAfterUsd"
-        />
         <p
-          v-else-if="bulkStatusMessage"
+          v-if="bulkStatusMessage"
           :role="bulkStatus?.kind === 'error' ? 'alert' : 'status'"
           :class="
             bulkStatus?.kind === 'error'
@@ -613,6 +626,16 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
           @set-frequency="onBulkFrequency"
           @set-active="onBulkActive"
           @clear="selectedIds = []"
+        />
+
+        <AppKeywordBulkConfirm
+          v-if="pendingChange"
+          :key="JSON.stringify(pendingChange)"
+          :project-id="projectId"
+          :change="pendingChange"
+          :rows="selectedRows"
+          @done="onBulkConfirmed"
+          @closed="pendingChange = null"
         />
 
         <label

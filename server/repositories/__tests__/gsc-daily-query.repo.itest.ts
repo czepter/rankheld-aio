@@ -373,6 +373,22 @@ describeIntegration("gsc-daily-query.repo", () => {
 
       expect(Number(row?.top3)).toBe(1);
       expect(Number(row?.top1)).toBe(0);
+
+      // The total also counts a query that never reached the top ten.
+      await makeDailyQuery({
+        propertyId: property.id,
+        date: "2026-07-07",
+        query: "far away",
+        position: 40,
+      });
+      const withFar = await repo.keywordReachCounts(
+        [property.id],
+        "2026-07-01",
+        "2026-07-15",
+        "all",
+      );
+      expect(Number(withFar?.total)).toBe(2);
+      expect(Number(withFar?.top10)).toBe(1);
     });
   });
 

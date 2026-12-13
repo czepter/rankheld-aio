@@ -10,10 +10,24 @@ import {
   lte,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 
 import { db } from "#server/db";
+import {
+  biggestChanges,
+  type GscChangeSqlRow,
+  type GscChangeWindow,
+} from "#server/repositories/gsc-changes-sql";
 import { sqlList } from "#server/repositories/sql-list";
+import {
+  compactBrandText,
+  isBrandSpecEmpty,
+  isShortBrandTerm,
+  type BrandMatchSpec,
+  type BrandRule,
+  type BrandSegment,
+} from "~~/shared/utils/brand-match";
 import type { LinkWindow } from "#server/repositories/gsc-daily-page.repo";
 import {
   gscDailyQuery,
@@ -216,6 +230,124 @@ export async function listByDateRange(
     );
 }
 
+/**
+ * A brand filter for a query-level aggregation: the canonical match spec and
+ * which side of it to keep.
+ */
+export type BrandScope = {
+  spec: BrandMatchSpec;
+  segment: BrandSegment;
+};
+
+/**
+ * JavaScript's `\s` spelled out. Postgres' own `\s` depends on the database
+ * locale and misses NBSP, U+3000 and the byte order mark, which the pure
+ * matcher treats as whitespace; an explicit class keeps both sides identical.
+ */
+const JS_WHITESPACE_RUN =
+  "[ \\t\\n\\v\\f\\r\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+";
+
+/** `normalizeProjectKeywordQuery` in SQL: collapse whitespace, trim, lower-case. */
+function normalizedQuerySql(querySql: SQL): SQL {
+  return sql`lower(btrim(regexp_replace(${querySql}, ${JS_WHITESPACE_RUN}::text, ' ', 'g')))`;
+}
+
+/** SQL twin of `containsTerm` in shared/utils/brand-match.ts. */
+function containsTermSql(normalized: SQL, term: string): SQL {
+  if (isShortBrandTerm(term)) {
+    return sql`position((${" " + term + " "})::text in (' ' || ${normalized} || ' ')) > 0`;
+  }
+  return sql`(position((${term})::text in ${normalized}) > 0 OR position((${compactBrandText(term)})::text in replace(${normalized}, ' ', '')) > 0)`;
+}
+
+/** SQL twin of `matchesRule` in shared/utils/brand-match.ts. */
+function ruleSql(normalized: SQL, rule: BrandRule): SQL {
+  switch (rule.mode) {
+    case "contains":
+      return containsTermSql(normalized, rule.term);
+    case "exact":
+      return sql`${normalized} = (${rule.term})::text`;
+    case "starts_with":
+      return sql`starts_with(${normalized}, (${rule.term})::text)`;
+  }
+}
+
+function anyOf(parts: SQL[]): SQL {
+  return parts.length === 0 ? sql`false` : sql`(${sql.join(parts, sql` OR `)})`;
+}
+
+/**
+ * `classifyBrand` as a SQL boolean over an already normalised query text: a
+ * matching `not_brand` rule wins, then any context term or `brand` rule makes
+ * the query a brand query. The empty spec matches nothing (every query is
+ * non-brand).
+ */
+function isBrandSql(normalized: SQL, spec: BrandMatchSpec): SQL {
+  if (isBrandSpecEmpty(spec)) return sql`false`;
+
+  const notBrand = anyOf(
+    spec.rules
+      .filter((rule) => rule.effect === "not_brand")
+      .map((rule) => ruleSql(normalized, rule)),
+  );
+  const brandMatches = anyOf([
+    ...spec.terms.map((term) => containsTermSql(normalized, term)),
+    ...spec.rules
+      .filter((rule) => rule.effect === "brand")
+      .map((rule) => ruleSql(normalized, rule)),
+  ]);
+  return sql`(NOT ${notBrand} AND ${brandMatches})`;
+}
+
+/**
+ * `SELECT query, is_brand`: the brand class of every distinct query text that
+ * `distinctQueries` returns (a statement with one column named `query`, one
+ * row per distinct text).
+ *
+ * The query text is normalised once per distinct text, in its own subquery,
+ * and every rule compares against that column. Putting the predicate straight
+ * into a HAVING or WHERE of the daily table would run it for each stored
+ * daily row (a HAVING without aggregates is pushed into the WHERE) and repeat
+ * the normalisation for each term.
+ *
+ * The same case table runs against this and against `classifyBrand`
+ * (server/repositories/__tests__/brand-predicate.itest.ts).
+ */
+export function classifiedQueriesSql(
+  distinctQueries: SQL,
+  spec: BrandMatchSpec,
+): SQL {
+  return sql`
+    SELECT n.query, ${isBrandSql(sql`n.nq`, spec)} AS is_brand
+    FROM (
+      SELECT d.query, ${normalizedQuerySql(sql`d.query`)} AS nq
+      FROM (${distinctQueries}) d
+    ) n
+  `;
+}
+
+/**
+ * A WHERE predicate keeping the rows of `queryColumn` whose query text is of
+ * the wanted side. `distinctQueries` selects the distinct texts of the same
+ * rows the outer statement reads (same property, dates and country), so only
+ * those are classified, once each.
+ */
+export function brandQueryFilter(
+  queryColumn: SQL,
+  distinctQueries: SQL,
+  scope: BrandScope,
+): SQL {
+  if (isBrandSpecEmpty(scope.spec)) {
+    return scope.segment === "brand" ? sql`false` : sql`true`;
+  }
+  const wanted =
+    scope.segment === "brand" ? sql`c.is_brand` : sql`NOT c.is_brand`;
+  return sql`${queryColumn} IN (
+    SELECT c.query FROM (${classifiedQueriesSql(distinctQueries, scope.spec)}) c
+    WHERE ${wanted}
+  )`;
+}
+
 export type AggregatedQueryRow = {
   query: string;
   clicks: unknown;
@@ -239,6 +371,7 @@ export async function aggregatedQueriesByDateRange(
   country: string,
   recentSince: string,
   previousSince: string,
+  brand?: BrandScope,
 ): Promise<AggregatedQueryRow[]> {
   if (propertyIds.length === 0) return [];
 
@@ -267,6 +400,19 @@ export async function aggregatedQueriesByDateRange(
           inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
           gte(gscDailyQuery.date, startDate),
           lte(gscDailyQuery.date, endDate),
+          brand
+            ? brandQueryFilter(
+                sql`${gscDailyQuery.query}`,
+                sql`
+                  SELECT DISTINCT ${gscDailyQuery.query} AS query
+                  FROM ${gscDailyQuery}
+                  WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+                    AND ${gscDailyQuery.date} >= ${startDate}
+                    AND ${gscDailyQuery.date} <= ${endDate}
+                `,
+                brand,
+              )
+            : undefined,
         ),
       )
       .groupBy(sql`${gscDailyQuery.query}`)
@@ -300,12 +446,91 @@ export async function aggregatedQueriesByDateRange(
         gte(gscDailyQueryCountry.date, startDate),
         lte(gscDailyQueryCountry.date, endDate),
         eq(gscDailyQueryCountry.country, country),
+        brand
+          ? brandQueryFilter(
+              sql`${gscDailyQueryCountry.query}`,
+              sql`
+                SELECT DISTINCT ${gscDailyQueryCountry.query} AS query
+                FROM ${gscDailyQueryCountry}
+                WHERE ${inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds)}
+                  AND ${gscDailyQueryCountry.date} >= ${startDate}
+                  AND ${gscDailyQueryCountry.date} <= ${endDate}
+                  AND ${gscDailyQueryCountry.country} = ${country}
+              `,
+              brand,
+            )
+          : undefined,
       ),
     )
     .groupBy(sql`${gscDailyQueryCountry.query}`)
     .orderBy(desc(sql`SUM(${gscDailyQueryCountry.clicks})`))
     .limit(500)
     .execute()) as AggregatedQueryRow[];
+}
+
+export type QueryImpressionsRow = {
+  query: string;
+  impressions: number;
+  clicks: number;
+  /** Impression-weighted average position; null when no impressions. */
+  position: number | null;
+};
+
+/** Queries per `IN` list: far below the driver's parameter limit. */
+const QUERY_BATCH = 1000;
+
+/**
+ * Impressions, clicks and the impression-weighted position of the given
+ * queries over a date range (`gsc_daily_query`, all countries), for the keyword
+ * gap (RANKH-53). One query per 1,000 queries, on the index
+ * `(project_gsc_property_id, query, date)`; the date range is required, so no
+ * call scans the whole history.
+ *
+ * `queries` are compared as stored: Search Console writes them lower case and
+ * with single spaces, which is what `normalizeProjectKeywordQuery` produces,
+ * so callers pass normalised queries. A query without a single impression in
+ * the range is not returned: "no row" and "no impressions" mean the same.
+ */
+export async function impressionsByQueries(
+  propertyIds: number[],
+  queries: string[],
+  startDate: string,
+  endDate: string,
+): Promise<QueryImpressionsRow[]> {
+  if (propertyIds.length === 0 || queries.length === 0) return [];
+  const found: QueryImpressionsRow[] = [];
+  for (let i = 0; i < queries.length; i += QUERY_BATCH) {
+    const rows = await db
+      .select({
+        query: gscDailyQuery.query,
+        impressions: sql<string>`SUM(${gscDailyQuery.impressions})`,
+        clicks: sql<string>`SUM(${gscDailyQuery.clicks})`,
+        position: sql<string | null>`
+          SUM(${gscDailyQuery.position} * ${gscDailyQuery.impressions}) * 1.0 /
+          NULLIF(SUM(${gscDailyQuery.impressions}), 0)
+        `,
+      })
+      .from(gscDailyQuery)
+      .where(
+        and(
+          inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+          inArray(gscDailyQuery.query, queries.slice(i, i + QUERY_BATCH)),
+          gte(gscDailyQuery.date, startDate),
+          lte(gscDailyQuery.date, endDate),
+        ),
+      )
+      .groupBy(gscDailyQuery.query)
+      .having(sql`SUM(${gscDailyQuery.impressions}) > 0`);
+    for (const row of rows) {
+      found.push({
+        query: row.query,
+        impressions: Number(row.impressions),
+        clicks: Number(row.clicks),
+        position: row.position === null ? null : Number(row.position),
+      });
+    }
+  }
+  return found;
 }
 
 export type AggregatedQueryPageRow = {
@@ -561,16 +786,16 @@ export type KeywordReachRow = {
   top1: unknown;
   top3: unknown;
   top10: unknown;
+  total: unknown;
 };
 
 /**
  * Period "reach": count of distinct queries whose BEST position across the
  * whole `[startDate, endDate]` window falls in the top1/top3/top10 bucket
- * (as opposed to `rankingKeywordDailyCounts`, which counts per-day). Mirrors
- * server/api/projects/[cuid]/overview.get.ts's `keywordReach` closure,
- * including the `position <= 10` filter inside the inner MIN(position)
- * subquery (rows outside top 10 on their best day can never contribute to
- * any bucket, so the subquery narrows before the outer COUNT).
+ * (as opposed to `rankingKeywordDailyCounts`, which counts per-day). `total`
+ * is every distinct query of the window, whatever its position. It is counted
+ * on its own, so the grouping only reads rows that can reach a bucket
+ * (`position <= 10`).
  *
  * The caller (the overview service, Task 4) is responsible for bounding how
  * many of these run concurrently — see
@@ -587,6 +812,20 @@ export async function keywordReachCounts(
 ): Promise<KeywordReachRow | undefined> {
   if (propertyIds.length === 0) return undefined;
 
+  const inWindow =
+    country === "all"
+      ? and(
+          inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+          gte(gscDailyQuery.date, startDate),
+          lte(gscDailyQuery.date, endDate),
+        )
+      : and(
+          inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
+          gte(gscDailyQueryCountry.date, startDate),
+          lte(gscDailyQueryCountry.date, endDate),
+          eq(gscDailyQueryCountry.country, country),
+        );
+
   const reachRows =
     country === "all"
       ? db
@@ -597,14 +836,7 @@ export async function keywordReachCounts(
             ),
           })
           .from(gscDailyQuery)
-          .where(
-            and(
-              inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
-              gte(gscDailyQuery.date, startDate),
-              lte(gscDailyQuery.date, endDate),
-              lte(gscDailyQuery.position, 10),
-            ),
-          )
+          .where(and(inWindow, lte(gscDailyQuery.position, 10)))
           .groupBy(sql`${gscDailyQuery.query}`)
           .as("ranking_keyword_reach_rows")
       : db
@@ -615,15 +847,7 @@ export async function keywordReachCounts(
             ),
           })
           .from(gscDailyQueryCountry)
-          .where(
-            and(
-              inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
-              gte(gscDailyQueryCountry.date, startDate),
-              lte(gscDailyQueryCountry.date, endDate),
-              eq(gscDailyQueryCountry.country, country),
-              lte(gscDailyQueryCountry.position, 10),
-            ),
-          )
+          .where(and(inWindow, lte(gscDailyQueryCountry.position, 10)))
           .groupBy(sql`${gscDailyQueryCountry.query}`)
           .as("ranking_keyword_reach_rows");
 
@@ -636,7 +860,20 @@ export async function keywordReachCounts(
     .from(reachRows)
     .execute();
 
-  return row as KeywordReachRow | undefined;
+  /* One after the other: the caller bounds how many queries run at once. */
+  const [all] = await (
+    country === "all"
+      ? db
+          .select({ total: sql`COUNT(DISTINCT ${gscDailyQuery.query})` })
+          .from(gscDailyQuery)
+          .where(inWindow)
+      : db
+          .select({ total: sql`COUNT(DISTINCT ${gscDailyQueryCountry.query})` })
+          .from(gscDailyQueryCountry)
+          .where(inWindow)
+  ).execute();
+
+  return { ...row!, total: all!.total };
 }
 
 /**
@@ -1488,4 +1725,337 @@ export async function topQueriesByClicks(
   `);
 
   return rows as unknown as RecommendationTopQueryRow[];
+}
+
+/**
+ * The queries that gained and lost the most clicks between two windows, from
+ * `gsc_daily_query` (`country === "all"`) or `gsc_daily_query_country`. A query
+ * present in one window only counts with 0 on the other side and carries
+ * `state` `new` or `dropped`. `brand` keeps only the brand or the non-brand
+ * queries.
+ */
+export async function biggestQueryChanges(
+  propertyIds: number[],
+  current: GscChangeWindow,
+  previous: GscChangeWindow,
+  country: string,
+  limit: number,
+  brand?: BrandScope,
+): Promise<GscChangeSqlRow[]> {
+  const byCountry = country !== "all";
+  const table = byCountry ? gscDailyQueryCountry : gscDailyQuery;
+
+  return biggestChanges(
+    {
+      table,
+      property: table.projectGscPropertyId,
+      date: table.date,
+      item: table.query,
+      clicks: table.clicks,
+      impressions: table.impressions,
+      position: table.position,
+      countryColumn: byCountry ? gscDailyQueryCountry.country : undefined,
+      country,
+      itemFilter: brand
+        ? (distinctItems) =>
+            brandQueryFilter(sql`${table.query}`, distinctItems, brand)
+        : undefined,
+    },
+    propertyIds,
+    current,
+    previous,
+    limit,
+  );
+}
+
+export type BrandPreviewQueryRow = {
+  query: string;
+  clicks: number;
+  impressions: number;
+};
+
+export type BrandPreviewResult = {
+  queries: BrandPreviewQueryRow[];
+  matchedQueries: number;
+  matchedClicks: number;
+  totalClicks: number;
+};
+
+/**
+ * What a brand spec would match in the window, on `gsc_daily_query`: the
+ * `limit` matched queries with the most clicks, how many queries matched, and
+ * the matched clicks next to all query-level clicks (the share the UI shows).
+ */
+export async function previewBrandMatches(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  spec: BrandMatchSpec,
+  limit: number,
+): Promise<BrandPreviewResult> {
+  if (propertyIds.length === 0) {
+    return { queries: [], matchedQueries: 0, matchedClicks: 0, totalClicks: 0 };
+  }
+
+  const distinctQueries = sql`
+    SELECT DISTINCT ${gscDailyQuery.query} AS query
+    FROM ${gscDailyQuery}
+    WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+      AND ${gscDailyQuery.date} >= ${startDate}
+      AND ${gscDailyQuery.date} <= ${endDate}
+  `;
+
+  const rows = (await db.execute(sql`
+    WITH totals AS (
+      SELECT
+        ${gscDailyQuery.query} AS query,
+        SUM(${gscDailyQuery.clicks})::float AS clicks,
+        SUM(${gscDailyQuery.impressions})::float AS impressions
+      FROM ${gscDailyQuery}
+      WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+        AND ${gscDailyQuery.date} >= ${startDate}
+        AND ${gscDailyQuery.date} <= ${endDate}
+      GROUP BY ${gscDailyQuery.query}
+    ),
+    classified AS (${classifiedQueriesSql(distinctQueries, spec)}),
+    matched AS (
+      SELECT t.* FROM totals t
+      JOIN classified c ON c.query = t.query
+      WHERE c.is_brand
+    )
+    SELECT
+      query,
+      clicks,
+      impressions,
+      (SELECT COUNT(*) FROM matched)::int AS "matchedQueries",
+      (SELECT COALESCE(SUM(clicks), 0) FROM matched)::float AS "matchedClicks",
+      (SELECT COALESCE(SUM(clicks), 0) FROM totals)::float AS "totalClicks"
+    FROM matched
+    ORDER BY clicks DESC, query ASC
+    LIMIT ${limit}
+  `)) as unknown as (BrandPreviewQueryRow & {
+    matchedQueries: number;
+    matchedClicks: number;
+    totalClicks: number;
+  })[];
+
+  if (rows.length === 0) {
+    const [total] = (await db.execute(sql`
+      SELECT COALESCE(SUM(${gscDailyQuery.clicks}), 0)::float AS "totalClicks"
+      FROM ${gscDailyQuery}
+      WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+        AND ${gscDailyQuery.date} >= ${startDate}
+        AND ${gscDailyQuery.date} <= ${endDate}
+    `)) as unknown as { totalClicks: number }[];
+    return {
+      queries: [],
+      matchedQueries: 0,
+      matchedClicks: 0,
+      totalClicks: Number(total?.totalClicks ?? 0),
+    };
+  }
+
+  return {
+    queries: rows.map((row) => ({
+      query: row.query,
+      clicks: Number(row.clicks),
+      impressions: Number(row.impressions),
+    })),
+    matchedQueries: Number(rows[0]!.matchedQueries),
+    matchedClicks: Number(rows[0]!.matchedClicks),
+    totalClicks: Number(rows[0]!.totalClicks),
+  };
+}
+
+/**
+ * For each rule, how many distinct query texts of the window its pattern
+ * matches, whatever its effect. Same order as `rules`.
+ */
+export async function countBrandRuleMatches(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  rules: readonly BrandRule[],
+): Promise<number[]> {
+  if (propertyIds.length === 0 || rules.length === 0) return rules.map(() => 0);
+
+  const columns = rules.map(
+    (rule, index) =>
+      sql`(COUNT(*) FILTER (WHERE ${ruleSql(sql`n.nq`, rule)}))::int AS ${sql.identifier(`r${index}`)}`,
+  );
+  const [row] = (await db.execute(sql`
+    SELECT ${sql.join(columns, sql`, `)}
+    FROM (
+      SELECT ${normalizedQuerySql(sql`d.query`)} AS nq
+      FROM (
+        SELECT DISTINCT ${gscDailyQuery.query} AS query
+        FROM ${gscDailyQuery}
+        WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+          AND ${gscDailyQuery.date} >= ${startDate}
+          AND ${gscDailyQuery.date} <= ${endDate}
+      ) d
+    ) n
+  `)) as unknown as Record<string, number>[];
+
+  return rules.map((_, index) => Number(row?.[`r${index}`] ?? 0));
+}
+
+export type OpportunityPairBand = {
+  minPosition: number;
+  maxPosition: number;
+  minImpressions: number;
+  /** Pairs returned per page, most impressions first. */
+  topPerPage: number;
+};
+
+/**
+ * One row of {@link opportunityPairs}: a candidate (query, page) pair of the
+ * window together with the totals of ALL candidate pairs of its page.
+ */
+export type OpportunityPairRow = {
+  /** The variant of the page with the most impressions. */
+  pageUrl: string;
+  pageId: number | null;
+  query: string;
+  impressions: number;
+  clicks: number;
+  position: number;
+  /** Sum of impressions of the page's candidate pairs. */
+  pageImpressions: number;
+  /** Sum of `impressions × position` of the page's candidate pairs. */
+  pagePositionWeight: number;
+  /** Number of candidate pairs of the page. */
+  pagePairs: number;
+};
+
+/**
+ * Candidate (query, page) pairs of a window, for the page-level search
+ * opportunities (RANKH-66), in ONE statement.
+ *
+ * URL variants are one page: `http`/`https`, a leading `www.`, the case of
+ * the host, a trailing slash and a `#fragment` are removed to form a page
+ * key, and the rows of the variants are summed (impressions and clicks) with
+ * an impression-weighted position. The representative URL is the variant with
+ * the most impressions. LIMIT OF THE RULE: a `?query` string is part of the
+ * key, so `/p?a=1` and `/p?a=2` stay separate pages (Search Console reports
+ * them separately and Rankheld cannot tell which parameters change content).
+ *
+ * A pair is a candidate when its position over the whole window, after that
+ * merge, lies in the band and it has enough impressions; the band is checked
+ * on the aggregate, never on daily rows (see striking-distance.ts). Page
+ * totals are computed with window functions over the candidate pairs, and
+ * only the `topPerPage` pairs of each page leave the database, so the result
+ * grows with the number of pages, not with the number of queries.
+ *
+ * `position` is cast to double before it is multiplied: the column is `real`,
+ * and a float4 product would put a pair at 4.0 just below the lower edge.
+ */
+export async function opportunityPairs(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  band: OpportunityPairBand,
+): Promise<OpportunityPairRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  const rows = await db.execute(sql`
+    WITH by_url AS (
+      SELECT
+        ${gscDailyQueryPage.pageUrl} AS page_url,
+        ${gscDailyQueryPage.query} AS query,
+        MAX(${gscDailyQueryPage.pageId}) AS page_id,
+        SUM(${gscDailyQueryPage.impressions})::float8 AS impressions,
+        SUM(${gscDailyQueryPage.clicks})::float8 AS clicks,
+        SUM(${gscDailyQueryPage.position}::float8
+              * GREATEST(${gscDailyQueryPage.impressions}, 1)) AS position_weight,
+        SUM(GREATEST(${gscDailyQueryPage.impressions}, 1))::float8 AS weight
+      FROM ${gscDailyQueryPage}
+      WHERE ${inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds)}
+        AND ${gscDailyQueryPage.date} >= ${startDate}
+        AND ${gscDailyQueryPage.date} <= ${endDate}
+      GROUP BY ${gscDailyQueryPage.pageUrl}, ${gscDailyQueryPage.query}
+    ),
+    parts AS (
+      SELECT
+        by_url.*,
+        regexp_replace(split_part(page_url, '#', 1),
+          '^[a-zA-Z][a-zA-Z0-9+.-]*://(www\\.)?', '', 'i') AS rest
+      FROM by_url
+    ),
+    keyed AS (
+      SELECT
+        parts.*,
+        lower(split_part(split_part(rest, '?', 1), '/', 1))
+          || rtrim(substr(split_part(rest, '?', 1),
+               length(split_part(split_part(rest, '?', 1), '/', 1)) + 1), '/')
+          || CASE WHEN strpos(rest, '?') > 0
+                  THEN substr(rest, strpos(rest, '?')) ELSE '' END
+          AS page_key
+      FROM parts
+    ),
+    pairs AS (
+      SELECT
+        page_key,
+        query,
+        MAX(page_id) AS page_id,
+        SUM(impressions) AS impressions,
+        SUM(clicks) AS clicks,
+        SUM(position_weight) / NULLIF(SUM(weight), 0) AS position
+      FROM keyed
+      GROUP BY page_key, query
+    ),
+    candidates AS (
+      SELECT * FROM pairs
+      WHERE position >= ${band.minPosition}
+        AND position <= ${band.maxPosition}
+        AND impressions >= ${band.minImpressions}
+    ),
+    representative AS (
+      SELECT DISTINCT ON (k.page_key) k.page_key, k.page_url
+      FROM keyed k
+      JOIN candidates c ON c.page_key = k.page_key AND c.query = k.query
+      GROUP BY k.page_key, k.page_url
+      ORDER BY k.page_key, SUM(k.impressions) DESC, k.page_url ASC
+    ),
+    ranked AS (
+      SELECT
+        page_key, query, impressions, clicks, position,
+        MAX(page_id) OVER page AS page_id,
+        SUM(impressions) OVER page AS page_impressions,
+        SUM(impressions * position) OVER page AS page_position_weight,
+        COUNT(*) OVER page AS page_pairs,
+        ROW_NUMBER() OVER (
+          PARTITION BY page_key
+          ORDER BY impressions DESC, clicks DESC, query ASC
+        ) AS rn
+      FROM candidates
+      WINDOW page AS (PARTITION BY page_key)
+    )
+    SELECT
+      representative.page_url AS "pageUrl",
+      ranked.page_id AS "pageId",
+      ranked.query,
+      ranked.impressions,
+      ranked.clicks,
+      ranked.position,
+      ranked.page_impressions AS "pageImpressions",
+      ranked.page_position_weight AS "pagePositionWeight",
+      ranked.page_pairs::int AS "pagePairs"
+    FROM ranked
+    JOIN representative ON representative.page_key = ranked.page_key
+    WHERE ranked.rn <= ${band.topPerPage}
+    ORDER BY representative.page_url ASC, ranked.rn ASC
+  `);
+
+  return (rows as unknown as Array<Record<string, unknown>>).map((row) => ({
+    pageUrl: String(row.pageUrl),
+    pageId: row.pageId === null ? null : Number(row.pageId),
+    query: String(row.query),
+    impressions: Number(row.impressions),
+    clicks: Number(row.clicks),
+    position: Number(row.position),
+    pageImpressions: Number(row.pageImpressions),
+    pagePositionWeight: Number(row.pagePositionWeight),
+    pagePairs: Number(row.pagePairs),
+  }));
 }

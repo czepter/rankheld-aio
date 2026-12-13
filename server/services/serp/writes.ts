@@ -5,43 +5,8 @@ import {
   isSerpFetchFrequency,
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
-import {
-  assertWithinBudget,
-  checkSerpBudget,
-  patchCanRaiseCost,
-  patchRowsChange,
-  withBudgetLock,
-  type RowPatch,
-} from "./budget";
+import { withOwnerLock } from "./budget";
 import { recomputeSerpKeywordFrequency } from "./keyword-units";
-
-/**
- * Throws `ServiceError(409)` when applying `patch` to the rows `loadRows`
- * returns would push the owner's typical monthly forecast over their budget.
- * `loadRows` only runs when the owner has a limit, and nothing is checked when
- * no row could get more expensive, so without a budget this costs a single
- * property read.
- */
-async function assertPatchWithinBudget(
-  projectId: number,
-  loadRows: () => Promise<readonly trackedKeywordRepo.TrackedKeywordRow[]>,
-  patch: RowPatch,
-): Promise<void> {
-  assertWithinBudget(
-    await checkSerpBudget(projectId, async () => {
-      const rows = await loadRows();
-      if (!rows.some((row) => patchCanRaiseCost(row, patch))) return null;
-      return patchRowsChange(new Set(rows.map((row) => row.cuid)), patch);
-    }),
-  );
-}
-
-async function loadSelectedRows(projectId: number, cuids: readonly string[]) {
-  const wanted = new Set(cuids);
-  return (await trackedKeywordRepo.listByProject(projectId)).filter((row) =>
-    wanted.has(row.cuid),
-  );
-}
 
 /**
  * Relocated from server/utils/serp-keywords.ts's `updateTrackedKeyword` (Task
@@ -61,18 +26,13 @@ type TrackedKeywordPatchInput = {
   fetchFrequency?: string;
 };
 
-/**
- * Reactivating or raising the cadence is checked against the owner's monthly
- * SERP budget (`ServiceError(409)`); pausing, lowering and regrouping never
- * are.
- */
 export async function updateTrackedKeyword(
   projectId: number,
   trackedKeywordCuid: string,
   patch: TrackedKeywordPatchInput,
 ) {
-  return withBudgetLock(projectId, () =>
-    applyTrackedKeywordUpdate(projectId, trackedKeywordCuid, patch, true),
+  return withOwnerLock(projectId, () =>
+    applyTrackedKeywordUpdate(projectId, trackedKeywordCuid, patch),
   );
 }
 
@@ -80,7 +40,6 @@ async function applyTrackedKeywordUpdate(
   projectId: number,
   trackedKeywordCuid: string,
   patch: TrackedKeywordPatchInput,
-  checkBudget: boolean,
 ): Promise<
   | { ok: true }
   | {
@@ -145,14 +104,6 @@ async function applyTrackedKeywordUpdate(
     }
   }
 
-  const costPatch = {
-    active: update.active,
-    fetchFrequency: update.fetchFrequency,
-  };
-  if (checkBudget && patchCanRaiseCost(tracked, costPatch)) {
-    await assertPatchWithinBudget(projectId, async () => [tracked], costPatch);
-  }
-
   if (Object.keys(update).length > 0) {
     await trackedKeywordRepo.update(tracked.id, update);
   }
@@ -176,8 +127,7 @@ async function applyTrackedKeywordUpdate(
  * far above what a manual multi-select in the UI would realistically target
  * in one action. `toggleAllVisible` on a large, unfiltered project can
  * exceed this; the adapters reject that with 400 rather than accept a
- * request that would otherwise time out non-transactionally, partway
- * through.
+ * request that would otherwise time out and roll the whole batch back.
  */
 export const MAX_BULK_TRACKED_KEYWORD_IDS = 200;
 
@@ -194,6 +144,9 @@ export const MAX_BULK_TRACKED_KEYWORD_IDS = 200;
  * that, and a duplicate would otherwise inflate `updated` and redo the same
  * writes for no reason.
  *
+ * The whole batch runs under the owner lock, in one transaction, like the
+ * other tracking writes.
+ *
  * Sequential, not Promise.all: these writes touch shared group-resolution
  * state and the batch is at most a few hundred rows (bounded by
  * MAX_BULK_TRACKED_KEYWORD_IDS at the adapter layer).
@@ -207,44 +160,16 @@ export async function bulkUpdateTrackedKeywords(
     groupId?: string | null;
   },
 ): Promise<{ updated: number }> {
-  // Reactivating is budget-checked; the check and the writes run under the
-  // owner's lock. Anything else needs none.
-  return patch.active === true
-    ? withBudgetLock(projectId, () => bulkUpdateLocked(projectId, cuids, patch))
-    : bulkUpdateLocked(projectId, cuids, patch);
-}
-
-async function bulkUpdateLocked(
-  projectId: number,
-  cuids: readonly string[],
-  patch: {
-    active?: boolean;
-    targetPageId?: string | null;
-    groupId?: string | null;
-  },
-): Promise<{ updated: number }> {
   const uniqueCuids = [...new Set(cuids)];
 
-  // One budget check for the whole selection, not one per row: the rows add up.
-  if (patch.active === true) {
-    await assertPatchWithinBudget(
-      projectId,
-      () => loadSelectedRows(projectId, uniqueCuids),
-      { active: true },
-    );
-  }
-
-  let updated = 0;
-  for (const cuid of uniqueCuids) {
-    const result = await applyTrackedKeywordUpdate(
-      projectId,
-      cuid,
-      patch,
-      false,
-    );
-    if (result.ok) updated += 1;
-  }
-  return { updated };
+  return withOwnerLock(projectId, async () => {
+    let updated = 0;
+    for (const cuid of uniqueCuids) {
+      const result = await applyTrackedKeywordUpdate(projectId, cuid, patch);
+      if (result.ok) updated += 1;
+    }
+    return { updated };
+  });
 }
 
 /**
@@ -258,7 +183,7 @@ export async function bulkUpdateTrackedKeywordFetchFrequency(
   cuids: readonly string[],
   fetchFrequency: SerpFetchFrequency,
 ): Promise<{ updated: number }> {
-  return withBudgetLock(projectId, () =>
+  return withOwnerLock(projectId, () =>
     bulkFrequencyLocked(projectId, cuids, fetchFrequency),
   );
 }
@@ -268,12 +193,6 @@ async function bulkFrequencyLocked(
   cuids: readonly string[],
   fetchFrequency: SerpFetchFrequency,
 ): Promise<{ updated: number }> {
-  await assertPatchWithinBudget(
-    projectId,
-    () => loadSelectedRows(projectId, cuids),
-    { fetchFrequency },
-  );
-
   const updated =
     await trackedKeywordRepo.updateFetchFrequencyByProjectAndCuids(
       projectId,

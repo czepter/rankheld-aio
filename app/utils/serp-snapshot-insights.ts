@@ -9,6 +9,7 @@ import type {
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
+import { localeNumber } from "./locale-tag";
 
 type Translate = (
   key: string,
@@ -21,11 +22,11 @@ export type DomainMatchers = {
   competitor: (domain: string | null | undefined) => KeywordCompetitor | null;
 };
 
-const decimal = new Intl.NumberFormat("de-DE", {
+const decimal = localeNumber({
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
-const integer = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
+const integer = localeNumber({ maximumFractionDigits: 0 });
 
 /** Page position of the first organic result (`rank` 1, or the lowest). */
 export function firstOrganicPosition(snapshot: SerpSnapshot): number | null {
@@ -108,7 +109,11 @@ export function summarizeLocalPack(
 }
 
 /** The bold head and the figures behind it. */
-export function localPackSentence(t: Translate, summary: LocalPackSummary) {
+export function localPackSentence(
+  t: Translate,
+  summary: LocalPackSummary,
+  locale = "de",
+) {
   const head = summary.inPack
     ? summary.ownPlace === null
       ? t("serp.detail.localPack.in")
@@ -131,11 +136,11 @@ export function localPackSentence(t: Translate, summary: LocalPackSummary) {
   }
   if (summary.avgRating !== null) {
     figures += t("serp.detail.localPack.rating", {
-      rating: decimal.format(summary.avgRating),
+      rating: decimal(summary.avgRating, locale),
     });
     if (summary.avgVotes !== null) {
       figures += t("serp.detail.localPack.votes", {
-        votes: integer.format(summary.avgVotes),
+        votes: integer(summary.avgVotes, locale),
       });
     }
   }

@@ -38,6 +38,8 @@ export type RankingPeriodTotals = {
   keywordsTop3: unknown;
   keywordsTop10: unknown;
   pagesTop10: unknown;
+  keywordsTotal: unknown;
+  pagesTotal: unknown;
   newKeywords: unknown;
   newPages: unknown;
 };
@@ -106,6 +108,10 @@ export function rankingPeriodReach(
     toNumber(currentValue) - toNumber(previousValue);
 
   return {
+    keywordsTotal: total(current.keywordsTotal),
+    keywordsDelta: delta(current.keywordsTotal, previous.keywordsTotal),
+    pagesTotal: total(current.pagesTotal),
+    pagesDelta: delta(current.pagesTotal, previous.pagesTotal),
     keywordsTop1Total: total(current.keywordsTop1),
     keywordsTop1Delta: delta(current.keywordsTop1, previous.keywordsTop1),
     keywordsTop3Total: total(current.keywordsTop3),

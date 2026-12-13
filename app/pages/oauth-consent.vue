@@ -39,10 +39,14 @@ const requestedScopes = computed(() =>
 const SCOPE_LABELS: Record<string, string> = {
   "rankheld:project:read": "Read your projects and SEO data",
   "rankheld:analysis:read": "Read Core Web Vitals and performance analysis",
+  "rankheld:analytics:read":
+    "Read the analytics data of your projects (Google Analytics, Matomo, Plausible or Umami)",
   "rankheld:annotation:write": "Create and edit performance annotations",
   "rankheld:context:write": "Create and edit project agent context",
   "rankheld:keyword:write":
     "Create and edit keyword targets, add tracked SERP keywords, edit own profiles",
+  "rankheld:indexing:write":
+    "Ask Google about a page's index status and submit page URLs to search engines (uses the property's daily inspection quota)",
   "rankheld:admin":
     "Operator access: inspect and control job queues, schedules, task logs and system stats (destructive actions need a separate confirmation)",
   offline_access: "Stay connected between sessions",

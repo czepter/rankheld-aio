@@ -8,6 +8,9 @@ const props = defineProps<{
   options: readonly { value: string; label: string }[];
   /** Text of the entry that clears the filter; without it there is none. */
   allLabel?: string;
+  disabled?: boolean;
+  /** Why the filter is disabled, as a hover text. */
+  hint?: string;
 }>();
 
 const model = defineModel<string>({ default: "" });
@@ -21,9 +24,10 @@ const pick = (value: unknown) => {
 </script>
 
 <template>
-  <Select :model-value="shown" @update:model-value="pick">
+  <Select :model-value="shown" :disabled="disabled" @update:model-value="pick">
     <SelectTrigger
-      :aria-label="label"
+      :aria-label="hint ? `${label}. ${hint}` : label"
+      :title="hint"
       class="h-[34px] max-w-full min-w-0 gap-2 rounded-md border-0 bg-raised px-3 text-[13.5px] text-fg shadow-none focus-visible:ring-0 dark:bg-raised dark:hover:bg-raised"
     >
       <span class="text-fg-3">{{ label }}</span>

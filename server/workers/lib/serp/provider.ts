@@ -15,8 +15,10 @@ import type {
  * interfaces (hypertable writes, UI, alerts) stays vendor-neutral so a second
  * backend (self-scrape) can be swapped in without touching callers.
  *
- * Tracking is standard queue + postback only (decision in the spec). On-demand
- * PAA research uses the live endpoint and is not part of these interfaces.
+ * Tracking is standard queue + postback only (decision in the spec, kept by
+ * ADR-010). Live (synchronous) calls exist only behind the provider gateway
+ * (`server/services/provider`), which caches the answer and writes the cost
+ * ledger; they are not part of these interfaces.
  */
 
 export type SerpFetchInput = {
@@ -47,8 +49,8 @@ export type SerpResult = {
   spellCorrection: string | null;
   refinementChips: string[];
   providerTaskId: string | null;
-  /** actual DataForSEO charge for this task, in USD; 0 if the field is absent. */
-  cost: number;
+  /** actual DataForSEO charge for this task, in USD; null when the field is absent. */
+  cost: number | null;
   /**
    * Technical unit echoed back in the task's `data` block (keyword × location ×
    * language × device). The tag-independent fallback for attributing a task
@@ -96,18 +98,48 @@ export type VolumeResult = {
   monthlySearches: { year: number; month: number; searchVolume: number }[];
 };
 
+/** What DataForSEO answered for one posted SERP task. */
+export type SerpTaskPost = {
+  /** Null when the task was not accepted (see `rejectedStatusCode`) or came back without an id. */
+  providerTaskId: string | null;
+  /**
+   * The task's own `status_code` when the provider refused this task inside an
+   * otherwise successful answer (an empty balance, a bad parameter). A refused
+   * task costs nothing and must never be logged, charged or stamped.
+   */
+  rejectedStatusCode?: number;
+  /** The `cost` of the task_post answer, in USD; null when the field is absent. */
+  costUsd: number | null;
+};
+
+/** One posted search-volume task: a location/language group of keywords. */
+export type VolumeTaskPost = {
+  providerTaskId: string;
+  /** The `cost` of the task_post answer, in USD; null when the field is absent. */
+  costUsd: number | null;
+  locationCode: number;
+  languageCode: string;
+  /** The keywords of this task, normalised. */
+  keywords: string[];
+};
+
+/** A volume group the provider refused inside an otherwise successful answer. */
+export type RejectedVolumeGroup = {
+  locationCode: number;
+  languageCode: string;
+  keywords: string[];
+  /** The task's own `status_code` (40210 for an empty balance). */
+  statusCode: number;
+};
+
 export interface SerpProvider {
   /** Standard task_post; returns one entry per input in request order, null where DataForSEO omitted an id for that slot. */
-  enqueue(
-    inputs: SerpFetchInput[],
-  ): Promise<{ providerTaskId: string | null }[]>;
+  enqueue(inputs: SerpFetchInput[]): Promise<SerpTaskPost[]>;
   /** Normalize a single postback task result into a SerpResult. */
   parse(payload: unknown): SerpResult;
 }
 
 export interface KeywordVolumeProvider {
-  enqueueVolume(
-    inputs: VolumeFetchInput[],
-  ): Promise<{ providerTaskId: string }[]>;
+  enqueueVolume(inputs: VolumeFetchInput[]): Promise<VolumeTaskPost[]>;
   parseVolume(payload: unknown): VolumeResult[];
 }

@@ -1,4 +1,5 @@
 import { shiftIsoDay } from "./iso-day";
+import { localeTag } from "./locale-tag";
 
 /* Geometry of the overview charts (RhBarChart, RhLineChart, ...). */
 
@@ -309,25 +310,30 @@ export function nudgeLabels(
   return result;
 }
 
-const axisDay = new Intl.DateTimeFormat("de-DE", {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
+const dayFormat = (options: Intl.DateTimeFormatOptions) => {
+  const byTag = new Map<string, Intl.DateTimeFormat>();
+  return (locale: string) => {
+    const tag = localeTag(locale);
+    const format =
+      byTag.get(tag) ??
+      new Intl.DateTimeFormat(tag, { ...options, timeZone: "UTC" });
+    byTag.set(tag, format);
+    return format;
+  };
+};
 
-const shortDay = new Intl.DateTimeFormat("de-DE", {
-  day: "2-digit",
-  month: "2-digit",
-  timeZone: "UTC",
-});
+const axisDay = dayFormat({ day: "numeric", month: "short" });
+const shortDay = dayFormat({ day: "2-digit", month: "2-digit" });
 
 const utc = (isoDay: string) => new Date(`${isoDay}T00:00:00Z`);
 
 /** "31. Okt." */
-export const formatAxisDay = (isoDay: string) => axisDay.format(utc(isoDay));
+export const formatAxisDay = (isoDay: string, locale = "de") =>
+  axisDay(locale).format(utc(isoDay));
 
 /** "27.11." */
-export const formatShortDay = (isoDay: string) => shortDay.format(utc(isoDay));
+export const formatShortDay = (isoDay: string, locale = "de") =>
+  shortDay(locale).format(utc(isoDay));
 
 /**
  * "11.11.–08.12." for a period inside one year; across a year boundary both

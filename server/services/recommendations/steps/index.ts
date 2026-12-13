@@ -19,7 +19,6 @@ export const STEP_DEFINITIONS: readonly StepDefinition[] = [
   expandContent,
   addAltTexts,
   cwvStep("fix-lcp", "lcp"),
-  cwvStep("fix-inp", "inp"),
   cwvStep("fix-cls", "cls"),
 ];
 

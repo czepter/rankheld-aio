@@ -71,12 +71,30 @@ export const adminListUsersDef: ToolDef<z.infer<typeof usersInput>> = {
 export const adminDataForSeoStatusDef: ToolDef<Record<string, never>> = {
   name: "admin_dataforseo_status",
   description:
-    "DataForSEO usage status: tracked spend (today/month) and daily trend.",
+    "DataForSEO usage status: what the provider billed (today/month) and the daily trend, plus this month's breakdown by feature and by project (charged amounts), the actual provider cost and the margin.",
   inputSchema: z.object({}),
   outputSchema: z.object({
     today: z.number(),
     month: z.number(),
     trend: z.array(z.object({ date: z.string(), cost: z.number() })),
+    byFeature: z.array(
+      z.object({
+        feature: z.string(),
+        actualUsd: z.number(),
+        chargedUsd: z.number(),
+        marginUsd: z.number(),
+      }),
+    ),
+    byProject: z.array(
+      z.object({
+        projectCuid: z.string().nullable(),
+        name: z.string().nullable(),
+        deleted: z.boolean(),
+        chargedUsd: z.number(),
+      }),
+    ),
+    actualUsd: z.number(),
+    marginUsd: z.number(),
   }),
   destructive: false,
   annotations: { readOnlyHint: true },

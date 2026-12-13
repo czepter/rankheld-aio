@@ -31,6 +31,7 @@ const props = defineProps<{
   }>;
 }>();
 
+const { locale } = useI18n();
 const VISIBLE = 6;
 /* The longest click bar, in px. */
 const BAR_MAX = 40;
@@ -88,7 +89,9 @@ const barWidth = (clicks: number) =>
       <h2 class="text-[17px] font-medium text-fg">{{ title }}</h2>
       <span class="min-w-0 flex-1 text-[14.5px] text-fg-2">
         {{
-          $t("detail.group.tableSubtitle", { count: formatCount(rows.length) })
+          $t("detail.group.tableSubtitle", {
+            count: formatCount(rows.length, locale),
+          })
         }}
       </span>
       <label
@@ -189,15 +192,19 @@ const barWidth = (clicks: number) =>
                 class="mr-2.5 inline-block h-1.5 rounded-full bg-blue align-middle"
                 :style="{ width: `${barWidth(row.clicks)}px` }"
                 aria-hidden="true"
-              />{{ formatCount(row.clicks) }}
-            </td>
-            <td class="text-right">{{ formatCount(row.impressions) }}</td>
-            <td class="text-right">{{ formatPercentValue(row.ctr) }}</td>
-            <td class="text-right">
-              {{ formatAveragePosition(row.position) }}
+              />{{ formatCount(row.clicks, locale) }}
             </td>
             <td class="text-right">
-              <AppRankDeltaCell :change="row.change ?? null" />
+              {{ formatCount(row.impressions, locale) }}
+            </td>
+            <td class="text-right">
+              {{ formatPercentValue(row.ctr, locale) }}
+            </td>
+            <td class="text-right">
+              {{ formatAveragePosition(row.position, locale) }}
+            </td>
+            <td class="text-right">
+              <AppRankDeltaCell :change="row.change ?? null" :locale="locale" />
             </td>
           </tr>
         </tbody>
@@ -213,7 +220,9 @@ const barWidth = (clicks: number) =>
       {{
         showAll
           ? $t("detail.common.showLess")
-          : $t("detail.common.showAll", { count: formatCount(matching.length) })
+          : $t("detail.common.showAll", {
+              count: formatCount(matching.length, locale),
+            })
       }}
     </button>
   </section>

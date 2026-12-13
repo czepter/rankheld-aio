@@ -112,6 +112,7 @@ export async function buildTrackedKeywordDtos(
   const rankingRows = await serpRankingRepo.listBySerpKeywordIds(
     serpKeywordIds,
     options.sinceDate,
+    projectId,
   );
   const rowsByKeyword = new Map<number, RankingRow[]>();
   for (const row of rankingRows) {

@@ -11,7 +11,7 @@ const props = defineProps<{
   listPath: string;
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 // Competitors ranking on this SERP sort by their position; ones absent from
 // it (rank === null) render last and muted rather than being dropped — a
@@ -52,7 +52,7 @@ const facts = computed<RhFact[]>(() =>
       competitor.avgPosition === null
         ? null
         : t("serp.detail.rail.projectAvg", {
-            value: formatDecimal(competitor.avgPosition),
+            value: formatDecimal(competitor.avgPosition, locale.value),
           });
     return {
       key: competitor.domain,

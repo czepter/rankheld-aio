@@ -8,7 +8,7 @@ import type { StepDefinition } from "../types";
  */
 export function cwvStep(
   key: RecommendationStepKey,
-  metric: "lcp" | "inp" | "cls",
+  metric: "lcp" | "cls",
 ): StepDefinition {
   return {
     key,

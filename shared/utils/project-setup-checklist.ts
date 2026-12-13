@@ -64,6 +64,10 @@ export type SetupProgress = {
   totalCount: number;
   visible: boolean;
   dismissalStale: boolean;
+  /** State of optional connections; added by the service, not derived here. */
+  gates?: {
+    analytics: "ok" | "missing" | "reauth";
+  };
 };
 
 const REQUIRED = new Set<SetupStepKey>(REQUIRED_SETUP_STEPS);

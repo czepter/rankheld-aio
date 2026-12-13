@@ -1,5 +1,6 @@
 /* The data of the one chart a detail page has: a switch between metrics, each
    drawn as bars or lines, with a table of the same values. */
+import { localeTag } from "./locale-tag";
 import type { RhAxisKind, RhSeriesColor } from "./rh-chart";
 
 export type DetailChartPoint = { date: string; value: number | null };
@@ -27,8 +28,8 @@ export type DetailChartMetric = {
   series: DetailChartSeries[];
 };
 
-export const formatChartValue = (value: number) =>
-  value.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+export const formatChartValue = (value: number, locale = "de") =>
+  value.toLocaleString(localeTag(locale), { maximumFractionDigits: 1 });
 
 export const hasChartValues = (metric: DetailChartMetric) =>
   metric.series.some((series) =>
@@ -53,8 +54,9 @@ export function chartTableRows(metric: DetailChartMetric) {
 }
 
 /** The newest value of each series, for the text that stands in for the drawing. */
-export function chartLatestValues(metric: DetailChartMetric) {
-  const format = metric.format ?? formatChartValue;
+export function chartLatestValues(metric: DetailChartMetric, locale = "de") {
+  const format =
+    metric.format ?? ((value: number) => formatChartValue(value, locale));
   return metric.series.flatMap((series) => {
     const latest = series.points
       .filter((point) => point.value !== null)
