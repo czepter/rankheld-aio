@@ -13,8 +13,10 @@ import type { SerpPreviewDto } from "~~/shared/types/serp-preview";
 const props = defineProps<{
   projectId: string;
   preview: SerpPreviewDto;
+  /** Asking for the pending preview gave up. */
+  pollFailed?: boolean;
 }>();
-defineEmits<{ refresh: [] }>();
+defineEmits<{ refresh: []; poll: [] }>();
 
 const { t, locale } = useI18n();
 
@@ -77,7 +79,23 @@ const failedText = computed(() =>
 <template>
   <div class="flex min-w-0 flex-col gap-4" data-preview-result>
     <div
-      v-if="preview.state === 'pending' && preview.rows.length === 0"
+      v-if="pollFailed"
+      class="flex flex-col items-start gap-3 rounded-md bg-red-bg px-4 py-3.5"
+      role="alert"
+      data-poll-failed
+    >
+      <p class="text-[13.5px] text-fg">
+        {{ $t("research.serpPreview.pollFailed") }}
+      </p>
+      <RhButton variant="secondary" @click="$emit('poll')">
+        {{ $t("cost.confirm.retry") }}
+      </RhButton>
+    </div>
+
+    <div
+      v-if="
+        preview.state === 'pending' && preview.rows.length === 0 && !pollFailed
+      "
       class="flex flex-col gap-3 py-6"
       role="status"
     >
@@ -105,7 +123,7 @@ const failedText = computed(() =>
       </RhButton>
     </div>
 
-    <template v-else>
+    <template v-else-if="preview.state !== 'pending' || preview.rows.length">
       <div
         v-if="preview.expired"
         class="flex flex-wrap items-center justify-between gap-3 rounded-md bg-card-2 px-4 py-3"

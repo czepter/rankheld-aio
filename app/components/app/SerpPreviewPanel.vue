@@ -33,10 +33,8 @@ const request = () => ({
   device: device.value,
   depth: depth.value,
 });
-const { preview, paid, start, renew, clear } = useSerpPreviewRun(
-  props.projectId,
-  request,
-);
+const { preview, pollFailed, resumePolling, paid, start, renew, clear } =
+  useSerpPreviewRun(props.projectId, request);
 
 const shownFits = () =>
   preview.value !== null &&
@@ -149,6 +147,8 @@ const depths = computed(() =>
           v-if="preview"
           :project-id="projectId"
           :preview="preview"
+          :poll-failed="pollFailed"
+          @poll="resumePolling"
           @refresh="renew()"
         />
         <RhButton

@@ -2211,6 +2211,7 @@ export default {
       recentEmpty: "Noch keine Vorschauen.",
       recentFailed: "Die Liste konnte nicht geladen werden.",
       openFailed: "Die Vorschau konnte nicht geöffnet werden.",
+      pollFailed: "Der Stand der Vorschau konnte nicht abgefragt werden.",
       failedChip: "fehlgeschlagen",
     },
     shared: {

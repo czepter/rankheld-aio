@@ -2196,6 +2196,7 @@ export default {
       recentEmpty: "No previews yet.",
       recentFailed: "The list could not be loaded.",
       openFailed: "The preview could not be opened.",
+      pollFailed: "The state of the preview could not be checked.",
       failedChip: "failed",
     },
     shared: {

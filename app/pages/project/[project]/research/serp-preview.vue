@@ -67,18 +67,27 @@ const ready = computed(
     languageCode.value !== null,
 );
 
-const { preview, loading, loadFailed, paid, start, renew, load } =
-  useSerpPreviewRun(
-    projectId,
-    () => ({
-      keyword: keyword.value.trim(),
-      locationCode: locationCode.value!,
-      languageCode: languageCode.value!,
-      device: device.value,
-      depth: depth.value,
-    }),
-    { onStarted: () => void reloadRecent() },
-  );
+const {
+  preview,
+  loading,
+  loadFailed,
+  pollFailed,
+  resumePolling,
+  paid,
+  start,
+  renew,
+  load,
+} = useSerpPreviewRun(
+  projectId,
+  () => ({
+    keyword: keyword.value.trim(),
+    locationCode: locationCode.value!,
+    languageCode: languageCode.value!,
+    device: device.value,
+    depth: depth.value,
+  }),
+  { onStarted: () => void reloadRecent() },
+);
 
 function submit() {
   if (ready.value) void start();
@@ -235,6 +244,8 @@ const meta = (entry: SerpPreviewListItemDto) =>
         <AppSerpPreviewResult
           :project-id="projectId"
           :preview="preview"
+          :poll-failed="pollFailed"
+          @poll="resumePolling"
           @refresh="renewShown"
         />
       </RhCard>

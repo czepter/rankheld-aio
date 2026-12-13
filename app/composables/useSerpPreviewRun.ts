@@ -15,6 +15,8 @@ import type { ShownAmounts } from "~~/shared/utils/cost-estimate";
 
 /** A preview takes minutes, so asking every ten seconds is enough. */
 export const PREVIEW_POLL_MS = 10_000;
+/** So many polls in a row may fail before asking stops. */
+export const PREVIEW_POLL_FAILURES = 5;
 
 export type PreviewRequest = Pick<
   SerpPreviewRequestBody,
@@ -34,32 +36,48 @@ export function useSerpPreviewRun(
   const loadFailed = ref(false);
   /** Set by "Neu abrufen": pay again although a stored result is still fresh. */
   const refresh = ref(false);
+  /** A pending preview that could not be asked for again. */
+  const pollFailed = ref(false);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   /* Only the newest request may set the preview. */
   let latest = 0;
+  /* A request still under way at unmount must not start a new timer. */
+  let disposed = false;
 
   function stop() {
     clearTimeout(timer);
   }
 
-  function schedule(cuid: string, ticket: number) {
+  function schedule(cuid: string, ticket: number, failures = 0) {
     stop();
+    if (disposed) return;
     timer = setTimeout(async () => {
       try {
         const next = await $fetch<SerpPreviewDto>(`${base}/${cuid}`);
         if (ticket !== latest) return;
         show(next);
       } catch {
-        if (ticket === latest) schedule(cuid, ticket);
+        if (ticket !== latest) return;
+        if (failures + 1 >= PREVIEW_POLL_FAILURES) pollFailed.value = true;
+        else schedule(cuid, ticket, failures + 1);
       }
     }, PREVIEW_POLL_MS);
   }
 
   function show(next: SerpPreviewDto) {
+    if (disposed) return;
     preview.value = next;
+    pollFailed.value = false;
     stop();
     if (next.state === "pending") schedule(next.cuid, ++latest);
+  }
+
+  /** Asks for the pending preview again; costs nothing. */
+  function resumePolling() {
+    if (preview.value?.state !== "pending") return;
+    pollFailed.value = false;
+    schedule(preview.value.cuid, ++latest);
   }
 
   function clear() {
@@ -67,6 +85,7 @@ export function useSerpPreviewRun(
     stop();
     preview.value = null;
     loadFailed.value = false;
+    pollFailed.value = false;
   }
 
   /** Opens a stored preview; costs nothing. */
@@ -128,12 +147,18 @@ export function useSerpPreviewRun(
     await paid.open();
   }
 
-  onBeforeUnmount(stop);
+  onBeforeUnmount(() => {
+    disposed = true;
+    latest += 1;
+    stop();
+  });
 
   return {
     preview,
     loading,
     loadFailed,
+    pollFailed,
+    resumePolling,
     paid,
     start,
     /** "Neu abrufen" */
