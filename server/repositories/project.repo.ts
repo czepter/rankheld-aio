@@ -289,6 +289,18 @@ export async function findTrackingContextById(
   return rows[0] ?? null;
 }
 
+/** Root URL of a project by internal id; null for a project that is gone. */
+export async function findRootUrlById(
+  projectId: number,
+): Promise<string | null> {
+  const rows = await db
+    .select({ rootUrl: projects.rootUrl })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+  return rows[0]?.rootUrl ?? null;
+}
+
 /**
  * Identity (cuid and name) of projects by internal id, for admin views that
  * list ids from the cost rollups. A deleted project is simply absent.

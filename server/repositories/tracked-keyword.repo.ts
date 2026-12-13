@@ -377,6 +377,32 @@ export async function listActiveTrackersByKeywordUnit(
     );
 }
 
+/**
+ * Each technical unit with each distinct root URL of the projects tracking it
+ * (paused trackings included: a project that resumes finds its history ready).
+ * `serpKeywordIds` limits it to those units; omitted, it is every tracked unit.
+ * Consumed by the own-position writes and the backfill, which derive the
+ * domains from the root URLs.
+ */
+export async function listUnitRootUrls(
+  serpKeywordIds?: readonly number[],
+): Promise<{ serpKeywordId: number; rootUrl: string }[]> {
+  if (serpKeywordIds && serpKeywordIds.length === 0) return [];
+  return db
+    .selectDistinct({
+      serpKeywordId: trackedKeywords.serpKeywordId,
+      rootUrl: projects.rootUrl,
+    })
+    .from(trackedKeywords)
+    .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
+    .where(
+      serpKeywordIds
+        ? inArray(trackedKeywords.serpKeywordId, [...serpKeywordIds])
+        : undefined,
+    )
+    .orderBy(asc(trackedKeywords.serpKeywordId));
+}
+
 export async function listWithProjectBySerpKeywordId(
   serpKeywordId: number,
 ): Promise<TrackedKeywordWithProjectRow[]> {
@@ -434,6 +460,7 @@ export async function searchByProject(
   return db
     .select({
       id: trackedKeywords.cuid,
+      serpKeywordId: trackedKeywords.serpKeywordId,
       keyword: trackedKeywords.keyword,
       device: serpKeywords.device,
       languageCode: serpKeywords.languageCode,
@@ -466,6 +493,7 @@ export async function listActiveUnitsByNormalizedKeyword(
   return db
     .select({
       id: trackedKeywords.cuid,
+      serpKeywordId: trackedKeywords.serpKeywordId,
       keyword: trackedKeywords.keyword,
       device: serpKeywords.device,
       locationCode: serpKeywords.locationCode,
