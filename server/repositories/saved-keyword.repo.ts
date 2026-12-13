@@ -308,6 +308,31 @@ function trackedExists(): SQL<boolean> {
   )`;
 }
 
+function withoutTags(): SQL {
+  return sql`NOT EXISTS (
+    SELECT 1 FROM saved_keyword_tags skt
+    WHERE skt.saved_keyword_id = ${savedKeywords.id}
+  )`;
+}
+
+export async function countUntagged(projectId: number): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(savedKeywords)
+    .where(and(eq(savedKeywords.projectId, projectId), withoutTags()));
+  return row?.n ?? 0;
+}
+
+/** The location codes the project's list holds, ascending. */
+export async function listLocationCodes(projectId: number): Promise<number[]> {
+  const rows = await db
+    .selectDistinct({ code: savedKeywords.locationCode })
+    .from(savedKeywords)
+    .where(eq(savedKeywords.projectId, projectId))
+    .orderBy(asc(savedKeywords.locationCode));
+  return rows.map((row) => row.code);
+}
+
 function escapeLike(term: string): string {
   return term.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
@@ -356,6 +381,7 @@ function conditions(projectId: number, filter: SavedKeywordFilter): SQL[] {
   if (filter.location && filter.location.length > 0) {
     where.push(inArray(savedKeywords.locationCode, filter.location));
   }
+  if (filter.untagged) where.push(withoutTags());
   return where;
 }
 

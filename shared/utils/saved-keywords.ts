@@ -173,6 +173,11 @@ export function parseSavedKeywordListQuery(raw: RawQuery): ParsedListQuery {
     if (ids.length > 0) query[name] = ids;
   }
 
+  const untagged = asArray(raw.untagged)[0];
+  if (untagged === "1" || untagged === "true" || untagged === true) {
+    query.untagged = true;
+  }
+
   const sort = asArray(raw.sort)[0];
   if (sort !== undefined && sort !== "") {
     if (!isSavedKeywordSortKey(sort)) {

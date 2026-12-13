@@ -487,16 +487,27 @@ export async function listSavedKeywords(
   const pageSize = query.pageSize ?? DEFAULT_SAVED_KEYWORD_PAGE_SIZE;
   const { sort: _s, dir: _d, page: _p, pageSize: _ps, ...filter } = query;
 
-  const [rows, total, count, limit] = await Promise.all([
+  const [rows, total, count, untagged, locations, limit] = await Promise.all([
     savedKeywordRepo.list(project.id, filter, { sort, dir }, {
       limit: pageSize,
       offset: (page - 1) * pageSize,
     }),
     savedKeywordRepo.countFiltered(project.id, filter),
     savedKeywordRepo.countByProject(project.id),
+    savedKeywordRepo.countUntagged(project.id),
+    savedKeywordRepo.listLocationCodes(project.id),
     getSavedKeywordLimit(),
   ]);
-  return { items: await toDtos(rows), total, page, pageSize, count, limit };
+  return {
+    items: await toDtos(rows),
+    total,
+    page,
+    pageSize,
+    count,
+    untagged,
+    locations,
+    limit,
+  };
 }
 
 /**
