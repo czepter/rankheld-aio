@@ -7,8 +7,7 @@ import { computed, nextTick, ref, watch } from "vue";
 
 import AppPaidActionConfirm from "~/components/app/PaidActionConfirm.vue";
 import { usePaidAction, type PaidAction } from "~/composables/usePaidAction";
-import type { AddCostEstimate } from "~~/shared/utils/serp-cost-estimate";
-import type { CostEstimate, ShownAmounts } from "~~/shared/utils/cost-estimate";
+import type { ShownAddCostEstimate } from "~~/shared/utils/serp-cost-estimate";
 import {
   SERP_FETCH_FREQUENCIES,
   type SerpFetchFrequency,
@@ -16,10 +15,6 @@ import {
 import { SYSTEM_TRACKING_DEFAULTS } from "~/utils/account-tracking";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { CreateTrackedKeywordsResponse } from "~~/shared/types/serp-rankings";
-
-type AddAnswer = AddCostEstimate & {
-  estimate: ShownAmounts<CostEstimate>;
-};
 
 const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{
@@ -54,7 +49,7 @@ const shownFrequency = computed(
     accountTracking.value?.defaults.fetchFrequency ??
     SYSTEM_TRACKING_DEFAULTS.fetchFrequency,
 );
-const quote = ref<AddAnswer | null>(null);
+const quote = ref<ShownAddCostEstimate | null>(null);
 
 const input = () => ({
   keywords: props.keywords,
@@ -72,18 +67,22 @@ const paid = usePaidAction({
   projectId: props.projectId,
   input,
   estimate: async (body) => {
-    const answer = await $fetch<AddAnswer>(`${base}/serp-cost-estimate`, {
-      method: "POST",
-      body: { action: "add", ...body },
-    });
+    const answer = await $fetch<ShownAddCostEstimate>(
+      `${base}/serp-cost-estimate`,
+      {
+        method: "POST",
+        body: { action: "add", ...body },
+      },
+    );
     /* A free answer runs without a bar: tracking must not start by itself. */
     if (answer.newKeywords === 0) throw nothingNew;
     quote.value = answer;
     startMaxUsd = answer.estimate.maxUsd;
-    const visible = startMaxUsd !== null;
+    /* Without visible amounts the month is null as well. */
+    const monthly = startMaxUsd === null ? null : answer.monthly;
     return {
-      expectedUsd: visible ? answer.monthly.typicalUsd : null,
-      maxUsd: visible ? answer.monthly.worstCaseUsd : null,
+      expectedUsd: monthly?.typicalUsd ?? null,
+      maxUsd: monthly?.worstCaseUsd ?? null,
       units: answer.estimate.units,
       assumptions: [],
     };

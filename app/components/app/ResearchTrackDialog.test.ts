@@ -54,6 +54,7 @@ describe("research track dialog", () => {
     const page = await mountDialog(
       answers(
         estimate({
+          monthly: null,
           estimate: {
             expectedUsd: null,
             maxUsd: null,
