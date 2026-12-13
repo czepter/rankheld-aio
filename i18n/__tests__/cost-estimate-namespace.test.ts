@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { COST_ASSUMPTION_KEYS } from "../../shared/utils/cost-estimate";
 import de from "../locales/de";
 import en from "../locales/en";
 
@@ -30,5 +31,22 @@ describe("costEstimate i18n namespace", () => {
         placeholders(enTexts[key]!),
       );
     }
+  });
+
+  it("translates every cost assumption in de and en with the same placeholders", () => {
+    const deTexts = (de as { cost?: { assumptions?: Record<string, string> } })
+      .cost?.assumptions;
+    const enTexts = (en as { cost?: { assumptions?: Record<string, string> } })
+      .cost?.assumptions;
+    for (const key of COST_ASSUMPTION_KEYS) {
+      expect(deTexts?.[key], `de ${key}`).toBeTruthy();
+      expect(enTexts?.[key], `en ${key}`).toBeTruthy();
+      expect(placeholders(deTexts![key]!), key).toEqual(
+        placeholders(enTexts![key]!),
+      );
+    }
+    expect(Object.keys(deTexts ?? {}).sort()).toEqual(
+      [...COST_ASSUMPTION_KEYS].sort(),
+    );
   });
 });

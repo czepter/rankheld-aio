@@ -68,8 +68,9 @@ describeIntegration("getPageGoogleIndex", () => {
       await row(daysAgo(1), { errorMessage: "Quota" });
 
       const index = await getPageGoogleIndex(page);
-      expect(index).toEqual({
+      expect(index).toMatchObject({
         checkedAt: daysAgo(3).toISOString(),
+        inspectedAt: daysAgo(3).toISOString(),
         verdict: "NEUTRAL",
         indexed: false,
         coverageState: "Crawled - currently not indexed",
@@ -79,6 +80,23 @@ describeIntegration("getPageGoogleIndex", () => {
           { type: "Breadcrumbs", errors: 1, warnings: 1 },
           { type: "FAQ", errors: 0, warnings: 1 },
         ],
+      });
+      // The full answer, and the one before it for "was X, is Y".
+      expect(index?.latest).toMatchObject({
+        pageId: page.cuid,
+        url: "https://example.com/a",
+        verdict: "NEUTRAL",
+        richResults: {
+          byType: [
+            { type: "Breadcrumbs", errors: 1, warnings: 1 },
+            { type: "FAQ", errors: 0, warnings: 1 },
+          ],
+        },
+      });
+      expect(index?.previous).toMatchObject({
+        verdict: "PASS",
+        coverageState: "Old",
+        inspectedAt: daysAgo(9).toISOString(),
       });
     });
   });

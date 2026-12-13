@@ -12,13 +12,16 @@ const props = withDefaults(
     kpis?: SectionKpi[];
     compact?: boolean;
     /** Cells per row from `xl` up; a strip of four fills its card. */
-    columns?: 4 | 5;
+    columns?: 4 | 5 | 7;
   }>(),
   { kpis: () => [], compact: false, columns: 5 },
 );
 
-const columnClass = computed(() =>
-  props.columns === 4 ? "xl:grid-cols-4" : "xl:grid-cols-5",
+const columnClass = computed(
+  () =>
+    ({ 4: "xl:grid-cols-4", 5: "xl:grid-cols-5", 7: "xl:grid-cols-7" })[
+      props.columns
+    ],
 );
 </script>
 

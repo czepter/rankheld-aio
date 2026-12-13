@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { bulkUpdateTrackedKeywordFetchFrequency } from "#server/services/serp/writes";
+import { hidingAmounts } from "#server/services/spend/owner-amounts";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
@@ -31,10 +32,9 @@ export default defineEventHandler(async (event) => {
       });
     }
 
-    const result = await bulkUpdateTrackedKeywordFetchFrequency(
-      project.id,
-      ids,
-      body.fetchFrequency,
+    const frequency = body.fetchFrequency;
+    const result = await hidingAmounts(session.user.id, () =>
+      bulkUpdateTrackedKeywordFetchFrequency(project.id, ids, frequency),
     );
 
     return { ok: true, updated: result.updated };

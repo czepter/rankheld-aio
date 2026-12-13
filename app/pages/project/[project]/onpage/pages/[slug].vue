@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import type { QueryRow } from "~/composables/useProjectData";
+import {
+  inspectionProblem,
+  type GoogleCheckFailure,
+} from "~/utils/google-index";
 import { chartNeedsMetricSwitch, linkKpisToChart } from "~/utils/kpi-select";
+import {
+  mergeFindings,
+  type PageLighthouseDevices,
+  type PageLighthouseView,
+} from "~/utils/lighthouse";
+import { groupByDay } from "~/utils/onpage-events";
 import type { RhFact, RhKpiItem } from "~/utils/rh-types";
 import {
   DETAIL_SPLIT_CLASS,
@@ -45,7 +55,12 @@ import {
 } from "~/utils/prototype-format";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 import type { PageGroupListResponse } from "~~/shared/types/page-groups";
-import type { PageGoogleIndex } from "~~/shared/types/inspection";
+import type {
+  PageGoogleIndex,
+  UrlInspectionRecord,
+} from "~~/shared/types/inspection";
+import type { OnpageEventsResponse } from "~~/shared/types/onpage-events";
+import type { CheckState, WebsiteCheckPage } from "~~/shared/types/check-state";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 
 definePageMeta({ middleware: "auth", layout: "app" });
@@ -355,6 +370,177 @@ const notes = useDetailNotes(projectId, () =>
     : null,
 );
 
+/* ── Tabs ────────────────────────────────────────────────────────────── */
+
+const TABS = ["overview", "website-check", "performance", "events"] as const;
+type Tab = (typeof TABS)[number];
+const tab = computed<Tab>(
+  () => TABS.find((key) => key === route.query.tab) ?? "overview",
+);
+const tabQuery = (key: Tab) => ({
+  ...route.query,
+  tab: key === "overview" ? undefined : key,
+});
+
+/* ── Lighthouse ──────────────────────────────────────────────────────── */
+
+const pageBase = `${base}/pages/${encodeURIComponent(pageCuid)}`;
+/* Read in the browser: nothing above the fold waits for it. */
+const lighthouseRequest = useAsyncData(
+  `page-detail-lighthouse:${projectId}:${pageCuid}`,
+  async (): Promise<PageLighthouseDevices> => {
+    const [mobile, desktop] = await Promise.all(
+      (["mobile", "desktop"] as const).map((device) =>
+        $fetch<PageLighthouseView>(`${pageBase}/lighthouse?device=${device}`),
+      ),
+    );
+    return { mobile: mobile ?? null, desktop: desktop ?? null };
+  },
+  { server: false, lazy: true },
+);
+const lighthouse = computed<PageLighthouseDevices>(
+  () => lighthouseRequest.data.value ?? { mobile: null, desktop: null },
+);
+const lighthouseStatus = computed(() => {
+  if (lighthouseRequest.data.value) return "ready";
+  return lighthouseRequest.error.value ? "failed" : "loading";
+});
+const findingCount = computed(() =>
+  lighthouseRequest.data.value
+    ? mergeFindings({
+        mobile: lighthouse.value.mobile?.failedAudits,
+        desktop: lighthouse.value.desktop?.failedAudits,
+      }).length
+    : null,
+);
+
+/* ── Website check ───────────────────────────────────────────────────── */
+
+/* Read in the browser. 404 means the last audit did not check this page. */
+const websiteCheckRequest = useAsyncData(
+  `page-detail-website-check:${projectId}:${pageCuid}`,
+  async (): Promise<{ check: WebsiteCheckPage | null }> => {
+    const url = page.value?.url;
+    if (!url) return { check: null };
+    try {
+      return {
+        check: await $fetch<WebsiteCheckPage>(
+          `${base}/website-check/page?url=${encodeURIComponent(url)}`,
+        ),
+      };
+    } catch (error) {
+      if ((error as { statusCode?: number }).statusCode === 404) {
+        return { check: null };
+      }
+      throw error;
+    }
+  },
+  { server: false, lazy: true },
+);
+const websiteCheck = computed(
+  () => websiteCheckRequest.data.value?.check ?? null,
+);
+const websiteCheckStatus = computed(() => {
+  if (websiteCheckRequest.data.value) return "ready";
+  return websiteCheckRequest.error.value ? "failed" : "loading";
+});
+const openPoints = computed(() =>
+  websiteCheck.value
+    ? websiteCheck.value.checks.filter(
+        (entry) => entry.state === "red" || entry.state === "yellow",
+      ).length
+    : null,
+);
+/** The worst state over all checks; `null` without a check of this page. */
+const light = computed<CheckState | null>(() => {
+  const states = websiteCheck.value?.checks.map((entry) => entry.state);
+  if (!states) return null;
+  return (
+    (["red", "yellow", "green"] as const).find((state) =>
+      states.includes(state),
+    ) ?? "unchecked"
+  );
+});
+
+/* ── Events ──────────────────────────────────────────────────────────── */
+
+const eventsRequest = useAsyncData(
+  `page-detail-events:${projectId}:${pageCuid}`,
+  () =>
+    $fetch<OnpageEventsResponse>(
+      `${base}/onpage-events?days=90&page=${encodeURIComponent(pageCuid)}`,
+    ),
+  { server: false, lazy: true },
+);
+const events = computed(() => eventsRequest.data.value ?? null);
+const eventDays = computed(() =>
+  groupByDay(events.value?.events ?? [], new Date()),
+);
+
+/* ── Google index ────────────────────────────────────────────────────── */
+
+const { connection, quota, inspect } = useUrlInspection(projectId);
+const checking = ref(false);
+const failure = ref<GoogleCheckFailure | null>(null);
+
+const historyRequest = useAsyncData(
+  `page-detail-inspections:${projectId}:${pageCuid}`,
+  () =>
+    $fetch<{ items: UrlInspectionRecord[] }>(
+      `${base}/url-inspections?pageId=${encodeURIComponent(pageCuid)}&limit=100`,
+    ),
+  { server: false, immediate: false },
+);
+
+async function checkWithGoogle() {
+  if (!page.value || checking.value) return;
+  checking.value = true;
+  failure.value = null;
+  const [result] = await inspect([{ id: page.value.id, url: page.value.url }]);
+  const problem = result ? inspectionProblem(result) : "rejected";
+  if (problem) {
+    failure.value = { problem, at: new Date().toISOString() };
+  } else {
+    await detailRequest.refresh();
+    if (historyRequest.status.value !== "idle") await historyRequest.refresh();
+  }
+  checking.value = false;
+}
+
+const readHistory = () => {
+  if (historyRequest.status.value === "idle") void historyRequest.execute();
+};
+
+const host = computed(() => {
+  try {
+    return page.value ? new URL(page.value.url).hostname : null;
+  } catch {
+    return null;
+  }
+});
+const settingsPath = computed(() =>
+  localePath(`/project/${projectId}/settings/search-console`),
+);
+
+const tabs = computed(() => [
+  { key: "overview" as const, count: "" },
+  {
+    key: "website-check" as const,
+    count: openPoints.value === null ? "" : formatCount(openPoints.value),
+  },
+  {
+    key: "performance" as const,
+    count: findingCount.value === null ? "" : formatCount(findingCount.value),
+    findings: findingCount.value,
+  },
+  {
+    key: "events" as const,
+    count: events.value ? formatCount(events.value.counts.total) : "",
+  },
+]);
+const tabClass = (current: boolean) =>
+  current ? "border-fg text-fg" : "border-transparent text-fg-2 hover:text-fg";
+
 const volumes = computed(() => {
   const list = trackedRequest.data.value?.keywords;
   return list ? new Map(list.map((row) => [row.id, row.searchVolume])) : null;
@@ -428,6 +614,9 @@ const indexFacts = computed<RhFact[]>(() => {
 <template>
   <AppDetailPage :busy="busy">
     <RhDetailHeader :crumbs="crumbs" :title="title" :url="page?.url">
+      <template v-if="light" #lead>
+        <AppWebsiteCheckLight :state="light" class="mr-2.5 align-middle" />
+      </template>
       <template v-if="page" #chips>
         <RhChip :tone="statusCodeTone(page.statusCode)">
           {{
@@ -476,21 +665,33 @@ const indexFacts = computed<RhFact[]>(() => {
         </button>
       </template>
       <template #actions>
-        <AppPrototypeDateRangeFilter
-          :label="$t('detail.common.period')"
-          :compare="performanceFilters.compare"
-          :date-range="{
-            start: performanceFilters.startDate,
-            end: performanceFilters.endDate,
-          }"
-          :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
-          @update:filters="updatePerformanceFilters"
-        />
-        <AppPrototypeSelectFilter
-          :label="$t('detail.common.country')"
-          :model-value="performanceFilters.country"
-          :options="translatedCountryOptions($t)"
-          @update:model-value="updatePerformanceFilters({ country: $event })"
+        <template v-if="tab === 'overview'">
+          <AppPrototypeDateRangeFilter
+            :label="$t('detail.common.period')"
+            :compare="performanceFilters.compare"
+            :date-range="{
+              start: performanceFilters.startDate,
+              end: performanceFilters.endDate,
+            }"
+            :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
+            @update:filters="updatePerformanceFilters"
+          />
+          <AppPrototypeSelectFilter
+            :label="$t('detail.common.country')"
+            :model-value="performanceFilters.country"
+            :options="translatedCountryOptions($t)"
+            @update:model-value="updatePerformanceFilters({ country: $event })"
+          />
+        </template>
+        <AppLighthouseExportMenu
+          v-else-if="tab === 'performance' && page"
+          :export-url="`${pageBase}/lighthouse/export`"
+          :findings="
+            mergeFindings({
+              mobile: lighthouse.mobile?.failedAudits,
+              desktop: lighthouse.desktop?.failedAudits,
+            })
+          "
         />
         <AppDetailNoteAction
           v-if="page"
@@ -515,86 +716,181 @@ const indexFacts = computed<RhFact[]>(() => {
       :link-label="$t('detail.page.backToList')"
     />
     <template v-else-if="page && data">
-      <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis" />
+      <nav
+        class="mb-[22px] flex gap-5 overflow-x-auto border-b border-line text-sm"
+        :aria-label="title"
+      >
+        <NuxtLink
+          v-for="item in tabs"
+          :key="item.key"
+          :to="{ query: tabQuery(item.key) }"
+          class="-mb-px border-b-2 px-1 py-2.5 whitespace-nowrap"
+          :class="tabClass(tab === item.key)"
+          :aria-current="tab === item.key ? 'page' : undefined"
+        >
+          {{ $t(`lighthouse.tabs.${item.key}`) }}
+          <span v-if="item.key === 'performance' && item.findings != null">
+            <span class="text-fg-3 max-sm:hidden">
+              {{
+                $t("lighthouse.tabs.findings", { n: item.count }, item.findings)
+              }}
+            </span>
+            <span class="text-fg-3 sm:hidden">{{ item.count }}</span>
+          </span>
+          <span v-else class="text-fg-3">{{ item.count }}</span>
+        </NuxtLink>
+      </nav>
 
-      <AppDetailChartCard
-        v-model:metric="chartMetric"
-        :metric-switch="metricSwitch"
-        class="mt-[22px]"
-        :metrics="chartMetrics"
-        :start-date="performanceFilters.startDate"
-        :end-date="performanceFilters.endDate"
-        :marks="notes.marks.value"
-        :loading="busy"
+      <AppPageWebsiteCheck
+        v-if="tab === 'website-check'"
+        :project-id="projectId"
+        :page-id="page.id"
+        :url="page.url"
+        :base-url="projectDomain ?? page.url"
+        :check="websiteCheck"
+        :status="websiteCheckStatus"
+        @reload="websiteCheckRequest.refresh()"
       />
 
-      <div :class="DETAIL_SPLIT_CLASS">
-        <div class="min-w-0">
-          <AppPageDetailQueries
-            :project-id="projectId"
-            :filter-query-string="filterQueryString"
-            :queries="data.queries"
-            :ignores-country="
-              data.requestedCountry !== 'all' &&
-              data.queryAttributionCountryScope === 'all'
-            "
-          />
-          <AppPageDetailTrackedKeywords
-            v-if="data.serpKeywords.length > 0"
-            :project-id="projectId"
-            :filter-query-string="filterQueryString"
-            :keywords="data.serpKeywords"
-            :volumes="volumes"
-            :volumes-failed="Boolean(trackedRequest.error.value)"
-            @retry="trackedRequest.refresh()"
-          />
-        </div>
+      <AppPageDetailPerformance
+        v-else-if="tab === 'performance'"
+        :lighthouse="lighthouse"
+        :status="lighthouseStatus"
+        :export-url="`${pageBase}/lighthouse/export`"
+        @retry="lighthouseRequest.refresh()"
+      />
 
-        <div class="min-w-0 space-y-[34px]">
-          <div>
-            <AppPageDetailVitals :cwv="data.cwv" />
-          </div>
-          <div>
-            <RhRowList :title="$t('detail.page.index.title')">
-              <RhFacts :items="indexFacts" />
-            </RhRowList>
-            <div v-if="targets.length > 0" class="mt-2">
-              <h3 class="text-[13.5px] text-fg-2">
-                {{ $t("detail.page.index.redirectTargets") }}
-              </h3>
-              <ol class="mt-1 divide-y divide-line-soft">
-                <li
-                  v-for="(target, index) in targets"
-                  :key="target"
-                  class="flex gap-3 py-2 text-sm"
-                >
-                  <span class="shrink-0 text-fg-2">
-                    {{
-                      index === targets.length - 1
-                        ? $t("detail.page.index.target")
-                        : $t("detail.page.index.hop", { number: index + 1 })
-                    }}
-                  </span>
-                  <span
-                    class="min-w-0 flex-1 text-right font-mono text-[13px] break-all"
-                  >
-                    {{ displayUrl(target) }}
-                  </span>
-                </li>
-              </ol>
-            </div>
-          </div>
-          <AppPageDetailGoogleIndex :google-index="data.googleIndex" />
-          <AppPageDetailStatusHistory :events="page.statusHistory" />
-          <AppDetailNotes
-            :project-id="projectId"
-            :notes="notes.notes.value"
-            :marks="notes.marks.value"
-            :failed="notes.failed.value"
-            @changed="notes.refresh()"
-          />
+      <template v-else-if="tab === 'events'">
+        <AppDetailState
+          v-if="eventsRequest.error.value"
+          kind="error"
+          @retry="eventsRequest.refresh()"
+        />
+        <AppDetailState v-else-if="!events" kind="loading" />
+        <AppDetailState
+          v-else-if="events.events.length === 0"
+          kind="empty"
+          :message="$t('lighthouse.noEvents')"
+        />
+        <div v-else class="rounded-xl bg-card px-[18px] pb-1.5 shadow-card">
+          <section v-for="day in eventDays" :key="day.day">
+            <h2 class="px-1 pt-5 pb-1.5 text-[13px] font-normal text-fg-2">
+              {{ day.heading }}
+            </h2>
+            <ul>
+              <AppOnpageEventRow
+                v-for="event in day.events"
+                :key="event.id"
+                :event="event"
+                :project-id="projectId"
+                :domain="projectDomain ?? host ?? ''"
+              />
+            </ul>
+          </section>
         </div>
-      </div>
+      </template>
+
+      <template v-else>
+        <AppPageDetailGoogleIndex
+          class="mb-[22px]"
+          :google-index="data.googleIndex"
+          :connection="connection"
+          :quota="quota"
+          :checking="checking"
+          :failure="failure"
+          :history="historyRequest.data.value?.items ?? null"
+          :history-failed="Boolean(historyRequest.error.value)"
+          :history-complete="
+            (historyRequest.data.value?.items.length ?? 0) < 100
+          "
+          :host="host"
+          :settings-path="settingsPath"
+          @check="checkWithGoogle"
+          @open="readHistory"
+        />
+
+        <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis" />
+
+        <AppDetailChartCard
+          v-model:metric="chartMetric"
+          :metric-switch="metricSwitch"
+          class="mt-[22px]"
+          :metrics="chartMetrics"
+          :start-date="performanceFilters.startDate"
+          :end-date="performanceFilters.endDate"
+          :marks="notes.marks.value"
+          :loading="busy"
+        />
+
+        <div :class="DETAIL_SPLIT_CLASS">
+          <div class="min-w-0">
+            <AppPageDetailQueries
+              :project-id="projectId"
+              :filter-query-string="filterQueryString"
+              :queries="data.queries"
+              :ignores-country="
+                data.requestedCountry !== 'all' &&
+                data.queryAttributionCountryScope === 'all'
+              "
+            />
+            <AppPageDetailTrackedKeywords
+              v-if="data.serpKeywords.length > 0"
+              :project-id="projectId"
+              :filter-query-string="filterQueryString"
+              :keywords="data.serpKeywords"
+              :volumes="volumes"
+              :volumes-failed="Boolean(trackedRequest.error.value)"
+              @retry="trackedRequest.refresh()"
+            />
+          </div>
+
+          <div class="min-w-0 space-y-[34px]">
+            <div>
+              <RhRowList :title="$t('detail.page.index.title')">
+                <RhFacts :items="indexFacts" />
+              </RhRowList>
+              <div v-if="targets.length > 0" class="mt-2">
+                <h3 class="text-[13.5px] text-fg-2">
+                  {{ $t("detail.page.index.redirectTargets") }}
+                </h3>
+                <ol class="mt-1 divide-y divide-line-soft">
+                  <li
+                    v-for="(target, index) in targets"
+                    :key="target"
+                    class="flex gap-3 py-2 text-sm"
+                  >
+                    <span class="shrink-0 text-fg-2">
+                      {{
+                        index === targets.length - 1
+                          ? $t("detail.page.index.target")
+                          : $t("detail.page.index.hop", { number: index + 1 })
+                      }}
+                    </span>
+                    <span
+                      class="min-w-0 flex-1 text-right font-mono text-[13px] break-all"
+                    >
+                      {{ displayUrl(target) }}
+                    </span>
+                  </li>
+                </ol>
+              </div>
+            </div>
+            <AppPageDetailPerformanceSummary
+              :lighthouse="lighthouse"
+              :status="lighthouseStatus"
+              @all="navigateTo({ query: tabQuery('performance') })"
+            />
+            <AppPageDetailStatusHistory :events="page.statusHistory" />
+            <AppDetailNotes
+              :project-id="projectId"
+              :notes="notes.notes.value"
+              :marks="notes.marks.value"
+              :failed="notes.failed.value"
+              @changed="notes.refresh()"
+            />
+          </div>
+        </div>
+      </template>
     </template>
   </AppDetailPage>
 </template>

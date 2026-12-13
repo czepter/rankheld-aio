@@ -352,11 +352,13 @@ export async function buildCompetitorDetail(
       serpKeywordIds,
       filters.startDate,
       filters.endDate,
+      projectId,
     ),
     serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
       serpKeywordIds,
       comparisonRange.startDate,
       comparisonRange.endDate,
+      projectId,
     ),
   ]);
 

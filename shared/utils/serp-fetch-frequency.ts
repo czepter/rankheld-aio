@@ -54,6 +54,18 @@ export function serpCarryDays(fetchFrequency: string): number {
 const utcDay = (date: Date) => Math.floor(date.getTime() / 86_400_000);
 
 /**
+ * Whether a unit was already posted in the current UTC day. A scheduled run or
+ * a follow-up never posts such a unit again, whatever its cadence: `high` is
+ * due every day, not every run.
+ */
+export function wasEnqueuedToday(
+  lastEnqueuedAt: Date | null,
+  now: Date,
+): boolean {
+  return lastEnqueuedAt !== null && utcDay(lastEnqueuedAt) === utcDay(now);
+}
+
+/**
  * Rolling-window staleness check used by the daily cron: is this unit due for
  * a fetch today? high = always; medium/low = due once lastEnqueuedAt crosses
  * the tier's window (or was never enqueued). Self-healing across missed cron

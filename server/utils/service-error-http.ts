@@ -1,6 +1,8 @@
 import { createError } from "h3";
 
 import { ServiceError } from "#server/services/errors";
+import { BacklinksGateError } from "#server/services/backlinks/errors";
+import { ProviderError } from "#server/services/provider/errors";
 
 /**
  * The single ServiceError -> HTTP translation for every Nitro endpoint.
@@ -20,6 +22,13 @@ import { ServiceError } from "#server/services/errors";
  * message is internal — a driver string, a constraint name, a stack-adjacent
  * detail — so only the status code goes out.
  *
+ * A `ProviderError` sends the status and `data: { code }` and nothing else,
+ * also below 500: its message names the provider, the endpoint and the
+ * provider's own text. The code is a public enum (`provider_not_configured`,
+ * `provider_out_of_balance`, `provider_rate_limited`, `provider_timeout`,
+ * `provider_failed`) a client acts on. A `BacklinksGateError` adds its two
+ * codes to a 5xx the same way.
+ *
  * Anything that is not a ServiceError is rethrown untouched: Nitro's own
  * `createError` results, and genuine unexpected throws, must not be
  * reinterpreted here.
@@ -28,6 +37,12 @@ import { ServiceError } from "#server/services/errors";
  * body type-checks as exhaustive without a redundant `throw` after the call.
  */
 export function handleServiceError(error: unknown): never {
+  if (error instanceof ProviderError) {
+    throw createError({
+      statusCode: error.statusCode,
+      data: { code: error.code },
+    });
+  }
   if (error instanceof ServiceError) {
     throw createError(
       error.statusCode < 500
@@ -36,7 +51,13 @@ export function handleServiceError(error: unknown): never {
             statusMessage: error.message,
             ...(error.data && { data: error.data }),
           }
-        : { statusCode: error.statusCode },
+        : {
+            statusCode: error.statusCode,
+            // The two states of backlink data (not enabled, not activated).
+            ...(error instanceof BacklinksGateError && {
+              data: { code: error.code },
+            }),
+          },
     );
   }
   throw error;

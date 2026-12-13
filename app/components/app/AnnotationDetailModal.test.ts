@@ -4,6 +4,7 @@ import { germanT } from "../../test/locale-t";
 import { loadSfc, renderToString, vue } from "../../test/load-sfc";
 
 const { nextTick, reactive } = vue;
+const useI18n = () => ({ locale: vue.ref("de") });
 
 type AnnotationDetailModalSetup = {
   cancelEditing: () => void;
@@ -26,7 +27,12 @@ type EmittedEvent = {
 async function loadAnnotationDetailModal() {
   return (await loadSfc("app/components/app/AnnotationDetailModal.vue", {
     modules: { "~/utils/detail-format": format },
-    globals: { computed: vue.computed, ref: vue.ref, watch: vue.watch },
+    globals: {
+      computed: vue.computed,
+      ref: vue.ref,
+      watch: vue.watch,
+      useI18n,
+    },
   })) as unknown as {
     setup: (props: object, context: object) => unknown;
   };
@@ -159,7 +165,12 @@ describe("AnnotationDetailModal save errors", () => {
       "app/components/app/AnnotationDetailModal.vue",
       {
         modules: { "~/utils/detail-format": format },
-        globals: { computed: vue.computed, ref: vue.ref, watch: vue.watch },
+        globals: {
+          computed: vue.computed,
+          ref: vue.ref,
+          watch: vue.watch,
+          useI18n,
+        },
         render: true,
       },
     );

@@ -35,3 +35,19 @@ export async function hasRunJob(runId: number): Promise<boolean> {
   const job = await queue.getJob(jobId(runId));
   return !!job && ALIVE.has(await job.getState());
 }
+
+const lighthouseJobId = (id: number) => `audit-lighthouse-${id}`;
+
+/** One Lighthouse measurement of an audit run, by the id of its row. */
+export async function enqueueLighthouse(
+  lighthouseRunId: number,
+  runId: number,
+  projectId: number,
+): Promise<void> {
+  const { queues } = await import("#server/workers/queues");
+  await queues.auditLighthouse.add(
+    "measure",
+    { lighthouseRunId, runId, projectId },
+    { jobId: lighthouseJobId(lighthouseRunId) },
+  );
+}

@@ -5,12 +5,14 @@ import type {
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
-import type { BulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
-import {
-  budgetExceededFromError,
-  type BudgetExceeded,
-} from "~/utils/account-tracking";
+import type { BulkChange } from "~/utils/bulk-change";
+import type { ShownBulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
+import { addedInPeriod } from "~/utils/added-in-period";
+import {
+  normalizeProjectPerformanceFilters,
+  type ProjectPerformanceFilterQuery,
+} from "~/utils/project-performance-filters";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { emptyRowsText } from "~/utils/rh-list";
 import { keywordView } from "~/utils/serp-section";
@@ -142,6 +144,39 @@ const activeView = computed(() =>
   ),
 );
 
+/* "Rankings" or the block matrix; both in the URL, so the overview can link
+   straight to one block. */
+const queryValue = (name: string) => {
+  const value = route.query[name];
+  return (Array.isArray(value) ? value[0] : value) ?? null;
+};
+const layout = computed({
+  get: () => (queryValue("layout") === "blocks" ? "blocks" : "rankings"),
+  set: (value: string) => {
+    router.replace({
+      query: {
+        ...route.query,
+        layout: value === "blocks" ? "blocks" : undefined,
+        block: undefined,
+      },
+    });
+  },
+});
+const blockFilter = computed({
+  get: () => queryValue("block") ?? "all",
+  set: (value: string) => {
+    router.replace({
+      query: { ...route.query, block: value === "all" ? undefined : value },
+    });
+  },
+});
+const layoutOptions = computed(() =>
+  ["rankings", "blocks"].map((value) => ({
+    value,
+    label: t(`serpBlocks.layout.${value}`),
+  })),
+);
+
 function clearView() {
   return router.replace({ query: { ...route.query, view: undefined } });
 }
@@ -259,11 +294,20 @@ function rankingPageTo(k: TrackedKeywordDto) {
   return localePath(projectPagePath(projectId, k.rankingPage));
 }
 
+/* The list has no period filter of its own: the one a link of the overview
+   carries, otherwise the default period. */
+const period = computed(() =>
+  normalizeProjectPerformanceFilters(
+    route.query as ProjectPerformanceFilterQuery,
+  ),
+);
+
 function rowFor(k: TrackedKeywordDto) {
   return {
     id: k.id,
     select: "",
     keyword: k.keyword,
+    isNew: addedInPeriod(k.addedOn, period.value),
     device: k.device,
     // The place itself ("Jena"); its region and country go into the tooltip.
     location: k.locationName?.split(",")[0] ?? String(k.locationCode),
@@ -299,6 +343,23 @@ function rowHref(row: Record<string, unknown>) {
     `/project/${projectId}/serp-tracking/rankings/${row.id as string}`,
   );
 }
+
+/* Ranked keywords first, like the table's default sort. */
+const matrixRows = computed(() =>
+  visibleKeywords.value
+    .map((keyword) => ({
+      id: keyword.id,
+      keyword: keyword.keyword,
+      isNew: addedInPeriod(keyword.addedOn, period.value),
+      position: keyword.position,
+      href: rowHref({ id: keyword.id }),
+    }))
+    .sort(
+      (a, b) =>
+        (a.position ?? UNRANKED_SORT_VALUE) -
+        (b.position ?? UNRANKED_SORT_VALUE),
+    ),
+);
 
 function sortValueFor(row: Record<string, unknown>, columnKey: string) {
   if (columnKey === "position") {
@@ -360,7 +421,6 @@ function resetPopoverFilters() {
 
 type BulkStatus =
   | { kind: "error" }
-  | { kind: "budget"; exceeded: BudgetExceeded }
   | { kind: "none-updated" }
   | { kind: "group-rule-matched"; count: number };
 
@@ -375,7 +435,7 @@ const bulkEstimateBody = computed(() =>
     ? { action: "bulk", ids: selectedIds.value }
     : null,
 );
-const { estimate: bulkEstimate } = useSerpCostEstimate<BulkCostEstimate>(
+const { estimate: bulkEstimate } = useSerpCostEstimate<ShownBulkCostEstimate>(
   projectId,
   bulkEstimateBody,
 );
@@ -385,7 +445,6 @@ const bulkStatusMessage = computed(() => {
   if (!status) return null;
   if (status.kind === "error")
     return t("serp.keywordsPage.bulkBar.errorUpdate");
-  if (status.kind === "budget") return null;
   if (status.kind === "none-updated")
     return t("serp.keywordsPage.bulkBar.noneUpdated");
   return t("serp.keywordsPage.bulkBar.groupStillAssigned", {
@@ -421,11 +480,8 @@ async function bulkPost(path: string, body: Record<string, unknown>) {
         bulkStatus.value = { kind: "group-rule-matched", count: stillGrouped };
       }
     }
-  } catch (error) {
-    const exceeded = budgetExceededFromError(error);
-    bulkStatus.value = exceeded
-      ? { kind: "budget", exceeded }
-      : { kind: "error" };
+  } catch {
+    bulkStatus.value = { kind: "error" };
   }
 }
 
@@ -433,14 +489,38 @@ const onBulkGroup = (groupId: string | null) =>
   bulkPost("bulk-group", { groupId });
 const onBulkTargetPage = (targetPageId: string | null) =>
   bulkPost("bulk-target-page", { targetPageId });
-const onBulkActive = (active: boolean) => bulkPost("bulk-active", { active });
 
-// Switching the filter to the written value brings the changed rows together.
-async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
-  await bulkPost("bulk-frequency", { fetchFrequency });
-  if (bulkStatus.value === null) {
-    frequencyFilter.value = fetchFrequency;
+/* A faster cadence and reactivating raise the monthly cost, so they go through
+   the confirm step; it runs them right away when nothing gets more expensive. */
+const pendingChange = ref<BulkChange | null>(null);
+const selectedRows = computed(() =>
+  data.value.keywords.filter((k) => selectedIds.value.includes(k.id)),
+);
+watch(selectedIds, () => {
+  pendingChange.value = null;
+});
+
+function onBulkActive(active: boolean) {
+  if (!active) return bulkPost("bulk-active", { active });
+  bulkStatus.value = null;
+  pendingChange.value = { ids: selectedIds.value, active: true };
+}
+
+function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
+  bulkStatus.value = null;
+  pendingChange.value = { ids: selectedIds.value, fetchFrequency };
+}
+
+async function onBulkConfirmed(updated: number, change: BulkChange) {
+  pendingChange.value = null;
+  selectedIds.value = [];
+  await refresh();
+  if (updated === 0) {
+    bulkStatus.value = { kind: "none-updated" };
+    return;
   }
+  // Switching the filter to the written value brings the changed rows together.
+  if (change.fetchFrequency) frequencyFilter.value = change.fetchFrequency;
 }
 </script>
 
@@ -461,6 +541,8 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
       </template>
     </RhPageHeader>
     <section class="mt-[26px] space-y-3.5">
+      <AppSerpPausedNotice :project-id="projectId" />
+
       <AppKeywordFilterBar
         v-model:search="search"
         v-model:status="statusFilter"
@@ -473,6 +555,12 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
         :last-measured-at="latestMeasuredAt"
         :counts-unavailable="listState !== 'ready'"
         @reset="resetPopoverFilters"
+      />
+
+      <RhSegmented
+        v-model="layout"
+        :options="layoutOptions"
+        :label="$t('serpBlocks.layout.label')"
       />
 
       <div v-if="activeView">
@@ -500,147 +588,162 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
         {{ $t("listPages.keywords.optionsFailed") }}
       </p>
 
-      <p
-        v-if="listState === 'ready' && !hasAnyChange"
-        class="text-xs text-muted-foreground"
-      >
-        {{ $t("serp.keywordsPage.deltaColumn.pendingSecondMeasurement") }}
-      </p>
-
-      <AppBudgetExceededNotice
-        v-if="bulkStatus?.kind === 'budget'"
-        :limit-usd="bulkStatus.exceeded.limitUsd"
-        :forecast-after-usd="bulkStatus.exceeded.forecastAfterUsd"
-      />
-      <p
-        v-else-if="bulkStatusMessage"
-        :role="bulkStatus?.kind === 'error' ? 'alert' : 'status'"
-        :class="
-          bulkStatus?.kind === 'error'
-            ? 'text-xs text-destructive'
-            : 'text-xs text-muted-foreground'
-        "
-      >
-        {{ bulkStatusMessage }}
-      </p>
-
-      <AppKeywordBulkActionBar
-        v-if="selectedIds.length > 0"
-        :count="selectedIds.length"
-        :groups="groupsData.groups"
-        :pages="pageOptions.pages"
-        :estimate="bulkEstimate"
-        @assign-group="onBulkGroup"
-        @assign-target-page="onBulkTargetPage"
-        @set-frequency="onBulkFrequency"
-        @set-active="onBulkActive"
-        @clear="selectedIds = []"
+      <AppSerpBlockMatrix
+        v-if="layout === 'blocks'"
+        v-model:block="blockFilter"
+        :project-id="projectId"
+        :keywords="matrixRows"
       />
 
-      <label
-        class="flex w-fit items-center gap-1.5 text-xs text-muted-foreground"
-      >
-        <input
-          type="checkbox"
-          :checked="allVisibleSelected"
-          class="size-4 rounded border-border"
-          @change="toggleAllVisible"
+      <template v-else>
+        <p
+          v-if="listState === 'ready' && !hasAnyChange"
+          class="text-xs text-muted-foreground"
+        >
+          {{ $t("serp.keywordsPage.deltaColumn.pendingSecondMeasurement") }}
+        </p>
+
+        <p
+          v-if="bulkStatusMessage"
+          :role="bulkStatus?.kind === 'error' ? 'alert' : 'status'"
+          :class="
+            bulkStatus?.kind === 'error'
+              ? 'text-xs text-destructive'
+              : 'text-xs text-muted-foreground'
+          "
+        >
+          {{ bulkStatusMessage }}
+        </p>
+
+        <AppKeywordBulkActionBar
+          v-if="selectedIds.length > 0"
+          :count="selectedIds.length"
+          :groups="groupsData.groups"
+          :pages="pageOptions.pages"
+          :estimate="bulkEstimate"
+          @assign-group="onBulkGroup"
+          @assign-target-page="onBulkTargetPage"
+          @set-frequency="onBulkFrequency"
+          @set-active="onBulkActive"
+          @clear="selectedIds = []"
         />
-        {{ $t("serp.keywordsPage.selectAllVisible") }}
-      </label>
 
-      <!-- Not paginated: "select all visible" means every filtered row. -->
-      <RhListTable
-        :columns="keywordColumns"
-        :rows="keywordRows as unknown as DataRow[]"
-        :state="listState"
-        :page-size="0"
-        :labels="listLabels"
-        :empty-text="emptyText"
-        :row-href="rowHref"
-        link-column-key="keyword"
-        :sort-value-for="sortValueFor"
-        :row-sorts-last="rowSortsLast"
-        :initial-sort="{ columnKey: 'position', direction: 'asc' }"
-      >
-        <template #cell-select="{ row }">
+        <AppKeywordBulkConfirm
+          v-if="pendingChange"
+          :key="JSON.stringify(pendingChange)"
+          :project-id="projectId"
+          :change="pendingChange"
+          :rows="selectedRows"
+          @done="onBulkConfirmed"
+          @closed="pendingChange = null"
+        />
+
+        <label
+          class="flex w-fit items-center gap-1.5 text-xs text-muted-foreground"
+        >
           <input
             type="checkbox"
-            :checked="selectedIds.includes(row.id as string)"
-            :aria-label="row.keyword as string"
-            class="relative z-10 size-4 rounded border-border"
-            @click.stop
-            @change="toggleRow(row.id as string)"
+            :checked="allVisibleSelected"
+            class="size-4 rounded border-border"
+            @change="toggleAllVisible"
           />
-        </template>
-        <template #cell-keyword="{ row }">
-          <span class="rh-clip-min block">
-            <span class="flex items-center gap-1.5">
-              <span
-                class="rh-clip font-medium text-foreground"
-                :title="row.keyword as string"
-                >{{ row.keyword }}</span
-              >
-              <Icon
-                v-if="row.device === 'mobile'"
-                name="lucide:smartphone"
-                class="size-3 shrink-0 text-muted-foreground"
-                :title="$t('serp.device.mobile')"
-              />
-              <span
-                v-if="showsPausedBadge && (row.active as unknown) === false"
-                class="rounded-full border border-border px-1.5 text-[10px] text-muted-foreground"
-                >{{ $t("serp.keywordsPage.statusFilterPaused") }}</span
-              >
-            </span>
-            <span class="rh-clip text-xs text-muted-foreground">
-              <span
-                :title="(row.locationName as NullableString) ?? undefined"
-                >{{ row.location }}</span
-              >
-              ·
-              {{
-                $t(`serp.keywordsPage.frequencyLabels.${row.fetchFrequency}`)
-              }}
-            </span>
-          </span>
-        </template>
-        <template #cell-position="{ row }">
-          <AppKeywordRankCell
-            :position="row.position as NullableNumber"
-            :pending="row.pending as unknown as boolean"
-          />
-        </template>
-        <template #cell-change="{ row }">
-          <AppRankDeltaCell :change="row.change as NullableNumber" />
-        </template>
-        <template #cell-volume="{ row }">
-          <AppSearchVolumeCell :volume="row.volume as NullableNumber" />
-        </template>
-        <template #cell-rankingPage="{ row }">
-          <div class="rh-clip-box rh-clip-min">
-            <AppRankingPageCell
-              :url="row.rankingUrl as NullableString"
-              :title="row.rankingTitle as NullableString"
-              :to="row.rankingPageTo as NullableString"
-              :cannibalization-urls="row.cannibalizationUrls as string[]"
-              title-in-tooltip
+          {{ $t("serp.keywordsPage.selectAllVisible") }}
+        </label>
+
+        <!-- Not paginated: "select all visible" means every filtered row. -->
+        <RhListTable
+          :columns="keywordColumns"
+          :rows="keywordRows as unknown as DataRow[]"
+          :state="listState"
+          :page-size="0"
+          :labels="listLabels"
+          :empty-text="emptyText"
+          :row-href="rowHref"
+          link-column-key="keyword"
+          :sort-value-for="sortValueFor"
+          :row-sorts-last="rowSortsLast"
+          :initial-sort="{ columnKey: 'position', direction: 'asc' }"
+        >
+          <template #cell-select="{ row }">
+            <input
+              type="checkbox"
+              :checked="selectedIds.includes(row.id as string)"
+              :aria-label="row.keyword as string"
+              class="relative z-10 size-4 rounded border-border"
+              @click.stop
+              @change="toggleRow(row.id as string)"
             />
-          </div>
-        </template>
-        <template #cell-competitor="{ row }">
-          <AppKeywordCompetitorCell
-            :summary="
-              row.competitors as unknown as TrackedKeywordCompetitorSummary
-            "
-          />
-        </template>
-        <template #cell-features="{ row }">
-          <AppKeywordSerpFeatureCell
-            :features="row.features as SerpFeatureFlag[]"
-          />
-        </template>
-      </RhListTable>
+          </template>
+          <template #cell-keyword="{ row }">
+            <span class="rh-clip-min block">
+              <span class="flex items-center gap-1.5">
+                <span
+                  class="rh-clip font-medium text-foreground"
+                  :title="row.keyword as string"
+                  >{{ row.keyword }}</span
+                >
+                <AppNewBadge v-if="(row.isNew as unknown) === true" />
+                <Icon
+                  v-if="row.device === 'mobile'"
+                  name="lucide:smartphone"
+                  class="size-3 shrink-0 text-muted-foreground"
+                  :title="$t('serp.device.mobile')"
+                />
+                <span
+                  v-if="showsPausedBadge && (row.active as unknown) === false"
+                  class="rounded-full border border-border px-1.5 text-[10px] text-muted-foreground"
+                  >{{ $t("serp.keywordsPage.statusFilterPaused") }}</span
+                >
+              </span>
+              <span class="rh-clip text-xs text-muted-foreground">
+                <span
+                  :title="(row.locationName as NullableString) ?? undefined"
+                  >{{ row.location }}</span
+                >
+                ·
+                {{
+                  $t(`serp.keywordsPage.frequencyLabels.${row.fetchFrequency}`)
+                }}
+              </span>
+            </span>
+          </template>
+          <template #cell-position="{ row }">
+            <AppKeywordRankCell
+              :position="row.position as NullableNumber"
+              :pending="row.pending as unknown as boolean"
+            />
+          </template>
+          <template #cell-change="{ row }">
+            <AppRankDeltaCell :change="row.change as NullableNumber" />
+          </template>
+          <template #cell-volume="{ row }">
+            <AppSearchVolumeCell :volume="row.volume as NullableNumber" />
+          </template>
+          <template #cell-rankingPage="{ row }">
+            <div class="rh-clip-box rh-clip-min">
+              <AppRankingPageCell
+                :url="row.rankingUrl as NullableString"
+                :title="row.rankingTitle as NullableString"
+                :to="row.rankingPageTo as NullableString"
+                :cannibalization-urls="row.cannibalizationUrls as string[]"
+                title-in-tooltip
+              />
+            </div>
+          </template>
+          <template #cell-competitor="{ row }">
+            <AppKeywordCompetitorCell
+              :summary="
+                row.competitors as unknown as TrackedKeywordCompetitorSummary
+              "
+            />
+          </template>
+          <template #cell-features="{ row }">
+            <AppKeywordSerpFeatureCell
+              :features="row.features as SerpFeatureFlag[]"
+            />
+          </template>
+        </RhListTable>
+      </template>
     </section>
   </div>
 </template>

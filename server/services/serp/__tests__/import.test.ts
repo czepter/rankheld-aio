@@ -21,7 +21,14 @@ const mocks = vi.hoisted(() => ({
   planRetry: vi.fn(async (_id: number, previous: number) => previous),
 }));
 
+vi.mock("#server/repositories/serp-day-withheld.repo", () => ({
+  copyToDate: vi.fn(async () => undefined),
+}));
 vi.mock("#server/db", () => ({ db: mocks.db }));
+// The cost ledger has its own integration test; here it must not touch the mocked db.
+vi.mock("#server/services/provider/task-ledger", () => ({
+  adjustPostedSerpTaskCost: vi.fn(async () => undefined),
+}));
 // The real logger validates the whole server env on first use.
 vi.mock("#server/infra/logger", () => ({
   componentLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
@@ -177,6 +184,34 @@ describe("importSerpResult", () => {
     );
     // tag resolved to an id — no unit lookup, only the project fan-out select
     expect(mocks.db.select).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a reported cost of 0 as not reported, so the recorded cost survives", async () => {
+    const { adjustPostedSerpTaskCost } =
+      await import("#server/services/provider/task-ledger");
+    const { importSerpResult } = await import("../import");
+
+    const payload = buildSerpPayload();
+    payload.tasks[0]!.cost = 0;
+    await importSerpResult(payload, "{}");
+
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({ costUsd: null }),
+    );
+    expect(adjustPostedSerpTaskCost).toHaveBeenCalledWith("task-123", null);
+  });
+
+  it("passes a positive reported cost on", async () => {
+    const { adjustPostedSerpTaskCost } =
+      await import("#server/services/provider/task-ledger");
+    const { importSerpResult } = await import("../import");
+
+    await importSerpResult(buildSerpPayload(), "{}");
+
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({ costUsd: 0.006 }),
+    );
+    expect(adjustPostedSerpTaskCost).toHaveBeenCalledWith("task-123", 0.006);
   });
 
   it("resolves by unit key when the tag is unparseable but the keyword unit exists", async () => {

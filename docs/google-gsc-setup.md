@@ -1,5 +1,7 @@
 # Google Search Console Setup
 
+For Google Analytics 4, which has its own consent and redirect URI, see [google-analytics-setup.md](./google-analytics-setup.md).
+
 This app uses Google OAuth to connect a user's Google Search Console account, then shows a property selection page before any GSC property is linked or synced.
 
 Official references:
@@ -35,6 +37,10 @@ Official references:
 https://www.googleapis.com/auth/webmasters.readonly
 https://www.googleapis.com/auth/userinfo.email
 ```
+
+These two scopes are enough for everything the app does with Search Console, including URL inspection (the index status of single pages): the inspection method accepts the read-only scope, so no wider scope and no new consent review is needed.
+
+URL inspection has its own quota, counted per Search Console property: 2,000 inspections a day and 600 a minute (checked against the published usage limits on 2026-12-11). Rankheld keeps its own count per property, leaves 500 of the day's inspections to people and agents (the nightly check stops there), and treats a quota answer from Google as final.
 
 For local/testing mode, add every Google account that should be allowed to connect GSC as a test user.
 

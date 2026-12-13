@@ -498,3 +498,118 @@ export async function suggestLinkSources(
 
   return rows as unknown as { targetId: number; url: string }[];
 }
+
+/** A page of a run that a Lighthouse measurement may stand for. */
+export type LighthouseCandidate = {
+  id: number;
+  url: string;
+};
+
+const MEASURABLE = sql`${auditPages.crawlResult} = 'fetched'
+  and ${auditPages.statusCode} between 200 and 299
+  and coalesce(${auditPages.noindex}, false) = false`;
+
+/**
+ * The page a run started at, when it can be measured; otherwise the
+ * measurable page closest to it.
+ */
+export async function findLighthouseStart(
+  runId: number,
+): Promise<LighthouseCandidate | null> {
+  const rows = await db
+    .select({ id: auditPages.id, url: auditPages.url })
+    .from(auditPages)
+    .where(and(eq(auditPages.runId, runId), MEASURABLE))
+    .orderBy(
+      sql`(${auditPages.source} = 'start') desc`,
+      sql`${auditPages.clickDepth} asc nulls last`,
+      asc(auditPages.id),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export type LighthousePatternPage = LighthouseCandidate & {
+  /** `/blog/*` */
+  pattern: string;
+  /** Crawled pages under the pattern, measurable or not. */
+  pages: number;
+};
+
+/**
+ * The patterns of a run, a pattern being the first path segment, most crawled
+ * pages first, each with the page that stands for it: the measurable page with
+ * the most clicks since `clicksSince`, else the one the fewest links away from
+ * the start, else the shortest URL. `exceptId` (the start page) stands for
+ * nothing else. Pages without a path segment belong to no pattern, nor do
+ * files at the root (`/index.html`, `/sitemap.xml`): a name with a dot is not
+ * a section.
+ */
+export async function listLighthousePatterns(input: {
+  runId: number;
+  projectId: number;
+  clicksSince: string;
+  exceptId: number | null;
+  limit: number;
+}): Promise<LighthousePatternPage[]> {
+  const rows = await db.execute<{
+    id: string;
+    url: string;
+    pattern: string;
+    pages: number;
+  }>(sql`
+    with seg as (
+      select ${auditPages.id} as id, ${auditPages.url} as url,
+        ${auditPages.pageId} as page_id,
+        ${auditPages.clickDepth} as click_depth,
+        (${MEASURABLE}) as measurable,
+        substring(${auditPages.url} from '^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*(/[^/?#.]+)(?:[/?#]|$)') as segment
+      from ${auditPages}
+      where ${auditPages.runId} = ${input.runId}
+    ),
+    counts as (
+      select segment, count(*)::int as pages
+      from seg where segment is not null group by segment
+    ),
+    clicks as (
+      select ${gscDailyPage.pageId} as page_id, sum(${gscDailyPage.clicks})::int as clicks
+      from ${gscDailyPage}
+      join ${projectGscProperties}
+        on ${projectGscProperties.id} = ${gscDailyPage.projectGscPropertyId}
+      where ${projectGscProperties.projectId} = ${input.projectId}
+        and ${gscDailyPage.date} >= ${input.clicksSince}
+        and ${gscDailyPage.pageId} is not null
+      group by ${gscDailyPage.pageId}
+    ),
+    best as (
+      select distinct on (seg.segment) seg.id, seg.url, seg.segment
+      from seg left join clicks on clicks.page_id = seg.page_id
+      where seg.segment is not null and seg.measurable
+        ${input.exceptId === null ? sql`` : sql`and seg.id <> ${input.exceptId}`}
+      order by seg.segment, coalesce(clicks.clicks, 0) desc,
+        seg.click_depth asc nulls last, length(seg.url) asc, seg.id asc
+    )
+    select best.id, best.url, best.segment || '/*' as pattern, counts.pages
+    from best join counts using (segment)
+    order by counts.pages desc, best.segment asc
+    limit ${input.limit}
+  `);
+  return rows.map((row) => ({
+    id: Number(row.id),
+    url: row.url,
+    pattern: row.pattern,
+    pages: Number(row.pages),
+  }));
+}
+
+export async function findByRunAndUrl(
+  runId: number,
+  url: string,
+): Promise<AuditPageRow | null> {
+  const [row] = await db
+    .select()
+    .from(auditPages)
+    .where(and(eq(auditPages.runId, runId), eq(auditPages.url, url)))
+    .limit(1);
+  return row ?? null;
+}

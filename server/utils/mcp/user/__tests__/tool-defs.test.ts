@@ -1,6 +1,12 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it, vi } from "vitest";
 
-import { RANKHELD_USER_TOOL_DEFS, userAuthFromCtx } from "../tool-defs";
+import {
+  RANKHELD_USER_MCP_INSTRUCTIONS,
+  RANKHELD_USER_TOOL_DEFS,
+  userAuthFromCtx,
+} from "../tool-defs";
 import {
   wrapTool,
   type ToolRunContext,
@@ -27,6 +33,8 @@ vi.mock("#server/utils/mcp/tools/handlers", () => ({
     rankheld_add_own_profiles: vi.fn().mockResolvedValue({}),
     rankheld_remove_own_profiles: vi.fn().mockResolvedValue({}),
     rankheld_list_recommendations: vi.fn().mockResolvedValue({ cards: [] }),
+    rankheld_analytics_report: vi.fn().mockResolvedValue({ rows: [] }),
+    rankheld_list_page_opportunities: vi.fn().mockResolvedValue({ rows: [] }),
     rankheld_list_sync_events: vi.fn().mockResolvedValue({ events: [] }),
     rankheld_get_annotation_timeline: vi
       .fn()
@@ -36,6 +44,8 @@ vi.mock("#server/utils/mcp/tools/handlers", () => ({
     rankheld_update_annotation: vi.fn().mockResolvedValue({ cuid: "a1" }),
     rankheld_set_project_context: vi.fn().mockResolvedValue({}),
     rankheld_set_keyword_target_page: vi.fn().mockResolvedValue({}),
+    rankheld_inspect_urls: vi.fn().mockResolvedValue({ results: [] }),
+    rankheld_get_url_inspections: vi.fn().mockResolvedValue({ items: [] }),
   }),
 }));
 
@@ -107,6 +117,12 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_list_paa_questions: { project_cuid: "p1" },
     rankheld_fetch_paa: { project_cuid: "p1", keyword: "k" },
     rankheld_list_recommendations: { project_cuid: "p1" },
+    rankheld_analytics_report: {
+      project_cuid: "p1",
+      report: "organic_summary",
+      date_range: { from: "2026-01-01", to: "2026-01-31" },
+    },
+    rankheld_list_page_opportunities: { project_cuid: "p1" },
     rankheld_list_sync_events: { project_cuid: "p1" },
     rankheld_get_annotation_timeline: { project_cuid: "p1" },
     rankheld_get_measure_board: { project_cuid: "p1" },
@@ -124,10 +140,20 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
       context_key: "k",
       content: "c",
     },
+    rankheld_submit_indexnow: {
+      project_cuid: "p1",
+      urls: ["https://example.com/a"],
+    },
+    rankheld_get_indexnow_status: { project_cuid: "p1" },
     rankheld_set_keyword_target_page: {
       project_cuid: "p1",
       target_page_cuid: "t1",
     },
+    rankheld_inspect_urls: {
+      project_cuid: "p1",
+      urls: ["https://example.com/a"],
+    },
+    rankheld_get_url_inspections: { project_cuid: "p1" },
   };
 
   // Expected scope→tool mapping. This test locks each def's `scope` so a
@@ -146,6 +172,8 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_add_own_profiles: "rankheld:keyword:write",
     rankheld_remove_own_profiles: "rankheld:keyword:write",
     rankheld_list_recommendations: "rankheld:analysis:read",
+    rankheld_analytics_report: "rankheld:analytics:read",
+    rankheld_list_page_opportunities: "rankheld:analytics:read",
     rankheld_list_sync_events: "rankheld:analysis:read",
     rankheld_get_annotation_timeline: "rankheld:analysis:read",
     rankheld_get_measure_board: "rankheld:analysis:read",
@@ -153,6 +181,10 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_update_annotation: "rankheld:annotation:write",
     rankheld_set_project_context: "rankheld:context:write",
     rankheld_set_keyword_target_page: "rankheld:keyword:write",
+    rankheld_inspect_urls: "rankheld:indexing:write",
+    rankheld_get_url_inspections: "rankheld:project:read",
+    rankheld_submit_indexnow: "rankheld:indexing:write",
+    rankheld_get_indexnow_status: "rankheld:project:read",
   };
 
   it.each(RANKHELD_USER_TOOL_DEFS.map((def) => [def.name, def] as const))(
@@ -178,6 +210,22 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
         ],
         isError: true,
       });
+    },
+  );
+});
+
+describe("texts about the analytics scope", () => {
+  const consentPage = readFileSync(
+    new URL("../../../../../app/pages/oauth-consent.vue", import.meta.url),
+    "utf8",
+  );
+  const label = /"rankheld:analytics:read":\s*"([^"]+)"/.exec(consentPage)?.[1];
+
+  it.each(["Google Analytics", "Matomo", "Plausible", "Umami"])(
+    "name %s",
+    (source) => {
+      expect(RANKHELD_USER_MCP_INSTRUCTIONS).toContain(source);
+      expect(label).toContain(source);
     },
   );
 });

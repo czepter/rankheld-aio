@@ -19,12 +19,45 @@ import { createSafeFetch } from "../safe-fetch";
 let server: Server;
 let port: number;
 const requests: Array<{ url: string; host: string; agent: string }> = [];
+/** Every request with a method other than GET, with the body it carried. */
+const sent: Array<{
+  method: string;
+  url: string;
+  body: string;
+  contentLength: string | undefined;
+  contentType: string | undefined;
+}> = [];
 
 const MB = 1024 * 1024;
 
 beforeAll(async () => {
   server = createServer((req, res) => {
     const url = req.url ?? "/";
+    if (req.method !== "GET") {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        sent.push({
+          method: req.method ?? "",
+          url,
+          body: Buffer.concat(chunks).toString("utf8"),
+          contentLength: req.headers["content-length"],
+          contentType: req.headers["content-type"],
+        });
+        if (url === "/post-301") {
+          res.writeHead(301, { location: "/after" });
+        } else if (url === "/post-307") {
+          res.writeHead(307, { location: "/after-post" });
+        } else if (url === "/post-307-away") {
+          res.writeHead(307, { location: "http://other.test/after-post" });
+        } else {
+          res.writeHead(200, { "content-type": "text/plain" });
+          res.write("posted");
+        }
+        res.end();
+      });
+      return;
+    }
     requests.push({
       url,
       host: req.headers.host ?? "",
@@ -98,6 +131,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   requests.length = 0;
+  sent.length = 0;
 });
 
 const pinnedTo: string[] = [];
@@ -361,5 +395,94 @@ describe("safeFetch", () => {
     const result = await missing("http://missing.test/");
 
     expect(result.error?.code).toBe("HOSTNAME_NOT_FOUND");
+  });
+
+  describe("POST", () => {
+    const post = (path: string, options = {}) =>
+      safeFetch(`http://site.test${path}`, {
+        method: "POST",
+        body: '{"host":"site.test"}',
+        headers: { "content-type": "application/json; charset=utf-8" },
+        readBody: () => true,
+        ...options,
+      });
+
+    it("sends the method, the body and its length", async () => {
+      const result = await post("/submit");
+
+      expect(result.error).toBeNull();
+      expect(result.finalStatus).toBe(200);
+      expect(result.body?.toString()).toBe("posted");
+      expect(sent).toEqual([
+        {
+          method: "POST",
+          url: "/submit",
+          body: '{"host":"site.test"}',
+          contentLength: String('{"host":"site.test"}'.length),
+          contentType: "application/json; charset=utf-8",
+        },
+      ]);
+    });
+
+    it("counts the length in bytes, not characters", async () => {
+      await post("/submit", { body: "ä".repeat(10) });
+
+      expect(sent[0]?.contentLength).toBe("20");
+      expect(sent[0]?.body).toBe("ä".repeat(10));
+    });
+
+    it("does not follow a redirect when maxRedirects is 0", async () => {
+      const result = await post("/post-307", { maxRedirects: 0 });
+
+      expect(result.finalStatus).toBe(307);
+      expect(sent).toHaveLength(1);
+    });
+
+    it("follows a 301 as a GET without the body", async () => {
+      const result = await post("/post-301");
+
+      expect(result.finalStatus).toBe(200);
+      expect(sent).toHaveLength(1);
+      expect(requests.map((request) => request.url)).toEqual(["/after"]);
+    });
+
+    it("follows a 307 as the same POST", async () => {
+      await post("/post-307");
+
+      expect(sent.map((request) => [request.method, request.url])).toEqual([
+        ["POST", "/post-307"],
+        ["POST", "/after-post"],
+      ]);
+      expect(sent[1]?.body).toBe('{"host":"site.test"}');
+    });
+
+    it("follows a 307 to another host as a GET without the body", async () => {
+      const result = await post("/post-307-away");
+
+      expect(result.finalStatus).toBe(200);
+      expect(sent.map((request) => [request.method, request.url])).toEqual([
+        ["POST", "/post-307-away"],
+      ]);
+      expect(requests.map((request) => [request.host, request.url])).toEqual([
+        [expect.stringContaining("other.test"), "/after-post"],
+      ]);
+    });
+
+    it("never sends a body with a GET", async () => {
+      await safeFetch("http://site.test/plain", { body: "secret" });
+
+      expect(requests.map((request) => request.url)).toEqual(["/plain"]);
+      expect(sent).toHaveLength(0);
+    });
+
+    it("still refuses an internal address", async () => {
+      const result = await safeFetch("http://internal.test/", {
+        method: "POST",
+        body: "x",
+      });
+
+      expect(result.error?.code).toBe("PRIVATE_IP_DETECTED");
+      expect(sent).toHaveLength(0);
+    });
   });
 });

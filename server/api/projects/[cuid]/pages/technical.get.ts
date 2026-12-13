@@ -1,6 +1,7 @@
 import { createError, defineEventHandler, getRouterParams } from "h3";
 
 import { getProjectPagesTechnicalOverview } from "#server/services/performance/pages-list";
+import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
@@ -14,6 +15,7 @@ export default defineEventHandler(async (event) => {
     return await getProjectPagesTechnicalOverview(
       session.user.id,
       cuid as string,
+      getProjectPerformanceRequestFilters(event),
     );
   } catch (error) {
     handleServiceError(error);

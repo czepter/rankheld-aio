@@ -1,3 +1,4 @@
+import type { SpendScope } from "~~/shared/types/spend";
 import {
   isSerpFetchFrequency,
   type SerpFetchFrequency,
@@ -42,21 +43,48 @@ export type AccountProjectCost = {
   name: string;
   domain: string;
   keywords: number;
-  total: UsdRange;
-  forecast: ProjectCostForecast;
+  /** Every USD figure here is `null` while amounts are hidden from owners. */
+  total: UsdRange | null;
+  forecast: Omit<ProjectCostForecast, "serp" | "volumeUsd" | "total"> & {
+    serp: UsdRange | null;
+    volumeUsd: number | null;
+    total: UsdRange | null;
+  };
+  /** Measurements per month of the active keywords, at their frequencies. */
+  monthlyUnits: number;
+  /** The running UTC month, from the same figures as `GET …/spend`. */
+  month: {
+    spentUsd: number | null;
+    units: number;
+    /** `null`: no limit, or amounts hidden. */
+    limitUsd: number | null;
+    limitSource: "own" | "default" | "none";
+    /** Spent share of the limit in percent; `null` without a limit. */
+    limitUsedPercent: number | null;
+    reached: boolean;
+    /** The limit that is reached, the project's own first. */
+    reachedScope: SpendScope | null;
+    /** When a reached limit ends by waiting, `YYYY-MM-DD`. */
+    endsOn: string | null;
+  };
 };
 
 /** Response of `GET /api/account/tracking-costs`. */
 export type AccountCostOverview = {
+  /** `spend.ownersSeeAmounts` for this user: false nulls every USD figure. */
+  amountsVisible: boolean;
   budgetUsd: number | null;
   pricesAsOf: string;
   /** Sum over every project the user owns. */
-  total: UsdRange;
+  total: UsdRange | null;
   /** Active tracked keywords over every project. */
   keywords: number;
   /** `budgetUsd` is set and the typical total is above it. */
   overBudget: boolean;
-  /** Sorted by `total.typicalUsd`, highest first. */
+  /**
+   * Sorted by `total.typicalUsd`, highest first; by `monthlyUnits` while
+   * amounts are hidden.
+   */
   projects: AccountProjectCost[];
 };
 
@@ -71,9 +99,6 @@ export type SerpBudgetCheck = {
   forecastAfterUsd: number;
   exceeds: boolean;
 };
-
-/** `code` of the 409 `ServiceError.data` when a change is blocked by the budget. */
-export const SERP_BUDGET_EXCEEDED_CODE = "serp_budget_exceeded";
 
 /** Upper bound for the monthly budget, to catch typos (extra zeros). */
 export const MAX_MONTHLY_BUDGET_USD = 1_000_000;

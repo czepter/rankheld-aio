@@ -1,8 +1,12 @@
 import type {
   SummaryFirstThisWeek,
   SummaryFixKey,
+  SummaryStepKey,
 } from "#server/emails/templates/rankingSummary";
-import type { RecommendationsResponse } from "~~/shared/types/recommendations";
+import {
+  RETIRED_STEP_KEYS,
+  type RecommendationsResponse,
+} from "~~/shared/types/recommendations";
 
 const FIX_KEYS: ReadonlySet<string> = new Set<SummaryFixKey>([
   "fix-http-errors",
@@ -29,7 +33,9 @@ export function pickFirstThisWeek(
   const cards = report.cards.slice(0, FIRST_THIS_WEEK_CARDS).map((card) => ({
     url: card.pageUrl,
     possibleClicks: card.possibleClicks,
-    step: card.steps.find((step) => step.status === "open")?.key ?? null,
+    step: (card.steps.find(
+      (step) => step.status === "open" && !RETIRED_STEP_KEYS.includes(step.key),
+    )?.key ?? null) as SummaryStepKey | null,
   }));
 
   if (!fixRule && cards.length === 0) return null;

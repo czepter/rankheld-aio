@@ -126,6 +126,13 @@ export type RecommendationStepKey =
   | "fix-inp"
   | "fix-cls";
 
+/**
+ * Steps no rule generates any more. Kept in the union because cards still
+ * store them; the planner closes the open ones. `fix-inp`: INP needs field
+ * data, and a lab run has none.
+ */
+export const RETIRED_STEP_KEYS: readonly RecommendationStepKey[] = ["fix-inp"];
+
 /** What run will check an open step next. */
 export type RecommendationNextCheck = {
   kind: "audit" | "lighthouse" | "serp" | "now";

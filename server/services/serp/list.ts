@@ -112,6 +112,7 @@ export async function buildTrackedKeywordDtos(
   const rankingRows = await serpRankingRepo.listBySerpKeywordIds(
     serpKeywordIds,
     options.sinceDate,
+    projectId,
   );
   const rowsByKeyword = new Map<number, RankingRow[]>();
   for (const row of rankingRows) {
@@ -145,6 +146,12 @@ export async function buildTrackedKeywordDtos(
   // passed rather than paying for listCompetitorsWithSummary, which walks
   // every tracked keyword's latest SERP.
   const noAvgPositions = new Map<string, number | null>();
+
+  /* The first day's set is the start of the tracking, not an addition. */
+  const isoDay = (date: Date) => date.toISOString().slice(0, 10);
+  const firstTrackedDay = tracked
+    .map((row) => isoDay(row.createdAt))
+    .sort()[0]!;
 
   return tracked.map((row) => {
     const unit = keywordById.get(row.serpKeywordId);
@@ -196,6 +203,8 @@ export async function buildTrackedKeywordDtos(
     const dto: TrackedKeywordDto = {
       id: row.cuid,
       keyword: row.keyword,
+      addedOn:
+        isoDay(row.createdAt) > firstTrackedDay ? isoDay(row.createdAt) : null,
       device: (unit?.device === "mobile"
         ? "mobile"
         : "desktop") as SerpKeywordDevice,

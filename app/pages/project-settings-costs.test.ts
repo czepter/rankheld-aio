@@ -1,0 +1,170 @@
+/* The project's cost page: what it says while loading, on failure, with amounts
+   and with amounts hidden. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as vue from "vue";
+import type { Component } from "vue";
+
+import { useMoney } from "../composables/useMoney";
+import { germanT } from "../test/locale-t";
+import { loadSfc } from "../test/load-sfc";
+import { click, findAll, mount, settle, textOf } from "../test/mount";
+import { uiKit } from "../test/ui-kit";
+import * as money from "../utils/money";
+import type { ProjectSpend } from "../../shared/types/spend";
+
+const SPEND: ProjectSpend = {
+  state: "ok",
+  scope: null,
+  month: "2026-12",
+  limitEndsOn: "2027-01-01",
+  monthSpentUsd: 3,
+  monthLimitUsd: 15,
+  adhocCeilingPercent: 90,
+  features: [{ feature: "rank_tracking", calls: 312, amountUsd: 3 }],
+  skips: [],
+};
+
+const HIDDEN: ProjectSpend = {
+  ...SPEND,
+  monthSpentUsd: null,
+  monthLimitUsd: null,
+  features: [{ feature: "rank_tracking", calls: 312, amountUsd: null }],
+};
+
+const OVERVIEW = {
+  budgetUsd: 20,
+  amountsVisible: true,
+  overBudget: false,
+  total: { typicalUsd: 4.2, worstCaseUsd: 6 },
+  projects: [],
+};
+
+async function open({
+  spend = SPEND as ProjectSpend | null,
+  error = null as Error | null,
+} = {}) {
+  const i18n = () => ({ t: germanT, locale: vue.ref("de") });
+  vi.stubGlobal("useI18n", i18n);
+  const refresh = vi.fn();
+  const component = await loadSfc(
+    "app/pages/project/[project]/settings/costs.vue",
+    {
+      modules: { "~/utils/money": money },
+      globals: {
+        definePageMeta: () => {},
+        useRoute: () => ({ params: { project: "p" } }),
+        useI18n: i18n,
+        useMoney,
+        useProjectSpend: () => ({
+          data: vue.ref(spend),
+          error: vue.ref(error),
+          refresh,
+        }),
+        useAsyncData: () => ({ data: vue.ref(OVERVIEW), refresh: vi.fn() }),
+      },
+      render: true,
+    },
+  );
+  const root = mount(
+    component,
+    () => ({}),
+    (app) => {
+      uiKit(app);
+      app.component("AppPlannedBudgetForm", {
+        props: ["budgetUsd", "forecastUsd"],
+        setup: (props: unknown) => () => {
+          const form = props as { budgetUsd: number; forecastUsd: number };
+          return vue.h(
+            "form",
+            `Budget ${form.budgetUsd} / ${form.forecastUsd}`,
+          );
+        },
+      } as Component);
+    },
+  );
+  await settle();
+  return {
+    root,
+    refresh,
+    text: () => textOf(root).replace(/\s/g, " "),
+    has: (match: (props: Record<string, unknown>) => boolean) =>
+      findAll(root, (node) => match(node.props)).length > 0,
+  };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("project cost page", () => {
+  it("shows a placeholder until the figures are there", async () => {
+    const page = await open({ spend: null });
+
+    expect(page.has((props) => "data-loading" in props)).toBe(true);
+    expect(page.text()).not.toContain("$");
+  });
+
+  it("offers to retry a failed load", async () => {
+    const page = await open({ spend: null, error: new Error("down") });
+
+    expect(page.text()).toContain(germanT("cost.project.loadFailed"));
+    click(page.root, germanT("cost.confirm.retry"));
+    expect(page.refresh).toHaveBeenCalled();
+  });
+
+  it("shows the month against the limit, the tick and the planned budget", async () => {
+    const page = await open();
+
+    expect(page.text()).toContain("Dezember 2026");
+    expect(page.text()).toContain("3,00 $");
+    expect(page.text()).toContain("15,00 $");
+    expect(page.text()).toContain("12,00 $");
+    expect(page.has((props) => "data-ceiling" in props)).toBe(true);
+    expect(page.text()).toContain("Budget 20 / 4.2");
+  });
+
+  it("shows units and no money, budget or forecast when amounts are hidden", async () => {
+    const page = await open({ spend: HIDDEN });
+
+    expect(page.text()).toContain("312 Einheiten");
+    expect(page.text()).not.toContain("$");
+    expect(page.text()).not.toContain("Budget 20");
+    expect(page.has((props) => "data-ceiling" in props)).toBe(false);
+  });
+
+  it("says so when nothing was charged yet", async () => {
+    const page = await open({ spend: { ...SPEND, features: [] } });
+
+    expect(page.text()).toContain(germanT("cost.project.nothing"));
+  });
+
+  it("names the reached limit and when it ends", async () => {
+    const page = await open({
+      spend: { ...SPEND, state: "reached", scope: "project_month" },
+    });
+
+    expect(page.text()).toContain(germanT("cost.project.reached"));
+    expect(page.text()).toContain("01.01.2027");
+  });
+
+  it("does not call the added up units of a daily limit keywords", async () => {
+    const skip = {
+      feature: "rank_tracking",
+      units: 312,
+      since: "2026-12-10",
+    };
+    const daily = await open({
+      spend: {
+        ...SPEND,
+        skips: [{ ...skip, scope: "instance_day" }] as ProjectSpend["skips"],
+      },
+    });
+    const monthly = await open({
+      spend: {
+        ...SPEND,
+        skips: [{ ...skip, scope: "project_month" }] as ProjectSpend["skips"],
+      },
+    });
+
+    expect(daily.text()).not.toContain("312 Keywords");
+    expect(monthly.text()).toContain("312 Keywords");
+  });
+});

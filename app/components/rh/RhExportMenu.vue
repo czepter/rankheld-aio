@@ -34,6 +34,7 @@ const { busy, notice, run } = useTableExport(
   () => props.table,
 );
 
+const { locale } = useI18n();
 const scope = ref<"all" | "selected">("all");
 watch(
   () => props.selected.length > 0,
@@ -69,7 +70,7 @@ const start = (format: "csv" | "tsv") => {
             <DropdownMenuRadioItem value="selected" @select.prevent>
               {{
                 $t("exports.selected", {
-                  count: formatCount(selected.length),
+                  count: formatCount(selected.length, locale),
                 })
               }}
             </DropdownMenuRadioItem>
@@ -77,7 +78,7 @@ const start = (format: "csv" | "tsv") => {
               {{
                 total === null
                   ? $t("exports.allUncounted")
-                  : $t("exports.all", { count: formatCount(total) })
+                  : $t("exports.all", { count: formatCount(total, locale) })
               }}
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>

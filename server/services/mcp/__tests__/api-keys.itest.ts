@@ -136,9 +136,11 @@ describeIntegration("MCP API keys", () => {
     expect(options.scopes).toEqual([
       { scope: "rankheld:project:read", paid: false },
       { scope: "rankheld:analysis:read", paid: false },
+      { scope: "rankheld:analytics:read", paid: false },
       { scope: "rankheld:annotation:write", paid: false },
       { scope: "rankheld:context:write", paid: false },
       { scope: "rankheld:keyword:write", paid: true },
+      { scope: "rankheld:indexing:write", paid: false },
     ]);
     expect(options.defaultExpiryDays).toBe(90);
   });

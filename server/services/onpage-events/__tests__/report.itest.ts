@@ -143,6 +143,20 @@ describeIntegration("getOnpageEvents", () => {
       ]);
       expect(filtered.previousCounts.total).toBe(0);
 
+      const onePage = await getOnpageEvents(user.id, project.cuid, {
+        days: 30,
+        pageCuid: shop.cuid,
+      });
+      expect(onePage.events.map((event) => event.kind)).toEqual([
+        "status-changed",
+      ]);
+      await expect(
+        getOnpageEvents(user.id, project.cuid, {
+          days: 30,
+          pageCuid: "not-a-page",
+        }),
+      ).rejects.toMatchObject({ statusCode: 404 });
+
       const countsOnly = await getOnpageEvents(user.id, project.cuid, {
         days: 7,
         limit: 0,

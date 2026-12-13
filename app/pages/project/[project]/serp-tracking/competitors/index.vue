@@ -62,8 +62,13 @@ type Suggestion = {
 
 const route = useRoute();
 const router = useRouter();
+const { $toast } = useNuxtApp();
 const { t, locale } = useI18n();
 const projectId = route.params.project as string;
+const localePath = useLocalePath();
+const findHref = computed(() =>
+  localePath(`/project/${projectId}/research/competitors`),
+);
 
 // Same filter mechanism as every GSC and SERP page — the page owns no time
 // state of its own, the URL query is the source of truth for the date range.
@@ -127,6 +132,17 @@ const {
 /* The default is an empty board: while the request runs or after it failed it
    must not read as "no competitors". */
 const boardState = computed(() => sectionState(boardStatus.value, board.value));
+
+/* The rankings of the tracked keywords, or each domain's own figures. */
+type Tab = "rankings" | "domains";
+const TABS: Tab[] = ["rankings", "domains"];
+const tab = computed<Tab>(() =>
+  route.query.tab === "domains" ? "domains" : "rankings",
+);
+const tabQuery = (key: Tab) => ({
+  ...route.query,
+  tab: key === "rankings" ? undefined : key,
+});
 
 type ChartMetric = "visibility" | "avgPosition" | "coverage";
 const metric = ref<ChartMetric>("visibility");
@@ -243,27 +259,40 @@ async function addCompetitor(domain: string, label?: string) {
     labelInput.value = "";
     addDialogOpen.value = false;
     await Promise.all([refreshBoard(), refreshSuggestions()]);
+    $toast.success(t("serp.competitors.added", { domain }));
   } catch {
     errorMessage.value = t("serp.competitors.errorSubmit");
+    $toast.error(t("serp.competitors.errorSubmit"));
   } finally {
     submitting.value = false;
   }
 }
 
 async function removeCompetitor(id: string) {
-  await $fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/competitors/${encodeURIComponent(id)}`,
-    { method: "DELETE" },
-  );
-  await refreshBoard();
+  const domain = board.value.ranking.find((row) => row.id === id)?.domain ?? "";
+  try {
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/competitors/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    );
+    await refreshBoard();
+    $toast.success(t("serp.competitors.removed", { domain }));
+  } catch {
+    $toast.error(t("serp.competitors.errorRemove"));
+  }
 }
 
 async function declineSuggestion(domain: string) {
-  await $fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions/${encodeURIComponent(domain)}/decline`,
-    { method: "POST" },
-  );
-  await refreshSuggestions();
+  try {
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions/${encodeURIComponent(domain)}/decline`,
+      { method: "POST" },
+    );
+    await refreshSuggestions();
+    $toast.success(t("serp.competitors.declined", { domain }));
+  } catch {
+    $toast.error(t("serp.competitors.errorDecline"));
+  }
 }
 </script>
 
@@ -272,6 +301,7 @@ async function declineSuggestion(domain: string) {
     <RhPageHeader :title="$t('serp.competitors.title')">
       <template #actions>
         <AppPrototypeDateRangeFilter
+          v-if="tab === 'rankings'"
           :compare="performanceFilters.compare"
           :date-range="{
             start: performanceFilters.startDate,
@@ -355,7 +385,34 @@ async function declineSuggestion(domain: string) {
       </template>
     </RhPageHeader>
 
-    <section class="mt-[26px] space-y-8">
+    <nav
+      class="mt-[22px] flex gap-5 overflow-x-auto border-b border-line text-sm"
+      :aria-label="$t('serp.competitors.title')"
+    >
+      <NuxtLink
+        v-for="key in TABS"
+        :key="key"
+        :to="{ query: tabQuery(key) }"
+        class="-mb-px border-b-2 px-1 py-2.5 whitespace-nowrap"
+        :class="
+          tab === key
+            ? 'border-fg text-fg'
+            : 'border-transparent text-fg-2 hover:text-fg'
+        "
+        :aria-current="tab === key ? 'page' : undefined"
+      >
+        {{ $t(`serp.competitors.tabs.${key}`) }}
+      </NuxtLink>
+    </nav>
+
+    <AppCompetitorDomains
+      v-if="tab === 'domains'"
+      class="mt-[26px]"
+      :project-id="projectId"
+      :competitor-count="board.meta.competitorCount"
+    />
+
+    <section v-else class="mt-[26px] space-y-8">
       <p
         v-if="suggestionsStatus === 'error'"
         class="text-xs text-destructive"
@@ -389,6 +446,12 @@ async function declineSuggestion(domain: string) {
           :title="$t('serp.competitors.emptyStateTitle')"
           :description="$t('serp.competitors.empty')"
         />
+        <div class="flex justify-center">
+          <RhButton variant="secondary" :to="findHref">
+            <Icon name="lucide:search" class="size-3.5" aria-hidden="true" />
+            {{ $t("research.competitors.findMore") }}
+          </RhButton>
+        </div>
         <ul v-if="topSuggestions.length > 0" class="space-y-2">
           <li
             v-for="suggestion in topSuggestions"
@@ -599,6 +662,7 @@ async function declineSuggestion(domain: string) {
 
       <AppCompetitorSuggestionsPanel
         v-model:open="panelOpen"
+        :find-href="findHref"
         :suggestions="suggestionsData.suggestions"
         @add="addCompetitor"
         @decline="declineSuggestion"

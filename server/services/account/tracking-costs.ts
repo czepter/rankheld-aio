@@ -5,6 +5,8 @@ import {
   forecastFromRows,
   listForecastRowsByProject,
 } from "#server/services/serp/forecast";
+import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
+import { getProjectMonthSummaries } from "#server/services/spend/project-spend";
 import type { AccountCostOverview } from "~~/shared/utils/account-tracking";
 import {
   addUsdRanges,
@@ -16,46 +18,76 @@ import { SERP_COST_PRICES_AS_OF } from "~~/shared/utils/serp-cost-prices";
 /**
  * Monthly SERP cost forecast over every project the user owns, with the same
  * arithmetic as the per-project forecast (`getProjectMonthlyForecast`) but two
- * tracking queries for all projects together instead of two per project.
+ * tracking queries for all projects together instead of two per project, plus
+ * what each project has used of its limit this month.
  */
 export async function getAccountCostOverview(
   userId: string,
 ): Promise<AccountCostOverview> {
-  const [settings, projects] = await Promise.all([
+  const [settings, projects, visible] = await Promise.all([
     getAccountTrackingSettings(userId),
     projectRepo.listByUser(userId),
+    amountsVisibleTo(userId),
   ]);
-  const rowsByProject = await listForecastRowsByProject(
-    projects.map((project) => project.id),
-  );
+  const ids = projects.map((project) => project.id);
+  const [rowsByProject, months] = await Promise.all([
+    listForecastRowsByProject(ids),
+    getProjectMonthSummaries(ids),
+  ]);
 
-  const items = projects.map((project) => {
-    const forecast = forecastFromRows(rowsByProject.get(project.id) ?? []);
+  const computed = projects.map((project) => {
     return {
-      cuid: project.cuid,
-      name: project.name,
-      domain: projectDomain(project.rootUrl),
-      keywords: forecast.keywords,
-      total: forecast.total,
-      forecast,
+      project,
+      forecast: forecastFromRows(rowsByProject.get(project.id) ?? []),
+      month: months.get(project.id)!,
     };
   });
-  items.sort(
+  computed.sort(
     (a, b) =>
-      b.total.typicalUsd - a.total.typicalUsd || a.name.localeCompare(b.name),
+      (visible
+        ? b.forecast.total.typicalUsd - a.forecast.total.typicalUsd
+        : b.forecast.monthlyUnits - a.forecast.monthlyUnits) ||
+      a.project.name.localeCompare(b.project.name),
   );
 
   const total = roundUsdRange(
-    items.reduce((sum, item) => addUsdRanges(sum, item.total), ZERO_USD_RANGE),
+    computed.reduce(
+      (sum, item) => addUsdRanges(sum, item.forecast.total),
+      ZERO_USD_RANGE,
+    ),
   );
   const budgetUsd = settings.monthlyBudgetUsd;
 
   return {
-    budgetUsd,
+    amountsVisible: visible,
+    budgetUsd: visible ? budgetUsd : null,
     pricesAsOf: SERP_COST_PRICES_AS_OF,
-    total,
-    keywords: items.reduce((sum, item) => sum + item.keywords, 0),
-    overBudget: budgetUsd !== null && total.typicalUsd > budgetUsd,
-    projects: items,
+    total: visible ? total : null,
+    keywords: computed.reduce((sum, item) => sum + item.forecast.keywords, 0),
+    overBudget: visible && budgetUsd !== null && total.typicalUsd > budgetUsd,
+    projects: computed.map(({ project, forecast, month }) => ({
+      cuid: project.cuid,
+      name: project.name,
+      domain: projectDomain(project.rootUrl),
+      keywords: forecast.keywords,
+      total: visible ? forecast.total : null,
+      forecast: visible
+        ? forecast
+        : { ...forecast, serp: null, volumeUsd: null, total: null },
+      monthlyUnits: forecast.monthlyUnits,
+      month: {
+        spentUsd: visible ? month.spentUsd : null,
+        units: month.calls,
+        limitUsd: visible ? month.limit.limitUsd : null,
+        limitSource: month.limit.source,
+        limitUsedPercent:
+          month.limit.limitUsd === null || month.limit.limitUsd <= 0
+            ? null
+            : Math.round((month.spentUsd / month.limit.limitUsd) * 100),
+        reached: month.reached,
+        reachedScope: month.reachedScope,
+        endsOn: month.endsOn,
+      },
+    })),
   };
 }

@@ -1,8 +1,11 @@
 import type { KeywordTargetStatus } from "~~/shared/types/keyword-target-pages";
 
-export function targetStatusLabel(status: KeywordTargetStatus) {
-  if (status === "ok") return "OK";
-  if (status === "mismatch") return "Abweichung";
+export function targetStatusLabel(
+  status: KeywordTargetStatus,
+  t: (key: string) => string,
+) {
+  if (status === "ok") return t("searchConsole.queries.targetOk");
+  if (status === "mismatch") return t("searchConsole.queries.targetMismatch");
   return "";
 }
 

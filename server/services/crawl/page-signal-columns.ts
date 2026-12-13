@@ -29,6 +29,7 @@ export function mergeRenderedSignals(
       rendered.noindex || (rendered.metaRobots === null && fetched.noindex),
     wordCount: words.wordCount,
     contentHash: words.contentHash,
+    keywordHits: words.keywordHits,
   };
 }
 
@@ -87,5 +88,7 @@ export function auditSignalColumns(signals: PageSignals) {
     hasAppRoot: signals.hasAppRoot,
     scriptCount: Math.min(signals.scriptCount, 32_767),
     structuredData: signals.structuredData,
+    headingOutline: signals.headingOutline,
+    keywordHits: signals.keywordHits,
   };
 }

@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
@@ -7,6 +8,8 @@ import {
   gscDailyPage,
   gscDailyQueryPage,
   pages,
+  recommendationCards,
+  recommendationSteps,
 } from "#server/db/schema.postgres";
 import {
   makeAuditRunWithFindings,
@@ -305,6 +308,47 @@ describeIntegration("recommendations job", () => {
     });
     // Other steps stay open, so the card is still in "Chancen".
     expect(card.steps.some((step) => step.status === "open")).toBe(true);
+  });
+
+  it("leaves a retired step out of open and done cards", async () => {
+    const pageUrl = `${ROOT}/a`;
+    await makePage({ projectId, url: pageUrl, statusCode: 200 });
+    for (let offset = 0; offset < 14; offset++) {
+      await makeDailyQueryPage({
+        propertyId,
+        date: day(offset),
+        query: "schuhe kaufen",
+        pageUrl,
+        impressions: 10,
+        position: 8,
+      });
+    }
+    await compute(projectId, NOW);
+    const [stored] = await db.select().from(recommendationCards);
+
+    // A card from before the step was retired still holds an open fix-inp, and
+    // a done one a done fix-inp.
+    await db.insert(recommendationSteps).values({
+      cardId: stored!.id,
+      stepKey: "fix-inp",
+      source: "cwv",
+      status: "open",
+    });
+    const open = (await loadReport()).cards[0]!;
+    expect(open.steps.length).toBeGreaterThan(0);
+    expect(open.steps.map((step) => step.key)).not.toContain("fix-inp");
+
+    await db
+      .update(recommendationSteps)
+      .set({ status: "done", doneAt: "2026-12-01" })
+      .where(eq(recommendationSteps.cardId, stored!.id));
+    await db
+      .update(recommendationCards)
+      .set({ state: "done", doneAt: "2026-12-01" })
+      .where(eq(recommendationCards.id, stored!.id));
+    const done = (await loadReport()).done[0]!;
+    expect(done.steps.length).toBeGreaterThan(0);
+    expect(done.steps.map((step) => step.key)).not.toContain("fix-inp");
   });
 
   it("creates no reach candidate just outside the position and impression bands", async () => {

@@ -1,3 +1,4 @@
+import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as projectRepo from "#server/repositories/project.repo";
 
@@ -22,4 +23,9 @@ export async function listGscPropertiesWithConnection() {
 /** Every project, unscoped by user. */
 export async function listAllProjects() {
   return projectRepo.findAllForSystemFanout();
+}
+
+/** Every connected Google Analytics property with its connection. */
+export async function listGaPropertiesForSync() {
+  return analyticsSourceRepo.listActiveWithConnection();
 }

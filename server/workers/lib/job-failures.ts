@@ -1,6 +1,7 @@
 import { UnrecoverableError } from "bullmq";
 
 import { ServiceError } from "#server/services/errors";
+import { ProviderError } from "#server/services/provider/errors";
 
 import { UrlValidationError } from "#server/infra/outbound/url-policy";
 
@@ -76,7 +77,8 @@ export function missingRow(message: string): UnrecoverableError {
  * than having this throw, so the rethrow stays visible at the call site and
  * TypeScript still sees the catch block as terminating.
  *
- * A `ServiceError` below 500 is the service layer saying "this input is
+ * A `ProviderError` that may have been billed is never retried (see the rule
+ * below). A `ServiceError` below 500 is the service layer saying "this input is
  * wrong", which no retry changes; 5xx is "something broke", which a retry
  * might survive.
  */
@@ -86,6 +88,18 @@ export function toJobError(error: unknown): unknown {
   if (isPermanentUrlValidationFailure(error)) {
     return new UnrecoverableError(`${error.message} (${error.code})`);
   }
+
+  // A provider call that may have been billed although it failed (timeout,
+  // connection lost after sending). Running the job again would send, and pay
+  // for, the same request a second time. The recovery paths (the reconcile
+  // sweep, the next scheduled run) pick the work up without posting it again.
+  if (error instanceof ProviderError && error.possiblyBilled) {
+    return new UnrecoverableError(error.message);
+  }
+
+  // A provider's 429 is "come back later", not "this input is wrong": the
+  // identical job can succeed after the backoff, so it keeps its retries.
+  if (error instanceof ProviderError) return error;
 
   if (error instanceof ServiceError && error.statusCode < 500) {
     return new UnrecoverableError(error.message);

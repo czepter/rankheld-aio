@@ -199,9 +199,7 @@ describe("SerpSnapshotList: SERP data", () => {
   it("puts the ads block above or below the list by where the ads sit", () => {
     expect(source).toContain('<AppSerpAdsBlock v-if="adsTop"');
     expect(source).toContain('<AppSerpAdsBlock v-if="adsBottom"');
-    expect(source.indexOf('v-if="adsTop"')).toBeLessThan(
-      source.indexOf("<ol"),
-    );
+    expect(source.indexOf('v-if="adsTop"')).toBeLessThan(source.indexOf("<ol"));
     expect(source.indexOf('v-if="adsBottom"')).toBeGreaterThan(
       source.indexOf("</ol>"),
     );

@@ -17,7 +17,9 @@ import {
   sumOf,
 } from "~/utils/rh-list";
 import { combineStates, sectionState } from "~/utils/section-state";
-import { queryView, rangeLabel } from "~/utils/search-console-section";
+import { queryView } from "~/utils/search-console-section";
+import { formatAxisDay } from "~/utils/rh-chart";
+import { localeDate } from "~/utils/locale-tag";
 import {
   projectKeywordQueryPath,
   type ProjectKeywordQueryPathRow,
@@ -42,9 +44,9 @@ import type {
 import {
   DEFAULT_PROJECT_PERFORMANCE_FILTERS,
   normalizeProjectPerformanceFilters,
-  PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   projectPerformanceFiltersToQuery,
+  translatedCountryOptions,
 } from "~/utils/project-performance-filters";
 import { targetStatusLabel } from "~/utils/project-keyword-target-pages";
 import {
@@ -66,12 +68,18 @@ import {
 // Vue's ESLint template parser reads a bare `|` in a template as a filter.
 type NullableNumber = number | null;
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Suchanfragen" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.searchConsole.queries",
+});
 
 const route = useRoute();
 const router = useRouter();
 const localePath = useLocalePath();
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const listLabels = useRhListLabels();
+const countryOptions = computed(() => translatedCountryOptions(t));
 const projectId = route.params.project as string;
 const performanceFilters = computed(() =>
   normalizeProjectPerformanceFilters(
@@ -115,6 +123,7 @@ const search = ref("");
 const activeView = computed(() =>
   queryView(
     Array.isArray(route.query.view) ? route.query.view[0] : route.query.view,
+    t,
   ),
 );
 
@@ -133,12 +142,20 @@ const filtered = computed(() => {
 });
 
 const description = computed(() => {
-  const count = readyCount(queriesState.value, queries.value.length);
+  const count = readyCount(
+    queriesState.value,
+    queries.value.length,
+    locale.value,
+  );
   const subject =
     queriesState.value === "ready" && capped.value
-      ? `Top ${QUERY_LIST_CAP} Suchanfragen`
-      : `${count} Suchanfragen`;
-  return `${subject} ${rangeLabel(performanceFilters.value)}.`;
+      ? t("searchConsole.queries.topCount", { count: QUERY_LIST_CAP })
+      : t("searchConsole.queries.count", { count }, queries.value.length);
+  const range = t("searchConsole.range", {
+    from: formatAxisDay(performanceFilters.value.startDate, locale.value),
+    to: formatAxisDay(performanceFilters.value.endDate, locale.value),
+  });
+  return `${subject} ${range}.`;
 });
 
 const filterQueryString = computed(() =>
@@ -177,6 +194,7 @@ const queryRows = computed(() =>
     /* Which entry of `filtered` this is, for the export. */
     index,
     query: q.query,
+    isNew: q.isNew ? 1 : 0,
     clicksSort: q.clicks,
     clicksShare: barPercent(q.clicks, maxClicks.value),
     impressionsSort: q.impressions,
@@ -185,10 +203,10 @@ const queryRows = computed(() =>
     /* ISO days sort as text; a missing one sorts first. */
     firstSeenSort: q.firstSeenDate ?? "",
     lastSeenSort: q.lastSeenDate ?? "",
-    clicks: formatInt(q.clicks),
-    impressions: formatInt(q.impressions),
-    ctr: formatPct(q.ctr),
-    position: formatOptionalPosition(q.position),
+    clicks: formatInt(q.clicks, locale.value),
+    impressions: formatInt(q.impressions, locale.value),
+    ctr: formatPct(q.ctr, locale.value),
+    position: formatOptionalPosition(q.position, locale.value),
     trend: knownChange(q.change),
     /* As a path: the domain is the same in every row and would fill the
        column. The tooltip has the whole address.
@@ -197,25 +215,54 @@ const queryRows = computed(() =>
       ? displayProjectRelativeUrl(q.targetPage.url, projectDomain.value)
       : "",
     targetPageUrl: q.targetPage?.url ?? "",
-    targetStatus: targetStatusLabel(q.targetStatus),
+    targetStatus: targetStatusLabel(q.targetStatus, t),
     firstSeen: formatOptionalDate(q.firstSeenDate),
     lastSeen: formatOptionalDate(q.lastSeenDate),
     to: keywordPath(q),
   })),
 );
 
-const queryColumns = [
-  { key: "query", label: "Suchanfrage", clip: true },
-  { key: "clicks", label: "Klicks", align: "right" as const },
-  { key: "impressions", label: "Impressionen", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-  { key: "position", label: "Ø Position", align: "right" as const },
-  { key: "trend", label: "Veränderung (7 T)", align: "right" as const },
-  { key: "targetPage", label: "Ziel-Seite", clip: true },
-  { key: "targetStatus", label: "Zielstatus" },
-  { key: "firstSeen", label: "Erste Daten", align: "right" as const },
-  { key: "lastSeen", label: "Letzte Daten", align: "right" as const },
-];
+/* The figures, in the same order in both tables. */
+const figureColumns = computed(() => [
+  {
+    key: "clicks",
+    label: t("searchConsole.kpi.clicks"),
+    align: "right" as const,
+  },
+  {
+    key: "impressions",
+    label: t("searchConsole.kpi.impressions"),
+    align: "right" as const,
+  },
+  { key: "ctr", label: t("searchConsole.kpi.ctr"), align: "right" as const },
+  {
+    key: "position",
+    label: t("searchConsole.kpi.position"),
+    align: "right" as const,
+  },
+  {
+    key: "trend",
+    label: t("exports.columns.change7d"),
+    align: "right" as const,
+  },
+]);
+
+const queryColumns = computed(() => [
+  { key: "query", label: t("searchConsole.query"), clip: true },
+  ...figureColumns.value,
+  { key: "targetPage", label: t("exports.columns.targetPage"), clip: true },
+  { key: "targetStatus", label: t("exports.columns.targetStatus") },
+  {
+    key: "firstSeen",
+    label: t("exports.columns.firstSeen"),
+    align: "right" as const,
+  },
+  {
+    key: "lastSeen",
+    label: t("exports.columns.lastSeen"),
+    align: "right" as const,
+  },
+]);
 
 const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
@@ -227,11 +274,13 @@ const sortValueFor = (row: Record<string, TableCellValue>, columnKey: string) =>
 const emptyText = computed(() =>
   emptyRowsText({
     loaded: queries.value.length,
-    noData: "Keine Suchanfragen.",
+    noData: t("searchConsole.queries.empty"),
+    noMatch: t("list.noMatch"),
   }),
 );
 
-const sumText = (clicks: number) => `Summe ${formatInt(clicks)} Klicks`;
+const sumText = (clicks: number) =>
+  t("searchConsole.sumClicks", { count: formatInt(clicks, locale.value) });
 
 const querySum = computed(() =>
   sumText(sumOf(filtered.value.map((q) => q.clicks))),
@@ -240,8 +289,11 @@ const querySum = computed(() =>
 const totalText = computed(() => {
   if (!capped.value) return null;
   return filtered.value.length === queries.value.length
-    ? `Top ${QUERY_LIST_CAP} nach Klicks`
-    : `${formatInt(filtered.value.length)} aus den Top ${QUERY_LIST_CAP} nach Klicks`;
+    ? t("searchConsole.queries.topByClicks", { cap: QUERY_LIST_CAP })
+    : t("searchConsole.queries.fromTop", {
+        count: formatInt(filtered.value.length, locale.value),
+        cap: QUERY_LIST_CAP,
+      });
 });
 
 const resetKey = computed(
@@ -249,20 +301,19 @@ const resetKey = computed(
     `${filterQueryString.value}|${search.value}|${activeView.value?.key ?? ""}`,
 );
 
-const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
+const dateLabel = localeDate({
   day: "numeric",
   month: "short",
   year: "numeric",
 });
 
 function formatOptionalDate(value: string | null) {
-  if (!value) return "Nicht verfügbar";
+  const missing = t("searchConsole.queries.notAvailable");
+  if (!value) return missing;
 
   const date = new Date(`${value}T00:00:00.000Z`);
 
-  return Number.isNaN(date.getTime())
-    ? "Nicht verfügbar"
-    : dateLabelFormatter.format(date);
+  return Number.isNaN(date.getTime()) ? missing : dateLabel(date, locale.value);
 }
 
 const listTable = ref<{
@@ -318,7 +369,7 @@ function exportCsv() {
         position: q.position,
         change: knownChange(q.change),
         targetPageUrl: q.targetPage?.url ?? null,
-        targetStatus: targetStatusLabel(q.targetStatus),
+        targetStatus: targetStatusLabel(q.targetStatus, t),
         firstSeenDate: q.firstSeenDate,
         lastSeenDate: q.lastSeenDate,
       };
@@ -342,8 +393,8 @@ let saveGroupOpener: HTMLElement | null = null;
 
 const savePreviewNote = computed(() =>
   capped.value
-    ? `unter den Top ${QUERY_LIST_CAP} Suchanfragen nach Klicks`
-    : "in dieser Liste",
+    ? t("searchConsole.queries.previewCapped", { cap: QUERY_LIST_CAP })
+    : t("searchConsole.queries.previewList"),
 );
 
 function openSaveGroup(event: Event) {
@@ -380,7 +431,7 @@ async function saveGroup(payload: {
       ),
     );
   } catch (error) {
-    saveGroupError.value = groupSaveErrorMessage(error);
+    saveGroupError.value = t(groupSaveErrorMessage(error));
   } finally {
     saveGroupPending.value = false;
   }
@@ -500,12 +551,12 @@ const groupedRows = computed(() => {
   const rows = groupsData.value.groups.map((group) => ({
     name: group.name,
     keywords: group.capped
-      ? `≥ ${formatInt(group.matchedQueryCount)}`
-      : formatInt(group.matchedQueryCount),
-    clicks: formatInt(group.clicks),
-    impressions: formatInt(group.impressions),
-    ctr: formatPct(group.ctr),
-    position: formatOptionalPosition(group.position),
+      ? `≥ ${formatInt(group.matchedQueryCount, locale.value)}`
+      : formatInt(group.matchedQueryCount, locale.value),
+    clicks: formatInt(group.clicks, locale.value),
+    impressions: formatInt(group.impressions, locale.value),
+    ctr: formatPct(group.ctr, locale.value),
+    position: formatOptionalPosition(group.position, locale.value),
     trend: group.change,
     to: groupPath(group),
     sortClicks: group.clicks,
@@ -546,15 +597,19 @@ const groupedRows = computed(() => {
       }
     }
     rows.push({
-      name: "Ungruppiert",
-      keywords: formatInt(ungrouped.length),
-      clicks: formatInt(clicks),
-      impressions: formatInt(impressions),
-      ctr: formatPct(impressions > 0 ? (clicks / impressions) * 100 : 0),
+      name: t("searchConsole.queries.ungrouped"),
+      keywords: formatInt(ungrouped.length, locale.value),
+      clicks: formatInt(clicks, locale.value),
+      impressions: formatInt(impressions, locale.value),
+      ctr: formatPct(
+        impressions > 0 ? (clicks / impressions) * 100 : 0,
+        locale.value,
+      ),
       position:
         weight > 0
           ? formatOptionalPosition(
               Math.round((weightedPosition / weight) * 100) / 100,
+              locale.value,
             )
           : "—",
       trend: null,
@@ -576,15 +631,15 @@ const groupedRows = computed(() => {
     .sort((a, b) => b.sortClicks - a.sortClicks);
 });
 
-const groupedColumns = [
-  { key: "name", label: "Gruppe", clip: true },
-  { key: "keywords", label: "Keywords", align: "right" as const },
-  { key: "clicks", label: "Klicks", align: "right" as const },
-  { key: "impressions", label: "Impressionen", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-  { key: "position", label: "Ø Position", align: "right" as const },
-  { key: "trend", label: "Veränderung (7 T)", align: "right" as const },
-];
+const groupedColumns = computed(() => [
+  { key: "name", label: t("exports.columns.group"), clip: true },
+  {
+    key: "keywords",
+    label: t("exports.columns.keywords"),
+    align: "right" as const,
+  },
+  ...figureColumns.value,
+]);
 
 const groupRowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" && row.to.length > 0 ? row.to : undefined;
@@ -592,10 +647,13 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader title="Suchanfragen" :description="description">
+    <RhPageHeader
+      :title="$t('nav.searchConsole.queries')"
+      :description="description"
+    >
       <template #actions>
         <AppPrototypeDateRangeFilter
-          label="Zeitraum"
+          :label="$t('gscPeriod.label')"
           :compare="performanceFilters.compare"
           :date-range="{
             start: performanceFilters.startDate,
@@ -609,7 +667,7 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
           :disabled="exportState !== 'ready'"
           @click="exportCsv"
         >
-          Export
+          {{ $t("searchConsole.export") }}
         </RhButton>
         <RhButton
           :disabled="saveGroupDraft.prefill === null"
@@ -618,14 +676,14 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
           "
           @click="openSaveGroup"
         >
-          Als Gruppe speichern
+          {{ $t("searchConsole.queries.saveAsGroup") }}
         </RhButton>
         <p
           v-if="saveGroupDraft.reason"
           id="save-group-reason"
           class="w-full text-right text-[13px] text-fg-2"
         >
-          {{ saveGroupDraft.reason }}
+          {{ $t(saveGroupDraft.reason) }}
         </p>
       </template>
     </RhPageHeader>
@@ -634,21 +692,23 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
       <!-- The search filters queries; the grouped table lists groups. -->
       <RhSearchField
         v-model="search"
-        label="Suchanfrage filtern"
+        :label="$t('searchConsole.queries.filter')"
         :disabled="groupByEnabled"
       />
       <RhButton
         v-if="activeView"
         variant="secondary"
-        :aria-label="`Filter entfernen: ${activeView.label}`"
+        :aria-label="
+          $t('listPages.pages.removeFilter', { filter: activeView.label })
+        "
         @click="clearView"
       >
         {{ activeView.label }} ✕
       </RhButton>
       <AppPrototypeSelectFilter
-        label="Land"
+        :label="$t('detail.common.country')"
         :model-value="performanceFilters.country"
-        :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+        :options="countryOptions"
         @update:model-value="updatePerformanceFilter('country', $event)"
       />
       <template #actions>
@@ -657,7 +717,7 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
           :aria-pressed="groupByEnabled"
           @click="toggleGroupBy"
         >
-          Gruppieren
+          {{ $t("searchConsole.queries.groupBy") }}
         </RhButton>
       </template>
     </RhFilterBar>
@@ -667,7 +727,9 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
         class="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl grid-cols-[minmax(0,1fr)] overflow-y-auto border-overlay-line bg-overlay pt-11"
         @close-auto-focus="onSaveGroupClosed"
       >
-        <DialogTitle class="sr-only">Als Gruppe speichern</DialogTitle>
+        <DialogTitle class="sr-only">
+          {{ $t("searchConsole.queries.saveAsGroup") }}
+        </DialogTitle>
         <AppKeywordGroupForm
           :queries="queries"
           :prefill="saveGroupPrefill"
@@ -679,7 +741,7 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
           @cancel="saveGroupOpen = false"
         />
         <DialogDescription class="text-[13px] text-fg-2">
-          Land und Zeitraum werden nicht in der Gruppe gespeichert.
+          {{ $t("searchConsole.queries.notSaved") }}
         </DialogDescription>
       </DialogContent>
     </Dialog>
@@ -696,7 +758,8 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
       :row-to="groupRowDestination"
       :sort-value-for="sortValueFor"
       :initial-sort="{ columnKey: 'clicks', direction: 'desc' }"
-      empty-text="Keine Gruppen."
+      :empty-text="$t('searchConsole.queries.noGroups')"
+      :labels="listLabels"
     >
       <template #cell-clicks="{ row }">
         <RhBarCell
@@ -705,12 +768,13 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
         />
       </template>
       <template #cell-trend="{ row }">
-        <AppRankDeltaCell :change="row.trend as number" />
+        <AppRankDeltaCell :change="row.trend as number" :locale="locale" />
       </template>
       <template v-if="capped && groupedState === 'ready'" #note>
         <p class="border-t border-line px-3.5 py-2.5 text-[13px] text-fg-2">
-          „Ungruppiert“ rechnet nur mit den Top {{ QUERY_LIST_CAP }}
-          Suchanfragen nach Klicks.
+          {{
+            $t("searchConsole.queries.ungroupedNote", { cap: QUERY_LIST_CAP })
+          }}
         </p>
       </template>
     </RhListTable>
@@ -729,7 +793,16 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
       :sort-value-for="sortValueFor"
       :initial-sort="{ columnKey: 'clicks', direction: 'desc' }"
       :empty-text="emptyText"
+      :labels="listLabels"
     >
+      <template #cell-query="{ row }">
+        <span class="flex items-center gap-2">
+          <span class="rh-clip rh-clip-min" :title="String(row.query)">
+            {{ row.query }}
+          </span>
+          <AppNewBadge v-if="row.isNew" />
+        </span>
+      </template>
       <template #cell-clicks="{ row }">
         <RhBarCell
           :value="String(row.clicks)"
@@ -747,7 +820,10 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
         </span>
       </template>
       <template #cell-trend="{ row }">
-        <AppRankDeltaCell :change="row.trend as NullableNumber" />
+        <AppRankDeltaCell
+          :change="row.trend as NullableNumber"
+          :locale="locale"
+        />
       </template>
     </RhListTable>
   </div>

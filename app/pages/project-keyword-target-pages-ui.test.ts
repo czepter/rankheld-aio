@@ -16,7 +16,9 @@ describe("keyword target page UI contract", () => {
     );
 
     expect(source).toContain("targetStatusLabel");
-    expect(source).toContain('{ key: "targetStatus", label: "Zielstatus"');
+    expect(source).toContain(
+      '{ key: "targetStatus", label: t("exports.columns.targetStatus")',
+    );
   });
 
   const rankingPages = () =>

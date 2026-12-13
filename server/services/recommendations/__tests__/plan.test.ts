@@ -247,11 +247,7 @@ describe("planCards", () => {
       existingOpen: [
         { id: 1, pageUrl: "/old", steps: [stored("shorten-title", "open")] },
       ],
-      candidates: [
-        candidate("/new1"),
-        candidate("/old"),
-        candidate("/new2"),
-      ],
+      candidates: [candidate("/new1"), candidate("/old"), candidate("/new2")],
     });
     expect(plan.map((entry) => [entry.kind, entry.pageUrl])).toEqual([
       ["insert", "/new1"],
@@ -306,5 +302,93 @@ describe("planCards", () => {
       entry?.kind === "update" &&
         entry.steps.find((step) => step.key === "query-in-title")?.doneAt,
     ).toBe("2026-12-09");
+  });
+
+  describe("retired steps", () => {
+    const card = (steps: StoredStep[]) => ({
+      id: 1,
+      pageUrl: "/a",
+      steps,
+    });
+    const candidate = (...results: JudgedStep[]) => ({
+      pageUrl: "/a",
+      candidate: "c",
+      judged: results,
+    });
+
+    it("dates a card by its real steps, not by an open retired one", () => {
+      const plan = planCards({
+        existingOpen: [
+          card([
+            stored("fix-inp", "open"),
+            stored("expand-content", "done", "2026-12-05"),
+          ]),
+        ],
+        candidates: [
+          candidate(judged("expand-content", evaluation(false, "2026-12-05"))),
+        ],
+      });
+      expect(plan).toHaveLength(1);
+      expect(plan[0]).toMatchObject({
+        kind: "update",
+        outcome: { state: "done", doneAt: "2026-12-05" },
+      });
+    });
+
+    it("deletes a card that holds nothing but a retired step", () => {
+      const plan = planCards({
+        existingOpen: [card([stored("fix-inp", "open")])],
+        candidates: [candidate()],
+      });
+      expect(plan).toEqual([{ kind: "delete", id: 1, pageUrl: "/a" }]);
+    });
+
+    it("keeps that card open when this run adds a real step", () => {
+      const plan = planCards({
+        existingOpen: [card([stored("fix-inp", "open")])],
+        candidates: [candidate(judged("expand-content", evaluation(true)))],
+      });
+      expect(plan[0]).toMatchObject({
+        kind: "update",
+        outcome: { state: "open", doneAt: null },
+      });
+    });
+
+    it("keeps a card with an open real step open", () => {
+      const plan = planCards({
+        existingOpen: [
+          card([stored("fix-inp", "open"), stored("expand-content", "open")]),
+        ],
+        candidates: [candidate(judged("expand-content", evaluation(true)))],
+      });
+      expect(plan[0]).toMatchObject({
+        kind: "update",
+        outcome: { state: "open" },
+      });
+    });
+
+    it("deletes a card that lost its page when only a retired step was done", () => {
+      const plan = planCards({
+        existingOpen: [card([stored("fix-inp", "done", "2026-11-01")])],
+        candidates: [],
+      });
+      expect(plan).toEqual([{ kind: "delete", id: 1, pageUrl: "/a" }]);
+    });
+
+    it("dates a card that lost its page by its real done steps only", () => {
+      const plan = planCards({
+        existingOpen: [
+          card([
+            stored("fix-inp", "done", "2026-12-09"),
+            stored("expand-content", "done", "2026-12-02"),
+          ]),
+        ],
+        candidates: [],
+      });
+      expect(plan[0]).toMatchObject({
+        kind: "update",
+        outcome: { state: "done", doneAt: "2026-12-02" },
+      });
+    });
   });
 });

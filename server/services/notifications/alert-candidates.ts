@@ -54,6 +54,7 @@ export async function loadAlertCandidates(
           serpKeywordIds,
           sinceDate,
           runDay,
+          projectId,
         ),
         serpTaskLogRepo.findOpenSerpKeywordIds(serpKeywordIds),
       ]);

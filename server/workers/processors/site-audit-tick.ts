@@ -1,3 +1,4 @@
+import { sweepStaleLighthouse } from "#server/services/audit/lighthouse";
 import {
   failSilentRuns,
   runDueAuditSchedules,
@@ -7,9 +8,10 @@ import { isBrowserlessConfigured } from "../lib/browserless";
 export async function processSiteAuditTick() {
   const now = new Date();
   const ended = await failSilentRuns(now);
+  const lighthouseFailed = await sweepStaleLighthouse(now);
   const due = await runDueAuditSchedules({
     now,
     renderAvailable: isBrowserlessConfigured(),
   });
-  return { ended, ...due };
+  return { ended, lighthouseFailed, ...due };
 }

@@ -24,6 +24,8 @@ const lighthouseResult = {
     "max-potential-fid": { numericValue: 90 },
     "server-response-time": { numericValue: 210 },
     "speed-index": { numericValue: 3100 },
+    "total-blocking-time": { numericValue: 340 },
+    interactive: { numericValue: 4800 },
   },
   categories: {
     performance: { score: 0.92 },
@@ -47,6 +49,9 @@ describe("extractBrowserlessPerformance", () => {
     expect(metrics.fid).toBe(90);
     expect(metrics.ttfb).toBe(210);
     expect(metrics.si).toBe(3100);
+    // Milliseconds, the lab metric for responsiveness.
+    expect(metrics.tbt).toBe(340);
+    expect(metrics.tti).toBe(4800);
     expect(metrics.cls).toBe(0.02);
 
     // 0–1 in the report, 0–100 in the integer `cwv_runs.*_score` columns.

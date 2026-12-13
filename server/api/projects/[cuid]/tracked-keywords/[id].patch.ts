@@ -4,6 +4,7 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 import { projectDomain } from "#server/services/serp/constants";
 import { getTrackedKeywordDetail } from "#server/services/serp/detail";
 import { updateTrackedKeyword } from "#server/services/serp/writes";
+import { hidingAmounts } from "#server/services/spend/owner-amounts";
 import { getProjectPerformanceDefaultDateRange } from "#server/utils/project-performance-filters";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
@@ -24,12 +25,14 @@ export default defineEventHandler(async (event) => {
       fetchFrequency?: string;
     }>(event);
 
-    const result = await updateTrackedKeyword(project.id, id as string, {
-      active: body?.active,
-      targetPageId: body?.targetPageId,
-      groupId: body?.groupId,
-      fetchFrequency: body?.fetchFrequency,
-    });
+    const result = await hidingAmounts(session.user.id, () =>
+      updateTrackedKeyword(project.id, id as string, {
+        active: body?.active,
+        targetPageId: body?.targetPageId,
+        groupId: body?.groupId,
+        fetchFrequency: body?.fetchFrequency,
+      }),
+    );
 
     if (!result.ok) {
       throw createError({ statusCode: 404, statusMessage: result.reason });

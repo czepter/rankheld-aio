@@ -9,6 +9,7 @@ import {
   type RhListLabels,
 } from "~/utils/rh-list";
 import type { SectionState } from "~/utils/section-state";
+import { localeTag } from "~/utils/locale-tag";
 
 /*
  * The card of a list page: the shared table, sliced into pages after sorting,
@@ -28,6 +29,7 @@ const props = withDefaults(
       align?: "left" | "right" | "center";
       ariaLabel?: string;
       clip?: boolean;
+      sortable?: boolean;
     }>;
     rows: Array<Record<string, TableCellValue>>;
     state: SectionState;
@@ -93,7 +95,9 @@ watch(
 
 const rangeText = computed(() => {
   const { from, to } = pageRange(page.value, props.rows.length, props.pageSize);
-  const total = props.totalText ?? props.rows.length.toLocaleString("de-DE");
+  const total =
+    props.totalText ??
+    props.rows.length.toLocaleString(localeTag(props.labels.locale ?? "de"));
   return props.labels.range(from, to, total);
 });
 </script>
@@ -104,6 +108,8 @@ const rangeText = computed(() => {
     :class="$attrs.class"
     :data-section-state="state"
   >
+    <!-- What belongs to the list and stands above its table. -->
+    <slot name="top" />
     <!-- Positioned: the sort button's `sr-only` text is absolute, and a scroll
          box only holds such an element if it is its containing block. Without
          this the whole page scrolls sideways. -->
@@ -118,6 +124,8 @@ const rangeText = computed(() => {
         :empty-role="state === 'failed' ? 'alert' : undefined"
         :page-size="pageSize || undefined"
         :page="page"
+        :sort-ascending-label="labels.sortAscending"
+        :sort-descending-label="labels.sortDescending"
         @sort-change="requestedPage = 1"
       >
         <template v-for="(_, name) in $slots" #[name]="slotProps">

@@ -156,6 +156,19 @@ export async function findById(pageId: number): Promise<PageRow | null> {
   return rows[0] ?? null;
 }
 
+/** A project's page by its public id. */
+export async function findByProjectAndCuid(
+  projectId: number,
+  cuid: string,
+): Promise<PageRow | null> {
+  const rows = await db
+    .select()
+    .from(pages)
+    .where(and(eq(pages.projectId, projectId), eq(pages.cuid, cuid)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
 /**
  * ADDITIVE (sub-project 5): a single project page by exact url match. Moved
  * verbatim from the identical `db.query.pages.findFirst({ where: and(eq(
@@ -174,6 +187,29 @@ export async function findByProjectAndUrl(
   return rows[0] ?? null;
 }
 
+export async function listRefsByUrls(
+  projectId: number,
+  urls: string[],
+): Promise<{ id: number; cuid: string; url: string }[]> {
+  if (urls.length === 0) return [];
+  return db
+    .select({ id: pages.id, cuid: pages.cuid, url: pages.url })
+    .from(pages)
+    .where(and(eq(pages.projectId, projectId), inArray(pages.url, urls)));
+}
+
+/** A project's pages by cuid; a cuid of another project matches nothing. */
+export async function findByProjectAndCuids(
+  projectId: number,
+  cuids: string[],
+): Promise<PageRow[]> {
+  if (cuids.length === 0) return [];
+  return db
+    .select()
+    .from(pages)
+    .where(and(eq(pages.projectId, projectId), inArray(pages.cuid, cuids)));
+}
+
 /**
  * ADDITIVE (sub-project 5): inserts a newly discovered page. Moved verbatim
  * from the identical `db.insert(pages).values({ projectId, url,
@@ -189,6 +225,11 @@ export type NewPageInsert = {
 
 export async function insertPage(values: NewPageInsert): Promise<void> {
   await db.insert(pages).values(values).execute();
+}
+
+/** Like `insertPage`, for a caller that may race the page discovery. */
+export async function insertPageIfAbsent(values: NewPageInsert): Promise<void> {
+  await db.insert(pages).values(values).onConflictDoNothing().execute();
 }
 
 /**
@@ -1383,4 +1424,21 @@ export async function countNotInAnySitemap(
   `)) as unknown as { count: number; exampleUrl: string | null }[];
 
   return rows[0] ?? { count: 0, exampleUrl: null };
+}
+
+/**
+ * The URLs of some of a project's pages, by id. An id of another project's
+ * page is absent from the result, as one that does not exist.
+ */
+export async function findUrlsByIds(
+  projectId: number,
+  pageIds: number[],
+): Promise<string[]> {
+  if (pageIds.length === 0) return [];
+  const rows = await db
+    .select({ url: pages.url })
+    .from(pages)
+    .where(and(eq(pages.projectId, projectId), inArray(pages.id, pageIds)))
+    .orderBy(asc(pages.url));
+  return rows.map((row) => row.url);
 }

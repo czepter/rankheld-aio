@@ -7,13 +7,7 @@ import {
 } from "~~/shared/utils/serp-fetch-frequency";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 import { ServiceError } from "#server/services/errors";
-import { planAddKeywords } from "./add-plan";
-import {
-  addRowsChange,
-  assertWithinBudget,
-  checkSerpBudget,
-  withBudgetLock,
-} from "./budget";
+import { withOwnerLock } from "./budget";
 import type { SerpKeywordUnitInput } from "./constants";
 import { resolveTrackingInput } from "./tracking-defaults";
 
@@ -120,9 +114,7 @@ export async function recomputeSerpKeywordFrequency(
  *
  * Whatever `opts` leaves out is filled from the project's defaults, then the
  * owner's account defaults, then the system defaults (see
- * `resolveTrackingInput`). When the owner has a monthly SERP budget and the new
- * keywords would push the forecast over it, this throws `ServiceError(409)`
- * before writing anything.
+ * `resolveTrackingInput`).
  */
 export async function createTrackedKeywords(
   projectId: number,
@@ -136,7 +128,7 @@ export async function createTrackedKeywords(
 ): Promise<CreateTrackedKeywordsResult> {
   const owner = await projectRepo.findTrackingContextById(projectId);
   if (!owner) throw new ServiceError(404, "Project not found");
-  return withBudgetLock(
+  return withOwnerLock(
     projectId,
     () => createTrackedKeywordsLocked(projectId, owner, keywords, opts),
     { userId: owner.userId },
@@ -155,21 +147,6 @@ async function createTrackedKeywordsLocked(
   },
 ): Promise<CreateTrackedKeywordsResult> {
   const { unit, fetchFrequency } = await resolveTrackingInput(owner, opts);
-
-  assertWithinBudget(
-    await checkSerpBudget(
-      projectId,
-      async () => {
-        const plan = await planAddKeywords(
-          { ...owner, id: projectId },
-          keywords,
-          opts,
-        );
-        return addRowsChange(plan.newKeywords, plan.unit, plan.fetchFrequency);
-      },
-      { userId: owner.userId },
-    ),
-  );
 
   let created = 0;
   let skipped = 0;

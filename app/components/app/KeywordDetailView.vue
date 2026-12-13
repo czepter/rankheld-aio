@@ -32,7 +32,8 @@ const props = defineProps<{ source: KeywordDetailSource; routeId: string }>();
 
 const route = useRoute();
 const localePath = useLocalePath();
-const { t } = useI18n();
+const { $toast } = useNuxtApp();
+const { t, locale } = useI18n();
 const projectId = route.params.project as string;
 const base = `/api/projects/${encodeURIComponent(projectId)}`;
 const headers = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
@@ -83,8 +84,17 @@ const ownProfiles = useAsyncData(`own-profiles:${projectId}`, () =>
   })),
 );
 
+/* Recognises the project in the local pack; without it that block stays
+   "not recorded". */
+const businessName = useAsyncData(`google-business-name:${projectId}`, () =>
+  $fetch<{ name: string | null }>(`${base}/google-business-name`, {
+    headers,
+  }).catch(() => ({ name: null })),
+);
+
 const projectData = await useProjectData();
 await Promise.all([
+  businessName,
   pageOptions,
   groupOptions,
   countries,
@@ -92,6 +102,9 @@ await Promise.all([
   ownProfiles,
 ]);
 const ownProfileUrls = computed(() => ownProfiles.data.value?.urls ?? []);
+const googleBusinessName = computed(
+  () => businessName.data.value?.name ?? null,
+);
 
 const detail = computed(() => ranking.detail.value ?? null);
 const snapshot = computed(() => ranking.snapshot.value ?? null);
@@ -328,6 +341,7 @@ const baseKpis = computed(() =>
     snapshot: snapshot.value,
     row: gscRow.value,
     deltas: queryDetail.value?.deltas ?? null,
+    locale: locale.value,
   }),
 );
 
@@ -424,8 +438,10 @@ async function onTrackCompetitor(domain: string) {
   try {
     await $fetch(`${base}/competitors`, { method: "POST", body: { domain } });
     await Promise.all([ranking.refresh(), competitorList.refresh()]);
+    $toast.success(t("serp.competitors.added", { domain }));
   } catch {
     trackCompetitorError.value = t("serp.detail.snapshot.trackCompetitorError");
+    $toast.error(t("serp.detail.snapshot.trackCompetitorError"));
   }
 }
 
@@ -452,7 +468,7 @@ const relatedFacts = computed<RhFact[]>(() =>
         )
       : undefined,
     value: t("detail.keyword.rail.shortPosition", {
-      position: formatAveragePosition(row.position),
+      position: formatAveragePosition(row.position, locale.value),
     }),
   })),
 );
@@ -463,6 +479,7 @@ const periodFacts = computed(() =>
     detail: detail.value,
     snapshot: snapshot.value,
     coverage: showQuery.value ? queryDetail.value!.coverage : null,
+    locale: locale.value,
   }),
 );
 
@@ -475,7 +492,7 @@ const dataFacts = computed<RhFact[]>(() => {
       facts.push({
         key,
         label: t(`detail.keyword.facts.${key}`),
-        value: formatIsoDay(value),
+        value: formatIsoDay(value, locale.value),
       });
     }
   };
@@ -649,6 +666,15 @@ const canEditTargetPage = computed(
         @retry="failure.retry()"
       />
 
+      <AppKeywordDetailBlocks
+        v-if="detail && snapshot"
+        class="mt-[22px]"
+        :snapshot="snapshot"
+        :own-profile-urls="ownProfileUrls"
+        :business-name="googleBusinessName"
+        :ai-overview-days="detail.aiOverview"
+      />
+
       <AppDetailChartCard
         v-model:metric="chartMetric"
         :metric-switch="metricSwitch"
@@ -684,6 +710,7 @@ const canEditTargetPage = computed(
               :keyword="detail.keyword"
               :ai-overview-days="detail.aiOverview"
               :own-profile-urls="ownProfileUrls"
+              :business-name="googleBusinessName"
               @track-competitor="onTrackCompetitor"
             />
             <AppDetailState

@@ -89,6 +89,29 @@ export async function listByProject(
     .where(eq(trackedKeywords.projectId, projectId));
 }
 
+/** Keywords assigned to one of these pages, active ones first, then oldest. */
+export async function listByTargetPageIds(
+  projectId: number,
+  pageIds: number[],
+): Promise<{ pageId: number; keyword: string }[]> {
+  if (pageIds.length === 0) return [];
+  const rows = await db
+    .select({
+      pageId: trackedKeywords.targetPageId,
+      keyword: trackedKeywords.keyword,
+    })
+    .from(trackedKeywords)
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        inArray(trackedKeywords.targetPageId, pageIds),
+      ),
+    )
+    .orderBy(desc(trackedKeywords.active), asc(trackedKeywords.id));
+
+  return rows.map((row) => ({ pageId: row.pageId!, keyword: row.keyword }));
+}
+
 /** Every tracked keyword (active or not) over the given projects, one query. */
 export async function listByProjectIds(
   projectIds: readonly number[],
@@ -305,6 +328,55 @@ export async function listProjectIdsBySerpKeywordId(
     .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
 }
 
+/**
+ * Projects that actively track each of the given units, right now. Consumed by
+ * the cost ledger when a task is posted: every project listed here is charged
+ * for the task. A paused tracking is not listed.
+ */
+export async function listActiveTrackersBySerpKeywordIds(
+  serpKeywordIds: number[],
+): Promise<{ serpKeywordId: number; projectId: number }[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .selectDistinct({
+      serpKeywordId: trackedKeywords.serpKeywordId,
+      projectId: trackedKeywords.projectId,
+    })
+    .from(trackedKeywords)
+    .where(
+      and(
+        inArray(trackedKeywords.serpKeywordId, serpKeywordIds),
+        eq(trackedKeywords.active, true),
+      ),
+    );
+}
+
+/**
+ * Projects that actively track a keyword in one location and language, on any
+ * device. A search-volume task covers exactly these.
+ */
+export async function listActiveTrackersByKeywordUnit(
+  unit: { locationCode: number; languageCode: string },
+  normalizedKeywords: string[],
+): Promise<{ normalizedKeyword: string; projectId: number }[]> {
+  if (normalizedKeywords.length === 0) return [];
+  return db
+    .selectDistinct({
+      normalizedKeyword: serpKeywords.normalizedKeyword,
+      projectId: trackedKeywords.projectId,
+    })
+    .from(trackedKeywords)
+    .innerJoin(serpKeywords, eq(trackedKeywords.serpKeywordId, serpKeywords.id))
+    .where(
+      and(
+        eq(serpKeywords.locationCode, unit.locationCode),
+        eq(serpKeywords.languageCode, unit.languageCode),
+        inArray(serpKeywords.normalizedKeyword, normalizedKeywords),
+        eq(trackedKeywords.active, true),
+      ),
+    );
+}
+
 export async function listWithProjectBySerpKeywordId(
   serpKeywordId: number,
 ): Promise<TrackedKeywordWithProjectRow[]> {
@@ -458,6 +530,13 @@ export async function listRankStates(
   now: Date = new Date(),
 ): Promise<TrackedKeywordRankState[]> {
   const own = ownItem(domain.toLowerCase());
+  // A day the project was not charged for is hidden from it, here as in every
+  // other project-scoped read of the stored SERPs (`serp_day_withheld`).
+  const notWithheld = sql`NOT EXISTS (
+    SELECT 1 FROM serp_day_withheld w
+    WHERE w.project_id = ${projectId}
+      AND w.serp_keyword_id = r.serp_keyword_id
+      AND w.date = r.date)`;
   // A literal lower bound lets the planner leave old chunks out.
   const since = subtractDaysIso(
     now.toISOString().slice(0, 10),
@@ -483,6 +562,7 @@ export async function listRankStates(
       WHERE r.serp_keyword_id = t.serp_keyword_id
         AND r.date >= ${since}::date
         AND jsonb_array_length(r.items) > 0
+        AND ${notWithheld}
       ORDER BY r.date DESC LIMIT 1
     ) cur ON true
     LEFT JOIN LATERAL (
@@ -490,6 +570,7 @@ export async function listRankStates(
       WHERE r.serp_keyword_id = t.serp_keyword_id AND r.date < cur.date
         AND r.date >= ${since}::date
         AND jsonb_array_length(r.items) > 0
+        AND ${notWithheld}
       ORDER BY r.date DESC LIMIT 1
     ) prev ON true
     LEFT JOIN LATERAL (
@@ -497,6 +578,7 @@ export async function listRankStates(
       WHERE r.serp_keyword_id = t.serp_keyword_id AND r.date <= cur.date - 7
         AND r.date >= ${since}::date
         AND jsonb_array_length(r.items) > 0
+        AND ${notWithheld}
       ORDER BY r.date DESC LIMIT 1
     ) wk ON true
     LEFT JOIN LATERAL (
@@ -516,4 +598,97 @@ export async function listRankStates(
   `);
 
   return rows as unknown as TrackedKeywordRankState[];
+}
+
+/**
+ * The normalised keywords, out of `normalizedKeywords`, that this project
+ * tracks in this market (any device, paused or not). One query per 1,000
+ * keywords. A tracking that RANKH-47 archives will need `archived_at IS NULL`
+ * here: this is the one place that decides "tracked" for keyword research.
+ */
+export async function listTrackedInMarket(
+  projectId: number,
+  locationCode: number,
+  languageCode: string,
+  normalizedKeywords: string[],
+): Promise<Set<string>> {
+  const tracked = new Set<string>();
+  for (let i = 0; i < normalizedKeywords.length; i += 1000) {
+    const rows = await db
+      .selectDistinct({ normalizedKeyword: serpKeywords.normalizedKeyword })
+      .from(trackedKeywords)
+      .innerJoin(
+        serpKeywords,
+        eq(serpKeywords.id, trackedKeywords.serpKeywordId),
+      )
+      .where(
+        and(
+          eq(trackedKeywords.projectId, projectId),
+          eq(serpKeywords.locationCode, locationCode),
+          eq(serpKeywords.languageCode, languageCode),
+          inArray(
+            serpKeywords.normalizedKeyword,
+            normalizedKeywords.slice(i, i + 1000),
+          ),
+        ),
+      );
+    for (const row of rows) tracked.add(row.normalizedKeyword);
+  }
+  return tracked;
+}
+
+/**
+ * The distinct (keyword, market) pairs of a project's trackings, any device:
+ * the whole project, or the trackings with the given ids (ids of another
+ * project match nothing). The source of the tracked metric refresh (RANKH-50).
+ * RANKH-47 archives trackings with `archived_at`; archived ones are not
+ * refreshed, so `AND t.archived_at IS NULL` joins here with that column.
+ */
+export async function listMarketKeys(
+  projectId: number,
+  ids: number[] | null,
+): Promise<
+  { normalizedKeyword: string; locationCode: number; languageCode: string }[]
+> {
+  const select = {
+    normalizedKeyword: serpKeywords.normalizedKeyword,
+    locationCode: serpKeywords.locationCode,
+    languageCode: serpKeywords.languageCode,
+  };
+  if (ids === null) {
+    return db
+      .selectDistinct(select)
+      .from(trackedKeywords)
+      .innerJoin(
+        serpKeywords,
+        eq(serpKeywords.id, trackedKeywords.serpKeywordId),
+      )
+      .where(eq(trackedKeywords.projectId, projectId));
+  }
+  const keys = new Map<
+    string,
+    { normalizedKeyword: string; locationCode: number; languageCode: string }
+  >();
+  for (let i = 0; i < ids.length; i += 5000) {
+    const rows = await db
+      .selectDistinct(select)
+      .from(trackedKeywords)
+      .innerJoin(
+        serpKeywords,
+        eq(serpKeywords.id, trackedKeywords.serpKeywordId),
+      )
+      .where(
+        and(
+          eq(trackedKeywords.projectId, projectId),
+          inArray(trackedKeywords.id, ids.slice(i, i + 5000)),
+        ),
+      );
+    for (const row of rows) {
+      keys.set(
+        `${row.locationCode}|${row.languageCode}|${row.normalizedKeyword}`,
+        row,
+      );
+    }
+  }
+  return [...keys.values()];
 }

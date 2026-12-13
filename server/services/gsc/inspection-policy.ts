@@ -1,3 +1,8 @@
+import {
+  isUrlInProperty,
+  propertyTypeOf,
+} from "~~/shared/utils/gsc-property-match";
+
 /**
  * Which pages the URL Inspection API is spent on. Google allows 2000
  * inspections a day and 600 a minute per property; the budget leaves room for
@@ -27,17 +32,7 @@ export function urlBelongsToProperty(
   pageUrl: string,
   propertyUrl: string,
 ): boolean {
-  if (propertyUrl.startsWith("sc-domain:")) {
-    const domain = propertyUrl.slice("sc-domain:".length).toLowerCase();
-    let host: string;
-    try {
-      host = new URL(pageUrl).hostname.toLowerCase();
-    } catch {
-      return false;
-    }
-    return host === domain || host.endsWith(`.${domain}`);
-  }
-  return pageUrl.startsWith(propertyUrl);
+  return isUrlInProperty(pageUrl, propertyUrl, propertyTypeOf(propertyUrl));
 }
 
 export type InspectionCandidate = {

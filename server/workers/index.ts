@@ -13,24 +13,35 @@ import { processGscBackfill } from "./processors/gsc-backfill";
 import { processGscFreshnessProbe } from "./processors/gsc-freshness-probe";
 import { processGscSiteHealth } from "./processors/gsc-site-health";
 import { processGscIncremental } from "./processors/gsc-incremental";
+import { processGaBackfill } from "./processors/ga-backfill";
+import { processGaIncremental } from "./processors/ga-incremental";
 import { processPageDiscovery } from "./processors/page-discovery";
 import { processRenderingDetection } from "./processors/rendering-detect";
 import { processPageStatusCheck } from "./processors/page-status-check";
 import { processCwvOnDiscovery } from "./processors/cwv-on-discovery";
 import { processCwvScheduled } from "./processors/cwv-scheduled";
+import { processBrandRollup } from "./processors/brand-rollup";
 import { processUnassignedKeywordDerive } from "./processors/unassigned-keyword-derive";
 import { processT2Derive } from "./processors/t2-derive";
 import { processOnpageRollup } from "./processors/onpage-rollup";
 import { processRankingSummary } from "./processors/ranking-summary";
 import { processRankingAlerts } from "./processors/ranking-alerts";
 import { processRecommendations } from "./processors/recommendations";
+import { processSearchOpportunities } from "./processors/search-opportunities";
 import { processCacheWarm } from "./processors/cache-warm";
 import { processSerpEnqueue } from "./processors/serp-enqueue";
 import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
 import { processDataForSeoLocationsSync } from "./processors/dataforseo-locations-sync";
 import { processSerpReconcile } from "./processors/serp-reconcile";
+import { processSerpPreviewImport } from "./processors/serp-preview-import";
 import { processSiteAudit } from "./processors/site-audit";
 import { processSiteAuditTick } from "./processors/site-audit-tick";
+import { processDailyMaintenance } from "./processors/daily-maintenance";
+import { processKeywordMetricsRefresh } from "./processors/keyword-metrics-refresh";
+import { processAuditLighthouse } from "./processors/audit-lighthouse";
+import { processIndexNowAutoSubmit } from "./processors/indexnow-auto-submit";
+import { processBacklinkArchive } from "./processors/backlink-archive";
+import { processDomainWatch } from "./processors/domain-watch";
 import { MAX_RESUMES, maxConcurrentRuns } from "#server/services/audit/limits";
 import {
   scheduleDailyPageDiscovery,
@@ -48,6 +59,11 @@ import {
   scheduleSerpReconcile,
   scheduleDailySiteAuditTick,
   scheduleGscSiteHealth,
+  scheduleDailyMaintenance,
+  scheduleGaIncremental,
+  scheduleDailySearchOpportunities,
+  scheduleDailyBacklinkArchive,
+  scheduleDailyDomainWatch,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -74,6 +90,10 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("gsc-site-health", processGscSiteHealth, 2));
 
+  queueWorkers.push(createWorker("ga-backfill", processGaBackfill, 1));
+
+  queueWorkers.push(createWorker("ga-incremental", processGaIncremental, 2));
+
   queueWorkers.push(createWorker("page-discovery", processPageDiscovery, 4));
 
   queueWorkers.push(
@@ -98,6 +118,8 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("t2-derive", processT2Derive, 4));
 
+  queueWorkers.push(createWorker("brand-rollup", processBrandRollup, 1));
+
   queueWorkers.push(createWorker("onpage-rollup", processOnpageRollup, 1));
 
   queueWorkers.push(createWorker("ranking-summary", processRankingSummary, 1));
@@ -105,6 +127,10 @@ export async function startWorkers() {
   queueWorkers.push(createWorker("ranking-alerts", processRankingAlerts, 1));
 
   queueWorkers.push(createWorker("recommendations", processRecommendations, 2));
+
+  queueWorkers.push(
+    createWorker("search-opportunities", processSearchOpportunities, 2),
+  );
 
   queueWorkers.push(createWorker("cache-warm", processCacheWarm, 4));
 
@@ -122,6 +148,10 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("serp-reconcile", processSerpReconcile, 1));
 
+  queueWorkers.push(
+    createWorker("serp-preview-import", processSerpPreviewImport, 2),
+  );
+
   queueWorkers.push();
 
   // A run counts its own resumes, so BullMQ must keep redelivering it.
@@ -132,6 +162,25 @@ export async function startWorkers() {
   );
 
   queueWorkers.push(createWorker("site-audit-tick", processSiteAuditTick, 1));
+
+  queueWorkers.push(
+    createWorker("keyword-metrics-refresh", processKeywordMetricsRefresh, 2),
+  );
+
+  queueWorkers.push(createWorker("maintenance", processDailyMaintenance, 1));
+  // One at a time, like every browser call of this worker (one browser slot).
+  queueWorkers.push(
+    createWorker("audit-lighthouse", processAuditLighthouse, 1),
+  );
+
+  queueWorkers.push(
+    createWorker("indexnow-auto-submit", processIndexNowAutoSubmit, 1),
+  );
+
+  queueWorkers.push(
+    createWorker("backlink-archive", processBacklinkArchive, 2),
+  );
+  queueWorkers.push(createWorker("domain-watch", processDomainWatch, 2));
 
   log.info({ workers: queueWorkers.length }, "queue processors registered");
 
@@ -168,6 +217,16 @@ export async function startWorkers() {
     cronJobs.push(siteAuditCron);
     const gscSiteHealthCron = await scheduleGscSiteHealth();
     cronJobs.push(gscSiteHealthCron);
+    const maintenanceCron = await scheduleDailyMaintenance();
+    cronJobs.push(maintenanceCron);
+    const gaIncrementalCron = await scheduleGaIncremental();
+    cronJobs.push(gaIncrementalCron);
+    const searchOpportunitiesCron = await scheduleDailySearchOpportunities();
+    cronJobs.push(searchOpportunitiesCron);
+    const backlinkArchiveCron = await scheduleDailyBacklinkArchive();
+    cronJobs.push(backlinkArchiveCron);
+    const domainWatchCron = await scheduleDailyDomainWatch();
+    cronJobs.push(domainWatchCron);
     log.info({ schedules: cronJobs.length }, "cron schedules registered");
   } catch (error) {
     log.error({ err: error }, "failed to set up cron schedules");

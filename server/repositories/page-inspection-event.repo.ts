@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { pageInspectionEvents } from "#server/db/schema.postgres";
@@ -7,11 +7,109 @@ export type PageInspectionEventRow = typeof pageInspectionEvents.$inferSelect;
 export type PageInspectionEventInsert =
   typeof pageInspectionEvents.$inferInsert;
 
+/**
+ * A stored inspection without `raw`, Google's whole answer: it is kept for
+ * later reading, can be large, and no list or history needs it.
+ */
+export type PageInspectionRecordRow = Omit<PageInspectionEventRow, "raw">;
+
+const { raw: _raw, ...recordColumns } = getTableColumns(pageInspectionEvents);
+
 /** Appends one inspection (or one failed attempt) to a page's history. */
 export async function insertInspection(
   values: PageInspectionEventInsert,
 ): Promise<void> {
   await db.insert(pageInspectionEvents).values(values);
+}
+
+/** Appends one inspection and returns the stored row. */
+export async function insertInspectionReturning(
+  values: PageInspectionEventInsert,
+): Promise<PageInspectionRecordRow> {
+  const [row] = await db
+    .insert(pageInspectionEvents)
+    .values(values)
+    .returning(recordColumns);
+  return row!;
+}
+
+/**
+ * The successful inspections of one page, newest first: its history. Failed
+ * attempts carry no reading and are left out.
+ */
+export async function listHistoryForPage(
+  pageId: number,
+  limit: number,
+): Promise<PageInspectionRecordRow[]> {
+  return db
+    .select(recordColumns)
+    .from(pageInspectionEvents)
+    .where(
+      and(
+        eq(pageInspectionEvents.pageId, pageId),
+        sql`${pageInspectionEvents.errorMessage} is null`,
+      ),
+    )
+    .orderBy(desc(pageInspectionEvents.capturedAt))
+    .limit(limit);
+}
+
+/** The newest successful inspections of a project, any page, newest first. */
+export async function listRecentForProject(
+  projectId: number,
+  limit: number,
+): Promise<PageInspectionRecordRow[]> {
+  return db
+    .select(recordColumns)
+    .from(pageInspectionEvents)
+    .where(
+      and(
+        eq(pageInspectionEvents.projectId, projectId),
+        sql`${pageInspectionEvents.errorMessage} is null`,
+      ),
+    )
+    .orderBy(desc(pageInspectionEvents.capturedAt))
+    .limit(limit);
+}
+
+export type LatestVerdictRow = {
+  pageId: number;
+  verdict: string | null;
+  capturedAt: Date;
+};
+
+/** How far back the pages list looks for a page's latest inspection. */
+export const LATEST_VERDICT_LOOKBACK_DAYS = 90;
+
+/**
+ * Per page, the verdict of its newest successful inspection within the last
+ * `LATEST_VERDICT_LOOKBACK_DAYS`: one `DISTINCT ON` pass. A page not
+ * inspected in that time has no row. Bounded below because
+ * `page_inspection_events` is a hypertable.
+ */
+export async function listLatestVerdictsForProject(
+  projectId: number,
+  now: Date = new Date(),
+): Promise<LatestVerdictRow[]> {
+  const rows = await db.execute<{
+    page_id: number;
+    verdict: string | null;
+    captured_ms: number;
+  }>(sql`
+    select distinct on (e.page_id)
+      e.page_id, e.verdict,
+      (extract(epoch from e.captured_at) * 1000)::float8 as captured_ms
+    from page_inspection_events e
+    where e.project_id = ${projectId}
+      and e.captured_at >= ${new Date(now.getTime() - LATEST_VERDICT_LOOKBACK_DAYS * 86_400_000).toISOString()}::timestamptz
+      and e.error_message is null
+    order by e.page_id, e.captured_at desc
+  `);
+  return rows.map((row) => ({
+    pageId: Number(row.page_id),
+    verdict: row.verdict,
+    capturedAt: new Date(Number(row.captured_ms)),
+  }));
 }
 
 /** A page of a project with what the inspection policy needs to rank it. */
@@ -96,9 +194,9 @@ export async function findLatestForPage(
 export async function findLatestSuccessfulForPage(
   pageId: number,
   lookbackFrom: Date,
-): Promise<PageInspectionEventRow | null> {
+): Promise<PageInspectionRecordRow | null> {
   const [row] = await db
-    .select()
+    .select(recordColumns)
     .from(pageInspectionEvents)
     .where(
       and(

@@ -19,9 +19,9 @@ describe("AI overview block", () => {
   });
 
   it("reads like the design", () => {
-    expect(germanT("serp.detail.snapshot.aiOverview.cites", { count: 5 }, 5)).toBe(
-      "zitiert 5 Quellen",
-    );
+    expect(
+      germanT("serp.detail.snapshot.aiOverview.cites", { count: 5 }, 5),
+    ).toBe("zitiert 5 Quellen");
     expect(
       germanT("serp.detail.snapshot.aiOverview.days", { on: 21, total: 30 }),
     ).toBe("an 21 von 30 Tagen");
@@ -45,7 +45,9 @@ describe("ads block", () => {
   });
 
   it("reads like the design", () => {
-    expect(germanT("serp.detail.snapshot.ads.top", { count: 3 })).toBe("3 oben");
+    expect(germanT("serp.detail.snapshot.ads.top", { count: 3 })).toBe(
+      "3 oben",
+    );
     expect(germanT("serp.detail.snapshot.ads.bottom", { count: 2 })).toBe(
       "2 unten",
     );
@@ -77,18 +79,18 @@ describe("snapshot header lines", () => {
         labels: "Website, Instagram",
       }),
     ).toBe("du × 2 · Website, Instagram");
-    expect(germanT("serp.detail.snapshot.profileTag", { label: "Instagram" })).toBe(
-      "Du · Instagram",
-    );
+    expect(
+      germanT("serp.detail.snapshot.profileTag", { label: "Instagram" }),
+    ).toBe("Du · Instagram");
     expect(germanT("serp.detail.snapshot.pagePlace", { rank: 10 })).toBe(
       "Stelle 10",
     );
   });
 
   it("answers the question summary of the in-list block", () => {
-    expect(germanT("serp.detail.snapshot.featureBlock.questions", { count: 4 }, 4)).toBe(
-      "4 Fragen",
-    );
+    expect(
+      germanT("serp.detail.snapshot.featureBlock.questions", { count: 4 }, 4),
+    ).toBe("4 Fragen");
   });
 });
 
@@ -114,14 +116,15 @@ describe("rail: questions and related searches", () => {
   });
 
   it("creates the keyword with this keyword's device, location and language", () => {
-    expect(related).toContain("/tracked-keywords");
-    expect(related).toContain('method: "POST"');
+    /* The write is the paid step every keyword form uses. */
+    expect(related).toContain("useAddKeywordsPaid(");
     expect(related).toContain("device: props.detail.device");
     expect(related).toContain("locationCode: props.detail.locationCode");
     expect(related).toContain("languageCode: props.detail.languageCode");
-    expect(related).not.toContain("fetchFrequency");
+    /* The server resolves the frequency: the body names none. */
+    expect(related).not.toContain("fetchFrequency:");
     expect(related).toContain('emit("tracked")');
-    expect(related).toContain("$toast.error");
+    expect(related).toContain("<AppAddKeywordsConfirm");
   });
 
   it("is wired into the detail page", () => {
@@ -129,7 +132,7 @@ describe("rail: questions and related searches", () => {
     expect(view).toContain("<AppKeywordDetailQuestions");
     expect(view).toContain("<AppKeywordDetailRelatedSearches");
     expect(view).toContain('@tracked="trackedList.refresh()"');
-    expect(view).toContain(":ai-overview-days=\"detail.aiOverview\"");
+    expect(view).toContain(':ai-overview-days="detail.aiOverview"');
     expect(view).toContain("/own-profiles");
   });
 });
@@ -142,7 +145,9 @@ describe("SERP features rail", () => {
     expect(features).toContain("snapshot?.adsPresent");
     expect(features).toContain("namedAbsentFeatures");
     expect(badge).toContain("serp.detail.noFeature");
-    expect(germanT("serp.detail.noFeature.ai_overview")).toBe("keine KI-Übersicht");
+    expect(germanT("serp.detail.noFeature.ai_overview")).toBe(
+      "keine KI-Übersicht",
+    );
     expect(germanT("serp.detail.noFeature.paid")).toBe("keine Anzeigen");
   });
 });

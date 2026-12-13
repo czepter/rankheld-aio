@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { keywordSearchVolume, serpKeywords } from "#server/db/schema.postgres";
@@ -139,6 +139,8 @@ export type PendingVolumeUnitRow = {
   normalizedKeyword: string;
   locationCode: number;
   languageCode: string;
+  /** The units behind this keyword/location/language: what a follow-up job names. */
+  serpKeywordIds: number[];
 };
 
 /**
@@ -155,11 +157,12 @@ export async function selectPendingVolumeUnits(
 ): Promise<PendingVolumeUnitRow[]> {
   const monthStart = sql`date_trunc('month', now())`;
 
-  return db
-    .selectDistinct({
+  const rows = await db
+    .select({
       normalizedKeyword: serpKeywords.normalizedKeyword,
       locationCode: serpKeywords.locationCode,
       languageCode: serpKeywords.languageCode,
+      serpKeywordIds: sql<number[]>`array_agg(distinct ${serpKeywords.id})`,
     })
     .from(serpKeywords)
     .leftJoin(
@@ -183,7 +186,16 @@ export async function selectPendingVolumeUnits(
           ? inArray(serpKeywords.id, serpKeywordIds)
           : undefined,
       ),
+    )
+    .groupBy(
+      serpKeywords.normalizedKeyword,
+      serpKeywords.locationCode,
+      serpKeywords.languageCode,
     );
+  return rows.map((row) => ({
+    ...row,
+    serpKeywordIds: row.serpKeywordIds.map(Number),
+  }));
 }
 
 /**
@@ -235,6 +247,82 @@ export async function updateLastEnqueuedAtByIds(
     .update(serpKeywords)
     .set({ lastEnqueuedAt: timestamp })
     .where(inArray(serpKeywords.id, ids));
+}
+
+/**
+ * Clears the `last_enqueued_at` stamp of units whose post got no answer and
+ * whose result never turned up, so the next scheduled run measures them again.
+ *
+ * A stamp is cleared only when it is older than `olderThan` and nothing came of
+ * it: no result was imported since (`last_measured_at`), and no task log row
+ * from that post exists (a unit with a log row is handled by the stale-row and
+ * give-up sweeps, as before). A result that arrives late therefore wins, and
+ * nothing is posted again for it.
+ *
+ * Returns the ids that were cleared.
+ */
+export async function clearUnansweredStamps(
+  olderThan: Date,
+): Promise<number[]> {
+  const rows = await db
+    .update(serpKeywords)
+    .set({ lastEnqueuedAt: null })
+    .where(
+      and(
+        lt(serpKeywords.lastEnqueuedAt, olderThan),
+        sql`(${serpKeywords.lastMeasuredAt} is null or ${serpKeywords.lastMeasuredAt} < ${serpKeywords.lastEnqueuedAt})`,
+        sql`not exists (
+          select 1 from serp_task_log l
+          where l.serp_keyword_id = ${serpKeywords.id}
+            and l.enqueued_at >= ${serpKeywords.lastEnqueuedAt} - interval '1 hour'
+        )`,
+      ),
+    )
+    .returning({ id: serpKeywords.id });
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Takes units for a scheduled post: stamps those not stamped since the start of
+ * `at`'s UTC day and returns their ids. One statement, so two runs that overlap
+ * cannot both take a unit.
+ */
+export async function claimForPost(ids: number[], at: Date): Promise<number[]> {
+  if (ids.length === 0) return [];
+  const startOfDay = new Date(
+    Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()),
+  );
+  const rows = await db
+    .update(serpKeywords)
+    .set({ lastEnqueuedAt: at })
+    .where(
+      and(
+        inArray(serpKeywords.id, ids),
+        or(
+          isNull(serpKeywords.lastEnqueuedAt),
+          lt(serpKeywords.lastEnqueuedAt, startOfDay),
+        ),
+      ),
+    )
+    .returning({ id: serpKeywords.id });
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Puts back the stamp a claim replaced, for a unit that was not posted after
+ * all. A stamp written since the claim stays.
+ */
+export async function releaseClaim(
+  id: number,
+  previous: Date | null,
+  claimedAt: Date,
+): Promise<void> {
+  await db
+    .update(serpKeywords)
+    .set({ lastEnqueuedAt: previous })
+    .where(
+      and(eq(serpKeywords.id, id), eq(serpKeywords.lastEnqueuedAt, claimedAt)),
+    );
 }
 
 /** Stamps `last_measured_at` after a SERP result is imported for a unit. */

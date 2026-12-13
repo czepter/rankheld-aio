@@ -1,0 +1,96 @@
+import { z } from "zod";
+
+/**
+ * The typed registry of instance-wide settings (RANKH-43). One store for all of
+ * them (`instance_settings`, `server/services/settings/instance-settings.ts`):
+ * later tasks add their keys here and do not create a second store.
+ *
+ * - A missing row means the `default` below.
+ * - A stored value that no longer fits its `schema` reads as the default, so a
+ *   tightened schema never breaks the app.
+ * - Secrets never go in here.
+ *
+ * The three limit keys ship as `null` ("no limit"): a fresh instance refuses
+ * nothing for cost until an operator sets one.
+ */
+
+/** A USD amount with at most 2 decimals, or null for "no limit". */
+const usdLimit = z.number().min(0).max(1_000_000).multipleOf(0.01).nullable();
+
+export const INSTANCE_SETTINGS = {
+  /** Most the instance may pay the provider per UTC day. */
+  "spend.instanceDailyUsd": { schema: usdLimit, default: null },
+  /** Most the instance may pay the provider per UTC month. */
+  "spend.instanceMonthlyUsd": { schema: usdLimit, default: null },
+  /** What a project may be charged per UTC month when it has no limit of its own. */
+  "spend.projectMonthlyDefaultUsd": { schema: usdLimit, default: null },
+  /** Ad-hoc requests stop at this share of a limit; scheduled work may use all of it. */
+  "spend.adhocCeilingPercent": {
+    schema: z.number().int().min(1).max(100),
+    default: 90,
+  },
+  /** Whether project owners see amounts (their monthly total and limit). */
+  "spend.ownersSeeAmounts": { schema: z.boolean(), default: true },
+  /** Saved keywords one project may keep (RANKH-50). Enforced for every save path. */
+  "research.maxSavedKeywordsPerProject": {
+    schema: z.number().int().min(1).max(1_000_000),
+    default: 25_000,
+  },
+  /** Most reads one result page preview may fuse (RANKH-51). A request without `reads` uses one; only API callers ask for more. */
+  "research.serpPreview.maxReads": {
+    schema: z.number().int().min(1).max(3),
+    default: 3,
+  },
+  /** Backlink research (RANKH-54): off until the operator has the provider's backlinks product. */
+  "backlinks.enabled": { schema: z.boolean(), default: false },
+} as const;
+
+export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;
+
+export type InstanceSettingValue<K extends InstanceSettingKey> = z.infer<
+  (typeof INSTANCE_SETTINGS)[K]["schema"]
+>;
+
+export type InstanceSettingValues = {
+  [K in InstanceSettingKey]: InstanceSettingValue<K>;
+};
+
+export const INSTANCE_SETTING_KEYS = Object.keys(
+  INSTANCE_SETTINGS,
+) as InstanceSettingKey[];
+
+export function isInstanceSettingKey(
+  value: string,
+): value is InstanceSettingKey {
+  return Object.hasOwn(INSTANCE_SETTINGS, value);
+}
+
+/**
+ * Body of `PATCH /api/admin/settings`: any subset of the keys, no unknown key.
+ * `null` is a value for the limit keys ("no limit"), not "unset".
+ */
+export const InstanceSettingsPatchSchema = z
+  .strictObject(
+    Object.fromEntries(
+      INSTANCE_SETTING_KEYS.map((key) => [
+        key,
+        INSTANCE_SETTINGS[key].schema.optional(),
+      ]),
+    ) as {
+      [K in InstanceSettingKey]: z.ZodOptional<
+        (typeof INSTANCE_SETTINGS)[K]["schema"]
+      >;
+    },
+  )
+  .refine((patch) => Object.keys(patch).length > 0, {
+    message: "At least one setting is required",
+  });
+
+export type InstanceSettingsPatch = z.infer<typeof InstanceSettingsPatchSchema>;
+
+/** The three keys that limit spending. */
+export const SPEND_LIMIT_KEYS = [
+  "spend.instanceDailyUsd",
+  "spend.instanceMonthlyUsd",
+  "spend.projectMonthlyDefaultUsd",
+] as const satisfies readonly InstanceSettingKey[];

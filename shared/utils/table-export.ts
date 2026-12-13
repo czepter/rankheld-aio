@@ -18,8 +18,9 @@ export type ExportTable<Row> = {
   columns: ExportColumn<Row>[];
 };
 
-/** What a spreadsheet would take for the start of a formula. */
-const FORMULA_START = /^[=+\-@\t\r]/;
+/** What a spreadsheet would take for the start of a formula, full-width signs and leading zero-width characters included. */
+const FORMULA_START =
+  /^(?:\u200B|\u200C|\u200D|\u2060|\uFEFF)*[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/;
 
 function formatCell(value: ExportValue, type: ExportCellType): string {
   // Missing stays empty: it is not zero.

@@ -102,7 +102,7 @@ describeIntegration("project sync events", () => {
 
     expect(rows[0]).toMatchObject({
       type: "gsc-backfill-complete",
-      title: "Backfill daily_query abgeschlossen",
+      title: "Backfill Suchanfragen abgeschlossen",
       detail: "1.234 Zeilen",
     });
   });

@@ -145,6 +145,7 @@ export async function listPaaQuestionsForMcp(input: {
       unitIds,
       input.from,
       input.to,
+      project.id,
     ),
     projectRepo.findOwnProfileUrlsById(project.id),
   ]);

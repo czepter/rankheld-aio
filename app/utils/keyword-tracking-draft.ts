@@ -5,7 +5,8 @@ import type {
   KeywordRankingDetail,
   SerpResultItem,
 } from "~~/shared/types/serp-rankings";
-import type { BulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
+import type { ShownBulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
+import { measurementsPerMonth } from "~~/shared/utils/serp-cost-estimate";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import { ownSerpResults } from "~/utils/keyword-detail-match";
 
@@ -214,6 +215,9 @@ export function pageChoices(
 
 /* ---- cost line ---- */
 
+/** What the drawer reads of an estimate. */
+type Prices = Pick<ShownBulkCostEstimate, "matched" | "byFrequencyAll">;
+
 export type TrackingCost =
   /** Paused: no cost. `was` is the monthly cost before, when it ran. */
   | { kind: "paused"; was: number | null }
@@ -224,6 +228,8 @@ export type TrackingCost =
       worstCase: number;
       was: number | null;
     }
+  /** Running, amounts hidden from owners: measurements per month. */
+  | { kind: "units"; units: number }
   /** No figure to show. */
   | { kind: "unknown" };
 
@@ -236,7 +242,7 @@ export type TrackingCost =
 export function trackingCost(
   detail: Pick<TrackingDetail, "active" | "fetchFrequency">,
   draft: TrackingDraft,
-  estimate: BulkCostEstimate | null,
+  estimate: Prices | null,
 ): TrackingCost {
   const active = effectiveActive(detail, draft);
   const frequency = effectiveFrequency(detail, draft);
@@ -246,6 +252,9 @@ export function trackingCost(
   const wasTypical = before ? before.typicalUsd : null;
 
   if (!active) return { kind: "paused", was: wasTypical };
+  if (amountsHidden(estimate)) {
+    return { kind: "units", units: monthlyMeasurements(frequency) };
+  }
   if (!table) return { kind: "unknown" };
   const now = table[frequency];
   const changed = !detail.active || frequency !== detail.fetchFrequency;
@@ -259,11 +268,21 @@ export function trackingCost(
 
 /** Typical monthly cost of a cadence, null without an estimate. */
 export function frequencyMonthlyUsd(
-  estimate: BulkCostEstimate | null,
+  estimate: Prices | null,
   frequency: SerpFetchFrequency,
 ): number | null {
   if (!estimate || estimate.matched === 0) return null;
-  return estimate.byFrequencyAll[frequency].typicalUsd;
+  return estimate.byFrequencyAll?.[frequency].typicalUsd ?? null;
+}
+
+/** An estimate for this keyword that may not name amounts. */
+export function amountsHidden(estimate: Prices | null): boolean {
+  return !!estimate && estimate.matched > 0 && estimate.byFrequencyAll === null;
+}
+
+/** Whole measurements a cadence makes in a month: the unit shown to owners. */
+export function monthlyMeasurements(frequency: SerpFetchFrequency): number {
+  return Math.round(measurementsPerMonth(frequency));
 }
 
 /**

@@ -4,6 +4,7 @@ import {
   requestError,
   type AuditRequestError,
 } from "~/utils/audit-model";
+import type { AuditLighthouseData } from "~/utils/audit-lighthouse";
 import {
   issuesView,
   pagesView,
@@ -51,11 +52,13 @@ async function reload() {
 }
 
 /* The tab and its filters live in the URL, so a link says what it shows. */
-type Tab = "overview" | "issues" | "pages";
+type Tab = "overview" | "issues" | "pages" | "performance";
 const tab = computed<Tab>(() => {
   const wanted = route.query.tab;
   if (run.value?.prunedAt) return "overview";
-  return wanted === "issues" || wanted === "pages" ? wanted : "overview";
+  return wanted === "issues" || wanted === "pages" || wanted === "performance"
+    ? wanted
+    : "overview";
 });
 const tabs = computed(() => {
   const list: Array<{ key: Tab; count: number | null }> = [
@@ -66,9 +69,41 @@ const tabs = computed(() => {
     list.push(
       { key: "issues", count: current.summary?.findings?.total ?? null },
       { key: "pages", count: current.pagesCrawled },
+      {
+        key: "performance",
+        count: lighthouse.data.value?.pages.length || null,
+      },
     );
   }
   return list;
+});
+
+/* Lighthouse runs on after the crawl has ended and reports as it goes. */
+const lighthouse = useAsyncData(
+  `audit-lighthouse:${runCuid}`,
+  () => $fetch<AuditLighthouseData>(`${own}/lighthouse`),
+  { server: false, lazy: true },
+);
+const { events } = useProjectEvents(projectId);
+watch(
+  () => events.value.at(-1),
+  (latest) => {
+    if (
+      latest?.type === "audit-lighthouse-progress" &&
+      latest.metadata.run_cuid === runCuid
+    ) {
+      void lighthouse.refresh();
+    }
+  },
+);
+watch(active, (running) => {
+  if (!running) void lighthouse.refresh();
+});
+const measuredSuffix = computed(() => {
+  const count = lighthouse.data.value?.pages.length;
+  return count
+    ? t("auditLighthouse.measuredSuffix", { n: formatCount(count) })
+    : null;
 });
 
 const issues = computed(() => issuesView(route.query));
@@ -156,6 +191,18 @@ async function act(action: () => Promise<unknown>) {
   }
 }
 
+/* The same run again, this time with Lighthouse. */
+const startWithLighthouse = () =>
+  act(async () => {
+    const next = await $fetch<AuditRunDto>(base, {
+      method: "POST",
+      body: { ...run.value!.options, lighthouse: "auto" },
+    });
+    await navigateTo(
+      localePath(`/project/${projectId}/onpage/audit/${next.cuid}`),
+    );
+  });
+
 const cancel = () =>
   act(async () => {
     data.value = await $fetch<AuditRunDto>(`${own}/cancel`, {
@@ -186,9 +233,13 @@ const title = computed(() => {
   });
 });
 
-const sentence = computed(() =>
-  run.value && !active.value ? runSentence(t, run.value) : undefined,
-);
+const sentence = computed(() => {
+  if (!run.value || active.value) return undefined;
+  const text = runSentence(t, run.value);
+  return measuredSuffix.value
+    ? `${text.replace(/\.$/, "")}, ${measuredSuffix.value}`
+    : text;
+});
 
 showInTopbar(() => {
   const current = run.value;
@@ -211,6 +262,8 @@ showInTopbar(() => {
     tone: "green",
   };
 });
+
+const exportUrl = `${own}/lighthouse/export`;
 
 const tabCount = (count: number | null) =>
   count === null ? "" : formatCount(count);
@@ -260,8 +313,44 @@ const tabClass = (current: boolean) =>
             }}
           </RhButton>
           <template v-else>
+            <DropdownMenu
+              v-if="
+                tab === 'performance' && lighthouse.data.value?.summary.done
+              "
+            >
+              <DropdownMenuTrigger as-child>
+                <RhButton variant="secondary">
+                  <Icon
+                    name="lucide:download"
+                    class="size-4"
+                    aria-hidden="true"
+                  />
+                  {{ $t("lighthouse.export") }}
+                </RhButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" class="min-w-[280px]">
+                <DropdownMenuLabel class="text-[12.5px] font-normal text-fg-2">
+                  {{ $t("auditLighthouse.tab") }}
+                </DropdownMenuLabel>
+                <DropdownMenuItem as-child>
+                  <a :href="exportUrl" download>
+                    {{ $t("auditLighthouse.exportAllFindings") }}
+                  </a>
+                </DropdownMenuItem>
+                <DropdownMenuItem as-child class="gap-4">
+                  <a :href="`${exportUrl}?payload=true`" download>
+                    <span class="flex-1">
+                      {{ $t("auditLighthouse.exportFull") }}
+                    </span>
+                    <span class="text-fg-3">
+                      {{ $t("auditLighthouse.large") }}
+                    </span>
+                  </a>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <RhExportMenu
-              v-if="exportable"
+              v-else-if="exportable && tab !== 'performance'"
               :key="exportsPages ? 'pages' : 'issues'"
               :project-id="projectId"
               :table="exportsPages ? 'audit-pages' : 'audit-issues'"
@@ -316,7 +405,11 @@ const tabClass = (current: boolean) =>
             :class="tabClass(tab === item.key)"
             :aria-current="tab === item.key ? 'page' : undefined"
           >
-            {{ $t(`audit.run.tabs.${item.key}`) }}
+            {{
+              item.key === "performance"
+                ? $t("auditLighthouse.tab")
+                : $t(`audit.run.tabs.${item.key}`)
+            }}
             <span class="text-fg-3">{{ tabCount(item.count) }}</span>
           </NuxtLink>
         </nav>
@@ -342,13 +435,22 @@ const tabClass = (current: boolean) =>
           @view="setQuery"
         />
         <AppAuditPages
-          v-else
+          v-else-if="tab === 'pages'"
           v-model:selected="selectedPages"
           :project-id="projectId"
           :run="run"
           :view="pages"
           @view="setQuery"
           @total="matchingPages = $event"
+        />
+        <AppAuditLighthouse
+          v-else
+          :data="lighthouse.data.value ?? null"
+          :failed="Boolean(lighthouse.error.value)"
+          :export-url="exportUrl"
+          :busy="busy"
+          @retry="lighthouse.refresh()"
+          @start="startWithLighthouse"
         />
       </template>
     </template>

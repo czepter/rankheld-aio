@@ -17,6 +17,7 @@ import {
 } from "#server/services/events/project-events";
 import { getRedis } from "#server/infra/redis";
 import type { GscLevel } from "~/shared/types/gsc";
+import { enqueueBrandRollup } from "#server/services/gsc/brand-rollup-enqueue";
 import { enqueueProjectRecommendations } from "#server/services/recommendations/enqueue";
 import { queues } from "../queues";
 import { jobLogger } from "../lib/job-logger";
@@ -219,6 +220,15 @@ export async function processGscIncremental(job: GscIncrementalJob) {
         triggeredBy: "gsc-incremental",
       },
     );
+
+    // The brand / non-brand chart rollup for the days this sync touched.
+    await enqueueBrandRollup({
+      projectId,
+      projectGscPropertyId,
+      startDate: startDateStr,
+      endDate: endDateStr,
+      triggeredBy: "gsc-incremental",
+    });
 
     // Fresh Search Console days change the candidates of "Maßnahmen".
     await enqueueProjectRecommendations(projectId, "gsc-incremental");

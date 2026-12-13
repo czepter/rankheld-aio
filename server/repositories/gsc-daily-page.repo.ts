@@ -6,12 +6,18 @@ import {
   gte,
   inArray,
   isNull,
+  lt,
   lte,
   or,
   sql,
 } from "drizzle-orm";
 
 import { db } from "#server/db";
+import {
+  biggestChanges,
+  type GscChangeSqlRow,
+  type GscChangeWindow,
+} from "#server/repositories/gsc-changes-sql";
 import { sqlList } from "#server/repositories/sql-list";
 import {
   gscDailyPage,
@@ -121,6 +127,25 @@ export async function distinctPageUrlsByPropertyId(
   return rows
     .map((row) => row.pageUrl)
     .filter((url): url is string => Boolean(url) && typeof url === "string");
+}
+
+/** Every URL with Search Console data from before `date`. */
+export async function distinctPagesBefore(
+  propertyIds: number[],
+  date: string,
+): Promise<{ pageUrl: string; pageId: number | null }[]> {
+  return db
+    .selectDistinct({
+      pageUrl: gscDailyPage.pageUrl,
+      pageId: gscDailyPage.pageId,
+    })
+    .from(gscDailyPage)
+    .where(
+      and(
+        inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+        lt(gscDailyPage.date, date),
+      ),
+    );
 }
 
 /**
@@ -525,6 +550,7 @@ export async function rankingPageDailyCounts(
 
 export type PageReachRow = {
   top10: unknown;
+  total: unknown;
 };
 
 /**
@@ -533,7 +559,7 @@ export type PageReachRow = {
  * to `rankingPageDailyCounts`, which counts per-day). Mirrors
  * server/api/projects/[cuid]/overview.get.ts's `pageReach` closure,
  * including the `position <= 10` filter inside the inner MIN(position)
- * subquery.
+ * subquery. `total` is every distinct page of the window, counted on its own.
  *
  * See `keywordReachCounts` in gsc-daily-query.repo.ts for the note on why
  * the `REACH_QUERY_CONCURRENCY` bound stays in the service layer (Task 4)
@@ -548,6 +574,20 @@ export async function pageReachCounts(
 ): Promise<PageReachRow | undefined> {
   if (propertyIds.length === 0) return undefined;
 
+  const inWindow =
+    country === "all"
+      ? and(
+          inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+          gte(gscDailyPage.date, startDate),
+          lte(gscDailyPage.date, endDate),
+        )
+      : and(
+          inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
+          gte(gscDailyPageCountry.date, startDate),
+          lte(gscDailyPageCountry.date, endDate),
+          eq(gscDailyPageCountry.country, country),
+        );
+
   const reachRows =
     country === "all"
       ? db
@@ -558,14 +598,7 @@ export async function pageReachCounts(
             ),
           })
           .from(gscDailyPage)
-          .where(
-            and(
-              inArray(gscDailyPage.projectGscPropertyId, propertyIds),
-              gte(gscDailyPage.date, startDate),
-              lte(gscDailyPage.date, endDate),
-              lte(gscDailyPage.position, 10),
-            ),
-          )
+          .where(and(inWindow, lte(gscDailyPage.position, 10)))
           .groupBy(sql`${gscDailyPage.pageUrl}`)
           .as("ranking_page_reach_rows")
       : db
@@ -576,15 +609,7 @@ export async function pageReachCounts(
             ),
           })
           .from(gscDailyPageCountry)
-          .where(
-            and(
-              inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
-              gte(gscDailyPageCountry.date, startDate),
-              lte(gscDailyPageCountry.date, endDate),
-              eq(gscDailyPageCountry.country, country),
-              lte(gscDailyPageCountry.position, 10),
-            ),
-          )
+          .where(and(inWindow, lte(gscDailyPageCountry.position, 10)))
           .groupBy(sql`${gscDailyPageCountry.pageUrl}`)
           .as("ranking_page_reach_rows");
 
@@ -595,7 +620,22 @@ export async function pageReachCounts(
     .from(reachRows)
     .execute();
 
-  return row as PageReachRow | undefined;
+  /* One after the other: the caller bounds how many queries run at once. */
+  const [all] = await (
+    country === "all"
+      ? db
+          .select({ total: sql`COUNT(DISTINCT ${gscDailyPage.pageUrl})` })
+          .from(gscDailyPage)
+          .where(inWindow)
+      : db
+          .select({
+            total: sql`COUNT(DISTINCT ${gscDailyPageCountry.pageUrl})`,
+          })
+          .from(gscDailyPageCountry)
+          .where(inWindow)
+  ).execute();
+
+  return { ...row!, total: all!.total };
 }
 
 /**
@@ -852,4 +892,40 @@ export async function effectTotals(
   `);
 
   return rows as unknown as EffectTotalsRow[];
+}
+
+/**
+ * The pages that gained and lost the most clicks between two windows, from
+ * `gsc_daily_page` (`country === "all"`) or `gsc_daily_page_country`. A page
+ * present in one window only counts with 0 on the other side and carries
+ * `state` `new` or `dropped`.
+ */
+export async function biggestPageChanges(
+  propertyIds: number[],
+  current: GscChangeWindow,
+  previous: GscChangeWindow,
+  country: string,
+  limit: number,
+): Promise<GscChangeSqlRow[]> {
+  const byCountry = country !== "all";
+  const table = byCountry ? gscDailyPageCountry : gscDailyPage;
+
+  return biggestChanges(
+    {
+      table,
+      property: table.projectGscPropertyId,
+      date: table.date,
+      item: table.pageUrl,
+      clicks: table.clicks,
+      impressions: table.impressions,
+      position: table.position,
+      countryColumn: byCountry ? gscDailyPageCountry.country : undefined,
+      country,
+      pageId: table.pageId,
+    },
+    propertyIds,
+    current,
+    previous,
+    limit,
+  );
 }

@@ -777,7 +777,7 @@ describe("Search Console events", () => {
     });
     expect(eventLabel(lost)).toBe("Aus dem Google-Index gefallen");
     expect(detailText(eventDetail(lost, DOMAIN))).toBe(
-      "Google: Gesendet und indexiert→Gecrawlt – zurzeit nicht indexiert",
+      "Google: Gesendet und indexiert→Gecrawlt, zurzeit nicht indexiert",
     );
   });
 

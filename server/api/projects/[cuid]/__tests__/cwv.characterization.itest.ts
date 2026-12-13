@@ -111,22 +111,23 @@ describeIntegration("GET /api/projects/:cuid/cwv characterization", () => {
         (r) => r.url === "https://cwv.example.com/alpha",
       );
 
-      // zeta uses the newer run only (lcp 2.111 -> 2.11, inp 150.6 -> 151,
-      // cls 0.05), all "good".
+      // zeta uses the newer run only (lcp 2.111 -> 2.11, cls 0.05), both
+      // "good". The run stores a lab INP of 150.6, which is never reported.
       expect(zeta).toMatchObject({
         lcp: 2.11,
         lcpStatus: "good",
-        inp: 151,
-        inpStatus: "good",
+        inp: null,
+        inpStatus: null,
         cls: 0.05,
         clsStatus: "good",
       });
-      // alpha's single run (lcp 3, inp 300, cls 0.2) is all "needs-improvement".
+      // alpha's single run (lcp 3, cls 0.2) is "needs-improvement"; its lab
+      // INP of 300 is not reported.
       expect(alpha).toMatchObject({
         lcp: 3,
         lcpStatus: "needs-improvement",
-        inp: 300,
-        inpStatus: "needs-improvement",
+        inp: null,
+        inpStatus: null,
         cls: 0.2,
         clsStatus: "needs-improvement",
       });

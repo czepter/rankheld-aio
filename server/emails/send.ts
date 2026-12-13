@@ -25,6 +25,10 @@ import {
   type GscAuthExpiredProps,
 } from "./templates/gscAuthExpired";
 import {
+  gaAuthExpired,
+  type GaAuthExpiredProps,
+} from "./templates/gaAuthExpired";
+import {
   rankingSummary,
   type RankingSummaryProps,
 } from "./templates/rankingSummary";
@@ -33,6 +37,12 @@ import {
   auditCritical,
   type AuditCriticalProps,
 } from "./templates/auditCritical";
+import {
+  auditWorsened,
+  type AuditWorsenedProps,
+} from "./templates/auditWorsened";
+import { domainAlert, type DomainAlertProps } from "./templates/domainAlert";
+import { spendLimit, type SpendLimitProps } from "./templates/spendLimit";
 import { emailStrings, type EmailLocale } from "./i18n";
 import { componentLogger } from "#server/infra/logger";
 
@@ -53,6 +63,10 @@ type TemplateMap = {
     props: GscAuthExpiredProps;
     subjectKey: "gscAuthExpired";
   };
+  GaAuthExpired: {
+    props: GaAuthExpiredProps;
+    subjectKey: "gaAuthExpired";
+  };
   RankingSummary: {
     props: RankingSummaryProps;
     subjectKey: "rankingSummary";
@@ -64,6 +78,18 @@ type TemplateMap = {
   AuditCritical: {
     props: AuditCriticalProps;
     subjectKey: "auditCritical";
+  };
+  AuditWorsened: {
+    props: AuditWorsenedProps;
+    subjectKey: "auditWorsened";
+  };
+  DomainAlert: {
+    props: DomainAlertProps;
+    subjectKey: "domainAlert";
+  };
+  SpendLimit: {
+    props: SpendLimitProps;
+    subjectKey: "spendLimit";
   };
 };
 
@@ -79,9 +105,13 @@ const renderers: {
   Welcome: welcome,
   EmailChange: emailChange,
   GscAuthExpired: gscAuthExpired,
+  GaAuthExpired: gaAuthExpired,
   RankingSummary: rankingSummary,
   RankingAlert: rankingAlert,
   AuditCritical: auditCritical,
+  AuditWorsened: auditWorsened,
+  DomainAlert: domainAlert,
+  SpendLimit: spendLimit,
 };
 
 const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
@@ -90,9 +120,13 @@ const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
   Welcome: "welcome",
   EmailChange: "emailChange",
   GscAuthExpired: "gscAuthExpired",
+  GaAuthExpired: "gaAuthExpired",
   RankingSummary: "rankingSummary",
   RankingAlert: "rankingAlert",
   AuditCritical: "auditCritical",
+  AuditWorsened: "auditWorsened",
+  DomainAlert: "domainAlert",
+  SpendLimit: "spendLimit",
 };
 
 let cachedTransporter: Transporter | null = null;

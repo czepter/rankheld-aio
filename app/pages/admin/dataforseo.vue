@@ -8,12 +8,6 @@ definePageMeta({
   description: "admin.dataforseo.description",
 });
 
-type SpendSummary = {
-  today: number;
-  month: number;
-  trend: { date: string; cost: number }[];
-};
-
 type KeywordRow = {
   id: number;
   keyword: string;
@@ -109,12 +103,6 @@ const adminHeaders = import.meta.server
   ? useRequestHeaders(["cookie"])
   : undefined;
 
-const { data: spend } = await useAsyncData("admin-dataforseo-spend", () =>
-  $fetch<SpendSummary>("/api/admin/dataforseo/spend", {
-    headers: adminHeaders,
-  }),
-);
-
 const { data: keywordsData, refresh: refreshKeywords } = await useAsyncData(
   "admin-dataforseo-keywords",
   () =>
@@ -186,26 +174,19 @@ async function toggleTracked(row: TrackedKeywordRow) {
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-start justify-between gap-4">
-      <div>
-        <h1 class="text-lg font-semibold">
-          {{ $t("admin.dataforseo.heading") }}
-        </h1>
-      </div>
-      <div class="flex items-center gap-2">
-        <Button
-          variant="outline"
-          :disabled="locationsSyncPending"
-          @click="syncLocationsAndLanguages"
-        >
-          {{
-            locationsSyncPending ? "Sync läuft…" : "Locations/Languages sync"
-          }}
-        </Button>
-        <Button :disabled="reconcilePending" @click="reconcileNow">
-          {{ $t("admin.dataforseo.reconcileNow") }}
-        </Button>
-      </div>
+    <AdminCostReport />
+
+    <div class="flex flex-wrap justify-end gap-2 pt-4">
+      <Button
+        variant="outline"
+        :disabled="locationsSyncPending"
+        @click="syncLocationsAndLanguages"
+      >
+        {{ locationsSyncPending ? "Sync läuft…" : "Locations/Languages sync" }}
+      </Button>
+      <Button :disabled="reconcilePending" @click="reconcileNow">
+        {{ $t("admin.dataforseo.reconcileNow") }}
+      </Button>
     </div>
 
     <div class="prototype-card flex flex-col gap-2 p-4">
@@ -228,19 +209,6 @@ async function toggleTracked(row: TrackedKeywordRow) {
           <span v-else>❌ {{ r.error }}</span>
         </li>
       </ul>
-    </div>
-
-    <div
-      class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4"
-    >
-      <AppMetricCard
-        :label="$t('admin.dataforseo.spendToday')"
-        :value="`$${(spend?.today ?? 0).toFixed(3)}`"
-      />
-      <AppMetricCard
-        :label="$t('admin.dataforseo.spendMonth')"
-        :value="`$${(spend?.month ?? 0).toFixed(2)}`"
-      />
     </div>
 
     <div class="overflow-hidden rounded-md border border-border">

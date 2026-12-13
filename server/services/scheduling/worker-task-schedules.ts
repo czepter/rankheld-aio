@@ -1,9 +1,11 @@
+import { gateOfSource } from "#server/services/analytics/gate";
 import { Cron } from "croner";
 
 import * as workerTaskEventRepo from "#server/repositories/worker-task-event.repo";
 import { gscSiteHealthJobId } from "#server/services/gsc/site-health-job";
 import {
   listAllProjects,
+  listGaPropertiesForSync,
   listGscPropertiesWithConnection,
 } from "#server/services/scheduling/fanout";
 
@@ -29,6 +31,11 @@ type WorkerQueues = {
   rankingSummary: QueueAddOnly;
   rankingAlerts: QueueAddOnly;
   recommendations: QueueAddOnly;
+  maintenance: QueueAddOnly;
+  searchOpportunities: QueueAddOnly;
+  gaIncremental: QueueAddOnly;
+  backlinkArchive: QueueAddOnly;
+  domainWatch: QueueAddOnly;
 };
 
 export const workerTaskScheduleDefinitions = [
@@ -115,6 +122,38 @@ export const workerTaskScheduleDefinitions = [
     taskName: "gsc-site-health",
     cronExpression: "30 3 * * *",
   },
+  {
+    id: "daily-maintenance",
+    label: "Daily provider cache and ledger maintenance",
+    taskName: "daily-maintenance",
+    cronExpression: "30 3 * * *",
+  },
+  // Analytics (RANKH-65) and the ranking that reads it (RANKH-66, 06:50, after
+  // the sync at 04:30).
+  {
+    id: "ga-incremental",
+    label: "Analytics sync",
+    taskName: "ga-incremental",
+    cronExpression: "30 4 * * *",
+  },
+  {
+    id: "daily-search-opportunities",
+    label: "Daily search opportunities",
+    taskName: "daily-search-opportunities",
+    cronExpression: "50 6 * * *",
+  },
+  {
+    id: "daily-backlink-archive",
+    label: "Daily backlink archive",
+    taskName: "daily-backlink-archive",
+    cronExpression: "30 4 * * *",
+  },
+  {
+    id: "daily-domain-watch",
+    label: "Daily domain watch",
+    taskName: "daily-domain-watch",
+    cronExpression: "0 5 * * *",
+  },
 ] as const;
 
 export type WorkerTaskScheduleId =
@@ -173,6 +212,11 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "gsc-site-health": ["gsc-site-health"],
   "daily-recommendations": ["recommendations"],
   "weekly-ranking-summary": ["ranking-summary"],
+  "daily-maintenance": ["maintenance"],
+  "ga-incremental": ["ga-incremental"],
+  "daily-search-opportunities": ["search-opportunities"],
+  "daily-backlink-archive": ["backlink-archive"],
+  "daily-domain-watch": ["domain-watch"],
 };
 
 /**
@@ -191,6 +235,7 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
 type TriggerDependencies = {
   listProperties?: typeof listGscPropertiesWithConnection;
   listProjects?: typeof listAllProjects;
+  listGaProperties?: typeof listGaPropertiesForSync;
   queues?: WorkerQueues;
   recordAuditEvent?: RecordWorkerTaskEvent;
   now?: () => number;
@@ -476,6 +521,8 @@ export async function triggerWorkerTaskSchedule(
   const listProperties =
     dependencies.listProperties ?? listGscPropertiesWithConnection;
   const listProjects = dependencies.listProjects ?? listAllProjects;
+  const listGaProperties =
+    dependencies.listGaProperties ?? listGaPropertiesForSync;
   const taskQueues = dependencies.queues ?? (await getDefaultQueues());
   const recordAuditEvent =
     dependencies.recordAuditEvent ?? (await getDefaultRecordAuditEvent());
@@ -597,6 +644,45 @@ export async function triggerWorkerTaskSchedule(
           status: "pending",
         });
       }
+    } else if (schedule.id === "ga-incremental") {
+      const properties = await listGaProperties();
+
+      for (const property of properties) {
+        // The nightly run skips the same cases: every call would only fail.
+        if (
+          gateOfSource(property) !== "ok" ||
+          property.backfillStatus !== "completed"
+        ) {
+          skipped++;
+          continue;
+        }
+
+        // Not the cron's daily id, which would make a manual run a silent
+        // no-op after the nightly one. Two syncs of one property cannot
+        // overlap: the processor takes a Redis lock per property.
+        const jobId = `ga-incremental-manual-${property.id}-${now()}`;
+        await taskQueues.gaIncremental.add(
+          jobId,
+          {
+            analyticsSourceId: property.id,
+            projectId: property.projectId,
+            triggeredBy,
+          },
+          { jobId },
+        );
+        queued++;
+        await recordRequiredAuditEvent(recordAuditEvent, {
+          source: "admin",
+          eventType: "queued",
+          taskName: "ga-incremental",
+          queueName: "ga-incremental",
+          jobId,
+          cronExpression: schedule.cronExpression,
+          triggeredBy,
+          projectId: property.projectId,
+          status: "pending",
+        });
+      }
     } else if (
       schedule.id === "daily-serp-tracking" ||
       schedule.id === "monthly-dataforseo-locations-sync" ||
@@ -604,7 +690,11 @@ export async function triggerWorkerTaskSchedule(
       schedule.id === "daily-onpage-rollup" ||
       schedule.id === "daily-ranking-alerts" ||
       schedule.id === "daily-recommendations" ||
-      schedule.id === "weekly-ranking-summary"
+      schedule.id === "weekly-ranking-summary" ||
+      schedule.id === "daily-maintenance" ||
+      schedule.id === "daily-search-opportunities" ||
+      schedule.id === "daily-backlink-archive" ||
+      schedule.id === "daily-domain-watch"
     ) {
       const fanOutConfig =
         schedule.id === "daily-serp-tracking"
@@ -643,11 +733,35 @@ export async function triggerWorkerTaskSchedule(
                         queueName: "recommendations",
                         jobPrefix: "recommendations-manual",
                       }
-                    : {
-                        queue: taskQueues.rankingSummary,
-                        queueName: "ranking-summary",
-                        jobPrefix: "ranking-summary-manual",
-                      };
+                    : schedule.id === "daily-maintenance"
+                      ? {
+                          queue: taskQueues.maintenance,
+                          queueName: "maintenance",
+                          jobPrefix: "maintenance-manual",
+                        }
+                      : schedule.id === "daily-search-opportunities"
+                        ? {
+                            queue: taskQueues.searchOpportunities,
+                            queueName: "search-opportunities",
+                            jobPrefix: "search-opportunities-manual",
+                          }
+                        : schedule.id === "daily-backlink-archive"
+                          ? {
+                              queue: taskQueues.backlinkArchive,
+                              queueName: "backlink-archive",
+                              jobPrefix: "backlink-archive-manual",
+                            }
+                          : schedule.id === "daily-domain-watch"
+                            ? {
+                                queue: taskQueues.domainWatch,
+                                queueName: "domain-watch",
+                                jobPrefix: "domain-watch-manual",
+                              }
+                            : {
+                                queue: taskQueues.rankingSummary,
+                                queueName: "ranking-summary",
+                                jobPrefix: "ranking-summary-manual",
+                              };
 
       const jobId = `${fanOutConfig.jobPrefix}-${now()}`;
       await fanOutConfig.queue.add(jobId, { triggeredBy });

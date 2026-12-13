@@ -1,4 +1,6 @@
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
+import type { Actor } from "#server/services/context";
+import { shownEstimate } from "#server/services/spend/owner-amounts";
 import {
   addUsdRanges,
   countSerpOperatorKeywords,
@@ -14,7 +16,18 @@ import {
   type ProjectCostForecast,
   type UsdRange,
 } from "~~/shared/utils/serp-cost-estimate";
-import { VOLUME_TASK_USD } from "~~/shared/utils/serp-cost-prices";
+import {
+  toCostEstimate,
+  ZERO_COST_ESTIMATE,
+  type CostAssumption,
+  type CostEstimate,
+  type ShownAmounts,
+  type WithEstimate,
+} from "~~/shared/utils/cost-estimate";
+import {
+  SERP_COST_PRICES_AS_OF,
+  VOLUME_TASK_USD,
+} from "~~/shared/utils/serp-cost-prices";
 import {
   SERP_FETCH_FREQUENCIES,
   type SerpFetchFrequency,
@@ -50,6 +63,15 @@ export const MAX_ESTIMATE_KEYWORDS = 500;
 
 const basis = costBasis;
 
+/** What every rank-tracking estimate assumes; the UI renders them from `cost.assumptions.*`. */
+function baseAssumptions(extra: CostAssumption[] = []): CostAssumption[] {
+  return [
+    { key: "depth", params: { depth: DEFAULT_SERP_DEPTH } },
+    { key: "retries", params: { count: SERP_MEASUREMENT_MAX_RETRIES } },
+    ...extra,
+  ];
+}
+
 export type AddEstimateInput = {
   keywords: readonly string[];
   device?: string;
@@ -71,7 +93,12 @@ export async function estimateAddKeywords(
     defaultSerpLanguageCode: string | null;
   },
   input: AddEstimateInput,
-): Promise<AddCostEstimate> {
+  /**
+   * `withBudget` also checks the account budget, which reads the rows of every
+   * project of the owner. Without it `budget` is `null`.
+   */
+  options: { withBudget?: boolean } = {},
+): Promise<WithEstimate<AddCostEstimate>> {
   const {
     unit,
     fetchFrequency: frequency,
@@ -118,19 +145,80 @@ export async function estimateAddKeywords(
     });
   }
 
+  const operatorKeywords = countSerpOperatorKeywords(newKeywords);
+  const oneTimeRounded = roundUsdRange(oneTime);
+  // What adding costs now: the first measurement of each new keyword and the
+  // first search-volume task. Nothing new, nothing to pay (skips the confirm step).
+  const estimate: CostEstimate =
+    newKeywords.length === 0
+      ? { ...ZERO_COST_ESTIMATE, pricesAsOf: SERP_COST_PRICES_AS_OF }
+      : toCostEstimate(
+          oneTimeRounded,
+          newKeywords.length,
+          baseAssumptions(
+            operatorKeywords > 0
+              ? [{ key: "operators", params: { count: operatorKeywords } }]
+              : [],
+          ),
+          SERP_COST_PRICES_AS_OF,
+        );
+
   return {
     ...basis(),
+    estimate,
     newKeywords: newKeywords.length,
     alreadyTracked,
-    operatorKeywords: countSerpOperatorKeywords(newKeywords),
-    oneTime: roundUsdRange(oneTime),
+    operatorKeywords,
+    oneTime: oneTimeRounded,
     monthly: roundUsdRange(monthly),
-    budget: await checkSerpBudget(
-      project.id,
-      () => addRowsChange(newKeywords, unit, frequency),
-      { userId: project.userId },
-    ),
+    budget: options.withBudget
+      ? await checkSerpBudget(
+          project.id,
+          () => addRowsChange(newKeywords, unit, frequency),
+          { userId: project.userId },
+        )
+      : null,
   };
+}
+
+/**
+ * The monthly amount an action ADDS: reactivating paused rows and/or moving the
+ * selection to a faster cadence. A change that keeps or lowers the monthly cost
+ * is free, so its estimate is zero and the confirm step is skipped.
+ */
+function bulkEstimate(
+  ranges: {
+    current: UsdRange;
+    reactivate: UsdRange;
+    byFrequency: Record<SerpFetchFrequency, UsdRange>;
+    byFrequencyAll: Record<SerpFetchFrequency, UsdRange>;
+  },
+  matched: number,
+  action?: RowPatch,
+): CostEstimate {
+  if (!action)
+    return { ...ZERO_COST_ESTIMATE, pricesAsOf: SERP_COST_PRICES_AS_OF };
+  const reactivating = action.active === true;
+  const frequency = action.fetchFrequency;
+  let after: UsdRange = ranges.current;
+  if (frequency && reactivating) after = ranges.byFrequencyAll[frequency];
+  else if (frequency) after = ranges.byFrequency[frequency];
+  else if (reactivating) {
+    after = addUsdRanges(ranges.current, ranges.reactivate);
+  }
+  const rise: UsdRange = {
+    typicalUsd: Math.max(0, after.typicalUsd - ranges.current.typicalUsd),
+    worstCaseUsd: Math.max(0, after.worstCaseUsd - ranges.current.worstCaseUsd),
+  };
+  if (rise.worstCaseUsd === 0) {
+    return { ...ZERO_COST_ESTIMATE, pricesAsOf: SERP_COST_PRICES_AS_OF };
+  }
+  return toCostEstimate(
+    roundUsdRange(rise),
+    matched,
+    [{ key: "monthlyRise" }, ...baseAssumptions()],
+    SERP_COST_PRICES_AS_OF,
+  );
 }
 
 /**
@@ -148,7 +236,7 @@ export async function estimateBulkKeywords(
    * it there is nothing to check against the budget and `budget` is `null`.
    */
   action?: RowPatch,
-): Promise<BulkCostEstimate> {
+): Promise<WithEstimate<BulkCostEstimate>> {
   const wanted = new Set(trackedKeywordCuids);
   const rows = (await trackedKeywordRepo.listByProject(projectId)).filter(
     (row) => wanted.has(row.cuid),
@@ -191,8 +279,24 @@ export async function estimateBulkKeywords(
     }
   }
 
+  const rounded = {
+    current: roundUsdRange(current),
+    reactivate: roundUsdRange(reactivate),
+    byFrequency: {
+      low: roundUsdRange(byFrequency.low),
+      medium: roundUsdRange(byFrequency.medium),
+      high: roundUsdRange(byFrequency.high),
+    },
+    byFrequencyAll: {
+      low: roundUsdRange(byFrequencyAll.low),
+      medium: roundUsdRange(byFrequencyAll.medium),
+      high: roundUsdRange(byFrequencyAll.high),
+    },
+  };
+
   return {
     ...basis(),
+    estimate: bulkEstimate(rounded, rows.length, action),
     matched: rows.length,
     current: roundUsdRange(current),
     byFrequency: {
@@ -221,9 +325,72 @@ export async function estimateBulkKeywords(
  */
 export async function getProjectMonthlyForecast(
   projectId: number,
-): Promise<ProjectCostForecast> {
+): Promise<WithEstimate<ProjectCostForecast>> {
   const active = (await trackedKeywordRepo.listByProject(projectId)).filter(
     (row) => row.active,
   );
-  return forecastFromRows(await toForecastRows(active));
+  const forecast = forecastFromRows(await toForecastRows(active));
+  return {
+    ...forecast,
+    estimate: toCostEstimate(
+      forecast.total,
+      forecast.keywords,
+      [{ key: "monthlyForecast" }, ...baseAssumptions()],
+      SERP_COST_PRICES_AS_OF,
+    ),
+  };
+}
+
+/** The response fields that carry USD figures. */
+type AmountField =
+  | "oneTime"
+  | "monthly"
+  | "current"
+  | "byFrequency"
+  | "byFrequencyAll"
+  | "reactivate"
+  | "serp"
+  | "volumeUsd"
+  | "total"
+  | "budget";
+
+const AMOUNT_FIELDS: readonly AmountField[] = [
+  "oneTime",
+  "monthly",
+  "current",
+  "byFrequency",
+  "byFrequencyAll",
+  "reactivate",
+  "serp",
+  "volumeUsd",
+  "total",
+  "budget",
+];
+
+type ShownResponse<T> = {
+  [K in keyof T]: K extends "estimate"
+    ? ShownAmounts<CostEstimate>
+    : K extends AmountField
+      ? T[K] | null
+      : T[K];
+};
+
+/**
+ * A response as its caller may see it. Everything that names an amount follows
+ * `spend.ownersSeeAmounts`: the estimate keeps its units, the other USD fields
+ * (and the budget check, which is made of amounts) are `null`.
+ */
+export async function withShownEstimate<T extends { estimate: CostEstimate }>(
+  actor: Actor,
+  response: Promise<T>,
+): Promise<ShownResponse<T>> {
+  const answer = await response;
+  const estimate = await shownEstimate(actor, answer.estimate);
+  const shown: Record<string, unknown> = { ...answer, estimate };
+  if (!estimate.amountsVisible) {
+    for (const field of AMOUNT_FIELDS) {
+      if (field in shown) shown[field] = null;
+    }
+  }
+  return shown as ShownResponse<T>;
 }

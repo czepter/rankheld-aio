@@ -1,29 +1,121 @@
 /** Where each exportable table gets its rows. */
 
-import type { AuditPageSort } from "#server/services/audit/results";
-import { exportFindings, exportPages } from "#server/services/audit/results";
+import { z } from "zod";
+
+import {
+  AUDIT_PAGE_SORTS,
+  exportFindings,
+  exportPages,
+} from "#server/services/audit/results";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
+import { getProjectSearchOpportunities } from "#server/services/performance/search-opportunities";
+import { getProjectStrikingDistance } from "#server/services/performance/striking-distance";
+
+import { auditPageQuerySchema } from "#server/utils/audit-query";
+import { explicitStrikingDistanceRange } from "#server/utils/striking-distance-filters";
 
 import { auditIssuesTable, auditPagesTable } from "~~/shared/exports/audit";
+import {
+  pageOpportunitiesTable,
+  strikingDistanceTable,
+} from "~~/shared/exports/search-chances";
+import { serpPreviewTable } from "~~/shared/exports/serp-preview";
+import { exportSerpPreviewRows } from "#server/services/research/serp-preview";
+import { GSC_BRAND_FILTERS } from "~~/shared/utils/gsc-filter-support";
 import type { Translate } from "~~/shared/utils/messages";
+import {
+  STRIKING_DISTANCE_LIMIT,
+  STRIKING_DISTANCE_SORTS,
+} from "~~/shared/utils/striking-distance";
 import {
   serializeCsv,
   serializeTsv,
   type ExportTable,
 } from "~~/shared/utils/table-export";
 
-import type { AuditPageQuery, AuditSeverity } from "~~/shared/types/audit";
+/** Every source brings its own request schema; the route only reads the format and the locale. */
+const auditRequestSchema = z
+  .object({
+    scope: z.enum(["all", "selected"]),
+    ids: z
+      .array(z.union([z.string(), z.number().int()]))
+      .max(50_000)
+      .optional(),
+    filters: auditPageQuerySchema.extend({
+      runCuid: z.string().min(1),
+      severity: z.enum(["critical", "warning", "info"]).optional(),
+      change: z.enum(["new", "open"]).optional(),
+    }),
+    search: z.string().max(200).optional(),
+    sort: z
+      .object({
+        key: z.enum(AUDIT_PAGE_SORTS),
+        direction: z.enum(["asc", "desc"]),
+      })
+      .optional(),
+  })
+  .strict()
+  .transform(({ search, ...request }) => ({
+    ...request,
+    filters: search ? { ...request.filters, q: search } : request.filters,
+  }));
+type AuditExportRequest = z.output<typeof auditRequestSchema>;
 
-export type ExportRequest = {
-  scope: "all" | "selected";
-  ids?: (string | number)[];
-  filters: AuditPageQuery & {
-    runCuid: string;
-    severity?: AuditSeverity;
-    change?: "new" | "open";
-  };
-  sort?: { key: AuditPageSort; direction: "asc" | "desc" };
+/** The result page preview export: the preview alone. */
+const serpPreviewRequestSchema = z
+  .object({ previewCuid: z.string().min(1).max(64) })
+  .strict();
+
+/** The list on screen: its filters, order and search text. */
+const strikingDistanceRequestSchema = z
+  .object({
+    scope: z.literal("all"),
+    filters: z
+      .object({
+        country: z
+          .string()
+          .regex(/^(all|[a-z]{3})$/)
+          .default("all"),
+        startDate: z.string().max(10).optional(),
+        endDate: z.string().max(10).optional(),
+        compare: z.enum(["previous", "year"]).default("previous"),
+        brand: z.enum(GSC_BRAND_FILTERS).default("all"),
+        search: z.string().max(200).optional(),
+      })
+      .strict(),
+    sort: z
+      .object({
+        key: z.enum(STRIKING_DISTANCE_SORTS),
+        direction: z.enum(["asc", "desc"]),
+      })
+      .optional(),
+  })
+  .strict();
+
+const pageOpportunitiesRequestSchema = z
+  .object({
+    scope: z.literal("all"),
+    filters: z
+      .object({
+        valueMissing: z.boolean().default(false),
+        search: z.string().max(200).optional(),
+      })
+      .strict(),
+  })
+  .strict();
+
+/** The case-insensitive text filter of the lists, over any of the texts. */
+const matching = <Row>(
+  rows: Row[],
+  search: string | undefined,
+  texts: (row: Row) => (string | null)[],
+) => {
+  const needle = search?.trim().toLowerCase();
+  if (!needle) return rows;
+  return rows.filter((row) =>
+    texts(row).some((text) => text?.toLowerCase().includes(needle)),
+  );
 };
 
 /** A table with its rows, ready to be written in one of the text formats. */
@@ -36,13 +128,37 @@ export type FilledTable = {
   write: (format: "csv" | "tsv") => string;
 };
 
-type Source = (
-  actor: Actor,
-  projectCuid: string,
-  request: ExportRequest,
-  cap: number,
-  t: Translate,
-) => Promise<FilledTable>;
+/** A source reads its own request out of the body; a body that does not fit is a 400. */
+export type ExportSource = {
+  run: (
+    actor: Actor,
+    projectCuid: string,
+    body: unknown,
+    cap: number,
+    t: Translate,
+  ) => Promise<FilledTable>;
+};
+
+function defineSource<Request>(
+  schema: z.ZodType<Request>,
+  run: (
+    actor: Actor,
+    projectCuid: string,
+    request: Request,
+    cap: number,
+    t: Translate,
+  ) => Promise<FilledTable>,
+): ExportSource {
+  return {
+    run: (actor, projectCuid, body, cap, t) => {
+      const request = schema.safeParse(body);
+      if (!request.success) {
+        throw new ServiceError(400, "Invalid export request");
+      }
+      return run(actor, projectCuid, request.data, cap, t);
+    },
+  };
+}
 
 function filled<Row>(
   table: ExportTable<Row>,
@@ -63,40 +179,107 @@ function filled<Row>(
   };
 }
 
-function selected(request: ExportRequest) {
+function selected(request: AuditExportRequest) {
   if (request.scope !== "selected") return undefined;
   if (!request.ids?.length) throw new ServiceError(400, "Nothing selected");
   return request.ids;
 }
 
-export const SOURCES: Record<string, Source | undefined> = {
+export const SOURCES: Record<string, ExportSource | undefined> = {
   /** Selected ids are check ids: every URL of those checks. */
-  "audit-issues": async (actor, projectCuid, request, cap, t) =>
-    filled(
-      auditIssuesTable(t),
-      await exportFindings(actor, projectCuid, request.filters.runCuid, {
-        checkIds: selected(request)?.map(String),
-        severity: request.filters.severity,
-        change: request.filters.change,
+  "audit-issues": defineSource(
+    auditRequestSchema,
+    async (actor, projectCuid, request, cap, t) =>
+      filled(
+        auditIssuesTable(t),
+        await exportFindings(actor, projectCuid, request.filters.runCuid, {
+          checkIds: selected(request)?.map(String),
+          severity: request.filters.severity,
+          change: request.filters.change,
+          limit: cap,
+        }),
+        t,
+      ),
+  ),
+  "audit-pages": defineSource(
+    auditRequestSchema,
+    async (actor, projectCuid, request, cap, t) => {
+      // The first two filter problems, not pages.
+      const {
+        runCuid,
+        severity: _severity,
+        change: _change,
+        ...filters
+      } = request.filters;
+      const found = await exportPages(actor, projectCuid, runCuid, {
+        filters,
+        ids: selected(request)?.map(Number),
+        sort: request.sort?.key,
+        direction: request.sort?.direction,
         limit: cap,
-      }),
-      t,
-    ),
-  "audit-pages": async (actor, projectCuid, request, cap, t) => {
-    // The first two filter problems, not pages.
-    const {
-      runCuid,
-      severity: _severity,
-      change: _change,
-      ...filters
-    } = request.filters;
-    const found = await exportPages(actor, projectCuid, runCuid, {
-      filters,
-      ids: selected(request)?.map(Number),
-      sort: request.sort?.key,
-      direction: request.sort?.direction,
-      limit: cap,
-    });
-    return filled(auditPagesTable(t), found, t);
-  },
+      });
+      return filled(auditPagesTable(t), found, t);
+    },
+  ),
+  /** The queries of Striking Distance, as many as the list can show. */
+  "striking-distance": defineSource(
+    strikingDistanceRequestSchema,
+    async (actor, projectCuid, request, _cap, t) => {
+      const { search, startDate, endDate, ...filters } = request.filters;
+      const found = await getProjectStrikingDistance(actor, projectCuid, {
+        ...filters,
+        ...explicitStrikingDistanceRange(startDate, endDate),
+        sort: request.sort?.key,
+        limit: STRIKING_DISTANCE_LIMIT,
+        offset: 0,
+      });
+      const rows = matching(found.rows, search, (row) => [row.query]);
+      return filled(
+        strikingDistanceTable(t),
+        {
+          rows,
+          total: search ? rows.length : found.totalMatches,
+          date: found.dataThrough ? new Date(found.dataThrough) : new Date(),
+        },
+        t,
+      );
+    },
+  ),
+  /** The stored page ranking of Striking Distance. */
+  "page-opportunities": defineSource(
+    pageOpportunitiesRequestSchema,
+    async (actor, projectCuid, request, cap, t) => {
+      const found = await getProjectSearchOpportunities(actor, projectCuid, {
+        limit: cap,
+        offset: 0,
+        valueMissingOnly: request.filters.valueMissing,
+      });
+      const rows = matching(found.rows, request.filters.search, (row) => [
+        row.pageUrl,
+        row.pageTitle,
+      ]);
+      return filled(
+        pageOpportunitiesTable(t, found.valueBasis),
+        {
+          rows,
+          total: request.filters.search ? rows.length : found.total,
+          date: found.computedAt ? new Date(found.computedAt) : new Date(),
+        },
+        t,
+      );
+    },
+  ),
+  /**
+   * The stored result of one result page preview (RANKH-51). Reads stored rows
+   * only and never calls the provider.
+   */
+  "serp-preview": defineSource(
+    serpPreviewRequestSchema,
+    async (actor, projectCuid, request, _cap, t) =>
+      filled(
+        serpPreviewTable(),
+        await exportSerpPreviewRows(actor, projectCuid, request.previewCuid),
+        t,
+      ),
+  ),
 };

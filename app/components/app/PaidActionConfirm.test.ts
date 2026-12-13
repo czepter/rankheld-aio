@@ -1,0 +1,509 @@
+/* The confirm bar together with its composable: what every state says, and
+   which body the paid request gets with and without visible amounts. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as vue from "vue";
+
+import { useMoney } from "../../composables/useMoney";
+import {
+  usePaidAction,
+  type CostConsent,
+  type PaidActionOptions,
+  type PaidEstimate,
+} from "../../composables/usePaidAction";
+import { useProjectSpend } from "../../composables/useProjectSpend";
+import { germanT } from "../../test/locale-t";
+import { loadSfc, vue as sfcVue } from "../../test/load-sfc";
+import { click, findAll, isDisabled, mount, textOf } from "../../test/mount";
+import * as money from "../../utils/money";
+import type { ProjectSpend } from "../../../shared/types/spend";
+
+const QUOTE: PaidEstimate = {
+  expectedUsd: 0.03,
+  maxUsd: 0.05,
+  units: 2,
+  assumptions: [],
+};
+
+const HIDDEN: PaidEstimate = { expectedUsd: null, maxUsd: null, units: 40 };
+
+const SPEND: ProjectSpend = {
+  state: "ok",
+  scope: null,
+  month: "2026-12",
+  limitEndsOn: null,
+  monthSpentUsd: 3,
+  monthLimitUsd: 15,
+  adhocCeilingPercent: 90,
+  features: [],
+  skips: [],
+};
+
+/** What `$fetch` throws. */
+const refusal = (statusCode: number, data: Record<string, unknown>) =>
+  Object.assign(new Error("refused"), { statusCode, data: { data } });
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/* Intl puts a no-break space before the sign; `textOf` already evens it out. */
+const plain = (value: string) => value.replace(/\s/g, " ");
+
+const i18n = () => ({ t: germanT, locale: vue.ref("de") });
+
+async function setup(
+  options: Partial<
+    PaidActionOptions<Record<string, unknown>, PaidEstimate, unknown>
+  > & { spend?: ProjectSpend; afterRefusal?: ProjectSpend } = {},
+  props: Record<string, unknown> = {},
+) {
+  const spend = vue.ref<ProjectSpend | null>(options.spend ?? SPEND);
+  vi.stubGlobal("useI18n", i18n);
+  vi.stubGlobal("useProjectSpend", useProjectSpend);
+  vi.stubGlobal("useAsyncData", () => ({
+    data: spend,
+    refresh: async () => {
+      if (options.afterRefusal) spend.value = options.afterRefusal;
+    },
+  }));
+
+  const estimate = vi.fn(options.estimate ?? (async () => QUOTE));
+  const run = vi.fn(options.run ?? (async () => "done"));
+  const onDone = vi.fn();
+  const paid = usePaidAction({
+    projectId: "p",
+    input: () => ({ seeds: ["a"] }),
+    ...options,
+    estimate,
+    run,
+    onDone,
+  });
+
+  const component = await loadSfc("app/components/app/PaidActionConfirm.vue", {
+    modules: { "~/utils/money": money },
+    globals: { useI18n: i18n },
+    render: true,
+  });
+  const root = mount(
+    component,
+    () => ({
+      action: paid,
+      title: "Suche bestätigen",
+      verb: "suchen",
+      ...props,
+    }),
+    (app) => app.component("Icon", { render: () => null }),
+  );
+
+  const text = () => textOf(root);
+  const press = async (label: string) => {
+    click(root, label);
+    await settle();
+  };
+  const open = async () => {
+    void paid.open();
+    await settle();
+  };
+  const button = (label: string) =>
+    findAll(root, (node) => node.tag === "button").find(
+      (node) => textOf(node) === label,
+    );
+
+  return {
+    paid,
+    estimate,
+    run,
+    onDone,
+    root,
+    text,
+    press,
+    open,
+    button,
+    spend,
+  };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("test setup", () => {
+  it("uses one Vue for the composable and the component", () => {
+    expect(vue.reactive).toBe(sfcVue.reactive);
+  });
+});
+
+describe("PaidActionConfirm with visible amounts", () => {
+  it("shows nothing until the button is pressed", async () => {
+    const { text, estimate } = await setup();
+
+    expect(text()).toBe("");
+    expect(estimate).not.toHaveBeenCalled();
+  });
+
+  it("shows the price, then sends it as the ceiling", async () => {
+    const { open, text, press, run, onDone } = await setup();
+
+    await open();
+    expect(text()).toContain("Suche bestätigen");
+    expect(text()).toContain("Abbrechen");
+    expect(run).not.toHaveBeenCalled();
+
+    await press("Für höchstens 0,05 $ suchen");
+
+    expect(run).toHaveBeenCalledWith({ seeds: ["a"] }, { maxCostUsd: 0.05 });
+    expect(onDone).toHaveBeenCalledWith("done", {
+      free: false,
+      estimate: QUOTE,
+    });
+    expect(text()).toBe("");
+  });
+
+  it("leaves out „höchstens“ when there is only one price", async () => {
+    const { open, button } = await setup({
+      estimate: async () => ({ expectedUsd: 0.05, maxUsd: 0.05 }),
+    });
+    await open();
+
+    expect(button("Für 0,05 $ suchen")).toBeDefined();
+  });
+
+  it("closes on „Abbrechen“ without buying", async () => {
+    const { open, press, text, run } = await setup();
+
+    await open();
+    await press("Abbrechen");
+
+    expect(text()).toBe("");
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("shows that the price is being calculated", async () => {
+    const { open, text, button } = await setup({
+      estimate: () => new Promise<PaidEstimate>(() => {}),
+    });
+
+    await open();
+
+    expect(isDisabled(button("Preis wird berechnet …")!)).toBe(true);
+    expect(text()).toContain("Abbrechen");
+  });
+
+  it("lays out lines, tags and the price date when stacked", async () => {
+    const { open, text } = await setup(
+      {
+        estimate: async (): Promise<PaidEstimate> => ({
+          expectedUsd: 1.4,
+          maxUsd: 1.64,
+          assumptions: [
+            { key: "depth", params: { depth: 20 } },
+            { key: "retries", params: { count: 2 } },
+          ],
+          pricesAsOf: "2026-11-10",
+        }),
+      },
+      { layout: "stacked", footRows: [{ label: "Budget", value: "6,10 $" }] },
+    );
+
+    await open();
+
+    for (const piece of [
+      "Üblich 1,40 $",
+      "Höchstens 1,64 $",
+      "Tiefe 20",
+      "bis zu 2 Wiederholungen",
+      "Preise vom 10.11.2026",
+      "Budget 6,10 $",
+      "Für höchstens 1,64 $ suchen",
+    ]) {
+      expect(text()).toContain(piece);
+    }
+  });
+
+  it("runs at once when the answer costs nothing", async () => {
+    const { open, text, run, onDone } = await setup({
+      estimate: async () => ({ expectedUsd: 0, maxUsd: 0, units: 0 }),
+    });
+
+    await open();
+
+    expect(run).toHaveBeenCalledWith({ seeds: ["a"] }, { maxCostUsd: 0 });
+    expect(onDone.mock.calls[0]![1]).toMatchObject({ free: true });
+    expect(text()).toBe("");
+  });
+
+  it("blocks both buttons while the request runs", async () => {
+    const { open, press, button, run } = await setup({
+      run: () => new Promise(() => {}),
+    });
+
+    await open();
+    await press("Für höchstens 0,05 $ suchen");
+
+    expect(isDisabled(button("Für höchstens 0,05 $ suchen")!)).toBe(true);
+    expect(isDisabled(button("Abbrechen")!)).toBe(true);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again with the new price after it rose", async () => {
+    let maxUsd = 0.05;
+    const { open, press, text, run } = await setup({
+      estimate: async () => ({ expectedUsd: 0.03, maxUsd }),
+      run: async (_input: unknown, consent: CostConsent) => {
+        if (consent.maxCostUsd !== 0.08) {
+          maxUsd = 0.08;
+          throw refusal(422, { code: "cost_above_max" });
+        }
+        return "done";
+      },
+    });
+
+    await open();
+    await press("Für höchstens 0,05 $ suchen");
+
+    expect(text()).toContain(
+      "Der Preis hat sich seit der Anzeige geändert: jetzt höchstens 0,08 $ statt 0,05 $.",
+    );
+    await press("Für höchstens 0,08 $ suchen");
+
+    expect(run).toHaveBeenLastCalledWith(
+      { seeds: ["a"] },
+      { maxCostUsd: 0.08 },
+    );
+    expect(text()).toBe("");
+  });
+
+  it("offers a new try when the price cannot be calculated", async () => {
+    let fails = true;
+    const { open, press, text, button, run } = await setup({
+      estimate: async () => {
+        if (fails) throw refusal(500, {});
+        return QUOTE;
+      },
+    });
+
+    await open();
+    expect(text()).toContain(
+      "Der Preis konnte nicht berechnet werden. Ohne Preis wird nichts abgerufen.",
+    );
+    fails = false;
+    await press("Erneut versuchen");
+
+    expect(button("Für höchstens 0,05 $ suchen")).toBeDefined();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["provider_failed", "Der Abruf ist fehlgeschlagen."],
+    [
+      "provider_rate_limited",
+      "Zu viele Anfragen. Versuche es in einer Minute erneut.",
+    ],
+  ])("says what failed for %s and keeps the way back", async (code, said) => {
+    const { open, press, text, button, onDone } = await setup({
+      run: async () => {
+        throw refusal(502, { code });
+      },
+    });
+
+    await open();
+    await press("Für höchstens 0,05 $ suchen");
+
+    expect(text()).toContain(said);
+    expect(button("Erneut versuchen")).toBeDefined();
+    expect(isDisabled(button("Abbrechen")!)).toBe(false);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("warns near the limit and still sells", async () => {
+    const { open, text, button } = await setup({
+      spend: {
+        ...SPEND,
+        state: "warning",
+        scope: "project_month",
+        monthSpentUsd: 12.1,
+      },
+    });
+
+    await open();
+
+    expect(text()).toContain(
+      "Du liegst bei 12,10 $ von 15,00 $. Ab 13,50 $ sind eigene Aufträge gesperrt.",
+    );
+    expect(button("Für höchstens 0,05 $ suchen")).toBeDefined();
+  });
+
+  it("names a reached month limit instead of a price", async () => {
+    const { open, text, button, paid } = await setup({
+      spend: {
+        ...SPEND,
+        state: "reached",
+        scope: "project_month",
+        limitEndsOn: "2027-01-01",
+        monthSpentUsd: 15,
+      },
+    });
+
+    expect(paid.blocked).not.toBeNull();
+    await open();
+
+    expect(text()).toContain(
+      "Monatslimit erreicht. Dieses Projekt hat 15,00 $ von 15,00 $ ausgegeben. Neue Aufträge sind bis 01.01.2027 gesperrt.",
+    );
+    expect(button("Für höchstens 0,05 $ suchen")).toBeUndefined();
+  });
+
+  it("shows the reason without being opened when the form asks for it", async () => {
+    const { text, button } = await setup(
+      { spend: { ...SPEND, monthSpentUsd: 13.64 } },
+      { blockNote: true },
+    );
+
+    expect(text()).toContain("Eigene Aufträge sind gesperrt.");
+    expect(text()).toContain("zu 90 % ausgeschöpft");
+    expect(button("Abbrechen")).toBeUndefined();
+  });
+
+  it.each([
+    ["instance_day", "Das Tageslimit der Instanz ist erreicht."],
+    ["instance_month", "Das Monatslimit der Instanz ist erreicht."],
+    ["project_month", "Du liegst bei 3,00 $ von 15,00 $."],
+  ])("explains a 402 for %s", async (scope, said) => {
+    const { open, press, text, button } = await setup({
+      run: async () => {
+        throw refusal(402, { code: "spend_limit_reached", scope });
+      },
+    });
+
+    await open();
+    await press("Für höchstens 0,05 $ suchen");
+
+    expect(text()).toContain(said);
+    expect(button("Für höchstens 0,05 $ suchen")).toBeUndefined();
+  });
+
+  it("closes when what was priced changes", async () => {
+    const seeds = vue.ref("a");
+    const { open, text } = await setup({
+      input: () => ({ seeds: seeds.value }),
+    });
+
+    await open();
+    seeds.value = "b";
+    await settle();
+
+    expect(text()).toBe("");
+  });
+
+  it("disables the confirm button while the request is held back", async () => {
+    const { open, text, button } = await setup({
+      estimate: async () => ({ ...QUOTE, blocked: true }),
+    });
+
+    await open();
+
+    expect(text()).toContain("Zeitüberschreitung");
+    expect(isDisabled(button("Für höchstens 0,05 $ suchen")!)).toBe(true);
+  });
+});
+
+describe("PaidActionConfirm with hidden amounts", () => {
+  const spend = { ...SPEND, monthSpentUsd: null, monthLimitUsd: null };
+
+  it("shows units, sends `confirmed: true` and no amount", async () => {
+    const { open, text, press, run } = await setup({
+      spend,
+      estimate: async () => HIDDEN,
+    });
+
+    await open();
+    expect(text()).toContain("40 Einheiten");
+    expect(text()).not.toContain("$");
+    await press("Suchen");
+
+    expect(run.mock.calls).toEqual([[{ seeds: ["a"] }, { confirmed: true }]]);
+  });
+
+  it("states a reached limit without amounts", async () => {
+    const { open, text } = await setup({
+      spend: {
+        ...spend,
+        state: "reached",
+        scope: "project_month",
+        limitEndsOn: "2027-01-01",
+      },
+      estimate: async () => HIDDEN,
+    });
+
+    await open();
+
+    expect(text()).toContain(
+      "Monatslimit erreicht. Neue Aufträge sind bis 01.01.2027 gesperrt.",
+    );
+    expect(text()).not.toContain("$");
+  });
+
+  it("names a request that no longer fits without amounts", async () => {
+    const { open, press, text } = await setup({
+      spend,
+      estimate: async () => HIDDEN,
+      run: async () => {
+        throw refusal(402, {
+          code: "spend_limit_reached",
+          scope: "project_month",
+        });
+      },
+    });
+
+    await open();
+    await press("Suchen");
+
+    expect(text()).toContain(
+      "Dieser Auftrag passt nicht mehr ins Monatslimit dieses Projekts.",
+    );
+  });
+});
+
+describe("useMoney", () => {
+  it("writes amounts, and units where the amount is hidden", () => {
+    vi.stubGlobal("useI18n", i18n);
+    const { amount, row } = useMoney();
+
+    expect(plain(amount(1.64, 48)!)).toBe("1,64 $");
+    expect(amount(null, 48)).toBe("48 Einheiten");
+    expect(amount(null, 1)).toBe("1 Einheit");
+    expect(amount(null, undefined)).toBeNull();
+    expect(row("Danach im Monat", null, 174, { prefix: "etwa" })).toEqual({
+      label: "Danach im Monat",
+      value: "etwa 174",
+      note: "Einheiten",
+    });
+    expect(
+      plain(row("Danach im Monat", 6.1, 174, { prefix: "etwa" }).value),
+    ).toBe("etwa 6,10 $");
+  });
+});
+
+describe("PaidActionConfirm for a change of the schedule", () => {
+  it("shows no limit note: the write itself buys nothing", async () => {
+    const { open, button } = await setup({
+      scheduleOnly: true,
+      spend: { ...SPEND, state: "reached", scope: "project_month" },
+    });
+
+    await open();
+
+    expect(button("Für höchstens 0,05 $ suchen")).toBeDefined();
+  });
+
+  it("can hold the confirm button back", async () => {
+    const { open, button, press, run } = await setup(
+      {},
+      { confirmDisabled: true },
+    );
+
+    await open();
+    await press("Für höchstens 0,05 $ suchen");
+
+    expect(isDisabled(button("Für höchstens 0,05 $ suchen")!)).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+  });
+});

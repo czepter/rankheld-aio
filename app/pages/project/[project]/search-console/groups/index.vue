@@ -15,7 +15,9 @@ import {
   QUERY_LIST_CAP,
   readyCount,
 } from "~/utils/rh-list";
-import { fullStop, rangeLabel } from "~/utils/search-console-section";
+import { fullStop } from "~/utils/search-console-section";
+import { formatAxisDay } from "~/utils/rh-chart";
+import { groupSaveErrorMessage } from "~/utils/save-as-group";
 import { sectionState } from "~/utils/section-state";
 import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
 import type {
@@ -24,9 +26,9 @@ import type {
 } from "~/utils/project-performance-filters";
 import {
   normalizeProjectPerformanceFilters,
-  PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   projectPerformanceFiltersToQuery,
+  translatedCountryOptions,
 } from "~/utils/project-performance-filters";
 import type {
   KeywordGroupListResponse,
@@ -34,8 +36,17 @@ import type {
   KeywordGroupSuggestionsResponse,
 } from "~~/shared/types/keyword-groups";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Gruppen" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "searchConsole.groups.title",
+});
 
+const { t, locale } = useI18n();
+const listLabels = useRhListLabels();
+const countryOptions = computed(() => translatedCountryOptions(t));
+
+const { $toast } = useNuxtApp();
 const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
@@ -61,7 +72,7 @@ const queriesState = computed(() =>
 );
 const previewNote = computed(() =>
   queries.value.length >= QUERY_LIST_CAP
-    ? `unter den Top ${QUERY_LIST_CAP} Suchanfragen nach Klicks`
+    ? t("searchConsole.queries.previewCapped", { cap: QUERY_LIST_CAP })
     : undefined,
 );
 
@@ -122,8 +133,9 @@ const seedGroupFromSuggestion = async (term: string) => {
       body: { name: term, rules: [{ mode: "contains", term }] },
     });
     await Promise.all([refreshGroups(), refreshSuggestions()]);
-  } catch {
-    // A name clash (group already exists) is non-fatal here; ignore.
+    $toast.success(t("searchConsole.groups.created", { term }));
+  } catch (error) {
+    $toast.error(t(groupSaveErrorMessage(error)));
   } finally {
     seedingTerm.value = null;
   }
@@ -138,16 +150,29 @@ const filteredGroups = computed(() =>
     : groups.value,
 );
 
-const description = computed(() =>
-  fullStop(
-    `${readyCount(groupsState.value, groups.value.length)} Gruppen ${rangeLabel(performanceFilters.value)}`,
-  ),
-);
+const description = computed(() => {
+  const count = readyCount(
+    groupsState.value,
+    groups.value.length,
+    locale.value,
+  );
+  const subject = t(
+    "searchConsole.groups.count",
+    { count },
+    groups.value.length,
+  );
+  const range = t("searchConsole.range", {
+    from: formatAxisDay(performanceFilters.value.startDate, locale.value),
+    to: formatAxisDay(performanceFilters.value.endDate, locale.value),
+  });
+  return fullStop(`${subject} ${range}`);
+});
 
 const emptyText = computed(() =>
   emptyRowsText({
     loaded: groups.value.length,
-    noData: "Keine Gruppen.",
+    noData: t("searchConsole.groups.empty"),
+    noMatch: t("list.noMatch"),
   }),
 );
 
@@ -186,31 +211,55 @@ const groupRows = computed(() =>
     impressionsSort: group.impressions,
     ctrSort: group.ctr,
     positionSort: positionSortValue(group.position),
-    rules: formatInt(group.ruleCount),
+    rules: formatInt(group.ruleCount, locale.value),
     keywords: group.capped
-      ? `≥ ${formatInt(group.matchedQueryCount)}`
-      : formatInt(group.matchedQueryCount),
-    clicks: formatInt(group.clicks),
+      ? `≥ ${formatInt(group.matchedQueryCount, locale.value)}`
+      : formatInt(group.matchedQueryCount, locale.value),
+    clicks: formatInt(group.clicks, locale.value),
     clicksDelta: group.deltaClicks || null,
-    impressions: formatInt(group.impressions),
+    impressions: formatInt(group.impressions, locale.value),
     impressionsDelta: group.deltaImpressions || null,
-    ctr: formatPct(group.ctr),
-    position: formatOptionalPosition(group.position),
+    ctr: formatPct(group.ctr, locale.value),
+    position: formatOptionalPosition(group.position, locale.value),
     trend: group.change,
     to: groupPath(group),
   })),
 );
 
-const groupColumns = [
-  { key: "name", label: "Gruppe", clip: true },
-  { key: "rules", label: "Regeln", align: "right" as const },
-  { key: "keywords", label: "Keywords", align: "right" as const },
-  { key: "clicks", label: "Klicks", align: "right" as const },
-  { key: "impressions", label: "Impressionen", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-  { key: "position", label: "Ø Position", align: "right" as const },
-  { key: "trend", label: "Veränderung (7 T)", align: "right" as const },
-];
+const groupColumns = computed(() => [
+  { key: "name", label: t("exports.columns.group"), clip: true },
+  {
+    key: "rules",
+    label: t("searchConsole.groups.rules"),
+    align: "right" as const,
+  },
+  {
+    key: "keywords",
+    label: t("exports.columns.keywords"),
+    align: "right" as const,
+  },
+  {
+    key: "clicks",
+    label: t("searchConsole.kpi.clicks"),
+    align: "right" as const,
+  },
+  {
+    key: "impressions",
+    label: t("searchConsole.kpi.impressions"),
+    align: "right" as const,
+  },
+  { key: "ctr", label: t("searchConsole.kpi.ctr"), align: "right" as const },
+  {
+    key: "position",
+    label: t("searchConsole.kpi.position"),
+    align: "right" as const,
+  },
+  {
+    key: "trend",
+    label: t("exports.columns.change7d"),
+    align: "right" as const,
+  },
+]);
 
 const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
@@ -245,7 +294,7 @@ const createGroup = async (payload: {
     closeForm();
     await Promise.all([refreshGroups(), refreshSuggestions()]);
   } catch (error) {
-    formError.value = resolveGroupErrorMessage(error);
+    formError.value = t(groupSaveErrorMessage(error));
   } finally {
     submitting.value = false;
   }
@@ -257,28 +306,17 @@ const onCreate = async (payload: {
 }) => {
   await createGroup(payload);
 };
-
-function resolveGroupErrorMessage(error: unknown): string {
-  const data = (
-    error as { data?: { statusMessage?: string; message?: string } }
-  )?.data;
-  const statusMessage =
-    data?.statusMessage ??
-    data?.message ??
-    (error as { statusMessage?: string })?.statusMessage;
-  if (statusMessage === "Gruppenname bereits vergeben") {
-    return "Eine Gruppe mit diesem Namen existiert bereits.";
-  }
-  return "Die Gruppe konnte nicht gespeichert werden.";
-}
 </script>
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader title="Gruppen" :description="description">
+    <RhPageHeader
+      :title="$t('searchConsole.groups.title')"
+      :description="description"
+    >
       <template #actions>
         <AppPrototypeDateRangeFilter
-          label="Zeitraum"
+          :label="$t('gscPeriod.label')"
           :compare="performanceFilters.compare"
           :date-range="{
             start: performanceFilters.startDate,
@@ -288,17 +326,20 @@ function resolveGroupErrorMessage(error: unknown): string {
           @update:filters="updatePerformanceFilters"
         />
         <RhButton :disabled="formOpen" @click="openForm">
-          Neue Gruppe
+          {{ $t("searchConsole.groups.add") }}
         </RhButton>
       </template>
     </RhPageHeader>
 
     <RhFilterBar class="mt-[26px]">
-      <RhSearchField v-model="search" label="Gruppe filtern" />
+      <RhSearchField
+        v-model="search"
+        :label="$t('searchConsole.groups.filter')"
+      />
       <AppPrototypeSelectFilter
-        label="Land"
+        :label="$t('detail.common.country')"
         :model-value="performanceFilters.country"
-        :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+        :options="countryOptions"
         @update:model-value="updatePerformanceFilters({ country: $event })"
       />
     </RhFilterBar>
@@ -321,15 +362,17 @@ function resolveGroupErrorMessage(error: unknown): string {
     </div>
 
     <RhCard v-if="suggestionsState === 'failed'" class="mt-3.5">
-      <p class="text-sm text-fg-2" role="alert">Konnte nicht geladen werden.</p>
+      <p class="text-sm text-fg-2" role="alert">
+        {{ $t("searchConsole.loadFailed") }}
+      </p>
     </RhCard>
     <!-- Also while refreshing after a click: removing the card would drop the
          keyboard focus. A new period starts with an empty list. -->
     <RhCard
       v-else-if="suggestions.length > 0"
       class="mt-3.5"
-      title="Vorschläge"
-      subtitle="Häufige Begriffe ohne Gruppe"
+      :title="$t('searchConsole.groups.suggestions')"
+      :subtitle="$t('searchConsole.groups.suggestionsSubtitle')"
     >
       <div class="mt-3.5 flex flex-wrap gap-2">
         <button
@@ -342,8 +385,12 @@ function resolveGroupErrorMessage(error: unknown): string {
         >
           <span class="text-fg">{{ suggestion.term }}</span>
           <span class="text-fg-2">
-            {{ formatInt(suggestion.matchedQueryCount) }} Keywords ·
-            {{ formatInt(suggestion.clicks) }} Klicks
+            {{
+              $t("searchConsole.groups.suggestionCounts", {
+                keywords: formatInt(suggestion.matchedQueryCount, locale),
+                clicks: formatInt(suggestion.clicks, locale),
+              })
+            }}
           </span>
           <Icon
             name="lucide:plus"
@@ -365,6 +412,7 @@ function resolveGroupErrorMessage(error: unknown): string {
       :sort-value-for="sortValueFor"
       :initial-sort="{ columnKey: 'clicks', direction: 'desc' }"
       :empty-text="emptyText"
+      :labels="listLabels"
     >
       <template #cell-clicks="{ row }">
         <div class="flex flex-col items-end leading-tight">
@@ -375,6 +423,7 @@ function resolveGroupErrorMessage(error: unknown): string {
           <AppRankDeltaCell
             v-if="row.clicksDelta"
             :change="row.clicksDelta as number"
+            :locale="locale"
           />
         </div>
       </template>
@@ -384,11 +433,12 @@ function resolveGroupErrorMessage(error: unknown): string {
           <AppRankDeltaCell
             v-if="row.impressionsDelta"
             :change="row.impressionsDelta as number"
+            :locale="locale"
           />
         </div>
       </template>
       <template #cell-trend="{ row }">
-        <AppRankDeltaCell :change="row.trend as number" />
+        <AppRankDeltaCell :change="row.trend as number" :locale="locale" />
       </template>
     </RhListTable>
   </div>

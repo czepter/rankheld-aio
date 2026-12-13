@@ -25,6 +25,8 @@ export const SITEMAP_MAX_BYTES = 10 * 1024 * 1024;
 export const ROBOTS_TXT_MAX_BYTES = 512 * 1024;
 
 const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
+/** Answers after which a POST goes on as a GET, as browsers do. */
+const REDIRECT_TO_GET_STATUS_CODES = new Set([301, 302, 303]);
 
 export type SafeFetchHop = { url: string; status: number };
 
@@ -67,6 +69,14 @@ export type SafeFetchOptions = {
   maxBytes?: number;
   userAgent?: string;
   headers?: Record<string, string>;
+  /** Default GET. */
+  method?: "GET" | "POST";
+  /**
+   * Sent with a POST. A 301, 302 or 303 answer is followed as a GET without
+   * it, a 307 or 308 as the same POST, unless it leads to another host, where
+   * it is a GET without the body as well.
+   */
+  body?: string | Buffer;
   signal?: AbortSignal;
   readBody?: (response: {
     url: string;
@@ -162,6 +172,9 @@ export function createSafeFetch({
     try {
       const seen = new Set<string>();
       let target = requestedUrl;
+      let method = options.method ?? "GET";
+      let body =
+        options.body === undefined ? undefined : Buffer.from(options.body);
 
       for (let followed = 0; ; followed++) {
         const { url, address } = await abortable(
@@ -177,7 +190,9 @@ export function createSafeFetch({
         const startedAt = performance.now();
         const response = await abortable(
           connect(url, address, {
+            method,
             headers: { "user-agent": userAgent, ...options.headers },
+            ...(body && method === "POST" ? { body } : {}),
             signal,
           }),
           signal,
@@ -207,6 +222,17 @@ export function createSafeFetch({
           if (followed >= maxRedirects) {
             result.finalStatus = status;
             return fail("TOO_MANY_REDIRECTS", "Too many redirects");
+          }
+          // A 301, 302 or 303 turns the POST into a GET. A 307 or 308 keeps it,
+          // but only toward the same host: the body may carry a secret that
+          // belongs to the host it was addressed to.
+          if (
+            method === "POST" &&
+            (REDIRECT_TO_GET_STATUS_CODES.has(status) ||
+              new URL(next).host !== url.host)
+          ) {
+            method = "GET";
+            body = undefined;
           }
           target = next;
           continue;

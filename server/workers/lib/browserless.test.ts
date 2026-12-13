@@ -85,4 +85,26 @@ describe("browserless config", () => {
       },
     });
   });
+
+  it("sets the form factor explicitly: mobile keeps Lighthouse's defaults", () => {
+    const { settings } = createLighthouseConfig({}, "mobile");
+    expect(settings.formFactor).toBe("mobile");
+    expect(settings).not.toHaveProperty("throttling");
+    expect(settings).not.toHaveProperty("screenEmulation");
+  });
+
+  it("uses the values of Lighthouse's desktop preset for desktop", () => {
+    const { settings } = createLighthouseConfig({}, "desktop");
+    expect(settings).toMatchObject({
+      formFactor: "desktop",
+      throttling: {
+        rttMs: 40,
+        throughputKbps: 10240,
+        cpuSlowdownMultiplier: 1,
+      },
+      screenEmulation: { mobile: false, width: 1350, height: 940 },
+      emulatedUserAgent: expect.stringContaining("Macintosh"),
+      blockedUrlPatterns: expect.arrayContaining(["*.google-analytics.com/*"]),
+    });
+  });
 });

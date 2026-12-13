@@ -66,9 +66,13 @@ export type QueryRow = {
   position: number | null;
   change: number | null;
   isSynthetic?: boolean;
+  /** First seen inside the requested period, with data from before it. */
+  isNew?: boolean;
 };
 
 export type ProjectPageListItem = {
+  /** First seen inside the requested period, with data from before it. */
+  isNew?: boolean;
   id: string;
   title?: string;
   url: string;
@@ -161,6 +165,10 @@ export type ProjectOverviewData = {
   impressionsDeltaPercent: number | null;
   ctrDeltaPoints: number | null;
   positionDelta: number | null;
+  keywordsTotal: number;
+  keywordsDelta: number;
+  pagesTotal: number;
+  pagesDelta: number;
   keywordsTop1Total: number;
   keywordsTop1Delta: number;
   keywordsTop3Total: number;

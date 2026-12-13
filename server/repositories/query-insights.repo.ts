@@ -1,9 +1,14 @@
-import { inArray, sql } from "drizzle-orm";
+import { inArray, sql, type SQL } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
+  brandQueryFilter,
+  type BrandScope,
+} from "#server/repositories/gsc-daily-query.repo";
+import {
   gscDailyQuery,
   gscDailyQueryCountry,
+  gscDailyQueryPage,
 } from "#server/db/schema.postgres";
 
 export type QueryPositionBucket =
@@ -40,25 +45,43 @@ export type QueryOpportunityRow = {
  * this codebase; queries with no impressions in the window are excluded
  * because their CTR would be a division by zero, not a zero.
  *
- * `queryTexts`, when given, restricts the rollup to those exact query texts.
- * Omitted, nothing changes for the callers that describe the whole property.
+ * `querySource`, when given, restricts the rollup to the query texts that
+ * subquery returns. Omitted, nothing changes for the callers that describe
+ * the whole property.
+ *
+ * `brand`, when given, keeps only the brand or the non-brand queries. Each
+ * distinct query text is classified once (a subquery), not once per daily row.
  */
 function perQueryTotals(
   propertyIds: number[],
   startDate: string,
   endDate: string,
   country: string,
-  queryTexts?: string[],
+  querySource?: SQL,
+  brand?: BrandScope,
 ) {
   const table = country === "all" ? gscDailyQuery : gscDailyQueryCountry;
   const countryFilter =
     country === "all"
       ? sql``
       : sql` AND ${gscDailyQueryCountry.country} = ${country}`;
-  const queryFilter =
-    queryTexts && queryTexts.length > 0
-      ? sql` AND ${inArray(table.query, queryTexts)}`
-      : sql``;
+  const queryFilter = querySource
+    ? sql` AND ${table.query} IN (${querySource})`
+    : sql``;
+
+  const brandFilter = brand
+    ? sql` AND ${brandQueryFilter(
+        sql`${table.query}`,
+        sql`
+          SELECT DISTINCT ${table.query} AS query
+          FROM ${table}
+          WHERE ${inArray(table.projectGscPropertyId, propertyIds)}
+            AND ${table.date} >= ${startDate}
+            AND ${table.date} <= ${endDate}${countryFilter}
+        `,
+        brand,
+      )}`
+    : sql``;
 
   return sql`
     SELECT
@@ -70,7 +93,7 @@ function perQueryTotals(
     FROM ${table}
     WHERE ${inArray(table.projectGscPropertyId, propertyIds)}
       AND ${table.date} >= ${startDate}
-      AND ${table.date} <= ${endDate}${countryFilter}${queryFilter}
+      AND ${table.date} <= ${endDate}${countryFilter}${queryFilter}${brandFilter}
     GROUP BY ${table.query}
     HAVING SUM(${table.impressions}) > 0
   `;
@@ -91,11 +114,12 @@ export async function queryPositionBuckets(
   startDate: string,
   endDate: string,
   country: string,
+  brand?: BrandScope,
 ): Promise<QueryPositionBucketRow[]> {
   if (propertyIds.length === 0) return [];
 
   const rows = await db.execute(sql`
-    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country)})
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country, undefined, brand)})
     SELECT
       ${bucketExpression} AS bucket,
       COUNT(*)::int AS queries,
@@ -124,11 +148,12 @@ export async function queryCtrOpportunities(
   endDate: string,
   country: string,
   limit: number,
+  brand?: BrandScope,
 ): Promise<QueryOpportunityRow[]> {
   if (propertyIds.length === 0) return [];
 
   const rows = await db.execute(sql`
-    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country)}),
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country, undefined, brand)}),
     scored AS (
       SELECT
         query,
@@ -158,7 +183,6 @@ export type StrikingDistanceBand = {
   minPosition: number;
   maxPosition: number;
   minImpressions: number;
-  limit: number;
 };
 
 export type StrikingDistanceQueryRow = {
@@ -166,76 +190,123 @@ export type StrikingDistanceQueryRow = {
   clicks: number;
   impressions: number;
   position: number;
-  /** Queries inside the band before the LIMIT, repeated on every row. */
-  totalMatches: number;
+  /** Position of the comparison window; `null` without data there. */
+  previousPosition: number | null;
+  /** The page with the most impressions; `null` without a query-and-page row. */
+  bestPageUrl: string | null;
+  bestPageImpressions: number | null;
 };
 
 /**
- * Queries whose impression-weighted position over the whole window lies in
- * `[minPosition, maxPosition]`, most impressions first.
+ * EVERY query whose impression-weighted position over the window lies in
+ * `[minPosition, maxPosition]`, with its position in the comparison window and
+ * its best page, in one statement. All of them, unordered, because the score
+ * ranks each query against all the others; the caller sorts and cuts.
  *
  * The band and the impression floor are applied to the AGGREGATED totals, not
  * to the daily rows: a `WHERE position BETWEEN` on the days would drop every
- * day outside the band and bias the average towards it. `query ASC` makes the
- * order stable when two queries have the same impressions, so the LIMIT cut is
- * deterministic.
+ * day outside the band and bias the average towards it.
+ *
+ * Comparison window and pages are read for the matches only. The best page is
+ * the one with the most impressions, on a tie more clicks, then the smaller
+ * URL: a single hit at position 3 does not make a page the one to optimise.
+ * `gsc_daily_query_page` has no country, so the best page is for all
+ * countries.
  */
 export async function strikingDistanceQueries(
   propertyIds: number[],
-  startDate: string,
-  endDate: string,
+  window: { startDate: string; endDate: string },
+  comparisonWindow: { startDate: string; endDate: string },
   country: string,
   band: StrikingDistanceBand,
+  brand?: BrandScope,
 ): Promise<StrikingDistanceQueryRow[]> {
   if (propertyIds.length === 0) return [];
 
+  const matched = sql`SELECT query FROM matches`;
+
   const rows = await db.execute(sql`
-    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country)})
+    WITH totals AS (${perQueryTotals(propertyIds, window.startDate, window.endDate, country, undefined, brand)}),
+    matches AS (
+      SELECT query, clicks, impressions, position
+      FROM totals
+      WHERE position >= ${band.minPosition}
+        AND position <= ${band.maxPosition}
+        AND impressions >= ${band.minImpressions}
+    ),
+    previous AS (${perQueryTotals(propertyIds, comparisonWindow.startDate, comparisonWindow.endDate, country, matched)}),
+    per_page AS (
+      SELECT
+        ${gscDailyQueryPage.query} AS query,
+        ${gscDailyQueryPage.pageUrl} AS page_url,
+        SUM(${gscDailyQueryPage.impressions})::float AS impressions,
+        SUM(${gscDailyQueryPage.clicks})::float AS clicks
+      FROM ${gscDailyQueryPage}
+      WHERE ${inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds)}
+        AND ${gscDailyQueryPage.date} >= ${window.startDate}
+        AND ${gscDailyQueryPage.date} <= ${window.endDate}
+        AND ${gscDailyQueryPage.query} IN (${matched})
+      GROUP BY ${gscDailyQueryPage.query}, ${gscDailyQueryPage.pageUrl}
+    ),
+    best AS (
+      SELECT DISTINCT ON (query) query, page_url, impressions
+      FROM per_page
+      ORDER BY query, impressions DESC, clicks DESC, page_url COLLATE "C"
+    )
     SELECT
-      query,
-      clicks,
-      impressions,
-      position,
-      COUNT(*) OVER()::int AS "totalMatches"
-    FROM totals
-    WHERE position >= ${band.minPosition}
-      AND position <= ${band.maxPosition}
-      AND impressions >= ${band.minImpressions}
-    ORDER BY impressions DESC, query ASC
-    LIMIT ${band.limit}
+      matches.query,
+      matches.clicks,
+      matches.impressions,
+      matches.position,
+      previous.position AS "previousPosition",
+      best.page_url AS "bestPageUrl",
+      best.impressions AS "bestPageImpressions"
+    FROM matches
+    LEFT JOIN previous ON previous.query = matches.query
+    LEFT JOIN best ON best.query = matches.query
   `);
 
   return rows as unknown as StrikingDistanceQueryRow[];
 }
 
+/** A position range, both edges inclusive and unrounded. */
+export type PositionBand = { min: number; max: number };
+
 /**
- * The same impression-weighted position per query as the position
- * distribution uses, for a fixed set of query texts — the comparison window of
- * the striking-distance trend. `[]` without querying for an empty list.
+ * Queries whose impression-weighted position over the window lies in one of
+ * the bands, with at least `minImpressions`, most impressions first. One
+ * bounded aggregate query: the seed suggestions of keyword research.
  */
-export async function weightedPositionsForQueries(
+export async function queriesInBands(
   propertyIds: number[],
   startDate: string,
   endDate: string,
-  country: string,
-  queryTexts: string[],
-): Promise<{ query: string; position: number }[]> {
-  if (propertyIds.length === 0 || queryTexts.length === 0) return [];
+  bands: PositionBand[],
+  minImpressions: number,
+  limit: number,
+): Promise<{ query: string; impressions: number; position: number }[]> {
+  if (propertyIds.length === 0 || bands.length === 0) return [];
 
+  const inBand = sql.join(
+    bands.map(
+      (band) => sql`(position >= ${band.min} AND position <= ${band.max})`,
+    ),
+    sql` OR `,
+  );
   const rows = await db.execute(sql`
-    WITH totals AS (${perQueryTotals(
-      propertyIds,
-      startDate,
-      endDate,
-      country,
-      queryTexts,
-    )})
-    SELECT query, position
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, "all")})
+    SELECT query, impressions, position
     FROM totals
-    WHERE position IS NOT NULL
+    WHERE (${inBand}) AND impressions >= ${minImpressions}
+    ORDER BY impressions DESC, query ASC
+    LIMIT ${limit}
   `);
 
-  return rows as unknown as { query: string; position: number }[];
+  return rows as unknown as {
+    query: string;
+    impressions: number;
+    position: number;
+  }[];
 }
 
 /**
@@ -247,11 +318,12 @@ export async function ctrBucketAverages(
   propertyIds: number[],
   startDate: string,
   endDate: string,
+  brand?: BrandScope,
 ): Promise<{ top3: number | null; top4to10: number | null }> {
   if (propertyIds.length === 0) return { top3: null, top4to10: null };
 
   const rows = (await db.execute(sql`
-    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, "all")})
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, "all", undefined, brand)})
     SELECT ${bucketExpression} AS bucket, AVG(clicks / impressions)::float AS ctr
     FROM totals
     WHERE position IS NOT NULL AND position <= 10

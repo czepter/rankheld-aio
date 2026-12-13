@@ -9,6 +9,7 @@ import {
   type DeltaTone,
   type DeltaTranslate,
 } from "./rh-delta";
+import { localeTag } from "./locale-tag";
 import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
 import { dailySeries, formatDayRange, formatShortDay } from "./rh-chart";
 import { previousIsoWindow } from "./iso-day";
@@ -26,13 +27,13 @@ export type OverviewKpi = KpiChart & {
   tone: DeltaTone;
 };
 
-const decimal = (value: number, digits: number) =>
-  new Intl.NumberFormat("de-DE", {
+const decimal = (value: number, digits: number, locale = "de") =>
+  new Intl.NumberFormat(localeTag(locale), {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(value);
 
-const whole = (value: number) => decimal(value, 0);
+const whole = (value: number, locale = "de") => decimal(value, 0, locale);
 
 /** At most one decimal, none for a whole number: "71", "94,5". */
 const share = (value: number) =>
@@ -78,51 +79,56 @@ export function searchConsoleKpis(
   t: DeltaTranslate,
   overview: GscTotals,
   daily?: { trend: readonly GscDay[]; window: DayWindow },
+  locale = "de",
 ): OverviewKpi[] {
+  const percentChange = (value: number) => formatPercentDelta(value, locale);
   const millions = overview.totalImpressions >= 1_000_000;
 
   const kpis: OverviewKpi[] = [
     {
       key: "clicks",
-      label: "Klicks",
-      value: whole(overview.totalClicks),
+      label: t("searchConsole.kpi.clicks", {}),
+      value: whole(overview.totalClicks, locale),
       ...change(
         overview.clicksDeltaPercent,
-        formatPercentDelta,
+        percentChange,
         deltaTone(overview.clicksDeltaPercent, { digits: 1 }),
       ),
     },
     {
       key: "impressions",
-      label: "Impressionen",
+      label: t("searchConsole.kpi.impressions", {}),
       value: millions
-        ? decimal(overview.totalImpressions / 1_000_000, 2)
-        : whole(overview.totalImpressions),
-      unit: millions ? "Mio." : undefined,
+        ? decimal(overview.totalImpressions / 1_000_000, 2, locale)
+        : whole(overview.totalImpressions, locale),
+      unit: millions ? t("searchConsole.kpi.millions", {}) : undefined,
       ...change(
         overview.impressionsDeltaPercent,
-        formatPercentDelta,
+        percentChange,
         deltaTone(overview.impressionsDeltaPercent, { digits: 1 }),
       ),
     },
     {
       key: "ctr",
-      label: "CTR",
-      value: decimal(overview.avgCtr * 100, 2),
+      label: t("searchConsole.kpi.ctr", {}),
+      value: decimal(overview.avgCtr * 100, 2, locale),
       unit: "%",
       ...change(
         overview.ctrDeltaPoints,
-        (value) => formatPointDelta(t, value),
+        (value) => formatPointDelta(t, value, locale),
         deltaTone(overview.ctrDeltaPoints),
       ),
     },
     {
       key: "position",
-      label: "Ø Position",
-      value: overview.avgPosition > 0 ? decimal(overview.avgPosition, 1) : "—",
+      label: t("searchConsole.kpi.position", {}),
+      value:
+        overview.avgPosition > 0
+          ? decimal(overview.avgPosition, 1, locale)
+          : "—",
       ...change(
         overview.positionDelta,
-        (value) => formatPositionDelta(t, value),
+        (value) => formatPositionDelta(t, value, locale),
         deltaTone(overview.positionDelta, { lowerIsBetter: true, digits: 1 }),
       ),
     },
@@ -156,7 +162,7 @@ export function serpTrackingKpis(
       value: week.value === null ? "—" : whole(week.value),
       ...change(
         week.delta,
-        formatCountDelta,
+        (value) => formatCountDelta(value),
         deltaTone(week.delta, { digits: 0 }),
       ),
     };
@@ -305,7 +311,11 @@ export function onpageKpis(
       label: "Seiten live",
       value: whole(summary.pagesLive),
       /* More or fewer pages is neither good nor bad by itself. */
-      ...change(delta("pagesLive"), formatCountDelta, "neutral"),
+      ...change(
+        delta("pagesLive"),
+        (value) => formatCountDelta(value),
+        "neutral",
+      ),
     },
     {
       key: "httpErrors",
@@ -313,7 +323,7 @@ export function onpageKpis(
       value: whole(summary.httpErrors),
       ...change(
         delta("httpErrors"),
-        formatCountDelta,
+        (value) => formatCountDelta(value),
         deltaTone(delta("httpErrors"), { lowerIsBetter: true, digits: 0 }),
       ),
     },

@@ -16,7 +16,8 @@ export type GscAuthExpiredNotificationTrigger =
   | "gsc-freshness-probe"
   | "gsc-incremental"
   | "gsc-backfill"
-  | "gsc-site-health";
+  | "gsc-site-health"
+  | "gsc-url-inspection";
 
 export type NotifyGscAuthExpiredArgs = {
   projectId: number;

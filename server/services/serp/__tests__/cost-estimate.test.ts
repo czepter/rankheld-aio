@@ -40,6 +40,7 @@ vi.mock("../constants", async (importOriginal) => {
 
 const { estimateAddKeywords, estimateBulkKeywords, getProjectMonthlyForecast } =
   await import("../cost-estimate");
+const { checkSerpBudget } = await import("../budget");
 
 const project = {
   id: 7,
@@ -99,6 +100,20 @@ beforeEach(() => {
 });
 
 describe("estimateAddKeywords", () => {
+  it("checks the account budget only when asked to", async () => {
+    vi.mocked(checkSerpBudget).mockClear();
+    const without = await estimateAddKeywords(project, { keywords: ["seo"] });
+    expect(without.budget).toBeNull();
+    expect(checkSerpBudget).not.toHaveBeenCalled();
+
+    await estimateAddKeywords(
+      project,
+      { keywords: ["seo"] },
+      { withBudget: true },
+    );
+    expect(checkSerpBudget).toHaveBeenCalledTimes(1);
+  });
+
   it("prices one new keyword: first task plus one volume task", async () => {
     const result = await estimateAddKeywords(project, { keywords: ["seo"] });
 
@@ -363,5 +378,104 @@ describe("getProjectMonthlyForecast", () => {
     expect(result.volumeUsd).toBe(0);
     expect(result.total).toEqual({ typicalUsd: 0, worstCaseUsd: 0 });
     expect(mocks.findByIds).not.toHaveBeenCalled();
+  });
+});
+
+describe("the CostEstimate every rank-tracking estimate carries", () => {
+  const assumptionKeys = (assumptions: { key: string }[]) =>
+    assumptions.map((assumption) => assumption.key);
+
+  it("add: one new keyword is the one-time range with depth and retries as assumptions", async () => {
+    const result = await estimateAddKeywords(project, { keywords: ["seo"] });
+
+    expect(result.estimate.units).toBe(1);
+    expect(result.estimate.expectedUsd).toBeCloseTo(result.oneTime.typicalUsd);
+    expect(result.estimate.maxUsd).toBeCloseTo(result.oneTime.worstCaseUsd);
+    expect(result.estimate.pricesAsOf).toBe("2026-12-07");
+    expect(assumptionKeys(result.estimate.assumptions)).toEqual([
+      "depth",
+      "retries",
+    ]);
+  });
+
+  it("add: names the operator keywords as an assumption", async () => {
+    const result = await estimateAddKeywords(project, {
+      keywords: ["site:example.com"],
+    });
+
+    expect(assumptionKeys(result.estimate.assumptions)).toContain("operators");
+  });
+
+  it("add: nothing new is zero, so the confirm step is skipped", async () => {
+    mocks.listByProject.mockResolvedValue([tracked(1, "seo")]);
+    mocks.findByIds.mockResolvedValue([unit(1, "seo")]);
+
+    const result = await estimateAddKeywords(project, { keywords: ["seo"] });
+
+    expect(result.estimate.maxUsd).toBe(0);
+    expect(result.estimate.units).toBe(0);
+  });
+
+  it("bulk: without an action there is no rise", async () => {
+    mocks.listByProject.mockResolvedValue([tracked(1, "alpha")]);
+
+    const result = await estimateBulkKeywords(7, ["tk-1"]);
+
+    expect(result.estimate.maxUsd).toBe(0);
+  });
+
+  it("bulk: reactivating a paused row is its monthly cost, pausing is free", async () => {
+    mocks.listByProject.mockResolvedValue([
+      tracked(3, "gamma", { fetchFrequency: "medium", active: false }),
+    ]);
+
+    const reactivate = await estimateBulkKeywords(7, ["tk-3"], {
+      active: true,
+    });
+    expect(reactivate.estimate.expectedUsd).toBeCloseTo(
+      0.0018 * (30.4375 / 7),
+      5,
+    );
+    expect(reactivate.estimate.units).toBe(1);
+    expect(assumptionKeys(reactivate.estimate.assumptions)[0]).toBe(
+      "monthlyRise",
+    );
+
+    const pause = await estimateBulkKeywords(7, ["tk-3"], { active: false });
+    expect(pause.estimate.maxUsd).toBe(0);
+  });
+
+  it("bulk: a slower cadence is free, a faster one costs the difference", async () => {
+    mocks.listByProject.mockResolvedValue([
+      tracked(1, "alpha", { fetchFrequency: "medium" }),
+    ]);
+
+    const slower = await estimateBulkKeywords(7, ["tk-1"], {
+      fetchFrequency: "low",
+    });
+    expect(slower.estimate.maxUsd).toBe(0);
+
+    const faster = await estimateBulkKeywords(7, ["tk-1"], {
+      fetchFrequency: "high",
+    });
+    expect(faster.estimate.expectedUsd).toBeCloseTo(
+      0.0018 * 30.4375 - 0.0018 * (30.4375 / 7),
+      5,
+    );
+  });
+
+  it("forecast: the estimate is the monthly total", async () => {
+    mocks.listByProject.mockResolvedValue([
+      tracked(1, "a", { fetchFrequency: "medium" }),
+    ]);
+    mocks.findByIds.mockResolvedValue([unit(1, "a")]);
+
+    const result = await getProjectMonthlyForecast(7);
+
+    expect(result.estimate.expectedUsd).toBeCloseTo(result.total.typicalUsd);
+    expect(result.estimate.maxUsd).toBeCloseTo(result.total.worstCaseUsd);
+    expect(assumptionKeys(result.estimate.assumptions)[0]).toBe(
+      "monthlyForecast",
+    );
   });
 });

@@ -1,6 +1,7 @@
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordTargetPageRepo from "#server/repositories/keyword-target-page.repo";
+import * as serpDayWithheldRepo from "#server/repositories/serp-day-withheld.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
@@ -52,6 +53,7 @@ export async function getTrackedKeywordHistory(
     unit.id,
     subtractDaysIso(startDate, ROLLING_RANK_WINDOW_DAYS - 1),
     endDate,
+    projectId,
   );
 
   const days = rankingRows.map((row) => {
@@ -120,4 +122,58 @@ export async function getTrackedKeywordHistory(
     fallbackSearchVolume: volumeRow?.searchVolume ?? null,
     fromDate: startDate,
   });
+}
+
+/**
+ * The days in the range on which a spend limit kept this keyword from being
+ * checked for the project ("skipped: spend limit"). The days only, never the
+ * rank the project did not pay for.
+ */
+export async function listSpendLimitedDays(
+  projectId: number,
+  trackedKeywordCuid: string,
+  startDate: string,
+  endDate: string,
+): Promise<string[]> {
+  const tracked = await trackedKeywordRepo.findByProjectAndCuid(
+    projectId,
+    trackedKeywordCuid,
+  );
+  if (!tracked) return [];
+  return serpDayWithheldRepo.listDates(
+    projectId,
+    tracked.serpKeywordId,
+    startDate,
+    endDate,
+  );
+}
+
+/** The history and its spend-limited days, for the history endpoint. */
+export async function getTrackedKeywordHistoryResponse(
+  projectId: number,
+  domain: string,
+  trackedKeywordCuid: string,
+  startDate: string,
+  endDate: string,
+): Promise<{
+  history: RankHistoryPoint[];
+  spendLimitedDays: string[];
+} | null> {
+  const history = await getTrackedKeywordHistory(
+    projectId,
+    domain,
+    trackedKeywordCuid,
+    startDate,
+    endDate,
+  );
+  if (!history) return null;
+  return {
+    history,
+    spendLimitedDays: await listSpendLimitedDays(
+      projectId,
+      trackedKeywordCuid,
+      startDate,
+      endDate,
+    ),
+  };
 }

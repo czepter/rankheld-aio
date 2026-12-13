@@ -44,6 +44,8 @@ export type OnpageEventsOptions = {
   days: number;
   /** A page group's cuid; only that group's pages are listed. */
   groupCuid?: string | null;
+  /** A page's cuid; only that page's events are listed. */
+  pageCuid?: string | null;
   /** 0 returns the counts alone. */
   limit?: number;
   now?: Date;
@@ -138,7 +140,12 @@ export async function getOnpageEvents(
   ]);
 
   let pageCuids: Set<string> | null = null;
-  if (options.groupCuid) {
+  if (options.pageCuid) {
+    if (!pages.some((page) => page.cuid === options.pageCuid)) {
+      throw new ServiceError(404, "Page not found");
+    }
+    pageCuids = new Set([options.pageCuid]);
+  } else if (options.groupCuid) {
     const group = groups.find((entry) => entry.cuid === options.groupCuid);
     if (!group) throw new ServiceError(404, "Page group not found");
     pageCuids = new Set(

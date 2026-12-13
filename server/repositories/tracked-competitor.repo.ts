@@ -1,6 +1,6 @@
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
 
-import { db } from "#server/db";
+import { db, runInTransaction } from "#server/db";
 import {
   trackedCompetitorDeclines,
   trackedCompetitors,
@@ -72,6 +72,45 @@ export async function insert(
   });
 
   return rows[0]!;
+}
+
+/**
+ * Inserts one tracked competitor unless the project has the domain already:
+ * null then, and the transaction stays usable (a unique violation would abort
+ * it).
+ */
+export async function insertIgnoringDuplicate(
+  values: NewTrackedCompetitorRow,
+): Promise<Pick<TrackedCompetitorRow, "cuid" | "domain" | "label"> | null> {
+  const rows = await db
+    .insert(trackedCompetitors)
+    .values(values)
+    .onConflictDoNothing()
+    .returning({
+      cuid: trackedCompetitors.cuid,
+      domain: trackedCompetitors.domain,
+      label: trackedCompetitors.label,
+    });
+  return rows[0] ?? null;
+}
+
+/**
+ * Runs `fn` in a transaction that holds the project's competitor lock: a count
+ * of the board and the inserts that follow it cannot interleave with another
+ * run of the same, so a limit holds when several adds start at once. The lock
+ * is released on commit or rollback. Every repository call inside `fn` joins
+ * the transaction.
+ */
+export async function withCompetitorLock<T>(
+  projectId: number,
+  fn: () => Promise<T>,
+): Promise<T> {
+  return runInTransaction(async () => {
+    await db.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`tracked_competitors:${projectId}`}))`,
+    );
+    return fn();
+  });
 }
 
 export async function deleteById(id: number): Promise<void> {

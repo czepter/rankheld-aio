@@ -1,5 +1,6 @@
 /** Vocabulary of the site audit, shared by server and client. */
 
+import type { AuditLighthouseSummary } from "./lighthouse";
 import type { StructuredDataSummary } from "./structured-data";
 
 export type AuditRunStatus =
@@ -98,6 +99,8 @@ export type AuditSummary = {
   /** Missing on runs that were never evaluated. */
   findings?: AuditFindingCounts;
   comparison?: AuditComparison;
+  /** Only on runs that measured pages with Lighthouse. */
+  lighthouse?: AuditLighthouseSummary;
 };
 
 export type AuditRunDto = {
@@ -220,6 +223,8 @@ export type AuditScheduleDto = {
   frequency: AuditScheduleFrequency;
   options: AuditOptions;
   notifyOnNewCritical: boolean;
+  /** Mail when a scheduled run makes any check of any page worse. */
+  notifyOnWorsening: boolean;
   nextRunAt: string;
   lastSkipReason: string | null;
   lastSkippedAt: string | null;

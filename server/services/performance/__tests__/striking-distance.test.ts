@@ -1,20 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ServiceError } from "#server/services/errors";
-import { getProjectStrikingDistance } from "#server/services/performance/striking-distance";
+import {
+  getProjectStrikingDistance,
+  getStrikingDistanceQueryDetail,
+} from "#server/services/performance/striking-distance";
 
 const mocks = vi.hoisted(() => ({
   requireOwnedProject: vi.fn(),
   findByProjectIds: vi.fn(),
   latestDateInRange: vi.fn(),
   strikingDistanceQueries: vi.fn(),
-  weightedPositionsForQueries: vi.fn(),
   aggregatedQueryPagesByQueries: vi.fn(),
-  listByProjectId: vi.fn(),
+  queryDetailTrendRows: vi.fn(),
+  cuidsByNormalizedQueries: vi.fn(),
+  resolveBrandScope: vi.fn(),
+  findSource: vi.fn(),
+  landingPathTotalsInRange: vi.fn(),
 }));
 
 vi.mock("#server/services/projects/ownership", () => ({
   requireOwnedProject: mocks.requireOwnedProject,
+}));
+// The brand service reaches the database through its repositories; this test
+// does not exercise the brand filter, so the scope is stubbed.
+vi.mock("#server/services/gsc/brand", () => ({
+  resolveBrandScope: mocks.resolveBrandScope,
 }));
 vi.mock("#server/repositories/gsc-property.repo", () => ({
   findByProjectIds: mocks.findByProjectIds,
@@ -24,13 +35,23 @@ vi.mock("#server/repositories/gsc-daily.repo", () => ({
 }));
 vi.mock("#server/repositories/query-insights.repo", () => ({
   strikingDistanceQueries: mocks.strikingDistanceQueries,
-  weightedPositionsForQueries: mocks.weightedPositionsForQueries,
 }));
 vi.mock("#server/repositories/gsc-daily-query.repo", () => ({
   aggregatedQueryPagesByQueries: mocks.aggregatedQueryPagesByQueries,
+  queryDetailTrendRows: mocks.queryDetailTrendRows,
 }));
 vi.mock("#server/repositories/keyword-query.repo", () => ({
-  listByProjectId: mocks.listByProjectId,
+  cuidsByNormalizedQueries: mocks.cuidsByNormalizedQueries,
+}));
+vi.mock("#server/repositories/analytics-source.repo", () => ({
+  findByProjectIdWithConnection: mocks.findSource,
+}));
+vi.mock("#server/repositories/analytics-daily.repo", () => ({
+  landingPathTotalsInRange: mocks.landingPathTotalsInRange,
+}));
+vi.mock("#server/services/analytics/access", () => ({
+  isSourceConfigured: () => true,
+  isAnySourceConfigured: () => true,
 }));
 
 const TODAY = new Date("2026-11-10T09:30:00Z");
@@ -49,9 +70,30 @@ beforeEach(() => {
   ]);
   mocks.latestDateInRange.mockResolvedValue("2026-11-07");
   mocks.strikingDistanceQueries.mockResolvedValue([]);
-  mocks.weightedPositionsForQueries.mockResolvedValue([]);
   mocks.aggregatedQueryPagesByQueries.mockResolvedValue([]);
-  mocks.listByProjectId.mockResolvedValue([]);
+  mocks.queryDetailTrendRows.mockResolvedValue([]);
+  mocks.cuidsByNormalizedQueries.mockResolvedValue(new Map());
+  mocks.resolveBrandScope.mockResolvedValue(undefined);
+  mocks.findSource.mockResolvedValue(null);
+  mocks.landingPathTotalsInRange.mockResolvedValue([]);
+});
+
+const CONNECTED = {
+  id: 3,
+  provider: "google",
+  disconnectedAt: null,
+  gaConnectionId: 1,
+  gaConnection: { reauthRequiredAt: null },
+};
+
+const match = (query: string, impressions: number, page: string | null) => ({
+  query,
+  clicks: 0,
+  impressions,
+  position: 9,
+  previousPosition: null,
+  bestPageUrl: page,
+  bestPageImpressions: page === null ? null : impressions,
 });
 
 describe("getProjectStrikingDistance", () => {
@@ -99,10 +141,12 @@ describe("getProjectStrikingDistance", () => {
     // The aggregation runs over exactly 28 days ending on the newest day with data.
     expect(mocks.strikingDistanceQueries).toHaveBeenCalledWith(
       [7],
-      "2026-10-11",
-      "2026-11-07",
+      { startDate: "2026-10-11", endDate: "2026-11-07" },
+      { startDate: "2026-09-13", endDate: "2026-10-10" },
       "all",
-      { minPosition: 5, maxPosition: 20, minImpressions: 10, limit: 100 },
+      { minPosition: 5, maxPosition: 20, minImpressions: 10 },
+      // No brand filter: no scope reaches the repository.
+      undefined,
     );
   });
 
@@ -166,50 +210,18 @@ describe("getProjectStrikingDistance", () => {
     expect(mocks.strikingDistanceQueries).not.toHaveBeenCalled();
   });
 
-  it("skips the follow-up lookups when nothing matches", async () => {
+  it("reads neither landing pages nor keyword ids when nothing matches", async () => {
+    mocks.findSource.mockResolvedValue(CONNECTED);
+
     await getProjectStrikingDistance("u1", "p1", NO_RANGE, TODAY);
 
-    expect(mocks.weightedPositionsForQueries).not.toHaveBeenCalled();
-    expect(mocks.aggregatedQueryPagesByQueries).not.toHaveBeenCalled();
-    expect(mocks.listByProjectId).not.toHaveBeenCalled();
+    expect(mocks.landingPathTotalsInRange).not.toHaveBeenCalled();
+    expect(mocks.cuidsByNormalizedQueries).not.toHaveBeenCalled();
   });
 
-  it("shapes the matches with trend, best page and keyword id, and reports the total", async () => {
+  it("scores without analytics: no value, weights 70 and 30, no analytics read", async () => {
     mocks.strikingDistanceQueries.mockResolvedValue([
-      {
-        query: "Alpha Beta",
-        clicks: "12",
-        impressions: "400",
-        position: "9.5",
-        totalMatches: 130,
-      },
-      {
-        query: "gamma",
-        clicks: 0,
-        impressions: 50,
-        position: 14,
-        totalMatches: 130,
-      },
-    ]);
-    mocks.weightedPositionsForQueries.mockResolvedValue([
-      { query: "Alpha Beta", position: 12.5 },
-    ]);
-    mocks.aggregatedQueryPagesByQueries.mockResolvedValue([
-      {
-        query: "Alpha Beta",
-        pageUrl: "https://x.test/a",
-        impressions: "300",
-        clicks: "10",
-      },
-      {
-        query: "Alpha Beta",
-        pageUrl: "https://x.test/b",
-        impressions: "100",
-        clicks: "2",
-      },
-    ]);
-    mocks.listByProjectId.mockResolvedValue([
-      { normalizedQuery: "alpha beta", cuid: "kq_1" },
+      match("alpha", 400, "https://x.test/a"),
     ]);
 
     const response = await getProjectStrikingDistance(
@@ -219,42 +231,181 @@ describe("getProjectStrikingDistance", () => {
       TODAY,
     );
 
-    expect(response.totalMatches).toBe(130);
-    expect(response.rows).toEqual([
+    expect(mocks.landingPathTotalsInRange).not.toHaveBeenCalled();
+    expect(response).toMatchObject({
+      weights: { demand: 0.7, value: 0, reach: 0.3 },
+      valueBasis: null,
+      analytics: { status: "missing", configured: true },
+    });
+    expect(response.rows[0]).toMatchObject({
+      score: 50,
+      valueMissingReason: "analytics_not_connected",
+    });
+  });
+
+  it("reads the landing pages of the window when analytics is connected", async () => {
+    mocks.findSource.mockResolvedValue(CONNECTED);
+    mocks.strikingDistanceQueries.mockResolvedValue([
+      match("alpha", 400, "https://x.test/a"),
+    ]);
+    mocks.landingPathTotalsInRange.mockResolvedValue([
       {
-        id: "kq_1",
-        query: "Alpha Beta",
-        impressions: 400,
-        clicks: 12,
-        ctr: 3,
-        position: 9.5,
-        bestPage: { url: "https://x.test/a", impressions: 300 },
-        change: 3,
-      },
-      {
-        id: null,
-        query: "gamma",
-        impressions: 50,
-        clicks: 0,
-        ctr: 0,
-        position: 14,
-        bestPage: null,
-        change: null,
+        host: "x.test",
+        landingPath: "/a",
+        sessions: 40,
+        engagedSessions: 20,
+        keyEvents: 4,
       },
     ]);
-    // Follow-ups are limited to the matched query texts and use the right windows.
-    expect(mocks.weightedPositionsForQueries).toHaveBeenCalledWith(
-      [7],
-      "2026-09-13",
-      "2026-10-10",
-      "all",
-      ["Alpha Beta", "gamma"],
+
+    const response = await getProjectStrikingDistance(
+      "u1",
+      "p1",
+      NO_RANGE,
+      TODAY,
     );
-    expect(mocks.aggregatedQueryPagesByQueries).toHaveBeenCalledWith(
+
+    expect(mocks.landingPathTotalsInRange).toHaveBeenCalledWith(
+      3,
+      "2026-10-11",
+      "2026-11-07",
+    );
+    expect(response).toMatchObject({
+      weights: { demand: 0.5, value: 0.3, reach: 0.2 },
+      valueBasis: "key_events",
+      analytics: { status: "ok" },
+    });
+    expect(response.rows[0]?.value).toMatchObject({
+      raw: 4,
+      basis: "key_events",
+    });
+  });
+
+  it("scores as without analytics while a connected source has no data for the window", async () => {
+    mocks.findSource.mockResolvedValue(CONNECTED);
+    mocks.strikingDistanceQueries.mockResolvedValue([
+      match("alpha", 400, "https://x.test/a"),
+    ]);
+
+    const response = await getProjectStrikingDistance(
+      "u1",
+      "p1",
+      NO_RANGE,
+      TODAY,
+    );
+
+    expect(response).toMatchObject({
+      weights: { demand: 0.7, value: 0, reach: 0.3 },
+      valueBasis: null,
+      analytics: { status: "ok" },
+    });
+    expect(response.rows[0]).toMatchObject({
+      score: 50,
+      valueMissingReason: "no_analytics_data",
+    });
+  });
+
+  it("keeps the stored values of a connection that needs a new grant", async () => {
+    mocks.findSource.mockResolvedValue({
+      ...CONNECTED,
+      gaConnection: { reauthRequiredAt: new Date() },
+    });
+    mocks.strikingDistanceQueries.mockResolvedValue([
+      match("alpha", 400, "https://x.test/a"),
+    ]);
+
+    const response = await getProjectStrikingDistance(
+      "u1",
+      "p1",
+      NO_RANGE,
+      TODAY,
+    );
+
+    expect(mocks.landingPathTotalsInRange).toHaveBeenCalled();
+    expect(response.analytics.status).toBe("reauth");
+  });
+
+  it("pages through the first 100 of the chosen order and counts every match", async () => {
+    mocks.strikingDistanceQueries.mockResolvedValue(
+      Array.from({ length: 130 }, (_, index) =>
+        match(`q${String(index).padStart(3, "0")}`, 1000 + index, null),
+      ),
+    );
+
+    const read = (listing: { offset?: number; limit?: number }) =>
+      getProjectStrikingDistance(
+        "u1",
+        "p1",
+        { ...NO_RANGE, sort: "impressions", ...listing },
+        TODAY,
+      );
+    const first = await read({ limit: 50 });
+    const last = await read({ offset: 50 });
+    const beyond = await read({ offset: 100 });
+
+    expect(first.totalMatches).toBe(130);
+    expect(first.rows).toHaveLength(50);
+    expect(first.rows[0]?.query).toBe("q129");
+    expect(last.rows).toHaveLength(50);
+    expect(last.rows[0]?.query).toBe("q079");
+    expect(beyond.rows).toEqual([]);
+    // Keyword ids are looked up for the returned rows only.
+    expect(mocks.cuidsByNormalizedQueries.mock.calls[0]![1]).toHaveLength(50);
+  });
+});
+
+describe("getStrikingDistanceQueryDetail", () => {
+  it("propagates the 404 of the ownership check without reading anything", async () => {
+    mocks.requireOwnedProject.mockRejectedValue(
+      new ServiceError(404, "Project not found"),
+    );
+
+    await expect(
+      getStrikingDistanceQueryDetail("u1", "p1", "alpha", NO_RANGE, TODAY),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(mocks.queryDetailTrendRows).not.toHaveBeenCalled();
+    expect(mocks.aggregatedQueryPagesByQueries).not.toHaveBeenCalled();
+  });
+
+  it("reads the exact text over the list's window and marks the pages as all countries", async () => {
+    mocks.aggregatedQueryPagesByQueries.mockResolvedValue([
+      {
+        pageUrl: "https://x.test/b",
+        impressions: "10",
+        clicks: "1",
+        position: "7.444",
+      },
+      {
+        pageUrl: "https://x.test/a",
+        impressions: "30",
+        clicks: "2",
+        position: "9",
+      },
+    ]);
+
+    const detail = await getStrikingDistanceQueryDetail(
+      "u1",
+      "p1",
+      " Alpha/Beta? ",
+      { ...NO_RANGE, country: "deu" },
+      TODAY,
+    );
+
+    expect(mocks.queryDetailTrendRows).toHaveBeenCalledWith(
       [7],
       "2026-10-11",
       "2026-11-07",
-      ["Alpha Beta", "gamma"],
+      " Alpha/Beta? ",
+      "deu",
     );
+    expect(detail).toMatchObject({
+      country: "deu",
+      pageAttributionCountryScope: "all",
+      pages: [
+        { url: "https://x.test/a", impressions: 30, clicks: 2, position: 9 },
+        { url: "https://x.test/b", impressions: 10, clicks: 1, position: 7.44 },
+      ],
+    });
+    expect(detail.positions).toHaveLength(28);
   });
 });

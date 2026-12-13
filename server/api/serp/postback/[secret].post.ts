@@ -4,7 +4,11 @@ import { gunzipSync } from "node:zlib";
 import {
   hasGotoUrls,
   isVolumePostback,
+  parseSerpPayload,
+  taskEchoedTag,
 } from "#server/workers/lib/serp/dataforseo";
+import { acceptPreviewPostback } from "#server/services/research/serp-preview";
+import { isSerpPreviewTag } from "~~/shared/utils/serp-preview";
 import {
   importSerpResult,
   importVolumeResult,
@@ -59,6 +63,17 @@ export default defineEventHandler(async (event) => {
   if (isVolumePostback(payload)) {
     const result = await importVolumeResult(payload);
     return { ok: true, kind: "volume", ...result };
+  }
+
+  // A result page preview task (RANKH-51) never reaches the measurement path:
+  // the route hands its task id to a worker and answers at once. The worker
+  // fetches the task and resolves goto links, so a preview with goto links
+  // does not wait for the 30-minute sweep either.
+  if (isSerpPreviewTag(taskEchoedTag(payload))) {
+    const { queued } = await acceptPreviewPostback(
+      parseSerpPayload(payload).providerTaskId,
+    );
+    return { ok: true, kind: "serp-preview", queued };
   }
 
   // Resolving goto links can take a minute for a full SERP, too long for this

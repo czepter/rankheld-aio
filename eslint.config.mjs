@@ -13,6 +13,22 @@ export default withNuxt(
     },
   },
   {
+    // A native <select> opens the operating system's menu, which ignores the
+    // theme. Use the Select components from app/components/ui/select, or
+    // AppFilterSelect / AppActionSelect for a filter or a command.
+    files: ["app/**/*.vue"],
+    rules: {
+      "vue/no-restricted-html-elements": [
+        "error",
+        {
+          element: "select",
+          message:
+            "Use Select from app/components/ui/select (or AppFilterSelect / AppActionSelect), not a native <select>.",
+        },
+      ],
+    },
+  },
+  {
     // Every adapter kind in the codebase, in one block: REST (server/api),
     // MCP and the rest of server/utils, background jobs (server/workers),
     // the two .well-known documents (server/routes) and mail rendering and
@@ -311,11 +327,11 @@ export default withNuxt(
   {
     // Server code never calls `fetch` itself: a URL that came from a user goes
     // through `safeFetch` (server/infra/outbound), which checks every hop. The
-    // file exempted here calls a fixed first-party endpoint; its target is
+    // file exempted here calls a fixed first-party endpoint (the DataForSEO transport); its target is
     // configuration, not input.
     files: ["server/**/*.ts"],
     ignores: [
-      "server/workers/lib/serp/dataforseo.ts",
+      "server/infra/provider/dataforseo-http.ts",
       "server/test/**/*.ts",
       "**/__tests__/**",
       "**/*.test.ts",

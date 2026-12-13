@@ -1,19 +1,20 @@
+import {
+  refuseTargetPage,
+  type KeywordTargetChange,
+} from "#server/services/performance/keyword-target-change";
 import type { McpRequestAuth } from "../auth";
 
 type SetKeywordTargetPageInput = {
   project_cuid: unknown;
   keyword_query?: unknown;
   keyword_query_cuid?: unknown;
-  target_page_cuid: unknown;
+  tracked_keyword_cuid?: unknown;
+  target_page_cuid?: unknown;
+  target_page_url?: unknown;
 };
 
 export type McpKeywordTargetPageRepository = {
-  setKeywordTargetPageForUser(input: {
-    userId: string;
-    projectCuid: string;
-    keywordQueryCuidOrText: string;
-    targetPageCuid: string;
-  }): Promise<unknown>;
+  setKeywordTargetPageForUser(input: KeywordTargetChange): Promise<unknown>;
 };
 
 function toolError(statusCode: number, message: string) {
@@ -39,15 +40,18 @@ function optionalStringInput(value: unknown, name: string) {
   return value === undefined ? undefined : stringInput(value, name);
 }
 
-export async function rankheldSetKeywordTargetPage(
+export function keywordTargetChange(
   input: SetKeywordTargetPageInput,
   auth: McpRequestAuth,
-  repository: McpKeywordTargetPageRepository,
-) {
+): KeywordTargetChange {
   const projectCuid = stringInput(input.project_cuid, "project_cuid");
-  const targetPageCuid = stringInput(
+  const targetPageCuid = optionalStringInput(
     input.target_page_cuid,
     "target_page_cuid",
+  );
+  const targetPageUrl = optionalStringInput(
+    input.target_page_url,
+    "target_page_url",
   );
   const keywordQuery = optionalStringInput(
     input.keyword_query,
@@ -57,15 +61,32 @@ export async function rankheldSetKeywordTargetPage(
     input.keyword_query_cuid,
     "keyword_query_cuid",
   );
+  const trackedKeywordCuid = optionalStringInput(
+    input.tracked_keyword_cuid,
+    "tracked_keyword_cuid",
+  );
   const keywordQueryCuidOrText = keywordQueryCuid ?? keywordQuery;
-  if (!keywordQueryCuidOrText) {
-    throw toolError(400, "keyword_query or keyword_query_cuid is required");
+  if (!keywordQueryCuidOrText === !trackedKeywordCuid) {
+    throw refuseTargetPage("keyword_input");
   }
+  if (!targetPageCuid === !targetPageUrl) throw refuseTargetPage("page_input");
 
-  return repository.setKeywordTargetPageForUser({
+  return {
     userId: auth.userId,
     projectCuid,
     keywordQueryCuidOrText,
+    trackedKeywordCuid,
     targetPageCuid,
-  });
+    targetPageUrl,
+  };
+}
+
+export async function rankheldSetKeywordTargetPage(
+  input: SetKeywordTargetPageInput,
+  auth: McpRequestAuth,
+  repository: McpKeywordTargetPageRepository,
+) {
+  return repository.setKeywordTargetPageForUser(
+    keywordTargetChange(input, auth),
+  );
 }

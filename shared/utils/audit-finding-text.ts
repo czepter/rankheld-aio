@@ -26,7 +26,49 @@ export function findingValueText(
       names.map((name) => [name, value[name] as string | number]),
     );
 
+  const wanted = () =>
+    list<"keyword" | "place">(value.missing)
+      .map((part) => say(`wanted.${part}`, { value: text(value[part]) }))
+      .join(", ");
+
   switch (checkId) {
+    case "target-title":
+      return say("textMissing", {
+        text: text(value.title),
+        missing: wanted(),
+      });
+    case "target-description":
+      return say("textMissing", {
+        text: text(value.description),
+        missing: wanted(),
+      });
+    case "title-brand-only":
+      return say("quoted", { text: text(value.title) });
+    case "target-h1":
+      return say("h1Without", {
+        texts: list<string>(value.texts).join("; "),
+        keyword: text(value.keyword),
+      });
+    case "target-headings":
+      return say("noHeading", {
+        headings: text(value.headings),
+        missing: wanted(),
+      });
+    case "target-keyword-stuffing":
+      return say(
+        "stuffed",
+        params("keyword", "hits", "words", "density", "threshold"),
+      );
+    case "target-shared-keyword":
+      return say("sharedKeyword", {
+        keyword: text(value.keyword),
+        others: list<string>(value.others).join("; "),
+      });
+    case "keyword-without-page":
+      return say("withoutPage", {
+        count: text(value.count),
+        keywords: list<string>(value.keywords).join(", "),
+      });
     case "blocked-page":
       return say("blocked", {
         status: text(value.status),

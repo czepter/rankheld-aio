@@ -7,6 +7,8 @@ export type EventType =
   | "error"
   | "gsc-backfill-complete"
   | "gsc-incremental-complete"
+  | "ga-backfill-complete"
+  | "ga-incremental-complete"
   | "rendering-detect-progress"
   | "rendering-detect-complete"
   | "page-status-check-progress"
@@ -14,8 +16,11 @@ export type EventType =
   | "serp-measurement-complete"
   | "serp-measurement-partial"
   | "serp-measurement-failed"
+  | "serp-preview"
   | "audit-run-progress"
-  | "audit-run-finished";
+  | "audit-run-finished"
+  | "keyword-metrics-refresh"
+  | "audit-lighthouse-progress";
 
 export interface PageDiscoveryEvent {
   type: "page-discovery";
@@ -32,6 +37,8 @@ export interface CwvRunEvent {
   timestamp: string;
   metadata: {
     page_url: string;
+    device: "mobile" | "desktop";
+    /** Carries no INP: a lab run has none (see LighthouseMetrics). */
     metrics: {
       LCP: number;
       FID: number;
@@ -83,6 +90,17 @@ export interface GscIncrementalCompleteEvent {
   metadata: {
     rows_written: number;
     property_id: number;
+  };
+}
+
+export interface GaSyncCompleteEvent {
+  type: "ga-backfill-complete" | "ga-incremental-complete";
+  timestamp: string;
+  metadata: {
+    daily_rows: number;
+    landing_page_rows: number;
+    property_id: number;
+    windows: number;
   };
 }
 
@@ -195,6 +213,48 @@ export interface AuditRunFinishedEvent {
   };
 }
 
+/** Progress of a metric refresh of saved or tracked keywords (RANKH-50). */
+export interface KeywordMetricsRefreshEvent {
+  type: "keyword-metrics-refresh";
+  timestamp: string;
+  metadata: {
+    run_cuid: string;
+    status: "queued" | "running" | "completed" | "failed";
+    done: number;
+    total: number;
+    failed: number;
+  };
+}
+
+/**
+ * A stored read of an on-demand result page preview (RANKH-51), sent on every
+ * stored read so an open panel can say "1 von 3 Abrufen da". Not persisted in
+ * the sync log.
+ */
+export interface SerpPreviewEvent {
+  type: "serp-preview";
+  timestamp: string;
+  metadata: {
+    previewCuid: string;
+    state: "pending" | "done" | "partial" | "failed";
+    readsOk: number;
+    readsFailed: number;
+    readsRequested: number;
+  };
+}
+
+/** Lighthouse measurements of an audit run, after one more has ended. */
+export interface AuditLighthouseProgressEvent {
+  type: "audit-lighthouse-progress";
+  timestamp: string;
+  metadata: {
+    run_cuid: string;
+    pending: number;
+    done: number;
+    failed: number;
+  };
+}
+
 export type ProjectEvent =
   | PageDiscoveryEvent
   | CwvRunEvent
@@ -202,6 +262,7 @@ export type ProjectEvent =
   | ErrorEvent
   | GscBackfillCompleteEvent
   | GscIncrementalCompleteEvent
+  | GaSyncCompleteEvent
   | RenderingDetectProgressEvent
   | RenderingDetectCompleteEvent
   | PageStatusCheckProgressEvent
@@ -209,5 +270,8 @@ export type ProjectEvent =
   | SerpMeasurementCompleteEvent
   | SerpMeasurementPartialEvent
   | SerpMeasurementFailedEvent
+  | SerpPreviewEvent
   | AuditRunProgressEvent
-  | AuditRunFinishedEvent;
+  | AuditRunFinishedEvent
+  | KeywordMetricsRefreshEvent
+  | AuditLighthouseProgressEvent;

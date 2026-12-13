@@ -66,7 +66,7 @@ describeIntegration("processSerpVolumeEnqueue", () => {
       { provider: { enqueueVolume } },
     );
 
-    expect(result).toEqual({ enqueued: 0 });
+    expect(result).toEqual({ enqueued: 0, unconfirmed: 0, deferred: 0 });
     expect(enqueueVolume).not.toHaveBeenCalled();
   });
 
@@ -83,7 +83,7 @@ describeIntegration("processSerpVolumeEnqueue", () => {
       { provider: { enqueueVolume } },
     );
 
-    expect(result).toEqual({ enqueued: 1 });
+    expect(result).toEqual({ enqueued: 1, unconfirmed: 0, deferred: 0 });
     expect(enqueueVolume).toHaveBeenCalledWith([
       { keyword: "seo tool", locationCode: 2276, languageCode: "de" },
     ]);
@@ -124,7 +124,7 @@ describeIntegration("processSerpVolumeEnqueue", () => {
       { provider: { enqueueVolume } },
     );
 
-    expect(result).toEqual({ enqueued: 1 });
+    expect(result).toEqual({ enqueued: 1, unconfirmed: 0, deferred: 0 });
     expect(enqueueVolume).toHaveBeenCalledWith([
       {
         keyword: "stale from last month",
@@ -147,7 +147,7 @@ describeIntegration("processSerpVolumeEnqueue", () => {
       { provider: { enqueueVolume } },
     );
 
-    expect(result).toEqual({ enqueued: 0 });
+    expect(result).toEqual({ enqueued: 0, unconfirmed: 0, deferred: 0 });
     expect(enqueueVolume).not.toHaveBeenCalled();
   });
 
@@ -171,7 +171,7 @@ describeIntegration("processSerpVolumeEnqueue", () => {
       { provider: { enqueueVolume } },
     );
 
-    expect(result).toEqual({ enqueued: 1 });
+    expect(result).toEqual({ enqueued: 1, unconfirmed: 0, deferred: 0 });
     expect(enqueueVolume).toHaveBeenCalledTimes(1);
     expect(enqueueVolume.mock.calls[0]![0]).toEqual([
       { keyword: "cross device", locationCode: 2276, languageCode: "de" },
@@ -196,7 +196,7 @@ describeIntegration("processSerpVolumeEnqueue", () => {
       { provider: { enqueueVolume } },
     );
 
-    expect(result).toEqual({ enqueued: 1 });
+    expect(result).toEqual({ enqueued: 1, unconfirmed: 0, deferred: 0 });
     expect(enqueueVolume).toHaveBeenCalledWith([
       { keyword: "explicit target", locationCode: 2276, languageCode: "de" },
     ]);
@@ -216,7 +216,7 @@ describeIntegration("processSerpVolumeEnqueue", () => {
       { selectPendingVolumeUnits, provider: { enqueueVolume } },
     );
 
-    expect(result).toEqual({ enqueued: 1500 });
+    expect(result).toEqual({ enqueued: 1500, unconfirmed: 0, deferred: 0 });
     expect(enqueueVolume).toHaveBeenCalledTimes(2);
     expect(enqueueVolume.mock.calls[0]![0]).toHaveLength(1000);
     expect(enqueueVolume.mock.calls[1]![0]).toHaveLength(500);

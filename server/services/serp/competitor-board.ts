@@ -295,11 +295,13 @@ export async function buildCompetitorBoard(
       serpKeywordIds,
       subtractDaysIso(filters.startDate, SERP_CARRY_LOOKBACK_DAYS),
       filters.endDate,
+      projectId,
     ),
     serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
       serpKeywordIds,
       comparisonRange.startDate,
       comparisonRange.endDate,
+      projectId,
     ),
   ]);
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localeDate, localeTag } from "~/utils/locale-tag";
 import {
   mergeSnapshotRows,
   ownRowIndex,
@@ -20,6 +21,7 @@ import {
   summarizeAiOverview,
   summarizeLocalPack,
 } from "~/utils/serp-snapshot-insights";
+import { isOwnBlockItem } from "~~/shared/utils/serp-blocks";
 import {
   classifyPresence,
   findOwnBlockPosition,
@@ -33,14 +35,21 @@ const props = withDefaults(
     /** AI overview days of the selected range. */
     aiOverviewDays?: KeywordRankingDetail["aiOverview"] | null;
     /** Saved own profile addresses; lets questions answered on one count as yours. */
+    /** Name of the Google business profile; null when none is saved. */
+    businessName?: string | null;
     ownProfileUrls?: string[];
   }>(),
-  { keyword: null, aiOverviewDays: null, ownProfileUrls: () => [] },
+  {
+    keyword: null,
+    aiOverviewDays: null,
+    businessName: undefined,
+    ownProfileUrls: () => [],
+  },
 );
 defineEmits<{
   (e: "track-competitor", domain: string): void;
 }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 type DomainAgg = { domain: string; count: number };
 
@@ -155,7 +164,7 @@ function canTrackDomain(domain: string | null | undefined): boolean {
   return !isOwnDomain(domain) && !isCompetitorDomain(domain);
 }
 
-const snapshotDateFormatter = new Intl.DateTimeFormat("de-DE", {
+const snapshotDate = localeDate({
   day: "numeric",
   month: "short",
   // Formatted in UTC, not the runtime's zone. measuredAt is a bare calendar
@@ -176,7 +185,7 @@ function formatSnapshotDate(isoDate: string | null): string | null {
   const parsed = new Date(`${isoDate}T00:00:00.000Z`);
   return Number.isNaN(parsed.getTime())
     ? null
-    : snapshotDateFormatter.format(parsed);
+    : snapshotDate(parsed, locale.value);
 }
 
 const measuredHeading = computed(() => {
@@ -193,7 +202,7 @@ const comparisonCaption = computed(() => {
   return hits === null || hits === undefined
     ? base
     : `${base} · ${t("serp.detail.snapshot.totalHits", {
-        count: new Intl.NumberFormat("de-DE").format(hits),
+        count: hits.toLocaleString(localeTag(locale.value)),
       })}`;
 });
 
@@ -203,8 +212,12 @@ const matchers = {
 };
 
 const localPack = computed(() => {
-  const summary = summarizeLocalPack(props.snapshot, matchers);
-  return summary ? localPackSentence(t, summary) : null;
+  const summary = summarizeLocalPack(
+    props.snapshot,
+    matchers,
+    props.businessName,
+  );
+  return summary ? localPackSentence(t, summary, locale.value) : null;
 });
 const adsSummaries = computed(() => summarizeAds(props.snapshot, matchers));
 const adsTop = computed(
@@ -218,6 +231,11 @@ const aiSummary = computed(() => summarizeAiOverview(props.snapshot, matchers));
 /* Own domain or own profile as the source of a feature entry. */
 function isOwnFeatureItem(item: SerpFeatureItem): boolean {
   return (
+    isOwnBlockItem(item, {
+      domain: props.snapshot.ownDomain,
+      profileUrls: props.ownProfileUrls,
+      businessName: props.businessName ?? null,
+    }) ||
     isOwnDomain(item.domain) ||
     (item.url !== null &&
       findOwnProfile(item.url, props.ownProfileUrls) !== null)

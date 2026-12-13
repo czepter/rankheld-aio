@@ -1,6 +1,7 @@
 /* What a SERP snapshot says beyond its organic list: the local pack, ads, the
    AI overview, questions and related searches. Pure functions; a value the
    data does not have is left out, never shown as zero. */
+import { isOwnBlockItem } from "~~/shared/utils/serp-blocks";
 import type {
   KeywordCompetitor,
   SerpFeatureItem,
@@ -8,6 +9,7 @@ import type {
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
+import { localeNumber } from "./locale-tag";
 
 type Translate = (
   key: string,
@@ -20,11 +22,11 @@ export type DomainMatchers = {
   competitor: (domain: string | null | undefined) => KeywordCompetitor | null;
 };
 
-const decimal = new Intl.NumberFormat("de-DE", {
+const decimal = localeNumber({
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
-const integer = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
+const integer = localeNumber({ maximumFractionDigits: 0 });
 
 /** Page position of the first organic result (`rank` 1, or the lowest). */
 export function firstOrganicPosition(snapshot: SerpSnapshot): number | null {
@@ -48,6 +50,8 @@ const average = (values: number[]) =>
 
 export type LocalPackSummary = {
   entries: number;
+  /** False when we could not have been recognised: no business name. */
+  known: boolean;
   /** The own business's place inside the pack, when it is in. */
   ownPlace: number | null;
   inPack: boolean;
@@ -61,11 +65,20 @@ export type LocalPackSummary = {
 export function summarizeLocalPack(
   snapshot: SerpSnapshot,
   matchers: DomainMatchers,
+  /** Local pack entries link to Google only; the name is what finds us. */
+  businessName?: string | null,
 ): LocalPackSummary | null {
   const entries = ofType(snapshot, "local_pack");
   if (entries.length === 0) return null;
 
-  const own = entries.find((entry) => matchers.isOwn(entry.domain));
+  const identity = {
+    domain: snapshot.ownDomain,
+    profileUrls: [],
+    businessName: businessName ?? null,
+  };
+  const own = entries.find(
+    (entry) => matchers.isOwn(entry.domain) || isOwnBlockItem(entry, identity),
+  );
   const first = firstOrganicPosition(snapshot);
   const positioned = entries.filter(
     (entry) => typeof entry.blockRankAbsolute === "number",
@@ -86,6 +99,7 @@ export function summarizeLocalPack(
   return {
     entries: entries.length,
     inPack: Boolean(own),
+    known: Boolean(own) || businessName !== null,
     ownPlace: own?.rank ?? null,
     beforeFirst,
     avgRating: average(rated.map((rating) => rating.value)),
@@ -95,12 +109,20 @@ export function summarizeLocalPack(
 }
 
 /** The bold head and the figures behind it. */
-export function localPackSentence(t: Translate, summary: LocalPackSummary) {
+export function localPackSentence(
+  t: Translate,
+  summary: LocalPackSummary,
+  locale = "de",
+) {
   const head = summary.inPack
     ? summary.ownPlace === null
       ? t("serp.detail.localPack.in")
       : t("serp.detail.localPack.inAt", { place: summary.ownPlace })
-    : t("serp.detail.localPack.out");
+    : t(
+        summary.known
+          ? "serp.detail.localPack.out"
+          : "serp.detail.localPack.unknown",
+      );
 
   let figures = t(
     "serp.detail.localPack.entries",
@@ -114,11 +136,11 @@ export function localPackSentence(t: Translate, summary: LocalPackSummary) {
   }
   if (summary.avgRating !== null) {
     figures += t("serp.detail.localPack.rating", {
-      rating: decimal.format(summary.avgRating),
+      rating: decimal(summary.avgRating, locale),
     });
     if (summary.avgVotes !== null) {
       figures += t("serp.detail.localPack.votes", {
-        votes: integer.format(summary.avgVotes),
+        votes: integer(summary.avgVotes, locale),
       });
     }
   }

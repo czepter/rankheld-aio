@@ -18,7 +18,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ changed: [] }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const rows = computed(() =>
   [...props.notes]
@@ -28,7 +28,7 @@ const rows = computed(() =>
     )
     .map((note) => ({
       ...note,
-      title: `${formatIsoDay(note.date)} · ${noteTitle(note.note)}`,
+      title: `${formatIsoDay(note.date, locale.value)} · ${noteTitle(note.note)}`,
       mark: props.marks.find((mark) => mark.date === note.date)?.number,
     })),
 );

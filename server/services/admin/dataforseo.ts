@@ -1,3 +1,4 @@
+import * as providerCostRepo from "#server/repositories/provider-cost.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import * as workerTaskEventRepo from "#server/repositories/worker-task-event.repo";
@@ -63,29 +64,41 @@ export function summarizeDataForSeoSpend(
 }
 
 /**
- * Reads the last 90 days of serp-fetch cost events and aggregates them.
- * `worker_task_events.createdAt` is the fetch timestamp; `summary.cost` is the
- * per-task USD charge. Rows without a numeric cost are skipped.
+ * The spend summary: what the instance paid the provider, per UTC day.
+ *
+ * From the day the cost ledger started (`recordedSince`), the figure is
+ * `provider_actual_daily`: one value per billed call or task, recorded when the
+ * money is spent, so abandoned tasks count and a re-delivered result does not
+ * count twice. Days before that come from the old source, the `summary.cost` of
+ * the `serp-fetch` audit rows, because the ledger has no backfill and dropping
+ * those days would empty the trend chart. Rows without a numeric cost are
+ * skipped there.
  */
 export async function getDataForSeoSpendSummary(): Promise<DataForSeoSpendSummary> {
-  const rows =
-    await workerTaskEventRepo.listSerpFetchSummariesSince(costLookbackStart());
+  const since = costLookbackStart();
+  const nowDate = new Date().toISOString().slice(0, 10);
+  const sinceDay = since.toISOString().slice(0, 10);
+
+  const [rows, ledgerDays, recordedSince] = await Promise.all([
+    workerTaskEventRepo.listSerpFetchSummariesSince(since),
+    providerCostRepo.sumActualDailyByDay(sinceDay, nowDate),
+    providerCostRepo.findFirstActualDay(),
+  ]);
 
   const costRows: { date: string; cost: number }[] = [];
   for (const row of rows) {
     const summary = row.summary as { cost?: unknown } | null;
     const cost = typeof summary?.cost === "number" ? summary.cost : null;
     if (cost === null) continue;
-    costRows.push({
-      date: row.createdAt.toISOString().slice(0, 10),
-      cost,
-    });
+    const date = row.createdAt.toISOString().slice(0, 10);
+    if (recordedSince !== null && date >= recordedSince) continue;
+    costRows.push({ date, cost });
+  }
+  for (const day of ledgerDays) {
+    costRows.push({ date: day.day, cost: day.costUsd });
   }
 
-  return summarizeDataForSeoSpend(
-    costRows,
-    new Date().toISOString().slice(0, 10),
-  );
+  return summarizeDataForSeoSpend(costRows, nowDate);
 }
 
 /** Pure: sums per-task cost from raw event summaries, keyed by serp_keyword_id. */
