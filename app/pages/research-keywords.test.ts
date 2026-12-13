@@ -3,7 +3,7 @@
    the table are stubbed; the test speaks to them through their events. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BASE, mountPage, type Answer } from "../test/research-page";
+import { BASE, mountPage, settle, type Answer } from "../test/research-page";
 
 const PAGE = "app/pages/project/[project]/research/keywords.vue";
 const RESEARCH = `${BASE}/research/keywords`;
@@ -193,6 +193,36 @@ describe("keyword research page", () => {
     expect(page.marked("data-expired")).toHaveLength(1);
     expect(page.text()).toContain("Ergebnis vom 04.12.2026");
     expect(page.text()).toContain("Neu abrufen");
+  });
+
+  it("buys the confirmed search again although the form changed meanwhile", async () => {
+    let finish: (value: unknown) => void = () => {};
+    const partial = {
+      ...RESULT,
+      seeds: [{ ...RESULT.seeds[0], notice: "partial" }],
+    };
+    let buys = 0;
+    const page = await mountPage(PAGE, (call) =>
+      call.url === RESEARCH && call.method === "POST" && buys++ === 0
+        ? new Promise((resolve) => (finish = resolve))
+        : answers()(call),
+    );
+
+    await search(page);
+    await page.press("Für höchstens 0,13 $ suchen");
+    await page.fire(form(page), "onUpdate:modelValue", {
+      ...BODY,
+      seeds: "etwas anderes",
+    });
+    finish(partial);
+    await settle();
+    await page.press("Erneut versuchen");
+    await page.press("Für höchstens 0,13 $ abrufen");
+
+    expect(bought(page).map((call) => call.body)).toEqual([
+      { ...BODY, maxCostUsd: 0.13 },
+      { ...BODY, maxCostUsd: 0.13 },
+    ]);
   });
 
   it("says which terms came only in part", async () => {

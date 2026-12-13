@@ -170,12 +170,14 @@ async function finished(result: KeywordResearchResult, body: SearchBody) {
   await refreshHistory();
 }
 
+/* The result carries the body that bought it: the form may have changed while
+   the search ran, and "Neu abrufen" must buy the same search again. */
 const paid = usePaidAction({
   projectId,
   input: () => searchBody(form.value),
   estimate,
-  run,
-  onDone: (result) => finished(result, searchBody(form.value)),
+  run: async (body, consent) => ({ body, result: await run(body, consent) }),
+  onDone: ({ body, result }) => finished(result, body),
   errorText,
 });
 
