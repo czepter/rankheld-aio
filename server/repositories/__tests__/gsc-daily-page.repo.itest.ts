@@ -315,6 +315,22 @@ describeIntegration("gsc-daily-page.repo", () => {
       );
 
       expect(Number(row?.top10)).toBe(1);
+
+      // The total also counts a page that never reached the top ten.
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-07-07",
+        pageUrl: "https://example.com/far-away",
+        position: 40,
+      });
+      const withFar = await repo.pageReachCounts(
+        [property.id],
+        "2026-07-01",
+        "2026-07-15",
+        "all",
+      );
+      expect(Number(withFar?.total)).toBe(2);
+      expect(Number(withFar?.top10)).toBe(1);
     });
   });
 

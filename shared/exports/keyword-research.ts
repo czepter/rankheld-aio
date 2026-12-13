@@ -50,7 +50,9 @@ function inRange(
   if (min === undefined && max === undefined) return true;
   // A range filter excludes rows without a value for that metric.
   if (value === null) return false;
-  return (min === undefined || value >= min) && (max === undefined || value <= max);
+  return (
+    (min === undefined || value >= min) && (max === undefined || value <= max)
+  );
 }
 
 /**
@@ -63,15 +65,18 @@ export function filterRows(
 ): KeywordResearchRow[] {
   const include = terms(filter.q);
   const exclude = terms(filter.exclude);
-  const intents = filter.intent && filter.intent.length > 0 ? filter.intent : null;
+  const intents =
+    filter.intent && filter.intent.length > 0 ? filter.intent : null;
   return rows.filter((row) => {
     const text = row.normalizedKeyword;
     if (!include.every((term) => text.includes(term))) return false;
     if (exclude.some((term) => text.includes(term))) return false;
     if (!inRange(row.volume, filter.volumeMin, filter.volumeMax)) return false;
     if (!inRange(row.cpc, filter.cpcMin, filter.cpcMax)) return false;
-    if (!inRange(row.difficulty, filter.difficultyMin, filter.difficultyMax)) return false;
-    if (intents && (row.intent === null || !intents.includes(row.intent))) return false;
+    if (!inRange(row.difficulty, filter.difficultyMin, filter.difficultyMax))
+      return false;
+    if (intents && (row.intent === null || !intents.includes(row.intent)))
+      return false;
     return true;
   });
 }

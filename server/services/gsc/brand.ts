@@ -130,6 +130,13 @@ export async function getBrandRules(
 
 type NormalizedRule = projectBrandRuleRepo.BrandRuleRow;
 
+/** Rules with the same effect, mode and normalised term are one rule. */
+const ruleKey = (rule: {
+  effect: string;
+  mode: string;
+  normalizedTerm: string;
+}) => `${rule.effect}\u0000${rule.mode}\u0000${rule.normalizedTerm}`;
+
 /**
  * Validates a draft list and returns it normalised and de-duplicated (same
  * effect, mode and normalised term count once; the first spelling is kept).
@@ -159,7 +166,7 @@ export function normalizeBrandRuleDrafts(
     if (normalizedTerm.length === 0) {
       throw new ServiceError(400, `Rule ${index + 1}: the term is empty`);
     }
-    const key = `${draft.effect}\u0000${draft.mode}\u0000${normalizedTerm}`;
+    const key = ruleKey({ ...draft, normalizedTerm });
     if (seen.has(key)) return;
     seen.add(key);
     rows.push({
@@ -239,12 +246,26 @@ export async function previewBrandRules(
   };
 
   const properties = await gscPropertyRepo.findByProjectIds([project.id]);
+  const propertyIds = properties.map((property) => property.id);
   const result = await gscDailyQueryRepo.previewBrandMatches(
-    properties.map((property) => property.id),
+    propertyIds,
     window.startDate,
     window.endDate,
     spec,
     PREVIEW_LIMIT,
+  );
+  const counts = await gscDailyQueryRepo.countBrandRuleMatches(
+    propertyIds,
+    window.startDate,
+    window.endDate,
+    rows.map((row) => ({
+      effect: row.effect,
+      mode: row.mode,
+      term: row.normalizedTerm,
+    })),
+  );
+  const countByRule = new Map(
+    rows.map((row, index) => [ruleKey(row), counts[index] ?? 0]),
   );
 
   return {
@@ -252,6 +273,15 @@ export async function previewBrandRules(
     matchedQueries: result.matchedQueries,
     matchedShare:
       result.totalClicks > 0 ? result.matchedClicks / result.totalClicks : null,
+    ruleMatches: drafts.map(
+      (draft) =>
+        countByRule.get(
+          ruleKey({
+            ...draft,
+            normalizedTerm: normalizeBrandTerm(draft.term.trim()),
+          }),
+        ) ?? 0,
+    ),
     window,
   };
 }

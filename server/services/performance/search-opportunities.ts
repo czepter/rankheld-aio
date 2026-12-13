@@ -9,7 +9,7 @@ import {
   getAnalyticsGate,
 } from "#server/services/analytics/gate";
 import { analyticsSource } from "#server/services/analytics/providers/registry";
-import { asSystem } from "#server/services/context";
+import { asSystem, type Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { indexLandingTotals } from "#server/services/performance/landing-values";
 import {
@@ -270,11 +270,11 @@ export type SearchOpportunitiesFilters = {
  * (`reauth`) still shows its last ranking; the gate says it is stale.
  */
 export async function getProjectSearchOpportunities(
-  userId: string,
+  actor: Actor,
   projectCuid: string,
   filters: SearchOpportunitiesFilters,
 ): Promise<SearchOpportunitiesResponse> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireOwnedProject(actor, projectCuid);
   const gate = await getAnalyticsGate(project.id);
   const analytics = { status: gate.status, configured: gate.configured };
 

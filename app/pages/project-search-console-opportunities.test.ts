@@ -1,120 +1,268 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const pagePath = "app/pages/project/[project]/search-console/opportunities.vue";
-const overviewPath = "app/pages/project/[project]/search-console/index.vue";
-const page = () => readFileSync(pagePath, "utf8");
-const overview = () => readFileSync(overviewPath, "utf8");
+import { answered, renderChance } from "../test/chance-components";
+import type { SearchOpportunitiesResponse } from "../../shared/types/search-opportunities";
+import type { StrikingDistanceResponse } from "../../shared/types/striking-distance";
 
-describe("Striking-Distance-Seite", () => {
-  it("offers Zeitraum and Land only", () => {
-    const source = page();
+const source = readFileSync(
+  "app/pages/project/[project]/search-console/opportunities.vue",
+  "utf8",
+);
 
-    expect(source).toContain("AppPrototypeDateRangeFilter");
-    expect(source).toContain("PROJECT_PERFORMANCE_COUNTRY_OPTIONS");
-    // The GSC tables have no device or search-type dimension.
-    expect(source).not.toContain("PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS");
-    expect(source).not.toContain("PROJECT_PERFORMANCE_DEVICE_OPTIONS");
+const window = { startDate: "2026-11-12", endDate: "2026-12-09" };
+
+const queries = (
+  overrides: Partial<StrikingDistanceResponse> = {},
+): StrikingDistanceResponse => ({
+  rows: [
+    {
+      id: "kq1",
+      query: "fotograf jena preise",
+      impressions: 3200,
+      clicks: 88,
+      ctr: 2.75,
+      position: 6.3,
+      bestPage: { url: "https://beispiel.de/preise/", impressions: 2890 },
+      change: null,
+      score: 94,
+      demand: { raw: 3200, percentile: 0.97, weight: 0.5, points: 48 },
+      value: {
+        raw: 51,
+        percentile: 0.94,
+        weight: 0.3,
+        points: 28,
+        basis: "key_events",
+      },
+      reachability: { raw: 0.86, percentile: 0.86, weight: 0.2, points: 18 },
+      valueMissing: false,
+      valueMissingReason: null,
+    },
+  ],
+  totalMatches: 63,
+  hasProperty: true,
+  window,
+  comparisonWindow: window,
+  windowClamped: false,
+  dataThrough: "2026-12-09",
+  lastSyncAt: null,
+  weights: { demand: 0.5, value: 0.3, reach: 0.2 },
+  valueBasis: "key_events",
+  analytics: { status: "ok", configured: true },
+  ...overrides,
+});
+
+const renderQueries = (
+  data: StrikingDistanceResponse | null,
+  state = "ready",
+) =>
+  renderChance("ChancesQueries", {
+    projectId: "p1",
+    domain: "beispiel.de",
+    data,
+    state,
+    listQuery: "country=all",
+    filterQuery: "country=all",
+    sort: "score",
+    country: "all",
+    brand: "all",
+    hasBrandTerms: false,
+    countryOptions: [],
+    periodOptions: [],
+    period: "28d",
+    search: "",
   });
 
-  it("reads only its own route, not the heavy project bundle", () => {
-    const source = page();
+describe("Striking Distance, Suchanfragen", () => {
+  it("lists a query with its score and the calculation beside it", async () => {
+    const html = await renderQueries(queries());
 
-    expect(source).toContain("/search-console/opportunities?");
-    expect(source).not.toContain("useProjectData");
+    expect(html).toContain("fotograf jena preise");
+    expect(html).toContain("/preise/");
+    expect(html).toContain("neu");
+    expect(html).toContain("1 von 63 Suchanfragen");
+    expect(html).toContain("Mehr laden");
+    expect(html).toContain("51 Schlüsselereignisse der Seite");
+    expect(html).toContain("mehr als 97 %");
+    expect(html).toContain("von 100");
+    expect(html).not.toContain("Analytics verbinden");
   });
 
-  it("applies the 28-day default before the shared filter normalizes the query", () => {
-    expect(page()).toMatch(
+  it("offers to connect Analytics where it is missing", async () => {
+    const data = queries({
+      analytics: { status: "missing", configured: true },
+    });
+    data.rows[0]!.valueMissingReason = "analytics_not_connected";
+    data.rows[0]!.value = {
+      raw: null,
+      percentile: null,
+      weight: 0,
+      points: 0,
+      basis: null,
+    };
+
+    const html = await renderQueries(data);
+
+    expect(html).toContain("Analytics verbinden");
+    expect(html).not.toContain("Schlüsselereignisse");
+    expect(html).not.toContain("nicht eingeordnet");
+  });
+
+  it("asks for a new connection above a list that stays", async () => {
+    const html = await renderQueries(
+      queries({ analytics: { status: "reauth", configured: true } }),
+    );
+
+    expect(html).toContain("Analytics muss neu verbunden werden.");
+    expect(html).toContain("fotograf jena preise");
+  });
+
+  it("tells loading, failure and each empty case apart", async () => {
+    expect(await renderQueries(null, "loading")).toContain("Lädt …");
+
+    const failed = await renderQueries(null, "failed");
+    expect(failed).toContain("Konnte nicht geladen werden");
+    expect(failed).toContain("Erneut laden");
+
+    const none = { rows: [], totalMatches: 0 };
+    expect(
+      await renderQueries(queries({ ...none, hasProperty: false })),
+    ).toContain("Keine Search-Console-Property verbunden");
+    expect(await renderQueries(queries({ ...none, window: null }))).toContain(
+      "Keine Daten im Zeitraum",
+    );
+    expect(await renderQueries(queries(none))).toContain(
+      "Keine Suchanfragen auf Position 5 bis 20",
+    );
+  });
+});
+
+const pages = (
+  overrides: Partial<SearchOpportunitiesResponse> = {},
+): SearchOpportunitiesResponse => ({
+  rows: [
+    {
+      pageUrl: "https://beispiel.de/hochzeit/",
+      pageCuid: null,
+      pageTitle: "Hochzeitsfotografie",
+      score: 86,
+      demand: {
+        raw: 12400,
+        percentile: 0.91,
+        weight: 0.5,
+        candidateQueries: 14,
+      },
+      value: { raw: null, percentile: null, weight: 0.3 },
+      reachability: {
+        raw: 0.87,
+        percentile: 0.85,
+        weight: 0.2,
+        avgPosition: 6.2,
+      },
+      valueMissing: true,
+      valueMissingReason: "no_landing_page",
+      topQueries: [
+        {
+          query: "hochzeitsfotograf jena",
+          impressions: 4820,
+          clicks: 214,
+          position: 4.9,
+        },
+      ],
+    },
+  ],
+  total: 1,
+  valueBasis: "engagement_rate",
+  valueMissingCount: 2,
+  window,
+  analyticsCoverage: {
+    firstDay: "2026-11-20",
+    lastDay: "2026-12-09",
+    daysWithData: 20,
+    windowDays: 28,
+  },
+  computedAt: "2026-12-10T05:52:00Z",
+  weights: { demand: 0.5, value: 0.3, reach: 0.2 },
+  analytics: { status: "ok", configured: true },
+  ...overrides,
+});
+
+const renderPages = (
+  data: SearchOpportunitiesResponse | null,
+  status = "success",
+) =>
+  renderChance(
+    "ChancesPages",
+    { projectId: "p1", domain: "beispiel.de", search: "", mapping: "" },
+    { "search-console/page-opportunities": answered(data, status) },
+  );
+
+describe("Striking Distance, Seiten", () => {
+  it("lists a page with the calculation, the period and its notes", async () => {
+    const html = await renderPages(pages());
+
+    expect(html).toContain("Hochzeitsfotografie");
+    expect(html).toContain("28 Tage bis 9. Dez. 2026");
+    expect(html).toContain("Stand 10. Dez., 06:52");
+    expect(html).toContain("Wert aus Engagement-Rate");
+    expect(html).toContain("Analytics hat nur für 20 von 28 Tagen Zahlen.");
+    expect(html).toContain("Keine Analytics-Seite zugeordnet");
+    expect(html).toContain("nicht eingeordnet");
+    expect(html).toContain("2 Seiten ohne Analytics-Zuordnung");
+    expect(html).toContain("14 Suchanfragen auf Position 4–20");
+    expect(html).toContain("hochzeitsfotograf jena");
+    expect(html).toContain("1 von 1 Seiten");
+  });
+
+  it("asks for Analytics where none is connected", async () => {
+    const html = await renderPages(
+      pages({
+        rows: [],
+        total: 0,
+        computedAt: null,
+        analytics: { status: "missing", configured: true },
+      }),
+    );
+
+    expect(html).toContain("Analytics ist nicht verbunden");
+    expect(html).toContain("Zu den Suchanfragen");
+  });
+
+  it("waits for the first nightly run, and says when nothing ranks", async () => {
+    expect(
+      await renderPages(
+        pages({ rows: [], total: 0, computedAt: null, window: null }),
+      ),
+    ).toContain("Erste Berechnung heute Nacht");
+    expect(
+      await renderPages(pages({ rows: [], total: 0, valueMissingCount: 0 })),
+    ).toContain("Keine Seite mit Suchanfragen auf Position 4–20 im Zeitraum");
+  });
+
+  it("tells loading from failure", async () => {
+    expect(await renderPages(null, "pending")).toContain("Lädt …");
+    expect(await renderPages(null, "error")).toContain(
+      "Die Liste ist gerade nicht erreichbar.",
+    );
+  });
+});
+
+describe("Striking Distance, Seite", () => {
+  it("keeps the two tabs in the URL", () => {
+    expect(source).toContain('route.query.tab === "seiten"');
+    expect(source).toContain('tab: "seiten"');
+  });
+
+  it("applies the 28-day default before the shared filter normalizes", () => {
+    expect(source).toMatch(
       /normalizeProjectPerformanceFilters\(\s*withStrikingDistanceDefaultRange\(/,
     );
   });
 
-  it("links the query cell to the keyword detail page", () => {
-    const source = page();
-
-    expect(source).toContain("projectKeywordQueryPath(projectId");
-    expect(source).toContain('link-column-key="query"');
-    expect(source).toContain(':row-href="rowHref"');
-  });
-
-  it("leaves a row without a keyword id unlinked", () => {
-    const source = page();
-
-    // `to` is empty without an id, and rowHref turns an empty `to` into no link.
-    expect(source).toContain("row.id\n      ?");
-    expect(source).toContain(': "",');
-    expect(source).toMatch(
-      /typeof row\.to === "string" && row\.to\.length > 0 \? row\.to : undefined/,
-    );
-  });
-
-  it("names its column the best page, not the target page", () => {
-    const source = page();
-
-    expect(source).toContain("opportunities.columns.bestPage");
-    expect(source).not.toContain("Ziel-Seite");
-  });
-
-  it("shows the row count as the only line above the table", () => {
-    const source = page();
-
-    expect(source).toContain('t("opportunities.summary"');
-    for (const gone of [
-      'opportunities.window"',
-      "opportunities.comparison",
-      "opportunities.dataThrough",
-      "opportunities.lastSync",
-      "opportunities.bestPageCountryHint",
-    ]) {
-      expect(source).not.toContain(gone);
-    }
-  });
-
-  it("shows the clamp only when it applies", () => {
-    expect(page()).toContain('v-if="data.windowClamped"');
-  });
-
-  it("shows a failed request as failed, without a summary line", () => {
-    const source = page();
-
-    expect(source).toContain("sectionState(status.value, data.value)");
-    expect(source).toContain(':state="listState"');
-    expect(
-      source.indexOf(`<template v-if="listState === 'ready'">`),
-    ).toBeLessThan(source.indexOf("{{ summaryText }}"));
-  });
-
-  it("does not call a cut list the total", () => {
-    expect(page()).toContain(
-      "data.value.totalMatches > data.value.rows.length",
-    );
-  });
-
-  it("takes every text from the locale files", () => {
-    const source = page();
-
-    // Visible German words must not be hard-coded in the template.
-    expect(source).not.toMatch(/>\s*(Suchanfrage|Impressionen|Klicks)\s*</);
-    expect(source).toContain("useI18n()");
-  });
-});
-
-describe("Übersicht verlinkt auf Striking Distance", () => {
-  it("links with country and comparison only, never with dates", () => {
-    const source = overview();
-
-    expect(source).toContain("/search-console/opportunities?");
-    expect(source).toContain("strikingDistanceQueryString");
-    expect(source).toMatch(
-      /new URLSearchParams\(\{\s*country: normalizedFilterQuery\.value\.country,\s*compare: normalizedFilterQuery\.value\.compare,\s*\}\)/,
-    );
-    expect(source).not.toMatch(
-      /opportunities\?\$\{(?:filterQueryString|normalizedFilterQuery)/,
-    );
-  });
-
-  it("takes the link text from the locale files", () => {
-    expect(overview()).toContain('$t("opportunities.linkFromOverview")');
+  it("exports each tab with what is on screen", () => {
+    expect(source).toContain('table="striking-distance"');
+    expect(source).toContain(':filters="queryExport"');
+    expect(source).toContain('table="page-opportunities"');
+    expect(source).toContain(':filters="pageExport"');
   });
 });

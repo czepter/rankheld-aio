@@ -7,12 +7,7 @@ import type {
 import { shiftIsoDay } from "./iso-day";
 import { searchConsoleKpis } from "./overview-kpis";
 import { displayProjectRelativeUrl } from "./prototype-format";
-import {
-  deltaTone,
-  formatCountDelta,
-  formatPositionDelta,
-  type DeltaTranslate,
-} from "./rh-delta";
+import { deltaTone, formatCountDelta, type DeltaTranslate } from "./rh-delta";
 import { dailySeries, formatAxisDay } from "./rh-chart";
 import {
   blankKpi,
@@ -152,8 +147,15 @@ const EXTRA_SPARKS: Record<string, (point: TrendPoint) => number | null> = {
   newPages: (point) => point.newPages,
 };
 
-/** The five counts, each with its total and the server's subtraction. */
+/** The counts, each with its total and the server's subtraction. */
 const extraCounts = (overview: ProjectOverviewData) => [
+  {
+    key: "keywords",
+    label: "Keywords gesamt",
+    total: overview.keywordsTotal,
+    delta: overview.keywordsDelta,
+    hint: null,
+  },
   {
     key: "keywordsTop1",
     label: "Keywords Top 1",
@@ -167,6 +169,13 @@ const extraCounts = (overview: ProjectOverviewData) => [
     total: overview.keywordsTop3Total,
     delta: overview.keywordsTop3Delta,
     hint: BEST_DAY_HINT,
+  },
+  {
+    key: "pages",
+    label: "Seiten gesamt",
+    total: overview.pagesTotal,
+    delta: overview.pagesDelta,
+    hint: null,
   },
   {
     key: "pagesTop10",
@@ -210,7 +219,10 @@ export function extraKpis(
       ? deltaTone(delta, { digits: 0 })
       : ("neutral" as const),
     info: hint ?? undefined,
-    spark: sparkline(overview.trend, window, EXTRA_SPARKS[key]!),
+    /* The totals have no series by day. */
+    spark: EXTRA_SPARKS[key]
+      ? sparkline(overview.trend, window, EXTRA_SPARKS[key])
+      : undefined,
   }));
 }
 
@@ -228,7 +240,7 @@ const BUCKET_LABELS: Record<string, string> = {
   top4to10: "4–10",
   top11to20: "11–20",
   top21to50: "21–50",
-  top51plus: "51+",
+  top51plus: "über 50",
 };
 
 /** A position step by its bounds, as the server counts them (inclusive). */
@@ -283,54 +295,9 @@ export function positionBars(buckets: QueryInsights["positionBuckets"]) {
   });
 }
 
-/* ── Where clicks get lost ─────────────────────────────────────────────── */
-
-/**
- * The server compares the last 7 days with the 7 before, counted from today,
- * and sends a change of 0 when it cannot. So a list of losses says something
- * only if the window reaches back over both halves and the data reaches into
- * the recent one.
- */
-export function positionComparisonAvailable(
-  window: Window,
-  dataThrough: string | null,
-  today: string,
-) {
-  return (
-    window.startDate <= shiftIsoDay(today, -14) &&
-    dataThrough !== null &&
-    dataThrough >= shiftIsoDay(today, -7) &&
-    window.endDate >= dataThrough
-  );
-}
-
-export const LOSS_ROWS = 4;
-
-/** The largest position declines among queries that still bring clicks. */
-export function lossRows(t: DeltaTranslate, queries: readonly QueryRow[]) {
-  return queries
-    .filter(
-      (row): row is QueryRow & { change: number } =>
-        !row.isSynthetic &&
-        typeof row.change === "number" &&
-        row.change < 0 &&
-        row.clicks > 0,
-    )
-    .sort((a, b) => a.change - b.change || b.clicks - a.clicks)
-    .slice(0, LOSS_ROWS)
-    .map((row) => ({
-      id: row.id,
-      query: row.query,
-      secondary: `Ø Position ${position(row.position)} · ${clicksText(row.clicks)}`,
-      /* `change` is positive for better; the formatter takes the reverse. */
-      value: formatPositionDelta(t, -row.change),
-      tone: "worse" as const,
-    }));
-}
-
 /* ── Top pages ─────────────────────────────────────────────────────────── */
 
-export const TOP_PAGE_ROWS = 4;
+export const TOP_PAGE_ROWS = 5;
 
 export function topPageRows(
   pages: readonly ProjectPageListItem[],
@@ -342,12 +309,13 @@ export function topPageRows(
     .slice(0, TOP_PAGE_ROWS);
   const first = top[0]?.clicks ?? 0;
 
-  /* `page.change` is a position delta, not a click change, so no value. */
+  /* `page.change` is a position delta, not a click change, so it is not shown. */
   return top.map((page) => ({
     id: page.id,
     url: page.url,
     path: displayProjectRelativeUrl(page.url, domain),
-    secondary: `${clicksText(page.clicks)} · CTR ${page.ctr.toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`,
+    secondary: `Position ${position(page.position)}`,
+    value: count(page.clicks),
     pct: (page.clicks / first) * 100,
   }));
 }

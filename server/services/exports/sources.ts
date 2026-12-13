@@ -9,13 +9,25 @@ import {
 } from "#server/services/audit/results";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
+import { getProjectSearchOpportunities } from "#server/services/performance/search-opportunities";
+import { getProjectStrikingDistance } from "#server/services/performance/striking-distance";
 
 import { auditPageQuerySchema } from "#server/utils/audit-query";
+import { explicitStrikingDistanceRange } from "#server/utils/striking-distance-filters";
 
 import { auditIssuesTable, auditPagesTable } from "~~/shared/exports/audit";
+import {
+  pageOpportunitiesTable,
+  strikingDistanceTable,
+} from "~~/shared/exports/search-chances";
 import { serpPreviewTable } from "~~/shared/exports/serp-preview";
 import { exportSerpPreviewRows } from "#server/services/research/serp-preview";
+import { GSC_BRAND_FILTERS } from "~~/shared/utils/gsc-filter-support";
 import type { Translate } from "~~/shared/utils/messages";
+import {
+  STRIKING_DISTANCE_LIMIT,
+  STRIKING_DISTANCE_SORTS,
+} from "~~/shared/utils/striking-distance";
 import {
   serializeCsv,
   serializeTsv,
@@ -54,6 +66,57 @@ type AuditExportRequest = z.output<typeof auditRequestSchema>;
 const serpPreviewRequestSchema = z
   .object({ previewCuid: z.string().min(1).max(64) })
   .strict();
+
+/** The list on screen: its filters, order and search text. */
+const strikingDistanceRequestSchema = z
+  .object({
+    scope: z.literal("all"),
+    filters: z
+      .object({
+        country: z
+          .string()
+          .regex(/^(all|[a-z]{3})$/)
+          .default("all"),
+        startDate: z.string().max(10).optional(),
+        endDate: z.string().max(10).optional(),
+        compare: z.enum(["previous", "year"]).default("previous"),
+        brand: z.enum(GSC_BRAND_FILTERS).default("all"),
+        search: z.string().max(200).optional(),
+      })
+      .strict(),
+    sort: z
+      .object({
+        key: z.enum(STRIKING_DISTANCE_SORTS),
+        direction: z.enum(["asc", "desc"]),
+      })
+      .optional(),
+  })
+  .strict();
+
+const pageOpportunitiesRequestSchema = z
+  .object({
+    scope: z.literal("all"),
+    filters: z
+      .object({
+        valueMissing: z.boolean().default(false),
+        search: z.string().max(200).optional(),
+      })
+      .strict(),
+  })
+  .strict();
+
+/** The case-insensitive text filter of the lists, over any of the texts. */
+const matching = <Row>(
+  rows: Row[],
+  search: string | undefined,
+  texts: (row: Row) => (string | null)[],
+) => {
+  const needle = search?.trim().toLowerCase();
+  if (!needle) return rows;
+  return rows.filter((row) =>
+    texts(row).some((text) => text?.toLowerCase().includes(needle)),
+  );
+};
 
 /** A table with its rows, ready to be written in one of the text formats. */
 export type FilledTable = {
@@ -156,6 +219,54 @@ export const SOURCES: Record<string, ExportSource | undefined> = {
         limit: cap,
       });
       return filled(auditPagesTable(t), found, t);
+    },
+  ),
+  /** The queries of Striking Distance, as many as the list can show. */
+  "striking-distance": defineSource(
+    strikingDistanceRequestSchema,
+    async (actor, projectCuid, request, _cap, t) => {
+      const { search, startDate, endDate, ...filters } = request.filters;
+      const found = await getProjectStrikingDistance(actor, projectCuid, {
+        ...filters,
+        ...explicitStrikingDistanceRange(startDate, endDate),
+        sort: request.sort?.key,
+        limit: STRIKING_DISTANCE_LIMIT,
+        offset: 0,
+      });
+      const rows = matching(found.rows, search, (row) => [row.query]);
+      return filled(
+        strikingDistanceTable(t),
+        {
+          rows,
+          total: search ? rows.length : found.totalMatches,
+          date: found.dataThrough ? new Date(found.dataThrough) : new Date(),
+        },
+        t,
+      );
+    },
+  ),
+  /** The stored page ranking of Striking Distance. */
+  "page-opportunities": defineSource(
+    pageOpportunitiesRequestSchema,
+    async (actor, projectCuid, request, cap, t) => {
+      const found = await getProjectSearchOpportunities(actor, projectCuid, {
+        limit: cap,
+        offset: 0,
+        valueMissingOnly: request.filters.valueMissing,
+      });
+      const rows = matching(found.rows, request.filters.search, (row) => [
+        row.pageUrl,
+        row.pageTitle,
+      ]);
+      return filled(
+        pageOpportunitiesTable(t, found.valueBasis),
+        {
+          rows,
+          total: request.filters.search ? rows.length : found.total,
+          date: found.computedAt ? new Date(found.computedAt) : new Date(),
+        },
+        t,
+      );
     },
   ),
   /**

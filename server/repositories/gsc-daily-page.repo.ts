@@ -530,6 +530,7 @@ export async function rankingPageDailyCounts(
 
 export type PageReachRow = {
   top10: unknown;
+  total: unknown;
 };
 
 /**
@@ -568,7 +569,6 @@ export async function pageReachCounts(
               inArray(gscDailyPage.projectGscPropertyId, propertyIds),
               gte(gscDailyPage.date, startDate),
               lte(gscDailyPage.date, endDate),
-              lte(gscDailyPage.position, 10),
             ),
           )
           .groupBy(sql`${gscDailyPage.pageUrl}`)
@@ -587,7 +587,6 @@ export async function pageReachCounts(
               gte(gscDailyPageCountry.date, startDate),
               lte(gscDailyPageCountry.date, endDate),
               eq(gscDailyPageCountry.country, country),
-              lte(gscDailyPageCountry.position, 10),
             ),
           )
           .groupBy(sql`${gscDailyPageCountry.pageUrl}`)
@@ -596,6 +595,7 @@ export async function pageReachCounts(
   const [row] = await db
     .select({
       top10: sql`COUNT(*) FILTER (WHERE ${reachRows.bestPosition} <= 10)`,
+      total: sql`COUNT(*)`,
     })
     .from(reachRows)
     .execute();
