@@ -23,6 +23,7 @@ import {
   resolveProjectLimits,
   spendPeriods,
   type ProjectLimit,
+  type SpendSettings,
 } from "./limits";
 
 /**
@@ -83,6 +84,50 @@ function nextPeriodStart(now: Date, period: "month" | "day"): string {
   return new Date(start).toISOString().slice(0, 10);
 }
 
+/**
+ * Which limit stops the next scheduled task of a project, and when it ends by
+ * waiting. `scope` is null when none does. Order: project, day, month.
+ */
+function reachedLimit(
+  spentUsd: number,
+  projectLimitUsd: number | null,
+  instance: { instanceDay: number; instanceMonth: number },
+  settings: SpendSettings,
+  now: Date,
+): { scope: SpendScope | null; endsOn: string | null } {
+  // Reached means the guard skips the next scheduled task: the limit is
+  // measured against what the cheapest task would add, like the guard does.
+  const blocks = (committedUsd: number, limitUsd: number | null) =>
+    !fits(
+      committedUsd,
+      SMALLEST_TASK_USD,
+      limitUsd,
+      "scheduled",
+      settings.adhocCeilingPercent,
+    );
+  const reached = (
+    [
+      ["project_month", spentUsd, projectLimitUsd, "month"],
+      ["instance_day", instance.instanceDay, settings.instanceDailyUsd, "day"],
+      [
+        "instance_month",
+        instance.instanceMonth,
+        settings.instanceMonthlyUsd,
+        "month",
+      ],
+    ] as const
+  ).filter(([, committedUsd, limitUsd]) => blocks(committedUsd, limitUsd));
+  // A limit that no task fits under never ends by waiting.
+  const ends =
+    reached.length > 0 &&
+    !reached.some(([, , limitUsd]) => blocks(0, limitUsd));
+  const monthly = reached.some(([, , , length]) => length === "month");
+  return {
+    scope: reached[0]?.[0] ?? null,
+    endsOn: ends ? nextPeriodStart(now, monthly ? "month" : "day") : null,
+  };
+}
+
 /** One entry per feature and scope: daily skips of several days add up. */
 function mergeSkips(rows: SpendSkipRow[]): ProjectSpend["skips"] {
   const merged = new Map<
@@ -140,34 +185,11 @@ export async function getProjectSpend(
   // The state follows today's numbers: a raised limit or a new day clears it
   // at once. The skip rows are history (what was left out), not the state.
   let state: ProjectSpendState = "ok";
-  let scope: SpendScope | null = null;
   const ceiling = settings.adhocCeilingPercent;
-  // Reached means the guard skips the next scheduled task: the limit is
-  // measured against what the cheapest task would add, like the guard does.
-  const blocks = (committedUsd: number, limitUsd: number | null) =>
-    limitUsd !== null &&
-    !fits(committedUsd, SMALLEST_TASK_USD, limitUsd, "scheduled", ceiling);
-  const reached = (
-    [
-      ["project_month", spent, limit, "month"],
-      ["instance_day", committed.instanceDay, settings.instanceDailyUsd, "day"],
-      [
-        "instance_month",
-        committed.instanceMonth,
-        settings.instanceMonthlyUsd,
-        "month",
-      ],
-    ] as const
-  ).filter(([, committedUsd, limitUsd]) => blocks(committedUsd, limitUsd));
-  let limitEndsOn: string | null = null;
-  if (reached.length > 0) {
+  const reached = reachedLimit(spent, limit, committed, settings, now);
+  let scope = reached.scope;
+  if (scope) {
     state = "reached";
-    scope = reached[0]![0];
-    // A limit that no task fits under never ends by waiting.
-    if (!reached.some(([, , limitUsd]) => blocks(0, limitUsd))) {
-      const monthly = reached.some(([, , , length]) => length === "month");
-      limitEndsOn = nextPeriodStart(now, monthly ? "month" : "day");
-    }
   } else if (limit !== null && spent >= limit * SPEND_WARNING_RATIO) {
     state = "warning";
     scope = "project_month";
@@ -178,7 +200,7 @@ export async function getProjectSpend(
     state,
     scope,
     month: period.day.slice(0, 7),
-    limitEndsOn,
+    limitEndsOn: reached.endsOn,
     monthSpentUsd: showAmounts ? spent : null,
     monthLimitUsd: showAmounts ? limit : null,
     adhocCeilingPercent: ceiling,
@@ -193,8 +215,10 @@ export type ProjectMonthSummary = {
   spentUsd: number;
   calls: number;
   limit: ProjectLimit;
-  /** The limit stops the next scheduled task. */
+  /** A limit stops the next scheduled task: the project's or the instance's. */
   reached: boolean;
+  /** Which one, the project's first; null while none does. */
+  reachedScope: SpendScope | null;
   /** When a reached limit ends by waiting, `YYYY-MM-DD`; else null. */
   endsOn: string | null;
 };
@@ -209,48 +233,38 @@ export async function getProjectMonthSummaries(
 ): Promise<Map<number, ProjectMonthSummary>> {
   const period = spendPeriods(now);
   const settings = await loadSpendSettings();
-  const limits = await resolveProjectLimits(
-    projectIds,
-    settings.projectMonthlyDefaultUsd,
-  );
-  const blocks = (committedUsd: number, limitUsd: number) =>
-    !fits(
-      committedUsd,
-      SMALLEST_TASK_USD,
-      limitUsd,
-      "scheduled",
-      settings.adhocCeilingPercent,
-    );
-  const entries = await Promise.all(
-    projectIds.map(async (projectId) => {
-      const rows = await spendReservationRepo.readProjectMonthByFeature(
-        projectId,
-        period,
-        now,
-      );
-      const spentUsd = roundLedgerUsd(
-        rows.reduce((sum, row) => sum + row.usd, 0),
-      );
+  // `committed` only supplies the instance sums, which never leave this file.
+  const [limits, committed, months] = await Promise.all([
+    resolveProjectLimits(projectIds, settings.projectMonthlyDefaultUsd),
+    loadCommitted([], now),
+    spendReservationRepo.readProjectMonthTotals(projectIds, period, now),
+  ]);
+  return new Map(
+    projectIds.map((projectId) => {
+      const month = months.get(projectId);
+      const spentUsd = roundLedgerUsd(month?.usd ?? 0);
       const limit = limits.get(projectId) ?? {
         limitUsd: null,
         source: "none" as const,
       };
-      const reached =
-        limit.limitUsd !== null && blocks(spentUsd, limit.limitUsd);
+      const reached = reachedLimit(
+        spentUsd,
+        limit.limitUsd,
+        committed,
+        settings,
+        now,
+      );
       const summary: ProjectMonthSummary = {
         spentUsd,
-        calls: rows.reduce((sum, row) => sum + row.calls, 0),
+        calls: month?.calls ?? 0,
         limit,
-        reached,
-        endsOn:
-          reached && !blocks(0, limit.limitUsd!)
-            ? nextPeriodStart(now, "month")
-            : null,
+        reached: reached.scope !== null,
+        reachedScope: reached.scope,
+        endsOn: reached.endsOn,
       };
       return [projectId, summary] as const;
     }),
   );
-  return new Map(entries);
 }
 
 /** `"inherit"` removes the project's own row; a number or null is stored. */

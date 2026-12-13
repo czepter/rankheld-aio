@@ -30,15 +30,19 @@ const reached = computed(() =>
   projects.value.filter((project) => project.month.reached),
 );
 
+function limitText({ name, month }: AccountProjectCost) {
+  /* An instance limit is not the project's, and its amount stays unnamed. */
+  if (month.reachedScope === "instance_day") return t("cost.paused.day");
+  if (month.reachedScope === "instance_month") return t("cost.paused.month");
+  return month.limitUsd === null
+    ? t("account.costs.limitReachedHidden", { name })
+    : t("account.costs.limitReached", { name, limit: usd(month.limitUsd) });
+}
+
 function reachedText(project: AccountProjectCost) {
-  const { limitUsd, endsOn } = project.month;
+  const { endsOn } = project.month;
   return [
-    limitUsd === null
-      ? t("account.costs.limitReachedHidden", { name: project.name })
-      : t("account.costs.limitReached", {
-          name: project.name,
-          limit: usd(limitUsd),
-        }),
+    limitText(project),
     endsOn
       ? t("account.costs.resume", {
           date: formatUtcDay(endsOn, locale.value),
@@ -48,6 +52,9 @@ function reachedText(project: AccountProjectCost) {
     .filter(Boolean)
     .join(" ");
 }
+
+/* An instance limit reads the same for every project, so it shows once. */
+const notices = computed(() => [...new Set(reached.value.map(reachedText))]);
 
 const share = (project: AccountProjectCost) =>
   Math.min(100, project.month.limitUsedPercent ?? 0);
@@ -204,8 +211,8 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
         </div>
 
         <div
-          v-for="project in reached"
-          :key="project.cuid"
+          v-for="notice in notices"
+          :key="notice"
           role="alert"
           class="flex items-start gap-2.5 rounded-md bg-amber-bg px-3.5 py-3 text-[13.5px] text-fg-2"
         >
@@ -214,7 +221,7 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
             class="mt-0.5 size-4 shrink-0 text-amber"
             aria-hidden="true"
           />
-          {{ reachedText(project) }}
+          {{ notice }}
         </div>
       </template>
     </div>

@@ -255,3 +255,47 @@ export async function readProjectMonthByFeature(
     usd: Number(row.usd),
   }));
 }
+
+/**
+ * The month of several projects, one row each that has anything: what was
+ * charged with its call count, plus open reservations. ONE statement, like
+ * `readProjectMonthByFeature`.
+ */
+export async function readProjectMonthTotals(
+  projectIds: number[],
+  period: { monthStart: string; day: string },
+  now: Date,
+): Promise<Map<number, { calls: number; usd: number }>> {
+  if (projectIds.length === 0) return new Map();
+  const ids = sql.join(
+    projectIds.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  const rows = await db.execute<{
+    project_id: number;
+    calls: string;
+    usd: string;
+  }>(sql`
+    select project_id, sum(calls) as calls, sum(usd) as usd
+    from (
+      select project_id, calls, charged_usd as usd
+        from provider_cost_daily
+       where project_id in (${ids})
+         and day >= ${period.monthStart}::date
+         and day <= ${period.day}::date
+      union all
+      select project_id, 0 as calls, reserved_usd as usd
+        from spend_reservations
+       where state = 'open'
+         and expires_at > ${now.toISOString()}::timestamptz
+         and project_id in (${ids})
+    ) x
+    group by project_id
+  `);
+  return new Map(
+    [...rows].map((row) => [
+      Number(row.project_id),
+      { calls: Number(row.calls), usd: Number(row.usd) },
+    ]),
+  );
+}

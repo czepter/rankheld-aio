@@ -1,3 +1,4 @@
+import type { SpendScope } from "~~/shared/types/spend";
 import {
   isSerpFetchFrequency,
   type SerpFetchFrequency,
@@ -61,6 +62,8 @@ export type AccountProjectCost = {
     /** Spent share of the limit in percent; `null` without a limit. */
     limitUsedPercent: number | null;
     reached: boolean;
+    /** The limit that is reached, the project's own first. */
+    reachedScope: SpendScope | null;
     /** When a reached limit ends by waiting, `YYYY-MM-DD`. */
     endsOn: string | null;
   };

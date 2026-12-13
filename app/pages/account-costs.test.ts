@@ -31,6 +31,7 @@ const project = (
       limitSource: "own",
       limitUsedPercent: 20,
       reached: false,
+      reachedScope: null,
       endsOn: null,
       ...month,
     },
@@ -150,11 +151,32 @@ describe("account cost page", () => {
     expect(page.text()).not.toContain("Budget");
   });
 
+  it("names an instance limit once, not as the project's own", async () => {
+    const full = project({
+      reached: true,
+      reachedScope: "instance_day",
+      endsOn: "2026-12-12",
+    });
+    const page = await open(
+      overview({ projects: [full, { ...full, cuid: "def", name: "Blog" }] }),
+    );
+
+    const notice = germanT("cost.paused.day");
+    expect(page.text().split(notice)).toHaveLength(2);
+    expect(page.text()).not.toContain("Das Limit von");
+  });
+
   it("says when the budget is exceeded and when a limit is reached", async () => {
     const page = await open(
       overview({
         overBudget: true,
-        projects: [project({ reached: true, endsOn: "2027-01-01" })],
+        projects: [
+          project({
+            reached: true,
+            reachedScope: "project_month",
+            endsOn: "2027-01-01",
+          }),
+        ],
       }),
     );
 

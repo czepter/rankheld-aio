@@ -270,6 +270,7 @@ describeIntegration("/api/account/tracking", () => {
         limitSource: "own",
         limitUsedPercent: 100,
         reached: true,
+        reachedScope: "project_month",
       });
       expect(overview.projects[0]!.monthlyUnits).toBeGreaterThan(0);
     });

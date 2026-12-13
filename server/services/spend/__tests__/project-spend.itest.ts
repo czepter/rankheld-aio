@@ -6,9 +6,11 @@ import {
   providerActualDaily,
   providerCostDaily,
   serpDayWithheld,
+  spendReservations,
   spendSkips,
   user,
 } from "#server/db/schema.postgres";
+import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
 import * as spendSkipRepo from "#server/repositories/spend-skip.repo";
 import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import { createSkipCollector } from "#server/services/serp/enqueue-spend";
@@ -29,8 +31,12 @@ vi.mock("#server/emails/send", () => ({
   sendEmail: vi.fn(async () => undefined),
 }));
 
-const { getProjectSpend, setProjectSpendLimit, SMALLEST_TASK_USD } =
-  await import("../project-spend");
+const {
+  getProjectMonthSummaries,
+  getProjectSpend,
+  setProjectSpendLimit,
+  SMALLEST_TASK_USD,
+} = await import("../project-spend");
 
 const NOW = new Date("2026-12-10T12:00:00Z");
 const ADMIN = "ps-admin";
@@ -211,6 +217,98 @@ describeIntegration("owner spend state", () => {
       });
     });
   });
+});
+
+describeIntegration("month summaries of several projects", () => {
+  async function twoProjects() {
+    await admin();
+    const owner = await makeUser();
+    const first = await makeProject({ userId: owner.id });
+    const second = await makeProject({ userId: owner.id });
+    return { owner, first, second };
+  }
+
+  const charge = (projectId: number, day: string, chargedUsd: number) =>
+    db.insert(providerCostDaily).values({
+      day,
+      projectId,
+      provider: "dataforseo",
+      feature: "rank_tracking",
+      chargedUsd,
+      calls: 2,
+    });
+
+  it("reads all projects in one query: this month's charges and open reservations", async () => {
+    await withCleanDb(async () => {
+      const { first, second } = await twoProjects();
+      await charge(first.id, "2026-12-02", 1.5);
+      await charge(first.id, "2026-11-30", 40);
+      await db.insert(spendReservations).values(
+        [
+          { reservedUsd: 0.25, expiresAt: new Date("2026-12-10T12:05:00Z") },
+          { reservedUsd: 9, expiresAt: new Date("2026-12-10T11:55:00Z") },
+        ].map((row) => ({
+          ...row,
+          projectId: first.id,
+          feature: "rank_tracking",
+          class: "adhoc" as const,
+          reservedActualUsd: 0,
+        })),
+      );
+
+      const perProject = vi.spyOn(
+        spendReservationRepo,
+        "readProjectMonthByFeature",
+      );
+      const together = vi.spyOn(spendReservationRepo, "readProjectMonthTotals");
+      const months = await getProjectMonthSummaries([first.id, second.id], NOW);
+
+      expect(together).toHaveBeenCalledTimes(1);
+      expect(perProject).not.toHaveBeenCalled();
+      expect(months.get(first.id)).toMatchObject({ spentUsd: 1.75, calls: 2 });
+      expect(months.get(second.id)).toMatchObject({
+        spentUsd: 0,
+        calls: 0,
+        reached: false,
+      });
+      vi.restoreAllMocks();
+    });
+  });
+
+  it.each([
+    ["spend.instanceDailyUsd", "instance_day", "2026-12-11"],
+    ["spend.instanceMonthlyUsd", "instance_month", "2027-01-01"],
+  ] as const)(
+    "says reached under %s, like the project's own page",
+    async (key, scope, endsOn) => {
+      await withCleanDb(async () => {
+        const { owner, first } = await twoProjects();
+        await updateInstanceSettings(ADMIN, { [key]: 1 });
+        await db.insert(providerActualDaily).values({
+          day: "2026-12-10",
+          provider: "dataforseo",
+          feature: "rank_tracking",
+          scope: "system",
+          costUsd: 1,
+          calls: 1,
+        });
+
+        const months = await getProjectMonthSummaries([first.id], NOW);
+        const page = await getProjectSpend(owner.id, first.cuid, NOW);
+
+        expect(months.get(first.id)).toMatchObject({
+          reached: true,
+          reachedScope: scope,
+          endsOn,
+        });
+        expect(page).toMatchObject({
+          state: "reached",
+          scope,
+          limitEndsOn: endsOn,
+        });
+      });
+    },
+  );
 });
 
 describeIntegration("spend-limited days of a keyword", () => {
