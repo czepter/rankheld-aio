@@ -2002,13 +2002,6 @@ export default {
         clear: "Auswahl aufheben",
         all: "Alle auswählen",
       },
-      pager: {
-        range: "{from}–{to} von {total}",
-        label: "Seiten",
-        previous: "Vorherige Seite",
-        next: "Nächste Seite",
-        perPage: "Je Seite",
-      },
       confirm: {
         title: "Suche bestätigen",
         verb: "suchen",

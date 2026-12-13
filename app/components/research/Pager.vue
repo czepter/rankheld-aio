@@ -4,15 +4,18 @@ import { computed } from "vue";
 
 import { formatNumber, pageList } from "~/utils/research-ui";
 
-const props = defineProps<{
-  page: number;
-  pageSize: number;
-  total: number;
-  pageSizes: readonly number[];
-  /** "Stand vor 3 Std.", behind the range. */
-  note?: string | null;
-  disabled?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    page: number;
+    pageSize: number;
+    total: number;
+    pageSizes?: readonly number[];
+    /** "Stand vor 3 Std.", behind the range. */
+    note?: string | null;
+    disabled?: boolean;
+  }>(),
+  { pageSizes: () => [25, 50, 100, 250] },
+);
 const emit = defineEmits<{
   "update:page": [value: number];
   "update:pageSize": [value: number];

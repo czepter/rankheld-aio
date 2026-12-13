@@ -447,12 +447,9 @@ const NUMBER = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap";
             </tbody>
           </table>
         </div>
-        <AppResearchPager
+        <ResearchPager
           v-model:page-size="pageSize"
           :page="slice.page"
-          :pages="slice.pages"
-          :from="slice.from"
-          :to="slice.to"
           :total="visible.length"
           @update:page="(value: number) => (page = value)"
         />

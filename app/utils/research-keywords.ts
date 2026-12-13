@@ -255,17 +255,3 @@ export function paginate<T>(
     to: start + slice.length,
   };
 }
-
-/** `1 2 3 … 11`: the ends, the current page and its neighbours. */
-export function pageNumbers(page: number, pages: number): (number | null)[] {
-  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
-  const wanted = new Set([1, pages, page - 1, page, page + 1]);
-  if (page <= 3) [2, 3].forEach((n) => wanted.add(n));
-  if (page >= pages - 2) [pages - 1, pages - 2].forEach((n) => wanted.add(n));
-  const shown = [...wanted]
-    .filter((n) => n >= 1 && n <= pages)
-    .sort((a, b) => a - b);
-  return shown.flatMap((n, i) =>
-    i > 0 && n - shown[i - 1]! > 1 ? [null, n] : [n],
-  );
-}

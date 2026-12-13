@@ -100,12 +100,6 @@ const pages = computed(() =>
     ? Math.max(1, Math.ceil(list.value.total / list.value.pageSize))
     : 1,
 );
-const range = computed(() => {
-  const data = list.value;
-  if (!data || data.items.length === 0) return { from: 0, to: 0 };
-  const from = (data.page - 1) * data.pageSize + 1;
-  return { from, to: from + data.items.length - 1 };
-});
 const reloadAll = () => Promise.all([reload(), reloadTags()]);
 
 /* ---------- search fields, written to the URL after a pause ---------- */
@@ -852,11 +846,8 @@ const empty = emptyListState;
               </tbody>
             </table>
           </div>
-          <AppResearchPager
+          <ResearchPager
             :page="list.page"
-            :pages="pages"
-            :from="range.from"
-            :to="range.to"
             :total="list.total"
             :page-size="list.pageSize"
             :page-sizes="SAVED_KEYWORD_PAGE_SIZES"

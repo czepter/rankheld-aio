@@ -1988,13 +1988,6 @@ export default {
         clear: "Clear selection",
         all: "Select all",
       },
-      pager: {
-        range: "{from}–{to} of {total}",
-        label: "Pages",
-        previous: "Previous page",
-        next: "Next page",
-        perPage: "Per page",
-      },
       confirm: {
         title: "Confirm search",
         verb: "search",

@@ -4,7 +4,6 @@ import {
   formatFigure,
   monthBars,
   noFilters,
-  pageNumbers,
   paginate,
   seedTerms,
   toExportFilter,
@@ -45,13 +44,12 @@ describe("research keyword helpers", () => {
     expect(bars[0]!.value).toBeNull();
   });
 
-  it("slices pages and shortens the page numbers", () => {
+  it("slices pages", () => {
     expect(paginate([1, 2, 3], 9, 2)).toMatchObject({
       rows: [3],
       page: 2,
       from: 3,
       to: 3,
     });
-    expect(pageNumbers(1, 11)).toEqual([1, 2, 3, null, 11]);
   });
 });
