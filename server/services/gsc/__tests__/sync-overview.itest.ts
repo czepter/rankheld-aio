@@ -339,7 +339,6 @@ describeIntegration("queueProjectGscBackfillForProject", () => {
       expect.objectContaining({
         configuredMonths: 3,
         status: "running",
-        currentTask: "Täglich Backfill",
         currentLevel: "daily",
         percentComplete: 50,
       }),
@@ -347,7 +346,6 @@ describeIntegration("queueProjectGscBackfillForProject", () => {
     expect(result.backfill.levels[0]).toEqual(
       expect.objectContaining({
         level: "daily",
-        label: "Täglich",
         status: "running",
         percentComplete: 50,
       }),
@@ -468,7 +466,6 @@ describeIntegration("queueProjectGscBackfillForProject", () => {
     expect(result.backfill).toEqual(
       expect.objectContaining({
         status: "running",
-        currentTask: "GSC Incremental Sync",
         currentLevel: null,
         percentComplete: 42,
       }),
@@ -601,8 +598,9 @@ describeIntegration("queueProjectGscBackfillForProject", () => {
 
     const events = await listProjectSyncEvents({ projectId, limit: 10 });
     expect(events.items.map((event) => [event.title, event.detail])).toEqual([
-      ["GSC Incremental Sync eingereiht", null],
+      ["gsc-incremental queued", "0 %"],
     ]);
+    expect(events.items[0]!.message).toEqual({ code: "incremental_queued" });
 
     const overview = await getProjectGscSyncOverview({
       projectCuid,
@@ -615,7 +613,7 @@ describeIntegration("queueProjectGscBackfillForProject", () => {
     });
 
     expect(overview.lastActivity).toEqual(
-      expect.objectContaining({ title: "GSC Incremental Sync eingereiht" }),
+      expect.objectContaining({ message: { code: "incremental_queued" } }),
     );
     expect(overview.events.items.map((event) => event.type)).not.toContain(
       "page-status-check-complete",

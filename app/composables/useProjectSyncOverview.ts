@@ -1,3 +1,5 @@
+import type { SyncEventMessage } from "~~/shared/types/sync-events";
+
 export type SyncStatus =
   | "not-connected"
   | "not-started"
@@ -10,6 +12,8 @@ export type SyncLogEvent = {
   id: number;
   cuid: string;
   type: string;
+  /** Null for a row without a code: `title` and `detail` are shown then. */
+  message: SyncEventMessage | null;
   title: string;
   detail: string | null;
   metadata: Record<string, unknown> | null;
@@ -47,13 +51,11 @@ export type SyncOverview = {
     plannedStartDate: string | null;
     plannedEndDate: string | null;
     status: SyncStatus;
-    currentTask: string | null;
     currentLevel: string | null;
     percentComplete: number | null;
     rowsSynced: number;
     levels: Array<{
       level: string;
-      label: string;
       status: Exclude<SyncStatus, "not-connected">;
       percentComplete: number | null;
       rowsSynced: number;
@@ -78,7 +80,6 @@ const emptyOverview = (): SyncOverview => ({
     plannedStartDate: null,
     plannedEndDate: null,
     status: "not-connected",
-    currentTask: null,
     currentLevel: null,
     percentComplete: null,
     rowsSynced: 0,

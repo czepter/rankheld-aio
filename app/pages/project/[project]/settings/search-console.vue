@@ -9,7 +9,9 @@ import {
   shouldShowDisconnectedPropertyState,
   shouldShowReconnectAction,
   storedDataRange,
+  syncEventText,
   syncLevelChip,
+  syncLevelName,
   type SyncLevelChip,
 } from "~/utils/project-syncs-state";
 
@@ -194,7 +196,7 @@ const levelRows = computed(() =>
   data.value.backfill.levels.map((level) => {
     const chip = syncLevelChip(level.status, level.percentComplete, t);
     return {
-      label: level.label,
+      label: syncLevelName(level.level, t),
       status: chip.label,
       chipTone: chip.tone,
       rows: formatInt(level.rowsSynced, locale.value),
@@ -218,11 +220,14 @@ const backfillEmptyText = computed(() => {
     : t("searchConsole.sync.backfillEmpty");
 });
 const logRows = computed(() =>
-  logItems.value.map((event) => ({
-    time: new Date(event.createdAt).toLocaleString(localeTag(locale.value)),
-    title: event.title,
-    detail: event.detail ?? "-",
-  })),
+  logItems.value.map((event) => {
+    const text = syncEventText(event, t, locale.value);
+    return {
+      time: new Date(event.createdAt).toLocaleString(localeTag(locale.value)),
+      title: text.title,
+      detail: text.detail ?? "-",
+    };
+  }),
 );
 const logEmptyText = computed(() => {
   if (pending.value) return t("searchConsole.sync.eventsLoading");

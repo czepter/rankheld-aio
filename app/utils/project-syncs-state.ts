@@ -1,3 +1,6 @@
+import type { SyncEventMessage } from "../../shared/types/sync-events";
+import { formatInt } from "./prototype-format";
+
 type Translate = (
   key: string,
   params?: Record<string, unknown>,
@@ -101,6 +104,67 @@ export function syncLevelChip(
     };
   }
   return { tone: "neutral", label: label("waiting") };
+}
+
+/** The name of one data level ("daily_query"). */
+export const syncLevelName = (level: string, t: Translate) =>
+  t(`searchConsole.sync.levelName.${level}`);
+
+/**
+ * Title and detail of one sync log entry in the reader's language. A row
+ * without a code shows what was stored.
+ */
+export function syncEventText(
+  event: {
+    message: SyncEventMessage | null;
+    title: string;
+    detail: string | null;
+  },
+  t: Translate,
+  locale = "de",
+): { title: string; detail: string | null } {
+  const { message } = event;
+  if (!message) return { title: event.title, detail: event.detail };
+
+  const word = (key: string, params: Record<string, unknown> = {}) =>
+    t(`searchConsole.sync.event.${key}`, params);
+  const counted = (key: string, count: number) =>
+    t(
+      `searchConsole.sync.event.${key}`,
+      { count: formatInt(count, locale) },
+      count,
+    );
+
+  switch (message.code) {
+    case "backfill_queued":
+    case "incremental_queued":
+      return { title: word(message.code), detail: null };
+    case "backfill_done":
+      return {
+        title: word(message.code, { level: message.params.level }),
+        detail: counted("rows", message.params.rows),
+      };
+    case "incremental_done":
+      return {
+        title: word(message.code),
+        detail: counted("rows", message.params.rows),
+      };
+    case "analytics_backfill_done":
+    case "analytics_sync_done":
+      return {
+        title: word(message.code),
+        detail: [
+          counted("days", message.params.days),
+          counted("landingPageRows", message.params.landingPageRows),
+        ].join(", "),
+      };
+    case "sync_error":
+      return {
+        title: word(message.code),
+        // The message itself is the provider's or worker's own text.
+        detail: message.params.message ?? word("unknownError"),
+      };
+  }
 }
 
 export type SyncHealthTone = "ok" | "warn" | "blue" | "bad" | "neutral";

@@ -338,7 +338,7 @@ describe("Search Console in English", () => {
         plannedEndDate: null,
         levels: [
           {
-            label: "query",
+            level: "daily_query",
             status: "running",
             percentComplete: 41.6,
             rowsSynced: 1500,
@@ -347,7 +347,39 @@ describe("Search Console in English", () => {
           },
         ],
       },
-      events: { items: [], nextCursor: 1 },
+      events: {
+        items: [
+          { message: { code: "backfill_queued" } },
+          { message: { code: "incremental_queued" } },
+          {
+            message: {
+              code: "backfill_done",
+              params: { level: "daily_query", rows: 1234 },
+            },
+          },
+          { message: { code: "incremental_done", params: { rows: 1 } } },
+          {
+            message: {
+              code: "analytics_backfill_done",
+              params: { days: 30, landingPageRows: 2000 },
+            },
+          },
+          {
+            message: {
+              code: "analytics_sync_done",
+              params: { days: 1, landingPageRows: 1 },
+            },
+          },
+          { message: { code: "sync_error", params: { message: null } } },
+        ].map((event) => ({
+          ...event,
+          // What the row stores; a coded row must not show it.
+          title: "Fehler",
+          detail: "1 Zeilen",
+          createdAt: "2026-12-01T10:00:00Z",
+        })),
+        nextCursor: 1,
+      },
     };
     const output = await renderEnglish(`${root}/settings/search-console.vue`, {
       useRoute: route(),
@@ -370,6 +402,20 @@ describe("Search Console in English", () => {
     expect(output).toContain("11/02/2025 to 10/12/2026");
     expect(output).toContain('"status":"running · 42%"');
     expect(output).toContain("1,500 rows");
+    for (const text of [
+      '"label":"Queries"',
+      "Backfill queued",
+      "GSC incremental sync queued",
+      "Backfill daily_query completed",
+      "1,234 rows",
+      "GSC incremental sync completed",
+      '"detail":"1 row"',
+      "30 days, 2,000 landing page rows",
+      "1 day, 1 landing page row",
+      "Unknown error",
+    ]) {
+      expect(output).toContain(text);
+    }
     expect(germanLeftovers(output)).toEqual([]);
   });
 });
