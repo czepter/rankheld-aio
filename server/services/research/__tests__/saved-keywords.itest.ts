@@ -619,6 +619,37 @@ describeIntegration("saved keywords", () => {
       });
     });
 
+    it("lists keywords without a tag, their count and the markets of the list", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["tagged"]),
+          tags: ["a"],
+        });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["bare national"]),
+        });
+        await saved.saveKeywords(owner.id, project.cuid, {
+          items: items(["bare local"], JENA),
+        });
+
+        const all = await saved.listSavedKeywords(owner.id, project.cuid);
+        expect(all.count).toBe(3);
+        expect(all.untagged).toBe(2);
+        expect(all.locations).toEqual([DE, JENA].sort((a, b) => a - b));
+
+        const bare = await saved.listSavedKeywords(owner.id, project.cuid, {
+          untagged: true,
+          sort: "keyword",
+        });
+        expect(bare.items.map((item) => item.keyword)).toEqual([
+          "bare local",
+          "bare national",
+        ]);
+        expect(bare.total).toBe(2);
+      });
+    });
+
     it("flags a keyword that a tracking uses in the same market", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();

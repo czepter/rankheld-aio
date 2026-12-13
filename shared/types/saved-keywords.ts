@@ -82,6 +82,8 @@ export type SavedKeywordFilter = {
   /** Tag ids, match any. */
   tag?: number[];
   location?: number[];
+  /** Keywords without any tag. */
+  untagged?: boolean;
 };
 
 export type SavedKeywordListQuery = SavedKeywordFilter & {
@@ -99,6 +101,10 @@ export type SavedKeywordList = {
   pageSize: number;
   /** All saved keywords of the project. */
   count: number;
+  /** Saved keywords of the project without a tag. */
+  untagged: number;
+  /** The location codes the project has saved keywords in. */
+  locations: number[];
   /** The project's limit (`research.maxSavedKeywordsPerProject`). */
   limit: number;
 };

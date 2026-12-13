@@ -79,4 +79,18 @@ describe("parseSavedKeywordListQuery", () => {
   it("answers an empty query with an empty query", () => {
     expect(parseSavedKeywordListQuery({})).toEqual({ ok: true, query: {} });
   });
+
+  it("reads untagged as a switch", () => {
+    for (const untagged of ["1", "true", true]) {
+      expect(parseSavedKeywordListQuery({ untagged })).toEqual({
+        ok: true,
+        query: { untagged: true },
+      });
+    }
+    expect(parseSavedKeywordListQuery({ untagged: "0" })).toEqual({
+      ok: true,
+      query: {},
+    });
+  });
+
 });
