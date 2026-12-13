@@ -34,7 +34,7 @@ export type PositionChange = {
  * the server already counts as positive. Without a previous value the query is
  * new.
  */
-export function positionChange(
+export function chancePositionChange(
   t: Translate,
   change: number | null,
 ): PositionChange {
@@ -133,7 +133,7 @@ export function queryParts(
     measure: t("chances.measure.position", {
       position: formatPosition(row.position),
     }),
-    change: positionChange(t, row.change),
+    change: chancePositionChange(t, row.change),
     rank: rankText(t, "reach", row.reachability.percentile),
     missing: false,
   });

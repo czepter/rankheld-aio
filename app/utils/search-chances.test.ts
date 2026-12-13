@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { germanT } from "../test/locale-t";
 import type { SearchOpportunityRow } from "../../shared/types/search-opportunities";
 import type { StrikingDistanceRow } from "../../shared/types/striking-distance";
-import { pageParts, positionChange, queryParts } from "./search-chances";
+import { pageParts, chancePositionChange, queryParts } from "./search-chances";
 
 const query = (
   overrides: Partial<StrikingDistanceRow> = {},
@@ -47,21 +47,21 @@ const page = (
   ...overrides,
 });
 
-describe("positionChange", () => {
+describe("chancePositionChange", () => {
   it("shows a better position as a rise, a worse one as a fall", () => {
-    expect(positionChange(germanT, 0.9)).toEqual({
+    expect(chancePositionChange(germanT, 0.9)).toEqual({
       text: "▲ 0,9",
       tone: "better",
     });
-    expect(positionChange(germanT, -1.2)).toEqual({
+    expect(chancePositionChange(germanT, -1.2)).toEqual({
       text: "▼ 1,2",
       tone: "worse",
     });
   });
 
   it("calls a change below a tenth none, and a missing one new", () => {
-    expect(positionChange(germanT, 0.04).text).toBe("±0");
-    expect(positionChange(germanT, null).text).toBe("neu");
+    expect(chancePositionChange(germanT, 0.04).text).toBe("±0");
+    expect(chancePositionChange(germanT, null).text).toBe("neu");
   });
 });
 

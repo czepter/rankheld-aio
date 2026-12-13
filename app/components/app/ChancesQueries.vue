@@ -7,7 +7,7 @@ import {
 } from "~/utils/prototype-format";
 import {
   CHANGE_CLASS,
-  positionChange,
+  chancePositionChange,
   queryParts,
 } from "~/utils/search-chances";
 import type { SectionState } from "~/utils/section-state";
@@ -300,8 +300,8 @@ const gridColumns =
                       })
                     }}
                     <span
-                      :class="CHANGE_CLASS[positionChange(t, row.change).tone]"
-                      >{{ positionChange(t, row.change).text }}</span
+                      :class="CHANGE_CLASS[chancePositionChange(t, row.change).tone]"
+                      >{{ chancePositionChange(t, row.change).text }}</span
                     >
                   </span>
                 </span>
@@ -314,8 +314,8 @@ const gridColumns =
                   <span class="block">{{ formatPosition(row.position) }}</span>
                   <span
                     class="block text-[12.5px]"
-                    :class="CHANGE_CLASS[positionChange(t, row.change).tone]"
-                    >{{ positionChange(t, row.change).text }}</span
+                    :class="CHANGE_CLASS[chancePositionChange(t, row.change).tone]"
+                    >{{ chancePositionChange(t, row.change).text }}</span
                   >
                 </span>
                 <span class="contents md:flex md:items-center md:gap-4">
