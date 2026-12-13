@@ -131,7 +131,10 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
       keyword_query_cuid: ids.children.keyword_query,
       target_page_cuid: ids.children.page,
     }),
-    without: { keyword_query: ["keyword_query_cuid"] },
+    without: {
+      keyword_query: ["keyword_query_cuid"],
+      tracked_keyword_cuid: ["keyword_query_cuid"],
+    },
   },
   rankheld_inspect_urls: {
     input: (ids) => ({

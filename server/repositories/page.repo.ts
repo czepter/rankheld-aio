@@ -216,6 +216,11 @@ export async function insertPage(values: NewPageInsert): Promise<void> {
   await db.insert(pages).values(values).execute();
 }
 
+/** Like `insertPage`, for a caller that may race the page discovery. */
+export async function insertPageIfAbsent(values: NewPageInsert): Promise<void> {
+  await db.insert(pages).values(values).onConflictDoNothing().execute();
+}
+
 /**
  * ADDITIVE (sub-project 5): updates `lastSeenDate` for an already-discovered
  * page. Moved verbatim from the identical `db.update(pages).set({

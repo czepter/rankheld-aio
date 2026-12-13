@@ -15,6 +15,10 @@ import {
   type SpendScope,
 } from "#server/services/spend/errors";
 import { componentLogger } from "#server/infra/logger";
+import {
+  TARGET_PAGE_REFUSED_CODE,
+  type TargetPageRefusal,
+} from "#server/services/performance/keyword-target-change";
 
 const log = componentLogger("mcp");
 
@@ -77,6 +81,35 @@ const BACKLINKS_MESSAGES: Record<BacklinksGateError["code"], string> = {
     "The data provider account has not activated its backlinks product. Ask the operator to activate it with the provider. The provider did not report a charge for this request.",
 };
 
+type RefusalFacts = { value: string; status: number };
+
+/** Why a target page was not set. `value` is text the caller sent itself. */
+const TARGET_PAGE_MESSAGES: Record<
+  TargetPageRefusal,
+  (facts: RefusalFacts) => string
+> = {
+  keyword_input: () =>
+    "Pass either keyword_query / keyword_query_cuid (a Search Console query) or tracked_keyword_cuid (a tracked SERP keyword).",
+  page_input: () => "Pass exactly one of target_page_url or target_page_cuid.",
+  unknown_query: () => "Keyword query not found in this project.",
+  unknown_tracked_keyword: () => "Tracked keyword not found in this project.",
+  synthetic_query: () =>
+    "The collected unassigned queries cannot have a target page.",
+  unknown_page: () =>
+    "Target page not found in this project. Name it by its address with target_page_url.",
+  address_as_cuid: ({ value }) =>
+    `"${value}" is an address, not a page cuid. Pass it as target_page_url.`,
+  invalid_url: ({ value }) => `"${value}" is not an http or https address.`,
+  foreign_domain: ({ value }) =>
+    `"${value}" is not a known page and not on the domain of this project.`,
+  redirect: ({ value, status }) =>
+    `"${value}" redirects (status ${status}), so it was not added. Pass the address it redirects to.`,
+  error_status: ({ value, status }) =>
+    `"${value}" answered with status ${status}, so it was not added.`,
+  unreachable: ({ value }) =>
+    `"${value}" could not be reached, so it was not added.`,
+};
+
 const GENERIC_MESSAGE = "An unexpected error occurred.";
 
 export type SafeMcpError = {
@@ -125,6 +158,16 @@ export function toSafeMcpServiceError(error: unknown): SafeMcpError | null {
   }
   if (error.data?.code === COST_ABOVE_MAX_CODE) {
     return { statusCode: error.statusCode, message: COST_ABOVE_MAX_MESSAGE };
+  }
+
+  if (error.data?.code === TARGET_PAGE_REFUSED_CODE) {
+    const { reason, value, status } = error.data as RefusalFacts & {
+      reason: TargetPageRefusal;
+    };
+    return {
+      statusCode: error.statusCode,
+      message: TARGET_PAGE_MESSAGES[reason]({ value, status }),
+    };
   }
 
   const message = SAFE_SERVICE_ERROR_MESSAGES[error.statusCode];
