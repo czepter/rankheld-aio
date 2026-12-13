@@ -14,6 +14,7 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
   aggregateProjectPages,
+  attributedProjectPageUrls,
   summarizeUnattributedProjectPageRows,
   canonicalProjectPageIdentities,
   classifyProjectPageLifecycle,
@@ -252,11 +253,19 @@ export async function getProjectPages(
     pageIdentities,
   );
   const performancePages = aggregateProjectPages(typedPageRows, pageIdentities);
+  /* Without data from before the period, "first seen in it" says nothing:
+     every page would count as new. */
+  const earlierRows = await gscDailyPageRepo.distinctPagesBefore(
+    propertyIds,
+    filters.startDate,
+  );
+  const seenEarlier = attributedProjectPageUrls(earlierRows, pageIdentities);
   const performancePagesWithChange = performancePages.map((page) => {
     const bucket = trendBuckets.get(page.url);
 
     return {
       ...page,
+      isNew: earlierRows.length > 0 && !seenEarlier.has(page.url),
       change: calculatePositionChange(
         bucket?.recentWeightedPositionTotal,
         bucket?.recentWeightTotal,

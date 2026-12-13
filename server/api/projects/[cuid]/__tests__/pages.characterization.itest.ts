@@ -299,6 +299,62 @@ describeIntegration("GET /api/projects/:cuid/pages characterization", () => {
     });
   });
 
+  it("marks only pages first seen inside the period as new", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "pages-owner-new" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "char-project-pages-new",
+        rootUrl: "https://pages-new.example.com",
+      });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: owner.id,
+      });
+      const oldUrl = "https://pages-new.example.com/old";
+      const newUrl = "https://pages-new.example.com/new";
+
+      for (const url of [oldUrl, newUrl]) {
+        await makePage({ projectId: project.id, url, statusCode: 200 });
+        await makeDailyPage({
+          propertyId: property.id,
+          date: "2026-07-09",
+          pageUrl: url,
+          clicks: 1,
+          impressions: 10,
+        });
+      }
+      // The same page under its trailing-slash URL counts as seen before.
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-06-30",
+        pageUrl: `${oldUrl}/`,
+        impressions: 1,
+      });
+
+      await mockSession(owner.id);
+      const flags = async (startDate: string) => {
+        const result = await callEndpoint<{
+          pages: Array<{ url: string; isNew: boolean }>;
+        }>(handler, {
+          params: { cuid: project.cuid },
+          query: { startDate, endDate: END_DATE },
+        });
+        return Object.fromEntries(result.pages.map((p) => [p.url, p.isNew]));
+      };
+
+      expect(await flags(START_DATE)).toEqual({
+        [oldUrl]: false,
+        [newUrl]: true,
+      });
+      // No data from before the period: nothing can be called new.
+      expect(await flags("2026-06-30")).toEqual({
+        [oldUrl]: false,
+        [newUrl]: false,
+      });
+    });
+  });
+
   it("returns 404 for a project owned by a different user", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser({ id: "pages-owner-2" });

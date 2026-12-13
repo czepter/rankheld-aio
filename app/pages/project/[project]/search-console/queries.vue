@@ -194,6 +194,7 @@ const queryRows = computed(() =>
     /* Which entry of `filtered` this is, for the export. */
     index,
     query: q.query,
+    isNew: q.isNew ? 1 : 0,
     clicksSort: q.clicks,
     clicksShare: barPercent(q.clicks, maxClicks.value),
     impressionsSort: q.impressions,
@@ -794,6 +795,14 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
       :empty-text="emptyText"
       :labels="listLabels"
     >
+      <template #cell-query="{ row }">
+        <span class="flex items-center gap-2">
+          <span class="rh-clip rh-clip-min" :title="String(row.query)">
+            {{ row.query }}
+          </span>
+          <AppNewBadge v-if="row.isNew" />
+        </span>
+      </template>
       <template #cell-clicks="{ row }">
         <RhBarCell
           :value="String(row.clicks)"
