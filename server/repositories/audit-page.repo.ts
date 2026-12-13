@@ -601,3 +601,15 @@ export async function listLighthousePatterns(input: {
     pages: Number(row.pages),
   }));
 }
+
+export async function findByRunAndUrl(
+  runId: number,
+  url: string,
+): Promise<AuditPageRow | null> {
+  const [row] = await db
+    .select()
+    .from(auditPages)
+    .where(and(eq(auditPages.runId, runId), eq(auditPages.url, url)))
+    .limit(1);
+  return row ?? null;
+}

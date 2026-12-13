@@ -7,6 +7,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { db } from "#server/db";
 import { auditFindings, auditRuns } from "#server/db/schema.postgres";
 import * as brandRuleRepo from "#server/repositories/project-brand-rule.repo";
+import { getPageCheck } from "#server/services/website-check/page-detail";
 import { savePageTarget } from "#server/services/website-check/targets";
 import {
   makeGscProperty,
@@ -161,6 +162,36 @@ describeIntegration("checks against keyword and place", () => {
     ]) {
       expect(found("/hochzeit", check), check).toBeUndefined();
     }
+  });
+
+  it("shows one page with its headings and each check's reason", async () => {
+    await target("/hochzeit", "Hochzeitsfotograf");
+    await crawl();
+
+    const detail = await getPageCheck(userId, projectCuid, url("/hochzeit"));
+
+    expect(detail.headings).toEqual([
+      {
+        level: 1,
+        text: "Hochzeitsfotograf in Jena",
+        namesKeyword: true,
+        namesPlace: true,
+      },
+      { level: 2, text: "Preise", namesKeyword: false, namesPlace: false },
+    ]);
+    expect(
+      detail.checks.find((check) => check.checkId === "target-title"),
+    ).toEqual({ checkId: "target-title", state: "green", value: null });
+    expect(
+      detail.checks.find((check) => check.checkId === "thin-content"),
+    ).toEqual({
+      checkId: "thin-content",
+      state: "yellow",
+      value: { words: 8 },
+    });
+    await expect(
+      getPageCheck(userId, projectCuid, url("/nirgends")),
+    ).rejects.toMatchObject({ statusCode: 404 });
   });
 
   it("flags a title of nothing but the brand once the brand is named", async () => {

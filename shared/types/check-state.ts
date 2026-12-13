@@ -28,3 +28,26 @@ export type CheckHistory = {
   checkId: string;
   runs: (RecordedRunRef & Record<CheckState, number>)[];
 };
+
+export type WebsiteCheckPage = {
+  url: string;
+  runId: string;
+  startedAt: string | null;
+  title: string | null;
+  metaDescription: string | null;
+  target: { keyword: string; place: string | null } | null;
+  /** H1 to H3 in page order; `null` where they are not stored (any more). */
+  headings:
+    | {
+        level: number;
+        text: string;
+        namesKeyword: boolean;
+        namesPlace: boolean;
+      }[]
+    | null;
+  checks: {
+    checkId: string;
+    state: CheckState;
+    value: Record<string, unknown> | null;
+  }[];
+};
