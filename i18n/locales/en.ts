@@ -539,10 +539,17 @@ export default {
     propertiesLoading: "Loading properties …",
     propertiesFailed: "Could not be loaded.",
   },
+  settingsNav: {
+    analytics: "Analytics",
+    indexnow: "IndexNow",
+    brand: "Brand",
+    costs: "Costs",
+  },
   nav: {
     groups: {
       searchConsole: "Search Console",
       serpTracking: "SERP Tracking",
+      research: "Research",
       onpage: "OnPage",
       annotations: "Notes",
       properties: "Properties",
@@ -550,6 +557,7 @@ export default {
     dashboard: {
       performance: "Overview",
       recommendations: "Actions",
+      analytics: "Analytics",
     },
     searchConsole: {
       overview: "Overview",
@@ -562,6 +570,15 @@ export default {
       keywords: "Keywords",
       groups: "Groups",
       competitors: "Competitors",
+    },
+    research: {
+      keywords: "Keywords",
+      savedKeywords: "Saved keywords",
+      serpPreview: "SERP preview",
+      domain: "Domain",
+      competitors: "Competitors",
+      keywordGap: "Keyword gap",
+      backlinks: "Backlinks",
     },
     onpage: {
       overview: "Overview",
@@ -1519,6 +1536,50 @@ export default {
     next: "Next",
   },
   cost: {
+    unitWord: "unit | units",
+    chips: {
+      depth: "Depth {depth}",
+      retries: "up to {count} repeat attempts",
+    },
+    confirm: {
+      priceFor: "{verb} for {price}",
+      priceUpTo: "{verb} for up to {price}",
+      cancel: "Cancel",
+      estimating: "Calculating the price …",
+      estimateFailed:
+        "The price could not be calculated. Nothing is requested without a price.",
+      retry: "Try again",
+      priceRose:
+        "The price has changed since it was shown: now up to {now} instead of {before}.",
+      priceChanged: "The price has changed since it was shown.",
+      pricesAsOf: "Prices as of {date}",
+      usual: "Usual",
+      atMost: "At most",
+      scope: "Scope",
+    },
+    limit: {
+      monthTitle: "Monthly limit reached.",
+      monthSpent: "This project has spent {spent} of {limit}.",
+      blockedUntil: "New orders are blocked until {date}.",
+      blocked: "New orders are blocked.",
+      dayTitle: "The daily limit of the instance is reached.",
+      dayToday: "Paid orders run again today from {time}.",
+      dayTomorrow: "Paid orders run again tomorrow from {time}.",
+      instanceTitle: "The monthly limit of the instance is reached.",
+      instance: "Please contact the operator.",
+      ownTitle: "Your own orders are blocked.",
+      own: "The monthly limit is {percent} % used. Scheduled checks keep running.",
+      near: "You are at {spent} of {limit}. From {ceiling} on, your own orders are blocked.",
+      doesNotFit:
+        "This order no longer fits into the monthly limit of this project.",
+    },
+    error: {
+      failed: "The request failed.",
+      rateLimited: "Too many requests. Try again in a minute.",
+      outOfBalance:
+        "The balance at the data provider is used up. Please contact the operator.",
+      notConfigured: "The data provider is not set up.",
+    },
     assumptions: {
       cached: "The answer is already stored, so nothing is requested again.",
       depth: "Each check reads the top {depth} results.",

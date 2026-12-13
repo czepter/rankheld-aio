@@ -166,6 +166,8 @@ describeIntegration("GET /api/projects/[cuid]/spend", () => {
 
       expect(answer.monthSpentUsd).toBeNull();
       expect(answer.monthLimitUsd).toBeNull();
+      // The share is a setting, not an amount: it stays visible.
+      expect(answer.adhocCeilingPercent).toBe(90);
       expect(answer.features).toEqual([
         { feature: "rank_tracking", calls: 30, amountUsd: null },
         { feature: "backlinks", calls: 1, amountUsd: null },

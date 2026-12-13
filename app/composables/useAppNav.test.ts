@@ -216,6 +216,17 @@ describe("useAppNav German output", () => {
         ],
       },
       {
+        Recherche: [
+          ["Keywords", "/project/p/research/keywords"],
+          ["Gespeicherte Keywords", "/project/p/research/saved-keywords"],
+          ["SERP-Vorschau", "/project/p/research/serp-preview"],
+          ["Domain", "/project/p/research/domain"],
+          ["Wettbewerber", "/project/p/research/competitors"],
+          ["Keyword-Lücke", "/project/p/research/keyword-gap"],
+          ["Backlinks", "/project/p/research/backlinks"],
+        ],
+      },
+      {
         OnPage: [
           ["Übersicht", "/project/p/onpage"],
           ["Ereignisse", "/project/p/onpage/events"],
@@ -225,6 +236,7 @@ describe("useAppNav German output", () => {
           ["Site-Audit", "/project/p/onpage/audit"],
         ],
       },
+      ["Analytics", "/project/p/analytics"],
       ["Notizen", "/project/p/annotations"],
       ["Einstellungen", "/project/p/settings"],
     ]);
@@ -281,7 +293,7 @@ describe("useAppNav follows the locale", () => {
       );
 
     expect(labels()[0]).toBe("Übersicht");
-    expect(labels()[5]).toBe("Notizen");
+    expect(labels()[7]).toBe("Notizen");
 
     locale.value = "en";
 
@@ -290,7 +302,9 @@ describe("useAppNav follows the locale", () => {
       "Actions",
       "Search Console",
       "SERP Tracking",
+      "Research",
       "OnPage",
+      "Analytics",
       "Notes",
       "Settings",
     ]);
@@ -308,6 +322,8 @@ describe("useAppNav active state", () => {
     ["/project/p/search-console/keywords/abc", "searchConsole"],
     ["/project/p/serp-tracking/rankings/abc", "serpTracking"],
     ["/project/p/onpage/pages/groups/abc", "onpage"],
+    ["/project/p/research/keyword-gap", "research"],
+    ["/project/p/analytics", null],
     ["/project/p", null],
     ["/project/p/annotations", null],
     ["/project/p/settings/search-console", null],
@@ -329,6 +345,13 @@ describe("useAppNav active state", () => {
     expect(at("/project/p/serp-tracking").isActive("/project/p/settings")).toBe(
       false,
     );
+  });
+
+  it("tells the research pages with alike names apart", () => {
+    const nav = at("/project/p/research/keyword-gap");
+
+    expect(nav.isActive("/project/p/research/keyword-gap")).toBe(true);
+    expect(nav.isActive("/project/p/research/keywords")).toBe(false);
   });
 
   it("opens the current group unless folded by hand", () => {
