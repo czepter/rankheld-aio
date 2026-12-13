@@ -30,7 +30,12 @@ export const backlinkHistoryBodySchema = z
   .strict();
 
 export const backlinkReopenBodySchema = z
-  .object({ ...targetFields, includeSpam: z.boolean().optional() })
+  .object({
+    ...targetFields,
+    includeSpam: z.boolean().optional(),
+    /** Every stored month of the history, not only the last twelve. */
+    fullHistory: z.boolean().optional(),
+  })
   .strict();
 
 export const backlinkEstimateBodySchema = z
