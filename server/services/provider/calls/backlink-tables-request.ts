@@ -232,6 +232,8 @@ export type BacklinkLinksParams = {
   limit: number;
   /** The `search_after_token` of the previous block, past the offset limit. */
   searchAfterToken?: string;
+  /** Only links the provider marks as lost, or as new, since its last crawl. */
+  change?: "lost" | "new";
 };
 
 export type BacklinkLinksRequest = {
@@ -259,6 +261,8 @@ export function linkConditions(p: BacklinkLinksParams): Condition[] {
   const f = BACKLINK_TABLE_FIELDS.links;
   const filters = p.filters;
   const conditions: Condition[] = [];
+  if (p.change === "lost") conditions.push(["is_lost", "=", true]);
+  if (p.change === "new") conditions.push(["is_new", "=", true]);
   // The spam switch hides links from a score of 40: one condition.
   if (!p.includeSpam) {
     conditions.push([BACKLINK_SPAM_FIELD, "<", BACKLINK_SPAM_THRESHOLD]);

@@ -89,6 +89,29 @@ export async function listByProject(
     .where(eq(trackedKeywords.projectId, projectId));
 }
 
+/** Keywords assigned to one of these pages, active ones first, then oldest. */
+export async function listByTargetPageIds(
+  projectId: number,
+  pageIds: number[],
+): Promise<{ pageId: number; keyword: string }[]> {
+  if (pageIds.length === 0) return [];
+  const rows = await db
+    .select({
+      pageId: trackedKeywords.targetPageId,
+      keyword: trackedKeywords.keyword,
+    })
+    .from(trackedKeywords)
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        inArray(trackedKeywords.targetPageId, pageIds),
+      ),
+    )
+    .orderBy(desc(trackedKeywords.active), asc(trackedKeywords.id));
+
+  return rows.map((row) => ({ pageId: row.pageId!, keyword: row.keyword }));
+}
+
 /** Every tracked keyword (active or not) over the given projects, one query. */
 export async function listByProjectIds(
   projectIds: readonly number[],
@@ -594,7 +617,10 @@ export async function listTrackedInMarket(
     const rows = await db
       .selectDistinct({ normalizedKeyword: serpKeywords.normalizedKeyword })
       .from(trackedKeywords)
-      .innerJoin(serpKeywords, eq(serpKeywords.id, trackedKeywords.serpKeywordId))
+      .innerJoin(
+        serpKeywords,
+        eq(serpKeywords.id, trackedKeywords.serpKeywordId),
+      )
       .where(
         and(
           eq(trackedKeywords.projectId, projectId),
@@ -621,7 +647,9 @@ export async function listTrackedInMarket(
 export async function listMarketKeys(
   projectId: number,
   ids: number[] | null,
-): Promise<{ normalizedKeyword: string; locationCode: number; languageCode: string }[]> {
+): Promise<
+  { normalizedKeyword: string; locationCode: number; languageCode: string }[]
+> {
   const select = {
     normalizedKeyword: serpKeywords.normalizedKeyword,
     locationCode: serpKeywords.locationCode,
@@ -631,7 +659,10 @@ export async function listMarketKeys(
     return db
       .selectDistinct(select)
       .from(trackedKeywords)
-      .innerJoin(serpKeywords, eq(serpKeywords.id, trackedKeywords.serpKeywordId))
+      .innerJoin(
+        serpKeywords,
+        eq(serpKeywords.id, trackedKeywords.serpKeywordId),
+      )
       .where(eq(trackedKeywords.projectId, projectId));
   }
   const keys = new Map<
@@ -642,7 +673,10 @@ export async function listMarketKeys(
     const rows = await db
       .selectDistinct(select)
       .from(trackedKeywords)
-      .innerJoin(serpKeywords, eq(serpKeywords.id, trackedKeywords.serpKeywordId))
+      .innerJoin(
+        serpKeywords,
+        eq(serpKeywords.id, trackedKeywords.serpKeywordId),
+      )
       .where(
         and(
           eq(trackedKeywords.projectId, projectId),
@@ -650,7 +684,10 @@ export async function listMarketKeys(
         ),
       );
     for (const row of rows) {
-      keys.set(`${row.locationCode}|${row.languageCode}|${row.normalizedKeyword}`, row);
+      keys.set(
+        `${row.locationCode}|${row.languageCode}|${row.normalizedKeyword}`,
+        row,
+      );
     }
   }
   return [...keys.values()];

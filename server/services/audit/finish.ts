@@ -9,10 +9,10 @@ import * as runRepo from "#server/repositories/audit-run.repo";
 import type { AuditRunRow } from "#server/repositories/audit-run.repo";
 import { componentLogger } from "#server/infra/logger";
 
-import { evaluateRun } from "./checks/evaluate";
+import { evaluateRun, type Evaluation } from "./checks/evaluate";
 import { publishFinished, type PublishAuditEvent } from "./events";
 import { fullRunsKept } from "./limits";
-import { mailNewCritical } from "./notify";
+import { mailAuditChanges } from "./notify";
 
 import type {
   AuditBlockReason,
@@ -95,7 +95,7 @@ async function summarize(run: AuditRunRow, finishedAt: Date) {
 }
 
 /** A run ends whether or not it could be judged. */
-async function judge(run: AuditRunRow) {
+async function judge(run: AuditRunRow): Promise<Partial<Evaluation>> {
   try {
     return await evaluateRun(run);
   } catch (error) {
@@ -151,27 +151,35 @@ export async function endRun(
       remaining === 0 &&
       run.urlsDropped === 0,
   };
-  const evaluation = completed ? await judge({ ...run, ...values }) : {};
+  const { judgedChecks, ...evaluation } = completed
+    ? await judge({ ...run, ...values })
+    : {};
   let ended = await runRepo.finish(
     run.id,
-    { ...values, summary: { ...first.summary, ...evaluation } },
+    {
+      ...values,
+      judgedChecks: judgedChecks ?? null,
+      summary: { ...first.summary, ...evaluation },
+    },
     workerToken,
   );
   if (!ended) return null;
 
   if (!completed) {
     await buildGraph(run);
+    const { judgedChecks: judged, ...judgement } = await judge(ended);
     const summary = {
       ...(await summarize(run, finishedAt)).summary,
-      ...(await judge(ended)),
+      ...judgement,
     };
-    await runRepo.update(run.id, { summary });
-    ended = { ...ended, summary };
+    const patch = { summary, judgedChecks: judged ?? null };
+    await runRepo.update(run.id, patch);
+    ended = { ...ended, ...patch };
   }
   await frontierRepo.removeByRun(run.id);
   await publishFinished(publish, ended);
   try {
-    await mailNewCritical(ended);
+    await mailAuditChanges(ended);
   } catch (error) {
     log.error({ err: error, runId }, "mailing new critical findings failed");
   }

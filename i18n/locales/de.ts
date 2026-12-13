@@ -675,6 +675,7 @@ export default {
       pages: "Seiten",
       pageGroups: "Seitengruppen",
       sitemaps: "Sitemaps",
+      websiteCheck: "Website-Check",
       audit: "Site-Audit",
     },
     bottom: {
@@ -686,6 +687,107 @@ export default {
       allProperties: "Alle Properties",
       addProperty: "Property hinzufügen",
       propertyCount: "{count} Property | {count} Properties",
+    },
+  },
+  websiteCheck: {
+    title: "Website-Check",
+    auditOf: "Audit vom {date}",
+    loadError: "Der Website-Check ließ sich nicht laden.",
+    saveError: "Das Speichern ist fehlgeschlagen.",
+    light: {
+      red: "Rot",
+      yellow: "Gelb",
+      green: "Grün",
+      unchecked: "Nicht geprüft",
+    },
+    kpi: {
+      pages: "Seiten geprüft",
+      red: "Rot",
+      yellow: "Gelb",
+      green: "Grün",
+    },
+    startpage: {
+      title: "Startseite",
+      progress: "{done} von {total}",
+      loadError: "Die Punkte zur Startseite ließen sich nicht laden.",
+      item: {
+        strong_images: "Starke Bilder oder Slideshow",
+        clear_offer: "Klares Angebot",
+        about_with_photo: "„Über uns“ mit Foto",
+      },
+    },
+    list: {
+      more: "Mehr anzeigen",
+      light: "Ampel",
+      page: "Seite",
+      keyword: "Keyword · Ort",
+      open: "Offene Punkte",
+      history: "Letzte 5 Audits",
+      empty: "Das letzte Audit hat keine Seite erreicht.",
+      adopt: "Übernehmen",
+      setKeyword: "Keyword festlegen",
+      suggestion: "Vorschlag: {keyword}",
+      noKeyword: "Kein Keyword",
+      source: {
+        tracked: "getracktes Keyword",
+        search: "Search Console",
+        assigned: "zugeordnete Suchanfrage",
+      },
+    },
+    empty: { title: "Noch kein Audit" },
+    history: {
+      affected: "{n} Seite betroffen | {n} Seiten betroffen",
+      pages: "Betroffene Seiten",
+    },
+    page: {
+      keyword: "Haupt-Keyword",
+      place: "Ort",
+      save: "Speichern",
+      remove: "Entfernen",
+      saved: "Gespeichert. Die Prüfungen ändern sich mit dem nächsten Audit.",
+      loadError: "Die Prüfung dieser Seite ließ sich nicht laden.",
+      notChecked: "Das letzte Audit hat diese Seite nicht geprüft.",
+      checks: "Prüfungen",
+      headings: "Überschriften",
+      noHeadings: "Keine Überschriften gespeichert.",
+      passed: "{n} weitere Prüfung bestanden | {n} weitere Prüfungen bestanden",
+      auditOf: "Audit vom {date}",
+    },
+  },
+  domainMetrics: {
+    loadError: "Die Domain-Zahlen ließen sich nicht laden.",
+    saveError: "Das Speichern ist fehlgeschlagen.",
+    figure: {
+      rank: "Domain-Rank",
+      backlinks: "Backlinks",
+      referringDomains: "Verweisende Domains",
+      organicKeywords: "Ranking-Keywords",
+      estimatedTraffic: "Traffic (geschätzt)",
+    },
+    compare: {
+      title: "Vergleich",
+      domain: "Domain",
+      asOf: "Stand",
+      own: "eure",
+      fetch: "Zahlen abrufen",
+      confirmTitle: "{n} Domain | {n} Domains",
+      verb: "abrufen",
+    },
+    watch: {
+      title: "Beobachtung eurer Domain",
+      interval: { off: "Aus", monthly: "Monatlich", weekly: "Wöchentlich" },
+      perMonth: "{price} im Monat",
+      verb: "einschalten",
+      confirm: "Für {price} im Monat einschalten",
+      confirmUpTo: "Für höchstens {price} im Monat einschalten",
+      noReading: "Noch keine Messung.",
+      warnings: "Warnungen",
+    },
+    alert: {
+      traffic_drop: "Geschätzter Traffic gesunken: von {from} auf {to}",
+      rank_drop: "Domain-Rank gesunken: von {from} auf {to}",
+      links_lost: "Wertvolle Links verloren: {count}",
+      spam_links: "Neue Spam-Links: {count}",
     },
   },
   audit: {
@@ -772,6 +874,7 @@ export default {
       removePattern: "Muster {pattern} entfernen",
     },
     schedule: {
+      notifyWorsening: "Mail, wenn sich eine Seite verschlechtert",
       notify: "Mail bei neuen kritischen Problemen",
       title: "Zeitplan",
       off: "Aus",
@@ -1110,6 +1213,18 @@ export default {
       renderCap: "{rendered} von {cap} Seiten im Browser",
       pageLimit: "Höchstzahl {maxPages}, offene Adressen: {remaining}",
       duplicateText: "„{text}“ auf {size} Seiten",
+      quoted: "„{text}“",
+      textMissing: "„{text}“, es fehlt: {missing}",
+      noHeading: "In keiner der {headings} Überschriften: {missing}",
+      wanted: {
+        keyword: "Keyword „{value}“",
+        place: "Ort „{value}“",
+      },
+      h1Without: "H1 „{texts}“ ohne das Keyword „{keyword}“",
+      stuffed:
+        "„{keyword}“ {hits}-mal bei {words} Wörtern ({density} %, Grenze {threshold} %)",
+      sharedKeyword: "„{keyword}“ auch auf: {others}",
+      withoutPage: "{count} ohne Seite: {keywords}",
       duplicateContent: "Gleicher Text auf {size} Seiten ({words} Wörter)",
       headings: "{count} H1: {texts}",
       canonicals: "HTML: {html} · Header: {header}",
@@ -1236,6 +1351,53 @@ export default {
         explanation:
           "Ohne Beschreibung setzt die Suchmaschine selbst einen Textausschnitt zusammen.",
         fix: "Schreibe im CMS eine Beschreibung von etwa ein bis zwei Sätzen, die zum Klicken einlädt.",
+      },
+      "target-title": {
+        title: "Title ohne Keyword oder Ort",
+        explanation:
+          "Der Title nennt nicht, wofür die Seite gefunden werden soll.",
+        fix: "Nimm Keyword und Ort in den Title auf.",
+      },
+      "title-brand-only": {
+        title: "Title nennt nur die Marke",
+        explanation:
+          "Der Title besteht nur aus Marke oder Name und sagt nicht, was die Seite anbietet.",
+        fix: "Ergänze im Title das Angebot, am besten mit dem Ort.",
+      },
+      "target-description": {
+        title: "Meta-Description ohne Keyword oder Ort",
+        explanation:
+          "Die Beschreibung im Suchergebnis nennt nicht, wofür die Seite gefunden werden soll.",
+        fix: "Nenne Keyword und Ort in der Meta-Description.",
+      },
+      "target-h1": {
+        title: "H1 nennt das Keyword nicht",
+        explanation:
+          "Die Hauptüberschrift benennt das Thema der Seite nicht, zum Beispiel weil sie nur ein Werbespruch ist.",
+        fix: "Schreibe das Keyword in die H1.",
+      },
+      "target-headings": {
+        title: "Keyword oder Ort in keiner Überschrift",
+        explanation: "Weder H1 noch H2 oder H3 nennen Keyword oder Ort.",
+        fix: "Gliedere die Seite mit Überschriften, die Keyword und Ort nennen.",
+      },
+      "target-keyword-stuffing": {
+        title: "Keyword zu oft wiederholt",
+        explanation:
+          "Der Text wiederholt das Keyword so dicht, dass er nach Keyword-Stuffing aussieht.",
+        fix: "Formuliere einige Stellen um oder verwende verwandte Begriffe.",
+      },
+      "target-shared-keyword": {
+        title: "Mehrere Seiten mit demselben Keyword",
+        explanation:
+          "Seiten mit gleichem Keyword und Ort nehmen sich gegenseitig die Platzierung weg.",
+        fix: "Gib jeder Seite ein eigenes Keyword oder führe die Seiten zusammen.",
+      },
+      "keyword-without-page": {
+        title: "Keywords ohne eigene Seite",
+        explanation:
+          "Getrackte Keywords, für die keine Seite als Ziel festgelegt ist.",
+        fix: "Lege für diese Keywords eine Seite fest oder an.",
       },
       "missing-h1": {
         title: "Hauptüberschrift (H1) fehlt",
@@ -2820,6 +2982,7 @@ export default {
       serp_preview: "Ergebnisseite",
       backlinks: "Backlinks",
       backlink_archive: "Backlink-Verlauf",
+      domain_watch: "Domain-Beobachtung",
     },
     project: {
       warning:
@@ -3127,6 +3290,7 @@ export default {
     noEvents: "Keine Ereignisse in den letzten 90 Tagen.",
     tabs: {
       overview: "Überblick",
+      "website-check": "Website-Check",
       performance: "Performance",
       events: "Ereignisse",
       findings: "{n} Befund | {n} Befunde",
@@ -4559,6 +4723,7 @@ export default {
       },
     },
     competitors: {
+      tabs: { rankings: "Rankings", domains: "Domain-Zahlen" },
       title: "Wettbewerber",
       dateRangeLabel: "Zeitraum",
       meta: "{competitors} Wettbewerber, {keywords} Keywords, zuletzt gemessen {measuredAt}",

@@ -19,6 +19,7 @@ import { EXTRACTION_VERSION, extractMainContent } from "./main-content";
 import { summarizeStructuredData } from "./structured-data/validate";
 
 import type { StructuredDataSummary } from "~~/shared/types/structured-data";
+import { countPhrase, matchWords } from "~~/shared/utils/target-match";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
@@ -28,6 +29,8 @@ const H1_MAX = 512;
 const H1_KEPT = 5;
 const HEADING_SEQUENCE_MAX = 500;
 const ANCHOR_MAX = 200;
+const OUTLINE_KEPT = 100;
+const OUTLINE_TEXT_MAX = 200;
 export const MAX_LINKS = 5_000;
 export const X_ROBOTS_TAG_MAX = 512;
 /** Counters stored as `smallint`. */
@@ -48,6 +51,9 @@ export type PageLink = {
   internal: boolean;
 };
 
+/** One of the headings H1 to H3, in the order of the page. */
+export type OutlineHeading = { level: number; text: string };
+
 export type PageSignals = {
   parseFailed: boolean;
   /** The transport cut the document; every count is then a lower bound. */
@@ -57,6 +63,9 @@ export type PageSignals = {
   h1Texts: string[];
   h1Count: number;
   headingSequence: string;
+  headingOutline: OutlineHeading[];
+  /** How often the text says `keyword`; null when none was asked for. */
+  keywordHits: number | null;
   wordCount: number;
   contentHash: string | null;
   /**
@@ -102,6 +111,8 @@ export type PageSignalsInput = {
    * agent prefix in one would seem to cover the next.
    */
   robotsTags?: string[];
+  /** The page's main keyword, to count how often the text repeats it. */
+  keyword?: string;
 };
 
 /* ── Decoding ───────────────────────────────────────────────────────────── */
@@ -336,6 +347,8 @@ function emptySignals(truncated: boolean): PageSignals {
     h1Texts: [],
     h1Count: 0,
     headingSequence: "",
+    headingOutline: [],
+    keywordHits: null,
     wordCount: 0,
     contentHash: null,
     mainWordCount: 0,
@@ -363,7 +376,7 @@ function emptySignals(truncated: boolean): PageSignals {
 }
 
 /** Elements whose own text is reported. */
-const LABELLED = new Set(["a", "h1", "title"]);
+const LABELLED = new Set(["a", "h1", "h2", "h3", "title"]);
 
 type Collected = {
   elements: Element[];
@@ -554,6 +567,12 @@ function read(input: PageSignalsInput): PageSignals {
     const level = element.tagName.match(/^h([1-6])$/)?.[1];
     if (!level) continue;
     headings += level;
+    if (Number(level) <= 3 && signals.headingOutline.length < OUTLINE_KEPT) {
+      signals.headingOutline.push({
+        level: Number(level),
+        text: label(element, OUTLINE_TEXT_MAX),
+      });
+    }
     if (level !== "1") continue;
     const text = label(element, H1_MAX);
     if (!text) continue;
@@ -646,6 +665,9 @@ function read(input: PageSignalsInput): PageSignals {
 
   const text = body ? visibleText(body) : "";
   signals.wordCount = counted(text);
+  if (input.keyword) {
+    signals.keywordHits = countPhrase(matchWords(text), input.keyword);
+  }
   signals.contentHash =
     signals.wordCount === 0
       ? null

@@ -670,6 +670,7 @@ export default {
       pages: "Pages",
       pageGroups: "Page groups",
       sitemaps: "Sitemaps",
+      websiteCheck: "Website check",
       audit: "Site audit",
     },
     bottom: {
@@ -681,6 +682,107 @@ export default {
       allProperties: "All properties",
       addProperty: "Add property",
       propertyCount: "{count} property | {count} properties",
+    },
+  },
+  websiteCheck: {
+    title: "Website check",
+    auditOf: "Audit of {date}",
+    loadError: "The website check could not be loaded.",
+    saveError: "Saving failed.",
+    light: {
+      red: "Red",
+      yellow: "Yellow",
+      green: "Green",
+      unchecked: "Not checked",
+    },
+    kpi: {
+      pages: "Pages checked",
+      red: "Red",
+      yellow: "Yellow",
+      green: "Green",
+    },
+    startpage: {
+      title: "Start page",
+      progress: "{done} of {total}",
+      loadError: "The start page points could not be loaded.",
+      item: {
+        strong_images: "Strong images or slideshow",
+        clear_offer: "Clear offer",
+        about_with_photo: "“About us” with a photo",
+      },
+    },
+    list: {
+      more: "Show more",
+      light: "Light",
+      page: "Page",
+      keyword: "Keyword · Place",
+      open: "Open points",
+      history: "Last 5 audits",
+      empty: "The last audit reached no page.",
+      adopt: "Use",
+      setKeyword: "Set keyword",
+      suggestion: "Suggestion: {keyword}",
+      noKeyword: "No keyword",
+      source: {
+        tracked: "tracked keyword",
+        search: "Search Console",
+        assigned: "assigned query",
+      },
+    },
+    empty: { title: "No audit yet" },
+    history: {
+      affected: "{n} page affected | {n} pages affected",
+      pages: "Affected pages",
+    },
+    page: {
+      keyword: "Main keyword",
+      place: "Place",
+      save: "Save",
+      remove: "Remove",
+      saved: "Saved. The checks change with the next audit.",
+      loadError: "The check of this page could not be loaded.",
+      notChecked: "The last audit did not check this page.",
+      checks: "Checks",
+      headings: "Headings",
+      noHeadings: "No headings stored.",
+      passed: "{n} more check passed | {n} more checks passed",
+      auditOf: "Audit of {date}",
+    },
+  },
+  domainMetrics: {
+    loadError: "The domain figures could not be loaded.",
+    saveError: "Saving failed.",
+    figure: {
+      rank: "Domain rank",
+      backlinks: "Backlinks",
+      referringDomains: "Referring domains",
+      organicKeywords: "Ranking keywords",
+      estimatedTraffic: "Traffic (estimated)",
+    },
+    compare: {
+      title: "Comparison",
+      domain: "Domain",
+      asOf: "As of",
+      own: "yours",
+      fetch: "Fetch figures",
+      confirmTitle: "{n} domain | {n} domains",
+      verb: "fetch",
+    },
+    watch: {
+      title: "Watch on your domain",
+      interval: { off: "Off", monthly: "Monthly", weekly: "Weekly" },
+      perMonth: "{price} a month",
+      verb: "switch on",
+      confirm: "Switch on for {price} a month",
+      confirmUpTo: "Switch on for up to {price} a month",
+      noReading: "No reading yet.",
+      warnings: "Warnings",
+    },
+    alert: {
+      traffic_drop: "Estimated traffic fell: from {from} to {to}",
+      rank_drop: "Domain rank fell: from {from} to {to}",
+      links_lost: "Valuable links lost: {count}",
+      spam_links: "New spam links: {count}",
     },
   },
   audit: {
@@ -767,6 +869,7 @@ export default {
       removePattern: "Remove pattern {pattern}",
     },
     schedule: {
+      notifyWorsening: "Email when a page gets worse",
       notify: "Email me about new critical issues",
       title: "Schedule",
       off: "Off",
@@ -1103,6 +1206,18 @@ export default {
       renderCap: "{rendered} of {cap} pages in the browser",
       pageLimit: "Maximum {maxPages}, addresses left: {remaining}",
       duplicateText: "“{text}” on {size} pages",
+      quoted: "“{text}”",
+      textMissing: "“{text}” is missing: {missing}",
+      noHeading: "In none of the {headings} headings: {missing}",
+      wanted: {
+        keyword: "keyword “{value}”",
+        place: "place “{value}”",
+      },
+      h1Without: "H1 “{texts}” without the keyword “{keyword}”",
+      stuffed:
+        "“{keyword}” {hits} times in {words} words ({density}%, limit {threshold}%)",
+      sharedKeyword: "“{keyword}” also on: {others}",
+      withoutPage: "{count} without a page: {keywords}",
       duplicateContent: "Same text on {size} pages ({words} words)",
       headings: "{count} H1: {texts}",
       canonicals: "HTML: {html} · Header: {header}",
@@ -1229,6 +1344,53 @@ export default {
         explanation:
           "Without a description the search engine assembles its own snippet.",
         fix: "Write a description of one or two inviting sentences in your CMS.",
+      },
+      "target-title": {
+        title: "Title misses keyword or place",
+        explanation:
+          "The title does not name what the page is meant to be found for.",
+        fix: "Add the keyword and place to the title.",
+      },
+      "title-brand-only": {
+        title: "Title names only the brand",
+        explanation:
+          "The title consists of a brand or person's name and does not say what the page offers.",
+        fix: "Add the offer to the title, ideally with the place.",
+      },
+      "target-description": {
+        title: "Meta description misses keyword or place",
+        explanation:
+          "The description shown in search results does not name what the page is meant to be found for.",
+        fix: "Name the keyword and place in the meta description.",
+      },
+      "target-h1": {
+        title: "H1 does not name the keyword",
+        explanation:
+          "The main heading does not say what the page is about, for example because it is only a slogan.",
+        fix: "Put the keyword into the H1.",
+      },
+      "target-headings": {
+        title: "Keyword or place in no heading",
+        explanation:
+          "Neither the H1 nor any H2 or H3 names the keyword or place.",
+        fix: "Structure the page with headings that name the keyword and place.",
+      },
+      "target-keyword-stuffing": {
+        title: "Keyword repeated too often",
+        explanation:
+          "The text repeats the keyword so densely that it reads as keyword stuffing.",
+        fix: "Rephrase some passages or use related terms.",
+      },
+      "target-shared-keyword": {
+        title: "Several pages share a keyword",
+        explanation:
+          "Pages with the same keyword and place take rankings from each other.",
+        fix: "Give each page its own keyword or merge the pages.",
+      },
+      "keyword-without-page": {
+        title: "Keywords without a page of their own",
+        explanation: "Tracked keywords that no page is meant for.",
+        fix: "Assign or create a page for these keywords.",
       },
       "missing-h1": {
         title: "Main heading (H1) is missing",
@@ -2799,6 +2961,7 @@ export default {
       serp_preview: "Result page",
       backlinks: "Backlinks",
       backlink_archive: "Backlink history",
+      domain_watch: "Domain watch",
     },
     project: {
       warning:
@@ -3099,6 +3262,7 @@ export default {
     noEvents: "No events in the last 90 days.",
     tabs: {
       overview: "Overview",
+      "website-check": "Website check",
       performance: "Performance",
       events: "Events",
       findings: "{n} finding | {n} findings",
@@ -4524,6 +4688,7 @@ export default {
       },
     },
     competitors: {
+      tabs: { rankings: "Rankings", domains: "Domain figures" },
       title: "Competitors",
       dateRangeLabel: "Period",
       meta: "{competitors} competitors, {keywords} keywords, last measured {measuredAt}",

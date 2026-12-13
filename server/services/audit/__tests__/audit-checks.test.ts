@@ -68,6 +68,14 @@ const CATALOGUE = {
     "missing-title",
   ],
   warning: [
+    "target-title",
+    "title-brand-only",
+    "target-description",
+    "target-h1",
+    "target-headings",
+    "target-keyword-stuffing",
+    "target-shared-keyword",
+    "keyword-without-page",
     "javascript-rendering-suspected",
     "rate-limited-page",
     "crawl-rate-limited",
@@ -110,7 +118,7 @@ const CATALOGUE = {
 } as const;
 
 describe("the catalogue", () => {
-  it("holds exactly the 40 checks with their severities", () => {
+  it("holds exactly the 48 checks with their severities", () => {
     for (const [severity, ids] of Object.entries(CATALOGUE)) {
       expect(
         AUDIT_CHECKS.filter((check) => check.severity === severity)
@@ -118,7 +126,7 @@ describe("the catalogue", () => {
           .sort(),
       ).toEqual([...ids].sort());
     }
-    expect(AUDIT_CHECKS).toHaveLength(40);
+    expect(AUDIT_CHECKS).toHaveLength(48);
   });
 
   it.each([

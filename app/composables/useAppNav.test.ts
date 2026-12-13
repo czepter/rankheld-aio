@@ -233,6 +233,7 @@ describe("useAppNav German output", () => {
           ["Seiten", "/project/p/onpage/pages"],
           ["Seitengruppen", "/project/p/onpage/pages/groups"],
           ["Sitemaps", "/project/p/onpage/sitemaps"],
+          ["Website-Check", "/project/p/onpage/website-check"],
           ["Site-Audit", "/project/p/onpage/audit"],
         ],
       },

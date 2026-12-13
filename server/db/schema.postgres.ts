@@ -48,6 +48,7 @@ import type {
   LighthouseFailedAudit,
 } from "../../shared/types/lighthouse";
 import type { RichResultIssue } from "../../shared/types/inspection";
+import type { WatchedLink } from "../../shared/types/domain-metrics";
 import type { StructuredDataSummary } from "../../shared/types/structured-data";
 import type {
   IndexNowHostState,
@@ -1459,6 +1460,32 @@ export const pages = pgTable(
   }),
 );
 
+/**
+ * The one main keyword (and optional place) a page is meant to be found for.
+ * Only what the owner confirmed is stored here; suggestions are computed on
+ * read (RANKH-84).
+ */
+export const pageTargets = pgTable(
+  "page_targets",
+  {
+    ...idColumns("page_targets"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    keyword: text("keyword").notNull(),
+    /** Free text in the language of the page, e.g. a town. */
+    place: text("place"),
+    ...timestamps,
+  },
+  (table) => ({
+    pageUnique: uniqueIndex("page_targets_page_unique").on(table.pageId),
+    projectIdx: index("page_targets_project_idx").on(table.projectId),
+  }),
+);
+
 // Page state events hypertable (append-only time-series)
 export const pageStateEvents = pgTable("page_state_events", {
   pageId: integer("page_id")
@@ -2487,6 +2514,8 @@ export const auditRuns = pgTable(
     blockReason: text("block_reason").$type<AuditBlockReason>(),
     errorMessage: text("error_message"),
     summary: jsonb("summary").$type<AuditSummary>(),
+    /** The page checks this run judged; null where no states were recorded. */
+    judgedChecks: jsonb("judged_checks").$type<string[]>(),
     /** Pages and links were removed; the run and its summary stay. */
     prunedAt: timestamp("pruned_at"),
     ...timestamps,
@@ -2496,6 +2525,38 @@ export const auditRuns = pgTable(
       .on(table.projectId)
       .where(sql`${table.status} in ('queued', 'running')`),
     projectIdx: index("audit_runs_project_idx").on(table.projectId, table.id),
+  }),
+);
+
+/**
+ * The traffic light of each page a run reached, kept when the run's pages and
+ * findings are pruned (RANKH-91). Only what is not green is listed: a check in
+ * the run's `judgedChecks` that is named nowhere was green.
+ */
+export const auditPageStates = pgTable(
+  "audit_page_states",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    runId: bigint("run_id", { mode: "number" })
+      .notNull()
+      .references(() => auditRuns.id, { onDelete: "cascade" }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    red: jsonb("red").$type<string[]>().notNull(),
+    yellow: jsonb("yellow").$type<string[]>().notNull(),
+    unchecked: jsonb("unchecked").$type<string[]>().notNull(),
+  },
+  (table) => ({
+    runUrlUnique: uniqueIndex("audit_page_states_run_url_unique").on(
+      table.runId,
+      table.url,
+    ),
+    projectUrlIdx: index("audit_page_states_project_url_idx").on(
+      table.projectId,
+      table.url,
+    ),
   }),
 );
 
@@ -2527,6 +2588,10 @@ export const auditPages = pgTable(
     h1Count: smallint("h1_count"),
     h1Texts: jsonb("h1_texts").$type<string[]>(),
     headingSequence: text("heading_sequence"),
+    headingOutline:
+      jsonb("heading_outline").$type<{ level: number; text: string }[]>(),
+    /** How often the text says the page's main keyword. */
+    keywordHits: integer("keyword_hits"),
     wordCount: integer("word_count"),
     contentHash: text("content_hash"),
     imageCount: integer("image_count"),
@@ -2734,6 +2799,8 @@ export const auditSchedules = pgTable("audit_schedules", {
   notifyOnNewCritical: boolean("notify_on_new_critical")
     .notNull()
     .default(true),
+  /** Mail the owner when a scheduled run makes any check of a page worse. */
+  notifyOnWorsening: boolean("notify_on_worsening").notNull().default(false),
   /** Why the last due run did not start. */
   lastSkipReason: text("last_skip_reason"),
   lastSkippedAt: timestamp("last_skipped_at"),
@@ -3798,3 +3865,60 @@ export const backlinkArchiveRuns = pgTable(
     ).on(table.projectId, table.day),
   }),
 );
+
+/**
+ * One reading of one domain: the own one, or a competitor's (RANKH-88, 89).
+ * `source` `watch` rows are the history of the own domain; a day has at most
+ * one, which is what keeps the cron from paying twice.
+ */
+export const domainMetrics = pgTable(
+  "domain_metrics",
+  {
+    ...idColumns("domain_metrics"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(),
+    day: date("day").notNull(),
+    source: text("source", { enum: ["compare", "watch"] }).notNull(),
+    /** `started` claims the day before anything is paid for. */
+    state: text("state", { enum: ["started", "done", "failed"] }).notNull(),
+    locationCode: integer("location_code").notNull(),
+    languageCode: text("language_code").notNull(),
+    estimatedTraffic: integer("estimated_traffic"),
+    organicKeywords: integer("organic_keywords"),
+    rank: integer("rank"),
+    referringDomains: integer("referring_domains"),
+    backlinks: bigint("backlinks", { mode: "number" }),
+    spamScore: integer("spam_score"),
+    lostLinks: jsonb("lost_links").$type<WatchedLink[]>(),
+    spamLinks: jsonb("spam_links").$type<WatchedLink[]>(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    readingUnique: uniqueIndex("domain_metrics_reading_unique").on(
+      table.projectId,
+      table.domain,
+      table.day,
+      table.source,
+    ),
+  }),
+);
+
+/** The projects whose own domain is read on a schedule; absent means off. */
+export const domainWatches = pgTable("domain_watches", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  interval: text("interval", { enum: ["off", "weekly", "monthly"] }).notNull(),
+  ...timestamps,
+});
+
+/** What the owner ticked off by hand about the start page (RANKH-90). */
+export const projectChecklists = pgTable("project_checklists", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  checked: jsonb("checked").$type<string[]>().notNull(),
+  ...timestamps,
+});

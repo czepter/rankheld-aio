@@ -60,6 +60,7 @@ import type {
   UrlInspectionRecord,
 } from "~~/shared/types/inspection";
 import type { OnpageEventsResponse } from "~~/shared/types/onpage-events";
+import type { CheckState, WebsiteCheckPage } from "~~/shared/types/check-state";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 
 definePageMeta({ middleware: "auth", layout: "app" });
@@ -371,11 +372,11 @@ const notes = useDetailNotes(projectId, () =>
 
 /* ── Tabs ────────────────────────────────────────────────────────────── */
 
-type Tab = "overview" | "performance" | "events";
-const tab = computed<Tab>(() => {
-  const wanted = route.query.tab;
-  return wanted === "performance" || wanted === "events" ? wanted : "overview";
-});
+const TABS = ["overview", "website-check", "performance", "events"] as const;
+type Tab = (typeof TABS)[number];
+const tab = computed<Tab>(
+  () => TABS.find((key) => key === route.query.tab) ?? "overview",
+);
 const tabQuery = (key: Tab) => ({
   ...route.query,
   tab: key === "overview" ? undefined : key,
@@ -412,6 +413,54 @@ const findingCount = computed(() =>
       }).length
     : null,
 );
+
+/* ── Website check ───────────────────────────────────────────────────── */
+
+/* Read in the browser. 404 means the last audit did not check this page. */
+const websiteCheckRequest = useAsyncData(
+  `page-detail-website-check:${projectId}:${pageCuid}`,
+  async (): Promise<{ check: WebsiteCheckPage | null }> => {
+    const url = page.value?.url;
+    if (!url) return { check: null };
+    try {
+      return {
+        check: await $fetch<WebsiteCheckPage>(
+          `${base}/website-check/page?url=${encodeURIComponent(url)}`,
+        ),
+      };
+    } catch (error) {
+      if ((error as { statusCode?: number }).statusCode === 404) {
+        return { check: null };
+      }
+      throw error;
+    }
+  },
+  { server: false, lazy: true },
+);
+const websiteCheck = computed(
+  () => websiteCheckRequest.data.value?.check ?? null,
+);
+const websiteCheckStatus = computed(() => {
+  if (websiteCheckRequest.data.value) return "ready";
+  return websiteCheckRequest.error.value ? "failed" : "loading";
+});
+const openPoints = computed(() =>
+  websiteCheck.value
+    ? websiteCheck.value.checks.filter(
+        (entry) => entry.state === "red" || entry.state === "yellow",
+      ).length
+    : null,
+);
+/** The worst state over all checks; `null` without a check of this page. */
+const light = computed<CheckState | null>(() => {
+  const states = websiteCheck.value?.checks.map((entry) => entry.state);
+  if (!states) return null;
+  return (
+    (["red", "yellow", "green"] as const).find((state) =>
+      states.includes(state),
+    ) ?? "unchecked"
+  );
+});
 
 /* ── Events ──────────────────────────────────────────────────────────── */
 
@@ -475,6 +524,10 @@ const settingsPath = computed(() =>
 
 const tabs = computed(() => [
   { key: "overview" as const, count: "" },
+  {
+    key: "website-check" as const,
+    count: openPoints.value === null ? "" : formatCount(openPoints.value),
+  },
   {
     key: "performance" as const,
     count: findingCount.value === null ? "" : formatCount(findingCount.value),
@@ -561,6 +614,9 @@ const indexFacts = computed<RhFact[]>(() => {
 <template>
   <AppDetailPage :busy="busy">
     <RhDetailHeader :crumbs="crumbs" :title="title" :url="page?.url">
+      <template v-if="light" #lead>
+        <AppWebsiteCheckLight :state="light" class="mr-2.5 align-middle" />
+      </template>
       <template v-if="page" #chips>
         <RhChip :tone="statusCodeTone(page.statusCode)">
           {{
@@ -685,8 +741,19 @@ const indexFacts = computed<RhFact[]>(() => {
         </NuxtLink>
       </nav>
 
+      <AppPageWebsiteCheck
+        v-if="tab === 'website-check'"
+        :project-id="projectId"
+        :page-id="page.id"
+        :url="page.url"
+        :base-url="projectDomain ?? page.url"
+        :check="websiteCheck"
+        :status="websiteCheckStatus"
+        @reload="websiteCheckRequest.refresh()"
+      />
+
       <AppPageDetailPerformance
-        v-if="tab === 'performance'"
+        v-else-if="tab === 'performance'"
         :lighthouse="lighthouse"
         :status="lighthouseStatus"
         :export-url="`${pageBase}/lighthouse/export`"
