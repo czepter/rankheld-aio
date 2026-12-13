@@ -5,7 +5,7 @@ import type {
 } from "~~/shared/types/serp-rankings";
 import {
   formatUsdEstimate,
-  type BulkCostEstimate,
+  type ShownBulkCostEstimate,
 } from "~~/shared/utils/serp-cost-estimate";
 import {
   Sheet,
@@ -15,6 +15,7 @@ import {
 } from "~/components/ui/sheet";
 import {
   budgetExceededFromError,
+  isBudgetRefusal,
   type BudgetExceeded,
 } from "~/utils/account-tracking";
 import {
@@ -47,6 +48,8 @@ const draft = ref<TrackingDraft>({});
 const saving = ref(false);
 const failed = ref(false);
 const budgetBlock = ref<BudgetExceeded | null>(null);
+/* A budget refusal without figures: the owner may not see amounts. */
+const budgetBlockHidden = ref(false);
 
 watch(
   open,
@@ -56,6 +59,7 @@ watch(
     saving.value = false;
     failed.value = false;
     budgetBlock.value = null;
+    budgetBlockHidden.value = false;
   },
   { immediate: true },
 );
@@ -81,7 +85,7 @@ const estimateBody = computed(() =>
       }
     : null,
 );
-const { estimate } = useSerpCostEstimate<BulkCostEstimate>(
+const { estimate } = useSerpCostEstimate<ShownBulkCostEstimate>(
   props.projectId,
   estimateBody,
 );
@@ -96,6 +100,7 @@ async function save() {
   saving.value = true;
   failed.value = false;
   budgetBlock.value = null;
+  budgetBlockHidden.value = false;
   try {
     await $fetch(
       `/api/projects/${encodeURIComponent(props.projectId)}/tracked-keywords/${encodeURIComponent(props.detail.id)}`,
@@ -106,6 +111,7 @@ async function save() {
   } catch (error) {
     const exceeded = budgetExceededFromError(error);
     if (exceeded) budgetBlock.value = exceeded;
+    else if (isBudgetRefusal(error)) budgetBlockHidden.value = true;
     else failed.value = true;
   } finally {
     saving.value = false;
@@ -195,8 +201,14 @@ const placeLine = computed(() =>
             :limit-usd="budgetBlock.limitUsd"
             :forecast-after-usd="budgetBlock.forecastAfterUsd"
           />
+          <p v-else-if="budgetBlockHidden" role="alert" class="text-red">
+            {{ $t("cost.add.overBudgetHidden") }}
+          </p>
           <p v-else-if="failed" class="text-red">
             {{ $t("serp.detail.tracking.saveFailed") }}
+          </p>
+          <p v-else-if="cost.kind === 'units'" class="text-fg-2">
+            {{ $t("costEstimate.forecastUnits", { count: cost.units }) }}
           </p>
           <p v-else-if="cost.kind === 'paused'" class="text-fg-2">
             {{ $t("serp.detail.tracking.costPaused") }}

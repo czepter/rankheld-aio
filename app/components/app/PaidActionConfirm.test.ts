@@ -523,3 +523,29 @@ describe("useMoney", () => {
     ).toBe("etwa 6,10 $");
   });
 });
+
+describe("PaidActionConfirm for a change of the schedule", () => {
+  it("shows no limit note: the write itself buys nothing", async () => {
+    const { open, button } = await setup({
+      scheduleOnly: true,
+      spend: { ...SPEND, state: "reached", scope: "project_month" },
+    });
+
+    await open();
+
+    expect(button("Für höchstens 0,05 $ suchen")).toBeDefined();
+  });
+
+  it("can hold the confirm button back", async () => {
+    const { open, button, press, run } = await setup(
+      {},
+      { confirmDisabled: true },
+    );
+
+    await open();
+    await press("Für höchstens 0,05 $ suchen");
+
+    expect(isDisabled(button("Für höchstens 0,05 $ suchen")!)).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+  });
+});

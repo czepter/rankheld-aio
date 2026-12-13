@@ -4,6 +4,7 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 import { projectDomain } from "#server/services/serp/constants";
 import { createTrackedKeywords } from "#server/services/serp/keyword-units";
 import { assertAddKeywordsAffordable } from "#server/services/serp/add-spend";
+import { hidingAmounts } from "#server/services/spend/owner-amounts";
 import { listTrackedKeywordDtos } from "#server/services/serp/list";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
@@ -71,12 +72,14 @@ export default defineEventHandler(
 
       // Anything the request leaves out is filled by the service: project
       // default, then account default, then system default.
-      const result = await createTrackedKeywords(project.id, keywords, {
-        locationCode: body?.locationCode,
-        languageCode: body?.languageCode,
-        device: body?.device,
-        fetchFrequency: body?.fetchFrequency,
-      });
+      const result = await hidingAmounts(session.user.id, () =>
+        createTrackedKeywords(project.id, keywords, {
+          locationCode: body?.locationCode,
+          languageCode: body?.languageCode,
+          device: body?.device,
+          fetchFrequency: body?.fetchFrequency,
+        }),
+      );
 
       await afterTrackedKeywordsAdded(project.id, result);
 

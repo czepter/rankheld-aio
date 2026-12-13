@@ -219,6 +219,31 @@ export async function sumActualDailyByDay(
   return rows.map((row) => ({ day: row.day, costUsd: Number(row.costUsd) }));
 }
 
+/** Charged amounts per UTC day over `[fromDay, toDay]`, all projects. */
+export async function sumChargedDailyByDay(
+  fromDay: string,
+  toDay: string,
+): Promise<{ day: string; chargedUsd: number }[]> {
+  const rows = await db
+    .select({
+      day: providerCostDaily.day,
+      chargedUsd: sql<string>`coalesce(sum(${providerCostDaily.chargedUsd}), 0)`,
+    })
+    .from(providerCostDaily)
+    .where(
+      and(
+        gte(providerCostDaily.day, fromDay),
+        lte(providerCostDaily.day, toDay),
+      ),
+    )
+    .groupBy(providerCostDaily.day)
+    .orderBy(asc(providerCostDaily.day));
+  return rows.map((row) => ({
+    day: row.day,
+    chargedUsd: Number(row.chargedUsd),
+  }));
+}
+
 /** The earliest day the ledger has data for: "recorded since". */
 export async function findFirstActualDay(): Promise<string | null> {
   const rows = await db
@@ -302,28 +327,4 @@ export async function sumActualTotal(
       ),
     );
   return Number(rows[0]?.total ?? 0);
-}
-
-/** What each of the given projects was charged over `[fromDay, toDay]`. */
-export async function sumChargedByProject(
-  projectIds: number[],
-  fromDay: string,
-  toDay: string,
-): Promise<Map<number, number>> {
-  if (projectIds.length === 0) return new Map();
-  const rows = await db
-    .select({
-      projectId: providerCostDaily.projectId,
-      total: sql<string>`coalesce(sum(${providerCostDaily.chargedUsd}), 0)`,
-    })
-    .from(providerCostDaily)
-    .where(
-      and(
-        inArray(providerCostDaily.projectId, projectIds),
-        gte(providerCostDaily.day, fromDay),
-        lte(providerCostDaily.day, toDay),
-      ),
-    )
-    .groupBy(providerCostDaily.projectId);
-  return new Map(rows.map((row) => [row.projectId!, Number(row.total)]));
 }

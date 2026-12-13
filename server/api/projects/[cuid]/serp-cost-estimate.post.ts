@@ -13,8 +13,8 @@ import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type {
-  AddCostEstimate,
-  BulkCostEstimate,
+  ShownAddCostEstimate,
+  ShownBulkCostEstimate,
 } from "~~/shared/utils/serp-cost-estimate";
 
 type EstimateBody = {
@@ -45,7 +45,7 @@ function parseKeywords(input: unknown): string[] {
 }
 
 export default defineEventHandler(
-  async (event): Promise<AddCostEstimate | BulkCostEstimate> => {
+  async (event): Promise<ShownAddCostEstimate | ShownBulkCostEstimate> => {
     const session = await auth.api.getSession({ headers: event.headers });
     if (!session?.user?.id) throw createError({ statusCode: 401 });
 

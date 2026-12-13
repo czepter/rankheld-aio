@@ -334,15 +334,56 @@ export async function getProjectMonthlyForecast(
   };
 }
 
+/** The response fields that carry USD figures. */
+type AmountField =
+  | "oneTime"
+  | "monthly"
+  | "current"
+  | "byFrequency"
+  | "byFrequencyAll"
+  | "reactivate"
+  | "serp"
+  | "volumeUsd"
+  | "total"
+  | "budget";
+
+const AMOUNT_FIELDS: readonly AmountField[] = [
+  "oneTime",
+  "monthly",
+  "current",
+  "byFrequency",
+  "byFrequencyAll",
+  "reactivate",
+  "serp",
+  "volumeUsd",
+  "total",
+  "budget",
+];
+
+type ShownResponse<T> = {
+  [K in keyof T]: K extends "estimate"
+    ? ShownAmounts<CostEstimate>
+    : K extends AmountField
+      ? T[K] | null
+      : T[K];
+};
+
 /**
- * A response as its caller may see it: `estimate` follows
- * `spend.ownersSeeAmounts`. The older ranges stay as they are, the current
- * pages are built on them.
+ * A response as its caller may see it. Everything that names an amount follows
+ * `spend.ownersSeeAmounts`: the estimate keeps its units, the other USD fields
+ * (and the budget check, which is made of amounts) are `null`.
  */
 export async function withShownEstimate<T extends { estimate: CostEstimate }>(
   actor: Actor,
   response: Promise<T>,
-): Promise<Omit<T, "estimate"> & { estimate: ShownAmounts<CostEstimate> }> {
+): Promise<ShownResponse<T>> {
   const answer = await response;
-  return { ...answer, estimate: await shownEstimate(actor, answer.estimate) };
+  const estimate = await shownEstimate(actor, answer.estimate);
+  const shown: Record<string, unknown> = { ...answer, estimate };
+  if (!estimate.amountsVisible) {
+    for (const field of AMOUNT_FIELDS) {
+      if (field in shown) shown[field] = null;
+    }
+  }
+  return shown as ShownResponse<T>;
 }

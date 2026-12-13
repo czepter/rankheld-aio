@@ -97,3 +97,18 @@ export function click(from: TestNode, label: string) {
   if (isDisabled(button)) return;
   (button.props.onClick as () => void)();
 }
+
+/* `v-model` on a text field reaches for the DOM. This stands in for it: the
+   value is kept on the node and `typeInto` writes back. Hand it to `loadSfc`
+   as `modules: { vue: { ...vue, vModelText } }`. */
+type Bound = { value: unknown };
+const keepValue = (element: TestNode, { value }: Bound) => {
+  element.props.value = value;
+};
+export const vModelText = { mounted: keepValue, updated: keepValue };
+
+export const typeInto = (input: TestNode, value: string) =>
+  (input.props["onUpdate:modelValue"] as (next: string) => void)(value);
+
+/** Lets resolved requests and the re-render behind them finish. */
+export const settle = () => new Promise((resolve) => setTimeout(resolve, 0));

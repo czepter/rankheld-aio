@@ -1,5 +1,5 @@
 import type { MaybeRefOrGetter, Ref } from "vue";
-import type { ProjectCostForecast } from "~~/shared/utils/serp-cost-estimate";
+import type { ShownProjectCostForecast } from "~~/shared/utils/serp-cost-estimate";
 
 /** Quiet period after the last input change before the estimate is requested. */
 export const SERP_COST_ESTIMATE_DEBOUNCE_MS = 300;
@@ -89,7 +89,7 @@ export function useSerpCostForecast(projectId: string) {
   return useAsyncData(
     serpCostForecastKey(projectId),
     () =>
-      $fetch<ProjectCostForecast>(
+      $fetch<ShownProjectCostForecast>(
         `/api/projects/${encodeURIComponent(projectId)}/serp-cost-estimate`,
       ),
     { server: false, lazy: true, default: () => null },

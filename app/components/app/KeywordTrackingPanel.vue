@@ -3,7 +3,7 @@ import type {
   KeywordRankingDetail,
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
-import type { BulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
+import type { ShownBulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
 import {
   SERP_FETCH_FREQUENCIES,
   type SerpFetchFrequency,
@@ -16,6 +16,8 @@ import {
   frequencyMonthlyUsd,
   groupSource,
   monthlyPriceParts,
+  amountsHidden,
+  monthlyMeasurements,
   ownRankings,
   pageChoices,
   pageIdForUrl,
@@ -29,7 +31,7 @@ const props = defineProps<{
   groups: { id: string; name: string }[];
   pages: { id: string; url: string }[];
   snapshot: SerpSnapshot | null;
-  estimate: BulkCostEstimate | null;
+  estimate: ShownBulkCostEstimate | null;
   optionsFailed: boolean;
 }>();
 
@@ -65,6 +67,11 @@ const statusHint = computed(() => {
 const frequency = computed(() => effectiveFrequency(props.detail, draft.value));
 
 function priceLabel(tier: SerpFetchFrequency) {
+  if (amountsHidden(props.estimate)) {
+    return t("costEstimate.unitsPerMonth", {
+      count: monthlyMeasurements(tier),
+    });
+  }
   const usd = frequencyMonthlyUsd(props.estimate, tier);
   if (usd === null) return null;
   const { under, amount } = monthlyPriceParts(usd, locale.value);

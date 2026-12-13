@@ -172,25 +172,15 @@ describe("account settings routes", () => {
     expect(en).toContain('costs: "Costs"');
   });
 
-  it("renders the cost overview with budget field, KPIs and project rows", () => {
+  it("renders the cost overview with one row per project", () => {
     const page = read("app/pages/account/costs.vue");
 
     expect(page).toContain("/api/account/tracking-costs");
-    expect(page).toContain('method: "PATCH"');
-    expect(page).toContain("monthlyBudgetUsd");
-    expect(page).toContain("formatUsdEstimate");
-    for (const key of [
-      "typical",
-      "worstCase",
-      "headroom",
-      "keywords",
-      "byProject",
-      "hint",
-    ]) {
+    expect(page).toContain("AppPlannedBudgetForm");
+    for (const key of ["forecast", "thisMonth", "limit", "overBudget"]) {
       expect(page).toContain(`account.costs.${key}`);
     }
-    expect(page).toContain("/settings/serp-tracking");
-    expect(page).toContain("text-destructive");
+    expect(page).toContain("/settings/costs");
   });
 
   it("renders the tracking defaults form and sends only changed keys", () => {
@@ -215,15 +205,14 @@ describe("account settings routes", () => {
   it("blocks keyword dialogs over budget and prefills account defaults", () => {
     const track = read("app/components/app/TrackKeywordDialog.vue");
     const detail = read("app/components/app/KeywordDetailTrackingDialog.vue");
-    const keywords = read(
-      "app/pages/project/[project]/serp-tracking/keywords/index.vue",
-    );
+    const bulk = read("app/components/app/KeywordBulkConfirm.vue");
 
     expect(track).toContain("useAccountTracking()");
-    expect(track).toContain("estimate?.budget?.exceeds");
+    expect(track).toContain("budget?.exceeds");
     expect(track).toContain("budgetExceededFromError");
     expect(detail).toContain("overBudget");
     expect(detail).toContain("budgetExceededFromError");
-    expect(keywords).toContain("budgetExceededFromError");
+    expect(bulk).toContain("budget?.exceeds");
+    expect(bulk).toContain("budgetExceededFromError");
   });
 });

@@ -1,0 +1,74 @@
+/* The notice above the keywords while a cost limit stops the measurements. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as vue from "vue";
+
+import { germanT } from "../../test/locale-t";
+import { loadSfc } from "../../test/load-sfc";
+import { findAll, mount, textOf } from "../../test/mount";
+import { uiKit } from "../../test/ui-kit";
+import * as money from "../../utils/money";
+import type { ProjectSpend } from "../../../shared/types/spend";
+
+const REACHED: ProjectSpend = {
+  state: "reached",
+  scope: "project_month",
+  month: "2026-12",
+  limitEndsOn: "2027-01-01",
+  monthSpentUsd: 15,
+  monthLimitUsd: 15,
+  adhocCeilingPercent: 90,
+  features: [],
+  skips: [
+    {
+      feature: "rank_tracking",
+      scope: "project_month",
+      units: 12,
+      since: "2026-12-10",
+    },
+  ],
+};
+
+async function open(spend: ProjectSpend | null) {
+  const component = await loadSfc("app/components/app/SerpPausedNotice.vue", {
+    modules: { "~/utils/money": money },
+    globals: {
+      useI18n: () => ({ t: germanT, locale: vue.ref("de") }),
+      useLocalePath: () => (path: string) => path,
+      useProjectSpend: () => ({ data: vue.ref(spend) }),
+    },
+    render: true,
+  });
+  const root = mount(component, () => ({ projectId: "p" }), uiKit);
+  return { root, text: textOf(root) };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("SerpPausedNotice", () => {
+  it("stays away while nothing is reached", async () => {
+    expect((await open(null)).text).toBe("");
+    expect((await open({ ...REACHED, state: "warning" })).text).toBe("");
+  });
+
+  it("says since when, why, until when, and links to the costs", async () => {
+    const { root, text } = await open(REACHED);
+
+    expect(text).toContain("10.12.");
+    expect(text).toContain(germanT("cost.paused.project"));
+    expect(text).toContain("01.01.2027");
+    expect(findAll(root, (node) => node.tag === "a")[0]!.props.href).toBe(
+      "/project/p/settings/costs",
+    );
+  });
+
+  it("names the daily limit of the instance", async () => {
+    const { text } = await open({
+      ...REACHED,
+      scope: "instance_day",
+      skips: [],
+    });
+
+    expect(text).toContain(germanT("cost.paused.now"));
+    expect(text).toContain(germanT("cost.paused.day"));
+  });
+});
