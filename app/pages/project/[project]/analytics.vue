@@ -109,18 +109,24 @@ const all = ref(false);
 const page = ref(1);
 const landing = ref<Report<LandingRow> | null>(null);
 const landingFailed = ref(false);
+/* Only the newest request may fill the table. */
+let landingTicket = 0;
 
 async function loadLanding() {
   if (!filled.value) return;
+  const ticket = ++landingTicket;
   landingFailed.value = false;
   try {
-    landing.value = (await report(
+    const answer = await report(
       "landing_pages",
       all.value ? PAGE : TOP,
       all.value ? (page.value - 1) * PAGE : 0,
-    )) as unknown as Report<LandingRow>;
+    );
+    if (ticket === landingTicket) {
+      landing.value = answer as unknown as Report<LandingRow>;
+    }
   } catch {
-    landingFailed.value = true;
+    if (ticket === landingTicket) landingFailed.value = true;
   }
 }
 

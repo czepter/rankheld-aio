@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { apiFailure, mountScreen, type Fetch } from "../test/analytics-screen";
+import {
+  apiFailure,
+  flush,
+  mountScreen,
+  type Fetch,
+} from "../test/analytics-screen";
 
 const PAGE = "app/pages/project/[project]/analytics.vue";
 const CARD = "app/components/app/OverviewAnalyticsCard.vue";
@@ -107,6 +112,32 @@ describe("analytics report page", () => {
         },
       },
     );
+  });
+
+  it("ignores a landing page answer that a newer request overtook", async () => {
+    const rows = (landingPath: string) => ({
+      total: 214,
+      rows: [{ host: "h", landingPath, sessions: 1 }],
+    });
+    let late: (value: unknown) => void = () => {};
+    const screen = await mountScreen(PAGE, {
+      fetch: async (url, options) => {
+        if (!url.endsWith("/landing_pages")) {
+          return answers(summary())(url, options);
+        }
+        const { limit } = options!.body as { limit: number };
+        if (limit === 5) return rows("/top");
+        return new Promise((resolve) => (late = resolve));
+      },
+    });
+
+    await screen.click("Alle 214 ansehen");
+    await screen.click("Nur die ersten ansehen");
+    late(rows("/alle"));
+    await flush();
+
+    expect(screen.text()).toContain("/top");
+    expect(screen.text()).not.toContain("/alle");
   });
 
   it("names the link to the settings after their page", async () => {
