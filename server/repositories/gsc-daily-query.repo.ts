@@ -1852,6 +1852,39 @@ export async function previewBrandMatches(
   };
 }
 
+/**
+ * For each rule, how many distinct query texts of the window its pattern
+ * matches, whatever its effect. Same order as `rules`.
+ */
+export async function countBrandRuleMatches(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  rules: readonly BrandRule[],
+): Promise<number[]> {
+  if (propertyIds.length === 0 || rules.length === 0) return rules.map(() => 0);
+
+  const columns = rules.map(
+    (rule, index) =>
+      sql`(COUNT(*) FILTER (WHERE ${ruleSql(sql`n.nq`, rule)}))::int AS ${sql.identifier(`r${index}`)}`,
+  );
+  const [row] = (await db.execute(sql`
+    SELECT ${sql.join(columns, sql`, `)}
+    FROM (
+      SELECT ${normalizedQuerySql(sql`d.query`)} AS nq
+      FROM (
+        SELECT DISTINCT ${gscDailyQuery.query} AS query
+        FROM ${gscDailyQuery}
+        WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+          AND ${gscDailyQuery.date} >= ${startDate}
+          AND ${gscDailyQuery.date} <= ${endDate}
+      ) d
+    ) n
+  `)) as unknown as Record<string, number>[];
+
+  return rules.map((_, index) => Number(row?.[`r${index}`] ?? 0));
+}
+
 export type OpportunityPairBand = {
   minPosition: number;
   maxPosition: number;

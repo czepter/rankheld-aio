@@ -26,6 +26,11 @@ export type BrandRulePreviewResponse = {
   matchedQueries: number;
   /** Matched clicks / all query-level clicks, 0..1; null without clicks. */
   matchedShare: number | null;
+  /**
+   * For each rule of the request, in the same order, how many distinct queries
+   * its pattern matches in the window, whatever its effect.
+   */
+  ruleMatches: number[];
   window: { startDate: string; endDate: string };
 };
 

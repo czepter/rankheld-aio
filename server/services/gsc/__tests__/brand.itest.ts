@@ -437,6 +437,34 @@ describeIntegration("brand rule preview", () => {
     });
   });
 
+  it("counts the queries each rule matches, in the order of the request", async () => {
+    await withCleanDb(async () => {
+      const { owner, project, property } = await seed("Widgetworks");
+      const today = new Date("2026-07-28T12:00:00Z");
+      await q(property.id, "acme login", 30, "2026-07-20");
+      await q(property.id, "acme login", 1, "2026-07-21");
+      await q(property.id, "acme shop", 10, "2026-07-21");
+      await q(property.id, "other thing", 60, "2026-07-22");
+      await q(property.id, "acme old", 99, "2026-06-01");
+
+      const preview = await previewBrandRules(
+        owner.id,
+        project.cuid,
+        [
+          { effect: "brand", mode: "contains", term: "Acme" },
+          { effect: "not_brand", mode: "exact", term: "acme shop" },
+          { effect: "brand", mode: "starts_with", term: "nothing" },
+          // A second spelling of the first rule gets the same count.
+          { effect: "brand", mode: "contains", term: " acme " },
+        ],
+        today,
+      );
+
+      expect(preview.ruleMatches).toEqual([2, 1, 0, 2]);
+      expect(preview.matchedQueries).toBe(1);
+    });
+  });
+
   it("stores nothing", async () => {
     await withCleanDb(async () => {
       const { owner, project } = await seed("Widgetworks");
