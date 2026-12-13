@@ -2587,6 +2587,10 @@ export const auditPages = pgTable(
     h1Count: smallint("h1_count"),
     h1Texts: jsonb("h1_texts").$type<string[]>(),
     headingSequence: text("heading_sequence"),
+    headingOutline:
+      jsonb("heading_outline").$type<{ level: number; text: string }[]>(),
+    /** How often the text says the page's main keyword. */
+    keywordHits: integer("keyword_hits"),
     wordCount: integer("word_count"),
     contentHash: text("content_hash"),
     imageCount: integer("image_count"),

@@ -11,6 +11,7 @@ import * as runRepo from "#server/repositories/audit-run.repo";
 import type { AuditRunRow } from "#server/repositories/audit-run.repo";
 
 import { maxRenderedPages } from "../limits";
+import { loadTargetFacts, targetKey, type TargetFacts } from "./target-facts";
 import {
   BODY_CHECKS,
   GRAPH_CHECKS,
@@ -19,6 +20,7 @@ import {
   PAGE_STATE_CHECKS,
   redirectPaths,
   RUN_CHECKS,
+  traitsOf,
   uncheckedGraphChecks,
   wasReached,
   WHOLE_DOCUMENT_CHECKS,
@@ -67,6 +69,7 @@ async function runFacts(run: AuditRunRow): Promise<RunFacts> {
 async function writeFindings(
   run: AuditRunRow,
   facts: RunFacts,
+  targets: TargetFacts,
   tx: findingRepo.AuditFindingExecutor,
 ): Promise<stateRepo.NewAuditPageState[]> {
   let pending: NewAuditFinding[] = [];
@@ -104,6 +107,9 @@ async function writeFindings(
     pending = [];
   };
 
+  /** Content pages by the keyword and place they are meant for. */
+  const meantFor = new Map<string, { id: number; url: string }[]>();
+
   // Page rules, and who can be part of a group. Only ids are kept.
   const eligible: Record<DuplicateColumn, number[]> = {
     title: [],
@@ -117,8 +123,15 @@ async function writeFindings(
       { cursor, limit: PAGE_BATCH },
       tx,
     );
-    for (const page of pages) {
+    for (const row of pages) {
+      const page = targets.enrich(row);
       const { findings, groups, unchecked } = judgePage(page);
+      if (page.target && traitsOf(page).content) {
+        const key = targetKey(page.target);
+        const members = meantFor.get(key) ?? [];
+        meantFor.set(key, members);
+        members.push({ id: page.id, url: page.url });
+      }
       if (wasReached(page)) {
         states.set(page.id, {
           url: page.url,
@@ -167,6 +180,28 @@ async function writeFindings(
       if (value) {
         await add(check.id, check.severity, member, value, member.key);
       }
+    }
+  }
+
+  const shared = GRAPH_CHECKS["target-shared-keyword"];
+  for (const members of meantFor.values()) {
+    if (members.length < 2) continue;
+    for (const member of members) {
+      const target = targets.of(member.url)!;
+      await add(
+        "target-shared-keyword",
+        shared.severity,
+        member,
+        shared.rule({
+          keyword: target.keyword,
+          place: target.place,
+          others: members
+            .filter((other) => other !== member)
+            .slice(0, DUPLICATE_OTHERS_KEPT)
+            .map((other) => other.url),
+        }),
+        targetKey(target),
+      );
     }
   }
 
@@ -252,7 +287,11 @@ async function countFindings(runId: number) {
  */
 export async function evaluateRun(run: AuditRunRow): Promise<Evaluation> {
   const previous = await runRepo.findPreviousEvaluated(run.projectId, run.id);
-  const facts = await runFacts(run);
+  const targets = await loadTargetFacts(run.projectId);
+  const facts = {
+    ...(await runFacts(run)),
+    keywordsWithoutPage: targets.keywordsWithoutPage,
+  };
 
   // Outside the transaction: analyze keeps its lock until commit, which would
   // make runs of other projects wait for this whole evaluation.
@@ -262,7 +301,7 @@ export async function evaluateRun(run: AuditRunRow): Promise<Evaluation> {
   const recorded = run.status === "completed" || run.status === "blocked";
 
   await findingRepo.replaceByRun(run.id, async (tx) => {
-    const states = await writeFindings(run, facts, tx);
+    const states = await writeFindings(run, facts, targets, tx);
     if (recorded) await stateRepo.replaceByRun(run.id, states, tx);
     await findingRepo.analyzeFindings(tx);
     if (previous) await findingRepo.markNew(run.id, previous.id, tx);

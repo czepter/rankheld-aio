@@ -1110,6 +1110,18 @@ export default {
       renderCap: "{rendered} von {cap} Seiten im Browser",
       pageLimit: "Höchstzahl {maxPages}, offene Adressen: {remaining}",
       duplicateText: "„{text}“ auf {size} Seiten",
+      quoted: "„{text}“",
+      textMissing: "„{text}“, es fehlt: {missing}",
+      noHeading: "In keiner der {headings} Überschriften: {missing}",
+      wanted: {
+        keyword: "Keyword „{value}“",
+        place: "Ort „{value}“",
+      },
+      h1Without: "H1 „{texts}“ ohne das Keyword „{keyword}“",
+      stuffed:
+        "„{keyword}“ {hits}-mal bei {words} Wörtern ({density} %, Grenze {threshold} %)",
+      sharedKeyword: "„{keyword}“ auch auf: {others}",
+      withoutPage: "{count} ohne Seite: {keywords}",
       duplicateContent: "Gleicher Text auf {size} Seiten ({words} Wörter)",
       headings: "{count} H1: {texts}",
       canonicals: "HTML: {html} · Header: {header}",
@@ -1236,6 +1248,53 @@ export default {
         explanation:
           "Ohne Beschreibung setzt die Suchmaschine selbst einen Textausschnitt zusammen.",
         fix: "Schreibe im CMS eine Beschreibung von etwa ein bis zwei Sätzen, die zum Klicken einlädt.",
+      },
+      "target-title": {
+        title: "Title ohne Keyword oder Ort",
+        explanation:
+          "Der Title nennt nicht, wofür die Seite gefunden werden soll.",
+        fix: "Nimm Keyword und Ort in den Title auf.",
+      },
+      "title-brand-only": {
+        title: "Title nennt nur die Marke",
+        explanation:
+          "Der Title besteht nur aus Marke oder Name und sagt nicht, was die Seite anbietet.",
+        fix: "Ergänze im Title das Angebot, am besten mit dem Ort.",
+      },
+      "target-description": {
+        title: "Meta-Description ohne Keyword oder Ort",
+        explanation:
+          "Die Beschreibung im Suchergebnis nennt nicht, wofür die Seite gefunden werden soll.",
+        fix: "Nenne Keyword und Ort in der Meta-Description.",
+      },
+      "target-h1": {
+        title: "H1 nennt das Keyword nicht",
+        explanation:
+          "Die Hauptüberschrift benennt das Thema der Seite nicht, zum Beispiel weil sie nur ein Werbespruch ist.",
+        fix: "Schreibe das Keyword in die H1.",
+      },
+      "target-headings": {
+        title: "Keyword oder Ort in keiner Überschrift",
+        explanation: "Weder H1 noch H2 oder H3 nennen Keyword oder Ort.",
+        fix: "Gliedere die Seite mit Überschriften, die Keyword und Ort nennen.",
+      },
+      "target-keyword-stuffing": {
+        title: "Keyword zu oft wiederholt",
+        explanation:
+          "Der Text wiederholt das Keyword so dicht, dass er nach Keyword-Stuffing aussieht.",
+        fix: "Formuliere einige Stellen um oder verwende verwandte Begriffe.",
+      },
+      "target-shared-keyword": {
+        title: "Mehrere Seiten mit demselben Keyword",
+        explanation:
+          "Seiten mit gleichem Keyword und Ort nehmen sich gegenseitig die Platzierung weg.",
+        fix: "Gib jeder Seite ein eigenes Keyword oder führe die Seiten zusammen.",
+      },
+      "keyword-without-page": {
+        title: "Keywords ohne eigene Seite",
+        explanation:
+          "Getrackte Keywords, für die keine Seite als Ziel festgelegt ist.",
+        fix: "Lege für diese Keywords eine Seite fest oder an.",
       },
       "missing-h1": {
         title: "Hauptüberschrift (H1) fehlt",

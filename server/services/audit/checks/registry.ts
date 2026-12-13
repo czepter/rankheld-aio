@@ -6,6 +6,7 @@
  */
 
 import { forbidsIndexing } from "#server/services/crawl/extract-page-signals";
+import { matchWords, mentions } from "~~/shared/utils/target-match";
 
 import { normalizeAuditUrl } from "../urls";
 import * as limit from "./thresholds";
@@ -53,6 +54,12 @@ export type PageFacts = {
   scriptCount: number | null;
   structuredData: StructuredDataSummary | null;
   clickDepth: number | null;
+  headingOutline?: { level: number; text: string }[] | null;
+  keywordHits?: number | null;
+  /** The keyword and place the page is meant for, where one was confirmed. */
+  target?: { keyword: string; place: string | null } | null;
+  /** `null` where the project names no brand to compare the title with. */
+  brandOnlyTitle?: boolean | null;
 };
 
 export type PageTraits = {
@@ -410,6 +417,115 @@ export const PAGE_CHECKS: PageCheck[] = [
   ),
 ];
 
+/* ── Keyword and place ──────────────────────────────────────────────────── */
+
+type Missing = "keyword" | "place";
+
+/** What of the page's target `text` does not name. */
+function missingFrom(
+  text: string,
+  target: NonNullable<PageFacts["target"]>,
+): Missing[] {
+  const missing: Missing[] = [];
+  if (!mentions(text, target.keyword)) missing.push("keyword");
+  if (target.place && !mentions(text, target.place)) missing.push("place");
+  return missing;
+}
+
+const hasTarget: PageCheck["applies"] = (page, traits) =>
+  traits.content && !!page.target;
+
+/** A text of the page that has to name keyword and place. */
+const namesTarget =
+  (field: "title" | "metaDescription", key: string): PageCheck["rule"] =>
+  (page, traits) => {
+    const text = page[field];
+    if (!traits.content || !page.target || !text) return null;
+    const missing = missingFrom(text, page.target);
+    return missing.length > 0 ? { [key]: text, ...page.target, missing } : null;
+  };
+
+const TARGET_PAGE_CHECKS: PageCheck[] = [
+  {
+    id: "target-title",
+    severity: "warning",
+    applies: hasTarget,
+    rule: namesTarget("title", "title"),
+  },
+  {
+    id: "title-brand-only",
+    severity: "warning",
+    applies: (page, traits) => traits.content && page.brandOnlyTitle != null,
+    rule: onContent((page) =>
+      page.brandOnlyTitle ? { title: page.title } : null,
+    ),
+  },
+  {
+    id: "target-description",
+    severity: "warning",
+    applies: hasTarget,
+    rule: namesTarget("metaDescription", "description"),
+  },
+  {
+    id: "target-h1",
+    severity: "warning",
+    needsBody: true,
+    applies: hasTarget,
+    rule: onContent((page) => {
+      const texts = page.h1Texts ?? [];
+      const keyword = page.target?.keyword;
+      if (!keyword || texts.length === 0) return null;
+      return texts.some((text) => mentions(text, keyword))
+        ? null
+        : { texts, keyword };
+    }),
+  },
+  {
+    id: "target-headings",
+    severity: "warning",
+    needsBody: true,
+    needsWholeDocument: true,
+    applies: (page, traits) =>
+      traits.content && !!page.target && !!page.headingOutline,
+    rule: onContent((page) => {
+      const { target, headingOutline: outline } = page;
+      if (!target || !outline) return null;
+      const named = outline.map((h) => missingFrom(h.text, target));
+      const missing = (["keyword", "place"] as const).filter(
+        (part) =>
+          (part === "keyword" || !!target.place) &&
+          named.every((left) => left.includes(part)),
+      );
+      return missing.length > 0
+        ? { ...target, missing, headings: outline.length }
+        : null;
+    }),
+  },
+  {
+    id: "target-keyword-stuffing",
+    severity: "warning",
+    needsBody: true,
+    applies: (page, traits) =>
+      traits.content && !!page.target && page.keywordHits != null,
+    rule: onContent((page) => {
+      const { target, keywordHits: hits, wordCount: words } = page;
+      if (!target || hits == null || !words) return null;
+      const density = (hits * matchWords(target.keyword).length) / words;
+      return hits >= limit.STUFFING_MIN_HITS && density > limit.STUFFING_DENSITY
+        ? {
+            keyword: target.keyword,
+            hits,
+            words,
+            density: Math.round(density * 1_000) / 10,
+            threshold: limit.STUFFING_DENSITY * 100,
+          }
+        : null;
+    }),
+  },
+];
+
+PAGE_CHECKS.push(...TARGET_PAGE_CHECKS);
+
 /* ── Duplicates ─────────────────────────────────────────────────────────── */
 
 export type DuplicateColumn = "title" | "metaDescription" | "contentHash";
@@ -591,6 +707,15 @@ export const GRAPH_CHECKS = {
   },
   "redirect-chain": { severity: "warning" as const, rule: redirectPaths },
   "redirect-loop": { severity: "warning" as const, rule: redirectPaths },
+  /** Several pages meant for the same keyword and place. */
+  "target-shared-keyword": {
+    severity: "warning" as const,
+    rule: (row: {
+      keyword: string;
+      place: string | null;
+      others: string[];
+    }): FindingValue => ({ ...row }),
+  },
   "orphan-page": {
     severity: "warning" as const,
     /** Only a complete run without excluded paths knows every link. */
@@ -614,6 +739,8 @@ export type RunFacts = {
   renderJavascript: boolean;
   renderedPages: number;
   renderCap: number;
+  /** Tracked keywords no page is meant for, where pages have keywords. */
+  keywordsWithoutPage?: string[];
 };
 
 export type RunCheck = {
@@ -623,6 +750,19 @@ export type RunCheck = {
 };
 
 export const RUN_CHECKS: RunCheck[] = [
+  {
+    id: "keyword-without-page",
+    severity: "warning",
+    rule: (run) => {
+      const keywords = run.keywordsWithoutPage ?? [];
+      return keywords.length > 0
+        ? {
+            count: keywords.length,
+            keywords: keywords.slice(0, limit.UNASSIGNED_KEYWORDS_KEPT),
+          }
+        : null;
+    },
+  },
   {
     id: "crawl-rate-limited",
     severity: "warning",
@@ -714,6 +854,7 @@ export function uncheckedGraphChecks(
   const { content } = traitsOf(page);
   const redirect = page.crawlResult === "redirected";
   return [
+    ...(content && page.target ? [] : ["target-shared-keyword"]),
     ...(content ? [] : ["broken-internal-link"]),
     ...(redirect ? [] : ["redirect-chain", "redirect-loop"]),
     ...(content && GRAPH_CHECKS["orphan-page"].applies(run)

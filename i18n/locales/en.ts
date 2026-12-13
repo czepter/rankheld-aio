@@ -1103,6 +1103,18 @@ export default {
       renderCap: "{rendered} of {cap} pages in the browser",
       pageLimit: "Maximum {maxPages}, addresses left: {remaining}",
       duplicateText: "“{text}” on {size} pages",
+      quoted: "“{text}”",
+      textMissing: "“{text}” is missing: {missing}",
+      noHeading: "In none of the {headings} headings: {missing}",
+      wanted: {
+        keyword: "keyword “{value}”",
+        place: "place “{value}”",
+      },
+      h1Without: "H1 “{texts}” without the keyword “{keyword}”",
+      stuffed:
+        "“{keyword}” {hits} times in {words} words ({density}%, limit {threshold}%)",
+      sharedKeyword: "“{keyword}” also on: {others}",
+      withoutPage: "{count} without a page: {keywords}",
       duplicateContent: "Same text on {size} pages ({words} words)",
       headings: "{count} H1: {texts}",
       canonicals: "HTML: {html} · Header: {header}",
@@ -1229,6 +1241,53 @@ export default {
         explanation:
           "Without a description the search engine assembles its own snippet.",
         fix: "Write a description of one or two inviting sentences in your CMS.",
+      },
+      "target-title": {
+        title: "Title misses keyword or place",
+        explanation:
+          "The title does not name what the page is meant to be found for.",
+        fix: "Add the keyword and place to the title.",
+      },
+      "title-brand-only": {
+        title: "Title names only the brand",
+        explanation:
+          "The title consists of a brand or person's name and does not say what the page offers.",
+        fix: "Add the offer to the title, ideally with the place.",
+      },
+      "target-description": {
+        title: "Meta description misses keyword or place",
+        explanation:
+          "The description shown in search results does not name what the page is meant to be found for.",
+        fix: "Name the keyword and place in the meta description.",
+      },
+      "target-h1": {
+        title: "H1 does not name the keyword",
+        explanation:
+          "The main heading does not say what the page is about, for example because it is only a slogan.",
+        fix: "Put the keyword into the H1.",
+      },
+      "target-headings": {
+        title: "Keyword or place in no heading",
+        explanation:
+          "Neither the H1 nor any H2 or H3 names the keyword or place.",
+        fix: "Structure the page with headings that name the keyword and place.",
+      },
+      "target-keyword-stuffing": {
+        title: "Keyword repeated too often",
+        explanation:
+          "The text repeats the keyword so densely that it reads as keyword stuffing.",
+        fix: "Rephrase some passages or use related terms.",
+      },
+      "target-shared-keyword": {
+        title: "Several pages share a keyword",
+        explanation:
+          "Pages with the same keyword and place take rankings from each other.",
+        fix: "Give each page its own keyword or merge the pages.",
+      },
+      "keyword-without-page": {
+        title: "Keywords without a page of their own",
+        explanation: "Tracked keywords that no page is meant for.",
+        fix: "Assign or create a page for these keywords.",
       },
       "missing-h1": {
         title: "Main heading (H1) is missing",

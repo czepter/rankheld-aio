@@ -631,6 +631,13 @@
       "when": 1789000094000,
       "tag": "0094_audit_page_states",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1789000095000,
+      "tag": "0095_audit_heading_outline",
+      "breakpoints": true
     }
   ]
 }

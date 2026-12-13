@@ -133,3 +133,18 @@ export async function findByPageIds(
     .from(pageTargets)
     .where(inArray(pageTargets.pageId, pageIds));
 }
+
+/** Each target with the URL of its page. */
+export async function listWithUrlByProjectId(
+  projectId: number,
+): Promise<{ url: string; keyword: string; place: string | null }[]> {
+  return db
+    .select({
+      url: pages.url,
+      keyword: pageTargets.keyword,
+      place: pageTargets.place,
+    })
+    .from(pageTargets)
+    .innerJoin(pages, eq(pages.id, pageTargets.pageId))
+    .where(eq(pageTargets.projectId, projectId));
+}

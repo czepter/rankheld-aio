@@ -18,6 +18,7 @@ import type {
   AuditFrontierRow,
   NewAuditFrontierRow,
 } from "#server/repositories/audit-frontier.repo";
+import * as pageTargetRepo from "#server/repositories/page-target.repo";
 import * as pageRepo from "#server/repositories/audit-page.repo";
 import * as runRepo from "#server/repositories/audit-run.repo";
 import type { AuditRunRow } from "#server/repositories/audit-run.repo";
@@ -197,6 +198,8 @@ function createCrawl(
   const cap = urlCap(options.maxPages);
 
   let property: CrawlProperty;
+  /** Main keyword by page URL, to count how often a page repeats its own. */
+  let keywords = new Map<string, string>();
   let scope = new Set<string>();
   const robotsByOrigin = new Map<string, Robots>();
   const dropped = new Set<string>();
@@ -312,6 +315,7 @@ function createCrawl(
       finalUrl: page.url,
       truncated,
       siteHosts: scope,
+      keyword: keywords.get(page.url),
     });
     return signals.parseFailed ? null : signals;
   }
@@ -636,6 +640,11 @@ function createCrawl(
     if (!found) return refused("no_property");
     property = found;
     if (!covered(run.startUrl)) return refused("host_not_covered");
+    keywords = new Map(
+      (await pageTargetRepo.listWithUrlByProjectId(run.projectId)).map(
+        (target) => [target.url, target.keyword],
+      ),
+    );
 
     try {
       return await crawlSite();
