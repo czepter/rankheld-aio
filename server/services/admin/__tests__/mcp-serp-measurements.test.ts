@@ -24,8 +24,15 @@ vi.mock("#server/repositories/serp-measurement.repo", () => ({
 }));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   listUnitDatesInRange: mocks.listUnitDatesInRange,
-  listDateItemsBySerpKeywordIdsInRange:
-    mocks.listDateItemsBySerpKeywordIdsInRange,
+}));
+// The stored rows of the test are given with their items; the repository
+// returns them as positions of the domain it is asked for.
+vi.mock("#server/repositories/serp-own-position.repo", () => ({
+  listRange: async (ids: number[], domain: string, from: string, to: string) =>
+    (await import("#server/test/own-position-rows")).withStoredOwn(
+      await mocks.listDateItemsBySerpKeywordIdsInRange(ids, from, to),
+      domain,
+    ),
 }));
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findByIds: mocks.findByIds,

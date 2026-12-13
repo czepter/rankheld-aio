@@ -16,12 +16,14 @@ import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as projectRepo from "#server/repositories/project.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
-import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
+import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { projectDomain } from "#server/services/serp/constants";
-import { toItems } from "#server/services/serp/ranking-shapes";
+import {
+  completeOwnPositions,
+  ownPositionDomain,
+} from "#server/services/serp/own-positions";
 import { getProjectSerpComparison } from "#server/services/serp/trend";
-import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import { subtractDaysIso } from "#server/utils/date-window";
 import { withDbRetry } from "#server/utils/db-retry";
 import { releaseNotification, reserveNotification } from "./dedupe";
@@ -65,12 +67,15 @@ export async function loadKeywordWeeks(
 
   const [keywordRows, rankingRows] = await Promise.all([
     serpKeywordRepo.findByIds(serpKeywordIds),
-    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
-      serpKeywordIds,
-      previous.startDate,
-      current.endDate,
-      projectId,
-    ),
+    serpOwnPositionRepo
+      .listRange(
+        serpKeywordIds,
+        ownPositionDomain(domain),
+        previous.startDate,
+        current.endDate,
+        projectId,
+      )
+      .then((found) => completeOwnPositions(found, domain)),
   ]);
 
   const volumeRows = await serpKeywordRepo.findVolumesByNormalizedKeywords([
@@ -89,7 +94,7 @@ export async function loadKeywordWeeks(
   const currentRank = new Map<number, number | null>();
   const previousRank = new Map<number, number | null>();
   for (const row of rankingRows) {
-    const rank = ownRankForDomain(toItems(row.items), domain);
+    const rank = row.own.rank;
     if (row.date >= current.startDate && row.date <= current.endDate) {
       currentRank.set(row.serpKeywordId, rank);
     } else if (row.date >= previous.startDate && row.date <= previous.endDate) {

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("#server/db", () => ({ db: {} }));
 
+import { withStoredOwn } from "#server/test/own-position-rows";
 import { buildSerpTrend, lastComparableValue } from "../trend";
 
 const DOMAIN = "example.com";
@@ -13,11 +14,8 @@ const miss = [
   { rank: 1, url: "https://other.com", domain: "other.com", title: "o" },
 ];
 
-const ranking = (serpKeywordId: number, date: string, items: unknown) => ({
-  serpKeywordId,
-  date,
-  items,
-});
+const ranking = (serpKeywordId: number, date: string, items: unknown) =>
+  withStoredOwn([{ serpKeywordId, date, items }], DOMAIN)[0]!;
 const measurement = (
   serpKeywordId: number,
   date: string,
@@ -28,7 +26,6 @@ const measurement = (
 describe("buildSerpTrend", () => {
   it("counts ok measurements and reports the reached depth", () => {
     const trend = buildSerpTrend({
-      domain: DOMAIN,
       rows: [ranking(1, "2026-10-01", hit(3)), ranking(2, "2026-10-01", miss)],
       measurements: [
         measurement(1, "2026-10-01", "ok", 20),
@@ -49,7 +46,6 @@ describe("buildSerpTrend", () => {
 
   it("draws a gap instead of a phantom drop when a partial miss is unknown", () => {
     const trend = buildSerpTrend({
-      domain: DOMAIN,
       rows: [
         ranking(1, "2026-10-01", hit(3)),
         ranking(2, "2026-10-01", hit(25)),
@@ -79,7 +75,6 @@ describe("buildSerpTrend", () => {
 
   it("keeps a partial measurement that found the domain as a valid observation", () => {
     const trend = buildSerpTrend({
-      domain: DOMAIN,
       rows: [ranking(1, "2026-10-01", hit(4))],
       measurements: [measurement(1, "2026-10-01", "partial", 20)],
     });
@@ -92,7 +87,6 @@ describe("buildSerpTrend", () => {
 
   it("creates a gap day from a failed row that has no stored SERP", () => {
     const trend = buildSerpTrend({
-      domain: DOMAIN,
       rows: [],
       measurements: [measurement(1, "2026-10-03", "failed", 0)],
     });
@@ -111,7 +105,6 @@ describe("buildSerpTrend", () => {
 
   it("still draws pre-diagnostics history (no measurement row)", () => {
     const trend = buildSerpTrend({
-      domain: DOMAIN,
       rows: [ranking(1, "2026-08-01", hit(7)), ranking(2, "2026-08-01", miss)],
       measurements: [],
     });
@@ -126,7 +119,6 @@ describe("buildSerpTrend", () => {
 
   it("returns days in date order", () => {
     const trend = buildSerpTrend({
-      domain: DOMAIN,
       rows: [
         ranking(1, "2026-10-02", hit(1)),
         ranking(1, "2026-10-01", hit(1)),

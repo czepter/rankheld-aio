@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { summarizeLatestDayRankings } from "#server/services/serp/trend";
+import { withStoredOwn } from "#server/test/own-position-rows";
 
 const row = (
   serpKeywordId: number,
@@ -27,9 +28,8 @@ const summarize = (
   serpKeywordIds: number[] = rows.map((r) => r.serpKeywordId),
 ) =>
   summarizeLatestDayRankings({
-    rows,
+    rows: withStoredOwn(rows, "rankheld.com"),
     serpKeywordIds,
-    domain: "rankheld.com",
   });
 
 describe("summarizeLatestDayRankings", () => {

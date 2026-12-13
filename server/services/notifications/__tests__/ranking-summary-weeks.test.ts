@@ -24,18 +24,23 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
     })),
   findVolumesByNormalizedKeywords: async () => [],
 }));
-vi.mock("#server/repositories/serp-ranking.repo", () => ({
-  listDateItemsBySerpKeywordIdsInRange: async () => [
-    // unit 1: measured both weeks, ranked
-    { serpKeywordId: 1, date: "2026-08-26", items: [own(8)] },
-    { serpKeywordId: 1, date: "2026-09-02", items: [own(5)] },
-    // unit 2: measured only the week before (weekly cadence)
-    { serpKeywordId: 2, date: "2026-08-27", items: [own(4)] },
-    // unit 3: measured this week, our domain not on the page
-    { serpKeywordId: 3, date: "2026-08-25", items: [own(6)] },
-    { serpKeywordId: 3, date: "2026-09-03", items: [] },
-  ],
+vi.mock("#server/repositories/serp-own-position.repo", () => ({
+  listRange: async (_ids: number[], domain: string) =>
+    (await import("#server/test/own-position-rows")).withStoredOwn(
+      storedDays,
+      domain,
+    ),
 }));
+const storedDays = [
+  // unit 1: measured both weeks, ranked
+  { serpKeywordId: 1, date: "2026-08-26", items: [own(8)] },
+  { serpKeywordId: 1, date: "2026-09-02", items: [own(5)] },
+  // unit 2: measured only the week before (weekly cadence)
+  { serpKeywordId: 2, date: "2026-08-27", items: [own(4)] },
+  // unit 3: measured this week, our domain not on the page
+  { serpKeywordId: 3, date: "2026-08-25", items: [own(6)] },
+  { serpKeywordId: 3, date: "2026-09-03", items: [] },
+];
 vi.mock("#server/emails/send", () => ({ sendEmail: vi.fn() }));
 vi.mock("#server/infra/redis", () => ({ getRedis: vi.fn() }));
 

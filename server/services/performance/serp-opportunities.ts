@@ -95,12 +95,7 @@ export async function getProjectSerpOpportunities(
     .slice(offset, offset + limit)
     .map((row) => ({
       ...row,
-      trend: trendOfMarket(
-        marketByKey.get(row.key)!,
-        loaded,
-        domain,
-        sinceDate,
-      ),
+      trend: trendOfMarket(marketByKey.get(row.key)!, loaded, sinceDate),
     }));
 
   const stamps = loaded.markets

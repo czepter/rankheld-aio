@@ -1,10 +1,10 @@
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
-import type { SerpRankingRow } from "#server/repositories/serp-ranking.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import {
   buildTrackedKeywordDtos,
   pickLatestTwo,
   type PickRankingPair,
+  type RankingRow,
 } from "#server/services/serp/list";
 import { subtractDaysIso } from "#server/utils/date-window";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
@@ -16,7 +16,7 @@ import {
 } from "./alert-freshness";
 
 /** A ranking row with what the freshness rule needs to know about it. */
-export type AlertRankingRow = SerpRankingRow & AlertRow;
+export type AlertRankingRow = RankingRow & AlertRow;
 
 export type AlertCandidate = {
   trackedKeywordId: number;

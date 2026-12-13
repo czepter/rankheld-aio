@@ -124,7 +124,7 @@ suite("SERP reads on 300 keywords x 90 days", () => {
           domain: DOMAIN,
         });
         for (const market of loaded.markets) {
-          trendOfMarket(market, loaded, DOMAIN, "1970-01-01");
+          trendOfMarket(market, loaded, "1970-01-01");
         }
         return loaded;
       };
