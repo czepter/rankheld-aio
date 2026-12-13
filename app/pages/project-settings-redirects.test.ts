@@ -31,7 +31,7 @@ describe("project settings routes", () => {
     const parent = page("settings.vue");
     expect(parent).toContain("<NuxtPage");
     expect(parent).toContain("Einstellungen");
-    for (const entry of ["Search Console", "SERP-Tracking", "Projekt"]) {
+    for (const entry of ["Search Console", "SERP Tracking", "Projekt"]) {
       expect(parent).toContain(entry);
     }
   });

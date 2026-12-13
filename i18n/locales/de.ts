@@ -3516,8 +3516,7 @@ export default {
     daysUntil: "{days} Tage bis {date}",
     asOf: "Stand {stamp}",
     basisNote: {
-      engagementRate:
-        "Wert aus Engagement-Rate, weil in diesem Zeitraum keine Schlüsselereignisse gemessen wurden.",
+      engagementRate: "Wert aus Engagement-Rate",
       visits: "Wert aus Besuchen",
     },
     sparse: "Analytics hat nur für {days} von {window} Tagen Zahlen.",

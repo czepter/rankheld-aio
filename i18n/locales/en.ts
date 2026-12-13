@@ -3482,8 +3482,7 @@ export default {
     daysUntil: "{days} days to {date}",
     asOf: "As of {stamp}",
     basisNote: {
-      engagementRate:
-        "Value from engagement rate, because no key events were measured in this period.",
+      engagementRate: "Value from engagement rate",
       visits: "Value from visits",
     },
     sparse: "Analytics has figures for only {days} of {window} days.",

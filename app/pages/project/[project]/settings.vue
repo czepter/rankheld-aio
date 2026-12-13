@@ -24,7 +24,7 @@ const entries = computed(() => [
   },
   {
     key: "serp-tracking",
-    label: "SERP-Tracking",
+    label: "SERP Tracking",
     to: localePath(`${base}/serp-tracking`),
     dot: null,
   },
