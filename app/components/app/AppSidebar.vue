@@ -38,6 +38,12 @@ const badgeText = (badge: "onpageEvents" | "recommendations" | undefined) => {
   return count.toLocaleString(locale.value);
 };
 
+/* A folded group still shows the count of the item inside it that has one. */
+const groupBadge = (group: {
+  items: { badge?: "onpageEvents" | "recommendations" }[];
+}) =>
+  group.items.map((item) => badgeText(item.badge)).find((text) => text) ?? null;
+
 const currentProject = computed(() =>
   projectId.value
     ? (projects.value.find((project) => project.id === projectId.value) ?? null)
@@ -116,13 +122,20 @@ const itemClass = (active: boolean, nested = false) => [
               @click="toggleGroup(entry.key)"
             >
               {{ entry.title }}
+              <span
+                v-if="!isOpen(entry.key) && groupBadge(entry)"
+                class="ml-auto text-[12.5px] text-fg-3 tabular-nums"
+              >
+                {{ groupBadge(entry) }}
+              </span>
               <Icon
                 :name="
                   isOpen(entry.key)
                     ? 'lucide:chevron-down'
                     : 'lucide:chevron-right'
                 "
-                class="ml-auto size-3.5 shrink-0 text-fg-3"
+                class="size-3.5 shrink-0 text-fg-3"
+                :class="{ 'ml-auto': !groupBadge(entry) || isOpen(entry.key) }"
                 aria-hidden="true"
               />
             </button>

@@ -64,9 +64,9 @@ describe("AppSidebar one-level nav", () => {
     ]) {
       expect(source).toContain(path);
     }
-    // Striking Distance is a top-level link below Maßnahmen, not a group item.
+    // Striking Distance is a sub-page of Maßnahmen, not a Search Console item.
     expect(source.indexOf("nav.dashboard.strikingDistance")).toBeGreaterThan(
-      source.indexOf("nav.dashboard.recommendations"),
+      source.indexOf('key: "recommendations"'),
     );
     expect(source.indexOf("nav.dashboard.strikingDistance")).toBeLessThan(
       source.indexOf('key: "searchConsole"'),
@@ -82,6 +82,8 @@ describe("AppSidebar one-level nav", () => {
     );
     expect(source).toContain('badge: "recommendations"');
     expect(sidebar).toContain("useRecommendationCount(projectId)");
+    // Folded group keeps the count visible.
+    expect(sidebar).toContain("groupBadge(entry)");
     expect(read("../../composables/useRecommendationCount.ts")).toContain(
       "/recommendations/count",
     );

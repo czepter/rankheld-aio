@@ -16,8 +16,10 @@ export type NavGroup = {
   title: string;
   /** Every route at or below this path belongs to the group. */
   base: string;
-  /** Routes under the base that belong to a plain link elsewhere in the nav. */
+  /** Routes under the base that belong to another entry in the nav. */
   excludePrefixes?: string[];
+  /** Routes outside the base that still belong to this group. */
+  includePrefixes?: string[];
   items: NavItem[];
 };
 
@@ -52,15 +54,25 @@ export const useAppNav = () => {
       exact: true,
     },
     {
-      kind: "link",
-      to: localePath(`${projectBase.value}/recommendations`),
-      label: t("nav.dashboard.recommendations"),
-      badge: "recommendations",
-    },
-    {
-      kind: "link",
-      to: localePath(`${projectBase.value}/search-console/opportunities`),
-      label: t("nav.dashboard.strikingDistance"),
+      kind: "group",
+      key: "recommendations",
+      title: t("nav.dashboard.recommendations"),
+      base: localePath(`${projectBase.value}/recommendations`),
+      includePrefixes: [
+        localePath(`${projectBase.value}/search-console/opportunities`),
+      ],
+      items: [
+        {
+          to: localePath(`${projectBase.value}/recommendations`),
+          label: t("nav.recommendations.overview"),
+          exact: true,
+          badge: "recommendations",
+        },
+        {
+          to: localePath(`${projectBase.value}/search-console/opportunities`),
+          label: t("nav.dashboard.strikingDistance"),
+        },
+      ],
     },
     {
       kind: "group",
@@ -243,15 +255,19 @@ export const useAppNav = () => {
   /** The group holding the current route, detail pages included. */
   const currentGroupKey = computed<string | null>(() => {
     if (!inProject.value) return null;
-    const group = projectNav.value.find(
-      (entry) =>
-        entry.kind === "group" &&
-        !entry.excludePrefixes?.some((prefix) =>
-          route.path.startsWith(prefix),
-        ) &&
-        (route.path === entry.base || route.path.startsWith(`${entry.base}/`)),
+    const path = route.path;
+    const under = (prefix: string) =>
+      path === prefix || path.startsWith(`${prefix}/`);
+    const groups = projectNav.value.filter(
+      (entry): entry is { kind: "group" } & NavGroup => entry.kind === "group",
     );
-    return group?.kind === "group" ? group.key : null;
+    /* An explicit include wins over any other group's base, whatever the order. */
+    const included = groups.find((group) => group.includePrefixes?.some(under));
+    if (included) return included.key;
+    const group = groups.find(
+      (entry) => !entry.excludePrefixes?.some(under) && under(entry.base),
+    );
+    return group?.key ?? null;
   });
 
   return {

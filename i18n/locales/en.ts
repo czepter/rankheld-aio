@@ -638,6 +638,9 @@ export default {
       annotations: "Notes",
       properties: "Properties",
     },
+    recommendations: {
+      overview: "Overview",
+    },
     dashboard: {
       performance: "Overview",
       recommendations: "Actions",
