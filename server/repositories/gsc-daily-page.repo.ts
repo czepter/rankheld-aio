@@ -530,6 +530,7 @@ export async function rankingPageDailyCounts(
 
 export type PageReachRow = {
   top10: unknown;
+  total: unknown;
 };
 
 /**
