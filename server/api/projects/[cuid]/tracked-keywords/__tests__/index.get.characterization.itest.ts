@@ -108,6 +108,48 @@ describeIntegration(
       });
     });
 
+    it("dates only keywords added after the project's first tracking day", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "listkw-owner-added" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "char-project-listkw-added",
+        });
+        for (const [keyword, createdAt] of [
+          ["first day", "2026-06-01T08:00:00Z"],
+          ["same day", "2026-06-01T20:00:00Z"],
+          ["later", "2026-07-10T09:00:00Z"],
+        ] as const) {
+          const unit = await makeSerpKeyword({
+            keyword,
+            normalizedKeyword: keyword,
+          });
+          await makeTrackedKeyword({
+            projectId: project.id,
+            serpKeywordId: unit.id,
+            keyword,
+            normalizedKeyword: keyword,
+            createdAt: new Date(createdAt),
+          });
+        }
+
+        await mockSession(owner.id);
+        const result = await callEndpoint<{
+          keywords: Array<{ keyword: string; addedOn: string | null }>;
+        }>(handler, { params: { cuid: project.cuid } });
+
+        expect(
+          Object.fromEntries(
+            result.keywords.map((k) => [k.keyword, k.addedOn]),
+          ),
+        ).toEqual({
+          "first day": null,
+          "same day": null,
+          later: "2026-07-10",
+        });
+      });
+    });
+
     it("returns 404 for a project owned by a different user", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "listkw-owner-2" });

@@ -101,6 +101,7 @@ const tracking = (id: number, serpKeywordId: number) =>
     projectId: 1,
     serpKeywordId,
     keyword: `kw ${serpKeywordId}`,
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
     normalizedKeyword: `kw ${serpKeywordId}`,
     source: "manual",
     targetPageId: null,

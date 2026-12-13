@@ -167,6 +167,14 @@ export async function getProjectQueries(
       unassignedCountry,
     );
 
+  /* Without data from before the period, "first seen in it" says nothing:
+     every query would count as new. */
+  const historyStart = keywordQueryRows
+    .flatMap((row) => row.firstSeenDate ?? [])
+    .sort()[0];
+  const hasEarlierData =
+    historyStart !== undefined && historyStart < filters.startDate;
+
   const queries = queryRows.map((row) => {
     const clicks = toNumber(row.clicks);
     const impressions = toNumber(row.impressions);
@@ -202,6 +210,9 @@ export async function getProjectQueries(
       query: row.query,
       firstSeenDate: keywordQuery?.firstSeenDate ?? null,
       lastSeenDate: keywordQuery?.lastSeenDate ?? null,
+      isNew:
+        hasEarlierData &&
+        (keywordQuery?.firstSeenDate ?? "") >= filters.startDate,
       targetPage: targetPageDto,
       targetStatus: computeKeywordTargetStatus(
         targetPageDto,

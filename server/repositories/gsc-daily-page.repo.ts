@@ -6,6 +6,7 @@ import {
   gte,
   inArray,
   isNull,
+  lt,
   lte,
   or,
   sql,
@@ -121,6 +122,25 @@ export async function distinctPageUrlsByPropertyId(
   return rows
     .map((row) => row.pageUrl)
     .filter((url): url is string => Boolean(url) && typeof url === "string");
+}
+
+/** Every URL with Search Console data from before `date`. */
+export async function distinctPagesBefore(
+  propertyIds: number[],
+  date: string,
+): Promise<{ pageUrl: string; pageId: number | null }[]> {
+  return db
+    .selectDistinct({
+      pageUrl: gscDailyPage.pageUrl,
+      pageId: gscDailyPage.pageId,
+    })
+    .from(gscDailyPage)
+    .where(
+      and(
+        inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+        lt(gscDailyPage.date, date),
+      ),
+    );
 }
 
 /**

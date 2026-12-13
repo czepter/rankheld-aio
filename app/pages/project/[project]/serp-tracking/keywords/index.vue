@@ -11,6 +11,11 @@ import {
   type BudgetExceeded,
 } from "~/utils/account-tracking";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
+import { addedInPeriod } from "~/utils/added-in-period";
+import {
+  normalizeProjectPerformanceFilters,
+  type ProjectPerformanceFilterQuery,
+} from "~/utils/project-performance-filters";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { emptyRowsText } from "~/utils/rh-list";
 import { keywordView } from "~/utils/serp-section";
@@ -292,11 +297,20 @@ function rankingPageTo(k: TrackedKeywordDto) {
   return localePath(projectPagePath(projectId, k.rankingPage));
 }
 
+/* The list has no period filter of its own: the one a link of the overview
+   carries, otherwise the default period. */
+const period = computed(() =>
+  normalizeProjectPerformanceFilters(
+    route.query as ProjectPerformanceFilterQuery,
+  ),
+);
+
 function rowFor(k: TrackedKeywordDto) {
   return {
     id: k.id,
     select: "",
     keyword: k.keyword,
+    isNew: addedInPeriod(k.addedOn, period.value),
     device: k.device,
     // The place itself ("Jena"); its region and country go into the tooltip.
     location: k.locationName?.split(",")[0] ?? String(k.locationCode),
@@ -339,6 +353,7 @@ const matrixRows = computed(() =>
     .map((keyword) => ({
       id: keyword.id,
       keyword: keyword.keyword,
+      isNew: addedInPeriod(keyword.addedOn, period.value),
       position: keyword.position,
       href: rowHref({ id: keyword.id }),
     }))
@@ -644,6 +659,7 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
                   :title="row.keyword as string"
                   >{{ row.keyword }}</span
                 >
+                <AppNewBadge v-if="(row.isNew as unknown) === true" />
                 <Icon
                   v-if="row.device === 'mobile'"
                   name="lucide:smartphone"

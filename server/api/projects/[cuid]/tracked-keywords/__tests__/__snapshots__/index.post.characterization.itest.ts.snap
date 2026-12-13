@@ -6,6 +6,7 @@ exports[`POST /api/projects/:cuid/tracked-keywords characterization > creates tr
   "keywords": [
     {
       "active": true,
+      "addedOn": null,
       "cannibalizationUrls": [],
       "change": null,
       "competitors": {
@@ -38,6 +39,7 @@ exports[`POST /api/projects/:cuid/tracked-keywords characterization > creates tr
     },
     {
       "active": true,
+      "addedOn": null,
       "cannibalizationUrls": [],
       "change": null,
       "competitors": {

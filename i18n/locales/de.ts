@@ -2395,6 +2395,7 @@ export default {
     previous: "Vorherige Seite",
     next: "Nächste Seite",
     range: "{from}–{to} von {total}",
+    newBadge: "Neu",
   },
   listPages: {
     keywords: {
