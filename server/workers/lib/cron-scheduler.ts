@@ -52,6 +52,8 @@ const GSC_SITE_HEALTH_CRON = "30 3 * * *";
 const DAILY_MAINTENANCE_CRON = "30 3 * * *";
 /** Own-domain backlink snapshots (RANKH-54): after the 04:00 SERP dispatch started, in its own slot. */
 const DAILY_BACKLINK_ARCHIVE_CRON = "30 4 * * *";
+/** Watched domains that are due (RANKH-88), after the backlink snapshots. */
+const DAILY_DOMAIN_WATCH_CRON = "0 5 * * *";
 
 /**
  * One logger per schedule, bound to the task name and the cron expression.
@@ -180,6 +182,17 @@ export async function scheduleDailyBacklinkArchive() {
     triggeredBy: "daily-cron",
     queue: queues.backlinkArchive,
     jobPrefix: "backlink-archive",
+  });
+}
+
+/** Reads the watched domains that are due. */
+export async function scheduleDailyDomainWatch() {
+  return scheduleSingleFanoutJob({
+    taskName: "daily-domain-watch",
+    cronExpression: DAILY_DOMAIN_WATCH_CRON,
+    triggeredBy: "daily-cron",
+    queue: queues.domainWatch,
+    jobPrefix: "domain-watch",
   });
 }
 

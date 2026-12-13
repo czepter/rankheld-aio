@@ -38,7 +38,7 @@ defineProps<{
       <h1
         class="mb-2 font-serif text-[27px] leading-[1.15] font-normal tracking-[-0.015em] break-words text-fg sm:text-[31px]"
       >
-        {{ title }}
+        <slot name="lead" />{{ title }}
       </h1>
       <p v-if="description" class="max-w-[720px] text-[15px] text-fg-2">
         {{ description }}

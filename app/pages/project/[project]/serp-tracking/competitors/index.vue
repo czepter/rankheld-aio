@@ -133,6 +133,17 @@ const {
    must not read as "no competitors". */
 const boardState = computed(() => sectionState(boardStatus.value, board.value));
 
+/* The rankings of the tracked keywords, or each domain's own figures. */
+type Tab = "rankings" | "domains";
+const TABS: Tab[] = ["rankings", "domains"];
+const tab = computed<Tab>(() =>
+  route.query.tab === "domains" ? "domains" : "rankings",
+);
+const tabQuery = (key: Tab) => ({
+  ...route.query,
+  tab: key === "rankings" ? undefined : key,
+});
+
 type ChartMetric = "visibility" | "avgPosition" | "coverage";
 const metric = ref<ChartMetric>("visibility");
 const metricOptions = computed(() =>
@@ -290,6 +301,7 @@ async function declineSuggestion(domain: string) {
     <RhPageHeader :title="$t('serp.competitors.title')">
       <template #actions>
         <AppPrototypeDateRangeFilter
+          v-if="tab === 'rankings'"
           :compare="performanceFilters.compare"
           :date-range="{
             start: performanceFilters.startDate,
@@ -373,7 +385,34 @@ async function declineSuggestion(domain: string) {
       </template>
     </RhPageHeader>
 
-    <section class="mt-[26px] space-y-8">
+    <nav
+      class="mt-[22px] flex gap-5 overflow-x-auto border-b border-line text-sm"
+      :aria-label="$t('serp.competitors.title')"
+    >
+      <NuxtLink
+        v-for="key in TABS"
+        :key="key"
+        :to="{ query: tabQuery(key) }"
+        class="-mb-px border-b-2 px-1 py-2.5 whitespace-nowrap"
+        :class="
+          tab === key
+            ? 'border-fg text-fg'
+            : 'border-transparent text-fg-2 hover:text-fg'
+        "
+        :aria-current="tab === key ? 'page' : undefined"
+      >
+        {{ $t(`serp.competitors.tabs.${key}`) }}
+      </NuxtLink>
+    </nav>
+
+    <AppCompetitorDomains
+      v-if="tab === 'domains'"
+      class="mt-[26px]"
+      :project-id="projectId"
+      :competitor-count="board.meta.competitorCount"
+    />
+
+    <section v-else class="mt-[26px] space-y-8">
       <p
         v-if="suggestionsStatus === 'error'"
         class="text-xs text-destructive"

@@ -617,6 +617,34 @@
       "when": 1789000092000,
       "tag": "0092_research_search_answers",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1789000093000,
+      "tag": "0093_page_targets",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1789000094000,
+      "tag": "0094_audit_page_states",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1789000095000,
+      "tag": "0095_audit_heading_outline",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1789000096000,
+      "tag": "0096_domain_metrics",
+      "breakpoints": true
     }
   ]
 }

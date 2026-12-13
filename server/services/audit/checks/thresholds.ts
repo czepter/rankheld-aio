@@ -17,3 +17,9 @@ export const REDIRECT_CHAIN_HOPS = 2;
 export const BROKEN_TARGETS_KEPT = 20;
 export const DUPLICATE_OTHERS_KEPT = 5;
 export const REDIRECT_HOPS_KEPT = 20;
+
+/** A keyword said this often and above this share of all words is stuffed. */
+export const STUFFING_MIN_HITS = 5;
+export const STUFFING_DENSITY = 0.03;
+/** Keywords without a page that one finding names. */
+export const UNASSIGNED_KEYWORDS_KEPT = 20;

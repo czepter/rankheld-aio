@@ -6,6 +6,7 @@
  */
 
 import { forbidsIndexing } from "#server/services/crawl/extract-page-signals";
+import { matchWords, mentions } from "~~/shared/utils/target-match";
 
 import { normalizeAuditUrl } from "../urls";
 import * as limit from "./thresholds";
@@ -53,6 +54,12 @@ export type PageFacts = {
   scriptCount: number | null;
   structuredData: StructuredDataSummary | null;
   clickDepth: number | null;
+  headingOutline?: { level: number; text: string }[] | null;
+  keywordHits?: number | null;
+  /** The keyword and place the page is meant for, where one was confirmed. */
+  target?: { keyword: string; place: string | null } | null;
+  /** `null` where the project names no brand to compare the title with. */
+  brandOnlyTitle?: boolean | null;
 };
 
 export type PageTraits = {
@@ -106,8 +113,15 @@ export type PageCheck = {
   needsBody?: boolean;
   /** Not judged on a cut document. */
   needsWholeDocument?: boolean;
+  /** Which pages it can say anything about; content pages when left out. */
+  applies?: (page: PageFacts, traits: PageTraits) => boolean;
   rule: (page: PageFacts, traits: PageTraits) => FindingValue | null;
 };
+
+const anyAnswer = () => true;
+const onIndexable = (_: PageFacts, traits: PageTraits) => traits.indexable;
+const onSuccess = (page: PageFacts) =>
+  (page.statusCode ?? 0) >= 200 && (page.statusCode ?? 0) <= 299;
 
 /** At most one of the four answers a URL can fail with. */
 function answerOf(page: PageFacts) {
@@ -142,6 +156,13 @@ function tooShort(text: string | null, min: number): number | null {
 const measured = (size: number | null, key: string, text: string | null) =>
   size === null ? null : { length: size, [key]: text };
 
+/** Whether the page's JSON-LD describes this rich result feature at all. */
+const hasFeature =
+  (feature: Exclude<StructuredDataGroup, "invalid-json">) =>
+  (page: PageFacts, traits: PageTraits) =>
+    traits.content &&
+    !!page.structuredData?.features.some((entry) => entry.feature === feature);
+
 /** The codes a page's JSON-LD earns for one rich result feature. */
 const featureMessages =
   (
@@ -162,6 +183,7 @@ export const PAGE_CHECKS: PageCheck[] = [
   {
     id: "blocked-page",
     severity: "critical",
+    applies: anyAnswer,
     rule: (page) =>
       answerOf(page) === "blocked"
         ? { status: page.statusCode, signal: page.blockReason ?? "forbidden" }
@@ -170,6 +192,7 @@ export const PAGE_CHECKS: PageCheck[] = [
   {
     id: "server-error",
     severity: "critical",
+    applies: anyAnswer,
     rule: statusWhen("server-error"),
   },
   {
@@ -188,9 +211,15 @@ export const PAGE_CHECKS: PageCheck[] = [
   {
     id: "rate-limited-page",
     severity: "warning",
+    applies: anyAnswer,
     rule: statusWhen("rate-limited"),
   },
-  { id: "broken-page", severity: "warning", rule: statusWhen("broken") },
+  {
+    id: "broken-page",
+    severity: "warning",
+    applies: anyAnswer,
+    rule: statusWhen("broken"),
+  },
   {
     id: "missing-meta-description",
     severity: "warning",
@@ -228,6 +257,7 @@ export const PAGE_CHECKS: PageCheck[] = [
   {
     id: "thin-content",
     severity: "warning",
+    applies: onIndexable,
     needsBody: true,
     needsWholeDocument: true,
     rule: (page, traits) =>
@@ -248,6 +278,7 @@ export const PAGE_CHECKS: PageCheck[] = [
   {
     id: "no-outgoing-links",
     severity: "warning",
+    applies: onIndexable,
     needsBody: true,
     needsWholeDocument: true,
     rule: (page, traits) =>
@@ -315,6 +346,7 @@ export const PAGE_CHECKS: PageCheck[] = [
   {
     id: "slow-response",
     severity: "info",
+    applies: onSuccess,
     rule: (page) => {
       const status = page.statusCode ?? 0;
       return status >= 200 &&
@@ -356,6 +388,8 @@ export const PAGE_CHECKS: PageCheck[] = [
     id: STRUCTURED_DATA_CHECK_IDS["invalid-json"].errors,
     severity: "warning",
     needsWholeDocument: true,
+    applies: (page, traits) =>
+      traits.content && (page.structuredData?.blocks ?? 0) > 0,
     rule: onContent((page) =>
       (page.structuredData?.parseErrors ?? 0) > 0
         ? {
@@ -370,16 +404,127 @@ export const PAGE_CHECKS: PageCheck[] = [
       {
         id: STRUCTURED_DATA_CHECK_IDS[feature].errors,
         severity: "warning" as const,
+        applies: hasFeature(feature),
         rule: featureMessages(feature, "errors"),
       },
       {
         id: STRUCTURED_DATA_CHECK_IDS[feature].warnings!,
         severity: "info" as const,
+        applies: hasFeature(feature),
         rule: featureMessages(feature, "warnings"),
       },
     ],
   ),
 ];
+
+/* ── Keyword and place ──────────────────────────────────────────────────── */
+
+type Missing = "keyword" | "place";
+
+/** What of the page's target `text` does not name. */
+function missingFrom(
+  text: string,
+  target: NonNullable<PageFacts["target"]>,
+): Missing[] {
+  const missing: Missing[] = [];
+  if (!mentions(text, target.keyword)) missing.push("keyword");
+  if (target.place && !mentions(text, target.place)) missing.push("place");
+  return missing;
+}
+
+const hasTarget: PageCheck["applies"] = (page, traits) =>
+  traits.content && !!page.target;
+
+/** A text of the page that has to name keyword and place. */
+const namesTarget =
+  (field: "title" | "metaDescription", key: string): PageCheck["rule"] =>
+  (page, traits) => {
+    const text = page[field];
+    if (!traits.content || !page.target || !text) return null;
+    const missing = missingFrom(text, page.target);
+    return missing.length > 0 ? { [key]: text, ...page.target, missing } : null;
+  };
+
+const TARGET_PAGE_CHECKS: PageCheck[] = [
+  {
+    id: "target-title",
+    severity: "warning",
+    applies: hasTarget,
+    rule: namesTarget("title", "title"),
+  },
+  {
+    id: "title-brand-only",
+    severity: "warning",
+    applies: (page, traits) => traits.content && page.brandOnlyTitle != null,
+    rule: onContent((page) =>
+      page.brandOnlyTitle ? { title: page.title } : null,
+    ),
+  },
+  {
+    id: "target-description",
+    severity: "warning",
+    applies: hasTarget,
+    rule: namesTarget("metaDescription", "description"),
+  },
+  {
+    id: "target-h1",
+    severity: "warning",
+    needsBody: true,
+    applies: hasTarget,
+    rule: onContent((page) => {
+      const texts = page.h1Texts ?? [];
+      const keyword = page.target?.keyword;
+      if (!keyword || texts.length === 0) return null;
+      return texts.some((text) => mentions(text, keyword))
+        ? null
+        : { texts, keyword };
+    }),
+  },
+  {
+    id: "target-headings",
+    severity: "warning",
+    needsBody: true,
+    needsWholeDocument: true,
+    applies: (page, traits) =>
+      traits.content && !!page.target && !!page.headingOutline,
+    rule: onContent((page) => {
+      const { target, headingOutline: outline } = page;
+      if (!target || !outline) return null;
+      const named = outline.map((h) => missingFrom(h.text, target));
+      const missing = (["keyword", "place"] as const).filter(
+        (part) =>
+          (part === "keyword" || !!target.place) &&
+          named.every((left) => left.includes(part)),
+      );
+      return missing.length > 0
+        ? { ...target, missing, headings: outline.length }
+        : null;
+    }),
+  },
+  {
+    id: "target-keyword-stuffing",
+    severity: "warning",
+    needsBody: true,
+    applies: (page, traits) =>
+      traits.content && !!page.target && page.keywordHits != null,
+    rule: onContent((page) => {
+      const { target, keywordHits: hits, wordCount: words } = page;
+      if (!target || hits == null || !words) return null;
+      const density = (hits * matchWords(target.keyword).length) / words;
+      return hits >= limit.STUFFING_MIN_HITS && density > limit.STUFFING_DENSITY
+        ? {
+            keyword: target.keyword,
+            hits,
+            words,
+            density: Math.round(density * 1_000) / 10,
+            threshold: limit.STUFFING_DENSITY * 100,
+          }
+        : null;
+    }),
+  },
+];
+
+PAGE_CHECKS.push(...TARGET_PAGE_CHECKS);
 
 /* ── Duplicates ─────────────────────────────────────────────────────────── */
 
@@ -445,6 +590,9 @@ export function judgePage(page: PageFacts) {
     !(check.needsBody && traits.renderSuspected) &&
     !(check.needsWholeDocument && page.htmlTruncated === true);
 
+  const groups = GROUP_CHECKS.filter(
+    (check) => judged(check) && check.eligible(page, traits),
+  );
   return {
     findings: PAGE_CHECKS.filter(judged).flatMap((check) => {
       const value = check.rule(page, traits);
@@ -452,9 +600,15 @@ export function judgePage(page: PageFacts) {
         ? [{ checkId: check.id, severity: check.severity, value }]
         : [];
     }),
-    groups: GROUP_CHECKS.filter(
-      (check) => judged(check) && check.eligible(page, traits),
-    ).map((check) => check.column),
+    groups: groups.map((check) => check.column),
+    /** Page and group checks that cannot say anything about this page. */
+    unchecked: [
+      ...PAGE_CHECKS.filter(
+        (check) =>
+          !(judged(check) && (check.applies?.(page, traits) ?? traits.content)),
+      ),
+      ...GROUP_CHECKS.filter((check) => !groups.includes(check)),
+    ].map((check) => check.id),
   };
 }
 
@@ -553,6 +707,15 @@ export const GRAPH_CHECKS = {
   },
   "redirect-chain": { severity: "warning" as const, rule: redirectPaths },
   "redirect-loop": { severity: "warning" as const, rule: redirectPaths },
+  /** Several pages meant for the same keyword and place. */
+  "target-shared-keyword": {
+    severity: "warning" as const,
+    rule: (row: {
+      keyword: string;
+      place: string | null;
+      others: string[];
+    }): FindingValue => ({ ...row }),
+  },
   "orphan-page": {
     severity: "warning" as const,
     /** Only a complete run without excluded paths knows every link. */
@@ -576,6 +739,8 @@ export type RunFacts = {
   renderJavascript: boolean;
   renderedPages: number;
   renderCap: number;
+  /** Tracked keywords no page is meant for, where pages have keywords. */
+  keywordsWithoutPage?: string[];
 };
 
 export type RunCheck = {
@@ -585,6 +750,19 @@ export type RunCheck = {
 };
 
 export const RUN_CHECKS: RunCheck[] = [
+  {
+    id: "keyword-without-page",
+    severity: "warning",
+    rule: (run) => {
+      const keywords = run.keywordsWithoutPage ?? [];
+      return keywords.length > 0
+        ? {
+            count: keywords.length,
+            keywords: keywords.slice(0, limit.UNASSIGNED_KEYWORDS_KEPT),
+          }
+        : null;
+    },
+  },
   {
     id: "crawl-rate-limited",
     severity: "warning",
@@ -656,3 +834,31 @@ export const BODY_CHECKS = [...PAGE_CHECKS, ...GROUP_CHECKS]
 export const WHOLE_DOCUMENT_CHECKS = [...PAGE_CHECKS, ...GROUP_CHECKS]
   .filter((check) => check.needsWholeDocument)
   .map((check) => check.id);
+
+/** Every check that says something about single pages. */
+export const PAGE_STATE_CHECKS = AUDIT_CHECKS.filter(
+  (check) => check.scope !== "run",
+).map((check) => check.id);
+
+/** A page the run got an answer from; only those get a traffic light. */
+export const wasReached = (page: PageFacts) =>
+  page.statusCode !== null &&
+  page.crawlResult !== "error_network" &&
+  page.crawlResult !== "rate_limited";
+
+/** The link and redirect checks that cannot say anything about this page. */
+export function uncheckedGraphChecks(
+  page: PageFacts,
+  run: { isComplete: boolean; excludePaths: string[] },
+): string[] {
+  const { content } = traitsOf(page);
+  const redirect = page.crawlResult === "redirected";
+  return [
+    ...(content && page.target ? [] : ["target-shared-keyword"]),
+    ...(content ? [] : ["broken-internal-link"]),
+    ...(redirect ? [] : ["redirect-chain", "redirect-loop"]),
+    ...(content && GRAPH_CHECKS["orphan-page"].applies(run)
+      ? []
+      : ["orphan-page"]),
+  ];
+}

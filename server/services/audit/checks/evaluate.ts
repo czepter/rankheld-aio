@@ -5,18 +5,24 @@
 
 import * as findingRepo from "#server/repositories/audit-finding.repo";
 import type { NewAuditFinding } from "#server/repositories/audit-finding.repo";
+import * as stateRepo from "#server/repositories/audit-page-state.repo";
 import * as pageRepo from "#server/repositories/audit-page.repo";
 import * as runRepo from "#server/repositories/audit-run.repo";
 import type { AuditRunRow } from "#server/repositories/audit-run.repo";
 
 import { maxRenderedPages } from "../limits";
+import { loadTargetFacts, targetKey, type TargetFacts } from "./target-facts";
 import {
   BODY_CHECKS,
   GRAPH_CHECKS,
   GROUP_CHECKS,
   judgePage,
+  PAGE_STATE_CHECKS,
   redirectPaths,
   RUN_CHECKS,
+  traitsOf,
+  uncheckedGraphChecks,
+  wasReached,
   WHOLE_DOCUMENT_CHECKS,
   type DuplicateColumn,
   type FindingValue,
@@ -36,6 +42,8 @@ const PAGE_BATCH = 1_000;
 export type Evaluation = {
   findings: AuditFindingCounts;
   comparison?: AuditComparison;
+  /** Set when the run recorded a traffic light per page. */
+  judgedChecks?: string[];
 };
 
 async function runFacts(run: AuditRunRow): Promise<RunFacts> {
@@ -61,9 +69,19 @@ async function runFacts(run: AuditRunRow): Promise<RunFacts> {
 async function writeFindings(
   run: AuditRunRow,
   facts: RunFacts,
+  targets: TargetFacts,
   tx: findingRepo.AuditFindingExecutor,
-): Promise<void> {
+): Promise<stateRepo.NewAuditPageState[]> {
   let pending: NewAuditFinding[] = [];
+  /** Per reached page; findings move a check out of `unchecked`. */
+  const states = new Map<
+    number,
+    {
+      url: string;
+      unchecked: Set<string>;
+      raised: Map<string, AuditSeverity>;
+    }
+  >();
   const add = async (
     checkId: string,
     severity: AuditSeverity,
@@ -71,6 +89,7 @@ async function writeFindings(
     value: FindingValue,
     groupKey?: string,
   ) => {
+    if (page) states.get(page.id)?.raised.set(checkId, severity);
     pending.push({
       runId: run.id,
       projectId: run.projectId,
@@ -88,6 +107,9 @@ async function writeFindings(
     pending = [];
   };
 
+  /** Content pages by the keyword and place they are meant for. */
+  const meantFor = new Map<string, { id: number; url: string }[]>();
+
   // Page rules, and who can be part of a group. Only ids are kept.
   const eligible: Record<DuplicateColumn, number[]> = {
     title: [],
@@ -101,8 +123,25 @@ async function writeFindings(
       { cursor, limit: PAGE_BATCH },
       tx,
     );
-    for (const page of pages) {
-      const { findings, groups } = judgePage(page);
+    for (const row of pages) {
+      const page = targets.enrich(row);
+      const { findings, groups, unchecked } = judgePage(page);
+      if (page.target && traitsOf(page).content) {
+        const key = targetKey(page.target);
+        const members = meantFor.get(key) ?? [];
+        meantFor.set(key, members);
+        members.push({ id: page.id, url: page.url });
+      }
+      if (wasReached(page)) {
+        states.set(page.id, {
+          url: page.url,
+          unchecked: new Set([
+            ...unchecked,
+            ...uncheckedGraphChecks(page, orphanRun(run)),
+          ]),
+          raised: new Map(),
+        });
+      }
       for (const { checkId, severity, value } of findings) {
         await add(checkId, severity, page, value);
       }
@@ -144,6 +183,28 @@ async function writeFindings(
     }
   }
 
+  const shared = GRAPH_CHECKS["target-shared-keyword"];
+  for (const members of meantFor.values()) {
+    if (members.length < 2) continue;
+    for (const member of members) {
+      const target = targets.of(member.url)!;
+      await add(
+        "target-shared-keyword",
+        shared.severity,
+        member,
+        shared.rule({
+          keyword: target.keyword,
+          place: target.place,
+          others: members
+            .filter((other) => other !== member)
+            .slice(0, DUPLICATE_OTHERS_KEPT)
+            .map((other) => other.url),
+        }),
+        targetKey(target),
+      );
+    }
+  }
+
   const broken = GRAPH_CHECKS["broken-internal-link"];
   for (const row of await findingRepo.listBrokenLinks(
     run.id,
@@ -180,6 +241,18 @@ async function writeFindings(
     if (value) await add(check.id, check.severity, null, value);
   }
   await flush();
+
+  return [...states.values()].map(({ url, unchecked, raised }) => {
+    const listed = [...raised.entries()];
+    return {
+      runId: run.id,
+      projectId: run.projectId,
+      url,
+      red: listed.filter(([, s]) => s === "critical").map(([id]) => id),
+      yellow: listed.filter(([, s]) => s !== "critical").map(([id]) => id),
+      unchecked: [...unchecked].filter((id) => !raised.has(id)),
+    };
+  });
 }
 
 const orphanRun = (run: AuditRunRow) => ({
@@ -214,20 +287,29 @@ async function countFindings(runId: number) {
  */
 export async function evaluateRun(run: AuditRunRow): Promise<Evaluation> {
   const previous = await runRepo.findPreviousEvaluated(run.projectId, run.id);
-  const facts = await runFacts(run);
+  const targets = await loadTargetFacts(run.projectId);
+  const facts = {
+    ...(await runFacts(run)),
+    keywordsWithoutPage: targets.keywordsWithoutPage,
+  };
 
   // Outside the transaction: analyze keeps its lock until commit, which would
   // make runs of other projects wait for this whole evaluation.
   await findingRepo.analyzeCrawl();
 
+  // A cancelled or failed run saw too little to say what a page's light is.
+  const recorded = run.status === "completed" || run.status === "blocked";
+
   await findingRepo.replaceByRun(run.id, async (tx) => {
-    await writeFindings(run, facts, tx);
+    const states = await writeFindings(run, facts, targets, tx);
+    if (recorded) await stateRepo.replaceByRun(run.id, states, tx);
     await findingRepo.analyzeFindings(tx);
     if (previous) await findingRepo.markNew(run.id, previous.id, tx);
   });
 
   const { counts, change, changeOf } = await countFindings(run.id);
-  if (!previous) return { findings: counts };
+  const judged = recorded ? { judgedChecks: PAGE_STATE_CHECKS } : {};
+  if (!previous) return { findings: counts, ...judged };
 
   const gone = await findingRepo.countGone({
     runId: run.id,
@@ -251,6 +333,7 @@ export async function evaluateRun(run: AuditRunRow): Promise<Evaluation> {
     }
   }
   return {
+    ...judged,
     findings: counts,
     comparison: {
       previousRun: previous.cuid,

@@ -2059,3 +2059,67 @@ export async function opportunityPairs(
     pagePairs: Number(row.pagePairs),
   }));
 }
+
+export type PageQueryTotal = {
+  pageUrl: string;
+  query: string;
+  clicks: number;
+  impressions: number;
+};
+
+/**
+ * Per page URL the `perPage` queries with the most clicks, then impressions,
+ * since `startDate`.
+ */
+export async function topQueriesPerPageUrl(args: {
+  propertyIds: number[];
+  startDate: string;
+  pageUrls: string[];
+  perPage: number;
+}): Promise<PageQueryTotal[]> {
+  if (args.propertyIds.length === 0 || args.pageUrls.length === 0) return [];
+
+  const totals = db
+    .select({
+      pageUrl: gscDailyQueryPage.pageUrl,
+      query: gscDailyQueryPage.query,
+      clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`.as("clicks"),
+      impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`.as(
+        "impressions",
+      ),
+      rank: sql<number>`ROW_NUMBER() OVER (
+        PARTITION BY ${gscDailyQueryPage.pageUrl}
+        ORDER BY SUM(${gscDailyQueryPage.clicks}) DESC,
+                 SUM(${gscDailyQueryPage.impressions}) DESC,
+                 ${gscDailyQueryPage.query}
+      )`.as("rank"),
+    })
+    .from(gscDailyQueryPage)
+    .where(
+      and(
+        inArray(gscDailyQueryPage.projectGscPropertyId, args.propertyIds),
+        gte(gscDailyQueryPage.date, args.startDate),
+        inArray(gscDailyQueryPage.pageUrl, args.pageUrls),
+      ),
+    )
+    .groupBy(gscDailyQueryPage.pageUrl, gscDailyQueryPage.query)
+    .as("totals");
+
+  const rows = await db
+    .select({
+      pageUrl: totals.pageUrl,
+      query: totals.query,
+      clicks: totals.clicks,
+      impressions: totals.impressions,
+    })
+    .from(totals)
+    .where(lte(totals.rank, args.perPage))
+    .orderBy(asc(totals.pageUrl), asc(totals.rank));
+
+  return rows.map((row) => ({
+    pageUrl: row.pageUrl,
+    query: row.query,
+    clicks: Number(row.clicks),
+    impressions: Number(row.impressions),
+  }));
+}

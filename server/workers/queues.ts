@@ -335,6 +335,12 @@ const QUEUE_DEFINITIONS = {
    * that may have been billed is never sent again by a retry.
    */
   backlinkArchive: { name: "backlink-archive", jobOptions: {} },
+
+  /**
+   * The domain watch (RANKH-88): like the backlink archive, a fan-out job and
+   * one job per due project; a project job is added with `attempts: 1`.
+   */
+  domainWatch: { name: "domain-watch", jobOptions: {} },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }
