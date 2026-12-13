@@ -217,7 +217,8 @@ async function loadStanding(project: ProjectRow): Promise<Standing> {
  * One domain from the rows that name it (`a.de` and `www.a.de` are one host
  * after normalisation). When every row says which positions it holds per
  * keyword, the merge is exact: the keywords are the union, the position per
- * keyword the best one, and the traffic and visibility add up. A row without
+ * keyword the best one, and the traffic and visibility add up (visibility to at
+ * most 1). A row without
  * that detail cannot be merged exactly: the row with more shared keywords is
  * kept as it is rather than a guess.
  */
@@ -241,8 +242,10 @@ function mergeRows(
       rows.some((row) => pick(row) !== null)
         ? rows.reduce((total, row) => total + (pick(row) ?? 0), 0)
         : null;
+    const visibility = sum((row) => row.visibility);
     return {
-      providerVisibility: sum((row) => row.visibility),
+      // A share of the keywords: a keyword both spellings rank for would count twice.
+      providerVisibility: visibility === null ? null : Math.min(1, visibility),
       estimatedTraffic: sum((row) => row.estimatedTraffic),
       avgPosition:
         best.size === 0

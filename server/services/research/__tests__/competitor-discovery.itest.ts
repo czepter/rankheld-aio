@@ -658,6 +658,28 @@ describeIntegration("competitor discovery", () => {
       });
     });
 
+    it("never shows more than the full visibility after the merge", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.competitors = [
+          competitor("a.de", 1, {
+            visibility: 0.7,
+            keywords_positions: { "wärmepumpe kosten": [1] },
+          }),
+          competitor("www.a.de", 1, {
+            visibility: 0.6,
+            keywords_positions: { "wärmepumpe kosten": [2] },
+          }),
+        ];
+        const result = await discovery.runCompetitorDiscovery(
+          owner.id,
+          project.cuid,
+          input(),
+        );
+        expect(result.domains[0]!.providerVisibility).toBe(1);
+      });
+    });
+
     it("keeps the larger row, not a guess, when the positions are missing", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await setup();
