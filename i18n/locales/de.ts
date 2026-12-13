@@ -2794,7 +2794,7 @@ export default {
       scope: "Umfang",
     },
     features: {
-      rank_tracking: "SERP-Tracking",
+      rank_tracking: "SERP Tracking",
       search_volume: "Suchvolumen",
       account: "Konto",
       paa_live: "PAA-Fragen",

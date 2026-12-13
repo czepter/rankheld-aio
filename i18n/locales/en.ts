@@ -2773,7 +2773,7 @@ export default {
       scope: "Scope",
     },
     features: {
-      rank_tracking: "SERP tracking",
+      rank_tracking: "SERP Tracking",
       search_volume: "Search volume",
       account: "Account",
       paa_live: "PAA questions",

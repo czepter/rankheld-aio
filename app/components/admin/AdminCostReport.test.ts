@@ -140,6 +140,7 @@ describe("AdminCostReport", () => {
     expect(page.text()).toContain("15,00 $");
     expect(page.text()).toContain(germanT("admin.costs.standard"));
     expect(page.text()).toContain("02.12.2026");
+    expect(page.text()).toContain("SERP Tracking");
     expect(
       findAll(page.root, (node) => "data-project" in node.props),
     ).toHaveLength(1);
