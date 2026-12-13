@@ -24,13 +24,23 @@ const path = computed(() =>
 
 const noteOpen = ref(false);
 useReturnFocus(noteOpen);
+
+/* Where the panel takes the list's place, the list moves the focus here. */
+const heading = ref<HTMLElement | null>(null);
+defineExpose({
+  focusHeading: () => heading.value?.focus({ preventScroll: true }),
+});
 </script>
 
 <template>
   <div class="rounded-xl bg-card px-[22px] py-5 shadow-card">
     <div class="flex items-start justify-between gap-4">
       <div class="min-w-0">
-        <h2 class="text-[19px] font-medium break-words text-fg">
+        <h2
+          ref="heading"
+          tabindex="-1"
+          class="text-[19px] font-medium break-words text-fg focus-visible:outline-2 focus-visible:outline-ring"
+        >
           {{ row.pageTitle || path }}
         </h2>
         <p class="mt-1 font-mono text-[13px] break-all text-fg-2">{{ path }}</p>

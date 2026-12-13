@@ -7,6 +7,7 @@ import * as brandUtils from "../../shared/utils/project-keyword-query-paths";
 import * as strikingDistance from "../../shared/utils/striking-distance";
 import { loadSfc, renderToString, vue } from "./load-sfc";
 import { germanT } from "./locale-t";
+import { mount } from "./mount";
 
 const modules = {
   "~/utils/gsc-period": gscPeriod,
@@ -35,10 +36,9 @@ const stub =
       slots.default?.() as never,
     ]);
 
-export async function renderChance(
+async function chanceComponents(
   name: string,
-  props: Record<string, unknown>,
-  resources: Record<string, ReturnType<typeof answered>> = {},
+  resources: Record<string, ReturnType<typeof answered>>,
 ) {
   const globals = {
     ref: vue.ref,
@@ -58,8 +58,8 @@ export async function renderChance(
       render: true,
     });
 
-  const app = vue.createSSRApp(await load(name), props);
-  app.config.globalProperties.$t = germanT as never;
+  const root = await load(name);
+  const children: [string, unknown][] = [];
   for (const child of [
     "ScoreStack",
     "ChanceParts",
@@ -68,15 +68,58 @@ export async function renderChance(
     "ChanceQueryPanel",
     "ChancePagePanel",
   ]) {
-    app.component(`App${child}`, await load(child));
+    children.push([`App${child}`, await load(child)]);
   }
-  app.component("NuxtLink", stub("a", "to"));
-  app.component("RhButton", stub("button", "to"));
-  app.component("RhSearchField", stub("input", "label"));
-  app.component("AppFilterSelect", stub("select-stub", "label"));
-  app.component("RhLineChart", stub("chart", "summary"));
-  app.component("AppTrackKeywordDialog", stub("track", "triggerLabel"));
-  app.component("AppNoteCreateDialog", () => null);
-  app.component("Icon", () => null);
+  children.push(
+    ["NuxtLink", stub("a", "to")],
+    ["RhButton", stub("button", "to")],
+    ["RhSearchField", stub("input", "label")],
+    ["AppFilterSelect", stub("select-stub", "label")],
+    ["RhLineChart", stub("chart", "summary")],
+    ["AppTrackKeywordDialog", stub("track", "triggerLabel")],
+    ["AppNoteCreateDialog", () => null],
+    ["Icon", () => null],
+  );
+  const register = (app: {
+    config: { globalProperties: Record<string, unknown> };
+    component: (name: string, component: never) => unknown;
+  }) => {
+    app.config.globalProperties.$t = germanT;
+    for (const [child, component] of children) {
+      app.component(child, component as never);
+    }
+  };
+  return { root, register };
+}
+
+export async function renderChance(
+  name: string,
+  props: Record<string, unknown>,
+  resources: Record<string, ReturnType<typeof answered>> = {},
+) {
+  const { root, register } = await chanceComponents(name, resources);
+  const app = vue.createSSRApp(root, props);
+  register(app as never);
   return renderToString(app);
+}
+
+/** The same component on plain nodes (`mount.ts`), so a test can click it. */
+export async function mountChance(
+  name: string,
+  props: Record<string, unknown>,
+  resources: Record<string, ReturnType<typeof answered>> = {},
+) {
+  const { root, register } = await chanceComponents(name, resources);
+  const host = {
+    render: () =>
+      vue.h(vue.Suspense, null, { default: () => vue.h(root, props) }),
+  };
+  const mounted = mount(
+    host,
+    () => ({}),
+    (app) => register(app as never),
+  );
+  /* A tab with a top-level `await` appears a turn later. */
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return mounted;
 }

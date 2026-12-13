@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { answered, renderChance } from "../test/chance-components";
+import { answered, mountChance, renderChance } from "../test/chance-components";
+import { findAll } from "../test/mount";
 import type { SearchOpportunitiesResponse } from "../../shared/types/search-opportunities";
 import type { StrikingDistanceResponse } from "../../shared/types/striking-distance";
 
@@ -52,26 +53,25 @@ const queries = (
   ...overrides,
 });
 
+const queryProps = {
+  projectId: "p1",
+  domain: "beispiel.de",
+  listQuery: "country=all",
+  filterQuery: "country=all",
+  sort: "score",
+  country: "all",
+  brand: "all",
+  hasBrandTerms: false,
+  countryOptions: [],
+  periodOptions: [],
+  period: "28d",
+  search: "",
+};
+
 const renderQueries = (
   data: StrikingDistanceResponse | null,
   state = "ready",
-) =>
-  renderChance("ChancesQueries", {
-    projectId: "p1",
-    domain: "beispiel.de",
-    data,
-    state,
-    listQuery: "country=all",
-    filterQuery: "country=all",
-    sort: "score",
-    country: "all",
-    brand: "all",
-    hasBrandTerms: false,
-    countryOptions: [],
-    periodOptions: [],
-    period: "28d",
-    search: "",
-  });
+) => renderChance("ChancesQueries", { ...queryProps, data, state });
 
 describe("Striking Distance, Suchanfragen", () => {
   it("lists a query with its score and the calculation beside it", async () => {
@@ -189,15 +189,20 @@ const pages = (
   ...overrides,
 });
 
+const pageProps = {
+  projectId: "p1",
+  domain: "beispiel.de",
+  search: "",
+  mapping: "",
+};
+
 const renderPages = (
   data: SearchOpportunitiesResponse | null,
   status = "success",
 ) =>
-  renderChance(
-    "ChancesPages",
-    { projectId: "p1", domain: "beispiel.de", search: "", mapping: "" },
-    { "search-console/page-opportunities": answered(data, status) },
-  );
+  renderChance("ChancesPages", pageProps, {
+    "search-console/page-opportunities": answered(data, status),
+  });
 
 describe("Striking Distance, Seiten", () => {
   it("lists a page with the calculation, the period and its notes", async () => {
@@ -267,5 +272,47 @@ describe("Striking Distance, Seite", () => {
     expect(source).toContain(':filters="queryExport"');
     expect(source).toContain('table="page-opportunities"');
     expect(source).toContain(':filters="pageExport"');
+  });
+});
+
+describe("Striking Distance below 1280 px", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    [
+      "Suchanfragen",
+      () =>
+        mountChance("ChancesQueries", {
+          ...queryProps,
+          data: queries(),
+          state: "ready",
+        }),
+    ],
+    [
+      "Seiten",
+      () =>
+        mountChance("ChancesPages", pageProps, {
+          "search-console/page-opportunities": answered(pages()),
+        }),
+    ],
+  ])("moves the focus to the panel heading (%s)", async (_tab, mounted) => {
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
+    const root = await mounted();
+    const heading = findAll(root, (node) => node.tag === "h2")[0]!;
+    const focus = vi.fn();
+    heading.focus = focus;
+    for (const node of findAll(root, (entry) => entry.tag === "div")) {
+      Object.assign(node, { scrollIntoView: () => {} });
+    }
+
+    const row = findAll(root, (node) => node.tag === "button").find(
+      (node) => node.props["aria-current"] === "true",
+    )!;
+    (row.props.onClick as () => void)();
+    await vi.waitFor(() => expect(focus).toHaveBeenCalled());
+
+    expect(heading.props.tabindex).toBe("-1");
   });
 });

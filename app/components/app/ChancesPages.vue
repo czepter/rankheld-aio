@@ -91,6 +91,7 @@ const selected = computed(
     null,
 );
 const top = ref<HTMLElement | null>(null);
+const panel = ref<{ focusHeading: () => void } | null>(null);
 
 async function open(row: SearchOpportunityRow) {
   picked.value = row.pageUrl;
@@ -98,6 +99,7 @@ async function open(row: SearchOpportunityRow) {
   await nextTick();
   if (window.matchMedia("(max-width: 1279px)").matches) {
     top.value?.scrollIntoView({ block: "start" });
+    panel.value?.focusHeading();
   }
 }
 
@@ -196,10 +198,7 @@ const notComputed = computed(
             }}
           </template>
         </p>
-        <RhButton
-          variant="secondary"
-          :to="localePath(`${settings}/analytics`)"
-        >
+        <RhButton variant="secondary" :to="localePath(`${settings}/analytics`)">
           {{ $t("chances.reauth.action") }}
         </RhButton>
       </div>
@@ -363,6 +362,7 @@ const notComputed = computed(
               {{ $t("chances.tabs.pages") }}
             </button>
             <AppChancePagePanel
+              ref="panel"
               :key="selected.pageUrl"
               :project-id="projectId"
               :row="selected"

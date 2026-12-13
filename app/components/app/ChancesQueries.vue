@@ -121,6 +121,7 @@ const selected = computed(
     null,
 );
 const top = ref<HTMLElement | null>(null);
+const panel = ref<{ focusHeading: () => void } | null>(null);
 
 async function open(row: StrikingDistanceRow) {
   picked.value = row.query;
@@ -129,6 +130,7 @@ async function open(row: StrikingDistanceRow) {
   /* Only where the panel takes the list's place. */
   if (window.matchMedia("(max-width: 1279px)").matches) {
     top.value?.scrollIntoView({ block: "start" });
+    panel.value?.focusHeading();
   }
 }
 
@@ -157,10 +159,7 @@ const gridColumns =
       role="status"
     >
       <p class="min-w-0 flex-1 font-medium">{{ $t("chances.reauth.title") }}</p>
-      <RhButton
-        variant="secondary"
-        :to="localePath(`${settings}/analytics`)"
-      >
+      <RhButton variant="secondary" :to="localePath(`${settings}/analytics`)">
         {{ $t("chances.reauth.action") }}
       </RhButton>
     </div>
@@ -300,7 +299,9 @@ const gridColumns =
                       })
                     }}
                     <span
-                      :class="CHANGE_CLASS[chancePositionChange(t, row.change).tone]"
+                      :class="
+                        CHANGE_CLASS[chancePositionChange(t, row.change).tone]
+                      "
                       >{{ chancePositionChange(t, row.change).text }}</span
                     >
                   </span>
@@ -314,7 +315,9 @@ const gridColumns =
                   <span class="block">{{ formatPosition(row.position) }}</span>
                   <span
                     class="block text-[12.5px]"
-                    :class="CHANGE_CLASS[chancePositionChange(t, row.change).tone]"
+                    :class="
+                      CHANGE_CLASS[chancePositionChange(t, row.change).tone]
+                    "
                     >{{ chancePositionChange(t, row.change).text }}</span
                   >
                 </span>
@@ -375,6 +378,7 @@ const gridColumns =
             {{ $t("chances.tabs.queries") }}
           </button>
           <AppChanceQueryPanel
+            ref="panel"
             :key="selected.query"
             :project-id="projectId"
             :row="selected"
