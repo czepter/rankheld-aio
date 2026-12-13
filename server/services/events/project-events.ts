@@ -2,6 +2,7 @@ import { getRedis } from "#server/infra/redis";
 import * as syncEventRepo from "#server/repositories/sync-event.repo";
 
 import type { ProjectEvent } from "#shared/types/events";
+import type { GscLevel } from "#shared/types/gsc";
 import { componentLogger } from "#server/infra/logger";
 
 const log = componentLogger("projectEvents");
@@ -16,6 +17,22 @@ function formatEventNumber(value: number) {
   return new Intl.NumberFormat("de-DE").format(value);
 }
 
+/* German names of the data levels, the same words as the app's
+ * `searchConsole.sync.levelName` so a stored row reads like the page. */
+const LEVEL_NAME_DE: Record<GscLevel, string> = {
+  daily: "Täglich",
+  daily_query: "Suchanfragen",
+  daily_page: "Seiten",
+  daily_query_page: "Suchanfragen + Seiten",
+  daily_country: "Länder",
+  daily_query_country: "Suchanfragen + Länder",
+  daily_page_country: "Seiten + Länder",
+};
+
+function levelNameDe(level: string) {
+  return LEVEL_NAME_DE[level as GscLevel] ?? level;
+}
+
 function mapProjectEventToLog(event: ProjectEvent) {
   if (event.type === "progress") {
     const task = String(event.metadata.task ?? "Sync");
@@ -27,7 +44,7 @@ function mapProjectEventToLog(event: ProjectEvent) {
   }
 
   if (event.type === "gsc-backfill-complete") {
-    const level = String(event.metadata.level ?? "GSC");
+    const level = levelNameDe(String(event.metadata.level ?? "GSC"));
     const rows = Number(event.metadata.total_rows_written ?? 0);
     return {
       title: `Backfill ${level} abgeschlossen`,
