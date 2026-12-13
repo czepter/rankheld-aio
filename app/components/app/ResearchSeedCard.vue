@@ -3,11 +3,11 @@
 import { computed } from "vue";
 
 import {
-  formatUsdCpc,
   formatFigure,
   formatShortStamp,
   monthBars,
 } from "~/utils/research-keywords";
+import { formatCpc } from "~/utils/research-ui";
 import type { KeywordSeedResult } from "~~/shared/types/keyword-research";
 
 const props = defineProps<{
@@ -50,7 +50,7 @@ const figures = computed(() => {
     {
       key: "cpc",
       label: t("research.keywords.columns.cpc"),
-      value: formatUsdCpc(overview?.cpc, locale.value),
+      value: formatCpc(overview?.cpc, locale.value),
     },
     ...(props.basic
       ? []

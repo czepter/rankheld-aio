@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import * as vue from "vue";
 
 import * as researchKeywords from "../utils/research-keywords";
+import * as researchUi from "../utils/research-ui";
 import * as savedList from "../utils/saved-keywords-list";
 import * as money from "../utils/money";
 import * as accountTracking from "../utils/account-tracking";
@@ -174,6 +175,7 @@ export async function mountPage(
       "~/utils/account-tracking": accountTracking,
       "~~/shared/utils/serp-fetch-frequency": serpFrequency,
       "~/utils/research-keywords": researchKeywords,
+      "~/utils/research-ui": researchUi,
       "~/utils/saved-keywords-list": savedList,
       "~~/shared/utils/saved-keywords": savedShared,
       "~~/shared/types/keyword-research": researchTypes,

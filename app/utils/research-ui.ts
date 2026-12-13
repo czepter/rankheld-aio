@@ -33,7 +33,12 @@ export const formatNumber = (
 
 /** A keyword's click price is provider data in US dollars, not a spend amount. */
 export const formatCpc = (value: number | null | undefined, locale: string) =>
-  typeof value === "number" ? `${formatNumber(value, locale, 2)} $` : "";
+  typeof value === "number"
+    ? new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency: "USD",
+      }).format(value)
+    : "";
 
 export const formatDay = (iso: string, locale: string) =>
   new Intl.DateTimeFormat(locale, {

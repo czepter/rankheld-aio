@@ -10,7 +10,6 @@ import {
   DIFFICULTY_RANGES,
   SORT_CHOICES,
   VOLUME_RANGES,
-  formatUsdCpc,
   formatFigure,
   localVolumeProblem,
   noFilters,
@@ -20,6 +19,7 @@ import {
   type ResultFilters,
   type SortChoice,
 } from "~/utils/research-keywords";
+import { formatCpc } from "~/utils/research-ui";
 import type { KeywordResearchRow } from "~~/shared/types/keyword-research";
 import { SEARCH_INTENTS } from "~~/shared/utils/search-intent";
 
@@ -121,7 +121,7 @@ const rangeFilters = computed(() => [
     label: t("research.keywords.columns.cpc"),
     options: CPC_RANGES.map((value) => ({
       value,
-      label: rangeLabel(value, (amount) => formatUsdCpc(amount, locale.value)),
+      label: rangeLabel(value, (amount) => formatCpc(amount, locale.value)),
     })),
   },
   ...(props.basic
@@ -407,7 +407,7 @@ const NUMBER = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap";
                     {{ formatFigure(row.volume, locale) }}
                   </span>
                 </td>
-                <td :class="NUMBER">{{ formatUsdCpc(row.cpc, locale) }}</td>
+                <td :class="NUMBER">{{ formatCpc(row.cpc, locale) }}</td>
                 <td :class="NUMBER">
                   {{ formatFigure(row.competition, locale, 2) }}
                 </td>

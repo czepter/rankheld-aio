@@ -8,10 +8,10 @@ import {
   CPC_RANGES,
   DIFFICULTY_RANGES,
   VOLUME_RANGES,
-  formatUsdCpc,
   formatFigure,
   parseRange,
 } from "~/utils/research-keywords";
+import { formatCpc } from "~/utils/research-ui";
 import {
   emptyListState,
   filterQuery,
@@ -140,7 +140,7 @@ const rangeFilters = computed(() =>
       [
         "cpc",
         CPC_RANGES,
-        (amount: number) => formatUsdCpc(amount, locale.value),
+        (amount: number) => formatCpc(amount, locale.value),
       ],
       ["difficulty", DIFFICULTY_RANGES, count],
     ] as const
@@ -791,7 +791,7 @@ const empty = emptyListState;
                   <td :class="NUMBER">
                     {{ formatFigure(row.volume, locale) }}
                   </td>
-                  <td :class="NUMBER">{{ formatUsdCpc(row.cpc, locale) }}</td>
+                  <td :class="NUMBER">{{ formatCpc(row.cpc, locale) }}</td>
                   <td :class="NUMBER">
                     {{ formatFigure(row.competition, locale, 2) }}
                   </td>

@@ -193,17 +193,6 @@ export const formatFigure = (
     ? ""
     : numberFormat(locale, digits).format(value);
 
-export const formatUsdCpc = (
-  value: number | null | undefined,
-  locale: string,
-): string =>
-  value === null || value === undefined
-    ? ""
-    : new Intl.NumberFormat(locale, {
-        style: "currency",
-        currency: "USD",
-      }).format(value);
-
 /** `11.12., 14:05` */
 export const formatShortStamp = (iso: string, locale: string): string =>
   new Intl.DateTimeFormat(locale, {
