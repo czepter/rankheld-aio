@@ -237,6 +237,11 @@ export async function mountScreen(
     text: () => textOf(root),
     has: (tag: string) => all(root, (n) => n.tag === tag).length > 0,
     button: (label: string) => buttons().find((n) => textOf(n) === label),
+    /** The words of the link to this route. */
+    link(to: string) {
+      const found = all(root, (n) => n.tag === "a" && n.props.to === to)[0];
+      return found && textOf(found);
+    },
     async click(label: string) {
       const found = buttons().find((n) => textOf(n) === label);
       if (!found) throw new Error(`No button "${label}" in: ${textOf(root)}`);

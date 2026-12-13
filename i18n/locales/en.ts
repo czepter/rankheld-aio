@@ -1580,7 +1580,7 @@ export default {
       seeAll: "Show all {total}",
       topOnly: "Show the top ones only",
       more: "More reports",
-      integrations: "Integrations",
+      settings: "Analytics",
       connection: "Connection",
       property: "Property",
       website: "Website",

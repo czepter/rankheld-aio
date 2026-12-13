@@ -519,7 +519,7 @@ const pickedLabel = computed(
                   ]"
                 />
                 <NuxtLink :to="settingsPath" class="rh-link text-sm">
-                  {{ t("analyticsUi.report.integrations") }}
+                  {{ t("analyticsUi.report.settings") }}
                 </NuxtLink>
               </section>
             </aside>

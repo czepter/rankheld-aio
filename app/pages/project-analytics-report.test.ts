@@ -109,6 +109,12 @@ describe("analytics report page", () => {
     );
   });
 
+  it("names the link to the settings after their page", async () => {
+    const screen = await mountScreen(PAGE, { fetch: answers(summary()) });
+
+    expect(screen.link("/project/p1/settings/analytics")).toBe("Analytics");
+  });
+
   it("asks for another period", async () => {
     const screen = await mountScreen(PAGE, { fetch: answers(summary()) });
 

@@ -1590,7 +1590,7 @@ export default {
       seeAll: "Alle {total} ansehen",
       topOnly: "Nur die ersten ansehen",
       more: "Weitere Berichte",
-      integrations: "Integrationen",
+      settings: "Analytics",
       connection: "Verbindung",
       property: "Property",
       website: "Website",
