@@ -298,6 +298,66 @@ describeIntegration("GET /api/projects/:cuid/queries characterization", () => {
     }
   });
 
+  it("marks only queries first seen inside the period as new", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "queries-owner-new" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "char-project-queries-new",
+      });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: owner.id,
+      });
+
+      for (const [query, firstSeenDate] of [
+        ["old keyword", "2026-06-30"],
+        ["new keyword", START_DATE],
+      ] as const) {
+        await makeKeywordQuery({
+          projectId: project.id,
+          cuid: `test-kq-${firstSeenDate}`,
+          query,
+          normalizedQuery: query,
+          firstSeenDate,
+          lastSeenDate: "2026-07-09",
+        });
+        await makeDailyQuery({
+          propertyId: property.id,
+          date: "2026-07-09",
+          query,
+          clicks: 1,
+          impressions: 10,
+          ctr: 0.1,
+          position: 3,
+        });
+      }
+
+      await mockSession(owner.id);
+      const flags = async (startDate: string) => {
+        const result = await callEndpoint<{
+          queries: Array<{ query: string; isNew: boolean }>;
+        }>(handler, {
+          params: { cuid: project.cuid },
+          query: { startDate, endDate: END_DATE },
+        });
+        return Object.fromEntries(
+          result.queries.map((q) => [q.query, q.isNew]),
+        );
+      };
+
+      expect(await flags(START_DATE)).toEqual({
+        "old keyword": false,
+        "new keyword": true,
+      });
+      // No data from before the period: nothing can be called new.
+      expect(await flags("2026-06-30")).toEqual({
+        "old keyword": false,
+        "new keyword": false,
+      });
+    });
+  });
+
   it("returns 404 for a project owned by a different user", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser({ id: "queries-owner-2" });

@@ -119,6 +119,8 @@ export type TrackedKeywordCompetitorSummary = {
 export type TrackedKeywordDto = {
   id: string;
   keyword: string;
+  /** Day this keyword was added to an already running tracking (ISO); null for the ones of the project's first day. */
+  addedOn: string | null;
   device: SerpKeywordDevice;
   locationCode: number;
   /** Full cached name, e.g. "Jena,Thuringia,Germany"; null for a code the location cache does not hold. */

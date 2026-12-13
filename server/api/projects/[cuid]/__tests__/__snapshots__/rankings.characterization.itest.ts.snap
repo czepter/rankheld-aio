@@ -5,6 +5,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
   "keywords": [
     {
       "active": true,
+      "addedOn": null,
       "cannibalizationUrls": [],
       "change": 3,
       "competitors": {
@@ -39,6 +40,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
     },
     {
       "active": true,
+      "addedOn": "2026-07-02",
       "cannibalizationUrls": [],
       "change": null,
       "competitors": {
@@ -71,6 +73,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
     },
     {
       "active": true,
+      "addedOn": "2026-07-03",
       "cannibalizationUrls": [],
       "change": null,
       "competitors": {

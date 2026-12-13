@@ -13,6 +13,7 @@ const props = defineProps<{
   keywords: Array<{
     id: string;
     keyword: string;
+    isNew: boolean;
     position: number | null;
     href: string;
   }>;
@@ -159,9 +160,12 @@ const STATES: SerpBlockState[] = ["in", "out", "none", "unknown"];
         <tbody>
           <tr v-for="row in rows" :key="row.id">
             <td>
-              <NuxtLink :to="row.href" class="rh-link">
-                {{ row.keyword }}
-              </NuxtLink>
+              <span class="flex items-center gap-2">
+                <NuxtLink :to="row.href" class="rh-link">
+                  {{ row.keyword }}
+                </NuxtLink>
+                <AppNewBadge v-if="row.isNew" />
+              </span>
             </td>
             <td class="text-right tabular-nums">{{ row.position ?? "–" }}</td>
             <td v-for="name in columns" :key="name" class="!text-center">

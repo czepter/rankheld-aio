@@ -446,6 +446,23 @@ function matchProjectPageIdentity(
   return index.canonicalByKey.get(canonicalKey ?? "") ?? matchedIdentity;
 }
 
+/** The URLs of the pages that `aggregateProjectPages` puts `rows` on. */
+export function attributedProjectPageUrls(
+  rows: Array<{ pageId: number | null; pageUrl: string }>,
+  pageIdentities: ProjectPageIdentity[],
+): Set<string> {
+  const index = indexProjectPageIdentities(pageIdentities);
+  const urls = new Set<string>();
+  for (const row of rows) {
+    const page = matchProjectPageIdentity(
+      { ...row, clicks: 0, impressions: 0, position: 0 },
+      index,
+    );
+    if (page) urls.add(page.url);
+  }
+  return urls;
+}
+
 export type UnattributedProjectPageRows = {
   rows: number;
   clicks: number;

@@ -108,6 +108,7 @@ const pageRows = computed(() =>
     /* Which entry of `filtered` this is, for the export. */
     index,
     page: pageTitle(p.url, p.title),
+    isNew: p.isNew ? 1 : 0,
     clicksSort: p.clicks,
     clicksShare: barPercent(p.clicks, maxClicks.value),
     impressionsSort: p.impressions,
@@ -343,6 +344,14 @@ const stripItems = computed(() => [
       :initial-sort="{ columnKey: 'clicks', direction: 'desc' }"
       :empty-text="emptyText"
     >
+      <template #cell-page="{ row }">
+        <span class="flex items-center gap-2">
+          <span class="rh-clip rh-clip-min" :title="String(row.page)">
+            {{ row.page }}
+          </span>
+          <AppNewBadge v-if="row.isNew" />
+        </span>
+      </template>
       <template #cell-clicks="{ row }">
         <RhBarCell
           :value="String(row.clicks)"

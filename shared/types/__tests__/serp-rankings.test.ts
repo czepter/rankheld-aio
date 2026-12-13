@@ -80,6 +80,7 @@ describe("serp-rankings detail DTOs", () => {
     const dto: TrackedKeywordDto = {
       id: "kw_123",
       keyword: "seo tool",
+      addedOn: null,
       device: "desktop",
       locationCode: 2276,
       locationName: "Germany",

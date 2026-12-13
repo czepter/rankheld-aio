@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
+import { addedInPeriod } from "~/utils/added-in-period";
 import { DETAIL_TABLE_CLASS } from "~/utils/detail-format";
+import {
+  normalizeProjectPerformanceFilters,
+  type ProjectPerformanceFilterQuery,
+} from "~/utils/project-performance-filters";
 import { projectPagePath } from "~/utils/project-page-paths";
 
 /* Every member of a SERP group with its latest measurement. */
@@ -29,9 +34,17 @@ const keywordPath = (id: string) =>
     `/project/${props.projectId}/serp-tracking/rankings/${encodeURIComponent(id)}`,
   );
 
+const route = useRoute();
+const period = computed(() =>
+  normalizeProjectPerformanceFilters(
+    route.query as ProjectPerformanceFilterQuery,
+  ),
+);
+
 const rows = computed(() =>
   props.keywords.map((keyword) => ({
     ...keyword,
+    isNew: addedInPeriod(keyword.addedOn, period.value),
     to: keywordPath(keyword.id),
     rankingPageTo: keyword.rankingPage
       ? localePath(projectPagePath(props.projectId, keyword.rankingPage))
@@ -65,13 +78,16 @@ const rows = computed(() =>
       <tbody>
         <tr v-for="row in rows" :key="row.id">
           <td>
-            <NuxtLink
-              :to="row.to"
-              class="block max-w-[140px] truncate hover:underline sm:max-w-[240px]"
-              :title="row.keyword"
-            >
-              {{ row.keyword }}
-            </NuxtLink>
+            <span class="flex items-center gap-2">
+              <NuxtLink
+                :to="row.to"
+                class="block max-w-[140px] truncate hover:underline sm:max-w-[240px]"
+                :title="row.keyword"
+              >
+                {{ row.keyword }}
+              </NuxtLink>
+              <AppNewBadge v-if="row.isNew" />
+            </span>
           </td>
           <td class="text-right">
             {{ row.pending ? "—" : (row.position ?? "—") }}
