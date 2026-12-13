@@ -20,6 +20,7 @@ const queries = (
   rows: [
     {
       id: "kq1",
+      serp: null,
       query: "fotograf jena preise",
       impressions: 3200,
       clicks: 88,
@@ -257,9 +258,11 @@ describe("Striking Distance, Seiten", () => {
 });
 
 describe("Striking Distance, Seite", () => {
-  it("keeps the two tabs in the URL", () => {
+  it("keeps the three tabs in the URL", () => {
     expect(source).toContain('route.query.tab === "seiten"');
     expect(source).toContain('tab: "seiten"');
+    expect(source).toContain('route.query.tab === "serp"');
+    expect(source).toContain('tab: "serp"');
   });
 
   it("applies the 28-day default before the shared filter normalizes", () => {
@@ -273,6 +276,8 @@ describe("Striking Distance, Seite", () => {
     expect(source).toContain(':filters="queryExport"');
     expect(source).toContain('table="page-opportunities"');
     expect(source).toContain(':filters="pageExport"');
+    expect(source).toContain('table="serp-keywords"');
+    expect(source).toContain(':filters="serpExport"');
   });
 });
 
@@ -316,6 +321,7 @@ describe("Striking Distance in English", () => {
         "search-console/opportunities/query": answered({
           positions: [{ date: "2026-12-01", position: 6.3 }],
           pages: [],
+          serpPositions: { desktop: null, mobile: null },
         }),
       },
     );
@@ -387,5 +393,278 @@ describe("Striking Distance below 1280 px", () => {
     await vi.waitFor(() => expect(focus).toHaveBeenCalled());
 
     expect(heading.props.tabindex).toBe("-1");
+  });
+});
+
+/* ── SERP tracking in Striking Distance ──────────────────────────────── */
+
+const device = (
+  position: number | null,
+  change: number | null = null,
+  pending = false,
+) => ({
+  trackedKeywordId: "tk1",
+  position,
+  previousPosition: null,
+  change,
+  pending,
+});
+
+const serpOf = (
+  desktop: ReturnType<typeof device> | null,
+  mobile: ReturnType<typeof device> | null,
+) => ({
+  desktop,
+  mobile,
+  searchVolume: 880,
+  rankingUrl: "https://beispiel.de/preise/",
+  fetchFrequency: "high" as const,
+  lastMeasuredAt: "2026-12-10T05:52:00Z",
+});
+
+const withSerp = (serp: ReturnType<typeof serpOf> | null) => {
+  const data = queries();
+  data.rows[0]!.serp = serp;
+  return data;
+};
+
+describe("Striking Distance, SERP heute", () => {
+  it("shows the tracked position with its change", async () => {
+    const html = await renderQueries(withSerp(serpOf(device(7, 2), null)));
+    expect(html).toContain("SERP heute");
+    expect(html).toContain(">7<");
+    expect(html).toContain("▲ 2");
+    expect(html).not.toContain("Tracken");
+  });
+
+  it("falls back to mobile and marks it", async () => {
+    const html = await renderQueries(withSerp(serpOf(null, device(9))));
+    expect(html).toContain(">9<");
+    expect(html).toContain("Mobil");
+  });
+
+  it("says pending for a keyword without a measurement", async () => {
+    const html = await renderQueries(
+      withSerp(serpOf(device(null, null, true), null)),
+    );
+    expect(html).toContain("ausstehend");
+  });
+
+  it("offers Tracken with the price only where nothing is tracked", async () => {
+    const html = await renderQueries(withSerp(null));
+    expect(html).toContain("Tracken");
+    expect(html).toContain("0,20 $");
+  });
+});
+
+const queryPanel = (
+  serp: ReturnType<typeof serpOf> | null,
+  locale: "de" | "en" = "de",
+) => {
+  const data = withSerp(serp);
+  return renderChance(
+    "ChanceQueryPanel",
+    {
+      projectId: "p1",
+      row: data.rows[0],
+      filterQuery: "country=all",
+      domain: "beispiel.de",
+    },
+    {
+      "search-console/opportunities/query": answered({
+        positions: [{ date: "2026-12-01", position: 6.3 }],
+        pages: [],
+        window,
+        country: "all",
+        serpPositions: { desktop: null, mobile: null },
+      }),
+    },
+    locale,
+  );
+};
+
+describe("Striking Distance, Suchanfrage-Panel und Tracking", () => {
+  it("offers to track a keyword that nobody tracks", async () => {
+    const html = await queryPanel(null);
+    expect(html).toContain("nicht getrackt");
+    expect(html).toContain("Tracken");
+    expect(html).toContain("Erste Messung 0,20 $, danach im Monat etwa 1,20 $");
+  });
+
+  it("offers nothing to track when both devices are tracked", async () => {
+    const html = await queryPanel(serpOf(device(7, 1), device(9)));
+    expect(html).not.toContain("Tracken");
+    expect(html).not.toContain("Mobil tracken");
+    expect(html).not.toContain("Desktop tracken");
+    expect(html).toContain("880");
+    expect(html).toContain("Keyword öffnen");
+  });
+
+  it("offers only mobile where desktop is tracked", async () => {
+    const html = await queryPanel(serpOf(device(7), null));
+    expect(html).toContain("Mobil tracken");
+    expect(html).not.toContain("Desktop tracken");
+    expect(html).not.toContain("Tracken");
+  });
+
+  it("offers only desktop where mobile is tracked", async () => {
+    const html = await queryPanel(serpOf(null, device(9)));
+    expect(html).toContain("Desktop tracken");
+    expect(html).not.toContain("Mobil tracken");
+  });
+
+  it("is English without German leftovers", async () => {
+    const html = await queryPanel(serpOf(device(7), null), "en");
+    expect(html).toContain("Track mobile");
+    expect(germanLeftovers(html)).toEqual([]);
+  });
+});
+
+const pagePanel = (tracked: string[] | null) =>
+  renderChance(
+    "ChancePagePanel",
+    {
+      projectId: "p1",
+      row: pages().rows[0],
+      basis: "engagement_rate",
+      domain: "beispiel.de",
+    },
+    tracked
+      ? {
+          "tracked-keywords": answered({
+            keywords: tracked.map((keyword) => ({ keyword, active: true })),
+          }),
+        }
+      : {},
+  );
+
+describe("Striking Distance, Seiten-Panel und Tracking", () => {
+  it("passes the untracked top queries only, matched like the SERP column", async () => {
+    const html = await pagePanel(["  Hochzeitsfotograf   JENA "]);
+    expect(html).not.toContain("Keyword tracken");
+  });
+
+  it("hides Tracken when every top query is tracked", async () => {
+    const html = await pagePanel(["hochzeitsfotograf jena"]);
+    expect(html).not.toContain("Keyword tracken");
+  });
+
+  it("offers the untracked ones with the price", async () => {
+    const html = await pagePanel(["etwas anderes"]);
+    expect(html).toContain("Keyword tracken");
+    expect(html).toContain("hochzeitsfotograf jena");
+    expect(html).toContain("0,20 $");
+  });
+
+  it("passes only the untracked ones of several top queries", async () => {
+    const row = pages().rows[0]!;
+    row.topQueries.push({
+      query: "hochzeit jena preise",
+      impressions: 900,
+      clicks: 20,
+      position: 8,
+    });
+    const html = await renderChance(
+      "ChancePagePanel",
+      { projectId: "p1", row, basis: "engagement_rate", domain: "beispiel.de" },
+      {
+        "tracked-keywords": answered({
+          keywords: [{ keyword: "Hochzeitsfotograf  Jena", active: true }],
+        }),
+      },
+    );
+    expect(html).toContain("Keyword tracken");
+    expect(html).toMatch(/<track-dialog>Keyword trackenhochzeit jena preise</);
+  });
+
+  it("offers nothing while the tracked list is not known", async () => {
+    expect(await pagePanel(null)).not.toContain("Keyword tracken");
+  });
+});
+
+const serpRow = (over: Record<string, unknown> = {}) => ({
+  key: "foto jena|2276|de",
+  keyword: "foto jena",
+  locationCode: 2276,
+  languageCode: "de",
+  locationName: "Jena,Thuringia,Germany",
+  groupId: null,
+  groupName: null,
+  desktop: device(7, 2),
+  mobile: device(9, -1),
+  searchVolume: 880,
+  bestPosition: 7,
+  rankingUrl: "https://beispiel.de/foto/",
+  rankingPageId: null,
+  fetchFrequency: "high",
+  lastMeasuredAt: "2026-12-10T05:52:00Z",
+  trend: [9, 8, 7],
+  score: 71,
+  demand: { raw: 880, percentile: 0.8, weight: 0.5, points: 40 },
+  value: { raw: null, percentile: null, weight: 0, points: 0, basis: null },
+  reachability: { raw: 0.82, percentile: 0.8, weight: 0.5, points: 31 },
+  valueMissing: true,
+  valueMissingReason: "analytics_not_connected",
+  ...over,
+});
+
+const serpList = (data: Record<string, unknown> | null, status = "success") =>
+  renderChance(
+    "ChancesSerp",
+    {
+      projectId: "p1",
+      domain: "beispiel.de",
+      search: "",
+      device: "",
+      location: "",
+      group: "",
+      sort: "score",
+    },
+    {
+      "search-console/opportunities/serp-keywords": answered(data, status),
+      "search-console/opportunities": answered(queries()),
+    },
+  );
+
+const serpData = (over: Record<string, unknown> = {}) => ({
+  rows: [serpRow()],
+  totalMatches: 1,
+  trackedTotal: 4,
+  locations: [{ code: 2276, name: "Jena,Thuringia,Germany" }],
+  groups: [],
+  lastMeasuredAt: "2026-12-10T05:52:00Z",
+  weights: { demand: 0.7, value: 0, reach: 0.3 },
+  valueBasis: null,
+  analytics: { status: "missing", configured: false },
+  ...over,
+});
+
+describe("Striking Distance, SERP-Keywords", () => {
+  it("lists a tracked keyword with volume, both devices and score", async () => {
+    const html = await serpList(serpData());
+    expect(html).toContain("foto jena");
+    expect(html).toContain("/foto/");
+    expect(html).toContain("880");
+    expect(html).toContain(">7<");
+    expect(html).toContain(">9<");
+    expect(html).toContain("71");
+    expect(html).toContain("1 von 4 getrackten Keywords auf Position 4 bis 20");
+  });
+
+  it("explains an empty band and offers tracking where nothing is tracked", async () => {
+    expect(await serpList(serpData({ rows: [], totalMatches: 0 }))).toContain(
+      "Kein getracktes Keyword auf Position 4 bis 20",
+    );
+    const empty = await serpList(
+      serpData({ rows: [], totalMatches: 0, trackedTotal: 0 }),
+    );
+    expect(empty).toContain("Noch keine Keywords getrackt");
+    expect(empty).toContain("Keywords tracken");
+  });
+
+  it("tells failure from loading", async () => {
+    expect(await serpList(null, "error")).toContain(
+      "Konnte nicht geladen werden",
+    );
   });
 });

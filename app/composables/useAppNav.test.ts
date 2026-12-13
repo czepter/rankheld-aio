@@ -198,7 +198,12 @@ describe("useAppNav German output", () => {
 
     expect(outline(nav)).toEqual([
       ["Übersicht", "/project/p"],
-      ["Maßnahmen", "/project/p/recommendations"],
+      {
+        Maßnahmen: [
+          ["Übersicht", "/project/p/recommendations"],
+          ["Striking Distance", "/project/p/search-console/opportunities"],
+        ],
+      },
       {
         "Search Console": [
           ["Übersicht", "/project/p/search-console"],
@@ -257,16 +262,29 @@ describe("useAppNav German output", () => {
 });
 
 describe("useAppNav Maßnahmen entry", () => {
-  it("is a link right after Übersicht with the recommendations badge", () => {
+  it("is a group right after Übersicht, badge on its overview item", () => {
     const { nav } = setup({ path: "/project/p", project: "p", mode: "real" });
     const [overview, actions] = nav.projectNav.value;
 
     expect(overview).toMatchObject({ kind: "link", exact: true });
     expect(actions).toMatchObject({
-      kind: "link",
-      to: "/project/p/recommendations",
-      badge: "recommendations",
+      kind: "group",
+      key: "recommendations",
+      title: "Maßnahmen",
+      base: "/project/p/recommendations",
     });
+    expect(actions?.kind === "group" && actions.items).toMatchObject([
+      {
+        to: "/project/p/recommendations",
+        label: "Übersicht",
+        exact: true,
+        badge: "recommendations",
+      },
+      {
+        to: "/project/p/search-console/opportunities",
+        label: "Striking Distance",
+      },
+    ]);
   });
 
   it("drops Striking Distance from the Search Console group", () => {
@@ -278,6 +296,24 @@ describe("useAppNav Maßnahmen entry", () => {
     expect(
       group?.kind === "group" && group.items.map((item) => item.to),
     ).not.toContain("/project/p/search-console/opportunities");
+  });
+});
+
+describe("useAppNav Striking Distance route", () => {
+  const at = (path: string) => setup({ path, project: "p", mode: "real" }).nav;
+
+  it.each([
+    "/project/p/recommendations",
+    "/project/p/search-console/opportunities",
+  ])("makes the Maßnahmen group current on %s", (path) => {
+    expect(at(path).currentGroupKey.value).toBe("recommendations");
+  });
+
+  it("keeps the Search Console group and its items inactive there", () => {
+    const nav = at("/project/p/search-console/opportunities");
+    expect(nav.currentGroupKey.value).not.toBe("searchConsole");
+    expect(nav.isActive("/project/p/search-console", true)).toBe(false);
+    expect(nav.isActive("/project/p/search-console/opportunities")).toBe(true);
   });
 });
 

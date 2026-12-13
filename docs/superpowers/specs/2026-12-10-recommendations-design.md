@@ -12,6 +12,7 @@ The API contract is `shared/types/recommendations.ts`. Read it first; this docum
 - **No "Übernehmen", no "Später", no manual done.** A card appears when the data carries it and disappears when it does not. No dismissal table.
 - When every step of a card is done, the card moves to "Umgesetzt" and the effect is measured automatically (28 days before vs after). No annotation is written.
 - "Striking Distance" leaves the Search Console nav group. The page `/search-console/opportunities`, its route and band stay unchanged; it is linked from the "Chancen" header and from the Search Console overview.
+  Update 2026-12-13: it is back as a sub-page of "Maßnahmen".
 - `server/services/performance/attention.ts` and `server/api/projects/[cuid]/attention.get.ts` are removed (no UI calls them); their cases become rules.
 
 ## Page layout
@@ -111,7 +112,7 @@ Services in `server/services/recommendations/` (`compute.ts`, `report.ts`, `rule
 ## Read path and surfaces
 
 - `GET /api/projects/[cuid]/recommendations` → `RecommendationsResponse`; reads only the recommendation tables (plus the project and property lookup). `GET /api/projects/[cuid]/recommendations/count` → `RecommendationsCountResponse` for the sidebar badge.
-- Nav: "Maßnahmen" under "Übersicht" with badge = fix rows + open cards. "Striking Distance" removed from the Search Console group.
+- Nav: "Maßnahmen" under "Übersicht" with badge = fix rows + open cards. "Striking Distance" removed from the Search Console group (update 2026-12-13: back as a sub-page of "Maßnahmen", which is now a foldable group with "Übersicht" and "Striking Distance"; the badge shows on the group while it is folded).
 - Weekly ranking summary mail: section "Diese Woche zuerst" with the top fix row and the top 2 cards (URL, possible clicks, first open step), only when there is something. German and English.
 - MCP: read tool `rankheld_list_recommendations` (`project_cuid`), same payload, same scope as the other project read tools, ownership-checked, in the isolation tests. URLs, titles and queries flagged as external data like other tools do.
 

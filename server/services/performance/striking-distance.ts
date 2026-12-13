@@ -30,6 +30,15 @@ import {
 } from "#server/services/performance/striking-distance-helpers";
 import type { Actor } from "#server/services/context";
 import { requireOwnedProject } from "#server/services/projects/ownership";
+import {
+  loadTrackedMarkets,
+  serpPositionsOf,
+} from "#server/services/performance/serp-tracking";
+import {
+  marketsByQuery,
+  toSerp,
+} from "#server/services/performance/serp-tracking-helpers";
+import { projectDomain } from "#server/services/serp/constants";
 import { withDbRetry } from "#server/utils/db-retry";
 import type {
   StrikingDistanceQueryDetail,
@@ -63,7 +72,7 @@ type AnalyticsSourceRow = Awaited<
  * take the same share off all scores. A connection that needs a new grant
  * still counts with the stored data.
  */
-async function landingValuesOf(
+export async function landingValuesOf(
   source: AnalyticsSourceRow,
   window: StrikingDistanceWindow,
 ): Promise<LandingValues | null> {
@@ -216,14 +225,31 @@ export async function getProjectStrikingDistance(
     .slice(0, STRIKING_DISTANCE_LIMIT)
     .slice(offset, offset + limit);
 
-  const idByNormalizedQuery = await keywordQueryRepo.cuidsByNormalizedQueries(
-    project.id,
-    page.map((row) => normalizeProjectKeywordQuery(row.query)),
+  const [idByNormalizedQuery, tracked] = await Promise.all([
+    keywordQueryRepo.cuidsByNormalizedQueries(
+      project.id,
+      page.map((row) => normalizeProjectKeywordQuery(row.query)),
+    ),
+    loadTrackedMarkets({
+      id: project.id,
+      domain: projectDomain(project.rootUrl),
+    }),
+  ]);
+  const serpByNormalizedQuery = new Map(
+    [...marketsByQuery(tracked.markets)].map(([query, market]) => [
+      query,
+      toSerp(market),
+    ]),
   );
 
   return {
     ...empty,
-    rows: shapeRows({ rows: page, values, idByNormalizedQuery }),
+    rows: shapeRows({
+      rows: page,
+      values,
+      idByNormalizedQuery,
+      serpByNormalizedQuery,
+    }),
     totalMatches: matches.length,
     weights: strikingDistanceWeights(values !== null),
     valueBasis: values?.valueBasis ?? null,
@@ -260,12 +286,13 @@ export async function getStrikingDistanceQueryDetail(
     positions: [],
     pages: [],
     pageAttributionCountryScope: "all",
+    serpPositions: { desktop: null, mobile: null },
   };
 
   if (!resolved) return base;
 
   const { window } = resolved;
-  const [dayRows, pageRows] = await withDbRetry(() =>
+  const [dayRows, pageRows, serpPositions] = await withDbRetry(() =>
     Promise.all([
       gscDailyQueryRepo.queryDetailTrendRows(
         propertyIds,
@@ -279,6 +306,11 @@ export async function getStrikingDistanceQueryDetail(
         window.startDate,
         window.endDate,
         [queryText],
+      ),
+      serpPositionsOf(
+        { id: project.id, domain: projectDomain(project.rootUrl) },
+        queryText,
+        window,
       ),
     ]),
   );
@@ -294,5 +326,6 @@ export async function getStrikingDistanceQueryDetail(
         position: Math.round(Number(row.position) * 100) / 100,
       }))
       .sort(compareQueryPages),
+    serpPositions,
   };
 }

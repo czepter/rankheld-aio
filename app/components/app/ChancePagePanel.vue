@@ -7,7 +7,9 @@ import {
 } from "~/utils/prototype-format";
 import { pageParts } from "~/utils/search-chances";
 import type { SearchOpportunityRow } from "~~/shared/types/search-opportunities";
+import type { TrackedKeywordListResponse } from "~~/shared/types/serp-rankings";
 import type { OpportunityValueBasis } from "~~/shared/utils/opportunity-score";
+import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 
 const props = defineProps<{
   projectId: string;
@@ -23,6 +25,25 @@ const parts = computed(() =>
 const path = computed(() =>
   displayProjectRelativeUrl(props.row.pageUrl, props.domain),
 );
+
+/* Only what is not tracked yet is offered, matched like the SERP column. */
+const { data: trackedList, refresh: refreshTracked } =
+  useSectionResource<TrackedKeywordListResponse>(
+    props.projectId,
+    "tracked-keywords",
+  );
+const untracked = computed(() => {
+  if (!trackedList.value) return [];
+  const known = new Set(
+    trackedList.value.keywords
+      .filter((entry) => entry.active)
+      .map((entry) => normalizeSerpKeyword(entry.keyword)),
+  );
+  return props.row.topQueries
+    .map((entry) => entry.query)
+    .filter((query) => !known.has(normalizeSerpKeyword(query)));
+});
+const price = useTrackEstimate(props.projectId, untracked);
 
 const noteOpen = ref(false);
 useReturnFocus(noteOpen);
@@ -117,12 +138,18 @@ defineExpose({
     </div>
 
     <div class="mt-5 flex flex-wrap items-center gap-2">
-      <AppTrackKeywordDialog
-        :project-id="projectId"
-        :initial-keywords="row.topQueries.map((entry) => entry.query)"
-        :trigger-label="$t('chances.track')"
-        trigger-variant="secondary"
-      />
+      <template v-if="untracked.length">
+        <AppTrackKeywordDialog
+          :project-id="projectId"
+          :initial-keywords="untracked"
+          :trigger-label="$t('chances.track')"
+          trigger-variant="secondary"
+          @tracked="refreshTracked()"
+        />
+        <span v-if="price.first.value" class="text-[12.5px] text-fg-2">{{
+          price.first.value
+        }}</span>
+      </template>
       <RhButton variant="secondary" @click="noteOpen = true">
         {{ $t("chances.note") }}
       </RhButton>

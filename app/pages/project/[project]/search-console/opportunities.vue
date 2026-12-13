@@ -3,6 +3,7 @@ import {
   activeGscPeriod,
   gscPeriodRange,
   periodText,
+  stampText,
   type GscPeriod,
 } from "~/utils/gsc-period";
 import { displayDomain } from "~/utils/prototype-format";
@@ -17,6 +18,7 @@ import type {
   GscCountriesResponse,
 } from "~~/shared/types/gsc-brand";
 import type { StrikingDistanceResponse } from "~~/shared/types/striking-distance";
+import { SERP_KEYWORD_SORTS } from "~~/shared/utils/serp-keyword-score";
 import { countryName } from "~~/shared/utils/country-names";
 import {
   STRIKING_DISTANCE_SORTS,
@@ -47,7 +49,11 @@ const domain = computed(() => displayDomain(project.value?.domain ?? ""));
 useHead({ title: () => t("opportunities.title") });
 
 const tab = computed(() =>
-  route.query.tab === "seiten" ? "pages" : "queries",
+  route.query.tab === "seiten"
+    ? "pages"
+    : route.query.tab === "serp"
+      ? "serp"
+      : "queries",
 );
 
 /* ── Filters of the queries tab, all in the URL ──────────────────────── */
@@ -168,7 +174,16 @@ const hasBrandTerms = computed(
 
 /* ── Header ──────────────────────────────────────────────────────────── */
 
+const serpMeasured = ref<string | null>(null);
+
 const description = computed(() => {
+  if (tab.value === "serp") {
+    return serpMeasured.value
+      ? t("chances.serp.lastMeasured", {
+          date: stampText(serpMeasured.value, locale.value).split(",")[0],
+        })
+      : undefined;
+  }
   if (tab.value !== "queries") return undefined;
   const { window, comparisonWindow } = data.value ?? {};
   if (!window || !comparisonWindow) return undefined;
@@ -186,6 +201,17 @@ const queryExport = computed(() => ({
   ...requestFilters.value,
   ...(search.value.trim() ? { search: search.value.trim() } : {}),
 }));
+const serpSearch = ref("");
+const serpDevice = ref("");
+const serpLocation = ref("");
+const serpGroup = ref("");
+const serpSort = ref<string>(SERP_KEYWORD_SORTS[0]);
+const serpExport = computed(() => ({
+  ...(serpDevice.value ? { device: serpDevice.value } : {}),
+  ...(serpLocation.value ? { location: Number(serpLocation.value) } : {}),
+  ...(serpGroup.value ? { group: serpGroup.value } : {}),
+  ...(serpSearch.value.trim() ? { search: serpSearch.value.trim() } : {}),
+}));
 const pageExport = computed(() => ({
   valueMissing: mapping.value === "missing",
   ...(pageSearch.value.trim() ? { search: pageSearch.value.trim() } : {}),
@@ -193,6 +219,7 @@ const pageExport = computed(() => ({
 
 const tabs = computed(() => [
   { key: "queries", label: t("chances.tabs.queries"), tab: undefined },
+  { key: "serp", label: t("chances.tabs.serp"), tab: "serp" },
   { key: "pages", label: t("chances.tabs.pages"), tab: "seiten" },
 ]);
 </script>
@@ -219,6 +246,14 @@ const tabs = computed(() => [
             table="striking-distance"
             :filters="queryExport"
             :sort="{ key: sort, direction: 'desc' }"
+          />
+        </div>
+        <div v-else-if="tab === 'serp'" class="hidden md:block">
+          <RhExportMenu
+            :project-id="projectId"
+            table="serp-keywords"
+            :filters="serpExport"
+            :sort="{ key: serpSort, direction: 'desc' }"
           />
         </div>
         <div v-else class="hidden md:block">
@@ -270,6 +305,18 @@ const tabs = computed(() => [
         :period="period"
         @filter="change"
         @retry="refresh()"
+        @tracked="refresh()"
+      />
+      <AppChancesSerp
+        v-else-if="tab === 'serp'"
+        v-model:search="serpSearch"
+        v-model:device="serpDevice"
+        v-model:location="serpLocation"
+        v-model:group="serpGroup"
+        v-model:sort="serpSort"
+        :project-id="projectId"
+        :domain="domain"
+        @measured="serpMeasured = $event"
       />
       <AppChancesPages
         v-else

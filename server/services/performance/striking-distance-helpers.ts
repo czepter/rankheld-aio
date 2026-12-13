@@ -7,6 +7,7 @@ import { subtractDaysIso } from "#server/utils/date-window";
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
 import type {
   StrikingDistanceRow,
+  StrikingDistanceSerp,
   StrikingDistanceValueMissingReason,
   StrikingDistanceWindow,
 } from "~~/shared/types/striking-distance";
@@ -309,6 +310,8 @@ export function shapeRows(input: {
   rows: readonly ScoredStrikingQuery[];
   values: LandingValues | null;
   idByNormalizedQuery: Map<string, string>;
+  /** The tracked keyword of a query, by normalised text; absent: not tracked. */
+  serpByNormalizedQuery?: Map<string, StrikingDistanceSerp>;
 }): StrikingDistanceRow[] {
   const weights = strikingDistanceWeights(input.values !== null);
   const part = <TRaw>(
@@ -351,6 +354,10 @@ export function shapeRows(input: {
       reachability: part(round(row.reachRaw, 4), row.reachPct, weights.reach),
       valueMissing: row.valueRaw === null,
       valueMissingReason: row.valueMissingReason,
+      serp:
+        input.serpByNormalizedQuery?.get(
+          normalizeProjectKeywordQuery(row.query),
+        ) ?? null,
     };
   });
 }

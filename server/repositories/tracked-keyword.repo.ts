@@ -452,6 +452,37 @@ export async function searchByProject(
     .limit(limit);
 }
 
+/**
+ * The active trackings of one keyword text of a project, one per device and
+ * market, with the unit they are measured as. `normalizedKeyword` is the
+ * normalised text (`normalizeSerpKeyword`), the same one Search Console
+ * queries are matched with. Newest first, so a caller that needs one per
+ * device takes the first it sees.
+ */
+export async function listActiveUnitsByNormalizedKeyword(
+  projectId: number,
+  normalizedKeyword: string,
+) {
+  return db
+    .select({
+      id: trackedKeywords.cuid,
+      keyword: trackedKeywords.keyword,
+      device: serpKeywords.device,
+      locationCode: serpKeywords.locationCode,
+      languageCode: serpKeywords.languageCode,
+    })
+    .from(trackedKeywords)
+    .innerJoin(serpKeywords, eq(trackedKeywords.serpKeywordId, serpKeywords.id))
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        eq(trackedKeywords.normalizedKeyword, normalizedKeyword),
+        eq(trackedKeywords.active, true),
+      ),
+    )
+    .orderBy(desc(trackedKeywords.createdAt), desc(trackedKeywords.id));
+}
+
 /** Active trackings over the given projects. */
 export async function countActiveByProjectIds(
   projectIds: number[],
