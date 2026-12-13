@@ -141,7 +141,9 @@ export function syncEventText(
       return { title: word(message.code), detail: null };
     case "backfill_done":
       return {
-        title: word(message.code, { level: message.params.level }),
+        title: word(message.code, {
+          level: syncLevelName(message.params.level, t),
+        }),
         detail: counted("rows", message.params.rows),
       };
     case "incremental_done":

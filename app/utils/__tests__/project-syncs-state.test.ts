@@ -157,8 +157,8 @@ describe("sync log entry texts", () => {
       ],
       [
         { code: "backfill_done", params: { level: "daily_page", rows: 12345 } },
-        ["Backfill daily_page abgeschlossen", "12.345 Zeilen"],
-        ["Backfill daily_page completed", "12,345 rows"],
+        ["Backfill Seiten abgeschlossen", "12.345 Zeilen"],
+        ["Backfill Pages completed", "12,345 rows"],
       ],
       [
         { code: "incremental_done", params: { rows: 1 } },

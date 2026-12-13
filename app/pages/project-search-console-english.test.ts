@@ -406,7 +406,7 @@ describe("Search Console in English", () => {
       '"label":"Queries"',
       "Backfill queued",
       "GSC incremental sync queued",
-      "Backfill daily_query completed",
+      "Backfill Queries completed",
       "1,234 rows",
       "GSC incremental sync completed",
       '"detail":"1 row"',
