@@ -53,7 +53,7 @@ async function defaultReleaseNotification(key: string): Promise<void> {
 
 function reconnectLink(baseUrl: string, projectCuid: string) {
   const trimmedBase = baseUrl.replace(/\/+$/, "");
-  return `${trimmedBase}/project/${encodeURIComponent(projectCuid)}/settings/integrations`;
+  return `${trimmedBase}/project/${encodeURIComponent(projectCuid)}/settings/analytics`;
 }
 
 export function gaNotificationKey(gaConnectionId: number) {
