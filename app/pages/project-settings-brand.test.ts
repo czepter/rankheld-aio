@@ -39,12 +39,7 @@ type Sent = { method?: string; body?: unknown };
 
 async function mount(
   rules: BrandRulesResponse | null = saved,
-  {
-    render = true,
-    status = "success",
-    previewStatus = status,
-    locale = "de",
-  } = {},
+  { render = true, status = "success", previewStatus = "", locale = "de" } = {},
 ) {
   const t = locale === "en" ? englishT : germanT;
   const sent: { url: string; options: Sent }[] = [];
@@ -72,7 +67,7 @@ async function mount(
       const isPreview = key.startsWith("brand-rules-preview");
       return {
         data: vue.ref(isPreview ? await load() : rules),
-        status: vue.ref(isPreview ? previewStatus : status),
+        status: vue.ref((isPreview && previewStatus) || status),
       };
     },
   };
