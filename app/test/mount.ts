@@ -9,6 +9,9 @@ export type TestNode = {
   children: TestNode[];
   parent: TestNode | null;
   focus: () => void;
+  /** `v-model` on a native field listens here; a test calls the props instead. */
+  addEventListener: () => void;
+  getRootNode: () => object;
 };
 
 const node = (tag: string, text = ""): TestNode => ({
@@ -18,6 +21,8 @@ const node = (tag: string, text = ""): TestNode => ({
   children: [],
   parent: null,
   focus: () => {},
+  addEventListener: () => {},
+  getRootNode: () => ({}),
 });
 
 const remove = (child: TestNode) => {

@@ -17,6 +17,7 @@ import { describeIntegration, withCleanDb } from "#server/test/harness";
 import {
   clearProviderRedis,
   createFakeProvider,
+  DEFAULT_HISTORY,
 } from "#server/test/backlinks-fake-provider";
 
 const { setProjectSpendLimit } =
@@ -741,6 +742,41 @@ describeIntegration("backlink overview", () => {
         expect(await db.select().from(researchSearches)).toHaveLength(
           searchesBefore.length,
         );
+      });
+    });
+
+    it("reopens every stored month with fullHistory, without a call", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await setup();
+        fake.historyItems = [
+          { ...DEFAULT_HISTORY[0]!, date: "2020-03-31 00:00:00 +00:00" },
+          ...DEFAULT_HISTORY,
+        ];
+        await backlinks.getBacklinkOverview(owner.id, project.cuid, {
+          target: "example.org",
+        });
+        const sentBefore = fake.sent.length;
+        const input = { target: "example.org" };
+
+        const year = await backlinks.reopenBacklinkOverview(
+          owner.id,
+          project.cuid,
+          input,
+        );
+        const whole = await backlinks.reopenBacklinkOverview(
+          owner.id,
+          project.cuid,
+          { ...input, fullHistory: true },
+        );
+
+        expect(year.history?.points).toHaveLength(3);
+        expect(whole.history?.points.map((p) => p.month)).toEqual([
+          "2020-03",
+          "2026-10",
+          "2026-11",
+          "2026-12",
+        ]);
+        expect(fake.sent).toHaveLength(sentBefore);
       });
     });
 

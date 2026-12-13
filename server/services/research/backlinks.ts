@@ -374,6 +374,7 @@ function historyResult(
   r: BacklinkResolved,
   source: HistorySource,
   searchCuid: string | null,
+  fullHistory = false,
 ): BacklinkHistoryResult {
   // The request asks for everything since the fixed start day (so the cache
   // key never moves); the view shows the last months only, counted from the day
@@ -382,9 +383,9 @@ function historyResult(
     source.fetchedAt,
     BACKLINK_HISTORY_MONTHS,
   ).slice(0, 7);
-  const points = source.data.points.filter(
-    (point) => point.month >= firstMonth,
-  );
+  const points = fullHistory
+    ? source.data.points
+    : source.data.points.filter((point) => point.month >= firstMonth);
   const hasData = points.some(
     (point) => (point.backlinks ?? 0) > 0 || (point.referringDomains ?? 0) > 0,
   );
@@ -593,7 +594,8 @@ async function runBacklinkOverview(
 
 /**
  * Reopens a search from what was paid for, also after the cache time (then the
- * part says `stale`): reads stored answers only (`peek`), so it makes no
+ * part says `stale`; `fullHistory` shows every stored month instead of the last
+ * twelve): reads stored answers only (`peek`), so it makes no
  * request, writes no ledger entry and needs no credentials. A part whose answer
  * is not stored any more is `expired` in `missing`; nothing is ever paid for
  * here, and no snapshot is written. `touch: false` for a read that is not a
@@ -602,7 +604,7 @@ async function runBacklinkOverview(
 export async function reopenBacklinkOverview(
   actor: Actor,
   projectCuid: string,
-  input: BacklinkSummaryInput,
+  input: BacklinkSummaryInput & { fullHistory?: boolean },
   options: { touch?: boolean } = {},
 ): Promise<BacklinkOverviewResult> {
   const r = await resolveBacklinkRequest(actor, projectCuid, input);
@@ -651,7 +653,7 @@ export async function reopenBacklinkOverview(
         })
       : null,
     history: historyHit
-      ? historyResult(r, asCached(historyHit), searchCuid)
+      ? historyResult(r, asCached(historyHit), searchCuid, input.fullHistory)
       : null,
     missing,
     costUsd: shownUsd(r, 0),
