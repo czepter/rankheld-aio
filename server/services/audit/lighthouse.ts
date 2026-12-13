@@ -233,7 +233,12 @@ function viewOfMeasurement(row: AuditLighthouseRunListed) {
     scores: measured ? scoresOf(row) : null,
     metrics: measured ? metricsOf(row) : null,
     ratings: measured ? ratingsOf(metricsOf(row)) : {},
-    failedAudits: groupByCategory(measured ? (row.failedAudits ?? []) : []),
+    // `null`: measured, but the audits were not stored. Not the same as none.
+    failedAudits: !measured
+      ? []
+      : row.failedAudits
+        ? groupByCategory(row.failedAudits)
+        : null,
   };
 }
 

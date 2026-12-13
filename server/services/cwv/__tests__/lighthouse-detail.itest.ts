@@ -555,4 +555,78 @@ describeIntegration("Lighthouse detail", () => {
     ).id;
     expect(await pagesDueForDesktop(second.id, [foreign])).toEqual([foreign]);
   });
+  it("lists the latest runs, failed ones included", async () => {
+    await makeCwvRun({
+      pageId,
+      projectId,
+      device: "mobile",
+      capturedAt: daysAgo(5),
+      lcp: 2,
+      performanceScore: 90,
+    });
+    await makeCwvRun({
+      pageId,
+      projectId,
+      device: "mobile",
+      capturedAt: daysAgo(1),
+      errorMessage: "timeout",
+      runDurationMs: 150_000,
+    });
+
+    const { history } = await getPageLighthouse(
+      userId,
+      projectCuid,
+      pageCuid,
+      "mobile",
+    );
+
+    expect(history).toMatchObject([
+      {
+        performanceScore: null,
+        errorMessage: "timeout",
+        runDurationMs: 150_000,
+      },
+      { performanceScore: 90, lcp: 2, errorMessage: null },
+    ]);
+  });
+
+  it("exports both devices in one file, each finding once", async () => {
+    for (const device of ["mobile", "desktop"] as const) {
+      await recordCwvRun({
+        pageId,
+        projectId,
+        device,
+        metrics: { ...emptyMetrics, lcp: 2 },
+        scores: { ...emptyScores, performanceScore: 60 },
+        failedAudits: [
+          audit("unused-javascript", "performance", 300),
+          ...(device === "mobile"
+            ? [audit("meta-description", "seo", null)]
+            : []),
+        ],
+        lighthouseVersion: "13.7.0",
+        runDurationMs: 1_000,
+      });
+    }
+
+    const result = await exportPageLighthouse(userId, projectCuid, pageCuid, {
+      device: "both",
+    });
+    const file = JSON.parse(result.body);
+
+    expect(result.fileName).not.toContain("mobile");
+    expect(Object.keys(file.devices)).toEqual(["mobile", "desktop"]);
+    expect(file.devices.desktop).toMatchObject({
+      lighthouseVersion: "13.7.0",
+      auditsAvailable: true,
+    });
+    expect(file.audits).toMatchObject([
+      {
+        id: "unused-javascript",
+        mobile: { savingsMs: 300 },
+        desktop: { savingsMs: 300 },
+      },
+      { id: "meta-description", desktop: null },
+    ]);
+  });
 });

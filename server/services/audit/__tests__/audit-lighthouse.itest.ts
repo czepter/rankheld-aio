@@ -372,6 +372,26 @@ describeIntegration("audit Lighthouse", () => {
         runDurationMs: 150_000,
       },
     ]);
+
+    // Not measured has no findings; measured without stored ones has none to
+    // show, which is not the same.
+    expect(view.pages[0]!.desktop!.failedAudits).toEqual([]);
+    const third = (await lighthouseRepo.listByRun(runId))[2]!;
+    await lighthouse.recordMeasurement(
+      third.id,
+      runId,
+      { performanceScore: 70, lighthouseVersion: "13.7.0", runDurationMs: 1 },
+      publish,
+    );
+    const again = await lighthouse.getAuditLighthouse(
+      userId,
+      projectCuid,
+      runCuid,
+    );
+    const stored = again.pages
+      .flatMap((page) => [page.mobile, page.desktop])
+      .find((one) => one?.id === third.cuid);
+    expect(stored).toMatchObject({ status: "done", failedAudits: null });
   });
 
   it("exports the failed audits of one category, and the payload without screenshots", async () => {

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getPageLighthouse } from "#server/services/cwv/lighthouse-detail";
 import { auth } from "#server/utils/auth";
 import { handleServiceError } from "#server/utils/service-error-http";
+import { isBrowserlessConfigured } from "#server/workers/lib/browserless";
 
 const querySchema = z.object({
   device: z.enum(["mobile", "desktop"]).default("mobile"),
@@ -23,12 +24,14 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    return await getPageLighthouse(
+    const result = await getPageLighthouse(
       session.user.id,
       cuid,
       slug,
       query.data.device,
     );
+    // Without the measuring service nothing will ever be measured.
+    return { ...result, serviceConfigured: isBrowserlessConfigured() };
   } catch (error) {
     handleServiceError(error);
   }

@@ -456,6 +456,28 @@ export async function findLatestFailed(
   return rows[0] ?? null;
 }
 
+/** A page's latest runs of one device, failed ones included, newest first. */
+export async function listRecentForPageDevice(
+  projectId: number,
+  pageId: number,
+  device: string,
+  limit: number,
+): Promise<CwvRunRow[]> {
+  const rows = await db
+    .select()
+    .from(cwvRuns)
+    .where(
+      and(
+        eq(cwvRuns.projectId, projectId),
+        eq(cwvRuns.pageId, pageId),
+        eq(cwvRuns.device, device),
+      ),
+    )
+    .orderBy(desc(cwvRuns.capturedAt))
+    .limit(limit);
+  return rows.map(hideLabInp);
+}
+
 /**
  * Of these pages, the ones without a successful run for the device since
  * `since`: those are due for a measurement.
