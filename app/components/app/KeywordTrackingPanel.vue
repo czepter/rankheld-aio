@@ -52,7 +52,7 @@ const statusHint = computed(() => {
   if (!active.value) return t("serp.detail.tracking.pausedHint");
   if (props.detail.lastMeasuredAt) {
     return t("serp.detail.tracking.lastMeasured", {
-      date: formatDateTime(props.detail.lastMeasuredAt),
+      date: formatDateTime(props.detail.lastMeasuredAt, locale.value),
     });
   }
   return t(

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { localeTag } from "~/utils/locale-tag";
+import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { formatInt } from "~/utils/prototype-format";
 import {
   canStartSync,
@@ -17,6 +19,7 @@ definePageMeta({
   title: "Search Console",
 });
 
+const { t, locale } = useI18n();
 const route = useRoute();
 const projectId = route.params.project as string;
 const { events: projectEvents, error: eventsError } =
@@ -71,7 +74,7 @@ onBeforeUnmount(() => {
 const connectedProperty = computed(() => data.value.property);
 
 const formatReauthDate = (iso: string) =>
-  new Date(iso).toLocaleDateString("de-DE", {
+  new Date(iso).toLocaleDateString(localeTag(locale.value), {
     year: "numeric",
     month: "long",
     day: "numeric",
@@ -106,7 +109,9 @@ const connectedAccount = computed(
 
 const lastActivityText = computed(() =>
   data.value.lastActivity
-    ? new Date(data.value.lastActivity.createdAt).toLocaleString("de-DE")
+    ? new Date(data.value.lastActivity.createdAt).toLocaleString(
+        localeTag(locale.value),
+      )
     : null,
 );
 
@@ -122,83 +127,108 @@ const DOT_CLASS: Record<Tone, string> = {
 const statusKpi = computed<{ tone: Tone; label: string; note: string }>(() => {
   const { backfill } = data.value;
   const done = backfill.levels.filter((l) => l.status === "completed").length;
-  const progress = `${done} von ${backfill.levels.length} Ebenen`;
+  const progress = t("searchConsole.sync.progress", {
+    done,
+    total: backfill.levels.length,
+  });
   const last = lastActivityText.value
-    ? `letzter Sync ${lastActivityText.value}`
-    : "noch keine Aktivität";
+    ? t("searchConsole.sync.lastSync", { time: lastActivityText.value })
+    : t("searchConsole.sync.noActivity");
+  const state = (key: string) => t(`searchConsole.sync.state.${key}`);
   if (connectedProperty.value?.reauthRequiredAt) {
-    return { tone: "warn", label: "Zugriff abgelaufen", note: last };
+    return { tone: "warn", label: state("expired"), note: last };
   }
   switch (backfill.status) {
     case "completed":
-      return { tone: "ok", label: "Aktuell", note: last };
+      return { tone: "ok", label: state("current"), note: last };
     case "running":
     case "queued":
-      return { tone: "blue", label: "Backfill läuft", note: progress };
+      return { tone: "blue", label: state("backfill"), note: progress };
     case "failed":
-      return { tone: "bad", label: "Fehlgeschlagen", note: last };
+      return { tone: "bad", label: state("failed"), note: last };
     default:
-      return { tone: "neutral", label: "Nicht gestartet", note: last };
+      return { tone: "neutral", label: state("notStarted"), note: last };
   }
 });
 
 // What is stored; before the first import, what is about to be fetched.
 const rangeKpi = computed(() => {
   const { backfill } = data.value;
-  const stored = storedDataRange(backfill.levels);
+  const stored = storedDataRange(backfill.levels, t);
+  const planned = connectedProperty.value?.backfillMonths ?? 0;
   const from = stored?.firstDate ?? backfill.plannedStartDate;
   const to = stored?.lastDate ?? backfill.plannedEndDate;
   return {
     value:
       stored?.length ??
-      `${formatInt(connectedProperty.value?.backfillMonths ?? 0)} Monate`,
+      t(
+        "searchConsole.sync.months",
+        { count: formatInt(planned, locale.value) },
+        planned,
+      ),
     note:
-      from && to ? `${formatSyncDate(from)} bis ${formatSyncDate(to)}` : "-",
+      from && to
+        ? t("searchConsole.sync.range", {
+            from: formatSyncDate(from, locale.value),
+            to: formatSyncDate(to, locale.value),
+          })
+        : "-",
   };
 });
 const quotaValue = computed(() =>
   data.value.quota
-    ? `${formatInt(data.value.quota.remaining)} / ${formatInt(data.value.quota.limit)}`
+    ? `${formatInt(data.value.quota.remaining, locale.value)} / ${formatInt(data.value.quota.limit, locale.value)}`
     : "-",
 );
 const quotaNote = computed(() =>
   data.value.quota
-    ? `Reset ${new Date(data.value.quota.resetAt).toLocaleString("de-DE")}`
+    ? t("searchConsole.sync.reset", {
+        time: new Date(data.value.quota.resetAt).toLocaleString(
+          localeTag(locale.value),
+        ),
+      })
     : "-",
 );
 
 const levelRows = computed(() =>
-  data.value.backfill.levels.map((level) => ({
-    label: level.label,
-    status: syncLevelChip(level.status, level.percentComplete).label,
-    chipTone: syncLevelChip(level.status, level.percentComplete).tone,
-    rows: formatInt(level.rowsSynced),
-    coverage:
-      level.firstDate && level.lastDate
-        ? `${formatSyncDate(level.firstDate)} – ${formatSyncDate(level.lastDate)}`
-        : "-",
-  })),
+  data.value.backfill.levels.map((level) => {
+    const chip = syncLevelChip(level.status, level.percentComplete, t);
+    return {
+      label: level.label,
+      status: chip.label,
+      chipTone: chip.tone,
+      rows: formatInt(level.rowsSynced, locale.value),
+      rowsSort: level.rowsSynced,
+      coverage:
+        level.firstDate && level.lastDate
+          ? `${formatSyncDate(level.firstDate, locale.value)} – ${formatSyncDate(level.lastDate, locale.value)}`
+          : "-",
+    };
+  }),
 );
+/* The English number format is not one the table can sort. */
+const levelSortValue = (row: Record<string, TableCellValue>, key: string) =>
+  key === "rows" ? row.rowsSort : undefined;
 const chipToneOf = (row: Record<string, unknown>) =>
   row.chipTone as SyncLevelChip["tone"];
 const backfillEmptyText = computed(() => {
-  if (pending.value) return "Backfill-Daten werden geladen.";
+  if (pending.value) return t("searchConsole.sync.backfillLoading");
   return overviewFailed.value
-    ? "Backfill-Daten konnten nicht geladen werden."
-    : "Noch keine Backfill-Daten vorhanden.";
+    ? t("searchConsole.sync.backfillFailed")
+    : t("searchConsole.sync.backfillEmpty");
 });
 const logRows = computed(() =>
   logItems.value.map((event) => ({
-    time: new Date(event.createdAt).toLocaleString("de-DE"),
+    time: new Date(event.createdAt).toLocaleString(localeTag(locale.value)),
     title: event.title,
     detail: event.detail ?? "-",
   })),
 );
 const logEmptyText = computed(() => {
-  if (pending.value) return "Sync-Ereignisse werden geladen.";
+  if (pending.value) return t("searchConsole.sync.eventsLoading");
   return overviewFailed.value
-    ? "Sync-Ereignisse konnten nicht geladen werden."
-    : "Noch keine Sync-Ereignisse protokolliert.";
+    ? t("searchConsole.sync.eventsFailed")
+    : t("searchConsole.sync.eventsEmpty");
 });
 
 const loadOlderEvents = async () => {
@@ -232,7 +262,7 @@ const startSync = async () => {
     await $fetch(`/api/projects/${encodeURIComponent(projectId)}/gsc-sync`, {
       method: "POST",
     });
-    syncMessage.value = "Sync gestartet.";
+    syncMessage.value = t("searchConsole.sync.started");
     await refresh();
   } catch (error) {
     const message =
@@ -241,8 +271,8 @@ const startSync = async () => {
         : undefined;
     syncError.value =
       message === "No Google Search Console property connected"
-        ? "Keine GSC-Property verbunden."
-        : (message ?? "Sync konnte nicht gestartet werden.");
+        ? t("searchConsole.sync.noProperty")
+        : (message ?? t("searchConsole.sync.startFailed"));
   } finally {
     syncPending.value = false;
   }
@@ -259,15 +289,14 @@ const disconnectGsc = async () => {
       method: "DELETE",
     });
     disconnectDialogOpen.value = false;
-    syncMessage.value = "GSC-Verbindung gelöscht.";
+    syncMessage.value = t("searchConsole.sync.disconnected");
     await refresh();
   } catch (error) {
     const message =
       error && typeof error === "object" && "data" in error
         ? (error as { data?: { message?: string } }).data?.message
         : undefined;
-    disconnectError.value =
-      message ?? "GSC-Verbindung konnte nicht gelöscht werden.";
+    disconnectError.value = message ?? t("searchConsole.sync.disconnectFailed");
   } finally {
     disconnectPending.value = false;
   }
@@ -286,7 +315,9 @@ const disconnectGsc = async () => {
             {{ connectedProperty.propertyUrl }}
           </p>
           <p v-if="connectedAccount" class="mt-0.5 truncate text-sm text-fg-2">
-            über {{ connectedAccount }}
+            {{
+              $t("searchConsole.sync.account", { account: connectedAccount })
+            }}
           </p>
         </template>
       </div>
@@ -298,11 +329,15 @@ const disconnectGsc = async () => {
           @click="startSync"
         >
           <Icon name="lucide:refresh-cw" class="size-4" aria-hidden="true" />
-          Jetzt synchronisieren
+          {{ $t("searchConsole.sync.now") }}
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button variant="outline" size="icon" aria-label="Weitere Aktionen">
+            <Button
+              variant="outline"
+              size="icon"
+              :aria-label="$t('searchConsole.sync.moreActions')"
+            >
               <Icon name="lucide:ellipsis" class="size-4" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
@@ -310,7 +345,7 @@ const disconnectGsc = async () => {
             <DropdownMenuItem v-if="showReconnectAction" as-child>
               <a :href="oauthStartHref">
                 <Icon name="lucide:key-round" class="size-3.5" />
-                Verbindung erneuern
+                {{ $t("searchConsole.sync.renew") }}
               </a>
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -318,7 +353,7 @@ const disconnectGsc = async () => {
               @select="disconnectDialogOpen = true"
             >
               <Icon name="lucide:unlink" class="size-3.5" />
-              Verbindung trennen
+              {{ $t("searchConsole.sync.disconnect") }}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -344,16 +379,17 @@ const disconnectGsc = async () => {
       class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-bg px-4 py-3"
     >
       <p class="text-sm text-amber">
-        Der Zugriff auf Google Search Console ist seit
-        {{ formatReauthDate(connectedProperty.reauthRequiredAt) }}
-        widerrufen oder abgelaufen. Die Synchronisierung ist gestoppt, bis die
-        Verbindung erneuert wird.
+        {{
+          $t("searchConsole.sync.expiredSince", {
+            date: formatReauthDate(connectedProperty.reauthRequiredAt),
+          })
+        }}
       </p>
       <a
         :href="oauthStartHref"
         class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10"
       >
-        Neu verbinden
+        {{ $t("searchConsole.sync.reconnect") }}
       </a>
     </div>
 
@@ -364,7 +400,9 @@ const disconnectGsc = async () => {
           data-sync-kpis
         >
           <div class="min-w-0">
-            <dt class="text-[13.5px] text-fg-2">Status</dt>
+            <dt class="text-[13.5px] text-fg-2">
+              {{ $t("searchConsole.sync.status") }}
+            </dt>
             <dd class="mt-1 flex items-center gap-2 text-[17px] text-fg">
               <span
                 class="size-2 shrink-0 rounded-full"
@@ -378,21 +416,35 @@ const disconnectGsc = async () => {
             </dd>
           </div>
           <div class="min-w-0">
-            <dt class="text-[13.5px] text-fg-2">Zeitraum</dt>
+            <dt class="text-[13.5px] text-fg-2">
+              {{ $t("gscPeriod.label") }}
+            </dt>
             <dd class="mt-1 text-[17px] text-fg">{{ rangeKpi.value }}</dd>
             <dd class="mt-0.5 text-[13.5px] text-fg-2">{{ rangeKpi.note }}</dd>
           </div>
           <div class="min-w-0">
-            <dt class="text-[13.5px] text-fg-2">Datenbestand</dt>
+            <dt class="text-[13.5px] text-fg-2">
+              {{ $t("searchConsole.sync.stock") }}
+            </dt>
             <dd class="mt-1 text-[17px] text-fg">
-              {{ formatInt(data.backfill.rowsSynced) }} Zeilen
+              {{
+                $t("searchConsole.sync.rows", {
+                  count: formatInt(data.backfill.rowsSynced, locale),
+                })
+              }}
             </dd>
             <dd class="mt-0.5 text-[13.5px] text-fg-2">
-              {{ data.backfill.levels.length }} Ebenen
+              {{
+                $t("searchConsole.sync.levels", {
+                  count: data.backfill.levels.length,
+                })
+              }}
             </dd>
           </div>
           <div class="min-w-0">
-            <dt class="text-[13.5px] text-fg-2">Kontingent heute</dt>
+            <dt class="text-[13.5px] text-fg-2">
+              {{ $t("searchConsole.sync.quota") }}
+            </dt>
             <dd class="mt-1 text-[17px] text-fg">{{ quotaValue }}</dd>
             <dd class="mt-0.5 text-[13.5px] text-fg-2">{{ quotaNote }}</dd>
           </div>
@@ -400,17 +452,30 @@ const disconnectGsc = async () => {
       </RhCard>
 
       <section>
-        <h3 class="mb-2 text-[17px] font-medium text-fg">Datenstände</h3>
+        <h3 class="mb-2 text-[17px] font-medium text-fg">
+          {{ $t("searchConsole.sync.dataLevels") }}
+        </h3>
         <div class="overflow-hidden rounded-xl bg-card shadow-card">
           <AppPrototypeDataTable
             appearance="rh"
             :columns="[
-              { key: 'label', label: 'Ebene' },
-              { key: 'status', label: 'Status' },
-              { key: 'rows', label: 'Zeilen', align: 'right' },
-              { key: 'coverage', label: 'Abdeckung', align: 'right' },
+              { key: 'label', label: $t('searchConsole.sync.level') },
+              { key: 'status', label: $t('searchConsole.sync.status') },
+              {
+                key: 'rows',
+                label: $t('searchConsole.sync.rowsColumn'),
+                align: 'right',
+              },
+              {
+                key: 'coverage',
+                label: $t('searchConsole.sync.coverage'),
+                align: 'right',
+              },
             ]"
             :rows="levelRows"
+            :sort-value-for="levelSortValue"
+            :sort-ascending-label="$t('list.sortAscending')"
+            :sort-descending-label="$t('list.sortDescending')"
             :empty-text="backfillEmptyText"
           >
             <template #cell-status="{ row }">
@@ -423,16 +488,24 @@ const disconnectGsc = async () => {
       </section>
 
       <section>
-        <h3 class="mb-2 text-[17px] font-medium text-fg">Verlauf</h3>
+        <h3 class="mb-2 text-[17px] font-medium text-fg">
+          {{ $t("searchConsole.sync.history") }}
+        </h3>
         <div class="overflow-hidden rounded-xl bg-card shadow-card">
           <AppPrototypeDataTable
             appearance="rh"
             :columns="[
-              { key: 'time', label: 'Zeit' },
-              { key: 'title', label: 'Ereignis' },
-              { key: 'detail', label: 'Detail', align: 'right' },
+              { key: 'time', label: $t('analyticsUi.events.time') },
+              { key: 'title', label: $t('analyticsUi.events.event') },
+              {
+                key: 'detail',
+                label: $t('analyticsUi.events.detail'),
+                align: 'right',
+              },
             ]"
             :rows="logRows"
+            :sort-ascending-label="$t('list.sortAscending')"
+            :sort-descending-label="$t('list.sortDescending')"
             :empty-text="logEmptyText"
           />
           <div
@@ -444,7 +517,7 @@ const disconnectGsc = async () => {
               :loading="logPending"
               @click="loadOlderEvents"
             >
-              Ältere laden
+              {{ $t("analyticsUi.events.older") }}
             </Button>
           </div>
         </div>
@@ -452,20 +525,21 @@ const disconnectGsc = async () => {
     </template>
 
     <RhCard v-else-if="pending">
-      <p class="text-sm text-fg-2">Search-Console-Property wird geladen.</p>
+      <p class="text-sm text-fg-2">
+        {{ $t("searchConsole.sync.propertyLoading") }}
+      </p>
     </RhCard>
     <RhCard v-else-if="overviewFailed">
       <p class="text-sm text-destructive" role="alert">
-        Der Sync-Status konnte nicht geladen werden.
+        {{ $t("searchConsole.sync.statusFailed") }}
       </p>
     </RhCard>
     <RhCard v-else-if="showDisconnectedPropertyState">
       <p class="text-[15px] text-fg">
-        Keine Search-Console-Property verbunden.
+        {{ $t("searchConsole.sync.notConnected") }}
       </p>
       <p class="mt-1 text-sm text-fg-2">
-        Verbinde ein Google-Konto, um Suchanfragen, Seiten und Klicks zu
-        importieren.
+        {{ $t("searchConsole.sync.connectHint") }}
       </p>
       <a
         v-if="showConnectAction"
@@ -473,7 +547,7 @@ const disconnectGsc = async () => {
         class="mt-4 inline-flex h-[34px] items-center gap-[7px] rounded-md bg-fg px-3.5 text-sm font-medium text-on-fg no-underline transition-colors hover:bg-fg/90"
       >
         <Icon name="lucide:link" class="size-4" aria-hidden="true" />
-        GSC verbinden
+        {{ $t("searchConsole.sync.connect") }}
       </a>
     </RhCard>
 
@@ -501,23 +575,22 @@ const disconnectGsc = async () => {
             </span>
             <div class="min-w-0">
               <h2 id="disconnect-gsc-title" class="text-sm font-semibold">
-                GSC-Verbindung trennen
+                {{ $t("searchConsole.sync.disconnectTitle") }}
               </h2>
               <p class="mt-1 truncate text-xs text-muted-foreground">
-                {{ connectedProperty?.propertyUrl ?? "Verbundene Property" }}
+                {{
+                  connectedProperty?.propertyUrl ??
+                  $t("searchConsole.sync.connectedProperty")
+                }}
               </p>
             </div>
           </div>
         </div>
 
         <div class="space-y-3 px-5 py-4 text-sm text-muted-foreground">
-          <p>
-            Dadurch wird die Search-Console-Property dieses Projekts entfernt.
-            Neue Syncs sind erst nach einer erneuten Verbindung möglich.
-          </p>
+          <p>{{ $t("searchConsole.sync.disconnectText") }}</p>
           <p class="text-destructive">
-            Bereits importierte Search-Console-Daten zu dieser Property werden
-            ebenfalls gelöscht. Das Sync-Log des Projekts bleibt erhalten.
+            {{ $t("searchConsole.sync.disconnectWarning") }}
           </p>
         </div>
 
@@ -527,14 +600,14 @@ const disconnectGsc = async () => {
             :disabled="disconnectPending"
             @click="disconnectDialogOpen = false"
           >
-            Abbrechen
+            {{ $t("detail.common.cancel") }}
           </Button>
           <Button
             variant="destructive"
             :loading="disconnectPending"
             @click="disconnectGsc"
           >
-            Verbindung trennen
+            {{ $t("searchConsole.sync.disconnect") }}
           </Button>
         </div>
       </div>

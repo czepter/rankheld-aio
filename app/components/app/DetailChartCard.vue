@@ -42,7 +42,7 @@ const model = defineModel<string>("metric", { required: true });
 
 const emit = defineEmits<{ "select-day": [date: string]; retry: [] }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const view = ref<RhView>("chart");
 
@@ -56,7 +56,11 @@ const hasData = computed(() => hasChartValues(active.value));
 
 const rows = computed(() => chartTableRows(active.value));
 
-const format = computed(() => active.value.format ?? formatChartValue);
+const format = computed(
+  () =>
+    active.value.format ??
+    ((value: number) => formatChartValue(value, locale.value)),
+);
 
 /* The bar chart wants every day of the axis. */
 const bars = computed(() => {
@@ -79,9 +83,9 @@ const marksByDate = computed(
 const summary = computed(() =>
   t("detail.chart.summary", {
     title: active.value.title,
-    start: formatIsoDay(props.startDate),
-    end: formatIsoDay(props.endDate),
-    values: chartLatestValues(active.value).join(", "),
+    start: formatIsoDay(props.startDate, locale.value),
+    end: formatIsoDay(props.endDate, locale.value),
+    values: chartLatestValues(active.value, locale.value).join(", "),
   }),
 );
 
@@ -142,6 +146,8 @@ const selectDay = (date: string) => {
         :unit="active.unit ?? active.label"
         :summary="summary"
         :selectable="selectableDays"
+        :locale="locale"
+        :no-data="$t('detail.common.noData')"
         @select="selectDay"
       />
       <RhLineChart
@@ -156,6 +162,7 @@ const selectDay = (date: string) => {
         :format="format"
         :marks="marks"
         :summary="summary"
+        :locale="locale"
       />
     </template>
     <div
@@ -181,7 +188,7 @@ const selectDay = (date: string) => {
         </thead>
         <tbody>
           <tr v-for="row in rows" :key="row.date">
-            <td>{{ formatIsoDay(row.date) }}</td>
+            <td>{{ formatIsoDay(row.date, locale) }}</td>
             <td
               v-for="(value, column) in row.values"
               :key="column"

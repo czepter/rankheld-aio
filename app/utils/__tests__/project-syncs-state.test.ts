@@ -10,6 +10,7 @@ import {
   syncNavDot,
   storedDataRange,
 } from "../project-syncs-state";
+import { germanT } from "../../test/locale-t";
 
 describe("project syncs state", () => {
   it("does not show disconnected actions or empty state while overview is loading", () => {
@@ -55,17 +56,17 @@ describe("project syncs display helpers", () => {
   });
 
   it("words the level chips", () => {
-    expect(syncLevelChip("completed", 100)).toEqual({
+    expect(syncLevelChip("completed", 100, germanT)).toEqual({
       tone: "ok",
       label: "fertig",
     });
-    expect(syncLevelChip("running", 41.6)).toEqual({
+    expect(syncLevelChip("running", 41.6, germanT)).toEqual({
       tone: "blue",
       label: "läuft · 42 %",
     });
-    expect(syncLevelChip("queued", null).label).toBe("wartet");
-    expect(syncLevelChip("not-started", null).tone).toBe("neutral");
-    expect(syncLevelChip("failed", null).tone).toBe("bad");
+    expect(syncLevelChip("queued", null, germanT).label).toBe("wartet");
+    expect(syncLevelChip("not-started", null, germanT).tone).toBe("neutral");
+    expect(syncLevelChip("failed", null, germanT).tone).toBe("bad");
   });
 
   it("shows the navigation dot only for a connected property", () => {
@@ -80,11 +81,14 @@ describe("project syncs display helpers", () => {
 describe("storedDataRange", () => {
   it("spans all levels, also past the configured import window", () => {
     expect(
-      storedDataRange([
-        { firstDate: "2025-02-11", lastDate: "2026-12-10" },
-        { firstDate: "2025-03-01", lastDate: "2026-12-09" },
-        { firstDate: null, lastDate: null },
-      ]),
+      storedDataRange(
+        [
+          { firstDate: "2025-02-11", lastDate: "2026-12-10" },
+          { firstDate: "2025-03-01", lastDate: "2026-12-09" },
+          { firstDate: null, lastDate: null },
+        ],
+        germanT,
+      ),
     ).toEqual({
       firstDate: "2025-02-11",
       lastDate: "2026-12-10",
@@ -94,14 +98,22 @@ describe("storedDataRange", () => {
 
   it("counts a short span in days", () => {
     expect(
-      storedDataRange([{ firstDate: "2026-12-01", lastDate: "2026-12-01" }]),
+      storedDataRange(
+        [{ firstDate: "2026-12-01", lastDate: "2026-12-01" }],
+        germanT,
+      ),
     ).toMatchObject({ length: "1 Tag" });
     expect(
-      storedDataRange([{ firstDate: "2026-12-01", lastDate: "2026-12-10" }]),
+      storedDataRange(
+        [{ firstDate: "2026-12-01", lastDate: "2026-12-10" }],
+        germanT,
+      ),
     ).toMatchObject({ length: "10 Tage" });
   });
 
   it("is null before anything is stored", () => {
-    expect(storedDataRange([{ firstDate: null, lastDate: null }])).toBeNull();
+    expect(
+      storedDataRange([{ firstDate: null, lastDate: null }], germanT),
+    ).toBeNull();
   });
 });

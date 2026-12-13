@@ -16,8 +16,10 @@ const props = defineProps<{
   domain: string;
 }>();
 
-const { t } = useI18n();
-const parts = computed(() => pageParts(t, props.row, props.basis));
+const { t, locale } = useI18n();
+const parts = computed(() =>
+  pageParts(t, props.row, props.basis, locale.value),
+);
 const path = computed(() =>
   displayProjectRelativeUrl(props.row.pageUrl, props.domain),
 );
@@ -50,7 +52,7 @@ defineExpose({
               row.demand.candidateQueries === 1
                 ? "chances.bandQueriesOne"
                 : "chances.bandQueries",
-              { count: formatInt(row.demand.candidateQueries) },
+              { count: formatInt(row.demand.candidateQueries, locale) },
             )
           }}
         </p>
@@ -101,13 +103,13 @@ defineExpose({
           >
             <td class="py-2 pr-3 break-words">{{ query.query }}</td>
             <td class="py-2 pr-3 text-right tabular-nums">
-              {{ formatInt(query.impressions) }}
+              {{ formatInt(query.impressions, locale) }}
             </td>
             <td class="py-2 pr-3 text-right tabular-nums">
-              {{ formatInt(query.clicks) }}
+              {{ formatInt(query.clicks, locale) }}
             </td>
             <td class="py-2 text-right tabular-nums">
-              {{ formatPosition(query.position) }}
+              {{ formatPosition(query.position, locale) }}
             </td>
           </tr>
         </tbody>

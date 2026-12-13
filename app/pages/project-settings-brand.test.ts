@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import * as brandRuleExplain from "../utils/brand-rule-explain";
+import * as localeTagUtils from "../utils/locale-tag";
 import * as sectionStateUtils from "../utils/section-state";
 import * as brandMatch from "../../shared/utils/brand-match";
 import type {
@@ -8,7 +9,8 @@ import type {
   BrandRulesResponse,
 } from "../../shared/types/gsc-brand";
 import { loadSfc, renderToString, vue } from "../test/load-sfc";
-import { germanT } from "../test/locale-t";
+import { germanLeftovers } from "../test/english-screen";
+import { englishT, germanT } from "../test/locale-t";
 
 const pagePath = "app/pages/project/[project]/settings/brand.vue";
 
@@ -37,8 +39,9 @@ type Sent = { method?: string; body?: unknown };
 
 async function mount(
   rules: BrandRulesResponse | null = saved,
-  { render = true, status = "success" } = {},
+  { render = true, status = "success", locale = "de" } = {},
 ) {
+  const t = locale === "en" ? englishT : germanT;
   const sent: { url: string; options: Sent }[] = [];
   const toasts: string[] = [];
   const globals = {
@@ -49,7 +52,7 @@ async function mount(
     definePageMeta: () => {},
     useHead: () => {},
     useRoute: () => ({ params: { project: "c1" } }),
-    useI18n: () => ({ t: germanT }),
+    useI18n: () => ({ t, locale: vue.ref(locale) }),
     useNuxtApp: () => ({
       $toast: {
         success: (text: string) => toasts.push(text),
@@ -70,6 +73,7 @@ async function mount(
   const modules = {
     "@vueuse/core": { useDebounceFn: (run: () => void) => run },
     "~/utils/brand-rule-explain": brandRuleExplain,
+    "~/utils/locale-tag": localeTagUtils,
     "~/utils/section-state": sectionStateUtils,
     "~~/shared/utils/brand-match": brandMatch,
   };
@@ -99,7 +103,7 @@ async function mount(
         },
   );
   if (render) {
-    app.config.globalProperties.$t = germanT as never;
+    app.config.globalProperties.$t = t as never;
     const card = await loadSfc("app/components/rh/RhCard.vue", {
       render: true,
     });
@@ -130,6 +134,21 @@ async function mount(
   const html = await renderToString(app);
   return { html, bindings, sent, toasts };
 }
+
+describe("Markenregeln in English", () => {
+  it("shows the page without a German word", async () => {
+    const english: BrandRulesResponse = {
+      terms: ["Example Studio", "example"],
+      rules: [{ effect: "brand", mode: "contains", term: "jane doe" }],
+      hasBrandTerms: true,
+    };
+    const { html } = await mount(english, { locale: "en" });
+
+    expect(html).toContain("38%");
+    expect(html).toContain("412");
+    expect(germanLeftovers(html)).toEqual([]);
+  });
+});
 
 describe("Markenregeln", () => {
   it("lists name, rules with their matches, and the preview with reasons", async () => {

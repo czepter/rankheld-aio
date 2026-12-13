@@ -33,7 +33,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ changed: [] }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const localePath = useLocalePath();
 const NuxtLink = resolveComponent("NuxtLink");
 
@@ -83,11 +83,11 @@ const rows = computed(() => {
         page.position === null
           ? null
           : t("detail.keyword.pages.position", {
-              position: formatAveragePosition(page.position),
+              position: formatAveragePosition(page.position, locale.value),
             }),
         t(
           "detail.keyword.pages.clicks",
-          { clicks: formatCount(page.clicks) },
+          { clicks: formatCount(page.clicks, locale.value) },
           page.clicks,
         ),
       ]

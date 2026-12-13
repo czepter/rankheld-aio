@@ -57,7 +57,7 @@ const emit = defineEmits<{
 
 const search = defineModel<string>("search", { required: true });
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const localePath = useLocalePath();
 
 /* ── Rows: the first page from the server, more on request ───────────── */
@@ -295,36 +295,46 @@ const gridColumns =
                   <span class="block text-[12.5px] text-fg-2 md:hidden">
                     {{
                       $t("chances.positionValue", {
-                        position: formatPosition(row.position),
+                        position: formatPosition(row.position, locale),
                       })
                     }}
                     <span
                       :class="
-                        CHANGE_CLASS[chancePositionChange(t, row.change).tone]
+                        CHANGE_CLASS[
+                          chancePositionChange(t, row.change, locale).tone
+                        ]
                       "
-                      >{{ chancePositionChange(t, row.change).text }}</span
+                      >{{
+                        chancePositionChange(t, row.change, locale).text
+                      }}</span
                     >
                   </span>
                 </span>
                 <span class="hidden text-right text-sm tabular-nums md:block">
                   <span class="sr-only">{{ $t("chances.impressions") }} </span
-                  >{{ formatInt(row.impressions) }}
+                  >{{ formatInt(row.impressions, locale) }}
                 </span>
                 <span class="hidden text-right text-sm tabular-nums md:block">
                   <span class="sr-only">{{ $t("chances.position") }} </span>
-                  <span class="block">{{ formatPosition(row.position) }}</span>
+                  <span class="block">{{
+                    formatPosition(row.position, locale)
+                  }}</span>
                   <span
                     class="block text-[12.5px]"
                     :class="
-                      CHANGE_CLASS[chancePositionChange(t, row.change).tone]
+                      CHANGE_CLASS[
+                        chancePositionChange(t, row.change, locale).tone
+                      ]
                     "
-                    >{{ chancePositionChange(t, row.change).text }}</span
+                    >{{
+                      chancePositionChange(t, row.change, locale).text
+                    }}</span
                   >
                 </span>
                 <span class="contents md:flex md:items-center md:gap-4">
                   <AppScoreStack
                     class="w-[76px] md:w-20"
-                    :parts="queryParts(t, row)"
+                    :parts="queryParts(t, row, locale)"
                   />
                   <span class="w-8 text-right text-xl tabular-nums">
                     <span class="sr-only">{{ $t("chances.score") }} </span
@@ -342,8 +352,8 @@ const gridColumns =
           >
             <span>{{
               $t("chances.shownQueries", {
-                shown: formatInt(shown.length),
-                total: formatInt(total),
+                shown: formatInt(shown.length, locale),
+                total: formatInt(total, locale),
               })
             }}</span>
             <RhButton

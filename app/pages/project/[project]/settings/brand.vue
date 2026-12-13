@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useDebounceFn } from "@vueuse/core";
 import { explainBrandQuery } from "~/utils/brand-rule-explain";
-import { sectionState, stateText } from "~/utils/section-state";
+import { localeTag, percentSign } from "~/utils/locale-tag";
+import { sectionState, type SectionState } from "~/utils/section-state";
 import type {
   BrandRuleDto,
   BrandRulePreviewResponse,
@@ -14,10 +15,16 @@ import {
   MAX_BRAND_TERM_LENGTH,
 } from "~~/shared/utils/brand-match";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Marke" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "brandRules.title",
+});
 
 const route = useRoute();
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const stateText = (value: Exclude<SectionState, "ready">) =>
+  t(value === "failed" ? "list.failed" : "list.loading");
 const { $toast } = useNuxtApp();
 const projectId = route.params.project as string;
 const api = `/api/projects/${encodeURIComponent(projectId)}/brand-rules`;
@@ -132,18 +139,18 @@ const rows = computed(() =>
     .slice(0, showAll.value ? undefined : SHORT_LIST)
     .map((row) => ({
       query: row.query,
-      clicks: row.clicks.toLocaleString("de-DE"),
+      clicks: row.clicks.toLocaleString(localeTag(locale.value)),
       reason: reason(row.query),
     })),
 );
 const matched = computed(() =>
-  (preview.value?.matchedQueries ?? 0).toLocaleString("de-DE"),
+  (preview.value?.matchedQueries ?? 0).toLocaleString(localeTag(locale.value)),
 );
 const share = computed(() => {
   const value = preview.value?.matchedShare;
   return value === null || value === undefined
     ? "—"
-    : `${Math.round(value * 100)} %`;
+    : `${Math.round(value * 100)}${percentSign(locale.value)}`;
 });
 
 /* ── One query, checked against the draft ────────────────────────────── */

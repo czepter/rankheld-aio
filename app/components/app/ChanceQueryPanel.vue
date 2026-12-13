@@ -22,7 +22,8 @@ const props = defineProps<{
   domain: string;
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const chartPosition = (value: number) => formatPosition(value, locale.value);
 const localePath = useLocalePath();
 
 const detailQuery = computed(() => {
@@ -39,7 +40,7 @@ const { data, status, refresh } =
   );
 
 const state = computed(() => sectionState(status.value, data.value));
-const parts = computed(() => queryParts(t, props.row));
+const parts = computed(() => queryParts(t, props.row, locale.value));
 const path = (url: string) => displayProjectRelativeUrl(url, props.domain);
 
 const series = computed(() => [
@@ -96,8 +97,8 @@ defineExpose({
         <p class="mt-1.5 text-[13px] text-fg-3">
           {{
             $t("chances.clicksCtr", {
-              clicks: formatInt(row.clicks),
-              ctr: formatPct(row.ctr),
+              clicks: formatInt(row.clicks, locale),
+              ctr: formatPct(row.ctr, locale),
             })
           }}
         </p>
@@ -141,7 +142,8 @@ defineExpose({
         inverted
         axis="position"
         :height="180"
-        :format="formatPosition"
+        :format="chartPosition"
+        :locale="locale"
         :summary="$t('chances.chartSummary', { query: row.query })"
       />
       <p v-else class="mt-3 text-sm text-fg-3">{{ $t("chances.noData") }}</p>
@@ -177,13 +179,13 @@ defineExpose({
                 {{ path(page.url) }}
               </td>
               <td class="py-2.5 pr-3 text-right tabular-nums">
-                {{ formatInt(page.impressions) }}
+                {{ formatInt(page.impressions, locale) }}
               </td>
               <td class="py-2.5 pr-3 text-right tabular-nums">
-                {{ formatInt(page.clicks) }}
+                {{ formatInt(page.clicks, locale) }}
               </td>
               <td class="py-2.5 text-right tabular-nums">
-                {{ formatPosition(page.position) }}
+                {{ formatPosition(page.position, locale) }}
               </td>
             </tr>
           </tbody>

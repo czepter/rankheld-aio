@@ -17,6 +17,7 @@ const props = defineProps<{
   pages: QueryDetailData["historicalPages"];
 }>();
 
+const { locale } = useI18n();
 const localePath = useLocalePath();
 const NuxtLink = resolveComponent("NuxtLink");
 
@@ -33,7 +34,7 @@ const link = (page: { id: string; url: string }) =>
     <summary class="cursor-pointer text-[17px] font-medium text-fg">
       {{ $t("detail.keyword.historical.title") }}
       <span class="ml-1.5 text-[14.5px] font-normal text-fg-2">
-        {{ formatCount(pages.length) }}
+        {{ formatCount(pages.length, locale) }}
       </span>
     </summary>
     <div :class="DETAIL_TABLE_SCROLL_CLASS" class="mt-2">
@@ -67,14 +68,18 @@ const link = (page: { id: string; url: string }) =>
                 {{ displayUrl(page.url) }}
               </component>
             </td>
-            <td class="text-right">{{ formatCount(page.clicks) }}</td>
-            <td class="text-right">{{ formatCount(page.impressions) }}</td>
-            <td class="text-right">{{ formatPercentValue(page.ctr) }}</td>
+            <td class="text-right">{{ formatCount(page.clicks, locale) }}</td>
             <td class="text-right">
-              {{ formatAveragePosition(page.position) }}
+              {{ formatCount(page.impressions, locale) }}
             </td>
             <td class="text-right">
-              {{ page.lastDate ? formatIsoDay(page.lastDate) : "—" }}
+              {{ formatPercentValue(page.ctr, locale) }}
+            </td>
+            <td class="text-right">
+              {{ formatAveragePosition(page.position, locale) }}
+            </td>
+            <td class="text-right">
+              {{ page.lastDate ? formatIsoDay(page.lastDate, locale) : "—" }}
             </td>
           </tr>
         </tbody>

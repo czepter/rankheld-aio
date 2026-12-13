@@ -56,9 +56,14 @@ const props = withDefaults(
     emptyRole?: "alert" | "status";
     /** Rows answering true get a second line, the `row-detail` slot. */
     hasRowDetail?: (row: DataRow) => boolean;
+    /** Read out after the heading of the sorted column. */
+    sortAscendingLabel?: string;
+    sortDescendingLabel?: string;
   }>(),
   {
     emptyText: "Keine Daten verfügbar.",
+    sortAscendingLabel: "Sortierung aufsteigend",
+    sortDescendingLabel: "Sortierung absteigend",
   },
 );
 
@@ -75,7 +80,7 @@ const sortState = ref<SortState>({
 });
 
 const sortDirectionLabel = (direction: SortDirection) =>
-  direction === "asc" ? "aufsteigend" : "absteigend";
+  direction === "asc" ? props.sortAscendingLabel : props.sortDescendingLabel;
 
 const toSortable = (value: unknown): TableCellValue | null | undefined => {
   if (value === null || value === undefined) {
@@ -302,7 +307,6 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
               ↕
             </span>
             <span v-if="sortState.columnKey === column.key" class="sr-only">
-              Sortierung
               {{ sortDirectionLabel(sortState.direction) }}
             </span>
           </button>

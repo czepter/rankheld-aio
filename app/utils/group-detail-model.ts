@@ -21,7 +21,11 @@ type Translate = (
 ) => string;
 
 /** The coverage numbers and their changes, as rail facts. */
-export function groupCoverageFacts(t: Translate, coverage: Coverage): RhFact[] {
+export function groupCoverageFacts(
+  t: Translate,
+  coverage: Coverage,
+  locale = "de",
+): RhFact[] {
   const fact = (key: string, value: string, change: string) => ({
     key,
     label: t(`detail.group.facts.${key}`),
@@ -30,29 +34,29 @@ export function groupCoverageFacts(t: Translate, coverage: Coverage): RhFact[] {
   const facts = [
     fact(
       "pages",
-      formatCount(coverage.pageCount),
-      formatCountDelta(coverage.pageCountDelta),
+      formatCount(coverage.pageCount, locale),
+      formatCountDelta(coverage.pageCountDelta, locale),
     ),
   ];
   if (coverage.bestPosition !== null) {
     facts.push(
       fact(
         "bestPosition",
-        formatAveragePosition(coverage.bestPosition),
-        formatPositionDelta(t, coverage.bestPositionDelta),
+        formatAveragePosition(coverage.bestPosition, locale),
+        formatPositionDelta(t, coverage.bestPositionDelta, locale),
       ),
     );
   }
   facts.push(
     fact(
       "top3",
-      formatCount(coverage.top3Count),
-      formatCountDelta(coverage.top3CountDelta),
+      formatCount(coverage.top3Count, locale),
+      formatCountDelta(coverage.top3CountDelta, locale),
     ),
     fact(
       "top10",
-      formatCount(coverage.top10Count),
-      formatCountDelta(coverage.top10CountDelta),
+      formatCount(coverage.top10Count, locale),
+      formatCountDelta(coverage.top10CountDelta, locale),
     ),
   );
   return facts;

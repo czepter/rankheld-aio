@@ -291,18 +291,18 @@ describe("query list views", () => {
       "top21to50",
       "top51plus",
     ].map((key) =>
-      rows.filter(queryView(key)!.matches).map((row) => row.position),
+      rows.filter(queryView(key, germanT)!.matches).map((row) => row.position),
     );
 
     expect(steps).toEqual([[3], [3.01, 10], [10.5, 20], [50], [50.2, 120]]);
-    expect(rows.filter(queryView("top3")!.matches)).toHaveLength(1);
-    expect(queryView("top3")!.matches(query("none", { position: null }))).toBe(
-      false,
-    );
+    expect(rows.filter(queryView("top3", germanT)!.matches)).toHaveLength(1);
+    expect(
+      queryView("top3", germanT)!.matches(query("none", { position: null })),
+    ).toBe(false);
   });
 
   it("lists the losses with clicks, the largest first", () => {
-    const view = queryView(LOSSES_VIEW)!;
+    const view = queryView(LOSSES_VIEW, germanT)!;
     const rows = [
       query("small", { change: -1 }),
       query("synthetic", { change: -9, isSynthetic: true }),
@@ -317,8 +317,8 @@ describe("query list views", () => {
   });
 
   it("knows no view for an unknown value", () => {
-    expect(queryView("bogus")).toBeNull();
-    expect(queryView(undefined)).toBeNull();
+    expect(queryView("bogus", germanT)).toBeNull();
+    expect(queryView(undefined, germanT)).toBeNull();
   });
 });
 

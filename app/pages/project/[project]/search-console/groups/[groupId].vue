@@ -40,7 +40,7 @@ definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
 const localePath = useLocalePath();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const projectId = route.params.project as string;
 const groupId = route.params.groupId as string;
 const base = `/api/projects/${encodeURIComponent(projectId)}`;
@@ -140,7 +140,7 @@ const rules = computed(() =>
 
 const memberCount = computed(() => {
   if (!group.value) return "";
-  const count = formatCount(group.value.matchedQueryCount);
+  const count = formatCount(group.value.matchedQueryCount, locale.value);
   return detail.value?.capped ? `≥ ${count}` : count;
 });
 
@@ -163,34 +163,36 @@ const baseKpis = computed<RhKpiItem[]>(() => {
     {
       key: "clicks",
       label: t("detail.metrics.clicks"),
-      value: formatCount(current.clicks),
-      ...percentChange(deltas.clicks),
+      value: formatCount(current.clicks, locale.value),
+      ...percentChange(deltas.clicks, locale.value),
     },
     {
       key: "impressions",
       label: t("detail.metrics.impressions"),
-      value: formatCount(current.impressions),
-      ...percentChange(deltas.impressions),
+      value: formatCount(current.impressions, locale.value),
+      ...percentChange(deltas.impressions, locale.value),
     },
     {
       key: "ctr",
       label: t("detail.metrics.ctr"),
-      value: formatPercentNumber(current.ctr),
+      value: formatPercentNumber(current.ctr, locale.value),
       unit: "%",
-      ...pointChange(t, deltas.ctr),
+      ...pointChange(t, deltas.ctr, locale.value),
     },
     {
       key: "position",
       label: t("detail.metrics.avgPosition"),
-      value: formatAveragePosition(current.position),
-      ...(current.position === null ? {} : positionChange(t, deltas.position)),
+      value: formatAveragePosition(current.position, locale.value),
+      ...(current.position === null
+        ? {}
+        : positionChange(t, deltas.position, locale.value)),
     },
     {
       key: "pages",
       label: t("detail.group.kpi.pages"),
-      value: formatCount(coverage.pageCount),
+      value: formatCount(coverage.pageCount, locale.value),
       change: t("detail.group.kpi.inTop10", {
-        count: formatCount(coverage.top10Count),
+        count: formatCount(coverage.top10Count, locale.value),
       }),
       tone: "neutral",
     },
@@ -199,7 +201,7 @@ const baseKpis = computed<RhKpiItem[]>(() => {
     items.push({
       key: "bestPosition",
       label: t("detail.group.kpi.bestPosition"),
-      value: formatAveragePosition(coverage.bestPosition),
+      value: formatAveragePosition(coverage.bestPosition, locale.value),
       change: value.bestPage ? urlPath(value.bestPage.url) : null,
       tone: "neutral",
     });
@@ -217,6 +219,7 @@ const chartMetrics = computed(() =>
       { count: memberCount.value },
       group.value?.matchedQueryCount ?? 0,
     ),
+    locale.value,
   ),
 );
 const chartKeys = computed(() => chartMetrics.value.map((m) => m.key));
@@ -250,7 +253,7 @@ const topPages = computed(() =>
 
 const coverageFacts = computed<RhFact[]>(() =>
   detail.value && hasMembers.value
-    ? groupCoverageFacts(t, detail.value.coverage)
+    ? groupCoverageFacts(t, detail.value.coverage, locale.value)
     : [],
 );
 
@@ -361,7 +364,7 @@ const saveGroup = (payload: {
       >
         {{
           $t("detail.group.cappedQueries", {
-            count: formatCount(detail.members.length),
+            count: formatCount(detail.members.length, locale),
           })
         }}
       </p>
@@ -409,7 +412,7 @@ const saveGroup = (payload: {
               :secondary="
                 $t(
                   'detail.group.clicks',
-                  { clicks: formatCount(page.clicks) },
+                  { clicks: formatCount(page.clicks, locale) },
                   page.clicks,
                 )
               "

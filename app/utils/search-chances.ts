@@ -37,13 +37,14 @@ export type PositionChange = {
 export function chancePositionChange(
   t: Translate,
   change: number | null,
+  locale = "de",
 ): PositionChange {
   if (change === null) return { text: t("chances.new"), tone: "neutral" };
   const rounded = Math.round(change * 10) / 10;
   if (rounded === 0) return { text: "±0", tone: "neutral" };
   return rounded > 0
-    ? { text: `▲ ${formatPosition(rounded)}`, tone: "better" }
-    : { text: `▼ ${formatPosition(-rounded)}`, tone: "worse" };
+    ? { text: `▲ ${formatPosition(rounded, locale)}`, tone: "better" }
+    : { text: `▼ ${formatPosition(-rounded, locale)}`, tone: "worse" };
 }
 
 /** "mehr als 97 %": a percentile rounds down, so it never claims too much. */
@@ -68,6 +69,7 @@ function valueMeasure(
   basis: OpportunityValueBasis,
   raw: number,
   ofPage: boolean,
+  locale: string,
 ) {
   const suffix = ofPage ? "OfPage" : "";
   if (basis === "engagement_rate") {
@@ -77,7 +79,7 @@ function valueMeasure(
   }
   const unit = basis === "key_events" ? "keyEvents" : "visits";
   return t(`chances.measure.${unit}${raw === 1 ? "One" : ""}${suffix}`, {
-    count: formatInt(raw),
+    count: formatInt(raw, locale),
   });
 }
 
@@ -95,6 +97,7 @@ const missingMeasure = (t: Translate, reason: string | null) =>
 export function queryParts(
   t: Translate,
   row: StrikingDistanceRow,
+  locale = "de",
 ): ScorePart[] {
   const hidden =
     row.valueMissingReason === "analytics_not_connected" ||
@@ -105,7 +108,7 @@ export function queryParts(
       points: row.demand.points,
       name: t("chances.parts.demand"),
       measure: t("chances.measure.impressions", {
-        count: formatInt(row.demand.raw),
+        count: formatInt(row.demand.raw, locale),
       }),
       change: null,
       rank: rankText(t, "demand", row.demand.percentile),
@@ -119,7 +122,7 @@ export function queryParts(
       points: present ? row.value.points : 0,
       name: t("chances.parts.value"),
       measure: present
-        ? valueMeasure(t, row.value.basis!, row.value.raw!, true)
+        ? valueMeasure(t, row.value.basis!, row.value.raw!, true, locale)
         : missingMeasure(t, row.valueMissingReason),
       change: null,
       rank: present ? rankText(t, "value", row.value.percentile) : null,
@@ -131,9 +134,9 @@ export function queryParts(
     points: row.reachability.points,
     name: t("chances.parts.reach"),
     measure: t("chances.measure.position", {
-      position: formatPosition(row.position),
+      position: formatPosition(row.position, locale),
     }),
-    change: chancePositionChange(t, row.change),
+    change: chancePositionChange(t, row.change, locale),
     rank: rankText(t, "reach", row.reachability.percentile),
     missing: false,
   });
@@ -145,6 +148,7 @@ export function pageParts(
   t: Translate,
   row: SearchOpportunityRow,
   basis: OpportunityValueBasis | null,
+  locale = "de",
 ): ScorePart[] {
   const points = (part: { weight: number; percentile: number | null }) =>
     100 * part.weight * (part.percentile ?? 0);
@@ -155,7 +159,7 @@ export function pageParts(
       points: points(row.demand),
       name: t("chances.parts.demand"),
       measure: t("chances.measure.bandImpressions", {
-        count: formatInt(row.demand.raw),
+        count: formatInt(row.demand.raw, locale),
       }),
       change: null,
       rank: rankText(t, "demand", row.demand.percentile, true),
@@ -166,7 +170,7 @@ export function pageParts(
       points: present ? points(row.value) : 0,
       name: t("chances.parts.value"),
       measure: present
-        ? valueMeasure(t, basis!, row.value.raw!, false)
+        ? valueMeasure(t, basis!, row.value.raw!, false, locale)
         : missingMeasure(t, row.valueMissingReason),
       change: null,
       rank: present ? rankText(t, "value", row.value.percentile, true) : null,
@@ -177,7 +181,7 @@ export function pageParts(
       points: points(row.reachability),
       name: t("chances.parts.reach"),
       measure: t("chances.measure.position", {
-        position: formatPosition(row.reachability.avgPosition),
+        position: formatPosition(row.reachability.avgPosition, locale),
       }),
       change: null,
       rank: rankText(t, "reach", row.reachability.percentile, true),

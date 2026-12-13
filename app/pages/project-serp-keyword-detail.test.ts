@@ -38,7 +38,7 @@ describe("SERP keyword detail", () => {
   // `change` is previous - current (ranking-shapes.ts aggregateRankHistory),
   // so positive already means improved.
   it("does not double-invert the already-signed rank change", () => {
-    expect(model).toContain("formatRankChange(t, detail.change)");
+    expect(model).toContain("formatRankChange(t, detail.change, locale)");
     expect(model).toContain("deltaTone(detail.change)");
     expect(model).not.toMatch(/deltaTone\(detail\.change[^)]*lowerIsBetter/s);
   });

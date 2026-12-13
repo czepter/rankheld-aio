@@ -264,11 +264,11 @@ const POSITION_BANDS: Record<string, readonly [number, number]> = {
 export const LOSSES_VIEW = "losses";
 
 /** What a `?view=` value of the query list stands for, or null. */
-export function queryView(value: unknown) {
+export function queryView(value: unknown, t: DeltaTranslate) {
   if (value === LOSSES_VIEW) {
     return {
       key: LOSSES_VIEW,
-      label: "Größte Rückgänge",
+      label: t("searchConsole.changes.lostLargest", {}),
       matches: (row: QueryRow) =>
         !row.isSynthetic &&
         typeof row.change === "number" &&
@@ -283,7 +283,12 @@ export function queryView(value: unknown) {
   if (!band) return null;
   return {
     key: value as string,
-    label: `Position ${BUCKET_LABELS[value as string]}`,
+    label: t("searchConsole.positionOf", {
+      position:
+        value === "top51plus"
+          ? t("searchConsole.over50", {})
+          : BUCKET_LABELS[value as string],
+    }),
     matches: (row: QueryRow) =>
       row.position !== null &&
       row.position > band[0] &&

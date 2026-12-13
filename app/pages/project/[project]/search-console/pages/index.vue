@@ -17,7 +17,8 @@ import {
   readyCount,
   sumOf,
 } from "~/utils/rh-list";
-import { fullStop, rangeLabel } from "~/utils/search-console-section";
+import { fullStop } from "~/utils/search-console-section";
+import { formatAxisDay } from "~/utils/rh-chart";
 import { sectionState } from "~/utils/section-state";
 import {
   normalizeHttpStatusFilter,
@@ -31,9 +32,9 @@ import type {
 import {
   DEFAULT_PROJECT_PERFORMANCE_FILTERS,
   normalizeProjectPerformanceFilters,
-  PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   projectPerformanceFiltersToQuery,
+  translatedCountryOptions,
 } from "~/utils/project-performance-filters";
 import { downloadFile } from "~/utils/download-file";
 import { gscPagesTable } from "~~/shared/exports/search-console";
@@ -42,11 +43,17 @@ import { exportFileName, serializeCsv } from "~~/shared/utils/table-export";
 // Vue's ESLint template parser reads a bare `|` in a template as a filter.
 type NullableNumber = number | null;
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Seiten" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.searchConsole.pages",
+});
 
 const route = useRoute();
 const localePath = useLocalePath();
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const listLabels = useRhListLabels();
+const countryOptions = computed(() => translatedCountryOptions(t));
 const projectId = route.params.project as string;
 const performanceFilters = computed(() =>
   normalizeProjectPerformanceFilters(
@@ -113,23 +120,39 @@ const pageRows = computed(() =>
     impressionsSort: p.impressions,
     ctrSort: p.ctr,
     positionSort: positionSortValue(p.position),
-    clicks: formatInt(p.clicks),
-    impressions: formatInt(p.impressions),
-    ctr: formatPct(p.ctr),
-    position: formatOptionalPosition(p.position),
+    clicks: formatInt(p.clicks, locale.value),
+    impressions: formatInt(p.impressions, locale.value),
+    ctr: formatPct(p.ctr, locale.value),
+    position: formatOptionalPosition(p.position, locale.value),
     trend: knownChange(p.change),
     to: pagePath(p),
   })),
 );
 
-const pageColumns = [
-  { key: "page", label: "Seite", clip: true },
-  { key: "clicks", label: "Klicks", align: "right" as const },
-  { key: "impressions", label: "Impressionen", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-  { key: "position", label: "Ø Position", align: "right" as const },
-  { key: "trend", label: "Veränderung (7 T)", align: "right" as const },
-];
+const pageColumns = computed(() => [
+  { key: "page", label: t("exports.columns.page"), clip: true },
+  {
+    key: "clicks",
+    label: t("searchConsole.kpi.clicks"),
+    align: "right" as const,
+  },
+  {
+    key: "impressions",
+    label: t("searchConsole.kpi.impressions"),
+    align: "right" as const,
+  },
+  { key: "ctr", label: t("searchConsole.kpi.ctr"), align: "right" as const },
+  {
+    key: "position",
+    label: t("searchConsole.kpi.position"),
+    align: "right" as const,
+  },
+  {
+    key: "trend",
+    label: t("exports.columns.change7d"),
+    align: "right" as const,
+  },
+]);
 
 const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
@@ -138,12 +161,23 @@ const sortValueFor = (row: Record<string, TableCellValue>, columnKey: string) =>
   row[`${columnKey}Sort`];
 
 const description = computed(() => {
-  const count = readyCount(pagesState.value, pages.value.length);
+  const count = readyCount(pagesState.value, pages.value.length, locale.value);
   const status = activeHttpStatusFilter.value;
-  const subject = status
-    ? `${count} Seiten mit ${status === "unknown" ? "unbekanntem HTTP-Status" : `HTTP ${status}`}`
-    : `${count} Seiten`;
-  return fullStop(`${subject} ${rangeLabel(performanceFilters.value)}`);
+  const key = !status
+    ? "count"
+    : status === "unknown"
+      ? "countUnknownStatus"
+      : "countStatus";
+  const subject = t(
+    `searchConsole.pagesList.${key}`,
+    { count, status },
+    pages.value.length,
+  );
+  const range = t("searchConsole.range", {
+    from: formatAxisDay(performanceFilters.value.startDate, locale.value),
+    to: formatAxisDay(performanceFilters.value.endDate, locale.value),
+  });
+  return fullStop(`${subject} ${range}`);
 });
 
 const emptyText = computed(() =>
@@ -151,12 +185,15 @@ const emptyText = computed(() =>
     loaded: pages.value.length,
     /* The server applies the HTTP filter, so an empty feed may be its doing. */
     serverFiltered: activeHttpStatusFilter.value !== null,
-    noData: "Keine Seiten.",
+    noData: t("searchConsole.pagesList.empty"),
+    noMatch: t("list.noMatch"),
   }),
 );
 
-const sumText = computed(
-  () => `Summe ${formatInt(sumOf(filtered.value.map((p) => p.clicks)))} Klicks`,
+const sumText = computed(() =>
+  t("searchConsole.sumClicks", {
+    count: formatInt(sumOf(filtered.value.map((p) => p.clicks)), locale.value),
+  }),
 );
 
 const resetKey = computed(
@@ -246,32 +283,39 @@ const statusDistribution = computed(
 // folded into a page — there is no page to fold them into — they are declared.
 const unattributedPageRows = computed(() => pagesSummary.value.unattributed);
 
-const unattributedPageText = computed(
-  () =>
-    `${formatInt(unattributedPageRows.value.clicks)} Klicks aus ${formatInt(unattributedPageRows.value.rows)} Search-Console-Zeilen sind keiner erfassten Seite zugeordnet und fehlen in dieser Tabelle.`,
+const unattributedPageText = computed(() =>
+  t("searchConsole.pagesList.unattributed", {
+    clicks: formatInt(unattributedPageRows.value.clicks, locale.value),
+    rows: formatInt(unattributedPageRows.value.rows, locale.value),
+  }),
 );
 
-const HTTP_BUCKETS: Array<{ key: HttpStatusFilter; label: string }> = [
-  { key: "2xx", label: "HTTP 2xx" },
-  { key: "3xx", label: "HTTP 3xx" },
-  { key: "4xx", label: "HTTP 4xx" },
-  { key: "5xx", label: "HTTP 5xx" },
-  { key: "unknown", label: "Unbekannt" },
+const HTTP_BUCKETS: HttpStatusFilter[] = [
+  "2xx",
+  "3xx",
+  "4xx",
+  "5xx",
+  "unknown",
 ];
 
 const stripItems = computed(() => [
   {
     key: "discovered",
-    label: "Entdeckte Seiten",
+    label: t("searchConsole.pagesList.discovered"),
     value: readyCount(
       pagesState.value,
       pagesSummary.value.totalDiscoveredPages,
+      locale.value,
     ),
   },
-  ...HTTP_BUCKETS.map(({ key, label }) => ({
+  ...HTTP_BUCKETS.map((key) => ({
     key,
-    label,
-    value: readyCount(pagesState.value, statusDistribution.value[key]),
+    label: key === "unknown" ? t("intent.unknown") : `HTTP ${key}`,
+    value: readyCount(
+      pagesState.value,
+      statusDistribution.value[key],
+      locale.value,
+    ),
     pressed: activeHttpStatusFilter.value === key,
   })),
 ]);
@@ -279,10 +323,13 @@ const stripItems = computed(() => [
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader title="Seiten" :description="description">
+    <RhPageHeader
+      :title="$t('nav.searchConsole.pages')"
+      :description="description"
+    >
       <template #actions>
         <AppPrototypeDateRangeFilter
-          label="Zeitraum"
+          :label="$t('gscPeriod.label')"
           :compare="performanceFilters.compare"
           :date-range="{
             start: performanceFilters.startDate,
@@ -296,24 +343,27 @@ const stripItems = computed(() => [
           :disabled="pagesState !== 'ready'"
           @click="exportCsv"
         >
-          Export
+          {{ $t("searchConsole.export") }}
         </RhButton>
       </template>
     </RhPageHeader>
 
     <RhFilterStrip
       class="mt-[26px]"
-      label="Seiten nach HTTP-Status filtern"
+      :label="$t('searchConsole.pagesList.statusFilter')"
       :items="stripItems"
       @toggle="updateHttpStatusFilter($event as HttpStatusFilter)"
     />
 
     <RhFilterBar class="mt-[22px]">
-      <RhSearchField v-model="search" label="Seite filtern" />
+      <RhSearchField
+        v-model="search"
+        :label="$t('searchConsole.pagesList.filter')"
+      />
       <AppPrototypeSelectFilter
-        label="Land"
+        :label="$t('detail.common.country')"
         :model-value="performanceFilters.country"
-        :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+        :options="countryOptions"
         @update:model-value="updatePerformanceFilter('country', $event)"
       />
       <template #actions>
@@ -325,7 +375,7 @@ const stripItems = computed(() => [
             )
           "
         >
-          Seitengruppen
+          {{ $t("nav.onpage.pageGroups") }}
         </RhButton>
       </template>
     </RhFilterBar>
@@ -342,6 +392,7 @@ const stripItems = computed(() => [
       :sort-value-for="sortValueFor"
       :initial-sort="{ columnKey: 'clicks', direction: 'desc' }"
       :empty-text="emptyText"
+      :labels="listLabels"
     >
       <template #cell-clicks="{ row }">
         <RhBarCell
@@ -350,7 +401,10 @@ const stripItems = computed(() => [
         />
       </template>
       <template #cell-trend="{ row }">
-        <AppRankDeltaCell :change="row.trend as NullableNumber" />
+        <AppRankDeltaCell
+          :change="row.trend as NullableNumber"
+          :locale="locale"
+        />
       </template>
       <template
         v-if="pagesState === 'ready' && unattributedPageRows.rows > 0"

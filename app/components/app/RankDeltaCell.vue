@@ -14,6 +14,8 @@ const props = defineProps<{
   lowerIsBetter?: boolean;
   /** Unit label after the number, e.g. "Plätze" or "s LCP". */
   suffix?: string;
+  /** The language of the number; German without it. */
+  locale?: string;
 }>();
 
 const tone = computed(() =>
@@ -22,7 +24,7 @@ const tone = computed(() =>
   }),
 );
 const label = computed(() => {
-  const formatted = formatTrendChange(props.change);
+  const formatted = formatTrendChange(props.change, props.locale ?? "de");
   return props.suffix && props.change !== null
     ? `${formatted} ${props.suffix}`
     : formatted;

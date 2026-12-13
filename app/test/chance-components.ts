@@ -6,7 +6,7 @@ import * as sectionStateUtils from "../utils/section-state";
 import * as brandUtils from "../../shared/utils/project-keyword-query-paths";
 import * as strikingDistance from "../../shared/utils/striking-distance";
 import { loadSfc, renderToString, vue } from "./load-sfc";
-import { germanT } from "./locale-t";
+import { englishT, germanT } from "./locale-t";
 import { mount } from "./mount";
 
 const modules = {
@@ -39,13 +39,15 @@ const stub =
 async function chanceComponents(
   name: string,
   resources: Record<string, ReturnType<typeof answered>>,
+  locale: "de" | "en" = "de",
 ) {
+  const t = locale === "en" ? englishT : germanT;
   const globals = {
     ref: vue.ref,
     computed: vue.computed,
     watch: vue.watch,
     nextTick: vue.nextTick,
-    useI18n: () => ({ t: germanT, locale: vue.ref("de") }),
+    useI18n: () => ({ t, locale: vue.ref(locale) }),
     useLocalePath: () => (path: string) => path,
     useReturnFocus: () => {},
     useSectionResource: (_project: string, resource: string) =>
@@ -84,7 +86,7 @@ async function chanceComponents(
     config: { globalProperties: Record<string, unknown> };
     component: (name: string, component: never) => unknown;
   }) => {
-    app.config.globalProperties.$t = germanT;
+    app.config.globalProperties.$t = t;
     for (const [child, component] of children) {
       app.component(child, component as never);
     }
@@ -96,8 +98,9 @@ export async function renderChance(
   name: string,
   props: Record<string, unknown>,
   resources: Record<string, ReturnType<typeof answered>> = {},
+  locale: "de" | "en" = "de",
 ) {
-  const { root, register } = await chanceComponents(name, resources);
+  const { root, register } = await chanceComponents(name, resources, locale);
   const app = vue.createSSRApp(root, props);
   register(app as never);
   return renderToString(app);

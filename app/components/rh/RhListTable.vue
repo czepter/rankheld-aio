@@ -9,6 +9,7 @@ import {
   type RhListLabels,
 } from "~/utils/rh-list";
 import type { SectionState } from "~/utils/section-state";
+import { localeTag } from "~/utils/locale-tag";
 
 /*
  * The card of a list page: the shared table, sliced into pages after sorting,
@@ -94,7 +95,9 @@ watch(
 
 const rangeText = computed(() => {
   const { from, to } = pageRange(page.value, props.rows.length, props.pageSize);
-  const total = props.totalText ?? props.rows.length.toLocaleString("de-DE");
+  const total =
+    props.totalText ??
+    props.rows.length.toLocaleString(localeTag(props.labels.locale ?? "de"));
   return props.labels.range(from, to, total);
 });
 </script>
@@ -121,6 +124,8 @@ const rangeText = computed(() => {
         :empty-role="state === 'failed' ? 'alert' : undefined"
         :page-size="pageSize || undefined"
         :page="page"
+        :sort-ascending-label="labels.sortAscending"
+        :sort-descending-label="labels.sortDescending"
         @sort-change="requestedPage = 1"
       >
         <template v-for="(_, name) in $slots" #[name]="slotProps">

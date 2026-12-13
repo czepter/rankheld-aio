@@ -252,7 +252,7 @@ const notComputed = computed(
                   missingCount === 1
                     ? "chances.unmappedOne"
                     : "chances.unmapped",
-                  { count: formatInt(missingCount) },
+                  { count: formatInt(missingCount, locale) },
                 )
               }}</span>
               <NuxtLink
@@ -309,7 +309,7 @@ const notComputed = computed(
                   </span>
                   <AppScoreStack
                     class="w-[76px] md:w-[130px]"
-                    :parts="pageParts(t, row, data.valueBasis)"
+                    :parts="pageParts(t, row, data.valueBasis, locale)"
                   />
                   <span class="w-8 text-right text-xl tabular-nums">
                     <span class="sr-only">{{ $t("chances.score") }} </span
@@ -326,8 +326,8 @@ const notComputed = computed(
             >
               <span>{{
                 $t("chances.shownPages", {
-                  shown: formatInt(shown.length),
-                  total: formatInt(total),
+                  shown: formatInt(shown.length, locale),
+                  total: formatInt(total, locale),
                 })
               }}</span>
               <RhButton

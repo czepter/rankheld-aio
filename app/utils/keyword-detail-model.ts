@@ -19,6 +19,7 @@ import {
   formatPercentNumber,
   formatRankChange,
 } from "./detail-format";
+import { localeNumber } from "./locale-tag";
 import { formatShortDay } from "./rh-chart";
 import { serpFoundRateCaption } from "./serp-found-rate";
 import { classifyPresence } from "~~/shared/utils/serp-presence";
@@ -82,10 +83,13 @@ type Translate = (
 ) => string;
 
 /** Percent changes of clicks and impressions, a point change of the CTR. */
-export const percentChange = (delta: number | null | undefined) =>
+export const percentChange = (
+  delta: number | null | undefined,
+  locale = "de",
+) =>
   typeof delta === "number"
     ? {
-        change: formatPercentDelta(delta),
+        change: formatPercentDelta(delta, locale),
         tone: deltaTone(delta, { digits: 1 }),
       }
     : {};
@@ -93,30 +97,33 @@ export const percentChange = (delta: number | null | undefined) =>
 export const pointChange = (
   t: DeltaTranslate,
   delta: number | null | undefined,
+  locale = "de",
 ) =>
   typeof delta === "number"
-    ? { change: formatPointDelta(t, delta), tone: deltaTone(delta) }
+    ? { change: formatPointDelta(t, delta, locale), tone: deltaTone(delta) }
     : {};
 
 /** Average position, current minus previous: a negative number is better. */
 export const positionChange = (
   t: DeltaTranslate,
   delta: number | null | undefined,
+  locale = "de",
 ) =>
   typeof delta === "number"
     ? {
-        change: formatPositionDelta(t, delta),
+        change: formatPositionDelta(t, delta, locale),
         tone: deltaTone(delta, { lowerIsBetter: true, digits: 1 }),
       }
     : {};
 
-const cpcFormat = new Intl.NumberFormat("de-DE", {
+const cpcFormat = localeNumber({
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 
 /** "1,85" */
-export const formatCpc = (value: number) => cpcFormat.format(value);
+export const formatCpc = (value: number, locale = "de") =>
+  cpcFormat(value, locale);
 
 /** The own organic result's place on the whole page ("Stelle N"), if known. */
 export function ownPagePlace(snapshot: SerpSnapshot | null): number | null {
@@ -142,15 +149,16 @@ export function keywordKpis(input: {
   snapshot: SerpSnapshot | null;
   row: QueryRow | null;
   deltas: QueryDetailData["deltas"] | null;
+  locale?: string;
 }): RhKpiItem[] {
-  const { t, detail, snapshot, row, deltas } = input;
+  const { t, detail, snapshot, row, deltas, locale = "de" } = input;
   const items: RhKpiItem[] = [];
 
   if (detail) {
     if (!detail.pending && detail.lastMeasuredAt) {
       /* `change` is previous minus current, so positive already means
          improved and must not be turned around again. */
-      const change = formatRankChange(t, detail.change);
+      const change = formatRankChange(t, detail.change, locale);
       const onPage = ownPagePlace(snapshot);
       /* A spot in the similar-sites block is no ranking: the value stays "—"
          and only the line below says where the domain does show up. */
@@ -181,8 +189,8 @@ export function keywordKpis(input: {
     items.push({
       key: "position",
       label: t("detail.keyword.kpi.avgPosition"),
-      value: formatAveragePosition(row.position),
-      ...positionChange(t, deltas?.position),
+      value: formatAveragePosition(row.position, locale),
+      ...positionChange(t, deltas?.position, locale),
     });
   }
 
@@ -191,21 +199,21 @@ export function keywordKpis(input: {
       {
         key: "clicks",
         label: t("detail.keyword.kpi.clicks"),
-        value: formatCount(row.clicks),
-        ...percentChange(deltas?.clicks),
+        value: formatCount(row.clicks, locale),
+        ...percentChange(deltas?.clicks, locale),
       },
       {
         key: "impressions",
         label: t("detail.keyword.kpi.impressions"),
-        value: formatCount(row.impressions),
-        ...percentChange(deltas?.impressions),
+        value: formatCount(row.impressions, locale),
+        ...percentChange(deltas?.impressions, locale),
       },
       {
         key: "ctr",
         label: t("detail.keyword.kpi.ctr"),
-        value: formatPercentNumber(row.ctr),
+        value: formatPercentNumber(row.ctr, locale),
         unit: "%",
-        ...pointChange(t, deltas?.ctr),
+        ...pointChange(t, deltas?.ctr, locale),
       },
     );
   }
@@ -215,10 +223,13 @@ export function keywordKpis(input: {
     items.push({
       key: "volume",
       label: t("detail.keyword.kpi.searchVolume"),
-      value: formatCount(detail.searchVolume),
+      value: formatCount(detail.searchVolume, locale),
       ...(bars.length > 0
         ? { unit: t("detail.keyword.kpi.perMonthAvg"), bars }
-        : { change: t("detail.keyword.kpi.perMonth"), tone: "neutral" as const }),
+        : {
+            change: t("detail.keyword.kpi.perMonth"),
+            tone: "neutral" as const,
+          }),
     });
   }
 
@@ -226,7 +237,7 @@ export function keywordKpis(input: {
     items.push({
       key: "cpc",
       label: t("detail.keyword.kpi.cpc"),
-      value: formatCpc(detail.cpc),
+      value: formatCpc(detail.cpc, locale),
       unit: "€",
       ...(detail.competition
         ? {
@@ -426,8 +437,9 @@ export function keywordPeriodFacts(input: {
   detail: KeywordRankingDetail | null;
   snapshot: SerpSnapshot | null;
   coverage: QueryDetailData["coverage"] | null;
+  locale?: string;
 }): RhFact[] {
-  const { t, detail, snapshot, coverage } = input;
+  const { t, detail, snapshot, coverage, locale = "de" } = input;
   const facts: RhFact[] = [];
   const add = (key: string, value: string) =>
     facts.push({ key, label: t(`detail.keyword.facts.${key}`), value });
@@ -435,7 +447,7 @@ export function keywordPeriodFacts(input: {
     date
       ? t("detail.keyword.facts.onDay", {
           position,
-          date: formatShortDay(date),
+          date: formatShortDay(date, locale),
         })
       : String(position);
 
@@ -444,10 +456,10 @@ export function keywordPeriodFacts(input: {
       add(
         "avgPosition",
         withNote(
-          formatAveragePosition(detail.avgPosition),
+          formatAveragePosition(detail.avgPosition, locale),
           detail.avgPositionDelta === null
             ? null
-            : formatPositionDelta(t, detail.avgPositionDelta),
+            : formatPositionDelta(t, detail.avgPositionDelta, locale),
         ),
       );
     }
@@ -477,10 +489,13 @@ export function keywordPeriodFacts(input: {
       );
     }
     if (detail.gscAvgPosition !== null) {
-      add("gscAvgPosition", formatAveragePosition(detail.gscAvgPosition));
+      add(
+        "gscAvgPosition",
+        formatAveragePosition(detail.gscAvgPosition, locale),
+      );
     }
     if (detail.gscClicks !== null) {
-      add("gscClicks", formatCount(detail.gscClicks));
+      add("gscClicks", formatCount(detail.gscClicks, locale));
     }
   }
 
@@ -488,31 +503,31 @@ export function keywordPeriodFacts(input: {
     add(
       "pageCount",
       withNote(
-        formatCount(coverage.pageCount),
-        formatCountDelta(coverage.pageCountDelta),
+        formatCount(coverage.pageCount, locale),
+        formatCountDelta(coverage.pageCountDelta, locale),
       ),
     );
     if (coverage.bestPosition !== null) {
       add(
         "bestPagePosition",
         withNote(
-          formatAveragePosition(coverage.bestPosition),
-          formatPositionDelta(t, coverage.bestPositionDelta),
+          formatAveragePosition(coverage.bestPosition, locale),
+          formatPositionDelta(t, coverage.bestPositionDelta, locale),
         ),
       );
     }
     add(
       "top3Pages",
       withNote(
-        formatCount(coverage.top3Count),
-        formatCountDelta(coverage.top3CountDelta),
+        formatCount(coverage.top3Count, locale),
+        formatCountDelta(coverage.top3CountDelta, locale),
       ),
     );
     add(
       "top10Pages",
       withNote(
-        formatCount(coverage.top10Count),
-        formatCountDelta(coverage.top10CountDelta),
+        formatCount(coverage.top10Count, locale),
+        formatCountDelta(coverage.top10CountDelta, locale),
       ),
     );
   }

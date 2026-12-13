@@ -11,6 +11,7 @@ import {
   scaleY,
   tickIndexes,
 } from "~/utils/rh-chart";
+import { localeTag } from "~/utils/locale-tag";
 
 const props = withDefaults(
   defineProps<{
@@ -24,8 +25,18 @@ const props = withDefaults(
     height?: number;
     /** False where a day leads nowhere, so a bar is not announced as a link. */
     selectable?: boolean;
+    /** The language of the dates and numbers. */
+    locale?: string;
+    /** Said for a day without a value. */
+    noData?: string;
   }>(),
-  { marks: () => [], height: 236, selectable: true },
+  {
+    marks: () => [],
+    height: 236,
+    selectable: true,
+    locale: "de",
+    noData: "keine Daten",
+  },
 );
 
 const emit = defineEmits<{ select: [date: string] }>();
@@ -34,7 +45,7 @@ const frame = ref<HTMLElement | null>(null);
 /* The initial width is what the server renders with. */
 const { width } = useElementSize(frame, { width: 520, height: 0 });
 
-const format = (value: number) => value.toLocaleString("de-DE");
+const format = (value: number) => value.toLocaleString(localeTag(props.locale));
 
 /* The bars are one tab stop: Tab enters on the bar used last (at first the
    newest day), arrows, Home and End move along the days. */
@@ -91,16 +102,16 @@ const chart = computed(() => {
         slotX: left + index * step,
         y,
         height: point.value ? Math.max(1.5, plot.top + plot.height - y) : 0,
-        text: `${formatAxisDay(point.date)}: ${
+        text: `${formatAxisDay(point.date, props.locale)}: ${
           point.value === null
-            ? "keine Daten"
+            ? props.noData
             : `${format(point.value)} ${props.unit}`
         }`,
       };
     }),
     xTicks: tickIndexes(days.length).map((index) => ({
       x: centre(index),
-      label: formatAxisDay(days[index]!),
+      label: formatAxisDay(days[index]!, props.locale),
     })),
     marks: props.marks.flatMap((mark) => {
       const index = markIndex(mark.date, days);

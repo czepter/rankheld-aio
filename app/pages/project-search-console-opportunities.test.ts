@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { answered, mountChance, renderChance } from "../test/chance-components";
+import { germanLeftovers } from "../test/english-screen";
 import { findAll } from "../test/mount";
 import type { SearchOpportunitiesResponse } from "../../shared/types/search-opportunities";
 import type { StrikingDistanceResponse } from "../../shared/types/striking-distance";
@@ -272,6 +273,78 @@ describe("Striking Distance, Seite", () => {
     expect(source).toContain(':filters="queryExport"');
     expect(source).toContain('table="page-opportunities"');
     expect(source).toContain(':filters="pageExport"');
+  });
+});
+
+describe("Striking Distance in English", () => {
+  /* The fixtures hold German user data; with other words in its place a hit
+     is a text of the tab. */
+  const english = (data: unknown) =>
+    JSON.parse(
+      JSON.stringify(data)
+        .replaceAll("fotograf jena preise", "photographer prices")
+        .replaceAll("hochzeitsfotograf jena", "wedding photographer")
+        .replaceAll("Hochzeitsfotografie", "Wedding photography")
+        .replaceAll("beispiel.de", "example.com")
+        .replaceAll("/preise/", "/pricing/")
+        .replaceAll("/hochzeit/", "/wedding/"),
+    );
+
+  const inEnglish = (
+    name: string,
+    props: Record<string, unknown>,
+    resources: Record<string, ReturnType<typeof answered>> = {},
+  ) => renderChance(name, english(props), resources, "en");
+
+  it("shows the queries tab and its panel", async () => {
+    const data = english(queries()) as StrikingDistanceResponse;
+    const list = await inEnglish("ChancesQueries", {
+      ...queryProps,
+      data,
+      state: "ready",
+    });
+    const panel = await inEnglish(
+      "ChanceQueryPanel",
+      {
+        projectId: "p1",
+        row: data.rows[0],
+        basis: "key_events",
+        filterQuery: "country=all",
+        domain: "example.com",
+      },
+      {
+        "search-console/opportunities/query": answered({
+          positions: [{ date: "2026-12-01", position: 6.3 }],
+          pages: [],
+        }),
+      },
+    );
+
+    expect(list).toContain("photographer prices");
+    expect(list).toContain("1 of 63");
+    expect(list).toContain("3,200");
+    expect(germanLeftovers(list)).toEqual([]);
+    expect(panel).toContain("6.3");
+    expect(germanLeftovers(panel)).toEqual([]);
+  });
+
+  it("shows the pages tab and its panel", async () => {
+    const data = english(pages()) as SearchOpportunitiesResponse;
+    const list = await inEnglish("ChancesPages", pageProps, {
+      "search-console/page-opportunities": answered(data),
+    });
+    const panel = await inEnglish("ChancePagePanel", {
+      projectId: "p1",
+      row: data.rows[0],
+      basis: "engagement_rate",
+      domain: "example.com",
+    });
+
+    expect(list).toContain("Wedding photography");
+    expect(list).toContain("12,400");
+    expect(germanLeftovers(list)).toEqual([]);
+    expect(panel).toContain("4,820");
+    expect(germanLeftovers(panel)).toEqual([]);
   });
 });
 
