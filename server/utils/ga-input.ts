@@ -129,3 +129,16 @@ export const unmatchedQuerySchema = z.object({
   endDate: isoDate,
   page: z.coerce.number().int().min(1).default(1),
 });
+
+/** Query of GET /api/projects/[cuid]/analytics/summary: 28 days, 3 or 12 months. */
+export const summaryQuerySchema = z.object({
+  days: z.coerce
+    .number()
+    .pipe(z.union([z.literal(28), z.literal(91), z.literal(365)]))
+    .default(28),
+});
+
+export const eventsQuerySchema = z.object({
+  cursor: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(5),
+});

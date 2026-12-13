@@ -203,3 +203,39 @@ export async function listRecentByProjectIds(
     .orderBy(desc(syncEvents.createdAt), desc(syncEvents.id))
     .limit(limit);
 }
+
+/** A project's events of the given types, newest first, older than `cursor`. */
+export async function listByProjectAndTypesPaged(
+  projectId: number,
+  types: readonly string[],
+  options: { cursor?: number | null; limit: number },
+): Promise<SyncEventRow[]> {
+  return db
+    .select()
+    .from(syncEvents)
+    .where(
+      and(
+        eq(syncEvents.projectId, projectId),
+        inArray(syncEvents.type, [...types]),
+        options.cursor ? lt(syncEvents.id, options.cursor) : undefined,
+      ),
+    )
+    .orderBy(desc(syncEvents.id))
+    .limit(options.limit);
+}
+
+export async function countByProjectAndTypes(
+  projectId: number,
+  types: readonly string[],
+): Promise<number> {
+  const [row] = await db
+    .select({ total: sql<number>`COUNT(*)`.mapWith(Number) })
+    .from(syncEvents)
+    .where(
+      and(
+        eq(syncEvents.projectId, projectId),
+        inArray(syncEvents.type, [...types]),
+      ),
+    );
+  return row?.total ?? 0;
+}
