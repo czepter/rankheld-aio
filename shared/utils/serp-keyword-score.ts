@@ -24,6 +24,11 @@ export const SERP_KEYWORD_MAX_POSITION = OPPORTUNITY_MAX_POSITION;
 /** Rows that can be listed on the tab: the first 100 in the chosen order. */
 export const SERP_KEYWORD_LIMIT = 100;
 
+/** Sort options of the SERP-Keywords tab; the first one is the default. */
+export const SERP_KEYWORD_SORTS = ["score", "volume", "position"] as const;
+
+export type SerpKeywordSort = (typeof SERP_KEYWORD_SORTS)[number];
+
 /** Days of positions behind the trend line of a row. */
 export const SERP_KEYWORD_TREND_DAYS = 28;
 

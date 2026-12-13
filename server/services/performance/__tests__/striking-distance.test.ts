@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   resolveBrandScope: vi.fn(),
   findSource: vi.fn(),
   landingPathTotalsInRange: vi.fn(),
+  loadTrackedMarkets: vi.fn(),
+  serpPositionsOf: vi.fn(),
 }));
 
 vi.mock("#server/services/projects/ownership", () => ({
@@ -49,6 +51,12 @@ vi.mock("#server/repositories/analytics-source.repo", () => ({
 vi.mock("#server/repositories/analytics-daily.repo", () => ({
   landingPathTotalsInRange: mocks.landingPathTotalsInRange,
 }));
+// The SERP tracking reaches the database through the listing; its join is
+// tested on its own (serp-tracking-helpers.test.ts), here it is stubbed.
+vi.mock("#server/services/performance/serp-tracking", () => ({
+  loadTrackedMarkets: mocks.loadTrackedMarkets,
+  serpPositionsOf: mocks.serpPositionsOf,
+}));
 vi.mock("#server/services/analytics/access", () => ({
   isSourceConfigured: () => true,
   isAnySourceConfigured: () => true,
@@ -64,7 +72,16 @@ const NO_RANGE = {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.requireOwnedProject.mockResolvedValue({ id: 1, cuid: "p1" });
+  mocks.requireOwnedProject.mockResolvedValue({
+    id: 1,
+    cuid: "p1",
+    rootUrl: "https://x.test",
+  });
+  mocks.loadTrackedMarkets.mockResolvedValue({
+    markets: [],
+    rankingRows: new Map(),
+  });
+  mocks.serpPositionsOf.mockResolvedValue({ desktop: null, mobile: null });
   mocks.findByProjectIds.mockResolvedValue([
     { id: 7, lastSyncAt: new Date("2026-11-09T04:00:00Z") },
   ]);
@@ -407,5 +424,101 @@ describe("getStrikingDistanceQueryDetail", () => {
       ],
     });
     expect(detail.positions).toHaveLength(28);
+  });
+
+  it("adds the SERP positions of the same window", async () => {
+    mocks.serpPositionsOf.mockResolvedValue({
+      desktop: [{ date: "2026-11-07", position: 6 }],
+      mobile: null,
+    });
+
+    const detail = await getStrikingDistanceQueryDetail(
+      "u1",
+      "p1",
+      "alpha",
+      NO_RANGE,
+      TODAY,
+    );
+
+    expect(mocks.serpPositionsOf).toHaveBeenCalledWith(
+      { id: 1, domain: "x.test" },
+      "alpha",
+      { startDate: "2026-10-11", endDate: "2026-11-07" },
+    );
+    expect(detail.serpPositions).toEqual({
+      desktop: [{ date: "2026-11-07", position: 6 }],
+      mobile: null,
+    });
+  });
+});
+
+describe("the SERP of a list row", () => {
+  const market = (keyword: string, desktop: number, mobile: number | null) => {
+    const device = (position: number | null, kind: "desktop" | "mobile") =>
+      position === null
+        ? null
+        : {
+            id: `${keyword}-${kind}`,
+            keyword,
+            device: kind,
+            locationCode: 2276,
+            locationName: "Jena",
+            languageCode: "de",
+            position,
+            previousPosition: position + 1,
+            change: 1,
+            pending: false,
+            searchVolume: 880,
+            rankingUrl: "https://x.test/a",
+            rankingPage: null,
+            fetchFrequency: "high" as const,
+            lastMeasuredAt: "2026-11-09T05:00:00.000Z",
+            groupId: null,
+            groupName: null,
+            active: true,
+          };
+    return {
+      key: `${keyword}|2276|de`,
+      normalizedKeyword: keyword,
+      keyword,
+      locationCode: 2276,
+      locationName: "Jena",
+      languageCode: "de",
+      groupId: null,
+      groupName: null,
+      desktop: device(desktop, "desktop"),
+      mobile: device(mobile, "mobile"),
+    };
+  };
+
+  it("matches a query to its tracked keyword with the same normalisation as the keyword queries", async () => {
+    mocks.strikingDistanceQueries.mockResolvedValue([
+      match("  Alpha   Beta ", 400, "https://x.test/a"),
+      match("gamma", 300, "https://x.test/c"),
+    ]);
+    mocks.loadTrackedMarkets.mockResolvedValue({
+      markets: [market("alpha beta", 6, null)],
+      rankingRows: new Map(),
+    });
+
+    const { rows } = await getProjectStrikingDistance(
+      "u1",
+      "p1",
+      NO_RANGE,
+      TODAY,
+    );
+
+    const alpha = rows.find((row) => row.query.includes("Alpha"));
+    expect(alpha?.serp).toMatchObject({
+      desktop: {
+        trackedKeywordId: "alpha beta-desktop",
+        position: 6,
+        change: 1,
+      },
+      mobile: null,
+      searchVolume: 880,
+      rankingUrl: "https://x.test/a",
+    });
+    expect(rows.find((row) => row.query === "gamma")?.serp).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import de from "../../../i18n/locales/de";
 
 import {
   pageOpportunitiesTable,
+  serpKeywordsTable,
   strikingDistanceTable,
 } from "../search-chances";
 
@@ -36,6 +37,20 @@ describe("strikingDistanceTable", () => {
       reachability: { raw: 0.86, percentile: 0.86, weight: 0.2, points: 17 },
       valueMissing: false,
       valueMissingReason: null,
+      serp: {
+        desktop: {
+          trackedKeywordId: "tk1",
+          position: 5,
+          previousPosition: 6,
+          change: 1,
+          pending: false,
+        },
+        mobile: null,
+        searchVolume: 2400,
+        rankingUrl: "https://example.com/preise/",
+        fetchFrequency: "high" as const,
+        lastMeasuredAt: null,
+      },
     };
     const table = strikingDistanceTable(t);
     const [header, first, second] = lines(
@@ -64,6 +79,8 @@ describe("strikingDistanceTable", () => {
       "Beste Seite",
       "Wert",
       "Einheit des Werts",
+      "Position Desktop",
+      "Position Mobil",
     ]);
     expect(first).toEqual([
       "fotostudio",
@@ -76,8 +93,10 @@ describe("strikingDistanceTable", () => {
       "https://example.com/preise/",
       "51",
       "Schlüsselereignisse",
+      "5",
+      "",
     ]);
-    expect(second!.slice(7)).toEqual(["", "", ""]);
+    expect(second!.slice(7)).toEqual(["", "", "", "5", ""]);
   });
 });
 
@@ -133,6 +152,76 @@ describe("pageOpportunitiesTable", () => {
       "Engagement-Rate",
       "6.2",
       "fotograf preise",
+    ]);
+  });
+});
+
+describe("serpKeywordsTable", () => {
+  it("lists a tracked keyword with both devices and leaves an untracked one empty", () => {
+    const table = serpKeywordsTable(t);
+    const device = (position: number) => ({
+      trackedKeywordId: "tk",
+      position,
+      previousPosition: null,
+      change: null,
+      pending: false,
+    });
+    const part = { raw: null, percentile: null, weight: 0, points: 0 };
+    const [header, first] = lines(
+      serializeTsv(
+        table.columns,
+        [
+          {
+            key: "foto|2276|de",
+            keyword: "foto jena",
+            locationCode: 2276,
+            locationName: "Jena",
+            groupId: null,
+            groupName: "Marke",
+            desktop: device(5),
+            mobile: null,
+            searchVolume: 2400,
+            bestPosition: 5,
+            rankingUrl: "https://example.com/preise/",
+            rankingPageId: null,
+            fetchFrequency: "high" as const,
+            lastMeasuredAt: null,
+            trend: [],
+            score: 96,
+            demand: { ...part, raw: 2400 },
+            value: { ...part, raw: 7, basis: "key_events" as const },
+            reachability: { ...part, raw: 0.9 },
+            valueMissing: false,
+            valueMissingReason: null,
+          },
+        ],
+        (key) => t(key),
+      ),
+    );
+
+    expect(header).toEqual([
+      "Keyword",
+      "Score",
+      "Volumen",
+      "Position Desktop",
+      "Position Mobil",
+      "Ranking-URL",
+      "Standort",
+      "Gruppe",
+      "Wert",
+      "Einheit des Werts",
+    ]);
+    expect(first).toEqual([
+      "foto jena",
+      "96",
+      "2400",
+      "5",
+      "",
+      "https://example.com/preise/",
+      "Jena",
+      "Marke",
+      "7",
+      "Schlüsselereignisse",
     ]);
   });
 });

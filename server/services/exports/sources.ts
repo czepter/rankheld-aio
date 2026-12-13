@@ -10,6 +10,7 @@ import {
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { getProjectSearchOpportunities } from "#server/services/performance/search-opportunities";
+import { getProjectSerpOpportunities } from "#server/services/performance/serp-opportunities";
 import { getProjectStrikingDistance } from "#server/services/performance/striking-distance";
 
 import { auditPageQuerySchema } from "#server/utils/audit-query";
@@ -18,12 +19,17 @@ import { explicitStrikingDistanceRange } from "#server/utils/striking-distance-f
 import { auditIssuesTable, auditPagesTable } from "~~/shared/exports/audit";
 import {
   pageOpportunitiesTable,
+  serpKeywordsTable,
   strikingDistanceTable,
 } from "~~/shared/exports/search-chances";
 import { serpPreviewTable } from "~~/shared/exports/serp-preview";
 import { exportSerpPreviewRows } from "#server/services/research/serp-preview";
 import { GSC_BRAND_FILTERS } from "~~/shared/utils/gsc-filter-support";
 import type { Translate } from "~~/shared/utils/messages";
+import {
+  SERP_KEYWORD_LIMIT,
+  SERP_KEYWORD_SORTS,
+} from "~~/shared/utils/serp-keyword-score";
 import {
   STRIKING_DISTANCE_LIMIT,
   STRIKING_DISTANCE_SORTS,
@@ -87,6 +93,27 @@ const strikingDistanceRequestSchema = z
     sort: z
       .object({
         key: z.enum(STRIKING_DISTANCE_SORTS),
+        direction: z.enum(["asc", "desc"]),
+      })
+      .optional(),
+  })
+  .strict();
+
+/** The SERP-Keywords list on screen: its filters, order and search text. */
+const serpKeywordsRequestSchema = z
+  .object({
+    scope: z.literal("all"),
+    filters: z
+      .object({
+        device: z.enum(["desktop", "mobile"]).optional(),
+        location: z.number().int().min(1).optional(),
+        group: z.string().min(1).max(64).optional(),
+        search: z.string().max(200).optional(),
+      })
+      .strict(),
+    sort: z
+      .object({
+        key: z.enum(SERP_KEYWORD_SORTS),
         direction: z.enum(["asc", "desc"]),
       })
       .optional(),
@@ -240,6 +267,31 @@ export const SOURCES: Record<string, ExportSource | undefined> = {
           rows,
           total: search ? rows.length : found.totalMatches,
           date: found.dataThrough ? new Date(found.dataThrough) : new Date(),
+        },
+        t,
+      );
+    },
+  ),
+  /** The tracked keywords of Striking Distance, as many as the list can show. */
+  "serp-keywords": defineSource(
+    serpKeywordsRequestSchema,
+    async (actor, projectCuid, request, _cap, t) => {
+      const { search, ...filters } = request.filters;
+      const found = await getProjectSerpOpportunities(actor, projectCuid, {
+        ...filters,
+        sort: request.sort?.key,
+        limit: SERP_KEYWORD_LIMIT,
+        offset: 0,
+      });
+      const rows = matching(found.rows, search, (row) => [row.keyword]);
+      return filled(
+        serpKeywordsTable(t),
+        {
+          rows,
+          total: search ? rows.length : found.totalMatches,
+          date: found.lastMeasuredAt
+            ? new Date(found.lastMeasuredAt)
+            : new Date(),
         },
         t,
       );
