@@ -1,6 +1,7 @@
 import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
 import { requireOwnedProject } from "#server/services/projects/ownership";
+import { ownerAmountsVisible } from "#server/services/spend/owner-amounts";
 import { MAX_BULK_TRACKED_KEYWORD_IDS } from "#server/services/serp/writes";
 import {
   estimateAddKeywords,
@@ -67,24 +68,27 @@ export default defineEventHandler(
         if (keywords.length > MAX_ESTIMATE_KEYWORDS) {
           throw createError({ statusCode: 400, message: "Too many keywords" });
         }
+        const input = {
+          keywords,
+          device: typeof body.device === "string" ? body.device : undefined,
+          fetchFrequency:
+            typeof body.fetchFrequency === "string"
+              ? body.fetchFrequency
+              : undefined,
+          locationCode:
+            typeof body.locationCode === "number"
+              ? body.locationCode
+              : undefined,
+          languageCode:
+            typeof body.languageCode === "string" && body.languageCode
+              ? body.languageCode
+              : undefined,
+        };
+        // The budget is an amount: not worth computing when it is hidden anyway.
+        const withBudget = await ownerAmountsVisible(session.user.id);
         return await withShownEstimate(
           session.user.id,
-          estimateAddKeywords(project, {
-            keywords,
-            device: typeof body.device === "string" ? body.device : undefined,
-            fetchFrequency:
-              typeof body.fetchFrequency === "string"
-                ? body.fetchFrequency
-                : undefined,
-            locationCode:
-              typeof body.locationCode === "number"
-                ? body.locationCode
-                : undefined,
-            languageCode:
-              typeof body.languageCode === "string" && body.languageCode
-                ? body.languageCode
-                : undefined,
-          }),
+          estimateAddKeywords(project, input, { withBudget }),
         );
       }
 

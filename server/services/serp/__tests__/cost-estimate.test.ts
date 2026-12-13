@@ -40,6 +40,7 @@ vi.mock("../constants", async (importOriginal) => {
 
 const { estimateAddKeywords, estimateBulkKeywords, getProjectMonthlyForecast } =
   await import("../cost-estimate");
+const { checkSerpBudget } = await import("../budget");
 
 const project = {
   id: 7,
@@ -99,6 +100,20 @@ beforeEach(() => {
 });
 
 describe("estimateAddKeywords", () => {
+  it("checks the account budget only when asked to", async () => {
+    vi.mocked(checkSerpBudget).mockClear();
+    const without = await estimateAddKeywords(project, { keywords: ["seo"] });
+    expect(without.budget).toBeNull();
+    expect(checkSerpBudget).not.toHaveBeenCalled();
+
+    await estimateAddKeywords(
+      project,
+      { keywords: ["seo"] },
+      { withBudget: true },
+    );
+    expect(checkSerpBudget).toHaveBeenCalledTimes(1);
+  });
+
   it("prices one new keyword: first task plus one volume task", async () => {
     const result = await estimateAddKeywords(project, { keywords: ["seo"] });
 

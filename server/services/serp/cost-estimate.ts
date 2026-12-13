@@ -93,6 +93,11 @@ export async function estimateAddKeywords(
     defaultSerpLanguageCode: string | null;
   },
   input: AddEstimateInput,
+  /**
+   * `withBudget` also checks the account budget, which reads the rows of every
+   * project of the owner. Without it `budget` is `null`.
+   */
+  options: { withBudget?: boolean } = {},
 ): Promise<WithEstimate<AddCostEstimate>> {
   const {
     unit,
@@ -166,11 +171,13 @@ export async function estimateAddKeywords(
     operatorKeywords,
     oneTime: oneTimeRounded,
     monthly: roundUsdRange(monthly),
-    budget: await checkSerpBudget(
-      project.id,
-      () => addRowsChange(newKeywords, unit, frequency),
-      { userId: project.userId },
-    ),
+    budget: options.withBudget
+      ? await checkSerpBudget(
+          project.id,
+          () => addRowsChange(newKeywords, unit, frequency),
+          { userId: project.userId },
+        )
+      : null,
   };
 }
 
