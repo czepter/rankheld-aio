@@ -35,6 +35,8 @@ const props = defineProps<{
 defineEmits<{ retry: [] }>();
 
 const { t } = useI18n();
+const { isAdmin } = useAuth();
+const localePath = useLocalePath();
 
 const views = computed(() =>
   LIGHTHOUSE_DEVICES.map((device) => ({
@@ -293,7 +295,15 @@ const chart = computed(() => {
     :message="
       serviceMissing ? $t('lighthouse.serviceMissing') : $t('lighthouse.never')
     "
-  />
+  >
+    <RhButton
+      v-if="serviceMissing && isAdmin"
+      :to="localePath('/admin/settings')"
+      class="mt-3"
+    >
+      {{ $t("lighthouse.setup") }}
+    </RhButton>
+  </AppDetailState>
   <div v-else class="flex min-w-0 flex-col gap-[22px]">
     <p v-if="canonical" class="text-sm text-fg-2">
       {{ $t("lighthouse.canonicalMeasured", { url: canonical }) }}

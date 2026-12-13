@@ -17,6 +17,8 @@ const props = defineProps<{
 const emit = defineEmits<{ all: [] }>();
 
 const { t } = useI18n();
+const { isAdmin } = useAuth();
+const localePath = useLocalePath();
 
 const columns = computed(() =>
   LIGHTHOUSE_DEVICES.map((device) => {
@@ -108,12 +110,19 @@ const hint = computed(() => {
     <p v-else-if="status === 'failed'" class="py-2 text-sm text-fg-2">
       {{ $t("detail.common.loadError") }}
     </p>
+    <div
+      v-else-if="
+        measured.length === 0 && lighthouse.mobile?.serviceConfigured === false
+      "
+      class="py-2 text-sm text-fg-2"
+    >
+      <p>{{ $t("lighthouse.serviceMissing") }}</p>
+      <RhButton v-if="isAdmin" :to="localePath('/admin/settings')" class="mt-3">
+        {{ $t("lighthouse.setup") }}
+      </RhButton>
+    </div>
     <p v-else-if="measured.length === 0" class="py-2 text-sm text-fg-2">
-      {{
-        lighthouse.mobile?.serviceConfigured === false
-          ? $t("lighthouse.serviceMissing")
-          : $t("lighthouse.never")
-      }}
+      {{ $t("lighthouse.never") }}
     </p>
     <template v-else>
       <div class="grid grid-cols-2 gap-5">

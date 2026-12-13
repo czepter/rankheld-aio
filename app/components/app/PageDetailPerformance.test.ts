@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { PageLighthouseView } from "../../utils/lighthouse";
-import { renderPageComponent, textOf } from "../../test/render-page-component";
+import {
+  renderPageComponent,
+  textOf,
+  viewer,
+} from "../../test/render-page-component";
 
 const view = (
   device: "mobile" | "desktop",
@@ -162,5 +166,32 @@ describe("PageDetailPerformance", () => {
         unmeasured("desktop", { serviceConfigured: false }),
       ),
     ).toContain("Messdienst nicht eingerichtet");
+  });
+
+  it("sends only admins to the setup of the measuring service", async () => {
+    const off = () => [
+      unmeasured("mobile", { serviceConfigured: false }),
+      unmeasured("desktop", { serviceConfigured: false }),
+    ] as const;
+    for (const path of [
+      "app/components/app/PageDetailPerformance.vue",
+      "app/components/app/PageDetailPerformanceSummary.vue",
+    ]) {
+      const [mobile, desktop] = off();
+      const props = {
+        lighthouse: { mobile, desktop },
+        status: "ready",
+        exportUrl: "/export",
+      };
+      expect(await renderPageComponent(path, props)).not.toContain(
+        "Einrichtung ansehen",
+      );
+      viewer.isAdmin = true;
+      const html = await renderPageComponent(path, props);
+      viewer.isAdmin = false;
+      expect(html).toContain('href="/admin/settings"');
+      expect(textOf(html)).toContain("Einrichtung ansehen");
+      expect(textOf(html)).not.toContain("Mehr dazu");
+    }
   });
 });

@@ -21,7 +21,8 @@ const modules = {
 };
 
 const NuxtLink = vue.defineComponent({
-  props: ["to"],
+  /* `href` is declared so that an unset one does not overwrite the link. */
+  props: ["to", "href"],
   setup:
     (props, { slots }) =>
     () =>
@@ -32,12 +33,17 @@ const NuxtLink = vue.defineComponent({
       ),
 });
 
+/* What `useAuth` answers; a test flips it. */
+export const viewer = { isAdmin: false };
+
 const globals = {
   computed: vue.computed,
   ref: vue.ref,
   watch: vue.watch,
   useI18n: () => ({ t: germanT }),
   resolveComponent: () => NuxtLink,
+  useAuth: () => ({ isAdmin: vue.ref(viewer.isAdmin) }),
+  useLocalePath: () => (to: string) => to,
 };
 
 const load = (path: string) =>

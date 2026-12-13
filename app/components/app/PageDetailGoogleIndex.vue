@@ -42,7 +42,6 @@ const emit = defineEmits<{ check: []; open: [] }>();
 
 const { t } = useI18n();
 
-const HELP_URL = "https://support.google.com/webmasters/answer/9012289";
 const SEARCH_CONSOLE_URL = "https://search.google.com/search-console";
 
 const latest = computed(() => props.googleIndex?.latest ?? null);
@@ -260,14 +259,6 @@ const historyRows = computed(() => {
           <RhButton :to="settingsPath">
             {{ $t("googleIndex.connect") }}
           </RhButton>
-          <a
-            :href="HELP_URL"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="rh-link text-sm"
-          >
-            {{ $t("googleIndex.more") }}
-          </a>
         </template>
         <template v-else>
           <RhButton v-if="problemKey === 'reauth'" :to="settingsPath">

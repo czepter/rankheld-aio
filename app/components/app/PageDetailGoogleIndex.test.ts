@@ -99,6 +99,7 @@ describe("PageDetailGoogleIndex", () => {
     });
     expect(text).toContain("Search Console ist nicht verbunden");
     expect(text).toContain("Search Console verbinden");
+    expect(text).not.toContain("Mehr dazu");
     expect(text).not.toContain("Prüfungen heute übrig");
   });
 
