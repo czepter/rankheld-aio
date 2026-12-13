@@ -154,8 +154,11 @@ async function pick(key: string | null) {
 /* The two rows of the rail that say how much there is to see. */
 const eventCount = ref<number | null>(null);
 const healthCount = ref<number | null>(null);
+/* Only the newest request may fill the two counts. */
+let railTicket = 0;
 
 async function loadRailCounts() {
+  const ticket = ++railTicket;
   eventCount.value = null;
   healthCount.value = null;
   if (!google.value || !filled.value) return;
@@ -163,6 +166,7 @@ async function loadRailCounts() {
     report("key_events", 1),
     report("measurement_health", 1),
   ]);
+  if (ticket !== railTicket) return;
   if (events.status === "fulfilled") eventCount.value = events.value.total;
   const row = health.status === "fulfilled" ? health.value.rows[0] : undefined;
   if (row) {

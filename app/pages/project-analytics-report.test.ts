@@ -140,6 +140,32 @@ describe("analytics report page", () => {
     expect(screen.text()).not.toContain("/alle");
   });
 
+  it("ignores rail counts that a newer period overtook", async () => {
+    const earlier = { startDate: "2025-12-11", endDate: "2026-12-10" };
+    let late: (value: unknown) => void = () => {};
+    const screen = await mountScreen(PAGE, {
+      fetch: async (url, options) => {
+        if (url.endsWith("/summary")) {
+          const { days } = options!.query as { days: number };
+          return summary(days === 365 ? { range: earlier } : {});
+        }
+        if (url.endsWith("/key_events")) {
+          const { startDate } = options!.body as { startDate: string };
+          if (startDate === earlier.startDate) return { total: 9, rows: [] };
+          return new Promise((resolve) => (late = resolve));
+        }
+        return answers(summary())(url, options);
+      },
+    });
+
+    await screen.fill("div-segmented", 0, "365");
+    late({ total: 3, rows: [] });
+    await flush();
+
+    expect(screen.text()).toContain("9 Ereignisse");
+    expect(screen.text()).not.toContain("3 Ereignisse");
+  });
+
   it("names the link to the settings after their page", async () => {
     const screen = await mountScreen(PAGE, { fetch: answers(summary()) });
 
