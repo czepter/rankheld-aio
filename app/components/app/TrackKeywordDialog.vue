@@ -30,6 +30,11 @@ const props = defineProps<{
   initialKeywords?: string[];
   triggerLabel?: string;
   triggerVariant?: "default" | "secondary";
+  /** For a caller with its own button: open it with `default-open`. */
+  hideTrigger?: boolean;
+  /** The market of a search; without it the project's default. */
+  initialLocationCode?: number;
+  initialLanguageCode?: string;
 }>();
 const emit = defineEmits<{ tracked: []; defaultOpened: [] }>();
 
@@ -47,6 +52,10 @@ const fetchFrequency = ref<SerpFetchFrequency | null>(null);
 watch(open, (isOpen) => {
   if (isOpen && props.initialKeywords?.length) {
     keywordsInput.value = props.initialKeywords.join("\n");
+  }
+  if (isOpen && props.initialLocationCode && props.initialLanguageCode) {
+    locationCode.value = props.initialLocationCode;
+    languageCode.value = props.initialLanguageCode;
   }
 });
 const errorMessage = ref<string | null>(null);
@@ -257,7 +266,7 @@ const alreadyTracked = computed(() => {
 
 <template>
   <Dialog v-model:open="open">
-    <DialogTrigger as-child>
+    <DialogTrigger v-if="!hideTrigger" as-child>
       <Button :variant="triggerVariant">{{
         triggerLabel ?? $t("serp.rankings.addKeyword")
       }}</Button>

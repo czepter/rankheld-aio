@@ -65,6 +65,10 @@ const router = useRouter();
 const { $toast } = useNuxtApp();
 const { t, locale } = useI18n();
 const projectId = route.params.project as string;
+const localePath = useLocalePath();
+const findHref = computed(() =>
+  localePath(`/project/${projectId}/research/competitors`),
+);
 
 // Same filter mechanism as every GSC and SERP page — the page owns no time
 // state of its own, the URL query is the source of truth for the date range.
@@ -403,6 +407,12 @@ async function declineSuggestion(domain: string) {
           :title="$t('serp.competitors.emptyStateTitle')"
           :description="$t('serp.competitors.empty')"
         />
+        <div class="flex justify-center">
+          <RhButton variant="secondary" :to="findHref">
+            <Icon name="lucide:search" class="size-3.5" aria-hidden="true" />
+            {{ $t("research.competitors.findMore") }}
+          </RhButton>
+        </div>
         <ul v-if="topSuggestions.length > 0" class="space-y-2">
           <li
             v-for="suggestion in topSuggestions"
@@ -613,6 +623,7 @@ async function declineSuggestion(domain: string) {
 
       <AppCompetitorSuggestionsPanel
         v-model:open="panelOpen"
+        :find-href="findHref"
         :suggestions="suggestionsData.suggestions"
         @add="addCompetitor"
         @decline="declineSuggestion"
