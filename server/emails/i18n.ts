@@ -99,6 +99,16 @@ export const emailStrings = {
       cta: "Probleme ansehen",
       note: "Abschalten lässt sich diese Mail im Zeitplan des Site-Audits.",
     },
+    domainAlert: {
+      subject: "{projectName}: Änderungen bei {domain}",
+      intro: "Die Prüfung von {domain} am {date} zeigt:",
+      traffic_drop: "Geschätzter Traffic gesunken: von {from} auf {to}",
+      rank_drop: "Domain-Rank gesunken: von {from} auf {to}",
+      links_lost: "Wertvolle Links verloren: {count}",
+      spam_links: "Neue Spam-Links: {count}",
+      cta: "Projekt ansehen",
+      note: "Abschalten lässt sich diese Mail mit der Domain-Beobachtung.",
+    },
     auditWorsened: {
       subject: "{projectName}: {headline}",
       headlineOne: "1 Prüfung hat sich verschlechtert",
@@ -302,6 +312,16 @@ export const emailStrings = {
       pagesMany: "{count} pages",
       cta: "View issues",
       note: "You can switch this email off in the site audit schedule.",
+    },
+    domainAlert: {
+      subject: "{projectName}: changes for {domain}",
+      intro: "The check of {domain} on {date} shows:",
+      traffic_drop: "Estimated traffic fell from {from} to {to}",
+      rank_drop: "Domain rank fell from {from} to {to}",
+      links_lost: "Valuable links lost: {count}",
+      spam_links: "New spam links: {count}",
+      cta: "View project",
+      note: "This email stops when you switch the domain watch off.",
     },
     auditWorsened: {
       subject: "{projectName}: {headline}",

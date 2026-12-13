@@ -41,6 +41,7 @@ import {
   auditWorsened,
   type AuditWorsenedProps,
 } from "./templates/auditWorsened";
+import { domainAlert, type DomainAlertProps } from "./templates/domainAlert";
 import { spendLimit, type SpendLimitProps } from "./templates/spendLimit";
 import { emailStrings, type EmailLocale } from "./i18n";
 import { componentLogger } from "#server/infra/logger";
@@ -82,6 +83,10 @@ type TemplateMap = {
     props: AuditWorsenedProps;
     subjectKey: "auditWorsened";
   };
+  DomainAlert: {
+    props: DomainAlertProps;
+    subjectKey: "domainAlert";
+  };
   SpendLimit: {
     props: SpendLimitProps;
     subjectKey: "spendLimit";
@@ -105,6 +110,7 @@ const renderers: {
   RankingAlert: rankingAlert,
   AuditCritical: auditCritical,
   AuditWorsened: auditWorsened,
+  DomainAlert: domainAlert,
   SpendLimit: spendLimit,
 };
 
@@ -119,6 +125,7 @@ const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
   RankingAlert: "rankingAlert",
   AuditCritical: "auditCritical",
   AuditWorsened: "auditWorsened",
+  DomainAlert: "domainAlert",
   SpendLimit: "spendLimit",
 };
 

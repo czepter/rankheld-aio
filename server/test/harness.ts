@@ -166,6 +166,9 @@ const TABLES = [
   "research_search_answers",
   "page_targets",
   "audit_page_states",
+  "domain_metrics",
+  "domain_watches",
+  "project_checklists",
 ] as const;
 
 /**

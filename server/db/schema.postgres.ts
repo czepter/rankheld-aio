@@ -48,6 +48,7 @@ import type {
   LighthouseFailedAudit,
 } from "../../shared/types/lighthouse";
 import type { RichResultIssue } from "../../shared/types/inspection";
+import type { WatchedLink } from "../../shared/types/domain-metrics";
 import type { StructuredDataSummary } from "../../shared/types/structured-data";
 import type {
   IndexNowHostState,
@@ -3864,3 +3865,60 @@ export const backlinkArchiveRuns = pgTable(
     ).on(table.projectId, table.day),
   }),
 );
+
+/**
+ * One reading of one domain: the own one, or a competitor's (RANKH-88, 89).
+ * `source` `watch` rows are the history of the own domain; a day has at most
+ * one, which is what keeps the cron from paying twice.
+ */
+export const domainMetrics = pgTable(
+  "domain_metrics",
+  {
+    ...idColumns("domain_metrics"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(),
+    day: date("day").notNull(),
+    source: text("source", { enum: ["compare", "watch"] }).notNull(),
+    /** `started` claims the day before anything is paid for. */
+    state: text("state", { enum: ["started", "done", "failed"] }).notNull(),
+    locationCode: integer("location_code").notNull(),
+    languageCode: text("language_code").notNull(),
+    estimatedTraffic: integer("estimated_traffic"),
+    organicKeywords: integer("organic_keywords"),
+    rank: integer("rank"),
+    referringDomains: integer("referring_domains"),
+    backlinks: bigint("backlinks", { mode: "number" }),
+    spamScore: integer("spam_score"),
+    lostLinks: jsonb("lost_links").$type<WatchedLink[]>(),
+    spamLinks: jsonb("spam_links").$type<WatchedLink[]>(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    readingUnique: uniqueIndex("domain_metrics_reading_unique").on(
+      table.projectId,
+      table.domain,
+      table.day,
+      table.source,
+    ),
+  }),
+);
+
+/** The projects whose own domain is read on a schedule; absent means off. */
+export const domainWatches = pgTable("domain_watches", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  interval: text("interval", { enum: ["off", "weekly", "monthly"] }).notNull(),
+  ...timestamps,
+});
+
+/** What the owner ticked off by hand about the start page (RANKH-90). */
+export const projectChecklists = pgTable("project_checklists", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  checked: jsonb("checked").$type<string[]>().notNull(),
+  ...timestamps,
+});

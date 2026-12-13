@@ -2858,6 +2858,7 @@ export default {
       serp_preview: "Result page",
       backlinks: "Backlinks",
       backlink_archive: "Backlink history",
+      domain_watch: "Domain watch",
     },
     project: {
       warning:
