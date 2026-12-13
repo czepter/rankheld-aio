@@ -127,8 +127,7 @@ async function applyTrackedKeywordUpdate(
  * far above what a manual multi-select in the UI would realistically target
  * in one action. `toggleAllVisible` on a large, unfiltered project can
  * exceed this; the adapters reject that with 400 rather than accept a
- * request that would otherwise time out non-transactionally, partway
- * through.
+ * request that would otherwise time out and roll the whole batch back.
  */
 export const MAX_BULK_TRACKED_KEYWORD_IDS = 200;
 
@@ -145,6 +144,9 @@ export const MAX_BULK_TRACKED_KEYWORD_IDS = 200;
  * that, and a duplicate would otherwise inflate `updated` and redo the same
  * writes for no reason.
  *
+ * The whole batch runs under the owner lock, in one transaction, like the
+ * other tracking writes.
+ *
  * Sequential, not Promise.all: these writes touch shared group-resolution
  * state and the batch is at most a few hundred rows (bounded by
  * MAX_BULK_TRACKED_KEYWORD_IDS at the adapter layer).
@@ -160,12 +162,14 @@ export async function bulkUpdateTrackedKeywords(
 ): Promise<{ updated: number }> {
   const uniqueCuids = [...new Set(cuids)];
 
-  let updated = 0;
-  for (const cuid of uniqueCuids) {
-    const result = await applyTrackedKeywordUpdate(projectId, cuid, patch);
-    if (result.ok) updated += 1;
-  }
-  return { updated };
+  return withOwnerLock(projectId, async () => {
+    let updated = 0;
+    for (const cuid of uniqueCuids) {
+      const result = await applyTrackedKeywordUpdate(projectId, cuid, patch);
+      if (result.ok) updated += 1;
+    }
+    return { updated };
+  });
 }
 
 /**

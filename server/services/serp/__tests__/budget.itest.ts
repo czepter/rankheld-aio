@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import * as projectRepo from "#server/repositories/project.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
@@ -18,6 +18,7 @@ import {
   bulkUpdateTrackedKeywords,
   updateTrackedKeyword,
 } from "#server/services/serp/writes";
+import { withOwnerLock } from "#server/services/serp/budget";
 import {
   makeProject,
   makeSerpKeyword,
@@ -25,6 +26,12 @@ import {
   makeUser,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
+
+// The integration setup pins every file to one connection, which would queue
+// the writes below even without the owner lock.
+vi.hoisted(() => {
+  process.env.DB_POOL_MAX = "4";
+});
 
 async function track(
   projectId: number,
@@ -91,6 +98,38 @@ describeIntegration("SERP monthly budget", () => {
     });
   });
 
+  it("queues a bulk change behind another tracking write of the owner", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "bud-lock" });
+      const project = await makeProject({ userId: owner.id });
+      const paused = await trackMany(project.id, 3, { active: false });
+
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let holder!: Promise<void>;
+      await new Promise<void>((locked) => {
+        holder = withOwnerLock(project.id, async () => {
+          locked();
+          await held;
+        });
+      });
+
+      let finished = false;
+      const bulk = bulkUpdateTrackedKeywords(project.id, paused, {
+        active: true,
+      }).then((result) => {
+        finished = true;
+        return result;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(finished).toBe(false);
+
+      release();
+      await holder;
+      expect(await bulk).toEqual({ updated: 3 });
+    });
+  });
+
   it("counts the other projects of the owner, not those of other users", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser({ id: "bud-sum" });
@@ -103,11 +142,19 @@ describeIntegration("SERP monthly budget", () => {
       const row = { ...b, userId: owner.id, ...(await tracking(b.id)) };
       const keywords = Array.from({ length: 60 }, (_, i) => `b ${i}`);
 
-      const alone = await estimateAddKeywords(row, { keywords });
+      const alone = await estimateAddKeywords(
+        row,
+        { keywords },
+        { withBudget: true },
+      );
       expect(alone.budget?.exceeds).toBe(false);
 
       await trackMany(a.id, 100);
-      const summed = await estimateAddKeywords(row, { keywords });
+      const summed = await estimateAddKeywords(
+        row,
+        { keywords },
+        { withBudget: true },
+      );
       expect(summed.budget?.exceeds).toBe(true);
     });
   });
@@ -120,6 +167,7 @@ describeIntegration("SERP monthly budget", () => {
       const estimate = await estimateAddKeywords(
         { ...project, userId: owner.id, ...(await tracking(project.id)) },
         { keywords: ["x"] },
+        { withBudget: true },
       );
       expect(estimate.budget).toBeNull();
     });
@@ -137,18 +185,30 @@ describeIntegration("SERP monthly budget", () => {
         ...(await tracking(project.id)),
       };
 
-      const small = await estimateAddKeywords(row, { keywords: ["a"] });
+      const small = await estimateAddKeywords(
+        row,
+        { keywords: ["a"] },
+        { withBudget: true },
+      );
       expect(small.budget).toMatchObject({ limitUsd: 0.1, exceeds: false });
 
       const many = Array.from({ length: 200 }, (_, i) => `n ${i}`);
-      const large = await estimateAddKeywords(row, { keywords: many });
+      const large = await estimateAddKeywords(
+        row,
+        { keywords: many },
+        { withBudget: true },
+      );
       expect(large.budget?.exceeds).toBe(true);
       expect(large.budget!.forecastAfterUsd).toBeGreaterThan(
         large.budget!.forecastBeforeUsd,
       );
 
       // Already tracked keywords add nothing, so they cannot exceed.
-      const same = await estimateAddKeywords(row, { keywords: ["existing"] });
+      const same = await estimateAddKeywords(
+        row,
+        { keywords: ["existing"] },
+        { withBudget: true },
+      );
       expect(same.budget?.exceeds).toBe(false);
       expect(same.budget?.forecastAfterUsd).toBe(
         same.budget?.forecastBeforeUsd,
