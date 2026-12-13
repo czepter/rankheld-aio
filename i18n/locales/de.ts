@@ -1533,6 +1533,50 @@ export default {
     next: "Weiter",
   },
   cost: {
+    unitWord: "Einheit | Einheiten",
+    chips: {
+      depth: "Tiefe {depth}",
+      retries: "bis zu {count} Wiederholungen",
+    },
+    confirm: {
+      priceFor: "Für {price} {verb}",
+      priceUpTo: "Für höchstens {price} {verb}",
+      cancel: "Abbrechen",
+      estimating: "Preis wird berechnet …",
+      estimateFailed:
+        "Der Preis konnte nicht berechnet werden. Ohne Preis wird nichts abgerufen.",
+      retry: "Erneut versuchen",
+      priceRose:
+        "Der Preis hat sich seit der Anzeige geändert: jetzt höchstens {now} statt {before}.",
+      priceChanged: "Der Preis hat sich seit der Anzeige geändert.",
+      pricesAsOf: "Preise vom {date}",
+      usual: "Üblich",
+      atMost: "Höchstens",
+      scope: "Umfang",
+    },
+    limit: {
+      monthTitle: "Monatslimit erreicht.",
+      monthSpent: "Dieses Projekt hat {spent} von {limit} ausgegeben.",
+      blockedUntil: "Neue Aufträge sind bis {date} gesperrt.",
+      blocked: "Neue Aufträge sind gesperrt.",
+      dayTitle: "Das Tageslimit der Instanz ist erreicht.",
+      dayToday: "Bezahlte Aufträge gehen heute ab {time} Uhr wieder.",
+      dayTomorrow: "Bezahlte Aufträge gehen morgen ab {time} Uhr wieder.",
+      instanceTitle: "Das Monatslimit der Instanz ist erreicht.",
+      instance: "Bitte wende dich an den Betreiber.",
+      ownTitle: "Eigene Aufträge sind gesperrt.",
+      own: "Das Monatslimit ist zu {percent} % ausgeschöpft. Die geplanten Messungen laufen weiter.",
+      near: "Du liegst bei {spent} von {limit}. Ab {ceiling} sind eigene Aufträge gesperrt.",
+      doesNotFit:
+        "Dieser Auftrag passt nicht mehr ins Monatslimit dieses Projekts.",
+    },
+    error: {
+      failed: "Der Abruf ist fehlgeschlagen.",
+      rateLimited: "Zu viele Anfragen. Versuche es in einer Minute erneut.",
+      outOfBalance:
+        "Das Guthaben beim Datenanbieter ist aufgebraucht. Bitte wende dich an den Betreiber.",
+      notConfigured: "Der Datenanbieter ist nicht eingerichtet.",
+    },
     assumptions: {
       cached:
         "Die Antwort liegt schon vor, deshalb wird nichts erneut angefragt.",

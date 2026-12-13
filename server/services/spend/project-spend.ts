@@ -5,6 +5,11 @@ import type { SpendSkipRow } from "#server/repositories/spend-skip.repo";
 import { asSystem } from "#server/services/context";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
+import type {
+  ProjectFeatureSpend,
+  ProjectSpend,
+  ProjectSpendState,
+} from "~~/shared/types/spend";
 
 import type { SpendScope } from "./errors";
 import { VOLUME_TASK_USD } from "~~/shared/utils/serp-cost-prices";
@@ -29,6 +34,8 @@ import {
  * `spend.ownersSeeAmounts` is on.
  */
 
+export type { ProjectFeatureSpend, ProjectSpend, ProjectSpendState };
+
 /** From this share of the limit on, the state is `warning`. */
 export const SPEND_WARNING_RATIO = 0.8;
 
@@ -41,41 +48,6 @@ export const SMALLEST_TASK_USD = Math.min(
   serpTaskUsd({ depth: DEFAULT_SERP_DEPTH, hasOperator: false }),
   VOLUME_TASK_USD,
 );
-
-export type ProjectSpendState = "ok" | "warning" | "reached";
-
-export type ProjectSpend = {
-  state: ProjectSpendState;
-  /** What the state is about, or null while it is `ok`. */
-  scope: SpendScope | null;
-  /** The UTC month the figures are for, `YYYY-MM`. */
-  month: string;
-  /**
-   * While `reached`: the UTC day (`YYYY-MM-DD`) from which every limit that
-   * blocks has started anew. Null otherwise, and when a limit is so low that a
-   * new period would be blocked from its start.
-   */
-  limitEndsOn: string | null;
-  /** Null when the owners may not see amounts. */
-  monthSpentUsd: number | null;
-  /** Null when there is no limit, or when the owners may not see amounts. */
-  monthLimitUsd: number | null;
-  /** This month per feature; the amounts add up to `monthSpentUsd`. */
-  features: ProjectFeatureSpend[];
-  /** What was left out this month because of a limit. */
-  skips: { feature: string; scope: SpendScope; units: number; since: string }[];
-};
-
-export type ProjectFeatureSpend = {
-  feature: string;
-  /** Booked calls, cached answers included: the unit the admin view counts. */
-  calls: number;
-  /**
-   * Charged plus still reserved for running requests. Null when the owners may
-   * not see amounts.
-   */
-  amountUsd: number | null;
-};
 
 /**
  * Highest amount first. With amounts hidden the order follows the calls, so it
@@ -209,6 +181,7 @@ export async function getProjectSpend(
     limitEndsOn,
     monthSpentUsd: showAmounts ? spent : null,
     monthLimitUsd: showAmounts ? limit : null,
+    adhocCeilingPercent: ceiling,
     features: featureEntries(featureRows, showAmounts),
     skips: mergeSkips(skipRows),
   };
