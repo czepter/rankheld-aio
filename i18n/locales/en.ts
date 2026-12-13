@@ -1549,6 +1549,8 @@ export default {
           "{seed} once for the monthly figures of the last year, then about {amount} a month.",
         then: "About {amount} a month.",
         confirmFor: "Turn on for {price}",
+        confirmForThen: "Turn on for {price}, then about {amount} a month",
+        turnOnFor: "Turn on for about {amount} a month",
         missed: {
           failed: "The recording on {date} failed.",
           skipped_disabled:

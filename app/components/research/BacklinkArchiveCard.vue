@@ -163,9 +163,19 @@ const confirmText = computed(() => {
   if (props.status.interval !== "off") {
     return t("research.backlinks.archive.raise");
   }
-  return seed.value
-    ? t("research.backlinks.archive.confirmFor", { price: seed.value })
-    : t("research.backlinks.archive.turnOn");
+  const amount = monthlyAmount(chosen.value);
+  if (seed.value && amount !== null) {
+    return t("research.backlinks.archive.confirmForThen", {
+      price: seed.value,
+      amount,
+    });
+  }
+  if (seed.value) {
+    return t("research.backlinks.archive.confirmFor", { price: seed.value });
+  }
+  return amount === null
+    ? t("research.backlinks.archive.turnOn")
+    : t("research.backlinks.archive.turnOnFor", { amount });
 });
 
 async function setFree(interval: BacklinkArchiveInterval) {

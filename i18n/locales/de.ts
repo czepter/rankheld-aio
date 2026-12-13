@@ -1561,6 +1561,8 @@ export default {
           "Einmal {seed} für die Monatswerte des letzten Jahres, danach etwa {amount} im Monat.",
         then: "Etwa {amount} im Monat.",
         confirmFor: "Für {price} einschalten",
+        confirmForThen: "Für {price} einschalten, dann etwa {amount} im Monat",
+        turnOnFor: "Für etwa {amount} im Monat einschalten",
         missed: {
           failed: "Die Aufzeichnung am {date} ist fehlgeschlagen.",
           skipped_disabled:

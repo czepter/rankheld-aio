@@ -766,7 +766,7 @@ describe("backlinks page", () => {
     );
     const puts = () => page.calls.filter((call) => call.method === "PUT");
     expect(puts()).toHaveLength(0);
-    await page.press("Für 0,05 $ einschalten");
+    await page.press("Für 0,05 $ einschalten, dann etwa 0,22 $ im Monat");
     expect(puts()[0]!.body).toEqual({ interval: "weekly", maxCostUsd: 0.17 });
 
     await page.press("Ausschalten");
