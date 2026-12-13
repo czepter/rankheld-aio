@@ -1,9 +1,13 @@
 <script setup lang="ts">
 /* One query of Striking Distance: the calculation, its positions and pages. */
-import { formatInt, formatPct, formatPosition } from "~/utils/prototype-format";
+import {
+  displayProjectRelativeUrl,
+  formatInt,
+  formatPct,
+  formatPosition,
+} from "~/utils/prototype-format";
 import { queryParts } from "~/utils/search-chances";
 import { sectionState } from "~/utils/section-state";
-import { displayProjectRelativeUrl } from "~/utils/prototype-format";
 import type {
   StrikingDistanceQueryDetail,
   StrikingDistanceRow,
