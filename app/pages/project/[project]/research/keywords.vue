@@ -184,6 +184,9 @@ const paid = usePaidAction({
 /* "Neu abrufen" and "Erneut versuchen" buy the shown search again, whatever
    the form says by now. */
 const againBody = ref<SearchBody | null>(null);
+/* The bar opens under the clicked button: in the card of an older result, or
+   else under the notice of what is missing. */
+const againInOlder = ref(false);
 const again = usePaidAction({
   projectId,
   input: () => againBody.value!,
@@ -193,10 +196,11 @@ const again = usePaidAction({
   errorText,
 });
 
-async function searchAgain(body: SearchBody) {
+async function searchAgain(body: SearchBody, inOlder = false) {
   paid.cancel();
   again.cancel();
   againBody.value = body;
+  againInOlder.value = inOlder;
   await nextTick();
   await again.open();
 }
@@ -573,11 +577,20 @@ function markSerp(key: "isSaved" | "isTracked") {
           <RhButton
             variant="secondary"
             data-renew
-            @click="searchAgain(view.body)"
+            @click="searchAgain(view.body, true)"
           >
             {{ $t("research.keywords.older.renew") }}
           </RhButton>
         </div>
+        <AppPaidActionConfirm
+          v-if="againInOlder"
+          :action="again"
+          :title="$t('research.keywords.older.renew')"
+          :subtitle="subtitleOf(view.body)"
+          :verb="$t('research.keywords.older.verb')"
+          :rows="lines"
+          up-to
+        />
       </div>
 
       <div
@@ -636,6 +649,7 @@ function markSerp(key: "isSaved" | "isTracked") {
       </div>
 
       <AppPaidActionConfirm
+        v-if="!(view.openedAt && againInOlder)"
         :action="again"
         :title="$t('research.keywords.older.renew')"
         :subtitle="subtitleOf(view.body)"

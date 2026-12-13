@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BASE, mountPage, settle, type Answer } from "../test/research-page";
+import { textOf } from "../test/mount";
 
 const PAGE = "app/pages/project/[project]/research/keywords.vue";
 const RESEARCH = `${BASE}/research/keywords`;
@@ -223,6 +224,32 @@ describe("keyword research page", () => {
       { ...BODY, maxCostUsd: 0.13 },
       { ...BODY, maxCostUsd: 0.13 },
     ]);
+  });
+
+  it("opens the bar under the button that was clicked", async () => {
+    const page = await mountPage(
+      PAGE,
+      answers({
+        searches: [SUMMARY],
+        opened: {
+          expired: false,
+          result: RESULT,
+          missing: { seeds: [], partial: ["hochzeitsfotograf jena"] },
+        },
+      }),
+    );
+    const barInOlderCard = () =>
+      textOf(page.marked("data-older")[0]!).includes(
+        "Für höchstens 0,13 $ abrufen",
+      );
+
+    await page.press("Öffnen");
+    await page.press("Neu abrufen");
+    expect(barInOlderCard()).toBe(true);
+
+    await page.press("Erneut versuchen");
+    expect(barInOlderCard()).toBe(false);
+    expect(page.text()).toContain("Für höchstens 0,13 $ abrufen");
   });
 
   it("says which terms came only in part", async () => {
