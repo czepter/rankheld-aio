@@ -3494,8 +3494,7 @@ export default {
     basisNote: {
       engagementRate:
         "Value from engagement rate, because no key events were measured in this period.",
-      visits:
-        "Value from visits, because Analytics measures neither key events nor engagement.",
+      visits: "Value from visits",
     },
     sparse: "Analytics has figures for only {days} of {window} days.",
     mapping: {

@@ -104,6 +104,7 @@ describe("Striking Distance, Suchanfragen", () => {
     const html = await renderQueries(data);
 
     expect(html).toContain("Analytics verbinden");
+    expect(html).toContain("/project/p1/settings/analytics");
     expect(html).not.toContain("Schlüsselereignisse");
     expect(html).not.toContain("nicht eingeordnet");
   });
@@ -114,6 +115,7 @@ describe("Striking Distance, Suchanfragen", () => {
     );
 
     expect(html).toContain("Analytics muss neu verbunden werden.");
+    expect(html).toContain("/project/p1/settings/analytics");
     expect(html).toContain("fotograf jena preise");
   });
 
@@ -225,6 +227,7 @@ describe("Striking Distance, Seiten", () => {
     );
 
     expect(html).toContain("Analytics ist nicht verbunden");
+    expect(html).toContain("/project/p1/settings/analytics");
     expect(html).toContain("Zu den Suchanfragen");
   });
 

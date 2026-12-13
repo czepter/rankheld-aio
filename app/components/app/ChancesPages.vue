@@ -167,7 +167,7 @@ const notComputed = computed(
     >
       <RhButton
         v-if="data.analytics.configured"
-        :to="localePath(`${settings}/integrations`)"
+        :to="localePath(`${settings}/analytics`)"
       >
         {{ $t("chances.connectAnalytics") }}
       </RhButton>
@@ -198,7 +198,7 @@ const notComputed = computed(
         </p>
         <RhButton
           variant="secondary"
-          :to="localePath(`${settings}/integrations`)"
+          :to="localePath(`${settings}/analytics`)"
         >
           {{ $t("chances.reauth.action") }}
         </RhButton>

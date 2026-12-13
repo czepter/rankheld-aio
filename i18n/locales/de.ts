@@ -3528,8 +3528,7 @@ export default {
     basisNote: {
       engagementRate:
         "Wert aus Engagement-Rate, weil in diesem Zeitraum keine Schlüsselereignisse gemessen wurden.",
-      visits:
-        "Wert aus Besuchen, weil Analytics weder Schlüsselereignisse noch Engagement misst.",
+      visits: "Wert aus Besuchen",
     },
     sparse: "Analytics hat nur für {days} von {window} Tagen Zahlen.",
     mapping: {

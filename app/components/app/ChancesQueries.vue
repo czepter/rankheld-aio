@@ -159,7 +159,7 @@ const gridColumns =
       <p class="min-w-0 flex-1 font-medium">{{ $t("chances.reauth.title") }}</p>
       <RhButton
         variant="secondary"
-        :to="localePath(`${settings}/integrations`)"
+        :to="localePath(`${settings}/analytics`)"
       >
         {{ $t("chances.reauth.action") }}
       </RhButton>
@@ -198,7 +198,7 @@ const gridColumns =
             data?.analytics.status === 'missing' && data.analytics.configured
           "
           class="rh-link text-[13.5px]"
-          :to="localePath(`${settings}/integrations`)"
+          :to="localePath(`${settings}/analytics`)"
         >
           {{ $t("chances.connectAnalytics") }}
         </NuxtLink>
