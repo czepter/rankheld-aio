@@ -29,9 +29,21 @@ const entries = computed(() => [
     dot: null,
   },
   {
-    key: "integrations",
-    label: t("settingsNav.integrations"),
-    to: localePath(`${base}/integrations`),
+    key: "analytics",
+    label: t("settingsNav.analytics"),
+    to: localePath(`${base}/analytics`),
+    dot: null,
+  },
+  {
+    key: "indexnow",
+    label: t("settingsNav.indexnow"),
+    to: localePath(`${base}/indexnow`),
+    dot: null,
+  },
+  {
+    key: "brand",
+    label: t("settingsNav.brand"),
+    to: localePath(`${base}/brand`),
     dot: null,
   },
   {

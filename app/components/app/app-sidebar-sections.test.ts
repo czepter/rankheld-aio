@@ -114,7 +114,9 @@ describe("AppSidebar one-level nav", () => {
     for (const page of [
       "search-console",
       "serp-tracking",
-      "integrations",
+      "analytics",
+      "indexnow",
+      "brand",
       "costs",
       "project",
     ]) {

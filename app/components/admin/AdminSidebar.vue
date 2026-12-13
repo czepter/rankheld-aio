@@ -34,11 +34,6 @@ const items = computed(() => [
     icon: "lucide:banknote",
   },
   {
-    to: localePath("/admin/costs"),
-    label: t("admin.nav.costs"),
-    icon: "lucide:wallet",
-  },
-  {
     to: localePath("/admin/settings"),
     label: t("admin.nav.settings"),
     icon: "lucide:settings",

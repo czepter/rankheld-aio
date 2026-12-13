@@ -288,7 +288,6 @@ export default {
       users: "Users",
       workers: "Worker logs",
       dataforseo: "DataForSEO",
-      costs: "Costs",
       settings: "Settings",
     },
     dashboard: {
@@ -541,7 +540,9 @@ export default {
     propertiesFailed: "Could not be loaded.",
   },
   settingsNav: {
-    integrations: "Integrations",
+    analytics: "Analytics",
+    indexnow: "IndexNow",
+    brand: "Brand",
     costs: "Costs",
   },
   nav: {
