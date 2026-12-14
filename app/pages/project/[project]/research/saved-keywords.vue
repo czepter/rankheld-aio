@@ -137,11 +137,7 @@ const rangeFilters = computed(() =>
   (
     [
       ["volume", VOLUME_RANGES, count],
-      [
-        "cpc",
-        CPC_RANGES,
-        (amount: number) => formatCpc(amount, locale.value),
-      ],
+      ["cpc", CPC_RANGES, (amount: number) => formatCpc(amount, locale.value)],
       ["difficulty", DIFFICULTY_RANGES, count],
     ] as const
   ).map(([key, values, unit]) => ({
@@ -515,7 +511,9 @@ const empty = emptyListState;
             <span class="text-fg-2">{{
               $t("research.saved.ofLimit", { limit: count(list.limit) })
             }}</span>
-            <RhMeter class="w-40" :pct="(list.count / list.limit) * 100" />
+            <span class="w-40 shrink-0">
+              <RhMeter :pct="(list.count / list.limit) * 100" />
+            </span>
           </div>
         </div>
       </template>
