@@ -350,7 +350,7 @@ const baseKpis = computed<RhKpiItem[]>(() => {
   return items;
 });
 
-const chartMetric = ref("clicks");
+const chartMetric = ref<string | null>("clicks");
 const chartMetrics = computed(() =>
   searchTrendMetrics(t, trend.value, t("detail.page.chartSubtitle")),
 );
@@ -809,18 +809,17 @@ const indexFacts = computed<RhFact[]>(() => {
           @open="readHistory"
         />
 
-        <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis" />
-
-        <AppDetailChartCard
-          v-model:metric="chartMetric"
-          :metric-switch="metricSwitch"
-          class="mt-[22px]"
-          :metrics="chartMetrics"
-          :start-date="performanceFilters.startDate"
-          :end-date="performanceFilters.endDate"
-          :marks="notes.marks.value"
-          :loading="busy"
-        />
+        <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis">
+          <AppDetailChartCard
+            v-model:metric="chartMetric"
+            :metric-switch="metricSwitch"
+            :metrics="chartMetrics"
+            :start-date="performanceFilters.startDate"
+            :end-date="performanceFilters.endDate"
+            :marks="notes.marks.value"
+            :loading="busy"
+          />
+        </RhDetailKpiStrip>
 
         <div :class="DETAIL_SPLIT_CLASS">
           <div class="min-w-0">

@@ -14,7 +14,7 @@ describe("RhKpi", () => {
     expect(source).toContain(':title="change"');
   });
 
-  it("offers a pressed-state button only on a tile that can be picked", () => {
+  it("offers an expand button only on a tile that can be picked", () => {
     const pick = readFileSync(
       resolve(import.meta.dirname, "RhKpiPick.vue"),
       "utf8",
@@ -23,7 +23,7 @@ describe("RhKpi", () => {
     expect(source).toMatch(/<RhKpiPick\s+v-if="selectable"/);
     expect(source).toMatch(/<span v-else[^>]*>\{\{ label \}\}<\/span>/);
     expect(pick).toContain('type="button"');
-    expect(pick).toContain(':aria-pressed="pressed"');
+    expect(pick).toContain(':aria-expanded="pressed"');
     expect(pick).toContain(':aria-label="name"');
     expect(pick).toContain("focus-visible:after:outline-ring");
   });

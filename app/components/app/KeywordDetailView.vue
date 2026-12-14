@@ -21,7 +21,13 @@ import {
 } from "~/utils/project-performance-filters";
 import { getRelatedProjectQueries } from "~/utils/project-related-queries";
 import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
-import { chartNeedsMetricSwitch, linkKpisToChart } from "~/utils/kpi-select";
+import { linkKpisToChart } from "~/utils/kpi-select";
+import { metricFamily } from "~/utils/detail-chart";
+import {
+  aheadMetric,
+  cpcMetric,
+  volumeMetric,
+} from "~/utils/keyword-market-metrics";
 import { displayDomain } from "~/utils/prototype-format";
 import { queryLabel } from "~/utils/query-label";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
@@ -342,12 +348,13 @@ const notes = useDetailNotes(projectId, () =>
 
 const gscFailed = computed(() => Boolean(gscRequest.error.value));
 
-const chartMetric = ref("position");
-const chartMetrics = computed(() =>
-  keywordChartMetrics({
+const chartMetric = ref<string | null>("position");
+const chartMetrics = computed(() => {
+  const value = detail.value;
+  const series = keywordChartMetrics({
     t,
-    tracked: Boolean(detail.value),
-    daily: detail.value?.fetchFrequency === "high",
+    tracked: Boolean(value),
+    daily: value?.fetchFrequency === "high",
     ownName:
       snapshot.value?.ownDomain ?? displayDomain(projectDomain.value ?? ""),
     history: history.value,
@@ -357,20 +364,60 @@ const chartMetrics = computed(() =>
         ? (queryDetail.value?.trend ?? [])
         : null,
     countryFiltered: filters.value.country !== "all",
-  }),
-);
+    locale: locale.value,
+  });
+  /* The CTR tile yields its place in a full strip. */
+  const ctrTile = baseKpis.value.some((item) => item.key === "ctr");
+  const market = value
+    ? [
+        volumeMetric(t, value, locale.value),
+        cpcMetric(t, value, locale.value),
+        snapshot.value
+          ? aheadMetric({
+              t,
+              snapshot: snapshot.value,
+              history: history.value,
+              links: competitorLinks.value,
+              subtitle:
+                filters.value.country !== "all"
+                  ? t("detail.keyword.chart.countryNote")
+                  : "",
+            })
+          : null,
+      ]
+    : [];
+  return [
+    ...series.map((metric) =>
+      metric.key === "ctr" && !ctrTile
+        ? { ...metric, under: "clicks" }
+        : metric,
+    ),
+    ...market.filter((metric) => metric !== null),
+  ];
+});
 
 const chartKeys = computed(() => chartMetrics.value.map((m) => m.key));
 const kpis = computed(() => linkKpisToChart(baseKpis.value, chartKeys.value));
-/* Search movement has no tile: the switch stays while that metric exists. */
-const metricSwitch = computed(() =>
-  chartNeedsMetricSwitch(chartKeys.value, kpis.value),
+/* A metric without a tile highlights the tile it is offered under. */
+const openTile = computed({
+  get: () =>
+    chartMetrics.value.find((metric) => metric.key === chartMetric.value)
+      ?.under ?? chartMetric.value,
+  set: (key) => {
+    chartMetric.value = key;
+  },
+});
+const panelMetrics = computed(() =>
+  metricFamily(chartMetrics.value, chartMetric.value),
 );
 
 const chartError = computed(() => {
+  const key = chartMetric.value;
+  /* The market numbers come with the tracking itself. */
+  if (key === "volume" || key === "cpc") return null;
   const fromHistory =
     Boolean(detail.value) &&
-    (chartMetric.value === "position" || chartMetric.value === "serpMovement");
+    (key === "position" || key === "serpMovement" || key === "ahead");
   const failed = fromHistory
     ? Boolean(ranking.historyRequest.error.value)
     : gscFailed.value;
@@ -641,7 +688,26 @@ const canEditTargetPage = computed(
       "
     />
     <template v-else>
-      <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis" />
+      <RhDetailKpiStrip v-model:selected="openTile" :items="kpis">
+        <AppDetailChartCard
+          v-model:metric="chartMetric"
+          :metric-switch="panelMetrics.length > 1"
+          :metrics="panelMetrics"
+          :start-date="filters.startDate"
+          :end-date="filters.endDate"
+          :marks="notes.marks.value"
+          :loading="busy"
+          :error="chartError"
+          @retry="retryChart"
+        />
+      </RhDetailKpiStrip>
+
+      <AppSerpCompareSitesTrack
+        v-if="detail"
+        class="mt-[22px]"
+        :history="history"
+      />
+
       <AppDetailState
         v-for="failure in failures"
         :key="failure.key"
@@ -658,25 +724,6 @@ const canEditTargetPage = computed(
         :own-profile-urls="ownProfileUrls"
         :business-name="googleBusinessName"
         :ai-overview-days="detail.aiOverview"
-      />
-
-      <AppDetailChartCard
-        v-model:metric="chartMetric"
-        :metric-switch="metricSwitch"
-        class="mt-[22px]"
-        :metrics="chartMetrics"
-        :start-date="filters.startDate"
-        :end-date="filters.endDate"
-        :marks="notes.marks.value"
-        :loading="busy"
-        :error="chartError"
-        @retry="retryChart"
-      />
-
-      <AppSerpCompareSitesTrack
-        v-if="detail"
-        class="mt-[22px]"
-        :history="history"
       />
 
       <div :class="DETAIL_SPLIT_CLASS">

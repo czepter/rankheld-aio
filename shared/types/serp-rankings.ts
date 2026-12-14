@@ -254,6 +254,11 @@ export type KeywordRankingDetail = {
   searchVolume: number | null;
   /** Google Ads cost per click for the keyword unit; null when unknown. */
   cpc: number | null;
+  /** Lower and upper bid for a place on page one; null when unknown. */
+  lowTopOfPageBid: number | null;
+  highTopOfPageBid: number | null;
+  /** Competition among advertisers, 0 to 100; null when unknown. */
+  competitionIndex: number | null;
   /** Google Ads competition label; null when unknown. */
   competition: "LOW" | "MEDIUM" | "HIGH" | null;
   /** Latest 12 months of search volume, oldest first; empty when none stored. */

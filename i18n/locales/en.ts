@@ -5077,6 +5077,8 @@ export default {
       summary: "{title} from {start} to {end}. Latest: {values}",
       empty: "No data in this period.",
       day: "Day",
+      month: "Month",
+      searches: "Searches",
       note: "Note",
     },
     notes: {
@@ -5210,6 +5212,22 @@ export default {
         },
         ahead: "Competitors ahead of you",
         aheadOf: "of {total} tracked",
+      },
+      volume: {
+        subtitle: "Searches per month",
+        measured: "So far",
+        expected: "Expected (last year)",
+        nextThree: "Next 3 months",
+        peak: "Strongest month",
+      },
+      value: {
+        bid: "Bid for page 1",
+        competitionIndex: "Competition index",
+        ofHundred: "{value} of 100",
+      },
+      ahead: {
+        place: "Position {place}",
+        unit: "competitors",
       },
       chart: {
         own: "Own page",

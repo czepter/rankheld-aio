@@ -234,7 +234,7 @@ const baseKpis = computed<RhKpiItem[]>(() => {
   return items;
 });
 
-const chartMetric = ref("clicks");
+const chartMetric = ref<string | null>("clicks");
 const chartMetrics = computed(() =>
   searchTrendMetrics(
     t,
@@ -398,26 +398,25 @@ const facts = computed<RhFact[]>(() => {
       :link-label="$t('detail.day.backToOverview')"
     />
     <template v-else-if="details">
-      <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis" />
+      <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis">
+        <AppDetailChartCard
+          v-model:metric="chartMetric"
+          :metric-switch="metricSwitch"
+          :metrics="chartMetrics"
+          :start-date="chartStart"
+          :end-date="date"
+          :marks="notes.marks.value"
+          :loading="trendRequest.status.value === 'pending'"
+          :error="trendRequest.error.value ? $t('detail.day.chartError') : null"
+          selectable-days
+          @select-day="selectChartDay"
+          @retry="trendRequest.refresh()"
+        />
+      </RhDetailKpiStrip>
       <AppDetailState
         v-if="emptyDay"
         kind="empty"
         :message="$t('detail.day.noData')"
-      />
-
-      <AppDetailChartCard
-        v-model:metric="chartMetric"
-        :metric-switch="metricSwitch"
-        class="mt-[22px]"
-        :metrics="chartMetrics"
-        :start-date="chartStart"
-        :end-date="date"
-        :marks="notes.marks.value"
-        :loading="trendRequest.status.value === 'pending'"
-        :error="trendRequest.error.value ? $t('detail.day.chartError') : null"
-        selectable-days
-        @select-day="selectChartDay"
-        @retry="trendRequest.refresh()"
       />
 
       <div :class="DETAIL_SPLIT_CLASS">

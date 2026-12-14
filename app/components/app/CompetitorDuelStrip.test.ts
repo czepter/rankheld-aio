@@ -41,7 +41,7 @@ describe("CompetitorDuelStrip", () => {
 
 describe("CompetitorDuelStrip metric selection", () => {
   it("lets the visibility and position tiles pick the chart metric", () => {
-    expect(source).toContain('defineModel<string>("metric"');
+    expect(source).toContain('defineModel<string | null>("metric"');
     expect(source).toContain('metric: "visibility"');
     expect(source).toContain('metric: "avgPosition"');
     expect(source).toContain("<RhKpiPick");

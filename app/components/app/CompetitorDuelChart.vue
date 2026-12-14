@@ -28,7 +28,7 @@ const props = withDefaults(
   { loading: false, metricSwitch: true },
 );
 
-const metric = defineModel<string>("metric", { required: true });
+const metric = defineModel<string | null>("metric", { required: true });
 
 const { t } = useI18n();
 
