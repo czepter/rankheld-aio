@@ -574,7 +574,7 @@ const TEXT_LINK =
 </script>
 
 <template>
-  <div class="flex flex-col gap-5">
+  <div class="flex flex-col gap-5 px-4 pt-[30px] pb-14 sm:px-[34px]">
     <RhPageHeader :title="t('research.gap.title')" />
 
     <ResearchStatePanel
