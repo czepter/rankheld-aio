@@ -26,7 +26,6 @@ import { displayDomain } from "~/utils/prototype-format";
 import { queryLabel } from "~/utils/query-label";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 import { UNASSIGNED_KEYWORD_QUERY } from "~~/shared/utils/project-unassigned-keyword";
-import type { DataForSeoLocationDto } from "~~/shared/types/dataforseo";
 
 const props = defineProps<{ source: KeywordDetailSource; routeId: string }>();
 
@@ -61,13 +60,7 @@ const groupOptions = useAsyncData(
       { headers },
     ),
 );
-/* A key of its own: the location picker's request has other options. */
-const countries = useAsyncData("detail-countries", () =>
-  $fetch<{ countries: DataForSeoLocationDto[] }>(
-    "/api/dataforseo/locations/countries",
-    { headers },
-  ),
-);
+const names = useMarketNames();
 /* Only the competitor rows' links depend on this. */
 const competitorList = useAsyncData(`detail-competitors:${projectId}`, () =>
   $fetch<{ competitors: { id: string; domain: string }[] }>(
@@ -97,7 +90,6 @@ await Promise.all([
   businessName,
   pageOptions,
   groupOptions,
-  countries,
   competitorList,
   ownProfiles,
 ]);
@@ -233,11 +225,6 @@ const crumbs = computed(() => [
   },
 ]);
 
-const countryName = (locationCode: number) =>
-  countries.data.value?.countries.find(
-    (country) => country.locationCode === locationCode,
-  )?.locationName;
-
 const deviceName = (device: string) =>
   t(device === "mobile" ? "serp.device.mobile" : "serp.device.desktop");
 
@@ -246,9 +233,7 @@ const placeLabel = (row: {
   locationCode: number;
   languageCode: string;
 }) =>
-  `${deviceName(row.device)} · ${
-    countryName(row.locationCode) ?? `${row.locationCode} · ${row.languageCode}`
-  }`;
+  `${deviceName(row.device)} · ${names.market(row.locationCode, row.languageCode)}`;
 
 const trackingChip = computed(() => {
   const value = detail.value;
@@ -619,7 +604,7 @@ const canEditTargetPage = computed(
       :groups="groupOptions.data.value?.groups ?? []"
       :pages="pageOptions.data.value?.pages ?? []"
       :snapshot="snapshot"
-      :country-name="countryName(detail.locationCode) ?? null"
+      :place-name="names.place(detail.locationCode) || null"
       :options-failed="
         Boolean(groupOptions.error.value || pageOptions.error.value)
       "
