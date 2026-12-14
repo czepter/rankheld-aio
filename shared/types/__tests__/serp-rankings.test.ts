@@ -34,6 +34,9 @@ describe("serp-rankings detail DTOs", () => {
       features: ["featured_snippet"],
       searchVolume: 1200,
       cpc: 0.8,
+      lowTopOfPageBid: null,
+      highTopOfPageBid: null,
+      competitionIndex: null,
       competition: "MEDIUM",
       monthlySearches: [{ year: 2026, month: 6, searchVolume: 1100 }],
       aiOverview: {

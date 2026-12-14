@@ -2,6 +2,8 @@
    drawn as bars or lines, with a table of the same values. */
 import { localeTag } from "./locale-tag";
 import type { RhAxisKind, RhSeriesColor } from "./rh-chart";
+import type { RhFact } from "./rh-types";
+import type { OutlookMonth } from "./volume-outlook";
 
 export type DetailChartPoint = { date: string; value: number | null };
 
@@ -18,8 +20,14 @@ export type DetailChartMetric = {
   label: string;
   title: string;
   subtitle?: string;
-  /** Bars take the first series only. */
-  kind: "bar" | "line";
+  /** Bars take the first series only. "months" draws `months` instead of the
+   *  series, "figures" has nothing to draw. */
+  kind: "bar" | "line" | "months" | "figures";
+  /** Headline values above the drawing. */
+  figures?: RhFact[];
+  months?: OutlookMonth[];
+  /** A metric without a tile of its own: the tile it is offered under. */
+  under?: string;
   axis?: RhAxisKind;
   inverted?: boolean;
   format?: (value: number) => string;
@@ -31,10 +39,28 @@ export type DetailChartMetric = {
 export const formatChartValue = (value: number, locale = "de") =>
   value.toLocaleString(localeTag(locale), { maximumFractionDigits: 1 });
 
-export const hasChartValues = (metric: DetailChartMetric) =>
-  metric.series.some((series) =>
+export const hasChartValues = (metric: DetailChartMetric) => {
+  if (metric.kind === "figures") return Boolean(metric.figures?.length);
+  if (metric.kind === "months") {
+    return Boolean(metric.months?.some((month) => month.value !== null));
+  }
+  return metric.series.some((series) =>
     series.points.some((point) => point.value !== null),
   );
+};
+
+/** The metric picked and those offered with it: its own tile's family. */
+export function metricFamily(
+  metrics: readonly DetailChartMetric[],
+  key: string | null,
+): DetailChartMetric[] {
+  const open = metrics.find((metric) => metric.key === key);
+  if (!open) return [];
+  const root = open.under ?? open.key;
+  return metrics.filter(
+    (metric) => metric.key === root || metric.under === root,
+  );
+}
 
 /** One row per day that has a value in any series, newest first. */
 export function chartTableRows(metric: DetailChartMetric) {

@@ -23,7 +23,7 @@ const props = defineProps<{
   rivalName: string;
 }>();
 
-const metric = defineModel<string>("metric", { required: true });
+const metric = defineModel<string | null>("metric", { required: true });
 
 const { t } = useI18n();
 
@@ -147,7 +147,7 @@ const cells = computed<Cell[]>(() => {
             :label="cell.label"
             :pressed="cell.metric === metric"
             :name="t('detail.kpi.showInChart', { label: cell.label })"
-            @select="metric = cell.metric"
+            @select="metric = metric === cell.metric ? null : cell.metric"
           />
           <template v-else>{{ cell.label }}</template>
         </dt>
@@ -184,5 +184,6 @@ const cells = computed<Cell[]>(() => {
         <span class="truncate">{{ rivalName }}</span>
       </span>
     </p>
+    <slot />
   </RhDetailKpiStrip>
 </template>

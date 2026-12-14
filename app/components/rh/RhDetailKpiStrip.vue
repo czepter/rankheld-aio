@@ -2,22 +2,27 @@
 import type { RhKpiItem } from "~/utils/rh-types";
 
 /* One card with the page's headline numbers, separated by hairlines. With
-   `v-model:selected` bound, a tile that names a chart `metric` selects it, and
-   the chart shows that metric; the other tiles stay static. A page whose cells
-   look different fills the `cells` slot and names their number. */
+   `v-model:selected` bound, a tile that names a chart `metric` opens it: the
+   card grows downwards with what the default slot shows for that metric, and a
+   second click on the tile closes it again. The other tiles stay static. A page
+   whose cells look different fills the `cells` slot and names their number. */
 const props = withDefaults(
   defineProps<{ items?: RhKpiItem[]; cells?: number }>(),
   { items: () => [], cells: undefined },
 );
 
-/* Bound means the parent passed a value; a model without one stays inert. */
-const selected = defineModel<string | undefined>("selected", {
+/* Bound means the parent passed a value, null while nothing is open; a model
+   without one stays inert. */
+const selected = defineModel<string | null | undefined>("selected", {
   default: undefined,
 });
 
 const { t } = useI18n();
 const pickable = (item: RhKpiItem) =>
   selected.value !== undefined && item.metric !== undefined;
+const toggle = (metric: string | undefined) => {
+  selected.value = selected.value === metric ? null : metric;
+};
 
 const columns = computed(() =>
   Math.min(Math.max(props.cells ?? props.items.length, 1), 6),
@@ -25,8 +30,12 @@ const columns = computed(() =>
 </script>
 
 <template>
-  <RhCard v-if="items.length > 0 || cells">
-    <dl class="rh-kpi-strip" :style="{ '--rh-kpi-columns': columns }">
+  <RhCard v-if="items.length > 0 || cells || $slots.default">
+    <dl
+      v-if="items.length > 0 || cells"
+      class="rh-kpi-strip"
+      :style="{ '--rh-kpi-columns': columns }"
+    >
       <slot name="cells">
         <RhKpi
           v-for="item in items"
@@ -40,7 +49,7 @@ const columns = computed(() =>
           :selectable="pickable(item)"
           :selected="item.metric !== undefined && item.metric === selected"
           :select-label="t('detail.kpi.showInChart', { label: item.label })"
-          @select="selected = item.metric"
+          @select="toggle(item.metric)"
         >
           <RhKpiChart
             :spark="item.spark"
@@ -60,6 +69,13 @@ const columns = computed(() =>
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   row-gap: 20px;
+}
+
+/* What a tile opened, set off from the numbers above it. */
+.rh-kpi-strip ~ :deep([data-detail-panel]) {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
 }
 
 .rh-kpi-strip > :deep(*) {

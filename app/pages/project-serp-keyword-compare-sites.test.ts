@@ -7,7 +7,7 @@ const model = readFileSync("app/utils/keyword-detail-model.ts", "utf8");
 describe("SERP keyword detail: similar-sites presence", () => {
   it("mounts the track directly below the chart", () => {
     expect(view).toMatch(
-      /<AppDetailChartCard[\s\S]*?\/>\s*<AppSerpCompareSitesTrack\s+v-if="detail"\s+class="mt-\[22px\]"\s+:history="history"\s+\/>/,
+      /<AppDetailChartCard[\s\S]*?\/>\s*<\/RhDetailKpiStrip>\s*<AppSerpCompareSitesTrack\s+v-if="detail"\s+class="mt-\[22px\]"\s+:history="history"\s+\/>/,
     );
   });
 

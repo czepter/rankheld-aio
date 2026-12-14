@@ -3,6 +3,7 @@ import {
   chartLatestValues,
   chartTableRows,
   hasChartValues,
+  metricFamily,
   type DetailChartMetric,
 } from "./detail-chart";
 
@@ -50,5 +51,21 @@ describe("detail chart data", () => {
         series: [{ ...metric.series[0]!, points: [] }],
       }),
     ).toBe(false);
+  });
+});
+
+describe("metricFamily", () => {
+  const movement = { ...metric, key: "movement", under: "position" };
+  const clicks = { ...metric, key: "clicks" };
+  const all = [metric, clicks, movement];
+
+  it("offers a tile's metric with the ones that have no tile", () => {
+    expect(metricFamily(all, "position")).toEqual([metric, movement]);
+    expect(metricFamily(all, "movement")).toEqual([metric, movement]);
+    expect(metricFamily(all, "clicks")).toEqual([clicks]);
+  });
+
+  it("is empty while no tile is open", () => {
+    expect(metricFamily(all, null)).toEqual([]);
   });
 });

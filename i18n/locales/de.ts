@@ -3901,8 +3901,7 @@ export default {
       openKeyword: "Keyword öffnen",
       openPage: "Seite öffnen",
       positionPerDay: "Position pro Tag",
-      chartSummary:
-        "Position pro Tag in Search Console und SERP für „{query}“",
+      chartSummary: "Position pro Tag in Search Console und SERP für „{query}“",
       seriesGsc: "Search Console",
       seriesSerp: "SERP",
       gsc: "Search Console",
@@ -5118,6 +5117,8 @@ export default {
       summary: "{title} vom {start} bis {end}. Zuletzt: {values}",
       empty: "Keine Daten in diesem Zeitraum.",
       day: "Tag",
+      month: "Monat",
+      searches: "Suchen",
       note: "Notiz",
     },
     notes: {
@@ -5251,6 +5252,22 @@ export default {
         },
         ahead: "Wettbewerber vor dir",
         aheadOf: "von {total} verfolgten",
+      },
+      volume: {
+        subtitle: "Suchen pro Monat",
+        measured: "Bisher",
+        expected: "Erwartet (Vorjahr)",
+        nextThree: "Nächste 3 Monate",
+        peak: "Stärkster Monat",
+      },
+      value: {
+        bid: "Gebot für Seite 1",
+        competitionIndex: "Wettbewerbsdichte",
+        ofHundred: "{value} von 100",
+      },
+      ahead: {
+        place: "Platz {place}",
+        unit: "Wettbewerber",
       },
       chart: {
         own: "Eigene Seite",

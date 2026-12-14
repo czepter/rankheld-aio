@@ -144,7 +144,7 @@ const notes = useDetailNotes(projectId, () => ({
 }));
 await pageOptions;
 
-const metric = ref("visibility");
+const metric = ref<string | null>("visibility");
 
 const state = computed(() => {
   if (detail.value) return "ready";
@@ -334,21 +334,25 @@ async function untrack() {
         :top-ten="topTen"
         :own-name="ownName"
         :rival-name="detail.competitor.domain"
-      />
-
-      <AppCompetitorDuelChart
-        v-model:metric="metric"
-        class="mt-[22px]"
-        :series="detail.series"
-        :start-date="performanceFilters.startDate"
-        :end-date="performanceFilters.endDate"
-        :own-name="ownName"
-        :rival-name="detail.competitor.domain"
-        :weekly="weekly"
-        :keyword-count="detail.meta.keywordCount"
-        :marks="notes.marks.value"
-        :loading="busy"
-      />
+      >
+        <AppCompetitorDuelChart
+          v-model:metric="metric"
+          :series="detail.series"
+          :start-date="performanceFilters.startDate"
+          :end-date="performanceFilters.endDate"
+          :own-name="ownName"
+          :rival-name="detail.competitor.domain"
+          :weekly="weekly"
+          :keyword-count="detail.meta.keywordCount"
+          :marks="notes.marks.value"
+          :loading="busy"
+        />
+      </AppCompetitorDuelStrip>
+      <RhCard v-else>
+        <p class="text-sm text-fg-2">
+          {{ $t("serp.competitors.chart.noMeasurements") }}
+        </p>
+      </RhCard>
 
       <div class="mt-10 space-y-10">
         <div class="min-w-0">

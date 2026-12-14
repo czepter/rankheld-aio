@@ -200,7 +200,7 @@ describe("keyword chart", () => {
       keywordChartMetrics({ ...input, tracked: false, gscTrend: [] }).map(
         (m) => m.key,
       ),
-    ).toEqual(["position", "clicks", "impressions"]);
+    ).toEqual(["position", "clicks", "impressions", "ctr"]);
   });
 });
 
