@@ -293,7 +293,7 @@ describe("the tracking drawer", () => {
         groups: [],
         pages: [],
         snapshot: null,
-        countryName: "Deutschland",
+        placeName: "Deutschland",
         optionsFailed: false,
         open: true,
         onChanged,

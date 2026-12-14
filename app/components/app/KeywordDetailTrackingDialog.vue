@@ -29,8 +29,8 @@ const props = defineProps<{
   groups: Array<{ id: string; name: string }>;
   pages: Array<{ id: string; url: string }>;
   snapshot: SerpSnapshot | null;
-  /** Name of the country of the keyword, when the country list knows it. */
-  countryName: string | null;
+  /** Name of the keyword's country, region or city, once it is known. */
+  placeName: string | null;
   optionsFailed: boolean;
 }>();
 
@@ -157,7 +157,7 @@ const placeLine = computed(() =>
         ? "serp.device.mobile"
         : "serp.device.desktop",
     ),
-    props.countryName ?? String(props.detail.locationCode),
+    props.placeName ?? String(props.detail.locationCode),
     languageName.value,
   ].join(" · "),
 );

@@ -269,6 +269,7 @@ describe("Search Console in English", () => {
         useRequestHeaders: () => ({}),
         useProjectData: async () => projectData(),
         useAsyncData: () => answered({ pages: [], groups: [], urls: [] }),
+        useMarketNames: () => ({ market: () => "", place: () => "" }),
         useDetailNotes: () => ({
           notes: vue.ref([]),
           marks: vue.ref([]),
