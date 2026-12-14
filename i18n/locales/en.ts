@@ -674,7 +674,6 @@ export default {
       pages: "Pages",
       pageGroups: "Page groups",
       sitemaps: "Sitemaps",
-      websiteCheck: "Website check",
       audit: "Site audit",
     },
     bottom: {
@@ -689,9 +688,7 @@ export default {
     },
   },
   websiteCheck: {
-    title: "Website check",
-    auditOf: "Audit of {date}",
-    loadError: "The website check could not be loaded.",
+    loadError: "The traffic lights could not be loaded.",
     saveError: "Saving failed.",
     light: {
       red: "Red",
@@ -733,7 +730,6 @@ export default {
         assigned: "assigned query",
       },
     },
-    empty: { title: "No audit yet" },
     history: {
       affected: "{n} page affected | {n} pages affected",
       pages: "Affected pages",
@@ -791,6 +787,15 @@ export default {
   },
   audit: {
     start: "Start audit",
+    tabs: {
+      label: "Site audit views",
+      lights: "Traffic lights",
+      runs: "Runs",
+    },
+    lights: {
+      noLights: "The run of {date} has no traffic lights yet.",
+      nextRun: "Next planned run on {date}",
+    },
     delete: "Delete",
     deleteRun: "Delete the run of {date}",
     deleteConfirm: "Delete this run and its results?",
@@ -3268,7 +3273,7 @@ export default {
     noEvents: "No events in the last 90 days.",
     tabs: {
       overview: "Overview",
-      "website-check": "Website check",
+      "site-audit": "Site audit",
       performance: "Performance",
       events: "Events",
       findings: "{n} finding | {n} findings",

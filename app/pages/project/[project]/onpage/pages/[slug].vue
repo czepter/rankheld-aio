@@ -372,10 +372,15 @@ const notes = useDetailNotes(projectId, () =>
 
 /* ── Tabs ────────────────────────────────────────────────────────────── */
 
-const TABS = ["overview", "website-check", "performance", "events"] as const;
+const TABS = ["overview", "site-audit", "performance", "events"] as const;
 type Tab = (typeof TABS)[number];
+/* The tab was called Website-Check until it joined the Site-Audit; old links
+   still carry that key. */
+const requestedTab = computed(() =>
+  route.query.tab === "website-check" ? "site-audit" : route.query.tab,
+);
 const tab = computed<Tab>(
-  () => TABS.find((key) => key === route.query.tab) ?? "overview",
+  () => TABS.find((key) => key === requestedTab.value) ?? "overview",
 );
 const tabQuery = (key: Tab) => ({
   ...route.query,
@@ -525,7 +530,7 @@ const settingsPath = computed(() =>
 const tabs = computed(() => [
   { key: "overview" as const, count: "" },
   {
-    key: "website-check" as const,
+    key: "site-audit" as const,
     count: openPoints.value === null ? "" : formatCount(openPoints.value),
   },
   {
@@ -742,7 +747,7 @@ const indexFacts = computed<RhFact[]>(() => {
       </nav>
 
       <AppPageWebsiteCheck
-        v-if="tab === 'website-check'"
+        v-if="tab === 'site-audit'"
         :project-id="projectId"
         :page-id="page.id"
         :url="page.url"

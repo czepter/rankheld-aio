@@ -1,17 +1,21 @@
 /* Test-only: renders one of the page detail or audit components to a string,
    with the real utils and the real small `Rh` parts and the German texts. */
+import * as auditModel from "../utils/audit-model";
 import * as auditLighthouse from "../utils/audit-lighthouse";
 import * as auditResults from "../utils/audit-results";
 import * as detailFormat from "../utils/detail-format";
 import * as googleIndex from "../utils/google-index";
 import * as lighthouse from "../utils/lighthouse";
 import * as prototypeFormat from "../utils/prototype-format";
+import * as sectionStateUtil from "../utils/section-state";
 import * as sharedLighthouse from "../../shared/types/lighthouse";
 import { loadSfc, renderToString, vue } from "./load-sfc";
 import { germanT } from "./locale-t";
 
 const modules = {
   "~/utils/audit-lighthouse": auditLighthouse,
+  "~/utils/audit-model": auditModel,
+  "~/utils/section-state": sectionStateUtil,
   "~/utils/audit-results": auditResults,
   "~/utils/detail-format": detailFormat,
   "~/utils/google-index": googleIndex,
@@ -80,8 +84,19 @@ const SLOT_ONLY = [
 export async function renderPageComponent(
   path: string,
   props: Record<string, unknown>,
+  extra: {
+    /** More auto-imports the component calls. */
+    globals?: Record<string, unknown>;
+    /** Stand-ins for components that fetch or teleport. */
+    components?: Record<string, object>;
+  } = {},
 ): Promise<string> {
-  const app = vue.createSSRApp(await load(path), props);
+  const component = await loadSfc(path, {
+    modules,
+    globals: { ...globals, ...extra.globals },
+    render: true,
+  });
+  const app = vue.createSSRApp(component, props);
   Object.assign(app.config.globalProperties, { $t: germanT });
   app.component("NuxtLink", NuxtLink);
   app.component("Icon", { render: () => null });
@@ -110,6 +125,9 @@ export async function renderPageComponent(
   });
   for (const [name, file] of Object.entries(REAL)) {
     app.component(name, await load(file));
+  }
+  for (const [name, stub] of Object.entries(extra.components ?? {})) {
+    app.component(name, stub);
   }
   return renderToString(app);
 }

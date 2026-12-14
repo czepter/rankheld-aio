@@ -198,10 +198,6 @@ export const useAppNav = () => {
           label: t("nav.onpage.sitemaps"),
         },
         {
-          to: localePath(`${projectBase.value}/onpage/website-check`),
-          label: t("nav.onpage.websiteCheck"),
-        },
-        {
           to: localePath(`${projectBase.value}/onpage/audit`),
           label: t("nav.onpage.audit"),
         },
