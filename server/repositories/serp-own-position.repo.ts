@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpOwnPositions, serpRankings } from "#server/db/schema.postgres";
@@ -118,55 +118,66 @@ export async function listRankingsMissingOwnPosition(
 }
 
 /**
- * The stored position of a ranking row, as the LEFT JOIN of a read returns it:
- * `own` is null when there is no own-position row for the day (not computed
- * yet), which is not the same as a row with a null rank.
+ * The stored position of a ranking row, as the reads attach it: `own` is null
+ * when there is no own-position row for the day (not computed yet), which is
+ * not the same as a row with a null rank.
  */
 export type WithOwn<Row> = Row & { own: OwnPositionValue | null };
 
-const ownColumns = {
-  ownDate: serpOwnPositions.date,
-  ownRank: serpOwnPositions.rank,
-  ownUrl: serpOwnPositions.url,
-  ownTitle: serpOwnPositions.title,
-  ownDuplicateUrls: serpOwnPositions.duplicateUrls,
-};
+type OwnByUnitDay = Map<string, OwnPositionValue>;
 
-type OwnColumns = {
-  ownDate: string | null;
-  ownRank: number | null;
-  ownUrl: string | null;
-  ownTitle: string | null;
-  ownDuplicateUrls: string[] | null;
-};
+const ownKey = (serpKeywordId: number, date: string) =>
+  `${serpKeywordId}|${date}`;
 
-function splitOwn<Row extends OwnColumns>(
-  row: Row,
-): WithOwn<Omit<Row, keyof OwnColumns>> {
-  const { ownDate, ownRank, ownUrl, ownTitle, ownDuplicateUrls, ...rest } = row;
-  return {
-    ...rest,
-    own:
-      ownDate === null
-        ? null
-        : {
-            rank: ownRank,
-            url: ownUrl,
-            title: ownTitle,
-            duplicateUrls: ownDuplicateUrls ?? [],
-          },
-  };
+/**
+ * The own positions of `domain` for the given units in `[from, to]` (open-ended
+ * without `to`), keyed by unit and day. The reads attach them in memory
+ * instead of LEFT JOINing `serp_own_positions`: that
+ * table is a compressed hypertable, and the planner joined it with a merge
+ * join over an input that was not sorted ("mergejoin input data is out of
+ * order"). A single-table query cannot take that plan.
+ */
+async function loadOwn(
+  serpKeywordIds: number[],
+  domain: string,
+  from: string,
+  to?: string,
+): Promise<OwnByUnitDay> {
+  const rows = await db
+    .select({
+      serpKeywordId: serpOwnPositions.serpKeywordId,
+      date: serpOwnPositions.date,
+      rank: serpOwnPositions.rank,
+      url: serpOwnPositions.url,
+      title: serpOwnPositions.title,
+      duplicateUrls: serpOwnPositions.duplicateUrls,
+    })
+    .from(serpOwnPositions)
+    .where(
+      and(
+        inArray(serpOwnPositions.serpKeywordId, serpKeywordIds),
+        eq(serpOwnPositions.domain, domain),
+        gte(serpOwnPositions.date, from),
+        to ? lte(serpOwnPositions.date, to) : undefined,
+      ),
+    );
+  const byUnitDay: OwnByUnitDay = new Map();
+  for (const row of rows) {
+    byUnitDay.set(ownKey(row.serpKeywordId, row.date), {
+      rank: row.rank,
+      url: row.url,
+      title: row.title,
+      duplicateUrls: row.duplicateUrls ?? [],
+    });
+  }
+  return byUnitDay;
 }
 
-/** The join condition: same unit and day, the given domain, bounded for chunk exclusion. */
-function joinOwn(domain: string, from: string, to?: string): SQL {
-  return and(
-    eq(serpOwnPositions.serpKeywordId, serpRankings.serpKeywordId),
-    eq(serpOwnPositions.date, serpRankings.date),
-    eq(serpOwnPositions.domain, domain),
-    gte(serpOwnPositions.date, from),
-    to ? lte(serpOwnPositions.date, to) : undefined,
-  )!;
+function attachOwn<Row extends { serpKeywordId: number; date: string }>(
+  row: Row,
+  own: OwnByUnitDay,
+): WithOwn<Row> {
+  return { ...row, own: own.get(ownKey(row.serpKeywordId, row.date)) ?? null };
 }
 
 export type RankingSummaryRow = {
@@ -178,7 +189,8 @@ export type RankingSummaryRow = {
 
 /**
  * Measured days on/after `sinceDate` of a fixed set of units, newest first,
- * with the stored own position of `domain` and without the `items` payload.
+ * with the stored own position of `domain` (read separately, merged in memory) and
+ * without the `items` payload.
  * Backs the tracked-keyword listing and the alert run.
  */
 export async function listSummariesSince(
@@ -188,29 +200,30 @@ export async function listSummariesSince(
   visibleToProject?: number,
 ): Promise<WithOwn<RankingSummaryRow>[]> {
   if (serpKeywordIds.length === 0) return [];
-  const rows = await db
-    .select({
-      serpKeywordId: serpRankings.serpKeywordId,
-      date: serpRankings.date,
-      features: serpRankings.features,
-      fetchedAt: serpRankings.fetchedAt,
-      ...ownColumns,
-    })
-    .from(serpRankings)
-    .leftJoin(serpOwnPositions, joinOwn(domain, sinceDate))
-    .where(
-      and(
-        visibleTo(
-          visibleToProject,
-          serpRankings.serpKeywordId,
-          serpRankings.date,
+  const [rows, own] = await Promise.all([
+    db
+      .select({
+        serpKeywordId: serpRankings.serpKeywordId,
+        date: serpRankings.date,
+        features: serpRankings.features,
+        fetchedAt: serpRankings.fetchedAt,
+      })
+      .from(serpRankings)
+      .where(
+        and(
+          visibleTo(
+            visibleToProject,
+            serpRankings.serpKeywordId,
+            serpRankings.date,
+          ),
+          inArray(serpRankings.serpKeywordId, serpKeywordIds),
+          gte(serpRankings.date, sinceDate),
         ),
-        inArray(serpRankings.serpKeywordId, serpKeywordIds),
-        gte(serpRankings.date, sinceDate),
-      ),
-    )
-    .orderBy(desc(serpRankings.date));
-  return rows.map(splitOwn);
+      )
+      .orderBy(desc(serpRankings.date)),
+    loadOwn(serpKeywordIds, domain, sinceDate),
+  ]);
+  return rows.map((row) => attachOwn(row, own));
 }
 
 export type RangeRow = { serpKeywordId: number; date: string };
@@ -228,28 +241,29 @@ export async function listRange(
   visibleToProject?: number,
 ): Promise<WithOwn<RangeRow>[]> {
   if (serpKeywordIds.length === 0) return [];
-  const rows = await db
-    .select({
-      serpKeywordId: serpRankings.serpKeywordId,
-      date: serpRankings.date,
-      ...ownColumns,
-    })
-    .from(serpRankings)
-    .leftJoin(serpOwnPositions, joinOwn(domain, startDate, endDate))
-    .where(
-      and(
-        visibleTo(
-          visibleToProject,
-          serpRankings.serpKeywordId,
-          serpRankings.date,
+  const [rows, own] = await Promise.all([
+    db
+      .select({
+        serpKeywordId: serpRankings.serpKeywordId,
+        date: serpRankings.date,
+      })
+      .from(serpRankings)
+      .where(
+        and(
+          visibleTo(
+            visibleToProject,
+            serpRankings.serpKeywordId,
+            serpRankings.date,
+          ),
+          inArray(serpRankings.serpKeywordId, serpKeywordIds),
+          gte(serpRankings.date, startDate),
+          lte(serpRankings.date, endDate),
         ),
-        inArray(serpRankings.serpKeywordId, serpKeywordIds),
-        gte(serpRankings.date, startDate),
-        lte(serpRankings.date, endDate),
-      ),
-    )
-    .orderBy(serpRankings.date);
-  return rows.map(splitOwn);
+      )
+      .orderBy(serpRankings.date),
+    loadOwn(serpKeywordIds, domain, startDate, endDate),
+  ]);
+  return rows.map((row) => attachOwn(row, own));
 }
 
 /** `listRange` plus the feature flags, for the units carried onto the latest day. */
@@ -261,29 +275,30 @@ export async function listRangeWithFeatures(
   visibleToProject?: number,
 ): Promise<WithOwn<RangeRow & { features: string[] }>[]> {
   if (serpKeywordIds.length === 0) return [];
-  const rows = await db
-    .select({
-      serpKeywordId: serpRankings.serpKeywordId,
-      date: serpRankings.date,
-      features: serpRankings.features,
-      ...ownColumns,
-    })
-    .from(serpRankings)
-    .leftJoin(serpOwnPositions, joinOwn(domain, startDate, endDate))
-    .where(
-      and(
-        visibleTo(
-          visibleToProject,
-          serpRankings.serpKeywordId,
-          serpRankings.date,
+  const [rows, own] = await Promise.all([
+    db
+      .select({
+        serpKeywordId: serpRankings.serpKeywordId,
+        date: serpRankings.date,
+        features: serpRankings.features,
+      })
+      .from(serpRankings)
+      .where(
+        and(
+          visibleTo(
+            visibleToProject,
+            serpRankings.serpKeywordId,
+            serpRankings.date,
+          ),
+          inArray(serpRankings.serpKeywordId, serpKeywordIds),
+          gte(serpRankings.date, startDate),
+          lte(serpRankings.date, endDate),
         ),
-        inArray(serpRankings.serpKeywordId, serpKeywordIds),
-        gte(serpRankings.date, startDate),
-        lte(serpRankings.date, endDate),
-      ),
-    )
-    .orderBy(serpRankings.date);
-  return rows.map(splitOwn);
+      )
+      .orderBy(serpRankings.date),
+    loadOwn(serpKeywordIds, domain, startDate, endDate),
+  ]);
+  return rows.map((row) => attachOwn(row, own));
 }
 
 /**
@@ -322,27 +337,31 @@ export async function listLatestDay(
     .limit(1);
   if (!latest?.date) return { measuredOn: null, rows: [] };
 
-  const rows = await db
-    .select({
-      serpKeywordId: serpRankings.serpKeywordId,
-      date: serpRankings.date,
-      features: serpRankings.features,
-      ...ownColumns,
-    })
-    .from(serpRankings)
-    .leftJoin(serpOwnPositions, joinOwn(domain, latest.date, latest.date))
-    .where(
-      and(
-        visibleTo(
-          visibleToProject,
-          serpRankings.serpKeywordId,
-          serpRankings.date,
+  const [rows, own] = await Promise.all([
+    db
+      .select({
+        serpKeywordId: serpRankings.serpKeywordId,
+        date: serpRankings.date,
+        features: serpRankings.features,
+      })
+      .from(serpRankings)
+      .where(
+        and(
+          visibleTo(
+            visibleToProject,
+            serpRankings.serpKeywordId,
+            serpRankings.date,
+          ),
+          inArray(serpRankings.serpKeywordId, serpKeywordIds),
+          eq(serpRankings.date, latest.date),
         ),
-        inArray(serpRankings.serpKeywordId, serpKeywordIds),
-        eq(serpRankings.date, latest.date),
       ),
-    );
-  return { measuredOn: latest.date, rows: rows.map(splitOwn) };
+    loadOwn(serpKeywordIds, domain, latest.date, latest.date),
+  ]);
+  return {
+    measuredOn: latest.date,
+    rows: rows.map((row) => attachOwn(row, own)),
+  };
 }
 
 /** `listRankingsMissingOwnPosition` as a count, for a dry run. */

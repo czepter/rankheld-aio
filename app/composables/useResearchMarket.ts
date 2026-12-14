@@ -52,12 +52,21 @@ export function useResearchMarket(
   });
 
   /* The provider names countries and languages in English; a reader gets
-     their own words. A region or city keeps the name its search gave it. */
+     their own words. A region or city is not in the country list, so its
+     name is looked up once. */
   const { locale } = useI18n();
   const known = ref(new Map<number, string>());
-  function remember(code: number, name: string) {
-    if (known.value.get(code) === name) return;
-    known.value = new Map(known.value).set(code, name);
+  const asked = new Set<number>();
+  async function lookUp(code: number) {
+    if (asked.has(code)) return;
+    asked.add(code);
+    const { location } = await $fetch<{
+      location: DataForSeoLocationDto | null;
+    }>(`/api/dataforseo/locations/${code}`);
+    if (!location) return;
+    // "Jena,Thuringia,Germany": the button only has room for the place.
+    const [place] = location.locationName.split(",");
+    known.value = new Map(known.value).set(code, place!);
   }
 
   function displayName(type: "region" | "language", code: string) {
@@ -72,9 +81,15 @@ export function useResearchMarket(
     const country = countries.value?.countries.find(
       (c) => c.locationCode === code,
     );
-    return country
-      ? displayName("region", country.countryIsoCode)
-      : (known.value.get(code) ?? String(code));
+    if (country) return displayName("region", country.countryIsoCode);
+    const name = known.value.get(code);
+    if (name) return name;
+    // Until the countries are here, every code would look like a city.
+    if (!import.meta.server && countries.value) {
+      // On failure the code stays on screen.
+      lookUp(code).catch(() => {});
+    }
+    return String(code);
   }
 
   const locationName = computed(() => countryName(locationCode.value));
@@ -95,6 +110,5 @@ export function useResearchMarket(
     countryName,
     label,
     set,
-    remember,
   };
 }
