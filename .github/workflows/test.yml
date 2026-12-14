@@ -47,7 +47,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Answers one question for the `test` job: has this exact source tree already
+  # Answers one question for the test jobs: has this exact source tree already
   # passed? Content is identified by `git rev-parse HEAD^{tree}`, not by commit
   # sha, because the sha changes at every hop of feat -> dev -> main while the
   # tree usually does not. A squash-merge into dev, and then a merge of dev into
@@ -55,7 +55,7 @@ jobs:
   # already tested.
   #
   # The record of "this tree passed" is a one-line artifact named after the tree
-  # hash, written by `test` as its last step. Artifacts, not actions/cache:
+  # hash, written by the final `test` job. Artifacts, not actions/cache:
   # cache entries are scoped to the branch that wrote them plus its descendants,
   # so a marker written while testing a PR on feat/x would be invisible to the
   # later push on dev. Artifacts are repo-wide and the REST API filters them by
@@ -143,24 +143,148 @@ jobs:
             --jq '[.artifacts[] | select(.expired == false)] | length')
 
           if [ "$matches" -gt 0 ]; then
-            echo "tree $TREE already passed in an earlier run — skipping the test job"
+            echo "tree $TREE already passed in an earlier run — skipping the test jobs"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
-            echo "tree $TREE not seen before — running the test job"
+            echo "tree $TREE not seen before — running the test jobs"
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-  test:
-    name: unit + integration
+  # The suite is split into parallel jobs because run serially in one job it
+  # took ~28 minutes, of which ~21 were the integration files (240 files, run
+  # in batches of 8 with a database reset between batches). lint, typecheck and
+  # unit now finish in a minute or four while the integration shards run, so
+  # wall time is the slowest shard rather than the sum.
+  #
+  # Every job below carries its own `needs: dedupe` and `if`: a job skipped by
+  # its `if` reports the conclusion "skipped", which branch protection counts as
+  # passing — unlike a workflow skipped by a paths or branches filter, which
+  # never reports at all and leaves a required check pending forever. Gating
+  # the jobs rather than the workflow is what keeps this safe to make required.
+  lint:
+    name: lint
     runs-on: ubuntu-24.04
 
-    # A job skipped by its `if` reports the conclusion "skipped", which branch
-    # protection counts as passing — unlike a workflow skipped by a paths or
-    # branches filter, which never reports at all and leaves a required check
-    # pending forever. Gating the job rather than the workflow is what keeps
-    # this safe to make required later.
     needs: dedupe
     if: needs.dedupe.outputs.skip != 'true'
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.34.5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Deliberately without --fix.
+      #
+      # `pnpm lint` is `eslint . --fix && prettier --write`, which mutates the
+      # working tree and exits 0 after "fixing" — useless as a gate. This runs
+      # the check only.
+      #
+      # This step is what makes the layering rule real. no-restricted-imports
+      # runs at `error` across server/api, server/utils/mcp and server/workers
+      # with no ignore list, and until now it was enforced nowhere in CI: a new
+      # adapter importing #server/db directly would pass every check and merge.
+      # The five-sub-project programme that produced that rule was, on paper,
+      # unenforced on every pull request.
+      #
+      # NODE_OPTIONS raises the heap because eslint OOMs on this repo at the
+      # default when linting the whole tree at once.
+      - name: Lint
+        run: NODE_OPTIONS=--max-old-space-size=8192 npx eslint .
+
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-24.04
+
+    needs: dedupe
+    if: needs.dedupe.outputs.skip != 'true'
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.34.5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+  # No postgres or redis: the unit project has no globalSetup and its files do
+  # not open connections. It does get the same env block as the integration
+  # shards, because the code under test refuses to run without the auth values.
+  unit:
+    name: unit
+    runs-on: ubuntu-24.04
+
+    needs: dedupe
+    if: needs.dedupe.outputs.skip != 'true'
+
+    env:
+      CI: "true"
+      TEST_DATABASE_URL: postgres://app:app@127.0.0.1:5433/app_test
+      DATABASE_URL: postgres://app:app@127.0.0.1:5433/app_ci_placeholder
+      REDIS_URL: redis://127.0.0.1:6379
+      BETTER_AUTH_URL: http://localhost:9999
+      BETTER_AUTH_SECRET: ci-integration-tests-not-a-real-secret
+      GOOGLE_CLIENT_ID: ci-integration-tests.apps.googleusercontent.com
+      GOOGLE_CLIENT_SECRET: ci-integration-tests-not-a-real-secret
+      GSC_TOKEN_ENC_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+      OAUTH_STATE_SECRET: ci-integration-tests-not-a-real-secret
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.34.5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Unit tests
+        run: npx vitest run --project unit
+
+  # Four shards of the integration files, each with its own postgres and redis
+  # service container (a job's services are private to it, so shards cannot
+  # interfere over the 5433 / 6379 host ports). Files are dealt round-robin by
+  # scripts/test-integration-batched.mjs, which keeps batches of 8 within each
+  # shard.
+  #
+  # fail-fast is off so one red shard does not cancel the others: a failing
+  # run should report every failing file at once, not one shard per re-run.
+  integration:
+    name: integration (${{ matrix.shard }}/4)
+    runs-on: ubuntu-24.04
+
+    needs: dedupe
+    if: needs.dedupe.outputs.skip != 'true'
+
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
     services:
       postgres:
@@ -248,37 +372,46 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Runs BEFORE the tests, and deliberately without --fix.
-      #
-      # `pnpm lint` is `eslint . --fix && prettier --write`, which mutates the
-      # working tree and exits 0 after "fixing" — useless as a gate. This runs
-      # the check only.
-      #
-      # This step is what makes the layering rule real. no-restricted-imports
-      # runs at `error` across server/api, server/utils/mcp and server/workers
-      # with no ignore list, and until now it was enforced nowhere in CI: a new
-      # adapter importing #server/db directly would pass every check and merge.
-      # The five-sub-project programme that produced that rule was, on paper,
-      # unenforced on every pull request.
-      #
-      # NODE_OPTIONS raises the heap because eslint OOMs on this repo at the
-      # default when linting the whole tree at once.
-      - name: Lint
-        run: NODE_OPTIONS=--max-old-space-size=8192 npx eslint .
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Unit tests
-        run: npx vitest run --project unit
-
       - name: Integration tests
-        run: node scripts/test-integration-batched.mjs
+        run: node scripts/test-integration-batched.mjs --shard ${{ matrix.shard }}/4
 
-      # Last, and only reached when every step above passed — which is the whole
-      # meaning of the marker. `dedupe` reads it by name on the next event that
-      # produces this same tree and skips the job above.
-      #
+  # The single check that means "this tree passed everything". Branch protection
+  # and the `dedupe` marker both key on it, so the layout above can change
+  # without touching either.
+  #
+  # `if: always()` is required, and so is the first step. A job whose `needs`
+  # failed is skipped by default, and a skipped check counts as passing in
+  # branch protection — so without `always()` a red shard would turn this
+  # required check green. With it the job always runs, and the first step fails
+  # unless every upstream job succeeded (cancelled and skipped included). Only
+  # then is the marker recorded, which is the whole meaning of the marker.
+  # `dedupe` reads it by name on the next event that produces this same tree and
+  # skips every job above.
+  #
+  # `dedupe` is in `needs` for the skip output and the tree hash: when it says
+  # skip, this job is skipped with the rest and reports as passing.
+  test:
+    name: unit + integration
+    runs-on: ubuntu-24.04
+    needs: [dedupe, lint, typecheck, unit, integration]
+    if: always() && needs.dedupe.outputs.skip != 'true'
+
+    steps:
+      - name: Require every test job to have passed
+        env:
+          LINT: ${{ needs.lint.result }}
+          TYPECHECK: ${{ needs.typecheck.result }}
+          UNIT: ${{ needs.unit.result }}
+          INTEGRATION: ${{ needs.integration.result }}
+        run: |
+          echo "lint=$LINT typecheck=$TYPECHECK unit=$UNIT integration=$INTEGRATION"
+          for result in "$LINT" "$TYPECHECK" "$UNIT" "$INTEGRATION"; do
+            if [ "$result" != "success" ]; then
+              echo "::error::not every test job succeeded"
+              exit 1
+            fi
+          done
+
       # Written under RUNNER_TEMP so nothing lands in the working tree, and kept
       # for 30 days: past that the marker expires, the tree tests again, and the
       # result reflects whatever the service images and the toolchain have drifted
@@ -299,7 +432,7 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-  # Separate job on purpose. It shares nothing with `test` — no database, no
+  # Separate job on purpose. It shares nothing with the test jobs — no database, no
   # redis, no fake auth secrets — and running it alongside rather than inside
   # that job means a flaky npm registry can never take the test suite down
   # with it, and a failing audit still lets you read the test results.
@@ -317,7 +450,7 @@ jobs:
         with:
           version: 10.34.5
 
-      # No caching here, unlike the test job. setup-node's post-job step saves
+      # No caching here, unlike the test jobs. setup-node's post-job step saves
       # the pnpm store, and this job never runs an install, so the store path
       # does not exist — the post step then fails with "Path Validation Error:
       # Path(s) specified in the action for caching do(es) not exist" and takes
