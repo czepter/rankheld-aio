@@ -79,7 +79,7 @@ const segments = (run: CheckHistory["runs"][number]) =>
 
 const pageLink = (pageId: string) =>
   localePath(
-    `/project/${props.projectId}/onpage/pages/${pageId}?tab=website-check`,
+    `/project/${props.projectId}/onpage/pages/${pageId}?tab=site-audit`,
   );
 </script>
 

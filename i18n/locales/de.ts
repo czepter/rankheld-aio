@@ -679,7 +679,6 @@ export default {
       pages: "Seiten",
       pageGroups: "Seitengruppen",
       sitemaps: "Sitemaps",
-      websiteCheck: "Website-Check",
       audit: "Site-Audit",
     },
     bottom: {
@@ -694,9 +693,7 @@ export default {
     },
   },
   websiteCheck: {
-    title: "Website-Check",
-    auditOf: "Audit vom {date}",
-    loadError: "Der Website-Check ließ sich nicht laden.",
+    loadError: "Die Ampeln ließen sich nicht laden.",
     saveError: "Das Speichern ist fehlgeschlagen.",
     light: {
       red: "Rot",
@@ -738,7 +735,6 @@ export default {
         assigned: "zugeordnete Suchanfrage",
       },
     },
-    empty: { title: "Noch kein Audit" },
     history: {
       affected: "{n} Seite betroffen | {n} Seiten betroffen",
       pages: "Betroffene Seiten",
@@ -796,6 +792,15 @@ export default {
   },
   audit: {
     start: "Audit starten",
+    tabs: {
+      label: "Ansichten des Site-Audits",
+      lights: "Ampeln",
+      runs: "Läufe",
+    },
+    lights: {
+      noLights: "Der Lauf vom {date} hat noch keine Ampeln.",
+      nextRun: "Nächster geplanter Lauf am {date}",
+    },
     delete: "Löschen",
     deleteRun: "Lauf vom {date} löschen",
     deleteConfirm: "Diesen Lauf mit seinen Ergebnissen löschen?",
@@ -3296,7 +3301,7 @@ export default {
     noEvents: "Keine Ereignisse in den letzten 90 Tagen.",
     tabs: {
       overview: "Überblick",
-      "website-check": "Website-Check",
+      "site-audit": "Site-Audit",
       performance: "Performance",
       events: "Ereignisse",
       findings: "{n} Befund | {n} Befunde",

@@ -117,6 +117,15 @@ onBeforeUnmount(() => {
   if (timer) clearInterval(timer);
 });
 
+/* The tab lives in the URL, so a link says what it shows. */
+const tab = computed<"lights" | "runs">(() =>
+  route.query.tab === "runs" ? "runs" : "lights",
+);
+const tabQuery = (key: "lights" | "runs") =>
+  key === "lights" ? {} : { tab: key };
+const tabClass = (current: boolean) =>
+  current ? "border-fg text-fg" : "border-transparent text-fg-2 hover:text-fg";
+
 const drawer = ref(false);
 const started = (run: AuditRunDto) => navigateTo(runPath(run.cuid));
 const scheduleSaved = (saved: AuditScheduleDto) => {
@@ -256,8 +265,35 @@ const sortValueFor = (row: Record<string, unknown>, key: string) =>
       </template>
     </RhPageHeader>
 
+    <nav
+      class="mt-5 flex gap-5 border-b border-line text-sm"
+      :aria-label="$t('audit.tabs.label')"
+    >
+      <NuxtLink
+        v-for="key in ['lights', 'runs'] as const"
+        :key="key"
+        :to="{ query: tabQuery(key) }"
+        class="-mb-px border-b-2 px-1 py-2.5"
+        :class="tabClass(tab === key)"
+        :aria-current="tab === key ? 'page' : undefined"
+      >
+        {{ $t(`audit.tabs.${key}`) }}
+      </NuxtLink>
+    </nav>
+
+    <AppAuditLights
+      v-if="tab === 'lights'"
+      :project-id="projectId"
+      :runs="runs"
+      :runs-state="state"
+      :schedule="schedule"
+      :base-url="list.data.value?.defaultStartUrl ?? ''"
+      :start-disabled="state !== 'ready'"
+      @start="drawer = true"
+      @retry="list.refresh()"
+    />
     <AppDetailState
-      v-if="state === 'loading'"
+      v-else-if="state === 'loading'"
       class="mt-[26px]"
       kind="loading"
     />
@@ -474,18 +510,18 @@ const sortValueFor = (row: Record<string, unknown>, key: string) =>
           {{ $t(skipReasonKey(schedule.lastSkipReason)) }}
         </p>
       </RhCard>
-
-      <AppAuditStartDrawer
-        v-model:open="drawer"
-        :project-id="projectId"
-        :render-available="list.data.value?.renderAvailable ?? false"
-        :default-start-url="list.data.value?.defaultStartUrl ?? ''"
-        :schedule="schedule"
-        :last-options="latest?.options ?? null"
-        :active-run-id="activeRun?.cuid ?? null"
-        @started="started"
-        @schedule-saved="scheduleSaved"
-      />
     </template>
+
+    <AppAuditStartDrawer
+      v-model:open="drawer"
+      :project-id="projectId"
+      :render-available="list.data.value?.renderAvailable ?? false"
+      :default-start-url="list.data.value?.defaultStartUrl ?? ''"
+      :schedule="schedule"
+      :last-options="latest?.options ?? null"
+      :active-run-id="activeRun?.cuid ?? null"
+      @started="started"
+      @schedule-saved="scheduleSaved"
+    />
   </div>
 </template>
