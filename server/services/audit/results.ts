@@ -12,8 +12,12 @@ import { shiftIsoDate } from "#server/services/annotations/window";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 
-import { AUDIT_CHECKS } from "./checks/registry";
-import { SLOW_RESPONSE_MS, THIN_CONTENT_WORDS } from "./checks/thresholds";
+import { AUDIT_CHECKS, GRAPH_CHECKS } from "./checks/registry";
+import {
+  DEEP_PAGE_DEPTH,
+  SLOW_RESPONSE_MS,
+  THIN_CONTENT_WORDS,
+} from "./checks/thresholds";
 import { findRun } from "./runs";
 
 import type {
@@ -162,11 +166,20 @@ export async function listFindingUrls(
   };
 }
 
+const orphansKnown = (run: AuditRunRow) =>
+  GRAPH_CHECKS["orphan-page"].applies({
+    isComplete: run.isComplete,
+    excludePaths: run.options.excludePaths,
+  });
+
 export function pageFilters(
   query: AuditPageQuery,
   ids?: number[],
+  /** Whether the run knows every link, which orphans need. */
+  orphansKnown = true,
 ): AuditPageFilters {
   return {
+    none: query.orphan && !orphansKnown ? true : undefined,
     q: query.q?.trim() || undefined,
     statusClass: query.status,
     result: query.result,
@@ -184,6 +197,18 @@ export function pageFilters(
           ? LONG_CONTENT_WORDS + 1
           : undefined,
     slowerThanMs: query.slow ? SLOW_RESPONSE_MS : undefined,
+    noindex: query.noindex,
+    missingTitle: query.missingTitle,
+    missingDescription: query.missingDescription,
+    orphan: query.orphan,
+    depth:
+      query.depth === undefined
+        ? undefined
+        : {
+            at: Math.min(query.depth, DEEP_PAGE_DEPTH),
+            orMore: query.depth >= DEEP_PAGE_DEPTH,
+          },
+    notInSitemap: query.notInSitemap,
     ids,
   };
 }
@@ -218,7 +243,11 @@ export async function listAuditPages(
   const { project, run } = await findRun(actor, projectCuid, runCuid);
   const sort = options.sort ?? "crawl";
   const keyset = sort === "crawl";
-  const filters = pageFilters(options.filters ?? {});
+  const filters = pageFilters(
+    options.filters ?? {},
+    undefined,
+    orphansKnown(run),
+  );
   const offset = keyset ? 0 : (options.cursor ?? 0);
   const rows = await pageRepo.search({
     runId: run.id,
@@ -321,7 +350,7 @@ export async function exportPages(
   },
 ) {
   const { project, run } = await findRun(actor, projectCuid, runCuid);
-  const filters = pageFilters(options.filters, options.ids);
+  const filters = pageFilters(options.filters, options.ids, orphansKnown(run));
   const rows = await pageRepo.search({
     runId: run.id,
     projectId: project.id,

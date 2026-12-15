@@ -201,6 +201,7 @@ describeIntegration("audit Lighthouse", () => {
       done: 0,
       failed: 0,
       averageScore: { mobile: null, desktop: null },
+      averages: { mobile: null, desktop: null },
     });
   });
 
@@ -321,11 +322,15 @@ describeIntegration("audit Lighthouse", () => {
     );
 
     const run = await fullRun();
-    expect(run.summary?.lighthouse).toEqual({
+    expect(run.summary?.lighthouse).toMatchObject({
       pending: 2,
       done: 1,
       failed: 1,
       averageScore: { mobile: 80, desktop: null },
+      averages: {
+        mobile: { performance: 80, lcp: 2.1, tbt: 120, good: 0, measured: 0 },
+        desktop: null,
+      },
     });
     expect(publish).toHaveBeenLastCalledWith(
       projectId,
@@ -524,5 +529,98 @@ describeIntegration("audit Lighthouse", () => {
 
   it("sweeps nothing when nothing is pending", async () => {
     expect(await lighthouse.sweepStaleLighthouse(new Date(), publish)).toBe(0);
+  });
+
+  it("plans nothing and leaves no summary when the Lighthouse service is not configured", async () => {
+    await insertPages([startPage(), ...pagesBelow("blog", 3)]);
+
+    const planned = await lighthouse.planAuditLighthouse(
+      await fullRun(),
+      publish,
+      false,
+    );
+
+    expect(planned).toEqual({ chosen: 0, queued: 0, skipped: "unavailable" });
+    expect(await lighthouseRepo.listByRun(runId)).toHaveLength(0);
+    expect(queue.enqueueLighthouse).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    expect((await fullRun()).summary?.lighthouse).toBeUndefined();
+  });
+
+  it("averages the finished measurements per device and counts the good ones", async () => {
+    await insertPages([
+      startPage(),
+      ...pagesBelow("a", 1),
+      ...pagesBelow("b", 1),
+      ...pagesBelow("c", 1),
+    ]);
+    await lighthouse.planAuditLighthouse(await fullRun(), publish);
+    const rows = await lighthouseRepo.listByRun(runId);
+    const mobile = rows.filter((row) => row.device === "mobile");
+    const desktop = rows.filter((row) => row.device === "desktop");
+    const done = (id: number, values: Record<string, number>) =>
+      lighthouse.recordMeasurement(
+        id,
+        runId,
+        { runDurationMs: 1_000, ...values },
+        publish,
+      );
+
+    // Good: LCP 2.5 s and TBT 200 ms are on the limit.
+    await done(mobile[0]!.id, {
+      performanceScore: 90,
+      accessibilityScore: 100,
+      bestPracticesScore: 80,
+      seoScore: 90,
+      lcp: 2.5,
+      cls: 0.09,
+      tbt: 200,
+      fcp: 1.2,
+      speedIndex: 2_000,
+      ttfb: 300,
+    });
+    // Not good: the TBT is over.
+    await done(mobile[1]!.id, {
+      performanceScore: 71,
+      accessibilityScore: 90,
+      bestPracticesScore: 90,
+      seoScore: 100,
+      lcp: 2.0,
+      cls: 0.0,
+      tbt: 201,
+      fcp: 1.0,
+      speedIndex: 3_000,
+      ttfb: 500,
+    });
+    // No CLS: neither measured nor good. A pending row counts for nothing.
+    await done(mobile[2]!.id, { performanceScore: 50, lcp: 1, tbt: 10 });
+    await lighthouse.recordFailedMeasurement(
+      desktop[0]!.id,
+      runId,
+      { errorMessage: "x", runDurationMs: 1 },
+      publish,
+    );
+
+    const counts = await lighthouse.countMeasurements(runId);
+    expect(counts).toMatchObject({ pending: 4, done: 3, failed: 1 });
+    const summary = lighthouse.summaryOf(counts);
+    expect(summary.averages.desktop).toBeNull();
+    expect(summary.averages.mobile).toEqual({
+      performance: 70,
+      accessibility: 95,
+      bestPractices: 85,
+      seo: 95,
+      lcp: 1.83,
+      cls: 0.045,
+      tbt: 137,
+      fcp: 1.1,
+      speedIndex: 2_500,
+      ttfb: 400,
+      good: 1,
+      measured: 2,
+    });
+    expect(summary.averageScore).toEqual({ mobile: 70, desktop: null });
+    expect(summary.averages.mobile).not.toHaveProperty("inp");
+    expect((await fullRun()).summary?.lighthouse).toEqual(summary);
   });
 });

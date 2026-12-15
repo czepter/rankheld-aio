@@ -294,6 +294,7 @@ describe("series colours", () => {
       blue2: "var(--blue-2)",
       blue3: "var(--blue-3)",
       orange: "var(--orange)",
+      green: "var(--green)",
       grey: "var(--grey-series)",
       red: "var(--red)",
     });

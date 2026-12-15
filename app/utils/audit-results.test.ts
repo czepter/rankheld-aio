@@ -3,16 +3,13 @@ import { describe, expect, it } from "vitest";
 import type { AuditCheckSummary, AuditRunDto } from "../../shared/types/audit";
 import {
   checkGroups,
-  findingTrend,
   fixFirst,
   issuesView,
   nextSort,
   overviewAuditLine,
   pagesSearch,
   pagesView,
-  runBars,
   runKpis,
-  withRunBars,
   runSentence,
 } from "./audit-results";
 
@@ -99,7 +96,7 @@ const check = (
 
 describe("numbers of a run", () => {
   it("shows no counts for a run that was never judged", () => {
-    const kpis = runKpis(t, run(), { withDate: true });
+    const kpis = runKpis(t, run());
     expect(kpis.map((kpi) => kpi.value)).toEqual(["412", "—", "—", "—", "—"]);
     expect(kpis.every((kpi) => !kpi.change)).toBe(true);
   });
@@ -109,29 +106,12 @@ describe("numbers of a run", () => {
       { critical: 3, warning: 12, info: 7 },
       { comparison },
     );
-    const [pages, critical, warning, info, time] = runKpis(
-      t,
-      run({ summary }),
-      { withDate: false },
-    );
+    const [pages, critical, warning, info, time] = runKpis(t, run({ summary }));
     expect(pages).toMatchObject({ change: "+12", tone: "neutral" });
     expect(critical).toMatchObject({ change: "−2", tone: "better" });
     expect(warning).toMatchObject({ change: "+2", tone: "worse" });
     expect(info).toMatchObject({ change: "±0", tone: "neutral" });
     expect(time).toMatchObject({ value: "320", unit: "ms" });
-  });
-
-  it("leaves unjudged and unfinished runs out of the trend", () => {
-    const summary = judged({ critical: 1, warning: 2, info: 3 });
-    const trend = findingTrend(t, [
-      run({ cuid: "c", summary }),
-      run({ cuid: "b", status: "cancelled", summary }),
-      run({ cuid: "a" }),
-      run({ cuid: "d", summary }),
-    ]);
-    // The list comes newest first; the chart reads oldest first.
-    expect(trend.map((point) => point.key)).toEqual(["d", "c"]);
-    expect(trend[0]!.values).toEqual([1, 2, 3]);
   });
 
   it("names the comparison only when there is one", () => {
@@ -220,6 +200,20 @@ describe("pages of a run", () => {
     });
   });
 
+  it("reads the content filters the overview card links to", () => {
+    const view = pagesView({
+      noindex: "true",
+      missingTitle: "true",
+      missingDescription: "true",
+      missingAlt: "false",
+    });
+    expect(view.filters).toEqual({
+      noindex: true,
+      missingTitle: true,
+      missingDescription: true,
+    });
+  });
+
   it("keeps the order of the crawl without a sort", () => {
     expect(pagesSearch(pagesView({ dir: "asc" }), null)).toBe("limit=50");
   });
@@ -253,60 +247,5 @@ describe("audit line of the OnPage overview", () => {
       cuid: null,
       text: "audit.overviewLine.none",
     });
-  });
-});
-
-describe("bars over the runs", () => {
-  const timed = (cuid: string, day: string, pages: number, ms?: number) =>
-    run({
-      cuid,
-      createdAt: `2026-12-${day}T13:00:00.000Z`,
-      pagesCrawled: pages,
-      summary:
-        ms === undefined
-          ? null
-          : judged(
-              { critical: 0, warning: 0, info: 0 },
-              {
-                avgResponseTimeMs: ms,
-              },
-            ),
-    });
-
-  it("draws one bar per completed run, oldest first, the newest marked", () => {
-    // The list comes newest first.
-    const bars = runBars([
-      timed("c", "04", 300, 200),
-      run({ cuid: "x", status: "running", pagesCrawled: 5 }),
-      timed("b", "03", 200, 300),
-      timed("a", "02", 100, 400),
-    ]);
-    expect(bars.checked?.map((bar) => bar.value)).toEqual([100, 200, 300]);
-    expect(bars.checked?.map((bar) => bar.current)).toEqual([
-      false,
-      false,
-      true,
-    ]);
-    expect(bars.checked?.[2]?.label).toBe("04.12.2026: 300");
-    expect(bars.responseTime?.map((bar) => bar.value)).toEqual([400, 300, 200]);
-  });
-
-  it("needs two runs that have the value", () => {
-    expect(runBars([timed("a", "02", 100, 400)])).toEqual({});
-    const bars = runBars([timed("b", "03", 200), timed("a", "02", 100, 400)]);
-    expect(bars.checked).toHaveLength(2);
-    expect(bars.responseTime).toBeUndefined();
-  });
-
-  it("puts bars on the pages and response tiles, not on the severities", () => {
-    const runs = [timed("b", "03", 200, 300), timed("a", "02", 100, 400)];
-    const kpis = withRunBars(runKpis(t, runs[0]!, { withDate: true }), runs);
-    expect(kpis.map((kpi) => !!kpi.bars)).toEqual([
-      true,
-      false,
-      false,
-      false,
-      true,
-    ]);
   });
 });

@@ -4,12 +4,15 @@ import { describe, expect, it } from "vitest";
 
 import de from "../../i18n/locales/de";
 import en from "../../i18n/locales/en";
-import type { AuditRunDto } from "../../shared/types/audit";
+import type { AuditOptions, AuditRunDto } from "../../shared/types/audit";
 import {
   addPattern,
   durationText,
   formFrom,
   isValidMaxPages,
+  drawerLighthouse,
+  lighthouseFrom,
+  lighthouseOption,
   requestBody,
   requestError,
   runChip,
@@ -239,6 +242,61 @@ describe("audit start form", () => {
     expect(
       requestBody({ ...formFrom(null, false), startUrl: " a.test " }).startUrl,
     ).toBe("a.test");
+  });
+
+  it("sends the Lighthouse choice only when it is made", () => {
+    const form = formFrom(null, false);
+    expect(requestBody(form)).not.toHaveProperty("lighthouse");
+    expect(requestBody(form, "off").lighthouse).toBe("off");
+    expect(requestBody(form, "auto").lighthouse).toBe("auto");
+  });
+});
+
+describe("lighthouse switch of the start drawer", () => {
+  const saved = (lighthouse: AuditOptions["lighthouse"]): AuditOptions => ({
+    startUrl: "https://beispiel-studio.de/",
+    maxPages: 100,
+    lighthouse,
+    renderJavascript: false,
+    excludePaths: [],
+  });
+
+  it("is on by default when rendering is available", () => {
+    expect(lighthouseFrom(null, true)).toBe(true);
+    expect(lighthouseFrom(saved("auto"), true)).toBe(true);
+  });
+
+  it("follows the saved options", () => {
+    expect(lighthouseFrom(saved("off"), true)).toBe(false);
+  });
+
+  it("starts on in the drawer without a schedule, whatever the last run holds", () => {
+    // Runs from before the switch carry "off" that nobody chose.
+    expect(drawerLighthouse(null, true)).toBe(true);
+  });
+
+  it("starts from the schedule's own choice in the drawer", () => {
+    expect(drawerLighthouse({ options: saved("off") }, true)).toBe(false);
+    expect(drawerLighthouse({ options: saved("auto") }, true)).toBe(true);
+    expect(drawerLighthouse({ options: saved("auto") }, false)).toBe(false);
+  });
+
+  it("is off without rendering, whatever was saved", () => {
+    expect(lighthouseFrom(null, false)).toBe(false);
+    expect(lighthouseFrom(saved("auto"), false)).toBe(false);
+  });
+
+  it("sends auto or off with the run and the schedule", () => {
+    const form = formFrom(null, true);
+    expect(requestBody(form, lighthouseOption(true, true)).lighthouse).toBe(
+      "auto",
+    );
+    expect(requestBody(form, lighthouseOption(false, true)).lighthouse).toBe(
+      "off",
+    );
+    expect(requestBody(form, lighthouseOption(true, false)).lighthouse).toBe(
+      "off",
+    );
   });
 });
 

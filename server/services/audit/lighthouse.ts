@@ -27,6 +27,7 @@ import {
   scoresOf,
   fileKey,
 } from "#server/services/cwv/lighthouse-detail";
+import { GOOD_CLS, GOOD_LCP_S, GOOD_TBT_MS } from "#server/services/cwv/report";
 import { publishProjectEvent } from "#server/services/events/project-events";
 import { componentLogger } from "#server/infra/logger";
 
@@ -39,13 +40,12 @@ import {
   LIGHTHOUSE_DEVICES,
   type AuditLighthouseSummary,
   type LighthouseDevice,
+  type LighthouseRunAverages,
 } from "~~/shared/types/lighthouse";
+import { MAX_LIGHTHOUSE_PAGES } from "~~/shared/utils/audit-limits";
 import { exportFileName } from "~~/shared/utils/table-export";
 
 const log = componentLogger("auditLighthouse");
-
-/** The start page and one page per URL pattern, together. */
-export const MAX_LIGHTHOUSE_PAGES = 10;
 
 export type ChosenPage = {
   auditPageId: number;
@@ -91,18 +91,53 @@ export async function chooseLighthousePages(
   ];
 }
 
+/** What a "good" lab rating needs: LCP, CLS and TBT all within these. */
+export const GOOD_LAB_LIMITS: lighthouseRepo.AuditLighthouseGoodLimits = {
+  lcp: GOOD_LCP_S,
+  cls: GOOD_CLS,
+  tbt: GOOD_TBT_MS,
+};
+
+export const countMeasurements = (runId: number) =>
+  lighthouseRepo.countByRun(runId, GOOD_LAB_LIMITS);
+
+const roundTo = (value: number | null, digits: number) =>
+  value === null ? null : Number(value.toFixed(digits));
+
+function averagesOf(
+  stats: lighthouseRepo.AuditLighthouseDeviceStats | undefined,
+): LighthouseRunAverages | null {
+  if (!stats) return null;
+  return {
+    performance: roundTo(stats.performance, 0),
+    accessibility: roundTo(stats.accessibility, 0),
+    bestPractices: roundTo(stats.bestPractices, 0),
+    seo: roundTo(stats.seo, 0),
+    lcp: roundTo(stats.lcp, 2),
+    cls: roundTo(stats.cls, 3),
+    tbt: roundTo(stats.tbt, 0),
+    fcp: roundTo(stats.fcp, 2),
+    speedIndex: roundTo(stats.speedIndex, 0),
+    ttfb: roundTo(stats.ttfb, 0),
+    good: stats.good,
+    measured: stats.measured,
+  };
+}
+
 export function summaryOf(
   counts: lighthouseRepo.AuditLighthouseCounts,
-): AuditLighthouseSummary {
-  const round = (value: number | null) =>
-    value === null ? null : Math.round(value);
+): Required<AuditLighthouseSummary> {
   return {
     pending: counts.pending,
     done: counts.done,
     failed: counts.failed,
     averageScore: {
-      mobile: round(counts.averageMobile),
-      desktop: round(counts.averageDesktop),
+      mobile: roundTo(counts.averageMobile, 0),
+      desktop: roundTo(counts.averageDesktop, 0),
+    },
+    averages: {
+      mobile: averagesOf(counts.byDevice.mobile),
+      desktop: averagesOf(counts.byDevice.desktop),
     },
   };
 }
@@ -112,7 +147,7 @@ async function refreshSummary(
   run: Pick<AuditRunRow, "id" | "projectId" | "cuid">,
   publish: PublishAuditEvent,
 ): Promise<AuditLighthouseSummary> {
-  const summary = summaryOf(await lighthouseRepo.countByRun(run.id));
+  const summary = summaryOf(await countMeasurements(run.id));
   await runRepo.setSummaryPart(run.id, "lighthouse", summary);
   await publishLighthouseProgress(publish, run, summary);
   return summary;
@@ -126,7 +161,14 @@ async function refreshSummary(
 export async function planAuditLighthouse(
   run: AuditRunRow,
   publish: PublishAuditEvent = publishProjectEvent,
-): Promise<{ chosen: number; queued: number }> {
+  /**
+   * Whether the Lighthouse service is configured. Without it every
+   * measurement would fail, so nothing is planned and the run gets no
+   * `summary.lighthouse`.
+   */
+  available = true,
+): Promise<{ chosen: number; queued: number; skipped?: "unavailable" }> {
+  if (!available) return { chosen: 0, queued: 0, skipped: "unavailable" };
   const chosen = await chooseLighthousePages(run);
   const inserted = await lighthouseRepo.insertPending(
     chosen.flatMap((page) =>
@@ -278,7 +320,7 @@ export async function getAuditLighthouse(
     pages.set(row.auditPageId, page);
   }
 
-  const summary = summaryOf(await lighthouseRepo.countByRun(run.id));
+  const summary = summaryOf(await countMeasurements(run.id));
   return {
     enabled: run.options.lighthouse === "auto",
     summary,

@@ -659,6 +659,13 @@
       "when": 1789000098000,
       "tag": "0098_serp_own_positions",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1789000099000,
+      "tag": "0099_audit_schedules_lighthouse_auto",
+      "breakpoints": true
     }
   ]
 }
