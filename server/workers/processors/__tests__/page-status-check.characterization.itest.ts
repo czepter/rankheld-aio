@@ -280,7 +280,7 @@ describeIntegration("processPageStatusCheck", () => {
         contentInternalLinkCount: 1,
         frameHash: expect.stringMatching(/^[0-9a-f]{64}$/),
         frameInternalLinkCount: 1,
-        extractionVersion: 1,
+        extractionVersion: 2,
         // What `pages` keeps as current state is kept per check as well.
         headingSequence: "1",
         h1Count: 1,

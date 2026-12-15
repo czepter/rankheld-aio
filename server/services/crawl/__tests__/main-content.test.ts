@@ -147,6 +147,23 @@ describe("main content", () => {
     expect(read(html).mainWordCount).toBeGreaterThan(149);
   });
 
+  it("keeps short text blocks a page builder wraps in its widget class", () => {
+    // Page builders wrap every block, text included, in `elementor-widget`.
+    const block = (n: number) =>
+      `<div class="elementor-element elementor-widget elementor-widget-text-editor"><div class="elementor-widget-container"><p>${PROSE(n)}</p></div></div>`;
+    const html = `<html><body><main>${block(8)}${block(8)}${block(8)}</main></body></html>`;
+    expect(read(html).mainWordCount).toBeGreaterThan(110);
+  });
+
+  it("still strips a builder block that names a frame word", () => {
+    const html = `<html><body><main><p>${PROSE(30)}</p>
+      <div class="elementor-widget elementor-widget-share-buttons">Teilen auf <a href="/s">Netzwerk</a></div></main></body></html>`;
+    const without = read(
+      html.replace(/<div class="elementor-widget elementor-widget-share-buttons">.*?<\/div>/s, ""),
+    );
+    expect(read(html).mainWordCount).toBe(without.mainWordCount);
+  });
+
   it("leaves a hash of null for a page without text", () => {
     const signals = read("<html><body><main></main></body></html>");
     expect(signals.mainContentHash).toBeNull();
