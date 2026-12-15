@@ -8,7 +8,6 @@ import {
   gapAnchor,
   gapTitleKey,
   isOwnBad,
-  measureNoteText,
 } from "./page-comparison-gaps";
 
 const v = (key: string, value: Parameters<typeof formatGapValue>[1]) =>
@@ -86,16 +85,7 @@ describe("formatGapValue", () => {
   });
 });
 
-describe("measureNoteText and isOwnBad", () => {
-  it("joins the rivals' values", () => {
-    expect(
-      measureNoteText(
-        { key: "wordCount", values: [420, 1840, 1260] },
-        germanT,
-      ),
-    ).toBe("Wörter im Hauptinhalt: 420 gegen 1.840 und 1.260");
-  });
-
+describe("isOwnBad", () => {
   it("reads the flag the server set, without re-sorting anything", () => {
     expect(isOwnBad({ ownWorseThanBoth: true })).toBe(true);
     expect(isOwnBad({ ownWorseThanBoth: false })).toBe(false);

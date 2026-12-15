@@ -131,22 +131,6 @@ export function formatGapValue(
   }
 }
 
-/** The note a gap becomes: "Wörter im Hauptinhalt: 410 gegen 1.200 und 980". */
-export function measureNoteText(
-  gap: Pick<ComparisonGap, "key" | "values">,
-  t: Translate,
-  locale = "de",
-): string {
-  const [own, ...rivals] = gap.values;
-  return t(`${NS}gaps.measureNote`, {
-    finding: t(gapTitleKey(gap.key)),
-    own: formatGapValue(gap.key, own, t, locale),
-    rivals: rivals
-      .map((value) => formatGapValue(gap.key, value, t, locale))
-      .join(` ${t(`${NS}gaps.and`)} `),
-  });
-}
-
 /** The own value is red when it is worse than every rival's. */
 export const isOwnBad = (gap: Pick<ComparisonGap, "ownWorseThanBoth">) =>
   gap.ownWorseThanBoth;

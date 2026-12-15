@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { UserToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
 import { userAuthFromCtx } from "../scope-guard";
+import { MEASURE_PRIORITIES, MEASURE_STATUSES } from "~~/shared/types/measures";
 
 const handlers = createRankheldMcpToolHandlers();
 
@@ -62,10 +63,8 @@ const createAnnotationInput = z.object({
   date: isoDate,
   note: z.string().min(1),
   kind: z.enum(["note", "measure", "incident", "experiment"]).optional(),
-  status: z
-    .enum(["suggested", "planned", "in_progress", "done", "dismissed"])
-    .optional(),
-  priority: z.enum(["low", "medium", "high", "critical"]).optional(),
+  status: z.enum(MEASURE_STATUSES).optional(),
+  priority: z.enum(MEASURE_PRIORITIES).optional(),
   evidence: z.unknown().optional(),
   keywords: z.array(z.string()).optional(),
   pages: z.array(z.string()).optional(),
@@ -103,10 +102,8 @@ const updateAnnotationInput = z.object({
   date: isoDate.optional(),
   note: z.string().optional(),
   kind: z.enum(["note", "measure", "incident", "experiment"]).optional(),
-  status: z
-    .enum(["suggested", "planned", "in_progress", "done", "dismissed"])
-    .optional(),
-  priority: z.enum(["low", "medium", "high", "critical"]).optional(),
+  status: z.enum(MEASURE_STATUSES).optional(),
+  priority: z.enum(MEASURE_PRIORITIES).optional(),
   evidence: z.unknown().optional(),
   keywords: z.array(z.string()).optional(),
   pages: z.array(z.string()).optional(),
@@ -118,7 +115,7 @@ export const rankheldUpdateAnnotationDef: UserToolDef<
 > = {
   name: "rankheld_update_annotation",
   description:
-    "Update a performance annotation or measure. project_cuid is required and must be the project the annotation belongs to.",
+    "Update a performance annotation or measure. project_cuid is required and must be the project the annotation belongs to. When a measure changes to status done and no date is given, its date becomes today (UTC).",
   inputSchema: updateAnnotationInput,
   outputSchema: z.looseObject({}),
   destructive: true,

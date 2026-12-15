@@ -425,6 +425,57 @@ describeIntegration("getProjectSetupProgress", () => {
     });
   });
 
+  it("does not count an open measure as a first annotation", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      await makeAnnotation({
+        projectId: project.id,
+        userId: user.id,
+        date: "2026-07-01",
+        kind: "measure",
+        status: "planned",
+      });
+      await makeAnnotation({
+        projectId: project.id,
+        userId: user.id,
+        date: "2026-07-01",
+        kind: "measure",
+        status: null,
+      });
+
+      const progress = await getProjectSetupProgress(
+        user.id,
+        project.cuid,
+        NOW,
+      );
+
+      expect(step(progress, "firstAnnotation").state).toBe("todo");
+    });
+  });
+
+  it("counts a done measure as a first annotation", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      await makeAnnotation({
+        projectId: project.id,
+        userId: user.id,
+        date: "2026-07-01",
+        kind: "measure",
+        status: "done",
+      });
+
+      const progress = await getProjectSetupProgress(
+        user.id,
+        project.cuid,
+        NOW,
+      );
+
+      expect(step(progress, "firstAnnotation").state).toBe("done");
+    });
+  });
+
   it("hides the card when everything is done", async () => {
     await withCleanDb(async () => {
       const user = await makeUser();

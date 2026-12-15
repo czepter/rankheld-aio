@@ -5,8 +5,11 @@ import {
   eq,
   gte,
   inArray,
+  isNull,
   lt,
   lte,
+  ne,
+  notInArray,
   or,
   sql,
 } from "drizzle-orm";
@@ -56,6 +59,17 @@ export type AnnotationKeywordLinkRow =
   typeof performanceAnnotationKeywords.$inferSelect;
 export type AnnotationPageLinkRow =
   typeof performanceAnnotationPages.$inferSelect;
+
+/**
+ * What the notes of a project (chart marks, note list, timeline) may show: an
+ * open measure is a task, not yet an event, so only a measure that is done
+ * counts. A measure without a status is open, which `status = 'done'` already
+ * leaves out (NULL is not true).
+ */
+export const shownAsNote = or(
+  ne(performanceAnnotations.kind, "measure"),
+  eq(performanceAnnotations.status, "done"),
+)!;
 
 export type AnnotationDailyRow = {
   target: string;
@@ -113,7 +127,10 @@ export async function listByProject(
     return [];
   }
 
-  const conditions = [eq(performanceAnnotations.projectId, projectId)];
+  const conditions = [
+    eq(performanceAnnotations.projectId, projectId),
+    shownAsNote,
+  ];
   if (filters.startDate) {
     conditions.push(gte(performanceAnnotations.date, filters.startDate));
   }
@@ -142,7 +159,7 @@ export async function listByProjectOrderedByDateDesc(
   return db
     .select()
     .from(performanceAnnotations)
-    .where(eq(performanceAnnotations.projectId, projectId))
+    .where(and(eq(performanceAnnotations.projectId, projectId), shownAsNote))
     .orderBy(desc(performanceAnnotations.date))
     .limit(limit);
 }
@@ -155,7 +172,7 @@ export async function countByProject(projectId: number): Promise<number> {
   const [row] = await db
     .select({ total: count() })
     .from(performanceAnnotations)
-    .where(eq(performanceAnnotations.projectId, projectId));
+    .where(and(eq(performanceAnnotations.projectId, projectId), shownAsNote));
 
   return Number(row?.total ?? 0);
 }
@@ -598,4 +615,221 @@ export async function pageDailyRowsForTargets(
         lte(gscDailyPage.date, endDate),
       ),
     )) as AnnotationDailyRow[];
+}
+
+/* ---- Measures: notes with `kind = 'measure'` (see shared/types/measures.ts) ---- */
+
+/** The measures of one user in one project. */
+const ownMeasures = (projectId: number, userId: string) =>
+  and(
+    eq(performanceAnnotations.userId, userId),
+    eq(performanceAnnotations.projectId, projectId),
+    eq(performanceAnnotations.kind, "measure"),
+  )!;
+
+/** The project's measures, newest first, for the measures page. */
+export async function listMeasuresNewestFirst(
+  projectId: number,
+  userId: string,
+  limit: number,
+): Promise<AnnotationRow[]> {
+  return db
+    .select()
+    .from(performanceAnnotations)
+    .where(ownMeasures(projectId, userId))
+    .orderBy(
+      desc(performanceAnnotations.createdAt),
+      desc(performanceAnnotations.id),
+    )
+    .limit(limit);
+}
+
+/**
+ * Measures that still need doing. A status the interface does not know reads
+ * as `planned`, so it counts as active too.
+ */
+export async function countActiveMeasures(
+  projectId: number,
+  userId: string,
+  closedStatuses: readonly string[],
+): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(performanceAnnotations)
+    .where(
+      and(
+        ownMeasures(projectId, userId),
+        or(
+          isNull(performanceAnnotations.status),
+          notInArray(performanceAnnotations.status, [...closedStatuses]),
+        ),
+      ),
+    );
+
+  return Number(row?.total ?? 0);
+}
+
+/**
+ * Measures made from a gap of any comparison of one tracked keyword (its
+ * cuid is part of the stored evidence), newest first.
+ */
+export async function listMeasuresByComparisonKeyword(
+  projectId: number,
+  userId: string,
+  trackedKeywordCuid: string,
+): Promise<AnnotationRow[]> {
+  return db
+    .select()
+    .from(performanceAnnotations)
+    .where(
+      and(
+        ownMeasures(projectId, userId),
+        sql`${performanceAnnotations.evidence}->>'source' = 'page_comparison'`,
+        sql`${performanceAnnotations.evidence}->>'trackedKeywordId' = ${trackedKeywordCuid}`,
+      ),
+    )
+    .orderBy(
+      desc(performanceAnnotations.createdAt),
+      desc(performanceAnnotations.id),
+    )
+    .limit(500);
+}
+
+/**
+ * Creates a measure with its links in one transaction. With an idempotency key
+ * the insert skips a row that already holds it (the unique index decides, so
+ * two parallel creates make one row) and the existing row comes back with
+ * `created: false`.
+ */
+export async function createMeasureWithLinks(
+  values: NewAnnotationRow,
+  keywords: string[],
+  pages: string[],
+): Promise<{ row: AnnotationRow; created: boolean }> {
+  return db.transaction(async (tx) => {
+    /* A row that is no measure (a client turned it into a note) must not hold
+       the key: it would be handed back as the measure. It loses the key. */
+    if (values.idempotencyKey) {
+      await tx
+        .update(performanceAnnotations)
+        .set({ idempotencyKey: null })
+        .where(
+          and(
+            eq(performanceAnnotations.userId, values.userId),
+            eq(performanceAnnotations.projectId, values.projectId),
+            eq(performanceAnnotations.idempotencyKey, values.idempotencyKey),
+            ne(performanceAnnotations.kind, "measure"),
+          ),
+        );
+    }
+
+    const [inserted] = await tx
+      .insert(performanceAnnotations)
+      .values(values)
+      .onConflictDoNothing({
+        target: [
+          performanceAnnotations.userId,
+          performanceAnnotations.projectId,
+          performanceAnnotations.idempotencyKey,
+        ],
+      })
+      .returning();
+
+    if (!inserted) {
+      const [existing] = await tx
+        .select()
+        .from(performanceAnnotations)
+        .where(
+          and(
+            eq(performanceAnnotations.userId, values.userId),
+            eq(performanceAnnotations.projectId, values.projectId),
+            eq(
+              performanceAnnotations.idempotencyKey,
+              values.idempotencyKey ?? "",
+            ),
+            eq(performanceAnnotations.kind, "measure"),
+          ),
+        )
+        .limit(1);
+      if (!existing) throw new Error("Measure vanished after a conflict");
+      return { row: existing, created: false };
+    }
+
+    await insertKeywordLinksIgnoringDuplicates(inserted.id, keywords, tx);
+    await insertPageLinksIgnoringDuplicates(inserted.id, pages, tx);
+    return { row: inserted, created: true };
+  });
+}
+
+/**
+ * Updates one measure and, only for the sides supplied, replaces its links, in
+ * one transaction. The row is locked first and `buildPatch` sees the stored
+ * values, so two edits of title and description cannot overwrite each other.
+ * `buildPatch` may throw to refuse the change; nothing is written then.
+ * Returns `undefined` when there is no such measure.
+ */
+export async function patchMeasureWithLinks(input: {
+  cuid: string;
+  projectId: number;
+  userId: string;
+  buildPatch: (current: AnnotationRow) => Partial<NewAnnotationRow>;
+  keywords?: string[];
+  pages?: string[];
+}): Promise<AnnotationRow | undefined> {
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(performanceAnnotations)
+      .where(
+        and(
+          ownMeasures(input.projectId, input.userId),
+          eq(performanceAnnotations.cuid, input.cuid),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    if (!current) return undefined;
+
+    const [updated] = await tx
+      .update(performanceAnnotations)
+      .set({ ...input.buildPatch(current), updatedAt: sql`now()` })
+      .where(eq(performanceAnnotations.id, current.id))
+      .returning();
+
+    if (input.keywords !== undefined) {
+      await deleteKeywordLinks(current.id, tx);
+      await insertKeywordLinksIgnoringDuplicates(
+        current.id,
+        input.keywords,
+        tx,
+      );
+    }
+    if (input.pages !== undefined) {
+      await deletePageLinks(current.id, tx);
+      await insertPageLinksIgnoringDuplicates(current.id, input.pages, tx);
+    }
+
+    return updated!;
+  });
+}
+
+/** An annotation of any kind by cuid, scoped to project and user. */
+export async function findByCuidProjectUser(
+  projectId: number,
+  userId: string,
+  cuid: string,
+): Promise<AnnotationRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(performanceAnnotations)
+    .where(
+      and(
+        eq(performanceAnnotations.userId, userId),
+        eq(performanceAnnotations.projectId, projectId),
+        eq(performanceAnnotations.cuid, cuid),
+      ),
+    )
+    .limit(1);
+
+  return row;
 }

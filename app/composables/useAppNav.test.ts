@@ -201,6 +201,7 @@ describe("useAppNav German output", () => {
       {
         Maßnahmen: [
           ["Übersicht", "/project/p/recommendations"],
+          ["Meine Maßnahmen", "/project/p/measures"],
           ["Striking Distance", "/project/p/search-console/opportunities"],
         ],
       },
@@ -280,6 +281,11 @@ describe("useAppNav Maßnahmen entry", () => {
         badge: "recommendations",
       },
       {
+        to: "/project/p/measures",
+        label: "Meine Maßnahmen",
+        badge: "measures",
+      },
+      {
         to: "/project/p/search-console/opportunities",
         label: "Striking Distance",
       },
@@ -303,6 +309,7 @@ describe("useAppNav Striking Distance route", () => {
 
   it.each([
     "/project/p/recommendations",
+    "/project/p/measures",
     "/project/p/search-console/opportunities",
   ])("makes the Maßnahmen group current on %s", (path) => {
     expect(at(path).currentGroupKey.value).toBe("recommendations");

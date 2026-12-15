@@ -777,6 +777,12 @@ const canEditTargetPage = computed(
         </div>
 
         <div class="min-w-0 space-y-[34px]">
+          <AppKeywordMeasures
+            v-if="page.keywordText.value"
+            :project-id="projectId"
+            :keyword="page.keywordText.value"
+            @changed="notes.refresh()"
+          />
           <AppKeywordDetailQuestions
             v-if="detail && snapshot"
             :snapshot="snapshot"

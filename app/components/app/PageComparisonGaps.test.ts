@@ -23,22 +23,63 @@ const gap = (over: Record<string, unknown> = {}) => ({
 const cmp = (gaps: ReturnType<typeof gap>[]) =>
   comparisonOf([pageOf(0), pageOf(1), pageOf(2)], { gaps });
 
-async function render(gaps: ReturnType<typeof gap>[]) {
-  const dialog: { props: Record<string, unknown>; emit?: (e: "created") => void } = {
+type Saved = {
+  measure: {
+    id: string;
+    title: string;
+    status: string;
+    evidence?: { gapKey: string };
+  };
+  created: boolean;
+};
+
+async function render(
+  gaps: ReturnType<typeof gap>[],
+  existing: Record<string, { id: string; title: string; status: string }> = {},
+  fail = false,
+  focused: string[] = [],
+) {
+  const drawer: {
+    props: Record<string, unknown>;
+    emit?: (e: "saved", r: Saved) => void;
+  } = {
     props: {},
   };
-  const NoteDialog = vue.defineComponent({
-    props: ["open", "projectId", "defaultKeywords", "defaultPages", "defaultNote"],
-    emits: ["update:open", "created"],
+  const Drawer = vue.defineComponent({
+    props: [
+      "open",
+      "projectId",
+      "comparison",
+      "defaultTitle",
+      "defaultKeywords",
+      "defaultPages",
+    ],
+    emits: ["update:open", "saved"],
     setup(props, { emit }) {
-      dialog.props = props;
-      dialog.emit = emit as never;
+      drawer.props = props;
+      drawer.emit = emit as never;
       return () => vue.h("aside");
     },
   });
+  const requests: string[] = [];
+  const toasts: string[] = [];
   const root = await loadPart("PageComparisonGaps", {
     nextTick: vue.nextTick,
     watch: vue.watch,
+    $fetch: async (url: string) => {
+      requests.push(url);
+      if (fail) throw new Error("offline");
+      return { measures: existing };
+    },
+    document: {
+      querySelector: (selector: string) => ({
+        focus: () => focused.push(selector),
+      }),
+    },
+    useLocalePath: () => (path: string) => path,
+    useNuxtApp: () => ({
+      $toast: { success: (text: string) => toasts.push(text) },
+    }),
   });
   const parts = await loadParts();
   const tree = mount(
@@ -51,13 +92,35 @@ async function render(gaps: ReturnType<typeof gap>[]) {
     }),
     (app) => {
       registerKit(app as never);
-      app.component("AppNoteCreateDialog", NoteDialog);
+      app.component("AppMeasureDrawer", Drawer);
+      app.component(
+        "AppMeasureStatusChip",
+        vue.defineComponent({
+          props: ["status"],
+          setup: (p: { status: string }) => () => vue.h("em", p.status),
+        }),
+      );
+      app.component(
+        "NuxtLink",
+        vue.defineComponent({
+          props: ["to"],
+          setup:
+            (p: { to: unknown }, { slots }) =>
+            () =>
+              vue.h(
+                "a",
+                { "data-to": JSON.stringify(p.to) },
+                (slots.default as () => never)(),
+              ),
+        }),
+      );
       for (const [name, part] of Object.entries(parts)) {
         app.component(name, part as never);
       }
     },
   );
-  return { tree, dialog };
+  await settle();
+  return { tree, drawer, requests, toasts };
 }
 
 describe("PageComparisonGaps", () => {
@@ -78,32 +141,142 @@ describe("PageComparisonGaps", () => {
   });
 
   it("links the area to its section", async () => {
-    const { tree } = await render([gap({ area: "trust", key: "authorDate", values: ["none", "both", "date_only"] })]);
+    const { tree } = await render([
+      gap({
+        area: "trust",
+        key: "authorDate",
+        values: ["none", "both", "date_only"],
+      }),
+    ]);
     const link = findAll(tree, (n) => n.tag === "a")[0]!;
     expect(link.props.href).toBe("#vertrauen");
   });
 
   it("reddens the own value only", async () => {
     const { tree } = await render([gap()]);
-    const red = findAll(tree, (n) => String(n.props.class ?? "").includes("text-red"));
+    const red = findAll(tree, (n) =>
+      String(n.props.class ?? "").includes("text-red"),
+    );
     expect(red.map(textOf)).toEqual(["420"]);
   });
 
-  it("opens the note dialog with the gap as text, then says it was created", async () => {
-    const { tree, dialog } = await render([gap()]);
+  it("loads the measures of the comparison once", async () => {
+    const { requests } = await render([gap()]);
+    expect(requests).toEqual(["/api/projects/p1/page-comparisons/c1/measures"]);
+  });
+
+  it("opens the drawer for the gap and then shows the measure", async () => {
+    const { tree, drawer, toasts } = await render([gap()]);
     click(tree, "Als Maßnahme anlegen");
     await settle();
-    expect(dialog.props.open).toBe(true);
-    expect(dialog.props.defaultNote).toBe(
-      "Wörter im Hauptinhalt: 420 gegen 1.840 und 1.260",
-    );
-    expect(dialog.props.defaultKeywords).toEqual(["hochzeitsfotografie jena"]);
-    expect(dialog.props.defaultPages).toEqual([
+    expect(drawer.props.open).toBe(true);
+    expect(drawer.props.comparison).toEqual({ id: "c1", gapKey: "wordCount" });
+    expect(drawer.props.defaultTitle).toBe("Hauptinhalt ausbauen");
+    expect(drawer.props.defaultKeywords).toEqual(["hochzeitsfotografie jena"]);
+    expect(drawer.props.defaultPages).toEqual([
       "https://site-0.de/hochzeitsfotograf-jena/",
     ]);
-    dialog.emit!("created");
+    drawer.emit!("saved", {
+      measure: { id: "m1", title: "Hauptinhalt ausbauen", status: "planned" },
+      created: true,
+    });
     await settle();
-    expect(textOf(tree)).toContain("Notiz angelegt");
+    expect(toasts).toEqual(["Maßnahme angelegt"]);
+    expect(textOf(tree)).toContain("planned");
+    expect(textOf(tree)).toContain("Öffnen");
     expect(textOf(tree)).not.toContain("Als Maßnahme anlegen");
+  });
+
+  it("moves the focus to the link of the saved row once the drawer is closed", async () => {
+    const focused: string[] = [];
+    const { tree, drawer } = await render([gap()], {}, false, focused);
+    click(tree, "Als Maßnahme anlegen");
+    await settle();
+    drawer.emit!("saved", {
+      measure: { id: "m1", title: "x", status: "planned" },
+      created: true,
+    });
+    await settle();
+    expect(focused).toEqual([]);
+    (drawer.emit as unknown as (e: string, open: boolean) => void)(
+      "update:open",
+      false,
+    );
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(focused).toEqual(['[data-measure-link="wordCount"]']);
+  });
+
+  it("leaves the focus alone when the drawer closes without a save", async () => {
+    const focused: string[] = [];
+    const { tree, drawer } = await render([gap()], {}, false, focused);
+    click(tree, "Als Maßnahme anlegen");
+    await settle();
+    (drawer.emit as unknown as (e: string, open: boolean) => void)(
+      "update:open",
+      false,
+    );
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(focused).toEqual([]);
+  });
+
+  it("credits the answer to the gap the measure was made for, not to the one opened since", async () => {
+    const { tree, drawer } = await render([
+      gap(),
+      gap({ key: "images", area: "content" }),
+    ]);
+    click(tree, "Als Maßnahme anlegen");
+    await settle();
+    drawer.emit!("saved", {
+      measure: {
+        id: "m1",
+        title: "Bilder",
+        status: "planned",
+        evidence: { gapKey: "images" },
+      },
+      created: true,
+    });
+    await settle();
+    /* The row of the images has the measure, the opened one still offers it. */
+    expect(textOf(tree)).toContain(
+      "Wörter im Hauptinhalt Inhalt · Als Maßnahme anlegen",
+    );
+    expect(textOf(tree)).toContain(
+      "Bilder ohne Alt-Text Inhalt · planned Öffnen",
+    );
+  });
+
+  it("says when the gap already had a measure", async () => {
+    const { tree, drawer, toasts } = await render([gap()]);
+    click(tree, "Als Maßnahme anlegen");
+    await settle();
+    drawer.emit!("saved", {
+      measure: { id: "m1", title: "x", status: "in_progress" },
+      created: false,
+    });
+    await settle();
+    expect(toasts).toEqual(["Dazu gibt es schon eine Maßnahme"]);
+  });
+
+  it("shows status and a link to the measure for a gap that has one", async () => {
+    const { tree } = await render([gap()], {
+      wordCount: { id: "m7", title: "x", status: "in_progress" },
+    });
+    expect(textOf(tree)).toContain("in_progress");
+    const link = findAll(
+      tree,
+      (n) => n.tag === "a" && textOf(n) === "Öffnen",
+    )[0]!;
+    expect(JSON.parse(String(link.props["data-to"]))).toEqual({
+      path: "/project/p1/measures",
+      query: { measure: "m7" },
+    });
+    expect(textOf(tree)).not.toContain("Als Maßnahme anlegen");
+  });
+
+  it("offers to create when loading the measures fails", async () => {
+    const { tree } = await render([gap()], {}, true);
+    expect(textOf(tree)).toContain("Als Maßnahme anlegen");
   });
 });

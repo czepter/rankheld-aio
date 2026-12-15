@@ -6,7 +6,7 @@ export type NavItem = {
   to: string;
   label: string;
   /** Names the count the sidebar shows next to the label, once it has it. */
-  badge?: "onpageEvents" | "recommendations";
+  badge?: "onpageEvents" | "recommendations" | "measures";
   exact?: boolean;
   excludePrefixes?: string[];
 };
@@ -59,6 +59,7 @@ export const useAppNav = () => {
       title: t("nav.dashboard.recommendations"),
       base: localePath(`${projectBase.value}/recommendations`),
       includePrefixes: [
+        localePath(`${projectBase.value}/measures`),
         localePath(`${projectBase.value}/search-console/opportunities`),
       ],
       items: [
@@ -67,6 +68,11 @@ export const useAppNav = () => {
           label: t("nav.recommendations.overview"),
           exact: true,
           badge: "recommendations",
+        },
+        {
+          to: localePath(`${projectBase.value}/measures`),
+          label: t("nav.recommendations.mine"),
+          badge: "measures",
         },
         {
           to: localePath(`${projectBase.value}/search-console/opportunities`),

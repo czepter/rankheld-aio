@@ -495,6 +495,32 @@ export async function searchByProject(
 }
 
 /**
+ * The trackings of these normalised keyword texts (paused ones included), best
+ * first: active before paused, then oldest. A text can be tracked once per
+ * device and market, so it can appear more than once.
+ */
+export async function listRefsByNormalizedKeywords(
+  projectId: number,
+  normalizedKeywords: string[],
+): Promise<{ cuid: string; normalizedKeyword: string; active: boolean }[]> {
+  if (normalizedKeywords.length === 0) return [];
+  return db
+    .select({
+      cuid: trackedKeywords.cuid,
+      normalizedKeyword: trackedKeywords.normalizedKeyword,
+      active: trackedKeywords.active,
+    })
+    .from(trackedKeywords)
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        inArray(trackedKeywords.normalizedKeyword, normalizedKeywords),
+      ),
+    )
+    .orderBy(desc(trackedKeywords.active), asc(trackedKeywords.id));
+}
+
+/**
  * The active trackings of one keyword text of a project, one per device and
  * market, with the unit they are measured as. `normalizedKeyword` is the
  * normalised text (`normalizeSerpKeyword`), the same one Search Console
