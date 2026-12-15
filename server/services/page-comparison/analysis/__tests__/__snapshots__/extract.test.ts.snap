@@ -1,0 +1,215 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`extractComparisonSignals > reads the whole blog-full page 1`] = `
+{
+  "content": {
+    "images": 2,
+    "imagesMissingAlt": 1,
+    "keywordDensity": 0.0074,
+    "keywordHits": 1,
+    "keywordInFirst100Words": true,
+    "keywordInH1": "exact",
+    "lists": 1,
+    "mainWordCount": 269,
+    "paa": {
+      "matched": 1,
+      "questions": [
+        {
+          "heading": "Was kostet ein Hochzeitsfotograf in Jena?",
+          "question": "Was kostet ein Hochzeitsfotograf in Jena?",
+        },
+        {
+          "heading": null,
+          "question": "Wer zahlt den Fotografen?",
+        },
+      ],
+      "total": 2,
+    },
+    "questionsAnswered": 3,
+    "tables": 1,
+    "videos": 2,
+  },
+  "headings": {
+    "h1": 1,
+    "h2": 5,
+    "h3": 2,
+    "keywordInSubheadings": "all_words",
+    "outline": [
+      {
+        "level": 1,
+        "text": "Hochzeitsfotograf Jena für euren Tag",
+      },
+      {
+        "level": 2,
+        "text": "Preise und Pakete",
+      },
+      {
+        "level": 2,
+        "text": "Ablauf am Hochzeitstag",
+      },
+      {
+        "level": 3,
+        "text": "Getting Ready",
+      },
+      {
+        "level": 3,
+        "text": "Trauung und Empfang",
+      },
+      {
+        "level": 2,
+        "text": "Was kostet ein Hochzeitsfotograf in Jena?",
+      },
+      {
+        "level": 2,
+        "text": "Wie früh sollte ich buchen?",
+      },
+      {
+        "level": 2,
+        "text": "Quellen",
+      },
+    ],
+  },
+  "links": {
+    "external": 5,
+    "internal": 12,
+    "internalInContent": 6,
+  },
+  "mainContentVersion": 2,
+  "schema": 1,
+  "search": {
+    "canonical": "https://www.fotograf-beispiel.de/hochzeitsfotograf-jena/",
+    "indexable": true,
+    "metaDescription": "Alles zum Hochzeitsfotografen in Jena: Preise, Ablauf, Pakete und Tipps. So findet ihr die richtige Fotografin für euren Hochzeitstag.",
+    "metaDescriptionLength": 134,
+    "notIndexableReasons": [],
+    "title": "Hochzeitsfotograf Jena: Preise, Ablauf und Tipps für euren Tag",
+    "titleLength": 62,
+    "titleMatch": "exact",
+    "urlMatch": "exact",
+  },
+  "terms": {
+    "pairs": [
+      [
+        "getting ready",
+        2,
+      ],
+      [
+        "sechs stunden",
+        2,
+      ],
+    ],
+    "pairsCutoff": 2,
+    "wordTotal": 269,
+    "words": [
+      [
+        "hochzeitsfotograf",
+        5,
+      ],
+      [
+        "jena",
+        5,
+      ],
+      [
+        "ablauf",
+        3,
+      ],
+      [
+        "euro",
+        3,
+      ],
+      [
+        "kostet",
+        3,
+      ],
+      [
+        "stunden",
+        3,
+      ],
+      [
+        "anzahlung",
+        2,
+      ],
+      [
+        "begleitung",
+        2,
+      ],
+      [
+        "bilder",
+        2,
+      ],
+      [
+        "getting",
+        2,
+      ],
+      [
+        "gäste",
+        2,
+      ],
+      [
+        "halbtagespaket",
+        2,
+      ],
+      [
+        "hochzeit",
+        2,
+      ],
+      [
+        "preise",
+        2,
+      ],
+      [
+        "ready",
+        2,
+      ],
+      [
+        "sechs",
+        2,
+      ],
+      [
+        "teilen",
+        2,
+      ],
+      [
+        "trauung",
+        2,
+      ],
+      [
+        "umfang",
+        2,
+      ],
+    ],
+    "wordsCutoff": 2,
+  },
+  "transport": {
+    "contentBytes": 5597,
+    "contentType": "text/html",
+    "finalUrl": "https://www.fotograf-beispiel.de/hochzeitsfotograf-jena/",
+    "httpStatus": 200,
+    "redirectCount": 0,
+    "rendered": false,
+    "responseTimeMs": 50,
+    "truncated": false,
+  },
+  "trust": {
+    "aboutLinked": true,
+    "authorName": "Lena Beispiel",
+    "authorPageLinked": true,
+    "contactLinked": true,
+    "dateModified": "2025-06-01T08:00:00.000Z",
+    "datePublished": "2024-03-05T00:00:00.000Z",
+    "externalSources": 3,
+    "imprintLinked": true,
+    "reviews": {
+      "count": 37,
+      "ratingValue": 4.9,
+    },
+    "structuredDataTypes": [
+      "AggregateRating",
+      "Article",
+      "BreadcrumbList",
+      "LocalBusiness",
+      "Person",
+    ],
+  },
+}
+`;

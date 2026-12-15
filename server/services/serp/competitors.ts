@@ -262,32 +262,27 @@ export async function removeCompetitor(
   return { ok: true };
 }
 
-export async function suggestCompetitorDomains(
-  projectId: number,
-  rootUrl: string,
-): Promise<
-  {
-    domain: string;
-    occurrenceCount: number;
-    totalKeywordCount: number;
-    avgPosition: number | null;
-    kind: "site" | "directory";
-  }[]
-> {
-  const ownDomain = rootUrl ? normalizeDomain(rootUrl) : "";
+type DomainClassification = {
+  domain: string;
+  occurrenceCount: number;
+  totalKeywordCount: number;
+  avgPosition: number | null;
+  kind: "site" | "directory";
+};
 
-  const [existing, declined] = await Promise.all([
-    trackedCompetitorRepo.listDomainsByProject(projectId),
-    trackedCompetitorRepo.listDeclinedDomainsByProject(projectId),
-  ]);
-  const excluded = new Set<string>([
-    ownDomain,
-    ...existing.map((e) => normalizeDomain(e.domain)),
-    ...declined.map((d) => normalizeDomain(d.domain)),
-    ...AGGREGATOR_DOMAIN_BLOCKLIST,
-  ]);
+/**
+ * Directories rank broadly but shallowly: present for most of a project's
+ * keywords, rarely inside the top ten. That pattern is the only signal
+ * available without a curated list, so it is what the label is based on.
+ * Only domains seen for at least three keywords are classified.
+ */
+const DIRECTORY_COVERAGE = 0.6;
+const DIRECTORY_MIN_AVG_POSITION = 10;
 
-  const byKeyword = await latestSerpItemsByKeyword(projectId);
+function classifyDomains(
+  byKeyword: ReadonlyMap<string, KeywordEntry>,
+  excluded: ReadonlySet<string>,
+): DomainClassification[] {
   const occurrenceByDomain = new Map<string, number>();
   for (const { items } of byKeyword.values()) {
     const domainsSeenThisKeyword = new Set(
@@ -299,16 +294,6 @@ export async function suggestCompetitorDomains(
     }
   }
 
-  // byKeyword is already in memory from the occurrence pass above — reuse it
-  // for the per-suggestion avgPosition rather than re-querying per domain.
-  /**
-   * Directories rank broadly but shallowly: present for most of a project's
-   * keywords, rarely inside the top ten. That pattern is the only signal
-   * available without a curated list, so it is what the label is based on —
-   * and the suggestion is still shown, only marked.
-   */
-  const DIRECTORY_COVERAGE = 0.6;
-  const DIRECTORY_MIN_AVG_POSITION = 10;
   const totalKeywordCount = byKeyword.size;
 
   return [...occurrenceByDomain.entries()]
@@ -333,6 +318,47 @@ export async function suggestCompetitorDomains(
       };
     })
     .sort((a, b) => b.occurrenceCount - a.occurrenceCount);
+}
+
+export async function suggestCompetitorDomains(
+  projectId: number,
+  rootUrl: string,
+): Promise<DomainClassification[]> {
+  const ownDomain = rootUrl ? normalizeDomain(rootUrl) : "";
+
+  const [existing, declined] = await Promise.all([
+    trackedCompetitorRepo.listDomainsByProject(projectId),
+    trackedCompetitorRepo.listDeclinedDomainsByProject(projectId),
+  ]);
+  const excluded = new Set<string>([
+    ownDomain,
+    ...existing.map((e) => normalizeDomain(e.domain)),
+    ...declined.map((d) => normalizeDomain(d.domain)),
+    ...AGGREGATOR_DOMAIN_BLOCKLIST,
+  ]);
+
+  return classifyDomains(await latestSerpItemsByKeyword(projectId), excluded);
+}
+
+/**
+ * The domains the suggestion logic would label a directory, whether or not
+ * they are tracked or declined already.
+ */
+export async function listDirectoryDomains(
+  projectId: number,
+  rootUrl: string,
+): Promise<Set<string>> {
+  const excluded = new Set<string>([
+    rootUrl ? normalizeDomain(rootUrl) : "",
+    ...AGGREGATOR_DOMAIN_BLOCKLIST,
+  ]);
+  const classified = classifyDomains(
+    await latestSerpItemsByKeyword(projectId),
+    excluded,
+  );
+  return new Set(
+    classified.filter((c) => c.kind === "directory").map((c) => c.domain),
+  );
 }
 
 export async function declineCompetitorDomain(

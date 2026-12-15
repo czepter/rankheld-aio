@@ -3,10 +3,16 @@ const props = withDefaults(
   defineProps<{
     /** 0 to 100; anything outside is clamped. */
     pct: number;
-    color?: "blue" | "orange";
+    color?: "blue" | "orange" | "grey";
   }>(),
   { color: "blue" },
 );
+
+const FILL = {
+  blue: "bg-blue",
+  orange: "bg-orange",
+  grey: "bg-grey-series",
+} as const;
 
 const width = computed(() => Math.min(100, Math.max(0, props.pct)));
 </script>
@@ -21,7 +27,7 @@ const width = computed(() => Math.min(100, Math.max(0, props.pct)));
     <span
       v-if="width > 0"
       class="block h-full min-w-1.5 rounded-full"
-      :class="color === 'orange' ? 'bg-orange' : 'bg-blue'"
+      :class="FILL[color]"
       :style="{ width: `${width}%` }"
     />
   </span>

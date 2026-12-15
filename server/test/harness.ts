@@ -65,6 +65,11 @@ globalThis.__dbClient = db.$client;
  * re-migration mid-run.
  */
 const TABLES = [
+  // Seitenvergleich. They cascade from "projects"; named so an analysis never
+  // survives into another test.
+  "page_comparison_backlink_reads",
+  "page_comparison_pages",
+  "page_comparisons",
   "audit_lighthouse_runs",
   "cwv_run_details",
   // Page-level search opportunities (RANKH-66). Cascades from "projects".

@@ -51,6 +51,18 @@ import type { RichResultIssue } from "../../shared/types/inspection";
 import type { WatchedLink } from "../../shared/types/domain-metrics";
 import type { StructuredDataSummary } from "../../shared/types/structured-data";
 import type {
+  ComparisonLighthouse,
+  ComparisonPageReason,
+  ComparisonPageRole,
+  ComparisonPageStatus,
+  ComparisonSerpContext,
+  ComparisonSerpPage,
+  PageComparisonScore,
+  PageComparisonSignals,
+  PageComparisonStatus,
+} from "../../shared/types/page-comparison";
+import type { SerpKeywordDevice } from "../../shared/utils/serp-keyword-normalize";
+import type {
   IndexNowHostState,
   IndexNowResult,
   IndexNowSkippedUrl,
@@ -3963,3 +3975,126 @@ export const projectChecklists = pgTable("project_checklists", {
   checked: jsonb("checked").$type<string[]>().notNull(),
   ...timestamps,
 });
+
+// Seitenvergleich: one analysis of a tracked keyword's own page against one or
+// two other pages. Append-only snapshots; rows change only while the run is in
+// progress (migration 0099). The partial unique index is the one-running guard.
+export const pageComparisons = pgTable(
+  "page_comparisons",
+  {
+    ...idColumns("page_comparisons"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    trackedKeywordId: bigint("tracked_keyword_id", { mode: "number" })
+      .notNull()
+      .references(() => trackedKeywords.id, { onDelete: "cascade" }),
+    keyword: text("keyword").notNull(),
+    device: text("device").$type<SerpKeywordDevice>().notNull(),
+    locationCode: integer("location_code").notNull(),
+    languageCode: text("language_code").notNull(),
+    status: text("status")
+      .$type<PageComparisonStatus>()
+      .notNull()
+      .default("running"),
+    serpDate: date("serp_date"),
+    serpContext: jsonb("serp_context").$type<ComparisonSerpContext>(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    keywordCreatedIdx: index("page_comparisons_keyword_created_idx").on(
+      table.trackedKeywordId,
+      table.createdAt.desc(),
+    ),
+    projectCreatedIdx: index("page_comparisons_project_created_idx").on(
+      table.projectId,
+      table.createdAt.desc(),
+    ),
+    oneRunning: uniqueIndex("page_comparisons_one_running")
+      .on(table.trackedKeywordId)
+      .where(sql`${table.status} = 'running'`),
+  }),
+);
+
+/** One page of a comparison: slot 0 is the own page, slots 1 and 2 the rivals. */
+export const pageComparisonPages = pgTable(
+  "page_comparison_pages",
+  {
+    ...idColumns("page_comparison_pages"),
+    comparisonId: bigint("comparison_id", { mode: "number" })
+      .notNull()
+      .references(() => pageComparisons.id, { onDelete: "cascade" }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    slot: smallint("slot").$type<0 | 1 | 2>().notNull(),
+    role: text("role").$type<ComparisonPageRole>().notNull(),
+    url: text("url").notNull(),
+    finalUrl: text("final_url"),
+    domain: text("domain").notNull(),
+    status: text("status")
+      .$type<ComparisonPageStatus>()
+      .notNull()
+      .default("queued"),
+    statusReason: text("status_reason").$type<ComparisonPageReason>(),
+    httpStatus: smallint("http_status"),
+    rendered: boolean("rendered").notNull().default(false),
+    rank: integer("rank"),
+    serp: jsonb("serp").$type<ComparisonSerpPage>(),
+    signals: jsonb("signals").$type<PageComparisonSignals>(),
+    lighthouse: jsonb("lighthouse").$type<ComparisonLighthouse>(),
+    lighthouseRunsDone: smallint("lighthouse_runs_done").notNull().default(0),
+    score: jsonb("score").$type<PageComparisonScore>(),
+    scoreTotal: smallint("score_total"),
+    extractionVersion: integer("extraction_version").notNull(),
+    scoreVersion: integer("score_version").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    comparisonSlotUnique: uniqueIndex(
+      "page_comparison_pages_comparison_slot_unique",
+    ).on(table.comparisonId, table.slot),
+    projectIdx: index("page_comparison_pages_project_idx").on(table.projectId),
+  }),
+);
+
+/** Paid backlink reads of a compared page; appended, a refresh adds a row. */
+export const pageComparisonBacklinkReads = pgTable(
+  "page_comparison_backlink_reads",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    pageId: bigint("page_id", { mode: "number" })
+      .notNull()
+      .references(() => pageComparisonPages.id, { onDelete: "cascade" }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    found: boolean("found").notNull(),
+    backlinks: integer("backlinks"),
+    referringDomains: integer("referring_domains"),
+    referringPages: integer("referring_pages"),
+    rank: integer("rank"),
+    backlinksSpamScore: integer("backlinks_spam_score"),
+    cached: boolean("cached").notNull().default(false),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 8 }),
+    ledgerEntryId: bigint("ledger_entry_id", { mode: "number" }),
+  },
+  (table) => ({
+    pageFetchedIdx: index("page_comparison_backlink_reads_page_fetched_idx").on(
+      table.pageId,
+      table.fetchedAt.desc(),
+    ),
+  }),
+);

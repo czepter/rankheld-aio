@@ -618,6 +618,11 @@ const canEditTargetPage = computed(
           :options="translatedCountryOptions($t)"
           @update:model-value="page.updateFilters({ country: $event })"
         />
+        <AppPageComparisonEntryButton
+          v-if="detail && page.trackedId.value"
+          :project-id="projectId"
+          :tracked-id="page.trackedId.value"
+        />
         <RhButton
           v-if="detail"
           variant="secondary"

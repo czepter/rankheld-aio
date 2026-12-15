@@ -192,12 +192,22 @@ export type MainContent = {
   /** Null when there is no frame text or link. */
   frameHash: string | null;
   frameInternalLinkCount: number;
+  /** The collapsed content text; set only when `keepText` is asked for. */
+  text?: string;
 };
 
 export type MainContentDeps = {
   countWords: (text: string) => number;
   /** The target without fragment, or null for a link that is not followed. */
   resolveLink: (href: string) => { internal: boolean; target: URL } | null;
+  /**
+   * Called for every visible element when entered. `inContent` is true when the
+   * element lies in the page's own content, the region the word count and the
+   * content hash read. Never fires for elements in NOT_VISIBLE (script, style,
+   * noscript, template, svg, iframe).
+   */
+  onElement?: (element: Element, inContent: boolean) => void;
+  keepText?: boolean;
 };
 
 /**
@@ -583,6 +593,7 @@ export function extractMainContent(
         boundary();
       }
       marks.push(mark);
+      deps.onElement?.(node, regionOfBlock() === 0);
 
       if (node.tagName === "a") {
         const href = attr(node, "href")?.trim();
@@ -629,5 +640,6 @@ export function extractMainContent(
         ? sha256([frameText, ...[...frameTargets].sort()].join("\n"))
         : null,
     frameInternalLinkCount: frameInternalLinks,
+    text: deps.keepText ? contentText : undefined,
   };
 }
