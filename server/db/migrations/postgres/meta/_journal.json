@@ -666,6 +666,13 @@
       "when": 1789000099000,
       "tag": "0099_audit_schedules_lighthouse_auto",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1789000100000,
+      "tag": "0100_page_comparisons",
+      "breakpoints": true
     }
   ]
 }

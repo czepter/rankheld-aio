@@ -5,6 +5,7 @@ import {
 import { asSystem } from "#server/services/context";
 import { pruneOldSubmissions } from "#server/services/indexnow/auto-submit";
 import { runIsolatedSteps } from "#server/services/isolated-steps";
+import { failStaleComparisons } from "#server/services/page-comparison/stale";
 import { providerMaintenanceSteps } from "#server/services/provider/maintenance";
 import { purgeOldSerpPreviews } from "#server/services/research/serp-preview";
 import { fillRecentMissingOwnPositions } from "#server/services/serp/own-positions";
@@ -30,6 +31,7 @@ export async function processDailyMaintenance(job: DailyMaintenanceJob) {
   const summary = await runIsolatedSteps({
     ...providerMaintenanceSteps(new Date()),
     deletedSerpPreviews: () => purgeOldSerpPreviews(),
+    failedStaleComparisons: () => failStaleComparisons(),
     deletedGaConsents: () => pruneAllAbandonedGaConnections(),
     deletedAnalyticsTokens: () => pruneAbandonedTokenConnections(),
     deletedIndexNowSubmissions: () =>

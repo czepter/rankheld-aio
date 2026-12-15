@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { ServiceError } from "#server/services/errors";
+import { ComparisonUnavailableError } from "#server/services/page-comparison/errors";
 import { ProviderError } from "#server/services/provider/errors";
 import { handleServiceError } from "#server/utils/service-error-http";
 
@@ -43,6 +44,26 @@ describe("handleServiceError", () => {
       expect(error).toMatchObject({
         statusCode: 404,
         statusMessage: "Project not found",
+      });
+    }
+  });
+
+  it("keeps the public data of the two comparison refusals on a 503", () => {
+    try {
+      handleServiceError(
+        new ComparisonUnavailableError("The comparison queue is full", {
+          code: "queue_busy",
+          retryAfterSeconds: 300,
+        }),
+      );
+      expect.unreachable("handleServiceError must throw");
+    } catch (error) {
+      expect(error).toMatchObject({
+        statusCode: 503,
+        data: { code: "queue_busy", retryAfterSeconds: 300 },
+      });
+      expect(error).not.toMatchObject({
+        statusMessage: "The comparison queue is full",
       });
     }
   });

@@ -329,6 +329,24 @@ const QUEUE_DEFINITIONS = {
   },
 
   /**
+   * One Seitenvergleich: the fetch and reading of up to three pages and nine
+   * Lighthouse runs, started by a button press. Worker concurrency 1
+   * (workers/index.ts); the browser slot is the shared one of browserless.ts,
+   * which the CWV workers wait on too. The run keeps its progress per page row,
+   * so a retry resumes with the pages that are not finished. The second attempt
+   * comes after 30 s; a page that was blocked or failed is final.
+   */
+  pageComparison: {
+    name: "page-comparison",
+    jobOptions: {
+      attempts: 2,
+      backoff: { type: "exponential", delay: 30_000 },
+      removeOnComplete: { age: 6 * HOUR, count: 200 },
+      removeOnFail: { age: 7 * DAY, count: 500 },
+    },
+  },
+
+  /**
    * Tells the search engines about a project's new and changed sitemap URLs,
    * once per crawl. The default retry is safe: what was accepted is recorded
    * per URL, so a retry sends only what is still pending.

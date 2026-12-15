@@ -23,7 +23,7 @@ import {
  * when they carry the same version, so a new reader never reports a change on
  * every page at once.
  */
-export const EXTRACTION_VERSION = 1;
+export const EXTRACTION_VERSION = 2;
 
 /**
  * Words of an id or class token (split at `-`, `_`, `:` and camelCase) that
@@ -94,6 +94,10 @@ const WORD_CLASS = new Map<string, "structure" | "widget">([
   ...FRAME_CLASS_WORDS.widget.map((w) => [w, "widget"] as const),
 ]);
 
+/** Class tokens of a page builder whose generic block wrapper is a "widget". */
+const BUILDER_PREFIX = /^elementor[-_]/i;
+const BUILDER_BLOCK_WORDS = new Set(["widget", "widgets"]);
+
 /** Class and id strings repeat a lot within a page; the answer is per string. */
 const patternCache = new Map<string, "structure" | "widget" | null>();
 const PATTERN_CACHE_MAX = 5_000;
@@ -103,8 +107,13 @@ function patternOf(value: string): "structure" | "widget" | null {
   if (hit !== undefined) return hit;
   hit = null;
   scan: for (const token of value.split(/\s+/)) {
+    // A page builder calls every block a widget, text included; only the
+    // words after its prefix say what the block is.
+    const builder = BUILDER_PREFIX.test(token);
     for (const part of token.split(/[-_:]|(?<=[a-z0-9])(?=[A-Z])/)) {
-      const word = WORD_CLASS.get(part.toLowerCase());
+      const lower = part.toLowerCase();
+      if (builder && BUILDER_BLOCK_WORDS.has(lower)) continue;
+      const word = WORD_CLASS.get(lower);
       if (word) {
         hit = word;
         break scan;
@@ -183,12 +192,22 @@ export type MainContent = {
   /** Null when there is no frame text or link. */
   frameHash: string | null;
   frameInternalLinkCount: number;
+  /** The collapsed content text; set only when `keepText` is asked for. */
+  text?: string;
 };
 
 export type MainContentDeps = {
   countWords: (text: string) => number;
   /** The target without fragment, or null for a link that is not followed. */
   resolveLink: (href: string) => { internal: boolean; target: URL } | null;
+  /**
+   * Called for every visible element when entered. `inContent` is true when the
+   * element lies in the page's own content, the region the word count and the
+   * content hash read. Never fires for elements in NOT_VISIBLE (script, style,
+   * noscript, template, svg, iframe).
+   */
+  onElement?: (element: Element, inContent: boolean) => void;
+  keepText?: boolean;
 };
 
 /**
@@ -574,6 +593,7 @@ export function extractMainContent(
         boundary();
       }
       marks.push(mark);
+      deps.onElement?.(node, regionOfBlock() === 0);
 
       if (node.tagName === "a") {
         const href = attr(node, "href")?.trim();
@@ -620,5 +640,6 @@ export function extractMainContent(
         ? sha256([frameText, ...[...frameTargets].sort()].join("\n"))
         : null,
     frameInternalLinkCount: frameInternalLinks,
+    text: deps.keepText ? contentText : undefined,
   };
 }

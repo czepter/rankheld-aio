@@ -73,6 +73,22 @@ export async function findByProjectAndCuid(
   return rows[0];
 }
 
+/** A project's tracked keyword by its internal id; the id of a stored row of another feature. */
+export async function findByProjectAndId(
+  projectId: number,
+  id: number,
+): Promise<TrackedKeywordRow | undefined> {
+  const rows = await db
+    .select()
+    .from(trackedKeywords)
+    .where(
+      and(eq(trackedKeywords.projectId, projectId), eq(trackedKeywords.id, id)),
+    )
+    .limit(1);
+
+  return rows[0];
+}
+
 /**
  * Every tracked keyword for a project, unordered. Consumed by
  * `latestSerpItemsByKeyword` (server/utils/tracked-competitors.ts, filters

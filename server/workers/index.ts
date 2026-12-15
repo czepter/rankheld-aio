@@ -40,6 +40,7 @@ import { processSiteAuditTick } from "./processors/site-audit-tick";
 import { processDailyMaintenance } from "./processors/daily-maintenance";
 import { processKeywordMetricsRefresh } from "./processors/keyword-metrics-refresh";
 import { processAuditLighthouse } from "./processors/audit-lighthouse";
+import { processPageComparison } from "./processors/page-comparison";
 import { processIndexNowAutoSubmit } from "./processors/indexnow-auto-submit";
 import { processBacklinkArchive } from "./processors/backlink-archive";
 import { processDomainWatch } from "./processors/domain-watch";
@@ -177,6 +178,7 @@ export async function startWorkers() {
   queueWorkers.push(
     createWorker("audit-lighthouse", processAuditLighthouse, 1),
   );
+  queueWorkers.push(createWorker("page-comparison", processPageComparison, 1));
 
   queueWorkers.push(
     createWorker("indexnow-auto-submit", processIndexNowAutoSubmit, 1),

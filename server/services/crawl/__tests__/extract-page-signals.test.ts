@@ -511,3 +511,70 @@ describe("structured data", () => {
     expect(read(html).structuredData?.types).toEqual(["Product"]);
   });
 });
+
+describe("detail collector", () => {
+  const html = page(
+    '<nav><a href="/menu">Menü</a></nav><main><h1>Titel</h1><p>Ein Absatz mit <a href="/x">Link</a>.</p></main>',
+  );
+
+  function withDetail(
+    body: string,
+    detail: NonNullable<Parameters<typeof extractPageSignals>[0]["detail"]>,
+  ) {
+    return extractPageSignals({
+      body,
+      headers: new Headers(),
+      finalUrl: PAGE,
+      truncated: false,
+      siteHosts: ["example.test"],
+      detail,
+    });
+  }
+
+  it("leaves the signals byte-identical to a run without a collector", () => {
+    const plain = read(html);
+    const detailed = withDetail(html, { onElement() {}, finish() {} });
+    expect(JSON.stringify(detailed)).toBe(JSON.stringify(plain));
+  });
+
+  it("reports content and frame elements and then finishes with the view", () => {
+    const seen: [string, boolean][] = [];
+    let view:
+      | Parameters<
+          NonNullable<
+            Parameters<typeof extractPageSignals>[0]["detail"]
+          >["finish"]
+        >[0]
+      | null = null;
+    const signals = withDetail(html, {
+      onElement: (element, inContent) =>
+        seen.push([element.tagName, inContent]),
+      finish: (v) => {
+        view = v;
+      },
+    });
+    expect(seen).toContainEqual(["nav", false]);
+    expect(seen).toContainEqual(["h1", true]);
+    expect(view!.mainText).toBe("Titel Ein Absatz mit Link.");
+    expect(view!.signals).toBe(signals);
+    expect(view!.base).toBe(PAGE);
+    expect(view!.resolve("/x")?.internal).toBe(true);
+    expect(view!.elements.some((e) => e.tagName === "iframe")).toBe(false);
+  });
+
+  it("finishes with an empty main text when there is no body content", () => {
+    let text: string | null = null;
+    withDetail("", { onElement() {}, finish: (v) => (text = v.mainText) });
+    expect(text).toBe("");
+  });
+
+  it("turns a throwing collector into a failed parse", () => {
+    const signals = withDetail(html, {
+      onElement() {},
+      finish() {
+        throw new Error("boom");
+      },
+    });
+    expect(signals.parseFailed).toBe(true);
+  });
+});

@@ -20,6 +20,8 @@ import {
   keywordSearchVolume,
   mcpOauthConsents,
   mcpProjectContexts,
+  pageComparisonPages,
+  pageComparisons,
   pageGroupRules,
   pageGroups,
   pages,
@@ -1283,4 +1285,86 @@ export async function makeAuditRunWithFindings(input: {
     );
   }
   return run!;
+}
+
+/** One page row of a comparison; slot 0 is the own page. */
+export async function makePageComparisonPage(input: {
+  comparisonId: number;
+  projectId: number;
+  slot?: 0 | 1 | 2;
+  role?: "own" | "rival";
+  url?: string;
+  domain?: string;
+  status?: typeof pageComparisonPages.$inferInsert.status;
+  rank?: number | null;
+  scoreTotal?: number | null;
+  extractionVersion?: number;
+  scoreVersion?: number;
+}) {
+  const slot = input.slot ?? 0;
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(pageComparisonPages)
+    .values({
+      cuid: `test-comparison-page-${suffix}`,
+      comparisonId: input.comparisonId,
+      projectId: input.projectId,
+      slot,
+      role: input.role ?? (slot === 0 ? "own" : "rival"),
+      url: input.url ?? `https://seite-${suffix}.example/`,
+      domain: input.domain ?? `seite-${suffix}.example`,
+      status: input.status ?? "queued",
+      rank: input.rank ?? null,
+      scoreTotal: input.scoreTotal ?? null,
+      extractionVersion: input.extractionVersion ?? 1,
+      scoreVersion: input.scoreVersion ?? 1,
+    })
+    .returning();
+  return row!;
+}
+
+/** A comparison with its pages; without `pages`, one own and two rival rows. */
+export async function makePageComparison(input: {
+  projectId: number;
+  trackedKeywordId: number;
+  status?: typeof pageComparisons.$inferInsert.status;
+  keyword?: string;
+  device?: "desktop" | "mobile";
+  createdAt?: Date;
+  startedAt?: Date | null;
+  pages?: Array<
+    Omit<
+      Parameters<typeof makePageComparisonPage>[0],
+      "comparisonId" | "projectId"
+    >
+  >;
+}) {
+  const suffix = nextSuffix();
+  const [comparison] = await db
+    .insert(pageComparisons)
+    .values({
+      cuid: `test-page-comparison-${suffix}`,
+      projectId: input.projectId,
+      trackedKeywordId: input.trackedKeywordId,
+      keyword: input.keyword ?? "hochzeitsfotograf jena",
+      device: input.device ?? "desktop",
+      locationCode: 2276,
+      languageCode: "de",
+      status: input.status ?? "running",
+      startedAt: input.startedAt ?? null,
+      createdAt: input.createdAt ?? FIXED_NOW,
+    })
+    .returning();
+  const pageInputs = input.pages ?? [{ slot: 0 }, { slot: 1 }, { slot: 2 }];
+  const pages = [];
+  for (const page of pageInputs) {
+    pages.push(
+      await makePageComparisonPage({
+        ...page,
+        comparisonId: comparison!.id,
+        projectId: input.projectId,
+      }),
+    );
+  }
+  return { ...comparison!, pages };
 }

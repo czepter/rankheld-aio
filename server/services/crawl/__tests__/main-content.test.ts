@@ -147,6 +147,23 @@ describe("main content", () => {
     expect(read(html).mainWordCount).toBeGreaterThan(149);
   });
 
+  it("keeps short text blocks a page builder wraps in its widget class", () => {
+    // Page builders wrap every block, text included, in `elementor-widget`.
+    const block = (n: number) =>
+      `<div class="elementor-element elementor-widget elementor-widget-text-editor"><div class="elementor-widget-container"><p>${PROSE(n)}</p></div></div>`;
+    const html = `<html><body><main>${block(8)}${block(8)}${block(8)}</main></body></html>`;
+    expect(read(html).mainWordCount).toBeGreaterThan(110);
+  });
+
+  it("still strips a builder block that names a frame word", () => {
+    const html = `<html><body><main><p>${PROSE(30)}</p>
+      <div class="elementor-widget elementor-widget-share-buttons">Teilen auf <a href="/s">Netzwerk</a></div></main></body></html>`;
+    const without = read(
+      html.replace(/<div class="elementor-widget elementor-widget-share-buttons">.*?<\/div>/s, ""),
+    );
+    expect(read(html).mainWordCount).toBe(without.mainWordCount);
+  });
+
   it("leaves a hash of null for a page without text", () => {
     const signals = read("<html><body><main></main></body></html>");
     expect(signals.mainContentHash).toBeNull();
@@ -255,4 +272,75 @@ describe("main content budget", () => {
     </body></html>`;
     expect(shareOfParsing(html)).toBeLessThan(LIMIT);
   }, TIMEOUT_MS);
+});
+
+describe("onElement and keepText", () => {
+  const bodyOf = (html: string): Element => {
+    const root = parse(html).childNodes.find(
+      (node): node is Element => "tagName" in node && node.tagName === "html",
+    )!;
+    return root.childNodes.find(
+      (node): node is Element => "tagName" in node && node.tagName === "body",
+    )!;
+  };
+
+  const deps = {
+    countWords: (value: string) => value.split(/\s+/).filter(Boolean).length,
+    resolveLink: () => null,
+  };
+
+  function run(html: string, extra: { keepText?: boolean } = {}) {
+    const seen: [string, boolean][] = [];
+    const result = extractMainContent(bodyOf(html), {
+      ...deps,
+      ...extra,
+      onElement: (element, inContent) =>
+        seen.push([element.tagName, inContent]),
+    });
+    return { seen, result };
+  }
+
+  const html = `<html><body>
+    <nav><a href="/x">Menü</a></nav>
+    <main><h1>Titel</h1><p>Inhalt <img src="a.png" alt="x"></p></main>
+    <aside><p>Seitenleiste</p></aside>
+    <footer><p>Fuß</p></footer>
+    <iframe src="https://www.youtube.com/embed/a"></iframe>
+    <script>var a = 1;</script>
+  </body></html>`;
+
+  it("marks the frame as not in content and main as in content", () => {
+    const { seen } = run(html);
+    const inContent = (tag: string) =>
+      seen.filter(([t]) => t === tag).map(([, c]) => c);
+    expect(inContent("nav")).toEqual([false]);
+    expect(inContent("a")).toEqual([false]);
+    expect(inContent("main")).toEqual([true]);
+    expect(inContent("h1")).toEqual([true]);
+    expect(inContent("img")).toEqual([true]);
+    expect(inContent("aside")).toEqual([false]);
+    expect(inContent("footer")).toEqual([false]);
+  });
+
+  it("never fires for an iframe or a script", () => {
+    const tags = run(html).seen.map(([tag]) => tag);
+    expect(tags).not.toContain("iframe");
+    expect(tags).not.toContain("script");
+  });
+
+  it("returns the text the word count read, only when asked", () => {
+    const kept = run(html, { keepText: true }).result;
+    expect(kept.text).toBe("Titel Inhalt");
+    expect(kept.wordCount).toBe(2);
+    expect(run(html).result.text).toBeUndefined();
+  });
+
+  it("does not change what is counted", () => {
+    const plain = extractMainContent(bodyOf(html), deps);
+    const detailed = run(html, { keepText: true }).result;
+    expect({ ...detailed, text: undefined }).toEqual({
+      ...plain,
+      text: undefined,
+    });
+  });
 });
