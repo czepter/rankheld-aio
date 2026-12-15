@@ -10,6 +10,8 @@ const props = withDefaults(
     /** The formatted change; no line is drawn without it. */
     change?: string | null;
     tone?: DeltaTone;
+    /** Keeps the height of the change line when there is none, so notes line up. */
+    reserveChange?: boolean;
     /** A neutral line, with or instead of the change. It may wrap. */
     note?: string;
     /** Explains the number, behind a button next to the label. */
@@ -18,6 +20,8 @@ const props = withDefaults(
     infoLabel?: string;
     /** A smaller number, for a secondary strip. */
     compact?: boolean;
+    /** Colours the number (a text colour class); plain text colour without. */
+    valueClass?: string;
     /** The tile picks something (the chart's metric) when clicked. */
     selectable?: boolean;
     /** Marks the picked tile. */
@@ -29,10 +33,12 @@ const props = withDefaults(
     unit: undefined,
     change: undefined,
     tone: "neutral",
+    reserveChange: false,
     note: undefined,
     info: undefined,
     infoLabel: undefined,
     compact: false,
+    valueClass: undefined,
     selectable: false,
     selected: false,
     selectLabel: undefined,
@@ -79,8 +85,11 @@ defineEmits<{ select: [] }>();
       </Popover>
     </dt>
     <dd
-      class="mt-1.5 leading-[1.15] font-medium tracking-[-0.01em] text-fg"
-      :class="compact ? 'text-[17px]' : 'text-[23px]'"
+      class="mt-1.5 leading-[1.15] font-medium tracking-[-0.01em]"
+      :class="[
+        compact ? 'text-[17px]' : 'text-[23px]',
+        valueClass ?? 'text-fg',
+      ]"
     >
       {{ value }}
       <small v-if="unit" class="ml-0.5 text-[15px] font-normal text-fg-2">{{
@@ -98,7 +107,14 @@ defineEmits<{ select: [] }>();
     >
       {{ change }}
     </dd>
-    <dd v-if="note" class="mt-[3px] text-[13px] text-fg-2">{{ note }}</dd>
+    <dd
+      v-else-if="reserveChange"
+      class="mt-[3px] min-h-[19px]"
+      aria-hidden="true"
+    />
+    <dd v-if="note || $slots.note" class="mt-[3px] text-[13px] text-fg-2">
+      <slot name="note">{{ note }}</slot>
+    </dd>
     <!-- A sparkline or meter. -->
     <dd v-if="$slots.default">
       <slot />

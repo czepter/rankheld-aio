@@ -5,6 +5,8 @@ import {
   addPattern,
   formFrom,
   isValidMaxPages,
+  drawerLighthouse,
+  lighthouseOption,
   requestBody,
   requestError,
   type AuditRequestError,
@@ -12,6 +14,7 @@ import {
 import { formatTimestampDay } from "~/utils/detail-format";
 import {
   MAX_EXCLUDE_PATTERN_LENGTH,
+  MAX_LIGHTHOUSE_PAGES,
   MAX_MAX_PAGES,
   MIN_MAX_PAGES,
 } from "~~/shared/utils/audit-limits";
@@ -44,6 +47,7 @@ type Repeat = "off" | AuditScheduleFrequency;
 const REPEATS: Repeat[] = ["off", "weekly", "monthly"];
 
 const form = ref(formFrom(null, false));
+const lighthouse = ref(false);
 const pattern = ref("");
 const repeat = ref<Repeat>("off");
 const notify = ref(true);
@@ -61,6 +65,7 @@ watch(
       props.schedule?.options ?? props.lastOptions,
       props.renderAvailable,
     );
+    lighthouse.value = drawerLighthouse(props.schedule, props.renderAvailable);
     repeat.value = props.schedule?.enabled ? props.schedule.frequency : "off";
     notify.value = props.schedule?.notifyOnNewCritical ?? true;
     notifyWorsening.value = props.schedule?.notifyOnWorsening ?? false;
@@ -86,6 +91,12 @@ const removePattern = (value: string) => {
   );
 };
 
+const body = () =>
+  requestBody(
+    form.value,
+    lighthouseOption(lighthouse.value, props.renderAvailable),
+  );
+
 const base = () => `/api/projects/${encodeURIComponent(props.projectId)}/audit`;
 
 async function start() {
@@ -97,7 +108,7 @@ async function start() {
   try {
     const run = await $fetch<AuditRunDto>(`${base()}/runs`, {
       method: "POST",
-      body: requestBody(form.value),
+      body: body(),
     });
     open.value = false;
     emit("started", run);
@@ -125,7 +136,7 @@ async function saveSchedule() {
             repeat.value === "off"
               ? (props.schedule?.frequency ?? "weekly")
               : repeat.value,
-          options: requestBody(form.value),
+          options: body(),
           notifyOnNewCritical: notify.value,
           notifyOnWorsening: notifyWorsening.value,
         },
@@ -218,6 +229,24 @@ const inputClass =
         </div>
 
         <div class="grid gap-1.5 text-sm">
+          <div class="flex items-center gap-2.5">
+            <Switch
+              id="audit-lighthouse"
+              v-model="lighthouse"
+              :disabled="!renderAvailable"
+            />
+            <label for="audit-lighthouse" class="font-medium">
+              {{ $t("audit.form.lighthouse") }}
+            </label>
+          </div>
+          <p v-if="renderAvailable" class="text-[13px] text-fg-2">
+            {{
+              $t("audit.form.lighthouseHint", { count: MAX_LIGHTHOUSE_PAGES })
+            }}
+          </p>
+        </div>
+
+        <div class="grid gap-1.5 text-sm">
           <label for="audit-exclude" class="font-medium">
             {{ $t("audit.form.exclude") }}
           </label>
@@ -293,7 +322,13 @@ const inputClass =
           </button>
         </div>
         <p class="mt-2 text-[13px] text-fg-2">
-          {{ $t("audit.schedule.hint") }}
+          {{
+            $t(
+              lighthouse
+                ? "audit.schedule.hintLighthouse"
+                : "audit.schedule.hint",
+            )
+          }}
           <template v-if="schedule?.enabled">
             {{
               $t("audit.schedule.next", {

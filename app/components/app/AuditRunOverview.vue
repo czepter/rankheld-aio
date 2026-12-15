@@ -23,7 +23,7 @@ const { t } = useI18n();
 const router = useRouter();
 const NuxtLink = resolveComponent("NuxtLink");
 
-const kpis = computed(() => runKpis(t, props.run, { withDate: false }));
+const kpis = computed(() => runKpis(t, props.run));
 const isSeverity = (key: string) => (SEVERITIES as string[]).includes(key);
 const color = (key: string) =>
   SEVERITY_COLOR[key as keyof typeof SEVERITY_COLOR];

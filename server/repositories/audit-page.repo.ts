@@ -1,21 +1,29 @@
 import {
   and,
   asc,
+  between,
   count,
   desc,
   eq,
+  exists,
   getTableColumns,
   gt,
   gte,
   ilike,
   inArray,
   isNotNull,
+  isNull,
   lt,
   lte,
   max,
+  ne,
+  notExists,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
+
+import { alias, type PgColumn } from "drizzle-orm/pg-core";
 
 import { db } from "#server/db";
 import {
@@ -118,8 +126,80 @@ export type AuditPageFilters = {
   wordsAtLeast?: number;
   wordsAtMost?: number;
   slowerThanMs?: number;
+  noindex?: boolean;
+  missingTitle?: boolean;
+  missingDescription?: boolean;
+  orphan?: boolean;
+  /** Pages at this click depth, or at least this deep when `depthOrMore`. */
+  depth?: { at: number; orMore: boolean };
+  /** Fetched 2xx pages that no sitemap lists. */
+  notInSitemap?: boolean;
   ids?: number[];
+  /** Shows no page at all: a filter the run cannot answer. */
+  none?: boolean;
 };
+
+/* The sets the profile counts and the page list filters show, written once. */
+
+/** Fetched and answered 2xx. */
+const FETCHED_2XX = and(
+  eq(auditPages.crawlResult, "fetched"),
+  between(auditPages.statusCode, 200, 299),
+);
+/** What the content checks are about: fetched, 2xx, and read (`wordCount`). */
+const CONTENT = and(FETCHED_2XX, isNotNull(auditPages.wordCount));
+const ANSWERED_2XX = between(auditPages.statusCode, 200, 299);
+/** Like the checks: an empty title is missing, a blank one is not. */
+const isMissing = (column: PgColumn) =>
+  and(CONTENT, or(isNull(column), eq(column, "")));
+const MISSING_TITLE = isMissing(auditPages.title);
+const MISSING_DESCRIPTION = isMissing(auditPages.metaDescription);
+const SLOW = (slowMs: number) =>
+  and(ANSWERED_2XX, gt(auditPages.responseTimeMs, slowMs));
+
+/**
+ * Nothing links here, and no redirect leads here either. Bound to the run by
+ * literals (not correlated) so that Postgres plans it as a plain filter.
+ */
+function orphanOf(runId: number) {
+  const redirecting = alias(auditPages, "redirecting");
+  return and(
+    FETCHED_2XX,
+    eq(auditPages.inboundInternalLinks, 0),
+    ne(
+      auditPages.id,
+      sql`(select min(id) from ${auditPages} where run_id = ${runId})`,
+    ),
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(redirecting)
+        .where(
+          and(
+            eq(redirecting.runId, runId),
+            eq(redirecting.redirectTo, auditPages.url),
+          ),
+        ),
+    ),
+  );
+}
+
+/** Whether the run read a sitemap: one of its pages is listed in one. */
+function sitemapReadIn(runId: number) {
+  const listed = alias(auditPages, "listed");
+  return exists(
+    db
+      .select({ one: sql`1` })
+      .from(listed)
+      .where(and(eq(listed.runId, runId), eq(listed.inSitemap, true))),
+  );
+}
+
+const IN_SITEMAP = and(FETCHED_2XX, eq(auditPages.inSitemap, true));
+const atDepth = (depth: { at: number; orMore: boolean }) =>
+  depth.orMore
+    ? gte(auditPages.clickDepth, depth.at)
+    : eq(auditPages.clickDepth, depth.at);
 
 export const AUDIT_PAGE_SORTS = [
   "crawl",
@@ -156,11 +236,104 @@ function matching(runId: number, filters: AuditPageFilters) {
     filters.wordsAtMost !== undefined
       ? lte(auditPages.wordCount, filters.wordsAtMost)
       : undefined,
-    filters.slowerThanMs !== undefined
-      ? gt(auditPages.responseTimeMs, filters.slowerThanMs)
+    filters.slowerThanMs !== undefined ? SLOW(filters.slowerThanMs) : undefined,
+    filters.noindex ? eq(auditPages.noindex, true) : undefined,
+    filters.missingTitle ? MISSING_TITLE : undefined,
+    filters.missingDescription ? MISSING_DESCRIPTION : undefined,
+    filters.orphan ? orphanOf(runId) : undefined,
+    filters.depth ? atDepth(filters.depth) : undefined,
+    filters.notInSitemap
+      ? and(FETCHED_2XX, eq(auditPages.inSitemap, false), sitemapReadIn(runId))
       : undefined,
+    filters.none ? sql`false` : undefined,
     filters.ids ? inArray(auditPages.id, filters.ids) : undefined,
   );
+}
+
+export type AuditPageProfile = {
+  thin: number;
+  missingAlt: number;
+  noindex: number;
+  missingTitle: number;
+  missingDescription: number;
+  under200: number;
+  under500: number;
+  under1000: number;
+  atLeast1000: number;
+  slow: number;
+  avgBytes: number | null;
+  d0: number;
+  d1: number;
+  d2: number;
+  d3: number;
+  d4: number;
+  d5plus: number;
+  /** `null` when the run does not know every link. */
+  orphans: number | null;
+  inSitemap: number;
+  sitemapCompared: number;
+};
+
+/**
+ * Every count of a run's profile in one pass. The sets are those of the page
+ * filters, so a filtered list shows exactly the pages counted here.
+ */
+export async function profileOf(
+  runId: number,
+  limits: {
+    thinWords: number;
+    slowMs: number;
+    /** Click depth from which pages count as the deepest bucket. */
+    deepFrom: number;
+    /** Count orphans; false for a run that does not know every link. */
+    orphans: boolean;
+  },
+): Promise<AuditPageProfile> {
+  const n = (condition: SQL | undefined) =>
+    sql<number>`(count(*) filter (where ${condition}))::int`;
+  const depthCount = (at: number, orMore = false) => n(atDepth({ at, orMore }));
+  const rows = await db
+    .select({
+      thin: n(lte(auditPages.wordCount, limits.thinWords - 1)),
+      missingAlt: n(gt(auditPages.imagesMissingAlt, 0)),
+      noindex: n(eq(auditPages.noindex, true)),
+      missingTitle: n(MISSING_TITLE),
+      missingDescription: n(MISSING_DESCRIPTION),
+      under200: n(and(ANSWERED_2XX, lt(auditPages.responseTimeMs, 200))),
+      under500: n(
+        and(
+          ANSWERED_2XX,
+          gte(auditPages.responseTimeMs, 200),
+          lt(auditPages.responseTimeMs, 500),
+        ),
+      ),
+      under1000: n(
+        and(
+          ANSWERED_2XX,
+          gte(auditPages.responseTimeMs, 500),
+          lt(auditPages.responseTimeMs, 1_000),
+        ),
+      ),
+      atLeast1000: n(and(ANSWERED_2XX, gte(auditPages.responseTimeMs, 1_000))),
+      slow: n(SLOW(limits.slowMs)),
+      avgBytes: sql<
+        number | null
+      >`(round(avg(${auditPages.contentBytes}) filter (where ${FETCHED_2XX})))::int`,
+      d0: depthCount(0),
+      d1: depthCount(1),
+      d2: depthCount(2),
+      d3: depthCount(3),
+      d4: depthCount(4),
+      d5plus: depthCount(limits.deepFrom, true),
+      inSitemap: n(IN_SITEMAP),
+      sitemapCompared: sql<number>`(case when count(*) filter (where ${auditPages.inSitemap}) > 0 then count(*) filter (where ${FETCHED_2XX}) else 0 end)::int`,
+    })
+    .from(auditPages)
+    .where(eq(auditPages.runId, runId));
+  const orphans = limits.orphans
+    ? await countMatching(runId, { orphan: true })
+    : null;
+  return { ...rows[0]!, orphans };
 }
 
 /**

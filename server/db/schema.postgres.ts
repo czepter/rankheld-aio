@@ -3978,7 +3978,7 @@ export const projectChecklists = pgTable("project_checklists", {
 
 // Seitenvergleich: one analysis of a tracked keyword's own page against one or
 // two other pages. Append-only snapshots; rows change only while the run is in
-// progress (migration 0099). The partial unique index is the one-running guard.
+// progress (migration 0100). The partial unique index is the one-running guard.
 export const pageComparisons = pgTable(
   "page_comparisons",
   {

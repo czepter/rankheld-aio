@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { DEEP_PAGE_DEPTH } from "#server/services/audit/checks/thresholds";
+
 const flag = z
   .union([z.boolean(), z.enum(["true", "false"])])
   .transform((value) => value === true || value === "true");
@@ -22,4 +24,11 @@ export const auditPageQuerySchema = z.object({
   missingAlt: flag.optional(),
   words: z.enum(["thin", "medium", "long"]).optional(),
   slow: flag.optional(),
+  noindex: flag.optional(),
+  missingTitle: flag.optional(),
+  missingDescription: flag.optional(),
+  orphan: flag.optional(),
+  /** The deepest bucket stands for "that deep and deeper". */
+  depth: z.coerce.number().int().min(0).max(DEEP_PAGE_DEPTH).optional(),
+  notInSitemap: flag.optional(),
 });

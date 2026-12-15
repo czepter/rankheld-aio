@@ -54,6 +54,30 @@ export type AuditLighthouseReason = "start" | "pattern";
 
 export type AuditLighthouseStatus = "pending" | "done" | "failed";
 
+/** Means over the finished measurements of one device in a run. */
+export type LighthouseRunAverages = {
+  /** Category scores, 0 to 100, rounded. */
+  performance: number | null;
+  accessibility: number | null;
+  bestPractices: number | null;
+  seo: number | null;
+  /** Seconds. */
+  lcp: number | null;
+  cls: number | null;
+  /** Milliseconds. */
+  tbt: number | null;
+  /** Seconds. */
+  fcp: number | null;
+  /** Milliseconds. */
+  speedIndex: number | null;
+  /** Milliseconds. */
+  ttfb: number | null;
+  /** Measurements whose LCP, CLS and TBT are all rated good. */
+  good: number;
+  /** Measurements that have all three values. */
+  measured: number;
+};
+
 /** `summary.lighthouse` of an audit run. */
 export type AuditLighthouseSummary = {
   pending: number;
@@ -61,4 +85,9 @@ export type AuditLighthouseSummary = {
   failed: number;
   /** Mean performance score of the finished measurements, per device. */
   averageScore: Record<LighthouseDevice, number | null>;
+  /**
+   * `null` for a device without a finished measurement. Lab values only,
+   * never INP. Missing on runs from before it existed.
+   */
+  averages?: Record<LighthouseDevice, LighthouseRunAverages | null>;
 };

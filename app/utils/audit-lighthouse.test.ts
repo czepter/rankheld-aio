@@ -58,6 +58,7 @@ const data: AuditLighthouseData = {
     done: 3,
     failed: 1,
     averageScore: { mobile: 60, desktop: 90 },
+    averages: { mobile: null, desktop: null },
   },
   pages: [
     {
