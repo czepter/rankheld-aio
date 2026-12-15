@@ -4,13 +4,14 @@ import { localeTag } from "./locale-tag";
 /* Geometry of the overview charts (RhBarChart, RhLineChart, ...). */
 
 export type RhSeriesColor =
-  "blue" | "blue2" | "blue3" | "orange" | "grey" | "red";
+  "blue" | "blue2" | "blue3" | "orange" | "green" | "grey" | "red";
 
 export const RH_SERIES_COLOR: Record<RhSeriesColor, string> = {
   blue: "var(--blue)",
   blue2: "var(--blue-2)",
   blue3: "var(--blue-3)",
   orange: "var(--orange)",
+  green: "var(--green)",
   grey: "var(--grey-series)",
   red: "var(--red)",
 };

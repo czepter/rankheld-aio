@@ -1,7 +1,10 @@
 import { and, asc, eq, getTableColumns, lt, sql } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 
 import { db } from "#server/db";
 import { auditLighthouseRuns } from "#server/db/schema.postgres";
+
+import type { LighthouseDevice } from "~~/shared/types/lighthouse";
 
 export type AuditLighthouseRunRow = typeof auditLighthouseRuns.$inferSelect;
 export type NewAuditLighthouseRun = typeof auditLighthouseRuns.$inferInsert;
@@ -155,6 +158,22 @@ export async function failStalePending(
   return rows.map((row) => row.runId);
 }
 
+/** Means over the finished measurements of one device. */
+export type AuditLighthouseDeviceStats = {
+  performance: number | null;
+  accessibility: number | null;
+  bestPractices: number | null;
+  seo: number | null;
+  lcp: number | null;
+  cls: number | null;
+  tbt: number | null;
+  fcp: number | null;
+  speedIndex: number | null;
+  ttfb: number | null;
+  good: number;
+  measured: number;
+};
+
 export type AuditLighthouseCounts = {
   pending: number;
   done: number;
@@ -162,34 +181,63 @@ export type AuditLighthouseCounts = {
   /** Mean performance score of the finished measurements. */
   averageMobile: number | null;
   averageDesktop: number | null;
+  /** A device without a finished measurement is missing. */
+  byDevice: Partial<Record<LighthouseDevice, AuditLighthouseDeviceStats>>;
+};
+
+/** Upper bounds of a good rating, as the caller rates them. */
+export type AuditLighthouseGoodLimits = {
+  lcp: number;
+  cls: number;
+  tbt: number;
 };
 
 export async function countByRun(
   runId: number,
+  good: AuditLighthouseGoodLimits,
 ): Promise<AuditLighthouseCounts> {
+  const t = auditLighthouseRuns;
   const rows = await db
     .select({
-      pending: sql<number>`(count(*) filter (where ${auditLighthouseRuns.status} = 'pending'))::int`,
-      done: sql<number>`(count(*) filter (where ${auditLighthouseRuns.status} = 'done'))::int`,
-      failed: sql<number>`(count(*) filter (where ${auditLighthouseRuns.status} = 'failed'))::int`,
-      averageMobile: sql<
-        number | null
-      >`(avg(${auditLighthouseRuns.performanceScore}) filter (where ${auditLighthouseRuns.status} = 'done' and ${auditLighthouseRuns.device} = 'mobile'))::float8`,
-      averageDesktop: sql<
-        number | null
-      >`(avg(${auditLighthouseRuns.performanceScore}) filter (where ${auditLighthouseRuns.status} = 'done' and ${auditLighthouseRuns.device} = 'desktop'))::float8`,
+      pending: sql<number>`(count(*) filter (where ${t.status} = 'pending'))::int`,
+      done: sql<number>`(count(*) filter (where ${t.status} = 'done'))::int`,
+      failed: sql<number>`(count(*) filter (where ${t.status} = 'failed'))::int`,
     })
-    .from(auditLighthouseRuns)
-    .where(eq(auditLighthouseRuns.runId, runId));
-  return (
-    rows[0] ?? {
-      pending: 0,
-      done: 0,
-      failed: 0,
-      averageMobile: null,
-      averageDesktop: null,
-    }
-  );
+    .from(t)
+    .where(eq(t.runId, runId));
+
+  const mean = (column: PgColumn) =>
+    sql<number | null>`(avg(${column}))::float8`;
+  const stats = await db
+    .select({
+      device: t.device,
+      performance: mean(t.performanceScore),
+      accessibility: mean(t.accessibilityScore),
+      bestPractices: mean(t.bestPracticesScore),
+      seo: mean(t.seoScore),
+      lcp: mean(t.lcp),
+      cls: mean(t.cls),
+      tbt: mean(t.tbt),
+      fcp: mean(t.fcp),
+      speedIndex: mean(t.speedIndex),
+      ttfb: mean(t.ttfb),
+      good: sql<number>`(count(*) filter (where ${t.lcp}::float8 <= ${good.lcp}::float8 and ${t.cls}::float8 <= ${good.cls}::float8 and ${t.tbt}::float8 <= ${good.tbt}::float8))::int`,
+      measured: sql<number>`(count(*) filter (where ${t.lcp} is not null and ${t.cls} is not null and ${t.tbt} is not null))::int`,
+    })
+    .from(t)
+    .where(and(eq(t.runId, runId), eq(t.status, "done")))
+    .groupBy(t.device);
+
+  const byDevice: AuditLighthouseCounts["byDevice"] = {};
+  for (const { device, ...rest } of stats) byDevice[device] = rest;
+  return {
+    pending: rows[0]?.pending ?? 0,
+    done: rows[0]?.done ?? 0,
+    failed: rows[0]?.failed ?? 0,
+    averageMobile: byDevice.mobile?.performance ?? null,
+    averageDesktop: byDevice.desktop?.performance ?? null,
+    byDevice,
+  };
 }
 
 export async function removeByRun(runId: number): Promise<void> {

@@ -25,6 +25,7 @@ export default defineEventHandler(async (event) => {
       ...(await listAuditRuns(session.user.id, cuid, query.data)),
       // The start form disables rendering without it.
       renderAvailable: isBrowserlessConfigured(),
+      serverNow: Date.now(),
     };
   } catch (error) {
     handleServiceError(error);

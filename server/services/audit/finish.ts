@@ -9,6 +9,12 @@ import * as runRepo from "#server/repositories/audit-run.repo";
 import type { AuditRunRow } from "#server/repositories/audit-run.repo";
 import { componentLogger } from "#server/infra/logger";
 
+import { GRAPH_CHECKS } from "./checks/registry";
+import {
+  DEEP_PAGE_DEPTH,
+  SLOW_RESPONSE_MS,
+  THIN_CONTENT_WORDS,
+} from "./checks/thresholds";
 import { evaluateRun, type Evaluation } from "./checks/evaluate";
 import { publishFinished, type PublishAuditEvent } from "./events";
 import { fullRunsKept } from "./limits";
@@ -17,6 +23,7 @@ import { mailAuditChanges } from "./notify";
 import type {
   AuditBlockReason,
   AuditCrawlResult,
+  AuditRunProfile,
   AuditRunStatus,
   AuditStopReason,
 } from "~~/shared/types/audit";
@@ -60,7 +67,51 @@ async function buildGraph(run: AuditRunRow): Promise<void> {
   await pageRepo.setInboundCounts(run.id);
 }
 
-async function summarize(run: AuditRunRow, finishedAt: Date) {
+function profileOf(counts: pageRepo.AuditPageProfile): AuditRunProfile {
+  return {
+    content: {
+      thin: counts.thin,
+      missingAlt: counts.missingAlt,
+      noindex: counts.noindex,
+      missingTitle: counts.missingTitle,
+      missingDescription: counts.missingDescription,
+    },
+    speed: {
+      responseBuckets: {
+        under200: counts.under200,
+        under500: counts.under500,
+        under1000: counts.under1000,
+        atLeast1000: counts.atLeast1000,
+      },
+      slow: counts.slow,
+      slowMs: SLOW_RESPONSE_MS,
+      avgBytes: counts.avgBytes,
+    },
+    structure: {
+      depth: {
+        d0: counts.d0,
+        d1: counts.d1,
+        d2: counts.d2,
+        d3: counts.d3,
+        d4: counts.d4,
+        d5plus: counts.d5plus,
+      },
+      orphans: counts.orphans,
+      inSitemap: counts.inSitemap,
+      sitemapCompared: counts.sitemapCompared,
+    },
+  };
+}
+
+/**
+ * `profile` is counted only when asked for: a run that is not completed has
+ * its pages counted once, after its graph is built.
+ */
+async function summarize(
+  run: AuditRunRow,
+  finishedAt: Date,
+  options: { profile: boolean; isComplete: boolean },
+) {
   const byResult: Record<string, number> = {};
   for (const row of await pageRepo.countByResult(run.id)) {
     byResult[row.crawlResult] = row.total;
@@ -76,6 +127,21 @@ async function summarize(run: AuditRunRow, finishedAt: Date) {
     .filter(([result]) => isFailedResult(result as AuditCrawlResult))
     .reduce((sum, [, n]) => sum + n, 0);
 
+  const profile = options.profile
+    ? profileOf(
+        await pageRepo.profileOf(run.id, {
+          thinWords: THIN_CONTENT_WORDS,
+          slowMs: SLOW_RESPONSE_MS,
+          deepFrom: DEEP_PAGE_DEPTH,
+          // Orphans are only counted where the orphan check would judge them.
+          orphans: GRAPH_CHECKS["orphan-page"].applies({
+            isComplete: options.isComplete,
+            excludePaths: run.options.excludePaths,
+          }),
+        }),
+      )
+    : undefined;
+
   return {
     total,
     failed,
@@ -90,6 +156,7 @@ async function summarize(run: AuditRunRow, finishedAt: Date) {
         ? finishedAt.getTime() - run.startedAt.getTime()
         : 0,
       avgResponseTimeMs: await pageRepo.averageResponseTime(run.id),
+      ...(profile && { profile }),
     },
   };
 }
@@ -132,7 +199,16 @@ export async function endRun(
   const completed = outcome.status === "completed";
   if (completed) await buildGraph(run);
 
-  const first = await summarize(run, finishedAt);
+  // Complete: everything found was fetched and no limit cut anything off.
+  const isComplete =
+    completed &&
+    outcome.stopReason === "finished" &&
+    remaining === 0 &&
+    run.urlsDropped === 0;
+  const first = await summarize(run, finishedAt, {
+    profile: completed,
+    isComplete,
+  });
   const values = {
     status: outcome.status,
     stopReason: outcome.stopReason,
@@ -144,12 +220,7 @@ export async function endRun(
     urlsSkippedRobots: frontier.robots,
     urlsSkippedExcluded: frontier.excluded,
     frontierRemaining: remaining,
-    // Complete: everything found was fetched and no limit cut anything off.
-    isComplete:
-      completed &&
-      outcome.stopReason === "finished" &&
-      remaining === 0 &&
-      run.urlsDropped === 0,
+    isComplete,
   };
   const { judgedChecks, ...evaluation } = completed
     ? await judge({ ...run, ...values })
@@ -169,7 +240,8 @@ export async function endRun(
     await buildGraph(run);
     const { judgedChecks: judged, ...judgement } = await judge(ended);
     const summary = {
-      ...(await summarize(run, finishedAt)).summary,
+      ...(await summarize(run, finishedAt, { profile: true, isComplete }))
+        .summary,
       ...judgement,
     };
     const patch = { summary, judgedChecks: judged ?? null };

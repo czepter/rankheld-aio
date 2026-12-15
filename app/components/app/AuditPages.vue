@@ -106,7 +106,14 @@ const wordsOptions = computed(() =>
     label: t(`audit.filter.${words}`),
   })),
 );
-const toggleFilter = (key: "missingAlt" | "slow") =>
+const TOGGLES = [
+  "missingAlt",
+  "slow",
+  "noindex",
+  "missingTitle",
+  "missingDescription",
+] as const;
+const toggleFilter = (key: (typeof TOGGLES)[number]) =>
   emit("view", {
     [key]: props.view.filters[key] ? undefined : "true",
   });
@@ -203,20 +210,14 @@ const chipClass = (on: boolean | undefined) => [
         @update:model-value="setFilter('words', $event)"
       />
       <button
+        v-for="key in TOGGLES"
+        :key="key"
         type="button"
-        :class="chipClass(view.filters.missingAlt)"
-        :aria-pressed="!!view.filters.missingAlt"
-        @click="toggleFilter('missingAlt')"
+        :class="chipClass(view.filters[key])"
+        :aria-pressed="!!view.filters[key]"
+        @click="toggleFilter(key)"
       >
-        {{ $t("audit.filter.missingAlt") }}
-      </button>
-      <button
-        type="button"
-        :class="chipClass(view.filters.slow)"
-        :aria-pressed="!!view.filters.slow"
-        @click="toggleFilter('slow')"
-      >
-        {{ $t("audit.filter.slow") }}
+        {{ $t(`audit.filter.${key}`) }}
       </button>
     </RhFilterBar>
 

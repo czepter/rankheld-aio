@@ -29,7 +29,11 @@ export async function processSiteAudit(job: {
   // queue of their own and report through `summary.lighthouse`.
   if (run?.status === "completed" && run.options.lighthouse === "auto") {
     try {
-      const planned = await planAuditLighthouse(run);
+      const planned = await planAuditLighthouse(
+        run,
+        undefined,
+        isBrowserlessConfigured(),
+      );
       jobLog.info(planned, "audit Lighthouse measurements queued");
     } catch (error) {
       // The audit itself is done; a missing measurement is not its failure.
