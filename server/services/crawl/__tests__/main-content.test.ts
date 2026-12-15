@@ -177,8 +177,10 @@ describe("main content budget", () => {
     )!;
   };
 
-  // The extractor alone: parsing and the other signals are not in this number.
-  function cpuMs(html: string): number {
+  // The extractor's CPU time as a share of parsing the same page. A limit in
+  // milliseconds depends on how fast and how busy the machine is; parsing walks
+  // the same tree, so it slows down along with the extractor.
+  function shareOfParsing(html: string): number {
     const body = bodyOf(html);
     const known = new Map<string, { internal: boolean; target: URL }>();
     const deps = {
@@ -197,39 +199,50 @@ describe("main content budget", () => {
     };
     // The first run pays for compiling.
     extractMainContent(body, deps);
+    parse(html);
     const cpu = (since?: NodeJS.CpuUsage) =>
       (process.threadCpuUsage ?? process.cpuUsage).call(process, since);
-    const times = [1, 2, 3, 4, 5].map(() => {
+    const cost = (work: () => void) => {
       const before = cpu();
-      extractMainContent(body, deps);
+      work();
       const used = cpu(before);
-      return (used.user + used.system) / 1000;
-    });
-    return Math.min(...times);
+      return used.user + used.system;
+    };
+    // Alternating, so that a busy moment hits both.
+    const extracting: number[] = [];
+    const parsing: number[] = [];
+    for (let round = 0; round < 7; round += 1) {
+      extracting.push(cost(() => extractMainContent(body, deps)));
+      parsing.push(cost(() => parse(html)));
+    }
+    return Math.min(...extracting) / Math.min(...parsing);
   }
 
-  // Measured at 10 to 13 ms locally. The limit is about three times that, as
-  // CI runs about 2.7 times slower, so it still fails if the extractor takes
-  // another pass over the tree.
-  it("reads a 1 MiB card grid within 40 ms of CPU time", () => {
+  // Measured at 0.5 to 0.75, also on an overloaded machine. The version with
+  // extra passes over the tree took 1.4 to 2.2.
+  const LIMIT = 1.1;
+  // On a busy machine the rounds can take longer than the default 5 s.
+  const TIMEOUT_MS = 60_000;
+
+  it("reads a 1 MiB card grid in about the time it takes to parse it", () => {
     const row = `<div class="card"><h3>Product name</h3><p>A short description
       with a handful of ordinary words in it.</p><a href="/p/1">More</a>
       <img src="/i.jpg" alt="x"></div>\n`;
     const html = `<html><head><title>Big</title></head><body>${row.repeat(
       Math.ceil(1_048_576 / row.length),
     )}</body></html>`.slice(0, 1_048_576);
-    expect(cpuMs(html)).toBeLessThan(40);
-  });
+    expect(shareOfParsing(html)).toBeLessThan(LIMIT);
+  }, TIMEOUT_MS);
 
-  // About 1 ms locally, which is the timer's resolution; 10 ms leaves room.
-  it("reads a long article with navigation, header, footer and aside within 10 ms", () => {
+  // 3000 sections, so that the time is well above the timer's resolution.
+  it("reads a long article with navigation, header, footer and aside in about the time it takes to parse it", () => {
     const items = (n: number, path: string) =>
       Array.from(
         { length: n },
         (_, i) => `<li><a href="/${path}/${i}">Punkt ${i}</a></li>`,
       ).join("");
     const article = Array.from(
-      { length: 300 },
+      { length: 3000 },
       (_, i) =>
         `<h2>Abschnitt ${i}</h2><p>${PROSE(12)} <a href="/blog/${i}">Mehr</a></p>`,
     ).join("");
@@ -240,6 +253,6 @@ describe("main content budget", () => {
       <aside class="sidebar"><ul>${items(60, "k")}</ul></aside></div>
       <footer class="site-footer"><ul>${items(40, "f")}</ul> © 2026</footer>
     </body></html>`;
-    expect(cpuMs(html)).toBeLessThan(10);
-  });
+    expect(shareOfParsing(html)).toBeLessThan(LIMIT);
+  }, TIMEOUT_MS);
 });
