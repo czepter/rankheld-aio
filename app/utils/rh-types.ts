@@ -25,6 +25,8 @@ export type RhKpiItem = KpiChart & {
   note?: string;
   /** The chart metric this tile selects; without one the tile is static. */
   metric?: string;
+  /** Accessible name of the pick button where "im Diagramm zeigen" is wrong. */
+  selectLabel?: string;
 };
 
 export type RhFact = {

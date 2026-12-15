@@ -140,12 +140,12 @@ export async function getProjectAnnotations(
   return buildAnnotationResponses(annotationRows);
 }
 
-async function loadProjectPropertyIds(projectId: number) {
+export async function loadProjectPropertyIds(projectId: number) {
   const propertyRows = await gscPropertyRepo.findByProjectIds([projectId]);
   return propertyRows.map((row) => row.id);
 }
 
-async function loadTimelineDailyRows({
+export async function loadTimelineDailyRows({
   endDate,
   propertyIds,
   startDate,
@@ -190,7 +190,7 @@ async function loadTimelineDailyRows({
  * stored day is found even when every note is younger than the data. Null
  * without a GSC property.
  */
-async function loadPropertyClicksByDay({
+export async function loadPropertyClicksByDay({
   propertyIds,
   startDate,
   today,

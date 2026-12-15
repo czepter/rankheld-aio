@@ -9,6 +9,7 @@ import type {
   UpdateAnnotationInput,
 } from "#server/services/annotations/types";
 import { ServiceError } from "#server/services/errors";
+import { normalizeMeasureLinks } from "#server/services/measures/presentation";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 
 /**
@@ -62,8 +63,21 @@ export async function updateProjectAnnotation(
   input: UpdateAnnotationInput,
 ): Promise<AnnotationResponse> {
   const project = await requireOwnedProject(userId, projectCuid);
-  const keywords = normalizeAnnotationLinks(input.keywords);
-  const pages = normalizeAnnotationLinks(input.pages);
+  const current = await annotationRepo.findByCuidProjectUser(
+    project.id,
+    userId,
+    annotationCuid,
+  );
+  if (!current) throw new ServiceError(404, "Annotation not found");
+
+  /* A measure keeps its links whole: a page url can hold a comma, which the
+     note normaliser would cut in two. */
+  const normalize =
+    current.kind === "measure"
+      ? normalizeMeasureLinks
+      : normalizeAnnotationLinks;
+  const keywords = normalize(input.keywords);
+  const pages = normalize(input.pages);
 
   const annotation = await annotationRepo.updateWithLinks(
     {

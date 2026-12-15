@@ -48,7 +48,10 @@ const columns = computed(() =>
           :note="item.note"
           :selectable="pickable(item)"
           :selected="item.metric !== undefined && item.metric === selected"
-          :select-label="t('detail.kpi.showInChart', { label: item.label })"
+          :select-label="
+            item.selectLabel ??
+            t('detail.kpi.showInChart', { label: item.label })
+          "
           @select="toggle(item.metric)"
         >
           <RhKpiChart

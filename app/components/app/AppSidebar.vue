@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isNavGroupOpen } from "~/composables/useAppNav";
+import { isNavGroupOpen, type NavItem } from "~/composables/useAppNav";
 import { displayDomain } from "~/utils/prototype-format";
 
 /* A link was chosen. The drawer closes on it. */
@@ -25,24 +25,32 @@ const {
 
 const eventCount = useOnpageEventCount(projectId);
 const recommendationCount = useRecommendationCount(projectId);
+const measureCount = useMeasureCount(projectId);
 /* Nothing to do shows no number rather than a zero. */
-const badgeText = (badge: "onpageEvents" | "recommendations" | undefined) => {
+const badgeText = (badge: NavItem["badge"]) => {
   const count =
     badge === "onpageEvents"
       ? eventCount.value
       : badge === "recommendations"
         ? recommendationCount.value
-        : null;
+        : badge === "measures"
+          ? measureCount.value
+          : null;
   if (count === null) return null;
-  if (badge === "recommendations" && count === 0) return null;
+  if ((badge === "recommendations" || badge === "measures") && count === 0) {
+    return null;
+  }
   return count.toLocaleString(locale.value);
 };
 
-/* A folded group still shows the count of the item inside it that has one. */
-const groupBadge = (group: {
-  items: { badge?: "onpageEvents" | "recommendations" }[];
-}) =>
-  group.items.map((item) => badgeText(item.badge)).find((text) => text) ?? null;
+/* A folded group still shows the count of the item inside it that has one.
+   The measures count stays on its own item: the group keeps the number of
+   recommendations. */
+const groupBadge = (group: { items: Pick<NavItem, "badge">[] }) =>
+  group.items
+    .filter((item) => item.badge !== "measures")
+    .map((item) => badgeText(item.badge))
+    .find((text) => text) ?? null;
 
 const currentProject = computed(() =>
   projectId.value

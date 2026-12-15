@@ -89,6 +89,18 @@ describe("AppSidebar one-level nav", () => {
     );
   });
 
+  it("shows the measures count on its own item, hidden at zero, not on the folded group", () => {
+    expect(source).toContain('badge: "measures"');
+    expect(sidebar).toContain("useMeasureCount(projectId)");
+    expect(sidebar).toContain(
+      '(badge === "recommendations" || badge === "measures") && count === 0',
+    );
+    expect(sidebar).toContain('item.badge !== "measures"');
+    expect(read("../../composables/useMeasureCount.ts")).toContain(
+      "/measures/count",
+    );
+  });
+
   it("links onpage items under the onpage folder", () => {
     for (const path of [
       "/onpage/events",
