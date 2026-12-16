@@ -24,7 +24,6 @@ const emit = defineEmits<{ measured: [lastMeasuredAt: string | null] }>();
 
 /* In the page, because the export button in the header needs them. */
 const search = defineModel<string>("search", { required: true });
-const device = defineModel<string>("device", { required: true });
 const location = defineModel<string>("location", { required: true });
 const group = defineModel<string>("group", { required: true });
 const sort = defineModel<string>("sort", { required: true });
@@ -33,18 +32,18 @@ const { t, locale } = useI18n();
 
 const listQuery = computed(() => {
   const params = new URLSearchParams({ sort: sort.value });
-  if (device.value) params.set("device", device.value);
   if (location.value) params.set("location", location.value);
   if (group.value) params.set("group", group.value);
   return params.toString();
 });
 
-const { data, status, refresh } =
-  await useSectionResource<SerpOpportunitiesResponse>(
-    props.projectId,
-    "search-console/opportunities/serp-keywords",
-    computed(() => `${listQuery.value}&limit=${PAGE_SIZE}&offset=0`),
-  );
+/* Not awaited: an async setup leaves a blank placeholder in the tab until the
+   answer is in, the skeleton below is the loading state. */
+const { data, status, refresh } = useSectionResource<SerpOpportunitiesResponse>(
+  props.projectId,
+  "search-console/opportunities/serp-keywords",
+  computed(() => `${listQuery.value}&limit=${PAGE_SIZE}&offset=0`),
+);
 const state = computed(() => sectionState(status.value, data.value));
 
 const more = ref<SerpOpportunityRow[]>([]);
@@ -115,10 +114,6 @@ async function open(row: SerpOpportunityRow) {
 
 /* ── Filters ─────────────────────────────────────────────────────────── */
 
-const deviceOptions = computed(() => [
-  { value: "desktop", label: t("chances.serp.desktop") },
-  { value: "mobile", label: t("chances.serp.mobile") },
-]);
 const locationOptions = computed(() =>
   (data.value?.locations ?? []).map((entry) => ({
     value: String(entry.code),
@@ -138,9 +133,7 @@ const sortOptions = computed(() =>
   })),
 );
 
-const filtered = computed(
-  () => !!(device.value || location.value || group.value),
-);
+const filtered = computed(() => !!(location.value || group.value));
 const nothingTracked = computed(
   () => !!data.value && data.value.trackedTotal === 0,
 );
@@ -192,12 +185,6 @@ const positionOf = (value: StrikingDistanceSerpDevice | null) =>
             :label="$t('chances.serp.filterKeywords')"
           />
           <AppFilterSelect
-            v-model="device"
-            :label="$t('chances.serp.device.label')"
-            :all-label="$t('chances.serp.device.all')"
-            :options="deviceOptions"
-          />
-          <AppFilterSelect
             v-if="locationOptions.length > 1 || location"
             v-model="location"
             :label="$t('chances.serp.location.label')"
@@ -235,7 +222,7 @@ const positionOf = (value: StrikingDistanceSerpDevice | null) =>
           :class="detailOpen ? 'hidden xl:block' : ''"
         >
           <div
-            class="hidden grid-cols-[minmax(0,1fr)_88px_72px_72px_80px_130px] gap-x-4 border-b border-line px-5 py-2.5 text-[13px] text-fg-2 md:grid"
+            class="hidden grid-cols-[minmax(0,1fr)_88px_72px_80px_130px] gap-x-4 border-b border-line px-5 py-2.5 text-[13px] text-fg-2 md:grid"
           >
             <span>{{ $t("chances.serp.columns.keyword") }}</span>
             <span class="text-right">{{
@@ -243,9 +230,6 @@ const positionOf = (value: StrikingDistanceSerpDevice | null) =>
             }}</span>
             <span class="text-right">{{
               $t("chances.serp.columns.desktop")
-            }}</span>
-            <span class="text-right">{{
-              $t("chances.serp.columns.mobile")
             }}</span>
             <span>{{ $t("chances.serp.columns.trend") }}</span>
             <span>{{ $t("chances.score") }}</span>
@@ -258,7 +242,7 @@ const positionOf = (value: StrikingDistanceSerpDevice | null) =>
             >
               <button
                 type="button"
-                class="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 px-5 py-3 text-left transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:grid-cols-[minmax(0,1fr)_88px_72px_72px_80px_130px]"
+                class="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 px-5 py-3 text-left transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:grid-cols-[minmax(0,1fr)_88px_72px_80px_130px]"
                 :class="selected?.key === row.key ? 'xl:bg-hover' : ''"
                 :aria-current="selected?.key === row.key ? 'true' : undefined"
                 @click="open(row)"
@@ -277,16 +261,6 @@ const positionOf = (value: StrikingDistanceSerpDevice | null) =>
                       {{ $t("chances.serp.desktop") }}
                       {{ positionOf(row.desktop) }}
                     </template>
-                    <template v-if="positionOf(row.mobile) !== null">
-                      <span
-                        v-if="positionOf(row.desktop) !== null"
-                        aria-hidden="true"
-                      >
-                        ·
-                      </span>
-                      {{ $t("chances.serp.mobile") }}
-                      {{ positionOf(row.mobile) }}
-                    </template>
                   </span>
                 </span>
                 <span class="hidden text-right text-sm tabular-nums md:block">
@@ -295,23 +269,16 @@ const positionOf = (value: StrikingDistanceSerpDevice | null) =>
                   }}</template>
                   <span v-else class="text-fg-3">–</span>
                 </span>
-                <span
-                  v-for="entry in [
-                    { key: 'desktop', value: row.desktop },
-                    { key: 'mobile', value: row.mobile },
-                  ]"
-                  :key="entry.key"
-                  class="hidden text-right text-sm tabular-nums md:block"
-                >
-                  <template v-if="entry.value">
+                <span class="hidden text-right text-sm tabular-nums md:block">
+                  <template v-if="row.desktop">
                     <span class="block">{{
-                      positionOf(entry.value) ?? $t("chances.serp.pending")
+                      positionOf(row.desktop) ?? $t("chances.serp.pending")
                     }}</span>
                     <span
-                      v-if="changeOf(entry.value)"
+                      v-if="changeOf(row.desktop)"
                       class="block text-[12.5px]"
-                      :class="CHANGE_CLASS[changeOf(entry.value)!.tone]"
-                      >{{ changeOf(entry.value)!.text }}</span
+                      :class="CHANGE_CLASS[changeOf(row.desktop)!.tone]"
+                      >{{ changeOf(row.desktop)!.text }}</span
                     >
                   </template>
                   <span v-else class="text-fg-3">–</span>

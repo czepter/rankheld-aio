@@ -25,8 +25,10 @@ const listQuery = computed(() =>
   mapping.value === "missing" ? "valueMissing=true" : "valueMissing=false",
 );
 
+/* Not awaited: an async setup leaves a blank placeholder in the tab until the
+   answer is in, the skeleton below is the loading state. */
 const { data, status, refresh } =
-  await useSectionResource<SearchOpportunitiesResponse>(
+  useSectionResource<SearchOpportunitiesResponse>(
     props.projectId,
     "search-console/page-opportunities",
     computed(() => `${listQuery.value}&limit=${PAGE_SIZE}&offset=0`),
