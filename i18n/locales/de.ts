@@ -4070,7 +4070,6 @@ export default {
     serp: {
       column: "SERP heute",
       track: "Tracken",
-      trackMobile: "Mobil tracken",
       trackDesktop: "Desktop tracken",
       pending: "ausstehend",
       title: "SERP-Tracking",
@@ -4092,7 +4091,6 @@ export default {
       gsc: "Search Console",
       noImpressions: "Keine Impressionen im Zeitraum",
       filterKeywords: "Keyword filtern",
-      device: { label: "Gerät", all: "Alle" },
       location: { label: "Standort", all: "Alle" },
       group: { label: "Gruppe", all: "Alle" },
       sort: { score: "Score", volume: "Suchvolumen", position: "Position" },
@@ -4100,7 +4098,6 @@ export default {
         keyword: "Keyword",
         volume: "Suchvolumen",
         desktop: "Desktop",
-        mobile: "Mobil",
         trend: "Trend",
       },
       rankAmong: "Platz unter allen getrackten Keywords",

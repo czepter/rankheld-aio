@@ -318,10 +318,12 @@ export async function getStrikingDistanceQueryDetail(
         tracked,
         queryText,
         window,
-        market && {
-          locationCode: market.locationCode,
-          languageCode: market.languageCode,
-        },
+        market
+          ? {
+              locationCode: market.locationCode,
+              languageCode: market.languageCode,
+            }
+          : null,
       ),
     ]);
   });

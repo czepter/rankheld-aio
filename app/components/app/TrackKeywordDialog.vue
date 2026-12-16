@@ -73,7 +73,8 @@ const shownFrequency = computed(
 const serpDefaultsHeaders = import.meta.server
   ? useRequestHeaders(["cookie"])
   : undefined;
-const { data: serpDefaults } = await useAsyncData(
+/* Not awaited: the button must not appear a moment late. */
+const { data: serpDefaults } = useAsyncData(
   `serp-defaults:${props.projectId}`,
   () =>
     $fetch<{

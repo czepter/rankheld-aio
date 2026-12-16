@@ -444,7 +444,7 @@ describe("getStrikingDistanceQueryDetail", () => {
       { id: 1, domain: "x.test" },
       "alpha",
       { startDate: "2026-10-11", endDate: "2026-11-07" },
-      undefined,
+      null,
     );
     expect(detail.serpPositions).toEqual({
       desktop: [{ date: "2026-11-07", position: 6 }],

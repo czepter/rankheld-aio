@@ -76,14 +76,15 @@ export function trendOfMarket(
 
 /**
  * The SERP position of every measured day in the window, per device of the
- * keyword. A device the project does not track is null. With a market given,
- * only that location and language count.
+ * keyword. A device the project does not track is null. The market is
+ * required: a keyword tracked in several markets has a line per market, so
+ * the caller says which one, or `null` for "whichever is tracked".
  */
 export async function serpPositionsOf(
   project: TrackedProject,
   keyword: string,
   window: { startDate: string; endDate: string },
-  market?: { locationCode: number; languageCode: string },
+  market: { locationCode: number; languageCode: string } | null,
 ): Promise<StrikingDistanceSerpPositions> {
   const units = await trackedKeywordRepo.listActiveUnitsByNormalizedKeyword(
     project.id,

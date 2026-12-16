@@ -56,7 +56,7 @@ const render = async (props: Record<string, unknown>, list: object) =>
       {
         globals: {
           useRhListLabels: () => ({}),
-          useSectionResource: async () => ({
+          useSectionResource: () => ({
             data: vue.ref(list),
             status: vue.ref("success"),
             refresh: async () => {},

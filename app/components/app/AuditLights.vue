@@ -33,7 +33,8 @@ const labels = useRhListLabels();
 const projectId = props.projectId;
 const base = `/api/projects/${encodeURIComponent(projectId)}`;
 
-const check = await useSectionResource<WebsiteCheckList>(
+/* Not awaited: an async setup leaves the tab blank until the answer is in. */
+const check = useSectionResource<WebsiteCheckList>(
   projectId,
   "website-check/list",
 );
