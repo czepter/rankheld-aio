@@ -236,7 +236,7 @@ const gridColumns =
       }}
     </p>
 
-    <div class="mt-3.5">
+    <div class="mt-4">
       <AppChanceSkeleton v-if="state === 'loading'" />
       <AppChanceState
         v-else-if="state === 'failed' || !data"
