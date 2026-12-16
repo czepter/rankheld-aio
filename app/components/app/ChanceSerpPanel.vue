@@ -159,6 +159,8 @@ defineExpose({
       :rank-heading="$t('chances.serp.rankAmong')"
     />
 
+    <AppChancePageFacts :project-id="projectId" :url="row.rankingUrl" />
+
     <h3 class="mt-7 text-[13.5px] font-medium text-fg-2">
       {{ $t("chances.serp.positionPerDay") }}
     </h3>

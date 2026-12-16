@@ -518,6 +518,88 @@ describe("Striking Distance, Suchanfrage-Panel und Tracking", () => {
   });
 });
 
+const facts = (overrides: Record<string, unknown> = {}) => ({
+  page: { cuid: "pg1", url: "https://beispiel.de/preise/" },
+  onpage: {
+    startedAt: "2026-12-10T05:00:00Z",
+    title: "Preise Fotograf Jena",
+    metaDescription: null,
+    h1: "Unsere Preise",
+    checked: 12,
+    open: [
+      { checkId: "title-length", state: "red" },
+      { checkId: "meta-description", state: "yellow" },
+    ],
+  },
+  lighthouse: [
+    {
+      device: "desktop",
+      capturedAt: "2026-12-10T05:00:00Z",
+      performance: 91.4,
+      lcp: 1.84,
+      cls: 0.02,
+      tbt: 120,
+      lcpRating: "good",
+      clsRating: "good",
+    },
+  ],
+  googleIndex: {
+    checkedAt: "2026-12-11T05:00:00Z",
+    indexed: true,
+    coverageState: "Submitted and indexed",
+    lastCrawlTime: "2026-12-09T05:00:00Z",
+  },
+  keywords: [
+    { id: "tk9", keyword: "fotograf jena preise", position: 7, change: 2 },
+  ],
+  ...overrides,
+});
+
+const factsPanel = (data: unknown, locale: "de" | "en" = "de") =>
+  renderChance(
+    "ChancePagePanel",
+    {
+      projectId: "p1",
+      row: pages().rows[0],
+      basis: "engagement_rate",
+      domain: "beispiel.de",
+    },
+    { "page-facts": answered(data) },
+    locale,
+  );
+
+describe("Striking Distance, Seiten-Panel mit Seitendaten", () => {
+  it("shows audit, Lighthouse, Google index and tracked keywords", async () => {
+    const html = await factsPanel(facts());
+    expect(html).toContain("Die Seite");
+    expect(html).toContain("2 von 12 Checks offen");
+    expect(html).toContain("Preise Fotograf Jena");
+    expect(html).toContain("Unsere Preise");
+    expect(html).toContain("Meta-Beschreibung");
+    expect(html).toContain("Score 91");
+    expect(html).toContain("1,8 s");
+    expect(html).toContain("Gesendet und indexiert");
+    expect(html).toContain("fotograf jena preise");
+    expect(html).toContain("/project/p1/serp-tracking/rankings/tk9");
+  });
+
+  it("says what is missing instead of leaving a gap", async () => {
+    const html = await factsPanel(
+      facts({ onpage: null, lighthouse: [], googleIndex: null, keywords: [] }),
+    );
+    expect(html).toContain("Nicht im letzten Audit");
+    expect(html).toContain("Nicht gemessen");
+    expect(html).toContain("Nicht geprüft");
+    expect(html).not.toContain("Getrackt");
+  });
+
+  it("is English without German leftovers", async () => {
+    const html = await factsPanel(facts(), "en");
+    expect(html).toContain("2 of 12 checks open");
+    expect(germanLeftovers(html)).toEqual([]);
+  });
+});
+
 const pagePanel = (tracked: string[] | null) =>
   renderChance(
     "ChancePagePanel",

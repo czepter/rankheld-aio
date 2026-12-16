@@ -75,6 +75,11 @@ const series = computed(() => [
     : []),
 ]);
 
+/* The page that ranks: the tracked one, else the one with most of the clicks. */
+const factsUrl = computed(
+  () => props.row.serp?.rankingUrl ?? data.value?.pages[0]?.url ?? null,
+);
+
 const hasPositions = computed(() =>
   series.value.some((line) =>
     line.points.some((point) => point.value !== null),
@@ -158,6 +163,8 @@ defineExpose({
       :parts="parts"
       :rank-heading="$t('chances.rankAmongQueries')"
     />
+
+    <AppChancePageFacts :project-id="projectId" :url="factsUrl" />
 
     <h3 class="mt-7 text-[13.5px] font-medium text-fg-2">
       {{
