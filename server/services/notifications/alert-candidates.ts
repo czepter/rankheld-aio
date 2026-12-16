@@ -26,6 +26,13 @@ export type AlertCandidate = {
    * decision is `evaluate`; otherwise the listing's pair, and not used.
    */
   dto: TrackedKeywordDto;
+  /**
+   * Own ranks (null: not found) of the eligible rows up to and including the
+   * decision's current measurement, newest first. Empty unless the decision is
+   * `evaluate`. Ineligible days are left out: a `partial` row's missing rank
+   * is a shallow fetch, not a loss, and would read as a jump.
+   */
+  history: (number | null)[];
 };
 
 /** Measurement statuses whose ranking row may be compared. */
@@ -45,6 +52,7 @@ export async function loadAlertCandidates(
   const runDay = now.toISOString().slice(0, 10);
   const sinceDate = subtractDaysIso(runDay, ALERT_LOOKBACK_DAYS);
   const decisions = new Map<number, AlertDecision<AlertRankingRow>>();
+  const histories = new Map<number, (number | null)[]>();
 
   const built = await buildTrackedKeywordDtos(projectId, domain, {
     sinceDate,
@@ -82,6 +90,15 @@ export async function loadAlertCandidates(
           now,
         });
         decisions.set(tracked.id, decision);
+        if (decision.kind === "evaluate") {
+          const currentDate = decision.current.date;
+          histories.set(
+            tracked.id,
+            rows
+              .filter((row) => row.eligible && row.date <= currentDate)
+              .map((row) => row.own.rank),
+          );
+        }
         return decision.kind === "evaluate"
           ? { current: decision.current, previous: decision.baseline }
           : pickLatestTwo(rowsNewestFirst, tracked);
@@ -94,5 +111,6 @@ export async function loadAlertCandidates(
     trackedKeywordId: tracked.id,
     decision: decisions.get(tracked.id) ?? { kind: "none" },
     dto,
+    history: histories.get(tracked.id) ?? [],
   }));
 }

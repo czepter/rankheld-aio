@@ -206,11 +206,14 @@ export function alertRow({
   types,
   keyword,
   detail,
+  note,
   right,
 }: {
   types: readonly { label: string; tone: AlertTone }[];
   keyword: string;
   detail: string;
+  /** An extra line under the detail, same size; omitted rows carry no markup for it. */
+  note?: string;
   right: string;
 }): string {
   const primary = TONE_COLORS[types[0]?.tone ?? "down"];
@@ -228,7 +231,12 @@ export function alertRow({
               <td style="padding:14px 16px 14px 16px">
                 <div style="font-size:0;line-height:0">${chips}</div>
                 <div style="margin-top:4px;font-size:15px;font-weight:600;color:${COLORS.ink}">${esc(keyword)}</div>
-                <div style="margin-top:3px;font-size:12px;color:${COLORS.body}">${esc(detail)}</div>
+                <div style="margin-top:3px;font-size:12px;color:${COLORS.body}">${esc(detail)}</div>${
+                  note
+                    ? `
+                <div style="margin-top:3px;font-size:12px;color:${COLORS.body}">${esc(note)}</div>`
+                    : ""
+                }
               </td>
               <td align="right" valign="middle" style="padding:14px 16px 14px 0;white-space:nowrap;font-family:${MONO};font-size:16px;font-weight:500;color:${primary.fg}">${esc(right)}</td>
             </tr>

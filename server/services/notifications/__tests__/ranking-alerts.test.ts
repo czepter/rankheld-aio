@@ -6,6 +6,7 @@ import {
   MAX_ALERTS_PER_EMAIL,
   detectKeywordAlerts,
   detectProjectAlerts,
+  detectVolatility,
 } from "#server/services/notifications/alert-rules";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 
@@ -60,7 +61,12 @@ const alertsFor = (k: TrackedKeywordDto) => detectKeywordAlerts(k, MEASURED_ON);
 const evaluated = (k: TrackedKeywordDto) => ({
   keyword: k,
   measuredOn: MEASURED_ON,
+  history: [],
 });
+
+/** The rule reads history newest first; the series below are written oldest first. */
+const newestFirst = (oldestFirst: readonly (number | null)[]) =>
+  [...oldestFirst].reverse();
 
 /** One tracked competitor listed ahead of (or behind) us on today's SERP. */
 function competitors({
@@ -283,5 +289,164 @@ describe("detectProjectAlerts", () => {
     expect(detectProjectAlerts(many.map(evaluated))).toHaveLength(
       MAX_ALERTS_PER_EMAIL,
     );
+  });
+});
+
+describe("re-entering the top 10 or top 3", () => {
+  it("says back in top 10 when a measurement before the current one was already in it", () => {
+    // 3, 6, 6, 6, 6, 7, 5, 13, 17, 9: it left on the 13 and is back on the 9.
+    const alerts = detectKeywordAlerts(
+      keyword({ position: 9, previousPosition: 17 }),
+      MEASURED_ON,
+      newestFirst([null, 3, 6, 6, 6, 6, 7, 5, 13, 17, 9]),
+    );
+    expect(alerts.map((a) => a.kind)).toEqual(["reentered_top10"]);
+  });
+
+  it("keeps new in top 10 when the history never reached it", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({ position: 9, previousPosition: 17 }),
+      MEASURED_ON,
+      newestFirst([null, null, 40, 25, 17, 9]),
+    );
+    expect(alerts.map((a) => a.kind)).toEqual(["entered_top10"]);
+  });
+
+  it("does not count the current measurement as an earlier visit", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({ position: 9, previousPosition: 17 }),
+      MEASURED_ON,
+      [9, 17],
+    );
+    expect(alerts.map((a) => a.kind)).toEqual(["entered_top10"]);
+  });
+
+  it("says back in top 3 only for an earlier top 3, not for an earlier top 10", () => {
+    const k = keyword({ position: 2, previousPosition: 8 });
+    expect(
+      detectKeywordAlerts(k, MEASURED_ON, [2, 8, 3, 9]).map((a) => a.kind),
+    ).toEqual(["reentered_top3"]);
+    expect(
+      detectKeywordAlerts(k, MEASURED_ON, [2, 8, 6, 9]).map((a) => a.kind),
+    ).toEqual(["entered_top3"]);
+  });
+
+  it("ranks it with the entered kinds", () => {
+    const keywords = [
+      keyword({ id: "a", keyword: "gain", position: 2, previousPosition: 14 }),
+      keyword({ id: "b", keyword: "back", position: 9, previousPosition: 17 }),
+    ].map((k, i) => ({
+      ...evaluated(k),
+      history: i === 1 ? [9, 17, 4] : [],
+    }));
+    expect(detectProjectAlerts(keywords).map((a) => a.kind)).toEqual([
+      "entered_top3",
+      "reentered_top10",
+    ]);
+  });
+});
+
+describe("detectVolatility", () => {
+  const volatility = (series: readonly (number | null)[]) =>
+    detectVolatility(newestFirst(series));
+
+  it("flags the keyword of the reported mail", () => {
+    expect(volatility([3, 6, 6, 6, 6, 7, 5, 13, 17, 9])).toEqual({
+      best: 3,
+      worst: 17,
+      unranked: false,
+      measurements: 10,
+    });
+  });
+
+  it("flags a keyword that swings across the whole range", () => {
+    expect(volatility([46, 17, 18, 18, 16, 15, 17, 16, 21, 14])).toMatchObject({
+      best: 14,
+      worst: 46,
+    });
+  });
+
+  it("flags a keyword that keeps dropping out and coming back", () => {
+    expect(volatility([9, null, 9, null, 9])).toEqual({
+      best: 9,
+      worst: 9,
+      unranked: true,
+      measurements: 5,
+    });
+  });
+
+  it("does not flag a keyword that wobbles inside a narrow band", () => {
+    expect(volatility([null, 13, 15, 13, 14, 15, 17, 9, 14, 15])).toBeNull();
+  });
+
+  it("does not flag a one-day blip", () => {
+    expect(volatility([5, 5, 5, 18, 5])).toBeNull();
+    expect(volatility([4, 4, 4, 4, 17])).toBeNull();
+  });
+
+  it("does not flag a steady climb", () => {
+    expect(volatility([40, 34, 28, 22, 16, 9])).toBeNull();
+  });
+
+  it("does not flag a single drop", () => {
+    expect(volatility([5, 5, 6, 6, 25, 26])).toBeNull();
+  });
+
+  it("only looks at the newest ten measurements", () => {
+    const old = [3, 30, 3, 30, 3, 30];
+    const calm = [12, 12, 13, 12, 12, 13, 12, 12, 13, 12];
+    expect(volatility([...old, ...calm])).toBeNull();
+  });
+
+  it("is null without any history", () => {
+    expect(detectVolatility([])).toBeNull();
+  });
+});
+
+describe("volatility on the alert row", () => {
+  it("rides on every kind, lost and overtaken included", () => {
+    const history = newestFirst([3, 6, 6, 6, 6, 7, 5, 13, 17, 9]);
+    const gain = detectKeywordAlerts(
+      keyword({ position: 9, previousPosition: 30 }),
+      MEASURED_ON,
+      history,
+    );
+    expect(gain[0]).toMatchObject({
+      kind: "reentered_top10",
+      volatility: { best: 3, worst: 17, unranked: false, measurements: 10 },
+    });
+
+    const lost = detectKeywordAlerts(
+      keyword({ position: null, previousPosition: 7 }),
+      MEASURED_ON,
+      newestFirst([3, 17, 3, 17, 3, 17, 7, null]),
+    );
+    expect(lost[0]).toMatchObject({
+      kind: "lost",
+      volatility: expect.anything(),
+    });
+
+    const overtaken = detectKeywordAlerts(
+      keyword({
+        position: 6,
+        previousPosition: 5,
+        competitors: competitors({ rank: 4, wasAhead: false }),
+      }),
+      MEASURED_ON,
+      newestFirst([3, 17, 3, 17, 3, 17, 5, 6]),
+    );
+    expect(overtaken[0]).toMatchObject({
+      kind: "overtaken",
+      volatility: expect.anything(),
+    });
+  });
+
+  it("leaves the field off a calm keyword", () => {
+    const [alert] = detectKeywordAlerts(
+      keyword({ position: 17, previousPosition: 4 }),
+      MEASURED_ON,
+      newestFirst([4, 4, 4, 17]),
+    );
+    expect(alert).not.toHaveProperty("volatility");
   });
 });

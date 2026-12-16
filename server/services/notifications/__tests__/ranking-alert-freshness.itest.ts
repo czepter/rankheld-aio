@@ -209,4 +209,77 @@ describeIntegration("ranking alert freshness", () => {
       expect(await markerOf(tracking.id)).toBe("2026-11-02");
     });
   });
+  // The nightly mail that said "Neu in Top 10" for a keyword that had been in
+  // the top 10 three days earlier, and never mentioned that it jumps around.
+  it("mails a return to the top 10 with the keyword's volatility", async () => {
+    await withCleanDb(async () => {
+      const { owner, project, unit, tracking } = await setup();
+      await db
+        .update(trackedKeywords)
+        .set({ alertEvaluatedThrough: "2026-12-14" })
+        .where(eq(trackedKeywords.id, tracking.id));
+      const series = [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        3,
+        6,
+        6,
+        6,
+        6,
+        7,
+        5,
+        13,
+        17,
+        9,
+      ];
+      for (const [i, rank] of series.entries()) {
+        const date = new Date(Date.UTC(2026, 10, 29 + i))
+          .toISOString()
+          .slice(0, 10);
+        await makeSerpRanking({
+          serpKeywordId: unit.id,
+          date,
+          items: rank === null ? [] : [own(rank)],
+          fetchedAt: new Date(`${date}T04:00:00.000Z`),
+        });
+      }
+
+      const sent: RankingAlertProps[] = [];
+      await runRankingAlertsForProject(
+        {
+          projectId: project.id,
+          projectCuid: project.cuid,
+          projectName: DOMAIN,
+          rootUrl: `https://${DOMAIN}/`,
+          ownerEmail: `${owner.id}@example.com`,
+          ownerName: "Owner",
+          ownerLocale: "de",
+        },
+        {
+          now: () => new Date("2026-12-15T06:15:00.000Z"),
+          reserve: async () => true,
+          release: async () => {},
+          send: (async ({ props }: { props: RankingAlertProps }) => {
+            sent.push(props);
+          }) as never,
+        },
+      );
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.alerts).toEqual([
+        expect.objectContaining({
+          kind: "reentered_top10",
+          previousPosition: 17,
+          position: 9,
+          measuredOn: "2026-12-15",
+          volatility: { best: 3, worst: 17, unranked: false, measurements: 10 },
+        }),
+      ]);
+    });
+  });
 });
