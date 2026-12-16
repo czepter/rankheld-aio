@@ -444,11 +444,63 @@ describe("getStrikingDistanceQueryDetail", () => {
       { id: 1, domain: "x.test" },
       "alpha",
       { startDate: "2026-10-11", endDate: "2026-11-07" },
+      undefined,
     );
     expect(detail.serpPositions).toEqual({
       desktop: [{ date: "2026-11-07", position: 6 }],
       mobile: null,
     });
+  });
+
+  it("draws the line of the market the list row shows", async () => {
+    const device = (id: string, measured: string) => ({
+      id,
+      keyword: "Alpha",
+      device: "desktop" as const,
+      locationCode: 0,
+      locationName: null,
+      languageCode: "de",
+      position: 6,
+      previousPosition: 6,
+      change: 0,
+      pending: false,
+      searchVolume: 70,
+      rankingUrl: null,
+      rankingPage: null,
+      fetchFrequency: "high" as const,
+      lastMeasuredAt: measured,
+      groupId: null,
+      groupName: null,
+      active: true,
+    });
+    const market = (locationCode: number, measured: string) => ({
+      key: `alpha|${locationCode}|de`,
+      normalizedKeyword: "alpha",
+      keyword: "Alpha",
+      locationCode,
+      locationName: null,
+      languageCode: "de",
+      groupId: null,
+      groupName: null,
+      desktop: { ...device(`alpha-${locationCode}`, measured), locationCode },
+      mobile: null,
+    });
+    mocks.loadTrackedMarkets.mockResolvedValue({
+      markets: [
+        market(1004988, "2026-11-06T05:00:00.000Z"),
+        market(2276, "2026-11-09T05:00:00.000Z"),
+      ],
+      rankingRows: new Map(),
+    });
+
+    await getStrikingDistanceQueryDetail("u1", "p1", "Alpha", NO_RANGE, TODAY);
+
+    expect(mocks.serpPositionsOf).toHaveBeenCalledWith(
+      { id: 1, domain: "x.test" },
+      "Alpha",
+      { startDate: "2026-10-11", endDate: "2026-11-07" },
+      { locationCode: 2276, languageCode: "de" },
+    );
   });
 });
 
