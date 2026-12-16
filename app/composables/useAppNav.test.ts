@@ -226,6 +226,7 @@ describe("useAppNav German output", () => {
           ["Keywords", "/project/p/research/keywords"],
           ["Gespeicherte Keywords", "/project/p/research/saved-keywords"],
           ["SERP-Vorschau", "/project/p/research/serp-preview"],
+          ["Fragen", "/project/p/research/questions"],
           ["Domain", "/project/p/research/domain"],
           ["Wettbewerber", "/project/p/research/competitors"],
           ["Keyword-Lücke", "/project/p/research/keyword-gap"],

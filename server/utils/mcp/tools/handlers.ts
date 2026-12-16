@@ -18,7 +18,8 @@ import {
 import { applyKeywordTargetChange } from "#server/services/performance/keyword-target-change";
 import { getProjectRecommendations } from "#server/services/recommendations/report";
 import { getSerpKeywordHistoryForMcp } from "#server/services/serp/mcp-history";
-import { fetchPaaForMcp } from "#server/services/serp/paa-live";
+import { fetchPaaLookup } from "#server/services/serp/paa-live";
+import { listPaaLookups } from "#server/services/serp/paa-lookups";
 import { listPaaQuestionsForMcp } from "#server/services/serp/paa-questions";
 import {
   addSerpKeywordsForMcp,
@@ -198,8 +199,15 @@ export function createRankheldMcpToolHandlers() {
         auth,
         { listPaaQuestionsForUser: listPaaQuestionsForMcp },
       ),
+    rankheld_list_paa_lookups: ({ input, auth }: ToolHandlerInput) =>
+      listPaaLookups({
+        userId: auth.userId,
+        projectCuid: input.project_cuid as string,
+        searchCuid: input.search_cuid as string | undefined,
+        limit: (input.limit as number | undefined) ?? 100,
+      }),
     rankheld_fetch_paa: ({ input, auth }: ToolHandlerInput) =>
-      fetchPaaForMcp({
+      fetchPaaLookup({
         userId: auth.userId,
         projectCuid: input.project_cuid as string,
         keyword: input.keyword as string,

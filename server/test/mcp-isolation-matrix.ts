@@ -39,6 +39,7 @@ import {
   makeMcpProjectContext,
   makePage,
   makeProject,
+  makeResearchSearch,
   makeSerpKeyword,
   makeSyncEvent,
   makeTrackedKeyword,
@@ -155,6 +156,20 @@ async function seedProject(userId: string, label: string): Promise<Tenant> {
     annotationId: annotation.id,
     page: `${rootUrl}/landing`,
   });
+  const researchSearch = await makeResearchSearch({
+    projectId: project.id,
+    userId,
+    cuid: `iso-research-search-${label}`,
+    kind: "paa",
+    params: {
+      keyword: text,
+      locationCode: 2276,
+      languageCode: "de",
+      device: "desktop",
+      clickDepth: 4,
+    },
+    label: text,
+  });
   await seedAnalytics(project.id, userId, label);
   await makeSyncEvent({
     projectId: project.id,
@@ -176,6 +191,7 @@ async function seedProject(userId: string, label: string): Promise<Tenant> {
       tracked_keyword: tracked.cuid,
       keyword_query: query.cuid,
       page: page.cuid,
+      research_search: researchSearch.cuid,
     },
   };
 }

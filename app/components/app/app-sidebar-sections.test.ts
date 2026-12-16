@@ -44,6 +44,7 @@ describe("AppSidebar one-level nav", () => {
       "keywords",
       "saved-keywords",
       "serp-preview",
+      "questions",
       "domain",
       "competitors",
       "keyword-gap",

@@ -155,6 +155,10 @@ export const useAppNav = () => {
           label: t("nav.research.serpPreview"),
         },
         {
+          to: localePath(`${projectBase.value}/research/questions`),
+          label: t("nav.research.questions"),
+        },
+        {
           to: localePath(`${projectBase.value}/research/domain`),
           label: t("nav.research.domain"),
         },

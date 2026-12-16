@@ -24,6 +24,7 @@ export const ISOLATION_CHILD_KINDS: readonly McpChildKind[] = [
   "tracked_keyword",
   "keyword_query",
   "page",
+  "research_search",
 ];
 
 export type IsolationFixture = {
@@ -57,6 +58,12 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
     input: (ids) => ({
       project_cuid: ids.project,
       tracked_keyword_cuid: ids.children.tracked_keyword,
+    }),
+  },
+  rankheld_list_paa_lookups: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      search_cuid: ids.children.research_search,
     }),
   },
   rankheld_fetch_paa: {

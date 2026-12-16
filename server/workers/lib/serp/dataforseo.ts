@@ -266,7 +266,10 @@ function parseFeatureItems(
 
   // people_also_ask: one item per question. The question text is `title` of
   // the question entry; the first expanded_element source (when there is one)
-  // supplies domain/url/title, otherwise those stay null.
+  // supplies domain/url/title, otherwise those stay null. The answer text and
+  // the answer's headline of that element ride along, and any further sources
+  // are kept in `otherSources`. Google only opens questions the request asked
+  // to click (people_also_ask_click_depth), so most rows carry no source.
   if (type === "people_also_ask") {
     if (!Array.isArray(rawItem.items)) return [];
     const out: SerpFeatureItem[] = [];
@@ -274,29 +277,51 @@ function parseFeatureItems(
       if (!isRecord(question)) return;
       const questionText = asString(question.title) || null;
       const expanded = Array.isArray(question.expanded_element)
-        ? question.expanded_element
+        ? question.expanded_element.filter(isRecord)
         : [];
-      const source = expanded.find(isRecord);
-      const sourceItem = source
-        ? toFeatureItem(type, index + 1, source, blockRankAbsolute)
+      const [first, ...rest] = expanded;
+      const sourceItem = first
+        ? toFeatureItem(type, index + 1, first, blockRankAbsolute)
+        : null;
+      const description = first ? asString(first.description) || null : null;
+      const featuredTitle = first
+        ? asString(first.featured_title) || null
         : null;
       if (!sourceItem && !questionText) return;
-      out.push(
-        sourceItem
-          ? { ...sourceItem, question: questionText }
-          : {
-              type,
-              rank: index + 1,
-              domain: null,
-              url: null,
-              title: null,
-              blockRankAbsolute,
-              rating: null,
-              phone: null,
-              cid: null,
-              question: questionText,
-            },
-      );
+      const otherSources = rest.flatMap((entry) => {
+        const other = toFeatureItem(type, null, entry, blockRankAbsolute);
+        return other
+          ? [
+              {
+                domain: other.domain,
+                url: other.url,
+                title: other.title,
+                description: asString(entry.description) || null,
+                featuredTitle: asString(entry.featured_title) || null,
+              },
+            ]
+          : [];
+      });
+      const base: SerpFeatureItem = sourceItem
+        ? { ...sourceItem, question: questionText }
+        : {
+            type,
+            rank: index + 1,
+            domain: null,
+            url: null,
+            title: null,
+            blockRankAbsolute,
+            rating: null,
+            phone: null,
+            cid: null,
+            question: questionText,
+          };
+      out.push({
+        ...base,
+        ...(description ? { description } : {}),
+        ...(featuredTitle ? { featuredTitle } : {}),
+        ...(otherSources.length > 0 ? { otherSources } : {}),
+      });
     });
     return out;
   }

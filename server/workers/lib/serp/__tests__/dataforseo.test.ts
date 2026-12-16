@@ -756,6 +756,106 @@ describe("parseSerpPayload", () => {
     ]);
   });
 
+  it("keeps the answer text, its headline and further sources of an opened people_also_ask question", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                {
+                  type: "people_also_ask",
+                  rank_absolute: 4,
+                  items: [
+                    {
+                      title: "What is SEO?",
+                      expanded_element: [
+                        {
+                          type: "people_also_ask_expanded_element",
+                          url: "https://answer.com/seo",
+                          domain: "answer.com",
+                          title: "SEO explained",
+                          description: "SEO is the practice of ...",
+                          featured_title: "Search engine optimization",
+                        },
+                        {
+                          url: "https://other.com/seo",
+                          domain: "other.com",
+                          title: "More SEO",
+                          description: "Second answer",
+                        },
+                        { description: "no page named" },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.featureItems).toEqual([
+      {
+        type: "people_also_ask",
+        rank: 1,
+        domain: "answer.com",
+        url: "https://answer.com/seo",
+        title: "SEO explained",
+        blockRankAbsolute: 4,
+        rating: null,
+        phone: null,
+        cid: null,
+        question: "What is SEO?",
+        description: "SEO is the practice of ...",
+        featuredTitle: "Search engine optimization",
+        otherSources: [
+          {
+            domain: "other.com",
+            url: "https://other.com/seo",
+            title: "More SEO",
+            description: "Second answer",
+            featuredTitle: null,
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("keeps the answer text of an opened question that names no page", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                {
+                  type: "people_also_ask",
+                  items: [
+                    {
+                      title: "Why?",
+                      expanded_element: [{ description: "text only" }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.featureItems[0]).toMatchObject({
+      domain: null,
+      url: null,
+      description: "text only",
+    });
+    expect(result.featureItems[0]).not.toHaveProperty("otherSources");
+  });
+
   it("keeps a people_also_ask question whose source has neither url nor domain", () => {
     const result = parseSerpPayload({
       tasks: [

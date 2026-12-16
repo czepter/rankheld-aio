@@ -9,14 +9,19 @@ import {
   ProviderError,
 } from "#server/services/provider/errors";
 import { SpendLimitReachedError } from "#server/services/spend/errors";
-import { agreedCeiling } from "#server/services/spend/owner-amounts";
+import { ServiceError } from "#server/services/errors";
+import {
+  agreedCeiling,
+  shownEstimate,
+} from "#server/services/spend/owner-amounts";
 import { requireOwnedProject } from "#server/services/projects/ownership";
-import { isOwnSerpSource } from "~~/shared/utils/own-profiles";
 import {
   normalizeSerpKeyword,
   type SerpKeywordDevice,
 } from "~~/shared/utils/serp-keyword-normalize";
 import { projectDomain } from "./constants";
+import { paaQuestionsOf } from "./paa-answer";
+import { recordPaaLookup } from "./paa-lookups";
 import { resolveMcpSerpUnit } from "./mcp-keywords";
 
 const log = componentLogger("paaLive");
@@ -65,13 +70,7 @@ async function readLookups(userId: string): Promise<number> {
   return raw === null ? 0 : Number(raw) || 0;
 }
 
-/**
- * The "people also ask" questions of one search term, fetched now through the
- * provider gateway: the answer is cached for the project (a repeat inside the
- * lifetime costs nothing and is marked `cached`), and every billed lookup is
- * written to the cost ledger. Nothing is tracked or stored beyond that.
- */
-export async function fetchPaaForMcp(input: {
+type LookupInput = {
   userId: string;
   projectCuid: string;
   keyword: string;
@@ -79,9 +78,56 @@ export async function fetchPaaForMcp(input: {
   languageCode?: string;
   device?: SerpKeywordDevice;
   clickDepth: number;
-  /** Refuse when the estimated worst case is above this amount. */
-  maxCostUsd?: number;
-}) {
+};
+
+/**
+ * What a lookup would cost, and whether the cache already holds it. No
+ * provider call, no write, no lookup used. A market the reference lists do
+ * not know is a 400, as the paid route would refuse it.
+ */
+export async function estimatePaaLookup(input: LookupInput) {
+  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const resolved = await resolveMcpSerpUnit(project, input);
+  if (resolved.status !== "ok") {
+    throw new ServiceError(400, "Unknown market", { code: resolved.status });
+  }
+  const { unit } = resolved;
+  const preview = await fetchPaaLive.estimate(
+    {
+      actor: input.userId,
+      projectCuid: input.projectCuid,
+      feature: "paa_live",
+    },
+    {
+      keyword: normalizeSerpKeyword(input.keyword),
+      locationCode: unit.locationCode,
+      languageCode: unit.languageCode,
+      device: unit.device,
+      clickDepth: input.clickDepth,
+    },
+  );
+  return {
+    ...(await shownEstimate(input.userId, preview)),
+    cached: preview.cached,
+    usedToday: await readLookups(input.userId),
+    dailyLimit: PAA_DAILY_LIMIT,
+  };
+}
+
+/**
+ * The "people also ask" questions of one search term, fetched now through the
+ * provider gateway: the answer is cached for the project (a repeat inside the
+ * lifetime costs nothing and is marked `cached`), and every billed lookup is
+ * written to the cost ledger. Nothing is tracked or stored beyond that.
+ */
+export async function fetchPaaLookup(
+  input: LookupInput & {
+    /** Refuse when the estimated worst case is above this amount. */
+    maxCostUsd?: number;
+    /** From a caller who may not see amounts: the server's estimate is the ceiling. */
+    confirmed?: boolean;
+  },
+) {
   const project = await requireOwnedProject(input.userId, input.projectCuid);
   const resolved = await resolveMcpSerpUnit(project, input);
   if (resolved.status !== "ok") return resolved;
@@ -122,7 +168,7 @@ export async function fetchPaaForMcp(input: {
   try {
     const maxCostUsd = await agreedCeiling(
       input.userId,
-      { maxCostUsd: input.maxCostUsd },
+      { maxCostUsd: input.maxCostUsd, confirmed: input.confirmed },
       () => preview,
     );
     result = await fetchPaaLive(ctx, params, {
@@ -160,6 +206,18 @@ export async function fetchPaaForMcp(input: {
   const location =
     resolved.location ?? (await getLocationByCode(unit.locationCode));
 
+  const questions = paaQuestionsOf(serp.featureItems, domain, ownProfiles);
+  // A repeat from the cache adds nothing to what the lookup cost.
+  const searchCuid = await recordPaaLookup({
+    projectId: project.id,
+    userId: input.userId,
+    params,
+    locationName: location?.locationName ?? null,
+    questionCount: questions.length,
+    costUsd: result.cached ? 0 : result.costUsd,
+    answerKey: result.answerKey,
+  });
+
   return {
     status: "ok" as const,
     keyword,
@@ -167,22 +225,8 @@ export async function fetchPaaForMcp(input: {
     locationName: location?.locationName ?? null,
     languageCode: unit.languageCode,
     device: unit.device,
-    questions: serp.featureItems.flatMap((item) => {
-      if (item.type !== "people_also_ask" || !item.question) return [];
-      const source =
-        item.domain || item.url
-          ? { domain: item.domain, url: item.url, title: item.title }
-          : null;
-      return [
-        {
-          question: item.question,
-          source,
-          ownSource: source
-            ? isOwnSerpSource(source, domain, ownProfiles)
-            : null,
-        },
-      ];
-    }),
+    questions,
+    searchCuid,
     // Null while owners may not see amounts.
     costUsd: (await amountsVisibleTo(input.userId)) ? result.costUsd : null,
     cached: result.cached,
