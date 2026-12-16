@@ -45,13 +45,8 @@ const state = computed(() => sectionState(status.value, data.value));
 const parts = computed(() => queryParts(t, props.row, locale.value));
 const path = (url: string) => displayProjectRelativeUrl(url, props.domain);
 
-/* The SERP line is the desktop one, the mobile one where only that is tracked. */
-const serpPoints = computed(
-  () =>
-    data.value?.serpPositions.desktop ??
-    data.value?.serpPositions.mobile ??
-    null,
-);
+/* Only desktop is tracked. */
+const serpPoints = computed(() => data.value?.serpPositions.desktop ?? null);
 
 const series = computed(() => [
   {
@@ -88,7 +83,7 @@ const hasPositions = computed(() =>
 
 const serpKeywordPath = computed(() => {
   const serp = props.row.serp;
-  const id = serp?.desktop?.trackedKeywordId ?? serp?.mobile?.trackedKeywordId;
+  const id = serp?.desktop?.trackedKeywordId;
   return id
     ? localePath(`/project/${props.projectId}/serp-tracking/rankings/${id}`)
     : null;

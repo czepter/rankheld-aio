@@ -491,31 +491,29 @@ describe("Striking Distance, Suchanfrage-Panel und Tracking", () => {
     expect(html).toContain("Erste Messung 0,20 $, danach im Monat etwa 1,20 $");
   });
 
-  it("offers nothing to track when both devices are tracked", async () => {
-    const html = await queryPanel(serpOf(device(7, 1), device(9)));
+  it("offers nothing to track when desktop is tracked", async () => {
+    const html = await queryPanel(serpOf(device(7, 1), null));
     expect(html).not.toContain("Tracken");
-    expect(html).not.toContain("Mobil tracken");
+    expect(html).not.toContain("Mobil");
     expect(html).not.toContain("Desktop tracken");
     expect(html).toContain("880");
     expect(html).toContain("Keyword öffnen");
   });
 
-  it("offers only mobile where desktop is tracked", async () => {
+  it("never mentions mobile, which is not tracked", async () => {
     const html = await queryPanel(serpOf(device(7), null));
-    expect(html).toContain("Mobil tracken");
-    expect(html).not.toContain("Desktop tracken");
-    expect(html).not.toContain("Tracken");
+    expect(html).not.toContain("Mobil");
   });
 
-  it("offers only desktop where mobile is tracked", async () => {
+  it("offers desktop where only mobile is tracked", async () => {
     const html = await queryPanel(serpOf(null, device(9)));
     expect(html).toContain("Desktop tracken");
-    expect(html).not.toContain("Mobil tracken");
+    expect(html).not.toContain("Mobil");
   });
 
   it("is English without German leftovers", async () => {
-    const html = await queryPanel(serpOf(device(7), null), "en");
-    expect(html).toContain("Track mobile");
+    const html = await queryPanel(serpOf(null, device(9)), "en");
+    expect(html).toContain("Track desktop");
     expect(germanLeftovers(html)).toEqual([]);
   });
 });
@@ -640,13 +638,13 @@ const serpData = (over: Record<string, unknown> = {}) => ({
 });
 
 describe("Striking Distance, SERP-Keywords", () => {
-  it("lists a tracked keyword with volume, both devices and score", async () => {
+  it("lists a tracked keyword with volume, desktop position and score", async () => {
     const html = await serpList(serpData());
     expect(html).toContain("foto jena");
     expect(html).toContain("/foto/");
     expect(html).toContain("880");
     expect(html).toContain(">7<");
-    expect(html).toContain(">9<");
+    expect(html).not.toContain(">9<");
     expect(html).toContain("71");
     expect(html).toContain("1 von 4 getrackten Keywords auf Position 4 bis 20");
   });

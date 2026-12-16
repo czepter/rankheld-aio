@@ -81,19 +81,6 @@ const series = computed(() => {
           },
         ]
       : []),
-    ...(positions?.mobile
-      ? [
-          {
-            key: "mobile",
-            name: t("chances.serp.mobile"),
-            color: "orange" as const,
-            points: positions.mobile.map((day) => ({
-              date: day.date,
-              value: day.position,
-            })),
-          },
-        ]
-      : []),
   ];
 });
 const hasPositions = computed(() =>
@@ -103,8 +90,7 @@ const hasPositions = computed(() =>
 );
 
 const keywordPath = computed(() => {
-  const id =
-    props.row.desktop?.trackedKeywordId ?? props.row.mobile?.trackedKeywordId;
+  const id = props.row.desktop?.trackedKeywordId;
   return id
     ? localePath(`/project/${props.projectId}/serp-tracking/rankings/${id}`)
     : null;
