@@ -10,18 +10,32 @@ import {
 } from "./ranking-parts";
 
 /**
- * The eight things a ranking alert can be. Deliberately a union in code, not
+ * The ten things a ranking alert can be. Deliberately a union in code, not
  * a database enum — see the project's no-DB-enums rule.
  */
 export type RankingAlertKind =
   | "drop"
   | "gain"
   | "entered_top3"
+  | "reentered_top3"
   | "left_top3"
   | "entered_top10"
+  | "reentered_top10"
   | "left_top10"
   | "overtaken"
   | "lost";
+
+/**
+ * How a keyword has been jumping around over its last `measurements`
+ * measurements: the range of its ranked positions, and whether it also
+ * dropped out of the results at times.
+ */
+export type PositionVolatility = {
+  best: number;
+  worst: number;
+  unranked: boolean;
+  measurements: number;
+};
 
 export type RankingAlertItem = {
   kind: RankingAlertKind;
@@ -42,6 +56,8 @@ export type RankingAlertItem = {
    */
   competitorDomain?: string;
   competitorPosition?: number;
+  /** Set when the keyword's recent ranks jump around; see `detectVolatility`. */
+  volatility?: PositionVolatility;
 };
 
 export type RankingAlertProps = {
@@ -57,8 +73,10 @@ const TONES: Record<RankingAlertKind, AlertTone> = {
   drop: "down",
   gain: "up",
   entered_top3: "up",
+  reentered_top3: "up",
   left_top3: "down",
   entered_top10: "up",
+  reentered_top10: "up",
   left_top10: "down",
   overtaken: "warn",
   lost: "down",
@@ -68,8 +86,10 @@ const LABEL_KEYS = {
   drop: "typeDrop",
   gain: "typeGain",
   entered_top3: "typeEnteredTop3",
+  reentered_top3: "typeReenteredTop3",
   left_top3: "typeLeftTop3",
   entered_top10: "typeEnteredTop10",
+  reentered_top10: "typeReenteredTop10",
   left_top10: "typeLeftTop10",
   overtaken: "typeOvertaken",
   lost: "typeLost",
@@ -122,6 +142,25 @@ function detail(
     detail: parts.join(" · "),
     date: isoDay(locale, item.measuredOn),
   });
+}
+
+/** The volatility hint under the detail line, or undefined for a calm keyword. */
+function volatilityNote(
+  locale: EmailLocale,
+  t: (typeof emailStrings)["de"]["rankingAlert"],
+  item: RankingAlertItem,
+): string | undefined {
+  const v = item.volatility;
+  if (!v) return undefined;
+  const vars = {
+    best: num(locale, v.best),
+    worst: num(locale, v.worst),
+    count: v.measurements,
+  };
+  if (v.best === v.worst) {
+    return fmt(v.unranked ? t.volatileSingleUnranked : t.volatileSingle, vars);
+  }
+  return fmt(v.unranked ? t.volatileRangeUnranked : t.volatileRange, vars);
 }
 
 /** The row's labels: the move first, then the overtake when both happened. */
@@ -178,6 +217,7 @@ export function rankingAlert(
         types: labels(t, item),
         keyword: item.keyword,
         detail: detail(locale, t, item),
+        note: volatilityNote(locale, t, item),
         right: move(locale, item),
       }),
     )

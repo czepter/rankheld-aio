@@ -91,12 +91,16 @@ export async function runRankingAlertsForProject(
   const silent: MarkerEntry[] = [];
   const evaluated: MarkerEntry[] = [];
   const keywords: EvaluatedKeyword[] = [];
-  for (const { trackedKeywordId: id, decision, dto } of candidates) {
+  for (const { trackedKeywordId: id, decision, dto, history } of candidates) {
     if (decision.kind === "silent") {
       silent.push({ id, date: decision.through });
     } else if (decision.kind === "evaluate") {
       evaluated.push({ id, date: decision.through });
-      keywords.push({ keyword: dto, measuredOn: decision.current.date });
+      keywords.push({
+        keyword: dto,
+        measuredOn: decision.current.date,
+        history,
+      });
     }
   }
   const advance = (entries: MarkerEntry[]) =>
