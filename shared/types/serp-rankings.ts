@@ -54,6 +54,14 @@ export type SerpResultItem = {
  * fetched before this was added have an empty featureItems array — presence
  * of the feature type is still available via `features`.
  */
+export type SerpPaaSource = {
+  domain: string | null;
+  url: string | null;
+  title: string | null;
+  description: string | null;
+  featuredTitle: string | null;
+};
+
 export type SerpFeatureItem = {
   type: SerpFeatureFlag;
   rank: number | null;
@@ -88,6 +96,15 @@ export type SerpFeatureItem = {
    * on rows parsed before it was captured. For related_searches the query
    * text is carried in `title`. */
   question?: string | null;
+  /** On people_also_ask entries: the answer text Google showed for the
+   * question. Only present when the question was opened (click depth above 0)
+   * and on rows parsed after it was captured. */
+  description?: string | null;
+  /** On people_also_ask entries: the headline Google puts above the answer. */
+  featuredTitle?: string | null;
+  /** On people_also_ask entries: answering pages beyond the first, whose
+   * domain, url and title sit in the item itself. */
+  otherSources?: SerpPaaSource[];
   /** On ai_overview citations: the text of the cited page the answer was built
    * from. Absent on other types, on rows parsed before it was captured and
    * when the provider sent none. */

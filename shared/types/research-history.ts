@@ -1,7 +1,7 @@
 /**
  * The kinds of the shared research history (`research_searches`). A kind is
  * listed here by the task that starts writing it; RANKH-53 uses `competitors`
- * and `keyword_gap`, RANKH-54 `backlinks`.
+ * and `keyword_gap`, RANKH-54 `backlinks`, the "people also ask" lookups `paa`.
  */
 export const RESEARCH_SEARCH_KINDS = [
   "keyword_ideas",
@@ -9,6 +9,7 @@ export const RESEARCH_SEARCH_KINDS = [
   "competitors",
   "keyword_gap",
   "backlinks",
+  "paa",
 ] as const;
 export type ResearchSearchKind = (typeof RESEARCH_SEARCH_KINDS)[number];
 
@@ -20,6 +21,16 @@ export function isResearchSearchKind(
 
 /** Searches kept per project and kind. */
 export const RESEARCH_HISTORY_LIMIT = 20;
+
+/**
+ * "People also ask" lookups are one entry per search term and click depth, and
+ * every one was paid for: they are kept far longer than the other kinds.
+ */
+export const PAA_HISTORY_LIMIT = 500;
+
+export function researchHistoryLimit(kind: string): number {
+  return kind === "paa" ? PAA_HISTORY_LIMIT : RESEARCH_HISTORY_LIMIT;
+}
 
 /** One entry of the research history (any kind). */
 export type ResearchSearchSummary = {

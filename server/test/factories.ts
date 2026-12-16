@@ -31,6 +31,7 @@ import {
   performanceAnnotations,
   projectGscProperties,
   projects,
+  researchSearches,
   serpKeywords,
   serpRankings,
   sitemapFetchEvents,
@@ -595,6 +596,31 @@ export async function makeCwvRun(input: {
     })
     .returning();
 
+  return row!;
+}
+
+export async function makeResearchSearch(input: {
+  projectId: number;
+  userId?: string | null;
+  cuid?: string;
+  kind: string;
+  params: unknown;
+  paramsHash?: string;
+  label?: string;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(researchSearches)
+    .values({
+      projectId: input.projectId,
+      userId: input.userId ?? null,
+      cuid: input.cuid ?? `test-research-search-${suffix}`,
+      kind: input.kind,
+      params: input.params,
+      paramsHash: input.paramsHash ?? `test-hash-${suffix}`,
+      label: input.label ?? `Test search ${suffix}`,
+    })
+    .returning();
   return row!;
 }
 

@@ -45,7 +45,11 @@ export type ToolRunContext = {
 
 /** Things inside a project that a tool input can name by id. */
 export type McpChildKind =
-  "annotation" | "tracked_keyword" | "keyword_query" | "page";
+  | "annotation"
+  | "tracked_keyword"
+  | "keyword_query"
+  | "page"
+  | "research_search";
 
 export type McpToolAccess = {
   /** The input field holding the project cuid, if the tool has one. */
