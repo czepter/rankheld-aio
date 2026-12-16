@@ -26,8 +26,18 @@
 // Do NOT "simplify" this back into a single `vitest run --project
 // integration` — that is the exact thing that runs out of file descriptors.
 //
+// Sharding: CI splits the files across parallel jobs, each with its own
+// Postgres, so one shard is a smaller run of the same thing. Files go to
+// shards round-robin over the sorted list (index % n === i - 1) rather than in
+// contiguous slices, so a directory with many slow files is spread across the
+// shards instead of landing on one. Each shard still batches by BATCH_SIZE
+// with a reset between batches; sharding never merges batches.
+//
 // Usage:
 //   pnpm test:integration:batched
+//   node scripts/test-integration-batched.mjs --shard 2/4
+//   INTEGRATION_SHARD=2/4 pnpm test:integration:batched
+//   node scripts/test-integration-batched.mjs --shard 2/4 --list   (print files, run nothing)
 //   INTEGRATION_BATCH_SIZE=4 pnpm test:integration:batched
 //   node scripts/test-integration-batched.mjs --batch-size 4
 
@@ -55,13 +65,55 @@ if (!Number.isInteger(BATCH_SIZE) || BATCH_SIZE < 1) {
   process.exit(1);
 }
 
+const shardFlagIndex = args.indexOf("--shard");
+const shardArg =
+  shardFlagIndex !== -1
+    ? args[shardFlagIndex + 1]
+    : process.env.INTEGRATION_SHARD;
+
+let shardIndex = 1;
+let shardCount = 1;
+if (shardArg) {
+  const match = /^(\d+)\/(\d+)$/.exec(shardArg);
+  shardIndex = match ? Number.parseInt(match[1], 10) : Number.NaN;
+  shardCount = match ? Number.parseInt(match[2], 10) : Number.NaN;
+  if (!match || shardIndex < 1 || shardIndex > shardCount) {
+    console.error(
+      `Invalid shard "${shardArg}". Expected <i>/<n> with 1 <= i <= n, e.g. 2/4.`,
+    );
+    process.exit(1);
+  }
+}
+
 // Sorted for deterministic ordering: reruns chunk the same way, so a failure
 // reported for "chunk 4" means the same four files every time.
-const files = globSync("server/**/*.itest.ts").sort();
+const allFiles = globSync("server/**/*.itest.ts").sort();
 
-if (files.length === 0) {
+if (allFiles.length === 0) {
   console.error("No *.itest.ts files found under server/. Aborting.");
   process.exit(1);
+}
+
+const files = allFiles.filter((_, i) => i % shardCount === shardIndex - 1);
+
+if (files.length === 0) {
+  console.error(
+    `Shard ${shardIndex}/${shardCount} has no files (only ${allFiles.length} in total). Aborting.`,
+  );
+  process.exit(1);
+}
+
+// Dry run: lets a check prove the shards partition the file list without a
+// database.
+if (args.includes("--list")) {
+  console.log(files.join("\n"));
+  process.exit(0);
+}
+
+if (shardCount > 1) {
+  console.log(
+    `Shard ${shardIndex}/${shardCount}: ${files.length} of ${allFiles.length} integration test files.`,
+  );
 }
 
 const chunks = [];

@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-/* On the detail pages the KPI tiles pick the chart's one metric through the
-   shared selection model; the chart card keeps its own switch only for
+/* On the detail pages a KPI tile opens its chart inside the strip's card,
+   through the shared selection model; the chart keeps its own switch only for
    metrics no tile reaches. */
 const chartPagePaths = [
   "project/[project]/onpage/pages/[slug].vue",
@@ -23,6 +23,10 @@ describe("project metric selection flow", () => {
         '<RhDetailKpiStrip v-model:selected="chartMetric"',
       );
       expect(source, path).toContain(':metric-switch="metricSwitch"');
+      /* The chart belongs to the strip, so it grows out of the tiles. */
+      expect(source, path).toMatch(
+        /<RhDetailKpiStrip[^>]*>\s*<AppDetailChartCard[\s\S]*?\/>\s*<\/RhDetailKpiStrip>/,
+      );
       expect(source, path).not.toContain("<AppMetricCard");
     }
   });

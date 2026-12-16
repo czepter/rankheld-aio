@@ -10,8 +10,10 @@ const features = read("app/components/app/KeywordDetailFeatures.vue");
 const match = read("app/utils/keyword-detail-match.ts");
 
 describe("SERP keyword detail page", () => {
-  it("draws one chart with a metric switch, starting on the position", () => {
-    expect(view).toContain('const chartMetric = ref("position")');
+  it("draws one chart with a metric switch, open on the position", () => {
+    expect(view).toContain(
+      'const chartMetric = ref<string | null>("position")',
+    );
     expect(view).toContain('v-model:metric="chartMetric"');
   });
 

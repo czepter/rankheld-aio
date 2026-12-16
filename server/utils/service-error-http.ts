@@ -1,6 +1,7 @@
 import { createError } from "h3";
 
 import { ServiceError } from "#server/services/errors";
+import { ComparisonUnavailableError } from "#server/services/page-comparison/errors";
 import { BacklinksGateError } from "#server/services/backlinks/errors";
 import { ProviderError } from "#server/services/provider/errors";
 
@@ -56,6 +57,10 @@ export function handleServiceError(error: unknown): never {
             // The two states of backlink data (not enabled, not activated).
             ...(error instanceof BacklinksGateError && {
               data: { code: error.code },
+            }),
+            // The two refusals of a comparison: queue full, queue unavailable.
+            ...(error instanceof ComparisonUnavailableError && {
+              data: error.publicData,
             }),
           },
     );

@@ -204,8 +204,10 @@ export const emailStrings = {
       typeDrop: "Starker Abfall",
       typeGain: "Starker Anstieg",
       typeEnteredTop3: "Neu in Top 3",
+      typeReenteredTop3: "Wieder in Top 3",
       typeLeftTop3: "Top 3 verlassen",
       typeEnteredTop10: "Neu in Top 10",
+      typeReenteredTop10: "Wieder in Top 10",
       typeLeftTop10: "Top 10 verlassen",
       typeOvertaken: "Wettbewerber überholt",
       typeLost: "Aus dem Ranking gefallen",
@@ -214,6 +216,14 @@ export const emailStrings = {
       detailOvertake:
         "{competitor} steht jetzt auf {competitorPosition}, du auf {position}",
       detailMeasured: "{detail} · Messung vom {date}",
+      volatileRange:
+        "Schwankt stark: Position {best} bis {worst} in den letzten {count} Messungen",
+      volatileSingle:
+        "Schwankt stark: Position {best} in den letzten {count} Messungen",
+      volatileRangeUnranked:
+        "Schwankt stark: Position {best} bis {worst} und zeitweise nicht gefunden in den letzten {count} Messungen",
+      volatileSingleUnranked:
+        "Schwankt stark: Position {best} und zeitweise nicht gefunden in den letzten {count} Messungen",
       cta: "Keywords im Detail ansehen",
       footer:
         "Alarme lösen aus bei Sprüngen ab ±{threshold} Positionen, beim Ein- und Austritt aus Top 10 oder Top 3, wenn ein Keyword ganz aus den Ergebnissen fällt und wenn ein verfolgter Wettbewerber dich überholt.",
@@ -418,8 +428,10 @@ export const emailStrings = {
       typeDrop: "Sharp drop",
       typeGain: "Sharp gain",
       typeEnteredTop3: "New in top 3",
+      typeReenteredTop3: "Back in top 3",
       typeLeftTop3: "Left top 3",
       typeEnteredTop10: "New in top 10",
+      typeReenteredTop10: "Back in top 10",
       typeLeftTop10: "Left top 10",
       typeOvertaken: "Overtaken by competitor",
       typeLost: "Dropped out of the rankings",
@@ -428,6 +440,14 @@ export const emailStrings = {
       detailOvertake:
         "{competitor} now ranks {competitorPosition}, you rank {position}",
       detailMeasured: "{detail} · measured on {date}",
+      volatileRange:
+        "Volatile: position {best} to {worst} over the last {count} measurements",
+      volatileSingle:
+        "Volatile: position {best} over the last {count} measurements",
+      volatileRangeUnranked:
+        "Volatile: position {best} to {worst} and at times not found over the last {count} measurements",
+      volatileSingleUnranked:
+        "Volatile: position {best} and at times not found over the last {count} measurements",
       cta: "View keyword details",
       footer:
         "Alerts fire on jumps of ±{threshold} positions, on entering or leaving the top 10 or top 3, when a keyword drops out of the results entirely, and when a tracked competitor overtakes you.",

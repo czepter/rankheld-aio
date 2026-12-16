@@ -467,3 +467,77 @@ describe("runRankingAlertsForProject: first run after the deploy", () => {
     expect(h.sent).toHaveLength(1);
   });
 });
+
+describe("runRankingAlertsForProject: re-entry and volatility", () => {
+  it("mails the reported keyword as back in top 10 with its volatility", async () => {
+    // Oldest first: unranked for a week, then 3, 6, 6, 6, 6, 7, 5, 13, 17, 9.
+    const series = [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      3,
+      6,
+      6,
+      6,
+      6,
+      7,
+      5,
+      13,
+      17,
+      9,
+    ];
+    const unit = track({ alertEvaluatedThrough: "2026-12-14" });
+    series.forEach((position, i) =>
+      measure(unit, addDays("2026-11-29", i), position),
+    );
+    const last = addDays("2026-11-29", series.length - 1);
+    expect(last).toBe("2026-12-15");
+    const h = harness();
+
+    await h.run(last);
+
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]!.alerts).toEqual([
+      expect.objectContaining({
+        kind: "reentered_top10",
+        previousPosition: 17,
+        position: 9,
+        volatility: { best: 3, worst: 17, unranked: false, measurements: 10 },
+      }),
+    ]);
+  });
+
+  it("leaves out a partial day, which says nothing about the keyword", async () => {
+    const unit = track({ alertEvaluatedThrough: "2026-12-14" });
+    measure(unit, "2026-12-12", 4);
+    measure(unit, "2026-12-13", null); // partial: depth ran out, not a loss
+    db.statuses.push({
+      serpKeywordId: unit.serpKeywordId,
+      date: "2026-12-13",
+      status: "partial",
+    });
+    measure(unit, "2026-12-14", 17);
+    measure(unit, "2026-12-15", 9);
+    const h = harness();
+
+    await h.run("2026-12-15");
+
+    expect(h.sent[0]!.alerts[0]).toMatchObject({ kind: "reentered_top10" });
+    expect(h.sent[0]!.alerts[0]).not.toHaveProperty("volatility");
+  });
+
+  it("gives a keyword without earlier top 10 visits the new label", async () => {
+    const unit = track({ alertEvaluatedThrough: "2026-12-14" });
+    measure(unit, "2026-12-14", 17);
+    measure(unit, "2026-12-15", 9);
+    const h = harness();
+
+    await h.run("2026-12-15");
+
+    expect(h.sent[0]!.alerts[0]).toMatchObject({ kind: "entered_top10" });
+  });
+});

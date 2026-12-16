@@ -406,3 +406,96 @@ describe("rankingAlert", () => {
     );
   });
 });
+
+describe("rankingAlert: re-entry and volatility", () => {
+  // The mail that prompted this: positions 3, 6, 6, 6, 6, 7, 5, 13, 17, 9 over
+  // the last ten measurements, in the top 10 until three days earlier.
+  const reported: RankingAlertProps["alerts"][number] = {
+    kind: "reentered_top10",
+    keyword: "babybauch shooting jena",
+    previousPosition: 17,
+    position: 9,
+    searchVolume: 20,
+    measuredOn: "2026-12-15",
+    volatility: { best: 3, worst: 17, unranked: false, measurements: 10 },
+  };
+  const calm = { ...reported, volatility: undefined };
+  const only = (alert: typeof reported, locale: "de" | "en") =>
+    render(rankingAlert({ ...alertProps, locale, alerts: [alert] }));
+
+  it("renders the reported case with the label and the hint (de)", async () => {
+    const html = await only(reported, "de");
+    expect(html).toContain("Wieder in Top 10");
+    expect(html).not.toContain("Neu in Top 10");
+    expect(html).toContain(
+      "Schwankt stark: Position 3 bis 17 in den letzten 10 Messungen",
+    );
+  });
+
+  it("renders the reported case in English", async () => {
+    const html = await only(reported, "en");
+    expect(html).toContain("Back in top 10");
+    expect(html).toContain(
+      "Volatile: position 3 to 17 over the last 10 measurements",
+    );
+  });
+
+  it("labels a return to the top 3", async () => {
+    expect(
+      await only({ ...calm, kind: "reentered_top3", position: 2 }, "de"),
+    ).toContain("Wieder in Top 3");
+    expect(
+      await only({ ...calm, kind: "reentered_top3", position: 2 }, "en"),
+    ).toContain("Back in top 3");
+  });
+
+  it("adds no hint and no extra line when the keyword is calm", async () => {
+    const withHint = await only(reported, "de");
+    const without = await only(calm, "de");
+    expect(without).not.toContain("Schwankt");
+    const lines = (html: string) => html.split("font-size:12px;color").length;
+    expect(lines(withHint)).toBe(lines(without) + 1);
+  });
+
+  it("prints a single position when best and worst agree", async () => {
+    const html = await only(
+      {
+        ...reported,
+        volatility: { best: 9, worst: 9, unranked: true, measurements: 5 },
+      },
+      "de",
+    );
+    expect(html).toContain(
+      "Schwankt stark: Position 9 und zeitweise nicht gefunden in den letzten 5 Messungen",
+    );
+  });
+
+  it("names unranked days next to the range", async () => {
+    const de = await only(
+      {
+        ...reported,
+        volatility: { best: 9, worst: 12, unranked: true, measurements: 10 },
+      },
+      "de",
+    );
+    expect(de).toContain(
+      "Schwankt stark: Position 9 bis 12 und zeitweise nicht gefunden in den letzten 10 Messungen",
+    );
+    const en = await only(
+      {
+        ...reported,
+        volatility: { best: 9, worst: 12, unranked: true, measurements: 10 },
+      },
+      "en",
+    );
+    expect(en).toContain(
+      "Volatile: position 9 to 12 and at times not found over the last 10 measurements",
+    );
+  });
+
+  it("leaves the subject alone", () => {
+    expect(
+      rankingAlertSubject({ ...alertProps, alerts: [reported] }, "de"),
+    ).toBe("meinshop.de: babybauch shooting jena 17 → 9");
+  });
+});

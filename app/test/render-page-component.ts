@@ -1,23 +1,44 @@
 /* Test-only: renders one of the page detail or audit components to a string,
    with the real utils and the real small `Rh` parts and the German texts. */
+import * as auditModel from "../utils/audit-model";
 import * as auditLighthouse from "../utils/audit-lighthouse";
+import * as auditOverview from "../utils/audit-overview";
 import * as auditResults from "../utils/audit-results";
 import * as detailFormat from "../utils/detail-format";
 import * as googleIndex from "../utils/google-index";
 import * as lighthouse from "../utils/lighthouse";
 import * as prototypeFormat from "../utils/prototype-format";
+import * as sectionStateUtil from "../utils/section-state";
+import * as rhChart from "../utils/rh-chart";
+import * as rhDelta from "../utils/rh-delta";
+import * as kpiSelect from "../utils/kpi-select";
 import * as sharedLighthouse from "../../shared/types/lighthouse";
 import { loadSfc, renderToString, vue } from "./load-sfc";
 import { germanT } from "./locale-t";
 
 const modules = {
   "~/utils/audit-lighthouse": auditLighthouse,
+  "~/utils/audit-model": auditModel,
+  "~/utils/section-state": sectionStateUtil,
+  "~/utils/audit-overview": auditOverview,
   "~/utils/audit-results": auditResults,
+  "~/utils/kpi-select": kpiSelect,
+  "~/utils/rh-chart": rhChart,
+  "~/utils/rh-delta": rhDelta,
   "~/utils/detail-format": detailFormat,
   "~/utils/google-index": googleIndex,
   "~/utils/lighthouse": lighthouse,
   "~/utils/prototype-format": prototypeFormat,
   "~~/shared/types/lighthouse": sharedLighthouse,
+};
+
+/* A route object is written as its path and query, the way a link shows it. */
+const hrefOf = (to: unknown): string => {
+  if (typeof to === "string") return to;
+  const route = to as { path?: string; query?: Record<string, string> } | null;
+  if (!route?.path) return "#";
+  const query = new URLSearchParams(route.query ?? {}).toString();
+  return query ? `${route.path}?${query}` : route.path;
 };
 
 const NuxtLink = vue.defineComponent({
@@ -26,11 +47,7 @@ const NuxtLink = vue.defineComponent({
   setup:
     (props, { slots }) =>
     () =>
-      vue.h(
-        "a",
-        { href: typeof props.to === "string" ? props.to : "#" },
-        slots.default?.(),
-      ),
+      vue.h("a", { href: hrefOf(props.to) }, slots.default?.()),
 });
 
 /* What `useAuth` answers; a test flips it. */
@@ -38,6 +55,7 @@ export const viewer = { isAdmin: false };
 
 const globals = {
   computed: vue.computed,
+  onMounted: vue.onMounted,
   ref: vue.ref,
   watch: vue.watch,
   useI18n: () => ({ t: germanT }),
@@ -57,7 +75,14 @@ const REAL = {
   RhMeter: "app/components/rh/RhMeter.vue",
   RhRowList: "app/components/rh/RhRowList.vue",
   RhSegmented: "app/components/rh/RhSegmented.vue",
+  RhSegToggle: "app/components/rh/RhSegToggle.vue",
   AppDetailState: "app/components/app/DetailState.vue",
+  AppAuditBarList: "app/components/app/AuditBarList.vue",
+  AppAuditPanelCaption: "app/components/app/AuditPanelCaption.vue",
+  AppAuditRatingBars: "app/components/app/AuditRatingBars.vue",
+  RhDetailKpiStrip: "app/components/rh/RhDetailKpiStrip.vue",
+  RhKpi: "app/components/rh/RhKpi.vue",
+  RhKpiPick: "app/components/rh/RhKpiPick.vue",
   AppGoogleStatusChip: "app/components/app/GoogleStatusChip.vue",
   AppLighthouseDeviceFindings:
     "app/components/app/LighthouseDeviceFindings.vue",
@@ -75,13 +100,27 @@ const SLOT_ONLY = [
   "DropdownMenuContent",
   "DropdownMenuLabel",
   "DropdownMenuItem",
+  "Popover",
+  "PopoverTrigger",
+  "PopoverContent",
 ];
 
 export async function renderPageComponent(
   path: string,
   props: Record<string, unknown>,
+  extra: {
+    /** More auto-imports the component calls. */
+    globals?: Record<string, unknown>;
+    /** Stand-ins for components that fetch or teleport. */
+    components?: Record<string, object>;
+  } = {},
 ): Promise<string> {
-  const app = vue.createSSRApp(await load(path), props);
+  const component = await loadSfc(path, {
+    modules,
+    globals: { ...globals, ...extra.globals },
+    render: true,
+  });
+  const app = vue.createSSRApp(component, props);
   Object.assign(app.config.globalProperties, { $t: germanT });
   app.component("NuxtLink", NuxtLink);
   app.component("Icon", { render: () => null });
@@ -93,6 +132,21 @@ export async function renderPageComponent(
           vue.h("div", slots.default?.() as never),
     });
   }
+  /* Drawings are not part of the text; a chart says only what it shows. */
+  for (const name of ["RhKpiChart", "RhStackedBarChart"]) {
+    app.component(name, { render: () => null });
+  }
+  app.component("AppAuditRunChart", {
+    props: ["chart", "showTitle"],
+    setup: (given: Record<string, unknown>) => () =>
+      vue.h(
+        "div",
+        { "data-chart": "" },
+        given.showTitle === false
+          ? ""
+          : (given.chart as { title: string }).title,
+      ),
+  });
   app.component("RhKpiStrip", {
     props: ["kpis"],
     setup: (given: Record<string, unknown>) => () =>
@@ -110,6 +164,9 @@ export async function renderPageComponent(
   });
   for (const [name, file] of Object.entries(REAL)) {
     app.component(name, await load(file));
+  }
+  for (const [name, stub] of Object.entries(extra.components ?? {})) {
+    app.component(name, stub);
   }
   return renderToString(app);
 }

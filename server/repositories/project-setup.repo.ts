@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
+import { shownAsNote } from "#server/repositories/annotation.repo";
 import {
   gscConnections,
   pages,
@@ -76,6 +77,7 @@ export async function findSetupFactsByProjectId(
       hasAnnotation: sql<boolean>`exists (
         select 1 from ${performanceAnnotations}
         where ${performanceAnnotations.projectId} = ${projects.id}
+          and ${shownAsNote}
       )`,
     })
     .from(projects)

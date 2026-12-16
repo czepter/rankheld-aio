@@ -1,6 +1,14 @@
 import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import { requireOwnedProject } from "#server/services/projects/ownership";
+import {
+  GOOD_CLS,
+  GOOD_LCP_S,
+  GOOD_TBT_MS,
+  OK_CLS,
+  OK_LCP_S,
+  OK_TBT_MS,
+} from "~~/shared/utils/cwv-limits";
 
 import type { Actor } from "#server/services/context";
 
@@ -30,9 +38,11 @@ export type CwvDataRow = {
   clsStatus: CwvStatus | null;
 };
 
+export { GOOD_CLS, GOOD_LCP_S, GOOD_TBT_MS };
+
 export function getLcpStatus(value: number): CwvStatus {
-  if (value <= 2.5) return "good";
-  if (value <= 4) return "needs-improvement";
+  if (value <= GOOD_LCP_S) return "good";
+  if (value <= OK_LCP_S) return "needs-improvement";
   return "poor";
 }
 
@@ -42,9 +52,15 @@ export function getInpStatus(value: number): CwvStatus {
   return "poor";
 }
 
+export function getTbtStatus(value: number): CwvStatus {
+  if (value <= GOOD_TBT_MS) return "good";
+  if (value <= OK_TBT_MS) return "needs-improvement";
+  return "poor";
+}
+
 export function getClsStatus(value: number): CwvStatus {
-  if (value <= 0.1) return "good";
-  if (value <= 0.25) return "needs-improvement";
+  if (value <= GOOD_CLS) return "good";
+  if (value <= OK_CLS) return "needs-improvement";
   return "poor";
 }
 

@@ -207,7 +207,7 @@ const baseKpis = computed<RhKpiItem[]>(() => {
   return items;
 });
 
-const chartMetric = ref("clicks");
+const chartMetric = ref<string | null>("clicks");
 const chartMetrics = computed(() =>
   searchTrendMetrics(
     t,
@@ -365,7 +365,17 @@ const saveGroup = (payload: { name: string; rules: PageGroupRuleInput[] }) => {
         }}
       </p>
 
-      <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis" />
+      <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis">
+        <AppDetailChartCard
+          v-model:metric="chartMetric"
+          :metric-switch="metricSwitch"
+          :metrics="chartMetrics"
+          :start-date="performanceFilters.startDate"
+          :end-date="performanceFilters.endDate"
+          :marks="notes.marks.value"
+          :loading="busy"
+        />
+      </RhDetailKpiStrip>
       <AppDetailState
         v-if="!hasMembers"
         kind="empty"
@@ -375,17 +385,6 @@ const saveGroup = (payload: { name: string; rules: PageGroupRuleInput[] }) => {
           {{ $t("detail.rules.editTitle") }}
         </RhButton>
       </AppDetailState>
-
-      <AppDetailChartCard
-        v-model:metric="chartMetric"
-        :metric-switch="metricSwitch"
-        class="mt-[22px]"
-        :metrics="chartMetrics"
-        :start-date="performanceFilters.startDate"
-        :end-date="performanceFilters.endDate"
-        :marks="notes.marks.value"
-        :loading="busy"
-      />
 
       <div :class="DETAIL_SPLIT_CLASS">
         <AppGroupMemberTable

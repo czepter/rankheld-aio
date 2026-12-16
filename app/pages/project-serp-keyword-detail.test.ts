@@ -5,7 +5,7 @@ import de from "../../i18n/locales/de";
 const read = (path: string) => readFileSync(path, "utf8");
 
 const pagePath =
-  "app/pages/project/[project]/serp-tracking/rankings/[keyword].vue";
+  "app/pages/project/[project]/serp-tracking/rankings/[keyword]/index.vue";
 const page = read(pagePath);
 const view = read("app/components/app/KeywordDetailView.vue");
 const model = read("app/utils/keyword-detail-model.ts");

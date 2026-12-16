@@ -1,4 +1,5 @@
 import * as annotationRepo from "#server/repositories/annotation.repo";
+import { isoDay } from "#server/services/annotations/window";
 import {
   findOwnedProjectOrNull,
   requireOwnedProject,
@@ -240,6 +241,7 @@ export async function updateAnnotationForUser(input: {
   evidence?: unknown;
   keywords?: string[];
   pages?: string[];
+  now?: Date;
 }): Promise<McpAnnotationDto | null> {
   const project = await requireOwnedProject(input.userId, input.projectCuid);
 
@@ -247,6 +249,22 @@ export async function updateAnnotationForUser(input: {
   // here would mean importing drizzle-orm into the service layer.
   const patch: Partial<annotationRepo.NewAnnotationRow> = {};
   if (input.date !== undefined) patch.date = input.date;
+  else if (input.status === "done") {
+    /* A measure that becomes done is dated by the day it was done, which the
+       caller did not name: today. */
+    const existing = await annotationRepo.findByCuidProjectUser(
+      project.id,
+      input.userId,
+      input.annotationCuid,
+    );
+    if (
+      existing &&
+      (input.kind ?? existing.kind) === "measure" &&
+      existing.status !== "done"
+    ) {
+      patch.date = isoDay(input.now ?? new Date());
+    }
+  }
   if (input.note !== undefined) patch.note = input.note;
   if (input.kind !== undefined) patch.kind = input.kind;
   if (input.status !== undefined) patch.status = input.status;

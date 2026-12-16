@@ -61,7 +61,8 @@ export function resolveAuditOptions(
   return {
     startUrl,
     maxPages: options.maxPages ?? DEFAULT_MAX_PAGES,
-    lighthouse: options.lighthouse ?? "off",
+    // Without the render service every measurement would fail.
+    lighthouse: options.lighthouse ?? (renderAvailable ? "auto" : "off"),
     renderJavascript,
     excludePaths,
   };

@@ -65,14 +65,23 @@ describe("resolveAuditOptions", () => {
   const resolve = (input: object, render = false) =>
     resolveAuditOptions(input, "example.com", render);
 
+  it("turns Lighthouse off by default where the service is not configured", () => {
+    expect(resolve({}).lighthouse).toBe("off");
+  });
+
   it("fills in the defaults", () => {
-    expect(resolve({})).toEqual({
+    expect(resolve({}, true)).toEqual({
       startUrl: "https://example.com/",
       maxPages: 50,
-      lighthouse: "off",
+      lighthouse: "auto",
       renderJavascript: false,
       excludePaths: [],
     });
+  });
+
+  it("keeps an explicit Lighthouse choice", () => {
+    expect(resolve({ lighthouse: "off" }).lighthouse).toBe("off");
+    expect(resolve({ lighthouse: "auto" }).lighthouse).toBe("auto");
   });
 
   it.each([

@@ -1,3 +1,5 @@
+import type { MeasurePriority, MeasureStatus } from "~~/shared/types/measures";
+
 import type { McpRequestAuth } from "../auth";
 
 type CreateAnnotationInput = {
@@ -5,8 +7,8 @@ type CreateAnnotationInput = {
   date: string;
   note: string;
   kind?: "note" | "measure" | "incident" | "experiment";
-  status?: "suggested" | "planned" | "in_progress" | "done" | "dismissed";
-  priority?: "low" | "medium" | "high" | "critical";
+  status?: MeasureStatus;
+  priority?: MeasurePriority;
   evidence?: unknown;
   keywords?: string[];
   pages?: string[];
@@ -19,8 +21,8 @@ type UpdateAnnotationInput = {
   date?: string;
   note?: string;
   kind?: "note" | "measure" | "incident" | "experiment";
-  status?: "suggested" | "planned" | "in_progress" | "done" | "dismissed";
-  priority?: "low" | "medium" | "high" | "critical";
+  status?: MeasureStatus;
+  priority?: MeasurePriority;
   evidence?: unknown;
   keywords?: string[];
   pages?: string[];

@@ -98,6 +98,27 @@ export type PageSignals = {
   externalLinkCount: number;
 };
 
+/** What a detail collector reads once the base signals are done. */
+export type DocumentView = {
+  elements: Element[];
+  head: Element | undefined;
+  body: Element | undefined;
+  lang: string | undefined;
+  /** Base URL used for links. */
+  base: string;
+  /** Text of a, h1, h2, h3 and title elements, cut at `max`. */
+  label: (element: Element, max: number) => string;
+  resolve: (href: string) => { internal: boolean; url: URL } | null;
+  /** Collapsed main content text. */
+  mainText: string;
+  signals: PageSignals;
+};
+
+export type DetailCollector = {
+  onElement(element: Element, inContent: boolean): void;
+  finish(view: DocumentView): void;
+};
+
 export type PageSignalsInput = {
   /** Bytes as received, or the text of an already decoded (rendered) document. */
   body: Buffer | string;
@@ -113,6 +134,8 @@ export type PageSignalsInput = {
   robotsTags?: string[];
   /** The page's main keyword, to count how often the text repeats it. */
   keyword?: string;
+  /** Reads more of the same document in the same pass. */
+  detail?: DetailCollector;
 };
 
 /* ── Decoding ───────────────────────────────────────────────────────────── */
@@ -302,7 +325,7 @@ export function forbidsIndexing(directive: string): boolean {
 }
 
 /** An agent prefix covers the directives after it, up to the next prefix. */
-function headerForbidsIndexing(value: string | null): boolean {
+export function headerForbidsIndexing(value: string | null): boolean {
   let agent: string | null = null;
   for (const part of value?.toLowerCase().split(",") ?? []) {
     let directive = part.trim();
@@ -648,6 +671,7 @@ function read(input: PageSignalsInput): PageSignals {
   const resolve = targetResolver(base, siteHosts);
   readLinks(byTag("a"), label, resolve, signals);
 
+  let mainText = "";
   if (body) {
     const main = extractMainContent(body, {
       countWords: (value) => counted(value),
@@ -655,7 +679,12 @@ function read(input: PageSignalsInput): PageSignals {
         const target = resolve(href);
         return target && { internal: target.internal, target: target.url };
       },
+      onElement: input.detail
+        ? (element, inContent) => input.detail!.onElement(element, inContent)
+        : undefined,
+      keepText: input.detail !== undefined,
     });
+    mainText = main.text ?? "";
     signals.mainWordCount = main.wordCount;
     signals.mainContentHash = main.hash;
     signals.mainInternalLinkCount = main.internalLinkCount;
@@ -674,6 +703,18 @@ function read(input: PageSignalsInput): PageSignals {
       : createHash("sha256")
           .update(collapse(text.normalize("NFKC").toLowerCase()))
           .digest("hex");
+
+  input.detail?.finish({
+    elements,
+    head,
+    body,
+    lang,
+    base,
+    label,
+    resolve,
+    mainText,
+    signals,
+  });
 
   return signals;
 }

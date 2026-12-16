@@ -32,33 +32,20 @@ const signed = (value: number) =>
 
 /** More findings are worse, fewer are better. */
 function findingChange(
-  t: Translate,
   now: number,
   before: number,
-  since: string | null,
 ): Pick<SectionKpi, "change" | "tone"> {
   const delta = now - before;
-  const amount = delta === 0 ? "±0" : signed(delta);
   return {
-    change: since
-      ? t("audit.kpi.since", { change: amount, date: since })
-      : amount,
+    change: delta === 0 ? "±0" : signed(delta),
     tone: delta > 0 ? "worse" : delta < 0 ? "better" : "neutral",
   };
 }
 
 /** Pages, findings by severity and the mean response time of one run. */
-export function runKpis(
-  t: Translate,
-  run: AuditRunDto,
-  options: { withDate: boolean },
-): SectionKpi[] {
+export function runKpis(t: Translate, run: AuditRunDto): SectionKpi[] {
   const summary = run.summary;
   const comparison = summary?.comparison;
-  const since =
-    options.withDate && comparison?.previousStartedAt
-      ? shortDay(comparison.previousStartedAt)
-      : null;
   const pagesDelta = comparison
     ? run.pagesCrawled - comparison.previousPages
     : 0;
@@ -68,11 +55,7 @@ export function runKpis(
       key: "checked",
       label: t("audit.counters.checked"),
       value: formatCount(run.pagesCrawled),
-      change: pagesDelta
-        ? since
-          ? t("audit.kpi.since", { change: signed(pagesDelta), date: since })
-          : signed(pagesDelta)
-        : null,
+      change: pagesDelta ? signed(pagesDelta) : null,
       tone: "neutral",
       note: run.isComplete ? t("audit.kpi.complete") : t("audit.kpi.partial"),
     },
@@ -83,12 +66,7 @@ export function runKpis(
         label: t(`audit.kpi.${severity}`),
         value: count === undefined ? "—" : formatCount(count),
         ...(count !== undefined && comparison
-          ? findingChange(
-              t,
-              count,
-              comparison.previousBySeverity[severity],
-              since,
-            )
+          ? findingChange(count, comparison.previousBySeverity[severity])
           : { change: null, tone: "neutral" as const }),
       };
     }),
@@ -105,69 +83,6 @@ export function runKpis(
       note: t("audit.kpi.of2xx"),
     },
   ];
-}
-
-/** The value behind each tile that gets bars; a run without it is skipped. */
-const BAR_VALUES: Record<
-  string,
-  (run: AuditRunDto) => number | null | undefined
-> = {
-  checked: (run) => run.pagesCrawled,
-  responseTime: (run) => run.summary?.avgResponseTimeMs,
-};
-
-/**
- * One bar per completed run, oldest first, the newest marked. A single run
- * has nothing to compare with, so it gets no bars. Severity tiles have none:
- * the stacked chart below them shows those.
- */
-export function runBars(runs: readonly AuditRunDto[]) {
-  const done = runs.filter((run) => run.status === "completed");
-  const bars: Record<string, NonNullable<SectionKpi["bars"]>> = {};
-
-  for (const [key, valueOf] of Object.entries(BAR_VALUES)) {
-    const known = done.flatMap((run) => {
-      const value = valueOf(run);
-      return typeof value === "number" ? [{ run, value }] : [];
-    });
-    if (known.length < 2) continue;
-    bars[key] = known
-      .map(({ run, value }, index) => ({
-        value,
-        current: index === 0,
-        label: `${formatTimestampDay(run.createdAt)}: ${formatCount(value)}`,
-      }))
-      .reverse();
-  }
-  return bars;
-}
-
-/** The tiles of the newest run, with the bars of all loaded runs. */
-export function withRunBars(
-  kpis: readonly SectionKpi[],
-  runs: readonly AuditRunDto[],
-): SectionKpi[] {
-  const bars = runBars(runs);
-  return kpis.map((kpi) =>
-    bars[kpi.key] ? { ...kpi, bars: bars[kpi.key] } : kpi,
-  );
-}
-
-/** Findings by severity of every completed run that was judged, oldest first. */
-export function findingTrend(t: Translate, runs: AuditRunDto[]) {
-  return runs
-    .filter((run) => run.status === "completed" && run.summary?.findings)
-    .map((run) => {
-      const { bySeverity } = run.summary!.findings!;
-      const label = shortDay(run.createdAt);
-      return {
-        key: run.cuid,
-        label,
-        text: t("audit.trend.point", { date: label, ...bySeverity }),
-        values: SEVERITIES.map((severity) => bySeverity[severity]),
-      };
-    })
-    .reverse();
 }
 
 /** The sentence under a run's title. */
@@ -299,6 +214,9 @@ export function pagesView(query: Query): PagesView {
   if (words) filters.words = words;
   if (query.missingAlt === "true") filters.missingAlt = true;
   if (query.slow === "true") filters.slow = true;
+  if (query.noindex === "true") filters.noindex = true;
+  if (query.missingTitle === "true") filters.missingTitle = true;
+  if (query.missingDescription === "true") filters.missingDescription = true;
   return {
     filters,
     sort: oneOf(query.sort, PAGE_SORTS),

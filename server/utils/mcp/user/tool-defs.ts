@@ -10,6 +10,7 @@ import {
 import { rankheldGetSerpKeywordHistoryDef } from "./tools/serp-history";
 import {
   rankheldFetchPaaDef,
+  rankheldListPaaLookupsDef,
   rankheldListPaaQuestionsDef,
 } from "./tools/paa-questions";
 import {
@@ -57,6 +58,7 @@ export const RANKHELD_USER_TOOL_DEFS: UserToolDef<any>[] = [
   rankheldGetSerpKeywordHistoryDef,
   rankheldListPaaQuestionsDef,
   rankheldFetchPaaDef,
+  rankheldListPaaLookupsDef,
   rankheldSearchSerpLocationsDef,
   rankheldListSerpKeywordsDef,
   rankheldAddSerpKeywordsDef,

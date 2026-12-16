@@ -63,6 +63,42 @@ describe("listPaaQuestionsForMcp", () => {
 });
 
 describe("collectPaaQuestions", () => {
+  it("carries the latest answer text and further sources of an opened question", () => {
+    const opened = {
+      ...ask("What does it cost?", "a.de"),
+      description: "About 50 euros.",
+      otherSources: [
+        {
+          domain: "b.de",
+          url: "https://b.de/x",
+          title: null,
+          description: null,
+          featuredTitle: null,
+        },
+      ],
+    };
+    const [result] = collectPaaQuestions(
+      [
+        day(1, "2026-01-01", opened),
+        day(1, "2026-01-02", ask("What does it cost?")),
+      ],
+      keywords,
+      isOwn,
+    );
+    expect(result!.answer).toBe("About 50 euros.");
+    expect(result!.source).toMatchObject({ domain: "a.de" });
+    expect(result!.otherSources).toHaveLength(1);
+  });
+
+  it("leaves answer empty for a question that was never opened", () => {
+    const [result] = collectPaaQuestions(
+      [day(1, "2026-01-01", ask("Why?"))],
+      keywords,
+      isOwn,
+    );
+    expect(result).toMatchObject({ answer: null, otherSources: [] });
+  });
+
   it("merges a question across keywords and days, widest first", () => {
     const result = collectPaaQuestions(
       [

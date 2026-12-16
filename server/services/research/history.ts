@@ -11,6 +11,7 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 import { canonicalJson } from "#server/services/provider/cache-key";
 import {
   RESEARCH_HISTORY_LIMIT,
+  researchHistoryLimit,
   isResearchSearchKind,
   type ResearchSearchKind,
   type ResearchSearchSummary,
@@ -69,7 +70,7 @@ export async function recordSearch(
     await researchSearchRepo.trimToNewest(
       input.projectId,
       input.kind,
-      RESEARCH_HISTORY_LIMIT,
+      researchHistoryLimit(input.kind),
     );
     return saved;
   });
@@ -111,7 +112,7 @@ export async function listSearches(
   const rows = await researchSearchRepo.listNewest(
     project.id,
     kind,
-    RESEARCH_HISTORY_LIMIT,
+    researchHistoryLimit(kind),
   );
   const showAmounts = await amountsVisibleTo(actor);
   const viewable = await answerRepo.searchIdsWithAnswers(

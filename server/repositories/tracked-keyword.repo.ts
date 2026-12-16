@@ -73,6 +73,22 @@ export async function findByProjectAndCuid(
   return rows[0];
 }
 
+/** A project's tracked keyword by its internal id; the id of a stored row of another feature. */
+export async function findByProjectAndId(
+  projectId: number,
+  id: number,
+): Promise<TrackedKeywordRow | undefined> {
+  const rows = await db
+    .select()
+    .from(trackedKeywords)
+    .where(
+      and(eq(trackedKeywords.projectId, projectId), eq(trackedKeywords.id, id)),
+    )
+    .limit(1);
+
+  return rows[0];
+}
+
 /**
  * Every tracked keyword for a project, unordered. Consumed by
  * `latestSerpItemsByKeyword` (server/utils/tracked-competitors.ts, filters
@@ -476,6 +492,32 @@ export async function searchByProject(
     )
     .orderBy(asc(trackedKeywords.keyword), asc(trackedKeywords.id))
     .limit(limit);
+}
+
+/**
+ * The trackings of these normalised keyword texts (paused ones included), best
+ * first: active before paused, then oldest. A text can be tracked once per
+ * device and market, so it can appear more than once.
+ */
+export async function listRefsByNormalizedKeywords(
+  projectId: number,
+  normalizedKeywords: string[],
+): Promise<{ cuid: string; normalizedKeyword: string; active: boolean }[]> {
+  if (normalizedKeywords.length === 0) return [];
+  return db
+    .select({
+      cuid: trackedKeywords.cuid,
+      normalizedKeyword: trackedKeywords.normalizedKeyword,
+      active: trackedKeywords.active,
+    })
+    .from(trackedKeywords)
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        inArray(trackedKeywords.normalizedKeyword, normalizedKeywords),
+      ),
+    )
+    .orderBy(desc(trackedKeywords.active), asc(trackedKeywords.id));
 }
 
 /**

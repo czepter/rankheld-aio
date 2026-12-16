@@ -201,6 +201,7 @@ describe("useAppNav German output", () => {
       {
         Maßnahmen: [
           ["Übersicht", "/project/p/recommendations"],
+          ["Meine Maßnahmen", "/project/p/measures"],
           ["Striking Distance", "/project/p/search-console/opportunities"],
         ],
       },
@@ -225,6 +226,7 @@ describe("useAppNav German output", () => {
           ["Keywords", "/project/p/research/keywords"],
           ["Gespeicherte Keywords", "/project/p/research/saved-keywords"],
           ["SERP-Vorschau", "/project/p/research/serp-preview"],
+          ["Fragen", "/project/p/research/questions"],
           ["Domain", "/project/p/research/domain"],
           ["Wettbewerber", "/project/p/research/competitors"],
           ["Keyword-Lücke", "/project/p/research/keyword-gap"],
@@ -238,7 +240,6 @@ describe("useAppNav German output", () => {
           ["Seiten", "/project/p/onpage/pages"],
           ["Seitengruppen", "/project/p/onpage/pages/groups"],
           ["Sitemaps", "/project/p/onpage/sitemaps"],
-          ["Website-Check", "/project/p/onpage/website-check"],
           ["Site-Audit", "/project/p/onpage/audit"],
         ],
       },
@@ -281,6 +282,11 @@ describe("useAppNav Maßnahmen entry", () => {
         badge: "recommendations",
       },
       {
+        to: "/project/p/measures",
+        label: "Meine Maßnahmen",
+        badge: "measures",
+      },
+      {
         to: "/project/p/search-console/opportunities",
         label: "Striking Distance",
       },
@@ -304,6 +310,7 @@ describe("useAppNav Striking Distance route", () => {
 
   it.each([
     "/project/p/recommendations",
+    "/project/p/measures",
     "/project/p/search-console/opportunities",
   ])("makes the Maßnahmen group current on %s", (path) => {
     expect(at(path).currentGroupKey.value).toBe("recommendations");

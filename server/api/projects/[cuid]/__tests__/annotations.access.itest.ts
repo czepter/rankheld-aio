@@ -49,6 +49,8 @@ async function twoUsers() {
     date: "2026-06-20",
     note: "Note of A",
     kind: "measure",
+    /* An open measure is not a note; only a done one is listed. */
+    status: "done",
   });
   await makeAnnotation({
     projectId: projectB.id,
@@ -215,6 +217,32 @@ describeIntegration("annotation endpoints: access and note type", () => {
         .from(performanceAnnotations)
         .where(eq(performanceAnnotations.cuid, "annaccess-note-a"));
       expect(row!.kind).toBe("measure");
+    });
+  });
+
+  it("keeps a page url with a comma whole when a measure is edited, and splits a note's", async () => {
+    await withCleanDb(async () => {
+      const { a, projectA } = await twoUsers();
+      await makeAnnotation({
+        projectId: projectA.id,
+        userId: a.id,
+        cuid: "annaccess-plain",
+        date: "2026-06-20",
+      });
+      await mockSession(a.id);
+      const url = "https://a.example/suche?farben=rot,blau";
+      const send = async (annotationCuid: string) =>
+        (await callEndpoint(update, {
+          method: "PUT",
+          params: { cuid: "annaccess-project-a", annotationCuid },
+          body: { ...body, pages: [url] },
+        })) as unknown as { annotation: { pages: string[] } };
+
+      expect((await send("annaccess-note-a")).annotation.pages).toEqual([url]);
+      expect((await send("annaccess-plain")).annotation.pages).toEqual([
+        "https://a.example/suche?farben=rot",
+        "blau",
+      ]);
     });
   });
 

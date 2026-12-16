@@ -6,7 +6,12 @@ import {
 } from "#server/services/provider/errors";
 import { SpendLimitReachedError } from "#server/services/spend/errors";
 import { buildPaaLiveBody } from "#server/workers/lib/serp/dataforseo";
-import { fetchPaaForMcp, PAA_DAILY_LIMIT } from "../paa-live";
+import { ServiceError } from "#server/services/errors";
+import {
+  estimatePaaLookup,
+  fetchPaaLookup,
+  PAA_DAILY_LIMIT,
+} from "../paa-live";
 
 const mocks = vi.hoisted(() => ({
   incr: vi.fn(),
@@ -16,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   fetchPaaLive: vi.fn(),
   estimate: vi.fn(),
   resolveUnit: vi.fn(),
+  record: vi.fn(),
 }));
 
 vi.mock("#server/db", () => ({ db: {} }));
@@ -42,6 +48,9 @@ vi.mock("#server/repositories/project.repo", () => ({
 vi.mock("#server/services/dataforseo/reference-data", () => ({
   getLocationByCode: async () => ({ locationName: "Germany" }),
 }));
+vi.mock("../paa-lookups", () => ({
+  recordPaaLookup: (...args: unknown[]) => mocks.record(...args),
+}));
 vi.mock("../mcp-keywords", () => ({
   resolveMcpSerpUnit: mocks.resolveUnit,
 }));
@@ -56,7 +65,7 @@ vi.mock("#server/services/provider/calls/serp", () => ({
 const unit = { locationCode: 2276, languageCode: "de", device: "desktop" };
 
 const call = () =>
-  fetchPaaForMcp({
+  fetchPaaLookup({
     userId: "u1",
     projectCuid: "p1",
     keyword: "Hochzeitslocation Thüringen",
@@ -79,6 +88,7 @@ const answer = {
   },
   costUsd: 0.0026,
   cached: false,
+  answerKey: "key-1",
   fetchedAt: new Date("2026-12-11T10:00:00.000Z"),
 };
 
@@ -93,9 +103,44 @@ beforeEach(() => {
   mocks.get.mockResolvedValue(null);
   mocks.estimate.mockResolvedValue({ cached: false });
   mocks.fetchPaaLive.mockResolvedValue(answer);
+  mocks.record.mockResolvedValue("search-1");
 });
 
-describe("fetchPaaForMcp", () => {
+describe("fetchPaaLookup", () => {
+  it("keeps the paid lookup and hands out its id", async () => {
+    await expect(call()).resolves.toMatchObject({ searchCuid: "search-1" });
+    expect(mocks.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: 1,
+        questionCount: 2,
+        costUsd: 0.0026,
+        answerKey: "key-1",
+        params: expect.objectContaining({ clickDepth: 4, locationCode: 2276 }),
+      }),
+    );
+  });
+
+  it("adds nothing to the cost of a lookup served from the cache", async () => {
+    mocks.estimate.mockResolvedValue({ cached: true });
+    mocks.fetchPaaLive.mockResolvedValue({
+      ...answer,
+      costUsd: 0.0026,
+      cached: true,
+    });
+    await call();
+    expect(mocks.record).toHaveBeenCalledWith(
+      expect.objectContaining({ costUsd: 0 }),
+    );
+  });
+
+  it("still answers when the lookup could not be recorded", async () => {
+    mocks.record.mockResolvedValue(null);
+    await expect(call()).resolves.toMatchObject({
+      status: "ok",
+      searchCuid: null,
+    });
+  });
+
   it("returns the questions with their sources and the cost", async () => {
     await expect(call()).resolves.toMatchObject({
       status: "ok",
@@ -198,7 +243,7 @@ describe("fetchPaaForMcp", () => {
   });
 
   it("passes the caller's cost cap on to the gateway", async () => {
-    await fetchPaaForMcp({
+    await fetchPaaLookup({
       userId: "u1",
       projectCuid: "p1",
       keyword: "k",
@@ -225,5 +270,58 @@ describe("buildPaaLiveBody", () => {
     expect(buildPaaLiveBody({ ...input, clickDepth: 0 })[0]).not.toHaveProperty(
       "people_also_ask_click_depth",
     );
+  });
+});
+
+describe("estimatePaaLookup", () => {
+  const ask = () =>
+    estimatePaaLookup({
+      userId: "u1",
+      projectCuid: "p1",
+      keyword: "Hochzeitslocation Thüringen",
+      clickDepth: 4,
+    });
+
+  it("prices the lookup without using one of today's lookups", async () => {
+    mocks.estimate.mockResolvedValue({
+      cached: false,
+      expectedUsd: 0.0046,
+      maxUsd: 0.0046,
+      units: 1,
+      assumptions: [],
+    });
+    mocks.get.mockResolvedValue("7");
+    await expect(ask()).resolves.toMatchObject({
+      expectedUsd: 0.0046,
+      maxUsd: 0.0046,
+      cached: false,
+      usedToday: 7,
+      dailyLimit: PAA_DAILY_LIMIT,
+    });
+    expect(mocks.incr).not.toHaveBeenCalled();
+    expect(mocks.fetchPaaLive).not.toHaveBeenCalled();
+  });
+
+  it("reports a lookup the cache holds as cached", async () => {
+    mocks.estimate.mockResolvedValue({
+      cached: true,
+      expectedUsd: 0,
+      maxUsd: 0,
+      units: 0,
+      assumptions: [],
+    });
+    await expect(ask()).resolves.toMatchObject({ cached: true, maxUsd: 0 });
+  });
+
+  it("refuses a market the reference lists do not know", async () => {
+    mocks.resolveUnit.mockResolvedValue({
+      status: "unknown_location_code",
+      locationCode: 1,
+    });
+    await expect(ask()).rejects.toMatchObject({
+      statusCode: 400,
+      data: { code: "unknown_location_code" },
+    });
+    await expect(ask()).rejects.toBeInstanceOf(ServiceError);
   });
 });

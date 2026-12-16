@@ -1,26 +1,30 @@
 <script setup lang="ts">
 import {
+  awaitsPlanning,
+  DASH,
+  performanceScore,
+  RATING_TEXT,
+} from "~/utils/audit-overview";
+import type { MonitoringShare } from "~/utils/audit-overview";
+import type { AuditLighthouseData } from "~/utils/audit-lighthouse";
+import {
   isActiveRun,
   requestError,
   runChip,
   skipReasonKey,
   type AuditRequestError,
 } from "~/utils/audit-model";
-import {
-  findingTrend,
-  runKpis,
-  withRunBars,
-  SEVERITIES,
-  SEVERITY_COLOR,
-  shortDay,
-} from "~/utils/audit-results";
+import { SEVERITIES, shortDay } from "~/utils/audit-results";
 import {
   formatCount,
   formatDateTime,
   formatTimestampDay,
 } from "~/utils/detail-format";
+import type { OnpageTrendResponse } from "~/utils/onpage-section";
+import { scoreRating } from "~/utils/lighthouse";
 import { sectionState } from "~/utils/section-state";
 import type {
+  AuditCheckList,
   AuditRunDto,
   AuditRunList,
   AuditScheduleDto,
@@ -70,9 +74,110 @@ const schedule = computed(() => scheduled.data.value?.schedule ?? null);
 
 const actionError = ref<AuditRequestError | null>(null);
 
+/* Not awaited: one figure of the overview card, which can follow. */
+const onpageTrend = useSectionResource<OnpageTrendResponse>(
+  projectId,
+  "onpage-trend",
+);
+const monitoring = computed<MonitoringShare | null>(() => {
+  const answer = onpageTrend.data.value;
+  const summary = answer?.summary;
+  if (!summary || summary.cwvGoodPct === null || summary.cwvMeasured <= 0) {
+    return null;
+  }
+  return {
+    percent: summary.cwvGoodPct,
+    pages: summary.cwvMeasured,
+    asOf: answer.measuredOn,
+  };
+});
+const onpagePath = localePath(`/project/${projectId}/onpage/pages?problem=cwv`);
+
+/* What the overview card reads for the latest run once a tile asks for it. */
+const measurements = ref<{
+  run: string;
+  data: AuditLighthouseData | null;
+  status: "idle" | "loading" | "error" | "ready";
+}>({ run: "", data: null, status: "idle" });
+const checks = ref<{ run: string; data: AuditCheckList | null }>({
+  run: "",
+  data: null,
+});
+let measurementsAsked = 0;
+let checksAsked = 0;
+
+async function loadMeasurements() {
+  const run = latest.value;
+  if (!run) return;
+  const mine = (measurementsAsked += 1);
+  /* What is on screen stays while it is read again. */
+  if (measurements.value.run !== run.cuid || !measurements.value.data) {
+    measurements.value = { run: run.cuid, data: null, status: "loading" };
+  }
+  try {
+    const data = await $fetch<AuditLighthouseData>(
+      `${base}/runs/${encodeURIComponent(run.cuid)}/lighthouse`,
+    );
+    if (mine === measurementsAsked) {
+      measurements.value = { run: run.cuid, data, status: "ready" };
+    }
+  } catch {
+    if (mine === measurementsAsked && !measurements.value.data) {
+      measurements.value = { ...measurements.value, status: "error" };
+    }
+  }
+}
+
+async function loadChecks() {
+  const run = latest.value;
+  if (!run) return;
+  const mine = (checksAsked += 1);
+  try {
+    const data = await $fetch<AuditCheckList>(
+      `${base}/runs/${encodeURIComponent(run.cuid)}/findings`,
+      { query: { sort: "severity" } },
+    );
+    if (mine === checksAsked) checks.value = { run: run.cuid, data };
+  } catch {
+    // The bars stay grey; they do not depend on the severity.
+  }
+}
+
+const onNeed = (kind: "lighthouse" | "checks") =>
+  kind === "lighthouse" ? loadMeasurements() : loadChecks();
+
+const cardMeasurements = computed(() =>
+  measurements.value.run === latest.value?.cuid ? measurements.value : null,
+);
+const cardChecks = computed(() =>
+  checks.value.run === latest.value?.cuid ? checks.value.data : null,
+);
+
+const starting = ref(false);
+/* The same run again, this time with Lighthouse. */
+async function startWithLighthouse() {
+  const run = latest.value;
+  if (!run || starting.value) return;
+  starting.value = true;
+  actionError.value = null;
+  try {
+    const next = await $fetch<AuditRunDto>(`${base}/runs`, {
+      method: "POST",
+      body: { ...run.options, lighthouse: "auto" },
+    });
+    await navigateTo(runPath(next.cuid));
+  } catch (error) {
+    actionError.value = requestError(error);
+  } finally {
+    starting.value = false;
+  }
+}
+
 async function reload() {
   try {
-    list.data.value = await $fetch<AuditRunList>(`${base}/runs`);
+    const answer = await $fetch<AuditRunList>(`${base}/runs`);
+    list.data.value = answer;
+    syncClock(answer);
   } catch {
     // The old list stays; the next tick tries again.
   }
@@ -106,15 +211,64 @@ async function remove(cuid: string) {
   }
 }
 
-/* While a run is going, its numbers here are read again. */
+/* While a run is going, or Lighthouse still measures its pages, its numbers
+   here are read again. */
+const canMeasure = computed(() => list.data.value?.renderAvailable ?? false);
+/* The moment the states of the latest run are judged at, on the server's
+   clock. The server renders it, the browser starts from that value, and it
+   moves with each tick so a run that waited too long for Lighthouse stops
+   waiting. */
+const now = useState("audit-now", () => Date.now());
+let clockOffset = 0;
+function syncClock(answer: AuditRunList | null | undefined) {
+  if (answer?.serverNow) clockOffset = answer.serverNow - Date.now();
+}
+const tick = () => {
+  now.value = Date.now() + clockOffset;
+};
+const waitingForLighthouse = () => {
+  if (runs.value.some((run) => (run.summary?.lighthouse?.pending ?? 0) > 0)) {
+    return true;
+  }
+  const run = latest.value;
+  return (
+    !!run &&
+    awaitsPlanning(run, { now: now.value, canMeasure: canMeasure.value })
+  );
+};
 let timer: ReturnType<typeof setInterval> | null = null;
 onMounted(() => {
+  syncClock(list.data.value);
+  tick();
   timer = setInterval(() => {
-    if (activeRun.value) reload();
+    tick();
+    if (activeRun.value || waitingForLighthouse()) reload();
   }, 5000);
 });
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer);
+});
+
+/* The tab lives in the URL, so a link says what it shows. */
+const tab = computed<"lights" | "runs">(() =>
+  route.query.tab === "runs" ? "runs" : "lights",
+);
+const tabQuery = (key: "lights" | "runs") =>
+  key === "lights" ? {} : { tab: key };
+const tabClass = (current: boolean) =>
+  current ? "border-fg text-fg" : "border-transparent text-fg-2 hover:text-fg";
+
+const scheduleSummary = computed(() => {
+  const current = schedule.value;
+  if (!current?.enabled) return t("audit.schedule.none");
+  const summary = t("audit.schedule.summary", {
+    date: formatTimestampDay(current.nextRunAt),
+    count: formatCount(current.options.maxPages),
+    url: current.options.startUrl,
+  });
+  return current.options.lighthouse === "auto" && canMeasure.value
+    ? `${summary} · ${t("audit.schedule.withLighthouse")}`
+    : summary;
 });
 
 const drawer = ref(false);
@@ -122,19 +276,6 @@ const started = (run: AuditRunDto) => navigateTo(runPath(run.cuid));
 const scheduleSaved = (saved: AuditScheduleDto) => {
   scheduled.data.value = { schedule: saved };
 };
-
-const latestKpis = computed(() =>
-  latest.value
-    ? withRunBars(runKpis(t, latest.value, { withDate: true }), runs.value)
-    : [],
-);
-
-const trend = computed(() => findingTrend(t, runs.value));
-const series = [
-  { key: "critical", color: "red" as const },
-  { key: "warning", color: "orange" as const },
-  { key: "info", color: "grey" as const },
-];
 
 showInTopbar(() => {
   const running = activeRun.value;
@@ -183,12 +324,28 @@ const columns = computed(() => [
     align: "right" as const,
   })),
   {
+    key: "lhMobile",
+    label: t("audit.history.performanceMobile"),
+    align: "right" as const,
+  },
+  {
+    key: "lhDesktop",
+    label: t("audit.history.performanceDesktop"),
+    align: "right" as const,
+  },
+  {
     key: "actions",
     label: "",
     ariaLabel: t("audit.history.actions"),
     align: "right" as const,
   },
 ]);
+
+/* -1 is a run without a score, -2 one whose pages are still measured. */
+const scoreOf = (run: AuditRunDto, device: "mobile" | "desktop") =>
+  (run.summary?.lighthouse?.pending ?? 0) > 0
+    ? -2
+    : (performanceScore(run, device) ?? -1);
 
 const rows = computed(() =>
   runs.value.map((run) => {
@@ -206,6 +363,8 @@ const rows = computed(() =>
       critical: run.summary?.findings?.bySeverity.critical ?? -1,
       warning: run.summary?.findings?.bySeverity.warning ?? -1,
       info: run.summary?.findings?.bySeverity.info ?? -1,
+      lhMobile: scoreOf(run, "mobile"),
+      lhDesktop: scoreOf(run, "desktop"),
       active: isActiveRun(run) ? 1 : 0,
       actions: "",
     };
@@ -214,7 +373,15 @@ const rows = computed(() =>
 
 const rowTo = (row: Record<string, unknown>) => runPath(String(row.cuid));
 const findingText = (value: unknown) =>
-  Number(value) < 0 ? "—" : formatCount(Number(value));
+  Number(value) < 0 ? DASH : formatCount(Number(value));
+const scoreText = (value: unknown) =>
+  Number(value) === -2
+    ? t("audit.overview.ratings.pendingShort")
+    : Number(value) < 0
+      ? DASH
+      : String(value);
+const scoreClass = (value: unknown) =>
+  Number(value) < 0 ? "text-fg-3" : RATING_TEXT[scoreRating(Number(value))];
 
 async function rerun(cuid: string) {
   actionError.value = null;
@@ -256,8 +423,35 @@ const sortValueFor = (row: Record<string, unknown>, key: string) =>
       </template>
     </RhPageHeader>
 
+    <nav
+      class="mt-5 flex gap-5 border-b border-line text-sm"
+      :aria-label="$t('audit.tabs.label')"
+    >
+      <NuxtLink
+        v-for="key in ['lights', 'runs'] as const"
+        :key="key"
+        :to="{ query: tabQuery(key) }"
+        class="-mb-px border-b-2 px-1 py-2.5"
+        :class="tabClass(tab === key)"
+        :aria-current="tab === key ? 'page' : undefined"
+      >
+        {{ $t(`audit.tabs.${key}`) }}
+      </NuxtLink>
+    </nav>
+
+    <AppAuditLights
+      v-if="tab === 'lights'"
+      :project-id="projectId"
+      :runs="runs"
+      :runs-state="state"
+      :schedule="schedule"
+      :base-url="list.data.value?.defaultStartUrl ?? ''"
+      :start-disabled="state !== 'ready'"
+      @start="drawer = true"
+      @retry="list.refresh()"
+    />
     <AppDetailState
-      v-if="state === 'loading'"
+      v-else-if="state === 'loading'"
       class="mt-[26px]"
       kind="loading"
     />
@@ -326,7 +520,21 @@ const sortValueFor = (row: Record<string, unknown>, key: string) =>
             />
           </RhCard>
           <template v-else>
-            <RhKpiStrip :kpis="latestKpis" />
+            <AppAuditOverviewCard
+              :runs="runs"
+              :run="latest"
+              :run-path="runPath(latest.cuid)"
+              :onpage-path="onpagePath"
+              :lighthouse="cardMeasurements?.data ?? null"
+              :lighthouse-status="cardMeasurements?.status ?? 'idle'"
+              :checks="cardChecks"
+              :monitoring="monitoring"
+              :can-measure="canMeasure"
+              :now="now"
+              :busy="starting"
+              @need="onNeed"
+              @start-lighthouse="startWithLighthouse"
+            />
             <AppAuditRunNotice
               class="mt-3"
               :project-id="projectId"
@@ -335,88 +543,135 @@ const sortValueFor = (row: Record<string, unknown>, key: string) =>
           </template>
         </section>
 
-        <RhCard v-if="trend.length" class="mt-[26px]">
-          <h2 class="text-[17px] font-medium text-fg">
-            {{ $t("audit.trend.title") }}
-          </h2>
-          <p class="mt-0.5 text-[13.5px] text-fg-2">
-            {{ $t("audit.trend.subtitle") }}
-          </p>
-          <ul class="mt-3 mb-2 flex flex-wrap gap-4 text-[13px] text-fg-2">
-            <li
-              v-for="severity in SEVERITIES"
-              :key="severity"
-              class="flex items-center gap-1.5"
-            >
-              <span
-                class="size-2.5 rounded-[3px]"
-                :style="{ background: SEVERITY_COLOR[severity] }"
-                aria-hidden="true"
-              />
-              {{ $t(`audit.kpi.${severity}`) }}
-            </li>
-          </ul>
-          <RhStackedBarChart
-            :categories="trend"
-            :series="series"
-            :summary="$t('audit.trend.title')"
-            :height="200"
-          />
-        </RhCard>
-
         <h2 class="mt-[30px] mb-2.5 text-[17px] font-medium text-fg">
           {{ $t("audit.history.title") }}
         </h2>
-        <RhListTable
-          :columns="columns"
-          :rows="rows"
-          state="ready"
-          :page-size="0"
-          :labels="labels"
-          :empty-text="$t('audit.empty.title')"
-          :row-to="rowTo"
-          :sort-value-for="sortValueFor"
+        <ul
+          class="divide-y divide-line overflow-hidden rounded-xl bg-card shadow-card sm:hidden"
         >
-          <template #cell-result="{ row }">
-            <RhChip :tone="row.tone">{{ row.result }}</RhChip>
-          </template>
-          <template #cell-pages="{ row }">
-            {{ formatCount(Number(row.pages)) }}
-          </template>
-          <template
-            v-for="severity in SEVERITIES"
-            :key="severity"
-            #[`cell-${severity}`]="{ row }"
+          <li
+            v-for="row in rows"
+            :key="row.cuid"
+            class="px-4 py-3.5 text-[14.5px]"
           >
-            {{ findingText(row[severity]) }}
-          </template>
-          <template #cell-actions="{ row }">
-            <AppAuditRunMenu
-              :label="$t('audit.menu.runLabel', { date: row.started })"
-              openable
-              rerunnable
-              :active="row.active === 1"
-              @open="navigateTo(rowTo(row))"
-              @rerun="rerun(String(row.cuid))"
-              @cancel="cancel(String(row.cuid))"
-              @remove="remove(String(row.cuid))"
-            />
-          </template>
-          <template #note>
-            <div
-              class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-3.5 py-2.5 text-[13px] text-fg-2"
-            >
-              <span>{{ $t("audit.history.kept") }}</span>
-              <RhButton
-                v-if="nextCursor"
-                variant="secondary"
-                @click="loadOlder"
-              >
-                {{ $t("audit.history.more") }}
-              </RhButton>
+            <div class="flex items-baseline gap-2">
+              <NuxtLink :to="rowTo(row)" class="font-medium text-fg">
+                {{ row.started }}
+              </NuxtLink>
+              <span class="min-w-0 flex-1 text-fg-2">{{ row.trigger }}</span>
+              <AppAuditRunMenu
+                :label="$t('audit.menu.runLabel', { date: row.started })"
+                openable
+                rerunnable
+                :active="row.active === 1"
+                @open="navigateTo(rowTo(row))"
+                @rerun="rerun(String(row.cuid))"
+                @cancel="cancel(String(row.cuid))"
+                @remove="remove(String(row.cuid))"
+              />
             </div>
-          </template>
-        </RhListTable>
+            <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <RhChip :tone="row.tone">{{ row.result }}</RhChip>
+              <span>{{
+                $t("audit.history.pagesCount", {
+                  count: formatCount(Number(row.pages)),
+                })
+              }}</span>
+              <span class="text-fg-2">{{ row.options }}</span>
+            </div>
+            <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-fg-2">
+              <span v-for="severity in SEVERITIES" :key="severity">
+                {{ $t(`audit.kpi.${severity}`) }}
+                <b class="font-medium text-fg">{{
+                  findingText(row[severity])
+                }}</b>
+              </span>
+            </div>
+            <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-fg-2">
+              <span>
+                {{ $t("audit.history.performanceMobile") }}
+                <b class="font-medium" :class="scoreClass(row.lhMobile)">{{
+                  scoreText(row.lhMobile)
+                }}</b>
+              </span>
+              <span>
+                {{ $t("audit.history.desktopShort") }}
+                <b class="font-medium" :class="scoreClass(row.lhDesktop)">{{
+                  scoreText(row.lhDesktop)
+                }}</b>
+              </span>
+            </div>
+          </li>
+          <li
+            class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-[13px] text-fg-2"
+          >
+            <span>{{ $t("audit.history.kept") }}</span>
+            <RhButton v-if="nextCursor" variant="secondary" @click="loadOlder">
+              {{ $t("audit.history.more") }}
+            </RhButton>
+          </li>
+        </ul>
+        <div class="hidden sm:block">
+          <RhListTable
+            :columns="columns"
+            :rows="rows"
+            state="ready"
+            :page-size="0"
+            :labels="labels"
+            :empty-text="$t('audit.empty.title')"
+            :row-to="rowTo"
+            :sort-value-for="sortValueFor"
+          >
+            <template #cell-result="{ row }">
+              <RhChip :tone="row.tone">{{ row.result }}</RhChip>
+            </template>
+            <template #cell-pages="{ row }">
+              {{ formatCount(Number(row.pages)) }}
+            </template>
+            <template
+              v-for="severity in SEVERITIES"
+              :key="severity"
+              #[`cell-${severity}`]="{ row }"
+            >
+              {{ findingText(row[severity]) }}
+            </template>
+            <template
+              v-for="key in ['lhMobile', 'lhDesktop']"
+              :key="key"
+              #[`cell-${key}`]="{ row }"
+            >
+              <span :class="scoreClass(row[key])">{{
+                scoreText(row[key])
+              }}</span>
+            </template>
+            <template #cell-actions="{ row }">
+              <AppAuditRunMenu
+                :label="$t('audit.menu.runLabel', { date: row.started })"
+                openable
+                rerunnable
+                :active="row.active === 1"
+                @open="navigateTo(rowTo(row))"
+                @rerun="rerun(String(row.cuid))"
+                @cancel="cancel(String(row.cuid))"
+                @remove="remove(String(row.cuid))"
+              />
+            </template>
+            <template #note>
+              <div
+                class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-3.5 py-2.5 text-[13px] text-fg-2"
+              >
+                <span>{{ $t("audit.history.kept") }}</span>
+                <RhButton
+                  v-if="nextCursor"
+                  variant="secondary"
+                  @click="loadOlder"
+                >
+                  {{ $t("audit.history.more") }}
+                </RhButton>
+              </div>
+            </template>
+          </RhListTable>
+        </div>
       </template>
 
       <h2 class="mt-[30px] mb-2.5 text-[17px] font-medium text-fg">
@@ -439,15 +694,7 @@ const sortValueFor = (row: Record<string, unknown>, key: string) =>
               }}
             </h3>
             <p class="mt-1 text-sm break-words text-fg-2">
-              {{
-                schedule?.enabled
-                  ? $t("audit.schedule.summary", {
-                      date: formatTimestampDay(schedule.nextRunAt),
-                      count: formatCount(schedule.options.maxPages),
-                      url: schedule.options.startUrl,
-                    })
-                  : $t("audit.schedule.none")
-              }}
+              {{ scheduleSummary }}
             </p>
           </div>
           <RhButton variant="secondary" @click="drawer = true">
@@ -474,18 +721,18 @@ const sortValueFor = (row: Record<string, unknown>, key: string) =>
           {{ $t(skipReasonKey(schedule.lastSkipReason)) }}
         </p>
       </RhCard>
-
-      <AppAuditStartDrawer
-        v-model:open="drawer"
-        :project-id="projectId"
-        :render-available="list.data.value?.renderAvailable ?? false"
-        :default-start-url="list.data.value?.defaultStartUrl ?? ''"
-        :schedule="schedule"
-        :last-options="latest?.options ?? null"
-        :active-run-id="activeRun?.cuid ?? null"
-        @started="started"
-        @schedule-saved="scheduleSaved"
-      />
     </template>
+
+    <AppAuditStartDrawer
+      v-model:open="drawer"
+      :project-id="projectId"
+      :render-available="list.data.value?.renderAvailable ?? false"
+      :default-start-url="list.data.value?.defaultStartUrl ?? ''"
+      :schedule="schedule"
+      :last-options="latest?.options ?? null"
+      :active-run-id="activeRun?.cuid ?? null"
+      @started="started"
+      @schedule-saved="scheduleSaved"
+    />
   </div>
 </template>

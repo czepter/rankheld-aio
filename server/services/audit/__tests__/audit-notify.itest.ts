@@ -104,6 +104,39 @@ describeIntegration("mail on new critical findings", () => {
     ]);
   });
 
+  it("starts runs with Lighthouse on when the service is configured, off when not", async () => {
+    const stored = async (cuid: string) =>
+      (await db.select().from(auditRuns).where(eq(auditRuns.cuid, cuid)))[0]!
+        .options.lighthouse;
+    await db.delete(auditRuns);
+
+    const without = await runs.startAuditRun(
+      userId,
+      projectCuid,
+      {},
+      { renderAvailable: false },
+    );
+    expect(await stored(without.cuid)).toBe("off");
+    await db.delete(auditRuns);
+
+    const withService = await runs.startAuditRun(
+      userId,
+      projectCuid,
+      {},
+      { renderAvailable: true },
+    );
+    expect(await stored(withService.cuid)).toBe("auto");
+    await db.delete(auditRuns);
+
+    const chosen = await runs.startAuditRun(
+      userId,
+      projectCuid,
+      { lighthouse: "off" },
+      { renderAvailable: true },
+    );
+    expect(await stored(chosen.cuid)).toBe("off");
+  });
+
   it("is on unless switched off, and stays off when not named", async () => {
     expect((await schedule()).schedule.notifyOnNewCritical).toBe(true);
     expect((await schedule(false)).schedule.notifyOnNewCritical).toBe(false);

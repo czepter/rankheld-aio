@@ -86,6 +86,59 @@ export type AuditComparison = {
   byCheck: Record<string, AuditChange>;
 };
 
+/**
+ * What a run's pages look like, counted when the run is evaluated so that it
+ * outlives the pages. Each count is the number of pages the page list shows
+ * under the filter of the same name.
+ */
+export type AuditRunProfile = {
+  content: {
+    /** Fewer words than `THIN_CONTENT_WORDS`. */
+    thin: number;
+    /** Pages with at least one image without alt text. */
+    missingAlt: number;
+    noindex: number;
+    missingTitle: number;
+    missingDescription: number;
+  };
+  speed: {
+    /** Of the 2xx pages with a response time. */
+    responseBuckets: {
+      under200: number;
+      under500: number;
+      under1000: number;
+      atLeast1000: number;
+    };
+    /** Pages slower than `slowMs`. */
+    slow: number;
+    /** The limit `slow` was counted by, in milliseconds. */
+    slowMs: number;
+    /** Mean size of the 2xx HTML pages in bytes. */
+    avgBytes: number | null;
+  };
+  structure: {
+    /** Over the pages with a click depth. */
+    depth: {
+      d0: number;
+      d1: number;
+      d2: number;
+      d3: number;
+      d4: number;
+      d5plus: number;
+    };
+    /**
+     * Fetched 2xx pages other than the start page that no page links to.
+     * `null` when the run does not know every link (it stopped early or
+     * excluded paths): the orphan check does not judge such a run either.
+     */
+    orphans: number | null;
+    /** Fetched 2xx pages listed in a sitemap. */
+    inSitemap: number;
+    /** Fetched 2xx pages compared with a sitemap; 0 when the run read none. */
+    sitemapCompared: number;
+  };
+};
+
 export type AuditSummary = {
   pages: number;
   pagesFailed: number;
@@ -101,6 +154,8 @@ export type AuditSummary = {
   comparison?: AuditComparison;
   /** Only on runs that measured pages with Lighthouse. */
   lighthouse?: AuditLighthouseSummary;
+  /** Missing on runs from before the profile existed. */
+  profile?: AuditRunProfile;
 };
 
 export type AuditRunDto = {
@@ -133,6 +188,8 @@ export type AuditRunList = {
   nextCursor: string | null;
   renderAvailable: boolean;
   defaultStartUrl: string;
+  /** Epoch milliseconds on the server, to judge run ages by its clock. */
+  serverNow: number;
 };
 
 export type AuditPageFinding = {
@@ -179,6 +236,17 @@ export type AuditPageQuery = {
   /** Under 150, 150 to 500, over 500. */
   words?: "thin" | "medium" | "long";
   slow?: boolean;
+  /** Pages that ask not to be indexed. */
+  noindex?: boolean;
+  /** Fetched pages without a title / without a meta description. */
+  missingTitle?: boolean;
+  missingDescription?: boolean;
+  /** Like `orphans` of the profile; shows nothing for a run that cannot tell. */
+  orphan?: boolean;
+  /** Pages at this click depth; 5 is "5 and deeper". */
+  depth?: number;
+  /** Fetched 2xx pages that are not in the sitemap. */
+  notInSitemap?: boolean;
 };
 
 export type AuditCheckSummary = {

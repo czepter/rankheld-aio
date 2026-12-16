@@ -17,10 +17,12 @@ import {
   formatAveragePosition,
   formatCount,
   formatPercentNumber,
+  formatPercentValue,
   formatRankChange,
 } from "./detail-format";
 import { localeNumber } from "./locale-tag";
 import { formatShortDay } from "./rh-chart";
+import { clickRate } from "./detail-trend";
 import { serpFoundRateCaption } from "./serp-found-rate";
 import { classifyPresence } from "~~/shared/utils/serp-presence";
 import {
@@ -291,8 +293,9 @@ export function keywordChartMetrics(input: {
   /** Null without a matching Search Console query. */
   gscTrend: readonly PerformanceTrendPoint[] | null;
   countryFiltered: boolean;
+  locale?: string;
 }): DetailChartMetric[] {
-  const { t, tracked, history, gscTrend } = input;
+  const { t, tracked, history, gscTrend, locale = "de" } = input;
   const rivals = tracked ? topHistoryCompetitors(history) : [];
   const countryNote =
     tracked && input.countryFiltered
@@ -394,11 +397,33 @@ export function keywordChartMetrics(input: {
         },
       ],
     });
+    metrics.push({
+      key: "ctr",
+      label: t("detail.keyword.kpi.ctr"),
+      title: t("detail.metrics.ctrTitle"),
+      subtitle: t("detail.keyword.chart.gscSource"),
+      kind: "line",
+      axis: "ratio",
+      format: (value: number) => formatPercentValue(value, locale),
+      series: [
+        {
+          key: "ctr",
+          name: t("detail.keyword.kpi.ctr"),
+          color: "blue",
+          points: gscTrend.map((point) => ({
+            date: point.date,
+            value: clickRate(point),
+          })),
+        },
+      ],
+    });
   }
 
   if (tracked) {
     metrics.push({
       key: "serpMovement",
+      /* No tile of its own; it is offered next to the position. */
+      under: "position",
       label: t("detail.keyword.chart.movement"),
       title: t("detail.keyword.chart.movementTitle"),
       subtitle: sentence(

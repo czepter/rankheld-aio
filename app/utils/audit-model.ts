@@ -181,6 +181,33 @@ export function formFrom(
   };
 }
 
+/** On unless the saved options say off; never on without the render service. */
+export function lighthouseFrom(
+  options: AuditOptions | null | undefined,
+  renderAvailable: boolean,
+): boolean {
+  return renderAvailable && (options?.lighthouse ?? "auto") === "auto";
+}
+
+/**
+ * The drawer's starting position of the switch. Only a schedule holds a real
+ * choice: runs from before the switch exist with "off" that nobody picked, so
+ * the options of the last run are not read.
+ */
+export function drawerLighthouse(
+  schedule: { options: AuditOptions } | null | undefined,
+  renderAvailable: boolean,
+): boolean {
+  return lighthouseFrom(schedule?.options, renderAvailable);
+}
+
+export function lighthouseOption(
+  on: boolean,
+  renderAvailable: boolean,
+): AuditOptions["lighthouse"] {
+  return on && renderAvailable ? "auto" : "off";
+}
+
 export function isValidMaxPages(value: string | number): boolean {
   const pages = Number(value);
   return (
@@ -202,10 +229,15 @@ export function addPattern(patterns: string[], input: string): string[] {
   return [...patterns, pattern];
 }
 
-export function requestBody(form: AuditForm) {
+/** `lighthouse` is left out unless given: the server default applies. */
+export function requestBody(
+  form: AuditForm,
+  lighthouse?: AuditOptions["lighthouse"],
+) {
   const startUrl = form.startUrl.trim();
   return {
     ...(startUrl && { startUrl }),
+    ...(lighthouse && { lighthouse }),
     maxPages: Number(form.maxPages),
     renderJavascript: form.renderJavascript,
     excludePaths: form.excludePaths,

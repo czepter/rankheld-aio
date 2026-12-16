@@ -3,6 +3,7 @@ import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { requireOwnedProject } from "#server/services/projects/ownership";
+import type { SerpPaaSource } from "~~/shared/types/serp-rankings";
 import { isOwnSerpSource } from "~~/shared/utils/own-profiles";
 import { projectDomain } from "./constants";
 import { toFeatureItems } from "./ranking-shapes";
@@ -32,6 +33,10 @@ export type PaaQuestion = {
   source: PaaSource | null;
   /** Whether that page is the project's; null when the source is unknown. */
   ownSource: boolean | null;
+  /** Latest answer text Google showed; null when the question was never opened. */
+  answer: string | null;
+  /** Answering pages beyond `source` from the latest measurement that named any. */
+  otherSources: SerpPaaSource[];
 };
 
 export type PaaDay = {
@@ -79,6 +84,8 @@ export function collectPaaQuestions(
           firstSeen: day.date,
           lastSeen: day.date,
           source: null,
+          answer: null,
+          otherSources: [],
         };
         entries.set(key, entry);
       }
@@ -94,7 +101,9 @@ export function collectPaaQuestions(
           url: item.url,
           title: item.title,
         };
+        entry.otherSources = item.otherSources ?? [];
       }
+      if (item.description) entry.answer = item.description;
     }
   }
 
