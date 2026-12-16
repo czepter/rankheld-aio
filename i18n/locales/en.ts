@@ -663,6 +663,7 @@ export default {
       keywords: "Keywords",
       savedKeywords: "Saved keywords",
       serpPreview: "SERP preview",
+      questions: "Questions",
       domain: "Domain",
       competitors: "Competitors",
       keywordGap: "Keyword gap",
@@ -2503,6 +2504,40 @@ export default {
       openFailed: "The preview could not be opened.",
       pollFailed: "The state of the preview could not be checked.",
       failedChip: "failed",
+    },
+    questions: {
+      title: "Questions",
+      keyword: "Search term",
+      opened: "Opened",
+      submit: "Fetch questions",
+      verb: "fetch",
+      count: "No questions | {n} question | {n} questions",
+      openedCount: "{n} opened",
+      scope:
+        "1 results page, no question opened | 1 results page, 1 question opened | 1 results page, {n} questions opened",
+      notOpened: "not opened",
+      own: "Your page",
+      answerFrom: "Answer from",
+      moreSources: "More sources",
+      copy: "Copy question",
+      openPage: "Open page",
+      renew: "Fetch again",
+      fetchedAt: "Fetched on {date}",
+      noQuestions: {
+        title: "No questions",
+        text: "Google shows no questions block for “{keyword}”.",
+      },
+      dailyLimit: {
+        title: "Daily limit reached",
+        text: "{limit} lookups are used today. The limit resets at 00:00 UTC.",
+      },
+      failed: {
+        title: "Lookup failed",
+        text: "The data provider did not answer.",
+        retry: "Try again",
+      },
+      expired: "The stored answer is gone. Fetching it again costs money.",
+      empty: "Enter a term.",
     },
     shared: {
       market: "Market",
@@ -4767,6 +4802,9 @@ export default {
       questions: {
         title: "Questions on this SERP",
         you: "you",
+        fetch: "Fetch sources",
+        stored: "Lookup with sources: {count} questions",
+        open: "Open",
       },
       relatedSearches: {
         title: "Related searches",
@@ -6068,7 +6106,8 @@ export default {
       foreignDomain: "Your page must be on your domain.",
       notAllowed: "This address cannot be fetched.",
       dailyCap: "The daily limit for comparisons is reached.",
-      queueBusy: "Too many analyses are running right now. Please try again in {minutes} minutes.",
+      queueBusy:
+        "Too many analyses are running right now. Please try again in {minutes} minutes.",
       queueUnavailable: "The analysis cannot start right now.",
       failed: "The comparison could not be started.",
     },

@@ -668,6 +668,7 @@ export default {
       keywords: "Keywords",
       savedKeywords: "Gespeicherte Keywords",
       serpPreview: "SERP-Vorschau",
+      questions: "Fragen",
       domain: "Domain",
       competitors: "Wettbewerber",
       keywordGap: "Keyword-Lücke",
@@ -2517,6 +2518,41 @@ export default {
       openFailed: "Die Vorschau konnte nicht geöffnet werden.",
       pollFailed: "Der Stand der Vorschau konnte nicht abgefragt werden.",
       failedChip: "fehlgeschlagen",
+    },
+    questions: {
+      title: "Fragen",
+      keyword: "Suchbegriff",
+      opened: "Geöffnet",
+      submit: "Fragen abrufen",
+      verb: "abrufen",
+      count: "Keine Fragen | {n} Frage | {n} Fragen",
+      openedCount: "{n} geöffnet",
+      scope:
+        "1 Ergebnisseite, keine Frage geöffnet | 1 Ergebnisseite, 1 Frage geöffnet | 1 Ergebnisseite, {n} Fragen geöffnet",
+      notOpened: "nicht geöffnet",
+      own: "Deine Seite",
+      answerFrom: "Antwort von",
+      moreSources: "Weitere Quellen",
+      copy: "Frage kopieren",
+      openPage: "Seite öffnen",
+      renew: "Neu abrufen",
+      fetchedAt: "Abgerufen am {date}",
+      noQuestions: {
+        title: "Keine Fragen",
+        text: "Google zeigt zu „{keyword}“ keinen Fragenblock.",
+      },
+      dailyLimit: {
+        title: "Tageslimit erreicht",
+        text: "Heute sind {limit} Abfragen verbraucht. Das Limit setzt um 00:00 UTC zurück.",
+      },
+      failed: {
+        title: "Abfrage fehlgeschlagen",
+        text: "Der Datenanbieter hat nicht geantwortet.",
+        retry: "Noch einmal versuchen",
+      },
+      expired:
+        "Die gespeicherte Antwort ist nicht mehr da. Neu abrufen kostet.",
+      empty: "Gib einen Begriff ein.",
     },
     shared: {
       market: "Markt",
@@ -4799,6 +4835,9 @@ export default {
       questions: {
         title: "Fragen auf dieser SERP",
         you: "du",
+        fetch: "Quellen abrufen",
+        stored: "Abfrage mit Quellen: {count} Fragen",
+        open: "Öffnen",
       },
       relatedSearches: {
         title: "Verwandte Suchen",
@@ -6111,7 +6150,8 @@ export default {
       foreignDomain: "Deine Seite muss auf deiner Domain liegen.",
       notAllowed: "Diese Adresse kann nicht abgerufen werden.",
       dailyCap: "Das Tageslimit für Vergleiche ist erreicht.",
-      queueBusy: "Gerade laufen zu viele Analysen. Bitte in {minutes} Minuten erneut versuchen.",
+      queueBusy:
+        "Gerade laufen zu viele Analysen. Bitte in {minutes} Minuten erneut versuchen.",
       queueUnavailable: "Die Analyse kann gerade nicht starten.",
       failed: "Der Vergleich konnte nicht gestartet werden.",
     },

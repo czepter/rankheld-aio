@@ -781,6 +781,8 @@ const canEditTargetPage = computed(
             v-if="detail && snapshot"
             :snapshot="snapshot"
             :own-profile-urls="ownProfileUrls"
+            :project-id="projectId"
+            :detail="detail"
           />
           <AppKeywordDetailRelatedSearches
             v-if="detail && snapshot"
