@@ -4,7 +4,6 @@ import {
   type AccountTrackingPatch,
 } from "~~/shared/utils/account-tracking";
 import {
-  DEFAULT_SERP_DEVICE,
   DEFAULT_SERP_FETCH_FREQUENCY,
   DEFAULT_SERP_LANGUAGE,
   DEFAULT_SERP_LOCATION_CODE,
@@ -13,14 +12,12 @@ import {
 export const SYSTEM_TRACKING_DEFAULTS = {
   locationCode: DEFAULT_SERP_LOCATION_CODE,
   languageCode: DEFAULT_SERP_LANGUAGE,
-  device: DEFAULT_SERP_DEVICE,
   fetchFrequency: DEFAULT_SERP_FETCH_FREQUENCY,
 } as const;
 
 export type EffectiveTrackingDefaults = {
   locationCode: number;
   languageCode: string;
-  device: "desktop" | "mobile";
   fetchFrequency: "low" | "medium" | "high";
 };
 
@@ -31,7 +28,6 @@ export function effectiveTrackingDefaults(
   return {
     locationCode: stored?.locationCode ?? SYSTEM_TRACKING_DEFAULTS.locationCode,
     languageCode: stored?.languageCode ?? SYSTEM_TRACKING_DEFAULTS.languageCode,
-    device: stored?.device ?? SYSTEM_TRACKING_DEFAULTS.device,
     fetchFrequency:
       stored?.fetchFrequency ?? SYSTEM_TRACKING_DEFAULTS.fetchFrequency,
   };
@@ -49,7 +45,6 @@ export function trackingDefaultsPatch(
   if (current.languageCode !== initial.languageCode) {
     defaults.languageCode = current.languageCode;
   }
-  if (current.device !== initial.device) defaults.device = current.device;
   if (current.fetchFrequency !== initial.fetchFrequency) {
     defaults.fetchFrequency = current.fetchFrequency;
   }
@@ -68,7 +63,6 @@ export function clearTrackingDefaultsPatch(
   for (const key of [
     "locationCode",
     "languageCode",
-    "device",
     "fetchFrequency",
   ] as const) {
     if (stored[key] !== null) defaults[key] = null;

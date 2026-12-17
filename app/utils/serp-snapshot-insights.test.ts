@@ -297,7 +297,7 @@ describe("questions", () => {
 });
 
 describe("related searches", () => {
-  const place = { device: "desktop", locationCode: 2276, languageCode: "de" };
+  const place = { locationCode: 2276, languageCode: "de" };
   const tracked = (
     id: string,
     keyword: string,
@@ -321,7 +321,7 @@ describe("related searches", () => {
     ],
   });
 
-  it("pairs a tracked search by normalised text, preferring the same device", () => {
+  it("pairs a tracked search by normalised text and ignores a mobile tracking", () => {
     const rows = relatedSearches(
       snap,
       [

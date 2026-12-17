@@ -38,7 +38,7 @@ const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ changed: []; "retry-options": [] }>();
 useReturnFocus(open);
 
-const { t, locale } = useI18n();
+const { locale } = useI18n();
 
 const draft = ref<TrackingDraft>({});
 const saving = ref(false);
@@ -152,11 +152,6 @@ const languageName = computed(() => {
 });
 const placeLine = computed(() =>
   [
-    t(
-      props.detail.device === "mobile"
-        ? "serp.device.mobile"
-        : "serp.device.desktop",
-    ),
     props.placeName ?? String(props.detail.locationCode),
     languageName.value,
   ].join(" · "),

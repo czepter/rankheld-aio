@@ -231,15 +231,8 @@ const crumbs = computed(() => [
   },
 ]);
 
-const deviceName = (device: string) =>
-  t(device === "mobile" ? "serp.device.mobile" : "serp.device.desktop");
-
-const placeLabel = (row: {
-  device: string;
-  locationCode: number;
-  languageCode: string;
-}) =>
-  `${deviceName(row.device)} · ${names.market(row.locationCode, row.languageCode)}`;
+const placeLabel = (row: { locationCode: number; languageCode: string }) =>
+  names.market(row.locationCode, row.languageCode);
 
 const trackingChip = computed(() => {
   const value = detail.value;

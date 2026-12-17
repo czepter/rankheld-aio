@@ -286,7 +286,7 @@ export async function getStrikingDistanceQueryDetail(
     positions: [],
     pages: [],
     pageAttributionCountryScope: "all",
-    serpPositions: { desktop: null, mobile: null },
+    serpPositions: { desktop: null },
   };
 
   if (!resolved) return base;

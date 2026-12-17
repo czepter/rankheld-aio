@@ -115,10 +115,10 @@ describe("rail: questions and related searches", () => {
     expect(related).toContain("relatedSearches.track");
   });
 
-  it("creates the keyword with this keyword's device, location and language", () => {
+  it("creates the keyword with this keyword's location and language", () => {
     /* The write is the paid step every keyword form uses. */
     expect(related).toContain("useAddKeywordsPaid(");
-    expect(related).toContain("device: props.detail.device");
+    expect(related).not.toContain("device:");
     expect(related).toContain("locationCode: props.detail.locationCode");
     expect(related).toContain("languageCode: props.detail.languageCode");
     /* The server resolves the frequency: the body names none. */

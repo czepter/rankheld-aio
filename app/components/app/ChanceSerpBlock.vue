@@ -28,13 +28,6 @@ const { t, locale } = useI18n();
 const whole = useTrackEstimate(props.projectId, () =>
   props.serp ? [] : [props.keyword],
 );
-/** A keyword that is tracked, but not on desktop. */
-const desktopMissing = computed(() => !!props.serp && !props.serp.desktop);
-const desktopOnly = useTrackEstimate(
-  props.projectId,
-  () => (desktopMissing.value ? [props.keyword] : []),
-  () => (desktopMissing.value ? "desktop" : undefined),
-);
 
 const price = computed(() => {
   if (!whole.first.value) return null;
@@ -115,23 +108,8 @@ const change = (device: StrikingDistanceSerpDevice) =>
             $t("chances.serp.pending")
           }}</span>
         </dd>
-        <dd v-else class="mt-0.5 flex flex-col items-start gap-1.5 text-sm">
-          <span class="text-fg-3">{{ $t("chances.serp.notTracked") }}</span>
-          <AppTrackKeywordDialog
-            :project-id="projectId"
-            :initial-keywords="[keyword]"
-            initial-device="desktop"
-            :trigger-label="$t('chances.serp.trackDesktop')"
-            trigger-variant="link"
-            @tracked="emit('tracked')"
-          />
-          <span
-            v-if="desktopOnly.monthly.value"
-            class="text-[12.5px] text-fg-3"
-            >{{
-              $t("chances.serp.perMonth", { amount: desktopOnly.monthly.value })
-            }}</span
-          >
+        <dd v-else class="mt-0.5 text-sm text-fg-3">
+          {{ $t("chances.serp.notTracked") }}
         </dd>
       </div>
       <div class="min-w-0">

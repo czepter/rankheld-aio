@@ -41,7 +41,6 @@ const device = (id: string, rankingUrl: string | null) => ({
 const market = (keyword: string, rankingUrl: string | null) => ({
   keyword,
   desktop: device(`${keyword}-d`, rankingUrl),
-  mobile: null,
 });
 
 beforeEach(() => {

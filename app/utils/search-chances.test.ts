@@ -9,7 +9,6 @@ import {
   queryParts,
   serpKeywordParts,
   serpPositionChange,
-  serpPrimary,
 } from "./search-chances";
 
 const query = (
@@ -180,22 +179,6 @@ describe("SERP figures", () => {
     expect(serpPositionChange(-2)).toEqual({ text: "▼ 2", tone: "worse" });
   });
 
-  it("takes desktop first and mobile where only that is tracked", () => {
-    const base = {
-      searchVolume: null,
-      rankingUrl: null,
-      fetchFrequency: "high" as const,
-      lastMeasuredAt: null,
-    };
-    expect(
-      serpPrimary({ ...base, desktop: device(5), mobile: device(8) })?.device,
-    ).toBe("desktop");
-    expect(
-      serpPrimary({ ...base, desktop: null, mobile: device(8) })?.device,
-    ).toBe("mobile");
-    expect(serpPrimary({ ...base, desktop: null, mobile: null })).toBeNull();
-  });
-
   it("uses the search volume as demand", () => {
     const [demand] = serpKeywordParts(germanT, {
       searchVolume: 1200,
@@ -204,7 +187,6 @@ describe("SERP figures", () => {
       reachability: { raw: 0.8, percentile: 0.8, weight: 0.3, points: 24 },
       valueMissingReason: "analytics_not_connected",
       desktop: device(7),
-      mobile: null,
     } as never);
     expect(demand!.measure).toBe("1.200 Suchanfragen im Monat");
     expect(demand!.points).toBe(63);

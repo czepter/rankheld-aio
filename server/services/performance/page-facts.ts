@@ -92,7 +92,7 @@ export async function getPageFacts(
       lastCrawlTime: googleIndex.lastCrawlTime,
     },
     keywords: tracked.markets.flatMap((market) => {
-      const device = market.desktop ?? market.mobile;
+      const device = market.desktop;
       if (!device?.rankingUrl || !same(device.rankingUrl, page?.url ?? url)) {
         return [];
       }

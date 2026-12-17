@@ -267,12 +267,12 @@ describeIntegration("account settings under concurrency", () => {
       await Promise.all([
         updateAccountTrackingSettings(owner.id, { monthlyBudgetUsd: 12 }),
         updateAccountTrackingSettings(owner.id, {
-          defaults: { device: "mobile" },
+          defaults: { fetchFrequency: "high" },
         }),
       ]);
       const saved = await getAccountTrackingSettings(owner.id);
       expect(saved.monthlyBudgetUsd).toBe(12);
-      expect(saved.defaults.device).toBe("mobile");
+      expect(saved.defaults.fetchFrequency).toBe("high");
     });
   });
 });
@@ -282,7 +282,7 @@ describeIntegration("account tracking defaults", () => {
     await withCleanDb(async () => {
       const owner = await makeUser({ id: "def-project" });
       await updateAccountTrackingSettings(owner.id, {
-        defaults: { locationCode: 2840, languageCode: "en", device: "mobile" },
+        defaults: { locationCode: 2840, languageCode: "en" },
       });
 
       const { project } = await createProject(owner.id, {
@@ -312,7 +312,7 @@ describeIntegration("account tracking defaults", () => {
     return { tracked: tracked!, unit: unit! };
   }
 
-  it("fills omitted device, cadence, location and language from the account on keyword create", async () => {
+  it("fills omitted cadence, location and language from the account on keyword create, always on desktop", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser({ id: "def-kw" });
       const project = await makeProject({ userId: owner.id });
@@ -320,7 +320,6 @@ describeIntegration("account tracking defaults", () => {
         defaults: {
           locationCode: 2840,
           languageCode: "en",
-          device: "mobile",
           fetchFrequency: "high",
         },
       });
@@ -331,7 +330,7 @@ describeIntegration("account tracking defaults", () => {
       expect(unit).toMatchObject({
         locationCode: 2840,
         languageCode: "en",
-        device: "mobile",
+        device: "desktop",
       });
     });
   });
@@ -348,18 +347,17 @@ describeIntegration("account tracking defaults", () => {
         defaults: {
           locationCode: 2840,
           languageCode: "en",
-          device: "mobile",
           fetchFrequency: "low",
         },
       });
 
       await createTrackedKeywords(project.id, ["projekt"]);
       let { tracked, unit } = await readUnit(project.id);
-      // Location and language: project wins. Device and cadence: account.
+      // Location and language: project wins. Cadence: account. Device: desktop.
       expect(unit).toMatchObject({
         locationCode: 2276,
         languageCode: "de",
-        device: "mobile",
+        device: "desktop",
       });
       expect(tracked.fetchFrequency).toBe("low");
 
@@ -367,7 +365,6 @@ describeIntegration("account tracking defaults", () => {
       await createTrackedKeywords(other.id, ["explicit"], {
         locationCode: 2826,
         languageCode: "en",
-        device: "desktop",
         fetchFrequency: "medium",
       });
       ({ tracked, unit } = await readUnit(other.id));
@@ -406,14 +403,13 @@ describeIntegration("account tracking defaults", () => {
         ...(await tracking(project.id)),
       };
       await updateAccountTrackingSettings(owner.id, {
-        defaults: { fetchFrequency: "high", device: "mobile" },
+        defaults: { fetchFrequency: "high" },
       });
 
       const fromAccount = await estimateAddKeywords(row, { keywords: ["seo"] });
       const explicit = await estimateAddKeywords(row, {
         keywords: ["seo"],
         fetchFrequency: "high",
-        device: "mobile",
       });
       expect(fromAccount.monthly).toEqual(explicit.monthly);
 
@@ -425,15 +421,9 @@ describeIntegration("account tracking defaults", () => {
         system.monthly.typicalUsd,
       );
 
-      // The unit key uses the account's device: a desktop row is not a duplicate.
       await createTrackedKeywords(project.id, ["seo"]);
       const again = await estimateAddKeywords(row, { keywords: ["seo"] });
       expect(again.alreadyTracked).toBe(1);
-      const desktop = await estimateAddKeywords(row, {
-        keywords: ["seo"],
-        device: "desktop",
-      });
-      expect(desktop.alreadyTracked).toBe(0);
     });
   });
 });

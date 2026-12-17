@@ -122,7 +122,6 @@ export async function createTrackedKeywords(
   opts?: {
     locationCode?: number;
     languageCode?: string;
-    device?: string;
     fetchFrequency?: string;
   },
 ): Promise<CreateTrackedKeywordsResult> {
@@ -142,7 +141,6 @@ async function createTrackedKeywordsLocked(
   opts?: {
     locationCode?: number;
     languageCode?: string;
-    device?: string;
     fetchFrequency?: string;
   },
 ): Promise<CreateTrackedKeywordsResult> {

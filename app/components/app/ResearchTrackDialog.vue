@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /*
- * "Keywords tracken" for keywords from research: market, device, frequency and
+ * "Keywords tracken" for keywords from research: market, frequency and
  * the cost bar, which is the dialog's only way to start tracking.
  */
 import { computed, nextTick, ref, watch } from "vue";
@@ -13,7 +13,6 @@ import {
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
 import { SYSTEM_TRACKING_DEFAULTS } from "~/utils/account-tracking";
-import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { CreateTrackedKeywordsResponse } from "~~/shared/types/serp-rankings";
 
 const open = defineModel<boolean>("open", { required: true });
@@ -34,15 +33,8 @@ const base = `/api/projects/${encodeURIComponent(props.projectId)}`;
 const location = ref<number | null>(props.locationCode);
 const language = ref<string | null>(props.languageCode);
 /* Null until picked: the server then resolves account and system default. */
-const device = ref<SerpKeywordDevice | null>(null);
 const frequency = ref<SerpFetchFrequency | null>(null);
 const { data: accountTracking } = useAccountTracking();
-const shownDevice = computed(
-  () =>
-    device.value ??
-    accountTracking.value?.defaults.device ??
-    SYSTEM_TRACKING_DEFAULTS.device,
-);
 const shownFrequency = computed(
   () =>
     frequency.value ??
@@ -53,7 +45,6 @@ const quote = ref<ShownAddCostEstimate | null>(null);
 
 const input = () => ({
   keywords: props.keywords,
-  ...(device.value === null ? {} : { device: device.value }),
   ...(frequency.value === null ? {} : { fetchFrequency: frequency.value }),
   ...(location.value === null ? {} : { locationCode: location.value }),
   ...(language.value === null ? {} : { languageCode: language.value }),
@@ -159,10 +150,6 @@ const rows = computed(() => {
   ];
 });
 
-const devices = computed(() => [
-  { value: "desktop", label: t("serp.device.desktop") },
-  { value: "mobile", label: t("serp.device.mobile") },
-]);
 const frequencies = computed(() =>
   [...SERP_FETCH_FREQUENCIES].reverse().map((value) => ({
     value,
@@ -200,19 +187,6 @@ const frequencies = computed(() =>
           v-model:location-code="location"
           v-model:language-code="language"
           :label="$t('research.keywords.market')"
-        />
-      </div>
-      <div>
-        <p class="mb-1.5 text-[13px] font-medium text-fg-2">
-          {{ $t("research.keywords.track.device") }}
-        </p>
-        <RhSegmented
-          :model-value="shownDevice"
-          :options="devices"
-          :label="$t('research.keywords.track.device')"
-          @update:model-value="
-            (value: string) => (device = value as SerpKeywordDevice)
-          "
         />
       </div>
       <div>

@@ -44,7 +44,6 @@ const path = (url: string) => displayProjectRelativeUrl(url, props.domain);
 
 const serp = computed<StrikingDistanceSerp>(() => ({
   desktop: props.row.desktop,
-  mobile: props.row.mobile,
   searchVolume: props.row.searchVolume,
   rankingUrl: props.row.rankingUrl,
   fetchFrequency: props.row.fetchFrequency,

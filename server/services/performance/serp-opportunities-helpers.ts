@@ -16,7 +16,6 @@ import {
   type SerpKeywordSort,
 } from "~~/shared/utils/serp-keyword-score";
 import {
-  bestDeviceOf,
   bestPositionOf,
   lastMeasuredOf,
   searchVolumeOf,
@@ -31,7 +30,7 @@ const round = (value: number, decimals: number) => {
   return Math.round(value * factor) / factor + 0;
 };
 
-/** The markets whose better position is 4 to 20. */
+/** The markets whose position is 4 to 20. */
 export const marketsInBand = (markets: readonly TrackedMarket[]) =>
   markets.filter((market) => isInSerpBand(bestPositionOf(market)));
 
@@ -43,7 +42,6 @@ export type SerpOpportunityScoring = {
 };
 
 export type SerpOpportunityFilters = {
-  device?: "desktop" | "mobile";
   location?: number;
   group?: string;
 };
@@ -57,7 +55,7 @@ export function scoreMarkets(
   { values, analyticsConnected }: SerpOpportunityScoring,
 ): SerpOpportunityRow[] {
   const items = band.map((market) => {
-    const rankingUrl = bestDeviceOf(market)?.rankingUrl ?? null;
+    const rankingUrl = market.desktop?.rankingUrl ?? null;
     const totals = values && rankingUrl ? values.totalsOfUrl(rankingUrl) : null;
 
     return {
@@ -97,7 +95,7 @@ export function scoreMarkets(
   return items.map((item, index) => {
     const { market } = item;
     const scored = parts[index]!;
-    const best = bestDeviceOf(market);
+    const { desktop } = market;
 
     return {
       key: market.key,
@@ -108,13 +106,12 @@ export function scoreMarkets(
       groupId: market.groupId,
       groupName: market.groupName,
       desktop: toSerpDevice(market.desktop),
-      mobile: toSerpDevice(market.mobile),
       searchVolume: item.searchVolume,
       bestPosition: item.bestPosition,
       rankingUrl: item.rankingUrl,
       rankingPageId:
-        best?.position != null ? (best.rankingPage?.id ?? null) : null,
-      fetchFrequency: best?.fetchFrequency ?? "medium",
+        desktop?.position != null ? (desktop.rankingPage?.id ?? null) : null,
+      fetchFrequency: desktop?.fetchFrequency ?? "medium",
       lastMeasuredAt: lastMeasuredOf(market),
       trend: [],
       score: scored.score,
@@ -179,7 +176,6 @@ export function filterSerpOpportunities(
 ): SerpOpportunityRow[] {
   return rows.filter(
     (row) =>
-      (!filters.device || row[filters.device] !== null) &&
       (filters.location === undefined ||
         row.locationCode === filters.location) &&
       (!filters.group || row.groupId === filters.group),

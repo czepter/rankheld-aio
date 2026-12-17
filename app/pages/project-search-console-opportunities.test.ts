@@ -321,7 +321,7 @@ describe("Striking Distance in English", () => {
         "search-console/opportunities/query": answered({
           positions: [{ date: "2026-12-01", position: 6.3 }],
           pages: [],
-          serpPositions: { desktop: null, mobile: null },
+          serpPositions: { desktop: null },
         }),
       },
     );
@@ -410,12 +410,8 @@ const device = (
   pending,
 });
 
-const serpOf = (
-  desktop: ReturnType<typeof device> | null,
-  mobile: ReturnType<typeof device> | null,
-) => ({
+const serpOf = (desktop: ReturnType<typeof device> | null) => ({
   desktop,
-  mobile,
   searchVolume: 880,
   rankingUrl: "https://beispiel.de/preise/",
   fetchFrequency: "high" as const,
@@ -430,22 +426,16 @@ const withSerp = (serp: ReturnType<typeof serpOf> | null) => {
 
 describe("Striking Distance, SERP heute", () => {
   it("shows the tracked position with its change", async () => {
-    const html = await renderQueries(withSerp(serpOf(device(7, 2), null)));
+    const html = await renderQueries(withSerp(serpOf(device(7, 2))));
     expect(html).toContain("SERP heute");
     expect(html).toContain(">7<");
     expect(html).toContain("▲ 2");
     expect(html).not.toContain("Tracken");
   });
 
-  it("falls back to mobile and marks it", async () => {
-    const html = await renderQueries(withSerp(serpOf(null, device(9))));
-    expect(html).toContain(">9<");
-    expect(html).toContain("Mobil");
-  });
-
   it("says pending for a keyword without a measurement", async () => {
     const html = await renderQueries(
-      withSerp(serpOf(device(null, null, true), null)),
+      withSerp(serpOf(device(null, null, true))),
     );
     expect(html).toContain("ausstehend");
   });
@@ -476,7 +466,7 @@ const queryPanel = (
         pages: [],
         window,
         country: "all",
-        serpPositions: { desktop: null, mobile: null },
+        serpPositions: { desktop: null },
       }),
     },
     locale,
@@ -492,7 +482,7 @@ describe("Striking Distance, Suchanfrage-Panel und Tracking", () => {
   });
 
   it("offers nothing to track when desktop is tracked", async () => {
-    const html = await queryPanel(serpOf(device(7, 1), null));
+    const html = await queryPanel(serpOf(device(7, 1)));
     expect(html).not.toContain("Tracken");
     expect(html).not.toContain("Mobil");
     expect(html).not.toContain("Desktop tracken");
@@ -501,19 +491,14 @@ describe("Striking Distance, Suchanfrage-Panel und Tracking", () => {
   });
 
   it("never mentions mobile, which is not tracked", async () => {
-    const html = await queryPanel(serpOf(device(7), null));
-    expect(html).not.toContain("Mobil");
-  });
-
-  it("offers desktop where only mobile is tracked", async () => {
-    const html = await queryPanel(serpOf(null, device(9)));
-    expect(html).toContain("Desktop tracken");
+    const html = await queryPanel(serpOf(device(7)));
     expect(html).not.toContain("Mobil");
   });
 
   it("is English without German leftovers", async () => {
-    const html = await queryPanel(serpOf(null, device(9)), "en");
-    expect(html).toContain("Track desktop");
+    const html = await queryPanel(serpOf(device(9)), "en");
+    expect(html).toContain("Desktop");
+    expect(html).not.toContain("Mobile");
     expect(germanLeftovers(html)).toEqual([]);
   });
 });
@@ -671,7 +656,6 @@ const serpRow = (over: Record<string, unknown> = {}) => ({
   groupId: null,
   groupName: null,
   desktop: device(7, 2),
-  mobile: device(9, -1),
   searchVolume: 880,
   bestPosition: 7,
   rankingUrl: "https://beispiel.de/foto/",

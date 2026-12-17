@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  bestDeviceOf,
   bestPositionOf,
   groupTrackedMarkets,
   marketsByQuery,
@@ -11,7 +10,7 @@ import {
 import { tracked } from "#server/test/serp-tracking-fixtures";
 
 describe("groupTrackedMarkets", () => {
-  it("puts desktop and mobile of one keyword and market into one row", () => {
+  it("builds the market from the desktop tracking and leaves mobile out", () => {
     const markets = groupTrackedMarkets([
       tracked("Foto Jena", "desktop", 6),
       tracked("foto jena", "mobile", 8),
@@ -21,8 +20,12 @@ describe("groupTrackedMarkets", () => {
     expect(markets[0]).toMatchObject({
       normalizedKeyword: "foto jena",
       desktop: { position: 6 },
-      mobile: { position: 8 },
     });
+    expect(markets[0]).not.toHaveProperty("mobile");
+  });
+
+  it("ignores a keyword that is only tracked on mobile", () => {
+    expect(groupTrackedMarkets([tracked("foto", "mobile", 8)])).toEqual([]);
   });
 
   it("keeps the same text in two locations apart", () => {
@@ -41,33 +44,26 @@ describe("groupTrackedMarkets", () => {
   });
 });
 
-describe("bestPositionOf and bestDeviceOf", () => {
-  it("takes the better device, desktop on a tie", () => {
+describe("bestPositionOf", () => {
+  it("is the desktop position, whatever a mobile tracking says", () => {
     const [market] = groupTrackedMarkets([
       tracked("a", "desktop", 9),
       tracked("a", "mobile", 7),
     ]);
-    expect(bestPositionOf(market!)).toBe(7);
-    expect(bestDeviceOf(market!)?.device).toBe("mobile");
-
-    const [tie] = groupTrackedMarkets([
-      tracked("b", "desktop", 7),
-      tracked("b", "mobile", 7),
-    ]);
-    expect(bestDeviceOf(tie!)?.device).toBe("desktop");
+    expect(bestPositionOf(market!)).toBe(9);
   });
 
-  it("ignores a device that does not rank", () => {
+  it("is null while desktop does not rank", () => {
     const [market] = groupTrackedMarkets([
       tracked("a", "desktop", null),
       tracked("a", "mobile", 12),
     ]);
-    expect(bestPositionOf(market!)).toBe(12);
+    expect(bestPositionOf(market!)).toBeNull();
   });
 });
 
 describe("toSerp", () => {
-  it("reports an untracked device as null and the ranking URL of the better one", () => {
+  it("reports the desktop tracking and its ranking URL", () => {
     const [market] = groupTrackedMarkets([tracked("a", "desktop", 5)]);
 
     expect(toSerp(market!)).toEqual({
@@ -78,7 +74,6 @@ describe("toSerp", () => {
         change: 1,
         pending: false,
       },
-      mobile: null,
       searchVolume: 880,
       rankingUrl: "https://x.test/a",
       fetchFrequency: "high",
@@ -97,7 +92,7 @@ describe("toSerp", () => {
 });
 
 describe("marketsByQuery", () => {
-  it("prefers the market measured last, then the one on more devices", () => {
+  it("prefers the market measured last, then the first", () => {
     const markets = groupTrackedMarkets([
       tracked("foto", "desktop", 6, {
         locationCode: 1,
@@ -114,9 +109,8 @@ describe("marketsByQuery", () => {
     const same = groupTrackedMarkets([
       tracked("bar", "desktop", 6, { locationCode: 1 }),
       tracked("bar", "desktop", 6, { locationCode: 2 }),
-      tracked("bar", "mobile", 6, { locationCode: 2 }),
     ]);
-    expect(marketsByQuery(same).get("bar")?.locationCode).toBe(2);
+    expect(marketsByQuery(same).get("bar")?.locationCode).toBe(1);
   });
 });
 

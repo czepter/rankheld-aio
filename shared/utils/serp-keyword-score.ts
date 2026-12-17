@@ -32,16 +32,6 @@ export type SerpKeywordSort = (typeof SERP_KEYWORD_SORTS)[number];
 /** Days of positions behind the trend line of a row. */
 export const SERP_KEYWORD_TREND_DAYS = 28;
 
-/** The better of the two tracked positions; null when neither ranks. */
-export function bestSerpPosition(
-  desktop: number | null,
-  mobile: number | null,
-): number | null {
-  if (desktop === null) return mobile;
-  if (mobile === null) return desktop;
-  return Math.min(desktop, mobile);
-}
-
 export function isInSerpBand(best: number | null): best is number {
   return (
     best !== null &&
