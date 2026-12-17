@@ -112,7 +112,6 @@ describe("serp-keywords export", () => {
       score: 50,
       searchVolume: 100,
       desktop: { position: 6 },
-      mobile: null,
       rankingUrl: null,
       locationName: null,
       groupName: null,
@@ -129,7 +128,7 @@ describe("serp-keywords export", () => {
       "cuid-1",
       {
         scope: "all",
-        filters: { device: "mobile", location: 2276, search: "FOTO" },
+        filters: { location: 2276, search: "FOTO" },
         sort: { key: "volume", direction: "desc" },
       },
       50_000,
@@ -137,7 +136,6 @@ describe("serp-keywords export", () => {
     );
 
     expect(mocks.serp).toHaveBeenCalledWith("user-1", "cuid-1", {
-      device: "mobile",
       location: 2276,
       sort: "volume",
       limit: 100,
