@@ -81,7 +81,6 @@ describeIntegration("/api/account/tracking", () => {
         defaults: {
           locationCode: null,
           languageCode: null,
-          device: null,
           fetchFrequency: null,
         },
       });
@@ -100,7 +99,6 @@ describeIntegration("/api/account/tracking", () => {
           defaults: {
             locationCode: 2840,
             languageCode: "en",
-            device: "mobile",
           },
         },
       });
@@ -109,7 +107,6 @@ describeIntegration("/api/account/tracking", () => {
         defaults: {
           locationCode: 2840,
           languageCode: "en",
-          device: "mobile",
           fetchFrequency: null,
         },
       });
@@ -117,13 +114,12 @@ describeIntegration("/api/account/tracking", () => {
       // Only the named default changes; the budget is untouched.
       const second = await callEndpoint<AccountTrackingSettings>(patch, {
         method: "PATCH",
-        body: { defaults: { fetchFrequency: "low", device: null } },
+        body: { defaults: { fetchFrequency: "low" } },
       });
       expect(second.monthlyBudgetUsd).toBe(12.35);
       expect(second.defaults).toEqual({
         locationCode: 2840,
         languageCode: "en",
-        device: null,
         fetchFrequency: "low",
       });
       expect(await callEndpoint<AccountTrackingSettings>(get)).toEqual(second);

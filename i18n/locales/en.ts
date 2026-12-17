@@ -476,8 +476,9 @@ export default {
       projectHint: "For projects without their own value.",
       ceiling: "Ceiling for requests by users",
       ceilingHint: "Above it only the nightly checks run.",
-      owners: "Owners see amounts",
-      ownersHint: "Off: project owners only see units.",
+      owners: "Users see amounts",
+      ownersHint:
+        "Off: users only see units everywhere, amounts show in the admin area only.",
       backlinks: "Enable backlink data",
       backlinksHint: "Lookups cost money.",
       placeholder: "no limit",

@@ -479,8 +479,9 @@ export default {
       projectHint: "Für Projekte ohne eigenen Wert.",
       ceiling: "Obergrenze für eigene Aufträge",
       ceilingHint: "Darüber laufen nur noch die nächtlichen Messungen.",
-      owners: "Besitzer sehen Beträge",
-      ownersHint: "Aus: Projektbesitzer sehen nur Einheiten.",
+      owners: "Nutzer sehen Beträge",
+      ownersHint:
+        "Aus: Nutzer sehen überall nur Einheiten, Beträge zeigt nur der Admin-Bereich.",
       backlinks: "Backlink-Daten freischalten",
       backlinksHint: "Abrufe kosten Geld.",
       placeholder: "kein Limit",

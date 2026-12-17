@@ -30,7 +30,7 @@ const SCOPE_TEXT: Record<SpendScope, string> = {
  * - `project`: the project's own figures (its monthly limit and what counts
  *   against it); only for the `project_month` scope, only when
  *   `spend.ownersSeeAmounts` is on.
- * - `all`: every figure, for an admin.
+ * - `all`: every figure.
  *
  * Instance limits and the instance's usage are admin information: an owner
  * never reads them, whatever the setting says. The figures stay on the error

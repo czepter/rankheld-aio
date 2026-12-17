@@ -98,7 +98,7 @@ describeIntegration("the shared research history", () => {
         "spend.ownersSeeAmounts": value,
       } as never);
 
-    it("is shown to an owner only while owners see amounts, and always to an admin and to the system, for every kind", async () => {
+    it("is shown to a user only while users see amounts, and always to the system, for every kind; an admin on the product pages is a user", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser();
         const admin = await makeUser({ id: "history-admin" });
@@ -145,8 +145,8 @@ describeIntegration("the shared research history", () => {
         expect(await costs(asSystem("admin tool"), project.cuid)).toEqual(
           every(0.25),
         );
-        // An instance admin reads their own project's figures too.
-        expect(await costs(admin.id, adminProject.cuid)).toEqual(every(0.25));
+        // An instance admin on the product's pages reads units like a user.
+        expect(await costs(admin.id, adminProject.cuid)).toEqual(every(null));
       });
     });
 
