@@ -328,3 +328,55 @@ export async function sumActualTotal(
     );
   return Number(rows[0]?.total ?? 0);
 }
+
+export type ProjectChargedDailyRow = {
+  day: string;
+  feature: string;
+  chargedUsd: number;
+  calls: number;
+  cachedCalls: number;
+};
+
+/** What one project was charged per UTC day and feature over `[fromDay, toDay]`. */
+export async function listChargedDailyForProject(
+  projectId: number,
+  fromDay: string,
+  toDay: string,
+): Promise<ProjectChargedDailyRow[]> {
+  const rows = await db
+    .select({
+      day: providerCostDaily.day,
+      feature: providerCostDaily.feature,
+      chargedUsd: sql<string>`coalesce(sum(${providerCostDaily.chargedUsd}), 0)`,
+      calls: sql<string>`coalesce(sum(${providerCostDaily.calls}), 0)`,
+      cachedCalls: sql<string>`coalesce(sum(${providerCostDaily.cachedCalls}), 0)`,
+    })
+    .from(providerCostDaily)
+    .where(
+      and(
+        eq(providerCostDaily.projectId, projectId),
+        gte(providerCostDaily.day, fromDay),
+        lte(providerCostDaily.day, toDay),
+      ),
+    )
+    .groupBy(providerCostDaily.day, providerCostDaily.feature)
+    .orderBy(asc(providerCostDaily.day));
+  return rows.map((row) => ({
+    day: row.day,
+    feature: row.feature,
+    chargedUsd: Number(row.chargedUsd),
+    calls: Number(row.calls),
+    cachedCalls: Number(row.cachedCalls),
+  }));
+}
+
+/** The first day the project was charged for anything, or null. */
+export async function findFirstChargedDayForProject(
+  projectId: number,
+): Promise<string | null> {
+  const rows = await db
+    .select({ day: sql<string | null>`min(${providerCostDaily.day})` })
+    .from(providerCostDaily)
+    .where(eq(providerCostDaily.projectId, projectId));
+  return rows[0]?.day ?? null;
+}

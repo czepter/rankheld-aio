@@ -9,6 +9,7 @@ import {
 import * as projectSpendLimitRepo from "#server/repositories/project-spend-limit.repo";
 import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import type { ProjectSpend } from "#server/services/spend/project-spend";
+import type { ProjectSpendHistory } from "~~/shared/types/spend";
 import {
   callEndpoint,
   installNitroGlobals,
@@ -274,6 +275,118 @@ describeIntegration("GET /api/projects/[cuid]/spend", () => {
         state: "reached",
         limitEndsOn: null,
         features: [],
+      });
+    });
+  });
+});
+
+describeIntegration("GET /api/projects/[cuid]/spend-history", () => {
+  let get: typeof import("#server/api/projects/[cuid]/spend-history.get").default;
+
+  beforeAll(async () => {
+    get = (await import("#server/api/projects/[cuid]/spend-history.get"))
+      .default;
+  });
+
+  const read = async (
+    userId: string,
+    cuid: string,
+    period?: string,
+    now = DECEMBER,
+  ) => {
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+    try {
+      await mockSession(userId);
+      return await callEndpoint<ProjectSpendHistory>(get, {
+        params: { cuid },
+        query: period ? { period } : undefined,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it("gives the days of the month, the split by feature and the month before", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup("sh-month");
+      await booked(project.id, "rank_tracking", 0.3, 10, "2026-12-02");
+      await booked(project.id, "rank_tracking", 0.2, 5, "2026-12-09");
+      await booked(project.id, "backlinks", 0.5, 1, "2026-12-09");
+      await booked(project.id, "rank_tracking", 0.4, 40, "2026-11-15");
+
+      const answer = await read(owner.id, "sh-month");
+
+      expect(answer.period).toBe("month");
+      expect(answer.since).toBe("2026-12-01");
+      expect(answer.until).toBe("2026-12-10");
+      expect(answer.days).toHaveLength(10);
+      expect(answer.days.find((day) => day.day === "2026-12-09")).toEqual({
+        day: "2026-12-09",
+        usd: 0.7,
+        calls: 6,
+      });
+      expect(answer.totalUsd).toBe(1);
+      expect(answer.features.map((row) => row.feature)).toEqual([
+        "backlinks",
+        "rank_tracking",
+      ]);
+      expect(answer.previous).toEqual({ totalUsd: 0.4, calls: 40 });
+      expect(answer.recordedSince).toBe("2026-11-15");
+    });
+  });
+
+  it("looks 90 days back and never carries another project's costs", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup("sh-quarter");
+      const sibling = await makeProject({
+        userId: owner.id,
+        cuid: "sh-sibling",
+      });
+      await booked(project.id, "rank_tracking", 0.1, 3, "2026-09-20");
+      await booked(sibling.id, "rank_tracking", 9, 90, "2026-09-20");
+
+      const answer = await read(owner.id, "sh-quarter", "90d");
+
+      expect(answer.since).toBe("2026-09-12");
+      expect(answer.days).toHaveLength(90);
+      expect(answer.totalUsd).toBe(0.1);
+      expect(answer.calls).toBe(3);
+    });
+  });
+
+  it("carries no amount when owners may not see amounts", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup("sh-hidden");
+      await updateInstanceSettings(owner.id, {
+        "spend.ownersSeeAmounts": false,
+      } as never);
+      await booked(project.id, "rank_tracking", 1, 30);
+
+      const answer = await read(owner.id, "sh-hidden");
+
+      expect(answer.amountsVisible).toBe(false);
+      expect(answer.totalUsd).toBeNull();
+      expect(answer.features).toEqual([
+        {
+          feature: "rank_tracking",
+          calls: 30,
+          cachedCalls: 0,
+          amountUsd: null,
+        },
+      ]);
+    });
+  });
+
+  it("refuses an unknown period and a project of somebody else", async () => {
+    await withCleanDb(async () => {
+      const { owner } = await setup("sh-foreign");
+      const stranger = await makeUser({ id: "sh-stranger" });
+
+      await expect(read(owner.id, "sh-foreign", "today")).rejects.toMatchObject(
+        { statusCode: 400 },
+      );
+      await expect(read(stranger.id, "sh-foreign")).rejects.toMatchObject({
+        statusCode: 404,
       });
     });
   });
