@@ -2,25 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { OPPORTUNITY_WEIGHTS, scoreParts } from "../opportunity-score";
 import {
-  bestSerpPosition,
   isInSerpBand,
   scoreSerpKeywords,
   serpKeywordWeights,
 } from "../serp-keyword-score";
 import { STRIKING_DISTANCE_SCORE_WEIGHTS } from "../striking-distance";
-
-describe("bestSerpPosition", () => {
-  it("takes the better of the two devices", () => {
-    expect(bestSerpPosition(7, 9)).toBe(7);
-    expect(bestSerpPosition(12, 8)).toBe(8);
-  });
-
-  it("falls back to the device that ranks, and to null when none does", () => {
-    expect(bestSerpPosition(null, 6)).toBe(6);
-    expect(bestSerpPosition(6, null)).toBe(6);
-    expect(bestSerpPosition(null, null)).toBeNull();
-  });
-});
 
 describe("isInSerpBand", () => {
   it("includes position 4 and 20 and nothing outside", () => {

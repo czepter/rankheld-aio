@@ -47,7 +47,6 @@ describe("GET …/search-console/opportunities/serp-keywords", () => {
   it("hands the owner, the order, the filters and the page to the service", async () => {
     await call({
       sort: "volume",
-      device: "mobile",
       location: "2276",
       group: "g1",
       limit: "20",
@@ -56,7 +55,6 @@ describe("GET …/search-console/opportunities/serp-keywords", () => {
 
     expect(mocks.list).toHaveBeenCalledWith("user-1", "p1", {
       sort: "volume",
-      device: "mobile",
       location: 2276,
       group: "g1",
       limit: 20,
@@ -76,7 +74,7 @@ describe("GET …/search-console/opportunities/serp-keywords", () => {
 
   it.each<[string, Record<string, string>]>([
     ["an unknown sort", { sort: "clicks" }],
-    ["an unknown device", { device: "tablet" }],
+    ["a market that is not a number", { location: "abc" }],
     ["a limit above 100", { limit: "101" }],
     ["a negative offset", { offset: "-1" }],
   ])("answers 400 for %s", async (_name, query) => {

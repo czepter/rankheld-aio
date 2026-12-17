@@ -67,7 +67,6 @@ describe("parseAccountTrackingPatch", () => {
       defaults: {
         locationCode: 2840,
         languageCode: "en",
-        device: "mobile",
         fetchFrequency: "low",
       },
     });
@@ -78,7 +77,6 @@ describe("parseAccountTrackingPatch", () => {
         defaults: {
           locationCode: 2840,
           languageCode: "en",
-          device: "mobile",
           fetchFrequency: "low",
         },
       },
@@ -88,11 +86,11 @@ describe("parseAccountTrackingPatch", () => {
   it("keeps null as an explicit clear", () => {
     const result = parseAccountTrackingPatch({
       monthlyBudgetUsd: null,
-      defaults: { device: null },
+      defaults: { languageCode: null },
     });
     expect(result).toEqual({
       ok: true,
-      value: { monthlyBudgetUsd: null, defaults: { device: null } },
+      value: { monthlyBudgetUsd: null, defaults: { languageCode: null } },
     });
   });
 
@@ -100,7 +98,7 @@ describe("parseAccountTrackingPatch", () => {
     { monthlyBudgetUsd: "5" },
     { defaults: { locationCode: "2840" } },
     { defaults: { locationCode: 1.5 } },
-    { defaults: { device: "tablet" } },
+    { defaults: { device: "mobile" } },
     { defaults: { fetchFrequency: "daily" } },
     { defaults: { nope: 1 } },
     { defaults: [] },
@@ -121,7 +119,6 @@ describe("applyAccountTrackingPatch", () => {
     defaults: {
       locationCode: 2276,
       languageCode: "de",
-      device: null,
       fetchFrequency: "medium" as const,
     },
   };
@@ -129,15 +126,14 @@ describe("applyAccountTrackingPatch", () => {
   it("leaves absent keys alone and applies present ones", () => {
     expect(
       applyAccountTrackingPatch(current, {
-        defaults: { languageCode: null, device: "mobile" },
+        defaults: { languageCode: null, fetchFrequency: "high" },
       }),
     ).toEqual({
       monthlyBudgetUsd: 10,
       defaults: {
         locationCode: 2276,
         languageCode: null,
-        device: "mobile",
-        fetchFrequency: "medium",
+        fetchFrequency: "high",
       },
     });
   });
@@ -162,14 +158,13 @@ describe("normalizeStoredAccountTracking", () => {
     expect(
       normalizeStoredAccountTracking({
         monthlyBudgetUsd: -4,
-        defaults: { locationCode: 2276, device: "tablet", languageCode: "de" },
+        defaults: { locationCode: 2276, device: "mobile", languageCode: "de" },
       }),
     ).toEqual({
       monthlyBudgetUsd: null,
       defaults: {
         locationCode: 2276,
         languageCode: "de",
-        device: null,
         fetchFrequency: null,
       },
     });

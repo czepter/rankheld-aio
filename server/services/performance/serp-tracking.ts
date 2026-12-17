@@ -13,7 +13,6 @@ import {
 import type { StrikingDistanceSerpPositions } from "~~/shared/types/striking-distance";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 import {
-  bestDeviceOf,
   groupTrackedMarkets,
   trendOf,
   type TrackedMarket,
@@ -53,7 +52,7 @@ export async function loadTrackedMarkets(
 }
 
 /**
- * Positions of the better device of a market since `sinceDate`, oldest first;
+ * Positions of a market since `sinceDate`, oldest first;
  * null on a measured day without a rank.
  */
 export function trendOfMarket(
@@ -61,8 +60,9 @@ export function trendOfMarket(
   loaded: TrackedMarkets,
   sinceDate: string,
 ): (number | null)[] {
-  const device = bestDeviceOf(market);
-  const rows = device ? loaded.rankingRows.get(device.id) : undefined;
+  const rows = market.desktop
+    ? loaded.rankingRows.get(market.desktop.id)
+    : undefined;
   if (!rows) return [];
 
   return trendOf(
@@ -75,15 +75,16 @@ export function trendOfMarket(
 }
 
 /**
- * The SERP position of every measured day in the window, per device of the
- * keyword. A device the project does not track is null. With a market given,
- * only that location and language count.
+ * The SERP position of every measured day in the window, desktop only. Null
+ * when the project does not track the keyword. The market is
+ * required: a keyword tracked in several markets has a line per market, so
+ * the caller says which one, or `null` for "whichever is tracked".
  */
 export async function serpPositionsOf(
   project: TrackedProject,
   keyword: string,
   window: { startDate: string; endDate: string },
-  market?: { locationCode: number; languageCode: string },
+  market: { locationCode: number; languageCode: string } | null,
 ): Promise<StrikingDistanceSerpPositions> {
   const units = await trackedKeywordRepo.listActiveUnitsByNormalizedKeyword(
     project.id,
@@ -99,26 +100,19 @@ export async function serpPositionsOf(
 
   // Own positions of the window straight from the stored table: the history
   // endpoint's competitor and click data is not part of a position series.
-  const positionsOf = async (device: "desktop" | "mobile") => {
-    const unit = inMarket.find((candidate) => candidate.device === device);
-    if (!unit) return null;
-    const days = await completeOwnPositions(
-      await serpOwnPositionRepo.listRange(
-        [unit.serpKeywordId],
-        ownPositionDomain(project.domain),
-        window.startDate,
-        window.endDate,
-        project.id,
-      ),
-      project.domain,
-    );
-    return days.map((day) => ({ date: day.date, position: day.own.rank }));
+  const unit = inMarket.find((candidate) => candidate.device === "desktop");
+  if (!unit) return { desktop: null };
+  const days = await completeOwnPositions(
+    await serpOwnPositionRepo.listRange(
+      [unit.serpKeywordId],
+      ownPositionDomain(project.domain),
+      window.startDate,
+      window.endDate,
+      project.id,
+    ),
+    project.domain,
+  );
+  return {
+    desktop: days.map((day) => ({ date: day.date, position: day.own.rank })),
   };
-
-  const [desktop, mobile] = await Promise.all([
-    positionsOf("desktop"),
-    positionsOf("mobile"),
-  ]);
-
-  return { desktop, mobile };
 }

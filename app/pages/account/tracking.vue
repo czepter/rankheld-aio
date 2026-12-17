@@ -43,10 +43,6 @@ const languageCode = computed<string | null>({
   },
 });
 
-const deviceOptions = computed(() => [
-  { value: "desktop", label: t("serp.device.desktop") },
-  { value: "mobile", label: t("serp.device.mobile") },
-]);
 const frequencyOptions = computed(() =>
   SERP_FETCH_FREQUENCIES.map((tier) => ({
     value: tier,
@@ -141,20 +137,6 @@ async function send(body: AccountTrackingPatch, successMessage: string) {
               v-model:location-code="locationCode"
               v-model:language-code="languageCode"
               only="language"
-            />
-          </div>
-
-          <div
-            class="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
-          >
-            <p class="text-sm font-medium">
-              {{ $t("account.tracking.device") }}
-            </p>
-            <RhSegmented
-              :model-value="form.device"
-              :options="deviceOptions"
-              :label="$t('account.tracking.device')"
-              @update:model-value="form.device = $event as typeof form.device"
             />
           </div>
 

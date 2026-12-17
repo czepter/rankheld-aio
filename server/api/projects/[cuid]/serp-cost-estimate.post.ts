@@ -22,7 +22,6 @@ type EstimateBody = {
   action?: unknown;
   keywords?: unknown;
   ids?: unknown;
-  device?: unknown;
   fetchFrequency?: unknown;
   locationCode?: unknown;
   languageCode?: unknown;
@@ -70,7 +69,6 @@ export default defineEventHandler(
         }
         const input = {
           keywords,
-          device: typeof body.device === "string" ? body.device : undefined,
           fetchFrequency:
             typeof body.fetchFrequency === "string"
               ? body.fetchFrequency

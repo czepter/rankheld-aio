@@ -26,11 +26,10 @@ export type SerpOpportunityRow = {
   groupId: string | null;
   groupName: string | null;
   desktop: StrikingDistanceSerpDevice | null;
-  mobile: StrikingDistanceSerpDevice | null;
   searchVolume: number | null;
-  /** The better of the two tracked positions (4 to 20). */
+  /** The tracked position (4 to 20). */
   bestPosition: number;
-  /** The page that ranks on the better device. */
+  /** The page that ranks. */
   rankingUrl: string | null;
   /** The project page the ranking URL belongs to (page detail), when it has one. */
   rankingPageId: string | null;

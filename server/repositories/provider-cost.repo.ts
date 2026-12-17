@@ -328,3 +328,49 @@ export async function sumActualTotal(
     );
   return Number(rows[0]?.total ?? 0);
 }
+
+export type ProjectChargedDailyRow = {
+  day: string;
+  feature: string;
+  calls: number;
+};
+
+/** The units one project was booked per UTC day and feature over `[fromDay, toDay]`. */
+export async function listChargedDailyForProject(
+  projectId: number,
+  fromDay: string,
+  toDay: string,
+): Promise<ProjectChargedDailyRow[]> {
+  const rows = await db
+    .select({
+      day: providerCostDaily.day,
+      feature: providerCostDaily.feature,
+      calls: sql<string>`coalesce(sum(${providerCostDaily.calls}), 0)`,
+    })
+    .from(providerCostDaily)
+    .where(
+      and(
+        eq(providerCostDaily.projectId, projectId),
+        gte(providerCostDaily.day, fromDay),
+        lte(providerCostDaily.day, toDay),
+      ),
+    )
+    .groupBy(providerCostDaily.day, providerCostDaily.feature)
+    .orderBy(asc(providerCostDaily.day));
+  return rows.map((row) => ({
+    day: row.day,
+    feature: row.feature,
+    calls: Number(row.calls),
+  }));
+}
+
+/** The first day the project was charged for anything, or null. */
+export async function findFirstChargedDayForProject(
+  projectId: number,
+): Promise<string | null> {
+  const rows = await db
+    .select({ day: sql<string | null>`min(${providerCostDaily.day})` })
+    .from(providerCostDaily)
+    .where(eq(providerCostDaily.projectId, projectId));
+  return rows[0]?.day ?? null;
+}

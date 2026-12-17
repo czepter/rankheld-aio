@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /*
  * What the SERP tracking knows about a keyword, in the panel of Striking
- * Distance: both devices, the search volume and, where something is missing,
- * the action to track it with the price of the first measurement.
+ * Distance: the desktop position, the search volume and, where nothing is
+ * tracked, the action to track it with the price of the first measurement.
+ * Only desktop is tracked.
  */
 import { stampText } from "~/utils/gsc-period";
 import { formatInt } from "~/utils/prototype-format";
@@ -24,20 +25,8 @@ const emit = defineEmits<{ tracked: [] }>();
 
 const { t, locale } = useI18n();
 
-/** The device that is not tracked yet, when the other one is. */
-const missing = computed<"desktop" | "mobile" | null>(() => {
-  if (!props.serp) return null;
-  if (!props.serp.mobile) return "mobile";
-  return props.serp.desktop ? null : "desktop";
-});
-
 const whole = useTrackEstimate(props.projectId, () =>
   props.serp ? [] : [props.keyword],
-);
-const other = useTrackEstimate(
-  props.projectId,
-  () => (missing.value ? [props.keyword] : []),
-  () => missing.value ?? undefined,
 );
 
 const price = computed(() => {
@@ -63,19 +52,6 @@ const schedule = computed(() => {
       })
     : t("chances.serp.scheduleNew", { frequency });
 });
-
-const devices = computed(() => [
-  {
-    key: "desktop" as const,
-    label: t("chances.serp.desktop"),
-    value: props.serp?.desktop ?? null,
-  },
-  {
-    key: "mobile" as const,
-    label: t("chances.serp.mobile"),
-    value: props.serp?.mobile ?? null,
-  },
-]);
 
 const change = (device: StrikingDistanceSerpDevice) =>
   serpPositionChange(device.change);
@@ -111,51 +87,29 @@ const change = (device: StrikingDistanceSerpDevice) =>
 
     <dl
       v-else
-      class="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-x-4 gap-y-3"
+      class="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-x-4 gap-y-3"
       :class="heading ? 'mt-3' : ''"
     >
-      <div v-for="device in devices" :key="device.key" class="min-w-0">
-        <dt class="text-[12.5px] text-fg-3">{{ device.label }}</dt>
-        <dd v-if="device.value" class="mt-0.5 text-[19px] tabular-nums text-fg">
-          <template v-if="device.value.position !== null">
-            {{ device.value.position }}
+      <div class="min-w-0">
+        <dt class="text-[12.5px] text-fg-3">
+          {{ $t("chances.serp.desktop") }}
+        </dt>
+        <dd v-if="serp.desktop" class="mt-0.5 text-[19px] tabular-nums text-fg">
+          <template v-if="serp.desktop.position !== null">
+            {{ serp.desktop.position }}
             <span
-              v-if="change(device.value)"
+              v-if="change(serp.desktop)"
               class="ml-0.5 text-[12.5px]"
-              :class="CHANGE_CLASS[change(device.value)!.tone]"
-              >{{ change(device.value)!.text }}</span
+              :class="CHANGE_CLASS[change(serp.desktop)!.tone]"
+              >{{ change(serp.desktop)!.text }}</span
             >
           </template>
           <span v-else class="text-sm text-fg-3">{{
             $t("chances.serp.pending")
           }}</span>
         </dd>
-        <dd v-else class="mt-0.5 text-sm">
-          <span class="block text-fg-3">{{
-            $t("chances.serp.notTracked")
-          }}</span>
-          <AppTrackKeywordDialog
-            v-if="missing === device.key"
-            :project-id="projectId"
-            :initial-keywords="[keyword]"
-            :initial-device="device.key"
-            :trigger-label="
-              $t(
-                device.key === 'mobile'
-                  ? 'chances.serp.trackMobile'
-                  : 'chances.serp.trackDesktop',
-              )
-            "
-            trigger-variant="link"
-            @tracked="emit('tracked')"
-          />
-          <span
-            v-if="missing === device.key && other.monthly.value"
-            class="block text-[12.5px] text-fg-3"
-            >{{
-              $t("chances.serp.perMonth", { amount: other.monthly.value })
-            }}</span
-          >
+        <dd v-else class="mt-0.5 text-sm text-fg-3">
+          {{ $t("chances.serp.notTracked") }}
         </dd>
       </div>
       <div class="min-w-0">

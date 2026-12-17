@@ -9,7 +9,6 @@ const REQUIRED_KEYS = [
   "columns.change",
   "columns.volume",
   "columns.features",
-  "columns.device",
   "searchPlaceholder",
   "targetPagePlaceholder",
   "deactivate",

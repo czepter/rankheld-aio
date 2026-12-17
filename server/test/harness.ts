@@ -215,6 +215,12 @@ export async function truncateAll() {
       `TRUNCATE TABLE ${TABLES.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`,
     ),
   );
+  /* Production ships with amounts off for users. The tests of paid routes read
+     prices and charges, so a clean database starts with them on; a test of the
+     units-only mode turns the setting off itself. */
+  await db.execute(
+    sql`INSERT INTO "instance_settings" ("key", "value") VALUES ('spend.ownersSeeAmounts', 'true'::jsonb)`,
+  );
 }
 
 export async function withCleanDb<T>(fn: () => Promise<T>): Promise<T> {

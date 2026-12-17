@@ -286,14 +286,21 @@ export async function getStrikingDistanceQueryDetail(
     positions: [],
     pages: [],
     pageAttributionCountryScope: "all",
-    serpPositions: { desktop: null, mobile: null },
+    serpPositions: { desktop: null },
   };
 
   if (!resolved) return base;
 
   const { window } = resolved;
-  const [dayRows, pageRows, serpPositions] = await withDbRetry(() =>
-    Promise.all([
+  const tracked = { id: project.id, domain: projectDomain(project.rootUrl) };
+  const [dayRows, pageRows, serpPositions] = await withDbRetry(async () => {
+    // The line belongs to the market the list row shows. A text tracked in
+    // several markets would otherwise draw the first one found.
+    const market = marketsByQuery(
+      (await loadTrackedMarkets(tracked)).markets,
+    ).get(normalizeProjectKeywordQuery(queryText));
+
+    return Promise.all([
       gscDailyQueryRepo.queryDetailTrendRows(
         propertyIds,
         window.startDate,
@@ -308,12 +315,18 @@ export async function getStrikingDistanceQueryDetail(
         [queryText],
       ),
       serpPositionsOf(
-        { id: project.id, domain: projectDomain(project.rootUrl) },
+        tracked,
         queryText,
         window,
+        market
+          ? {
+              locationCode: market.locationCode,
+              languageCode: market.languageCode,
+            }
+          : null,
       ),
-    ]),
-  );
+    ]);
+  });
 
   return {
     ...base,

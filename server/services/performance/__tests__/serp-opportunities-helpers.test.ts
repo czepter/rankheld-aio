@@ -17,7 +17,7 @@ const markets = groupTrackedMarkets([
   tracked("low volume", "desktop", 18, { searchVolume: 100 }),
   tracked("top three", "desktop", 2, { searchVolume: 9000 }),
   tracked("far away", "desktop", 40, { searchVolume: 9000 }),
-  tracked("only mobile", "mobile", 4, {
+  tracked("no volume", "desktop", 4, {
     searchVolume: null,
     locationCode: 2840,
     locationName: "New York",
@@ -27,20 +27,20 @@ const markets = groupTrackedMarkets([
 ]);
 
 describe("marketsInBand", () => {
-  it("keeps the keywords whose better position is 4 to 20", () => {
+  it("keeps the keywords whose desktop position is 4 to 20", () => {
     expect(marketsInBand(markets).map((market) => market.keyword)).toEqual([
       "high volume",
       "low volume",
-      "only mobile",
+      "no volume",
     ]);
   });
 
-  it("counts the better device: mobile on 4 brings a keyword in whose desktop is 30", () => {
+  it("does not count a mobile tracking: desktop 30 stays out although mobile is on 4", () => {
     const [market] = groupTrackedMarkets([
       tracked("x", "desktop", 30),
       tracked("x", "mobile", 4),
     ]);
-    expect(marketsInBand([market!])).toHaveLength(1);
+    expect(marketsInBand([market!])).toHaveLength(0);
   });
 });
 
@@ -86,7 +86,7 @@ describe("scoreMarkets", () => {
 
   it("counts a keyword without search volume as no demand", () => {
     const rows = scoreMarkets(band, { values: null, analyticsConnected: true });
-    const none = rows.find((row) => row.keyword === "only mobile")!;
+    const none = rows.find((row) => row.keyword === "no volume")!;
 
     expect(none.searchVolume).toBeNull();
     expect(none.demand.percentile).toBe(round(1 / 6));
@@ -105,7 +105,7 @@ describe("sortSerpOpportunities and filterSerpOpportunities", () => {
   it("sorts by score, volume or position, ties by volume and key", () => {
     expect(
       sortSerpOpportunities(rows, "volume").map((row) => row.keyword),
-    ).toEqual(["high volume", "low volume", "only mobile"]);
+    ).toEqual(["high volume", "low volume", "no volume"]);
     expect(
       sortSerpOpportunities(rows, "position").map((row) => row.bestPosition),
     ).toEqual([4, 5, 18]);
@@ -115,17 +115,12 @@ describe("sortSerpOpportunities and filterSerpOpportunities", () => {
     );
   });
 
-  it("filters by device, location and group after scoring", () => {
-    expect(
-      filterSerpOpportunities(rows, { device: "mobile" }).map(
-        (row) => row.keyword,
-      ),
-    ).toEqual(["high volume", "only mobile"]);
+  it("filters by location and group after scoring", () => {
     expect(
       filterSerpOpportunities(rows, { location: 2840 }).map(
         (row) => row.keyword,
       ),
-    ).toEqual(["only mobile"]);
+    ).toEqual(["no volume"]);
     expect(filterSerpOpportunities(rows, { group: "g1" })).toHaveLength(1);
     expect(filterSerpOpportunities(rows, {})).toHaveLength(3);
   });

@@ -74,7 +74,6 @@ function baseAssumptions(extra: CostAssumption[] = []): CostAssumption[] {
 
 export type AddEstimateInput = {
   keywords: readonly string[];
-  device?: string;
   fetchFrequency?: string;
   locationCode?: number;
   languageCode?: string;

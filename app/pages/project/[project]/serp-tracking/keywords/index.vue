@@ -184,7 +184,6 @@ function clearView() {
 const search = ref("");
 const statusFilter = ref<"active" | "paused" | "all">("active");
 const groupFilter = ref<string>("all");
-const deviceFilter = ref<"all" | "desktop" | "mobile">("all");
 const frequencyFilter = ref<"all" | "low" | "medium" | "high">("all");
 
 // A rank the table can sort numerically without the cell having to render it.
@@ -207,10 +206,6 @@ const visibleKeywords = computed(() => {
     rows = rows.filter((k) => k.groupId === null);
   } else if (groupFilter.value !== "all") {
     rows = rows.filter((k) => k.groupId === groupFilter.value);
-  }
-
-  if (deviceFilter.value !== "all") {
-    rows = rows.filter((k) => k.device === deviceFilter.value);
   }
 
   if (frequencyFilter.value !== "all") {
@@ -308,7 +303,6 @@ function rowFor(k: TrackedKeywordDto) {
     select: "",
     keyword: k.keyword,
     isNew: addedInPeriod(k.addedOn, period.value),
-    device: k.device,
     // The place itself ("Jena"); its region and country go into the tooltip.
     location: k.locationName?.split(",")[0] ?? String(k.locationCode),
     locationName: k.locationName?.replaceAll(",", ", ") ?? null,
@@ -415,7 +409,6 @@ watch(visibleKeywords, (rows) => {
 
 function resetPopoverFilters() {
   groupFilter.value = "all";
-  deviceFilter.value = "all";
   frequencyFilter.value = "all";
 }
 
@@ -547,7 +540,6 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
         v-model:search="search"
         v-model:status="statusFilter"
         v-model:group="groupFilter"
-        v-model:device="deviceFilter"
         v-model:frequency="frequencyFilter"
         :groups="groupsData.groups"
         :visible-count="visibleKeywords.length"
@@ -683,12 +675,6 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
                   >{{ row.keyword }}</span
                 >
                 <AppNewBadge v-if="(row.isNew as unknown) === true" />
-                <Icon
-                  v-if="row.device === 'mobile'"
-                  name="lucide:smartphone"
-                  class="size-3 shrink-0 text-muted-foreground"
-                  :title="$t('serp.device.mobile')"
-                />
                 <span
                   v-if="showsPausedBadge && (row.active as unknown) === false"
                   class="rounded-full border border-border px-1.5 text-[10px] text-muted-foreground"

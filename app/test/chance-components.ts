@@ -1,4 +1,5 @@
 /* Test-only: renders the Striking Distance tabs to HTML with stubbed Nuxt parts. */
+import * as googleIndexUtils from "../utils/google-index";
 import * as gscPeriod from "../utils/gsc-period";
 import * as prototypeFormat from "../utils/prototype-format";
 import * as searchChances from "../utils/search-chances";
@@ -13,6 +14,7 @@ import { englishT, germanT } from "./locale-t";
 import { mount } from "./mount";
 
 const modules = {
+  "~/utils/google-index": googleIndexUtils,
   "~/utils/gsc-period": gscPeriod,
   "~/utils/prototype-format": prototypeFormat,
   "~/utils/search-chances": searchChances,
@@ -93,6 +95,7 @@ async function chanceComponents(
     "ChanceSerpBlock",
     "ChanceSerpPanel",
     "ChanceSerpEmpty",
+    "ChancePageFacts",
   ]) {
     children.push([`App${child}`, await load(child)]);
   }
@@ -108,6 +111,7 @@ async function chanceComponents(
       stub("track-dialog", "triggerLabel", "initialKeywords"),
     ],
     ["AppNoteCreateDialog", () => null],
+    ["AppWebsiteCheckLight", stub("light", "state")],
     ["Icon", () => null],
   );
   const register = (app: {

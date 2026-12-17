@@ -45,13 +45,8 @@ const state = computed(() => sectionState(status.value, data.value));
 const parts = computed(() => queryParts(t, props.row, locale.value));
 const path = (url: string) => displayProjectRelativeUrl(url, props.domain);
 
-/* The SERP line is the desktop one, the mobile one where only that is tracked. */
-const serpPoints = computed(
-  () =>
-    data.value?.serpPositions.desktop ??
-    data.value?.serpPositions.mobile ??
-    null,
-);
+/* Only desktop is tracked. */
+const serpPoints = computed(() => data.value?.serpPositions.desktop ?? null);
 
 const series = computed(() => [
   {
@@ -80,6 +75,11 @@ const series = computed(() => [
     : []),
 ]);
 
+/* The page that ranks: the tracked one, else the one with most of the clicks. */
+const factsUrl = computed(
+  () => props.row.serp?.rankingUrl ?? data.value?.pages[0]?.url ?? null,
+);
+
 const hasPositions = computed(() =>
   series.value.some((line) =>
     line.points.some((point) => point.value !== null),
@@ -88,7 +88,7 @@ const hasPositions = computed(() =>
 
 const serpKeywordPath = computed(() => {
   const serp = props.row.serp;
-  const id = serp?.desktop?.trackedKeywordId ?? serp?.mobile?.trackedKeywordId;
+  const id = serp?.desktop?.trackedKeywordId;
   return id
     ? localePath(`/project/${props.projectId}/serp-tracking/rankings/${id}`)
     : null;
@@ -163,6 +163,8 @@ defineExpose({
       :parts="parts"
       :rank-heading="$t('chances.rankAmongQueries')"
     />
+
+    <AppChancePageFacts :project-id="projectId" :url="factsUrl" />
 
     <h3 class="mt-7 text-[13.5px] font-medium text-fg-2">
       {{

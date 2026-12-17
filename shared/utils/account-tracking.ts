@@ -4,10 +4,6 @@ import {
   type SerpFetchFrequency,
 } from "./serp-fetch-frequency";
 import type { ProjectCostForecast, UsdRange } from "./serp-cost-estimate";
-import {
-  isSerpKeywordDevice,
-  type SerpKeywordDevice,
-} from "./serp-keyword-normalize";
 
 /**
  * Account-level SERP tracking settings and the cost overview across all of a
@@ -22,7 +18,6 @@ import {
 export type AccountTrackingDefaults = {
   locationCode: number | null;
   languageCode: string | null;
-  device: SerpKeywordDevice | null;
   fetchFrequency: SerpFetchFrequency | null;
 };
 
@@ -106,7 +101,6 @@ export const MAX_MONTHLY_BUDGET_USD = 1_000_000;
 export const EMPTY_ACCOUNT_TRACKING_DEFAULTS: AccountTrackingDefaults = {
   locationCode: null,
   languageCode: null,
-  device: null,
   fetchFrequency: null,
 };
 
@@ -159,16 +153,6 @@ export function parseLanguageCode(value: unknown): ParseResult<string | null> {
   return ok(trimmed);
 }
 
-export function parseDevice(
-  value: unknown,
-): ParseResult<SerpKeywordDevice | null> {
-  if (value === null) return ok(null);
-  if (!isSerpKeywordDevice(value)) {
-    return fail("device must be desktop, mobile or null");
-  }
-  return ok(value);
-}
-
 export function parseFetchFrequency(
   value: unknown,
 ): ParseResult<SerpFetchFrequency | null> {
@@ -182,7 +166,6 @@ export function parseFetchFrequency(
 const DEFAULT_PARSERS = {
   locationCode: parseLocationCode,
   languageCode: parseLanguageCode,
-  device: parseDevice,
   fetchFrequency: parseFetchFrequency,
 } as const;
 

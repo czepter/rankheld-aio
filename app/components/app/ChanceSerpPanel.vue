@@ -44,7 +44,6 @@ const path = (url: string) => displayProjectRelativeUrl(url, props.domain);
 
 const serp = computed<StrikingDistanceSerp>(() => ({
   desktop: props.row.desktop,
-  mobile: props.row.mobile,
   searchVolume: props.row.searchVolume,
   rankingUrl: props.row.rankingUrl,
   fetchFrequency: props.row.fetchFrequency,
@@ -81,19 +80,6 @@ const series = computed(() => {
           },
         ]
       : []),
-    ...(positions?.mobile
-      ? [
-          {
-            key: "mobile",
-            name: t("chances.serp.mobile"),
-            color: "orange" as const,
-            points: positions.mobile.map((day) => ({
-              date: day.date,
-              value: day.position,
-            })),
-          },
-        ]
-      : []),
   ];
 });
 const hasPositions = computed(() =>
@@ -103,8 +89,7 @@ const hasPositions = computed(() =>
 );
 
 const keywordPath = computed(() => {
-  const id =
-    props.row.desktop?.trackedKeywordId ?? props.row.mobile?.trackedKeywordId;
+  const id = props.row.desktop?.trackedKeywordId;
   return id
     ? localePath(`/project/${props.projectId}/serp-tracking/rankings/${id}`)
     : null;
@@ -172,6 +157,8 @@ defineExpose({
       :parts="parts"
       :rank-heading="$t('chances.serp.rankAmong')"
     />
+
+    <AppChancePageFacts :project-id="projectId" :url="row.rankingUrl" />
 
     <h3 class="mt-7 text-[13.5px] font-medium text-fg-2">
       {{ $t("chances.serp.positionPerDay") }}

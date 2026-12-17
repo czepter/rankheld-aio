@@ -202,12 +202,10 @@ const queryExport = computed(() => ({
   ...(search.value.trim() ? { search: search.value.trim() } : {}),
 }));
 const serpSearch = ref("");
-const serpDevice = ref("");
 const serpLocation = ref("");
 const serpGroup = ref("");
 const serpSort = ref<string>(SERP_KEYWORD_SORTS[0]);
 const serpExport = computed(() => ({
-  ...(serpDevice.value ? { device: serpDevice.value } : {}),
   ...(serpLocation.value ? { location: Number(serpLocation.value) } : {}),
   ...(serpGroup.value ? { group: serpGroup.value } : {}),
   ...(serpSearch.value.trim() ? { search: serpSearch.value.trim() } : {}),
@@ -310,7 +308,6 @@ const tabs = computed(() => [
       <AppChancesSerp
         v-else-if="tab === 'serp'"
         v-model:search="serpSearch"
-        v-model:device="serpDevice"
         v-model:location="serpLocation"
         v-model:group="serpGroup"
         v-model:sort="serpSort"

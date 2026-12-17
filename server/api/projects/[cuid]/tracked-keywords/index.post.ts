@@ -62,7 +62,6 @@ export default defineEventHandler(
         project,
         {
           keywords,
-          device: body?.device,
           fetchFrequency: body?.fetchFrequency,
           locationCode: body?.locationCode,
           languageCode: body?.languageCode,
@@ -76,7 +75,6 @@ export default defineEventHandler(
         createTrackedKeywords(project.id, keywords, {
           locationCode: body?.locationCode,
           languageCode: body?.languageCode,
-          device: body?.device,
           fetchFrequency: body?.fetchFrequency,
         }),
       );

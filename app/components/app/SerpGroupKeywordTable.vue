@@ -69,7 +69,6 @@ const rows = computed(() =>
           </th>
           <th>{{ $t("serp.keywordsPage.columns.rankingUrl") }}</th>
           <th>{{ $t("serp.keywordsPage.columns.features") }}</th>
-          <th>{{ $t("serp.keywordsPage.columns.device") }}</th>
           <th :class="PINNED_HEAD_CLASS">
             {{ $t("detail.serpGroup.membership") }}
           </th>
@@ -115,13 +114,6 @@ const rows = computed(() =>
               />
               <span v-if="row.features.length === 0" class="text-fg-3">—</span>
             </div>
-          </td>
-          <td>
-            {{
-              row.device === "mobile"
-                ? $t("serp.device.mobile")
-                : $t("serp.device.desktop")
-            }}
           </td>
           <td :class="PINNED_CELL_CLASS">
             <!-- Only a manual pin can be removed; a rule match would come

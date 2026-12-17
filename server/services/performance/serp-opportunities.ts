@@ -142,7 +142,7 @@ export async function getSerpOpportunityDetail(
 
   const [serpPositions, pageRows] = await withDbRetry(() =>
     Promise.all([
-      serpPositionsOf(tracked, keyword, window, market),
+      serpPositionsOf(tracked, keyword, window, market ?? null),
       propertyIds.length === 0
         ? Promise.resolve([])
         : gscDailyQueryRepo.aggregatedQueryPagesByQueries(

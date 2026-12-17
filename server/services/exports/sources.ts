@@ -105,7 +105,6 @@ const serpKeywordsRequestSchema = z
     scope: z.literal("all"),
     filters: z
       .object({
-        device: z.enum(["desktop", "mobile"]).optional(),
         location: z.number().int().min(1).optional(),
         group: z.string().min(1).max(64).optional(),
         search: z.string().max(200).optional(),

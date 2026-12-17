@@ -11,7 +11,6 @@ type AddSerpKeywordsToolInput = {
   keywords: string[];
   location_code?: number;
   language_code?: string;
-  device?: McpAddSerpKeywordsInput["device"];
   fetch_frequency?: McpAddSerpKeywordsInput["fetchFrequency"];
   max_cost_usd?: number;
 };
@@ -37,7 +36,6 @@ export async function rankheldAddSerpKeywords(
     keywords: input.keywords,
     locationCode: input.location_code,
     languageCode: input.language_code,
-    device: input.device,
     fetchFrequency: input.fetch_frequency,
     maxCostUsd: input.max_cost_usd,
   });

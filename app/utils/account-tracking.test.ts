@@ -11,7 +11,6 @@ import {
 const empty = {
   locationCode: null,
   languageCode: null,
-  device: null,
   fetchFrequency: null,
 };
 
@@ -25,10 +24,9 @@ describe("effectiveTrackingDefaults", () => {
     expect(
       effectiveTrackingDefaults({
         ...empty,
-        device: "mobile",
         fetchFrequency: "high",
       }),
-    ).toMatchObject({ device: "mobile", fetchFrequency: "high" });
+    ).toMatchObject({ fetchFrequency: "high" });
   });
 });
 
@@ -51,10 +49,9 @@ describe("clearTrackingDefaultsPatch", () => {
     expect(
       clearTrackingDefaultsPatch({
         ...empty,
-        device: "mobile",
         fetchFrequency: "low",
       }),
-    ).toEqual({ defaults: { device: null, fetchFrequency: null } });
+    ).toEqual({ defaults: { fetchFrequency: null } });
   });
 
   it("is empty when nothing is stored", () => {

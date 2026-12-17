@@ -14,7 +14,8 @@ describe("instance settings registry", () => {
       expect(INSTANCE_SETTINGS[key].default).toBeNull();
     }
     expect(INSTANCE_SETTINGS["spend.adhocCeilingPercent"].default).toBe(90);
-    expect(INSTANCE_SETTINGS["spend.ownersSeeAmounts"].default).toBe(true);
+    // Users work in units; money is an admin-area matter until an operator says so.
+    expect(INSTANCE_SETTINGS["spend.ownersSeeAmounts"].default).toBe(false);
     // Backlink data needs the provider's product: off until an operator says so.
     expect(INSTANCE_SETTINGS["backlinks.enabled"].default).toBe(false);
   });

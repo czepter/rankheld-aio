@@ -13,14 +13,11 @@ import { relatedSearches } from "~/utils/serp-snapshot-insights";
 
 /* Searches Google lists as related. A tracked one links to its keyword page
    with its position; the others can be tracked in place, with this keyword's
-   device, place and language, after the price is confirmed. */
+   place and language, after the price is confirmed. */
 const props = defineProps<{
   projectId: string;
   snapshot: SerpSnapshot;
-  detail: Pick<
-    KeywordRankingDetail,
-    "device" | "locationCode" | "languageCode"
-  >;
+  detail: Pick<KeywordRankingDetail, "locationCode" | "languageCode">;
   tracked: readonly TrackedKeywordDto[];
   /** The keyword page of a tracked keyword. */
   pathFor: (id: string) => string;
@@ -42,7 +39,6 @@ const add = useAddKeywordsPaid({
   projectId: props.projectId,
   input: (): AddKeywordsBody => ({
     keywords: selected.value ? [selected.value] : [],
-    device: props.detail.device,
     locationCode: props.detail.locationCode,
     languageCode: props.detail.languageCode,
   }),
