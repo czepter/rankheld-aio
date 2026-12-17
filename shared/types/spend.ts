@@ -43,34 +43,41 @@ export type ProjectSpend = {
 };
 
 /** How far back `GET /api/projects/[cuid]/spend-history` looks. */
-export type ProjectSpendPeriod = "month" | "90d";
+export type ProjectSpendPeriod = "month" | "90d" | "months";
 
-/** What `GET /api/projects/[cuid]/spend-history` answers. */
+/**
+ * What `GET /api/projects/[cuid]/spend-history` answers. Counted in units
+ * (booked calls), never in money: the history is the same for every owner.
+ */
 export type ProjectSpendHistory = {
   period: ProjectSpendPeriod;
   /** First and last UTC day of the period, `YYYY-MM-DD`. */
   since: string;
   until: string;
-  /** False while the owners may not see amounts: every amount is then null. */
-  amountsVisible: boolean;
-  /** Charged over the period; null when amounts are hidden. */
-  totalUsd: number | null;
+  /** Units over the period. */
   calls: number;
-  cachedCalls: number;
   /**
-   * The same figures for the period before: the month before, or the 90 days
-   * before. Null when nothing was booked then.
+   * One entry per UTC day of the period, days without units included, with the
+   * units per feature (features without units left out). Empty for `months`.
    */
-  previous: { totalUsd: number | null; calls: number } | null;
-  /** One entry per UTC day of the period, days without cost included. */
-  days: { day: string; usd: number | null; calls: number }[];
-  /** Highest amount first; with amounts hidden, the most calls first. */
-  features: {
-    feature: string;
-    calls: number;
-    cachedCalls: number;
-    amountUsd: number | null;
-  }[];
+  days: { day: string; calls: number; byFeature: Record<string, number> }[];
+  /**
+   * The days of the period before, to lay over `days` by position: the whole
+   * month before, or the 90 days before. Empty for `months`.
+   */
+  previousDays: { day: string; calls: number }[];
+  /** One entry per calendar month of `months`, oldest first; else empty. */
+  months: { month: string; calls: number; byFeature: Record<string, number> }[];
+  /**
+   * Units expected for the whole month, from the average of the last full days
+   * so far. Only for `month`, and only once a day has been completed.
+   */
+  forecast: number | null;
+  /**
+   * Most units first. `previousCalls` is the period before over the same span:
+   * the same days of the month before, or the 90 days before. 0 for `months`.
+   */
+  features: { feature: string; calls: number; previousCalls: number }[];
   /** First UTC day the ledger has data for this project, or null. */
   recordedSince: string | null;
 };

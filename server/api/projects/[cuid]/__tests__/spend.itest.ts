@@ -306,13 +306,14 @@ describeIntegration("GET /api/projects/[cuid]/spend-history", () => {
     }
   };
 
-  it("gives the days of the month, the split by feature and the month before", async () => {
+  it("gives the days of the month in units, the split by feature and the month before", async () => {
     await withCleanDb(async () => {
       const { owner, project } = await setup("sh-month");
       await booked(project.id, "rank_tracking", 0.3, 10, "2026-12-02");
       await booked(project.id, "rank_tracking", 0.2, 5, "2026-12-09");
       await booked(project.id, "backlinks", 0.5, 1, "2026-12-09");
-      await booked(project.id, "rank_tracking", 0.4, 40, "2026-11-15");
+      await booked(project.id, "rank_tracking", 0.4, 40, "2026-11-08");
+      await booked(project.id, "rank_tracking", 0.4, 7, "2026-11-25");
 
       const answer = await read(owner.id, "sh-month");
 
@@ -322,16 +323,20 @@ describeIntegration("GET /api/projects/[cuid]/spend-history", () => {
       expect(answer.days).toHaveLength(10);
       expect(answer.days.find((day) => day.day === "2026-12-09")).toEqual({
         day: "2026-12-09",
-        usd: 0.7,
         calls: 6,
+        byFeature: { rank_tracking: 5, backlinks: 1 },
       });
-      expect(answer.totalUsd).toBe(1);
-      expect(answer.features.map((row) => row.feature)).toEqual([
-        "backlinks",
-        "rank_tracking",
+      expect(answer.calls).toBe(16);
+      /* The 25th of November is after the 10th: not part of the same span. */
+      expect(answer.features).toEqual([
+        { feature: "rank_tracking", calls: 15, previousCalls: 40 },
+        { feature: "backlinks", calls: 1, previousCalls: 0 },
       ]);
-      expect(answer.previous).toEqual({ totalUsd: 0.4, calls: 40 });
-      expect(answer.recordedSince).toBe("2026-11-15");
+      expect(answer.previousDays).toHaveLength(30);
+      /* Seven full days (3rd to 9th) hold the 6 units of the 9th. */
+      expect(answer.forecast).toBe(Math.round(16 + (6 / 7) * 21));
+      expect(answer.recordedSince).toBe("2026-11-08");
+      expect(JSON.stringify(answer)).not.toMatch(/"(usd|\w*Usd|amount\w*)":/);
     });
   });
 
@@ -349,31 +354,44 @@ describeIntegration("GET /api/projects/[cuid]/spend-history", () => {
 
       expect(answer.since).toBe("2026-09-12");
       expect(answer.days).toHaveLength(90);
-      expect(answer.totalUsd).toBe(0.1);
       expect(answer.calls).toBe(3);
+      expect(answer.forecast).toBeNull();
     });
   });
 
-  it("carries no amount when owners may not see amounts", async () => {
+  it("adds up per calendar month from the first booking", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await setup("sh-months");
+      await booked(project.id, "rank_tracking", 0.1, 3, "2026-09-03");
+      await booked(project.id, "backlinks", 0.1, 2, "2026-09-20");
+      await booked(project.id, "rank_tracking", 0.1, 8, "2026-12-01");
+
+      const answer = await read(owner.id, "sh-months", "months");
+
+      expect(answer.days).toEqual([]);
+      expect(answer.since).toBe("2026-09-01");
+      expect(answer.months.map((m) => [m.month, m.calls])).toEqual([
+        ["2026-09", 5],
+        ["2026-10", 0],
+        ["2026-11", 0],
+        ["2026-12", 8],
+      ]);
+      expect(answer.recordedSince).toBe("2026-09-03");
+    });
+  });
+
+  it("answers the same whether or not owners may see amounts", async () => {
     await withCleanDb(async () => {
       const { owner, project } = await setup("sh-hidden");
+      await booked(project.id, "rank_tracking", 1, 30);
+      const shown = await read(owner.id, "sh-hidden");
+
       await updateInstanceSettings(owner.id, {
         "spend.ownersSeeAmounts": false,
       } as never);
-      await booked(project.id, "rank_tracking", 1, 30);
+      const hidden = await read(owner.id, "sh-hidden");
 
-      const answer = await read(owner.id, "sh-hidden");
-
-      expect(answer.amountsVisible).toBe(false);
-      expect(answer.totalUsd).toBeNull();
-      expect(answer.features).toEqual([
-        {
-          feature: "rank_tracking",
-          calls: 30,
-          cachedCalls: 0,
-          amountUsd: null,
-        },
-      ]);
+      expect(hidden).toEqual(shown);
     });
   });
 

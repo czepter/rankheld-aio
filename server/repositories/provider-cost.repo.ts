@@ -332,12 +332,10 @@ export async function sumActualTotal(
 export type ProjectChargedDailyRow = {
   day: string;
   feature: string;
-  chargedUsd: number;
   calls: number;
-  cachedCalls: number;
 };
 
-/** What one project was charged per UTC day and feature over `[fromDay, toDay]`. */
+/** The units one project was booked per UTC day and feature over `[fromDay, toDay]`. */
 export async function listChargedDailyForProject(
   projectId: number,
   fromDay: string,
@@ -347,9 +345,7 @@ export async function listChargedDailyForProject(
     .select({
       day: providerCostDaily.day,
       feature: providerCostDaily.feature,
-      chargedUsd: sql<string>`coalesce(sum(${providerCostDaily.chargedUsd}), 0)`,
       calls: sql<string>`coalesce(sum(${providerCostDaily.calls}), 0)`,
-      cachedCalls: sql<string>`coalesce(sum(${providerCostDaily.cachedCalls}), 0)`,
     })
     .from(providerCostDaily)
     .where(
@@ -364,9 +360,7 @@ export async function listChargedDailyForProject(
   return rows.map((row) => ({
     day: row.day,
     feature: row.feature,
-    chargedUsd: Number(row.chargedUsd),
     calls: Number(row.calls),
-    cachedCalls: Number(row.cachedCalls),
   }));
 }
 

@@ -6,9 +6,9 @@ import { auth } from "#server/utils/auth";
 import { handleServiceError } from "#server/utils/service-error-http";
 
 /**
- * What the project was charged over time: per UTC day and per feature, with
- * the period before for comparison. `?period=month|90d`, default `month`.
- * Amounts only while the operator lets owners see them.
+ * How much the project was used over time, in units: per UTC day and per
+ * feature, with the period before for comparison, or per calendar month.
+ * `?period=month|90d|months`, default `month`. No amounts.
  */
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
   if (!isProjectSpendPeriod(requested)) {
     throw createError({
       statusCode: 400,
-      statusMessage: "period must be month or 90d",
+      statusMessage: "period must be month, 90d or months",
     });
   }
   const cuid = getRouterParam(event, "cuid") as string;

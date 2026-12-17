@@ -1,22 +1,26 @@
 import * as providerCostRepo from "#server/repositories/provider-cost.repo";
 import type { ProjectChargedDailyRow } from "#server/repositories/provider-cost.repo";
 import { requireOwnedProject } from "#server/services/projects/ownership";
-import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 import type {
   ProjectSpendHistory,
   ProjectSpendPeriod,
 } from "~~/shared/types/spend";
 
-import { loadSpendSettings } from "./limits";
-
 /**
- * The time course of a project's costs, from the daily rollup the admin cost
- * page reads too: what the project was charged per UTC day and feature. Open
- * reservations are not part of it, only what was booked. Amounts follow the
- * same rule as `GET …/spend`: only while owners may see them.
+ * The time course of a project's use, from the daily rollup the admin cost page
+ * reads too: the units (booked calls) per UTC day and feature. Open
+ * reservations are not part of it, only what was booked. It is counted in
+ * units and carries no amounts, so it reads the same whether or not the owners
+ * may see money.
  */
 
-export const PROJECT_SPEND_PERIODS = ["month", "90d"] as const;
+export const PROJECT_SPEND_PERIODS = ["month", "90d", "months"] as const;
+
+/** How many calendar months "months" looks back, the current one included. */
+export const SPEND_HISTORY_MONTHS = 12;
+
+/** Days of recent use the forecast of a month averages over. */
+const FORECAST_DAYS = 7;
 
 export function isProjectSpendPeriod(
   value: unknown,
@@ -25,19 +29,48 @@ export function isProjectSpendPeriod(
 }
 
 const utcDay = (at: Date) => at.toISOString().slice(0, 10);
+const dayOf = (day: string) => new Date(`${day}T00:00:00.000Z`);
 
-/** First and last UTC day of the period and of the one before it. */
+function daysInMonth(day: string): number {
+  const [year, month] = day.split("-").map(Number) as [number, number];
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/** The period, the one before it, and how far into that one the same span goes. */
 export function spendRanges(period: ProjectSpendPeriod, now: Date) {
   const until = utcDay(now);
+  if (period === "months") {
+    const first = new Date(
+      Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth() - (SPEND_HISTORY_MONTHS - 1),
+        1,
+      ),
+    );
+    return {
+      since: utcDay(first),
+      until,
+      previousSince: null,
+      previousUntil: null,
+      previousSameSpanUntil: null,
+    };
+  }
   if (period === "month") {
     const since = `${until.slice(0, 8)}01`;
-    const previousUntil = new Date(`${since}T00:00:00.000Z`);
-    previousUntil.setUTCDate(0);
+    const previousEnd = dayOf(since);
+    previousEnd.setUTCDate(0);
+    const previousUntil = utcDay(previousEnd);
+    const previousSince = `${previousUntil.slice(0, 8)}01`;
+    const sameDay = Math.min(
+      Number(until.slice(8)),
+      daysInMonth(previousSince),
+    );
     return {
       since,
       until,
-      previousSince: `${utcDay(previousUntil).slice(0, 8)}01`,
-      previousUntil: utcDay(previousUntil),
+      previousSince,
+      previousUntil,
+      previousSameSpanUntil: `${previousSince.slice(0, 8)}${String(sameDay).padStart(2, "0")}`,
     };
   }
   const start = new Date(now);
@@ -51,12 +84,13 @@ export function spendRanges(period: ProjectSpendPeriod, now: Date) {
     until,
     previousSince: utcDay(previousStart),
     previousUntil: utcDay(previousEnd),
+    previousSameSpanUntil: utcDay(previousEnd),
   };
 }
 
 function eachDay(since: string, until: string): string[] {
   const days: string[] = [];
-  const cursor = new Date(`${since}T00:00:00.000Z`);
+  const cursor = dayOf(since);
   while (utcDay(cursor) <= until) {
     days.push(utcDay(cursor));
     cursor.setUTCDate(cursor.getUTCDate() + 1);
@@ -64,84 +98,137 @@ function eachDay(since: string, until: string): string[] {
   return days;
 }
 
+function eachMonth(since: string, until: string): string[] {
+  const months: string[] = [];
+  const last = until.slice(0, 7);
+  const cursor = dayOf(`${since.slice(0, 7)}-01`);
+  while (utcDay(cursor).slice(0, 7) <= last) {
+    months.push(utcDay(cursor).slice(0, 7));
+    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+  }
+  return months;
+}
+
 const sum = (values: readonly number[]) =>
   values.reduce((total, value) => total + value, 0);
 
-/** Pure: shapes the rows of one period and the totals of the one before. */
+/** Units per key, adding the rows up. */
+function tally<K extends string>(
+  rows: readonly ProjectChargedDailyRow[],
+  key: (row: ProjectChargedDailyRow) => K,
+) {
+  const byKey = new Map<K, Record<string, number>>();
+  for (const row of rows) {
+    if (row.calls <= 0) continue;
+    const entry = byKey.get(key(row)) ?? {};
+    entry[row.feature] = (entry[row.feature] ?? 0) + row.calls;
+    byKey.set(key(row), entry);
+  }
+  return byKey;
+}
+
+/** Whole months only: the units expected by the end of the month. */
+export function forecastMonth(
+  dayCalls: readonly number[],
+  today: string,
+): number | null {
+  const elapsed = Number(today.slice(8));
+  /* The running day is only partly over, so it does not count as a rate. */
+  const full = dayCalls.slice(0, elapsed - 1).slice(-FORECAST_DAYS);
+  if (full.length === 0) return null;
+  const rate = sum(full) / full.length;
+  return Math.round(sum(dayCalls) + rate * (daysInMonth(today) - elapsed));
+}
+
+/** Pure: shapes the rows of one period and of the one before it. */
 export function buildProjectSpendHistory(input: {
   period: ProjectSpendPeriod;
   since: string;
   until: string;
   rows: readonly ProjectChargedDailyRow[];
   previousRows: readonly ProjectChargedDailyRow[];
-  showAmounts: boolean;
+  /** Last day of the period before that counts against the same span. */
+  previousSameSpanUntil: string | null;
+  previousSince: string | null;
+  previousUntil: string | null;
   recordedSince: string | null;
 }): ProjectSpendHistory {
-  const { rows, previousRows, showAmounts } = input;
-  const amount = (usd: number) => (showAmounts ? roundLedgerUsd(usd) : null);
+  const { period, rows, previousRows } = input;
+  const featureTotals = tally(rows, () => "all").get("all") ?? {};
+  const previousSpan = input.previousSameSpanUntil
+    ? previousRows.filter((row) => row.day <= input.previousSameSpanUntil!)
+    : [];
+  const previousTotals = tally(previousSpan, () => "all").get("all") ?? {};
 
-  const byDay = new Map<string, { usd: number; calls: number }>();
-  const byFeature = new Map<
-    string,
-    { usd: number; calls: number; cached: number }
-  >();
-  for (const row of rows) {
-    const day = byDay.get(row.day) ?? { usd: 0, calls: 0 };
-    day.usd += row.chargedUsd;
-    day.calls += row.calls;
-    byDay.set(row.day, day);
+  const features = [
+    ...new Set([...Object.keys(featureTotals), ...Object.keys(previousTotals)]),
+  ]
+    .map((feature) => ({
+      feature,
+      calls: featureTotals[feature] ?? 0,
+      previousCalls: previousTotals[feature] ?? 0,
+    }))
+    .sort(
+      (a, b) =>
+        b.calls - a.calls ||
+        b.previousCalls - a.previousCalls ||
+        a.feature.localeCompare(b.feature),
+    );
 
-    const feature = byFeature.get(row.feature) ?? {
-      usd: 0,
-      calls: 0,
-      cached: 0,
-    };
-    feature.usd += row.chargedUsd;
-    feature.calls += row.calls;
-    feature.cached += row.cachedCalls;
-    byFeature.set(row.feature, feature);
-  }
-
-  const totalUsd = sum(rows.map((row) => row.chargedUsd));
-  const previousCalls = sum(previousRows.map((row) => row.calls));
-  const previousUsd = sum(previousRows.map((row) => row.chargedUsd));
-
-  return {
-    period: input.period,
+  const base = {
+    period,
     since: input.since,
     until: input.until,
-    amountsVisible: showAmounts,
-    totalUsd: amount(totalUsd),
-    calls: sum(rows.map((row) => row.calls)),
-    cachedCalls: sum(rows.map((row) => row.cachedCalls)),
-    previous:
-      previousRows.length === 0
-        ? null
-        : { totalUsd: amount(previousUsd), calls: previousCalls },
-    days: eachDay(input.since, input.until).map((day) => {
-      const entry = byDay.get(day);
-      return {
-        day,
-        usd: amount(entry?.usd ?? 0),
-        calls: entry?.calls ?? 0,
-      };
-    }),
-    features: [...byFeature]
-      .map(([feature, row]) => ({
-        feature,
-        calls: row.calls,
-        cachedCalls: row.cached,
-        amountUsd: amount(row.usd),
-        usd: row.usd,
-      }))
-      .sort(
-        (a, b) =>
-          (showAmounts ? b.usd - a.usd : 0) ||
-          b.calls - a.calls ||
-          a.feature.localeCompare(b.feature),
-      )
-      .map(({ usd: _usd, ...row }) => row),
+    calls: sum(Object.values(featureTotals)),
+    features,
     recordedSince: input.recordedSince,
+  };
+
+  if (period === "months") {
+    /* Nothing is shown from before the first booking. */
+    const from = !input.recordedSince
+      ? input.until
+      : input.recordedSince > input.since
+        ? input.recordedSince
+        : input.since;
+    const byMonth = tally(rows, (row) => row.day.slice(0, 7));
+    return {
+      ...base,
+      since: `${from.slice(0, 7)}-01`,
+      days: [],
+      previousDays: [],
+      months: eachMonth(from, input.until).map((month) => {
+        const byFeature = byMonth.get(month) ?? {};
+        return { month, calls: sum(Object.values(byFeature)), byFeature };
+      }),
+      forecast: null,
+    };
+  }
+
+  const byDay = tally(rows, (row) => row.day);
+  const days = eachDay(input.since, input.until).map((day) => {
+    const byFeature = byDay.get(day) ?? {};
+    return { day, calls: sum(Object.values(byFeature)), byFeature };
+  });
+  const previousByDay = tally(previousRows, (row) => row.day);
+  return {
+    ...base,
+    days,
+    previousDays:
+      previousRows.length === 0 || !input.previousSince || !input.previousUntil
+        ? []
+        : eachDay(input.previousSince, input.previousUntil).map((day) => ({
+            day,
+            calls: sum(Object.values(previousByDay.get(day) ?? {})),
+          })),
+    months: [],
+    forecast:
+      period === "month"
+        ? forecastMonth(
+            days.map((day) => day.calls),
+            input.until,
+          )
+        : null,
   };
 }
 
@@ -153,18 +240,19 @@ export async function getProjectSpendHistory(
 ): Promise<ProjectSpendHistory> {
   const project = await requireOwnedProject(userId, projectCuid);
   const range = spendRanges(period, now);
-  const [settings, rows, previousRows, recordedSince] = await Promise.all([
-    loadSpendSettings(),
+  const [rows, previousRows, recordedSince] = await Promise.all([
     providerCostRepo.listChargedDailyForProject(
       project.id,
       range.since,
       range.until,
     ),
-    providerCostRepo.listChargedDailyForProject(
-      project.id,
-      range.previousSince,
-      range.previousUntil,
-    ),
+    range.previousSince && range.previousUntil
+      ? providerCostRepo.listChargedDailyForProject(
+          project.id,
+          range.previousSince,
+          range.previousUntil,
+        )
+      : Promise.resolve([]),
     providerCostRepo.findFirstChargedDayForProject(project.id),
   ]);
   return buildProjectSpendHistory({
@@ -173,7 +261,9 @@ export async function getProjectSpendHistory(
     until: range.until,
     rows,
     previousRows,
-    showAmounts: settings.ownersSeeAmounts,
+    previousSince: range.previousSince,
+    previousUntil: range.previousUntil,
+    previousSameSpanUntil: range.previousSameSpanUntil,
     recordedSince,
   });
 }
