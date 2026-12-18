@@ -81,7 +81,7 @@ beforeEach(() => {
     markets: [],
     rankingRows: new Map(),
   });
-  mocks.serpPositionsOf.mockResolvedValue({ desktop: null, mobile: null });
+  mocks.serpPositionsOf.mockResolvedValue({ desktop: null });
   mocks.findByProjectIds.mockResolvedValue([
     { id: 7, lastSyncAt: new Date("2026-11-09T04:00:00Z") },
   ]);
@@ -429,7 +429,6 @@ describe("getStrikingDistanceQueryDetail", () => {
   it("adds the SERP positions of the same window", async () => {
     mocks.serpPositionsOf.mockResolvedValue({
       desktop: [{ date: "2026-11-07", position: 6 }],
-      mobile: null,
     });
 
     const detail = await getStrikingDistanceQueryDetail(
@@ -444,39 +443,86 @@ describe("getStrikingDistanceQueryDetail", () => {
       { id: 1, domain: "x.test" },
       "alpha",
       { startDate: "2026-10-11", endDate: "2026-11-07" },
+      null,
     );
     expect(detail.serpPositions).toEqual({
       desktop: [{ date: "2026-11-07", position: 6 }],
-      mobile: null,
     });
+  });
+
+  it("draws the line of the market the list row shows", async () => {
+    const device = (id: string, measured: string) => ({
+      id,
+      keyword: "Alpha",
+      device: "desktop" as const,
+      locationCode: 0,
+      locationName: null,
+      languageCode: "de",
+      position: 6,
+      previousPosition: 6,
+      change: 0,
+      pending: false,
+      searchVolume: 70,
+      rankingUrl: null,
+      rankingPage: null,
+      fetchFrequency: "high" as const,
+      lastMeasuredAt: measured,
+      groupId: null,
+      groupName: null,
+      active: true,
+    });
+    const market = (locationCode: number, measured: string) => ({
+      key: `alpha|${locationCode}|de`,
+      normalizedKeyword: "alpha",
+      keyword: "Alpha",
+      locationCode,
+      locationName: null,
+      languageCode: "de",
+      groupId: null,
+      groupName: null,
+      desktop: { ...device(`alpha-${locationCode}`, measured), locationCode },
+    });
+    mocks.loadTrackedMarkets.mockResolvedValue({
+      markets: [
+        market(1004988, "2026-11-06T05:00:00.000Z"),
+        market(2276, "2026-11-09T05:00:00.000Z"),
+      ],
+      rankingRows: new Map(),
+    });
+
+    await getStrikingDistanceQueryDetail("u1", "p1", "Alpha", NO_RANGE, TODAY);
+
+    expect(mocks.serpPositionsOf).toHaveBeenCalledWith(
+      { id: 1, domain: "x.test" },
+      "Alpha",
+      { startDate: "2026-10-11", endDate: "2026-11-07" },
+      { locationCode: 2276, languageCode: "de" },
+    );
   });
 });
 
 describe("the SERP of a list row", () => {
-  const market = (keyword: string, desktop: number, mobile: number | null) => {
-    const device = (position: number | null, kind: "desktop" | "mobile") =>
-      position === null
-        ? null
-        : {
-            id: `${keyword}-${kind}`,
-            keyword,
-            device: kind,
-            locationCode: 2276,
-            locationName: "Jena",
-            languageCode: "de",
-            position,
-            previousPosition: position + 1,
-            change: 1,
-            pending: false,
-            searchVolume: 880,
-            rankingUrl: "https://x.test/a",
-            rankingPage: null,
-            fetchFrequency: "high" as const,
-            lastMeasuredAt: "2026-11-09T05:00:00.000Z",
-            groupId: null,
-            groupName: null,
-            active: true,
-          };
+  const market = (keyword: string, desktop: number) => {
+    const device = (position: number) => ({
+      id: `${keyword}-desktop`,
+      keyword,
+      device: "desktop" as const,
+      locationCode: 2276,
+      locationName: "Jena",
+      languageCode: "de",
+      position,
+      previousPosition: position + 1,
+      change: 1,
+      pending: false,
+      searchVolume: 880,
+      rankingUrl: "https://x.test/a",
+      rankingPage: null,
+      fetchFrequency: "high" as const,
+      lastMeasuredAt: "2026-11-09T05:00:00.000Z",
+      groupId: null,
+      groupName: null,
+      active: true,
+    });
     return {
       key: `${keyword}|2276|de`,
       normalizedKeyword: keyword,
@@ -486,8 +532,7 @@ describe("the SERP of a list row", () => {
       languageCode: "de",
       groupId: null,
       groupName: null,
-      desktop: device(desktop, "desktop"),
-      mobile: device(mobile, "mobile"),
+      desktop: device(desktop),
     };
   };
 
@@ -497,7 +542,7 @@ describe("the SERP of a list row", () => {
       match("gamma", 300, "https://x.test/c"),
     ]);
     mocks.loadTrackedMarkets.mockResolvedValue({
-      markets: [market("alpha beta", 6, null)],
+      markets: [market("alpha beta", 6)],
       rankingRows: new Map(),
     });
 
@@ -515,7 +560,6 @@ describe("the SERP of a list row", () => {
         position: 6,
         change: 1,
       },
-      mobile: null,
       searchVolume: 880,
       rankingUrl: "https://x.test/a",
     });

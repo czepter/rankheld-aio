@@ -46,7 +46,6 @@ export const strikingDistanceTable = (
       unit(t, row.value.basis, row.value.raw),
     ),
     column("desktop", "integer", (row) => row.serp?.desktop?.position),
-    column("mobile", "integer", (row) => row.serp?.mobile?.position),
   ],
 });
 
@@ -59,7 +58,6 @@ export const serpKeywordsTable = (
     column("score", "integer", (row) => row.score),
     column("volume", "integer", (row) => row.searchVolume),
     column("desktop", "integer", (row) => row.desktop?.position),
-    column("mobile", "integer", (row) => row.mobile?.position),
     column("rankingUrl", "url", (row) => row.rankingUrl),
     column("location", "text", (row) => row.locationName),
     column("group", "text", (row) => row.groupName),

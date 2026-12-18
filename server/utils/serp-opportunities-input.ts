@@ -18,7 +18,6 @@ export const serpOpportunitiesListingSchema = z.object({
     .max(SERP_KEYWORD_LIMIT)
     .default(SERP_KEYWORD_LIMIT),
   offset: z.coerce.number().int().min(0).default(0),
-  device: z.enum(["desktop", "mobile"]).optional(),
   location: z.coerce.number().int().min(1).optional(),
   group: z.string().min(1).max(64).optional(),
 });

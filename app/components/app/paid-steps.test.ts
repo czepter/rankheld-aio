@@ -164,7 +164,6 @@ describe("tracking a related search", () => {
           ],
         },
         detail: {
-          device: "mobile",
           locationCode: 2276,
           languageCode: "de",
         },
@@ -204,7 +203,6 @@ describe("tracking a related search", () => {
           method: "POST",
           body: {
             keywords: ["fotograf jena preise"],
-            device: "mobile",
             locationCode: 2276,
             languageCode: "de",
             maxCostUsd: 0.008,

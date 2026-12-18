@@ -98,7 +98,6 @@ export type McpAddSerpKeywordsInput = {
   keywords: string[];
   locationCode?: number;
   languageCode?: string;
-  device?: SerpKeywordDevice;
   fetchFrequency?: SerpFetchFrequency;
   /** Refuse when the estimated worst case is above this amount. */
   maxCostUsd?: number;
@@ -130,7 +129,7 @@ export async function resolveMcpSerpUnit(
   project: Awaited<ReturnType<typeof requireOwnedProject>>,
   input: Pick<
     McpAddSerpKeywordsInput,
-    "locationCode" | "languageCode" | "device" | "fetchFrequency"
+    "locationCode" | "languageCode" | "fetchFrequency"
   >,
 ) {
   let location: DataForSeoLocationDto | null = null;
@@ -171,7 +170,6 @@ export async function resolveMcpSerpUnit(
   const { unit, fetchFrequency } = await resolveTrackingInput(owner, {
     locationCode: input.locationCode,
     languageCode: input.languageCode ?? otherLocation?.defaultLanguageCode,
-    device: input.device,
     fetchFrequency: input.fetchFrequency,
   });
 
@@ -195,7 +193,6 @@ export async function addSerpKeywordsForMcp(
     project,
     {
       keywords: input.keywords,
-      device: unit.device,
       fetchFrequency,
       locationCode: unit.locationCode,
       languageCode: unit.languageCode,

@@ -4,13 +4,11 @@ import {
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
 import { DEFAULT_SERP_FETCH_FREQUENCY } from "~~/shared/utils/serp-tracking-defaults";
-import { isSerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import { resolveUnitInput, type SerpKeywordUnitInput } from "./constants";
 
 export type RequestedTracking = {
   locationCode?: number;
   languageCode?: string;
-  device?: string;
   fetchFrequency?: string;
 };
 
@@ -29,7 +27,8 @@ export type ResolvedTracking = {
  * What a new tracked keyword gets when the request leaves things out.
  *
  *   location, language: request, project default, account default, system
- *   device, cadence:    request, account default, system (projects have none)
+ *   cadence:            request, account default, system (projects have none)
+ *   device:             always desktop, nothing else is measured
  *
  * The single place for this chain: `createTrackedKeywords` and the add
  * estimate both call it, so the estimate prices exactly what the write does.
@@ -56,9 +55,6 @@ export async function resolveTrackingInput(
       owner.defaultSerpLanguageCode ||
       defaults.languageCode ||
       undefined,
-    device: isSerpKeywordDevice(requested?.device)
-      ? requested.device
-      : (defaults.device ?? undefined),
   });
 
   const fetchFrequency: SerpFetchFrequency = isSerpFetchFrequency(

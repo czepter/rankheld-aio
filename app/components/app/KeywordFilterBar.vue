@@ -2,14 +2,12 @@
 import { computed } from "vue";
 
 type StatusFilter = "active" | "paused" | "all";
-type DeviceFilter = "all" | "desktop" | "mobile";
 type FrequencyFilter = "all" | "low" | "medium" | "high";
 
 const props = defineProps<{
   search: string;
   status: StatusFilter;
   group: string;
-  device: DeviceFilter;
   frequency: FrequencyFilter;
   groups: { id: string; name: string }[];
   visibleCount: number;
@@ -23,7 +21,6 @@ const emit = defineEmits<{
   "update:search": [value: string];
   "update:status": [value: StatusFilter];
   "update:group": [value: string];
-  "update:device": [value: DeviceFilter];
   "update:frequency": [value: FrequencyFilter];
   reset: [];
 }>();
@@ -48,12 +45,6 @@ const groupOptions = computed(() => [
   ...props.groups.map((group) => ({ value: group.id, label: group.name })),
 ]);
 
-const deviceOptions = computed(() => [
-  { value: "all", label: t("serp.keywordsPage.filterBar.deviceAll") },
-  { value: "desktop", label: t("serp.device.desktop") },
-  { value: "mobile", label: t("serp.device.mobile") },
-]);
-
 const frequencyOptions = computed(() => [
   { value: "all", label: t("serp.keywordsPage.filterBar.frequencyAll") },
   { value: "low", label: t("serp.keywordsPage.frequencyLabels.low") },
@@ -68,10 +59,7 @@ const labelFor = (options: { value: string; label: string }[], value: string) =>
 // counting it here would badge the popover for a filter the popover does not
 // contain.
 const activeFilterCount = computed(
-  () =>
-    (props.group === "all" ? 0 : 1) +
-    (props.device === "all" ? 0 : 1) +
-    (props.frequency === "all" ? 0 : 1),
+  () => (props.group === "all" ? 0 : 1) + (props.frequency === "all" ? 0 : 1),
 );
 
 // Hardcoded "de-DE" matches the rest of the codebase's Intl formatters
@@ -165,12 +153,6 @@ const lastMeasuredLabel = computed(() => {
             @update:model-value="emit('update:group', $event)"
           />
           <AppPrototypeSelectFilter
-            :label="t('serp.keywordsPage.filterBar.deviceLabel')"
-            :model-value="device"
-            :options="deviceOptions"
-            @update:model-value="emit('update:device', $event as DeviceFilter)"
-          />
-          <AppPrototypeSelectFilter
             :label="t('serp.keywordsPage.filterBar.frequencyLabel')"
             :model-value="frequency"
             :options="frequencyOptions"
@@ -207,20 +189,6 @@ const lastMeasuredLabel = computed(() => {
         {{
           t("serp.keywordsPage.filterBar.chipGroup", {
             value: labelFor(groupOptions, group),
-          })
-        }}
-        <Icon name="lucide:x" class="size-3" aria-hidden="true" />
-      </button>
-      <button
-        v-if="device !== 'all'"
-        type="button"
-        class="flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[11px] text-foreground"
-        :aria-label="t('serp.keywordsPage.filterBar.removeFilter')"
-        @click="emit('update:device', 'all')"
-      >
-        {{
-          t("serp.keywordsPage.filterBar.chipDevice", {
-            value: labelFor(deviceOptions, device),
           })
         }}
         <Icon name="lucide:x" class="size-3" aria-hidden="true" />

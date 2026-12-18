@@ -5,7 +5,6 @@ import {
   useAddKeywordsPaid,
   type AddKeywordsBody,
 } from "~/composables/useAddKeywordsPaid";
-import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import {
   SERP_FETCH_FREQUENCIES,
   type SerpFetchFrequency,
@@ -20,8 +19,6 @@ const props = defineProps<{
   initialKeywords?: string[];
   triggerLabel?: string;
   triggerVariant?: "default" | "secondary" | "link";
-  /** Preselects the device when the dialog opens, e.g. to add mobile to a desktop keyword. */
-  initialDevice?: SerpKeywordDevice;
   /** The caller opens the dialog itself, through `v-model:open`. */
   hideTrigger?: boolean;
 }>();
@@ -34,14 +31,12 @@ const open = defineModel<boolean>("open", { default: false });
 const keywordsInput = ref("");
 // Null until the user picks: an unset value is left out of the request, so the
 // server resolves it (account default, then system default).
-const device = ref<SerpKeywordDevice | null>(null);
 const fetchFrequency = ref<SerpFetchFrequency | null>(null);
 watch(open, (isOpen) => {
   if (!isOpen) return;
   if (props.initialKeywords?.length) {
     keywordsInput.value = props.initialKeywords.join("\n");
   }
-  if (props.initialDevice) device.value = props.initialDevice;
 });
 const errorMessage = ref<string | null>(null);
 
@@ -58,12 +53,6 @@ const languageCode = ref<string | null>(null);
 
 // What the selects show while nothing is picked: what the server will use.
 const { data: accountTracking } = useAccountTracking();
-const shownDevice = computed(
-  () =>
-    device.value ??
-    accountTracking.value?.defaults.device ??
-    SYSTEM_TRACKING_DEFAULTS.device,
-);
 const shownFrequency = computed(
   () =>
     fetchFrequency.value ??
@@ -73,7 +62,8 @@ const shownFrequency = computed(
 const serpDefaultsHeaders = import.meta.server
   ? useRequestHeaders(["cookie"])
   : undefined;
-const { data: serpDefaults } = await useAsyncData(
+/* Not awaited: the button must not appear a moment late. */
+const { data: serpDefaults } = useAsyncData(
   `serp-defaults:${props.projectId}`,
   () =>
     $fetch<{
@@ -106,7 +96,6 @@ const MAX_KEYWORDS_PER_REQUEST = 500;
 
 const addBody = (): AddKeywordsBody => ({
   keywords: parsedKeywords.value.slice(0, MAX_KEYWORDS_PER_REQUEST),
-  device: device.value ?? undefined,
   fetchFrequency: fetchFrequency.value ?? undefined,
   locationCode: locationCode.value ?? undefined,
   languageCode: languageCode.value ?? undefined,
@@ -161,27 +150,6 @@ function next() {
         :aria-label="$t('serp.trackDialog.keywordLabel')"
         class="w-full rounded-sm border border-border bg-secondary px-3 py-2 text-sm"
       />
-      <Select
-        :model-value="shownDevice"
-        @update:model-value="
-          (v) => {
-            device = v as SerpKeywordDevice;
-          }
-        "
-      >
-        <SelectTrigger
-          class="w-full"
-          :aria-label="$t('serp.trackDialog.deviceLabel')"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="desktop">{{
-            $t("serp.device.desktop")
-          }}</SelectItem>
-          <SelectItem value="mobile">{{ $t("serp.device.mobile") }}</SelectItem>
-        </SelectContent>
-      </Select>
       <Select
         :model-value="shownFrequency"
         @update:model-value="

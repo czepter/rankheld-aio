@@ -8,7 +8,6 @@ import type {
 } from "~~/shared/types/striking-distance";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
-import { bestSerpPosition } from "~~/shared/utils/serp-keyword-score";
 
 /** What of a tracked keyword the join needs. */
 export type TrackedDevice = Pick<
@@ -34,8 +33,9 @@ export type TrackedDevice = Pick<
 >;
 
 /**
- * One keyword in one market (location and language), with the devices the
- * project tracks it on. The unit of the SERP-Keywords tab.
+ * One keyword in one market (location and language). The unit of the
+ * SERP-Keywords tab. Only desktop is tracked, a tracking on another device is
+ * not part of a market.
  */
 export type TrackedMarket = {
   key: string;
@@ -47,17 +47,16 @@ export type TrackedMarket = {
   groupId: string | null;
   groupName: string | null;
   desktop: TrackedDevice | null;
-  mobile: TrackedDevice | null;
 };
 
-/** The active trackings of a project, desktop and mobile of one market together. */
+/** The active desktop trackings of a project, grouped by market. */
 export function groupTrackedMarkets(
   dtos: readonly TrackedDevice[],
 ): TrackedMarket[] {
   const markets = new Map<string, TrackedMarket>();
 
   for (const dto of dtos) {
-    if (!dto.active) continue;
+    if (!dto.active || dto.device !== "desktop") continue;
     const normalizedKeyword = normalizeSerpKeyword(dto.keyword);
     const key = `${normalizedKeyword}|${dto.locationCode}|${dto.languageCode}`;
     const market = markets.get(key) ?? {
@@ -70,9 +69,8 @@ export function groupTrackedMarkets(
       groupId: dto.groupId,
       groupName: dto.groupName,
       desktop: null,
-      mobile: null,
     };
-    market[dto.device] = dto;
+    market.desktop = dto;
     market.groupId ??= dto.groupId;
     market.groupName ??= dto.groupName;
     markets.set(key, market);
@@ -81,41 +79,16 @@ export function groupTrackedMarkets(
   return [...markets.values()];
 }
 
-const devices = (market: TrackedMarket) =>
-  [market.desktop, market.mobile].filter(
-    (device): device is TrackedDevice => device !== null,
-  );
-
-/** The better of the two tracked positions; null when none ranks. */
+/** The position of the market; null when it does not rank. */
 export const bestPositionOf = (market: TrackedMarket) =>
-  bestSerpPosition(
-    market.desktop?.position ?? null,
-    market.mobile?.position ?? null,
-  );
+  market.desktop?.position ?? null;
 
-/** The device that holds the best position; desktop on a tie. */
-export function bestDeviceOf(market: TrackedMarket): TrackedDevice | null {
-  const { desktop, mobile } = market;
-  if (desktop?.position != null && mobile?.position != null) {
-    return mobile.position < desktop.position ? mobile : desktop;
-  }
-  if (desktop?.position != null) return desktop;
-  if (mobile?.position != null) return mobile;
-  return desktop ?? mobile;
-}
-
-/** ISO timestamp of the newest measurement of either device. */
-export function lastMeasuredOf(market: TrackedMarket): string | null {
-  const stamps = devices(market)
-    .map((device) => device.lastMeasuredAt)
-    .filter((stamp): stamp is string => stamp !== null);
-  return stamps.length === 0 ? null : stamps.reduce((a, b) => (a > b ? a : b));
-}
+/** ISO timestamp of the newest measurement. */
+export const lastMeasuredOf = (market: TrackedMarket): string | null =>
+  market.desktop?.lastMeasuredAt ?? null;
 
 export const searchVolumeOf = (market: TrackedMarket) =>
-  devices(market)
-    .map((device) => device.searchVolume)
-    .find((volume) => volume !== null) ?? null;
+  market.desktop?.searchVolume ?? null;
 
 export function toSerpDevice(
   device: TrackedDevice | null,
@@ -132,22 +105,20 @@ export function toSerpDevice(
 }
 
 export function toSerp(market: TrackedMarket): StrikingDistanceSerp {
-  const best = bestDeviceOf(market);
+  const { desktop } = market;
 
   return {
-    desktop: toSerpDevice(market.desktop),
-    mobile: toSerpDevice(market.mobile),
+    desktop: toSerpDevice(desktop),
     searchVolume: searchVolumeOf(market),
-    rankingUrl: best?.position != null ? best.rankingUrl : null,
-    fetchFrequency: best?.fetchFrequency ?? "medium",
+    rankingUrl: desktop?.position != null ? desktop.rankingUrl : null,
+    fetchFrequency: desktop?.fetchFrequency ?? "medium",
     lastMeasuredAt: lastMeasuredOf(market),
   };
 }
 
 /**
  * The market a Search Console query belongs to. A text can be tracked in
- * several markets; the most recently measured one wins, then the one tracked
- * on more devices, then the first.
+ * several markets; the most recently measured one wins, then the first.
  */
 export function marketsByQuery(
   markets: readonly TrackedMarket[],
@@ -167,12 +138,11 @@ export function marketsByQuery(
 function prefers(candidate: TrackedMarket, known: TrackedMarket): boolean {
   const left = lastMeasuredOf(candidate) ?? "";
   const right = lastMeasuredOf(known) ?? "";
-  if (left !== right) return left > right;
-  return devices(candidate).length > devices(known).length;
+  return left > right;
 }
 
 /**
- * Positions of the better device over the days given, oldest first. `ranks` is
+ * Positions over the days given, oldest first. `ranks` is
  * the own rank per measured day of one tracking, newest first, as read from
  * the rankings.
  */

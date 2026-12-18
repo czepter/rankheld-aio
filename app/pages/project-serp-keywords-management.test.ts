@@ -123,11 +123,10 @@ describe("keywords management page", () => {
     expect(source).not.toContain(":row-to");
   });
 
-  it("marks mobile keywords so device duplicates stay distinguishable", () => {
-    // serp_keywords is unique on (keyword, location, language, device), so the
-    // same keyword can appear twice in one project.
-    expect(source).toContain("row.device ===");
-    expect(source).toContain("mobile");
+  it("shows no device: only desktop is tracked", () => {
+    expect(source).not.toContain("row.device");
+    expect(source).not.toContain("deviceFilter");
+    expect(source).not.toContain("mobile");
   });
 
   it("badges paused keywords only when the status filter can show them", () => {

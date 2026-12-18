@@ -29,8 +29,13 @@ export const INSTANCE_SETTINGS = {
     schema: z.number().int().min(1).max(100),
     default: 90,
   },
-  /** Whether project owners see amounts (their monthly total and limit). */
-  "spend.ownersSeeAmounts": { schema: z.boolean(), default: true },
+  /**
+   * Whether users see amounts (their monthly total and limit, prices, what a
+   * search cost). Off by default: the product works in units, and money is
+   * shown in the admin area. An instance admin using the product's pages is a
+   * user here too.
+   */
+  "spend.ownersSeeAmounts": { schema: z.boolean(), default: false },
   /** Saved keywords one project may keep (RANKH-50). Enforced for every save path. */
   "research.maxSavedKeywordsPerProject": {
     schema: z.number().int().min(1).max(1_000_000),

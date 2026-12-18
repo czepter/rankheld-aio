@@ -321,7 +321,7 @@ describe("Striking Distance in English", () => {
         "search-console/opportunities/query": answered({
           positions: [{ date: "2026-12-01", position: 6.3 }],
           pages: [],
-          serpPositions: { desktop: null, mobile: null },
+          serpPositions: { desktop: null },
         }),
       },
     );
@@ -410,12 +410,8 @@ const device = (
   pending,
 });
 
-const serpOf = (
-  desktop: ReturnType<typeof device> | null,
-  mobile: ReturnType<typeof device> | null,
-) => ({
+const serpOf = (desktop: ReturnType<typeof device> | null) => ({
   desktop,
-  mobile,
   searchVolume: 880,
   rankingUrl: "https://beispiel.de/preise/",
   fetchFrequency: "high" as const,
@@ -430,22 +426,16 @@ const withSerp = (serp: ReturnType<typeof serpOf> | null) => {
 
 describe("Striking Distance, SERP heute", () => {
   it("shows the tracked position with its change", async () => {
-    const html = await renderQueries(withSerp(serpOf(device(7, 2), null)));
+    const html = await renderQueries(withSerp(serpOf(device(7, 2))));
     expect(html).toContain("SERP heute");
     expect(html).toContain(">7<");
     expect(html).toContain("▲ 2");
     expect(html).not.toContain("Tracken");
   });
 
-  it("falls back to mobile and marks it", async () => {
-    const html = await renderQueries(withSerp(serpOf(null, device(9))));
-    expect(html).toContain(">9<");
-    expect(html).toContain("Mobil");
-  });
-
   it("says pending for a keyword without a measurement", async () => {
     const html = await renderQueries(
-      withSerp(serpOf(device(null, null, true), null)),
+      withSerp(serpOf(device(null, null, true))),
     );
     expect(html).toContain("ausstehend");
   });
@@ -476,7 +466,7 @@ const queryPanel = (
         pages: [],
         window,
         country: "all",
-        serpPositions: { desktop: null, mobile: null },
+        serpPositions: { desktop: null },
       }),
     },
     locale,
@@ -491,31 +481,106 @@ describe("Striking Distance, Suchanfrage-Panel und Tracking", () => {
     expect(html).toContain("Erste Messung 0,20 $, danach im Monat etwa 1,20 $");
   });
 
-  it("offers nothing to track when both devices are tracked", async () => {
-    const html = await queryPanel(serpOf(device(7, 1), device(9)));
+  it("offers nothing to track when desktop is tracked", async () => {
+    const html = await queryPanel(serpOf(device(7, 1)));
     expect(html).not.toContain("Tracken");
-    expect(html).not.toContain("Mobil tracken");
+    expect(html).not.toContain("Mobil");
     expect(html).not.toContain("Desktop tracken");
     expect(html).toContain("880");
     expect(html).toContain("Keyword öffnen");
   });
 
-  it("offers only mobile where desktop is tracked", async () => {
-    const html = await queryPanel(serpOf(device(7), null));
-    expect(html).toContain("Mobil tracken");
-    expect(html).not.toContain("Desktop tracken");
-    expect(html).not.toContain("Tracken");
-  });
-
-  it("offers only desktop where mobile is tracked", async () => {
-    const html = await queryPanel(serpOf(null, device(9)));
-    expect(html).toContain("Desktop tracken");
-    expect(html).not.toContain("Mobil tracken");
+  it("never mentions mobile, which is not tracked", async () => {
+    const html = await queryPanel(serpOf(device(7)));
+    expect(html).not.toContain("Mobil");
   });
 
   it("is English without German leftovers", async () => {
-    const html = await queryPanel(serpOf(device(7), null), "en");
-    expect(html).toContain("Track mobile");
+    const html = await queryPanel(serpOf(device(9)), "en");
+    expect(html).toContain("Desktop");
+    expect(html).not.toContain("Mobile");
+    expect(germanLeftovers(html)).toEqual([]);
+  });
+});
+
+const facts = (overrides: Record<string, unknown> = {}) => ({
+  page: { cuid: "pg1", url: "https://beispiel.de/preise/" },
+  onpage: {
+    startedAt: "2026-12-10T05:00:00Z",
+    title: "Preise Fotograf Jena",
+    metaDescription: null,
+    h1: "Unsere Preise",
+    checked: 12,
+    open: [
+      { checkId: "title-length", state: "red" },
+      { checkId: "meta-description", state: "yellow" },
+    ],
+  },
+  lighthouse: [
+    {
+      device: "desktop",
+      capturedAt: "2026-12-10T05:00:00Z",
+      performance: 91.4,
+      lcp: 1.84,
+      cls: 0.02,
+      tbt: 120,
+      lcpRating: "good",
+      clsRating: "good",
+    },
+  ],
+  googleIndex: {
+    checkedAt: "2026-12-11T05:00:00Z",
+    indexed: true,
+    coverageState: "Submitted and indexed",
+    lastCrawlTime: "2026-12-09T05:00:00Z",
+  },
+  keywords: [
+    { id: "tk9", keyword: "fotograf jena preise", position: 7, change: 2 },
+  ],
+  ...overrides,
+});
+
+const factsPanel = (data: unknown, locale: "de" | "en" = "de") =>
+  renderChance(
+    "ChancePagePanel",
+    {
+      projectId: "p1",
+      row: pages().rows[0],
+      basis: "engagement_rate",
+      domain: "beispiel.de",
+    },
+    { "page-facts": answered(data) },
+    locale,
+  );
+
+describe("Striking Distance, Seiten-Panel mit Seitendaten", () => {
+  it("shows audit, Lighthouse, Google index and tracked keywords", async () => {
+    const html = await factsPanel(facts());
+    expect(html).toContain("Die Seite");
+    expect(html).toContain("2 von 12 Checks offen");
+    expect(html).toContain("Preise Fotograf Jena");
+    expect(html).toContain("Unsere Preise");
+    expect(html).toContain("Meta-Beschreibung");
+    expect(html).toContain("Score 91");
+    expect(html).toContain("1,8 s");
+    expect(html).toContain("Gesendet und indexiert");
+    expect(html).toContain("fotograf jena preise");
+    expect(html).toContain("/project/p1/serp-tracking/rankings/tk9");
+  });
+
+  it("says what is missing instead of leaving a gap", async () => {
+    const html = await factsPanel(
+      facts({ onpage: null, lighthouse: [], googleIndex: null, keywords: [] }),
+    );
+    expect(html).toContain("Nicht im letzten Audit");
+    expect(html).toContain("Nicht gemessen");
+    expect(html).toContain("Nicht geprüft");
+    expect(html).not.toContain("Getrackt");
+  });
+
+  it("is English without German leftovers", async () => {
+    const html = await factsPanel(facts(), "en");
+    expect(html).toContain("2 of 12 checks open");
     expect(germanLeftovers(html)).toEqual([]);
   });
 });
@@ -591,7 +656,6 @@ const serpRow = (over: Record<string, unknown> = {}) => ({
   groupId: null,
   groupName: null,
   desktop: device(7, 2),
-  mobile: device(9, -1),
   searchVolume: 880,
   bestPosition: 7,
   rankingUrl: "https://beispiel.de/foto/",
@@ -640,13 +704,13 @@ const serpData = (over: Record<string, unknown> = {}) => ({
 });
 
 describe("Striking Distance, SERP-Keywords", () => {
-  it("lists a tracked keyword with volume, both devices and score", async () => {
+  it("lists a tracked keyword with volume, desktop position and score", async () => {
     const html = await serpList(serpData());
     expect(html).toContain("foto jena");
     expect(html).toContain("/foto/");
     expect(html).toContain("880");
     expect(html).toContain(">7<");
-    expect(html).toContain(">9<");
+    expect(html).not.toContain(">9<");
     expect(html).toContain("71");
     expect(html).toContain("1 von 4 getrackten Keywords auf Position 4 bis 20");
   });

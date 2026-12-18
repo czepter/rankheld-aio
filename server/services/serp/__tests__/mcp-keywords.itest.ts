@@ -66,7 +66,6 @@ describeIntegration("MCP SERP keywords", () => {
         ...base,
         keywords: ["Fotograf Jena", "fotograf  jena"],
         locationCode: 1004437,
-        device: "mobile",
         fetchFrequency: "high",
       });
 
@@ -77,7 +76,7 @@ describeIntegration("MCP SERP keywords", () => {
           locationCode: 1004437,
           locationName: "Jena,Thuringia,Germany",
           languageCode: "de",
-          device: "mobile",
+          device: "desktop",
           fetchFrequency: "high",
         },
       });
@@ -85,7 +84,7 @@ describeIntegration("MCP SERP keywords", () => {
         {
           keyword: "Fotograf Jena",
           locationName: "Jena,Thuringia,Germany",
-          device: "mobile",
+          device: "desktop",
           fetchFrequency: "high",
           active: true,
         },

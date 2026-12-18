@@ -565,6 +565,7 @@ describeIntegration("stored own positions", () => {
               { id: project.id, domain: DOMAIN },
               "alpha",
               window,
+              null,
             ),
             marketTrends: markets.markets.map((market) =>
               trendOfMarket(market, markets, day(30)),
@@ -656,6 +657,7 @@ describeIntegration("stored own positions", () => {
           { id: project.id, domain: DOMAIN },
           "k",
           { startDate: day(5), endDate: day(0) },
+          null,
         );
         expect(positions.desktop).toEqual([
           { date: day(2), position: 8 },

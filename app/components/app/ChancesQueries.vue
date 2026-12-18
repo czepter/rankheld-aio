@@ -10,7 +10,6 @@ import {
   chancePositionChange,
   queryParts,
   serpPositionChange,
-  serpPrimary,
 } from "~/utils/search-chances";
 import type { SectionState } from "~/utils/section-state";
 import type {
@@ -236,7 +235,7 @@ const gridColumns =
       }}
     </p>
 
-    <div class="mt-3.5">
+    <div class="mt-4">
       <AppChanceSkeleton v-if="state === 'loading'" />
       <AppChanceState
         v-else-if="state === 'failed' || !data"
@@ -329,10 +328,10 @@ const gridColumns =
                         chancePositionChange(t, row.change, locale).text
                       }}</span
                     >
-                    <template v-if="row.serp && serpPrimary(row.serp)">
+                    <template v-if="row.serp?.desktop">
                       <span aria-hidden="true"> · </span>
                       {{ $t("chances.serp.column") }}
-                      {{ serpPrimary(row.serp)!.value.position ?? "–" }}
+                      {{ row.serp.desktop.position ?? "–" }}
                     </template>
                   </span>
                 </span>
@@ -358,38 +357,28 @@ const gridColumns =
                   >
                 </span>
                 <span class="hidden text-right text-sm tabular-nums md:block">
-                  <template v-if="row.serp && serpPrimary(row.serp)">
+                  <template v-if="row.serp?.desktop">
                     <span class="sr-only"
                       >{{ $t("chances.serp.column") }}
                     </span>
                     <span
-                      v-if="serpPrimary(row.serp)!.value.position !== null"
+                      v-if="row.serp.desktop.position !== null"
                       class="block"
-                      >{{ serpPrimary(row.serp)!.value.position
-                      }}<span
-                        v-if="serpPrimary(row.serp)!.device === 'mobile'"
-                        class="ml-1 text-[12.5px] text-fg-3"
-                        >{{ $t("chances.serp.mobile") }}</span
-                      ></span
+                      >{{ row.serp.desktop.position }}</span
                     >
                     <span v-else class="block text-[12.5px] text-fg-3">{{
                       $t("chances.serp.pending")
                     }}</span>
                     <span
-                      v-if="
-                        serpPositionChange(serpPrimary(row.serp)!.value.change)
-                      "
+                      v-if="serpPositionChange(row.serp.desktop.change)"
                       class="block text-[12.5px]"
                       :class="
                         CHANGE_CLASS[
-                          serpPositionChange(
-                            serpPrimary(row.serp)!.value.change,
-                          )!.tone
+                          serpPositionChange(row.serp.desktop.change)!.tone
                         ]
                       "
                       >{{
-                        serpPositionChange(serpPrimary(row.serp)!.value.change)!
-                          .text
+                        serpPositionChange(row.serp.desktop.change)!.text
                       }}</span
                     >
                   </template>

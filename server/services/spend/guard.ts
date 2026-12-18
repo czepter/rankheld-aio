@@ -1,6 +1,5 @@
 import { componentLogger } from "#server/infra/logger";
 import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
-import * as userRepo from "#server/repositories/user.repo";
 import { inTransaction } from "#server/repositories/transaction.repo";
 import {
   registerDefaultSpendGuard,
@@ -414,23 +413,14 @@ async function notifyRankChecks(
 }
 
 /**
- * What the requester may read in the refusal. An admin reads every figure; an
- * owner reads the project's own figures only while `spend.ownersSeeAmounts` is
- * on, and never an instance figure. A request without a user (system work) has
- * no reader, so it gets the least.
+ * What the requester may read in the refusal: the project's own figures while
+ * `spend.ownersSeeAmounts` is on, otherwise which limit held and nothing else;
+ * never an instance figure. A request without a user (system work) has no
+ * reader, so it gets the least.
  */
-async function refusalFor(
-  error: unknown,
-  userId: string | null,
-): Promise<unknown> {
+async function refusalFor(error: unknown): Promise<unknown> {
   if (!(error instanceof SpendLimitReachedError)) return error;
   try {
-    if (
-      userId !== null &&
-      (await userRepo.findById(userId))?.role === "admin"
-    ) {
-      return error.withVisibility("all");
-    }
     const settings = await loadSpendSettings();
     return error.withVisibility(settings.ownersSeeAmounts ? "project" : "none");
   } catch (lookupError) {
@@ -503,7 +493,7 @@ export const spendGuard: SpendGuard & {
       return await reserveWithinLimits(ctx, estimate, options);
     } catch (error) {
       await mailRefusal(error, ctx.projectId);
-      throw await refusalFor(error, ctx.userId);
+      throw await refusalFor(error);
     }
   },
 
@@ -543,7 +533,7 @@ export const spendGuard: SpendGuard & {
     const outcome = await evaluate(ctx, estimate.maxUsd, klass, new Date());
     if (outcome.error) {
       await mailRefusal(outcome.error, ctx.projectId);
-      throw await refusalFor(outcome.error, ctx.userId);
+      throw await refusalFor(outcome.error);
     }
   },
 

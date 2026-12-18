@@ -17,11 +17,9 @@ import {
   type ShownAddCostEstimate,
 } from "~~/shared/utils/serp-cost-estimate";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
-import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 
 export type AddKeywordsBody = {
   keywords: string[];
-  device?: SerpKeywordDevice;
   fetchFrequency?: SerpFetchFrequency;
   locationCode?: number;
   languageCode?: string;

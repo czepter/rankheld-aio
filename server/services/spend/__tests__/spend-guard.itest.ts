@@ -456,17 +456,21 @@ describeIntegration("spend guard: what a refusal tells the reader", () => {
     });
   });
 
-  it("gives an admin every figure, instance ones included", async () => {
+  it("tells an admin on the product's pages no more than an owner", async () => {
     await withCleanDb(async () => {
       await ensureAdmin();
       const { ctx } = await setup();
-      await setLimits({ "spend.instanceDailyUsd": 7.77 });
+      await setLimits({
+        "spend.instanceDailyUsd": 7.77,
+        "spend.ownersSeeAmounts": false,
+      });
 
       const error = await refusal({ ...ctx, userId: ADMIN_ID }, 9);
 
-      expect(error!.data).toMatchObject({
+      expect(error!.message).not.toMatch(/7\.77|\d+ USD/);
+      expect(error!.data).toEqual({
+        code: "spend_limit_reached",
         scope: "instance_day",
-        limitUsd: expect.any(Number),
       });
     });
   });

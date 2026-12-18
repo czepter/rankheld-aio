@@ -47,17 +47,16 @@ export type StrikingDistanceSerpDevice = {
 };
 
 /**
- * What the SERP tracking knows about a keyword: a device that is not tracked is
- * null. Search volume and ranking URL belong to the keyword, not to a device.
+ * What the SERP tracking knows about a keyword. Only desktop is tracked.
+ * Search volume and ranking URL belong to the keyword.
  */
 export type StrikingDistanceSerp = {
   desktop: StrikingDistanceSerpDevice | null;
-  mobile: StrikingDistanceSerpDevice | null;
   searchVolume: number | null;
-  /** The page that ranks today on the better device; null when none ranks. */
+  /** The page that ranks today; null when none ranks. */
   rankingUrl: string | null;
   fetchFrequency: SerpFetchFrequency;
-  /** ISO timestamp of the newest measurement of either device. */
+  /** ISO timestamp of the newest measurement. */
   lastMeasuredAt: string | null;
 };
 
@@ -156,14 +155,13 @@ export type StrikingDistanceQueryDetail = {
    */
   pageAttributionCountryScope: "all";
   /**
-   * The SERP position per measured day of the same window, per tracked device;
-   * null for a device the project does not track.
+   * The SERP position per measured day of the same window; null when the
+   * project does not track the keyword.
    */
   serpPositions: StrikingDistanceSerpPositions;
 };
 
-/** Days on which a tracked device was measured; a day without rank is null. */
+/** Days on which the keyword was measured; a day without rank is null. */
 export type StrikingDistanceSerpPositions = {
   desktop: { date: string; position: number | null }[] | null;
-  mobile: { date: string; position: number | null }[] | null;
 };

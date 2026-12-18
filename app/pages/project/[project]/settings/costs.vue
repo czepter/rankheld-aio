@@ -200,36 +200,9 @@ const TD = "border-t border-line-soft px-2 py-3 text-sm text-fg";
             :style="{ left: `${ceiling}%` }"
           />
         </div>
-
-        <table v-if="spend.features.length" class="mt-4 w-full">
-          <thead>
-            <tr>
-              <th :class="TH">{{ t("cost.project.feature") }}</th>
-              <th :class="[TH, 'text-right']">{{ t("cost.project.calls") }}</th>
-              <th v-if="spent !== null" :class="[TH, 'text-right']">
-                {{ t("cost.project.thisMonth") }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in spend.features" :key="row.feature">
-              <td :class="TD">{{ featureLabel(row.feature) }}</td>
-              <td :class="[TD, 'text-right tabular-nums']">
-                {{ count(row.calls) }}
-              </td>
-              <td
-                v-if="spent !== null"
-                :class="[TD, 'text-right tabular-nums']"
-              >
-                {{ usd(row.amountUsd) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-else class="mt-4 text-sm text-fg-2">
-          {{ t("cost.project.nothing") }}
-        </p>
       </RhCard>
+
+      <AppProjectSpendHistory class="mt-7" :project-id="projectId" />
 
       <section v-if="spend.skips.length" class="mt-7">
         <h3 class="text-base font-medium text-fg">

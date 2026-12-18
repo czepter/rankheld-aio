@@ -14,11 +14,11 @@ describe("KeywordFilterBar", () => {
     expect(source()).not.toContain("PopoverTrigger>Status");
   });
 
-  it("moves group, device and frequency into a popover", () => {
+  it("moves group and frequency into a popover", () => {
     const text = source();
     expect(text).toContain("PopoverContent");
     expect(text).toContain("update:group");
-    expect(text).toContain("update:device");
+    expect(text).not.toContain("update:device");
     expect(text).toContain("update:frequency");
   });
 
@@ -28,7 +28,7 @@ describe("KeywordFilterBar", () => {
 
   it("renders a removable chip per active popover filter", () => {
     expect(source()).toContain("filterBar.chipGroup");
-    expect(source()).toContain("filterBar.chipDevice");
+    expect(source()).not.toContain("chipDevice");
     expect(source()).toContain("filterBar.chipFrequency");
     expect(source()).toContain("filterBar.removeFilter");
   });

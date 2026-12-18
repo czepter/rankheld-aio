@@ -70,6 +70,14 @@ async function open({
     () => ({}),
     (app) => {
       uiKit(app);
+      app.component("AppProjectSpendHistory", {
+        props: ["projectId"],
+        setup: (props: unknown) => () =>
+          vue.h(
+            "section",
+            `History ${(props as { projectId: string }).projectId}`,
+          ),
+      } as Component);
       app.component("AppPlannedBudgetForm", {
         props: ["budgetUsd", "forecastUsd"],
         setup: (props: unknown) => () => {
@@ -130,10 +138,10 @@ describe("project cost page", () => {
     expect(page.has((props) => "data-ceiling" in props)).toBe(false);
   });
 
-  it("says so when nothing was charged yet", async () => {
-    const page = await open({ spend: { ...SPEND, features: [] } });
+  it("shows the history of the project below the month", async () => {
+    const page = await open();
 
-    expect(page.text()).toContain(germanT("cost.project.nothing"));
+    expect(page.text()).toContain("History p");
   });
 
   it("names the reached limit and when it ends", async () => {

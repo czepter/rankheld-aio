@@ -28,7 +28,7 @@ const active = async (projectId: number) =>
   );
 
 describeIntegration("Adding keywords that are already tracked", () => {
-  it("adds nothing and charges nothing for a keyword tracked on the same device", async () => {
+  it("adds nothing and charges nothing for a keyword already tracked", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser({ id: "dedupe-same" });
       const project = await makeProject({ userId: owner.id });
@@ -70,38 +70,6 @@ describeIntegration("Adding keywords that are already tracked", () => {
       );
       expect(estimate.newKeywords).toBe(1);
       expect(estimate.alreadyTracked).toBe(1);
-    });
-  });
-
-  it("still adds the same keyword for the device it is not tracked on", async () => {
-    await withCleanDb(async () => {
-      const owner = await makeUser({ id: "dedupe-device" });
-      const project = await makeProject({ userId: owner.id });
-      await createTrackedKeywords(project.id, ["foto jena"], {
-        device: "desktop",
-      });
-
-      const mobile = await estimateAddKeywords(await owned(project, owner.id), {
-        keywords: ["foto jena"],
-        device: "mobile",
-      });
-      expect(mobile.newKeywords).toBe(1);
-      expect(mobile.alreadyTracked).toBe(0);
-
-      const added = await createTrackedKeywords(project.id, ["foto jena"], {
-        device: "mobile",
-      });
-      expect(added.created).toBe(1);
-      expect(await active(project.id)).toHaveLength(2);
-
-      const desktop = await estimateAddKeywords(
-        await owned(project, owner.id),
-        {
-          keywords: ["foto jena"],
-          device: "desktop",
-        },
-      );
-      expect(desktop.newKeywords).toBe(0);
     });
   });
 });

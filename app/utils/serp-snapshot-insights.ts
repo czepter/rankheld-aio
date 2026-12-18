@@ -419,13 +419,13 @@ type TrackedRow = Pick<
 
 /**
  * The searches Google lists as related, each paired with the tracked keyword
- * of the same normalised text. Among several variants the one with this
- * keyword's device, location and language wins.
+ * of the same normalised text. Only desktop trackings count; among several
+ * markets the one with this keyword's location and language wins.
  */
 export function relatedSearches(
   snapshot: SerpSnapshot,
   tracked: readonly TrackedRow[],
-  place: { device: string; locationCode: number; languageCode: string },
+  place: { locationCode: number; languageCode: string },
 ): RelatedSearch[] {
   const seen = new Set<string>();
   const out: RelatedSearch[] = [];
@@ -436,12 +436,13 @@ export function relatedSearches(
     if (!key || seen.has(key)) continue;
     seen.add(key);
     const variants = tracked.filter(
-      (row) => normalizeProjectKeywordQuery(row.keyword) === key,
+      (row) =>
+        row.device === "desktop" &&
+        normalizeProjectKeywordQuery(row.keyword) === key,
     );
     const best =
       variants.find(
         (row) =>
-          row.device === place.device &&
           row.locationCode === place.locationCode &&
           row.languageCode === place.languageCode,
       ) ?? variants[0];

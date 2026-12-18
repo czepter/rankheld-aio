@@ -1,7 +1,7 @@
 /**
  * What tracking keywords would cost, for the price next to a "Tracken" button.
  * It asks the same estimate the confirm step asks (`serp-cost-estimate`), with
- * the account's defaults for frequency, location and (unless given) device, and
+ * the account's defaults for frequency and location, and
  * shows the amounts the owner may see: dollars, else the units, else nothing.
  * Nothing is bought here; the button opens the dialog with its own confirm.
  */
@@ -9,17 +9,14 @@ import { computed, toValue, type MaybeRefOrGetter } from "vue";
 
 import { useMoney } from "~/composables/useMoney";
 import type { ShownAddCostEstimate } from "~~/shared/utils/serp-cost-estimate";
-import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 
 export function useTrackEstimate(
   projectId: string,
   keywords: MaybeRefOrGetter<string[]>,
-  device?: MaybeRefOrGetter<SerpKeywordDevice | undefined>,
 ) {
   const { amount } = useMoney();
   const key = computed(
-    () =>
-      `track-estimate:${projectId}:${toValue(device) ?? ""}:${toValue(keywords).join("\n")}`,
+    () => `track-estimate:${projectId}:${toValue(keywords).join("\n")}`,
   );
 
   const { data } = useAsyncData(
@@ -31,7 +28,7 @@ export function useTrackEstimate(
         `/api/projects/${encodeURIComponent(projectId)}/serp-cost-estimate`,
         {
           method: "POST",
-          body: { action: "add", keywords: list, device: toValue(device) },
+          body: { action: "add", keywords: list },
         },
       );
     },

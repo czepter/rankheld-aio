@@ -25,8 +25,10 @@ const listQuery = computed(() =>
   mapping.value === "missing" ? "valueMissing=true" : "valueMissing=false",
 );
 
+/* Not awaited: an async setup leaves a blank placeholder in the tab until the
+   answer is in, the skeleton below is the loading state. */
 const { data, status, refresh } =
-  await useSectionResource<SearchOpportunitiesResponse>(
+  useSectionResource<SearchOpportunitiesResponse>(
     props.projectId,
     "search-console/page-opportunities",
     computed(() => `${listQuery.value}&limit=${PAGE_SIZE}&offset=0`),
@@ -207,32 +209,7 @@ const notComputed = computed(
 
       <template v-else>
         <div :class="detailOpen ? 'hidden xl:block' : ''">
-          <p v-if="meta" class="text-sm text-fg-2">
-            {{ meta.period }}
-            <span class="mx-1.5" aria-hidden="true">·</span>
-            {{ meta.stamp }}
-          </p>
-          <p
-            v-if="basisNote"
-            class="mt-2 flex items-start gap-2 text-[13px] text-fg-2"
-          >
-            <Icon
-              name="lucide:info"
-              class="mt-0.5 size-3.5 shrink-0"
-              aria-hidden="true"
-            />{{ basisNote }}
-          </p>
-          <p
-            v-if="sparse"
-            class="mt-2 flex items-start gap-2 text-[13px] text-amber"
-          >
-            <Icon
-              name="lucide:triangle-alert"
-              class="mt-0.5 size-3.5 shrink-0"
-              aria-hidden="true"
-            />{{ sparse }}
-          </p>
-          <div class="mt-3 flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <RhSearchField
               v-model="search"
               :label="$t('chances.filterPages')"
@@ -261,6 +238,33 @@ const notComputed = computed(
               >
                 {{ $t("chances.unmappedLink") }}
               </NuxtLink>
+            </p>
+          </div>
+          <div v-if="meta || basisNote || sparse" class="mt-3 space-y-2">
+            <p v-if="meta" class="text-sm text-fg-2">
+              {{ meta.period }}
+              <span class="mx-1.5" aria-hidden="true">·</span>
+              {{ meta.stamp }}
+            </p>
+            <p
+              v-if="basisNote"
+              class="flex items-start gap-2 text-[13px] text-fg-2"
+            >
+              <Icon
+                name="lucide:info"
+                class="mt-0.5 size-3.5 shrink-0"
+                aria-hidden="true"
+              />{{ basisNote }}
+            </p>
+            <p
+              v-if="sparse"
+              class="flex items-start gap-2 text-[13px] text-amber"
+            >
+              <Icon
+                name="lucide:triangle-alert"
+                class="mt-0.5 size-3.5 shrink-0"
+                aria-hidden="true"
+              />{{ sparse }}
             </p>
           </div>
         </div>

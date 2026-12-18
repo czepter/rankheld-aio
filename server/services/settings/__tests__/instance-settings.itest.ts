@@ -1,5 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { eq } from "drizzle-orm";
+
 import { db } from "#server/db";
 import { instanceSettings } from "#server/db/schema.postgres";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
@@ -43,16 +45,21 @@ describeIntegration("an invalid stored instance setting", () => {
   it("is logged again when the stored value changes, or breaks again after a fix", async () => {
     await withCleanDb(async () => {
       const key = "spend.instanceDailyUsd";
+      const change = (value: unknown) =>
+        db
+          .update(instanceSettings)
+          .set({ value })
+          .where(eq(instanceSettings.key, key));
       await db.insert(instanceSettings).values({ key, value: "twelve" });
       await getCheckedInstanceSettings();
 
-      await db.update(instanceSettings).set({ value: "thirteen" });
+      await change("thirteen");
       await getCheckedInstanceSettings();
       expect(logged.error).toHaveBeenCalledTimes(2);
 
-      await db.update(instanceSettings).set({ value: 5 });
+      await change(5);
       expect((await getCheckedInstanceSettings()).invalid).toEqual([]);
-      await db.update(instanceSettings).set({ value: "thirteen" });
+      await change("thirteen");
       await getCheckedInstanceSettings();
       expect(logged.error).toHaveBeenCalledTimes(3);
     });

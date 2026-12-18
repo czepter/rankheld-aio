@@ -1,5 +1,5 @@
 // The SERP side of Striking Distance against a real Postgres: the tracked
-// keywords of the "SERP-Keywords" tab (band 4 to 20 on the better device,
+// keywords of the "SERP-Keywords" tab (band 4 to 20 on desktop,
 // paused and foreign trackings out), the join of a Search Console query to its
 // tracked keyword, and the panel reads.
 import { expect, it } from "vitest";
@@ -121,7 +121,7 @@ describeIntegration("Striking Distance with SERP data", () => {
     return { owner, project };
   };
 
-  it("lists tracked keywords on position 4 to 20 of the better device, with their devices, volume and URL", async () => {
+  it("lists tracked keywords on desktop position 4 to 20, with volume and URL, and ignores a mobile tracking", async () => {
     await withCleanDb(async () => {
       const { owner, project } = await seed("band");
 
@@ -131,7 +131,7 @@ describeIntegration("Striking Distance with SERP data", () => {
       });
       await track(project.id, "alpha", "mobile", [9, 9], { volume: 2400 });
       await track(project.id, "beta", "desktop", [12], { volume: 800 });
-      // Desktop is out of the band, mobile is in: the better device counts.
+      // Desktop is out of the band, mobile is in: only desktop counts.
       await track(project.id, "gamma", "desktop", [30], { volume: 100 });
       await track(project.id, "gamma", "mobile", [4], { volume: 100 });
       await track(project.id, "top three", "desktop", [2], { volume: 9000 });
@@ -147,9 +147,8 @@ describeIntegration("Striking Distance with SERP data", () => {
       expect(response.rows.map((row) => row.keyword).sort()).toEqual([
         "Alpha",
         "beta",
-        "gamma",
       ]);
-      expect(response.totalMatches).toBe(3);
+      expect(response.totalMatches).toBe(2);
       // Six active keywords in five markets... alpha, beta, gamma, top three, far away, never ranks.
       expect(response.trackedTotal).toBe(6);
 
@@ -158,16 +157,13 @@ describeIntegration("Striking Distance with SERP data", () => {
         bestPosition: 5,
         searchVolume: 2400,
         desktop: { position: 5, previousPosition: 7, change: 2 },
-        mobile: { position: 9 },
         rankingUrl: `https://${DOMAIN}/preise/`,
         locationCode: 2276,
       });
-      // Desktop is the better device: its three measured days, oldest first.
+      expect(alpha).not.toHaveProperty("mobile");
+      // Its three measured days, oldest first.
       expect(alpha.trend).toEqual([7, 7, 5]);
 
-      const gamma = response.rows.find((row) => row.keyword === "gamma")!;
-      expect(gamma.bestPosition).toBe(4);
-      expect(gamma.mobile?.position).toBe(4);
       expect(response.lastMeasuredAt).not.toBeNull();
     });
   });
@@ -192,7 +188,7 @@ describeIntegration("Striking Distance with SERP data", () => {
     });
   });
 
-  it("filters by device, market and group, and pages the first 100 in the chosen order", async () => {
+  it("filters by market and group, and pages the first 100 in the chosen order", async () => {
     await withCleanDb(async () => {
       const { owner, project } = await seed("filter");
       const group = await makeTrackedKeywordGroup({
@@ -200,7 +196,7 @@ describeIntegration("Striking Distance with SERP data", () => {
         name: "Marke",
       });
       await track(project.id, "one", "desktop", [6], { volume: 100 });
-      await track(project.id, "two", "mobile", [7], {
+      await track(project.id, "two", "desktop", [7], {
         volume: 300,
         groupId: group.id,
       });
@@ -219,11 +215,6 @@ describeIntegration("Striking Distance with SERP data", () => {
       ]);
       expect(all.locations.map((entry) => entry.code)).toEqual([2276, 2840]);
       expect(all.groups).toEqual([{ id: expect.any(String), name: "Marke" }]);
-
-      const mobile = await getProjectSerpOpportunities(owner.id, project.cuid, {
-        device: "mobile",
-      });
-      expect(mobile.rows.map((row) => row.keyword)).toEqual(["two"]);
 
       const market = await getProjectSerpOpportunities(owner.id, project.cuid, {
         location: 2840,
@@ -285,7 +276,7 @@ describeIntegration("Striking Distance with SERP data", () => {
     });
   });
 
-  it("reads the SERP positions of a keyword per device and the Search Console pages of the same text", async () => {
+  it("reads the desktop SERP positions of a keyword and the Search Console pages of the same text", async () => {
     await withCleanDb(async () => {
       const { owner, project } = await seed("detail");
       await track(project.id, "Alpha", "desktop", [5, 6, null]);
@@ -317,9 +308,7 @@ describeIntegration("Striking Distance with SERP data", () => {
         { date: day(1), position: 6 },
         { date: day(0), position: 5 },
       ]);
-      expect(detail.serpPositions.mobile).toEqual([
-        { date: day(0), position: 9 },
-      ]);
+      expect(detail.serpPositions).not.toHaveProperty("mobile");
       expect(detail.gsc).toMatchObject({
         hasProperty: true,
         pages: [
@@ -338,11 +327,11 @@ describeIntegration("Striking Distance with SERP data", () => {
         "Alpha",
         { locationCode: 2840, languageCode: "de" },
       );
-      expect(elsewhere.serpPositions).toEqual({ desktop: null, mobile: null });
+      expect(elsewhere.serpPositions).toEqual({ desktop: null });
     });
   });
 
-  it("matches a Search Console query to its tracked keyword on the list, the device and the SERP position", async () => {
+  it("matches a Search Console query to its tracked keyword on the list and the SERP position", async () => {
     await withCleanDb(async () => {
       const { owner, project } = await seed("join");
       const property = await makeGscProperty({
@@ -391,9 +380,9 @@ describeIntegration("Striking Distance with SERP data", () => {
           change: 2,
           pending: false,
         },
-        mobile: { position: null },
         searchVolume: 700,
       });
+      expect(tracked.serp).not.toHaveProperty("mobile");
       expect(
         rows.find((row) => row.query === "untracked query")!.serp,
       ).toBeNull();

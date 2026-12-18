@@ -45,7 +45,6 @@ describe("strikingDistanceTable", () => {
           change: 1,
           pending: false,
         },
-        mobile: null,
         searchVolume: 2400,
         rankingUrl: "https://example.com/preise/",
         fetchFrequency: "high" as const,
@@ -80,7 +79,6 @@ describe("strikingDistanceTable", () => {
       "Wert",
       "Einheit des Werts",
       "Position Desktop",
-      "Position Mobil",
     ]);
     expect(first).toEqual([
       "fotostudio",
@@ -94,9 +92,8 @@ describe("strikingDistanceTable", () => {
       "51",
       "Schlüsselereignisse",
       "5",
-      "",
     ]);
-    expect(second!.slice(7)).toEqual(["", "", "", "5", ""]);
+    expect(second!.slice(7)).toEqual(["", "", "", "5"]);
   });
 });
 
@@ -157,7 +154,7 @@ describe("pageOpportunitiesTable", () => {
 });
 
 describe("serpKeywordsTable", () => {
-  it("lists a tracked keyword with both devices and leaves an untracked one empty", () => {
+  it("lists a tracked keyword with its desktop position", () => {
     const table = serpKeywordsTable(t);
     const device = (position: number) => ({
       trackedKeywordId: "tk",
@@ -180,7 +177,6 @@ describe("serpKeywordsTable", () => {
             groupId: null,
             groupName: "Marke",
             desktop: device(5),
-            mobile: null,
             searchVolume: 2400,
             bestPosition: 5,
             rankingUrl: "https://example.com/preise/",
@@ -205,7 +201,6 @@ describe("serpKeywordsTable", () => {
       "Score",
       "Volumen",
       "Position Desktop",
-      "Position Mobil",
       "Ranking-URL",
       "Standort",
       "Gruppe",
@@ -217,7 +212,6 @@ describe("serpKeywordsTable", () => {
       "96",
       "2400",
       "5",
-      "",
       "https://example.com/preise/",
       "Jena",
       "Marke",
