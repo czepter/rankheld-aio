@@ -832,7 +832,7 @@ const TEXT_LINK =
         />
 
         <div
-          class="flex gap-6 overflow-x-auto border-b border-line"
+          class="flex gap-6 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-line)]"
           role="tablist"
           :aria-label="t('research.gap.tabsLabel')"
         >
@@ -842,7 +842,7 @@ const TEXT_LINK =
             type="button"
             role="tab"
             :aria-selected="tab === view"
-            class="-mb-px cursor-pointer border-b-2 pb-2.5 text-[15px] whitespace-nowrap"
+            class="cursor-pointer border-b-2 pb-2.5 text-[15px] whitespace-nowrap"
             :class="
               tab === view
                 ? 'border-fg text-fg'
