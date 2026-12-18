@@ -386,14 +386,14 @@ async function declineSuggestion(domain: string) {
     </RhPageHeader>
 
     <nav
-      class="mt-[22px] flex gap-5 overflow-x-auto border-b border-line text-sm"
+      class="mt-[22px] flex gap-5 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-line)] text-sm"
       :aria-label="$t('serp.competitors.title')"
     >
       <NuxtLink
         v-for="key in TABS"
         :key="key"
         :to="{ query: tabQuery(key) }"
-        class="-mb-px border-b-2 px-1 py-2.5 whitespace-nowrap"
+        class="border-b-2 px-1 py-2.5 whitespace-nowrap"
         :class="
           tab === key
             ? 'border-fg text-fg'
