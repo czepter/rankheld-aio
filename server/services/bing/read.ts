@@ -96,14 +96,14 @@ const URL_LINKS_CACHE_SECONDS = 5 * 60;
 const URL_LINKS_LIMIT_PER_HOUR = 30;
 const URL_LINKS_WINDOW_SECONDS = 60 * 60;
 
-type SiteContext = {
+export type SiteContext = {
   project: ProjectRow;
   site: bingSiteRepo.BingSiteRow;
   connection: bingSiteRepo.BingSiteWithConnection["connection"];
   reauthRequired: boolean;
 };
 
-type ListFilters = Pick<
+export type ListFilters = Pick<
   ProjectPerformanceRequestFilters,
   "country" | "startDate" | "endDate" | "compare" | "brand"
 >;
@@ -116,7 +116,7 @@ export type BingListOptions = {
   offset?: number;
 };
 
-async function loadContext(
+export async function loadContext(
   userId: string,
   projectCuid: string,
 ): Promise<SiteContext | null> {
@@ -156,7 +156,7 @@ function connected<T>(
 }
 
 /** Bing has no country split; the brand split needs query text. */
-function excludedReason(
+export function excludedReason(
   filters: ListFilters,
   options: { brandCapable: boolean },
 ): BingExcludedReason | null {
@@ -167,7 +167,7 @@ function excludedReason(
   return null;
 }
 
-function toWeeks(summary: WeekSummary): BingWeeks {
+export function toWeeks(summary: WeekSummary): BingWeeks {
   return {
     from: summary.from,
     to: summary.to,
@@ -175,9 +175,9 @@ function toWeeks(summary: WeekSummary): BingWeeks {
   };
 }
 
-const NO_WEEKS: BingWeeks = { from: null, to: null, droppedPartial: 0 };
+export const NO_WEEKS: BingWeeks = { from: null, to: null, droppedPartial: 0 };
 
-async function loadWeeks(
+export async function loadWeeks(
   siteId: number,
   startDate: string,
   endDate: string,
@@ -218,9 +218,9 @@ async function listAll<Row>(
   return rows;
 }
 
-type WeeklyBounds = { from: string; to: string };
+export type WeeklyBounds = { from: string; to: string };
 
-function listQueriesIn(siteId: number, bounds: WeeklyBounds) {
+export function listQueriesIn(siteId: number, bounds: WeeklyBounds) {
   return listAll((limit, offset) =>
     bingQueryWeeklyRepo.listAggregated(siteId, {
       from: bounds.from,
@@ -232,7 +232,7 @@ function listQueriesIn(siteId: number, bounds: WeeklyBounds) {
   );
 }
 
-function listPagesIn(siteId: number, bounds: WeeklyBounds) {
+export function listPagesIn(siteId: number, bounds: WeeklyBounds) {
   return listAll((limit, offset) =>
     bingPageWeeklyRepo.listAggregated(siteId, {
       from: bounds.from,
@@ -317,7 +317,7 @@ type ProjectPageLookup = {
   byKey: Map<string, ProjectPageIdentity>;
 };
 
-async function loadProjectPages(projectId: number): Promise<{
+export async function loadProjectPages(projectId: number): Promise<{
   identities: ProjectPageIdentity[];
   lookup: ProjectPageLookup;
 }> {
@@ -341,7 +341,7 @@ async function loadProjectPages(projectId: number): Promise<{
   };
 }
 
-function resolvePage(
+export function resolvePage(
   lookup: ProjectPageLookup,
   pageId: number | null,
   url: string,
@@ -834,7 +834,7 @@ export async function getBingPage(
   });
 }
 
-type MemberSums = {
+export type MemberSums = {
   clicks: number;
   impressions: number;
   positions: { value: number | null; weight: number }[];
@@ -859,7 +859,7 @@ function addToSums(
   map.set(key, sums);
 }
 
-function groupRow(
+export function groupRow(
   groupId: string,
   name: string,
   members: readonly (MemberSums | undefined)[],
@@ -951,12 +951,18 @@ export async function listBingGroups(
   });
 }
 
-async function buildQueryGroupRows(
+/**
+ * Per normalized query the Bing sums over the bounds, and the candidate set
+ * group rules run over: the project's queries plus the ones only Bing reports.
+ */
+export async function collectBingQuerySums(
   siteId: number,
   projectId: number,
   bounds: WeeklyBounds,
-  groups: Awaited<ReturnType<typeof loadKeywordGroupsWithRules>>,
-): Promise<BingGroupRow[]> {
+): Promise<{
+  sums: Map<string, MemberSums>;
+  universe: Awaited<ReturnType<typeof loadKeywordQueryCandidates>>;
+}> {
   const [bingRows, candidates] = await Promise.all([
     listQueriesIn(siteId, bounds),
     loadKeywordQueryCandidates(projectId),
@@ -980,9 +986,22 @@ async function buildQueryGroupRows(
       });
     }
   }
-  const all = [...universe.values()];
+  return { sums, universe: [...universe.values()] };
+}
+
+export async function buildQueryGroupRows(
+  siteId: number,
+  projectId: number,
+  bounds: WeeklyBounds,
+  groups: Awaited<ReturnType<typeof loadKeywordGroupsWithRules>>,
+): Promise<BingGroupRow[]> {
+  const { sums, universe } = await collectBingQuerySums(
+    siteId,
+    projectId,
+    bounds,
+  );
   return groups.map((group) => {
-    const { matched } = matchGroupQueries(group, all);
+    const { matched } = matchGroupQueries(group, universe);
     return groupRow(
       group.cuid,
       group.name,

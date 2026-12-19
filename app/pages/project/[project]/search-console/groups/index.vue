@@ -18,14 +18,12 @@ import {
 import { fullStop } from "~/utils/search-console-section";
 import { formatAxisDay } from "~/utils/rh-chart";
 import { groupSaveErrorMessage } from "~/utils/save-as-group";
-import { combineStates, sectionState } from "~/utils/section-state";
-import { bingReadOutcome, bingWeeksRange } from "~/utils/bing-section";
+import { sectionState } from "~/utils/section-state";
+import { bingWeeksRange } from "~/utils/bing-section";
 import {
-  bingGroupCells,
-  bingNotice,
-  groupsView,
-} from "~/utils/group-source-view";
-import { mergeGroupRows } from "~/utils/search-performance-merge";
+  combinedNoticeKey,
+  combinedWeeks,
+} from "~/utils/search-performance-list";
 import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
 import type {
   ProjectPerformanceFilterQuery,
@@ -37,7 +35,7 @@ import {
   projectPerformanceFiltersToQuery,
   translatedCountryOptions,
 } from "~/utils/project-performance-filters";
-import type { BingGroupsResponse } from "~~/shared/types/bing";
+import type { SearchPerformanceBingMeta } from "~~/shared/types/search-performance";
 import type {
   KeywordGroupListResponse,
   KeywordGroupRuleInput,
@@ -106,82 +104,63 @@ const {
   { default: () => ({ groups: [] }), watch: [filterQueryString] },
 );
 
-const groups = computed(() => groupsData.value.groups);
-const groupsState = computed(() =>
-  sectionState(groupsStatus.value, groupsData.value),
-);
-
-/* Bing: asked only when the source includes it, with the same period. */
+/* Source: the same table for Google, Bing and both. Asked only when the
+   source includes Bing; Google alone keeps the requests of a project without
+   Bing. */
 const {
   source,
   available: bingAvailable,
-  includeGoogle,
   includeBing,
   needsReconnect,
   status: bingStatus,
 } = useSearchPerformanceSource(projectId);
 
-const bingQueryString = computed(() => `${filterQueryString.value}&kind=query`);
+const combinedQueryString = computed(
+  () => `${filterQueryString.value}&source=${source.value}`,
+);
 const {
-  data: bingData,
-  status: bingRequest,
-  error: bingError,
-} = useAsyncData(
-  computed(
-    () =>
-      `project-bing-groups:${projectId}:${bingQueryString.value}:${includeBing.value}`,
-  ),
-  () =>
-    includeBing.value
-      ? $fetch<BingGroupsResponse>(
-          `/api/projects/${encodeURIComponent(projectId)}/bing/groups?${bingQueryString.value}`,
-          fetchOptions,
-        )
-      : Promise.resolve(null),
-  {
-    server: false,
-    lazy: true,
-    default: () => null,
-    watch: [includeBing, bingQueryString],
-  },
-);
-const bingOutcome = computed(() =>
-  bingData.value ? bingReadOutcome(bingData.value) : null,
-);
-const bingLoading = computed(
+  data: combinedData,
+  status: combinedRequest,
+  error: combinedError,
+} = useCombinedSection<
+  KeywordGroupListResponse & { bing?: SearchPerformanceBingMeta }
+>(projectId, "groups", combinedQueryString, includeBing);
+const combinedLoading = computed(
   () =>
     includeBing.value &&
-    !bingError.value &&
-    (bingRequest.value === "pending" || !bingData.value),
+    !combinedError.value &&
+    (combinedRequest.value === "pending" || !combinedData.value),
 );
-/* While Bing loads, the chosen source keeps its columns (with dashes). */
-const view = computed(() =>
-  groupsView({
-    includeGoogle: includeGoogle.value,
-    includeBing: includeBing.value,
-    bingUsable: bingOutcome.value
-      ? bingOutcome.value.usable
-      : bingLoading.value,
-    bingOutcome: bingOutcome.value,
-  }),
+/* A failed Bing request leaves the Google list. */
+const usesCombined = computed(
+  () => includeBing.value && !combinedError.value && !!combinedData.value,
 );
-const showsGoogle = computed(() => view.value !== "bing");
-const showsBing = computed(() => view.value !== "google");
+const groups = computed(() =>
+  usesCombined.value ? combinedData.value!.groups : groupsData.value.groups,
+);
+const groupsState = computed(() =>
+  combinedLoading.value
+    ? "loading"
+    : sectionState(groupsStatus.value, groupsData.value),
+);
+const bingMeta = computed(() => combinedData.value?.bing ?? null);
 const notice = computed(() =>
-  bingNotice({
+  combinedNoticeKey({
     includeBing: includeBing.value,
-    requestFailed: !!bingError.value,
-    outcome: bingOutcome.value,
+    requestFailed: !!combinedError.value,
+    meta: bingMeta.value,
   }),
-);
-const bingGroups = computed(() =>
-  bingData.value?.connected ? bingData.value.groups : [],
 );
 const bingWeeks = computed(() =>
-  bingData.value?.connected ? bingData.value.weeks : null,
+  bingMeta.value?.excludedReason
+    ? null
+    : combinedWeeks({
+        includeBing: usesCombined.value,
+        meta: bingMeta.value,
+      }),
 );
 const weeksText = computed(() => {
-  if (!showsBing.value || !bingWeeks.value) return null;
+  if (!bingWeeks.value) return null;
   const range = bingWeeksRange(bingWeeks.value, locale.value);
   return range
     ? t("searchPerformance.bingWeeks", range)
@@ -199,11 +178,7 @@ const reconnectHref = computed(
   () =>
     `/api/bing/oauth-start?projectCuid=${encodeURIComponent(projectId)}&returnTo=settings-bing`,
 );
-const tableState = computed(() =>
-  showsBing.value
-    ? combineStates(groupsState.value, bingLoading.value ? "loading" : "ready")
-    : groupsState.value,
-);
+const tableState = computed(() => groupsState.value);
 
 const suggestionsKey = computed(
   () => `project-group-suggestions:${projectId}:${filterQueryString.value}`,
@@ -303,118 +278,65 @@ const maxClicks = computed(() =>
   largest(groups.value.map((group) => group.clicks)),
 );
 
-const bingMembersText = (matched: number, total: number) =>
-  t("bing.groups.members", { matched, total });
+const groupRows = computed(() =>
+  filteredGroups.value.map((group) => ({
+    name: group.name,
+    rulesSort: group.ruleCount,
+    keywordsSort: group.matchedQueryCount,
+    clicksSort: group.clicks,
+    clicksShare: barPercent(group.clicks, maxClicks.value),
+    impressionsSort: group.impressions,
+    ctrSort: group.ctr,
+    positionSort: positionSortValue(group.position),
+    rules: formatInt(group.ruleCount, locale.value),
+    keywords: group.capped
+      ? `≥ ${formatInt(group.matchedQueryCount, locale.value)}`
+      : formatInt(group.matchedQueryCount, locale.value),
+    clicks: formatInt(group.clicks, locale.value),
+    clicksDelta: group.deltaClicks || null,
+    impressions: formatInt(group.impressions, locale.value),
+    impressionsDelta: group.deltaImpressions || null,
+    ctr: formatPct(group.ctr, locale.value),
+    position: formatOptionalPosition(group.position, locale.value),
+    trend: group.change,
+    to: groupPath(group),
+  })),
+);
 
-const groupRows = computed(() => {
-  const merged = mergeGroupRows(filteredGroups.value, bingGroups.value);
-  return merged.flatMap(({ google: group, bing }) => {
-    if (!group) return [];
-    const cells = bingGroupCells(bing, locale.value, bingMembersText);
-    return [
-      {
-        name: group.name,
-        rulesSort: group.ruleCount,
-        keywordsSort: group.matchedQueryCount,
-        clicksSort: group.clicks,
-        clicksShare: barPercent(group.clicks, maxClicks.value),
-        impressionsSort: group.impressions,
-        ctrSort: group.ctr,
-        positionSort: positionSortValue(group.position),
-        rules: formatInt(group.ruleCount, locale.value),
-        keywords: group.capped
-          ? `≥ ${formatInt(group.matchedQueryCount, locale.value)}`
-          : formatInt(group.matchedQueryCount, locale.value),
-        clicks: formatInt(group.clicks, locale.value),
-        clicksDelta: group.deltaClicks || null,
-        impressions: formatInt(group.impressions, locale.value),
-        impressionsDelta: group.deltaImpressions || null,
-        ctr: formatPct(group.ctr, locale.value),
-        position: formatOptionalPosition(group.position, locale.value),
-        trend: group.change,
-        bingClicks: cells.clicks,
-        bingClicksSort: cells.clicksSort,
-        bingImpressions: cells.impressions,
-        bingImpressionsSort: cells.impressionsSort,
-        bingCtr: cells.ctr,
-        bingCtrSort: cells.ctrSort,
-        bingPosition: cells.position,
-        bingPositionSort: cells.positionSort,
-        bingMembers: cells.members,
-        bingMembersSort: cells.membersSort,
-        to: groupPath(group),
-      },
-    ];
-  });
-});
-
-/* Side by side each source is a column group; with one source the figures
-   carry no group heading, as on the other lists. */
-const groupColumns = computed(() => {
-  const both = showsGoogle.value && showsBing.value;
-  const full = {
-    clicks: t("searchConsole.kpi.clicks"),
-    impressions: t("searchConsole.kpi.impressions"),
-    ctr: t("searchConsole.kpi.ctr"),
-    position: t("searchConsole.kpi.position"),
-  };
-  const short = {
-    clicks: t("bing.queries.short.clicks"),
-    impressions: t("bing.queries.short.impressions"),
-    ctr: t("bing.queries.short.ctr"),
-    position: t("bing.queries.short.position"),
-  };
-  const right = "right" as const;
-  const figures = (prefix: "" | "bing", source: "google" | "bing") => {
-    const group = both ? t(`searchPerformance.source.${source}`) : undefined;
-    return (["clicks", "impressions", "ctr", "position"] as const).map(
-      (name) => ({
-        key: prefix ? `bing${name[0]!.toUpperCase()}${name.slice(1)}` : name,
-        label: both ? short[name] : full[name],
-        align: right,
-        ...(group ? { group } : {}),
-      }),
-    );
-  };
-  return [
-    { key: "name", label: t("exports.columns.group"), clip: true },
-    ...(showsGoogle.value
-      ? [
-          {
-            key: "rules",
-            label: t("searchConsole.groups.rules"),
-            align: right,
-          },
-          {
-            key: "keywords",
-            label: t("exports.columns.keywords"),
-            align: right,
-          },
-          ...figures("", "google"),
-        ]
-      : []),
-    ...(showsBing.value
-      ? [
-          ...figures("bing", "bing"),
-          {
-            key: "bingMembers",
-            label: t("bing.groups.membersColumn"),
-            align: right,
-            ...(both ? { group: t("searchPerformance.source.bing") } : {}),
-          },
-        ]
-      : []),
-    ...(showsGoogle.value
-      ? [
-          {
-            key: "trend",
-            label: t("exports.columns.change7d"),
-            align: right,
-          },
-        ]
-      : []),
-  ];
-});
+const groupColumns = computed(() => [
+  { key: "name", label: t("exports.columns.group"), clip: true },
+  {
+    key: "rules",
+    label: t("searchConsole.groups.rules"),
+    align: "right" as const,
+  },
+  {
+    key: "keywords",
+    label: t("exports.columns.keywords"),
+    align: "right" as const,
+  },
+  {
+    key: "clicks",
+    label: t("searchConsole.kpi.clicks"),
+    align: "right" as const,
+  },
+  {
+    key: "impressions",
+    label: t("searchConsole.kpi.impressions"),
+    align: "right" as const,
+  },
+  { key: "ctr", label: t("searchConsole.kpi.ctr"), align: "right" as const },
+  {
+    key: "position",
+    label: t("searchConsole.kpi.position"),
+    align: "right" as const,
+  },
+  {
+    key: "trend",
+    label: t("exports.columns.change7d"),
+    align: "right" as const,
+  },
+]);
 
 const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
@@ -524,11 +446,7 @@ const onCreate = async (payload: {
       role="status"
       data-bing-notice
     >
-      {{
-        notice === "failed"
-          ? $t("searchPerformance.bingFailed")
-          : $t(`bing.groups.hidden.${notice}`)
-      }}
+      {{ $t(notice) }}
     </p>
 
     <div
@@ -548,47 +466,45 @@ const onCreate = async (payload: {
       />
     </div>
 
-    <template v-if="showsGoogle">
-      <RhCard v-if="suggestionsState === 'failed'" class="mt-3.5">
-        <p class="text-sm text-fg-2" role="alert">
-          {{ $t("searchConsole.loadFailed") }}
-        </p>
-      </RhCard>
-      <!-- Also while refreshing after a click: removing the card would drop the
+    <RhCard v-if="suggestionsState === 'failed'" class="mt-3.5">
+      <p class="text-sm text-fg-2" role="alert">
+        {{ $t("searchConsole.loadFailed") }}
+      </p>
+    </RhCard>
+    <!-- Also while refreshing after a click: removing the card would drop the
          keyboard focus. A new period starts with an empty list. -->
-      <RhCard
-        v-else-if="suggestions.length > 0"
-        class="mt-3.5"
-        :title="$t('searchConsole.groups.suggestions')"
-        :subtitle="$t('searchConsole.groups.suggestionsSubtitle')"
-      >
-        <div class="mt-3.5 flex flex-wrap gap-2">
-          <button
-            v-for="suggestion in suggestions"
-            :key="suggestion.term"
-            type="button"
-            :disabled="seedingTerm === suggestion.term"
-            class="inline-flex cursor-pointer items-center gap-2 rounded-md bg-raised px-2.5 py-1.5 text-[13px] transition-colors hover:bg-btn-hover focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
-            @click="seedGroupFromSuggestion(suggestion.term)"
-          >
-            <span class="text-fg">{{ suggestion.term }}</span>
-            <span class="text-fg-2">
-              {{
-                $t("searchConsole.groups.suggestionCounts", {
-                  keywords: formatInt(suggestion.matchedQueryCount, locale),
-                  clicks: formatInt(suggestion.clicks, locale),
-                })
-              }}
-            </span>
-            <Icon
-              name="lucide:plus"
-              class="size-3.5 text-fg"
-              aria-hidden="true"
-            />
-          </button>
-        </div>
-      </RhCard>
-    </template>
+    <RhCard
+      v-else-if="suggestions.length > 0"
+      class="mt-3.5"
+      :title="$t('searchConsole.groups.suggestions')"
+      :subtitle="$t('searchConsole.groups.suggestionsSubtitle')"
+    >
+      <div class="mt-3.5 flex flex-wrap gap-2">
+        <button
+          v-for="suggestion in suggestions"
+          :key="suggestion.term"
+          type="button"
+          :disabled="seedingTerm === suggestion.term"
+          class="inline-flex cursor-pointer items-center gap-2 rounded-md bg-raised px-2.5 py-1.5 text-[13px] transition-colors hover:bg-btn-hover focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+          @click="seedGroupFromSuggestion(suggestion.term)"
+        >
+          <span class="text-fg">{{ suggestion.term }}</span>
+          <span class="text-fg-2">
+            {{
+              $t("searchConsole.groups.suggestionCounts", {
+                keywords: formatInt(suggestion.matchedQueryCount, locale),
+                clicks: formatInt(suggestion.clicks, locale),
+              })
+            }}
+          </span>
+          <Icon
+            name="lucide:plus"
+            class="size-3.5 text-fg"
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+    </RhCard>
 
     <!-- No sum: a query can belong to several groups. -->
     <RhListTable
@@ -596,14 +512,10 @@ const onCreate = async (payload: {
       :columns="groupColumns"
       :rows="groupRows"
       :state="tableState"
-      :reset-key="`${filterQueryString}|${search}|${view}`"
+      :reset-key="`${filterQueryString}|${search}|${source}`"
       :row-to="rowDestination"
       :sort-value-for="sortValueFor"
-      :nulls-last="view !== 'google'"
-      :initial-sort="{
-        columnKey: view === 'bing' ? 'bingClicks' : 'clicks',
-        direction: 'desc',
-      }"
+      :initial-sort="{ columnKey: 'clicks', direction: 'desc' }"
       :empty-text="emptyText"
       :labels="listLabels"
     >

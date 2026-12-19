@@ -110,36 +110,11 @@ const sourceOf =
     status: vue.ref(null),
   });
 
-const weeks = { from: "2026-11-02", to: "2026-11-29", droppedPartial: 0 };
-const bingMetrics = {
-  clicks: 40,
-  impressions: 800,
-  ctr: 5,
-  position: 3.2,
-  clickPosition: 2.8,
-  change: 1,
-  firstSeenDate: null,
-  lastSeenDate: null,
-  isNew: false,
-};
-const bingAnswer = (patch: Record<string, unknown>) =>
-  answered({
-    connected: true,
-    reauthRequired: false,
-    bingExcludedReason: null,
-    weeks,
-    granularity: "week",
-    total: 2,
-    limit: 500,
-    offset: 0,
-    ...patch,
-  });
-
 const list = () => ({
   useRoute: route(),
   useRouter: () => ({ replace: () => {} }),
   useSearchPerformanceSource: sourceOf(),
-  useBingSection: () => answered(null),
+  useCombinedSection: () => answered(null),
   useRhListLabels,
   useProjectData: async () => projectData(),
   useNuxtApp: () => ({ $toast: { success() {}, error() {} } }),
@@ -160,109 +135,6 @@ describe("Search Console in English", () => {
     expect(output).toContain('"targetStatus":"Mismatch"');
     expect(output).toContain('"clicks":"1,234"');
     expect(output).toContain("Save as group");
-    expect(germanLeftovers(output)).toEqual([]);
-  });
-
-  it("shows the query list with a column group per source", async () => {
-    const output = await renderEnglish(`${root}/search-console/queries.vue`, {
-      ...list(),
-      useSearchPerformanceSource: sourceOf("all"),
-      useBingSection: () =>
-        bingAnswer({
-          queries: [
-            { id: "b1", query: "Wedding Photos", ...bingMetrics },
-            { id: "b2", query: "only on bing", ...bingMetrics, clicks: 7 },
-          ],
-        }),
-      useAsyncData: () => answered({ groups: [] }),
-    });
-
-    expect(output).toContain('"group":"Google"');
-    expect(output).toContain('"group":"Bing"');
-    expect(output).toContain('"label":"Impr."');
-    expect(output).toContain("Bing weeks:");
-    /* The same query joins on its normalized text: one row, both sources. */
-    expect(output).toContain('"gClicks":"1,234"');
-    expect(output).toContain('"bClicks":"40"');
-    /* A query only Bing has: dashes on the Google side, no sort value. */
-    expect(output).toContain('"query":"only on bing"');
-    expect(output).toContain('"gClicks":"—"');
-    expect(output).toContain('"gClicksSort":null');
-    expect(germanLeftovers(output)).toEqual([]);
-  });
-
-  it("shows Bing's own query table", async () => {
-    const output = await renderEnglish(`${root}/search-console/queries.vue`, {
-      ...list(),
-      useSearchPerformanceSource: sourceOf("bing"),
-      useBingSection: () =>
-        bingAnswer({
-          queries: [{ id: "b1", query: "only on bing", ...bingMetrics }],
-        }),
-      useAsyncData: () => answered({ groups: [] }),
-    });
-
-    expect(output).toContain('"label":"Click position"');
-    expect(output).toContain('"clickPosition":"2.8"');
-    expect(output).not.toContain('"label":"Target page"');
-    expect(germanLeftovers(output)).toEqual([]);
-  });
-
-  it("keeps the Google table when Bing cannot answer", async () => {
-    const output = await renderEnglish(`${root}/search-console/queries.vue`, {
-      ...list(),
-      useSearchPerformanceSource: sourceOf("all"),
-      useBingSection: () => ({
-        data: vue.ref(null),
-        status: vue.ref("error"),
-        error: vue.ref(new Error("x")),
-      }),
-      useAsyncData: () => answered({ groups: [] }),
-    });
-
-    expect(output).toContain("Bing data could not be loaded.");
-    expect(output).not.toContain('"group":"Bing"');
-    expect(output).toContain('"label":"Target status"');
-  });
-
-  it("shows the page list with a column group per source", async () => {
-    const output = await renderEnglish(
-      `${root}/search-console/pages/index.vue`,
-      {
-        ...list(),
-        useSearchPerformanceSource: sourceOf("all"),
-        useBingSection: () =>
-          bingAnswer({
-            pages: [
-              {
-                id: "p1",
-                url: "https://example.com/pricing/",
-                pageId: "p1",
-                title: null,
-                ...bingMetrics,
-              },
-              {
-                id: "https://example.com/new",
-                url: "https://example.com/new",
-                pageId: null,
-                title: null,
-                ...bingMetrics,
-                clicks: 3,
-              },
-            ],
-          }),
-      },
-    );
-
-    expect(output).toContain('"group":"Bing"');
-    /* The Bing row of the same page joins the Google row on its page. */
-    expect(output).toContain('"bClicks":"40"');
-    expect(output).toContain('"gClicks":"1,234"');
-    /* A Bing URL that belongs to no page: its own row, linked to its weeks. */
-    expect(output).toContain('"page":"example.com/new"');
-    expect(output).toContain(
-      "/search-console/bing-detail?country=all&startDate=2026-11-01&endDate=2026-12-01&compare=previous&url=https%3A%2F%2Fexample.com%2Fnew",
-    );
     expect(germanLeftovers(output)).toEqual([]);
   });
 

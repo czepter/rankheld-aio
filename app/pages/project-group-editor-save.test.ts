@@ -13,6 +13,7 @@ import * as bingSection from "../utils/bing-section";
 import * as rhChart from "../utils/rh-chart";
 import * as groupSource from "../utils/group-source-view";
 import * as performanceMerge from "../utils/search-performance-merge";
+import * as performanceList from "../utils/search-performance-list";
 import { loadSfc, vue } from "../test/load-sfc";
 
 type Ref<T> = { value: T };
@@ -143,6 +144,7 @@ async function openPage(page: (typeof PAGES)[number]) {
       "~/utils/rh-chart": rhChart,
       "~/utils/group-source-view": groupSource,
       "~/utils/search-performance-merge": performanceMerge,
+      "~/utils/search-performance-list": performanceList,
       "~/utils/rule-rows": ruleRows,
       "~/utils/serp-group-rule-tree": { serpGroupRuleTree },
       "~/utils/project-performance-filters": {

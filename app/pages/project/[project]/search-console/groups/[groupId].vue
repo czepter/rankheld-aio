@@ -34,13 +34,12 @@ import {
 import { projectPagePath } from "~/utils/project-page-paths";
 import { queryLabel } from "~/utils/query-label";
 import { countRuleRows, ruleRows } from "~/utils/rule-rows";
-import type { BingGroupsResponse } from "~~/shared/types/bing";
-import { bingReadOutcome, bingWeeksRange } from "~/utils/bing-section";
+import { bingWeeksRange } from "~/utils/bing-section";
 import {
-  bingGroupFacts,
-  bingNotice,
-  groupsView,
-} from "~/utils/group-source-view";
+  combinedNoticeKey,
+  combinedWeeks,
+} from "~/utils/search-performance-list";
+import type { SearchPerformanceBingMeta } from "~~/shared/types/search-performance";
 import { formatAxisDay } from "~/utils/rh-chart";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 
@@ -65,16 +64,52 @@ const filterQueryString = computed(() =>
   ).toString(),
 );
 
+/* Source: the same page for Google, Bing and both. Asked only when the source
+   includes Bing; Google alone keeps the request of a project without Bing. */
+const {
+  source,
+  available: bingAvailable,
+  includeBing,
+  needsReconnect,
+  status: bingStatus,
+} = useSearchPerformanceSource(projectId);
+
+const googleUrl = computed(
+  () =>
+    `${base}/groups/${encodeURIComponent(groupId)}?${filterQueryString.value}`,
+);
+const combinedUrl = computed(
+  () =>
+    `${base}/search-performance/groups/${encodeURIComponent(groupId)}?${filterQueryString.value}&source=${source.value}`,
+);
+const bingFailed = ref(false);
 const detailRequest = useAsyncData(
   computed(
     () =>
-      `project-group-detail:${projectId}:${groupId}:${filterQueryString.value}`,
+      `project-group-detail:${projectId}:${groupId}:${includeBing.value ? combinedUrl.value : googleUrl.value}`,
   ),
-  () =>
-    $fetch<KeywordGroupDetailResponse>(
-      `${base}/groups/${encodeURIComponent(groupId)}?${filterQueryString.value}`,
-      { headers },
-    ),
+  () => {
+    if (!includeBing.value) {
+      bingFailed.value = false;
+      return $fetch<KeywordGroupDetailResponse>(googleUrl.value, { headers });
+    }
+    return $fetch<
+      KeywordGroupDetailResponse & { bing?: SearchPerformanceBingMeta }
+    >(combinedUrl.value, { headers }).then(
+      (answer) => {
+        bingFailed.value = false;
+        return answer;
+      },
+      () => {
+        /* A failed Bing request leaves the Google page. */
+        bingFailed.value = true;
+        return $fetch<KeywordGroupDetailResponse>(googleUrl.value, {
+          headers,
+        });
+      },
+    );
+  },
+  { watch: [includeBing, source] },
 );
 /* For the editor's match preview; without them it counts nothing. */
 const queryList = useAsyncData(
@@ -87,94 +122,33 @@ const queryList = useAsyncData(
 );
 await Promise.all([detailRequest, queryList]);
 
-/* Bing: this group's weekly figures, asked only when the source has Bing. */
-const {
-  source,
-  available: bingAvailable,
-  includeGoogle,
-  includeBing,
-  needsReconnect,
-  status: bingStatus,
-} = useSearchPerformanceSource(projectId);
-const bingQueryString = computed(
+const bingMeta = computed(
   () =>
-    `${filterQueryString.value}&kind=query&groupId=${encodeURIComponent(groupId)}`,
+    (
+      detailRequest.data.value as
+        { bing?: SearchPerformanceBingMeta } | null | undefined
+    )?.bing ?? null,
 );
-const {
-  data: bingData,
-  status: bingRequest,
-  error: bingError,
-} = useAsyncData(
-  computed(
-    () =>
-      `project-bing-group:${projectId}:${groupId}:${bingQueryString.value}:${includeBing.value}`,
-  ),
-  () =>
-    includeBing.value
-      ? $fetch<BingGroupsResponse>(
-          `${base}/bing/groups?${bingQueryString.value}`,
-          { headers },
-        )
-      : Promise.resolve(null),
-  {
-    server: false,
-    lazy: true,
-    default: () => null,
-    watch: [includeBing, bingQueryString],
-  },
-);
-const bingOutcome = computed(() =>
-  bingData.value ? bingReadOutcome(bingData.value) : null,
-);
-const bingLoading = computed(
-  () =>
-    includeBing.value &&
-    !bingError.value &&
-    (bingRequest.value === "pending" || !bingData.value),
-);
-const view = computed(() =>
-  groupsView({
-    includeGoogle: includeGoogle.value,
-    includeBing: includeBing.value,
-    bingUsable: bingOutcome.value
-      ? bingOutcome.value.usable
-      : bingLoading.value,
-    bingOutcome: bingOutcome.value,
-  }),
-);
-const showsGoogle = computed(() => view.value !== "bing");
-const showsBing = computed(() => view.value !== "google");
 const bingNoticeKey = computed(() =>
-  bingNotice({
+  combinedNoticeKey({
     includeBing: includeBing.value,
-    requestFailed: !!bingError.value,
-    outcome: bingOutcome.value,
+    requestFailed: bingFailed.value,
+    meta: bingMeta.value,
   }),
-);
-const bingRow = computed(() =>
-  bingData.value?.connected ? (bingData.value.groups[0] ?? null) : null,
 );
 const bingWeeksText = computed(() => {
-  if (!bingData.value?.connected) return undefined;
-  const range = bingWeeksRange(bingData.value.weeks, locale.value);
+  const weeks = bingMeta.value?.excludedReason
+    ? null
+    : combinedWeeks({
+        includeBing: includeBing.value && !bingFailed.value,
+        meta: bingMeta.value,
+      });
+  if (!weeks) return null;
+  const range = bingWeeksRange(weeks, locale.value);
   return range
     ? t("searchPerformance.bingWeeks", range)
     : t("searchPerformance.bingMissing");
 });
-const bingFacts = computed(() =>
-  bingGroupFacts(
-    bingRow.value,
-    {
-      clicks: t("searchConsole.kpi.clicks"),
-      impressions: t("searchConsole.kpi.impressions"),
-      ctr: t("searchConsole.kpi.ctr"),
-      position: t("searchConsole.kpi.position"),
-      members: t("bing.groups.membersColumn"),
-    },
-    locale.value,
-    (matched, total) => t("bing.groups.members", { matched, total }),
-  ),
-);
 const reconnectDate = computed(() =>
   bingStatus.value?.reauthRequiredAt
     ? formatAxisDay(
@@ -398,6 +372,7 @@ const saveGroup = (payload: {
           <b class="font-medium text-fg">{{ memberCount }}</b>
           {{ $t("detail.group.chips.queries", group.matchedQueryCount) }}
         </RhChip>
+        <RhChip v-if="bingWeeksText">{{ bingWeeksText }}</RhChip>
         <RhChip>
           {{
             rules.length > 0
@@ -476,11 +451,7 @@ const saveGroup = (payload: {
         role="status"
         data-bing-notice
       >
-        {{
-          bingNoticeKey === "failed"
-            ? $t("searchPerformance.bingFailed")
-            : $t(`bing.groups.hidden.${bingNoticeKey}`)
-        }}
+        {{ $t(bingNoticeKey) }}
       </p>
       <AppDetailRuleDrawer v-model:open="drawerOpen">
         <AppKeywordGroupForm
@@ -496,7 +467,7 @@ const saveGroup = (payload: {
       </AppDetailRuleDrawer>
 
       <p
-        v-if="showsGoogle && detail.capped"
+        v-if="detail.capped"
         class="mb-[22px] rounded-md bg-amber-bg px-4 py-2.5 text-[13.5px] text-amber"
       >
         {{
@@ -506,21 +477,19 @@ const saveGroup = (payload: {
         }}
       </p>
 
-      <template v-if="showsGoogle">
-        <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis">
-          <AppDetailChartCard
-            v-model:metric="chartMetric"
-            :metric-switch="metricSwitch"
-            :metrics="chartMetrics"
-            :start-date="performanceFilters.startDate"
-            :end-date="performanceFilters.endDate"
-            :marks="notes.marks.value"
-            :loading="busy"
-          />
-        </RhDetailKpiStrip>
-      </template>
+      <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis">
+        <AppDetailChartCard
+          v-model:metric="chartMetric"
+          :metric-switch="metricSwitch"
+          :metrics="chartMetrics"
+          :start-date="performanceFilters.startDate"
+          :end-date="performanceFilters.endDate"
+          :marks="notes.marks.value"
+          :loading="busy"
+        />
+      </RhDetailKpiStrip>
       <AppDetailState
-        v-if="showsGoogle && !hasMembers"
+        v-if="!hasMembers"
         kind="empty"
         :message="$t('detail.group.noQueries')"
       >
@@ -531,36 +500,15 @@ const saveGroup = (payload: {
 
       <div :class="DETAIL_SPLIT_CLASS">
         <AppGroupMemberTable
-          v-if="showsGoogle"
           :title="$t('detail.group.queriesTitle')"
           :name-label="$t('detail.group.query')"
           :empty-text="$t('detail.group.noQueries')"
           :rows="members"
         />
-        <RhRowList
-          v-else-if="showsBing"
-          :title="$t('searchPerformance.source.bing')"
-          :subtitle="bingWeeksText"
-        >
-          <RhFacts v-if="bingFacts.length > 0" :items="bingFacts" />
-          <p v-else class="py-2.5 text-sm text-fg-2">
-            {{ $t("bing.groups.noNumbers") }}
-          </p>
-        </RhRowList>
         <div class="min-w-0 space-y-[34px]">
-          <RhRowList
-            v-if="showsBing && showsGoogle"
-            :title="$t('searchPerformance.source.bing')"
-            :subtitle="bingWeeksText"
-          >
-            <RhFacts v-if="bingFacts.length > 0" :items="bingFacts" />
-            <p v-else class="py-2.5 text-sm text-fg-2">
-              {{ $t("bing.groups.noNumbers") }}
-            </p>
-          </RhRowList>
           <AppDetailRules :rows="rules" @edit="openForm" />
           <RhRowList
-            v-if="showsGoogle && topPages.length > 0"
+            v-if="topPages.length > 0"
             :title="$t('detail.group.topPages')"
           >
             <RhRow
@@ -579,7 +527,7 @@ const saveGroup = (payload: {
             />
           </RhRowList>
           <RhRowList
-            v-if="showsGoogle && coverageFacts.length > 0"
+            v-if="coverageFacts.length > 0"
             :title="$t('detail.group.coverage')"
           >
             <RhFacts :items="coverageFacts" />
