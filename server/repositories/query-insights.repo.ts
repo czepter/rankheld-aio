@@ -3,8 +3,10 @@ import { inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "#server/db";
 import {
   brandQueryFilter,
+  normalizedQuerySql,
   type BrandScope,
 } from "#server/repositories/gsc-daily-query.repo";
+import { sqlList } from "#server/repositories/sql-list";
 import {
   gscDailyQuery,
   gscDailyQueryCountry,
@@ -59,6 +61,7 @@ function perQueryTotals(
   country: string,
   querySource?: SQL,
   brand?: BrandScope,
+  only?: SQL,
 ) {
   const table = country === "all" ? gscDailyQuery : gscDailyQueryCountry;
   const countryFilter =
@@ -93,7 +96,7 @@ function perQueryTotals(
     FROM ${table}
     WHERE ${inArray(table.projectGscPropertyId, propertyIds)}
       AND ${table.date} >= ${startDate}
-      AND ${table.date} <= ${endDate}${countryFilter}${queryFilter}${brandFilter}
+      AND ${table.date} <= ${endDate}${countryFilter}${queryFilter}${brandFilter}${only ? sql` AND ${only}` : sql``}
     GROUP BY ${table.query}
     HAVING SUM(${table.impressions}) > 0
   `;
@@ -131,6 +134,147 @@ export async function queryPositionBuckets(
   `);
 
   return rows as unknown as QueryPositionBucketRow[];
+}
+
+export type QueryTotalRow = {
+  query: string;
+  clicks: number;
+  impressions: number;
+  position: number;
+};
+
+const KEY_CHUNK = 1000;
+
+/** True for every query text whose normalized form is not in `keys`. */
+function notInKeys(
+  table: typeof gscDailyQuery | typeof gscDailyQueryCountry,
+  keys: readonly string[],
+): SQL | undefined {
+  if (keys.length === 0) return undefined;
+  const parts: SQL[] = [];
+  for (let start = 0; start < keys.length; start += KEY_CHUNK) {
+    const chunk = keys.slice(start, start + KEY_CHUNK);
+    parts.push(
+      sql`${normalizedQuerySql(sql`${table.query}`)} NOT IN (${sqlList(chunk)})`,
+    );
+  }
+  return sql.join(parts, sql` AND `);
+}
+
+export type ChanceBucketSum = {
+  bucket: "top3" | "top4to10";
+  total: number;
+  count: number;
+};
+
+/**
+ * Per position bucket (up to 3, 4 to 10): the sum and the count of the CTRs of
+ * every query at position 10 or better whose normalized text is not in
+ * `excludeKeys`. Two rows at most; the chances compare against their mean.
+ */
+export async function chanceBucketSums(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+  excludeKeys: readonly string[],
+  brand?: BrandScope,
+): Promise<ChanceBucketSum[]> {
+  if (propertyIds.length === 0) return [];
+  const table = country === "all" ? gscDailyQuery : gscDailyQueryCountry;
+  const rows = await db.execute(sql`
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country, undefined, brand, notInKeys(table, excludeKeys))})
+    SELECT
+      ${bucketExpression} AS bucket,
+      SUM(clicks / impressions)::float AS total,
+      COUNT(*)::int AS count
+    FROM totals
+    WHERE position IS NOT NULL AND position <= 10
+    GROUP BY 1
+  `);
+  return (rows as unknown as ChanceBucketSum[]).map((row) => ({
+    bucket: row.bucket,
+    total: Number(row.total),
+    count: Number(row.count),
+  }));
+}
+
+/**
+ * The page-one queries outside `excludeKeys` whose CTR is below the mean of
+ * their bucket (`means`, over the merged set), most impressions first, cut at
+ * `limit`. The same filter and order as the chances of the Google view.
+ */
+export async function chanceRowsBelowMean(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+  excludeKeys: readonly string[],
+  means: { top3: number | null; top4to10: number | null },
+  limit: number,
+  brand?: BrandScope,
+): Promise<QueryTotalRow[]> {
+  if (propertyIds.length === 0) return [];
+  const table = country === "all" ? gscDailyQuery : gscDailyQueryCountry;
+  const rows = await db.execute(sql`
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country, undefined, brand, notInKeys(table, excludeKeys))})
+    SELECT query, clicks, impressions, position
+    FROM totals
+    WHERE position IS NOT NULL AND position <= 10
+      AND clicks / impressions < CASE
+        WHEN position <= 3 THEN ${means.top3 ?? -1}::float
+        ELSE ${means.top4to10 ?? -1}::float
+      END
+    ORDER BY impressions DESC, query COLLATE "C" ASC
+    LIMIT ${limit}
+  `);
+  return (rows as unknown as QueryTotalRow[]).map((row) => ({
+    query: row.query,
+    clicks: Number(row.clicks),
+    impressions: Number(row.impressions),
+    position: Number(row.position),
+  }));
+}
+
+/**
+ * Per-query totals of the queries whose normalized text is in `keys`, one row
+ * per stored spelling, with the same sums and weighted position as the
+ * buckets. Queries without impressions are left out like there.
+ */
+export async function queryTotalsForKeys(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+  keys: readonly string[],
+): Promise<QueryTotalRow[]> {
+  if (propertyIds.length === 0 || keys.length === 0) return [];
+  const table = country === "all" ? gscDailyQuery : gscDailyQueryCountry;
+  const out: QueryTotalRow[] = [];
+  for (let start = 0; start < keys.length; start += KEY_CHUNK) {
+    const chunk = keys.slice(start, start + KEY_CHUNK);
+    const only = sql`${normalizedQuerySql(sql`${table.query}`)} IN (${sqlList(chunk)})`;
+    const rows = await db.execute(
+      perQueryTotals(
+        propertyIds,
+        startDate,
+        endDate,
+        country,
+        undefined,
+        undefined,
+        only,
+      ),
+    );
+    out.push(
+      ...(rows as unknown as QueryTotalRow[]).map((row) => ({
+        query: row.query,
+        clicks: Number(row.clicks),
+        impressions: Number(row.impressions),
+        position: Number(row.position),
+      })),
+    );
+  }
+  return out;
 }
 
 /**
