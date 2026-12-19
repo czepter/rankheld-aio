@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import {
+  bingNavDot,
+  searchPerformanceDot,
+  useBingStatus,
+} from "~/composables/useBingStatus";
 import { syncNavDot } from "~/utils/project-syncs-state";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
@@ -8,17 +13,21 @@ const localePath = useLocalePath();
 const { t } = useI18n();
 const projectId = route.params.project as string;
 
-/* Shares its request with the Search Console sub-page. */
+/* Shares its requests with the Search Performance sub-page. */
 const { data: syncOverview } = await useProjectSyncOverview(projectId);
+const { data: bingStatus } = useBingStatus(projectId);
 const searchConsoleDot = computed(() =>
-  syncNavDot(syncOverview.value.property),
+  searchPerformanceDot(
+    syncNavDot(syncOverview.value.property),
+    bingNavDot(bingStatus.value),
+  ),
 );
 
 const base = `/project/${projectId}/settings`;
 const entries = computed(() => [
   {
     key: "search-console",
-    label: "Search Console",
+    label: t("settingsNav.searchPerformance"),
     to: localePath(`${base}/search-console`),
     dot: searchConsoleDot.value,
   },

@@ -93,6 +93,13 @@ export const serverEnvSchema = z.object({
     .optional(),
 
   // ---------------------------------------------------------------------
+  // Optional: Bing Webmaster Tools integration. OAuth client registered inside
+  // Bing Webmaster Tools. Reuses OAUTH_STATE_SECRET and GSC_TOKEN_ENC_KEY.
+  // ---------------------------------------------------------------------
+  BING_CLIENT_ID: z.string().min(1).optional(),
+  BING_CLIENT_SECRET: z.string().min(1).optional(),
+
+  // ---------------------------------------------------------------------
   // Optional: SERP rank tracking (DataForSEO).
   // .env.example ships these blank; server/workers/lib/serp/dataforseo.ts
   // treats blank credentials as "SERP dispatch disabled".

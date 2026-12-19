@@ -65,6 +65,18 @@ globalThis.__dbClient = db.$client;
  * re-migration mid-run.
  */
 const TABLES = [
+  // Bing Webmaster. All cascade from "projects"/"user"; named so a sync log,
+  // a stored week or a submission never survives into another test.
+  "bing_url_submissions",
+  "bing_link_counts_daily",
+  "bing_crawl_issue_daily",
+  "bing_crawl_daily",
+  "bing_page_weekly",
+  "bing_query_weekly",
+  "bing_traffic_daily",
+  "bing_sync_runs",
+  "project_bing_sites",
+  "bing_connections",
   // Seitenvergleich. They cascade from "projects"; named so an analysis never
   // survives into another test.
   "page_comparison_backlink_reads",

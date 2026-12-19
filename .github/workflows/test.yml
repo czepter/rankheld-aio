@@ -247,6 +247,8 @@ jobs:
       GOOGLE_CLIENT_SECRET: ci-integration-tests-not-a-real-secret
       GSC_TOKEN_ENC_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
       OAUTH_STATE_SECRET: ci-integration-tests-not-a-real-secret
+      BING_CLIENT_ID: test-bing-client
+      BING_CLIENT_SECRET: test-bing-secret
 
     steps:
       - uses: actions/checkout@v6
@@ -356,6 +358,8 @@ jobs:
       GOOGLE_CLIENT_SECRET: ci-integration-tests-not-a-real-secret
       GSC_TOKEN_ENC_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
       OAUTH_STATE_SECRET: ci-integration-tests-not-a-real-secret
+      BING_CLIENT_ID: test-bing-client
+      BING_CLIENT_SECRET: test-bing-secret
 
     steps:
       - uses: actions/checkout@v6

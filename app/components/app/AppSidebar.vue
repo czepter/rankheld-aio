@@ -152,26 +152,32 @@ const itemClass = (active: boolean, nested = false) => [
               :id="groupId(entry.key)"
               class="mt-0.5 mb-2 ml-[19px] flex flex-col gap-0.5 border-l border-line pl-[9px]"
             >
-              <NuxtLink
-                v-for="item in entry.items"
-                :key="item.to"
-                :to="item.to"
-                :class="
-                  itemClass(
-                    isActive(item.to, item.exact, item.excludePrefixes),
-                    true,
-                  )
-                "
-                @click="emit('navigate')"
-              >
-                {{ item.label }}
-                <span
-                  v-if="badgeText(item.badge)"
-                  class="ml-auto text-[12.5px] text-fg-3 tabular-nums"
+              <template v-for="item in entry.items" :key="item.to">
+                <div
+                  v-if="item.heading"
+                  class="mt-1.5 px-2.5 pt-1 pb-0.5 text-[12px] text-fg-3"
                 >
-                  {{ badgeText(item.badge) }}
-                </span>
-              </NuxtLink>
+                  {{ item.heading }}
+                </div>
+                <NuxtLink
+                  :to="item.to"
+                  :class="
+                    itemClass(
+                      isActive(item.to, item.exact, item.excludePrefixes),
+                      true,
+                    )
+                  "
+                  @click="emit('navigate')"
+                >
+                  {{ item.label }}
+                  <span
+                    v-if="badgeText(item.badge)"
+                    class="ml-auto text-[12.5px] text-fg-3 tabular-nums"
+                  >
+                    {{ badgeText(item.badge) }}
+                  </span>
+                </NuxtLink>
+              </template>
             </div>
           </div>
         </template>

@@ -8,13 +8,16 @@ import crypto from "crypto";
  * the redirect URI of their own consent.
  */
 
-export type OAuthStatePurpose = "gsc" | "analytics";
-export type OAuthReturnTo = "settings-syncs" | "settings-integrations";
+export type OAuthStatePurpose = "gsc" | "analytics" | "bing";
+export type OAuthReturnTo =
+  | "settings-syncs"
+  | "settings-integrations"
+  | "settings-bing";
 
 export type OAuthStateOptions = {
   onboarding?: boolean;
   returnTo?: OAuthReturnTo;
-  /** Absent means Search Console; an analytics state is refused there. */
+  /** Absent means Search Console; an analytics or Bing state is refused there. */
   purpose?: OAuthStatePurpose;
 };
 
@@ -105,13 +108,21 @@ export function verifySignedOAuthState(state: string): VerifiedOAuthState {
     onboarding: payload.onboarding === true,
     returnTo:
       payload.returnTo === "settings-syncs" ||
-      payload.returnTo === "settings-integrations"
+      payload.returnTo === "settings-integrations" ||
+      payload.returnTo === "settings-bing"
         ? payload.returnTo
         : undefined,
-    purpose: payload.purpose === "analytics" ? "analytics" : "gsc",
+    purpose:
+      payload.purpose === "analytics" || payload.purpose === "bing"
+        ? payload.purpose
+        : "gsc",
   };
 }
 
+/**
+ * AES-256-GCM token encryption. GSC_TOKEN_ENC_KEY encrypts the stored tokens of
+ * every provider (Search Console, Analytics, Bing), not only Google's.
+ */
 export async function encryptToken(token: string): Promise<string> {
   const encKeyEnv = process.env.GSC_TOKEN_ENC_KEY;
   if (!encKeyEnv) throw new Error("GSC_TOKEN_ENC_KEY not configured");

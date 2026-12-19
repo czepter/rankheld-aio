@@ -137,3 +137,92 @@ describe("PrototypeDataTable list look", () => {
     expect(css).toContain("min-width: 12rem;");
   });
 });
+
+describe("PrototypeDataTable column groups", () => {
+  const render = async (props: Record<string, unknown>) => {
+    const { loadSfc, renderToString, vue } =
+      await import("../../test/load-sfc");
+    const compareTableCellValues = (
+      await import("../../utils/prototype-data-table-sort")
+    ).compareTableCellValues;
+    const Table = await loadSfc("app/components/app/PrototypeDataTable.vue", {
+      modules: {
+        "~/utils/prototype-data-table-sort": { compareTableCellValues },
+      },
+      globals: {
+        ref: vue.ref,
+        computed: vue.computed,
+        navigateTo: () => {},
+      },
+      render: true,
+    });
+    return renderToString(vue.createSSRApp(Table as never, props));
+  };
+
+  const columns = [
+    { key: "query", label: "Query" },
+    { key: "gClicks", label: "Clicks", group: "Google" },
+    { key: "gCtr", label: "CTR", group: "Google" },
+    { key: "bClicks", label: "Clicks", group: "Bing" },
+    { key: "change", label: "Change" },
+  ];
+
+  it("draws group headings over their columns and spans the others", async () => {
+    const html = await render({ columns, rows: [], appearance: "rh" });
+
+    expect(html.match(/<tr/g)?.length).toBe(3);
+    expect(html).toContain('colspan="2"');
+    expect(html).toContain("Google");
+    expect(html).toContain("Bing");
+    /* "Query" and "Change" span both header rows. */
+    expect(html.match(/rowspan="2"/g)?.length).toBe(2);
+  });
+
+  it("puts a divider before every group after the first column", async () => {
+    const html = await render({
+      columns,
+      rows: [{ query: "a", gClicks: 1, gCtr: 2, bClicks: 3, change: 4 }],
+      appearance: "rh",
+    });
+
+    /* Heading and first column of each group, and the cell below them:
+       Google starts after "Query", Bing after Google's last column. */
+    expect(html.match(/border-l border-line/g)?.length).toBe(6);
+  });
+
+  it.each(["asc", "desc"] as const)(
+    "keeps a row without a value last when sorting %s",
+    async (direction) => {
+      const html = await render({
+        columns: [
+          { key: "query", label: "Query" },
+          { key: "gClicks", label: "Clicks" },
+        ],
+        rows: [
+          { query: "none", gClicks: "—", gClicksSort: null },
+          { query: "low", gClicks: "1", gClicksSort: 1 },
+          { query: "high", gClicks: "9", gClicksSort: 9 },
+        ],
+        sortValueFor: (row: Record<string, unknown>, key: string) =>
+          row[`${key}Sort`],
+        initialSort: { columnKey: "gClicks", direction },
+        nullsLast: true,
+        appearance: "rh",
+      });
+
+      expect(html.lastIndexOf("none")).toBeGreaterThan(html.indexOf("low"));
+      expect(html.lastIndexOf("none")).toBeGreaterThan(html.indexOf("high"));
+    },
+  );
+
+  it("keeps one header row without groups", async () => {
+    const html = await render({
+      columns: columns.map(({ key, label }) => ({ key, label })),
+      rows: [],
+      appearance: "rh",
+    });
+
+    expect(html.match(/<tr/g)?.length).toBe(2);
+    expect(html).not.toContain('colspan="2"');
+  });
+});

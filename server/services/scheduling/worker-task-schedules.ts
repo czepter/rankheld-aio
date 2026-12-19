@@ -5,6 +5,7 @@ import * as workerTaskEventRepo from "#server/repositories/worker-task-event.rep
 import { gscSiteHealthJobId } from "#server/services/gsc/site-health-job";
 import {
   listAllProjects,
+  listBingSitesForSync,
   listGaPropertiesForSync,
   listGscPropertiesWithConnection,
 } from "#server/services/scheduling/fanout";
@@ -34,6 +35,7 @@ type WorkerQueues = {
   maintenance: QueueAddOnly;
   searchOpportunities: QueueAddOnly;
   gaIncremental: QueueAddOnly;
+  bingSync: QueueAddOnly;
   backlinkArchive: QueueAddOnly;
   domainWatch: QueueAddOnly;
 };
@@ -137,6 +139,12 @@ export const workerTaskScheduleDefinitions = [
     cronExpression: "30 4 * * *",
   },
   {
+    id: "bing-sync",
+    label: "Bing-Abgleich",
+    taskName: "bing-sync",
+    cronExpression: "15 4 * * *",
+  },
+  {
     id: "daily-search-opportunities",
     label: "Daily search opportunities",
     taskName: "daily-search-opportunities",
@@ -214,6 +222,7 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "weekly-ranking-summary": ["ranking-summary"],
   "daily-maintenance": ["maintenance"],
   "ga-incremental": ["ga-incremental"],
+  "bing-sync": ["bing-sync"],
   "daily-search-opportunities": ["search-opportunities"],
   "daily-backlink-archive": ["backlink-archive"],
   "daily-domain-watch": ["domain-watch"],
@@ -236,6 +245,7 @@ type TriggerDependencies = {
   listProperties?: typeof listGscPropertiesWithConnection;
   listProjects?: typeof listAllProjects;
   listGaProperties?: typeof listGaPropertiesForSync;
+  listBingSites?: typeof listBingSitesForSync;
   queues?: WorkerQueues;
   recordAuditEvent?: RecordWorkerTaskEvent;
   now?: () => number;
@@ -523,6 +533,7 @@ export async function triggerWorkerTaskSchedule(
   const listProjects = dependencies.listProjects ?? listAllProjects;
   const listGaProperties =
     dependencies.listGaProperties ?? listGaPropertiesForSync;
+  const listBingSites = dependencies.listBingSites ?? listBingSitesForSync;
   const taskQueues = dependencies.queues ?? (await getDefaultQueues());
   const recordAuditEvent =
     dependencies.recordAuditEvent ?? (await getDefaultRecordAuditEvent());
@@ -680,6 +691,37 @@ export async function triggerWorkerTaskSchedule(
           cronExpression: schedule.cronExpression,
           triggeredBy,
           projectId: property.projectId,
+          status: "pending",
+        });
+      }
+    } else if (schedule.id === "bing-sync") {
+      const { sites, skipped: skippedSites } = await listBingSites();
+      skipped += skippedSites;
+
+      for (const site of sites) {
+        // Not the cron's daily id, which would make a manual run a silent
+        // no-op after the nightly one. Two syncs of one site cannot overlap:
+        // the processor takes a Redis lock per site.
+        const jobId = `bing-sync-manual-${site.id}-${now()}`;
+        await taskQueues.bingSync.add(
+          jobId,
+          {
+            projectId: site.projectId,
+            siteId: site.id,
+            trigger: "manual",
+          },
+          { jobId, priority: 5 },
+        );
+        queued++;
+        await recordRequiredAuditEvent(recordAuditEvent, {
+          source: "admin",
+          eventType: "queued",
+          taskName: "bing-sync",
+          queueName: "bing-sync",
+          jobId,
+          cronExpression: schedule.cronExpression,
+          triggeredBy,
+          projectId: site.projectId,
           status: "pending",
         });
       }

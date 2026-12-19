@@ -29,6 +29,10 @@ import {
   type GaAuthExpiredProps,
 } from "./templates/gaAuthExpired";
 import {
+  bingAuthExpired,
+  type BingAuthExpiredProps,
+} from "./templates/bingAuthExpired";
+import {
   rankingSummary,
   type RankingSummaryProps,
 } from "./templates/rankingSummary";
@@ -66,6 +70,10 @@ type TemplateMap = {
   GaAuthExpired: {
     props: GaAuthExpiredProps;
     subjectKey: "gaAuthExpired";
+  };
+  BingAuthExpired: {
+    props: BingAuthExpiredProps;
+    subjectKey: "bingAuthExpired";
   };
   RankingSummary: {
     props: RankingSummaryProps;
@@ -106,6 +114,7 @@ const renderers: {
   EmailChange: emailChange,
   GscAuthExpired: gscAuthExpired,
   GaAuthExpired: gaAuthExpired,
+  BingAuthExpired: bingAuthExpired,
   RankingSummary: rankingSummary,
   RankingAlert: rankingAlert,
   AuditCritical: auditCritical,
@@ -121,6 +130,7 @@ const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
   EmailChange: "emailChange",
   GscAuthExpired: "gscAuthExpired",
   GaAuthExpired: "gaAuthExpired",
+  BingAuthExpired: "bingAuthExpired",
   RankingSummary: "rankingSummary",
   RankingAlert: "rankingAlert",
   AuditCritical: "auditCritical",

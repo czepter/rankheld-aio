@@ -88,6 +88,17 @@ export const emailStrings = {
       cta: "{source} neu verbinden",
       note: "Nach dem erneuten Verbinden laufen die geplanten Synchronisierungen wieder an.",
     },
+    bingAuthExpired: {
+      subject: "Bing Verbindung erneuern",
+      heading: "Bing neu verbinden",
+      intro:
+        "Die Bing Verbindung für {projectName} ist abgelaufen oder wurde widerrufen. Rankheld kann keine neuen Bing-Daten abgleichen, bis du die Verbindung erneuerst. Bereits gespeicherte Daten bleiben erhalten.",
+      project: "Projekt",
+      site: "Website",
+      account: "Bing-Konto",
+      cta: "Bing neu verbinden",
+      note: "Nach dem erneuten Verbinden laufen die geplanten Abgleiche wieder an.",
+    },
     auditCritical: {
       subject: "{projectName}: {headline}",
       headlineOne: "1 neues kritisches Problem",
@@ -310,6 +321,17 @@ export const emailStrings = {
       googleAccount: "Google account",
       connection: "Connection",
       cta: "Reconnect {source}",
+      note: "Scheduled syncs will continue after the connection is refreshed.",
+    },
+    bingAuthExpired: {
+      subject: "Reconnect Bing",
+      heading: "Reconnect Bing",
+      intro:
+        "The Bing connection for {projectName} has expired or was revoked. Rankheld cannot sync new Bing data until you reconnect it. Data that is already stored stays available.",
+      project: "Project",
+      site: "Website",
+      account: "Bing account",
+      cta: "Reconnect Bing",
       note: "Scheduled syncs will continue after the connection is refreshed.",
     },
     auditCritical: {

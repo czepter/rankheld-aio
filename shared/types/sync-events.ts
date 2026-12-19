@@ -11,4 +11,8 @@ export type SyncEventMessage =
       code: "analytics_backfill_done" | "analytics_sync_done";
       params: { days: number; landingPageRows: number };
     }
+  | {
+      code: "bing_sync_done" | "bing_sync_failed";
+      params: { rows: number; failedDatasets: number };
+    }
   | { code: "sync_error"; params: { message: string | null } };

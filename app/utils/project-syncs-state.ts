@@ -160,6 +160,17 @@ export function syncEventText(
           counted("landingPageRows", message.params.landingPageRows),
         ].join(", "),
       };
+    case "bing_sync_done":
+    case "bing_sync_failed":
+      return {
+        title: word(message.code),
+        detail: [
+          counted("rows", message.params.rows),
+          ...(message.params.failedDatasets > 0
+            ? [counted("failedDatasets", message.params.failedDatasets)]
+            : []),
+        ].join(", "),
+      };
     case "sync_error":
       return {
         title: word(message.code),
