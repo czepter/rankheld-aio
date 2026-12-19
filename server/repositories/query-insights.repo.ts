@@ -3,8 +3,10 @@ import { inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "#server/db";
 import {
   brandQueryFilter,
+  normalizedQuerySql,
   type BrandScope,
 } from "#server/repositories/gsc-daily-query.repo";
+import { sqlList } from "#server/repositories/sql-list";
 import {
   gscDailyQuery,
   gscDailyQueryCountry,
@@ -59,6 +61,7 @@ function perQueryTotals(
   country: string,
   querySource?: SQL,
   brand?: BrandScope,
+  only?: SQL,
 ) {
   const table = country === "all" ? gscDailyQuery : gscDailyQueryCountry;
   const countryFilter =
@@ -93,7 +96,7 @@ function perQueryTotals(
     FROM ${table}
     WHERE ${inArray(table.projectGscPropertyId, propertyIds)}
       AND ${table.date} >= ${startDate}
-      AND ${table.date} <= ${endDate}${countryFilter}${queryFilter}${brandFilter}
+      AND ${table.date} <= ${endDate}${countryFilter}${queryFilter}${brandFilter}${only ? sql` AND ${only}` : sql``}
     GROUP BY ${table.query}
     HAVING SUM(${table.impressions}) > 0
   `;
@@ -131,6 +134,83 @@ export async function queryPositionBuckets(
   `);
 
   return rows as unknown as QueryPositionBucketRow[];
+}
+
+export type QueryTotalRow = {
+  query: string;
+  clicks: number;
+  impressions: number;
+  position: number;
+};
+
+/**
+ * Per-query totals (the same ones the buckets and the chances are built from)
+ * of every query whose position over the window is `maxPosition` or better.
+ */
+export async function queryTotalsUpTo(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+  maxPosition: number,
+  brand?: BrandScope,
+): Promise<QueryTotalRow[]> {
+  if (propertyIds.length === 0) return [];
+  const rows = await db.execute(sql`
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country, undefined, brand)})
+    SELECT query, clicks, impressions, position
+    FROM totals
+    WHERE position IS NOT NULL AND position <= ${maxPosition}
+  `);
+  return (rows as unknown as QueryTotalRow[]).map((row) => ({
+    query: row.query,
+    clicks: Number(row.clicks),
+    impressions: Number(row.impressions),
+    position: Number(row.position),
+  }));
+}
+
+const KEY_CHUNK = 1000;
+
+/**
+ * Per-query totals of the queries whose normalized text is in `keys`, one row
+ * per stored spelling, with the same sums and weighted position as the
+ * buckets. Queries without impressions are left out like there.
+ */
+export async function queryTotalsForKeys(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+  keys: readonly string[],
+): Promise<QueryTotalRow[]> {
+  if (propertyIds.length === 0 || keys.length === 0) return [];
+  const table = country === "all" ? gscDailyQuery : gscDailyQueryCountry;
+  const out: QueryTotalRow[] = [];
+  for (let start = 0; start < keys.length; start += KEY_CHUNK) {
+    const chunk = keys.slice(start, start + KEY_CHUNK);
+    const only = sql`${normalizedQuerySql(sql`${table.query}`)} IN (${sqlList(chunk)})`;
+    const rows = await db.execute(
+      perQueryTotals(
+        propertyIds,
+        startDate,
+        endDate,
+        country,
+        undefined,
+        undefined,
+        only,
+      ),
+    );
+    out.push(
+      ...(rows as unknown as QueryTotalRow[]).map((row) => ({
+        query: row.query,
+        clicks: Number(row.clicks),
+        impressions: Number(row.impressions),
+        position: Number(row.position),
+      })),
+    );
+  }
+  return out;
 }
 
 /**

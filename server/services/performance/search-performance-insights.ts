@@ -1,0 +1,173 @@
+import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
+import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
+import * as queryInsightsRepo from "#server/repositories/query-insights.repo";
+import { resolveBrandScope } from "#server/services/gsc/brand";
+import {
+  getProjectQueryInsights,
+  MAX_LOOKBACK_DAYS,
+  OPPORTUNITY_LIMIT,
+  type QueryInsightsResult,
+} from "#server/services/performance/query-insights";
+import {
+  loadBingWindow,
+  normalizeQueryKey,
+} from "#server/services/performance/search-performance-bing";
+import {
+  bingSiteIdFor,
+  inBrandScope,
+} from "#server/services/performance/search-performance-blocks";
+import {
+  BUCKET_ORDER,
+  chanceRows,
+  emptyBuckets,
+  mergeBuckets,
+  statOf,
+  statOfBing,
+  addStats,
+  type BucketTotals,
+  type ChanceInput,
+  type QueryTotal,
+  type WindowStat,
+} from "#server/services/performance/search-performance-blocks-math";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { subtractDaysIso } from "#server/utils/date-window";
+import { withDbRetry } from "#server/utils/db-retry";
+import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
+import type { SearchPerformanceSource } from "~~/shared/utils/search-performance-sources";
+
+function toResult(
+  buckets: BucketTotals,
+  chances: ReturnType<typeof chanceRows>,
+  ids: ReadonlyMap<string, string>,
+  scannedFrom: string,
+): QueryInsightsResult {
+  const positionBuckets = BUCKET_ORDER.map((bucket) => ({
+    bucket,
+    ...buckets[bucket],
+  }));
+  return {
+    positionBuckets,
+    totalQueries: positionBuckets.reduce((sum, row) => sum + row.queries, 0),
+    opportunities: chances.map((row) => ({
+      id: ids.get(normalizeProjectKeywordQuery(row.query)) ?? null,
+      query: row.query,
+      clicks: row.clicks,
+      impressions: row.impressions,
+      ctr: row.ctr,
+      position: row.position,
+      bucketCtr: row.bucketCtr,
+    })),
+    scannedFrom,
+  };
+}
+
+/**
+ * The position buckets and the chances of one source. `google` is the Google
+ * answer untouched; `bing` and `all` run the same buckets and the same CTR
+ * comparison over Bing's queries of the whole weeks in the window, and for
+ * `all` over Google's and Bing's together, one row per normalized query.
+ */
+export async function getSearchPerformanceQueryInsights(
+  userId: string,
+  projectCuid: string,
+  filters: ProjectPerformanceRequestFilters,
+  source: SearchPerformanceSource,
+): Promise<QueryInsightsResult> {
+  if (source === "google") {
+    return getProjectQueryInsights(userId, projectCuid, filters);
+  }
+  const project = await requireOwnedProject(userId, projectCuid);
+  const siteId = await bingSiteIdFor(project.id, source, filters.country);
+  if (siteId === null && source === "all") {
+    return getProjectQueryInsights(userId, projectCuid, filters);
+  }
+
+  const earliest = subtractDaysIso(filters.endDate, MAX_LOOKBACK_DAYS);
+  const scannedFrom =
+    filters.startDate < earliest ? earliest : filters.startDate;
+  if (siteId === null) {
+    return toResult(emptyBuckets(), [], new Map(), scannedFrom);
+  }
+
+  const scope = await resolveBrandScope(project.id, filters.brand);
+  const bingWindow = await loadBingWindow(siteId, scannedFrom, filters.endDate);
+  const bing = new Map<string, WindowStat>();
+  for (const [key, stat] of inBrandScope(bingWindow.queries, scope)) {
+    bing.set(key, statOfBing(stat));
+  }
+
+  const googleBuckets = emptyBuckets();
+  const googleRows = new Map<string, QueryTotal[]>();
+  let googleTop: QueryTotal[] = [];
+  if (source === "all") {
+    const properties = await gscPropertyRepo.findByProjectIds([project.id]);
+    const propertyIds = properties.map((property) => property.id);
+    if (propertyIds.length > 0) {
+      const [buckets, top, overlap] = await withDbRetry(() =>
+        Promise.all([
+          queryInsightsRepo.queryPositionBuckets(
+            propertyIds,
+            scannedFrom,
+            filters.endDate,
+            filters.country,
+            scope,
+          ),
+          queryInsightsRepo.queryTotalsUpTo(
+            propertyIds,
+            scannedFrom,
+            filters.endDate,
+            filters.country,
+            10,
+            scope,
+          ),
+          queryInsightsRepo.queryTotalsForKeys(
+            propertyIds,
+            scannedFrom,
+            filters.endDate,
+            filters.country,
+            [...bing.keys()],
+          ),
+        ]),
+      );
+      for (const row of buckets) {
+        googleBuckets[row.bucket] = {
+          queries: Number(row.queries),
+          clicks: Number(row.clicks),
+          impressions: Number(row.impressions),
+        };
+      }
+      googleTop = top;
+      for (const row of overlap) {
+        const key = normalizeQueryKey(row.query);
+        if (!key) continue;
+        googleRows.set(key, [...(googleRows.get(key) ?? []), row]);
+      }
+    }
+  }
+
+  const buckets = mergeBuckets(googleBuckets, googleRows, bing);
+
+  /* Google's page-one queries that Bing does not know stand as they are; the
+     keys Bing knows are added up, so each counts once. */
+  const candidates: ChanceInput[] = googleTop
+    .filter((row) => !bing.has(normalizeQueryKey(row.query) ?? row.query))
+    .map((row) => ({ query: row.query, stat: statOf(row) }));
+  for (const [key, bingStat] of bing) {
+    const rows = googleRows.get(key) ?? [];
+    const stat = rows.reduce(
+      (sum, row) => addStats(sum, statOf(row)),
+      bingStat,
+    );
+    candidates.push({ query: rows[0]?.query ?? key, stat });
+  }
+  const chances = chanceRows(candidates, OPPORTUNITY_LIMIT);
+
+  const keywordRows = chances.length
+    ? await keywordQueryRepo.listByProjectId(project.id)
+    : [];
+  const ids = new Map(
+    keywordRows.map((row) => [row.normalizedQuery, row.cuid]),
+  );
+  return toResult(buckets, chances, ids, scannedFrom);
+}

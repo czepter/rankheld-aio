@@ -35,7 +35,28 @@ const daysInclusive = (startDate: string, endDate: string) =>
       86_400_000,
   ) + 1;
 
-function toRow(row: GscChangeSqlRow, id: string | null): GscChangeRow {
+/**
+ * The two windows the changes compare: the selected range (shortened to its
+ * last 90 days when longer) and its comparison range.
+ */
+export function changesWindows(filters: ProjectPerformanceRequestFilters) {
+  const windowShortened =
+    daysInclusive(filters.startDate, filters.endDate) > MAX_CHANGES_WINDOW_DAYS;
+  const window = {
+    startDate: windowShortened
+      ? subtractDaysIso(filters.endDate, MAX_CHANGES_WINDOW_DAYS - 1)
+      : filters.startDate,
+    endDate: filters.endDate,
+  };
+  const comparisonWindow = getProjectPerformanceComparisonDateRange({
+    compare: filters.compare,
+    startDate: window.startDate,
+    endDate: window.endDate,
+  });
+  return { window, comparisonWindow, windowShortened };
+}
+
+export function toRow(row: GscChangeSqlRow, id: string | null): GscChangeRow {
   return {
     key: row.item,
     clicksNow: row.clicksNow,
@@ -68,19 +89,7 @@ export async function getProjectChanges(
 ): Promise<GscChangesResponse> {
   const project = await requireOwnedProject(actor, projectCuid);
 
-  const windowShortened =
-    daysInclusive(filters.startDate, filters.endDate) > MAX_CHANGES_WINDOW_DAYS;
-  const window = {
-    startDate: windowShortened
-      ? subtractDaysIso(filters.endDate, MAX_CHANGES_WINDOW_DAYS - 1)
-      : filters.startDate,
-    endDate: filters.endDate,
-  };
-  const comparisonWindow = getProjectPerformanceComparisonDateRange({
-    compare: filters.compare,
-    startDate: window.startDate,
-    endDate: window.endDate,
-  });
+  const { window, comparisonWindow, windowShortened } = changesWindows(filters);
   const base = { dimension, window, comparisonWindow, windowShortened };
 
   const properties = await gscPropertyRepo.findByProjectIds([project.id]);

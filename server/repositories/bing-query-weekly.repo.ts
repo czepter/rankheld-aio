@@ -355,3 +355,40 @@ export async function periodTotals(
     impressionPosition: numberOrNull(row.impressionPosition),
   }));
 }
+
+export type BingQueryWeekRow = {
+  anchor: string;
+  key: string;
+  clicks: number;
+  impressions: number;
+  /** Impression position of the week; null when Bing sent none. */
+  position: number | null;
+};
+
+/** Every query row of the weeks in range, one per (week, query). */
+export async function weekRows(
+  siteId: number,
+  from: string,
+  to: string,
+): Promise<BingQueryWeekRow[]> {
+  const rows = await db
+    .select({
+      anchor: sql<string>`${bingQueryWeekly.periodDate}::text`,
+      key: bingQueryWeekly.query,
+      clicks: bingQueryWeekly.clicks,
+      impressions: bingQueryWeekly.impressions,
+      position: bingQueryWeekly.avgImpressionPosition,
+    })
+    .from(bingQueryWeekly)
+    .where(
+      and(
+        eq(bingQueryWeekly.projectBingSiteId, siteId),
+        gte(bingQueryWeekly.periodDate, from),
+        lte(bingQueryWeekly.periodDate, to),
+      ),
+    );
+  return rows.map((row) => ({
+    ...row,
+    position: numberOrNull(row.position),
+  }));
+}

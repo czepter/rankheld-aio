@@ -756,7 +756,8 @@ describe("Search Performance overview with Bing", () => {
     expect(html).toContain("data-stacked-legend");
     expect(html).toContain("Google");
     expect(html).toContain("Bing");
-    expect(html).not.toContain("<chart");
+    /* The brand split above it is a line chart of its own. */
+    expect(html.match(/<chart/g)?.length).toBe(1);
   });
 
   it("google and bing draw one line of clicks, no stack", async () => {
@@ -841,5 +842,73 @@ describe("Search Performance overview with Bing", () => {
 
     expect(html).toContain("Bing kennt kein Land");
     expect(html).toContain("Keywords gesamt");
+  });
+
+  it("asks the blocks for the source, and Google without one", async () => {
+    const google = await renderPage({
+      bing: { answer: performance("all") },
+      query: { source: "google" },
+    });
+    const blocks = [
+      "search-console/changes",
+      "search-console/brand-split",
+      "query-insights",
+    ];
+    for (const resource of blocks) {
+      const asked = google.requests.filter((request) =>
+        request.startsWith(resource),
+      );
+      expect(asked.length).toBeGreaterThan(0);
+      expect(asked.every((request) => !request.includes("source="))).toBe(true);
+    }
+    for (const name of ["bing", "all"] as const) {
+      const { requests } = await renderPage({
+        query: { source: name },
+        bing: { answer: performance(name) },
+      });
+      for (const resource of blocks) {
+        const asked = requests.filter((request) =>
+          request.startsWith(resource),
+        );
+        expect(asked.length).toBeGreaterThan(0);
+        expect(
+          asked.every((request) => request.endsWith(`&source=${name}`)),
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("draws the same blocks for Google, Bing and both", async () => {
+    const headings = [
+      "Größte Veränderungen",
+      "Gewinne",
+      "Rückgänge",
+      "Klicks nach Position",
+      "Top-Seiten",
+      "Chancen",
+      "Anteil der Klicks",
+    ];
+    for (const name of ["google", "bing", "all"] as const) {
+      const { html } = await renderPage({
+        query: { source: name },
+        bing: name === "google" ? null : { answer: performance(name) },
+      });
+      for (const heading of headings) expect(html).toContain(heading);
+      expect(html).toContain("hochzeitsfotograf jena");
+      expect(html).toContain("fotostudio jena");
+    }
+  });
+
+  it("names the week when the split comes per week", async () => {
+    const { html } = await renderPage({
+      query: { source: "all" },
+      bing: { answer: performance("all") },
+      overrides: {
+        "search-console/brand-split": { ...split, granularity: "week" },
+      },
+    });
+
+    expect(html).toContain("Marke und Nicht-Marke, Klicks pro Woche");
+    expect(html).not.toContain("Marke und Nicht-Marke, Klicks pro Tag");
   });
 });
