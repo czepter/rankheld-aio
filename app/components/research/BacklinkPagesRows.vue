@@ -4,7 +4,7 @@ import { computed } from "vue";
 
 import { pathOf } from "~/utils/backlinks-view";
 import type { BacklinkSort } from "~/utils/backlinks-view";
-import { formatUnitCount } from "~/utils/money";
+import { formatUnitCount } from "~~/shared/utils/money";
 import type { BacklinkPageRow } from "~~/shared/types/backlink-tables";
 
 const props = defineProps<{

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { durationText } from "~/utils/audit-model";
-import { formatCount } from "~/utils/detail-format";
+import { formatCount } from "~~/shared/utils/detail-format";
 import type { AuditPageList, AuditRunDto } from "~~/shared/types/audit";
 
 /*

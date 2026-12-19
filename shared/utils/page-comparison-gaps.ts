@@ -16,7 +16,7 @@ import {
   formatPaa,
   formatTtfb,
 } from "./page-comparison-format";
-import type { Translate } from "./page-comparison-columns";
+import type { Translate } from "./messages";
 
 const NS = "pageComparison.";
 

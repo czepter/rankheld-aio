@@ -10,7 +10,7 @@ import {
   type AuditMeasurement,
   type DeviceReach,
 } from "~/utils/audit-lighthouse";
-import { formatCount, urlPath } from "~/utils/detail-format";
+import { formatCount, urlPath } from "~~/shared/utils/detail-format";
 import {
   countByCategory,
   deviceFindings,
@@ -23,7 +23,7 @@ import {
   plainDescription,
   RATING_TONE,
   scoreRating,
-} from "~/utils/lighthouse";
+} from "~~/shared/utils/lighthouse";
 import {
   LIGHTHOUSE_CATEGORIES,
   LIGHTHOUSE_DEVICES,

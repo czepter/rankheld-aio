@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DetailChartMetric } from "~/utils/detail-chart";
-import { formatDecimal } from "~/utils/detail-format";
+import { formatDecimal } from "~~/shared/utils/detail-format";
 import { knownPosition } from "~/utils/detail-trend";
 import type { NoteMark } from "~/utils/overview-notes";
 

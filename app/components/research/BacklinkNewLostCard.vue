@@ -5,7 +5,7 @@ import { computed, ref } from "vue";
 
 import { monthLabel, newLostRows } from "~/utils/backlinks-view";
 import type { GrowthMetric } from "~/utils/backlinks-view";
-import { formatUnitCount } from "~/utils/money";
+import { formatUnitCount } from "~~/shared/utils/money";
 import { niceStep } from "~/utils/rh-chart";
 import type { RhView } from "~/components/rh/RhSegToggle.vue";
 import type { BacklinkHistoryPoint } from "~~/shared/types/backlinks";

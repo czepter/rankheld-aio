@@ -3,7 +3,7 @@
    `GET …/spend` answers, which the admin cost page counts the same way. */
 import { computed } from "vue";
 
-import { formatUtcDay } from "~/utils/money";
+import { formatUtcDay } from "~~/shared/utils/money";
 import type { AccountCostOverview } from "~~/shared/utils/account-tracking";
 import type { ProjectSpend } from "~~/shared/types/spend";
 

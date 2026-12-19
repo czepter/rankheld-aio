@@ -19,9 +19,9 @@ import {
   formatCount,
   formatDateTime,
   formatTimestampDay,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import type { OnpageTrendResponse } from "~/utils/onpage-section";
-import { scoreRating } from "~/utils/lighthouse";
+import { scoreRating } from "~~/shared/utils/lighthouse";
 import { sectionState } from "~/utils/section-state";
 import type {
   AuditCheckList,

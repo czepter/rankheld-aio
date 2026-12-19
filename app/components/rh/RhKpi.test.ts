@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as kpiSelect from "../../utils/kpi-select";
-import * as rhDelta from "../../utils/rh-delta";
+import * as rhDelta from "~~/shared/utils/rh-delta";
 import { loadSfc, renderToString, vue } from "../../test/load-sfc";
 
 const source = readFileSync(resolve(import.meta.dirname, "RhKpi.vue"), "utf8");
@@ -42,7 +42,7 @@ describe("RhKpi", () => {
     const kpi = await loadSfc("app/components/rh/RhKpi.vue", {
       modules: {
         "~/utils/kpi-select": kpiSelect,
-        "~/utils/rh-delta": rhDelta,
+        "~~/shared/utils/rh-delta": rhDelta,
       },
       render: true,
     });

@@ -7,7 +7,7 @@ import {
   formatAveragePosition,
   formatCount,
   urlPath,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import { ownSerpResults } from "~/utils/keyword-detail-match";
 import type { SerpSnapshot } from "~~/shared/types/serp-rankings";
 

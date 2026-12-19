@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useBingStatus } from "~/composables/useBingStatus";
-import { localeTag } from "~/utils/locale-tag";
+import { localeTag } from "~~/shared/utils/locale-tag";
 import { syncEventText } from "~/utils/project-syncs-state";
 
 /* Google and Bing under one name. Each source has its card; the sync log

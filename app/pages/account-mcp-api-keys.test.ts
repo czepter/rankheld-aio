@@ -10,7 +10,7 @@ import { compileScript, parse } from "vue/compiler-sfc";
 import ts from "typescript";
 
 import { germanT } from "../test/locale-t";
-import * as detailFormat from "../utils/detail-format";
+import * as detailFormat from "~~/shared/utils/detail-format";
 import * as apiKeyUtils from "../utils/mcp-api-keys";
 
 const NOW = new Date("2026-07-01T12:00:00.000Z");
@@ -122,7 +122,7 @@ function loadComponent(path: string, globals: Record<string, unknown>) {
   });
   const modules: Record<string, unknown> = {
     vue,
-    "~/utils/detail-format": detailFormat,
+    "~~/shared/utils/detail-format": detailFormat,
     "~/utils/mcp-api-keys": apiKeyUtils,
   };
   const exports: { default?: vue.Component } = {};

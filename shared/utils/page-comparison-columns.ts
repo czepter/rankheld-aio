@@ -4,6 +4,7 @@ import type {
   ComparisonPageStatus,
   PageComparisonDto,
 } from "~~/shared/types/page-comparison";
+import type { Translate } from "./messages";
 
 export type ColumnColor = "blue" | "orange" | "grey";
 /** Own page, first rival, second rival. */
@@ -30,12 +31,6 @@ export const RUN_GRACE_MS = 2 * 60 * 1000;
  * fails it after this long (`STALE_RUNNING_MS`).
  */
 export const QUEUE_WAIT_MS = 6 * 60 * 60 * 1000;
-
-export type Translate = (
-  key: string,
-  named?: Record<string, unknown>,
-  plural?: number,
-) => string;
 
 export type ColumnModel = {
   slot: number;
@@ -81,7 +76,8 @@ export function progressPct(page: {
       return page.lighthouseRunsTotal > 0
         ? Math.round(
             40 +
-              (60 * Math.min(page.lighthouseRunsDone, page.lighthouseRunsTotal)) /
+              (60 *
+                Math.min(page.lighthouseRunsDone, page.lighthouseRunsTotal)) /
                 page.lighthouseRunsTotal,
           )
         : 40;

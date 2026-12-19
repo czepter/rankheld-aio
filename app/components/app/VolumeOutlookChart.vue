@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /* One bar per month with its number: the measured ones solid, the expected
    ones outlined. */
-import { formatCount } from "~/utils/detail-format";
+import { formatCount } from "~~/shared/utils/detail-format";
 import { formatOutlookMonth, type OutlookMonth } from "~/utils/volume-outlook";
 
 const props = defineProps<{

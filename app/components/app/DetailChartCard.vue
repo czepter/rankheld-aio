@@ -7,7 +7,7 @@ import {
   hasChartValues,
   type DetailChartMetric,
 } from "~/utils/detail-chart";
-import { formatIsoDay } from "~/utils/detail-format";
+import { formatIsoDay } from "~~/shared/utils/detail-format";
 import type { NoteMark } from "~/utils/overview-notes";
 import { listDays } from "~/utils/rh-chart";
 import { formatOutlookMonth, type OutlookMonth } from "~/utils/volume-outlook";

@@ -2,7 +2,7 @@
 /* Shown while a cost limit stops the nightly measurements. */
 import { computed } from "vue";
 
-import { formatUtcDay } from "~/utils/money";
+import { formatUtcDay } from "~~/shared/utils/money";
 
 const props = defineProps<{ projectId: string }>();
 

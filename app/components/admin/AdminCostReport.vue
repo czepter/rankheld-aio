@@ -3,7 +3,7 @@
    features and the limit panel. */
 import { computed, ref } from "vue";
 
-import { formatUtcDay } from "~/utils/money";
+import { formatUtcDay } from "~~/shared/utils/money";
 import type {
   ProviderCostPeriod,
   ProviderCostProjectRow,

@@ -6,7 +6,7 @@ import type {
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
 import type { DetailChartMetric } from "./detail-chart";
-import { formatCount } from "./detail-format";
+import { formatCount } from "~~/shared/utils/detail-format";
 import { competitorsAhead } from "./keyword-detail-match";
 import { formatCpc } from "./keyword-detail-model";
 import type { RhFact } from "./rh-types";

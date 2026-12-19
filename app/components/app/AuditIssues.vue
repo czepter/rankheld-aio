@@ -5,7 +5,7 @@ import {
   SEVERITY_COLOR,
   type IssuesView,
 } from "~/utils/audit-results";
-import { formatCount } from "~/utils/detail-format";
+import { formatCount } from "~~/shared/utils/detail-format";
 import type { AuditCheckList, AuditRunDto } from "~~/shared/types/audit";
 
 /* The problems of a run: one row per check, which opens. */

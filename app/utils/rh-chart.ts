@@ -1,5 +1,5 @@
 import { shiftIsoDay } from "./iso-day";
-import { localeTag } from "./locale-tag";
+import { localeTag } from "~~/shared/utils/locale-tag";
 
 /* Geometry of the overview charts (RhBarChart, RhLineChart, ...). */
 

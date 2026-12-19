@@ -6,7 +6,7 @@ import {
   formatAveragePosition,
   formatCount,
   formatPercentValue,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import { queryLabel } from "~/utils/query-label";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 

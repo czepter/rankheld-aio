@@ -1,6 +1,6 @@
 /* Shapes of the rh components that plain TypeScript modules build, too; named
    types of a .vue file are invisible to `tsc`. */
-import type { DeltaTone } from "./rh-delta";
+import type { DeltaTone } from "~~/shared/utils/rh-delta";
 
 /** What can sit below a KPI number; `RhKpiChart` draws one of them. */
 export type KpiChart = {

@@ -1,6 +1,12 @@
 /* What the keyword group and the page group pages have in common. */
-import { formatAveragePosition, formatCount } from "./detail-format";
-import { formatCountDelta, formatPositionDelta } from "./rh-delta";
+import {
+  formatAveragePosition,
+  formatCount,
+} from "~~/shared/utils/detail-format";
+import {
+  formatCountDelta,
+  formatPositionDelta,
+} from "~~/shared/utils/rh-delta";
 import type { RhFact } from "./rh-types";
 
 type Coverage = {

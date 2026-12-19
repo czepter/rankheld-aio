@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /* Clicks per day of brand and non-brand searches, with both side by side. */
 import { splitRows, type SplitRow } from "~/utils/brand-split";
-import { localeTag } from "~/utils/locale-tag";
+import { localeTag } from "~~/shared/utils/locale-tag";
 import { listDays, formatShortDay } from "~/utils/rh-chart";
-import { DELTA_TONE_CLASS } from "~/utils/rh-delta";
+import { DELTA_TONE_CLASS } from "~~/shared/utils/rh-delta";
 import type { NoteMark } from "~/utils/overview-notes";
 import type { BrandSplitResponse } from "~~/shared/types/gsc-brand";
 

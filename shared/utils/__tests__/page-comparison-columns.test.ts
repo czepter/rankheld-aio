@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { germanT } from "../test/locale-t";
-import type { PageComparisonDto } from "../../shared/types/page-comparison";
-import { buildColumns, progressPct } from "./page-comparison-columns";
+import { germanT } from "../../../app/test/locale-t";
+import type { PageComparisonDto } from "../../types/page-comparison";
+import { buildColumns, progressPct } from "../page-comparison-columns";
 
 const page = (slot: number, over: Record<string, unknown> = {}) => ({
   slot,

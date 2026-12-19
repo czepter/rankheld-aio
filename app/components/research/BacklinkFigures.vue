@@ -2,7 +2,7 @@
 /* The eight figures of a target. A missing one is a placeholder, never 0. */
 import { computed } from "vue";
 
-import { formatUnitCount } from "~/utils/money";
+import { formatUnitCount } from "~~/shared/utils/money";
 import type { BacklinkSummaryResult } from "~~/shared/types/backlinks";
 import { BACKLINK_FIGURE_KEYS } from "~~/shared/utils/backlink-figures";
 

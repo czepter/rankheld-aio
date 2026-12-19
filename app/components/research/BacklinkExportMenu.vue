@@ -9,7 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
-import { formatUnitCount, formatUsdMax } from "~/utils/money";
+import { formatUnitCount, formatUsdMax } from "~~/shared/utils/money";
 
 const props = defineProps<{
   loadedRows: number;

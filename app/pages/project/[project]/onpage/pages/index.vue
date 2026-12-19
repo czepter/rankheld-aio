@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Switch } from "~/components/ui/switch";
 import { shortDay } from "~/utils/audit-results";
-import { formatCount, timestampIsoDay } from "~/utils/detail-format";
+import { formatCount, timestampIsoDay } from "~~/shared/utils/detail-format";
 import { downloadFile } from "~/utils/download-file";
 import {
   GOOGLE_STATUS_TONE,

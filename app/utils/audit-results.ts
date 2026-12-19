@@ -9,7 +9,7 @@ import type {
   AuditSeverity,
 } from "~~/shared/types/audit";
 
-import { formatCount, formatTimestampDay } from "./detail-format";
+import { formatCount, formatTimestampDay } from "~~/shared/utils/detail-format";
 import type { SectionKpi } from "./section-state";
 
 type Params = Record<string, string | number>;

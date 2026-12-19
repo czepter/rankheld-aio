@@ -8,7 +8,7 @@ import {
   NO_TONE,
   textCell,
   yesNoCell,
-} from "./page-comparison-rows";
+} from "../page-comparison-rows";
 
 describe("page comparison cell helpers", () => {
   it("builds each kind with its slot and no tone by default", () => {

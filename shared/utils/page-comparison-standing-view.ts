@@ -147,7 +147,6 @@ export function cellTone({
   };
 }
 
-
 export const BEST_CLASS = "font-medium text-fg";
 export const BAD_CLASS = "text-red";
 

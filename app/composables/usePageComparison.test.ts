@@ -47,7 +47,9 @@ function dto(
     startedAt: new Date().toISOString(),
     progress: { total: 2, finished },
     pages: [page(0, "lighthouse", runs), page(1, "queued")],
-    derived: { terms: { words: [], pairs: [], totalTerms: { words: 0, pairs: 0 } } },
+    derived: {
+      terms: { words: [], pairs: [], totalTerms: { words: 0, pairs: 0 } },
+    },
     ...rest,
   } as unknown as PageComparisonDto;
 }
@@ -187,10 +189,37 @@ describe("usePageComparison list and selection", () => {
     expect(calls.filter((url) => url.endsWith("/positions"))).toHaveLength(1);
   });
 
+  it("drops the positions of the analysis that was shown before", async () => {
+    const { composable } = setup({
+      items: ["a", "b"],
+      answers: { a: () => dto("a", "done"), b: () => dto("b", "done") },
+    });
+    await tick(0);
+    expect(composable.positions.value).not.toBeNull();
+    const fetchMock = (
+      globalThis as unknown as { $fetch: ReturnType<typeof vi.fn> }
+    ).$fetch;
+    const base = fetchMock.getMockImplementation()! as (url: string) => unknown;
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith("/positions")) throw new Error("offline");
+      return base(url);
+    });
+    await composable.select("b");
+    await tick(0);
+    expect(composable.positionsState.value).toBe("failed");
+    expect(composable.positions.value).toBeNull();
+  });
+
   it("replaces the term rows with the full list", async () => {
     const full = dto("a", "done");
     full.derived.terms.words = [
-      { term: "alle", counts: [1], per1000: [1], belowCutoff: [false], missingForOwn: false },
+      {
+        term: "alle",
+        counts: [1],
+        per1000: [1],
+        belowCutoff: [false],
+        missingForOwn: false,
+      },
     ];
     let answer = dto("a", "done");
     const { composable, calls } = setup({
@@ -332,7 +361,10 @@ describe("usePageComparison polling", () => {
     const { composable, polls } = setup({
       items: ["a"],
       answers: {
-        a: () => (fail ? (Promise.reject(new Error("x")) as never) : dto("a", "running")),
+        a: () =>
+          fail
+            ? (Promise.reject(new Error("x")) as never)
+            : dto("a", "running"),
       },
     });
     await tick(0);
@@ -447,7 +479,10 @@ describe("usePageComparison polling", () => {
     const old = new Date(Date.now() - 60 * 60_000).toISOString();
     const { composable } = setup({
       items: ["a"],
-      answers: { a: () => dto("a", status, { startedAt: status === "running" ? old : null }) },
+      answers: {
+        a: () =>
+          dto("a", status, { startedAt: status === "running" ? old : null }),
+      },
     });
     await tick(0);
     expect(composable.pollFailed.value).toBe(true);

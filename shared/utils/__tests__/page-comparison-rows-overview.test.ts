@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { germanT } from "../test/locale-t";
-import { comparisonOf, pageOf, scoreOf } from "../test/page-comparison-fixture";
+import { germanT } from "../../../app/test/locale-t";
+import {
+  comparisonOf,
+  pageOf,
+  scoreOf,
+} from "../../../app/test/page-comparison-fixture";
 import {
   buildContentRows,
   buildGapRows,
@@ -9,8 +13,8 @@ import {
   buildScoreRows,
   buildSearchRows,
   markWords,
-} from "./page-comparison-rows-overview";
-import type { CompareRow } from "./page-comparison-rows";
+} from "../page-comparison-rows-overview";
+import type { CompareRow } from "../page-comparison-rows";
 
 const byKey = (rows: CompareRow[], key: string) =>
   rows.find((r) => r.key === key)!;

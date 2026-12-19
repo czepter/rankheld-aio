@@ -29,7 +29,7 @@ beforeAll(async () => {
     render: true,
     modules: {
       "~/utils/kpi-select": await import("../../utils/kpi-select"),
-      "~/utils/rh-delta": await import("../../utils/rh-delta"),
+      "~~/shared/utils/rh-delta": await import("~~/shared/utils/rh-delta"),
     },
   });
   const pick = await loadSfc("app/components/rh/RhKpiPick.vue", {

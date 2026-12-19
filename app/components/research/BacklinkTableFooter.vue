@@ -3,7 +3,7 @@
 import { computed } from "vue";
 
 import { ageOf, pagerItems } from "~/utils/backlinks-view";
-import { formatUnitCount, formatUsd } from "~/utils/money";
+import { formatUnitCount, formatUsd } from "~~/shared/utils/money";
 import { BACKLINK_TABLE_PAGE_SIZES } from "~~/shared/utils/backlink-table-limits";
 
 const props = defineProps<{

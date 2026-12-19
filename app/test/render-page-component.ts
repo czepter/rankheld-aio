@@ -4,13 +4,13 @@ import * as auditModel from "../utils/audit-model";
 import * as auditLighthouse from "../utils/audit-lighthouse";
 import * as auditOverview from "../utils/audit-overview";
 import * as auditResults from "../utils/audit-results";
-import * as detailFormat from "../utils/detail-format";
+import * as detailFormat from "~~/shared/utils/detail-format";
 import * as googleIndex from "../utils/google-index";
-import * as lighthouse from "../utils/lighthouse";
+import * as lighthouse from "~~/shared/utils/lighthouse";
 import * as prototypeFormat from "../utils/prototype-format";
 import * as sectionStateUtil from "../utils/section-state";
 import * as rhChart from "../utils/rh-chart";
-import * as rhDelta from "../utils/rh-delta";
+import * as rhDelta from "~~/shared/utils/rh-delta";
 import * as kpiSelect from "../utils/kpi-select";
 import * as sharedLighthouse from "../../shared/types/lighthouse";
 import { loadSfc, renderToString, vue } from "./load-sfc";
@@ -24,10 +24,10 @@ const modules = {
   "~/utils/audit-results": auditResults,
   "~/utils/kpi-select": kpiSelect,
   "~/utils/rh-chart": rhChart,
-  "~/utils/rh-delta": rhDelta,
-  "~/utils/detail-format": detailFormat,
+  "~~/shared/utils/rh-delta": rhDelta,
+  "~~/shared/utils/detail-format": detailFormat,
   "~/utils/google-index": googleIndex,
-  "~/utils/lighthouse": lighthouse,
+  "~~/shared/utils/lighthouse": lighthouse,
   "~/utils/prototype-format": prototypeFormat,
   "~~/shared/types/lighthouse": sharedLighthouse,
 };

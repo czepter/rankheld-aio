@@ -9,7 +9,7 @@ import { loadSfc } from "../../test/load-sfc";
 import { click, findAll, mount, settle, textOf } from "../../test/mount";
 import { uiKit } from "../../test/ui-kit";
 import * as chart from "../../utils/spend-chart";
-import * as money from "../../utils/money";
+import * as money from "~~/shared/utils/money";
 import type { ProjectSpendHistory } from "../../../shared/types/spend";
 
 const HISTORY: ProjectSpendHistory = {
@@ -73,7 +73,7 @@ async function open({
   vi.stubGlobal("useMoney", useMoney);
   const refresh = vi.fn();
   const modules = {
-    "~/utils/money": money,
+    "~~/shared/utils/money": money,
     "~/utils/spend-chart": chart,
   };
   const globals = { useI18n: i18n, useMoney };

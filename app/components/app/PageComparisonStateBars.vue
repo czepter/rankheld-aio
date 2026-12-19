@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { formatTimestampDay } from "~/utils/detail-format";
+import { formatTimestampDay } from "~~/shared/utils/detail-format";
 import {
   comparisonProblem,
   pageProblems,
-} from "~/utils/page-comparison-page-state";
+} from "~~/shared/utils/page-comparison-page-state";
 import type { PageComparisonDto } from "~~/shared/types/page-comparison";
 
 /* The bars between the header and the sections: an older analysis, a page
@@ -58,7 +58,10 @@ const failed = computed(() =>
     >
       <p class="min-w-0 break-words">{{ t(problem.key, problem.params) }}</p>
       <div class="flex flex-wrap gap-2">
-        <RhButton variant="secondary" @click="emit('otherPage', problem.slot, problem.url)">
+        <RhButton
+          variant="secondary"
+          @click="emit('otherPage', problem.slot, problem.url)"
+        >
           {{ t("pageComparison.otherPage") }}
         </RhButton>
         <RhButton

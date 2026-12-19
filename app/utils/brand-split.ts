@@ -1,7 +1,7 @@
 /* The brand against non-brand table of the Search Console overview. */
 import type { BrandSplitPoint } from "~~/shared/types/gsc-brand";
 import { previousIsoWindow, shiftIsoDay } from "./iso-day";
-import { localeTag, percentSign } from "./locale-tag";
+import { localeTag, percentSign } from "~~/shared/utils/locale-tag";
 import {
   deltaTone,
   formatPercentDelta,
@@ -9,7 +9,7 @@ import {
   formatPositionDelta,
   type DeltaTone,
   type DeltaTranslate,
-} from "./rh-delta";
+} from "~~/shared/utils/rh-delta";
 
 export type SplitSegment = "brand" | "nonBrand";
 

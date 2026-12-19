@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatCount, formatDateTime } from "~/utils/detail-format";
+import { formatCount, formatDateTime } from "~~/shared/utils/detail-format";
 import {
   buildPageStatusTimeline,
   type PageStatusHistoryEvent,

@@ -52,7 +52,7 @@ beforeAll(async () => {
           error: vue.ref(answer.error ?? null),
         }),
       },
-      "~/utils/locale-tag": await import("../../utils/locale-tag"),
+      "~~/shared/utils/locale-tag": await import("~~/shared/utils/locale-tag"),
     },
   });
 }, 30_000);

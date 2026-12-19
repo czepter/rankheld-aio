@@ -7,7 +7,7 @@ import {
   SECTION_LOADING,
   type SectionState,
 } from "./section-state";
-import { localeTag } from "./locale-tag";
+import { localeTag } from "~~/shared/utils/locale-tag";
 
 export const RH_PAGE_SIZE = 25;
 

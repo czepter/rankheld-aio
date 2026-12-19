@@ -1,6 +1,6 @@
 /* The data of the one chart a detail page has: a switch between metrics, each
    drawn as bars or lines, with a table of the same values. */
-import { localeTag } from "./locale-tag";
+import { localeTag } from "~~/shared/utils/locale-tag";
 import type { RhAxisKind, RhSeriesColor } from "./rh-chart";
 import type { RhFact } from "./rh-types";
 import type { OutlookMonth } from "./volume-outlook";

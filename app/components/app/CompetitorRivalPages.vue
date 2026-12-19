@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatAveragePosition, urlPath } from "~/utils/detail-format";
+import { formatAveragePosition, urlPath } from "~~/shared/utils/detail-format";
 
 type RivalPage = {
   url: string;

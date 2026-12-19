@@ -9,7 +9,7 @@ import type {
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
-import { localeNumber } from "./locale-tag";
+import { localeNumber } from "~~/shared/utils/locale-tag";
 
 type Translate = (
   key: string,

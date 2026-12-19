@@ -1,5 +1,5 @@
 /* The rows, the right-hand column and the drawer of the Notizen page. */
-import { deltaTone, type DeltaTone } from "./rh-delta";
+import { deltaTone, type DeltaTone } from "~~/shared/utils/rh-delta";
 
 export type NoteStatus = "rankt" | "teilweise" | "kein Ranking";
 

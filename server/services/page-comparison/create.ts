@@ -210,3 +210,57 @@ export async function createPageComparison(
 
   return toListItem(comparison, await pageRepo.listByComparison(comparison.id));
 }
+
+export type PageComparisonStartPreview = {
+  ownUrl: string;
+  rivalUrls: string[];
+  dailyCap: { used: number; max: number; resetsAt: string };
+  queueBusy: boolean;
+  /** The keyword's comparison that is still running, if any; starting would be refused. */
+  running: { id: string } | null;
+};
+
+/**
+ * What starting a comparison would do, without doing it: the checked and
+ * normalised URLs (same refusals as `createPageComparison`) and the limits at
+ * this moment. Writes nothing; an orphaned running comparison is only freed by
+ * the real start, so `running` may be stale here.
+ */
+export async function previewPageComparison(
+  actor: Actor,
+  projectCuid: string,
+  keywordCuid: string,
+  input: CreateComparisonInput,
+  deps: { now?: () => Date; check?: typeof checkUrl } = {},
+): Promise<PageComparisonStartPreview> {
+  const now = (deps.now ?? (() => new Date()))();
+  const project = await requireOwnedProject(actor, projectCuid);
+  const tracked = await trackedKeywordRepo.findByProjectAndCuid(
+    project.id,
+    keywordCuid,
+  );
+  if (!tracked) throw new ServiceError(404, "Keyword not found");
+
+  const { own, rivals } = await validateComparisonUrls(
+    project,
+    input,
+    deps.check,
+  );
+  const dayStart = startOfUtcDay(now);
+  const [used, queued, running] = await Promise.all([
+    comparisonRepo.countCreatedSince(project.id, dayStart),
+    comparisonRepo.countRunning(),
+    comparisonRepo.findRunningByTrackedKeyword(project.id, tracked.id),
+  ]);
+  return {
+    ownUrl: own,
+    rivalUrls: rivals,
+    dailyCap: {
+      used,
+      max: PAGE_COMPARISON_DAILY_CAP,
+      resetsAt: new Date(dayStart.getTime() + DAY_MS).toISOString(),
+    },
+    queueBusy: queued >= MAX_QUEUED_COMPARISONS,
+    running: running ? { id: running.cuid } : null,
+  };
+}

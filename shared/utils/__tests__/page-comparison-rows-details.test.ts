@@ -4,13 +4,13 @@ import {
   lighthouseOf,
   perfectSignals,
   signalsOf,
-} from "../../shared/utils/__helpers__/page-comparison";
+} from "../__helpers__/page-comparison";
 import type {
   PageComparisonDto,
   PageComparisonPageDto,
   TermRowDto,
-} from "../../shared/types/page-comparison";
-import { englishT, germanT } from "../test/locale-t";
+} from "../../types/page-comparison";
+import { englishT, germanT } from "../../../app/test/locale-t";
 import {
   backlinksFetchedAt,
   buildLighthouseRows,
@@ -19,7 +19,7 @@ import {
   buildTrustRows,
   hasBacklinkRead,
   lighthouseHint,
-} from "./page-comparison-rows-details";
+} from "../page-comparison-rows-details";
 
 const page = (
   slot: number,

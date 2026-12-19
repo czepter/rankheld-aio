@@ -2,7 +2,7 @@
 /* One row per link, or per linking domain with its strongest link. */
 import { dayLabel, pathOf } from "~/utils/backlinks-view";
 import type { BacklinkSort } from "~/utils/backlinks-view";
-import { formatUnitCount } from "~/utils/money";
+import { formatUnitCount } from "~~/shared/utils/money";
 import { truncateForDisplay } from "~~/shared/utils/foreign-content";
 import type { BacklinkLinkRow } from "~~/shared/types/backlink-tables";
 

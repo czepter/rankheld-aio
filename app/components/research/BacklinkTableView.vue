@@ -17,7 +17,7 @@ import {
 import type { BacklinkSort, BacklinkView } from "~/utils/backlinks-view";
 import type { BacklinkTable } from "~/composables/useBacklinkTable";
 import type { BacklinkExport } from "~/composables/useBacklinkExport";
-import { formatUnitCount } from "~/utils/money";
+import { formatUnitCount } from "~~/shared/utils/money";
 import type {
   BacklinkDomainRow,
   BacklinkExportTable,

@@ -6,7 +6,11 @@
  * `row(...)` builds a line of `AppPaidActionConfirm` the same way, with the
  * unit word set small behind the number.
  */
-import { formatUnitCount, formatUsd, formatUsdMax } from "~/utils/money";
+import {
+  formatUnitCount,
+  formatUsd,
+  formatUsdMax,
+} from "~~/shared/utils/money";
 
 export type AmountOptions = {
   /** The value is a ceiling ("höchstens"). */

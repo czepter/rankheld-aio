@@ -6,7 +6,7 @@ import {
   SEVERITIES,
   SEVERITY_COLOR,
 } from "~/utils/audit-results";
-import { formatCount, formatDateTime } from "~/utils/detail-format";
+import { formatCount, formatDateTime } from "~~/shared/utils/detail-format";
 import type { AuditCheckList, AuditRunDto } from "~~/shared/types/audit";
 
 /* The run at a glance: its numbers, what to fix first and how it went. */

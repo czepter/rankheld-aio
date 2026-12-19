@@ -9,7 +9,7 @@ import {
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
 import { Switch } from "~/components/ui/switch";
-import { formatDateTime, urlPath } from "~/utils/detail-format";
+import { formatDateTime, urlPath } from "~~/shared/utils/detail-format";
 import {
   effectiveActive,
   effectiveFrequency,

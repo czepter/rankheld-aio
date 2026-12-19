@@ -15,7 +15,8 @@ const german = flatten(de.pageComparison);
 const english = flatten(en.pageComparison);
 
 /* Messages that state an error or a fact may end in a full stop. */
-const SENTENCE_KEYS = /^(blocked|pageFailed|failed|pickerErrors\..+)$/;
+const SENTENCE_KEYS =
+  /^(blocked|pageFailed|failed|pickerErrors\..+|agent\.(context|contextScore|contextTables|termsLegend))$/;
 
 describe("pageComparison locale keys", () => {
   it("keeps de and en in step", () => {

@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { kpiPickClass } from "~/utils/kpi-select";
-import { formatAveragePosition, formatDecimal } from "~/utils/detail-format";
-import { DELTA_TONE_CLASS, deltaTone, type DeltaTone } from "~/utils/rh-delta";
+import {
+  formatAveragePosition,
+  formatDecimal,
+} from "~~/shared/utils/detail-format";
+import {
+  DELTA_TONE_CLASS,
+  deltaTone,
+  type DeltaTone,
+} from "~~/shared/utils/rh-delta";
 
 type Duel = {
   visibility: {

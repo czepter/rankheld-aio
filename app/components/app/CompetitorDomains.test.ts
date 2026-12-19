@@ -10,8 +10,8 @@ import { loadSfc, vue as sfcVue } from "../../test/load-sfc";
 import { click, findAll, mount, settle, textOf } from "../../test/mount";
 import { uiKit } from "../../test/ui-kit";
 import * as auditResults from "../../utils/audit-results";
-import * as detailFormat from "../../utils/detail-format";
-import * as money from "../../utils/money";
+import * as detailFormat from "~~/shared/utils/detail-format";
+import * as money from "~~/shared/utils/money";
 import * as sectionStates from "../../utils/section-state";
 import * as domainMetrics from "../../../shared/utils/domain-metrics";
 
@@ -87,8 +87,8 @@ async function render() {
       modules: {
         vue: sfcVue,
         "~/utils/audit-results": auditResults,
-        "~/utils/detail-format": detailFormat,
-        "~/utils/money": money,
+        "~~/shared/utils/detail-format": detailFormat,
+        "~~/shared/utils/money": money,
         "~/utils/section-state": sectionStates,
         "~~/shared/utils/domain-metrics": domainMetrics,
       },

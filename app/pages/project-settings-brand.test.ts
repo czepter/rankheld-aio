@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import * as brandRuleExplain from "../utils/brand-rule-explain";
-import * as localeTagUtils from "../utils/locale-tag";
+import * as localeTagUtils from "~~/shared/utils/locale-tag";
 import * as sectionStateUtils from "../utils/section-state";
 import * as brandMatch from "../../shared/utils/brand-match";
 import type {
@@ -74,7 +74,7 @@ async function mount(
   const modules = {
     "@vueuse/core": { useDebounceFn: (run: () => void) => run },
     "~/utils/brand-rule-explain": brandRuleExplain,
-    "~/utils/locale-tag": localeTagUtils,
+    "~~/shared/utils/locale-tag": localeTagUtils,
     "~/utils/section-state": sectionStateUtils,
     "~~/shared/utils/brand-match": brandMatch,
   };

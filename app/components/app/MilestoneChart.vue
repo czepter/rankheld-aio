@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useElementSize } from "@vueuse/core";
-import { formatIsoDay } from "~/utils/detail-format";
+import { formatIsoDay } from "~~/shared/utils/detail-format";
 import { shortLevel } from "~/utils/milestones";
 import { formatAxisDay, tickIndexes, xTickCount } from "~/utils/rh-chart";
 import type {

@@ -7,7 +7,7 @@ import {
   formatIsoDay,
   formatPercentNumber,
   urlPath,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import { sitemapSourcesLabel } from "~/utils/sitemap-source";
 import { searchConsoleSent } from "~/utils/sitemap-search-console";
 

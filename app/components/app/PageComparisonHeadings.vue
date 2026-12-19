@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { PageComparisonDto } from "~~/shared/types/page-comparison";
-import { COLUMN_COLOR } from "~/utils/page-comparison-columns";
+import { COLUMN_COLOR } from "~~/shared/utils/page-comparison-columns";
 import {
   buildHeadingRows,
   markWords,
   OUTLINE_LIMIT,
-} from "~/utils/page-comparison-rows-overview";
+} from "~~/shared/utils/page-comparison-rows-overview";
 
 const props = defineProps<{ cmp: PageComparisonDto }>();
 
@@ -63,8 +63,12 @@ const missingLabel = computed(() =>
     >
       <div class="hidden md:block" aria-hidden="true" />
       <div v-for="outline in outlines" :key="outline.slot" class="min-w-0">
-        <div class="mb-1 flex items-center gap-2 text-[13px] font-medium md:hidden">
-          <AppPageComparisonSwatch :color="COLUMN_COLOR[outline.slot] ?? 'grey'" />
+        <div
+          class="mb-1 flex items-center gap-2 text-[13px] font-medium md:hidden"
+        >
+          <AppPageComparisonSwatch
+            :color="COLUMN_COLOR[outline.slot] ?? 'grey'"
+          />
           {{ outline.domain }}
         </div>
         <p v-if="!outline.read" class="text-[14.5px] text-fg-3">–</p>
@@ -75,7 +79,9 @@ const missingLabel = computed(() =>
             class="flex items-baseline gap-2.5 py-1.5 text-[13.5px] [overflow-wrap:anywhere]"
             :class="INDENT[entry.level]"
           >
-            <span class="w-5 shrink-0 font-mono text-[11px] font-medium text-fg-3">
+            <span
+              class="w-5 shrink-0 font-mono text-[11px] font-medium text-fg-3"
+            >
               H{{ entry.level }}
             </span>
             <span>
@@ -83,7 +89,8 @@ const missingLabel = computed(() =>
                 <mark
                   v-if="part.marked"
                   class="rounded-[3px] bg-blue/20 px-0.5 text-inherit"
-                >{{ part.text }}</mark>
+                  >{{ part.text }}</mark
+                >
                 <template v-else>{{ part.text }}</template>
               </template>
             </span>

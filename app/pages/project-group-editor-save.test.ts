@@ -81,7 +81,7 @@ const PAGES = [
 /* Imports the scripts only need once something renders. */
 const unused = Object.fromEntries(
   [
-    "~/utils/detail-format",
+    "~~/shared/utils/detail-format",
     "~/utils/detail-trend",
     "~/utils/keyword-detail-model",
     "~/utils/kpi-select",

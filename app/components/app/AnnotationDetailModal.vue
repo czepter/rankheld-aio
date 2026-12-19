@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatIsoDay } from "~/utils/detail-format";
+import { formatIsoDay } from "~~/shared/utils/detail-format";
 
 export type AnnotationDetail = {
   id: string;

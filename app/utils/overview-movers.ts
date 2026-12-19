@@ -1,6 +1,6 @@
 import type { MoverRow, MoverSource } from "~~/shared/types/movers";
 import { displayProjectRelativeUrl } from "./prototype-format";
-import { deltaTone, type DeltaTone } from "./rh-delta";
+import { deltaTone, type DeltaTone } from "~~/shared/utils/rh-delta";
 
 export const OVERVIEW_MOVERS_PER_LIST = 5;
 

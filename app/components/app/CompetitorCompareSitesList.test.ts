@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import * as detailFormat from "../../utils/detail-format";
+import * as detailFormat from "~~/shared/utils/detail-format";
 import { loadSfc, renderToString, vue } from "../../test/load-sfc";
 
 const source = readFileSync(
@@ -47,7 +47,7 @@ describe("CompetitorCompareSitesList", () => {
     const List = await loadSfc(
       "app/components/app/CompetitorCompareSitesList.vue",
       {
-        modules: { "~/utils/detail-format": detailFormat },
+        modules: { "~~/shared/utils/detail-format": detailFormat },
         globals: { useLocalePath: () => (path: string) => path },
         render: true,
       },

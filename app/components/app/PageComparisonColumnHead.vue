@@ -2,7 +2,7 @@
 import {
   COLUMN_BORDER_CLASS,
   type ColumnModel,
-} from "~/utils/page-comparison-columns";
+} from "~~/shared/utils/page-comparison-columns";
 
 defineProps<{ column: ColumnModel; running?: boolean }>();
 </script>
@@ -24,7 +24,9 @@ defineProps<{ column: ColumnModel; running?: boolean }>();
     >
       {{ column.path }}
     </p>
-    <div class="mt-1.5 flex flex-wrap max-md:mt-0 items-baseline gap-x-2 text-[13px] text-fg-2">
+    <div
+      class="mt-1.5 flex flex-wrap max-md:mt-0 items-baseline gap-x-2 text-[13px] text-fg-2"
+    >
       <span class="text-[26px] leading-none font-medium text-fg">
         {{ column.scoreText }}
       </span>
