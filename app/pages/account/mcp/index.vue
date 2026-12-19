@@ -83,6 +83,7 @@ type ConnectedClient = {
   clientName: string;
   verifiedOrigin: string | null;
   scope: string;
+  editableScopes: string[];
   createdAt: string;
 };
 
@@ -283,13 +284,23 @@ const revokeConsent = async (id: number) => {
                 }}
               </p>
             </div>
-            <Button
-              variant="outline"
-              :loading="revokingId === consent.id"
-              @click="revokeConsent(consent.id)"
-            >
-              {{ $t("account.mcp.revoke") }}
-            </Button>
+            <div class="flex shrink-0 items-center gap-2">
+              <AppMcpConsentScopesDialog
+                v-if="consent.editableScopes.length > 1"
+                :consent-id="consent.id"
+                :client-name="consent.clientName"
+                :scope="consent.scope"
+                :editable-scopes="consent.editableScopes"
+                @saved="refreshConsents()"
+              />
+              <Button
+                variant="outline"
+                :loading="revokingId === consent.id"
+                @click="revokeConsent(consent.id)"
+              >
+                {{ $t("account.mcp.revoke") }}
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>

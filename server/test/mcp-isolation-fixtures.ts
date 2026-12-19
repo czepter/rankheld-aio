@@ -132,6 +132,16 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
       urls: ["https://isolation-probe.example/page"],
     }),
   },
+  rankheld_get_bing_performance: {
+    input: (ids) => ({ project_cuid: ids.project, dimension: "query" }),
+  },
+  rankheld_get_bing_crawl: { input: onlyProject },
+  rankheld_submit_urls_bing: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      urls: ["https://isolation-probe.example/page"],
+    }),
+  },
   rankheld_set_keyword_target_page: {
     input: (ids) => ({
       project_cuid: ids.project,

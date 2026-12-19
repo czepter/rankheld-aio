@@ -54,6 +54,26 @@ export function syncEventMessage(row: {
         params: { days, landingPageRows },
       };
     }
+    case "bing-sync-complete":
+    case "bing-sync-failed": {
+      const datasets = metadata.datasets;
+      if (!datasets || typeof datasets !== "object") return null;
+      let rows = 0;
+      let failedDatasets = 0;
+      for (const value of Object.values(datasets as Record<string, unknown>)) {
+        if (!value || typeof value !== "object") continue;
+        const entry = value as { status?: unknown; rows?: unknown };
+        if (typeof entry.rows === "number") rows += entry.rows;
+        if (entry.status === "failed") failedDatasets += 1;
+      }
+      return {
+        code:
+          row.type === "bing-sync-complete"
+            ? "bing_sync_done"
+            : "bing_sync_failed",
+        params: { rows, failedDatasets },
+      };
+    }
     case "error": {
       const { message } = metadata;
       return {

@@ -81,6 +81,7 @@ describe("logger redaction", () => {
       {
         BETTER_AUTH_SECRET: SECRET,
         GSC_TOKEN_ENC_KEY: SECRET,
+        BING_CLIENT_SECRET: SECRET,
         DATAFORSEO_PASSWORD: SECRET,
         DATABASE_URL: SECRET,
       },
@@ -110,6 +111,17 @@ describe("logger redaction", () => {
     expect(written).toContain("[REDACTED]@");
     // The host survives, because without it the line is useless.
     expect(written).toContain("redis.internal");
+  });
+
+  it("redacts a Bing access token in a header object and in the message", () => {
+    const { logger, output } = capture();
+
+    logger.warn(
+      { headers: { authorization: `Bearer ${SECRET}` } },
+      `Bing call failed with Authorization: Bearer ${SECRET}`,
+    );
+
+    expect(output()).not.toContain(SECRET);
   });
 
   it("strips bearer tokens out of the message", () => {

@@ -48,6 +48,31 @@ describe("syncEventMessage", () => {
     });
   });
 
+  it("sums the rows of a Bing sync and counts its failed datasets", () => {
+    const datasets = {
+      traffic: { status: "ok", rows: 100 },
+      queries: { status: "ok", rows: 40 },
+      crawl: { status: "failed", rows: 0 },
+    };
+    expect(
+      syncEventMessage(row("bing-sync-complete", { kind: "manual", datasets })),
+    ).toEqual({
+      code: "bing_sync_done",
+      params: { rows: 140, failedDatasets: 1 },
+    });
+    expect(
+      syncEventMessage(
+        row("bing-sync-failed", {
+          kind: "scheduled",
+          datasets: { traffic: { status: "failed", rows: 0 } },
+        }),
+      ),
+    ).toEqual({
+      code: "bing_sync_failed",
+      params: { rows: 0, failedDatasets: 1 },
+    });
+  });
+
   it("keeps the message of an error", () => {
     expect(
       syncEventMessage(row("error", { message: "Backfill failed: x" })),
@@ -66,6 +91,8 @@ describe("syncEventMessage", () => {
     ["gsc-backfill-complete", { total_rows_written: 1 }],
     ["gsc-incremental-complete", {}],
     ["ga-backfill-complete", { daily_rows: 1 }],
+    ["bing-sync-complete", null],
+    ["bing-sync-failed", { kind: "manual" }],
     ["error", null],
     ["page-discovery", { count_new: 1 }],
   ])("has no code for %s with %o", (type, metadata) => {

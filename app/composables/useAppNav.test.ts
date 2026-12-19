@@ -39,6 +39,8 @@ type Scenario = {
   locale?: LocaleCode;
   /** "keys" makes `t` return `§<key>`, so any literal label stands out. */
   mode?: "keys" | "real";
+  /** A Bing site is connected to the project. */
+  bing?: boolean;
 };
 
 /**
@@ -70,6 +72,9 @@ function setup(scenario: Scenario) {
   );
   vi.stubGlobal("useAuth", () => ({ isAdmin: ref(!!scenario.admin) }));
   vi.stubGlobal("useI18n", () => ({ t, locale }));
+  vi.stubGlobal("useBingStatus", () => ({
+    connected: ref(!!scenario.bing),
+  }));
 
   const nav = useAppNav();
   return { nav, locale, requested };
@@ -88,6 +93,7 @@ function readAll(nav: ReturnType<typeof useAppNav>) {
 const contexts: Scenario[] = [
   { path: "/project/p/annotations", project: "p", admin: true },
   { path: "/project/p/annotations", project: "p", admin: false },
+  { path: "/project/p/annotations", project: "p", bing: true },
   { path: "/dashboard", admin: true },
   { path: "/dashboard", admin: false },
 ];
@@ -206,7 +212,7 @@ describe("useAppNav German output", () => {
         ],
       },
       {
-        "Search Console": [
+        "Search Performance": [
           ["Übersicht", "/project/p/search-console"],
           ["Suchanfragen", "/project/p/search-console/queries"],
           ["Seiten", "/project/p/search-console/pages"],
@@ -245,6 +251,7 @@ describe("useAppNav German output", () => {
       },
       ["Analytics", "/project/p/analytics"],
       ["Notizen", "/project/p/annotations"],
+      ["Erfolge", "/project/p/milestones"],
       ["Einstellungen", "/project/p/settings"],
     ]);
   });
@@ -305,6 +312,59 @@ describe("useAppNav Maßnahmen entry", () => {
   });
 });
 
+describe("useAppNav Bing block", () => {
+  const group = (scenario: Partial<Scenario>) => {
+    const { nav } = setup({
+      path: "/project/p",
+      project: "p",
+      mode: "real",
+      ...scenario,
+    });
+    const entry = nav.projectNav.value.find(
+      (candidate) =>
+        candidate.kind === "group" && candidate.key === "searchConsole",
+    );
+    if (entry?.kind !== "group") throw new Error("no Search Performance group");
+    return entry;
+  };
+
+  it("keeps the group as it was without a Bing site", () => {
+    expect(group({}).items.map((item) => item.label)).toEqual([
+      "Übersicht",
+      "Suchanfragen",
+      "Seiten",
+      "Keyword-Gruppen",
+    ]);
+  });
+
+  it("adds Crawl & Index, URL-Einreichung and Backlinks under a Bing sub-heading", () => {
+    const items = group({ bing: true }).items;
+
+    expect(items.map((item) => [item.label, item.to])).toEqual([
+      ["Übersicht", "/project/p/search-console"],
+      ["Suchanfragen", "/project/p/search-console/queries"],
+      ["Seiten", "/project/p/search-console/pages"],
+      ["Keyword-Gruppen", "/project/p/search-console/groups"],
+      ["Crawl & Index", "/project/p/search-console/crawl"],
+      ["URL-Einreichung", "/project/p/search-console/submit"],
+      ["Backlinks", "/project/p/search-console/backlinks"],
+    ]);
+    expect(
+      items.filter((item) => item.heading).map((item) => item.label),
+    ).toEqual(["Crawl & Index"]);
+    expect(items.find((item) => item.heading)?.heading).toBe("Bing");
+  });
+
+  it("opens the group on the Bing pages", () => {
+    const { nav } = setup({
+      path: "/project/p/search-console/crawl",
+      project: "p",
+      bing: true,
+    });
+    expect(nav.currentGroupKey.value).toBe("searchConsole");
+  });
+});
+
 describe("useAppNav Striking Distance route", () => {
   const at = (path: string) => setup({ path, project: "p", mode: "real" }).nav;
 
@@ -344,12 +404,13 @@ describe("useAppNav follows the locale", () => {
     expect(labels()).toEqual([
       "Overview",
       "Actions",
-      "Search Console",
+      "Search Performance",
       "SERP Tracking",
       "Research",
       "OnPage",
       "Analytics",
       "Notes",
+      "Milestones",
       "Settings",
     ]);
     const overview = nav.projectNav.value[0]!;

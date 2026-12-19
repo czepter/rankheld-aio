@@ -236,6 +236,46 @@ export async function revokeRefreshTokensForClientAndUser(
     );
 }
 
+/**
+ * Sets the scope of one active consent of this user and of the refresh tokens
+ * the client holds under it, so a refresh hands out the edited rights. Rotated
+ * tokens are spent and stay as they were.
+ */
+export async function updateActiveConsentScope(
+  consentId: number,
+  userId: string,
+  scope: string,
+): Promise<McpOauthConsentRow | null> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(mcpOauthConsents)
+      .set({ scope })
+      .where(
+        and(
+          eq(mcpOauthConsents.id, consentId),
+          eq(mcpOauthConsents.userId, userId),
+          isNull(mcpOauthConsents.revokedAt),
+        ),
+      )
+      .returning();
+    const consent = rows[0];
+    if (!consent) return null;
+    await tx
+      .update(mcpOauthRefreshTokens)
+      .set({ scope })
+      .where(
+        and(
+          eq(mcpOauthRefreshTokens.clientId, consent.clientId),
+          eq(mcpOauthRefreshTokens.userId, userId),
+          eq(mcpOauthRefreshTokens.resource, consent.resource),
+          isNull(mcpOauthRefreshTokens.revokedAt),
+          isNull(mcpOauthRefreshTokens.rotatedAt),
+        ),
+      );
+    return consent;
+  });
+}
+
 /** Revokes every consent and refresh token a user holds, across all clients. */
 export async function revokeAllForUser(
   userId: string,
@@ -266,6 +306,7 @@ export async function revokeAllForUser(
 export type ActiveConsentWithClientInfoRow = McpOauthConsentRow & {
   clientName: string;
   verifiedOrigin: string | null;
+  clientScope: string;
 };
 
 export async function listActiveConsentsForUser(
@@ -282,6 +323,7 @@ export async function listActiveConsentsForUser(
       revokedAt: mcpOauthConsents.revokedAt,
       clientName: mcpOauthClients.clientName,
       verifiedOrigin: mcpOauthClients.verifiedOrigin,
+      clientScope: mcpOauthClients.scope,
     })
     .from(mcpOauthConsents)
     .innerJoin(

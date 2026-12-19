@@ -7,10 +7,13 @@ import type { Cron as CronSchedule } from "croner";
 import { Cron } from "croner";
 import {
   listAllProjects,
+  listBingSitesForSync,
   listGaPropertiesForSync,
   listGscPropertiesWithConnection,
 } from "#server/services/scheduling/fanout";
 import { queues } from "../queues";
+import { pruneAllAbandonedBingConnections } from "#server/services/bing/prune";
+import { enqueueBingSync } from "#server/utils/bing-sync";
 import { gscSiteHealthJobId } from "#server/services/gsc/site-health-job";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 import { componentLogger } from "#server/infra/logger";
@@ -43,6 +46,9 @@ const WEEKLY_RANKING_SUMMARY_CRON = "0 7 * * 1";
 // 04:30 UTC: analytics numbers for the previous day are mostly complete by
 // then, and the search opportunities job (RANKH-66, 06:50) reads the result.
 const GA_INCREMENTAL_CRON = "30 4 * * *";
+// 04:15 UTC: Bing publishes its weekly numbers during the week; this is the
+// quiet slot between the 04:00 SERP dispatch and the 04:30 analytics sync.
+export const BING_SYNC_CRON = "15 4 * * *";
 // 06:50 UTC: after the analytics sync (04:30), the ranking alerts (06:15) and
 // the recommendations (06:40), so the ranking reads fully synced data.
 const SEARCH_OPPORTUNITIES_CRON = "50 6 * * *";
@@ -1251,6 +1257,80 @@ export async function scheduleGaIncremental() {
         eventType: "failed",
         taskName: "ga-incremental",
         cronExpression: GA_INCREMENTAL_CRON,
+        triggeredBy: "daily-cron",
+        status: "failure",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  log.info("schedule registered");
+  return cron;
+}
+
+/**
+ * Nightly Bing Webmaster sync: one job per connected site. A site whose
+ * connection needs the user to reconnect is skipped, as every call would only
+ * fail again. Consents that never got a site are pruned first.
+ */
+export async function scheduleBingSync() {
+  const log = scheduleLogger("bing-sync", BING_SYNC_CRON);
+
+  const cron = new Cron(BING_SYNC_CRON, async () => {
+    log.info("cron trigger fired");
+    await recordWorkerTaskEvent({
+      source: "cron",
+      eventType: "scheduled",
+      taskName: "bing-sync",
+      cronExpression: BING_SYNC_CRON,
+      triggeredBy: "daily-cron",
+      status: "running",
+    });
+
+    try {
+      try {
+        await pruneAllAbandonedBingConnections();
+      } catch (error) {
+        log.error({ err: error }, "could not prune abandoned Bing connections");
+      }
+
+      const { sites, skipped } = await listBingSitesForSync();
+      let queued = 0;
+      let failed = 0;
+
+      for (const site of sites) {
+        try {
+          await enqueueBingSync({
+            projectId: site.projectId,
+            siteId: site.id,
+            trigger: "scheduled",
+          });
+          queued++;
+        } catch (error) {
+          log.error(
+            { err: error, siteId: site.id },
+            "failed to queue fan-out job",
+          );
+          failed++;
+        }
+      }
+
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "completed",
+        taskName: "bing-sync",
+        cronExpression: BING_SYNC_CRON,
+        triggeredBy: "daily-cron",
+        status: failed > 0 ? "failure" : "success",
+        summary: { sites: sites.length + skipped, queued, skipped, failed },
+      });
+    } catch (error) {
+      log.error({ err: error }, "cron trigger failed");
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "failed",
+        taskName: "bing-sync",
+        cronExpression: BING_SYNC_CRON,
         triggeredBy: "daily-cron",
         status: "failure",
         errorMessage: error instanceof Error ? error.message : String(error),

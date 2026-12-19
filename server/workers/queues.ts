@@ -113,6 +113,19 @@ const QUEUE_DEFINITIONS = {
     },
   },
   gaIncremental: { name: "ga-incremental", jobOptions: {} },
+  /**
+   * Bing Webmaster sync. The API has no date windows, so one job is both the
+   * first fetch and the nightly one. Bing throttles per user, so a retry
+   * starts after a minute rather than 5s.
+   */
+  bingSync: {
+    name: "bing-sync",
+    jobOptions: {
+      backoff: { type: "exponential", delay: 60_000 },
+      removeOnComplete: { age: 7 * DAY, count: 100 },
+      removeOnFail: { age: 30 * DAY, count: 100 },
+    },
+  },
   gscFreshnessProbe: { name: "gsc-freshness-probe", jobOptions: {} },
   gscIncremental: { name: "gsc-incremental", jobOptions: {} },
   /**
@@ -446,6 +459,7 @@ export const processorConfig = {
   gscIncremental: { concurrency: 4, name: "gsc-incremental-processor" },
   gaBackfill: { concurrency: 1, name: "ga-backfill-processor" },
   gaIncremental: { concurrency: 2, name: "ga-incremental-processor" },
+  bingSync: { concurrency: 2, name: "bing-sync-processor" },
   gscSiteHealth: { concurrency: 2, name: "gsc-site-health-processor" },
   pageStatusCheck: { concurrency: 4, name: "page-status-processor" },
   unassignedKeywordDerive: {

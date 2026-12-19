@@ -8,6 +8,9 @@ const pageDiscoveryAddMock = vi.fn();
 const gscFreshnessProbeAddMock = vi.fn();
 const gscIncrementalAddMock = vi.fn();
 const recordWorkerTaskEventMock = vi.fn(async () => true);
+const bingSyncAddMock = vi.fn();
+const listBingSitesMock = vi.fn();
+const pruneBingMock = vi.fn();
 
 vi.mock("croner", () => ({
   Cron: function Cron(pattern: string, callback: () => Promise<void>) {
@@ -40,10 +43,19 @@ vi.mock("../queues", () => ({
     pageDiscovery: {
       add: pageDiscoveryAddMock,
     },
+    bingSync: { add: bingSyncAddMock },
     renderingDetect: { add: vi.fn() },
     cwvScheduled: { add: vi.fn() },
     t2Derive: { add: vi.fn() },
   },
+}));
+
+vi.mock("#server/repositories/bing-site.repo", () => ({
+  listAllWithConnection: listBingSitesMock,
+}));
+
+vi.mock("#server/services/bing/prune", () => ({
+  pruneAllAbandonedBingConnections: pruneBingMock,
 }));
 
 vi.mock("#server/services/observability/worker-task-audit", () => ({
@@ -231,6 +243,124 @@ describe("cron scheduler fan-out item failures", () => {
       expect.objectContaining({
         status: "success",
         summary: { properties: 2, queued: 2, skipped: 0, failed: 0 },
+      }),
+    );
+  });
+});
+
+describe("Bing sync schedule", () => {
+  beforeEach(() => {
+    cronPattern = null;
+    cronCallback = null;
+    vi.clearAllMocks();
+    pruneBingMock.mockResolvedValue(0);
+    bingSyncAddMock.mockResolvedValue(undefined);
+    listBingSitesMock.mockResolvedValue([
+      {
+        site: { id: 1, projectId: 100 },
+        connection: { reauthRequiredAt: null },
+      },
+      {
+        site: { id: 2, projectId: 101 },
+        connection: { reauthRequiredAt: new Date() },
+      },
+      { site: { id: 3, projectId: 102 }, connection: null },
+      {
+        site: { id: 4, projectId: 103 },
+        connection: { reauthRequiredAt: null },
+      },
+    ]);
+  });
+
+  it("runs at 04:15, in a slot no other schedule uses", async () => {
+    const { scheduleBingSync, BING_SYNC_CRON } =
+      await import("./cron-scheduler");
+    await scheduleBingSync();
+
+    expect(cronPattern).toBe("15 4 * * *");
+    expect(BING_SYNC_CRON).toBe("15 4 * * *");
+    const source = (await import("node:fs")).readFileSync(
+      new URL("./cron-scheduler.ts", import.meta.url),
+      "utf8",
+    );
+    expect(source.match(/= "15 4 \* \* \*"/g)).toHaveLength(1);
+  });
+
+  it("queues one job per usable site and skips the ones that need the user", async () => {
+    const { scheduleBingSync } = await import("./cron-scheduler");
+    await scheduleBingSync();
+    await cronCallback?.();
+
+    expect(pruneBingMock).toHaveBeenCalledTimes(1);
+    expect(bingSyncAddMock).toHaveBeenCalledTimes(2);
+    expect(bingSyncAddMock).toHaveBeenCalledWith(
+      "1-sync",
+      { projectId: 100, siteId: 1, trigger: "scheduled" },
+      expect.objectContaining({ priority: 10 }),
+    );
+    expect(bingSyncAddMock.mock.calls.map((call) => call[2].jobId)).toEqual([
+      expect.stringMatching(/^bing-sync-1-\d{8}$/),
+      expect.stringMatching(/^bing-sync-4-\d{8}$/),
+    ]);
+    expect(recordWorkerTaskEventMock).toHaveBeenNthCalledWith(1, {
+      source: "cron",
+      eventType: "scheduled",
+      taskName: "bing-sync",
+      cronExpression: "15 4 * * *",
+      triggeredBy: "daily-cron",
+      status: "running",
+    });
+    expect(recordWorkerTaskEventMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        eventType: "completed",
+        taskName: "bing-sync",
+        status: "success",
+        summary: { sites: 4, queued: 2, skipped: 2, failed: 0 },
+      }),
+    );
+  });
+
+  it("reports the run as failed when a site cannot be queued, and still queues the rest", async () => {
+    bingSyncAddMock
+      .mockRejectedValueOnce(new Error("redis connection lost"))
+      .mockResolvedValueOnce(undefined);
+
+    const { scheduleBingSync } = await import("./cron-scheduler");
+    await scheduleBingSync();
+    await cronCallback?.();
+
+    expect(bingSyncAddMock).toHaveBeenCalledTimes(2);
+    expect(recordWorkerTaskEventMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        status: "failure",
+        summary: { sites: 4, queued: 1, skipped: 2, failed: 1 },
+      }),
+    );
+  });
+
+  it("still queues the syncs when pruning abandoned consents fails", async () => {
+    pruneBingMock.mockRejectedValue(new Error("db down"));
+
+    const { scheduleBingSync } = await import("./cron-scheduler");
+    await scheduleBingSync();
+    await cronCallback?.();
+
+    expect(bingSyncAddMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("records a failed run when the sites cannot be listed", async () => {
+    listBingSitesMock.mockRejectedValue(new Error("db down"));
+
+    const { scheduleBingSync } = await import("./cron-scheduler");
+    await scheduleBingSync();
+    await cronCallback?.();
+
+    expect(bingSyncAddMock).not.toHaveBeenCalled();
+    expect(recordWorkerTaskEventMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        eventType: "failed",
+        taskName: "bing-sync",
+        errorMessage: "db down",
       }),
     );
   });

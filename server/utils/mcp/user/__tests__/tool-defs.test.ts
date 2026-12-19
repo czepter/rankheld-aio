@@ -147,6 +147,12 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
       urls: ["https://example.com/a"],
     },
     rankheld_get_indexnow_status: { project_cuid: "p1" },
+    rankheld_get_bing_performance: { project_cuid: "p1", dimension: "query" },
+    rankheld_get_bing_crawl: { project_cuid: "p1" },
+    rankheld_submit_urls_bing: {
+      project_cuid: "p1",
+      urls: ["https://example.com/a"],
+    },
     rankheld_set_keyword_target_page: {
       project_cuid: "p1",
       target_page_cuid: "t1",
@@ -188,6 +194,9 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_get_url_inspections: "rankheld:project:read",
     rankheld_submit_indexnow: "rankheld:indexing:write",
     rankheld_get_indexnow_status: "rankheld:project:read",
+    rankheld_get_bing_performance: "rankheld:project:read",
+    rankheld_get_bing_crawl: "rankheld:project:read",
+    rankheld_submit_urls_bing: "rankheld:indexing:write",
   };
 
   it.each(RANKHELD_USER_TOOL_DEFS.map((def) => [def.name, def] as const))(

@@ -1,3 +1,5 @@
+import * as bingSiteRepo from "#server/repositories/bing-site.repo";
+import { gateOfBingSite } from "#server/services/bing/status";
 import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as projectRepo from "#server/repositories/project.repo";
@@ -28,4 +30,16 @@ export async function listAllProjects() {
 /** Every connected Google Analytics property with its connection. */
 export async function listGaPropertiesForSync() {
   return analyticsSourceRepo.listActiveWithConnection();
+}
+
+/**
+ * Every Bing site whose connection can be used (`sites`), and how many were
+ * left out (`skipped`): a connection that needs the user would only fail again.
+ */
+export async function listBingSitesForSync() {
+  const rows = await bingSiteRepo.listAllWithConnection();
+  const sites = rows
+    .filter((row) => gateOfBingSite(row) === "ok")
+    .map((row) => row.site);
+  return { sites, skipped: rows.length - sites.length };
 }

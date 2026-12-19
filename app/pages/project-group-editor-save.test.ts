@@ -9,6 +9,10 @@ import * as groupDetail from "../utils/group-detail-model";
 import * as ruleRows from "../utils/rule-rows";
 import { serpGroupRuleTree } from "../utils/serp-group-rule-tree";
 import { useRuleDrawer } from "../composables/useRuleDrawer";
+import * as bingSection from "../utils/bing-section";
+import * as rhChart from "../utils/rh-chart";
+import * as groupSource from "../utils/group-source-view";
+import * as performanceMerge from "../utils/search-performance-merge";
 import { loadSfc, vue } from "../test/load-sfc";
 
 type Ref<T> = { value: T };
@@ -135,6 +139,10 @@ async function openPage(page: (typeof PAGES)[number]) {
         withAsyncContext: (run: () => unknown) => [run(), () => {}],
       },
       "~/utils/group-detail-model": groupDetail,
+      "~/utils/bing-section": bingSection,
+      "~/utils/rh-chart": rhChart,
+      "~/utils/group-source-view": groupSource,
+      "~/utils/search-performance-merge": performanceMerge,
       "~/utils/rule-rows": ruleRows,
       "~/utils/serp-group-rule-tree": { serpGroupRuleTree },
       "~/utils/project-performance-filters": {
@@ -159,6 +167,15 @@ async function openPage(page: (typeof PAGES)[number]) {
         path: "/",
       }),
       useRuleDrawer,
+      /* Without a Bing site: the page as it was. */
+      useSearchPerformanceSource: () => ({
+        source: vue.ref("google"),
+        available: vue.ref(false),
+        includeGoogle: vue.ref(true),
+        includeBing: vue.ref(false),
+        needsReconnect: vue.ref(false),
+        status: vue.ref(null),
+      }),
       $fetch,
     },
   })) as unknown as {

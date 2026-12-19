@@ -1,7 +1,7 @@
 import type { ApiKeyGrant } from "#server/services/mcp/api-keys";
 import { MCP_API_KEY_PREFIX } from "~~/shared/utils/mcp-api-keys";
 
-import type { McpScope } from "./metadata";
+import { scopesForResourcePath, type McpScope } from "./metadata";
 import type { McpOAuthStore, McpTokenIssuerOptions } from "./oauth";
 import { parseScopes } from "./scope";
 import { verifyMcpAccessToken } from "./token";
@@ -112,14 +112,21 @@ export async function requireMcpBearerAuth(
       );
     }
 
-    // A consent replaced by a narrower one takes effect on tokens that were
-    // issued (or are refreshed) under the old one.
-    const consented = new Set(parseScopes(consent.scope));
+    // The consent is the source of truth for what the client may do, not the
+    // scope the token was signed with: editing it takes effect on tokens that
+    // are already out, narrower or wider. Only scopes the resource can carry
+    // count, so an operator scope never rides on a user token.
+    const resourceScopes: readonly string[] = scopesForResourcePath(
+      new URL(tokenOptions.audience).pathname,
+    );
+    const consentedScopes = parseScopes(consent.scope).filter((scope) =>
+      resourceScopes.includes(scope),
+    );
 
     return {
       userId: claims.sub,
       clientId: claims.client_id,
-      scopes: parseScopes(claims.scope).filter((scope) => consented.has(scope)),
+      scopes: consentedScopes,
       resource: tokenOptions.audience,
       tokenId: claims.jti,
     };

@@ -28,6 +28,7 @@ describe("AppSidebar one-level nav", () => {
       "nav.groups.onpage",
       "nav.dashboard.analytics",
       "nav.groups.annotations",
+      "nav.groups.milestones",
       "nav.bottom.projectSettings",
     ].map((key) => source.indexOf(`t("${key}")`));
 
@@ -72,6 +73,19 @@ describe("AppSidebar one-level nav", () => {
     expect(source.indexOf("nav.dashboard.strikingDistance")).toBeLessThan(
       source.indexOf('key: "searchConsole"'),
     );
+  });
+
+  it("shows the Bing pages under a sub-heading, only for a connected Bing site", () => {
+    for (const path of [
+      "/search-console/crawl",
+      "/search-console/submit",
+      "/search-console/backlinks",
+    ]) {
+      expect(source).toContain(path);
+    }
+    expect(source).toContain("bingConnected.value");
+    expect(source).toContain('heading: t("nav.searchConsole.bing")');
+    expect(sidebar).toContain("item.heading");
   });
 
   it("links Maßnahmen after Übersicht and feeds its badge from the count route", () => {

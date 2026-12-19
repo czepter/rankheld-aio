@@ -722,14 +722,14 @@ const indexFacts = computed<RhFact[]>(() => {
     />
     <template v-else-if="page && data">
       <nav
-        class="mb-[22px] flex gap-5 overflow-x-auto border-b border-line text-sm"
+        class="mb-[22px] flex gap-5 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-line)] text-sm"
         :aria-label="title"
       >
         <NuxtLink
           v-for="item in tabs"
           :key="item.key"
           :to="{ query: tabQuery(item.key) }"
-          class="-mb-px border-b-2 px-1 py-2.5 whitespace-nowrap"
+          class="border-b-2 px-1 py-2.5 whitespace-nowrap"
           :class="tabClass(tab === item.key)"
           :aria-current="tab === item.key ? 'page' : undefined"
         >

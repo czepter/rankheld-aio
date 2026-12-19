@@ -30,6 +30,8 @@ const props = withDefaults(
       ariaLabel?: string;
       clip?: boolean;
       sortable?: boolean;
+      /** Heading over the neighbouring columns of one source. */
+      group?: string;
     }>;
     rows: Array<Record<string, TableCellValue>>;
     state: SectionState;

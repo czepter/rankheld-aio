@@ -34,6 +34,14 @@ import {
 import { projectPagePath } from "~/utils/project-page-paths";
 import { queryLabel } from "~/utils/query-label";
 import { countRuleRows, ruleRows } from "~/utils/rule-rows";
+import type { BingGroupsResponse } from "~~/shared/types/bing";
+import { bingReadOutcome, bingWeeksRange } from "~/utils/bing-section";
+import {
+  bingGroupFacts,
+  bingNotice,
+  groupsView,
+} from "~/utils/group-source-view";
+import { formatAxisDay } from "~/utils/rh-chart";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 
 definePageMeta({ middleware: "auth", layout: "app" });
@@ -78,6 +86,107 @@ const queryList = useAsyncData(
     ),
 );
 await Promise.all([detailRequest, queryList]);
+
+/* Bing: this group's weekly figures, asked only when the source has Bing. */
+const {
+  source,
+  available: bingAvailable,
+  includeGoogle,
+  includeBing,
+  needsReconnect,
+  status: bingStatus,
+} = useSearchPerformanceSource(projectId);
+const bingQueryString = computed(
+  () =>
+    `${filterQueryString.value}&kind=query&groupId=${encodeURIComponent(groupId)}`,
+);
+const {
+  data: bingData,
+  status: bingRequest,
+  error: bingError,
+} = useAsyncData(
+  computed(
+    () =>
+      `project-bing-group:${projectId}:${groupId}:${bingQueryString.value}:${includeBing.value}`,
+  ),
+  () =>
+    includeBing.value
+      ? $fetch<BingGroupsResponse>(
+          `${base}/bing/groups?${bingQueryString.value}`,
+          { headers },
+        )
+      : Promise.resolve(null),
+  {
+    server: false,
+    lazy: true,
+    default: () => null,
+    watch: [includeBing, bingQueryString],
+  },
+);
+const bingOutcome = computed(() =>
+  bingData.value ? bingReadOutcome(bingData.value) : null,
+);
+const bingLoading = computed(
+  () =>
+    includeBing.value &&
+    !bingError.value &&
+    (bingRequest.value === "pending" || !bingData.value),
+);
+const view = computed(() =>
+  groupsView({
+    includeGoogle: includeGoogle.value,
+    includeBing: includeBing.value,
+    bingUsable: bingOutcome.value
+      ? bingOutcome.value.usable
+      : bingLoading.value,
+    bingOutcome: bingOutcome.value,
+  }),
+);
+const showsGoogle = computed(() => view.value !== "bing");
+const showsBing = computed(() => view.value !== "google");
+const bingNoticeKey = computed(() =>
+  bingNotice({
+    includeBing: includeBing.value,
+    requestFailed: !!bingError.value,
+    outcome: bingOutcome.value,
+  }),
+);
+const bingRow = computed(() =>
+  bingData.value?.connected ? (bingData.value.groups[0] ?? null) : null,
+);
+const bingWeeksText = computed(() => {
+  if (!bingData.value?.connected) return undefined;
+  const range = bingWeeksRange(bingData.value.weeks, locale.value);
+  return range
+    ? t("searchPerformance.bingWeeks", range)
+    : t("searchPerformance.bingMissing");
+});
+const bingFacts = computed(() =>
+  bingGroupFacts(
+    bingRow.value,
+    {
+      clicks: t("searchConsole.kpi.clicks"),
+      impressions: t("searchConsole.kpi.impressions"),
+      ctr: t("searchConsole.kpi.ctr"),
+      position: t("searchConsole.kpi.position"),
+      members: t("bing.groups.membersColumn"),
+    },
+    locale.value,
+    (matched, total) => t("bing.groups.members", { matched, total }),
+  ),
+);
+const reconnectDate = computed(() =>
+  bingStatus.value?.reauthRequiredAt
+    ? formatAxisDay(
+        bingStatus.value.reauthRequiredAt.slice(0, 10),
+        locale.value,
+      )
+    : "",
+);
+const reconnectHref = computed(
+  () =>
+    `/api/bing/oauth-start?projectCuid=${encodeURIComponent(projectId)}&returnTo=settings-bing`,
+);
 
 const detail = computed(() => detailRequest.data.value ?? null);
 const group = computed(() => detail.value?.group ?? null);
@@ -302,6 +411,7 @@ const saveGroup = (payload: {
         </RhChip>
       </template>
       <template #actions>
+        <AppSourceSwitch v-model="source" :available="bingAvailable" />
         <AppPrototypeDateRangeFilter
           :label="$t('detail.common.period')"
           :compare="performanceFilters.compare"
@@ -345,6 +455,33 @@ const saveGroup = (payload: {
       :link-label="$t('detail.group.backToList')"
     />
     <template v-else-if="detail && group">
+      <div
+        v-if="needsReconnect"
+        class="mb-[22px] flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-bg px-4 py-3"
+        data-bing-reauth
+      >
+        <p class="text-sm text-amber">
+          {{ $t("bing.gate.expired", { date: reconnectDate }) }}
+        </p>
+        <a
+          :href="reconnectHref"
+          class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10"
+        >
+          {{ $t("bing.reconnect") }}
+        </a>
+      </div>
+      <p
+        v-if="bingNoticeKey"
+        class="mb-[22px] text-sm text-fg-2"
+        role="status"
+        data-bing-notice
+      >
+        {{
+          bingNoticeKey === "failed"
+            ? $t("searchPerformance.bingFailed")
+            : $t(`bing.groups.hidden.${bingNoticeKey}`)
+        }}
+      </p>
       <AppDetailRuleDrawer v-model:open="drawerOpen">
         <AppKeywordGroupForm
           variant="drawer"
@@ -359,7 +496,7 @@ const saveGroup = (payload: {
       </AppDetailRuleDrawer>
 
       <p
-        v-if="detail.capped"
+        v-if="showsGoogle && detail.capped"
         class="mb-[22px] rounded-md bg-amber-bg px-4 py-2.5 text-[13.5px] text-amber"
       >
         {{
@@ -369,19 +506,21 @@ const saveGroup = (payload: {
         }}
       </p>
 
-      <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis">
-        <AppDetailChartCard
-          v-model:metric="chartMetric"
-          :metric-switch="metricSwitch"
-          :metrics="chartMetrics"
-          :start-date="performanceFilters.startDate"
-          :end-date="performanceFilters.endDate"
-          :marks="notes.marks.value"
-          :loading="busy"
-        />
-      </RhDetailKpiStrip>
+      <template v-if="showsGoogle">
+        <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis">
+          <AppDetailChartCard
+            v-model:metric="chartMetric"
+            :metric-switch="metricSwitch"
+            :metrics="chartMetrics"
+            :start-date="performanceFilters.startDate"
+            :end-date="performanceFilters.endDate"
+            :marks="notes.marks.value"
+            :loading="busy"
+          />
+        </RhDetailKpiStrip>
+      </template>
       <AppDetailState
-        v-if="!hasMembers"
+        v-if="showsGoogle && !hasMembers"
         kind="empty"
         :message="$t('detail.group.noQueries')"
       >
@@ -392,15 +531,36 @@ const saveGroup = (payload: {
 
       <div :class="DETAIL_SPLIT_CLASS">
         <AppGroupMemberTable
+          v-if="showsGoogle"
           :title="$t('detail.group.queriesTitle')"
           :name-label="$t('detail.group.query')"
           :empty-text="$t('detail.group.noQueries')"
           :rows="members"
         />
+        <RhRowList
+          v-else-if="showsBing"
+          :title="$t('searchPerformance.source.bing')"
+          :subtitle="bingWeeksText"
+        >
+          <RhFacts v-if="bingFacts.length > 0" :items="bingFacts" />
+          <p v-else class="py-2.5 text-sm text-fg-2">
+            {{ $t("bing.groups.noNumbers") }}
+          </p>
+        </RhRowList>
         <div class="min-w-0 space-y-[34px]">
+          <RhRowList
+            v-if="showsBing && showsGoogle"
+            :title="$t('searchPerformance.source.bing')"
+            :subtitle="bingWeeksText"
+          >
+            <RhFacts v-if="bingFacts.length > 0" :items="bingFacts" />
+            <p v-else class="py-2.5 text-sm text-fg-2">
+              {{ $t("bing.groups.noNumbers") }}
+            </p>
+          </RhRowList>
           <AppDetailRules :rows="rules" @edit="openForm" />
           <RhRowList
-            v-if="topPages.length > 0"
+            v-if="showsGoogle && topPages.length > 0"
             :title="$t('detail.group.topPages')"
           >
             <RhRow
@@ -419,7 +579,7 @@ const saveGroup = (payload: {
             />
           </RhRowList>
           <RhRowList
-            v-if="coverageFacts.length > 0"
+            v-if="showsGoogle && coverageFacts.length > 0"
             :title="$t('detail.group.coverage')"
           >
             <RhFacts :items="coverageFacts" />

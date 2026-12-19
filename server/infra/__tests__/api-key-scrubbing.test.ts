@@ -108,6 +108,23 @@ describe("API key scrubbing: error reports", () => {
     expect(serialized).toContain("rh_[REDACTED]");
     expect(serialized).not.toContain(SECRET_PART);
   });
+
+  it("redacts a Bing bearer token and client secret in an event", () => {
+    const bearer = "EwBwA8l6BAAUbDba3x2OMJElkF7gJ4z/VbCPEz0AAXyz1234567890abcdef";
+    const clientSecret = "bing-client-secret-Zk3~Qp9vL2mN8xR5tY7uW1aB4cD6eF";
+    const event = scrubEvent({
+      message: `Authorization: Bearer ${bearer}`,
+      request: { headers: { Authorization: `Bearer ${bearer}` } },
+      extra: {
+        BING_CLIENT_SECRET: clientSecret,
+        headers: { authorization: `Bearer ${bearer}` },
+      },
+    });
+
+    const serialized = JSON.stringify(event);
+    expect(serialized).not.toContain(bearer);
+    expect(serialized).not.toContain(clientSecret);
+  });
 });
 
 describe("API key scrubbing: MCP audit rows", () => {

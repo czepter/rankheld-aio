@@ -166,6 +166,14 @@ export function createPostgresMcpOAuthStore(): McpOAuthStore {
         revokedAt,
       );
     },
+    async updateConsentScope(consentId, userId, scope) {
+      const row = await mcpOauthRepo.updateActiveConsentScope(
+        consentId,
+        userId,
+        scope,
+      );
+      return row ? toConsentRecord(row) : null;
+    },
     async listActiveConsentsForUser(userId) {
       const rows = await mcpOauthRepo.listActiveConsentsForUser(userId);
       return rows as ConsentWithClientInfo[];

@@ -1,6 +1,12 @@
 import { db } from "#server/db";
 import {
   auditFindings,
+  bingConnections,
+  bingCrawlDaily,
+  bingPageWeekly,
+  bingQueryWeekly,
+  bingTrafficDaily,
+  projectBingSites,
   auditRuns,
   cwvRuns,
   dataforseoLanguages,
@@ -1393,4 +1399,126 @@ export async function makePageComparison(input: {
     );
   }
   return { ...comparison!, pages };
+}
+
+export async function makeBingConnection(input: {
+  userId: string;
+  accountEmail?: string;
+  scopes?: string[];
+  expiresAt?: Date;
+  reauthRequiredAt?: Date | null;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(bingConnections)
+    .values({
+      cuid: `test-bing-conn-${suffix}`,
+      userId: input.userId,
+      accountEmail: input.accountEmail ?? `bing-${suffix}@example.com`,
+      accessTokenEncrypted: "test-access",
+      refreshTokenEncrypted: "test-refresh",
+      scopes: input.scopes ?? ["webmaster.manage"],
+      expiresAt: input.expiresAt ?? new Date(FIXED_NOW.getTime() + 3_600_000),
+      reauthRequiredAt: input.reauthRequiredAt ?? null,
+    })
+    .returning({ id: bingConnections.id, cuid: bingConnections.cuid });
+  return row!;
+}
+
+export async function makeBingSite(input: {
+  projectId: number;
+  bingConnectionId?: number | null;
+  siteUrl?: string;
+  lastSyncAt?: Date | null;
+  lastSyncStatus?: typeof projectBingSites.$inferInsert.lastSyncStatus;
+  canSubmit?: boolean | null;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(projectBingSites)
+    .values({
+      cuid: `test-bing-site-${suffix}`,
+      projectId: input.projectId,
+      bingConnectionId: input.bingConnectionId ?? null,
+      siteUrl: input.siteUrl ?? "https://example.com/",
+      lastSyncAt: input.lastSyncAt ?? null,
+      lastSyncStatus: input.lastSyncStatus ?? null,
+      canSubmit: input.canSubmit ?? null,
+    })
+    .returning({ id: projectBingSites.id, cuid: projectBingSites.cuid });
+  return row!;
+}
+
+export async function makeBingQueryWeekly(input: {
+  siteId: number;
+  periodDate: string;
+  query: string;
+  clicks?: number;
+  impressions?: number;
+  avgClickPosition?: number | null;
+  avgImpressionPosition?: number | null;
+}) {
+  await db.insert(bingQueryWeekly).values({
+    projectBingSiteId: input.siteId,
+    periodDate: input.periodDate,
+    query: input.query,
+    clicks: input.clicks ?? 0,
+    impressions: input.impressions ?? 0,
+    avgClickPosition: input.avgClickPosition ?? null,
+    avgImpressionPosition: input.avgImpressionPosition ?? null,
+  });
+}
+
+export async function makeBingPageWeekly(input: {
+  siteId: number;
+  periodDate: string;
+  pageUrl: string;
+  pageId?: number | null;
+  clicks?: number;
+  impressions?: number;
+  avgClickPosition?: number | null;
+  avgImpressionPosition?: number | null;
+}) {
+  await db.insert(bingPageWeekly).values({
+    projectBingSiteId: input.siteId,
+    periodDate: input.periodDate,
+    pageUrl: input.pageUrl,
+    pageId: input.pageId ?? null,
+    clicks: input.clicks ?? 0,
+    impressions: input.impressions ?? 0,
+    avgClickPosition: input.avgClickPosition ?? null,
+    avgImpressionPosition: input.avgImpressionPosition ?? null,
+  });
+}
+
+export async function makeBingTrafficDaily(input: {
+  siteId: number;
+  date: string;
+  clicks?: number;
+  impressions?: number;
+}) {
+  await db.insert(bingTrafficDaily).values({
+    projectBingSiteId: input.siteId,
+    date: input.date,
+    clicks: input.clicks ?? 0,
+    impressions: input.impressions ?? 0,
+  });
+}
+
+export async function makeBingCrawlDaily(input: {
+  siteId: number;
+  date: string;
+  crawledPages?: number | null;
+  crawlErrors?: number | null;
+  inIndex?: number | null;
+  inLinks?: number | null;
+}) {
+  await db.insert(bingCrawlDaily).values({
+    projectBingSiteId: input.siteId,
+    date: input.date,
+    crawledPages: input.crawledPages ?? null,
+    crawlErrors: input.crawlErrors ?? null,
+    inIndex: input.inIndex ?? null,
+    inLinks: input.inLinks ?? null,
+  });
 }

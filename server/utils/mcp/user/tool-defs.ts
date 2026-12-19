@@ -44,6 +44,11 @@ import {
   rankheldSubmitIndexNowDef,
   rankheldGetIndexNowStatusDef,
 } from "./tools/indexnow";
+import {
+  rankheldGetBingPerformanceDef,
+  rankheldGetBingCrawlDef,
+  rankheldSubmitUrlsBingDef,
+} from "./tools/bing";
 
 export { userAuthFromCtx } from "./scope-guard";
 
@@ -78,7 +83,10 @@ export const RANKHELD_USER_TOOL_DEFS: UserToolDef<any>[] = [
   rankheldGetUrlInspectionsDef,
   rankheldSubmitIndexNowDef,
   rankheldGetIndexNowStatusDef,
+  rankheldGetBingPerformanceDef,
+  rankheldGetBingCrawlDef,
+  rankheldSubmitUrlsBingDef,
 ];
 
 export const RANKHELD_USER_MCP_INSTRUCTIONS =
-  "OAuth-authenticated Rankheld user MCP. Read tools list projects, analyze GSC/CWV performance, read daily SERP tracking history for a keyword, list the People-also-ask questions of tracked keywords, list tracked SERP keywords and search SERP locations, list own profiles, list sync events, read the Maßnahmen recommendations, read organic-search reports from the connected analytics source (Google Analytics, Matomo, Plausible or Umami), read pages ranked by search opportunity, read annotations/measures, and read what Google's URL inspections said about a page, for projects the user owns. Write tools (submit IndexNow, create/update annotation, set project context, set keyword target page, add SERP keywords, add/remove own profiles, fetch People-also-ask live, inspect URLs at Google) are destructive and return a confirmToken on first call; re-invoke with the token to execute.";
+  "OAuth-authenticated Rankheld user MCP. Read tools list projects, analyze GSC/CWV performance, read daily SERP tracking history for a keyword, list the People-also-ask questions of tracked keywords, list tracked SERP keywords and search SERP locations, list own profiles, list sync events, read the Maßnahmen recommendations, read organic-search reports from the connected analytics source (Google Analytics, Matomo, Plausible or Umami), read pages ranked by search opportunity, read annotations/measures, and read what Google's URL inspections said about a page, read Bing Webmaster search performance and crawl state, for projects the user owns. Write tools (submit IndexNow, create/update annotation, set project context, set keyword target page, add SERP keywords, add/remove own profiles, fetch People-also-ask live, inspect URLs at Google, submit URLs to Bing) are destructive and return a confirmToken on first call; re-invoke with the token to execute.";

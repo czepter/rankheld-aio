@@ -18,6 +18,12 @@ type Column = {
   clip?: boolean;
   /** `false` draws the heading as plain text, e.g. over checkboxes. */
   sortable?: boolean;
+  /**
+   * Columns of one group sit next to each other under a shared heading (one
+   * source of a combined list). A column without a group spans both header
+   * rows. Only read in the "rh" look.
+   */
+  group?: string;
 };
 
 type DataRow = Record<string, TableCellValue>;
@@ -44,6 +50,8 @@ const props = withDefaults(
     rowSortsLast?: (row: DataRow) => boolean;
     /** Rows answering true stay first in every sort state — for the viewer's own row, which is a reference point rather than an entry. */
     rowSortsFirst?: (row: DataRow) => boolean;
+    /** A row without a sort value stays last in both directions. */
+    nullsLast?: boolean;
     /** Sort applied on first render. */
     initialSort?: { columnKey: string; direction: SortDirection };
     /** The look of the list pages. Without it the table renders as before. */
@@ -126,6 +134,11 @@ const sortedRows = computed(() => {
     if (leftLast !== rightLast) return leftLast ? 1 : -1;
 
     const columnKey = sortState.value.columnKey;
+    if (columnKey && props.nullsLast) {
+      const leftMissing = sortValueFor(left.row, columnKey) == null;
+      const rightMissing = sortValueFor(right.row, columnKey) == null;
+      if (leftMissing !== rightMissing) return leftMissing ? 1 : -1;
+    }
     if (columnKey) {
       const baseOrder = compareTableCellValues(
         sortValueFor(left.row, columnKey),
@@ -155,6 +168,69 @@ const visibleRows = computed(() => {
 });
 
 const isRh = computed(() => props.appearance === "rh");
+
+type HeaderCell =
+  | {
+      kind: "group";
+      key: string;
+      heading: string;
+      span: number;
+      firstKey: string;
+    }
+  | {
+      kind: "column";
+      key: string;
+      column: Column;
+      rowspan: number;
+    };
+
+/* One header row, or two when columns carry a group: the group headings on
+   top, a column without a group spanning both. */
+const headerRows = computed<HeaderCell[][]>(() => {
+  const plain = (column: Column, rowspan = 1): HeaderCell => ({
+    kind: "column",
+    key: column.key,
+    column,
+    rowspan,
+  });
+  if (!isRh.value || !props.columns.some((column) => column.group)) {
+    return [props.columns.map((column) => plain(column))];
+  }
+  const top: HeaderCell[] = [];
+  const bottom: HeaderCell[] = [];
+  for (const column of props.columns) {
+    const last = top.at(-1);
+    if (!column.group) {
+      top.push(plain(column, 2));
+    } else if (last?.kind === "group" && last.heading === column.group) {
+      last.span += 1;
+      bottom.push(plain(column));
+    } else {
+      top.push({
+        kind: "group",
+        key: `group:${column.key}`,
+        heading: column.group,
+        span: 1,
+        firstKey: column.key,
+      });
+      bottom.push(plain(column));
+    }
+  }
+  return [top, bottom];
+});
+
+/* The first column of every group after the first has a divider on its left. */
+const groupStarts = computed(() => {
+  const starts = new Set<string>();
+  let previous: string | undefined;
+  props.columns.forEach((column, index) => {
+    if (column.group && column.group !== previous && index > 0) {
+      starts.add(column.key);
+    }
+    previous = column.group;
+  });
+  return starts;
+});
 
 /* Defined only for a cut-off cell. In anchor mode the link covers its cell, so
    it needs the title as well. */
@@ -248,69 +324,88 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
   <table class="w-full text-sm">
     <thead>
       <tr
-        :class="
+        v-for="(headerRow, rowNumber) in headerRows"
+        :key="rowNumber"
+        :class="[
           isRh
             ? 'border-b border-line text-[13px] text-fg-2'
-            : 'border-b border-border bg-secondary/30 text-[11px] text-muted-foreground'
-        "
+            : 'border-b border-border bg-secondary/30 text-[11px] text-muted-foreground',
+          rowNumber < headerRows.length - 1 ? 'border-b-0' : '',
+        ]"
       >
-        <th
-          v-for="column in columns"
-          :key="column.key"
-          :class="[
-            isRh
-              ? 'px-3.5 py-2.5 font-medium whitespace-nowrap'
-              : 'px-4 py-2 font-medium',
-            alignmentClass(column.align),
-          ]"
-          :aria-sort="
-            column.sortable === false
-              ? undefined
-              : sortState.columnKey === column.key
-                ? sortState.direction === 'asc'
-                  ? 'ascending'
-                  : 'descending'
-                : 'none'
-          "
-        >
-          <span v-if="column.sortable === false">
-            <span :class="column.label ? undefined : 'sr-only'">
-              {{ column.label || column.ariaLabel }}
-            </span>
-          </span>
-          <button
-            v-else
-            type="button"
-            class="inline-flex w-full items-center gap-1 transition-colors hover:text-foreground/90"
-            :class="[
-              headerControlAlignmentClass(column.align),
-              sortState.columnKey === column.key
-                ? 'text-foreground'
-                : 'text-muted-foreground',
-            ]"
-            :aria-label="column.ariaLabel"
-            @click="handleSort(column.key)"
+        <template v-for="cell in headerRow" :key="cell.key">
+          <th
+            v-if="cell.kind === 'group'"
+            :colspan="cell.span"
+            class="px-3.5 pt-2.5 pb-1 text-center font-medium whitespace-nowrap"
+            :class="
+              groupStarts.has(cell.firstKey) ? 'border-l border-line' : ''
+            "
           >
-            <span>{{ column.label }}</span>
-            <span
-              v-if="sortState.columnKey === column.key"
-              class="text-[10px] text-muted-foreground"
-              aria-live="polite"
-            >
-              {{ sortState.direction === "asc" ? "↑" : "↓" }}
+            {{ cell.heading }}
+          </th>
+          <th
+            v-else
+            :rowspan="cell.rowspan"
+            :class="[
+              isRh
+                ? 'px-3.5 py-2.5 font-medium whitespace-nowrap'
+                : 'px-4 py-2 font-medium',
+              alignmentClass(cell.column.align),
+              groupStarts.has(cell.column.key) ? 'border-l border-line' : '',
+            ]"
+            :aria-sort="
+              cell.column.sortable === false
+                ? undefined
+                : sortState.columnKey === cell.column.key
+                  ? sortState.direction === 'asc'
+                    ? 'ascending'
+                    : 'descending'
+                  : 'none'
+            "
+          >
+            <span v-if="cell.column.sortable === false">
+              <span :class="cell.column.label ? undefined : 'sr-only'">
+                {{ cell.column.label || cell.column.ariaLabel }}
+              </span>
             </span>
-            <span
+            <button
               v-else
-              class="text-[10px] text-muted-foreground/50"
-              aria-hidden="true"
+              type="button"
+              class="inline-flex w-full items-center gap-1 transition-colors hover:text-foreground/90"
+              :class="[
+                headerControlAlignmentClass(cell.column.align),
+                sortState.columnKey === cell.column.key
+                  ? 'text-foreground'
+                  : 'text-muted-foreground',
+              ]"
+              :aria-label="cell.column.ariaLabel"
+              @click="handleSort(cell.column.key)"
             >
-              ↕
-            </span>
-            <span v-if="sortState.columnKey === column.key" class="sr-only">
-              {{ sortDirectionLabel(sortState.direction) }}
-            </span>
-          </button>
-        </th>
+              <span>{{ cell.column.label }}</span>
+              <span
+                v-if="sortState.columnKey === cell.column.key"
+                class="text-[10px] text-muted-foreground"
+                aria-live="polite"
+              >
+                {{ sortState.direction === "asc" ? "↑" : "↓" }}
+              </span>
+              <span
+                v-else
+                class="text-[10px] text-muted-foreground/50"
+                aria-hidden="true"
+              >
+                ↕
+              </span>
+              <span
+                v-if="sortState.columnKey === cell.column.key"
+                class="sr-only"
+              >
+                {{ sortDirectionLabel(sortState.direction) }}
+              </span>
+            </button>
+          </th>
+        </template>
       </tr>
     </thead>
     <tbody>
@@ -344,6 +439,7 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
                 ? 'text-primary/90'
                 : 'text-foreground',
               anchorMode && column.key === anchorColumnKey ? 'relative' : '',
+              groupStarts.has(column.key) ? 'border-l border-line' : '',
             ]"
           >
             <NuxtLink

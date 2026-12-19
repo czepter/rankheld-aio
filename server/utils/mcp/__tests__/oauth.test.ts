@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   createMemoryMcpOAuthStore,
+  editableConsentScopes,
   issueAuthorizationCode,
   registerMcpClient,
   validateAuthorizationRequest,
@@ -233,5 +234,92 @@ describe("consent store methods (memory store)", () => {
       clientName: "Claude",
       verifiedOrigin: "Claude",
     });
+  });
+});
+
+describe("editableConsentScopes", () => {
+  it("offers what the client registered, without offline_access", () => {
+    expect(
+      editableConsentScopes(
+        resource,
+        "rankheld:project:read rankheld:keyword:write offline_access",
+        tokenOptions,
+      ),
+    ).toEqual(["rankheld:project:read", "rankheld:keyword:write"]);
+  });
+
+  it("never offers a scope the client did not register or the resource cannot carry", () => {
+    expect(
+      editableConsentScopes(
+        resource,
+        "rankheld:project:read rankheld:admin",
+        tokenOptions,
+      ),
+    ).toEqual(["rankheld:project:read"]);
+  });
+});
+
+describe("updateConsentScope (memory store)", () => {
+  async function seeded() {
+    const store = createMemoryMcpOAuthStore();
+    const consent = await store.createConsent({
+      clientId: "client_1",
+      userId: "user_1",
+      resource,
+      scope: "rankheld:project:read offline_access",
+    });
+    for (const [tokenHash, extra] of [
+      ["live", {}],
+      ["spent", { rotatedAt: new Date() }],
+      ["revoked", { revokedAt: new Date() }],
+    ] as const) {
+      await store.createRefreshToken({
+        tokenHash,
+        familyId: "family_1",
+        clientId: "client_1",
+        userId: "user_1",
+        resource,
+        scope: "rankheld:project:read offline_access",
+        expiresAt: new Date(Date.now() + 1000),
+        ...extra,
+      });
+    }
+    return { store, consent };
+  }
+
+  it("replaces the consent scope and moves only live refresh tokens to it", async () => {
+    const { store, consent } = await seeded();
+    const scope = "rankheld:project:read rankheld:keyword:write offline_access";
+
+    const updated = await store.updateConsentScope(consent.id, "user_1", scope);
+
+    expect(updated?.scope).toBe(scope);
+    expect(
+      (await store.findActiveConsent("client_1", "user_1", resource))?.scope,
+    ).toBe(scope);
+    expect((await store.findRefreshTokenByHash("live"))?.scope).toBe(scope);
+    expect((await store.findRefreshTokenByHash("spent"))?.scope).not.toBe(
+      scope,
+    );
+    expect((await store.findRefreshTokenByHash("revoked"))?.scope).not.toBe(
+      scope,
+    );
+  });
+
+  it("refuses another user's consent and a revoked one", async () => {
+    const { store, consent } = await seeded();
+
+    expect(
+      await store.updateConsentScope(consent.id, "user_2", "rankheld:x"),
+    ).toBeNull();
+
+    await store.revokeConsentAndTokens("client_1", "user_1");
+    expect(
+      await store.updateConsentScope(
+        consent.id,
+        "user_1",
+        "rankheld:project:read",
+      ),
+    ).toBeNull();
   });
 });

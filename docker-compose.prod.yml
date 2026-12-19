@@ -66,6 +66,8 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
       OAUTH_STATE_SECRET: ${OAUTH_STATE_SECRET:?OAUTH_STATE_SECRET is required}
       GSC_TOKEN_ENC_KEY: ${GSC_TOKEN_ENC_KEY:?GSC_TOKEN_ENC_KEY is required}
+      BING_CLIENT_ID: ${BING_CLIENT_ID:-}
+      BING_CLIENT_SECRET: ${BING_CLIENT_SECRET:-}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:?BETTER_AUTH_URL is required}
       OG_IMAGE_SECRET: ${OG_IMAGE_SECRET:?OG_IMAGE_SECRET is required}
@@ -131,6 +133,8 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
       OAUTH_STATE_SECRET: ${OAUTH_STATE_SECRET:?OAUTH_STATE_SECRET is required}
       GSC_TOKEN_ENC_KEY: ${GSC_TOKEN_ENC_KEY:?GSC_TOKEN_ENC_KEY is required}
+      BING_CLIENT_ID: ${BING_CLIENT_ID:-}
+      BING_CLIENT_SECRET: ${BING_CLIENT_SECRET:-}
     # The worker serves no HTTP, so it checks its own heartbeat file, written
     # every 15s by the same timer that publishes worker liveness to Redis
     # (server/services/health/worker-heartbeat.ts). Deliberately local: a

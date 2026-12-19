@@ -9,6 +9,8 @@ export type NavItem = {
   badge?: "onpageEvents" | "recommendations" | "measures";
   exact?: boolean;
   excludePrefixes?: string[];
+  /** A sub-heading the sidebar draws above this item. */
+  heading?: string;
 };
 
 export type NavGroup = {
@@ -45,6 +47,9 @@ export const useAppNav = () => {
   const projectId = computed(() => route.params.project as string | undefined);
   const inProject = computed(() => !!projectId.value);
   const projectBase = computed(() => `/project/${projectId.value}`);
+  /* The Bing pages exist for a project with a Bing site; without one the
+     group is what it always was. */
+  const { connected: bingConnected } = useBingStatus(projectId);
 
   const projectNav = computed<NavEntry[]>(() => [
     {
@@ -106,6 +111,23 @@ export const useAppNav = () => {
           to: localePath(`${projectBase.value}/search-console/groups`),
           label: t("nav.searchConsole.groups"),
         },
+        ...(bingConnected.value
+          ? [
+              {
+                to: localePath(`${projectBase.value}/search-console/crawl`),
+                label: t("nav.searchConsole.crawl"),
+                heading: t("nav.searchConsole.bing"),
+              },
+              {
+                to: localePath(`${projectBase.value}/search-console/submit`),
+                label: t("nav.searchConsole.submit"),
+              },
+              {
+                to: localePath(`${projectBase.value}/search-console/backlinks`),
+                label: t("nav.searchConsole.backlinks"),
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -222,6 +244,11 @@ export const useAppNav = () => {
       kind: "link",
       to: localePath(`${projectBase.value}/annotations`),
       label: t("nav.groups.annotations"),
+    },
+    {
+      kind: "link",
+      to: localePath(`${projectBase.value}/milestones`),
+      label: t("nav.groups.milestones"),
     },
     {
       /* Not exact: every /settings/* sub-page belongs to the project settings. */
