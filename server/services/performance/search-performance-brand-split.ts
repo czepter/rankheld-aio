@@ -68,6 +68,7 @@ export async function getSearchPerformanceBrandSplit(
   const weeks = await loadBingWeeks(siteId, filters.startDate, filters.endDate);
   const anchors = weeks.anchors;
   if (anchors.length === 0) {
+    if (source === "all") return getBrandSplit(actor, projectCuid, filters);
     return { ...base, status: "no_data", totals: noTotals(0) };
   }
   const first = anchors[0]!;
@@ -75,12 +76,44 @@ export async function getSearchPerformanceBrandSplit(
   const anchorOf = (date: string) =>
     anchors.find((anchor) => date >= anchor && date <= addDays(anchor, 6));
 
+  /* Bing alone is bucketed by its own weeks. Beide must not let Bing's lag
+     decide which Google days count, so it tiles the whole period into seven
+     day buckets and drops each Bing week into the bucket of its anchor. */
+  const buckets: string[] = [];
+  if (source === "all") {
+    for (
+      let day = filters.startDate;
+      day <= filters.endDate;
+      day = addDays(day, 7)
+    ) {
+      buckets.push(day);
+    }
+  } else {
+    buckets.push(...anchors);
+  }
+  const gridOf = (date: string) => {
+    let found: string | undefined;
+    for (const bucket of buckets) {
+      if (bucket > date) break;
+      found = bucket;
+    }
+    return found;
+  };
+  const bucketOfBing = (date: string) => {
+    const anchor = anchorOf(date);
+    return anchor === undefined || source !== "all" ? anchor : gridOf(anchor);
+  };
+  const bucketOfGoogle = (date: string) =>
+    date < filters.startDate || date > filters.endDate
+      ? undefined
+      : gridOf(date);
+
   const traffic = await bingTrafficDailyRepo.range(siteId, first, last);
   const weekTraffic = new Map<string, { clicks: number; impressions: number }>(
-    anchors.map((anchor) => [anchor, { clicks: 0, impressions: 0 }]),
+    buckets.map((bucket) => [bucket, { clicks: 0, impressions: 0 }]),
   );
   for (const row of traffic) {
-    const anchor = anchorOf(row.date);
+    const anchor = bucketOfBing(row.date);
     if (!anchor) continue;
     const sum = weekTraffic.get(anchor)!;
     sum.clicks += row.clicks;
@@ -96,19 +129,20 @@ export async function getSearchPerformanceBrandSplit(
     (sum, week) => sum + week.clicks,
     0,
   );
-  const unsplit = anchors.map((anchor) => ({
-    date: anchor,
-    ...weekTraffic.get(anchor)!,
+  const unsplit = buckets.map((bucket) => ({
+    date: bucket,
+    ...weekTraffic.get(bucket)!,
   }));
   if (property) {
     const googleDays = await gscBrandDailyRepo.listUnsplitDaily(
       property.id,
       filters.country,
-      first,
-      last,
+      source === "all" ? filters.startDate : first,
+      source === "all" ? filters.endDate : last,
     );
     for (const day of googleDays) {
-      const anchor = anchorOf(day.date);
+      const anchor =
+        source === "all" ? bucketOfGoogle(day.date) : anchorOf(day.date);
       if (!anchor) continue;
       const week = unsplit.find((entry) => entry.date === anchor)!;
       week.clicks += day.clicks;
@@ -152,16 +186,16 @@ export async function getSearchPerformanceBrandSplit(
       ...(await gscBrandDailyRepo.listBrandDaily(
         property.id,
         filters.country,
-        first,
-        last,
+        source === "all" ? filters.startDate : first,
+        source === "all" ? filters.endDate : last,
         loaded.rulesHash,
       )),
     );
   }
 
   const sums = new Map<string, { brand: SegmentSums; nonBrand: SegmentSums }>(
-    anchors.map((anchor) => [
-      anchor,
+    buckets.map((bucket) => [
+      bucket,
       { brand: emptySegmentSums(), nonBrand: emptySegmentSums() },
     ]),
   );
@@ -173,15 +207,18 @@ export async function getSearchPerformanceBrandSplit(
     anchors[anchors.length - 1]!,
   )) {
     if (!wanted.has(row.anchor)) continue;
+    const bucket = source === "all" ? gridOf(row.anchor) : row.anchor;
+    if (bucket === undefined) continue;
     const segment = classifyBrand(row.key, loaded.spec);
     addBingWeekRow(
-      sums.get(row.anchor)![segment === "brand" ? "brand" : "nonBrand"],
+      sums.get(bucket)![segment === "brand" ? "brand" : "nonBrand"],
       row,
     );
     rows += 1;
   }
   for (const row of googleRows) {
-    const anchor = anchorOf(row.date);
+    const anchor =
+      source === "all" ? bucketOfGoogle(row.date) : anchorOf(row.date);
     if (!anchor) continue;
     addGoogleDay(
       sums.get(anchor)![row.segment === "brand" ? "brand" : "nonBrand"],
@@ -198,10 +235,10 @@ export async function getSearchPerformanceBrandSplit(
     };
   }
 
-  const series: BrandSplitPoint[] = anchors.map((anchor) => ({
-    date: anchor,
-    brand: toSegment(sums.get(anchor)!.brand),
-    nonBrand: toSegment(sums.get(anchor)!.nonBrand),
+  const series: BrandSplitPoint[] = buckets.map((bucket) => ({
+    date: bucket,
+    brand: toSegment(sums.get(bucket)!.brand),
+    nonBrand: toSegment(sums.get(bucket)!.nonBrand),
   }));
   return {
     ...base,

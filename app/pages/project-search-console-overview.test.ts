@@ -202,6 +202,7 @@ async function renderPage({
   const globals = {
     ref: vue.ref,
     computed: vue.computed,
+    watchEffect: vue.watchEffect,
     resolveComponent: vue.resolveComponent,
     definePageMeta: () => {},
     useHead: () => {},
@@ -749,6 +750,7 @@ describe("Search Performance overview with Bing", () => {
     const { html } = await renderPage({
       query: { source: "all" },
       bing: { answer: performance("all") },
+      overrides: { "search-console/brand-split": undefined },
     });
 
     expect(html).toContain('data-series="google,bing"');
@@ -756,8 +758,19 @@ describe("Search Performance overview with Bing", () => {
     expect(html).toContain("data-stacked-legend");
     expect(html).toContain("Google");
     expect(html).toContain("Bing");
-    /* The brand split above it is a line chart of its own. */
-    expect(html.match(/<chart/g)?.length).toBe(1);
+  });
+
+  it("all: with a brand split it is the one clicks card, like Google and Bing", async () => {
+    const counts: number[] = [];
+    for (const name of ["google", "bing", "all"] as const) {
+      const { html } = await renderPage({
+        query: { source: name },
+        bing: { answer: name === "google" ? undefined : performance(name) },
+      });
+      expect(html).not.toContain('data-series="google,bing"');
+      counts.push(html.match(/<chart/g)?.length ?? 0);
+    }
+    expect(new Set(counts).size).toBe(1);
   });
 
   it("google and bing draw one line of clicks, no stack", async () => {

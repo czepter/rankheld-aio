@@ -18,7 +18,8 @@ import {
 } from "#server/services/performance/search-performance-blocks";
 import {
   BUCKET_ORDER,
-  chanceRows,
+  chanceRowsAgainst,
+  meansOf,
   emptyBuckets,
   mergeBuckets,
   statOf,
@@ -38,7 +39,7 @@ import type { SearchPerformanceSource } from "~~/shared/utils/search-performance
 
 function toResult(
   buckets: BucketTotals,
-  chances: ReturnType<typeof chanceRows>,
+  chances: ReturnType<typeof chanceRowsAgainst>,
   ids: ReadonlyMap<string, string>,
   scannedFrom: string,
 ): QueryInsightsResult {
@@ -99,12 +100,13 @@ export async function getSearchPerformanceQueryInsights(
 
   const googleBuckets = emptyBuckets();
   const googleRows = new Map<string, QueryTotal[]>();
-  let googleTop: QueryTotal[] = [];
+  let googleSums: queryInsightsRepo.ChanceBucketSum[] = [];
+  let propertyIds: number[] = [];
   if (source === "all") {
     const properties = await gscPropertyRepo.findByProjectIds([project.id]);
-    const propertyIds = properties.map((property) => property.id);
+    propertyIds = properties.map((property) => property.id);
     if (propertyIds.length > 0) {
-      const [buckets, top, overlap] = await withDbRetry(() =>
+      const [buckets, sums, overlap] = await withDbRetry(() =>
         Promise.all([
           queryInsightsRepo.queryPositionBuckets(
             propertyIds,
@@ -113,12 +115,12 @@ export async function getSearchPerformanceQueryInsights(
             filters.country,
             scope,
           ),
-          queryInsightsRepo.queryTotalsUpTo(
+          queryInsightsRepo.chanceBucketSums(
             propertyIds,
             scannedFrom,
             filters.endDate,
             filters.country,
-            10,
+            [...bing.keys()],
             scope,
           ),
           queryInsightsRepo.queryTotalsForKeys(
@@ -137,7 +139,7 @@ export async function getSearchPerformanceQueryInsights(
           impressions: Number(row.impressions),
         };
       }
-      googleTop = top;
+      googleSums = sums;
       for (const row of overlap) {
         const key = normalizeQueryKey(row.query);
         if (!key) continue;
@@ -148,20 +150,42 @@ export async function getSearchPerformanceQueryInsights(
 
   const buckets = mergeBuckets(googleBuckets, googleRows, bing);
 
-  /* Google's page-one queries that Bing does not know stand as they are; the
-     keys Bing knows are added up, so each counts once. */
-  const candidates: ChanceInput[] = googleTop
-    .filter((row) => !bing.has(normalizeQueryKey(row.query) ?? row.query))
-    .map((row) => ({ query: row.query, stat: statOf(row) }));
+  /* The keys Bing knows are added up with Google's, so each counts once;
+     the mean of a bucket also counts Google's other page-one queries, which
+     are then read once more, only those below that mean. */
+  const merged: ChanceInput[] = [];
   for (const [key, bingStat] of bing) {
     const rows = googleRows.get(key) ?? [];
     const stat = rows.reduce(
       (sum, row) => addStats(sum, statOf(row)),
       bingStat,
     );
-    candidates.push({ query: rows[0]?.query ?? key, stat });
+    merged.push({ query: rows[0]?.query ?? key, stat });
   }
-  const chances = chanceRows(candidates, OPPORTUNITY_LIMIT);
+  const means = meansOf(merged, googleSums);
+  const googleOnly =
+    source === "all" && propertyIds.length > 0
+      ? await withDbRetry(() =>
+          queryInsightsRepo.chanceRowsBelowMean(
+            propertyIds,
+            scannedFrom,
+            filters.endDate,
+            filters.country,
+            [...bing.keys()],
+            {
+              top3: means.get("top3") ?? null,
+              top4to10: means.get("top4to10") ?? null,
+            },
+            OPPORTUNITY_LIMIT,
+            scope,
+          ),
+        )
+      : [];
+  const candidates: ChanceInput[] = [
+    ...googleOnly.map((row) => ({ query: row.query, stat: statOf(row) })),
+    ...merged,
+  ];
+  const chances = chanceRowsAgainst(candidates, means, OPPORTUNITY_LIMIT);
 
   const keywordRows = chances.length
     ? await keywordQueryRepo.listByProjectId(project.id)

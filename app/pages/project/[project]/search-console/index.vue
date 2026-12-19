@@ -100,8 +100,13 @@ const {
   needsReconnect,
   status: bingConnection,
 } = useSearchPerformanceSource(projectId);
+/* Set once the overview fell back to Google, so every block follows the
+   source the page actually shows. */
+const fellBackToGoogle = ref(false);
 const sourceQuery = computed(() =>
-  includeBing.value ? `&source=${source.value}` : "",
+  includeBing.value && !fellBackToGoogle.value
+    ? `&source=${source.value}`
+    : "",
 );
 
 const requestFilters = computed(() => ({
@@ -270,6 +275,10 @@ const view = computed(() =>
     failed: !!mixedError.value,
   }),
 );
+watchEffect(() => {
+  fellBackToGoogle.value =
+    mixedSource.value !== null && view.value === "google";
+});
 const bingNotice = computed(() =>
   performanceNoticeKey({
     requested: mixedSource.value ?? "google",
@@ -757,10 +766,8 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
             :brand="brand"
             :marks="marks"
           />
-          <!-- Both sources keep their stacked clicks, also below the split. -->
           <RhChartCard
-            v-if="!split || view === 'all'"
-            :class="split ? 'mt-[22px]' : undefined"
+            v-else
             :title="$t('searchConsole.clicksPerDay')"
             :subtitle="
               rebuilding ? $t('searchConsole.split.rebuilding') : undefined

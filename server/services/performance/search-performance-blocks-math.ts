@@ -245,15 +245,19 @@ export type ChanceInput = {
   stat: WindowStat;
 };
 
-/**
- * The chances: queries at position 10 or better with a CTR below the mean CTR
- * of their bucket (position up to 3, 4 to 10), most impressions first.
- */
-export function chanceRows(
-  queries: readonly ChanceInput[],
-  limit: number,
-): QueryOpportunityRow[] {
-  const scored = queries.flatMap(({ query, stat }) => {
+type ScoredChance = {
+  query: string;
+  clicks: number;
+  impressions: number;
+  position: number;
+  ctr: number;
+  bucket: QueryPositionBucket;
+};
+
+export type ChanceBucketSum = { bucket: string; total: number; count: number };
+
+function scoreChances(queries: readonly ChanceInput[]): ScoredChance[] {
+  return queries.flatMap(({ query, stat }) => {
     const position = statPosition(stat);
     if (stat.impressions <= 0 || position === null || position > 10) return [];
     return [
@@ -267,17 +271,33 @@ export function chanceRows(
       },
     ];
   });
-  const sums = new Map<string, { total: number; count: number }>();
-  for (const row of scored) {
-    const sum = sums.get(row.bucket) ?? { total: 0, count: 0 };
+}
+
+/** The sum and the count of the CTRs per position bucket. */
+export function ctrSums(queries: readonly ChanceInput[]): ChanceBucketSum[] {
+  const sums = new Map<string, ChanceBucketSum>();
+  for (const row of scoreChances(queries)) {
+    const sum = sums.get(row.bucket) ?? {
+      bucket: row.bucket,
+      total: 0,
+      count: 0,
+    };
     sum.total += row.ctr;
     sum.count += 1;
     sums.set(row.bucket, sum);
   }
+  return [...sums.values()];
+}
+
+function belowMean(
+  scored: readonly ScoredChance[],
+  means: ReadonlyMap<string, number>,
+  limit: number,
+): QueryOpportunityRow[] {
   return scored
-    .map((row) => {
-      const sum = sums.get(row.bucket)!;
-      return { ...row, bucketCtr: sum.total / sum.count };
+    .flatMap((row) => {
+      const bucketCtr = means.get(row.bucket);
+      return bucketCtr === undefined ? [] : [{ ...row, bucketCtr }];
     })
     .filter((row) => row.ctr < row.bucketCtr)
     .sort(
@@ -285,6 +305,46 @@ export function chanceRows(
     )
     .slice(0, limit)
     .map(({ bucket: _bucket, ...row }) => row);
+}
+
+/**
+ * The chances: queries at position 10 or better with a CTR below the mean CTR
+ * of their bucket (position up to 3, 4 to 10), most impressions first.
+ */
+export function chanceRows(
+  queries: readonly ChanceInput[],
+  limit: number,
+): QueryOpportunityRow[] {
+  const means = new Map(
+    ctrSums(queries).map((sum) => [sum.bucket, sum.total / sum.count]),
+  );
+  return belowMean(scoreChances(queries), means, limit);
+}
+
+/** The chances against means that were worked out over a larger set. */
+export function chanceRowsAgainst(
+  queries: readonly ChanceInput[],
+  means: ReadonlyMap<string, number>,
+  limit: number,
+): QueryOpportunityRow[] {
+  return belowMean(scoreChances(queries), means, limit);
+}
+
+/** Mean CTR per bucket over `queries` and the `outside` sums together. */
+export function meansOf(
+  queries: readonly ChanceInput[],
+  outside: readonly ChanceBucketSum[],
+): Map<string, number> {
+  const sums = new Map<string, { total: number; count: number }>();
+  for (const sum of [...ctrSums(queries), ...outside]) {
+    const known = sums.get(sum.bucket) ?? { total: 0, count: 0 };
+    known.total += sum.total;
+    known.count += sum.count;
+    sums.set(sum.bucket, known);
+  }
+  return new Map(
+    [...sums].map(([bucket, sum]) => [bucket, sum.total / sum.count]),
+  );
 }
 
 /* -------------------------------------------------------------- brand split */

@@ -6,6 +6,7 @@ import {
   addTo,
   bucketOf,
   chanceRows,
+  chanceRowsAgainst,
   emptyBuckets,
   emptySegmentSums,
   mergeBuckets,
@@ -234,5 +235,16 @@ describe("brand split sums", () => {
 
   it("has no position without impressions", () => {
     expect(toSegment(emptySegmentSums()).position).toBeNull();
+  });
+});
+
+describe("chanceRowsAgainst", () => {
+  it("compares against means worked out over a larger set", () => {
+    const queries = [{ query: "a", stat: stat(1, 100, 2) }];
+    const rows = chanceRowsAgainst(queries, new Map([["top3", 0.05]]), 25);
+    expect(rows.map((row) => row.query)).toEqual(["a"]);
+    expect(
+      chanceRowsAgainst(queries, new Map([["top3", 0.005]]), 25),
+    ).toEqual([]);
   });
 });
