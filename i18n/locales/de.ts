@@ -641,6 +641,7 @@ export default {
       research: "Recherche",
       onpage: "OnPage",
       annotations: "Notizen",
+      milestones: "Erfolge",
       properties: "Properties",
     },
     recommendations: {
@@ -4621,6 +4622,50 @@ export default {
       title: "Maßnahmen",
       all: "Alle Maßnahmen",
       done: "{title} erledigt",
+    },
+  },
+  milestones: {
+    title: "Erfolge",
+    levels: "Stufen",
+    loading: "Erfolge werden geladen",
+    failed: "Die Erfolge ließen sich nicht laden.",
+    retry: "Erneut versuchen",
+    connect: "Search Console verbinden",
+    addKeywords: "Keywords hinzufügen",
+    pending: {
+      searchConsole: "Erster Abruf läuft",
+      keywords: "Erste Messung läuft",
+      failed: "Abruf fehlgeschlagen",
+      incomplete: "Messung unvollständig",
+    },
+    ofNext: "von {value}",
+    remaining: "noch {count}",
+    show: "{label} zeigen",
+    figures: {
+      next: "Nächste Stufe",
+      last: "Letzte Stufe",
+      best: "Bestwert",
+    },
+    range: {
+      label: "Zeitraum",
+      days90: "90 Tage",
+      all: "Seit Beginn",
+    },
+    chart: "Verlauf: {label}",
+    level: {
+      done: "{level}, erreicht am {date}",
+      next: "{level}, {percent} %",
+      later: "{level}, noch nicht erreicht",
+    },
+    tracks: {
+      clicks: { tile: "Klicks, 28 Tage", row: "Klicks in 28 Tagen" },
+      impressions: {
+        tile: "Impressionen, 28 Tage",
+        row: "Impressionen in 28 Tagen",
+      },
+      top10: { tile: "Keywords in Top 10", row: "Keywords in den Top 10" },
+      top1: { tile: "Keywords auf Platz 1", row: "Keywords auf Platz 1" },
+      measures: { tile: "Erledigte Maßnahmen", row: "Erledigte Maßnahmen" },
     },
   },
   setupChecklist: {

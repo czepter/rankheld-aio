@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpOwnPositions, serpRankings } from "#server/db/schema.postgres";
@@ -362,6 +362,86 @@ export async function listLatestDay(
     measuredOn: latest.date,
     rows: rows.map((row) => attachOwn(row, own)),
   };
+}
+
+/**
+ * The oldest day any of the units has a stored ranking visible to the project,
+ * or null when none has. Ordered and limited rather than `MIN()`, so the
+ * planner walks the (unit, date) index instead of scanning every chunk.
+ */
+export async function firstRankingDate(
+  serpKeywordIds: number[],
+  visibleToProject?: number,
+): Promise<string | null> {
+  if (serpKeywordIds.length === 0) return null;
+  const [row] = await db
+    .select({ date: serpRankings.date })
+    .from(serpRankings)
+    .where(
+      and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+      ),
+    )
+    .orderBy(asc(serpRankings.date))
+    .limit(1);
+  return row?.date ?? null;
+}
+
+/** The newest day any of the units has a stored ranking visible to the project. */
+export async function latestRankingDate(
+  serpKeywordIds: number[],
+  visibleToProject?: number,
+): Promise<string | null> {
+  if (serpKeywordIds.length === 0) return null;
+  const [row] = await db
+    .select({ date: serpRankings.date })
+    .from(serpRankings)
+    .where(
+      and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+      ),
+    )
+    .orderBy(desc(serpRankings.date))
+    .limit(1);
+  return row?.date ?? null;
+}
+
+/**
+ * How many of the units have a stored ranking on `date`, as the project sees
+ * it. Units that land later the same day change it while the newest date stays
+ * the same. One index range on `(unit, date)`.
+ */
+export async function countRankingsOn(
+  serpKeywordIds: number[],
+  date: string,
+  visibleToProject?: number,
+): Promise<number> {
+  if (serpKeywordIds.length === 0) return 0;
+  const [row] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(serpRankings)
+    .where(
+      and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        eq(serpRankings.date, date),
+      ),
+    );
+  return Number(row?.total ?? 0);
 }
 
 /** `listRankingsMissingOwnPosition` as a count, for a dry run. */

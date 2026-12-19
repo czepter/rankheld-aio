@@ -224,6 +224,11 @@ export const useAppNav = () => {
       label: t("nav.groups.annotations"),
     },
     {
+      kind: "link",
+      to: localePath(`${projectBase.value}/milestones`),
+      label: t("nav.groups.milestones"),
+    },
+    {
       /* Not exact: every /settings/* sub-page belongs to the project settings. */
       kind: "link",
       to: localePath(`${projectBase.value}/settings`),

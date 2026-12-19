@@ -192,6 +192,28 @@ export async function listByUnitsInRange(
     .orderBy(asc(serpMeasurements.date), asc(serpMeasurements.serpKeywordId));
 }
 
+/**
+ * Newest finish time (epoch ms) of the units' measurements on `date`, 0 for
+ * none. A retry of a failed or partial measurement moves it without adding a
+ * ranking.
+ */
+export async function latestFinishedAtOn(
+  serpKeywordIds: number[],
+  date: string,
+): Promise<number> {
+  if (serpKeywordIds.length === 0) return 0;
+  const [row] = await db
+    .select({ at: sql<Date | null>`max(${serpMeasurements.finishedAt})` })
+    .from(serpMeasurements)
+    .where(
+      and(
+        inArray(serpMeasurements.serpKeywordId, serpKeywordIds),
+        eq(serpMeasurements.date, date),
+      ),
+    );
+  return row?.at ? new Date(row.at).getTime() : 0;
+}
+
 export type UnitLackingRow = {
   id: number;
   fetchFrequency: string;
