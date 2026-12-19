@@ -20,9 +20,9 @@ import type {
  * failures, and the number of chunks touched is the thing that has to stay
  * capped.
  */
-const MAX_LOOKBACK_DAYS = 90;
+export const MAX_LOOKBACK_DAYS = 90;
 
-const OPPORTUNITY_LIMIT = 25;
+export const OPPORTUNITY_LIMIT = 25;
 
 const BUCKET_ORDER: QueryPositionBucket[] = [
   "top3",

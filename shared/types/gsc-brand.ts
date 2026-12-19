@@ -56,6 +56,11 @@ export type BrandSplitResponse = {
   status: "ready" | "rebuilding" | "no_terms" | "not_connected" | "no_data";
   /** Brand/non-brand series. Empty unless `status` is `ready`. */
   series: BrandSplitPoint[];
+  /**
+   * `week` when each point is one whole Bing week (its `date` is the week's
+   * first day), as for Bing and both sources; absent for daily points.
+   */
+  granularity?: "week";
   /** The unsplit property series, used while `status` is not `ready`. */
   unsplit: { date: string; clicks: number; impressions: number }[];
   totals: {

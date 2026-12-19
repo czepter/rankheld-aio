@@ -65,8 +65,6 @@ export type ConsentRecord = {
 export type ConsentWithClientInfo = ConsentRecord & {
   clientName: string;
   verifiedOrigin: string | null;
-  /** The scopes the client registered, i.e. the most it can ever be given. */
-  clientScope: string;
 };
 
 export type McpOAuthStore = {
@@ -150,19 +148,18 @@ function allowedScopesFor(
 }
 
 /**
- * The scopes a user may switch on or off for an existing consent: what the
- * client registered, limited to what its resource can carry. `offline_access`
- * is no right but how the connection stays alive, so it stays as granted.
+ * The scopes a user may switch on or off for an existing consent: every scope
+ * the consent's resource can carry. The user decides what a connected client
+ * gets, so this is not limited to what the client asked for at registration.
+ * `offline_access` is no right but how the connection stays alive, so it
+ * stays as granted.
  */
 export function editableConsentScopes(
   resource: string,
-  clientScope: string,
   options: McpTokenIssuerOptions,
 ): McpScope[] {
-  const registered = new Set(clientScope.split(/\s+/).filter(Boolean));
   return allowedScopesFor(resource, options).filter(
-    (scope): scope is McpScope =>
-      scope !== "offline_access" && registered.has(scope),
+    (scope): scope is McpScope => scope !== "offline_access",
   );
 }
 
@@ -749,7 +746,6 @@ export function createMemoryMcpOAuthStore(): McpOAuthStore {
           ...consent,
           clientName: client?.clientName ?? "Unknown client",
           verifiedOrigin: client?.verifiedOrigin ?? null,
-          clientScope: client?.scope ?? "",
         });
       }
       return result;

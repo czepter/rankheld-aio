@@ -51,6 +51,8 @@ function windowCte(
   source: GscChangesSource,
   propertyIds: number[],
   window: GscChangeWindow,
+  /** Narrows the rows to the items a caller names. */
+  only?: SQL,
 ): SQL {
   const countryFilter =
     source.countryColumn && source.country !== "all"
@@ -79,9 +81,48 @@ function windowCte(
     FROM ${source.table}
     WHERE ${inArray(source.property, propertyIds)}
       AND ${source.date} >= ${window.startDate}
-      AND ${source.date} <= ${window.endDate}${countryFilter}${itemFilter}
+      AND ${source.date} <= ${window.endDate}${countryFilter}${itemFilter}${only ? sql` AND ${only}` : sql``}
     GROUP BY ${source.item}
   `;
+}
+
+export type GscItemStatRow = {
+  item: string;
+  /** Highest linked page id of the item; only selected for pages. */
+  pageId: number | null;
+  clicks: number;
+  impressions: number;
+  position: number | null;
+};
+
+/**
+ * The per-item figures `biggestChanges` ranks (same sums, same weighted
+ * position), for the items `only` selects. Lets a caller put the figures of
+ * another source next to the Google ones for exactly those items.
+ */
+export async function itemStats(
+  source: GscChangesSource,
+  propertyIds: number[],
+  window: GscChangeWindow,
+  only: SQL,
+): Promise<GscItemStatRow[]> {
+  if (propertyIds.length === 0) return [];
+  const rows = (await db.execute(
+    windowCte(source, propertyIds, window, only),
+  )) as unknown as Array<{
+    item: string;
+    page_id: number | null;
+    clicks: number;
+    impressions: number;
+    position: number | null;
+  }>;
+  return rows.map((row) => ({
+    item: row.item,
+    pageId: row.page_id === null ? null : Number(row.page_id),
+    clicks: Number(row.clicks),
+    impressions: Number(row.impressions),
+    position: row.position === null ? null : Number(row.position),
+  }));
 }
 
 export async function biggestChanges(

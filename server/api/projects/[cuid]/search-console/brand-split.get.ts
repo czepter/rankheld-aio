@@ -1,8 +1,9 @@
-import { createError, defineEventHandler, getRouterParams } from "h3";
+import { createError, defineEventHandler, getQuery, getRouterParams } from "h3";
 
-import { getBrandSplit } from "#server/services/gsc/brand";
+import { getSearchPerformanceBrandSplit } from "#server/services/performance/search-performance-brand-split";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import { parseSearchPerformanceSource } from "#server/utils/search-performance-source";
 import { handleServiceError } from "#server/utils/service-error-http";
 
 export default defineEventHandler(async (event) => {
@@ -13,7 +14,12 @@ export default defineEventHandler(async (event) => {
   const { cuid } = getRouterParams(event);
 
   try {
-    return await getBrandSplit(session.user.id, cuid as string, filters);
+    return await getSearchPerformanceBrandSplit(
+      session.user.id,
+      cuid as string,
+      filters,
+      parseSearchPerformanceSource(getQuery(event).source),
+    );
   } catch (error) {
     handleServiceError(error);
   }

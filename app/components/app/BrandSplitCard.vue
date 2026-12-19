@@ -34,8 +34,14 @@ const byDate = computed(
   () => new Map(props.split.series.map((point) => [point.date, point])),
 );
 
+/* Bing sends its queries per week: one point per whole week, the line runs
+   through them. */
+const weekly = computed(() => props.split.granularity === "week");
+
 const series = computed(() => {
-  const days = listDays(props.startDate, props.endDate);
+  const days = weekly.value
+    ? props.split.series.map((point) => point.date)
+    : listDays(props.startDate, props.endDate);
   const line = (segment: "nonBrand" | "brand") => ({
     key: segment,
     name: t(`searchConsole.split.${segment}`),
@@ -66,12 +72,20 @@ const label = (row: SplitRow) => t(`searchConsole.split.rows.${row.key}`);
 
 <template>
   <RhChartCard
-    :title="$t('searchConsole.split.title')"
+    :title="
+      $t(weekly ? 'searchConsole.split.titleWeek' : 'searchConsole.split.title')
+    "
     state="ready"
     :chart-label="$t('searchConsole.chartView')"
     :table-label="$t('searchConsole.tableView')"
     :table-region-label="
-      t('searchConsole.asTable', { title: t('searchConsole.split.title') })
+      t('searchConsole.asTable', {
+        title: t(
+          weekly
+            ? 'searchConsole.split.titleWeek'
+            : 'searchConsole.split.title',
+        ),
+      })
     "
   >
     <template #chart>
@@ -86,7 +100,13 @@ const label = (row: SplitRow) => t(`searchConsole.split.rows.${row.key}`);
           axis="count"
           :height="300"
           :locale="locale"
-          :summary="$t('searchConsole.split.summary')"
+          :summary="
+            $t(
+              weekly
+                ? 'searchConsole.split.summaryWeek'
+                : 'searchConsole.split.summary',
+            )
+          "
         />
         <div class="min-w-0">
           <table class="w-full border-collapse text-sm">
@@ -152,7 +172,15 @@ const label = (row: SplitRow) => t(`searchConsole.split.rows.${row.key}`);
       <table class="rh-table">
         <thead>
           <tr>
-            <th>{{ $t("searchConsole.split.day") }}</th>
+            <th>
+              {{
+                $t(
+                  weekly
+                    ? "searchConsole.split.week"
+                    : "searchConsole.split.day",
+                )
+              }}
+            </th>
             <th class="text-right">{{ $t("searchConsole.split.nonBrand") }}</th>
             <th class="text-right">{{ $t("searchConsole.split.brand") }}</th>
           </tr>

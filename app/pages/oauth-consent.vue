@@ -24,8 +24,12 @@ const { data: clientInfo } = await useFetch<{
   clientName: string;
   verifiedOrigin: string | null;
   redirectHosts: string[];
+  editableScopes: string[];
 }>("/api/oauth/client-info", {
-  query: { client_id: queryString("client_id") },
+  query: {
+    client_id: queryString("client_id"),
+    resource: queryString("resource"),
+  },
 });
 
 const clientName = computed(
@@ -35,6 +39,19 @@ const verifiedOrigin = computed(() => clientInfo.value?.verifiedOrigin ?? "");
 const requestedScopes = computed(() =>
   queryString("scope").split(/\s+/).filter(Boolean),
 );
+
+// Everything the resource offers, what was asked for ticked. Scopes the
+// request names that the list lacks (none today) stay visible and ticked.
+const choosable = computed(() => [
+  ...new Set([
+    ...(clientInfo.value?.editableScopes ?? []),
+    ...requestedScopes.value.filter((scope) => scope !== "offline_access"),
+  ]),
+]);
+const granted = ref<string[]>(
+  requestedScopes.value.filter((scope) => scope !== "offline_access"),
+);
+const submitting = ref(false);
 
 const SCOPE_LABELS: Record<string, string> = {
   "rankheld:project:read": "Read your projects and SEO data",
@@ -71,12 +88,19 @@ const HIDDEN_FIELDS = [
 async function submitConsent(decision: "approve" | "deny") {
   const body: Record<string, string> = { decision };
   for (const field of HIDDEN_FIELDS) body[field] = queryString(field);
-  const res = await $fetch<{ redirect: string }>("/api/oauth/consent", {
-    method: "POST",
-    body,
-    headers: { "X-Requested-With": "fetch" },
-  });
-  window.location.assign(res.redirect);
+  body.granted_scope = granted.value.join(" ");
+  submitting.value = true;
+  try {
+    const res = await $fetch<{ redirect: string }>("/api/oauth/consent", {
+      method: "POST",
+      body,
+      headers: { "X-Requested-With": "fetch" },
+    });
+    window.location.assign(res.redirect);
+  } catch (error) {
+    submitting.value = false;
+    throw error;
+  }
 }
 </script>
 
@@ -109,19 +133,39 @@ async function submitConsent(decision: "approve" | "deny") {
           <p class="mb-2 text-xs font-semibold text-muted-foreground">
             This will allow it to:
           </p>
-          <ul class="space-y-1 text-sm text-foreground">
-            <li v-for="scope in requestedScopes" :key="scope">
-              {{ scopeLabel(scope) }}
-            </li>
-          </ul>
+          <fieldset class="min-w-0">
+            <legend class="sr-only">Permissions</legend>
+            <label
+              v-for="scope in choosable"
+              :key="scope"
+              class="flex items-start gap-2 border-b border-border py-2 text-sm text-foreground last:border-b-0"
+            >
+              <input
+                v-model="granted"
+                type="checkbox"
+                class="mt-0.5 size-4 shrink-0"
+                :value="scope"
+              />
+              <span class="min-w-0">{{ scopeLabel(scope) }}</span>
+            </label>
+          </fieldset>
         </div>
       </CardContent>
       <CardFooter>
         <div class="flex w-full justify-end gap-2">
-          <Button variant="outline" @click="submitConsent('deny')">
+          <Button
+            variant="outline"
+            :disabled="submitting"
+            @click="submitConsent('deny')"
+          >
             Deny
           </Button>
-          <Button @click="submitConsent('approve')"> Allow </Button>
+          <Button
+            :disabled="submitting || granted.length === 0"
+            @click="submitConsent('approve')"
+          >
+            Allow
+          </Button>
         </div>
       </CardFooter>
     </Card>

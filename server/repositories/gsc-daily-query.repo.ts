@@ -16,8 +16,11 @@ import {
 import { db } from "#server/db";
 import {
   biggestChanges,
+  itemStats,
   type GscChangeSqlRow,
   type GscChangeWindow,
+  type GscChangesSource,
+  type GscItemStatRow,
 } from "#server/repositories/gsc-changes-sql";
 import { sqlList } from "#server/repositories/sql-list";
 import {
@@ -248,7 +251,7 @@ const JS_WHITESPACE_RUN =
   "[ \\t\\n\\v\\f\\r\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+";
 
 /** `normalizeProjectKeywordQuery` in SQL: collapse whitespace, trim, lower-case. */
-function normalizedQuerySql(querySql: SQL): SQL {
+export function normalizedQuerySql(querySql: SQL): SQL {
   return sql`lower(btrim(regexp_replace(${querySql}, ${JS_WHITESPACE_RUN}::text, ' ', 'g')))`;
 }
 
@@ -1735,6 +1738,29 @@ export async function topQueriesByClicks(
  * `state` `new` or `dropped`. `brand` keeps only the brand or the non-brand
  * queries.
  */
+function queryChangesSource(
+  country: string,
+  brand?: BrandScope,
+): GscChangesSource {
+  const byCountry = country !== "all";
+  const table = byCountry ? gscDailyQueryCountry : gscDailyQuery;
+  return {
+    table,
+    property: table.projectGscPropertyId,
+    date: table.date,
+    item: table.query,
+    clicks: table.clicks,
+    impressions: table.impressions,
+    position: table.position,
+    countryColumn: byCountry ? gscDailyQueryCountry.country : undefined,
+    country,
+    itemFilter: brand
+      ? (distinctItems) =>
+          brandQueryFilter(sql`${table.query}`, distinctItems, brand)
+      : undefined,
+  };
+}
+
 export async function biggestQueryChanges(
   propertyIds: number[],
   current: GscChangeWindow,
@@ -1743,30 +1769,39 @@ export async function biggestQueryChanges(
   limit: number,
   brand?: BrandScope,
 ): Promise<GscChangeSqlRow[]> {
-  const byCountry = country !== "all";
-  const table = byCountry ? gscDailyQueryCountry : gscDailyQuery;
-
   return biggestChanges(
-    {
-      table,
-      property: table.projectGscPropertyId,
-      date: table.date,
-      item: table.query,
-      clicks: table.clicks,
-      impressions: table.impressions,
-      position: table.position,
-      countryColumn: byCountry ? gscDailyQueryCountry.country : undefined,
-      country,
-      itemFilter: brand
-        ? (distinctItems) =>
-            brandQueryFilter(sql`${table.query}`, distinctItems, brand)
-        : undefined,
-    },
+    queryChangesSource(country, brand),
     propertyIds,
     current,
     previous,
     limit,
   );
+}
+
+/**
+ * The per-query figures `biggestQueryChanges` ranks, for the queries whose
+ * normalized text is in `keys`. One statement per 1,000 keys.
+ */
+export async function queryChangeStatsForKeys(
+  propertyIds: number[],
+  window: GscChangeWindow,
+  country: string,
+  keys: readonly string[],
+): Promise<GscItemStatRow[]> {
+  const source = queryChangesSource(country);
+  const out: GscItemStatRow[] = [];
+  for (let start = 0; start < keys.length; start += KEY_STAT_CHUNK) {
+    const chunk = keys.slice(start, start + KEY_STAT_CHUNK);
+    out.push(
+      ...(await itemStats(
+        source,
+        propertyIds,
+        window,
+        sql`${normalizedQuerySql(sql`${source.item}`)} IN (${sqlList(chunk)})`,
+      )),
+    );
+  }
+  return out;
 }
 
 export type BrandPreviewQueryRow = {

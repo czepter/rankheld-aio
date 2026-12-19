@@ -15,8 +15,11 @@ import {
 import { db } from "#server/db";
 import {
   biggestChanges,
+  itemStats,
   type GscChangeSqlRow,
   type GscChangeWindow,
+  type GscChangesSource,
+  type GscItemStatRow,
 } from "#server/repositories/gsc-changes-sql";
 import { sqlList } from "#server/repositories/sql-list";
 import {
@@ -900,6 +903,23 @@ export async function effectTotals(
  * present in one window only counts with 0 on the other side and carries
  * `state` `new` or `dropped`.
  */
+function pageChangesSource(country: string): GscChangesSource {
+  const byCountry = country !== "all";
+  const table = byCountry ? gscDailyPageCountry : gscDailyPage;
+  return {
+    table,
+    property: table.projectGscPropertyId,
+    date: table.date,
+    item: table.pageUrl,
+    clicks: table.clicks,
+    impressions: table.impressions,
+    position: table.position,
+    countryColumn: byCountry ? gscDailyPageCountry.country : undefined,
+    country,
+    pageId: table.pageId,
+  };
+}
+
 export async function biggestPageChanges(
   propertyIds: number[],
   current: GscChangeWindow,
@@ -907,27 +927,39 @@ export async function biggestPageChanges(
   country: string,
   limit: number,
 ): Promise<GscChangeSqlRow[]> {
-  const byCountry = country !== "all";
-  const table = byCountry ? gscDailyPageCountry : gscDailyPage;
-
   return biggestChanges(
-    {
-      table,
-      property: table.projectGscPropertyId,
-      date: table.date,
-      item: table.pageUrl,
-      clicks: table.clicks,
-      impressions: table.impressions,
-      position: table.position,
-      countryColumn: byCountry ? gscDailyPageCountry.country : undefined,
-      country,
-      pageId: table.pageId,
-    },
+    pageChangesSource(country),
     propertyIds,
     current,
     previous,
     limit,
   );
+}
+
+/**
+ * The per-page figures `biggestPageChanges` ranks, for the given page URLs
+ * exactly as stored. One statement per 1,000 URLs.
+ */
+export async function pageChangeStatsForUrls(
+  propertyIds: number[],
+  window: GscChangeWindow,
+  country: string,
+  urls: readonly string[],
+): Promise<GscItemStatRow[]> {
+  const source = pageChangesSource(country);
+  const out: GscItemStatRow[] = [];
+  for (let start = 0; start < urls.length; start += PAGE_KEY_STAT_CHUNK) {
+    const chunk = urls.slice(start, start + PAGE_KEY_STAT_CHUNK);
+    out.push(
+      ...(await itemStats(
+        source,
+        propertyIds,
+        window,
+        sql`${source.item} IN (${sqlList(chunk)})`,
+      )),
+    );
+  }
+  return out;
 }
 
 export type GscPageKeyStatRow = {
