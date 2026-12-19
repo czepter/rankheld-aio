@@ -3938,6 +3938,9 @@ export default {
     split: {
       title: "Brand and non-brand, clicks per day",
       summary: "Clicks per day, brand and non-brand",
+      titleWeek: "Brand and non-brand, clicks per week",
+      summaryWeek: "Clicks per week, brand and non-brand",
+      week: "Week",
       brand: "Brand",
       nonBrand: "Non-brand",
       metric: "Metric",

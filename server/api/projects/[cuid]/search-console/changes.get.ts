@@ -1,8 +1,9 @@
 import { createError, defineEventHandler, getQuery, getRouterParams } from "h3";
 
-import { getProjectChanges } from "#server/services/performance/changes";
+import { getSearchPerformanceChanges } from "#server/services/performance/search-performance-changes";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import { parseSearchPerformanceSource } from "#server/utils/search-performance-source";
 import { handleServiceError } from "#server/utils/service-error-http";
 
 export default defineEventHandler(async (event) => {
@@ -21,11 +22,12 @@ export default defineEventHandler(async (event) => {
   const { cuid } = getRouterParams(event);
 
   try {
-    return await getProjectChanges(
+    return await getSearchPerformanceChanges(
       session.user.id,
       cuid as string,
       rawDimension,
       filters,
+      parseSearchPerformanceSource(getQuery(event).source),
     );
   } catch (error) {
     handleServiceError(error);

@@ -22,7 +22,6 @@ export default defineEventHandler(async (event) => {
       scope: consent.scope,
       editableScopes: editableConsentScopes(
         consent.resource,
-        consent.clientScope,
         tokenOptions,
       ),
       createdAt: consent.createdAt,

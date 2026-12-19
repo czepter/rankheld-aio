@@ -47,7 +47,6 @@ export default defineEventHandler(async (event) => {
 
   const editable = editableConsentScopes(
     consent.resource,
-    consent.clientScope,
     getMcpTokenIssuerOptions(useRuntimeConfig()),
   );
   const scope = nextConsentScope(body.scopes, consent.scope, editable);

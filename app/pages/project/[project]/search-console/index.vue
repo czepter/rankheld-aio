@@ -91,6 +91,24 @@ const brand = computed(() =>
     : "all",
 );
 
+/* The source the blocks below the strips ask for. Google is asked without a
+   source parameter, so its requests stay what they were. */
+const {
+  source,
+  available: bingAvailable,
+  includeBing,
+  needsReconnect,
+  status: bingConnection,
+} = useSearchPerformanceSource(projectId);
+/* Set once the overview fell back to Google, so every block follows the
+   source the page actually shows. */
+const fellBackToGoogle = ref(false);
+const sourceQuery = computed(() =>
+  includeBing.value && !fellBackToGoogle.value
+    ? `&source=${source.value}`
+    : "",
+);
+
 const requestFilters = computed(() => ({
   country: filters.value.country,
   startDate: filters.value.startDate,
@@ -102,13 +120,14 @@ const filterQueryString = computed(() =>
 );
 const changesQueryString = computed(
   () =>
-    `dimension=${changesDimension.value}&${filterQueryString.value}&brand=${brand.value}`,
+    `dimension=${changesDimension.value}&${filterQueryString.value}&brand=${brand.value}${sourceQuery.value}`,
 );
-const previousQueryString = computed(() =>
-  new URLSearchParams({
-    ...requestFilters.value,
-    ...comparisonRange(filters.value, filters.value.compare),
-  }).toString(),
+const previousQueryString = computed(
+  () =>
+    `${new URLSearchParams({
+      ...requestFilters.value,
+      ...comparisonRange(filters.value, filters.value.compare),
+    })}${sourceQuery.value}`,
 );
 
 type FilterChange = Partial<{
@@ -187,7 +206,10 @@ const [
   useSectionResource<QueryInsights>(
     projectId,
     "query-insights",
-    computed(() => `${filterQueryString.value}&brand=${brand.value}`),
+    computed(
+      () =>
+        `${filterQueryString.value}&brand=${brand.value}${sourceQuery.value}`,
+    ),
   ),
   useSectionResource<{ annotations: OverviewNote[] }>(projectId, "annotations"),
   useSectionResource<GscChangesResponse>(
@@ -198,7 +220,7 @@ const [
   useSectionResource<BrandSplitResponse>(
     projectId,
     "search-console/brand-split",
-    filterQueryString,
+    computed(() => `${filterQueryString.value}${sourceQuery.value}`),
   ),
   useSectionResource<BrandSplitResponse>(
     projectId,
@@ -220,14 +242,6 @@ const [
 const connected = computed(() => freshnessRequest.data.value.gscConnected);
 
 /* ── Source: Bing is asked only when the source includes it ───────────── */
-
-const {
-  source,
-  available: bingAvailable,
-  includeBing,
-  needsReconnect,
-  status: bingConnection,
-} = useSearchPerformanceSource(projectId);
 
 /* A project with a Bing site and no Search Console connection has only Bing. */
 const requestedSource = computed(() =>
@@ -261,6 +275,10 @@ const view = computed(() =>
     failed: !!mixedError.value,
   }),
 );
+watchEffect(() => {
+  fellBackToGoogle.value =
+    mixedSource.value !== null && view.value === "google";
+});
 const bingNotice = computed(() =>
   performanceNoticeKey({
     requested: mixedSource.value ?? "google",
@@ -740,7 +758,7 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
 
         <div class="mt-[22px]">
           <AppBrandSplitCard
-            v-if="split && view === 'google'"
+            v-if="split"
             :split="split"
             :previous="previousSplitRequest.data.value"
             :start-date="filters.startDate"
@@ -752,9 +770,7 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
             v-else
             :title="$t('searchConsole.clicksPerDay')"
             :subtitle="
-              rebuilding && view === 'google'
-                ? $t('searchConsole.split.rebuilding')
-                : undefined
+              rebuilding ? $t('searchConsole.split.rebuilding') : undefined
             "
             :state="overviewState"
             :empty-text="chartEmpty"

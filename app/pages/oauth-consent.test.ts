@@ -84,9 +84,18 @@ describe("oauth-consent page", () => {
     const page = read("app/pages/oauth-consent.vue");
     expect(page).toContain("useFetch");
     expect(page).toContain("/api/oauth/client-info");
-    expect(page).toContain('query: { client_id: queryString("client_id") }');
+    expect(page).toContain('client_id: queryString("client_id")');
     expect(page).toContain("clientInfo.value?.clientName");
     expect(page).toContain("clientInfo.value?.verifiedOrigin");
+  });
+
+  it("lets the user pick the scopes and sends the choice with the decision", () => {
+    const page = read("app/pages/oauth-consent.vue");
+    expect(page).toContain('resource: queryString("resource")');
+    expect(page).toContain('type="checkbox"');
+    expect(page).toContain('v-model="granted"');
+    expect(page).toContain('body.granted_scope = granted.value.join(" ")');
+    expect(page).toContain("granted.length === 0");
   });
 
   it("renders human-readable scope labels, not raw scope strings, for every known scope", () => {

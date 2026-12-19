@@ -43,11 +43,30 @@ export const normalizeQueryKey = (query: string): string | null => {
 export const normalizePageKey = (url: string): string | null =>
   pageIdentityKey(url) ?? (url.trim() === "" ? null : url);
 
-/** The spellings a Google row of the same page can carry. */
+/**
+ * The spellings a Google row of the same page identity can carry: the other
+ * scheme, a lower case host, and each with or without the trailing slash.
+ */
 export function pageLookupVariants(url: string): string[] {
-  const variants = new Set<string>([url]);
-  if (url.endsWith("/")) variants.add(url.replace(/\/+$/, ""));
-  else if (!/[?#]/.test(url)) variants.add(`${url}/`);
+  const bases = new Set<string>([url]);
+  const lowered = url.replace(
+    /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*)/i,
+    (_match, scheme: string, host: string) => `${scheme}${host.toLowerCase()}`,
+  );
+  bases.add(lowered);
+  for (const base of [...bases]) {
+    if (/^https:\/\//i.test(base)) {
+      bases.add(base.replace(/^https:/i, "http:"));
+    } else if (/^http:\/\//i.test(base)) {
+      bases.add(base.replace(/^http:/i, "https:"));
+    }
+  }
+  const variants = new Set<string>();
+  for (const base of bases) {
+    variants.add(base);
+    if (base.endsWith("/")) variants.add(base.replace(/\/+$/, ""));
+    else if (!/[?#]/.test(base)) variants.add(`${base}/`);
+  }
   return [...variants];
 }
 
