@@ -97,6 +97,20 @@ describe("parseServerEnv", () => {
     ).toBe("00".repeat(32));
   });
 
+  it("treats the Bing OAuth client as optional", () => {
+    const env = parseServerEnv(valid);
+    expect(env.BING_CLIENT_ID).toBeUndefined();
+    expect(env.BING_CLIENT_SECRET).toBeUndefined();
+
+    const set = parseServerEnv({
+      ...valid,
+      BING_CLIENT_ID: "client",
+      BING_CLIENT_SECRET: "secret",
+    });
+    expect(set.BING_CLIENT_ID).toBe("client");
+    expect(set.BING_CLIENT_SECRET).toBe("secret");
+  });
+
   it("coerces numeric variables", () => {
     expect(parseServerEnv({ ...valid, DB_POOL_MAX: "1" }).DB_POOL_MAX).toBe(1);
     expect(() => parseServerEnv({ ...valid, DB_POOL_MAX: "0" })).toThrow(

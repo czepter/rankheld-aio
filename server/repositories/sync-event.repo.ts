@@ -32,6 +32,9 @@ const GSC_SYNC_EVENT_TYPES = [
   // Google Analytics syncs are listed in the same log (RANKH-65).
   "ga-backfill-complete",
   "ga-incremental-complete",
+  // Bing Webmaster syncs share the log; each row carries its source.
+  "bing-sync-complete",
+  "bing-sync-failed",
 ] as const;
 
 /**

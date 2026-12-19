@@ -58,5 +58,6 @@ describe("dedicated worker process wiring", () => {
     expect(workerEntry).toContain("scheduleWeeklyRenderingDetection");
     expect(workerEntry).toContain("scheduleMonthlyCloudCwv");
     expect(workerEntry).toContain("scheduleMonthlyT2Derivation");
+    expect(workerEntry).toContain("scheduleBingSync");
   });
 });

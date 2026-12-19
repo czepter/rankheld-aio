@@ -15,6 +15,7 @@ import { processGscSiteHealth } from "./processors/gsc-site-health";
 import { processGscIncremental } from "./processors/gsc-incremental";
 import { processGaBackfill } from "./processors/ga-backfill";
 import { processGaIncremental } from "./processors/ga-incremental";
+import { processBingSync } from "./processors/bing-sync";
 import { processPageDiscovery } from "./processors/page-discovery";
 import { processRenderingDetection } from "./processors/rendering-detect";
 import { processPageStatusCheck } from "./processors/page-status-check";
@@ -63,6 +64,7 @@ import {
   scheduleGscSiteHealth,
   scheduleDailyMaintenance,
   scheduleGaIncremental,
+  scheduleBingSync,
   scheduleDailySearchOpportunities,
   scheduleDailyBacklinkArchive,
   scheduleDailyDomainWatch,
@@ -95,6 +97,8 @@ export async function startWorkers() {
   queueWorkers.push(createWorker("ga-backfill", processGaBackfill, 1));
 
   queueWorkers.push(createWorker("ga-incremental", processGaIncremental, 2));
+
+  queueWorkers.push(createWorker("bing-sync", processBingSync, 2));
 
   queueWorkers.push(createWorker("page-discovery", processPageDiscovery, 4));
 
@@ -228,6 +232,8 @@ export async function startWorkers() {
     cronJobs.push(maintenanceCron);
     const gaIncrementalCron = await scheduleGaIncremental();
     cronJobs.push(gaIncrementalCron);
+    const bingSyncCron = await scheduleBingSync();
+    cronJobs.push(bingSyncCron);
     const searchOpportunitiesCron = await scheduleDailySearchOpportunities();
     cronJobs.push(searchOpportunitiesCron);
     const backlinkArchiveCron = await scheduleDailyBacklinkArchive();

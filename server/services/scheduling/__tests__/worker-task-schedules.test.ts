@@ -25,6 +25,7 @@ describe("worker task schedules", () => {
       "gsc-site-health",
       "daily-maintenance",
       "ga-incremental",
+      "bing-sync",
       "daily-search-opportunities",
       "daily-backlink-archive",
       "daily-domain-watch",
@@ -577,6 +578,44 @@ describe("worker task schedules", () => {
       "ga-incremental-manual-1-1780783200000",
       { analyticsSourceId: 1, projectId: 100, triggeredBy: "admin-manual" },
       { jobId: "ga-incremental-manual-1-1780783200000" },
+    );
+  });
+
+  it("queues a manual Bing sync per usable site and counts the left-out ones as skipped", async () => {
+    const add = vi.fn(async () => undefined);
+    const recordAuditEvent = vi.fn(async () => true);
+
+    const { triggerWorkerTaskSchedule } =
+      await import("../worker-task-schedules");
+
+    const result = await triggerWorkerTaskSchedule("bing-sync", {
+      listProperties: vi.fn(),
+      listProjects: vi.fn(),
+      listBingSites: vi.fn(async () => ({
+        sites: [
+          { id: 5, projectId: 100 },
+          { id: 6, projectId: 101 },
+        ],
+        skipped: 2,
+      })) as never,
+      queues: { bingSync: { add } } as never,
+      recordAuditEvent,
+      now: () => 1780783200000,
+    });
+
+    expect(result).toEqual({ scheduleId: "bing-sync", queued: 2, skipped: 2 });
+    expect(add).toHaveBeenCalledWith(
+      "bing-sync-manual-5-1780783200000",
+      { projectId: 100, siteId: 5, trigger: "manual" },
+      { jobId: "bing-sync-manual-5-1780783200000", priority: 5 },
+    );
+    expect(recordAuditEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "queued",
+        queueName: "bing-sync",
+        projectId: 101,
+        status: "pending",
+      }),
     );
   });
 

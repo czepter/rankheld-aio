@@ -74,6 +74,28 @@ function mapProjectEventToLog(event: ProjectEvent) {
     };
   }
 
+  if (
+    event.type === "bing-sync-complete" ||
+    event.type === "bing-sync-failed"
+  ) {
+    const datasets = Object.values(event.metadata.datasets);
+    const rows = datasets.reduce((sum, entry) => sum + entry.rows, 0);
+    const failed = datasets.filter((entry) => entry.status === "failed").length;
+    if (event.type === "bing-sync-failed") {
+      return {
+        title: "Bing-Abgleich fehlgeschlagen",
+        detail: `${formatEventNumber(failed)} von ${formatEventNumber(datasets.length)} Datensätzen`,
+      };
+    }
+    return {
+      title: "Bing-Abgleich abgeschlossen",
+      detail:
+        failed > 0
+          ? `${formatEventNumber(rows)} Zeilen, ${formatEventNumber(failed)} Datensätze fehlgeschlagen`
+          : `${formatEventNumber(rows)} Zeilen`,
+    };
+  }
+
   if (event.type === "error") {
     return {
       title: "Fehler",
@@ -278,6 +300,29 @@ export function createGaSyncCompleteEvent(
       landing_page_rows: counts.landingPageRows,
       windows: counts.windows,
       property_id: counts.propertyId,
+    },
+  };
+}
+
+/** Create a Bing Webmaster sync event; `failed` when nothing could be synced. */
+export function createBingSyncEvent(
+  outcome: "complete" | "failed",
+  input: {
+    kind: "scheduled" | "connect" | "manual";
+    siteId: number;
+    datasets: Record<
+      string,
+      { status: "ok" | "failed" | "skipped"; rows: number }
+    >;
+  },
+): ProjectEvent {
+  return {
+    type: outcome === "complete" ? "bing-sync-complete" : "bing-sync-failed",
+    timestamp: new Date().toISOString(),
+    metadata: {
+      kind: input.kind,
+      datasets: input.datasets,
+      site_id: input.siteId,
     },
   };
 }

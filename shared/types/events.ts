@@ -9,6 +9,8 @@ export type EventType =
   | "gsc-incremental-complete"
   | "ga-backfill-complete"
   | "ga-incremental-complete"
+  | "bing-sync-complete"
+  | "bing-sync-failed"
   | "rendering-detect-progress"
   | "rendering-detect-complete"
   | "page-status-check-progress"
@@ -101,6 +103,21 @@ export interface GaSyncCompleteEvent {
     landing_page_rows: number;
     property_id: number;
     windows: number;
+  };
+}
+
+export type BingSyncEventDataset = {
+  status: "ok" | "failed" | "skipped";
+  rows: number;
+};
+
+export interface BingSyncEvent {
+  type: "bing-sync-complete" | "bing-sync-failed";
+  timestamp: string;
+  metadata: {
+    kind: "scheduled" | "connect" | "manual";
+    datasets: Record<string, BingSyncEventDataset>;
+    site_id: number;
   };
 }
 
@@ -263,6 +280,7 @@ export type ProjectEvent =
   | GscBackfillCompleteEvent
   | GscIncrementalCompleteEvent
   | GaSyncCompleteEvent
+  | BingSyncEvent
   | RenderingDetectProgressEvent
   | RenderingDetectCompleteEvent
   | PageStatusCheckProgressEvent

@@ -13,6 +13,15 @@ import { setDataForSeoTransport } from "#server/infra/provider/dataforseo-http";
 import {
   analyticsDaily,
   analyticsTokenConnections,
+  bingConnections,
+  bingCrawlDaily,
+  bingCrawlIssueDaily,
+  bingLinkCountsDaily,
+  bingPageWeekly,
+  bingQueryWeekly,
+  bingSyncRuns,
+  bingTrafficDaily,
+  bingUrlSubmissions,
   indexnowKeys,
   indexnowSubmissions,
   indexnowUrlState,
@@ -24,6 +33,7 @@ import {
   performanceAnnotationPages,
   performanceAnnotations,
   projectAnalyticsSources,
+  projectBingSites,
   projects,
   serpKeywords,
   syncEvents,
@@ -305,6 +315,28 @@ export async function snapshotRows() {
       .select()
       .from(indexnowUrlState)
       .orderBy(asc(indexnowUrlState.projectId), asc(indexnowUrlState.url)),
+    bingConnections: await db
+      .select()
+      .from(bingConnections)
+      .orderBy(asc(bingConnections.id)),
+    projectBingSites: await db
+      .select()
+      .from(projectBingSites)
+      .orderBy(asc(projectBingSites.id)),
+    bingSyncRuns: await db
+      .select()
+      .from(bingSyncRuns)
+      .orderBy(asc(bingSyncRuns.id)),
+    bingTrafficDaily: await db.select().from(bingTrafficDaily),
+    bingQueryWeekly: await db.select().from(bingQueryWeekly),
+    bingPageWeekly: await db.select().from(bingPageWeekly),
+    bingCrawlDaily: await db.select().from(bingCrawlDaily),
+    bingCrawlIssueDaily: await db.select().from(bingCrawlIssueDaily),
+    bingLinkCountsDaily: await db.select().from(bingLinkCountsDaily),
+    bingUrlSubmissions: await db
+      .select()
+      .from(bingUrlSubmissions)
+      .orderBy(asc(bingUrlSubmissions.id)),
   };
 }
 
