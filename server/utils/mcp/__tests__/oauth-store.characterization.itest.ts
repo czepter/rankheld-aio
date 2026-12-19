@@ -243,4 +243,78 @@ describeIntegration("createPostgresMcpOAuthStore characterization", () => {
       ]);
     });
   });
+
+  it("updateConsentScope edits the consent and the live refresh tokens, for the owner only", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "oauth-store-edit-owner" });
+      const other = await makeUser({ id: "oauth-store-edit-other" });
+      const store = createPostgresMcpOAuthStore();
+      const resource = "https://a.example.com";
+      await store.createClient({
+        clientId: "client-edit",
+        clientSecretHash: null,
+        clientName: "Editable",
+        verifiedOrigin: null,
+        redirectUris: ["https://a.example.com/callback"],
+        grantTypes: ["authorization_code", "refresh_token"],
+        responseTypes: ["code"],
+        scope: "rankheld:project:read rankheld:keyword:write offline_access",
+        tokenEndpointAuthMethod: "none",
+        createdByUserId: null,
+      });
+      const consent = await store.createConsent({
+        clientId: "client-edit",
+        userId: owner.id,
+        resource,
+        scope: "rankheld:project:read offline_access",
+      });
+      for (const [tokenHash, extra] of [
+        ["edit-live", {}],
+        ["edit-spent", { rotatedAt: new Date() }],
+      ] as const) {
+        await store.createRefreshToken({
+          tokenHash,
+          familyId: "edit-family",
+          clientId: "client-edit",
+          userId: owner.id,
+          resource,
+          scope: "rankheld:project:read offline_access",
+          expiresAt: new Date(Date.now() + 60_000),
+          ...extra,
+        });
+      }
+
+      expect(
+        await store.updateConsentScope(consent.id, other.id, "rankheld:x"),
+      ).toBeNull();
+
+      const scope =
+        "rankheld:project:read rankheld:keyword:write offline_access";
+      const updated = await store.updateConsentScope(
+        consent.id,
+        owner.id,
+        scope,
+      );
+      expect(updated?.scope).toBe(scope);
+      expect(
+        (await store.findActiveConsent("client-edit", owner.id, resource))
+          ?.scope,
+      ).toBe(scope);
+      expect((await store.findRefreshTokenByHash("edit-live"))?.scope).toBe(
+        scope,
+      );
+      expect(
+        (await store.findRefreshTokenByHash("edit-spent"))?.scope,
+      ).not.toBe(scope);
+      const [listed] = await store.listActiveConsentsForUser(owner.id);
+      expect(listed?.clientScope).toBe(
+        "rankheld:project:read rankheld:keyword:write offline_access",
+      );
+
+      await store.revokeConsentAndTokens("client-edit", owner.id);
+      expect(
+        await store.updateConsentScope(consent.id, owner.id, "rankheld:x"),
+      ).toBeNull();
+    });
+  });
 });

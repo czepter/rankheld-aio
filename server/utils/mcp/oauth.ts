@@ -65,6 +65,8 @@ export type ConsentRecord = {
 export type ConsentWithClientInfo = ConsentRecord & {
   clientName: string;
   verifiedOrigin: string | null;
+  /** The scopes the client registered, i.e. the most it can ever be given. */
+  clientScope: string;
 };
 
 export type McpOAuthStore = {
@@ -98,6 +100,16 @@ export type McpOAuthStore = {
     scope: string;
   }): Promise<ConsentRecord>;
   revokeConsentAndTokens(clientId: string, userId: string): Promise<void>;
+  /**
+   * Replaces the scope of an active consent of this user and moves the
+   * client's live refresh tokens to it. Null when the consent is not the
+   * user's or is already revoked.
+   */
+  updateConsentScope(
+    consentId: number,
+    userId: string,
+    scope: string,
+  ): Promise<ConsentRecord | null>;
   listActiveConsentsForUser(userId: string): Promise<ConsentWithClientInfo[]>;
 };
 
@@ -134,6 +146,23 @@ function allowedScopesFor(
 ): readonly string[] {
   return scopesForResourcePath(
     isAdminResource(resource, options) ? ADMIN_MCP_RESOURCE_PATH : "/api/mcp",
+  );
+}
+
+/**
+ * The scopes a user may switch on or off for an existing consent: what the
+ * client registered, limited to what its resource can carry. `offline_access`
+ * is no right but how the connection stays alive, so it stays as granted.
+ */
+export function editableConsentScopes(
+  resource: string,
+  clientScope: string,
+  options: McpTokenIssuerOptions,
+): McpScope[] {
+  const registered = new Set(clientScope.split(/\s+/).filter(Boolean));
+  return allowedScopesFor(resource, options).filter(
+    (scope): scope is McpScope =>
+      scope !== "offline_access" && registered.has(scope),
   );
 }
 
@@ -692,6 +721,25 @@ export function createMemoryMcpOAuthStore(): McpOAuthStore {
         }
       }
     },
+    async updateConsentScope(consentId, userId, scope) {
+      const consent = consents.get(consentId);
+      if (!consent || consent.userId !== userId || consent.revokedAt) {
+        return null;
+      }
+      consent.scope = scope;
+      for (const token of refreshTokens.values()) {
+        if (
+          token.clientId === consent.clientId &&
+          token.userId === userId &&
+          token.resource === consent.resource &&
+          !token.revokedAt &&
+          !token.rotatedAt
+        ) {
+          token.scope = scope;
+        }
+      }
+      return { ...consent };
+    },
     async listActiveConsentsForUser(userId) {
       const result: ConsentWithClientInfo[] = [];
       for (const consent of consents.values()) {
@@ -701,6 +749,7 @@ export function createMemoryMcpOAuthStore(): McpOAuthStore {
           ...consent,
           clientName: client?.clientName ?? "Unknown client",
           verifiedOrigin: client?.verifiedOrigin ?? null,
+          clientScope: client?.scope ?? "",
         });
       }
       return result;

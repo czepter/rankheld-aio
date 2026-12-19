@@ -137,13 +137,48 @@ describe("MCP bearer auth", () => {
     });
   });
 
-  it("drops a token scope that the current consent no longer carries", async () => {
+  it("follows the current consent, narrower or wider than the token", async () => {
+    const store = await storeWithClient();
+    const consent = await store.createConsent({
+      clientId: "client_1",
+      userId: "user_1",
+      resource,
+      scope: "rankheld:analysis:read",
+    });
+    const authenticate = async () =>
+      requireMcpBearerAuth(
+        `Bearer ${await validToken()}`,
+        store,
+        { issuer, audience: resource, secret },
+        "https://rankheld.example.com/.well-known/oauth-protected-resource",
+        async () => true,
+      );
+
+    await expect(authenticate()).resolves.toMatchObject({
+      scopes: ["rankheld:analysis:read"],
+    });
+
+    await store.updateConsentScope(
+      consent.id,
+      "user_1",
+      "rankheld:project:read rankheld:keyword:write offline_access",
+    );
+    await expect(authenticate()).resolves.toMatchObject({
+      scopes: [
+        "rankheld:project:read",
+        "rankheld:keyword:write",
+        "offline_access",
+      ],
+    });
+  });
+
+  it("never lets an operator scope in a consent reach a user token", async () => {
     const store = await storeWithClient();
     await store.createConsent({
       clientId: "client_1",
       userId: "user_1",
       resource,
-      scope: "rankheld:analysis:read",
+      scope: "rankheld:project:read rankheld:admin",
     });
 
     await expect(
@@ -154,6 +189,6 @@ describe("MCP bearer auth", () => {
         "https://rankheld.example.com/.well-known/oauth-protected-resource",
         async () => true,
       ),
-    ).resolves.toMatchObject({ scopes: [] });
+    ).resolves.toMatchObject({ scopes: ["rankheld:project:read"] });
   });
 });

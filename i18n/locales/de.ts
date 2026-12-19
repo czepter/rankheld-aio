@@ -224,6 +224,11 @@ export default {
       revoke: "Widerrufen",
       revoked: "Zugriff widerrufen",
       revokeFailed: "Widerruf fehlgeschlagen",
+      editScopes: "Rechte bearbeiten",
+      scopesTitle: "Rechte von {name}",
+      saveScopes: "Speichern",
+      scopesSaved: "Rechte gespeichert",
+      scopesSaveFailed: "Rechte konnten nicht gespeichert werden.",
       apiKeys: {
         title: "API-Schlüssel",
         create: "Schlüssel erstellen",
