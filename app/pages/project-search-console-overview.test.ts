@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import * as bingSection from "../utils/bing-section";
 import * as brandSplit from "../utils/brand-split";
 import * as countryArticle from "../utils/country-article";
 import * as gscPeriod from "../utils/gsc-period";
@@ -14,6 +15,7 @@ import * as rhChart from "../utils/rh-chart";
 import * as rhDelta from "../utils/rh-delta";
 import * as changesUtils from "../utils/search-console-changes";
 import * as section from "../utils/search-console-section";
+import * as performanceView from "../utils/search-performance-view";
 import * as sectionStateUtils from "../utils/section-state";
 import * as strikingFilters from "../utils/striking-distance-filters";
 import * as brandMatch from "../../shared/utils/brand-match";
@@ -26,6 +28,8 @@ const pagePath = "app/pages/project/[project]/search-console/index.vue";
 const source = readFileSync(pagePath, "utf8");
 
 const modules = {
+  "~/utils/bing-section": bingSection,
+  "~/utils/search-performance-view": performanceView,
   "~/utils/brand-split": brandSplit,
   "~/utils/country-article": countryArticle,
   "~/utils/gsc-period": gscPeriod,
@@ -181,12 +185,16 @@ const stub =
       slots.default?.() as never,
     ]);
 
+/** A Bing site is connected; `answer` is what `bing/overview` says. */
+type BingCase = { answer?: unknown; failed?: boolean };
+
 async function renderPage({
-  query = {},
+  query = {} as Record<string, unknown>,
   overrides = {},
   connected = true,
   pending = [] as string[],
   locale = "de" as "de" | "en",
+  bing = null as BingCase | null,
 } = {}) {
   const t = locale === "en" ? englishT : germanT;
   const requests: string[] = [];
@@ -207,6 +215,37 @@ async function renderPage({
         { id: "c1", name: "Studio", domain: "https://beispiel.de" },
       ]),
     }),
+    useSearchPerformanceSource: () => {
+      const source =
+        typeof query.source === "string"
+          ? query.source
+          : bing
+            ? "all"
+            : "google";
+      return {
+        source: vue.ref(source),
+        available: vue.ref(bing !== null),
+        includeGoogle: vue.ref(source !== "bing"),
+        includeBing: vue.ref(bing !== null && source !== "google"),
+        needsReconnect: vue.ref(false),
+        status: vue.ref(null),
+      };
+    },
+    useBingSection: (
+      _project: string,
+      resource: string,
+      search?: { value: string },
+      enabled?: { value: boolean },
+    ) => {
+      if (enabled?.value) {
+        requests.push(`bing/${resource}?${search?.value ?? ""}`);
+      }
+      return {
+        data: vue.ref(bing?.failed ? null : (bing?.answer ?? null)),
+        status: vue.ref(bing?.failed ? "error" : "success"),
+        error: vue.ref(bing?.failed ? new Error("x") : null),
+      };
+    },
     useProjectDataFreshness: async () => ({
       data: vue.ref({ gscConnected: connected }),
     }),
@@ -250,20 +289,22 @@ async function renderPage({
   app.component("RhSegToggle", stub("seg", "chartLabel", "tableLabel"));
   app.component(
     "RhKpiStrip",
-    (props: {
-      kpis: {
-        label: string;
-        value: string;
-        unit?: string;
-        change: string | null;
-        note?: string;
-        info?: string;
-        infoLabel?: string;
-      }[];
-    }) =>
-      vue.h(
-        "dl",
-        props.kpis.map((kpi) =>
+    (
+      props: {
+        kpis?: {
+          label: string;
+          value: string;
+          unit?: string;
+          change: string | null;
+          note?: string;
+          info?: string;
+          infoLabel?: string;
+        }[];
+      },
+      { slots }: { slots: Record<string, (() => unknown) | undefined> },
+    ) =>
+      vue.h("dl", [
+        ...(props.kpis ?? []).map((kpi) =>
           vue.h(
             "dt",
             [
@@ -279,10 +320,29 @@ async function renderPage({
               .join(" | "),
           ),
         ),
-      ),
+        slots.default?.() as never,
+      ]),
   );
   app.component("RhLineChart", stub("chart", "summary"));
   app.component("AppFilterSelect", stub("select-stub", "label"));
+  app.component("AppSourceSwitch", (props: { available?: boolean }) =>
+    props.available ? vue.h("source-switch") : null,
+  );
+  app.component("AppBingReauthNotice", stub("reauth"));
+  app.component("RhChip", stub("chip"));
+  app.component(
+    "RhKpi",
+    (
+      props: Record<string, unknown>,
+      { slots }: { slots: Record<string, (() => unknown) | undefined> },
+    ) =>
+      vue.h("kpi", [
+        [props.label, props.value, props.change].filter(Boolean).join(" | "),
+        slots.note?.() as never,
+      ]),
+  );
+  app.component("AppSearchPerformanceDuoKpi", stub("duo", "label"));
+  app.component("Switch", stub("switch-stub"));
   return { html: await renderToString(app), requests };
 }
 
@@ -534,5 +594,145 @@ describe("Search Console overview", () => {
     expect(source).not.toContain("PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS");
     expect(source).not.toContain("PROJECT_PERFORMANCE_DEVICE_OPTIONS");
     expect(source).not.toContain("$fetch");
+  });
+});
+
+const bingRow = (id: string, query: string, clicks: number) => ({
+  id,
+  query,
+  clicks,
+  impressions: clicks * 10,
+  ctr: 4.2,
+  position: 3.1,
+  clickPosition: 2.9,
+  change: null,
+  firstSeenDate: null,
+  lastSeenDate: null,
+  isNew: false,
+});
+
+const bingOverview = (patch: Record<string, unknown> = {}) => ({
+  connected: true,
+  reauthRequired: false,
+  bingExcludedReason: null,
+  projectCuid: "c1",
+  startDate: "2026-11-01",
+  endDate: "2026-12-01",
+  compare: "previous",
+  granularity: { totals: "day", lists: "week" },
+  weeks: { from: "2026-11-02", to: "2026-11-29", droppedPartial: 0 },
+  totalClicks: 118,
+  totalImpressions: 5940,
+  avgCtr: 0.0199,
+  avgPosition: 11.9,
+  clicksDeltaPercent: 6,
+  impressionsDeltaPercent: 4,
+  ctrDeltaPoints: 0,
+  positionDelta: -0.3,
+  trend: [{ date: "2026-12-01", clicks: 4, impressions: 150 }],
+  topQueries: [bingRow("b1", "nur bei bing", 21)],
+  topPages: [
+    {
+      ...bingRow("https://beispiel.de/preise/", "", 31),
+      url: "https://beispiel.de/preise/",
+      pageId: "p",
+      title: null,
+      firstSeenDate: null,
+      lastSeenDate: null,
+    },
+  ],
+  crawl: {
+    date: "2026-12-01",
+    crawledPages: 1318,
+    inIndex: 1202,
+    crawlErrors: 7,
+    inLinks: null,
+  },
+  linkTotal: 342,
+  ...patch,
+});
+
+describe("Search Performance overview with Bing", () => {
+  it("asks Bing nothing and shows no switch without a Bing site", async () => {
+    const { html, requests } = await renderPage();
+
+    expect(requests.some((request) => request.startsWith("bing/"))).toBe(false);
+    expect(html).not.toContain("<source-switch");
+    expect(html).toContain("Search Performance");
+  });
+
+  it("asks Bing for the same period and country", async () => {
+    const { requests } = await renderPage({
+      bing: { answer: bingOverview() },
+    });
+
+    const range = gscPeriod.gscPeriodRange("28d");
+    const asked = requests.find((request) => request.startsWith("bing/"));
+    expect(asked).toContain("bing/overview?");
+    expect(asked).toContain(`startDate=${range.startDate}`);
+    expect(asked).toContain("country=all");
+  });
+
+  it("both: sums clicks, splits them, keeps rate and position per source", async () => {
+    const { html } = await renderPage({ bing: { answer: bingOverview() } });
+
+    expect(html).toContain("<source-switch");
+    /* 6420 Google clicks plus 118 Bing clicks, with the split under it. */
+    expect(html).toContain("6.538");
+    expect(html).toContain("6.420");
+    expect(html).toContain("118");
+    /* One cell per source for CTR and position, never one for both. */
+    expect(html.match(/<duo>/g)?.length).toBe(2);
+    /* Crawl figures of Bing, Google's own lists stay. */
+    expect(html).toContain("Gecrawlte Seiten");
+    expect(html).toContain("1.318");
+    expect(html).toContain("Größte Veränderungen");
+    expect(html).toContain("Chancen");
+  });
+
+  it("both: puts Bing's clicks beside Google's on the top pages", async () => {
+    const { html } = await renderPage({ bing: { answer: bingOverview() } });
+
+    ordered(html, ["Top-Seiten", "266", ">31<"]);
+  });
+
+  it("bing: shows Bing's figures and none of Google's analyses", async () => {
+    const { html } = await renderPage({
+      query: { source: "bing" },
+      bing: { answer: bingOverview() },
+    });
+
+    expect(html).toContain("nur bei bing");
+    expect(html).toContain("118");
+    expect(html).toContain("wöchentlich");
+    expect(html).not.toContain("Größte Veränderungen");
+    expect(html).not.toContain("Chancen");
+    expect(html).not.toContain("Klicks nach Position");
+    expect(html).not.toContain("Keywords gesamt");
+  });
+
+  it("falls back to the Google view with a notice when Bing fails", async () => {
+    const { html } = await renderPage({ bing: { failed: true } });
+
+    expect(html).toContain("Bing-Daten konnten nicht geladen werden.");
+    expect(html).toContain("Größte Veränderungen");
+    expect(html).toContain("Keywords gesamt");
+    expect(html).not.toContain("Gecrawlte Seiten");
+  });
+
+  it("hides the Bing blocks and says why while a country filter is on", async () => {
+    const { html } = await renderPage({
+      bing: {
+        answer: {
+          connected: true,
+          reauthRequired: false,
+          bingExcludedReason: "country_filter",
+        },
+      },
+    });
+
+    expect(html).toContain("Bing kennt kein Land");
+    expect(html).not.toContain("Gecrawlte Seiten");
+    expect(html).toContain("Keywords gesamt");
   });
 });

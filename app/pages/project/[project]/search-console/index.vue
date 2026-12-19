@@ -14,7 +14,10 @@ import {
 import { comparisonRange } from "~/utils/brand-split";
 import { localeTag, percentSign } from "~/utils/locale-tag";
 import { noteMarks, type OverviewNote } from "~/utils/overview-notes";
-import { displayDomain } from "~/utils/prototype-format";
+import {
+  displayDomain,
+  displayProjectRelativeUrl,
+} from "~/utils/prototype-format";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { formatAxisDay, formatShortDay } from "~/utils/rh-chart";
 import {
@@ -25,7 +28,24 @@ import {
   topPageRows,
   type QueryInsights,
 } from "~/utils/search-console-section";
-import { sectionState, type SectionState } from "~/utils/section-state";
+import {
+  combineStates,
+  sectionState,
+  type SectionState,
+} from "~/utils/section-state";
+import { bingReadOutcome, bingWeeksRange } from "~/utils/bing-section";
+import {
+  bingCrawlKpis,
+  bingNoticeKey,
+  bingStrip,
+  combinedKpis,
+  combinedTopPages,
+  dailyClickPoints,
+  listMode,
+  bingAsTotals,
+  summedClickPoints,
+} from "~/utils/search-performance-view";
+import type { BingOverviewResponse } from "~~/shared/types/bing";
 import { withStrikingDistanceDefaultRange } from "~/utils/striking-distance-filters";
 import {
   normalizeProjectPerformanceFilters,
@@ -97,6 +117,77 @@ const previousQueryString = computed(() =>
   }).toString(),
 );
 
+/* ── Bing: asked only when the source includes it ──────────────────────── */
+
+const {
+  source,
+  available: bingAvailable,
+  includeGoogle,
+  includeBing,
+  needsReconnect,
+  status: bingConnection,
+} = useSearchPerformanceSource(projectId);
+
+/* The country filter makes Bing answer "excluded"; the brand filter only
+   shapes Google's lists, so it is not sent. */
+const {
+  data: bingData,
+  status: bingRequest,
+  error: bingError,
+} = useBingSection<BingOverviewResponse>(
+  projectId,
+  "overview",
+  filterQueryString,
+  includeBing,
+);
+const bingOutcome = computed(() =>
+  bingData.value ? bingReadOutcome(bingData.value) : null,
+);
+const bingLoading = computed(
+  () =>
+    includeBing.value &&
+    !bingError.value &&
+    (bingRequest.value === "pending" || !bingData.value),
+);
+/* While Bing loads, the chosen source keeps its blocks (with dashes). */
+const view = computed(() =>
+  listMode({
+    /* A project with a Bing site only has no Google figures to draw. */
+    includeGoogle:
+      includeGoogle.value && (connected.value || !bingAvailable.value),
+    includeBing: includeBing.value,
+    bingUsable: bingOutcome.value
+      ? bingOutcome.value.usable
+      : bingLoading.value,
+    bingOutcome: bingOutcome.value,
+  }),
+);
+const bingNotice = computed(() =>
+  bingNoticeKey({
+    includeBing: includeBing.value,
+    requestFailed: !!bingError.value,
+    outcome: bingOutcome.value,
+  }),
+);
+const bingOverview = computed(() =>
+  bingData.value?.connected && bingOutcome.value?.usable
+    ? bingData.value
+    : null,
+);
+const bingState = computed<SectionState>(() =>
+  bingError.value ? "failed" : bingLoading.value ? "loading" : "ready",
+);
+const bingWeeksText = computed(() => {
+  if (view.value === "google" || !bingOverview.value) return null;
+  const range = bingWeeksRange(bingOverview.value.weeks, locale.value);
+  return range
+    ? t("searchPerformance.bingWeeks", range)
+    : t("searchPerformance.bingMissing");
+});
+const bingEmpty = computed(
+  () => bingOverview.value !== null && bingOverview.value.trend.length === 0,
+);
+
 type FilterChange = Partial<{
   country: string;
   brand: string;
@@ -138,7 +229,10 @@ if (!project.value) {
   throw createError({ statusCode: 404, message: "Project not found" });
 }
 
-useHead({ title: () => `Search Console – ${project.value?.name ?? ""}` });
+useHead({
+  title: () =>
+    `${t("nav.groups.searchConsole")} – ${project.value?.name ?? ""}`,
+});
 
 const domainName = computed(() => displayDomain(project.value?.domain ?? ""));
 
@@ -318,6 +412,27 @@ const extras = computed(() =>
     : [],
 );
 
+/* Bing alone: its own strip, then its crawl tiles. */
+const bingKpis = computed(() =>
+  bingStrip(t, bingState.value, bingOverview.value, locale.value),
+);
+const crawlKpis = computed(() =>
+  bingOverview.value ? bingCrawlKpis(t, bingOverview.value, locale.value) : [],
+);
+/* Both: clicks and impressions as sums (both are daily totals), the rates and
+   positions once per source. Until Bing has answered the Google strip stands. */
+const combined = computed(() =>
+  overview.value && bingOverview.value
+    ? combinedKpis(
+        t,
+        overview.value,
+        bingAsTotals(bingOverview.value),
+        locale.value,
+        !bingEmpty.value,
+      )
+    : null,
+);
+
 /* ── Brand split, or the unsplit clicks while there is none ────────────── */
 
 const split = computed(() => {
@@ -338,6 +453,89 @@ const marks = computed(() =>
 const clickRows = computed(() =>
   [...trend.value].sort((a, b) => b.date.localeCompare(a.date)),
 );
+
+/* The daily clicks of each source, and their sum on the days both have. */
+const bingClickPoints = computed(() =>
+  dailyClickPoints(bingOverview.value?.trend ?? [], filters.value),
+);
+const showSum = ref(false);
+const chartSeries = computed(() => {
+  if (view.value === "bing") {
+    return [
+      {
+        key: "bing",
+        name: t("searchPerformance.source.bing"),
+        color: "orange" as const,
+        points: bingClickPoints.value,
+      },
+    ];
+  }
+  if (view.value === "all" && bingOverview.value) {
+    return [
+      {
+        key: "google",
+        name: t("searchPerformance.source.google"),
+        color: "blue" as const,
+        points: clickPoints.value,
+      },
+      {
+        key: "bing",
+        name: t("searchPerformance.source.bing"),
+        color: "orange" as const,
+        points: bingClickPoints.value,
+      },
+      ...(showSum.value
+        ? [
+            {
+              key: "sum",
+              name: t("bing.kpi.sum"),
+              color: "grey" as const,
+              points: summedClickPoints(
+                clickPoints.value,
+                bingClickPoints.value,
+              ),
+            },
+          ]
+        : []),
+    ];
+  }
+  return [
+    {
+      key: "clicks",
+      name: t("searchConsole.kpi.clicks"),
+      color: "blue" as const,
+      points: clickPoints.value,
+    },
+  ];
+});
+/* Day by day, newest first: Google's clicks, Bing's clicks, or both. */
+const dayRows = computed(() => {
+  const google = new Map(trend.value.map((row) => [row.date, row.clicks]));
+  const bing = new Map(
+    (bingOverview.value?.trend ?? []).map((row) => [row.date, row.clicks]),
+  );
+  return [...new Set([...google.keys(), ...bing.keys()])]
+    .sort((a, b) => b.localeCompare(a))
+    .map((date) => ({
+      date,
+      google: google.get(date) ?? null,
+      bing: bing.get(date) ?? null,
+    }));
+});
+/* Google's chart state, or Bing's, or the two together. */
+const chartState = computed<SectionState>(() =>
+  view.value === "bing"
+    ? bingState.value
+    : view.value === "all"
+      ? combineStates(overviewState.value, bingState.value)
+      : overviewState.value,
+);
+const chartEmpty = computed(() => {
+  if (view.value === "bing") {
+    return bingEmpty.value ? t("searchConsole.noData") : null;
+  }
+  return trend.value.length === 0 ? t("searchConsole.noData") : null;
+});
 
 const tag = computed(() => localeTag(locale.value));
 const count = (value: number) => value.toLocaleString(tag.value);
@@ -408,6 +606,50 @@ const pagesNotice = computed(() => {
   return topPages.value.length === 0 ? t("searchConsole.noData") : null;
 });
 
+/* Google's top pages with Bing's clicks beside them. */
+const combinedPages = computed(() =>
+  pagesState.value === "ready" && bingOverview.value
+    ? combinedTopPages(
+        topPages.value,
+        bingOverview.value.topPages,
+        locale.value,
+      )
+    : topPages.value.map((page) => ({ ...page, bingValue: "—" })),
+);
+/* Bing alone: the weekly top lists. */
+const bingTopQueries = computed(() =>
+  (bingOverview.value?.topQueries ?? []).slice(0, 5).map((row) => ({
+    key: row.id,
+    primary: row.query,
+    secondary: t("searchConsole.positionOf", {
+      position: row.position === null ? "—" : decimal(row.position),
+    }),
+    value: count(row.clicks),
+  })),
+);
+const bingTopPages = computed(() =>
+  (bingOverview.value?.topPages ?? []).slice(0, 5).map((row) => ({
+    key: row.id,
+    primary: displayProjectRelativeUrl(row.url, domainName.value),
+    secondary: t("searchConsole.positionOf", {
+      position: row.position === null ? "—" : decimal(row.position),
+    }),
+    value: count(row.clicks),
+    to: row.pageId ? pagePath({ id: row.pageId, url: row.url }) : undefined,
+  })),
+);
+const bingListNotice = computed(() => {
+  if (bingState.value !== "ready") return stateNotice(bingState.value);
+  return bingOverview.value && bingOverview.value.weeks.from === null
+    ? t("searchPerformance.bingMissing")
+    : null;
+});
+const bingWeeklySubtitle = computed(
+  () =>
+    bingWeeksText.value ??
+    `${t("searchPerformance.source.bing")}, ${t("bing.weekly")}`,
+);
+
 const opportunities = computed(() => insights.value?.opportunities ?? []);
 const opportunitiesNotice = computed(() => {
   if (insightsState.value !== "ready") return stateNotice(insightsState.value);
@@ -454,7 +696,10 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
 
 <template>
   <div class="px-4 pt-5 pb-14 md:px-[34px] md:pt-[30px]">
-    <RhPageHeader title="Search Console" :description="description">
+    <RhPageHeader
+      :title="$t('nav.groups.searchConsole')"
+      :description="description"
+    >
       <template #actions>
         <RhSegmented
           class="max-md:!hidden"
@@ -484,9 +729,22 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
       </NuxtLink>
     </RhCard>
 
-    <template v-else>
-      <div class="mt-4 flex flex-wrap items-center gap-2 md:mt-[30px]">
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 max-md:w-full">
+    <template v-if="connected || bingAvailable">
+      <AppBingReauthNotice
+        v-if="needsReconnect"
+        class="mt-4 md:mt-[30px]"
+        :project-id="projectId"
+        :since="bingConnection?.reauthRequiredAt ?? null"
+      />
+      <div
+        class="flex flex-wrap items-center gap-2"
+        :class="needsReconnect ? 'mt-4' : 'mt-4 md:mt-[30px]'"
+      >
+        <AppSourceSwitch v-model="source" :available="bingAvailable" />
+        <div
+          v-if="view !== 'bing'"
+          class="flex flex-wrap items-center gap-x-2 gap-y-1 max-md:w-full"
+        >
           <span class="text-[13.5px] text-fg-3 max-md:sr-only">{{
             $t("searchConsole.brand.label")
           }}</span>
@@ -514,6 +772,9 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
             @update:model-value="change({ country: $event })"
           />
         </div>
+        <span v-if="bingNotice" class="text-[13.5px] text-fg-2">
+          {{ $t(bingNotice) }}
+        </span>
         <RhSegmented
           class="md:!hidden"
           :model-value="period"
@@ -547,18 +808,69 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
       </RhCard>
 
       <template v-else>
-        <RhKpiStrip class="mt-[15px]" :kpis="kpis" />
         <RhKpiStrip
-          v-if="extras.length > 0"
-          class="mt-[14px]"
-          :kpis="extras"
-          :columns="7"
-          compact
+          v-if="view === 'google' || (view === 'all' && !combined)"
+          class="mt-[15px]"
+          :kpis="kpis"
         />
+        <RhKpiStrip
+          v-else-if="view === 'bing'"
+          class="mt-[15px]"
+          :kpis="bingKpis"
+        />
+        <RhKpiStrip v-else class="mt-[15px]" :columns="4">
+          <template v-for="kpi in combined" :key="kpi.key">
+            <RhKpi
+              v-if="kpi.kind === 'sum'"
+              :label="kpi.label"
+              :value="kpi.value"
+              :change="kpi.change"
+              :tone="kpi.tone"
+            >
+              <template #note>
+                <span class="text-blue-ink">{{
+                  $t("searchPerformance.source.google")
+                }}</span>
+                {{ kpi.google }} ·
+                <span class="text-orange">{{
+                  $t("searchPerformance.source.bing")
+                }}</span>
+                {{ kpi.bing }}
+              </template>
+            </RhKpi>
+            <AppSearchPerformanceDuoKpi
+              v-else
+              :label="kpi.label"
+              :google="kpi.google"
+              :bing="kpi.bing"
+              :bing-note="
+                kpi.key === 'position' ? $t('bing.weekly') : undefined
+              "
+            />
+          </template>
+        </RhKpiStrip>
+        <template v-if="view !== 'bing'">
+          <div v-if="view === 'all' && extras.length > 0" class="mt-[14px]">
+            <RhChip>{{ $t("searchPerformance.source.google") }}</RhChip>
+          </div>
+          <RhKpiStrip
+            v-if="extras.length > 0"
+            :class="view === 'all' ? 'mt-1.5' : 'mt-[14px]'"
+            :kpis="extras"
+            :columns="7"
+            compact
+          />
+        </template>
+        <template v-if="view !== 'google' && crawlKpis.length > 0">
+          <div class="mt-[14px]">
+            <RhChip>{{ $t("searchPerformance.source.bing") }}</RhChip>
+          </div>
+          <RhKpiStrip class="mt-1.5" :kpis="crawlKpis" :columns="4" compact />
+        </template>
 
         <div class="mt-[22px]">
           <AppBrandSplitCard
-            v-if="split"
+            v-if="split && view === 'google'"
             :split="split"
             :previous="previousSplitRequest.data.value"
             :start-date="filters.startDate"
@@ -570,10 +882,12 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
             v-else
             :title="$t('searchConsole.clicksPerDay')"
             :subtitle="
-              rebuilding ? $t('searchConsole.split.rebuilding') : undefined
+              rebuilding && view === 'google'
+                ? $t('searchConsole.split.rebuilding')
+                : undefined
             "
-            :state="overviewState"
-            :empty-text="trend.length === 0 ? t('searchConsole.noData') : null"
+            :state="chartState"
+            :empty-text="chartEmpty"
             :chart-label="$t('searchConsole.chartView')"
             :table-label="$t('searchConsole.tableView')"
             :table-region-label="
@@ -588,14 +902,7 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
               <RhLineChart
                 :start-date="filters.startDate"
                 :end-date="filters.endDate"
-                :series="[
-                  {
-                    key: 'clicks',
-                    name: t('searchConsole.kpi.clicks'),
-                    color: 'blue',
-                    points: clickPoints,
-                  },
-                ]"
+                :series="chartSeries"
                 :marks="marks"
                 axis="count"
                 :locale="locale"
@@ -608,7 +915,31 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
               />
             </template>
             <template #table>
-              <table class="rh-table">
+              <table v-if="view !== 'google'" class="rh-table">
+                <thead>
+                  <tr>
+                    <th>{{ $t("searchConsole.split.day") }}</th>
+                    <th v-if="view === 'all'" class="text-right">
+                      {{ $t("searchPerformance.source.google") }}
+                    </th>
+                    <th class="text-right">
+                      {{ $t("searchPerformance.source.bing") }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in dayRows" :key="row.date">
+                    <td>{{ formatShortDay(row.date, locale) }}</td>
+                    <td v-if="view === 'all'" class="text-right">
+                      {{ row.google === null ? "—" : count(row.google) }}
+                    </td>
+                    <td class="text-right">
+                      {{ row.bing === null ? "—" : count(row.bing) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <table v-else class="rh-table">
                 <thead>
                   <tr>
                     <th>{{ $t("searchConsole.split.day") }}</th>
@@ -635,6 +966,15 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
                 </tbody>
               </table>
             </template>
+            <template #footer>
+              <label
+                v-if="view === 'all' && bingOverview"
+                class="mt-3.5 flex items-center gap-2.5 text-[13.5px] text-fg-2"
+              >
+                <Switch v-model="showSum" />
+                {{ $t("bing.kpi.sum") }}
+              </label>
+            </template>
           </RhChartCard>
           <p
             v-if="notesRequest.error.value && overviewState === 'ready'"
@@ -646,6 +986,7 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
       </template>
 
       <AppSearchConsoleChanges
+        v-if="view !== 'bing'"
         class="mt-10"
         :data="changes"
         :state="changesState"
@@ -655,18 +996,49 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
         :domain="domainName"
         :brand-spec="brandSpec"
         :link-for="changePath"
+        :source-chip="
+          view === 'all' ? $t('searchPerformance.source.google') : null
+        "
         @dimension="changeDimension"
       />
 
       <template v-if="!emptyCountry">
         <div class="mt-10 grid grid-cols-1 gap-x-14 gap-y-10 xl:grid-cols-2">
           <RhRowList
+            v-if="view === 'bing'"
+            :title="$t('bing.queries.top')"
+            :subtitle="bingWeeklySubtitle"
+          >
+            <p v-if="bingListNotice" class="py-3.5 text-sm text-fg-2">
+              {{ bingListNotice }}
+            </p>
+            <p
+              v-else-if="bingTopQueries.length === 0"
+              class="py-3.5 text-sm text-fg-2"
+            >
+              {{ $t("bing.queries.empty") }}
+            </p>
+            <template v-else>
+              <RhRow
+                v-for="row in bingTopQueries"
+                :key="row.key"
+                :primary="row.primary"
+                :secondary="row.secondary"
+                :value="row.value"
+              />
+            </template>
+          </RhRowList>
+          <RhRowList
+            v-else
             :title="$t('searchConsole.clicksByPosition')"
             :subtitle="barsSubtitle"
             :link-to="queriesPath"
             :link-label="$t('searchConsole.openQueries')"
             class="[&>div:last-child]:divide-y-0"
           >
+            <template v-if="view === 'all'" #actions>
+              <RhChip>{{ $t("searchPerformance.source.google") }}</RhChip>
+            </template>
             <p v-if="barsNotice" class="py-3.5 text-sm text-fg-2">
               {{ barsNotice }}
             </p>
@@ -700,6 +1072,82 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
           </RhRowList>
 
           <RhRowList
+            v-if="view === 'bing'"
+            :title="$t('searchConsole.topPages')"
+            :subtitle="bingWeeklySubtitle"
+            :link-to="pagesPath"
+            :link-label="$t('searchConsole.openPages')"
+          >
+            <p v-if="bingListNotice" class="py-3.5 text-sm text-fg-2">
+              {{ bingListNotice }}
+            </p>
+            <p
+              v-else-if="bingTopPages.length === 0"
+              class="py-3.5 text-sm text-fg-2"
+            >
+              {{ $t("bing.pages.empty") }}
+            </p>
+            <template v-else>
+              <RhRow
+                v-for="row in bingTopPages"
+                :key="row.key"
+                :to="row.to"
+                :primary="row.primary"
+                :secondary="row.secondary"
+                :value="row.value"
+                mono
+                wrap
+              />
+            </template>
+          </RhRowList>
+          <RhRowList
+            v-else-if="view === 'all'"
+            :title="$t('searchConsole.topPages')"
+            :subtitle="bingWeeksText ?? undefined"
+            :link-to="pagesPath"
+            :link-label="$t('searchConsole.openPages')"
+          >
+            <p v-if="pagesNotice" class="py-3.5 text-sm text-fg-2">
+              {{ pagesNotice }}
+            </p>
+            <template v-else>
+              <div
+                class="flex justify-end gap-4 py-1.5 text-[13px]"
+                aria-hidden="true"
+              >
+                <span class="w-16 text-right text-blue-ink">{{
+                  $t("searchPerformance.source.google")
+                }}</span>
+                <span class="w-16 text-right text-orange">{{
+                  $t("searchPerformance.source.bing")
+                }}</span>
+              </div>
+              <RhRow
+                v-for="page in combinedPages"
+                :key="page.id"
+                :to="pagePath(page)"
+                :primary="page.path"
+                :secondary="page.secondary"
+                mono
+                wrap
+              >
+                <template #chip>
+                  <span
+                    class="w-16 text-right text-[15px] text-fg"
+                    :aria-label="`${$t('searchPerformance.source.google')} ${page.value}`"
+                    >{{ page.value }}</span
+                  >
+                  <span
+                    class="w-16 text-right text-[15px] text-fg"
+                    :aria-label="`${$t('searchPerformance.source.bing')} ${page.bingValue}`"
+                    >{{ page.bingValue }}</span
+                  >
+                </template>
+              </RhRow>
+            </template>
+          </RhRowList>
+          <RhRowList
+            v-else
             :title="$t('searchConsole.topPages')"
             :link-to="pagesPath"
             :link-label="$t('searchConsole.openPages')"
@@ -724,10 +1172,15 @@ const brandPath = computed(() => localePath(`${projectBase}/settings/brand`));
           </RhRowList>
         </div>
 
-        <RhCard class="mt-10 min-w-0">
+        <RhCard v-if="view !== 'bing'" class="mt-10 min-w-0">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 class="text-[17px] font-medium text-fg">
+            <h3
+              class="flex items-center gap-2.5 text-[17px] font-medium text-fg"
+            >
               {{ $t("searchConsole.chances") }}
+              <RhChip v-if="view === 'all'">{{
+                $t("searchPerformance.source.google")
+              }}</RhChip>
             </h3>
             <NuxtLink :to="chancesPath" class="rh-link text-[14.5px]">
               {{ $t("searchConsole.allChances") }}
