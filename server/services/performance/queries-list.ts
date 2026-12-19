@@ -68,7 +68,9 @@ export async function getProjectQueries(
   userId: string,
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
+  options: { limit?: number } = {},
 ): Promise<ProjectQueriesResult> {
+  const limit = options.limit ?? 500;
   const project = await requireOwnedProject(userId, projectCuid);
 
   const propertyRows = await gscPropertyRepo.findByProjectIds([project.id]);
@@ -110,6 +112,7 @@ export async function getProjectQueries(
     sevenDaysAgoStr,
     fourteenDaysAgoStr,
     brandScope,
+    limit,
   )) as AggregatedQueryRow[];
 
   const visibleQueryTexts = Array.from(
@@ -277,6 +280,6 @@ export async function getProjectQueries(
   return {
     queries: [...queries, ...unassignedQuery]
       .sort((a, b) => b.clicks - a.clicks)
-      .slice(0, 500),
+      .slice(0, limit),
   };
 }

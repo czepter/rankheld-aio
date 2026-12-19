@@ -1,43 +1,15 @@
 /*
  * View-model helpers for the Bing figures on the Search Performance pages:
- * what the weekly period reads like, how an answer is to be used, the KPI
+ * what the weekly period reads like, the KPI
  * figures, crawl tiles and bars, issue labels and the submission quota. Pure;
  * texts come from i18n keys or a `t` the caller passes.
  */
 
-import type {
-  BingCrawlSummary,
-  BingExcludedReason,
-  BingRead,
-  BingWeeks,
-} from "~~/shared/types/bing";
+import type { BingCrawlSummary, BingWeeks } from "~~/shared/types/bing";
 import type { DecodedBingIssue } from "~~/shared/utils/bing-issues";
 import { localeDate, localeNumber, localeTag } from "./locale-tag";
 
 const DASH = "—";
-
-/* ---------------------------------------------------------------- answers */
-
-export type BingReadOutcome =
-  | { usable: false; reason: "not-connected" | BingExcludedReason }
-  | { usable: true; reason: null; reauth: boolean };
-
-/**
- * How a Bing answer is to be used. `usable: false` means the Bing columns stay
- * hidden (and for a filter, say why); `reauth` asks for the reconnect banner
- * while the stored data is still shown.
- */
-export function bingReadOutcome<T>(
-  answer: BingRead<T> | null | undefined,
-): BingReadOutcome {
-  if (!answer || !answer.connected) {
-    return { usable: false, reason: "not-connected" };
-  }
-  if (answer.bingExcludedReason) {
-    return { usable: false, reason: answer.bingExcludedReason };
-  }
-  return { usable: true, reason: null, reauth: answer.reauthRequired };
-}
 
 /* ------------------------------------------------------------------ weeks */
 
@@ -80,51 +52,9 @@ export const bingWeeksState = (weeks: BingWeeks): "ok" | "none" =>
 /* ------------------------------------------------------------------- KPIs */
 
 const count = localeNumber({ maximumFractionDigits: 0 });
-const oneDecimal = localeNumber({
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-const signed = localeNumber({
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-  signDisplay: "exceptZero",
-});
 
 export const formatBingCount = (value: number | null, locale = "de") =>
   value === null ? DASH : count(value, locale);
-
-export const formatBingPosition = (value: number | null, locale = "de") =>
-  value === null ? DASH : oneDecimal(value, locale);
-
-/** A fraction as "2,0" (the unit sits beside it). */
-export const formatBingCtr = (value: number | null, locale = "de") =>
-  value === null ? DASH : oneDecimal(value * 100, locale);
-
-export type BingDelta = { text: string; tone: "better" | "worse" | "neutral" };
-
-const toneOf = (value: number): BingDelta["tone"] =>
-  value > 0 ? "better" : value < 0 ? "worse" : "neutral";
-
-/** "+8 %" for clicks and impressions. */
-export function bingPercentDelta(
-  value: number | null,
-  locale = "de",
-): BingDelta | null {
-  if (value === null) return null;
-  if (value === 0) return { text: "±0 %", tone: "neutral" };
-  const sign = value > 0 ? "+" : "";
-  return { text: `${sign}${count(value, locale)} %`, tone: toneOf(value) };
-}
-
-/** "−0,1" in points (CTR) or places (position; positive is better). */
-export function bingPointDelta(
-  value: number | null,
-  locale = "de",
-): BingDelta | null {
-  if (value === null) return null;
-  if (value === 0) return { text: "±0", tone: "neutral" };
-  return { text: signed(value, locale), tone: toneOf(value) };
-}
 
 /* ------------------------------------------------------------------ crawl */
 

@@ -18,21 +18,17 @@ import {
 } from "~/utils/rh-list";
 import { fullStop } from "~/utils/search-console-section";
 import { formatAxisDay } from "~/utils/rh-chart";
-import { combineStates, sectionState } from "~/utils/section-state";
+import { sectionState } from "~/utils/section-state";
+import { bingWeeksRange, bingWeeksState } from "~/utils/bing-section";
 import {
-  bingReadOutcome,
-  bingWeeksRange,
-  bingWeeksState,
-} from "~/utils/bing-section";
-import { mergePageRows } from "~/utils/search-performance-merge";
-import {
-  bingNoticeKey,
-  listMode,
-  sideCells,
-  sideColumns,
-} from "~/utils/search-performance-view";
-import { bingPagesTable } from "~~/shared/exports/bing";
-import type { BingPagesResponse } from "~~/shared/types/bing";
+  combinedNoticeKey,
+  combinedWeeks,
+} from "~/utils/search-performance-list";
+import type {
+  PagesSummary,
+  ProjectPageListItem,
+} from "~/composables/useProjectData";
+import type { SearchPerformanceBingMeta } from "~~/shared/types/search-performance";
 import {
   normalizeHttpStatusFilter,
   pageMatchesHttpStatus,
@@ -100,13 +96,14 @@ const projectDataFilters = computed(() => ({
     ? { httpStatus: activeHttpStatusFilter.value }
     : {}),
 }));
-const { pages, pagesSummary, pagesStatus, projects } = await useProjectData(
-  projectId,
-  projectDataFilters,
-);
-const pagesState = computed(() => sectionState(pagesStatus.value, pages.value));
+const {
+  pages: googlePages,
+  pagesSummary: googlePagesSummary,
+  pagesStatus: googlePagesStatus,
+  projects,
+} = await useProjectData(projectId, projectDataFilters);
 
-/* ── Bing: asked only when the source includes it ──────────────────────── */
+/* ── Source: the same table for Google, Bing and both ──────────────────── */
 
 const {
   source,
@@ -117,86 +114,88 @@ const {
   status: bingConnection,
 } = useSearchPerformanceSource(projectId);
 
-const bingQueryString = computed(
-  () => `${new URLSearchParams(normalizedFilterQuery.value)}&limit=500`,
+/* Asked only when the source includes Bing; Google alone keeps the requests
+   of a project without Bing. */
+const combinedQueryString = computed(
+  () =>
+    `${new URLSearchParams(projectDataFilters.value)}&source=${source.value}`,
 );
 const {
-  data: bingData,
-  status: bingRequest,
-  error: bingError,
-} = useBingSection<BingPagesResponse>(
-  projectId,
-  "pages",
-  bingQueryString,
-  includeBing,
-);
-const bingOutcome = computed(() =>
-  bingData.value ? bingReadOutcome(bingData.value) : null,
-);
-const bingLoading = computed(
+  data: combinedData,
+  status: combinedRequest,
+  error: combinedError,
+} = useCombinedSection<{
+  pages: Array<ProjectPageListItem & { unmatched?: boolean }>;
+  summary: PagesSummary;
+  bing?: SearchPerformanceBingMeta;
+}>(projectId, "pages", combinedQueryString, includeBing);
+const combinedLoading = computed(
   () =>
     includeBing.value &&
-    !bingError.value &&
-    (bingRequest.value === "pending" || !bingData.value),
+    !combinedError.value &&
+    (combinedRequest.value === "pending" || !combinedData.value),
 );
-/* While Bing loads, the chosen source keeps its columns (with dashes). */
-const mode = computed(() =>
-  listMode({
-    includeGoogle: includeGoogle.value,
-    includeBing: includeBing.value,
-    bingUsable: bingOutcome.value
-      ? bingOutcome.value.usable
-      : bingLoading.value,
-    bingOutcome: bingOutcome.value,
-  }),
+/* A failed Bing request leaves the Google list. */
+const usesCombined = computed(
+  () => includeBing.value && !combinedError.value && !!combinedData.value,
 );
+/* The Bing source is its own request: Google's rows never stand in for it.
+   Only the combined source falls back to the Google list, with a notice. */
+const bingOnlySource = computed(
+  () => includeBing.value && !includeGoogle.value,
+);
+const pages = computed<Array<ProjectPageListItem & { unmatched?: boolean }>>(
+  () => {
+    if (usesCombined.value) {
+      return combinedData.value!.pages.filter(
+        (page) => page.unmatched || !!page.id,
+      );
+    }
+    return bingOnlySource.value ? [] : googlePages.value;
+  },
+);
+const pagesSummary = computed(() =>
+  usesCombined.value && combinedData.value
+    ? combinedData.value.summary
+    : googlePagesSummary.value,
+);
+const pagesState = computed(() => {
+  if (combinedLoading.value) return "loading";
+  if (bingOnlySource.value) {
+    return sectionState(
+      combinedError.value ? "error" : "success",
+      combinedData.value,
+    );
+  }
+  return sectionState(googlePagesStatus.value, googlePages.value);
+});
+const bingMeta = computed(() => combinedData.value?.bing ?? null);
 const bingNotice = computed(() =>
-  bingNoticeKey({
+  combinedNoticeKey({
     includeBing: includeBing.value,
-    requestFailed: !!bingError.value,
-    outcome: bingOutcome.value,
+    requestFailed: !!combinedError.value,
+    meta: bingMeta.value,
   }),
 );
-const bingPages = computed(() =>
-  bingData.value?.connected ? bingData.value.pages : [],
-);
-/* The request asks for the top of the list: more rows exist than came back. */
-const bingCapped = computed(
-  () =>
-    bingData.value?.connected === true &&
-    bingData.value.total > bingPages.value.length,
-);
-const bingTopText = computed(() =>
-  bingCapped.value
-    ? t("searchPerformance.bingTop", {
-        cap: formatInt(bingPages.value.length, locale.value),
-      })
-    : null,
-);
-const bingWeeksNone = computed(
-  () =>
-    bingData.value?.connected === true &&
-    bingWeeksState(bingData.value.weeks) === "none",
+const bingWeeks = computed(() =>
+  bingMeta.value?.excludedReason
+    ? null
+    : combinedWeeks({
+        includeBing: usesCombined.value,
+        meta: bingMeta.value,
+      }),
 );
 const bingWeeksText = computed(() => {
-  if (mode.value === "google" || !bingData.value?.connected) return null;
-  const range = bingWeeksRange(bingData.value.weeks, locale.value);
+  if (!bingWeeks.value) return null;
+  const range = bingWeeksRange(bingWeeks.value, locale.value);
   return range
     ? t("searchPerformance.bingWeeks", range)
     : t("searchPerformance.bingMissing");
 });
-const tableState = computed(() =>
-  mode.value === "google"
-    ? pagesState.value
-    : mode.value === "bing"
-      ? bingLoading.value
-        ? "loading"
-        : "ready"
-      : combineStates(
-          pagesState.value,
-          bingLoading.value ? "loading" : "ready",
-        ),
+const bingWeeksNone = computed(
+  () => !!bingWeeks.value && bingWeeksState(bingWeeks.value) === "none",
 );
+const tableState = computed(() => pagesState.value);
 
 const search = ref("");
 const filtered = computed(() => {
@@ -213,31 +212,9 @@ const filtered = computed(() => {
   });
 });
 
-/* One row per page, Google beside Bing. A Bing URL that belongs to no page of
-   the project stays its own row without a detail link. The HTTP filter is a
-   Google filter, so it leaves no Bing-only rows. */
-const mergedRows = computed(() => {
-  const term = search.value.trim().toLowerCase();
-  return mergePageRows(filtered.value, bingPages.value).filter(
-    (row) =>
-      row.google !== null ||
-      (!activeHttpStatusFilter.value &&
-        (!term ||
-          `${row.bing?.title ?? ""} ${row.bing?.url ?? ""}`
-            .toLowerCase()
-            .includes(term))),
-  );
-});
-const bingListRows = computed(() => {
-  const term = search.value.trim().toLowerCase();
-  return bingPages.value.filter(
-    (p) => !term || `${p.title ?? ""} ${p.url}`.toLowerCase().includes(term),
-  );
-});
-
 const maxClicks = computed(() => largest(pages.value.map((p) => p.clicks)));
 
-const googleRows = computed(() =>
+const pageRows = computed(() =>
   filtered.value.map((p, index) => ({
     /* Which entry of `filtered` this is, for the export. */
     index,
@@ -253,164 +230,46 @@ const googleRows = computed(() =>
     ctr: formatPct(p.ctr, locale.value),
     position: formatOptionalPosition(p.position, locale.value),
     trend: knownChange(p.change),
-    to: pagePath(p),
+    /* A Bing URL that belongs to no page of the project has only its weekly
+       Bing history. */
+    to: p.unmatched ? bingPagePath(p.url) : pagePath(p),
   })),
 );
 
-const sideOf = (
-  item: {
-    clicks: number;
-    impressions: number;
-    ctr: number;
-    position: number | null;
-  } | null,
-) =>
-  item
-    ? {
-        clicks: item.clicks,
-        impressions: item.impressions,
-        ctr: item.ctr,
-        position: item.position,
-      }
-    : null;
-
-const allRows = computed(() =>
-  mergedRows.value.map((row, index) => ({
-    index,
-    page: row.google
-      ? pageTitle(row.google.url, row.google.title)
-      : pageTitle(row.bing!.url, row.bing!.title ?? undefined),
-    isNew: row.google?.isNew || row.bing?.isNew ? 1 : 0,
-    ...sideCells("g", sideOf(row.google), locale.value),
-    ...sideCells("b", sideOf(row.bing), locale.value),
-    trend: knownChange(row.google?.change),
-    to: row.pageId
-      ? pagePath({ id: row.pageId, url: row.google?.url ?? row.bing!.url })
-      : bingPagePath(row.bing!.url),
-  })),
-);
-
-const maxBingClicks = computed(() =>
-  largest(bingPages.value.map((p) => p.clicks)),
-);
-const bingTableRows = computed(() =>
-  bingListRows.value.map((p, index) => ({
-    index,
-    page: pageTitle(p.url, p.title ?? undefined),
-    isNew: p.isNew ? 1 : 0,
-    clicksSort: p.clicks,
-    clicksShare: barPercent(p.clicks, maxBingClicks.value),
-    impressionsSort: p.impressions,
-    ctrSort: p.ctr,
-    positionSort: p.position,
-    clickPositionSort: p.clickPosition,
-    clicks: formatInt(p.clicks, locale.value),
-    impressions: formatInt(p.impressions, locale.value),
-    ctr: formatPct(p.ctr, locale.value),
-    position: formatOptionalPosition(p.position, locale.value),
-    clickPosition: formatOptionalPosition(p.clickPosition, locale.value),
-    trend: knownChange(p.change),
-    to: p.pageId ? pagePath({ id: p.pageId, url: p.url }) : bingPagePath(p.url),
-  })),
-);
-
-const pageRows = computed(() =>
-  mode.value === "all"
-    ? allRows.value
-    : mode.value === "bing"
-      ? bingTableRows.value
-      : googleRows.value,
-);
-
-const shortLabels = computed(() => ({
-  clicks: t("bing.pages.short.clicks"),
-  impressions: t("bing.pages.short.impressions"),
-  ctr: t("bing.pages.short.ctr"),
-  position: t("bing.pages.short.position"),
-}));
-
-const pageColumns = computed(() => {
-  const page = { key: "page", label: t("exports.columns.page"), clip: true };
-  const trend = (label: string) => ({
-    key: "trend",
-    label,
+const pageColumns = computed(() => [
+  { key: "page", label: t("exports.columns.page"), clip: true },
+  {
+    key: "clicks",
+    label: t("searchConsole.kpi.clicks"),
     align: "right" as const,
-  });
-  const figures = [
-    {
-      key: "clicks",
-      label: t("searchConsole.kpi.clicks"),
-      align: "right" as const,
-    },
-    {
-      key: "impressions",
-      label: t("searchConsole.kpi.impressions"),
-      align: "right" as const,
-    },
-    { key: "ctr", label: t("searchConsole.kpi.ctr"), align: "right" as const },
-    {
-      key: "position",
-      label: t("searchConsole.kpi.position"),
-      align: "right" as const,
-    },
-  ];
-  if (mode.value === "bing") {
-    return [
-      page,
-      ...figures,
-      {
-        key: "clickPosition",
-        label: t("bing.queries.clickPosition"),
-        align: "right" as const,
-      },
-      trend(t("bing.pages.change")),
-    ];
-  }
-  if (mode.value === "all") {
-    return [
-      page,
-      ...sideColumns(
-        "g",
-        t("searchPerformance.source.google"),
-        shortLabels.value,
-      ),
-      ...sideColumns(
-        "b",
-        t("searchPerformance.source.bing"),
-        shortLabels.value,
-      ),
-      trend(t("exports.columns.change7d")),
-    ];
-  }
-  return [page, ...figures, trend(t("exports.columns.change7d"))];
-});
+  },
+  {
+    key: "impressions",
+    label: t("searchConsole.kpi.impressions"),
+    align: "right" as const,
+  },
+  { key: "ctr", label: t("searchConsole.kpi.ctr"), align: "right" as const },
+  {
+    key: "position",
+    label: t("searchConsole.kpi.position"),
+    align: "right" as const,
+  },
+  {
+    key: "trend",
+    label: t("exports.columns.change7d"),
+    align: "right" as const,
+  },
+]);
 
-const initialSort = computed(() => ({
-  columnKey: mode.value === "all" ? "gClicks" : "clicks",
-  direction: "desc" as const,
-}));
+const initialSort = { columnKey: "clicks", direction: "desc" as const };
 
 const rowDestination = (row: Record<string, TableCellValue>) =>
-  typeof row.to === "string" ? row.to : undefined;
+  typeof row.to === "string" && row.to.length > 0 ? row.to : undefined;
 
 const sortValueFor = (row: Record<string, TableCellValue>, columnKey: string) =>
   row[`${columnKey}Sort`];
 
 const description = computed(() => {
-  if (mode.value === "bing") {
-    const bingCount = readyCount(
-      tableState.value,
-      bingPages.value.length,
-      locale.value,
-    );
-    const bingRange = t("searchConsole.range", {
-      from: formatAxisDay(performanceFilters.value.startDate, locale.value),
-      to: formatAxisDay(performanceFilters.value.endDate, locale.value),
-    });
-    return fullStop(
-      `${t("searchConsole.pagesList.count", { count: bingCount, status: "" }, bingPages.value.length)} ${bingRange}`,
-    );
-  }
   const count = readyCount(pagesState.value, pages.value.length, locale.value);
   const status = activeHttpStatusFilter.value;
   const key = !status
@@ -431,43 +290,26 @@ const description = computed(() => {
 });
 
 const emptyText = computed(() =>
-  mode.value === "bing"
-    ? emptyRowsText({
-        loaded: bingPages.value.length,
-        noData: bingWeeksNone.value
-          ? t("searchPerformance.bingMissing")
-          : t("bing.pages.empty"),
-        noMatch: t("list.noMatch"),
-      })
-    : emptyRowsText({
-        loaded: pages.value.length,
-        /* The server applies the HTTP filter, so an empty feed may be its doing. */
-        serverFiltered: activeHttpStatusFilter.value !== null,
-        noData: t("searchConsole.pagesList.empty"),
-        noMatch: t("list.noMatch"),
-      }),
+  emptyRowsText({
+    loaded: pages.value.length,
+    /* The server applies the HTTP filter, so an empty feed may be its doing. */
+    serverFiltered: activeHttpStatusFilter.value !== null,
+    noData: bingWeeksNone.value
+      ? t("searchPerformance.bingMissing")
+      : t("searchConsole.pagesList.empty"),
+    noMatch: t("list.noMatch"),
+  }),
 );
 
-/* A sum over both sources would count two units of time as one, so the
-   combined table has none. */
 const sumText = computed(() =>
-  mode.value === "all"
-    ? null
-    : t("searchConsole.sumClicks", {
-        count: formatInt(
-          sumOf(
-            (mode.value === "bing" ? bingListRows.value : filtered.value).map(
-              (p) => p.clicks,
-            ),
-          ),
-          locale.value,
-        ),
-      }),
+  t("searchConsole.sumClicks", {
+    count: formatInt(sumOf(filtered.value.map((p) => p.clicks)), locale.value),
+  }),
 );
 
 const resetKey = computed(
   () =>
-    `${filterQueryString.value}|${activeHttpStatusFilter.value ?? ""}|${search.value}|${mode.value}`,
+    `${filterQueryString.value}|${activeHttpStatusFilter.value ?? ""}|${search.value}|${source.value}`,
 );
 
 const filterQueryString = computed(() =>
@@ -506,12 +348,11 @@ const updateHttpStatusFilter = async (value: HttpStatusFilter) => {
 
 const pagePath = (page: { id: string; url: string }) =>
   localePath(`${projectPagePath(projectId, page)}?${filterQueryString.value}`);
-/* The weekly history of a Bing URL that matches no project page. */
+
 const bingPagePath = (url: string) =>
   localePath(
     `/project/${encodeURIComponent(projectId)}/search-console/bing-detail?${filterQueryString.value}&${new URLSearchParams({ url })}`,
   );
-
 const pageTitle = (url: string, title?: string) => title ?? displayUrl(url);
 
 const listTable = ref<{
@@ -522,52 +363,17 @@ const listTable = ref<{
 function exportCsv() {
   const sorted = listTable.value?.sortedRows() ?? [];
   const project = projects.value.find((item) => item.id === projectId);
-  if (mode.value === "bing") {
-    const bingRows = sorted.map((row) => {
-      const p = bingListRows.value[Number(row.index)]!;
-      return {
-        url: p.url,
-        clicks: p.clicks,
-        impressions: p.impressions,
-        ctr: p.ctr,
-        position: p.position,
-        clickPosition: p.clickPosition,
-        change: knownChange(p.change),
-      };
-    });
-    downloadFile(
-      new Blob(
-        [serializeCsv(bingPagesTable.columns, bingRows, (key) => t(key))],
-        { type: "text/csv;charset=utf-8" },
-      ),
-      exportFileName(
-        project?.name ?? "",
-        bingPagesTable.key,
-        performanceFilters.value.startDate,
-        performanceFilters.value.endDate,
-        "csv",
-      ),
-    );
-    return;
-  }
-  /* Next to Bing the export is the Google table of the rows Google has. */
-  const rows = sorted.flatMap((row) => {
-    const p =
-      mode.value === "all"
-        ? mergedRows.value[Number(row.index)]!.google
-        : filtered.value[Number(row.index)]!;
-    if (!p) return [];
-    return [
-      {
-        title: pageTitle(p.url, p.title),
-        url: p.url,
-        clicks: p.clicks,
-        impressions: p.impressions,
-        ctr: p.ctr,
-        position: p.position,
-        change: knownChange(p.change),
-      },
-    ];
+  const rows = sorted.map((row) => {
+    const p = filtered.value[Number(row.index)]!;
+    return {
+      title: pageTitle(p.url, p.title),
+      url: p.url,
+      clicks: p.clicks,
+      impressions: p.impressions,
+      ctr: p.ctr,
+      position: p.position,
+      change: knownChange(p.change),
+    };
   });
   downloadFile(
     new Blob([serializeCsv(gscPagesTable.columns, rows, (key) => t(key))], {
@@ -666,14 +472,13 @@ const stripItems = computed(() => [
     />
 
     <RhFilterStrip
-      v-if="mode !== 'bing'"
       class="mt-[26px]"
       :label="$t('searchConsole.pagesList.statusFilter')"
       :items="stripItems"
       @toggle="updateHttpStatusFilter($event as HttpStatusFilter)"
     />
 
-    <RhFilterBar :class="mode === 'bing' ? 'mt-[26px]' : 'mt-[22px]'">
+    <RhFilterBar class="mt-[22px]">
       <AppSourceSwitch v-model="source" :available="bingAvailable" />
       <RhSearchField
         v-model="search"
@@ -691,7 +496,6 @@ const stripItems = computed(() => [
       <template #actions>
         <RhChip v-if="bingWeeksText">{{ bingWeeksText }}</RhChip>
         <RhButton
-          v-if="mode !== 'bing'"
           variant="secondary"
           :to="
             localePath(
@@ -705,16 +509,14 @@ const stripItems = computed(() => [
     </RhFilterBar>
 
     <RhListTable
-      :key="`pages-${mode}`"
+      :key="`pages-${source}`"
       ref="listTable"
       class="mt-3.5"
       :columns="pageColumns"
       :rows="pageRows"
       :state="tableState"
-      :nulls-last="mode !== 'google'"
       :reset-key="resetKey"
       :sum-text="sumText"
-      :total-text="mode === 'google' ? null : bingTopText"
       :row-to="rowDestination"
       :sort-value-for="sortValueFor"
       :initial-sort="initialSort"
@@ -742,11 +544,7 @@ const stripItems = computed(() => [
         />
       </template>
       <template
-        v-if="
-          mode !== 'bing' &&
-          pagesState === 'ready' &&
-          unattributedPageRows.rows > 0
-        "
+        v-if="pagesState === 'ready' && unattributedPageRows.rows > 0"
         #note
       >
         <p class="border-t border-line px-3.5 py-2.5 text-[13px] text-fg-2">

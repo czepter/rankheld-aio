@@ -1,6 +1,7 @@
-/* The combined Search Performance pages rendered with the English texts: what
-   a project without Bing, with Bing, with expired access and with a failed
-   Bing request gets. Child components print what they are handed. */
+/* The combined Search Performance pages rendered with the English texts: the
+   same columns for Google, Bing and both, whatever the source, and what a
+   project without Bing, with expired access and with a failed request gets.
+   Child components print what they are handed. */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
@@ -29,29 +30,13 @@ const answered = (data: unknown) => ({
 });
 
 const weeks = { from: "2026-11-02", to: "2026-11-29", droppedPartial: 0 };
-const bingMetrics = {
-  clicks: 40,
-  impressions: 800,
-  ctr: 5,
-  position: 3.2,
-  clickPosition: 2.8,
-  change: 1,
-  firstSeenDate: null,
-  lastSeenDate: null,
-  isNew: false,
-};
-const bingAnswer = (patch: Record<string, unknown> = {}) =>
-  answered({
-    connected: true,
-    reauthRequired: false,
-    bingExcludedReason: null,
-    weeks,
-    granularity: "week",
-    total: 1,
-    limit: 500,
-    offset: 0,
-    ...patch,
-  });
+const meta = (patch: Record<string, unknown> = {}) => ({
+  connected: true,
+  reauthRequired: false,
+  excludedReason: null,
+  weeks,
+  ...patch,
+});
 
 const query = {
   id: "q1",
@@ -65,6 +50,48 @@ const query = {
   lastSeenDate: "2026-12-01",
   targetPage: { id: "p1", url: "https://example.com/pricing" },
   targetStatus: "mismatch",
+};
+const bingOnlyQuery = {
+  ...query,
+  id: "only on bing",
+  query: "only on bing",
+  clicks: 7,
+  targetPage: null,
+  targetStatus: "unset",
+  bingOnly: true,
+};
+
+const page = {
+  id: "p1",
+  url: "https://example.com/pricing",
+  title: "Pricing",
+  clicks: 1234,
+  impressions: 56_789,
+  ctr: 2.17,
+  position: 4.5,
+  change: 1,
+};
+const unmatchedPage = {
+  id: "https://example.com/old",
+  url: "https://example.com/old",
+  clicks: 3,
+  impressions: 30,
+  ctr: 10,
+  position: 6,
+  change: 0,
+  unmatched: true,
+};
+const summary = {
+  top10Pages: 1,
+  totalDiscoveredPages: 1,
+  httpStatusDistribution: {
+    "2xx": 1,
+    "3xx": 0,
+    "4xx": 0,
+    "5xx": 0,
+    unknown: 0,
+  },
+  unattributed: { clicks: 0, rows: 0 },
 };
 
 const group = {
@@ -116,153 +143,193 @@ const list = () => ({
   useRoute: route(),
   useRouter: () => ({ replace: () => {} }),
   useSearchPerformanceSource: sourceOf(),
-  useBingSection: () => answered(null),
+  useCombinedSection: () => answered(null),
   useRhListLabels,
   useProjectData: async () => ({
     queries: vue.ref([query]),
     queriesStatus: vue.ref("success"),
-    pages: vue.ref([]),
+    pages: vue.ref([page]),
     pagesStatus: vue.ref("success"),
-    pagesSummary: vue.ref(null),
+    pagesSummary: vue.ref(summary),
     projects: vue.ref([{ id: "c1", name: "Example", domain: "example.com" }]),
   }),
   useNuxtApp: () => ({ $toast: { success() {}, error() {} } }),
   useRequestHeaders: () => ({}),
 });
 
-const REAUTH = '"project-id":"c1","since":null';
-const BANNER = "data-bing-reauth";
+/** The column definitions a table is handed, as `key:label` text. */
+const columnsOf = (output: string) =>
+  [...output.matchAll(/"key":"([a-zA-Z]+)","label":"([^"]+)"/g)]
+    .map((found) => `${found[1]}:${found[2]}`)
+    .join("|");
 
-describe("Suchanfragen", () => {
-  it("shows no Bing part for a project without a Bing site", async () => {
-    const output = await renderEnglish(`${root}/search-console/queries.vue`, {
+const REAUTH = '"project-id":"c1","since":null';
+
+describe.each([
+  ["Suchanfragen", "queries.vue"],
+  ["Seiten", "pages/index.vue"],
+])("%s", (_name, file) => {
+  const render = (globals: Record<string, unknown>) =>
+    renderEnglish(`${root}/search-console/${file}`, {
       ...list(),
       useAsyncData: () => answered({ groups: [] }),
+      ...globals,
     });
-    expect(output).not.toContain(REAUTH);
+  const combined = (source: Source["source"], body: Record<string, unknown>) =>
+    render({
+      useSearchPerformanceSource: sourceOf({ source }),
+      useCombinedSection: () => answered({ ...body, bing: meta() }),
+    });
+  const body = file.startsWith("queries")
+    ? { queries: [query, bingOnlyQuery] }
+    : { pages: [page, unmatchedPage], summary };
+
+  it("has the same columns for Google, Bing and both", async () => {
+    const google = columnsOf(await render({}));
+    expect(google).not.toBe("");
+    expect(columnsOf(await combined("bing", body))).toBe(google);
+    expect(columnsOf(await combined("all", body))).toBe(google);
+  });
+
+  it("names the Bing weeks once and has no column group", async () => {
+    const output = await combined("all", body);
+    expect(output.match(/Bing weeks:/g)).toHaveLength(1);
     expect(output).not.toContain('"group":"Bing"');
+    expect(output).not.toContain('"group":"Google"');
+    expect(germanLeftovers(output)).toEqual([]);
+  });
+
+  it("shows no Bing part for a project without a Bing site", async () => {
+    const output = await render({});
+    expect(output).not.toContain(REAUTH);
     expect(output).not.toContain("Bing weeks");
   });
 
   it("shows the reconnect banner although the source is Google", async () => {
-    const output = await renderEnglish(`${root}/search-console/queries.vue`, {
-      ...list(),
+    const output = await render({
       useSearchPerformanceSource: sourceOf({ source: "google", reauth: true }),
-      useAsyncData: () => answered({ groups: [] }),
     });
     expect(output).toContain(REAUTH);
   });
 
-  it("says the list is cut when Bing has more rows than it sent", async () => {
-    const output = await renderEnglish(`${root}/search-console/queries.vue`, {
-      ...list(),
-      useSearchPerformanceSource: sourceOf({ source: "bing" }),
-      useBingSection: () =>
-        bingAnswer({
-          total: 1800,
-          queries: [{ id: "b1", query: "only on bing", ...bingMetrics }],
-        }),
-      useAsyncData: () => answered({ groups: [] }),
+  it("keeps the Google table when the Bing request fails", async () => {
+    const output = await render({
+      useSearchPerformanceSource: sourceOf({ source: "all" }),
+      useCombinedSection: () => ({
+        data: vue.ref(null),
+        status: vue.ref("error"),
+        error: vue.ref(new Error("x")),
+      }),
     });
-    expect(output).toContain("Top 1 search queries");
-    expect(output).toContain('"total-text":"Bing: top 1 by clicks"');
+    expect(output).toContain("Bing data could not be loaded.");
+    expect(output).toContain('"clicks":"1,234"');
   });
 
-  it("keeps the Bing table, empty and explained, when a country is chosen", async () => {
-    const output = await renderEnglish(`${root}/search-console/queries.vue`, {
-      ...list(),
+  it("explains a country filter and shows no Bing weeks", async () => {
+    const output = await render({
       useRoute: route({ country: "DEU" }),
       useSearchPerformanceSource: sourceOf({ source: "bing" }),
-      useBingSection: () =>
-        bingAnswer({ bingExcludedReason: "country_filter", queries: [] }),
-      useAsyncData: () => answered({ groups: [] }),
+      useCombinedSection: () =>
+        answered({
+          ...(file.startsWith("queries")
+            ? { queries: [] }
+            : { pages: [], summary }),
+          bing: meta({ excludedReason: "country_filter", weeks: null }),
+        }),
     });
     expect(output).toContain("Bing has no country");
-    expect(output).toContain('"label":"Click position"');
-    expect(output).not.toContain('"label":"Target status"');
-    expect(germanLeftovers(output)).toEqual([]);
+    expect(output).not.toContain("Bing weeks:");
   });
+});
 
-  it("links a Bing-only row to its weekly history", async () => {
+describe("Suchanfragen rows", () => {
+  it("links a query only Bing reports to its Bing history", async () => {
     const output = await renderEnglish(`${root}/search-console/queries.vue`, {
       ...list(),
       useSearchPerformanceSource: sourceOf({ source: "bing" }),
-      useBingSection: () =>
-        bingAnswer({
-          queries: [{ id: "b1", query: "only on bing", ...bingMetrics }],
-        }),
+      useCombinedSection: () =>
+        answered({ queries: [bingOnlyQuery], bing: meta() }),
       useAsyncData: () => answered({ groups: [] }),
     });
-    expect(output).toContain(
-      "/search-console/bing-detail?country=all&startDate=2026-11-01&endDate=2026-12-01&compare=previous&query=only+on+bing",
-    );
+    expect(output).toContain('"query":"only on bing"');
+    expect(output).toContain("bing-detail");
+    expect(output).not.toContain("/keywords/only%20on%20bing");
+  });
+
+  it("never lists Google's rows under the Bing source", async () => {
+    const output = await renderEnglish(`${root}/search-console/queries.vue`, {
+      ...list(),
+      useSearchPerformanceSource: sourceOf({ source: "bing" }),
+      useCombinedSection: () => ({
+        data: vue.ref(null),
+        status: vue.ref("error"),
+        error: vue.ref(new Error("failed")),
+      }),
+      useAsyncData: () => answered({ groups: [] }),
+    });
+    expect(output).not.toContain('"query":"wedding photos"');
+    expect(output).toContain('"state":"failed"');
+  });
+});
+
+describe("Seiten rows", () => {
+  const render = () =>
+    renderEnglish(`${root}/search-console/pages/index.vue`, {
+      ...list(),
+      useSearchPerformanceSource: sourceOf({ source: "all" }),
+      useCombinedSection: () =>
+        answered({ pages: [page, unmatchedPage], summary, bing: meta() }),
+    });
+
+  it("links a project page to its detail page", async () => {
+    expect(await render()).toContain("/pages/p1");
+  });
+
+  it("links a Bing URL of no project page to its Bing history", async () => {
+    const output = await render();
+    expect(output).toContain('"page":"example.com/old"');
+    expect(output).toContain("bing-detail");
+    expect(output).toContain("url=https%3A%2F%2Fexample.com%2Fold");
   });
 });
 
 describe("Keyword-Gruppen", () => {
-  const groups = (bing: unknown, source: Source = { source: "all" }) =>
+  const groups = (source: Source = {}, bing?: Record<string, unknown>) =>
     renderEnglish(`${root}/search-console/groups/index.vue`, {
       ...list(),
       useSearchPerformanceSource: sourceOf(source),
+      useCombinedSection: () =>
+        bing ? answered({ groups: [group], bing }) : answered(null),
       useAsyncData: (key: { value: string }) =>
-        key.value.startsWith("project-bing-groups")
-          ? answered(bing)
-          : answered(
-              key.value.startsWith("project-group-suggestions")
-                ? { suggestions: [] }
-                : { groups: [group] },
-            ),
+        answered(
+          key.value.startsWith("project-group-suggestions")
+            ? { suggestions: [] }
+            : { groups: [group] },
+        ),
     });
 
-  const bingGroup = {
-    groupId: "g1",
-    name: "weddings",
-    clicks: 12,
-    impressions: 300,
-    ctr: 4,
-    position: 5.5,
-    matchedMembers: 3,
-    totalMembers: 5,
-  };
-  const bingGroups = (patch = {}) => ({
-    connected: true,
-    reauthRequired: false,
-    bingExcludedReason: null,
-    kind: "query",
-    groups: [bingGroup],
-    weeks,
-    granularity: "week",
-    ...patch,
+  it("has the same columns for Google, Bing and both", async () => {
+    const google = columnsOf(await groups());
+    expect(google).toContain("rules:Rules");
+    expect(columnsOf(await groups({ source: "bing" }, meta()))).toBe(google);
+    expect(columnsOf(await groups({ source: "all" }, meta()))).toBe(google);
   });
 
-  it("is today's page for a project without Bing", async () => {
-    const output = await groups(null, { source: "google" });
-    expect(output).toContain('"label":"Rules"');
+  it("names the Bing weeks and has no column group", async () => {
+    const output = await groups({ source: "all" }, meta());
+    expect(output).toContain("Bing weeks:");
     expect(output).not.toContain('"group":"Bing"');
-    expect(output).not.toContain(BANNER);
-  });
-
-  it("puts each source in its own column group", async () => {
-    const output = await groups(bingGroups());
-    expect(output).toContain('"group":"Google"');
-    expect(output).toContain('"group":"Bing"');
-    expect(output).toContain('"label":"Rules"');
-    expect(output).toContain('"bingClicks":"12"');
-    expect(output).toContain('"clicks":"1,234"');
     expect(germanLeftovers(output)).toEqual([]);
   });
 
-  it("shows the reconnect banner with expired access", async () => {
-    const output = await groups(bingGroups({ reauthRequired: true }), {
-      source: "google",
-      reauth: true,
-    });
-    expect(output).toContain(BANNER);
+  it("is today's page for a project without Bing", async () => {
+    const output = await groups();
+    expect(output).not.toContain("data-bing-reauth");
+    expect(output).not.toContain("Bing weeks");
   });
 
-  it("keeps the Google table when the Bing request returned nothing usable", async () => {
-    const output = await groups({ connected: false });
-    expect(output).toContain("Bing data could not be loaded.");
-    expect(output).not.toContain('"group":"Bing"');
+  it("shows the reconnect banner with expired access", async () => {
+    const output = await groups({ source: "google", reauth: true });
+    expect(output).toContain("data-bing-reauth");
   });
 });

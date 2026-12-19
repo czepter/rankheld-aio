@@ -31,7 +31,8 @@ describe("project performance API query shape", () => {
     expect(repoSource).toContain(
       ".groupBy(sql`${gscDailyQueryCountry.query}`)",
     );
-    expect(repoSource).toContain(".limit(500)");
+    expect(repoSource).toContain("limit = 500,");
+    expect(repoSource).toContain(".limit(limit)");
     // The service aggregates by calling the repository above rather than
     // touching the database itself, so it can't reintroduce a raw
     // load-then-aggregate-in-JS pattern even by accident.

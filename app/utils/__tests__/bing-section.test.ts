@@ -2,15 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { BingCrawlSummary } from "~~/shared/types/bing";
 import {
   bingIssueLabel,
-  bingPercentDelta,
-  bingPointDelta,
   bingQuotaView,
-  bingReadOutcome,
   bingWeeksRange,
   bingWeeksState,
   crawlStatusSegments,
-  formatBingCtr,
-  formatBingPosition,
 } from "../bing-section";
 
 const crawl = (patch: Partial<BingCrawlSummary> = {}): BingCrawlSummary => ({
@@ -30,36 +25,6 @@ const crawl = (patch: Partial<BingCrawlSummary> = {}): BingCrawlSummary => ({
   ...patch,
 });
 
-describe("bingReadOutcome", () => {
-  it("is unusable without a site", () => {
-    expect(bingReadOutcome({ connected: false })).toEqual({
-      usable: false,
-      reason: "not-connected",
-    });
-    expect(bingReadOutcome(null).usable).toBe(false);
-  });
-
-  it("names the filter Bing cannot honour", () => {
-    expect(
-      bingReadOutcome({
-        connected: true,
-        reauthRequired: false,
-        bingExcludedReason: "country_filter",
-      }),
-    ).toEqual({ usable: false, reason: "country_filter" });
-  });
-
-  it("serves stored data under a reconnect banner", () => {
-    expect(
-      bingReadOutcome({
-        connected: true,
-        reauthRequired: true,
-        bingExcludedReason: null,
-      }),
-    ).toEqual({ usable: true, reason: null, reauth: true });
-  });
-});
-
 describe("bing weeks", () => {
   it("formats the whole-week period", () => {
     const weeks = { from: "2026-10-12", to: "2026-12-06", droppedPartial: 2 };
@@ -74,24 +39,6 @@ describe("bing weeks", () => {
     const weeks = { from: null, to: null, droppedPartial: 1 };
     expect(bingWeeksRange(weeks)).toBeNull();
     expect(bingWeeksState(weeks)).toBe("none");
-  });
-});
-
-describe("formatting", () => {
-  it("shows a dash for what Bing did not send", () => {
-    expect(formatBingPosition(null)).toBe("—");
-    expect(formatBingCtr(null)).toBe("—");
-    expect(formatBingPosition(11.94)).toBe("11,9");
-    expect(formatBingCtr(0.02)).toBe("2,0");
-  });
-
-  it("toned deltas", () => {
-    expect(bingPercentDelta(8)).toEqual({ text: "+8 %", tone: "better" });
-    expect(bingPercentDelta(-3)?.tone).toBe("worse");
-    expect(bingPercentDelta(0)?.text).toBe("±0 %");
-    expect(bingPercentDelta(null)).toBeNull();
-    expect(bingPointDelta(0)).toEqual({ text: "±0", tone: "neutral" });
-    expect(bingPointDelta(0.3)?.tone).toBe("better");
   });
 });
 
