@@ -5,10 +5,14 @@ import type {
   QueryRow,
 } from "~/composables/useProjectData";
 import { shiftIsoDay } from "./iso-day";
-import { localeTag } from "./locale-tag";
+import { localeTag } from "~~/shared/utils/locale-tag";
 import { searchConsoleKpis } from "./overview-kpis";
 import { displayProjectRelativeUrl } from "./prototype-format";
-import { deltaTone, formatCountDelta, type DeltaTranslate } from "./rh-delta";
+import {
+  deltaTone,
+  formatCountDelta,
+  type DeltaTranslate,
+} from "~~/shared/utils/rh-delta";
 import { dailySeries, formatAxisDay } from "./rh-chart";
 import { blankKpi, type SectionKpi, type SectionState } from "./section-state";
 
@@ -35,7 +39,10 @@ export type QueryInsights = {
 type Window = { startDate: string; endDate: string };
 
 /** The totals and the daily trend; the lists are not read here. */
-export type StripOverview = Omit<ProjectOverviewData, "topQueries" | "topPages">;
+export type StripOverview = Omit<
+  ProjectOverviewData,
+  "topQueries" | "topPages"
+>;
 
 const count = (value: number, locale: string) =>
   value.toLocaleString(localeTag(locale));
@@ -64,11 +71,8 @@ const explained = (t: DeltaTranslate, label: string, info?: string) =>
 const hasComparison = (overview: StripOverview) =>
   overview.impressionsDeltaPercent !== null;
 
-const countChange = (
-  overview: StripOverview,
-  delta: number,
-  locale: string,
-) => (hasComparison(overview) ? formatCountDelta(delta, locale) : null);
+const countChange = (overview: StripOverview, delta: number, locale: string) =>
+  hasComparison(overview) ? formatCountDelta(delta, locale) : null;
 
 type TrendPoint = StripOverview["trend"][number];
 

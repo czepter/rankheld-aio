@@ -16,6 +16,8 @@ import type {
 /** The cuids of one seeded project and of one object of each kind in it. */
 export type IsolationIds = {
   project: string;
+  /** Root address of the seeded project; own pages of a comparison live under it. */
+  rootUrl: string;
   children: Record<McpChildKind, string>;
 };
 
@@ -25,6 +27,7 @@ export const ISOLATION_CHILD_KINDS: readonly McpChildKind[] = [
   "keyword_query",
   "page",
   "research_search",
+  "page_comparison",
 ];
 
 export type IsolationFixture = {
@@ -165,6 +168,53 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
     input: (ids) => ({
       project_cuid: ids.project,
       page_cuid: ids.children.page,
+    }),
+  },
+  rankheld_list_page_comparisons: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      tracked_keyword_cuid: ids.children.tracked_keyword,
+    }),
+  },
+  rankheld_get_page_comparison: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      page_comparison_cuid: ids.children.page_comparison,
+    }),
+  },
+  rankheld_get_page_comparison_candidates: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      tracked_keyword_cuid: ids.children.tracked_keyword,
+    }),
+  },
+  rankheld_start_page_comparison: {
+    // The own page is on the tenant's domain (seedProject: `${rootUrl}/...`);
+    // the rivals are other hosts. The matrix suites mock the address check
+    // and the queue, so nothing is fetched or enqueued.
+    input: (ids) => ({
+      project_cuid: ids.project,
+      tracked_keyword_cuid: ids.children.tracked_keyword,
+      own_url: `${ids.rootUrl}/landing`,
+      rival_urls: ["https://rival-probe.example/a"],
+    }),
+  },
+  rankheld_fetch_page_comparison_backlinks: {
+    input: (ids) => ({
+      project_cuid: ids.project,
+      page_comparison_cuid: ids.children.page_comparison,
+      slots: [0],
+      // A paid read is only confirmed with a ceiling the caller named.
+      max_cost_usd: 1,
+    }),
+  },
+  rankheld_create_comparison_measure: {
+    // wordCount is a gap of the seeded comparison (thin own page, long rival).
+    input: (ids) => ({
+      project_cuid: ids.project,
+      page_comparison_cuid: ids.children.page_comparison,
+      gap_key: "wordCount",
+      title: "isolation probe",
     }),
   },
 };

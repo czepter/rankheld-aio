@@ -1,10 +1,10 @@
 /* The five tiles above the list. Only "Erledigt" opens something. */
 import type { RhKpiItem } from "~/utils/rh-types";
 
-import { formatCount } from "./detail-format";
+import { formatCount } from "~~/shared/utils/detail-format";
 import { formatSignedPercent, type MeasureTileCounts } from "./measures";
-import { DASH } from "./page-comparison-format";
-import type { Translate } from "./page-comparison-columns";
+import { DASH } from "~~/shared/utils/page-comparison-format";
+import type { Translate } from "../../shared/utils/messages";
 
 /** Key and chart metric of the tile that expands. */
 export const DONE_TILE = "done";

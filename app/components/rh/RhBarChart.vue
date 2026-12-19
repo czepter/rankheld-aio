@@ -11,7 +11,7 @@ import {
   scaleY,
   tickIndexes,
 } from "~/utils/rh-chart";
-import { localeTag } from "~/utils/locale-tag";
+import { localeTag } from "~~/shared/utils/locale-tag";
 
 const props = withDefaults(
   defineProps<{

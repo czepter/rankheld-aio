@@ -36,7 +36,7 @@ import {
   type OverviewNote,
 } from "~/utils/overview-notes";
 import { formatShortDay } from "~/utils/rh-chart";
-import { DELTA_TONE_CLASS, type DeltaTone } from "~/utils/rh-delta";
+import { DELTA_TONE_CLASS, type DeltaTone } from "~~/shared/utils/rh-delta";
 import { NO_MATCH_TEXT, readyCount } from "~/utils/rh-list";
 import { clicksPerDay, rangeLabel } from "~/utils/search-console-section";
 import { sectionState, stateText } from "~/utils/section-state";

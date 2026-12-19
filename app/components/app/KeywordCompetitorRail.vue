@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { KeywordCompetitor } from "~~/shared/types/serp-rankings";
 import type { RhFact } from "~/utils/rh-types";
-import { formatDecimal } from "~/utils/detail-format";
+import { formatDecimal } from "~~/shared/utils/detail-format";
 
 const props = defineProps<{
   competitors: KeywordCompetitor[];

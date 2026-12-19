@@ -3,7 +3,7 @@ import type { PageComparisonDto } from "~~/shared/types/page-comparison";
 import {
   buildLighthouseRows,
   lighthouseHint,
-} from "~/utils/page-comparison-rows-details";
+} from "~~/shared/utils/page-comparison-rows-details";
 
 const props = defineProps<{ cmp: PageComparisonDto }>();
 

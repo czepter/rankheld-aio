@@ -15,7 +15,7 @@ import {
   formatCount,
   formatDateTime,
   formatTimestampDay,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import { sectionState } from "~/utils/section-state";
 import type { AuditCheckList, AuditRunDto } from "~~/shared/types/audit";
 

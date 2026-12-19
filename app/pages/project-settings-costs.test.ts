@@ -9,7 +9,7 @@ import { germanT } from "../test/locale-t";
 import { loadSfc } from "../test/load-sfc";
 import { click, findAll, mount, settle, textOf } from "../test/mount";
 import { uiKit } from "../test/ui-kit";
-import * as money from "../utils/money";
+import * as money from "~~/shared/utils/money";
 import type { ProjectSpend } from "../../shared/types/spend";
 
 const SPEND: ProjectSpend = {
@@ -49,7 +49,7 @@ async function open({
   const component = await loadSfc(
     "app/pages/project/[project]/settings/costs.vue",
     {
-      modules: { "~/utils/money": money },
+      modules: { "~~/shared/utils/money": money },
       globals: {
         definePageMeta: () => {},
         useRoute: () => ({ params: { project: "p" } }),

@@ -7,7 +7,7 @@ import { computed } from "vue";
 
 import { Sheet, SheetContent, SheetTitle } from "~/components/ui/sheet";
 import { ageOf, dayLabel, pathOf } from "~/utils/backlinks-view";
-import { formatUnitCount, formatUsd } from "~/utils/money";
+import { formatUnitCount, formatUsd } from "~~/shared/utils/money";
 import type { BacklinkTable } from "~/composables/useBacklinkTable";
 import { truncateForDisplay } from "~~/shared/utils/foreign-content";
 import type { BacklinkLinkRow } from "~~/shared/types/backlink-tables";

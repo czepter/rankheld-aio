@@ -21,9 +21,9 @@ import {
 import { uiKit } from "../../test/ui-kit";
 import * as accountTracking from "../../utils/account-tracking";
 import * as bulkChange from "../../utils/bulk-change";
-import * as detailFormat from "../../utils/detail-format";
+import * as detailFormat from "~~/shared/utils/detail-format";
 import * as draft from "../../utils/keyword-tracking-draft";
-import * as money from "../../utils/money";
+import * as money from "~~/shared/utils/money";
 import * as insights from "../../utils/serp-snapshot-insights";
 import * as estimateUtils from "../../../shared/utils/serp-cost-estimate";
 import * as frequency from "../../../shared/utils/serp-fetch-frequency";
@@ -88,9 +88,9 @@ async function render(
         "~/composables/usePaidAction": { usePaidAction },
         "~/utils/account-tracking": accountTracking,
         "~/utils/bulk-change": bulkChange,
-        "~/utils/detail-format": detailFormat,
+        "~~/shared/utils/detail-format": detailFormat,
         "~/utils/keyword-tracking-draft": draft,
-        "~/utils/money": money,
+        "~~/shared/utils/money": money,
         "~/utils/serp-snapshot-insights": insights,
         "~~/shared/utils/serp-cost-estimate": estimateUtils,
         "~~/shared/utils/serp-fetch-frequency": frequency,

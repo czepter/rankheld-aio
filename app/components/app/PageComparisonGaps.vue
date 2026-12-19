@@ -5,8 +5,8 @@ import type {
   MeasureDto,
 } from "~~/shared/types/measures";
 import type { PageComparisonDto } from "~~/shared/types/page-comparison";
-import { gapAnchor } from "~/utils/page-comparison-gaps";
-import { buildGapRows } from "~/utils/page-comparison-rows-overview";
+import { gapAnchor } from "~~/shared/utils/page-comparison-gaps";
+import { buildGapRows } from "~~/shared/utils/page-comparison-rows-overview";
 
 const props = defineProps<{
   cmp: PageComparisonDto;

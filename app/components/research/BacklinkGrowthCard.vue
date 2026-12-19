@@ -4,7 +4,7 @@ import { computed, ref } from "vue";
 
 import { dayLabel, growthRows, monthLabel } from "~/utils/backlinks-view";
 import type { GrowthMetric } from "~/utils/backlinks-view";
-import { formatUnitCount } from "~/utils/money";
+import { formatUnitCount } from "~~/shared/utils/money";
 import type { RhView } from "~/components/rh/RhSegToggle.vue";
 import type {
   BacklinkHistoryPoint,

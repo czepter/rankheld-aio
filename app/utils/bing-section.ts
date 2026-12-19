@@ -7,7 +7,11 @@
 
 import type { BingCrawlSummary, BingWeeks } from "~~/shared/types/bing";
 import type { DecodedBingIssue } from "~~/shared/utils/bing-issues";
-import { localeDate, localeNumber, localeTag } from "./locale-tag";
+import {
+  localeDate,
+  localeNumber,
+  localeTag,
+} from "~~/shared/utils/locale-tag";
 
 const DASH = "—";
 

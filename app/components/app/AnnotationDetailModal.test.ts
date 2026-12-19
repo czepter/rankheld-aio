@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import * as format from "../../utils/detail-format";
+import * as format from "~~/shared/utils/detail-format";
 import { germanT } from "../../test/locale-t";
 import { loadSfc, renderToString, vue } from "../../test/load-sfc";
 
@@ -26,7 +26,7 @@ type EmittedEvent = {
 
 async function loadAnnotationDetailModal() {
   return (await loadSfc("app/components/app/AnnotationDetailModal.vue", {
-    modules: { "~/utils/detail-format": format },
+    modules: { "~~/shared/utils/detail-format": format },
     globals: {
       computed: vue.computed,
       ref: vue.ref,
@@ -164,7 +164,7 @@ describe("AnnotationDetailModal save errors", () => {
     const component = await loadSfc(
       "app/components/app/AnnotationDetailModal.vue",
       {
-        modules: { "~/utils/detail-format": format },
+        modules: { "~~/shared/utils/detail-format": format },
         globals: {
           computed: vue.computed,
           ref: vue.ref,

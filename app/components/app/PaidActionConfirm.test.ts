@@ -14,7 +14,7 @@ import { useProjectSpend } from "../../composables/useProjectSpend";
 import { germanT } from "../../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../../test/load-sfc";
 import { click, findAll, isDisabled, mount, textOf } from "../../test/mount";
-import * as money from "../../utils/money";
+import * as money from "~~/shared/utils/money";
 import type { ProjectSpend } from "../../../shared/types/spend";
 
 const QUOTE: PaidEstimate = {
@@ -78,7 +78,7 @@ async function setup(
   });
 
   const component = await loadSfc("app/components/app/PaidActionConfirm.vue", {
-    modules: { "~/utils/money": money },
+    modules: { "~~/shared/utils/money": money },
     globals: { useI18n: i18n },
     render: true,
   });

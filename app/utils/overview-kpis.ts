@@ -8,8 +8,8 @@ import {
   formatPositionDelta,
   type DeltaTone,
   type DeltaTranslate,
-} from "./rh-delta";
-import { localeTag } from "./locale-tag";
+} from "~~/shared/utils/rh-delta";
+import { localeTag } from "~~/shared/utils/locale-tag";
 import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
 import { dailySeries, formatDayRange, formatShortDay } from "./rh-chart";
 import { previousIsoWindow } from "./iso-day";

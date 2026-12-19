@@ -19,7 +19,7 @@ import {
 import { sectionState } from "~/utils/section-state";
 import { queryView } from "~/utils/search-console-section";
 import { formatAxisDay } from "~/utils/rh-chart";
-import { localeDate } from "~/utils/locale-tag";
+import { localeDate } from "~~/shared/utils/locale-tag";
 import {
   projectKeywordQueryPath,
   type ProjectKeywordQueryPathRow,

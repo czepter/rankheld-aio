@@ -11,10 +11,10 @@ import {
   textOf,
   type TestNode,
 } from "../../test/mount";
-import * as detailFormat from "../../utils/detail-format";
+import * as detailFormat from "~~/shared/utils/detail-format";
 import * as errors from "../../utils/page-comparison-errors";
 import * as picker from "../../utils/page-comparison-picker";
-import * as url from "../../../shared/utils/page-comparison-url";
+import * as url from "~~/shared/utils/page-comparison-url";
 import type {
   ComparisonCandidatesDto,
   ComparisonSerpCandidate,
@@ -112,7 +112,7 @@ async function setup(
           SheetContent: slot("div"),
           SheetTitle: slot("h2"),
         },
-        "~/utils/detail-format": detailFormat,
+        "~~/shared/utils/detail-format": detailFormat,
         "~/utils/page-comparison-errors": errors,
         "~/utils/page-comparison-picker": picker,
         "~~/shared/utils/page-comparison-url": url,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { countTop10 } from "~/utils/competitor-gap";
-import { formatCount, formatIsoDay } from "~/utils/detail-format";
+import { formatCount, formatIsoDay } from "~~/shared/utils/detail-format";
 import { displayDomain } from "~/utils/prototype-format";
 import {
   normalizeProjectPerformanceFilters,

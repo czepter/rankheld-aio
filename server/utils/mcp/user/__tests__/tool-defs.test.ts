@@ -162,6 +162,34 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
       urls: ["https://example.com/a"],
     },
     rankheld_get_url_inspections: { project_cuid: "p1" },
+    rankheld_list_page_comparisons: {
+      project_cuid: "p1",
+      tracked_keyword_cuid: "k1",
+    },
+    rankheld_get_page_comparison: {
+      project_cuid: "p1",
+      page_comparison_cuid: "c1",
+    },
+    rankheld_get_page_comparison_candidates: {
+      project_cuid: "p1",
+      tracked_keyword_cuid: "k1",
+    },
+    rankheld_start_page_comparison: {
+      project_cuid: "p1",
+      tracked_keyword_cuid: "k1",
+      own_url: "https://example.com/a",
+      rival_urls: ["https://rival.example/b"],
+    },
+    rankheld_fetch_page_comparison_backlinks: {
+      project_cuid: "p1",
+      page_comparison_cuid: "c1",
+    },
+    rankheld_create_comparison_measure: {
+      project_cuid: "p1",
+      page_comparison_cuid: "c1",
+      gap_key: "wordCount",
+      title: "Mehr Text",
+    },
   };
 
   // Expected scope→tool mapping. This test locks each def's `scope` so a
@@ -197,6 +225,12 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_get_bing_performance: "rankheld:project:read",
     rankheld_get_bing_crawl: "rankheld:project:read",
     rankheld_submit_urls_bing: "rankheld:indexing:write",
+    rankheld_list_page_comparisons: "rankheld:analysis:read",
+    rankheld_get_page_comparison: "rankheld:analysis:read",
+    rankheld_get_page_comparison_candidates: "rankheld:analysis:read",
+    rankheld_start_page_comparison: "rankheld:keyword:write",
+    rankheld_fetch_page_comparison_backlinks: "rankheld:keyword:write",
+    rankheld_create_comparison_measure: "rankheld:annotation:write",
   };
 
   it.each(RANKHELD_USER_TOOL_DEFS.map((def) => [def.name, def] as const))(

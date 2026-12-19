@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { lighthouseLight, lightClass } from "./page-comparison-lighthouse";
+import { lighthouseLight, lightClass } from "../page-comparison-lighthouse";
 
 describe("lighthouseLight", () => {
   it("grades scores at 90 and 50", () => {

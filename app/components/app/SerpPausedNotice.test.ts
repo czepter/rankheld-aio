@@ -6,7 +6,7 @@ import { germanT } from "../../test/locale-t";
 import { loadSfc } from "../../test/load-sfc";
 import { findAll, mount, textOf } from "../../test/mount";
 import { uiKit } from "../../test/ui-kit";
-import * as money from "../../utils/money";
+import * as money from "~~/shared/utils/money";
 import type { ProjectSpend } from "../../../shared/types/spend";
 
 const REACHED: ProjectSpend = {
@@ -30,7 +30,7 @@ const REACHED: ProjectSpend = {
 
 async function open(spend: ProjectSpend | null) {
   const component = await loadSfc("app/components/app/SerpPausedNotice.vue", {
-    modules: { "~/utils/money": money },
+    modules: { "~~/shared/utils/money": money },
     globals: {
       useI18n: () => ({ t: germanT, locale: vue.ref("de") }),
       useLocalePath: () => (path: string) => path,

@@ -6,7 +6,7 @@ import * as vue from "vue";
 import * as researchKeywords from "../utils/research-keywords";
 import * as researchUi from "../utils/research-ui";
 import * as savedList from "../utils/saved-keywords-list";
-import * as money from "../utils/money";
+import * as money from "~~/shared/utils/money";
 import * as accountTracking from "../utils/account-tracking";
 import * as serpFrequency from "../../shared/utils/serp-fetch-frequency";
 import * as savedShared from "../../shared/utils/saved-keywords";
@@ -161,7 +161,7 @@ export async function mountPage(
   }
 
   const bar = await loadSfc("app/components/app/PaidActionConfirm.vue", {
-    modules: { "~/utils/money": money },
+    modules: { "~~/shared/utils/money": money },
     globals,
     render: true,
   });

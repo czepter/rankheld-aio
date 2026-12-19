@@ -16,10 +16,10 @@ import {
   textOf,
   type TestNode,
 } from "../../test/mount";
-import * as columns from "../../utils/page-comparison-columns";
-import * as detailFormat from "../../utils/detail-format";
+import * as columns from "~~/shared/utils/page-comparison-columns";
+import * as detailFormat from "~~/shared/utils/detail-format";
 import * as errors from "../../utils/page-comparison-errors";
-import * as problems from "../../utils/page-comparison-page-state";
+import * as problems from "~~/shared/utils/page-comparison-page-state";
 import type {
   PageComparisonDto,
   PageComparisonListItemDto,
@@ -103,7 +103,7 @@ async function setup(
   const component = await loadSfc("app/components/app/PageComparisonView.vue", {
     modules: {
       "~/composables/usePageComparison": { usePageComparison: () => fake },
-      "~/utils/page-comparison-columns": columns,
+      "~~/shared/utils/page-comparison-columns": columns,
       "~/utils/page-comparison-errors": errors,
     },
     globals: {
@@ -122,8 +122,8 @@ async function setup(
     "app/components/app/PageComparisonStateBars.vue",
     {
       modules: {
-        "~/utils/detail-format": detailFormat,
-        "~/utils/page-comparison-page-state": problems,
+        "~~/shared/utils/detail-format": detailFormat,
+        "~~/shared/utils/page-comparison-page-state": problems,
       },
       globals: {
         computed: vue.computed,
@@ -162,6 +162,11 @@ async function setup(
           vue.h("aside", { "data-kind": props.kind }),
       } as never);
       app.component("AppPageComparisonAnalysisSelect", slotted("select"));
+      app.component("AppPageComparisonAgentMenu", {
+        props: ["positions"],
+        setup: (props: { positions: unknown }) => () =>
+          vue.h("menu", { "data-positions": props.positions ? "1" : "0" }),
+      } as never);
       app.component("AppPageComparisonStateBars", stateBars);
       app.component("AppPageComparisonHeads", {
         props: ["columns", "running"],
@@ -249,6 +254,40 @@ describe("PageComparisonView states", () => {
     expect(findAll(view.root, (n) => n.tag === "select")).toHaveLength(1);
     expect(textOf(view.root)).toContain("Seitenvergleich");
     expect(textOf(view.root)).toContain("Desktop · Jena");
+  });
+
+  it("offers the agent menu only while an analysis with a body is at rest", async () => {
+    const menus = (view: Awaited<ReturnType<typeof setup>>) =>
+      findAll(view.root, (n) => n.tag === "menu").length;
+    expect(menus(await setup(fakeComparison("ready", three())))).toBe(1);
+    expect(
+      menus(await setup(fakeComparison("failed", three({ status: "failed" })))),
+    ).toBe(1);
+    expect(menus(await setup(fakeComparison("empty", null)))).toBe(0);
+    expect(menus(await setup(fakeComparison("loading", null)))).toBe(0);
+    expect(
+      menus(
+        await setup(fakeComparison("running", three({ status: "running" }))),
+      ),
+    ).toBe(0);
+  });
+
+  it("hands the menu positions only when they are loaded for the shown analysis", async () => {
+    const history = { weeks: ["2026-12-01"], series: [] };
+    const menuPositions = (state: string) => {
+      const fake = fakeComparison("ready", three());
+      fake.positions.value = history as never;
+      fake.positionsState.value = state;
+      return setup(fake).then(
+        (view) =>
+          findAll(view.root, (n) => n.tag === "menu")[0]!.props[
+            "data-positions"
+          ],
+      );
+    };
+    expect(await menuPositions("ready")).toBe("1");
+    expect(await menuPositions("loading")).toBe("0");
+    expect(await menuPositions("failed")).toBe("0");
   });
 
   it("draws two columns for one rival", async () => {

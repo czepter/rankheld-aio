@@ -1,5 +1,5 @@
 /* Numbers of the lists. German format unless a locale is passed. */
-import { localeNumber, percentSign } from "./locale-tag";
+import { localeNumber, percentSign } from "~~/shared/utils/locale-tag";
 
 const integer = localeNumber({ maximumFractionDigits: 0 });
 const upToOne = localeNumber({ maximumFractionDigits: 1 });

@@ -9,7 +9,7 @@ import {
   mergeFindings,
   type PageLighthouseDevices,
   type PageLighthouseView,
-} from "~/utils/lighthouse";
+} from "~~/shared/utils/lighthouse";
 import { groupByDay } from "~/utils/onpage-events";
 import type { RhFact, RhKpiItem } from "~/utils/rh-types";
 import {
@@ -19,7 +19,7 @@ import {
   formatDateTime,
   formatPercentNumber,
   formatTimestampDay,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import { knownPosition, searchTrendMetrics } from "~/utils/detail-trend";
 import {
   percentChange,
@@ -34,7 +34,7 @@ import {
   statusCodeTone,
   type PageStatus,
 } from "~/utils/page-detail-model";
-import { deltaTone, formatCountDelta } from "~/utils/rh-delta";
+import { deltaTone, formatCountDelta } from "~~/shared/utils/rh-delta";
 import { pageGroupsContaining } from "~/utils/page-group-membership";
 import type { PageStatusHistoryEvent } from "~/utils/project-page-status";
 import {

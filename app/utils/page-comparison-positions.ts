@@ -1,7 +1,7 @@
 /* The "Position" chart: the weekly rank of the compared pages. */
 import type { ComparisonPositionHistoryDto } from "~~/shared/types/page-comparison";
 
-import { COLUMN_COLOR } from "./page-comparison-columns";
+import { COLUMN_COLOR } from "~~/shared/utils/page-comparison-columns";
 import type { RhSeriesColor } from "./rh-chart";
 
 export type RhLineSeries = {

@@ -3,7 +3,7 @@ import {
   formatCount,
   formatTimestampDay,
   timestampIsoDay,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { displayProjectRelativeUrl } from "~/utils/prototype-format";
 import type { ChangeFilter } from "~/utils/audit-results";

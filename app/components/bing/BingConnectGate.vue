@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useBingStatus } from "~/composables/useBingStatus";
-import { localeTag } from "~/utils/locale-tag";
+import { localeTag } from "~~/shared/utils/locale-tag";
 
 /**
  * Wraps a page that shows Bing data. Without a Bing site it says so and links

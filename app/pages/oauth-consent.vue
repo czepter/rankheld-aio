@@ -41,10 +41,11 @@ const SCOPE_LABELS: Record<string, string> = {
   "rankheld:analysis:read": "Read Core Web Vitals and performance analysis",
   "rankheld:analytics:read":
     "Read the analytics data of your projects (Google Analytics, Matomo, Plausible or Umami)",
-  "rankheld:annotation:write": "Create and edit performance annotations",
+  "rankheld:annotation:write":
+    "Create and edit performance annotations and measures, including measures made from a page comparison gap",
   "rankheld:context:write": "Create and edit project agent context",
   "rankheld:keyword:write":
-    "Create and edit keyword targets, add tracked SERP keywords, edit own profiles",
+    "Create and edit keyword targets, add tracked SERP keywords, edit own profiles, start page comparisons and read their backlinks (provider costs)",
   "rankheld:indexing:write":
     "Ask Google about a page's index status and submit page URLs to search engines (uses the property's daily inspection quota)",
   "rankheld:admin":

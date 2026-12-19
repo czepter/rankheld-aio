@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { germanT } from "../test/locale-t";
-import type { PageComparisonDto } from "../../shared/types/page-comparison";
+import { germanT } from "../../../app/test/locale-t";
+import type { PageComparisonDto } from "../../types/page-comparison";
 import {
   comparisonProblem,
   pageProblem,
   pageProblems,
-} from "./page-comparison-page-state";
+} from "../page-comparison-page-state";
 
 describe("page problems", () => {
   it("words a blocked page", () => {

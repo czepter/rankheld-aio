@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { COLUMN_BAR_CLASS, type ColumnColor } from "~/utils/page-comparison-columns";
+import {
+  COLUMN_BAR_CLASS,
+  type ColumnColor,
+} from "~~/shared/utils/page-comparison-columns";
 
 defineProps<{ color: ColumnColor }>();
 </script>

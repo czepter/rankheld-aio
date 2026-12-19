@@ -18,8 +18,8 @@ import {
 import { searchConsoleKpis } from "./overview-kpis";
 import { shiftIsoDay } from "./iso-day";
 import { dailySeries, formatAxisDay } from "./rh-chart";
-import { localeTag } from "./locale-tag";
-import type { DeltaTranslate } from "./rh-delta";
+import { localeTag } from "~~/shared/utils/locale-tag";
+import type { DeltaTranslate } from "~~/shared/utils/rh-delta";
 
 type Window = { startDate: string; endDate: string };
 

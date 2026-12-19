@@ -3,7 +3,7 @@ import {
   formatIsoDay,
   formatTimestampDay,
   timestampIsoDay,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import {
   effectLines,
   evidenceColumns,
@@ -12,10 +12,10 @@ import {
 import {
   COLUMN_BAR_CLASS,
   COLUMN_COLOR,
-} from "~/utils/page-comparison-columns";
-import { gapTitleKey } from "~/utils/page-comparison-gaps";
+} from "~~/shared/utils/page-comparison-columns";
+import { gapTitleKey } from "~~/shared/utils/page-comparison-gaps";
 import { measurePageLabel } from "~/utils/measures";
-import { DELTA_TONE_CLASS } from "~/utils/rh-delta";
+import { DELTA_TONE_CLASS } from "~~/shared/utils/rh-delta";
 import { formatShortDay } from "~/utils/rh-chart";
 import {
   MEASURE_MIN_DONE_ON,

@@ -1,4 +1,4 @@
-import type { DeltaTone } from "./rh-delta";
+import type { DeltaTone } from "~~/shared/utils/rh-delta";
 
 /**
  * Notes on the overview: the numbered marks in both charts and the "Letzte

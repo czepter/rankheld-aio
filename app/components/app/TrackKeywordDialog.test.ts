@@ -20,7 +20,7 @@ import {
 } from "../../test/mount";
 import { uiKit } from "../../test/ui-kit";
 import * as accountTracking from "../../utils/account-tracking";
-import * as money from "../../utils/money";
+import * as money from "~~/shared/utils/money";
 import * as frequency from "../../../shared/utils/serp-fetch-frequency";
 
 const quote = ({ hidden = false, exceeds = false } = {}) => ({
@@ -68,7 +68,7 @@ async function open(answer = quote()) {
   };
   const sfc = { ...sfcVue, vModelText };
   const confirm = await loadSfc("app/components/app/PaidActionConfirm.vue", {
-    modules: { vue: sfc, "~/utils/money": money },
+    modules: { vue: sfc, "~~/shared/utils/money": money },
     globals,
     render: true,
   });

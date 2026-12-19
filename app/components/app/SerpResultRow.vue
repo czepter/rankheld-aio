@@ -5,7 +5,7 @@ import {
   DELTA_TONE_CLASS,
   deltaTone,
   formatCountDelta,
-} from "~/utils/rh-delta";
+} from "~~/shared/utils/rh-delta";
 import type { SerpResultItem } from "~~/shared/types/serp-rankings";
 
 const props = defineProps<{

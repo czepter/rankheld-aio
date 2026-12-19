@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PageComparisonDto } from "~~/shared/types/page-comparison";
-import { buildSearchRows } from "~/utils/page-comparison-rows-overview";
+import { buildSearchRows } from "~~/shared/utils/page-comparison-rows-overview";
 
 const props = defineProps<{ cmp: PageComparisonDto }>();
 

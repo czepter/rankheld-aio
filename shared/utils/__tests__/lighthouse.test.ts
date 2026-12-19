@@ -12,7 +12,7 @@ import {
   mergeFindings,
   plainDescription,
   scoreRating,
-} from "./lighthouse";
+} from "../lighthouse";
 
 const audit = (
   id: string,

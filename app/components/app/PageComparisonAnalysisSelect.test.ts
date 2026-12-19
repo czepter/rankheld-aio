@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { loadSfc, vue } from "../../test/load-sfc";
 import { germanT } from "../../test/locale-t";
 import { findAll, mount } from "../../test/mount";
-import * as detailFormat from "../../utils/detail-format";
+import * as detailFormat from "~~/shared/utils/detail-format";
 
 const item = (id: string, createdAt: string) => ({
   id,
@@ -21,7 +21,7 @@ async function setup(
   const component = await loadSfc(
     "app/components/app/PageComparisonAnalysisSelect.vue",
     {
-      modules: { "~/utils/detail-format": detailFormat },
+      modules: { "~~/shared/utils/detail-format": detailFormat },
       globals: {
         computed: vue.computed,
         useI18n: () => ({ t: germanT, locale: vue.ref("de") }),

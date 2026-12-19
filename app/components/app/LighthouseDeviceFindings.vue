@@ -4,7 +4,7 @@ import {
   formatSaving,
   plainDescription,
   savingPercent,
-} from "~/utils/lighthouse";
+} from "~~/shared/utils/lighthouse";
 import type { LighthouseFailedAudit } from "~~/shared/types/lighthouse";
 
 /* What one device failed: a row per finding, its saving as a bar. */

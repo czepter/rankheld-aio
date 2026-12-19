@@ -7,8 +7,8 @@ import {
   formatTimestampDay,
   timestampIsoDay,
   urlPath,
-} from "./detail-format";
-import { englishT, germanT } from "../test/locale-t";
+} from "../detail-format";
+import { englishT, germanT } from "../../../app/test/locale-t";
 
 describe("detail formatting", () => {
   it("prints a calendar day without shifting it", () => {

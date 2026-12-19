@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatCount } from "~/utils/detail-format";
+import { formatCount } from "~~/shared/utils/detail-format";
 
 /* What the drafted rules match right now: the count and the first four. */
 const props = defineProps<{

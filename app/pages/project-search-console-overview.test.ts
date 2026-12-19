@@ -6,13 +6,13 @@ import * as brandSplit from "../utils/brand-split";
 import * as countryArticle from "../utils/country-article";
 import * as gscPeriod from "../utils/gsc-period";
 import * as isoDay from "../utils/iso-day";
-import * as localeTag from "../utils/locale-tag";
+import * as localeTag from "~~/shared/utils/locale-tag";
 import * as overviewNotes from "../utils/overview-notes";
 import * as projectPagePaths from "../utils/project-page-paths";
 import * as performanceFilters from "../utils/project-performance-filters";
 import * as prototypeFormat from "../utils/prototype-format";
 import * as rhChart from "../utils/rh-chart";
-import * as rhDelta from "../utils/rh-delta";
+import * as rhDelta from "~~/shared/utils/rh-delta";
 import * as changesUtils from "../utils/search-console-changes";
 import * as section from "../utils/search-console-section";
 import * as performanceOverview from "../utils/search-performance-overview";
@@ -34,13 +34,13 @@ const modules = {
   "~/utils/country-article": countryArticle,
   "~/utils/gsc-period": gscPeriod,
   "~/utils/iso-day": isoDay,
-  "~/utils/locale-tag": localeTag,
+  "~~/shared/utils/locale-tag": localeTag,
   "~/utils/overview-notes": overviewNotes,
   "~/utils/project-page-paths": projectPagePaths,
   "~/utils/project-performance-filters": performanceFilters,
   "~/utils/prototype-format": prototypeFormat,
   "~/utils/rh-chart": rhChart,
-  "~/utils/rh-delta": rhDelta,
+  "~~/shared/utils/rh-delta": rhDelta,
   "~/utils/search-console-changes": changesUtils,
   "~/utils/search-console-section": section,
   "~/utils/section-state": sectionStateUtils,

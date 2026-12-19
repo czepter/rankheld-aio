@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import * as auditModel from "../../utils/audit-model";
 import * as auditResults from "../../utils/audit-results";
-import * as detailFormat from "../../utils/detail-format";
+import * as detailFormat from "~~/shared/utils/detail-format";
 import * as projectPagePaths from "../../utils/project-page-paths";
 import * as prototypeFormat from "../../utils/prototype-format";
 import { loadSfc, renderToString, vue } from "../../test/load-sfc";
@@ -14,7 +14,7 @@ async function render(query: Record<string, string>) {
     modules: {
       "~/utils/audit-model": auditModel,
       "~/utils/audit-results": auditResults,
-      "~/utils/detail-format": detailFormat,
+      "~~/shared/utils/detail-format": detailFormat,
       "~/utils/project-page-paths": projectPagePaths,
       "~/utils/prototype-format": prototypeFormat,
     },

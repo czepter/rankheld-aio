@@ -3,7 +3,7 @@ import type { CwvStatus } from "~/composables/useProjectData";
 import type { PerformanceTrendPoint } from "~/utils/project-performance-chart";
 import { shiftIsoDay } from "./iso-day";
 import { onpageCardState, onpageKpis } from "./overview-kpis";
-import type { DeltaTranslate } from "./rh-delta";
+import type { DeltaTranslate } from "~~/shared/utils/rh-delta";
 import { displayProjectRelativeUrl } from "./prototype-format";
 import {
   dailySeries,

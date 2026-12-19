@@ -25,7 +25,7 @@ beforeAll(async () => {
     globals,
     render: true,
     modules: {
-      "~/utils/locale-tag": await import("../../utils/locale-tag"),
+      "~~/shared/utils/locale-tag": await import("~~/shared/utils/locale-tag"),
       "~/utils/milestones": await import("../../utils/milestones"),
     },
   });

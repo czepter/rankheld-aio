@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { countByCategory, type MergedFinding } from "~/utils/lighthouse";
+import {
+  countByCategory,
+  type MergedFinding,
+} from "~~/shared/utils/lighthouse";
 import { LIGHTHOUSE_CATEGORIES } from "~~/shared/types/lighthouse";
 
 /* The stored findings of both devices as JSON, all or one category. */

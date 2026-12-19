@@ -8,9 +8,13 @@ import {
   remainingToNext,
 } from "~~/shared/utils/milestones";
 
-import { formatCount, formatDecimal, formatIsoDay } from "./detail-format";
+import {
+  formatCount,
+  formatDecimal,
+  formatIsoDay,
+} from "~~/shared/utils/detail-format";
 import { formatShortDay } from "./rh-chart";
-import type { Translate } from "./page-comparison-columns";
+import type { Translate } from "../../shared/utils/messages";
 
 const DASH = "–";
 

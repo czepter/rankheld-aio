@@ -3,7 +3,7 @@ import type {
   AccountCostOverview,
   AccountProjectCost,
 } from "~~/shared/utils/account-tracking";
-import { formatUtcDay } from "~/utils/money";
+import { formatUtcDay } from "~~/shared/utils/money";
 
 definePageMeta({
   middleware: "auth",

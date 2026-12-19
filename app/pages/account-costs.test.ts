@@ -9,7 +9,7 @@ import { germanT } from "../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../test/load-sfc";
 import { click, findAll, mount, settle, textOf } from "../test/mount";
 import { uiKit } from "../test/ui-kit";
-import * as money from "../utils/money";
+import * as money from "~~/shared/utils/money";
 import type {
   AccountCostOverview,
   AccountProjectCost,
@@ -62,7 +62,7 @@ async function open(data: AccountCostOverview | null, error?: Error) {
   vi.stubGlobal("useI18n", i18n);
   const refresh = vi.fn();
   const component = await loadSfc("app/pages/account/costs.vue", {
-    modules: { "~/utils/money": money },
+    modules: { "~~/shared/utils/money": money },
     globals: {
       definePageMeta: () => {},
       computed: sfcVue.computed,

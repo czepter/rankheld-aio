@@ -8,7 +8,7 @@ import {
   sessionPoints,
   trafficWords,
 } from "~/utils/analytics-ui";
-import { DELTA_TONE_CLASS } from "~/utils/rh-delta";
+import { DELTA_TONE_CLASS } from "~~/shared/utils/rh-delta";
 
 /**
  * Organic visitors on the project overview, from the stored days of the last

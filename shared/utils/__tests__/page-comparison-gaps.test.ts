@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { GAP_FINDINGS } from "../../shared/utils/page-comparison-standing";
-import de from "../../i18n/locales/de";
-import { germanT } from "../test/locale-t";
+import { GAP_FINDINGS } from "../page-comparison-standing";
+import de from "../../../i18n/locales/de";
+import { germanT } from "../../../app/test/locale-t";
 import {
   formatGapValue,
   gapAnchor,
   gapTitleKey,
   isOwnBad,
-} from "./page-comparison-gaps";
+} from "../page-comparison-gaps";
 
 const v = (key: string, value: Parameters<typeof formatGapValue>[1]) =>
   formatGapValue(key, value, germanT);

@@ -111,7 +111,10 @@ claude mcp add --transport http rankheld https://rankheld.example.com/api/mcp \
   `rankheld:analysis:read`, `rankheld:annotation:write`,
   `rankheld:context:write`, `rankheld:keyword:write`,
   `rankheld:indexing:write`. Nothing is preselected; `rankheld:keyword:write`
-  causes provider costs. `rankheld:indexing:write` covers two things: asking
+  causes provider costs: besides adding tracked keywords and live People-also-ask
+  lookups it starts page comparisons (no provider cost, but a daily limit per
+  project) and reads the backlinks of a comparison's pages (a paid provider call
+  per page; the first call returns the price and a `confirmToken`). `rankheld:indexing:write` covers two things: asking
   Google about a page's index status, which spends the Search Console
   property's daily URL inspection quota, and submitting page URLs to search
   engines. A key never gets

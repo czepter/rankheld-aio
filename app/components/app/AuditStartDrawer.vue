@@ -11,7 +11,7 @@ import {
   requestError,
   type AuditRequestError,
 } from "~/utils/audit-model";
-import { formatTimestampDay } from "~/utils/detail-format";
+import { formatTimestampDay } from "~~/shared/utils/detail-format";
 import {
   MAX_EXCLUDE_PATTERN_LENGTH,
   MAX_LIGHTHOUSE_PAGES,

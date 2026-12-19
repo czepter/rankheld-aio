@@ -9,7 +9,7 @@ import {
   type RhListLabels,
 } from "~/utils/rh-list";
 import type { SectionState } from "~/utils/section-state";
-import { localeTag } from "~/utils/locale-tag";
+import { localeTag } from "~~/shared/utils/locale-tag";
 
 /*
  * The card of a list page: the shared table, sliced into pages after sorting,

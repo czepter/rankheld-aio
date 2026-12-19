@@ -1,7 +1,10 @@
 /* Daily Search Console series of a page or a group, turned into chart metrics.
    A day without a position or without impressions has no position or CTR. */
 import type { DetailChartMetric } from "./detail-chart";
-import { formatAveragePosition, formatPercentValue } from "./detail-format";
+import {
+  formatAveragePosition,
+  formatPercentValue,
+} from "~~/shared/utils/detail-format";
 
 export type SearchTrendPoint = {
   date: string;

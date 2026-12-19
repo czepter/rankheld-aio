@@ -6,7 +6,7 @@ import {
   DETAIL_SPLIT_CLASS,
   formatAveragePosition,
   formatCount,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import { groupSaveErrorKey } from "~/utils/group-detail-model";
 import { countRuleRows, ruleRows } from "~/utils/rule-rows";
 import { serpGroupRuleTree } from "~/utils/serp-group-rule-tree";

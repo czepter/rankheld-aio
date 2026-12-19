@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useDebounceFn } from "@vueuse/core";
 import { explainBrandQuery } from "~/utils/brand-rule-explain";
-import { localeTag, percentSign } from "~/utils/locale-tag";
+import { localeTag, percentSign } from "~~/shared/utils/locale-tag";
 import { sectionState, type SectionState } from "~/utils/section-state";
 import type {
   BrandRuleDto,

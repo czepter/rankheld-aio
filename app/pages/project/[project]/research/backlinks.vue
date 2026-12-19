@@ -28,7 +28,7 @@ import type {
   BacklinkTarget,
   BacklinkView,
 } from "~/utils/backlinks-view";
-import { formatUsd } from "~/utils/money";
+import { formatUsd } from "~~/shared/utils/money";
 import type { BacklinkArchiveStatus } from "~~/shared/types/backlinks";
 import type {
   BacklinkDomainRow,

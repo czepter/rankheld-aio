@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Sheet, SheetContent, SheetTitle } from "~/components/ui/sheet";
 import { SEVERITY_COLOR } from "~/utils/audit-results";
-import { formatCount } from "~/utils/detail-format";
+import { formatCount } from "~~/shared/utils/detail-format";
 import { displayProjectRelativeUrl } from "~/utils/prototype-format";
 import type { AuditPageDto } from "~~/shared/types/audit";
 import { structuredDataMessage } from "~~/shared/utils/structured-data-messages";

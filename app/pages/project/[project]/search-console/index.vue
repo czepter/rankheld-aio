@@ -12,7 +12,7 @@ import {
   type GscPeriod,
 } from "~/utils/gsc-period";
 import { comparisonRange } from "~/utils/brand-split";
-import { localeTag, percentSign } from "~/utils/locale-tag";
+import { localeTag, percentSign } from "~~/shared/utils/locale-tag";
 import { noteMarks, type OverviewNote } from "~/utils/overview-notes";
 import {
   displayDomain,

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { PageComparisonDto } from "~~/shared/types/page-comparison";
 import { usePageComparisonBacklinks } from "~/composables/usePageComparisonBacklinks";
-import { formatTimestampDay } from "~/utils/detail-format";
+import { formatTimestampDay } from "~~/shared/utils/detail-format";
 import {
   backlinksFetchedAt,
   buildLinksRows,
   hasBacklinkRead,
-} from "~/utils/page-comparison-rows-details";
+} from "~~/shared/utils/page-comparison-rows-details";
 
 const props = defineProps<{ cmp: PageComparisonDto; projectId: string }>();
 const emit = defineEmits<{ reload: [] }>();
@@ -58,7 +58,8 @@ const barRows = computed(() => {
 
 const failedLines = computed(() =>
   failures.value.map((failure) => {
-    const domain = props.cmp.pages.find((page) => page.slot === failure.slot)?.domain ?? "";
+    const domain =
+      props.cmp.pages.find((page) => page.slot === failure.slot)?.domain ?? "";
     return failure.text
       ? `${domain}: ${failure.text}`
       : t("pageComparison.links.pageFailed", { domain });
@@ -70,17 +71,29 @@ const BUTTON =
 </script>
 
 <template>
-  <AppPageComparisonCard id="links" :title="t('pageComparison.sections.links')" :hint="hint">
+  <AppPageComparisonCard
+    id="links"
+    :title="t('pageComparison.sections.links')"
+    :hint="hint"
+  >
     <template v-if="read" #controls>
       <button
         type="button"
         :class="[BUTTON, 'bg-raised text-fg hover:bg-btn-hover']"
-        :disabled="!!paid.blocked || paid.phase === 'estimating' || paid.phase === 'running'"
+        :disabled="
+          !!paid.blocked ||
+          paid.phase === 'estimating' ||
+          paid.phase === 'running'
+        "
         data-backlinks-reload
         @click="backlinks.open(true)"
       >
         {{ t("pageComparison.links.reload") }}
-        <span v-if="priceText" class="border-l border-line pl-2 font-normal text-fg-2">{{ priceText }}</span>
+        <span
+          v-if="priceText"
+          class="border-l border-line pl-2 font-normal text-fg-2"
+          >{{ priceText }}</span
+        >
       </button>
       <div v-if="barUnderReload && paid.phase !== 'closed'" class="basis-full">
         <AppPaidActionConfirm
@@ -103,12 +116,20 @@ const BUTTON =
         <button
           type="button"
           :class="[BUTTON, 'bg-fg text-on-fg hover:bg-fg/90']"
-          :disabled="!!paid.blocked || paid.phase === 'estimating' || paid.phase === 'running'"
+          :disabled="
+            !!paid.blocked ||
+            paid.phase === 'estimating' ||
+            paid.phase === 'running'
+          "
           data-backlinks-load
           @click="backlinks.open(false)"
         >
           {{ t("pageComparison.links.load") }}
-          <span v-if="priceText" class="border-l border-on-fg/30 pl-2 font-normal">{{ priceText }}</span>
+          <span
+            v-if="priceText"
+            class="border-l border-on-fg/30 pl-2 font-normal"
+            >{{ priceText }}</span
+          >
         </button>
       </template>
     </AppPageComparisonRow>
@@ -119,7 +140,10 @@ const BUTTON =
     >
       <li v-for="line in failedLines" :key="line">{{ line }}</li>
     </ul>
-    <div v-if="!barUnderReload && paid.phase !== 'closed'" class="my-3 md:max-w-[50%]">
+    <div
+      v-if="!barUnderReload && paid.phase !== 'closed'"
+      class="my-3 md:max-w-[50%]"
+    >
       <AppPaidActionConfirm
         :action="paid"
         layout="stacked"

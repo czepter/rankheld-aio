@@ -4,7 +4,7 @@ import type {
   OnpageEventsResponse,
   OnpageEventSeverity,
 } from "~~/shared/types/onpage-events";
-import { formatIsoDay } from "~/utils/detail-format";
+import { formatIsoDay } from "~~/shared/utils/detail-format";
 import {
   berlinDay,
   CATEGORY_LABELS,

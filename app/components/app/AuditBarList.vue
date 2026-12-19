@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { formatCount } from "~/utils/detail-format";
+import { formatCount } from "~~/shared/utils/detail-format";
 import { RH_SERIES_COLOR, type RhSeriesColor } from "~/utils/rh-chart";
-import { DELTA_TONE_CLASS, type DeltaTone } from "~/utils/rh-delta";
+import { DELTA_TONE_CLASS, type DeltaTone } from "~~/shared/utils/rh-delta";
 
 export type AuditBarRow = {
   key: string;

@@ -11,7 +11,7 @@ import type {
 } from "~~/shared/types/bing";
 import { shiftIsoDay } from "./iso-day";
 import { formatBingCount } from "./bing-section";
-import { localeNumber } from "./locale-tag";
+import { localeNumber } from "~~/shared/utils/locale-tag";
 import type { SectionKpi } from "./section-state";
 
 type Tone = SectionKpi["tone"];

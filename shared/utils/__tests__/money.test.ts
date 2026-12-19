@@ -5,7 +5,7 @@ import {
   formatUsd,
   formatUsdMax,
   formatUtcDay,
-} from "./money";
+} from "../money";
 
 /* Intl puts a no-break space before the sign. */
 const plain = (value: string | null) => value?.replace(/\s/g, " ") ?? null;

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { PaidEstimate } from "~/composables/usePaidAction";
 import { shortDay } from "~/utils/audit-results";
-import { formatCount } from "~/utils/detail-format";
-import { formatUsd, formatUsdMax } from "~/utils/money";
+import { formatCount } from "~~/shared/utils/detail-format";
+import { formatUsd, formatUsdMax } from "~~/shared/utils/money";
 import { sectionState } from "~/utils/section-state";
 import {
   DOMAIN_WATCH_INTERVALS,

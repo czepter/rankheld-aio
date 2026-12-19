@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { submissionTone } from "~/utils/bing-crawl-view";
 import { formatBingCount, type BingQuotaAnswer } from "~/utils/bing-section";
-import { localeTag } from "~/utils/locale-tag";
+import { localeTag } from "~~/shared/utils/locale-tag";
 import { sectionState } from "~/utils/section-state";
 import { useBingStatus } from "~/composables/useBingStatus";
 

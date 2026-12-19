@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { percentSign } from "~/utils/locale-tag";
+import { percentSign } from "~~/shared/utils/locale-tag";
 import { milestoneSteps } from "~/utils/milestones";
 import type { MilestoneTrack } from "~~/shared/types/milestones";
 

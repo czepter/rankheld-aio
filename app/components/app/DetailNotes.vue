@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { FocusScope } from "reka-ui";
-import { formatIsoDay } from "~/utils/detail-format";
+import { formatIsoDay } from "~~/shared/utils/detail-format";
 import {
   noteTitle,
   type NoteMark,

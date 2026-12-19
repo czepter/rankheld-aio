@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { Cell } from "~/utils/page-comparison-rows";
-import { toneClass } from "~/utils/page-comparison-standing-view";
-import { lightClass } from "~/utils/page-comparison-lighthouse";
-import type { ColumnColor } from "~/utils/page-comparison-columns";
+import type { Cell } from "~~/shared/utils/page-comparison-rows";
+import { toneClass } from "~~/shared/utils/page-comparison-standing-view";
+import { lightClass } from "~~/shared/utils/page-comparison-lighthouse";
+import type { ColumnColor } from "~~/shared/utils/page-comparison-columns";
 
 withDefaults(defineProps<{ cell: Cell; color?: ColumnColor }>(), {
   color: "blue",
@@ -15,7 +15,10 @@ withDefaults(defineProps<{ cell: Cell; color?: ColumnColor }>(), {
     :class="cell.na ? 'text-fg-3' : toneClass(cell.tone)"
   >
     <template v-if="cell.na">–</template>
-    <span v-else-if="cell.kind === 'yesno'" class="inline-flex items-center gap-[5px]">
+    <span
+      v-else-if="cell.kind === 'yesno'"
+      class="inline-flex items-center gap-[5px]"
+    >
       <Icon
         :name="cell.yes ? 'lucide:check' : 'lucide:x'"
         class="size-3.5 shrink-0"
@@ -24,7 +27,10 @@ withDefaults(defineProps<{ cell: Cell; color?: ColumnColor }>(), {
       />
       <span v-if="cell.text">{{ cell.text }}</span>
     </span>
-    <span v-else-if="cell.kind === 'light'" class="inline-flex items-center gap-2">
+    <span
+      v-else-if="cell.kind === 'light'"
+      class="inline-flex items-center gap-2"
+    >
       <span
         class="size-2.5 shrink-0 rounded-full"
         :class="lightClass(cell.light ?? null)"
@@ -43,7 +49,11 @@ withDefaults(defineProps<{ cell: Cell; color?: ColumnColor }>(), {
     </span>
     <template v-else>
       {{ cell.text }}
-      <span v-if="cell.sub" class="mt-0.5 block text-[12.5px] font-normal text-fg-3">{{ cell.sub }}</span>
+      <span
+        v-if="cell.sub"
+        class="mt-0.5 block text-[12.5px] font-normal text-fg-3"
+        >{{ cell.sub }}</span
+      >
     </template>
   </div>
 </template>

@@ -26,7 +26,7 @@ import {
   formatFullDay,
   formatIsoDay,
   formatPercentNumber,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import { searchTrendMetrics } from "~/utils/detail-trend";
 import { shiftIsoDay } from "~/utils/iso-day";
 import {
@@ -37,7 +37,7 @@ import {
 import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
 import { formatSignedNumber } from "~/utils/prototype-format";
 import { driverLabel } from "~/utils/query-label";
-import { deltaTone } from "~/utils/rh-delta";
+import { deltaTone } from "~~/shared/utils/rh-delta";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 

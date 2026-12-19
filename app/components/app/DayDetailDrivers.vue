@@ -8,8 +8,8 @@ import {
   type DriverSortKey,
 } from "~/utils/day-detail-model";
 import { driverLabel } from "~/utils/query-label";
-import { DETAIL_TABLE_CLASS, formatCount } from "~/utils/detail-format";
-import { DELTA_TONE_CLASS, deltaTone } from "~/utils/rh-delta";
+import { DETAIL_TABLE_CLASS, formatCount } from "~~/shared/utils/detail-format";
+import { DELTA_TONE_CLASS, deltaTone } from "~~/shared/utils/rh-delta";
 import { displayUrl, formatSignedNumber } from "~/utils/prototype-format";
 
 /* "Treiber an diesem Tag": per query and page, or grouped by page. */

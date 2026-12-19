@@ -11,7 +11,7 @@ import * as spend from "../composables/useProjectSpend";
 import * as history from "../composables/useResearchHistory";
 import * as market from "../composables/useResearchMarket";
 import * as downloadFile from "../utils/download-file";
-import * as moneyUtil from "../utils/money";
+import * as moneyUtil from "~~/shared/utils/money";
 import * as format from "../utils/prototype-format";
 import * as researchDomain from "../utils/research-domain";
 import * as researchUi from "../utils/research-ui";
@@ -47,7 +47,7 @@ const modules = {
   "~/composables/useResearchMarket": market,
   "~/components/ui/switch": { Switch: "Switch" },
   "~/utils/download-file": downloadFile,
-  "~/utils/money": moneyUtil,
+  "~~/shared/utils/money": moneyUtil,
   "~/utils/prototype-format": format,
   "~/utils/research-domain": researchDomain,
   "~/utils/research-ui": researchUi,

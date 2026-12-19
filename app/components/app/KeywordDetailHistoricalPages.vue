@@ -8,7 +8,7 @@ import {
   formatCount,
   formatIsoDay,
   formatPercentValue,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import { displayUrl } from "~/utils/prototype-format";
 
 const props = defineProps<{

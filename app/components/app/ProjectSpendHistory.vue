@@ -5,7 +5,7 @@
    above. */
 import { computed, ref } from "vue";
 
-import { formatUtcDay } from "~/utils/money";
+import { formatUtcDay } from "~~/shared/utils/money";
 import {
   featureColors,
   runningTotal,

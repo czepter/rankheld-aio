@@ -5,11 +5,11 @@ import {
   type TermFilter,
   type TermMode,
   type TermUnit,
-} from "~/utils/page-comparison-rows-details";
+} from "~~/shared/utils/page-comparison-rows-details";
 
 const props = defineProps<{
   cmp: PageComparisonDto;
-  loadAll: () => Promise<void>;
+  loadAll: () => Promise<unknown>;
 }>();
 
 const { t } = useI18n();
@@ -89,7 +89,9 @@ async function showAll() {
       :row="row"
       :cols="cols"
     />
-    <p class="flex flex-wrap items-baseline gap-x-3 py-3.5 text-[13.5px] text-fg-2">
+    <p
+      class="flex flex-wrap items-baseline gap-x-3 py-3.5 text-[13.5px] text-fg-2"
+    >
       {{
         t("pageComparison.terms.footer", {
           shown: view.shown,

@@ -2,11 +2,11 @@
    and its history. Pure, so the panel only draws it. */
 import type { MeasureDto, MeasureEffect } from "~~/shared/types/measures";
 
-import { formatCount, formatDecimal } from "./detail-format";
-import { deltaTone, type DeltaTone } from "./rh-delta";
-import { formatGapValue } from "./page-comparison-gaps";
-import type { Translate } from "./page-comparison-columns";
-import { DASH } from "./page-comparison-format";
+import { formatCount, formatDecimal } from "~~/shared/utils/detail-format";
+import { deltaTone, type DeltaTone } from "~~/shared/utils/rh-delta";
+import { formatGapValue } from "~~/shared/utils/page-comparison-gaps";
+import type { Translate } from "../../shared/utils/messages";
+import { DASH } from "~~/shared/utils/page-comparison-format";
 import { formatSignedPercent } from "./measures";
 
 export type EffectLine = {

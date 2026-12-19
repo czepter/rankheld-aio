@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { COLUMN_COLOR } from "~/utils/page-comparison-columns";
-import type { CompareRow } from "~/utils/page-comparison-rows";
+import { COLUMN_COLOR } from "~~/shared/utils/page-comparison-columns";
+import type { CompareRow } from "~~/shared/utils/page-comparison-rows";
 
 const props = defineProps<{ row: CompareRow; cols: 2 | 3 }>();
 
