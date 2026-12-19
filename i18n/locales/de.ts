@@ -744,7 +744,6 @@ export default {
       inIndex: "Im Index",
       crawlErrors: "Crawl-Fehler",
       inLinks: "Links gesamt",
-      sum: "Summe",
       brandHidden: "Bing kennt keinen Markenfilter",
     },
     queries: {

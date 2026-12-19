@@ -21,8 +21,6 @@ const props = defineProps<{
   brandSpec: BrandMatchSpec | null;
   /** Where a row leads; null for a row without a detail page. */
   linkFor: (row: { id: string | null; key: string }) => string | null;
-  /** Marks the block as one source's figures next to the other. */
-  sourceChip?: string | null;
 }>();
 
 const emit = defineEmits<{ dimension: [value: string] }>();
@@ -80,7 +78,6 @@ const to = (row: ChangeListRow) => props.linkFor(row);
       <h2 class="text-[17px] font-medium text-fg">
         {{ $t("searchConsole.changes.title") }}
       </h2>
-      <RhChip v-if="sourceChip">{{ sourceChip }}</RhChip>
       <span v-if="state === 'ready' && !empty" class="text-[14px] text-fg-3">
         {{
           $t(

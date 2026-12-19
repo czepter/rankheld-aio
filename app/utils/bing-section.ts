@@ -126,29 +126,6 @@ export function bingPointDelta(
   return { text: signed(value, locale), tone: toneOf(value) };
 }
 
-/** The crawl tiles: pages crawled, in index, crawl errors, links in total. */
-export function bingCrawlTiles(
-  crawl: BingCrawlSummary | null,
-  linkTotal: number | null,
-  locale = "de",
-) {
-  return [
-    {
-      key: "crawledPages",
-      value: formatBingCount(crawl?.crawledPages ?? null, locale),
-    },
-    { key: "inIndex", value: formatBingCount(crawl?.inIndex ?? null, locale) },
-    {
-      key: "crawlErrors",
-      value: formatBingCount(crawl?.crawlErrors ?? null, locale),
-    },
-    {
-      key: "inLinks",
-      value: formatBingCount(linkTotal ?? crawl?.inLinks ?? null, locale),
-    },
-  ] as const;
-}
-
 /* ------------------------------------------------------------------ crawl */
 
 export type StatusCodeKey =

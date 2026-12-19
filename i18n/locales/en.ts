@@ -738,7 +738,6 @@ export default {
       inIndex: "In index",
       crawlErrors: "Crawl errors",
       inLinks: "Total links",
-      sum: "Total",
       brandHidden: "Bing has no brand filter",
     },
     queries: {

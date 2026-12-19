@@ -34,6 +34,9 @@ export type QueryInsights = {
 
 type Window = { startDate: string; endDate: string };
 
+/** The totals and the daily trend; the lists are not read here. */
+export type StripOverview = Omit<ProjectOverviewData, "topQueries" | "topPages">;
+
 const count = (value: number, locale: string) =>
   value.toLocaleString(localeTag(locale));
 
@@ -58,16 +61,16 @@ const explained = (t: DeltaTranslate, label: string, info?: string) =>
  * With an empty comparison window that "change" is the whole current value,
  * so it only counts when the window had impressions.
  */
-const hasComparison = (overview: ProjectOverviewData) =>
+const hasComparison = (overview: StripOverview) =>
   overview.impressionsDeltaPercent !== null;
 
 const countChange = (
-  overview: ProjectOverviewData,
+  overview: StripOverview,
   delta: number,
   locale: string,
 ) => (hasComparison(overview) ? formatCountDelta(delta, locale) : null);
 
-type TrendPoint = ProjectOverviewData["trend"][number];
+type TrendPoint = StripOverview["trend"][number];
 
 /** One entry per day of the window; a day without a value is a gap. */
 export function sparkline(
@@ -90,7 +93,7 @@ const SPARKS: Record<string, (point: TrendPoint) => number | null> = {
 export function searchConsoleStrip(
   t: DeltaTranslate,
   state: SectionState,
-  overview: ProjectOverviewData | null,
+  overview: StripOverview | null,
   window: Window,
   locale = "de",
 ): SectionKpi[] {
@@ -155,7 +158,7 @@ const EXTRA_SPARKS: Record<string, (point: TrendPoint) => number | null> = {
 };
 
 /** The counts, each with its total and the server's subtraction. */
-const extraCounts = (overview: ProjectOverviewData) => [
+const extraCounts = (overview: StripOverview) => [
   {
     key: "keywords",
     total: overview.keywordsTotal,
@@ -203,7 +206,7 @@ const extraCounts = (overview: ProjectOverviewData) => [
 /** Counts no other page shows. Empty when the period holds no data at all. */
 export function extraKpis(
   t: DeltaTranslate,
-  overview: ProjectOverviewData,
+  overview: StripOverview,
   window: Window,
   locale = "de",
 ): SectionKpi[] {

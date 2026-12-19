@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BingCrawlSummary } from "~~/shared/types/bing";
 import {
-  bingCrawlTiles,
   bingIssueLabel,
   bingPercentDelta,
   bingPointDelta,
@@ -97,19 +96,6 @@ describe("formatting", () => {
 });
 
 describe("crawl", () => {
-  it("builds the four tiles, a dash for an empty one", () => {
-    const tiles = bingCrawlTiles(crawl({ inLinks: null }), 342);
-    expect(tiles.map((tile) => tile.value)).toEqual([
-      "1.318",
-      "1.202",
-      "7",
-      "342",
-    ]);
-    expect(bingCrawlTiles(null, null).every((tile) => tile.value === "—")).toBe(
-      true,
-    );
-  });
-
   it("leaves empty status codes out of the bar", () => {
     expect(crawlStatusSegments(crawl()).map((segment) => segment.key)).toEqual([
       "code2xx",

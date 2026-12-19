@@ -223,3 +223,101 @@ export async function coverage(
     lastPeriod: row?.lastPeriod ?? null,
   };
 }
+
+export type BingPageKeyStatRow = {
+  key: string;
+  clicks: number;
+  impressions: number;
+  /** Smallest weekly impression position; null when Bing sent none. */
+  bestPosition: number | null;
+  impressionPosition: number | null;
+};
+
+/**
+ * Every key of the weeks in range with its sums, best weekly position and
+ * impression position, for the combined Search Performance counts. Bing sends
+ * a bounded top list per week, so reading all keys stays small.
+ */
+export async function keyStats(
+  siteId: number,
+  from: string,
+  to: string,
+): Promise<BingPageKeyStatRow[]> {
+  const agg = weeklyAggregateFragments(bingPageWeekly);
+  const rows = await db
+    .select({
+      key: bingPageWeekly.pageUrl,
+      clicks: agg.clicks,
+      impressions: agg.impressions,
+      impressionPosition: agg.impressionPosition,
+      bestPosition: sql<
+        number | null
+      >`(min(${bingPageWeekly.avgImpressionPosition}) filter (where ${bingPageWeekly.avgImpressionPosition} > 0))::float8`,
+    })
+    .from(bingPageWeekly)
+    .where(
+      and(
+        eq(bingPageWeekly.projectBingSiteId, siteId),
+        gte(bingPageWeekly.periodDate, from),
+        lte(bingPageWeekly.periodDate, to),
+      ),
+    )
+    .groupBy(bingPageWeekly.pageUrl);
+  return rows.map((row) => ({
+    ...row,
+    impressionPosition: numberOrNull(row.impressionPosition),
+    bestPosition: numberOrNull(row.bestPosition),
+  }));
+}
+
+export type BingPageWeeklyKeyRow = {
+  anchor: string;
+  key: string;
+  position: number;
+  impressions: number;
+};
+
+/** Rows with a position, one per (week, key), for the weekly counts. */
+export async function weeklyKeyRows(
+  siteId: number,
+  from: string,
+  to: string,
+): Promise<BingPageWeeklyKeyRow[]> {
+  const rows = await db
+    .select({
+      anchor: sql<string>`${bingPageWeekly.periodDate}::text`,
+      key: bingPageWeekly.pageUrl,
+      position: bingPageWeekly.avgImpressionPosition,
+      impressions: bingPageWeekly.impressions,
+    })
+    .from(bingPageWeekly)
+    .where(
+      and(
+        eq(bingPageWeekly.projectBingSiteId, siteId),
+        gte(bingPageWeekly.periodDate, from),
+        lte(bingPageWeekly.periodDate, to),
+        sql`${bingPageWeekly.avgImpressionPosition} > 0`,
+      ),
+    );
+  return rows.map((row) => ({
+    anchor: row.anchor,
+    key: row.key,
+    position: Number(row.position),
+    impressions: row.impressions,
+  }));
+}
+
+/** First week anchor of every key, all time. */
+export async function firstPeriodsAll(
+  siteId: number,
+): Promise<Map<string, string>> {
+  const rows = await db
+    .select({
+      key: bingPageWeekly.pageUrl,
+      first: sql<string>`min(${bingPageWeekly.periodDate})::text`,
+    })
+    .from(bingPageWeekly)
+    .where(eq(bingPageWeekly.projectBingSiteId, siteId))
+    .groupBy(bingPageWeekly.pageUrl);
+  return new Map(rows.map((row) => [row.key, row.first]));
+}

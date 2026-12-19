@@ -929,3 +929,95 @@ export async function biggestPageChanges(
     limit,
   );
 }
+
+export type GscPageKeyStatRow = {
+  key: string;
+  clicks: number;
+  impressions: number;
+  bestPosition: number | null;
+  impressionPosition: number | null;
+};
+
+export type GscPageWeeklyRow = {
+  anchor: string;
+  key: string;
+  bestPosition: number;
+  impressions: number;
+};
+
+const PAGE_KEY_STAT_CHUNK = 1000;
+const PAGE_WEEKLY_ALSO_KEYS_CAP = 20000;
+
+/**
+ * Per-page-URL totals of a window for the given URLs only (clicks,
+ * impressions, best daily position, impression-weighted position). URLs
+ * Google has no row for are absent.
+ */
+export async function keyStatsForPageUrls(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  pageUrls: readonly string[],
+): Promise<GscPageKeyStatRow[]> {
+  if (propertyIds.length === 0 || pageUrls.length === 0) return [];
+  const out: GscPageKeyStatRow[] = [];
+  for (let start = 0; start < pageUrls.length; start += PAGE_KEY_STAT_CHUNK) {
+    const chunk = pageUrls.slice(start, start + PAGE_KEY_STAT_CHUNK);
+    const rows = (await db.execute(sql`
+      SELECT
+        page_url AS key,
+        COALESCE(SUM(clicks), 0)::float8 AS clicks,
+        COALESCE(SUM(impressions), 0)::float8 AS impressions,
+        MIN(position)::float8 AS "bestPosition",
+        (SUM(position::float8 * impressions) FILTER (WHERE impressions > 0)
+          / NULLIF(SUM(impressions) FILTER (WHERE impressions > 0), 0))::float8
+          AS "impressionPosition"
+      FROM gsc_daily_page
+      WHERE project_gsc_property_id IN (${sqlList(propertyIds)})
+        AND date >= ${startDate}
+        AND date <= ${endDate}
+        AND page_url IN (${sqlList(chunk)})
+      GROUP BY page_url
+    `)) as unknown as GscPageKeyStatRow[];
+    out.push(...rows);
+  }
+  return out;
+}
+
+/**
+ * Best position and impressions per (week, page URL) for the weeks that start
+ * on `anchors` (seven days each). Pages in the top ten of the week come back,
+ * plus the URLs in `alsoKeys` whatever their position.
+ */
+export async function weeklyBestPagePositions(
+  propertyIds: number[],
+  anchors: readonly string[],
+  alsoKeys: readonly string[],
+): Promise<GscPageWeeklyRow[]> {
+  if (propertyIds.length === 0 || anchors.length === 0) return [];
+  const sorted = [...anchors].sort();
+  const first = sorted[0]!;
+  const last = sorted[sorted.length - 1]!;
+  const anchorList = sql.join(
+    sorted.map((anchor) => sql`${anchor}::date`),
+    sql`, `,
+  );
+  const also = alsoKeys.slice(0, PAGE_WEEKLY_ALSO_KEYS_CAP);
+  const rows = (await db.execute(sql`
+    SELECT
+      a.anchor::text AS anchor,
+      p.page_url AS key,
+      MIN(p.position)::float8 AS "bestPosition",
+      SUM(p.impressions)::float8 AS impressions
+    FROM gsc_daily_page p
+    JOIN unnest(ARRAY[${anchorList}]) AS a(anchor)
+      ON p.date BETWEEN a.anchor AND a.anchor + 6
+    WHERE p.project_gsc_property_id IN (${sqlList(propertyIds)})
+      AND p.date >= ${first}::date
+      AND p.date <= ${last}::date + 6
+    GROUP BY a.anchor, p.page_url
+    HAVING MIN(p.position) <= 10
+      ${also.length > 0 ? sql`OR p.page_url IN (${sqlList(also)})` : sql``}
+  `)) as unknown as GscPageWeeklyRow[];
+  return rows;
+}
