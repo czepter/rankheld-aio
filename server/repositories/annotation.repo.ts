@@ -670,6 +670,27 @@ export async function countActiveMeasures(
 }
 
 /**
+ * The day each finished measure of the project was done on, whoever made it:
+ * the project is the owner's unit, so the caller checks ownership of it.
+ */
+export async function listDoneMeasureDaysByProject(
+  projectId: number,
+): Promise<string[]> {
+  const rows = await db
+    .select({ date: performanceAnnotations.date })
+    .from(performanceAnnotations)
+    .where(
+      and(
+        eq(performanceAnnotations.projectId, projectId),
+        eq(performanceAnnotations.kind, "measure"),
+        eq(performanceAnnotations.status, "done"),
+      ),
+    )
+    .orderBy(performanceAnnotations.date);
+  return rows.map((row) => row.date);
+}
+
+/**
  * Measures made from a gap of any comparison of one tracked keyword (its
  * cuid is part of the stored evidence), newest first.
  */

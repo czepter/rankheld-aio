@@ -636,6 +636,7 @@ export default {
       research: "Research",
       onpage: "OnPage",
       annotations: "Notes",
+      milestones: "Milestones",
       properties: "Properties",
     },
     recommendations: {
@@ -4590,6 +4591,50 @@ export default {
       title: "Actions",
       all: "All actions",
       done: "{title} done",
+    },
+  },
+  milestones: {
+    title: "Milestones",
+    levels: "Levels",
+    loading: "Loading milestones",
+    failed: "The milestones could not be loaded.",
+    retry: "Try again",
+    connect: "Connect Search Console",
+    addKeywords: "Add keywords",
+    pending: {
+      searchConsole: "First fetch running",
+      keywords: "First measurement running",
+      failed: "Fetch failed",
+      incomplete: "Measurement incomplete",
+    },
+    ofNext: "of {value}",
+    remaining: "{count} to go",
+    show: "Show {label}",
+    figures: {
+      next: "Next level",
+      last: "Last level",
+      best: "Best",
+    },
+    range: {
+      label: "Period",
+      days90: "90 days",
+      all: "Since the start",
+    },
+    chart: "Course: {label}",
+    level: {
+      done: "{level}, reached on {date}",
+      next: "{level}, {percent}%",
+      later: "{level}, not reached yet",
+    },
+    tracks: {
+      clicks: { tile: "Clicks, 28 days", row: "Clicks in 28 days" },
+      impressions: {
+        tile: "Impressions, 28 days",
+        row: "Impressions in 28 days",
+      },
+      top10: { tile: "Keywords in top 10", row: "Keywords in the top 10" },
+      top1: { tile: "Keywords in first place", row: "Keywords in first place" },
+      measures: { tile: "Finished measures", row: "Finished measures" },
     },
   },
   setupChecklist: {

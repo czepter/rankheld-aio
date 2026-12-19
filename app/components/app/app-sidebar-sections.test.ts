@@ -28,6 +28,7 @@ describe("AppSidebar one-level nav", () => {
       "nav.groups.onpage",
       "nav.dashboard.analytics",
       "nav.groups.annotations",
+      "nav.groups.milestones",
       "nav.bottom.projectSettings",
     ].map((key) => source.indexOf(`t("${key}")`));
 

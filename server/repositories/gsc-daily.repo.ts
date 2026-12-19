@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -775,6 +775,53 @@ export async function latestDateInRange(
     .execute();
 
   return rows[0]?.latestDate ?? null;
+}
+
+/**
+ * Newest stored day of the given properties, or null when there is none.
+ * Ordered and limited rather than `MAX()`, like `coverageStartDate`, so the
+ * planner reads the end of the `(property, date)` index instead of scanning
+ * every chunk. A cheap fingerprint of "did the stored data change".
+ */
+export async function latestDateByPropertyIds(
+  propertyIds: number[],
+): Promise<string | null> {
+  if (propertyIds.length === 0) return null;
+
+  const [row] = await db
+    .select({ date: gscDaily.date })
+    .from(gscDaily)
+    .where(inArray(gscDaily.projectGscPropertyId, propertyIds))
+    .orderBy(desc(gscDaily.date))
+    .limit(1);
+
+  return row?.date ?? null;
+}
+
+/**
+ * How much of one day is stored: the row count and the newest fetch time of the
+ * given properties on `date`. A same-day re-sync rewrites rows without adding a
+ * day, so the newest date alone does not tell it apart. One index range on
+ * `(property, date)`.
+ */
+export async function dayStamp(
+  propertyIds: number[],
+  date: string,
+): Promise<string> {
+  if (propertyIds.length === 0) return "";
+  const [row] = await db
+    .select({
+      rows: sql<number>`count(*)::int`,
+      fetchedAt: sql<Date | null>`max(${gscDaily.fetchedAt})`,
+    })
+    .from(gscDaily)
+    .where(
+      and(
+        inArray(gscDaily.projectGscPropertyId, propertyIds),
+        eq(gscDaily.date, date),
+      ),
+    );
+  return `${row?.rows ?? 0}:${row?.fetchedAt ? new Date(row.fetchedAt).getTime() : 0}`;
 }
 
 export type CountryClicksRow = { country: string; clicks: number };

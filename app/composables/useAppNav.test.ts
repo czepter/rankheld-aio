@@ -245,6 +245,7 @@ describe("useAppNav German output", () => {
       },
       ["Analytics", "/project/p/analytics"],
       ["Notizen", "/project/p/annotations"],
+      ["Erfolge", "/project/p/milestones"],
       ["Einstellungen", "/project/p/settings"],
     ]);
   });
@@ -350,6 +351,7 @@ describe("useAppNav follows the locale", () => {
       "OnPage",
       "Analytics",
       "Notes",
+      "Milestones",
       "Settings",
     ]);
     const overview = nav.projectNav.value[0]!;
