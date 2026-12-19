@@ -45,11 +45,12 @@ const caption = (
           :class="step.kind === 'later' ? 'text-fg-3' : 'text-fg-2'"
           :data-kind="step.kind"
         >
-          <!-- The line to the medal before; ahead of the next level it fills
-               up to the share reached. -->
+          <!-- The line to the medal before, from rim to rim so it never
+               crosses a label; ahead of the next level it fills up to the
+               share reached. -->
           <span
             v-if="index > 0"
-            class="absolute top-[18px] right-1/2 h-0.5 w-full xl:top-[22px]"
+            class="absolute top-[17px] right-[calc(50%+18px)] h-0.5 w-[calc(100%-36px)] xl:top-[21px] xl:right-[calc(50%+22px)] xl:w-[calc(100%-44px)]"
             :class="step.kind === 'done' ? 'bg-amber/70' : 'bg-line'"
             :style="
               step.kind === 'next'
@@ -64,7 +65,7 @@ const caption = (
             :label="step.label"
             :kind="step.kind"
             :percent="step.percent"
-            class="relative size-9 rounded-full bg-card xl:size-11"
+            class="relative z-1 size-9 rounded-full bg-card xl:size-11"
           />
           <span class="sr-only">{{ caption(step, step.date) }}</span>
           <span v-if="step.kind === 'done'" aria-hidden="true">
