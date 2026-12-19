@@ -269,10 +269,19 @@ describeIntegration("search-performance blocks per source", () => {
         }>(split, project.cuid, { source });
         expect(result.status).toBe("no_terms");
         expect(result.granularity).toBe("week");
-        expect(result.unsplit.map((row) => row.date)).toEqual([
-          "2026-11-02",
-          "2026-11-09",
-        ]);
+        /* Bing alone answers its own weeks, only 2026-11-09 holds rows; Beide
+           tiles the period into seven day buckets from its start. */
+        expect(result.unsplit.map((row) => row.date)).toEqual(
+          source === "bing"
+            ? ["2026-11-09"]
+            : [
+                "2026-11-01",
+                "2026-11-08",
+                "2026-11-15",
+                "2026-11-22",
+                "2026-11-29",
+              ],
+        );
       }
     });
   });
