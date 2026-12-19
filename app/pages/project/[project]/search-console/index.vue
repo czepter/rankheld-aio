@@ -64,7 +64,7 @@ import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-p
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Search Console",
+  title: "Search Performance",
 });
 
 const route = useRoute();

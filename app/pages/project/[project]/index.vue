@@ -254,7 +254,7 @@ const MOVERS_BASIS = `${formatDayRange(
       />
 
       <div class="grid grid-cols-1 gap-[22px] xl:grid-cols-3">
-        <RhCard title="Search Console" :subtitle="comparedPeriods(windows.gsc)">
+        <RhCard title="Search Performance" :subtitle="comparedPeriods(windows.gsc)">
           <template #actions>
             <NuxtLink
               :to="performancePath('/search-console')"
