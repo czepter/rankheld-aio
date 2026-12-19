@@ -255,6 +255,87 @@ describe("Search Console in English", () => {
     expect(germanLeftovers(output)).toEqual([]);
   });
 
+  describe("the detail of one group by source", () => {
+    const detail = {
+      group,
+      capped: false,
+      members: [query],
+      pages: [page],
+      bestPage: page,
+      trend: [
+        {
+          date: "2026-12-01",
+          clicks: 10,
+          impressions: 100,
+          ctr: 10,
+          position: 3,
+        },
+      ],
+      deltas: { clicks: 4, impressions: 5, ctr: 0.5, position: 1 },
+      coverage: {
+        pageCount: 1500,
+        pageCountDelta: 2,
+        bestPosition: 1.5,
+        bestPositionDelta: 1,
+        top3Count: 1,
+        top3CountDelta: 0,
+        top10Count: 2,
+        top10CountDelta: 1,
+      },
+      bing: {
+        connected: true,
+        reauthRequired: false,
+        excludedReason: null,
+        weeks: { from: "2026-11-02", to: "2026-11-29", droppedPartial: 0 },
+      },
+    };
+    const render = (source: "bing" | "all") =>
+      renderEnglish(`${root}/search-console/groups/[groupId].vue`, {
+        useRoute: route({ groupId: "g1" }),
+        useSearchPerformanceSource: () => ({
+          source: vue.ref(source),
+          available: vue.ref(true),
+          includeGoogle: vue.ref(source === "all"),
+          includeBing: vue.ref(true),
+          needsReconnect: vue.ref(false),
+          status: vue.ref(null),
+        }),
+        useRequestHeaders: () => ({}),
+        useAsyncData: (key: { value: string }) =>
+          answered(
+            key.value.startsWith("project-group-detail")
+              ? detail
+              : { queries: [query] },
+          ),
+        useDetailNotes: () => ({
+          notes: vue.ref([]),
+          marks: vue.ref([]),
+          failed: vue.ref(false),
+          refresh: () => {},
+        }),
+        useRuleDrawer: () => ({
+          drawerOpen: vue.ref(false),
+          submitting: vue.ref(false),
+          formError: vue.ref(null),
+          openDrawer: () => {},
+          saveRules: async () => {},
+        }),
+      });
+
+    it("has no page count or chart for Bing alone", async () => {
+      const output = await render("bing");
+      expect(output).toContain('"label":"Clicks"');
+      expect(output).not.toContain('"key":"pages"');
+      expect(output).not.toContain("data-google-only-detail");
+    });
+
+    it("says the trend and pages are Google's for both", async () => {
+      const output = await render("all");
+      expect(output).toContain('"key":"pages"');
+      expect(output).toContain("data-google-only-detail");
+    });
+  });
+
   it("shows the detail of one search query", async () => {
     const queryDetail = {
       query: query.query,

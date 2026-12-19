@@ -108,6 +108,7 @@ const {
 const {
   source,
   available: bingAvailable,
+  includeGoogle,
   includeBing,
   needsReconnect,
   status: bingConnection,
@@ -138,22 +139,36 @@ const combinedLoading = computed(
 const usesCombined = computed(
   () => includeBing.value && !combinedError.value && !!combinedData.value,
 );
+/* The Bing source is its own request: Google's rows never stand in for it.
+   Only the combined source falls back to the Google list, with a notice. */
+const bingOnlySource = computed(
+  () => includeBing.value && !includeGoogle.value,
+);
 const pages = computed<Array<ProjectPageListItem & { unmatched?: boolean }>>(
-  () =>
-    usesCombined.value
-      ? combinedData.value!.pages.filter((page) => page.unmatched || !!page.id)
-      : googlePages.value,
+  () => {
+    if (usesCombined.value) {
+      return combinedData.value!.pages.filter(
+        (page) => page.unmatched || !!page.id,
+      );
+    }
+    return bingOnlySource.value ? [] : googlePages.value;
+  },
 );
 const pagesSummary = computed(() =>
   usesCombined.value && combinedData.value
     ? combinedData.value.summary
     : googlePagesSummary.value,
 );
-const pagesState = computed(() =>
-  combinedLoading.value
-    ? "loading"
-    : sectionState(googlePagesStatus.value, googlePages.value),
-);
+const pagesState = computed(() => {
+  if (combinedLoading.value) return "loading";
+  if (bingOnlySource.value) {
+    return sectionState(
+      combinedError.value ? "error" : "success",
+      combinedData.value,
+    );
+  }
+  return sectionState(googlePagesStatus.value, googlePages.value);
+});
 const bingMeta = computed(() => combinedData.value?.bing ?? null);
 const bingNotice = computed(() =>
   combinedNoticeKey({
@@ -215,8 +230,9 @@ const pageRows = computed(() =>
     ctr: formatPct(p.ctr, locale.value),
     position: formatOptionalPosition(p.position, locale.value),
     trend: knownChange(p.change),
-    /* A Bing URL that belongs to no page of the project has no detail page. */
-    to: p.unmatched ? "" : pagePath(p),
+    /* A Bing URL that belongs to no page of the project has only its weekly
+       Bing history. */
+    to: p.unmatched ? bingPagePath(p.url) : pagePath(p),
   })),
 );
 
@@ -332,6 +348,11 @@ const updateHttpStatusFilter = async (value: HttpStatusFilter) => {
 
 const pagePath = (page: { id: string; url: string }) =>
   localePath(`${projectPagePath(projectId, page)}?${filterQueryString.value}`);
+
+const bingPagePath = (url: string) =>
+  localePath(
+    `/project/${encodeURIComponent(projectId)}/search-console/bing-detail?${filterQueryString.value}&${new URLSearchParams({ url })}`,
+  );
 const pageTitle = (url: string, title?: string) => title ?? displayUrl(url);
 
 const listTable = ref<{

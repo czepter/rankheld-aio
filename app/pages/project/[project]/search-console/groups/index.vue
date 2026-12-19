@@ -110,6 +110,7 @@ const {
 const {
   source,
   available: bingAvailable,
+  includeGoogle,
   includeBing,
   needsReconnect,
   status: bingStatus,
@@ -135,14 +136,25 @@ const combinedLoading = computed(
 const usesCombined = computed(
   () => includeBing.value && !combinedError.value && !!combinedData.value,
 );
-const groups = computed(() =>
-  usesCombined.value ? combinedData.value!.groups : groupsData.value.groups,
+/* The Bing source is its own request: Google's groups never stand in for it.
+   Only the combined source falls back to the Google list, with a notice. */
+const bingOnlySource = computed(
+  () => includeBing.value && !includeGoogle.value,
 );
-const groupsState = computed(() =>
-  combinedLoading.value
-    ? "loading"
-    : sectionState(groupsStatus.value, groupsData.value),
-);
+const groups = computed(() => {
+  if (usesCombined.value) return combinedData.value!.groups;
+  return bingOnlySource.value ? [] : groupsData.value.groups;
+});
+const groupsState = computed(() => {
+  if (combinedLoading.value) return "loading";
+  if (bingOnlySource.value) {
+    return sectionState(
+      combinedError.value ? "error" : "success",
+      combinedData.value,
+    );
+  }
+  return sectionState(groupsStatus.value, groupsData.value);
+});
 const bingMeta = computed(() => combinedData.value?.bing ?? null);
 const notice = computed(() =>
   combinedNoticeKey({

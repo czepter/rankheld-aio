@@ -10,8 +10,6 @@ import {
   combinedTopPages,
   dailyClickPoints,
   listMode,
-  sideCells,
-  sideColumns,
   sumPercentDelta,
   summedClickPoints,
 } from "../search-performance-view";
@@ -133,53 +131,6 @@ describe("why Bing is missing", () => {
         outcome: { usable: false, reason: "brand_filter" },
       }),
     ).toBe("bing.kpi.brandHidden");
-  });
-});
-
-describe("the cells of one source", () => {
-  const side = { clicks: 1234, impressions: 56_789, ctr: 2.17, position: 4.5 };
-
-  it("formats the figures and keeps the values to sort by", () => {
-    expect(sideCells("g", side, "de")).toMatchObject({
-      gClicks: "1.234",
-      gImpressions: "56.789",
-      gPosition: "4,5",
-      gClicksSort: 1234,
-      gPositionSort: 4.5,
-    });
-  });
-
-  it("leaves dashes and no value for a source without the row, never 0", () => {
-    const cells = sideCells("b", null, "de");
-
-    expect(cells.bClicks).toBe("—");
-    expect(cells.bPosition).toBe("—");
-    expect(cells.bClicksSort).toBeNull();
-    expect(cells.bPositionSort).toBeNull();
-  });
-
-  it("keeps an unknown position a dash with a null sort value", () => {
-    const cells = sideCells("b", { ...side, position: null }, "de");
-
-    expect(cells.bPosition).toBe("—");
-    expect(cells.bPositionSort).toBeNull();
-  });
-
-  it("names the four columns of a source under one group", () => {
-    const columns = sideColumns("b", "Bing", {
-      clicks: "Klicks",
-      impressions: "Impr.",
-      ctr: "CTR",
-      position: "Pos.",
-    });
-
-    expect(columns.map((column) => column.key)).toEqual([
-      "bClicks",
-      "bImpressions",
-      "bCtr",
-      "bPosition",
-    ]);
-    expect(columns.every((column) => column.group === "Bing")).toBe(true);
   });
 });
 

@@ -125,6 +125,7 @@ const projectDomain = computed(
 const {
   source,
   available: bingAvailable,
+  includeGoogle,
   includeBing,
   needsReconnect,
   status: bingConnection,
@@ -150,18 +151,28 @@ const combinedLoading = computed(
     !combinedError.value &&
     (combinedRequest.value === "pending" || !combinedData.value),
 );
-/* A failed Bing request leaves the Google list. */
+/* The Bing source is its own request: Google's rows never stand in for it.
+   Only the combined source falls back to the Google list, with a notice. */
+const bingOnlySource = computed(
+  () => includeBing.value && !includeGoogle.value,
+);
 const usesCombined = computed(
   () => includeBing.value && !combinedError.value && !!combinedData.value,
 );
-const queries = computed<QueryRow[]>(() =>
-  usesCombined.value ? combinedData.value!.queries : googleQueries.value,
-);
-const queriesState = computed(() =>
-  combinedLoading.value
-    ? "loading"
-    : sectionState(googleQueriesStatus.value, googleQueries.value),
-);
+const queries = computed<QueryRow[]>(() => {
+  if (usesCombined.value) return combinedData.value!.queries;
+  return bingOnlySource.value ? [] : googleQueries.value;
+});
+const queriesState = computed(() => {
+  if (combinedLoading.value) return "loading";
+  if (bingOnlySource.value) {
+    return sectionState(
+      combinedError.value ? "error" : "success",
+      combinedData.value,
+    );
+  }
+  return sectionState(googleQueriesStatus.value, googleQueries.value);
+});
 const bingMeta = computed(() => combinedData.value?.bing ?? null);
 const bingNotice = computed(() =>
   combinedNoticeKey({
@@ -263,6 +274,13 @@ const keywordPath = (query: ProjectKeywordQueryPathRow) =>
     `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
   );
 
+/* The weekly history of a query only Bing reports: Google has no detail page
+   for it. */
+const bingQueryPath = (query: string) =>
+  localePath(
+    `/project/${encodeURIComponent(projectId)}/search-console/bing-detail?${filterQueryString.value}&${new URLSearchParams({ query })}`,
+  );
+
 const maxClicks = computed(() => largest(queries.value.map((q) => q.clicks)));
 
 const queryRows = computed(() =>
@@ -294,7 +312,7 @@ const queryRows = computed(() =>
     targetStatus: targetStatusLabel(q.targetStatus, t),
     firstSeen: formatOptionalDate(q.firstSeenDate),
     lastSeen: formatOptionalDate(q.lastSeenDate),
-    to: keywordPath(q),
+    to: q.bingOnly ? bingQueryPath(q.query) : keywordPath(q),
   })),
 );
 
@@ -583,7 +601,14 @@ const groupByEnabled = ref(false);
 const grouped = computed(() => groupByEnabled.value);
 
 const groupsKey = computed(
-  () => `project-queries-groups:${projectId}:${filterQueryString.value}`,
+  () =>
+    `project-queries-groups:${projectId}:${filterQueryString.value}:${source.value}`,
+);
+/* The groups carry the figures of the source of the list below them. */
+const groupsUrl = computed(() =>
+  includeBing.value
+    ? `/api/projects/${encodeURIComponent(projectId)}/search-performance/groups?${filterQueryString.value}&source=${source.value}`
+    : `/api/projects/${encodeURIComponent(projectId)}/groups?${filterQueryString.value}`,
 );
 const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
@@ -594,15 +619,11 @@ const {
   execute: loadGroups,
 } = useAsyncData(
   groupsKey,
-  () =>
-    $fetch<KeywordGroupListResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/groups?${filterQueryString.value}`,
-      fetchOptions,
-    ),
+  () => $fetch<KeywordGroupListResponse>(groupsUrl.value, fetchOptions),
   {
     default: () => ({ groups: [] }),
     immediate: false,
-    watch: [filterQueryString],
+    watch: [filterQueryString, source],
   },
 );
 

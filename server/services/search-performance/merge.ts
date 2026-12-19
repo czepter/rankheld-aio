@@ -1,9 +1,15 @@
 /**
  * Pure rules of the combined Search Performance lists. One row per key over
  * the union of Google and Bing: clicks and impressions are summed, the click
- * rate is derived from the sums, the position is the mean of both sources
- * weighted by impressions, and the change compares the same combined figure
- * of the compare period.
+ * rate is derived from the sums and the position is the mean of both sources
+ * weighted by impressions.
+ *
+ * The change column is the 7-day trend on every source: Search Console's own
+ * (last 7 days against the 7 before) and, for Bing, its last whole week
+ * against the week before. A row with both sources gets the mean of the two,
+ * weighted by the impressions each source reported for the period; a row of
+ * one source keeps that source's trend. No previous position is rebuilt from
+ * a current position and a change.
  */
 
 import {
@@ -21,11 +27,111 @@ export type Metrics = {
   position: number | null;
 };
 
-/** What a source reported for the compare period. */
+/** The impressions and impression-weighted position a source reported. */
 export type PreviousSide = {
   impressions: number;
   position: number | null;
 };
+
+/**
+ * Per key the impressions and the impression-weighted position over all rows
+ * that share the key (variants of one query or page).
+ */
+export function accumulatePositions(
+  rows: readonly {
+    key: string;
+    impressions: number;
+    position: number | null | undefined;
+  }[],
+): Map<string, PreviousSide> {
+  const parts = new Map<
+    string,
+    { impressions: number; weighted: number; weight: number }
+  >();
+  for (const row of rows) {
+    const part = parts.get(row.key) ?? {
+      impressions: 0,
+      weighted: 0,
+      weight: 0,
+    };
+    part.impressions += row.impressions;
+    if (
+      row.position !== null &&
+      row.position !== undefined &&
+      Number.isFinite(row.position) &&
+      row.position > 0
+    ) {
+      const weight = row.impressions > 0 ? row.impressions : 1;
+      part.weighted += row.position * weight;
+      part.weight += weight;
+    }
+    parts.set(row.key, part);
+  }
+  return new Map(
+    [...parts].map(([key, part]) => [
+      key,
+      {
+        impressions: part.impressions,
+        position: part.weight > 0 ? part.weighted / part.weight : null,
+      },
+    ]),
+  );
+}
+
+/**
+ * Bing's 7-day trend per key: the position of the week before minus the
+ * position of the last week, so a positive figure is a better rank (as
+ * Search Console's change). A key missing in either week has no trend.
+ */
+export function trendChanges(
+  last: ReadonlyMap<string, PreviousSide>,
+  before: ReadonlyMap<string, PreviousSide>,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [key, now] of last) {
+    const then = before.get(key);
+    if (now.position === null || !then || then.position === null) continue;
+    out.set(key, changeBetween(now.position, then.position));
+  }
+  return out;
+}
+
+/** The 7-day trend between two positions; null when either is missing. */
+export function trendBetween(
+  last: number | null,
+  before: number | null,
+): number | null {
+  if (last === null || before === null) return null;
+  return changeBetween(last, before);
+}
+
+export type TrendPart = {
+  change: number | null | undefined;
+  /** The impressions of the source over the period. */
+  weight: number;
+};
+
+/**
+ * Mean of the sources' trends weighted by their impressions; null when no
+ * source has one.
+ */
+export function combineChange(
+  parts: readonly (TrendPart | null | undefined)[],
+): number | null {
+  let total = 0;
+  let weights = 0;
+  for (const part of parts) {
+    if (!part) continue;
+    const { change } = part;
+    if (change === null || change === undefined || !Number.isFinite(change)) {
+      continue;
+    }
+    const weight = part.weight > 0 ? part.weight : 1;
+    total += change * weight;
+    weights += weight;
+  }
+  return weights > 0 ? round(total / weights, 1) : null;
+}
 
 export type PositionEntry = {
   position: number | null | undefined;
@@ -114,6 +220,8 @@ export type CombinedQueryRow = {
   position: number | null;
   change: number | null;
   isSynthetic?: boolean;
+  /** Only Bing reports the query: it has no Search Console detail page. */
+  bingOnly?: boolean;
 };
 
 export type BingQueryInput = {
@@ -166,15 +274,64 @@ function bucketBingQueries(
 
 export type QueryOnlyBing = Pick<
   CombinedQueryRow,
-  "id" | "firstSeenDate" | "lastSeenDate" | "targetPage" | "targetStatus"
+  | "id"
+  | "firstSeenDate"
+  | "lastSeenDate"
+  | "targetPage"
+  | "targetStatus"
+  | "bingOnly"
 >;
+
+/**
+ * Google rows whose queries normalize to one key are one query: figures
+ * summed, position and change weighted by impressions.
+ */
+function collapseGoogleQueries(
+  rows: readonly CombinedQueryRow[],
+): Map<string, CombinedQueryRow> {
+  const groups = new Map<string, CombinedQueryRow[]>();
+  for (const row of rows) {
+    if (row.isSynthetic) continue;
+    const key = normalizeProjectKeywordQuery(row.query);
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  const out = new Map<string, CombinedQueryRow>();
+  for (const [key, group] of groups) {
+    const first = group[0]!;
+    if (group.length === 1) {
+      out.set(key, first);
+      continue;
+    }
+    const sum = sumMetrics(group);
+    out.set(key, {
+      ...first,
+      firstSeenDate: group.reduce<string | null>(
+        (acc, row) => minDate(acc, row.firstSeenDate),
+        null,
+      ),
+      lastSeenDate: group.reduce<string | null>(
+        (acc, row) => maxDate(acc, row.lastSeenDate),
+        null,
+      ),
+      isNew: group.some((row) => !!row.isNew),
+      clicks: sum.clicks,
+      impressions: sum.impressions,
+      ctr: ctrOf(sum.clicks, sum.impressions),
+      position: wirePosition(sum.position),
+      change: combineChange(
+        group.map((row) => ({ change: row.change, weight: row.impressions })),
+      ),
+    });
+  }
+  return out;
+}
 
 export function mergeQueryLists(input: {
   /** Google rows; empty for the Bing source. */
   google: readonly CombinedQueryRow[];
-  googlePrevious: ReadonlyMap<string, PreviousSide>;
   bing: readonly BingQueryInput[];
-  bingPrevious: ReadonlyMap<string, PreviousSide>;
+  /** Bing's 7-day trend per normalized query. */
+  bingTrend: ReadonlyMap<string, number>;
   /** Bing holds weeks from before the period. */
   bingHasEarlier: boolean;
   startDate: string;
@@ -183,11 +340,7 @@ export function mergeQueryLists(input: {
 }): CombinedQueryRow[] {
   const bing = bucketBingQueries(input.bing);
   const synthetic = input.google.filter((row) => row.isSynthetic);
-  const googleByKey = new Map<string, CombinedQueryRow>();
-  for (const row of input.google) {
-    if (row.isSynthetic) continue;
-    googleByKey.set(normalizeProjectKeywordQuery(row.query), row);
-  }
+  const googleByKey = collapseGoogleQueries(input.google);
   const keys = new Set([...googleByKey.keys(), ...bing.keys()]);
   const rows: CombinedQueryRow[] = [];
 
@@ -196,10 +349,6 @@ export function mergeQueryLists(input: {
     const b = bing.get(key) ?? null;
     const current = sumMetrics([g, b]);
     const position = wirePosition(current.position);
-    const previousPosition = combinePosition([
-      g ? input.googlePrevious.get(key) : null,
-      b ? input.bingPrevious.get(key) : null,
-    ]);
     const bingNew =
       !!b &&
       input.bingHasEarlier &&
@@ -223,11 +372,18 @@ export function mergeQueryLists(input: {
       isNew: g && b ? !!g.isNew && bingNew : g ? !!g.isNew : bingNew,
       targetPage: base.targetPage,
       targetStatus: base.targetStatus,
+      ...("bingOnly" in base && base.bingOnly ? { bingOnly: true } : {}),
       clicks: current.clicks,
       impressions: current.impressions,
       ctr: ctrOf(current.clicks, current.impressions),
       position,
-      change: changeBetween(position, previousPosition),
+      change:
+        combineChange([
+          g ? { change: g.change, weight: g.impressions } : null,
+          b
+            ? { change: input.bingTrend.get(key), weight: b.impressions }
+            : null,
+        ]) ?? 0,
     });
   }
 
@@ -248,7 +404,7 @@ export type CombinedPageRow = {
   ctr: number;
   position: number | null;
   isNew?: boolean;
-  change?: number;
+  change?: number | null;
   /** A Bing URL that belongs to no page of the project. */
   unmatched?: boolean;
 };
@@ -304,17 +460,48 @@ function bucketBingPages(
   return map;
 }
 
+/** Google rows of one page key (URL variants) are one page. */
+function collapseGooglePages(
+  rows: readonly CombinedPageRow[],
+): Map<string, CombinedPageRow> {
+  const groups = new Map<string, CombinedPageRow[]>();
+  for (const row of rows) {
+    const key = pageKeyOf(row.url);
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  const out = new Map<string, CombinedPageRow>();
+  for (const [key, group] of groups) {
+    const first = group[0]!;
+    if (group.length === 1) {
+      out.set(key, first);
+      continue;
+    }
+    const sum = sumMetrics(group);
+    out.set(key, {
+      ...first,
+      isNew: group.some((row) => !!row.isNew),
+      clicks: sum.clicks,
+      impressions: sum.impressions,
+      ctr: ctrOf(sum.clicks, sum.impressions),
+      position: wirePosition(sum.position),
+      change: combineChange(
+        group.map((row) => ({ change: row.change, weight: row.impressions })),
+      ),
+    });
+  }
+  return out;
+}
+
 export function mergePageLists(input: {
   google: readonly CombinedPageRow[];
-  googlePrevious: ReadonlyMap<string, PreviousSide>;
   bing: readonly BingPageInput[];
-  bingPrevious: ReadonlyMap<string, PreviousSide>;
+  /** Bing's 7-day trend per page key. */
+  bingTrend: ReadonlyMap<string, number>;
   bingHasEarlier: boolean;
   startDate: string;
 }): CombinedPageRow[] {
   const bing = bucketBingPages(input.bing);
-  const googleByKey = new Map<string, CombinedPageRow>();
-  for (const row of input.google) googleByKey.set(pageKeyOf(row.url), row);
+  const googleByKey = collapseGooglePages(input.google);
   const keys = new Set([...googleByKey.keys(), ...bing.keys()]);
   const rows: CombinedPageRow[] = [];
 
@@ -323,10 +510,6 @@ export function mergePageLists(input: {
     const b = bing.get(key) ?? null;
     const current = sumMetrics([g, b]);
     const position = wirePosition(current.position);
-    const previousPosition = combinePosition([
-      g ? input.googlePrevious.get(key) : null,
-      b ? input.bingPrevious.get(key) : null,
-    ]);
     const bingNew =
       !!b &&
       input.bingHasEarlier &&
@@ -338,7 +521,13 @@ export function mergePageLists(input: {
       ctr: ctrOf(current.clicks, current.impressions),
       position,
       isNew: g && b ? !!g.isNew && bingNew : g ? !!g.isNew : bingNew,
-      change: changeBetween(position, previousPosition),
+      change:
+        combineChange([
+          g ? { change: g.change, weight: g.impressions } : null,
+          b
+            ? { change: input.bingTrend.get(key), weight: b.impressions }
+            : null,
+        ]) ?? 0,
     };
     if (g) {
       rows.push({
@@ -373,19 +562,6 @@ export type BingGroupSide = {
   totalMembers: number;
 };
 
-/** The Google position of the previous window, from the position and change. */
-function previousGooglePosition(group: KeywordGroupSummary): PositionEntry {
-  const impressions = Math.max(
-    group.impressions - (group.deltaImpressions ?? 0),
-    0,
-  );
-  const position =
-    group.position !== null && group.change !== null
-      ? group.position + group.change
-      : null;
-  return { position, impressions };
-}
-
 /**
  * A group with Bing's share added. `google` is null for the Bing source: the
  * group then carries Bing's figures alone.
@@ -394,9 +570,12 @@ export function combineGroup(input: {
   group: KeywordGroupSummary;
   includeGoogle: boolean;
   bing: BingGroupSide | null;
+  /** Bing over the compare range, the one the Google group deltas use. */
   bingPrevious: BingGroupSide | null;
+  /** Bing's 7-day trend of the group. */
+  bingTrend: number | null;
 }): KeywordGroupSummary {
-  const { group, includeGoogle, bing, bingPrevious } = input;
+  const { group, includeGoogle, bing, bingPrevious, bingTrend } = input;
   const g: Metrics | null = includeGoogle
     ? {
         clicks: group.clicks,
@@ -413,15 +592,6 @@ export function combineGroup(input: {
     : null;
   const current = sumMetrics([g, b]);
   const position = wirePosition(current.position);
-  const previousPosition = combinePosition([
-    includeGoogle ? previousGooglePosition(group) : null,
-    bingPrevious
-      ? {
-          position: bingPrevious.position,
-          impressions: bingPrevious.impressions,
-        }
-      : null,
-  ]);
   const previousClicks =
     (includeGoogle ? group.clicks - (group.deltaClicks ?? 0) : 0) +
     (bingPrevious?.clicks ?? 0);
@@ -439,10 +609,12 @@ export function combineGroup(input: {
     impressions: current.impressions,
     ctr: ctrOf(current.clicks, current.impressions),
     position,
-    change:
-      previousPosition === null
-        ? null
-        : changeBetween(position, previousPosition),
+    change: combineChange([
+      includeGoogle
+        ? { change: group.change, weight: group.impressions }
+        : null,
+      bing ? { change: bingTrend, weight: bing.impressions } : null,
+    ]),
     deltaClicks: current.clicks - previousClicks,
     deltaImpressions: current.impressions - previousImpressions,
     ...(includeGoogle ? {} : { pageCount: 0, activeKeywordDelta: 0 }),
@@ -471,7 +643,10 @@ export type MemberInput = {
     change: number | null;
   } | null;
   bing: Metrics | null;
-  bingPrevious: PreviousSide | null;
+  /** Only Bing reports the query. */
+  bingOnly?: boolean;
+  /** Bing's 7-day trend of the query. */
+  bingTrend: number | null;
 };
 
 export type CombinedMemberRow = {
@@ -482,17 +657,13 @@ export type CombinedMemberRow = {
   ctr: number;
   position: number | null;
   change: number | null;
+  bingOnly?: boolean;
 };
 
 export function combineMember(input: MemberInput): CombinedMemberRow {
   const { google: g, bing: b } = input;
   const current = sumMetrics([g, b]);
   const position = wirePosition(current.position);
-  const googlePrevious: PositionEntry | null =
-    g && g.position !== null && g.change !== null
-      ? { position: g.position + g.change, impressions: g.impressions }
-      : null;
-  const previous = combinePosition([googlePrevious, input.bingPrevious]);
   return {
     id: input.id,
     query: input.query,
@@ -500,9 +671,10 @@ export function combineMember(input: MemberInput): CombinedMemberRow {
     impressions: current.impressions,
     ctr: ctrOf(current.clicks, current.impressions),
     position,
-    change:
-      previous === null && !g?.change
-        ? null
-        : changeBetween(position, previous),
+    change: combineChange([
+      g ? { change: g.change, weight: g.impressions } : null,
+      b ? { change: input.bingTrend, weight: b.impressions } : null,
+    ]),
+    ...(input.bingOnly ? { bingOnly: true } : {}),
   };
 }

@@ -10,11 +10,7 @@
 import type { BingOverviewData } from "~~/shared/types/bing";
 import { bingCrawlTiles, type BingReadOutcome } from "./bing-section";
 import { blankKpi, type SectionKpi, type SectionState } from "./section-state";
-import {
-  formatInt,
-  formatOptionalPosition,
-  formatPct,
-} from "./prototype-format";
+import { formatInt } from "./prototype-format";
 import { searchConsoleKpis } from "./overview-kpis";
 import { shiftIsoDay } from "./iso-day";
 import { dailySeries } from "./rh-chart";
@@ -75,57 +71,7 @@ export function bingNoticeKey(input: {
   return "searchPerformance.bingFailed";
 }
 
-export type SideMetrics = {
-  clicks: number;
-  impressions: number;
-  /** Percent, as both list endpoints send it. */
-  ctr: number;
-  position: number | null;
-};
-
 const MISSING = "—";
-
-/**
- * The cells of one source in a combined row: formatted text under
- * `<prefix>Clicks` and the value under `<prefix>ClicksSort`. A source without
- * the row leaves dashes and null sort values, never zeros.
- */
-export function sideCells(
-  prefix: string,
-  side: SideMetrics | null,
-  locale: string,
-): Record<string, string | number | null> {
-  return {
-    [`${prefix}Clicks`]: side ? formatInt(side.clicks, locale) : MISSING,
-    [`${prefix}Impressions`]: side
-      ? formatInt(side.impressions, locale)
-      : MISSING,
-    [`${prefix}Ctr`]: side ? formatPct(side.ctr, locale) : MISSING,
-    [`${prefix}Position`]: side
-      ? formatOptionalPosition(side.position, locale)
-      : MISSING,
-    [`${prefix}ClicksSort`]: side?.clicks ?? null,
-    [`${prefix}ImpressionsSort`]: side?.impressions ?? null,
-    [`${prefix}CtrSort`]: side?.ctr ?? null,
-    [`${prefix}PositionSort`]: side?.position ?? null,
-  };
-}
-
-/** The four figure columns of one source, in the order of the boards. */
-export function sideColumns(
-  prefix: string,
-  group: string,
-  labels: Record<"clicks" | "impressions" | "ctr" | "position", string>,
-) {
-  return (["clicks", "impressions", "ctr", "position"] as const).map(
-    (name) => ({
-      key: `${prefix}${name[0]!.toUpperCase()}${name.slice(1)}`,
-      label: labels[name],
-      align: "right" as const,
-      group,
-    }),
-  );
-}
 
 /* ------------------------------------------------------------------ KPIs */
 

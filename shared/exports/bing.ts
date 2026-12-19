@@ -2,26 +2,6 @@
 
 import type { ExportColumn, ExportTable } from "../utils/table-export";
 
-export type BingMetricsExportRow = {
-  clicks: number;
-  impressions: number;
-  /** Percent. */
-  ctr: number;
-  position: number | null;
-  clickPosition: number | null;
-  change: number | null;
-};
-
-export type BingQueryExportRow = BingMetricsExportRow & {
-  query: string;
-  firstSeenDate: string | null;
-  lastSeenDate: string | null;
-};
-
-export type BingPageExportRow = BingMetricsExportRow & {
-  url: string;
-};
-
 export type BingCrawlIssueExportRow = {
   url: string;
   httpCode: number | null;
@@ -45,33 +25,6 @@ const column = <Row>(
   type,
   value,
 });
-
-const metrics = <Row extends BingMetricsExportRow>(): ExportColumn<Row>[] => [
-  column("clicks", "integer", (row) => row.clicks),
-  column("impressions", "integer", (row) => row.impressions),
-  column("ctr", "percent", (row) => row.ctr),
-  column("position", "decimal", (row) => row.position),
-  column("clickPosition", "decimal", (row) => row.clickPosition),
-  column("change", "decimal", (row) => row.change),
-];
-
-export const bingQueriesTable: ExportTable<BingQueryExportRow> = {
-  key: "bing-queries",
-  columns: [
-    column("query", "text", (row) => row.query),
-    ...metrics<BingQueryExportRow>(),
-    column("firstSeen", "date", (row) => row.firstSeenDate),
-    column("lastSeen", "date", (row) => row.lastSeenDate),
-  ],
-};
-
-export const bingPagesTable: ExportTable<BingPageExportRow> = {
-  key: "bing-pages",
-  columns: [
-    column("url", "url", (row) => row.url),
-    ...metrics<BingPageExportRow>(),
-  ],
-};
 
 export const bingCrawlIssuesTable: ExportTable<BingCrawlIssueExportRow> = {
   key: "bing-crawl-issues",

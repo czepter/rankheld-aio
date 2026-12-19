@@ -108,6 +108,8 @@ export type KeywordGroupMemberRow = {
   ctr: number;
   position: number | null;
   change: number | null;
+  /** Only Bing reports the query: the weekly Bing history is its detail page. */
+  bingOnly?: boolean;
 };
 
 export type KeywordGroupDeltas = {

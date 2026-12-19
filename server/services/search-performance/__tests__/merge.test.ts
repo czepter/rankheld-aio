@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  accumulatePositions,
   changeBetween,
+  combineChange,
   combineGroup,
   combineMember,
   combinePosition,
   ctrOf,
   mergePageLists,
   mergeQueryLists,
+  trendChanges,
   type CombinedPageRow,
   type CombinedQueryRow,
 } from "../merge";
@@ -39,8 +42,7 @@ const describeBingOnly = (query: string) => ({
 });
 
 const queryInput = {
-  googlePrevious: new Map(),
-  bingPrevious: new Map(),
+  bingTrend: new Map<string, number>(),
   bingHasEarlier: false,
   startDate: "2026-11-01",
   describeBingOnly,
@@ -130,13 +132,20 @@ describe("mergeQueryLists", () => {
     expect(rows[0]).toMatchObject({ id: "only on bing", position: 3 });
   });
 
-  it("compares the combined position with the compare period", () => {
+  it("keeps Google's 7-day change for a query only Google has", () => {
     const rows = mergeQueryLists({
       ...queryInput,
-      google: [googleQuery({ position: 4, impressions: 100 })],
-      googlePrevious: new Map([
-        ["wedding photos", { impressions: 100, position: 6 }],
-      ]),
+      google: [googleQuery({ change: 0.4 })],
+      bing: [],
+    });
+    expect(rows[0]!.change).toBe(0.4);
+  });
+
+  it("weights Google's change and Bing's trend by impressions", () => {
+    const rows = mergeQueryLists({
+      ...queryInput,
+      bingTrend: new Map([["wedding photos", -2]]),
+      google: [googleQuery({ impressions: 300, change: 2 })],
       bing: [
         {
           query: "wedding photos",
@@ -147,12 +156,50 @@ describe("mergeQueryLists", () => {
           lastSeen: null,
         },
       ],
-      bingPrevious: new Map([
-        ["wedding photos", { impressions: 100, position: 10 }],
-      ]),
     });
-    // 4 now, 8 before: better by 4
-    expect(rows[0]!.change).toBe(4);
+    // (2 * 300 + -2 * 100) / 400
+    expect(rows[0]!.change).toBe(1);
+  });
+
+  it("sums Google rows that normalize to one query", () => {
+    const rows = mergeQueryLists({
+      ...queryInput,
+      google: [
+        googleQuery({ id: "a", query: "Foo Bar", clicks: 9, impressions: 900 }),
+        googleQuery({
+          id: "b",
+          query: "foo bar",
+          clicks: 1,
+          impressions: 10,
+          position: 40,
+        }),
+      ],
+      bing: [],
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: "a", clicks: 10, impressions: 910 });
+  });
+
+  it("marks a Bing-only query that has no keyword row", () => {
+    const rows = mergeQueryLists({
+      ...queryInput,
+      describeBingOnly: (query) => ({
+        ...describeBingOnly(query),
+        bingOnly: true,
+      }),
+      google: [],
+      bing: [
+        {
+          query: "only on bing",
+          clicks: 1,
+          impressions: 10,
+          impressionPosition: 5,
+          firstSeen: null,
+          lastSeen: null,
+        },
+      ],
+    });
+    expect(rows[0]!.bingOnly).toBe(true);
   });
 
   it("keeps the synthetic row and caps the list", () => {
@@ -213,8 +260,7 @@ describe("mergePageLists", () => {
     ...patch,
   });
   const pageInput = {
-    googlePrevious: new Map(),
-    bingPrevious: new Map(),
+    bingTrend: new Map<string, number>(),
     bingHasEarlier: false,
     startDate: "2026-11-01",
   };
@@ -295,6 +341,7 @@ describe("combineGroup", () => {
       includeGoogle: true,
       bing: { clicks: 50, impressions: 1000, position: 8, totalMembers: 5 },
       bingPrevious: null,
+      bingTrend: -3,
     });
     expect(result).toMatchObject({
       clicks: 150,
@@ -302,6 +349,8 @@ describe("combineGroup", () => {
       ctr: 7.5,
       position: 6,
       matchedQueryCount: 5,
+      // (1 * 1000 + -3 * 1000) / 2000
+      change: -1,
     });
   });
 
@@ -316,6 +365,7 @@ describe("combineGroup", () => {
         position: 10,
         totalMembers: 2,
       },
+      bingTrend: 1,
     });
     expect(result).toMatchObject({
       clicks: 5,
@@ -335,8 +385,39 @@ describe("combineMember", () => {
       query: "q",
       google: { clicks: 1, impressions: 10, position: 2, change: 0 },
       bing: { clicks: 2, impressions: 10, position: 4 },
-      bingPrevious: null,
+      bingTrend: 2,
     });
-    expect(row).toMatchObject({ clicks: 3, impressions: 20, position: 3 });
+    expect(row).toMatchObject({
+      clicks: 3,
+      impressions: 20,
+      position: 3,
+      change: 1,
+    });
+  });
+});
+
+describe("the 7-day trend", () => {
+  it("is the mean of the sources weighted by impressions", () => {
+    expect(
+      combineChange([
+        { change: 1, weight: 100 },
+        { change: null, weight: 500 },
+        { change: -3, weight: 100 },
+      ]),
+    ).toBe(-1);
+    expect(combineChange([{ change: undefined, weight: 5 }])).toBeNull();
+  });
+
+  it("sums variants of a key and compares the last week with the one before", () => {
+    const last = accumulatePositions([
+      { key: "foo", impressions: 900, position: 3 },
+      { key: "foo", impressions: 100, position: 13 },
+    ]);
+    expect(last.get("foo")).toEqual({ impressions: 1000, position: 4 });
+    const before = accumulatePositions([
+      { key: "foo", impressions: 10, position: 9 },
+      { key: "bar", impressions: 10, position: 2 },
+    ]);
+    expect([...trendChanges(last, before)]).toEqual([["foo", 5]]);
   });
 });

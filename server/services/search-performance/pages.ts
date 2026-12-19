@@ -1,8 +1,7 @@
 import * as bingPageWeeklyRepo from "#server/repositories/bing-page-weekly.repo";
-import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
-import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import { wholeWeekAnchorBounds } from "#server/services/bing/aggregate";
 import {
+  COMBINED_ROW_CAP,
   excludedReason,
   listPagesIn,
   loadContext,
@@ -17,31 +16,28 @@ import {
   type ProjectPagesResult,
 } from "#server/services/performance/pages-list";
 import { requireOwnedProject } from "#server/services/projects/ownership";
+import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
-  getProjectPerformanceComparisonDateRange,
-  type ProjectPerformanceRequestFilters,
-} from "#server/utils/project-performance-filters";
-import {
-  aggregateProjectPages,
   emptyUnattributedProjectPageRows,
   filterProjectPagesByHttpStatus,
   resolveCanonicalProjectPageIdentity,
   summarizeProjectPages,
   type normalizeProjectPageHttpStatusFilter,
-  type ProjectPageIdentity,
   type ProjectPagesSummary,
 } from "#server/utils/project-pages";
 import type { SearchPerformanceBingMeta } from "~~/shared/types/search-performance";
 import type { SearchPerformanceSource } from "~~/shared/utils/search-performance-sources";
 
 import {
+  accumulatePositions,
   mergePageLists,
   pageKeyOf,
+  trendChanges,
   type BingPageInput,
   type CombinedPageRow,
-  type PreviousSide,
 } from "./merge";
 import { NO_BING } from "./queries";
+import { bingTrendBounds } from "./trend";
 
 export type CombinedPagesResult = ProjectPagesResult & {
   bing?: SearchPerformanceBingMeta;
@@ -104,11 +100,6 @@ export async function getSearchPerformancePages(
   };
   if (!bounds) return googleOnly(meta);
 
-  const comparison = getProjectPerformanceComparisonDateRange(filters);
-  const compareBounds = wholeWeekAnchorBounds(
-    comparison.startDate,
-    comparison.endDate,
-  );
   const { identities, lookup } = await loadProjectPages(context.project.id);
   const includeGoogle = source === "all";
 
@@ -117,56 +108,40 @@ export async function getSearchPerformancePages(
     return page ? resolveCanonicalProjectPageIdentity(page, identities) : null;
   };
 
-  const [google, googlePrevious, bingRows, bingPreviousRows, cover] =
-    await Promise.all([
-      includeGoogle
-        ? getProjectPages(userId, projectCuid, filters, null, false)
-        : Promise.resolve(null),
-      includeGoogle
-        ? googlePreviousPages(
-            context.project.id,
-            identities,
-            comparison,
-            filters.country,
-          )
-        : Promise.resolve(new Map<string, PreviousSide>()),
-      listPagesIn(siteId, bounds),
-      compareBounds ? listPagesIn(siteId, compareBounds) : Promise.resolve([]),
-      bingPageWeeklyRepo.coverage(siteId),
-    ]);
+  /* The 7-day trend, as Search Console's change: the newest Bing week against
+     the one before. */
+  const cover = await bingPageWeeklyRepo.coverage(siteId);
+  const trendBounds = bingTrendBounds(cover.lastPeriod);
+  const [google, bingRows, trendRows] = await Promise.all([
+    includeGoogle
+      ? getProjectPages(userId, projectCuid, filters, null, false)
+      : Promise.resolve(null),
+    listPagesIn(siteId, bounds, COMBINED_ROW_CAP),
+    trendBounds
+      ? Promise.all([
+          listPagesIn(siteId, trendBounds.last, COMBINED_ROW_CAP),
+          listPagesIn(siteId, trendBounds.before, COMBINED_ROW_CAP),
+        ])
+      : Promise.resolve(null),
+  ]);
   const firstSeenByUrl = await bingPageWeeklyRepo.firstSeenPeriods(
     siteId,
     bingRows.map((row) => row.pageUrl),
   );
 
-  const bingPrevious = new Map<string, PreviousSide>();
-  const previousParts = new Map<
-    string,
-    { impressions: number; weighted: number; weight: number }
-  >();
-  for (const row of bingPreviousRows) {
-    const key = pageKeyOf(
-      canonicalOf(row.pageId, row.pageUrl)?.url ?? row.pageUrl,
+  const positionsOf = (rows: typeof bingRows) =>
+    accumulatePositions(
+      rows.map((row) => ({
+        key: pageKeyOf(
+          canonicalOf(row.pageId, row.pageUrl)?.url ?? row.pageUrl,
+        ),
+        impressions: row.impressions,
+        position: row.impressionPosition,
+      })),
     );
-    const part = previousParts.get(key) ?? {
-      impressions: 0,
-      weighted: 0,
-      weight: 0,
-    };
-    part.impressions += row.impressions;
-    if (row.impressionPosition !== null && row.impressionPosition > 0) {
-      const weight = row.impressions > 0 ? row.impressions : 1;
-      part.weighted += row.impressionPosition * weight;
-      part.weight += weight;
-    }
-    previousParts.set(key, part);
-  }
-  for (const [key, part] of previousParts) {
-    bingPrevious.set(key, {
-      impressions: part.impressions,
-      position: part.weight > 0 ? part.weighted / part.weight : null,
-    });
-  }
+  const bingTrend = trendRows
+    ? trendChanges(positionsOf(trendRows[0]), positionsOf(trendRows[1]))
+    : new Map<string, number>();
 
   const bing: BingPageInput[] = bingRows.map((row) => {
     const identity = canonicalOf(row.pageId, row.pageUrl);
@@ -189,9 +164,8 @@ export async function getSearchPerformancePages(
 
   const merged = mergePageLists({
     google: (google?.pages ?? []) as CombinedPageRow[],
-    googlePrevious,
     bing,
-    bingPrevious,
+    bingTrend,
     bingHasEarlier:
       cover.firstPeriod !== null && cover.firstPeriod < bounds.from,
     startDate: filters.startDate,
@@ -223,28 +197,4 @@ async function emptyPages(
   const project = await requireOwnedProject(userId, projectCuid);
   const { identities } = await loadProjectPages(project.id);
   return { pages: [], summary: summarizeProjectPages([], identities) };
-}
-
-async function googlePreviousPages(
-  projectId: number,
-  identities: ProjectPageIdentity[],
-  comparison: { startDate: string; endDate: string },
-  country: string,
-): Promise<Map<string, PreviousSide>> {
-  const properties = await gscPropertyRepo.findByProjectIds([projectId]);
-  if (properties.length === 0) return new Map();
-  const rows = (await gscDailyPageRepo.aggregatedPagesByDateRange(
-    properties.map((property) => property.id),
-    comparison.startDate,
-    comparison.endDate,
-    country,
-    comparison.startDate,
-    comparison.startDate,
-  )) as Parameters<typeof aggregateProjectPages>[0];
-  return new Map(
-    aggregateProjectPages(rows, identities).map((page) => [
-      pageKeyOf(page.url),
-      { impressions: page.impressions, position: page.position },
-    ]),
-  );
 }

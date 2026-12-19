@@ -6,6 +6,7 @@ import {
   type WeekSummary,
 } from "#server/services/bing/aggregate";
 import {
+  COMBINED_ROW_CAP,
   excludedReason,
   listQueriesIn,
   loadContext,
@@ -19,20 +20,19 @@ import {
   getProjectQueries,
   type ProjectQueriesResult,
 } from "#server/services/performance/queries-list";
-import {
-  getProjectPerformanceComparisonDateRange,
-  type ProjectPerformanceRequestFilters,
-} from "#server/utils/project-performance-filters";
+import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type { SearchPerformanceBingMeta } from "~~/shared/types/search-performance";
 import { classifyBrand } from "~~/shared/utils/brand-match";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import type { SearchPerformanceSource } from "~~/shared/utils/search-performance-sources";
 
 import {
+  accumulatePositions,
   mergeQueryLists,
+  trendChanges,
   type CombinedQueryRow,
-  type PreviousSide,
 } from "./merge";
+import { bingTrendBounds, GOOGLE_COMBINED_LIMIT } from "./trend";
 
 export type CombinedQueriesResult = ProjectQueriesResult & {
   bing?: SearchPerformanceBingMeta;
@@ -44,21 +44,6 @@ export const NO_BING: SearchPerformanceBingMeta = {
   excludedReason: null,
   weeks: null,
 };
-
-function previousOf(
-  rows: readonly { query: string; impressions: number; position: unknown }[],
-  position: (row: { position: unknown }) => number | null,
-): Map<string, PreviousSide> {
-  return new Map(
-    rows.map((row) => [
-      normalizeProjectKeywordQuery(row.query),
-      { impressions: row.impressions, position: position(row) },
-    ]),
-  );
-}
-
-const asPosition = (row: { position: unknown }) =>
-  typeof row.position === "number" ? row.position : null;
 
 /**
  * GET /api/projects/[cuid]/search-performance/queries. `google` is the
@@ -112,43 +97,68 @@ export async function getSearchPerformanceQueries(
   };
   if (!bounds) return googleOnly(meta);
 
-  const comparison = getProjectPerformanceComparisonDateRange(filters);
-  const compareBounds = wholeWeekAnchorBounds(
-    comparison.startDate,
-    comparison.endDate,
+  const brandSegment =
+    filters.brand && filters.brand !== "all"
+      ? filters.brand === "branded"
+        ? "brand"
+        : "non_brand"
+      : null;
+  const brandSpec = brandSegment
+    ? (await loadBrandSpec(context.project.id)).spec
+    : null;
+  const inBrand = <Row extends { query: string }>(rows: Row[]): Row[] =>
+    brandSegment
+      ? rows.filter(
+          (row) => classifyBrand(row.query, brandSpec!) === brandSegment,
+        )
+      : rows;
+
+  const bingRows = inBrand(
+    await listQueriesIn(siteId, bounds, COMBINED_ROW_CAP),
   );
 
-  let bingRows = await listQueriesIn(siteId, bounds);
-  if (filters.brand && filters.brand !== "all") {
-    const { spec } = await loadBrandSpec(context.project.id);
-    const segment = filters.brand === "branded" ? "brand" : "non_brand";
-    bingRows = bingRows.filter(
-      (row) => classifyBrand(row.query, spec) === segment,
+  /* The 7-day trend, as Search Console's change: the newest Bing week against
+     the one before. */
+  const coverage = await bingQueryWeeklyRepo.coverage(siteId);
+  const trendBounds = bingTrendBounds(coverage.lastPeriod);
+  const positionsOf = (
+    rows: {
+      query: string;
+      impressions: number;
+      impressionPosition: number | null;
+    }[],
+  ) =>
+    accumulatePositions(
+      rows.map((row) => ({
+        key: normalizeProjectKeywordQuery(row.query),
+        impressions: row.impressions,
+        position: row.impressionPosition,
+      })),
     );
-  }
 
-  const includeGoogle = source === "all";
-  const [google, googlePreviousList, bingPreviousRows, firstSeen, coverage] =
-    await Promise.all([
-      includeGoogle
-        ? getProjectQueries(userId, projectCuid, filters)
-        : Promise.resolve({ queries: [] }),
-      includeGoogle
-        ? getProjectQueries(userId, projectCuid, {
-            ...filters,
-            startDate: comparison.startDate,
-            endDate: comparison.endDate,
-          })
-        : Promise.resolve({ queries: [] }),
-      compareBounds && bingRows.length > 0
-        ? listQueriesIn(siteId, compareBounds)
-        : Promise.resolve([]),
-      bingQueryWeeklyRepo.firstSeenPeriods(
-        siteId,
-        bingRows.map((row) => row.query),
-      ),
-      bingQueryWeeklyRepo.coverage(siteId),
-    ]);
+  const [google, trendRows, firstSeen] = await Promise.all([
+    source === "all"
+      ? getProjectQueries(userId, projectCuid, filters, {
+          limit: GOOGLE_COMBINED_LIMIT,
+        })
+      : Promise.resolve({ queries: [] }),
+    trendBounds
+      ? Promise.all([
+          listQueriesIn(siteId, trendBounds.last, COMBINED_ROW_CAP),
+          listQueriesIn(siteId, trendBounds.before, COMBINED_ROW_CAP),
+        ])
+      : Promise.resolve(null),
+    bingQueryWeeklyRepo.firstSeenPeriods(
+      siteId,
+      bingRows.map((row) => row.query),
+    ),
+  ]);
+  const bingTrend = trendRows
+    ? trendChanges(
+        positionsOf(inBrand(trendRows[0])),
+        positionsOf(inBrand(trendRows[1])),
+      )
+    : new Map<string, number>();
 
   const keywordQueryRows = await keywordQueryRepo.listByProjectId(
     context.project.id,
@@ -171,14 +181,6 @@ export async function getSearchPerformanceQueries(
 
   const merged = mergeQueryLists({
     google: google.queries as CombinedQueryRow[],
-    googlePrevious: previousOf(
-      googlePreviousList.queries as {
-        query: string;
-        impressions: number;
-        position: unknown;
-      }[],
-      asPosition,
-    ),
     bing: bingRows.map((row) => ({
       query: row.query,
       clicks: row.clicks,
@@ -187,14 +189,7 @@ export async function getSearchPerformanceQueries(
       firstSeen: firstSeen.get(row.query) ?? row.firstPeriod,
       lastSeen: row.lastPeriod,
     })),
-    bingPrevious: previousOf(
-      bingPreviousRows.map((row) => ({
-        query: row.query,
-        impressions: row.impressions,
-        position: row.impressionPosition,
-      })),
-      asPosition,
-    ),
+    bingTrend,
     bingHasEarlier:
       coverage.firstPeriod !== null && coverage.firstPeriod < bounds.from,
     startDate: filters.startDate,
@@ -215,6 +210,7 @@ export async function getSearchPerformanceQueries(
         lastSeenDate: keywordQuery?.lastSeenDate ?? null,
         targetPage: targetPageDto,
         targetStatus: computeKeywordTargetStatus(targetPageDto, []),
+        ...(keywordQuery ? {} : { bingOnly: true }),
       };
     },
   });

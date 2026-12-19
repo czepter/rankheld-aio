@@ -1,3 +1,4 @@
+import * as bingQueryWeeklyRepo from "#server/repositories/bing-query-weekly.repo";
 import {
   weightedPosition,
   wholeWeekAnchorBounds,
@@ -5,6 +6,7 @@ import {
 import {
   buildQueryGroupRows,
   collectBingQuerySums,
+  COMBINED_ROW_CAP,
   excludedReason,
   groupRow,
   loadContext,
@@ -39,12 +41,15 @@ import type { SearchPerformanceSource } from "~~/shared/utils/search-performance
 import {
   combineGroup,
   combineMember,
+  combinePosition,
   ctrOf,
   percentOrNull,
+  trendBetween,
   type BingGroupSide,
   type CombinedMemberRow,
 } from "./merge";
 import { NO_BING } from "./queries";
+import { bingTrendBounds } from "./trend";
 
 export type CombinedGroupListResult = KeywordGroupListResponse & {
   bing?: SearchPerformanceBingMeta;
@@ -59,7 +64,13 @@ type BingWindow = {
   projectId: number;
   bounds: { from: string; to: string } | null;
   compareBounds: { from: string; to: string } | null;
+  /** The newest Bing week and the one before, for the 7-day trend. */
+  trend: ReturnType<typeof bingTrendBounds>;
 };
+
+/** The range Google and Bing both compare the period with. */
+const comparisonOf = (filters: ProjectPerformanceRequestFilters) =>
+  getProjectPerformanceComparisonDateRange(filters);
 
 /** The Bing side of a request, or why there is none. */
 async function openBingWindow(
@@ -96,6 +107,9 @@ async function openBingWindow(
         comparison.startDate,
         comparison.endDate,
       ),
+      trend: bingTrendBounds(
+        (await bingQueryWeeklyRepo.coverage(siteId)).lastPeriod,
+      ),
     },
   };
 }
@@ -124,9 +138,14 @@ export async function getSearchPerformanceGroups(
   source: SearchPerformanceSource,
 ): Promise<CombinedGroupListResult> {
   const project = await requireOwnedProject(userId, projectCuid);
-  const google = await listKeywordGroups(project.id, filters);
-  if (source === "google") return google;
+  if (source === "google") return listKeywordGroups(project.id, filters);
 
+  /* Google's deltas run over the same compare range as Bing's. */
+  const google = await listKeywordGroups(
+    project.id,
+    filters,
+    comparisonOf(filters),
+  );
   const { meta, window } = await openBingWindow(userId, projectCuid, filters);
   const includeGoogle = source === "all";
   if (!window?.bounds || google.groups.length === 0) {
@@ -139,6 +158,7 @@ export async function getSearchPerformanceGroups(
               includeGoogle: false,
               bing: null,
               bingPrevious: null,
+              bingTrend: null,
             }),
           ),
       bing: meta,
@@ -146,19 +166,28 @@ export async function getSearchPerformanceGroups(
   }
 
   const groups = await loadKeywordGroupsWithRules(project.id);
-  const [now, previous] = await Promise.all([
-    buildQueryGroupRows(window.siteId, project.id, window.bounds, groups),
-    window.compareBounds
+  const rowsIn = (bounds: { from: string; to: string } | null) =>
+    bounds
       ? buildQueryGroupRows(
           window.siteId,
           project.id,
-          window.compareBounds,
+          bounds,
           groups,
+          COMBINED_ROW_CAP,
         )
-      : Promise.resolve([]),
+      : Promise.resolve([]);
+  const [now, previous, trendLast, trendBefore] = await Promise.all([
+    rowsIn(window.bounds),
+    rowsIn(window.compareBounds),
+    rowsIn(window.trend?.last ?? null),
+    rowsIn(window.trend?.before ?? null),
   ]);
-  const nowById = new Map(now.map((row) => [row.groupId, row]));
-  const previousById = new Map(previous.map((row) => [row.groupId, row]));
+  const byId = (rows: typeof now) =>
+    new Map(rows.map((row) => [row.groupId, row]));
+  const nowById = byId(now);
+  const previousById = byId(previous);
+  const lastById = byId(trendLast);
+  const beforeById = byId(trendBefore);
 
   const combined = google.groups
     .map((group) => {
@@ -169,6 +198,10 @@ export async function getSearchPerformanceGroups(
         includeGoogle,
         bing: b ? sideOf(b) : null,
         bingPrevious: p ? sideOf(p) : null,
+        bingTrend: trendBetween(
+          lastById.get(group.id)?.position ?? null,
+          beforeById.get(group.id)?.position ?? null,
+        ),
       });
     })
     .sort((a, b) => b.clicks - a.clicks || a.name.localeCompare(b.name));
@@ -229,9 +262,9 @@ export async function getSearchPerformanceGroupDetail(
     };
   };
 
-  const listed = (await listKeywordGroups(project.id, filters)).groups.find(
-    (item) => item.id === groupCuid,
-  );
+  const listed = (
+    await listKeywordGroups(project.id, filters, comparisonOf(filters))
+  ).groups.find((item) => item.id === groupCuid);
   const baseGroup = listed ?? googleDetail.group;
   if (!baseGroup) throw new ServiceError(404, "Keyword group not found");
 
@@ -243,36 +276,48 @@ export async function getSearchPerformanceGroupDetail(
         includeGoogle: false,
         bing: null,
         bingPrevious: null,
+        bingTrend: null,
       }),
     );
   }
 
   const record = await loadKeywordGroupByCuid(project.id, groupCuid);
   if (!record) throw new ServiceError(404, "Keyword group not found");
-  const [now, previous] = await Promise.all([
-    collectBingQuerySums(window.siteId, project.id, window.bounds),
-    window.compareBounds
-      ? collectBingQuerySums(window.siteId, project.id, window.compareBounds)
-      : Promise.resolve(null),
+  const sumsIn = (bounds: { from: string; to: string } | null) =>
+    bounds
+      ? collectBingQuerySums(
+          window.siteId,
+          project.id,
+          bounds,
+          COMBINED_ROW_CAP,
+        )
+      : Promise.resolve(null);
+  const [now, previous, trendLast, trendBefore] = await Promise.all([
+    sumsIn(window.bounds),
+    sumsIn(window.compareBounds),
+    sumsIn(window.trend?.last ?? null),
+    sumsIn(window.trend?.before ?? null),
   ]);
-  const { matched } = matchGroupQueries(record, now.universe);
-  const bingNow = groupRow(
-    groupCuid,
-    record.name,
-    matched.map((member) => now.sums.get(member.normalizedQuery)),
-  );
-  const bingBefore = previous
-    ? groupRow(
-        groupCuid,
-        record.name,
-        matched.map((member) => previous.sums.get(member.normalizedQuery)),
-      )
-    : null;
+  const { matched } = matchGroupQueries(record, now!.universe);
+  const rowOf = (side: typeof now) =>
+    side
+      ? groupRow(
+          groupCuid,
+          record.name,
+          matched.map((member) => side.sums.get(member.normalizedQuery)),
+        )
+      : null;
+  const bingNow = rowOf(now)!;
+  const bingBefore = rowOf(previous);
   const group = combineGroup({
     group: baseGroup,
     includeGoogle,
     bing: sideOf(bingNow),
     bingPrevious: bingBefore ? sideOf(bingBefore) : null,
+    bingTrend: trendBetween(
+      rowOf(trendLast)?.position ?? null,
+      rowOf(trendBefore)?.position ?? null,
+    ),
   });
 
   const googleMembers = new Map(
@@ -281,11 +326,12 @@ export async function getSearchPerformanceGroupDetail(
       member,
     ]),
   );
+  const positionOf = (side: typeof now, key: string) =>
+    weightedPosition(side?.sums.get(key)?.positions ?? []);
   const members: CombinedMemberRow[] = matched
     .map((candidate) => {
       const key = candidate.normalizedQuery;
       const g = googleMembers.get(key) ?? null;
-      const before = previous?.sums.get(key);
       return combineMember({
         id: g?.id ?? candidate.cuid,
         query: candidate.query,
@@ -297,19 +343,40 @@ export async function getSearchPerformanceGroupDetail(
               change: g.change,
             }
           : null,
-        bing: memberSides(now.sums.get(key)),
-        bingPrevious: before
-          ? {
-              impressions: before.impressions,
-              position: weightedPosition(before.positions),
-            }
-          : null,
+        bing: memberSides(now!.sums.get(key)),
+        /* A candidate Bing alone reports has no Search Console detail page. */
+        bingOnly: !g && candidate.cuid === candidate.normalizedQuery,
+        bingTrend: trendBetween(
+          positionOf(trendLast, key),
+          positionOf(trendBefore, key),
+        ),
       });
     })
     .sort((a, b) => b.clicks - a.clicks);
 
+  /* The deltas run over the compare range for both sources: the clicks and
+     impressions of the list (Google's range-based deltas plus Bing's), the
+     position from Google's detail delta and Bing's compare-range position. */
   const previousClicks = group.clicks - (group.deltaClicks ?? 0);
   const previousImpressions = group.impressions - (group.deltaImpressions ?? 0);
+  const googlePreviousPosition =
+    includeGoogle && baseGroup.position !== null
+      ? baseGroup.position - googleDetail.deltas.position
+      : null;
+  const previousPosition = combinePosition([
+    googlePreviousPosition !== null
+      ? {
+          position: googlePreviousPosition,
+          impressions: Math.max(
+            baseGroup.impressions - (baseGroup.deltaImpressions ?? 0),
+            0,
+          ),
+        }
+      : null,
+    bingBefore
+      ? { position: bingBefore.position, impressions: bingBefore.impressions }
+      : null,
+  ]);
   const deltas = {
     clicks: percentOrNull(group.clicks, previousClicks),
     impressions: percentOrNull(group.impressions, previousImpressions),
@@ -317,7 +384,10 @@ export async function getSearchPerformanceGroupDetail(
       Math.round(
         (group.ctr - ctrOf(previousClicks, previousImpressions)) * 100,
       ) / 100,
-    position: group.change === null ? 0 : Math.round(-group.change * 10) / 10,
+    position:
+      group.position !== null && previousPosition !== null
+        ? Math.round((group.position - previousPosition) * 10) / 10
+        : 0,
   };
 
   return {

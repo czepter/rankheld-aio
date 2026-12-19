@@ -58,6 +58,7 @@ const bingOnlyQuery = {
   clicks: 7,
   targetPage: null,
   targetStatus: "unset",
+  bingOnly: true,
 };
 
 const page = {
@@ -242,7 +243,7 @@ describe.each([
 });
 
 describe("Suchanfragen rows", () => {
-  it("links a Bing-only row like any other row", async () => {
+  it("links a query only Bing reports to its Bing history", async () => {
     const output = await renderEnglish(`${root}/search-console/queries.vue`, {
       ...list(),
       useSearchPerformanceSource: sourceOf({ source: "bing" }),
@@ -251,8 +252,23 @@ describe("Suchanfragen rows", () => {
       useAsyncData: () => answered({ groups: [] }),
     });
     expect(output).toContain('"query":"only on bing"');
-    expect(output).toContain("/keywords/only%20on%20bing");
-    expect(output).not.toContain("bing-detail");
+    expect(output).toContain("bing-detail");
+    expect(output).not.toContain("/keywords/only%20on%20bing");
+  });
+
+  it("never lists Google's rows under the Bing source", async () => {
+    const output = await renderEnglish(`${root}/search-console/queries.vue`, {
+      ...list(),
+      useSearchPerformanceSource: sourceOf({ source: "bing" }),
+      useCombinedSection: () => ({
+        data: vue.ref(null),
+        status: vue.ref("error"),
+        error: vue.ref(new Error("failed")),
+      }),
+      useAsyncData: () => answered({ groups: [] }),
+    });
+    expect(output).not.toContain('"query":"wedding photos"');
+    expect(output).toContain('"state":"failed"');
   });
 });
 
@@ -269,11 +285,11 @@ describe("Seiten rows", () => {
     expect(await render()).toContain("/pages/p1");
   });
 
-  it("gives a Bing URL of no project page a row without a link", async () => {
+  it("links a Bing URL of no project page to its Bing history", async () => {
     const output = await render();
     expect(output).toContain('"page":"example.com/old"');
-    expect(output).toContain('"to":""');
-    expect(output).not.toContain("bing-detail");
+    expect(output).toContain("bing-detail");
+    expect(output).toContain("url=https%3A%2F%2Fexample.com%2Fold");
   });
 });
 

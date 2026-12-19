@@ -372,6 +372,7 @@ export async function aggregatedQueriesByDateRange(
   recentSince: string,
   previousSince: string,
   brand?: BrandScope,
+  limit = 500,
 ): Promise<AggregatedQueryRow[]> {
   if (propertyIds.length === 0) return [];
 
@@ -417,7 +418,7 @@ export async function aggregatedQueriesByDateRange(
       )
       .groupBy(sql`${gscDailyQuery.query}`)
       .orderBy(desc(sql`SUM(${gscDailyQuery.clicks})`))
-      .limit(500)
+      .limit(limit)
       .execute()) as AggregatedQueryRow[];
   }
 
@@ -464,7 +465,7 @@ export async function aggregatedQueriesByDateRange(
     )
     .groupBy(sql`${gscDailyQueryCountry.query}`)
     .orderBy(desc(sql`SUM(${gscDailyQueryCountry.clicks})`))
-    .limit(500)
+    .limit(limit)
     .execute()) as AggregatedQueryRow[];
 }
 

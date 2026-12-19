@@ -69,6 +69,7 @@ const filterQueryString = computed(() =>
 const {
   source,
   available: bingAvailable,
+  includeGoogle,
   includeBing,
   needsReconnect,
   status: bingStatus,
@@ -100,7 +101,9 @@ const detailRequest = useAsyncData(
         bingFailed.value = false;
         return answer;
       },
-      () => {
+      (error) => {
+        /* The Bing source has no Google page to fall back to. */
+        if (!includeGoogle.value) throw error;
         /* A failed Bing request leaves the Google page. */
         bingFailed.value = true;
         return $fetch<KeywordGroupDetailResponse>(googleUrl.value, {
@@ -270,7 +273,10 @@ const baseKpis = computed<RhKpiItem[]>(() => {
         ? {}
         : positionChange(t, deltas.position, locale.value)),
     },
-    {
+  ];
+  /* Bing alone has no page coverage: the KPI would read 0 pages. */
+  if (includeGoogle.value) {
+    items.push({
       key: "pages",
       label: t("detail.group.kpi.pages"),
       value: formatCount(coverage.pageCount, locale.value),
@@ -278,9 +284,9 @@ const baseKpis = computed<RhKpiItem[]>(() => {
         count: formatCount(coverage.top10Count, locale.value),
       }),
       tone: "neutral",
-    },
-  ];
-  if (coverage.bestPosition !== null) {
+    });
+  }
+  if (includeGoogle.value && coverage.bestPosition !== null) {
     items.push({
       key: "bestPosition",
       label: t("detail.group.kpi.bestPosition"),
@@ -305,7 +311,10 @@ const chartMetrics = computed(() =>
     locale.value,
   ),
 );
-const chartKeys = computed(() => chartMetrics.value.map((m) => m.key));
+/* The daily trend is Search Console's: Bing alone has no chart. */
+const chartKeys = computed(() =>
+  includeGoogle.value ? chartMetrics.value.map((m) => m.key) : [],
+);
 const kpis = computed(() => linkKpisToChart(baseKpis.value, chartKeys.value));
 const metricSwitch = computed(() =>
   chartNeedsMetricSwitch(chartKeys.value, kpis.value),
@@ -320,11 +329,15 @@ const members = computed(() =>
   (detail.value?.members ?? []).map((member) => ({
     ...member,
     name: queryLabel(t, member.query),
-    to: member.id
+    to: member.bingOnly
       ? localePath(
-          `${projectKeywordQueryPath(projectId, member)}?${filterQueryString.value}`,
+          `/project/${encodeURIComponent(projectId)}/search-console/bing-detail?${filterQueryString.value}&${new URLSearchParams({ query: member.query })}`,
         )
-      : undefined,
+      : member.id
+        ? localePath(
+            `${projectKeywordQueryPath(projectId, member)}?${filterQueryString.value}`,
+          )
+        : undefined,
   })),
 );
 
@@ -467,6 +480,14 @@ const saveGroup = (payload: {
       </AppDetailRuleDrawer>
 
       <p
+        v-if="includeBing && includeGoogle && !bingFailed"
+        class="mb-[22px] text-sm text-fg-2"
+        role="status"
+        data-google-only-detail
+      >
+        {{ $t("searchPerformance.googleOnlyDetail") }}
+      </p>
+      <p
         v-if="detail.capped"
         class="mb-[22px] rounded-md bg-amber-bg px-4 py-2.5 text-[13.5px] text-amber"
       >
@@ -479,6 +500,7 @@ const saveGroup = (payload: {
 
       <RhDetailKpiStrip v-model:selected="chartMetric" :items="kpis">
         <AppDetailChartCard
+          v-if="includeGoogle"
           v-model:metric="chartMetric"
           :metric-switch="metricSwitch"
           :metrics="chartMetrics"
@@ -508,7 +530,7 @@ const saveGroup = (payload: {
         <div class="min-w-0 space-y-[34px]">
           <AppDetailRules :rows="rules" @edit="openForm" />
           <RhRowList
-            v-if="topPages.length > 0"
+            v-if="includeGoogle && topPages.length > 0"
             :title="$t('detail.group.topPages')"
           >
             <RhRow
@@ -527,7 +549,7 @@ const saveGroup = (payload: {
             />
           </RhRowList>
           <RhRowList
-            v-if="coverageFacts.length > 0"
+            v-if="includeGoogle && coverageFacts.length > 0"
             :title="$t('detail.group.coverage')"
           >
             <RhFacts :items="coverageFacts" />

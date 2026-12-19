@@ -91,6 +91,8 @@ export const BING_LIST_DEFAULT_LIMIT = 100;
 /** Most rows read at once when a view needs the whole list in memory. */
 const BULK_ROW_CAP = 5000;
 const BULK_PAGE_SIZE = 1000;
+/** What the combined Search Performance tables read of one Bing period. */
+export const COMBINED_ROW_CAP = 50_000;
 const TOP_LIST_SIZE = 10;
 const URL_LINKS_CACHE_SECONDS = 5 * 60;
 const URL_LINKS_LIMIT_PER_HOUR = 30;
@@ -220,27 +222,39 @@ async function listAll<Row>(
 
 export type WeeklyBounds = { from: string; to: string };
 
-export function listQueriesIn(siteId: number, bounds: WeeklyBounds) {
-  return listAll((limit, offset) =>
-    bingQueryWeeklyRepo.listAggregated(siteId, {
-      from: bounds.from,
-      to: bounds.to,
-      sort: "impressions",
-      limit,
-      offset,
-    }),
+export function listQueriesIn(
+  siteId: number,
+  bounds: WeeklyBounds,
+  cap = BULK_ROW_CAP,
+) {
+  return listAll(
+    (limit, offset) =>
+      bingQueryWeeklyRepo.listAggregated(siteId, {
+        from: bounds.from,
+        to: bounds.to,
+        sort: "impressions",
+        limit,
+        offset,
+      }),
+    cap,
   );
 }
 
-export function listPagesIn(siteId: number, bounds: WeeklyBounds) {
-  return listAll((limit, offset) =>
-    bingPageWeeklyRepo.listAggregated(siteId, {
-      from: bounds.from,
-      to: bounds.to,
-      sort: "impressions",
-      limit,
-      offset,
-    }),
+export function listPagesIn(
+  siteId: number,
+  bounds: WeeklyBounds,
+  cap = BULK_ROW_CAP,
+) {
+  return listAll(
+    (limit, offset) =>
+      bingPageWeeklyRepo.listAggregated(siteId, {
+        from: bounds.from,
+        to: bounds.to,
+        sort: "impressions",
+        limit,
+        offset,
+      }),
+    cap,
   );
 }
 
@@ -959,12 +973,13 @@ export async function collectBingQuerySums(
   siteId: number,
   projectId: number,
   bounds: WeeklyBounds,
+  cap = BULK_ROW_CAP,
 ): Promise<{
   sums: Map<string, MemberSums>;
   universe: Awaited<ReturnType<typeof loadKeywordQueryCandidates>>;
 }> {
   const [bingRows, candidates] = await Promise.all([
-    listQueriesIn(siteId, bounds),
+    listQueriesIn(siteId, bounds, cap),
     loadKeywordQueryCandidates(projectId),
   ]);
   const sums = new Map<string, MemberSums>();
@@ -994,11 +1009,13 @@ export async function buildQueryGroupRows(
   projectId: number,
   bounds: WeeklyBounds,
   groups: Awaited<ReturnType<typeof loadKeywordGroupsWithRules>>,
+  cap = BULK_ROW_CAP,
 ): Promise<BingGroupRow[]> {
   const { sums, universe } = await collectBingQuerySums(
     siteId,
     projectId,
     bounds,
+    cap,
   );
   return groups.map((group) => {
     const { matched } = matchGroupQueries(group, universe);

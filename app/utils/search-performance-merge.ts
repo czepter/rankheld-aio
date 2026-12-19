@@ -156,15 +156,3 @@ function addBingRows<B extends { url: string }>(a: B, b: B): B {
   if ("change" in x) merged.change = null;
   return merged;
 }
-
-/** One row per keyword group, joined on the group id. */
-export function mergeGroupRows<
-  G extends { id: string; name: string },
-  B extends { groupId: string },
->(google: readonly G[], bing: readonly B[]): SourceMergedRow<G, B>[] {
-  return mergeRowsByKey(google, bing, {
-    google: (row) => row.id,
-    bing: (row) => row.groupId,
-    label: ({ google: g }) => g?.name ?? "",
-  });
-}

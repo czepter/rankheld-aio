@@ -16,10 +16,12 @@ import type { KeywordGroupListResponse } from "~~/shared/types/keyword-groups";
  * The keyword group list of GET /api/projects/[cuid]/groups: per group the
  * Search Console figures over its member queries. Moved out of the route
  * unchanged so the combined Search Performance list can start from it.
+ * `compare` replaces the window before the period for the deltas.
  */
 export async function listKeywordGroups(
   projectId: number,
   filters: ProjectPerformanceRequestFilters,
+  compare?: { startDate: string; endDate: string },
 ): Promise<KeywordGroupListResponse> {
   const groups = await loadKeywordGroupsWithRules(projectId);
   if (groups.length === 0) return { groups: [] };
@@ -43,7 +45,10 @@ export async function listKeywordGroups(
     ),
   );
 
-  const previous = previousWindow(filters.startDate, filters.endDate);
+  /* The Google tab compares with the window just before the period; the
+     combined lists pass the compare range the Bing side uses too. */
+  const previous =
+    compare ?? previousWindow(filters.startDate, filters.endDate);
 
   const [
     metricsByQuery,

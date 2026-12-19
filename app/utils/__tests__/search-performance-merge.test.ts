@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  mergeGroupRows,
-  mergePageRows,
-  mergeQueryRows,
-} from "../search-performance-merge";
+import { mergePageRows, mergeQueryRows } from "../search-performance-merge";
 
 const g = (query: string, clicks: number, position: number | null = 3) => ({
   query,
@@ -107,17 +103,5 @@ describe("mergePageRows", () => {
       { url: "https://x.de/anders", pageId: "p9", clicks: 4 },
     ]);
     expect(rows.at(-1)!.pageId).toBe("p9");
-  });
-});
-
-describe("mergeGroupRows", () => {
-  it("joins on the group id", () => {
-    const rows = mergeGroupRows(
-      [{ id: "g1", name: "Foto" }],
-      [{ groupId: "g1" }, { groupId: "g2" }],
-    );
-    expect(rows).toHaveLength(2);
-    expect(rows[0]!.label).toBe("Foto");
-    expect(rows[1]!.google).toBeNull();
   });
 });
