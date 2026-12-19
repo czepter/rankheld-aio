@@ -306,10 +306,6 @@ describeIntegration("createPostgresMcpOAuthStore characterization", () => {
       expect(
         (await store.findRefreshTokenByHash("edit-spent"))?.scope,
       ).not.toBe(scope);
-      const [listed] = await store.listActiveConsentsForUser(owner.id);
-      expect(listed?.clientScope).toBe(
-        "rankheld:project:read rankheld:keyword:write offline_access",
-      );
 
       await store.revokeConsentAndTokens("client-edit", owner.id);
       expect(

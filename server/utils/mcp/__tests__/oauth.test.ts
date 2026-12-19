@@ -238,24 +238,26 @@ describe("consent store methods (memory store)", () => {
 });
 
 describe("editableConsentScopes", () => {
-  it("offers what the client registered, without offline_access", () => {
-    expect(
-      editableConsentScopes(
-        resource,
-        "rankheld:project:read rankheld:keyword:write offline_access",
-        tokenOptions,
-      ),
-    ).toEqual(["rankheld:project:read", "rankheld:keyword:write"]);
+  it("offers every user scope, whatever the client registered, without offline_access", () => {
+    expect(editableConsentScopes(resource, tokenOptions)).toEqual([
+      "rankheld:project:read",
+      "rankheld:analysis:read",
+      "rankheld:analytics:read",
+      "rankheld:annotation:write",
+      "rankheld:context:write",
+      "rankheld:keyword:write",
+      "rankheld:indexing:write",
+    ]);
   });
 
-  it("never offers a scope the client did not register or the resource cannot carry", () => {
+  it("offers the operator scope only on the admin resource", () => {
+    const adminResource = "https://rankheld.example.com/api/admin/mcp";
     expect(
-      editableConsentScopes(
-        resource,
-        "rankheld:project:read rankheld:admin",
-        tokenOptions,
-      ),
-    ).toEqual(["rankheld:project:read"]);
+      editableConsentScopes(adminResource, {
+        ...tokenOptions,
+        adminAudience: adminResource,
+      }),
+    ).toEqual(["rankheld:admin"]);
   });
 });
 

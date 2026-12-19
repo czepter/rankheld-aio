@@ -40,8 +40,70 @@ vi.stubGlobal("setResponseStatus", vi.fn());
 vi.stubGlobal("sendRedirect", vi.fn());
 vi.stubGlobal("useRuntimeConfig", vi.fn());
 
-const { originIsTrusted, default: handler } =
-  await import("#server/api/oauth/consent.post");
+const {
+  originIsTrusted,
+  chosenConsentScope,
+  default: handler,
+} = await import("#server/api/oauth/consent.post");
+
+describe("chosenConsentScope", () => {
+  const editable = [
+    "rankheld:project:read",
+    "rankheld:analysis:read",
+    "rankheld:indexing:write",
+  ];
+
+  it("keeps what was requested when nothing was chosen", () => {
+    expect(
+      chosenConsentScope(undefined, "rankheld:project:read", editable),
+    ).toBe("rankheld:project:read");
+  });
+
+  it("takes the chosen scopes, also ones that were not requested", () => {
+    expect(
+      chosenConsentScope(
+        "rankheld:indexing:write rankheld:project:read",
+        "rankheld:project:read",
+        editable,
+      ),
+    ).toBe("rankheld:project:read rankheld:indexing:write");
+  });
+
+  it("keeps offline_access only when it was requested", () => {
+    expect(
+      chosenConsentScope(
+        "rankheld:project:read",
+        "rankheld:project:read offline_access",
+        editable,
+      ),
+    ).toBe("rankheld:project:read offline_access");
+    expect(
+      chosenConsentScope(
+        "rankheld:project:read",
+        "rankheld:project:read",
+        editable,
+      ),
+    ).toBe("rankheld:project:read");
+  });
+
+  it("rejects an empty choice, a duplicate and a scope the resource cannot carry", () => {
+    const requested = "rankheld:project:read";
+    expect(chosenConsentScope("", requested, editable)).toBeNull();
+    expect(
+      chosenConsentScope(
+        "rankheld:project:read rankheld:project:read",
+        requested,
+        editable,
+      ),
+    ).toBeNull();
+    expect(
+      chosenConsentScope("rankheld:admin", requested, editable),
+    ).toBeNull();
+    expect(
+      chosenConsentScope("offline_access", requested, editable),
+    ).toBeNull();
+  });
+});
 
 describe("originIsTrusted", () => {
   it("accepts a matching origin", () => {
@@ -185,6 +247,52 @@ describe("POST /api/oauth/consent (approve/deny wiring)", () => {
     expect(redirectUrl).toContain("code=");
     expect(redirectUrl).toContain("state=xyz");
     expect(redirectUrl).not.toContain("error=");
+  });
+
+  it("approve with a chosen scope records and issues exactly that scope", async () => {
+    stubEventGlobals({
+      response_type: "code",
+      client_id: client.clientId,
+      redirect_uri: "https://client.example/callback",
+      code_challenge: "abc",
+      code_challenge_method: "S256",
+      scope: "rankheld:project:read rankheld:annotation:write",
+      state: "xyz",
+      decision: "approve",
+      granted_scope: "rankheld:annotation:write rankheld:indexing:write",
+    });
+
+    await handler(fakeEvent);
+
+    expect(createConsentMock).toHaveBeenCalledWith({
+      clientId: client.clientId,
+      userId: "user_1",
+      resource,
+      scope: "rankheld:annotation:write rankheld:indexing:write",
+    });
+    expect(createAuthorizationCodeMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope: "rankheld:annotation:write rankheld:indexing:write",
+      }),
+    );
+  });
+
+  it("approve with an empty choice is refused and records nothing", async () => {
+    const sendRedirectMock = stubEventGlobals({
+      response_type: "code",
+      client_id: client.clientId,
+      redirect_uri: "https://client.example/callback",
+      code_challenge: "abc",
+      code_challenge_method: "S256",
+      scope: "rankheld:project:read",
+      decision: "approve",
+      granted_scope: "",
+    });
+
+    await handler(fakeEvent);
+
+    expect(createConsentMock).not.toHaveBeenCalled();
+    expect(sendRedirectMock).not.toHaveBeenCalled();
   });
 
   it("deny: never writes a consent row and redirects with error=access_denied", async () => {
