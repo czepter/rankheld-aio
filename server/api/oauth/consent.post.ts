@@ -3,6 +3,7 @@ import { matchingLoopbackOrigin } from "#server/utils/auth-origins";
 import { auth } from "#server/utils/auth";
 import {
   buildAuthorizationErrorRedirect,
+  editableConsentScopes,
   issueAuthorizationCode,
   validateAuthorizationRequest,
 } from "#server/utils/mcp/oauth";
@@ -57,6 +58,30 @@ export function originIsTrusted(
   } catch {
     return false;
   }
+}
+
+/**
+ * The scope a consent is recorded with. With no explicit choice it is what was
+ * requested; with one, the chosen scopes in canonical order, plus
+ * `offline_access` when the client asked for it. Null when the choice is
+ * empty, repeats a scope or names one the resource cannot carry.
+ */
+export function chosenConsentScope(
+  granted: string | undefined,
+  requestedScope: string,
+  editable: readonly string[],
+): string | null {
+  if (granted === undefined) return requestedScope;
+  const chosen = granted.split(/\s+/).filter(Boolean);
+  const picked = new Set(chosen);
+  if (chosen.length === 0 || picked.size !== chosen.length) return null;
+  if (!chosen.every((scope) => editable.includes(scope))) return null;
+
+  const scopes = editable.filter((scope) => picked.has(scope));
+  if (requestedScope.split(/\s+/).includes("offline_access")) {
+    scopes.push("offline_access");
+  }
+  return scopes.join(" ");
 }
 
 export default defineEventHandler(async (event) => {
@@ -124,11 +149,20 @@ export default defineEventHandler(async (event) => {
       return respondWithRedirect(event, redirect);
     }
 
+    const scope = chosenConsentScope(
+      stringField(body, "granted_scope"),
+      validated.scope,
+      editableConsentScopes(validated.resource, tokenOptions),
+    );
+    if (!scope) {
+      throw oauthError(400, "invalid_scope", "Invalid scope selection");
+    }
+
     const consent = await store.createConsent({
       clientId: validated.clientId,
       userId: session.user.id,
       resource: validated.resource,
-      scope: validated.scope,
+      scope,
     });
 
     const code = await issueAuthorizationCode(
@@ -139,7 +173,7 @@ export default defineEventHandler(async (event) => {
         codeChallenge: validated.codeChallenge,
         codeChallengeMethod: validated.codeChallengeMethod,
         resource: validated.resource,
-        scope: validated.scope,
+        scope,
         consentId: consent.id,
       },
       store,

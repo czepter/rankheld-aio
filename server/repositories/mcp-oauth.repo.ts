@@ -306,7 +306,6 @@ export async function revokeAllForUser(
 export type ActiveConsentWithClientInfoRow = McpOauthConsentRow & {
   clientName: string;
   verifiedOrigin: string | null;
-  clientScope: string;
 };
 
 export async function listActiveConsentsForUser(
@@ -323,7 +322,6 @@ export async function listActiveConsentsForUser(
       revokedAt: mcpOauthConsents.revokedAt,
       clientName: mcpOauthClients.clientName,
       verifiedOrigin: mcpOauthClients.verifiedOrigin,
-      clientScope: mcpOauthClients.scope,
     })
     .from(mcpOauthConsents)
     .innerJoin(
