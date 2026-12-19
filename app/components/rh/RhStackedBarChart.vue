@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { useElementSize } from "@vueuse/core";
+import type { NoteMark } from "~/utils/overview-notes";
 import {
   countTicks,
   fittingTicks,
+  markIndex,
   placeBarLabel,
   RH_SERIES_COLOR,
   rovingIndex,
@@ -26,11 +28,13 @@ const props = withDefaults(
       values: number[] | null;
     }>;
     series: Array<{ key: string; color: RhSeriesColor }>;
+    /** Notes, placed on the category whose key is their date. */
+    marks?: NoteMark[];
     /** What the chart shows, the name of the group of bars. */
     summary: string;
     height?: number;
   }>(),
-  { height: 236 },
+  { height: 236, marks: () => [] },
 );
 
 const frame = ref<HTMLElement | null>(null);
@@ -61,13 +65,13 @@ const onKey = (event: KeyboardEvent, index: number) => {
 };
 
 const right = 8;
-const top = 8;
 const bottom = 28;
 
 const total = (values: number[] | null) =>
   (values ?? []).reduce((sum, value) => sum + value, 0);
 
 const chart = computed(() => {
+  const top = props.marks.length > 0 ? 22 : 8;
   const plot = { top, height: props.height - top - bottom };
   const ticks = countTicks(
     Math.max(0, ...props.categories.map((entry) => total(entry.values))),
@@ -117,6 +121,12 @@ const chart = computed(() => {
   const labelWidth =
     Math.max(1, ...props.categories.map((entry) => entry.label.length)) * 7;
 
+  const keys = props.categories.map((entry) => entry.key);
+  const marks = props.marks.flatMap((mark) => {
+    const index = markIndex(mark.date, keys);
+    return index === null ? [] : [{ ...mark, x: centre(index) }];
+  });
+
   return {
     plot,
     left,
@@ -125,6 +135,7 @@ const chart = computed(() => {
     barWidth,
     baseline,
     bars,
+    marks,
     grid: ticks.map((tick) => ({ tick, y: scaleY(tick, domain, plot) })),
     xTicks: fittingTicks(props.categories.length, step, labelWidth + 6).map(
       (index) => {
@@ -212,6 +223,12 @@ const readout = computed(() => {
       >
         {{ tick.label }}
       </text>
+
+      <RhNoteMarks
+        :marks="chart.marks"
+        :top="chart.plot.top"
+        :bottom="chart.baseline"
+      />
 
       <!-- The whole slot is the hover target, so a gap says why it is one. -->
       <g

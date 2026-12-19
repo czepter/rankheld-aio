@@ -712,6 +712,7 @@ export default {
     bingFailed: "Bing data could not be loaded.",
     bingTop: "Bing: top {cap} by clicks",
     bingFilterHidden: "Bing has no country",
+    googleOnlyDetail: "Trend, pages and coverage show Google only.",
   },
   bing: {
     name: "Bing",
@@ -738,7 +739,6 @@ export default {
       inIndex: "In index",
       crawlErrors: "Crawl errors",
       inLinks: "Total links",
-      sum: "Total",
       brandHidden: "Bing has no brand filter",
     },
     queries: {

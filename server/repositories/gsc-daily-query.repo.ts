@@ -372,6 +372,7 @@ export async function aggregatedQueriesByDateRange(
   recentSince: string,
   previousSince: string,
   brand?: BrandScope,
+  limit = 500,
 ): Promise<AggregatedQueryRow[]> {
   if (propertyIds.length === 0) return [];
 
@@ -417,7 +418,7 @@ export async function aggregatedQueriesByDateRange(
       )
       .groupBy(sql`${gscDailyQuery.query}`)
       .orderBy(desc(sql`SUM(${gscDailyQuery.clicks})`))
-      .limit(500)
+      .limit(limit)
       .execute()) as AggregatedQueryRow[];
   }
 
@@ -464,7 +465,7 @@ export async function aggregatedQueriesByDateRange(
     )
     .groupBy(sql`${gscDailyQueryCountry.query}`)
     .orderBy(desc(sql`SUM(${gscDailyQueryCountry.clicks})`))
-    .limit(500)
+    .limit(limit)
     .execute()) as AggregatedQueryRow[];
 }
 
@@ -2122,4 +2123,98 @@ export async function topQueriesPerPageUrl(args: {
     clicks: Number(row.clicks),
     impressions: Number(row.impressions),
   }));
+}
+
+export type GscKeyStatRow = {
+  key: string;
+  clicks: number;
+  impressions: number;
+  bestPosition: number | null;
+  impressionPosition: number | null;
+};
+
+export type GscWeeklyKeyRow = {
+  anchor: string;
+  key: string;
+  bestPosition: number;
+  impressions: number;
+};
+
+const KEY_STAT_CHUNK = 1000;
+const WEEKLY_ALSO_KEYS_CAP = 20000;
+
+/**
+ * Per-query totals of a window for the given queries only: clicks,
+ * impressions, best daily position and impression-weighted position. Keys
+ * Google has no row for are absent. Used to put the Bing keys next to their
+ * Google figures (the all-keys scan stays with the reach counts).
+ */
+export async function keyStatsForQueries(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  queries: readonly string[],
+): Promise<GscKeyStatRow[]> {
+  if (propertyIds.length === 0 || queries.length === 0) return [];
+  const out: GscKeyStatRow[] = [];
+  for (let start = 0; start < queries.length; start += KEY_STAT_CHUNK) {
+    const chunk = queries.slice(start, start + KEY_STAT_CHUNK);
+    const rows = (await db.execute(sql`
+      SELECT
+        ${normalizedQuerySql(sql`query`)} AS key,
+        COALESCE(SUM(clicks), 0)::float8 AS clicks,
+        COALESCE(SUM(impressions), 0)::float8 AS impressions,
+        MIN(position)::float8 AS "bestPosition",
+        (SUM(position::float8 * impressions) FILTER (WHERE impressions > 0)
+          / NULLIF(SUM(impressions) FILTER (WHERE impressions > 0), 0))::float8
+          AS "impressionPosition"
+      FROM gsc_daily_query
+      WHERE project_gsc_property_id IN (${sqlList(propertyIds)})
+        AND date >= ${startDate}
+        AND date <= ${endDate}
+        AND ${normalizedQuerySql(sql`query`)} IN (${sqlList(chunk)})
+      GROUP BY 1
+    `)) as unknown as GscKeyStatRow[];
+    out.push(...rows);
+  }
+  return out;
+}
+
+/**
+ * Best position and impressions per (week, query) for the weeks that start on
+ * `anchors` (each covers seven days). Only queries that reach the top ten in
+ * that week come back, plus the queries in `alsoKeys` whatever their position,
+ * so a query that Bing ranks high can be combined with its Google position.
+ */
+export async function weeklyBestPositions(
+  propertyIds: number[],
+  anchors: readonly string[],
+  alsoKeys: readonly string[],
+): Promise<GscWeeklyKeyRow[]> {
+  if (propertyIds.length === 0 || anchors.length === 0) return [];
+  const sorted = [...anchors].sort();
+  const first = sorted[0]!;
+  const last = sorted[sorted.length - 1]!;
+  const anchorList = sql.join(
+    sorted.map((anchor) => sql`${anchor}::date`),
+    sql`, `,
+  );
+  const also = alsoKeys.slice(0, WEEKLY_ALSO_KEYS_CAP);
+  const rows = (await db.execute(sql`
+    SELECT
+      a.anchor::text AS anchor,
+      q.query AS key,
+      MIN(q.position)::float8 AS "bestPosition",
+      SUM(q.impressions)::float8 AS impressions
+    FROM gsc_daily_query q
+    JOIN unnest(ARRAY[${anchorList}]) AS a(anchor)
+      ON q.date BETWEEN a.anchor AND a.anchor + 6
+    WHERE q.project_gsc_property_id IN (${sqlList(propertyIds)})
+      AND q.date >= ${first}::date
+      AND q.date <= ${last}::date + 6
+    GROUP BY a.anchor, q.query
+    HAVING MIN(q.position) <= 10
+      ${also.length > 0 ? sql`OR q.query IN (${sqlList(also)})` : sql``}
+  `)) as unknown as GscWeeklyKeyRow[];
+  return rows;
 }
