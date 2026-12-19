@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { localeTag } from "~/utils/locale-tag";
+import { localeTag } from "~~/shared/utils/locale-tag";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { formatInt } from "~/utils/prototype-format";
 import {

@@ -4,7 +4,7 @@ import { vi } from "vitest";
 import type * as VueTypes from "vue";
 
 import * as analyticsUi from "../utils/analytics-ui";
-import * as rhDelta from "../utils/rh-delta";
+import * as rhDelta from "~~/shared/utils/rh-delta";
 import { loadSfc, vue } from "./load-sfc";
 import { germanT } from "./locale-t";
 import { findAll, mount, textOf } from "./mount";
@@ -113,7 +113,7 @@ export async function mountScreen(
     render: true,
     modules: {
       "~/utils/analytics-ui": analyticsUi,
-      "~/utils/rh-delta": rhDelta,
+      "~~/shared/utils/rh-delta": rhDelta,
     },
     globals: {
       ref: vue.ref,

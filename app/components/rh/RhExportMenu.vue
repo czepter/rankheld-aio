@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TableExportRequest } from "~/composables/useTableExport";
-import { formatCount } from "~/utils/detail-format";
+import { formatCount } from "~~/shared/utils/detail-format";
 
 /*
  * Download or copy a table. With rows ticked, the reader chooses between them

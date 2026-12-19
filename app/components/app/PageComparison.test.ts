@@ -3,17 +3,17 @@ import { describe, expect, it } from "vitest";
 
 import { loadSfc, renderToString, vue } from "../../test/load-sfc";
 import { germanT } from "../../test/locale-t";
-import * as columns from "../../utils/page-comparison-columns";
-import * as lighthouse from "../../utils/page-comparison-lighthouse";
-import * as rows from "../../utils/page-comparison-rows";
-import * as standing from "../../utils/page-comparison-standing-view";
-import type { Cell, CompareRow } from "../../utils/page-comparison-rows";
+import * as columns from "~~/shared/utils/page-comparison-columns";
+import * as lighthouse from "~~/shared/utils/page-comparison-lighthouse";
+import * as rows from "~~/shared/utils/page-comparison-rows";
+import * as standing from "~~/shared/utils/page-comparison-standing-view";
+import type { Cell, CompareRow } from "~~/shared/utils/page-comparison-rows";
 
 const modules = {
-  "~/utils/page-comparison-columns": columns,
-  "~/utils/page-comparison-lighthouse": lighthouse,
-  "~/utils/page-comparison-rows": rows,
-  "~/utils/page-comparison-standing-view": standing,
+  "~~/shared/utils/page-comparison-columns": columns,
+  "~~/shared/utils/page-comparison-lighthouse": lighthouse,
+  "~~/shared/utils/page-comparison-rows": rows,
+  "~~/shared/utils/page-comparison-standing-view": standing,
 };
 const globals = { computed: vue.computed, ref: vue.ref };
 
@@ -48,7 +48,10 @@ async function render(
   });
   app.component("RhMeter", meter);
   app.component("RhChip", {
-    setup: (_p: unknown, { slots: s }: { slots: { default?: () => unknown } }) => () => vue.h("em", s.default?.() as never),
+    setup:
+      (_p: unknown, { slots: s }: { slots: { default?: () => unknown } }) =>
+      () =>
+        vue.h("em", s.default?.() as never),
   });
   for (const [key, value] of Object.entries(children)) {
     app.component(key, value as never);
@@ -119,12 +122,12 @@ describe("PageComparisonCell", () => {
   });
 
   it("marks best and bad", async () => {
-    expect(await cell(text(1, "9", { tone: { best: true, bad: false } }))).toContain(
-      "font-medium",
-    );
-    expect(await cell(text(0, "9", { tone: { best: false, bad: true } }))).toContain(
-      "text-red",
-    );
+    expect(
+      await cell(text(1, "9", { tone: { best: true, bad: false } })),
+    ).toContain("font-medium");
+    expect(
+      await cell(text(0, "9", { tone: { best: false, bad: true } })),
+    ).toContain("text-red");
   });
 
   it("draws a muted dash for an unavailable cell", async () => {
@@ -162,7 +165,11 @@ describe("PageComparisonCell", () => {
   });
 
   it("draws chips", async () => {
-    const html = await cell({ ...text(0, ""), kind: "chips", chips: ["a", "b"] });
+    const html = await cell({
+      ...text(0, ""),
+      kind: "chips",
+      chips: ["a", "b"],
+    });
     expect(html).toContain("<em>a</em>");
     expect(html).toContain("<em>b</em>");
   });

@@ -1,6 +1,6 @@
 import type { SitemapSearchConsole } from "~~/shared/types/sitemap";
 
-import { formatIsoDay } from "./detail-format";
+import { formatIsoDay } from "~~/shared/utils/detail-format";
 
 type Translate = (key: string, named?: Record<string, unknown>) => string;
 

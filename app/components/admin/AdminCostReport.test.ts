@@ -9,7 +9,7 @@ import { germanT } from "../../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../../test/load-sfc";
 import { click, findAll, mount, settle, textOf } from "../../test/mount";
 import { uiKit } from "../../test/ui-kit";
-import * as money from "../../utils/money";
+import * as money from "~~/shared/utils/money";
 import type { ProviderCostsReport } from "../../../shared/types/provider-costs";
 
 const EMPTY: ProviderCostsReport = {
@@ -68,7 +68,7 @@ async function open(report: ProviderCostsReport | null, error?: Error) {
   vi.stubGlobal("useI18n", i18n);
   const refresh = vi.fn();
   const component = await loadSfc("app/components/admin/AdminCostReport.vue", {
-    modules: { "~/utils/money": money },
+    modules: { "~~/shared/utils/money": money },
     globals: {
       useI18n: i18n,
       useMoney,

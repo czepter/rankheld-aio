@@ -12,7 +12,7 @@ import {
   formatCount,
   formatPercentNumber,
   urlPath,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import {
   groupCoverageFacts,
   groupSaveErrorKey,

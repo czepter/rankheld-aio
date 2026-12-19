@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatCount } from "~/utils/detail-format";
+import { formatCount } from "~~/shared/utils/detail-format";
 import type { SearchConsoleConnection } from "~/composables/useUrlInspection";
 import type { InspectionQuotaInfo } from "~~/shared/types/inspection";
 

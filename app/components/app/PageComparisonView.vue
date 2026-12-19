@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePageComparison } from "~/composables/usePageComparison";
-import { buildColumns } from "~/utils/page-comparison-columns";
+import { buildColumns } from "~~/shared/utils/page-comparison-columns";
 import {
   classifyStartError,
   startErrorText,
@@ -69,6 +69,10 @@ const placeLabel = computed(() => {
   );
   return `${device} · ${names.market(row.locationCode, row.languageCode)}`;
 });
+
+const marketLabel = computed(() =>
+  cmp.value ? names.market(cmp.value.locationCode, cmp.value.languageCode) : "",
+);
 
 const crumbs = computed(() => [
   {
@@ -206,6 +210,15 @@ const ownUrl = computed(() => currentUrls.value?.ownUrl ?? "");
           <RhButton :disabled="starting" @click="rerun">
             {{ t("pageComparison.rerun") }}
           </RhButton>
+          <AppPageComparisonAgentMenu
+            :project-id="projectId"
+            :cmp="cmp"
+            :positions="
+              pc.positionsState.value === 'ready' ? pc.positions.value : null
+            "
+            :load-all="pc.loadAllTerms"
+            :market="marketLabel"
+          />
         </template>
       </template>
     </RhDetailHeader>

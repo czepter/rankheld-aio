@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DETAIL_TABLE_SCROLL_CLASS } from "~/utils/detail-format";
+import { DETAIL_TABLE_SCROLL_CLASS } from "~~/shared/utils/detail-format";
 
 /* The scroll box of a wide table. Only while columns are out of sight does it
    take the focus and name itself, so the keyboard can scroll it. */

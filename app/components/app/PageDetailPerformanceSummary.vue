@@ -5,7 +5,7 @@ import {
   RATING_TONE,
   scoreRating,
   type PageLighthouseDevices,
-} from "~/utils/lighthouse";
+} from "~~/shared/utils/lighthouse";
 import { LIGHTHOUSE_DEVICES } from "~~/shared/types/lighthouse";
 
 /* Both devices side by side: score and the three numbers that move it. */

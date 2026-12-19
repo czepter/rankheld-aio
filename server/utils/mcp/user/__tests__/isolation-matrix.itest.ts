@@ -70,6 +70,28 @@ vi.mock("#server/utils/serp-keyword-added", () => ({
   afterTrackedKeywordsAdded: async () => {},
 }));
 
+// A started page comparison enqueues a job and checks its addresses (DNS):
+// neither may happen here, only the rows matter.
+vi.mock("#server/workers/queues", () => ({
+  queues: {
+    pageComparison: {
+      add: async () => undefined,
+      getJob: async () => null,
+    },
+  },
+}));
+vi.mock("#server/infra/outbound/url-policy", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("#server/infra/outbound/url-policy")>();
+  return {
+    ...original,
+    checkUrl: async (url: string, ...rest: unknown[]) =>
+      new URL(url).hostname.endsWith(".example")
+        ? { url: new URL(url), address: "93.184.216.34" }
+        : (original.checkUrl as (...args: unknown[]) => unknown)(url, ...rest),
+  };
+});
+
 const tokenOptions = vi.hoisted(() => ({
   issuer: "https://rankheld.example.com",
   audience: "https://rankheld.example.com/api/mcp",

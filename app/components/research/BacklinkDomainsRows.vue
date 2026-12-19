@@ -2,7 +2,7 @@
 /* Referring domains; "Links" opens the panel of one. */
 import { dayLabel } from "~/utils/backlinks-view";
 import type { BacklinkSort } from "~/utils/backlinks-view";
-import { formatUnitCount } from "~/utils/money";
+import { formatUnitCount } from "~~/shared/utils/money";
 import {
   EXTERNAL_LINK_REL,
   safeExternalHref,

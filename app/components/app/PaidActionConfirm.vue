@@ -38,7 +38,7 @@ import { computed, nextTick, ref, watch } from "vue";
 
 import type { PaidAction, LimitNotice } from "~/composables/usePaidAction";
 import type { CostRow } from "~/composables/useMoney";
-import { formatUsd, formatUsdMax, formatUtcDay } from "~/utils/money";
+import { formatUsd, formatUsdMax, formatUtcDay } from "~~/shared/utils/money";
 
 const props = withDefaults(
   defineProps<{

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import { addedInPeriod } from "~/utils/added-in-period";
-import { DETAIL_TABLE_CLASS } from "~/utils/detail-format";
+import { DETAIL_TABLE_CLASS } from "~~/shared/utils/detail-format";
 import {
   normalizeProjectPerformanceFilters,
   type ProjectPerformanceFilterQuery,

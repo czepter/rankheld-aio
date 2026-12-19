@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { shortDay } from "~/utils/audit-results";
-import { formatDateTime } from "~/utils/detail-format";
+import { formatDateTime } from "~~/shared/utils/detail-format";
 import {
   countByCategory,
   deviceFindings,
@@ -15,7 +15,7 @@ import {
   type LighthouseRating,
   type MergedFinding,
   type PageLighthouseDevices,
-} from "~/utils/lighthouse";
+} from "~~/shared/utils/lighthouse";
 import { displayUrl } from "~/utils/prototype-format";
 import {
   LIGHTHOUSE_CATEGORIES,

@@ -15,7 +15,7 @@ import {
   QUEUE_WAIT_MS,
   RUN_DEADLINE_MS,
   RUN_GRACE_MS,
-} from "~/utils/page-comparison-columns";
+} from "~~/shared/utils/page-comparison-columns";
 import type {
   ComparisonPositionHistoryDto,
   PageComparisonDto,
@@ -118,6 +118,8 @@ export function usePageComparison(projectId: string, trackedId: string) {
   }
 
   async function loadPositions(id: string) {
+    /* The weeks of another analysis do not belong to this one. */
+    if (positionsFor !== id) positions.value = null;
     positionsFor = id;
     const ticket = ++positionsTicket;
     positionsState.value = "loading";
@@ -191,7 +193,9 @@ export function usePageComparison(projectId: string, trackedId: string) {
         return;
       }
       failures = 0;
-      const before = comparison.value ? progressSignature(comparison.value) : "";
+      const before = comparison.value
+        ? progressSignature(comparison.value)
+        : "";
       comparison.value = next;
       if (next.status !== "running") {
         stopPolling();
@@ -283,7 +287,8 @@ export function usePageComparison(projectId: string, trackedId: string) {
     if (listState.value === "failed") return;
     await loadSelected(true);
     const id = selectedId.value;
-    if (id !== null && positionsState.value === "failed") void loadPositions(id);
+    if (id !== null && positionsState.value === "failed")
+      void loadPositions(id);
   }
 
   /** Writes `?analysis=`; the newest analysis needs none. */
@@ -297,19 +302,22 @@ export function usePageComparison(projectId: string, trackedId: string) {
     await loadSelected();
   }
 
-  /** The whole word list, in place of the first hundred rows. */
-  async function loadAllTerms() {
+  /** The whole word list, in place of the first hundred rows; it is returned too. */
+  async function loadAllTerms(): Promise<
+    PageComparisonDto["derived"]["terms"] | null
+  > {
     const id = comparison.value?.id;
-    if (!id) return;
+    if (!id) return null;
     const full = await $fetch<PageComparisonDto>(`${itemUrl(id)}?terms=all`, {
       headers,
     });
-    if (disposed || comparison.value?.id !== id) return;
+    if (disposed || comparison.value?.id !== id) return null;
     allTermsFor = id;
     comparison.value = {
       ...comparison.value,
       derived: { ...comparison.value.derived, terms: full.derived.terms },
     };
+    return full.derived.terms;
   }
 
   const reloadPositions = async () => {

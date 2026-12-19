@@ -19,8 +19,8 @@ import {
   formatPercentNumber,
   formatPercentValue,
   formatRankChange,
-} from "./detail-format";
-import { localeNumber } from "./locale-tag";
+} from "~~/shared/utils/detail-format";
+import { localeNumber } from "~~/shared/utils/locale-tag";
 import { formatShortDay } from "./rh-chart";
 import { clickRate } from "./detail-trend";
 import { serpFoundRateCaption } from "./serp-found-rate";
@@ -36,7 +36,7 @@ import {
   formatPointDelta,
   formatPositionDelta,
   type DeltaTranslate,
-} from "./rh-delta";
+} from "~~/shared/utils/rh-delta";
 
 export type QueryDetailData = {
   query: string | null;

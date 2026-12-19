@@ -4,7 +4,7 @@ import {
   formatCount,
   formatDateTime,
   formatTimestampDay,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import { displayProjectRelativeUrl } from "~/utils/prototype-format";
 import { sectionState, type SectionState } from "~/utils/section-state";
 import type { AuditRunDto, AuditScheduleDto } from "~~/shared/types/audit";

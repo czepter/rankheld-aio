@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { germanT } from "../test/locale-t";
+import { germanT } from "../../../app/test/locale-t";
 import {
   DASH,
   formatCls,
@@ -11,7 +11,7 @@ import {
   formatReviews,
   formatTtfb,
   orDash,
-} from "./page-comparison-format";
+} from "../page-comparison-format";
 
 describe("page comparison formatters", () => {
   it("prints CLS with two decimals", () => {

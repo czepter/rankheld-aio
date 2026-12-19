@@ -14,7 +14,7 @@ import {
   urlMatchLevel,
 } from "~~/shared/utils/page-comparison-match";
 
-import type { Translate } from "./page-comparison-columns";
+import type { Translate } from "./messages";
 import {
   formatGapValue,
   gapAreaTitleKey,

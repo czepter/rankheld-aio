@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ColumnModel } from "~/utils/page-comparison-columns";
+import type { ColumnModel } from "~~/shared/utils/page-comparison-columns";
 
 defineProps<{ columns: ColumnModel[]; running?: boolean }>();
 </script>

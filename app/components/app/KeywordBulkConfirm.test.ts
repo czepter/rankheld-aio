@@ -19,7 +19,7 @@ import {
 import { uiKit } from "../../test/ui-kit";
 import * as accountTracking from "../../utils/account-tracking";
 import * as bulkChange from "../../utils/bulk-change";
-import * as money from "../../utils/money";
+import * as money from "~~/shared/utils/money";
 
 const ROWS = [
   { active: true, fetchFrequency: "low" as const },
@@ -64,7 +64,7 @@ async function open(
     useMoney,
   };
   const confirm = await loadSfc("app/components/app/PaidActionConfirm.vue", {
-    modules: { "~/utils/money": money },
+    modules: { "~~/shared/utils/money": money },
     globals,
     render: true,
   });

@@ -14,7 +14,7 @@ import {
   formatAveragePosition,
   formatIsoDay,
   urlPath,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 import {
   translatedCountryOptions,
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,

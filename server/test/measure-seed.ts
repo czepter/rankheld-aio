@@ -135,6 +135,14 @@ export async function seedFinishedComparison(seeded?: Seeded) {
       },
     ],
   });
+  await fillComparisonSignals(comparison);
+  return { ...base, comparison };
+}
+
+/** Signals, Lighthouse and score for slots 0 (150 words) and 1 (1200 words): the own page has gaps. */
+export async function fillComparisonSignals(comparison: {
+  pages: { id: number }[];
+}) {
   for (const [page, words] of [
     [comparison.pages[0]!, 150],
     [comparison.pages[1]!, 1200],
@@ -149,5 +157,4 @@ export async function seedFinishedComparison(seeded?: Seeded) {
       })
       .where(eq(pageComparisonPages.id, page.id));
   }
-  return { ...base, comparison };
 }

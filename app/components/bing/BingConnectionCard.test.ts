@@ -68,7 +68,7 @@ beforeAll(async () => {
     },
     modules: {
       "~/composables/useBingStatus": bingStatus,
-      "~/utils/locale-tag": await import("../../utils/locale-tag"),
+      "~~/shared/utils/locale-tag": await import("~~/shared/utils/locale-tag"),
       "~/utils/prototype-format": await import("../../utils/prototype-format"),
       "~/utils/project-syncs-state":
         await import("../../utils/project-syncs-state"),

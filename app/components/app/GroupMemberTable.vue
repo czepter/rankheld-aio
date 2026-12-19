@@ -10,7 +10,7 @@ import {
   formatAveragePosition,
   formatCount,
   formatPercentValue,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 
 /* The members of a group, by clicks until a header says otherwise: a filter, six rows, then all of them. */
 const props = defineProps<{

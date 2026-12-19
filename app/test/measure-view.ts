@@ -30,12 +30,14 @@ const real = {
   "~/utils/measures": () => import("../utils/measures"),
   "~/utils/measure-detail": () => import("../utils/measure-detail"),
   "~/utils/measure-tiles": () => import("../utils/measure-tiles"),
-  "~/utils/detail-format": () => import("../utils/detail-format"),
-  "~/utils/page-comparison-columns": () =>
-    import("../utils/page-comparison-columns"),
-  "~/utils/page-comparison-gaps": () => import("../utils/page-comparison-gaps"),
+  "~~/shared/utils/detail-format": () =>
+    import("~~/shared/utils/detail-format"),
+  "~~/shared/utils/page-comparison-columns": () =>
+    import("~~/shared/utils/page-comparison-columns"),
+  "~~/shared/utils/page-comparison-gaps": () =>
+    import("~~/shared/utils/page-comparison-gaps"),
   "~/utils/prototype-format": () => import("../utils/prototype-format"),
-  "~/utils/rh-delta": () => import("../utils/rh-delta"),
+  "~~/shared/utils/rh-delta": () => import("~~/shared/utils/rh-delta"),
   "~/utils/overview-notes": () => import("../utils/overview-notes"),
   "~~/shared/types/measures": () => import("../../shared/types/measures"),
 } as const;

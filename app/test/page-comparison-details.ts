@@ -8,14 +8,14 @@ import type {
   PageComparisonPageDto,
 } from "../../shared/types/page-comparison";
 import * as backlinksView from "../utils/backlinks-view";
-import * as columns from "../utils/page-comparison-columns";
-import * as detailFormat from "../utils/detail-format";
-import * as format from "../utils/page-comparison-format";
-import * as money from "../utils/money";
-import * as lighthouse from "../utils/page-comparison-lighthouse";
-import * as rows from "../utils/page-comparison-rows";
-import * as rowsDetails from "../utils/page-comparison-rows-details";
-import * as standing from "../utils/page-comparison-standing-view";
+import * as columns from "~~/shared/utils/page-comparison-columns";
+import * as detailFormat from "~~/shared/utils/detail-format";
+import * as format from "~~/shared/utils/page-comparison-format";
+import * as money from "~~/shared/utils/money";
+import * as lighthouse from "~~/shared/utils/page-comparison-lighthouse";
+import * as rows from "~~/shared/utils/page-comparison-rows";
+import * as rowsDetails from "~~/shared/utils/page-comparison-rows-details";
+import * as standing from "~~/shared/utils/page-comparison-standing-view";
 import { useMoney } from "../composables/useMoney";
 import { usePageComparisonBacklinks } from "../composables/usePageComparisonBacklinks";
 import { usePaidAction } from "../composables/usePaidAction";
@@ -59,15 +59,15 @@ export const comparison = (
   }) as unknown as PageComparisonDto;
 
 const modules = {
-  "~/utils/page-comparison-columns": columns,
-  "~/utils/detail-format": detailFormat,
-  "~/utils/page-comparison-format": format,
-  "~/utils/page-comparison-lighthouse": lighthouse,
-  "~/utils/page-comparison-rows": rows,
-  "~/utils/page-comparison-rows-details": rowsDetails,
-  "~/utils/page-comparison-standing-view": standing,
+  "~~/shared/utils/page-comparison-columns": columns,
+  "~~/shared/utils/detail-format": detailFormat,
+  "~~/shared/utils/page-comparison-format": format,
+  "~~/shared/utils/page-comparison-lighthouse": lighthouse,
+  "~~/shared/utils/page-comparison-rows": rows,
+  "~~/shared/utils/page-comparison-rows-details": rowsDetails,
+  "~~/shared/utils/page-comparison-standing-view": standing,
   "~/utils/backlinks-view": backlinksView,
-  "~/utils/money": money,
+  "~~/shared/utils/money": money,
   "~/composables/usePageComparisonBacklinks": { usePageComparisonBacklinks },
   "~/composables/usePaidAction": { usePaidAction },
   "~/composables/useMoney": { useMoney },

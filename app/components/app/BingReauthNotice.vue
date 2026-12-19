@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { localeTag } from "~/utils/locale-tag";
+import { localeTag } from "~~/shared/utils/locale-tag";
 
 /* The banner above a Search Performance page while the Bing access has
    expired. The stored data stays on screen under it. */

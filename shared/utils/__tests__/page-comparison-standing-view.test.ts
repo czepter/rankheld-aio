@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import type { PageComparisonDto } from "../../shared/types/page-comparison";
-import { signalsOf } from "../../shared/utils/__helpers__/page-comparison";
+import type { PageComparisonDto } from "../../types/page-comparison";
+import { signalsOf } from "../__helpers__/page-comparison";
 import {
   BAD_CLASS,
   BEST_CLASS,
   cellTone,
   toneClass,
   valueTone,
-} from "./page-comparison-standing-view";
+} from "../page-comparison-standing-view";
 
 const withWords = (counts: (number | null)[]) =>
   counts.map((count) => ({
@@ -33,7 +33,11 @@ const cmp = (
 
 describe("cellTone", () => {
   const pages = withWords([420, 1840, 1260]);
-  const full = cmp(pages, { mainWordCount: [1] }, { mainWordCount: "behind_both" });
+  const full = cmp(
+    pages,
+    { mainWordCount: [1] },
+    { mainWordCount: "behind_both" },
+  );
 
   it("bolds the best and reddens the own cell behind both", () => {
     expect(cellTone({ cmp: full, key: "mainWordCount", slot: 1 })).toEqual({
@@ -83,12 +87,12 @@ describe("cellTone", () => {
       },
     );
     expect(cellTone({ cmp: view, key: "titleMatch", slot: 0 }).bad).toBe(false);
-    expect(cellTone({ cmp: view, key: "hasMetaDescription", slot: 1 }).best).toBe(
-      false,
-    );
-    expect(cellTone({ cmp: view, key: "hasMetaDescription", slot: 0 }).bad).toBe(
-      true,
-    );
+    expect(
+      cellTone({ cmp: view, key: "hasMetaDescription", slot: 1 }).best,
+    ).toBe(false);
+    expect(
+      cellTone({ cmp: view, key: "hasMetaDescription", slot: 0 }).bad,
+    ).toBe(true);
     expect(cellTone({ cmp: view, key: "urlMatch", slot: 1 })).toEqual({
       best: false,
       bad: false,

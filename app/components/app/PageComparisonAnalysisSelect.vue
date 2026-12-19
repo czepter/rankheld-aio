@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatDateTime } from "~/utils/detail-format";
+import { formatDateTime } from "~~/shared/utils/detail-format";
 import type { PageComparisonListItemDto } from "~~/shared/types/page-comparison";
 
 /* The analyses of this keyword, newest first, as one select. */

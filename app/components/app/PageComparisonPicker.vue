@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Sheet, SheetContent, SheetTitle } from "~/components/ui/sheet";
-import { urlPath } from "~/utils/detail-format";
+import { urlPath } from "~~/shared/utils/detail-format";
 import {
   classifyStartError,
   startErrorText,

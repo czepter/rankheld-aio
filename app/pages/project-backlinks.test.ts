@@ -13,7 +13,7 @@ import { loadSfc, vue as sfc } from "../test/load-sfc";
 import { click, findAll, isDisabled, mount, textOf } from "../test/mount";
 import type { TestNode } from "../test/mount";
 import * as view from "../utils/backlinks-view";
-import * as money from "../utils/money";
+import * as money from "~~/shared/utils/money";
 import * as chart from "../utils/rh-chart";
 import * as figures from "../../shared/utils/backlink-figures";
 import * as flags from "../../shared/utils/backlink-flags";
@@ -309,7 +309,7 @@ async function setup(
       useElementSize: () => ({ width: sfc.ref(520), height: sfc.ref(0) }),
     },
     "~/utils/backlinks-view": view,
-    "~/utils/money": money,
+    "~~/shared/utils/money": money,
     "~/utils/rh-chart": chart,
     "~/composables/useBacklinkExport": exportComposable,
     "~/composables/useBacklinkOverview": overviewComposable,

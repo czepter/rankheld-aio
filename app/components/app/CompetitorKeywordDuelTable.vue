@@ -6,8 +6,8 @@ import {
   DETAIL_TABLE_SCROLL_CLASS,
   formatCount,
   urlPath,
-} from "~/utils/detail-format";
-import { formatCountDelta } from "~/utils/rh-delta";
+} from "~~/shared/utils/detail-format";
+import { formatCountDelta } from "~~/shared/utils/rh-delta";
 
 type Side = {
   position: number | null;

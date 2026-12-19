@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatTimestampDay } from "~/utils/detail-format";
+import { formatTimestampDay } from "~~/shared/utils/detail-format";
 import { findingValueText } from "~~/shared/utils/audit-finding-text";
 import { matchWords, wordMatches } from "~~/shared/utils/target-match";
 import {

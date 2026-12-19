@@ -7,7 +7,7 @@ import {
   type FailedGroups,
   type LighthouseRating,
   type MergedFinding,
-} from "./lighthouse";
+} from "~~/shared/utils/lighthouse";
 import type {
   AuditLighthouseReason,
   AuditLighthouseStatus,

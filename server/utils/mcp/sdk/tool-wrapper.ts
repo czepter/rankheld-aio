@@ -49,7 +49,8 @@ export type McpChildKind =
   | "tracked_keyword"
   | "keyword_query"
   | "page"
-  | "research_search";
+  | "research_search"
+  | "page_comparison";
 
 export type McpToolAccess = {
   /** The input field holding the project cuid, if the tool has one. */

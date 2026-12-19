@@ -7,7 +7,7 @@ import {
   classifyBrand,
   type BrandMatchSpec,
 } from "~~/shared/utils/brand-match";
-import { localeTag } from "./locale-tag";
+import { localeTag } from "~~/shared/utils/locale-tag";
 import { displayProjectRelativeUrl } from "./prototype-format";
 
 export type ChangeTag = "new" | "dropped" | "brand";

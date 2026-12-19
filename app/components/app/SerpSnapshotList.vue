@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { localeDate, localeTag } from "~/utils/locale-tag";
+import { localeDate, localeTag } from "~~/shared/utils/locale-tag";
 import {
   mergeSnapshotRows,
   ownRowIndex,

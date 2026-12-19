@@ -3,7 +3,7 @@ import {
   DETAIL_TABLE_CLASS,
   DETAIL_TABLE_SCROLL_CLASS,
   formatCount,
-} from "~/utils/detail-format";
+} from "~~/shared/utils/detail-format";
 
 const props = defineProps<{
   projectId: string;

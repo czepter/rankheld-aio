@@ -2,7 +2,7 @@
    are out of sight. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import * as format from "../../utils/detail-format";
+import * as format from "~~/shared/utils/detail-format";
 import { germanT } from "../../test/locale-t";
 import { loadSfc, renderToString, vue } from "../../test/load-sfc";
 
@@ -21,7 +21,7 @@ async function setup() {
     hooks[name] = callback;
   };
   const component = (await loadSfc("app/components/app/TableScroll.vue", {
-    modules: { "~/utils/detail-format": format },
+    modules: { "~~/shared/utils/detail-format": format },
     globals: {
       /* A deep ref would wrap the fake element, which it never does to a
          real one. */
@@ -98,7 +98,7 @@ describe("TableScroll", () => {
   it("is a named, focusable region only on overflow", async () => {
     const render = async (overflowing: boolean) => {
       const component = await loadSfc("app/components/app/TableScroll.vue", {
-        modules: { "~/utils/detail-format": format },
+        modules: { "~~/shared/utils/detail-format": format },
         globals: {
           ref: (value: unknown) =>
             vue.ref(value === false ? overflowing : value),

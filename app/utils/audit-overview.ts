@@ -26,14 +26,18 @@ import {
 } from "~~/shared/utils/cwv-limits";
 
 import { SEVERITIES, shortDay } from "./audit-results";
-import { formatCount, formatTimestampDay } from "./detail-format";
+import { formatCount, formatTimestampDay } from "~~/shared/utils/detail-format";
 import {
   formatBytes,
   formatMetric,
   scoreRating,
   type LighthouseRating,
-} from "./lighthouse";
-import { deltaTone, formatCountDelta, type DeltaTone } from "./rh-delta";
+} from "~~/shared/utils/lighthouse";
+import {
+  deltaTone,
+  formatCountDelta,
+  type DeltaTone,
+} from "~~/shared/utils/rh-delta";
 import type { RhSeriesColor } from "./rh-chart";
 
 type Params = Record<string, string | number>;

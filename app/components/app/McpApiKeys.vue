@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DETAIL_TABLE_CLASS } from "~/utils/detail-format";
+import { DETAIL_TABLE_CLASS } from "~~/shared/utils/detail-format";
 import { apiKeyExpiry, apiKeyHintLabel } from "~/utils/mcp-api-keys";
 import type {
   McpApiKey,

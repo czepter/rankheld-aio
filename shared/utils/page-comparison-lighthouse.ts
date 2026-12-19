@@ -22,11 +22,8 @@ const SCORES = new Set<LighthouseMetric>([
   "seo",
 ]);
 
-const bands = (
-  value: number,
-  good: number,
-  fair: number,
-): LightColor => (value <= good ? "g" : value <= fair ? "y" : "r");
+const bands = (value: number, good: number, fair: number): LightColor =>
+  value <= good ? "g" : value <= fair ? "y" : "r";
 
 /** LCP in seconds, CLS as is, TBT in milliseconds. */
 export function lighthouseLight(

@@ -27,6 +27,9 @@ import {
   indexnowUrlState,
   keywordQueries,
   mcpProjectContexts,
+  pageComparisonBacklinkReads,
+  pageComparisonPages,
+  pageComparisons,
   pageInspectionEvents,
   pages,
   performanceAnnotationKeywords,
@@ -38,6 +41,7 @@ import {
   serpKeywords,
   syncEvents,
   trackedKeywords,
+  user,
 } from "#server/db/schema.postgres";
 import {
   makeAnnotation,
@@ -48,6 +52,7 @@ import {
   makeKeywordQuery,
   makeMcpProjectContext,
   makePage,
+  makePageComparison,
   makeProject,
   makeResearchSearch,
   makeSerpKeyword,
@@ -55,6 +60,11 @@ import {
   makeTrackedKeyword,
   makeUser,
 } from "#server/test/factories";
+import {
+  clearProviderRedis,
+  createFakeProvider,
+} from "#server/test/backlinks-fake-provider";
+import { fillComparisonSignals } from "#server/test/measure-seed";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 import {
   ISOLATION_FIXTURES,
@@ -107,7 +117,7 @@ async function seedAnalytics(projectId: number, userId: string, label: string) {
   });
 }
 
-type Tenant = IsolationIds & { name: string; rootUrl: string };
+type Tenant = IsolationIds & { name: string };
 
 export type IsolationWorld = {
   userA: string;
@@ -180,6 +190,28 @@ async function seedProject(userId: string, label: string): Promise<Tenant> {
     },
     label: text,
   });
+  // Finished, so a new comparison for the keyword may start.
+  const comparison = await makePageComparison({
+    projectId: project.id,
+    trackedKeywordId: tracked.id,
+    keyword: text,
+    status: "done",
+    pages: [
+      { slot: 0, url: `${rootUrl}/landing`, status: "done" },
+      {
+        slot: 1,
+        url: `https://rival-${label.toLowerCase()}-one.example/a`,
+        status: "done",
+      },
+      {
+        slot: 2,
+        url: `https://rival-${label.toLowerCase()}-two.example/b`,
+        status: "done",
+      },
+    ],
+  });
+  // Signals on the own page and the first rival, so the comparison has gaps.
+  await fillComparisonSignals(comparison);
   await seedAnalytics(project.id, userId, label);
   await makeSyncEvent({
     projectId: project.id,
@@ -202,6 +234,7 @@ async function seedProject(userId: string, label: string): Promise<Tenant> {
       keyword_query: query.cuid,
       page: page.cuid,
       research_search: researchSearch.cuid,
+      page_comparison: comparison.cuid,
     },
   };
 }
@@ -218,6 +251,18 @@ export async function seedIsolationWorld(): Promise<IsolationWorld> {
     defaultLanguageCode: "de",
   });
   await makeDataforseoLanguage({ languageCode: "de", languageName: "German" });
+  // Backlinks are off until an admin switches them on; the page comparison
+  // backlink tool needs them (its provider is the fake of the matrix).
+  await db.insert(user).values({
+    id: "iso-admin",
+    name: "Isolation admin",
+    email: "iso-admin@example.com",
+    emailVerified: true,
+    role: "admin",
+  });
+  const { updateInstanceSettings } =
+    await import("#server/services/settings/instance-settings");
+  await updateInstanceSettings("iso-admin", { "backlinks.enabled": true });
 
   return {
     userA,
@@ -303,6 +348,18 @@ export async function snapshotRows() {
       .from(mcpProjectContexts)
       .orderBy(asc(mcpProjectContexts.id)),
     syncEvents: await db.select().from(syncEvents).orderBy(asc(syncEvents.id)),
+    pageComparisons: await db
+      .select()
+      .from(pageComparisons)
+      .orderBy(asc(pageComparisons.id)),
+    pageComparisonPages: await db
+      .select()
+      .from(pageComparisonPages)
+      .orderBy(asc(pageComparisonPages.id)),
+    pageComparisonBacklinkReads: await db
+      .select()
+      .from(pageComparisonBacklinkReads)
+      .orderBy(asc(pageComparisonBacklinkReads.id)),
     indexnowKeys: await db
       .select()
       .from(indexnowKeys)
@@ -386,25 +443,34 @@ export function runIsolationMatrix(
         login: process.env.DATAFORSEO_LOGIN,
         password: process.env.DATAFORSEO_PASSWORD,
       };
-      beforeAll(() => {
+      // The backlinks of a comparison are answered by the fake of the
+      // backlink suites; everything else gets an empty answer.
+      const backlinkProvider = createFakeProvider();
+      beforeAll(async () => {
         process.env.DATAFORSEO_LOGIN = "isolation-login";
         process.env.DATAFORSEO_PASSWORD = "isolation-password";
-        setDataForSeoTransport(async () => ({
-          status: 200,
-          json: {
-            status_code: 20000,
-            cost: 0,
-            tasks: [
-              {
-                id: "offline",
-                status_code: 20000,
-                status_message: "Ok.",
-                cost: 0,
-                result: [{ items: [] }],
-              },
-            ],
-          },
-        }));
+        await clearProviderRedis();
+        setDataForSeoTransport(async (request) => {
+          if (new URL(request.url).pathname.includes("/backlinks/")) {
+            return backlinkProvider.transport(request);
+          }
+          return {
+            status: 200,
+            json: {
+              status_code: 20000,
+              cost: 0,
+              tasks: [
+                {
+                  id: "offline",
+                  status_code: 20000,
+                  status_message: "Ok.",
+                  cost: 0,
+                  result: [{ items: [] }],
+                },
+              ],
+            },
+          };
+        });
       });
       afterAll(() => {
         setDataForSeoTransport(null);

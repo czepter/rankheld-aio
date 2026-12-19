@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PageLighthouseView } from "../../utils/lighthouse";
+import type { PageLighthouseView } from "~~/shared/utils/lighthouse";
 import {
   renderPageComponent,
   textOf,
@@ -169,10 +169,11 @@ describe("PageDetailPerformance", () => {
   });
 
   it("sends only admins to the setup of the measuring service", async () => {
-    const off = () => [
-      unmeasured("mobile", { serviceConfigured: false }),
-      unmeasured("desktop", { serviceConfigured: false }),
-    ] as const;
+    const off = () =>
+      [
+        unmeasured("mobile", { serviceConfigured: false }),
+        unmeasured("desktop", { serviceConfigured: false }),
+      ] as const;
     for (const path of [
       "app/components/app/PageDetailPerformance.vue",
       "app/components/app/PageDetailPerformanceSummary.vue",

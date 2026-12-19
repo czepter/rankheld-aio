@@ -8,12 +8,12 @@ import {
   type MeasureStatus,
 } from "~~/shared/types/measures";
 
-import { formatCountDelta } from "./rh-delta";
+import { formatCountDelta } from "~~/shared/utils/rh-delta";
 import { keywordNoteKey } from "./keyword-detail-match";
 import { shiftIsoDay } from "./iso-day";
-import { percentSign } from "./locale-tag";
+import { percentSign } from "~~/shared/utils/locale-tag";
 import { normalizePageUrl } from "./project-page-paths";
-import { timestampIsoDay } from "./detail-format";
+import { timestampIsoDay } from "~~/shared/utils/detail-format";
 import { displayProjectRelativeUrl } from "./prototype-format";
 
 /** `open` is the default: everything that still needs doing. */

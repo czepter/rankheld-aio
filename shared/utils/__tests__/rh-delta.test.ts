@@ -6,8 +6,8 @@ import {
   formatPercentDelta,
   formatPointDelta,
   formatPositionDelta,
-} from "./rh-delta";
-import { englishT, germanT } from "../test/locale-t";
+} from "../rh-delta";
+import { englishT, germanT } from "../../../app/test/locale-t";
 
 describe("deltaTone", () => {
   it("paints a rise as better by default and a fall as worse", () => {

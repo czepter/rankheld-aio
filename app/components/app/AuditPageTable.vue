@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { statusTone } from "~/utils/audit-model";
-import { formatCount } from "~/utils/detail-format";
+import { formatCount } from "~~/shared/utils/detail-format";
 import { displayProjectRelativeUrl } from "~/utils/prototype-format";
 import type { AuditPageDto } from "~~/shared/types/audit";
 

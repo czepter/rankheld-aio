@@ -16,7 +16,11 @@ import { shiftIsoDay } from "./iso-day";
 import { serpBasis, serpTrackingKpis } from "./overview-kpis";
 import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
 import { displayProjectRelativeUrl } from "./prototype-format";
-import { deltaTone, formatCountDelta, formatPointDelta } from "./rh-delta";
+import {
+  deltaTone,
+  formatCountDelta,
+  formatPointDelta,
+} from "~~/shared/utils/rh-delta";
 import { dailySeries, formatShortDay, type RhSeriesColor } from "./rh-chart";
 import { serpFeatureLabel } from "./serp-feature-labels";
 import { blankKpi, type SectionKpi, type SectionState } from "./section-state";

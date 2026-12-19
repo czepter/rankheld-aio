@@ -9,8 +9,8 @@ import {
   formatPointDelta,
   type DeltaTone,
   type DeltaTranslate,
-} from "./rh-delta";
-import { localeTag } from "./locale-tag";
+} from "~~/shared/utils/rh-delta";
+import { localeTag } from "~~/shared/utils/locale-tag";
 import { listDays } from "./rh-chart";
 
 export type ApiError = {

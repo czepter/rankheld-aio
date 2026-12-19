@@ -6,7 +6,7 @@ import {
   type PageSort,
   type PagesView,
 } from "~/utils/audit-results";
-import { formatCount } from "~/utils/detail-format";
+import { formatCount } from "~~/shared/utils/detail-format";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { displayProjectRelativeUrl } from "~/utils/prototype-format";
 import type {

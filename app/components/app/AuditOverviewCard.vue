@@ -34,8 +34,8 @@ import {
   DETAIL_TABLE_CLASS,
   DETAIL_TABLE_SCROLL_CLASS,
   formatCount,
-} from "~/utils/detail-format";
-import { DELTA_TONE_CLASS } from "~/utils/rh-delta";
+} from "~~/shared/utils/detail-format";
+import { DELTA_TONE_CLASS } from "~~/shared/utils/rh-delta";
 import type { AuditCheckList, AuditRunDto } from "~~/shared/types/audit";
 import type { LighthouseDevice } from "~~/shared/types/lighthouse";
 

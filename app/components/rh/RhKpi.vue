@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { kpiPickClass } from "~/utils/kpi-select";
-import { DELTA_TONE_CLASS, type DeltaTone } from "~/utils/rh-delta";
+import { DELTA_TONE_CLASS, type DeltaTone } from "~~/shared/utils/rh-delta";
 
 const props = withDefaults(
   defineProps<{

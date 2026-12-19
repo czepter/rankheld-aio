@@ -3,9 +3,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as dayModel from "../../utils/day-detail-model";
-import * as format from "../../utils/detail-format";
+import * as format from "~~/shared/utils/detail-format";
 import * as queryLabels from "../../utils/query-label";
-import * as delta from "../../utils/rh-delta";
+import * as delta from "~~/shared/utils/rh-delta";
 import * as prototypeFormat from "../../utils/prototype-format";
 import * as queryPaths from "../../../shared/utils/project-keyword-query-paths";
 import { englishT, germanT } from "../../test/locale-t";
@@ -22,9 +22,9 @@ async function render(
   const component = await loadSfc(`app/components/app/${name}.vue`, {
     modules: {
       "~/utils/day-detail-model": dayModel,
-      "~/utils/detail-format": format,
+      "~~/shared/utils/detail-format": format,
       "~/utils/query-label": queryLabels,
-      "~/utils/rh-delta": delta,
+      "~~/shared/utils/rh-delta": delta,
       "~/utils/prototype-format": prototypeFormat,
       "~~/shared/utils/project-keyword-query-paths": queryPaths,
     },

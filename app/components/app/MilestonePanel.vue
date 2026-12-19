@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatCount, formatIsoDay } from "~/utils/detail-format";
+import { formatCount, formatIsoDay } from "~~/shared/utils/detail-format";
 import { formatShortDay } from "~/utils/rh-chart";
 import type { MilestoneTrack } from "~~/shared/types/milestones";
 import {
