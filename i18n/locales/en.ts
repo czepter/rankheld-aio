@@ -222,6 +222,11 @@ export default {
       revoke: "Revoke",
       revoked: "Access revoked",
       revokeFailed: "Revoking failed",
+      editScopes: "Edit permissions",
+      scopesTitle: "Permissions of {name}",
+      saveScopes: "Save",
+      scopesSaved: "Permissions saved",
+      scopesSaveFailed: "The permissions could not be saved.",
       apiKeys: {
         title: "API keys",
         create: "Create key",
