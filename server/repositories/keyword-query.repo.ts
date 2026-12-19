@@ -329,3 +329,47 @@ export async function listByTargetPageIds(
 
   return rows.map((row) => ({ pageId: row.pageId!, query: row.query }));
 }
+
+const FIRST_SEEN_LOOKUP_CHUNK = 1000;
+
+/**
+ * First seen date per normalized query, for the given queries only (the
+ * synthetic "unassigned" row is left out). Queries the project does not know
+ * are absent.
+ */
+export async function firstSeenByNormalizedQueries(
+  projectId: number,
+  normalizedQueries: readonly string[],
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  for (
+    let start = 0;
+    start < normalizedQueries.length;
+    start += FIRST_SEEN_LOOKUP_CHUNK
+  ) {
+    const chunk = normalizedQueries.slice(
+      start,
+      start + FIRST_SEEN_LOOKUP_CHUNK,
+    );
+    const rows = await db
+      .select({
+        query: keywordQueries.normalizedQuery,
+        first: keywordQueries.firstSeenDate,
+      })
+      .from(keywordQueries)
+      .where(
+        and(
+          eq(keywordQueries.projectId, projectId),
+          ne(
+            keywordQueries.normalizedQuery,
+            UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+          ),
+          inArray(keywordQueries.normalizedQuery, chunk),
+        ),
+      );
+    for (const row of rows) {
+      if (row.first) result.set(row.query, String(row.first));
+    }
+  }
+  return result;
+}

@@ -12,7 +12,7 @@ describe("property overview layout", () => {
     const template = page().slice(page().indexOf("<template>"));
     const order = [
       "<RhPageHeader",
-      'title="Search Console"',
+      'title="Search Performance"',
       'title="SERP Tracking"',
       'title="OnPage"',
       "Aufschlüsselung",

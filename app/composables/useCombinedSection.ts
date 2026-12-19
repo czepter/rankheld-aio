@@ -1,16 +1,17 @@
 import { toValue, type MaybeRefOrGetter } from "vue";
 
 /**
- * One Bing read of a Search Performance page. It asks only while `enabled` is
- * true, so a page on the Google source (or a project without a Bing site)
- * sends no Bing request at all.
+ * One read of the combined Search Performance lists
+ * (`/api/projects/:id/search-performance/<resource>`). It asks only while
+ * `enabled` is true, so a page on the Google source (or a project without a
+ * Bing site) sends no request besides its Google ones.
  *
  * The result is the one of `useAsyncData` and is read in the browser: the Bing
  * status that decides `enabled` is not known on the server. A failed request
  * leaves `error` set and never throws, so a page can fall back to its Google
  * view.
  */
-export function useBingSection<T>(
+export function useCombinedSection<T>(
   projectId: string,
   resource: string,
   query: MaybeRefOrGetter<string> = "",
@@ -18,7 +19,7 @@ export function useBingSection<T>(
 ) {
   const key = computed(
     () =>
-      `section:${projectId}:bing/${resource}?${toValue(enabled) ? toValue(query) : "off"}`,
+      `section:${projectId}:search-performance/${resource}?${toValue(enabled) ? toValue(query) : "off"}`,
   );
 
   return useAsyncData(
@@ -27,7 +28,7 @@ export function useBingSection<T>(
       if (!toValue(enabled)) return null;
       const search = toValue(query);
       return await $fetch<T>(
-        `/api/projects/${encodeURIComponent(projectId)}/bing/${resource}${search ? `?${search}` : ""}`,
+        `/api/projects/${encodeURIComponent(projectId)}/search-performance/${resource}${search ? `?${search}` : ""}`,
       );
     },
     { server: false, lazy: true, default: () => null as T | null },

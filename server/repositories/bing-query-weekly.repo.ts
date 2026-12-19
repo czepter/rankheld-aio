@@ -220,3 +220,138 @@ export async function coverage(
     lastPeriod: row?.lastPeriod ?? null,
   };
 }
+
+export type BingQueryKeyStatRow = {
+  key: string;
+  clicks: number;
+  impressions: number;
+  /** Smallest weekly impression position; null when Bing sent none. */
+  bestPosition: number | null;
+  impressionPosition: number | null;
+};
+
+/**
+ * Every key of the weeks in range with its sums, best weekly position and
+ * impression position, for the combined Search Performance counts. Bing sends
+ * a bounded top list per week, so reading all keys stays small.
+ */
+export async function keyStats(
+  siteId: number,
+  from: string,
+  to: string,
+): Promise<BingQueryKeyStatRow[]> {
+  const agg = weeklyAggregateFragments(bingQueryWeekly);
+  const rows = await db
+    .select({
+      key: bingQueryWeekly.query,
+      clicks: agg.clicks,
+      impressions: agg.impressions,
+      impressionPosition: agg.impressionPosition,
+      bestPosition: sql<
+        number | null
+      >`(min(${bingQueryWeekly.avgImpressionPosition}) filter (where ${bingQueryWeekly.avgImpressionPosition} > 0))::float8`,
+    })
+    .from(bingQueryWeekly)
+    .where(
+      and(
+        eq(bingQueryWeekly.projectBingSiteId, siteId),
+        gte(bingQueryWeekly.periodDate, from),
+        lte(bingQueryWeekly.periodDate, to),
+      ),
+    )
+    .groupBy(bingQueryWeekly.query);
+  return rows.map((row) => ({
+    ...row,
+    impressionPosition: numberOrNull(row.impressionPosition),
+    bestPosition: numberOrNull(row.bestPosition),
+  }));
+}
+
+export type BingQueryWeeklyKeyRow = {
+  anchor: string;
+  key: string;
+  position: number;
+  impressions: number;
+};
+
+/** Rows with a position, one per (week, key), for the weekly counts. */
+export async function weeklyKeyRows(
+  siteId: number,
+  from: string,
+  to: string,
+): Promise<BingQueryWeeklyKeyRow[]> {
+  const rows = await db
+    .select({
+      anchor: sql<string>`${bingQueryWeekly.periodDate}::text`,
+      key: bingQueryWeekly.query,
+      position: bingQueryWeekly.avgImpressionPosition,
+      impressions: bingQueryWeekly.impressions,
+    })
+    .from(bingQueryWeekly)
+    .where(
+      and(
+        eq(bingQueryWeekly.projectBingSiteId, siteId),
+        gte(bingQueryWeekly.periodDate, from),
+        lte(bingQueryWeekly.periodDate, to),
+        sql`${bingQueryWeekly.avgImpressionPosition} > 0`,
+      ),
+    );
+  return rows.map((row) => ({
+    anchor: row.anchor,
+    key: row.key,
+    position: Number(row.position),
+    impressions: row.impressions,
+  }));
+}
+
+/** First week anchor of every key, all time. */
+export async function firstPeriodsAll(
+  siteId: number,
+): Promise<Map<string, string>> {
+  const rows = await db
+    .select({
+      key: bingQueryWeekly.query,
+      first: sql<string>`min(${bingQueryWeekly.periodDate})::text`,
+    })
+    .from(bingQueryWeekly)
+    .where(eq(bingQueryWeekly.projectBingSiteId, siteId))
+    .groupBy(bingQueryWeekly.query);
+  return new Map(rows.map((row) => [row.key, row.first]));
+}
+
+export type BingPeriodTotalsRow = {
+  anchor: string;
+  clicks: number;
+  impressions: number;
+  impressionPosition: number | null;
+};
+
+/** Sums and impression position of all query rows, per week in range. */
+export async function periodTotals(
+  siteId: number,
+  from: string,
+  to: string,
+): Promise<BingPeriodTotalsRow[]> {
+  const agg = weeklyAggregateFragments(bingQueryWeekly);
+  const rows = await db
+    .select({
+      anchor: sql<string>`${bingQueryWeekly.periodDate}::text`,
+      clicks: agg.clicks,
+      impressions: agg.impressions,
+      impressionPosition: agg.impressionPosition,
+    })
+    .from(bingQueryWeekly)
+    .where(
+      and(
+        eq(bingQueryWeekly.projectBingSiteId, siteId),
+        gte(bingQueryWeekly.periodDate, from),
+        lte(bingQueryWeekly.periodDate, to),
+      ),
+    )
+    .groupBy(bingQueryWeekly.periodDate)
+    .orderBy(asc(bingQueryWeekly.periodDate));
+  return rows.map((row) => ({
+    ...row,
+    impressionPosition: numberOrNull(row.impressionPosition),
+  }));
+}

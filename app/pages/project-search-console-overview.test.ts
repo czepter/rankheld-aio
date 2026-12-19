@@ -15,7 +15,7 @@ import * as rhChart from "../utils/rh-chart";
 import * as rhDelta from "../utils/rh-delta";
 import * as changesUtils from "../utils/search-console-changes";
 import * as section from "../utils/search-console-section";
-import * as performanceView from "../utils/search-performance-view";
+import * as performanceOverview from "../utils/search-performance-overview";
 import * as sectionStateUtils from "../utils/section-state";
 import * as strikingFilters from "../utils/striking-distance-filters";
 import * as brandMatch from "../../shared/utils/brand-match";
@@ -29,7 +29,7 @@ const source = readFileSync(pagePath, "utf8");
 
 const modules = {
   "~/utils/bing-section": bingSection,
-  "~/utils/search-performance-view": performanceView,
+  "~/utils/search-performance-overview": performanceOverview,
   "~/utils/brand-split": brandSplit,
   "~/utils/country-article": countryArticle,
   "~/utils/gsc-period": gscPeriod,
@@ -185,7 +185,7 @@ const stub =
       slots.default?.() as never,
     ]);
 
-/** A Bing site is connected; `answer` is what `bing/overview` says. */
+/** A Bing site is connected; `answer` is what `search-performance/overview` says. */
 type BingCase = { answer?: unknown; failed?: boolean };
 
 async function renderPage({
@@ -231,17 +231,20 @@ async function renderPage({
         status: vue.ref(null),
       };
     },
-    useBingSection: (
+    useSearchPerformanceOverview: (
       _project: string,
-      resource: string,
+      chosen: { value: string | null },
       search?: { value: string },
-      enabled?: { value: boolean },
     ) => {
-      if (enabled?.value) {
-        requests.push(`bing/${resource}?${search?.value ?? ""}`);
+      if (chosen.value) {
+        requests.push(
+          `search-performance/overview?source=${chosen.value}&${search?.value ?? ""}`,
+        );
       }
       return {
-        data: vue.ref(bing?.failed ? null : (bing?.answer ?? null)),
+        data: vue.ref(
+          bing?.failed || !chosen.value ? null : (bing?.answer ?? null),
+        ),
         status: vue.ref(bing?.failed ? "error" : "success"),
         error: vue.ref(bing?.failed ? new Error("x") : null),
       };
@@ -324,6 +327,19 @@ async function renderPage({
       ]),
   );
   app.component("RhLineChart", stub("chart", "summary"));
+  app.component(
+    "RhStackedBarChart",
+    (props: {
+      categories: { values: number[] | null }[];
+      series: { key: string }[];
+    }) =>
+      vue.h("stacked", {
+        "data-series": props.series.map((entry) => entry.key).join(","),
+        "data-totals": props.categories
+          .map((entry) => (entry.values ?? []).join("+"))
+          .join(";"),
+      }),
+  );
   app.component("AppFilterSelect", stub("select-stub", "label"));
   app.component("AppSourceSwitch", (props: { available?: boolean }) =>
     props.available ? vue.h("source-switch") : null,
@@ -341,7 +357,6 @@ async function renderPage({
         slots.note?.() as never,
       ]),
   );
-  app.component("AppSearchPerformanceDuoKpi", stub("duo", "label"));
   app.component("Switch", stub("switch-stub"));
   return { html: await renderToString(app), requests };
 }
@@ -597,119 +612,199 @@ describe("Search Console overview", () => {
   });
 });
 
-const bingRow = (id: string, query: string, clicks: number) => ({
-  id,
-  query,
+const day = (date: string, clicks: number, impressions: number) => ({
+  date,
   clicks,
-  impressions: clicks * 10,
-  ctr: 4.2,
-  position: 3.1,
-  clickPosition: 2.9,
-  change: null,
-  firstSeenDate: null,
-  lastSeenDate: null,
-  isNew: false,
+  impressions,
+  ctr: impressions > 0 ? clicks / impressions : 0,
+  position: 0,
+  keywordsTop1: 0,
+  keywordsTop3: 0,
+  keywordsTop10: 0,
+  pagesTop10: 0,
+  newKeywords: 0,
+  newPages: 0,
 });
 
-const bingOverview = (patch: Record<string, unknown> = {}) => ({
-  connected: true,
-  reauthRequired: false,
-  bingExcludedReason: null,
+/** What `search-performance/overview` answers for `bing` and `all`. */
+const performance = (
+  sourceName: "bing" | "all",
+  patch: Record<string, unknown> = {},
+) => ({
+  ...overview(sourceName === "bing" ? [day("2026-12-01", 4, 150)] : []),
   projectCuid: "c1",
   startDate: "2026-11-01",
   endDate: "2026-12-01",
   compare: "previous",
-  granularity: { totals: "day", lists: "week" },
-  weeks: { from: "2026-11-02", to: "2026-11-29", droppedPartial: 0 },
-  totalClicks: 118,
-  totalImpressions: 5940,
-  avgCtr: 0.0199,
-  avgPosition: 11.9,
-  clicksDeltaPercent: 6,
-  impressionsDeltaPercent: 4,
-  ctrDeltaPoints: 0,
-  positionDelta: -0.3,
-  trend: [{ date: "2026-12-01", clicks: 4, impressions: 150 }],
-  topQueries: [bingRow("b1", "nur bei bing", 21)],
-  topPages: [
+  source: sourceName,
+  anonymizedQueryClicks: 0,
+  unattributedPageClicks: 0,
+  queryClicks: 0,
+  topQueries: [
     {
-      ...bingRow("https://beispiel.de/preise/", "", 31),
-      url: "https://beispiel.de/preise/",
-      pageId: "p",
-      title: null,
-      firstSeenDate: null,
-      lastSeenDate: null,
+      id: "q1",
+      query: "nur bei bing",
+      clicks: 21,
+      impressions: 210,
+      ctr: 0.1,
+      position: 3.1,
+      change: null,
     },
   ],
-  crawl: {
-    date: "2026-12-01",
-    crawledPages: 1318,
-    inIndex: 1202,
-    crawlErrors: 7,
-    inLinks: null,
+  topPages: [
+    {
+      id: "p",
+      url: "https://beispiel.de/preise/",
+      clicks: 297,
+      impressions: 2000,
+      ctr: 0.1,
+      position: 5.9,
+      change: 0,
+    },
+  ],
+  ...(sourceName === "all"
+    ? {
+        trend: [day("2026-12-01", 104, 2150)],
+        trendBySource: {
+          google: [day("2026-12-01", 100, 2000)],
+          bing: [day("2026-12-01", 4, 150)],
+        },
+      }
+    : {}),
+  trendWeekly: [
+    { ...day("2026-11-02", 50, 900), position: 8, keywordsTop10: 3 },
+    { ...day("2026-11-09", 54, 1250), position: 7, keywordsTop10: 4 },
+  ],
+  bing: {
+    connected: true,
+    reauthRequired: false,
+    bingExcludedReason: null,
+    weeks: { from: "2026-11-02", to: "2026-11-29", droppedPartial: 0 },
   },
-  linkTotal: 342,
   ...patch,
 });
 
+const TILES = [
+  "Klicks",
+  "Impressionen",
+  "CTR",
+  "Ø Position",
+  "Suchanfragen in den Top 10",
+  "Keywords gesamt",
+  "Keywords Top 1",
+  "Keywords Top 3",
+  "Seiten gesamt",
+  "Seiten Top 10",
+  "Neue Keywords",
+  "Neue Seiten",
+];
+
 describe("Search Performance overview with Bing", () => {
-  it("asks Bing nothing and shows no switch without a Bing site", async () => {
+  it("asks for nothing of Bing and shows no switch without a Bing site", async () => {
     const { html, requests } = await renderPage();
 
-    expect(requests.some((request) => request.startsWith("bing/"))).toBe(false);
+    expect(
+      requests.some((request) => request.startsWith("search-performance/")),
+    ).toBe(false);
     expect(html).not.toContain("<source-switch");
     expect(html).toContain("Search Performance");
   });
 
-  it("asks Bing for the same period and country", async () => {
+  it("asks for the same period and country with the chosen source", async () => {
     const { requests } = await renderPage({
-      bing: { answer: bingOverview() },
+      bing: { answer: performance("all") },
     });
 
     const range = gscPeriod.gscPeriodRange("28d");
-    const asked = requests.find((request) => request.startsWith("bing/"));
-    expect(asked).toContain("bing/overview?");
+    const asked = requests.find((request) =>
+      request.startsWith("search-performance/overview"),
+    );
+    expect(asked).toContain("source=all");
     expect(asked).toContain(`startDate=${range.startDate}`);
     expect(asked).toContain("country=all");
   });
 
-  it("both: sums clicks, splits them, keeps rate and position per source", async () => {
-    const { html } = await renderPage({ bing: { answer: bingOverview() } });
+  it.each([
+    ["google", undefined],
+    ["bing", performance("bing")],
+    ["all", performance("all")],
+  ] as const)(
+    "%s: the same two strips and the same blocks, no source labels",
+    async (name, answer) => {
+      const { html } = await renderPage({
+        query: { source: name },
+        bing: { answer },
+      });
 
-    expect(html).toContain("<source-switch");
-    /* 6420 Google clicks plus 118 Bing clicks, with the split under it. */
-    expect(html).toContain("6.538");
-    expect(html).toContain("6.420");
-    expect(html).toContain("118");
-    /* One cell per source for CTR and position, never one for both. */
-    expect(html.match(/<duo>/g)?.length).toBe(2);
-    /* Crawl figures of Bing, Google's own lists stay. */
-    expect(html).toContain("Gecrawlte Seiten");
-    expect(html).toContain("1.318");
-    expect(html).toContain("Größte Veränderungen");
-    expect(html).toContain("Chancen");
-  });
+      ordered(html, [...TILES]);
+      ordered(html, ["Klicks pro Tag", "Top-Seiten"]);
+      /* No source sections, no per-source rows, no crawl strip. */
+      expect(html).not.toContain("<chip");
+      expect(html).not.toContain("<duo");
+      expect(html).not.toContain("Gecrawlte Seiten");
+    },
+  );
 
-  it("both: puts Bing's clicks beside Google's on the top pages", async () => {
-    const { html } = await renderPage({ bing: { answer: bingOverview() } });
-
-    ordered(html, ["Top-Seiten", "266", ">31<"]);
-  });
-
-  it("bing: shows Bing's figures and none of Google's analyses", async () => {
+  it("all: stacks Google and Bing clicks per day", async () => {
     const { html } = await renderPage({
-      query: { source: "bing" },
-      bing: { answer: bingOverview() },
+      query: { source: "all" },
+      bing: { answer: performance("all") },
     });
 
-    expect(html).toContain("nur bei bing");
-    expect(html).toContain("118");
-    expect(html).toContain("wöchentlich");
-    expect(html).not.toContain("Größte Veränderungen");
-    expect(html).not.toContain("Chancen");
-    expect(html).not.toContain("Klicks nach Position");
-    expect(html).not.toContain("Keywords gesamt");
+    expect(html).toContain('data-series="google,bing"');
+    expect(html).toContain("100+4");
+    expect(html).toContain("data-stacked-legend");
+    expect(html).toContain("Google");
+    expect(html).toContain("Bing");
+    expect(html).not.toContain("<chart");
   });
+
+  it("google and bing draw one line of clicks, no stack", async () => {
+    for (const [name, answer] of [
+      ["google", undefined],
+      ["bing", performance("bing")],
+    ] as const) {
+      const { html } = await renderPage({
+        query: { source: name },
+        bing: { answer },
+      });
+      expect(html).toContain("<chart");
+      expect(html).not.toContain("<stacked");
+    }
+  });
+
+  it("names the Bing weeks once when Bing is in, never for Google", async () => {
+    for (const name of ["bing", "all"] as const) {
+      const { html } = await renderPage({
+        query: { source: name },
+        bing: { answer: performance(name) },
+      });
+      expect(html.match(/Bing-Wochen/g)?.length).toBe(1);
+    }
+    const { html } = await renderPage({ query: { source: "google" } });
+    expect(html).not.toContain("Bing-Wochen");
+  });
+
+  it.each(["bing", "all"] as const)(
+    "%s: the same blocks in the same order as Google",
+    async (name) => {
+      const { html } = await renderPage({
+        query: { source: name },
+        bing: { answer: performance(name) },
+      });
+
+      ordered(html, [
+        "Größte Veränderungen",
+        "Klicks nach Position",
+        "Top-Seiten",
+        "297",
+        "Chancen",
+      ]);
+      expect(html).toContain("Marke");
+      expect(html).not.toContain("Top-Suchanfragen");
+      expect(html).not.toContain("nur bei bing");
+    },
+  );
 
   it("falls back to the Google view with a notice when Bing fails", async () => {
     const { html } = await renderPage({ bing: { failed: true } });
@@ -717,22 +812,34 @@ describe("Search Performance overview with Bing", () => {
     expect(html).toContain("Bing-Daten konnten nicht geladen werden.");
     expect(html).toContain("Größte Veränderungen");
     expect(html).toContain("Keywords gesamt");
-    expect(html).not.toContain("Gecrawlte Seiten");
+    expect(html).not.toContain("<stacked");
   });
 
-  it("hides the Bing blocks and says why while a country filter is on", async () => {
+  it("falls back to Google when the server answers with Google figures", async () => {
+    const { html } = await renderPage({
+      bing: { answer: { ...performance("all"), source: "google" } },
+    });
+
+    expect(html).toContain("Größte Veränderungen");
+    expect(html).not.toContain("<stacked");
+  });
+
+  it("says why Bing is missing while a country filter is on", async () => {
     const { html } = await renderPage({
       bing: {
-        answer: {
-          connected: true,
-          reauthRequired: false,
-          bingExcludedReason: "country_filter",
-        },
+        answer: performance("all", {
+          source: "google",
+          bing: {
+            connected: true,
+            reauthRequired: false,
+            bingExcludedReason: "country_filter",
+            weeks: { from: null, to: null, droppedPartial: 0 },
+          },
+        }),
       },
     });
 
     expect(html).toContain("Bing kennt kein Land");
-    expect(html).not.toContain("Gecrawlte Seiten");
     expect(html).toContain("Keywords gesamt");
   });
 });

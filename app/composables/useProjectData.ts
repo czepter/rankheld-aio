@@ -68,6 +68,8 @@ export type QueryRow = {
   isSynthetic?: boolean;
   /** First seen inside the requested period, with data from before it. */
   isNew?: boolean;
+  /** Only Bing reports it: the weekly Bing history is its detail page. */
+  bingOnly?: boolean;
 };
 
 export type ProjectPageListItem = {

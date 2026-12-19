@@ -8,10 +8,14 @@ import {
   onpageCardState,
   comparedPeriods,
   OVERVIEW_LOAD_ERROR,
-  searchConsoleKpis,
   serpCardState,
   type OnpageOverview,
 } from "~/utils/overview-kpis";
+import {
+  cardAnswer,
+  cardSource,
+  performanceCardKpis,
+} from "~/utils/search-performance-overview";
 import { presentMover, splitMovers } from "~/utils/overview-movers";
 import { noteKindLabel } from "~/utils/note-kind";
 import { clicksAfter, type NoteTimeline } from "~/utils/notes-timeline";
@@ -135,7 +139,38 @@ const openDay = (date: string) => {
 
 /* ── Source cards ──────────────────────────────────────────────────────── */
 
+/* Bing joins the card in the browser, so the first paint never waits for it.
+   A failed request leaves the Google figures. */
+const { data: bingStatus } = useBingStatus(projectId);
+const bingCardSource = computed(() =>
+  cardSource({
+    bing: bingStatus.value,
+    gscConnected: freshness.value.gscConnected,
+  }),
+);
+const { data: bingCard, error: bingCardError } = useSearchPerformanceOverview(
+  projectId,
+  bingCardSource,
+  windowQuery(windows.gsc),
+);
+const cardData = computed(() =>
+  cardAnswer({
+    source: bingCardSource.value,
+    answer: bingCard.value,
+    failed: Boolean(bingCardError.value),
+  }),
+);
+
 const searchConsoleCard = computed(() => {
+  const mixed = cardData.value;
+  if (mixed) {
+    return mixed.trend.length === 0
+      ? { kpis: [], empty: "Keine Daten." }
+      : {
+          kpis: performanceCardKpis(t, mixed, windows.gsc),
+          empty: null,
+        };
+  }
   if (!freshness.value.gscConnected) {
     return { kpis: [], empty: "Search Console nicht verbunden." };
   }
@@ -148,10 +183,7 @@ const searchConsoleCard = computed(() => {
     };
   }
   return {
-    kpis: searchConsoleKpis(t, data, {
-      trend: data.trend,
-      window: windows.gsc,
-    }),
+    kpis: performanceCardKpis(t, data, windows.gsc),
     empty: null,
   };
 });
@@ -254,7 +286,10 @@ const MOVERS_BASIS = `${formatDayRange(
       />
 
       <div class="grid grid-cols-1 gap-[22px] xl:grid-cols-3">
-        <RhCard title="Search Console" :subtitle="comparedPeriods(windows.gsc)">
+        <RhCard
+          title="Search Performance"
+          :subtitle="comparedPeriods(windows.gsc)"
+        >
           <template #actions>
             <NuxtLink
               :to="performancePath('/search-console')"
