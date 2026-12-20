@@ -47,6 +47,10 @@ import {
 } from "./templates/auditWorsened";
 import { domainAlert, type DomainAlertProps } from "./templates/domainAlert";
 import { spendLimit, type SpendLimitProps } from "./templates/spendLimit";
+import {
+  projectInvitation,
+  type ProjectInvitationProps,
+} from "./templates/projectInvitation";
 import { emailStrings, type EmailLocale } from "./i18n";
 import { componentLogger } from "#server/infra/logger";
 
@@ -99,6 +103,10 @@ type TemplateMap = {
     props: SpendLimitProps;
     subjectKey: "spendLimit";
   };
+  ProjectInvitation: {
+    props: ProjectInvitationProps;
+    subjectKey: "projectInvitation";
+  };
 };
 
 type TemplateName = keyof TemplateMap;
@@ -121,6 +129,7 @@ const renderers: {
   AuditWorsened: auditWorsened,
   DomainAlert: domainAlert,
   SpendLimit: spendLimit,
+  ProjectInvitation: projectInvitation,
 };
 
 const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
@@ -137,6 +146,7 @@ const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
   AuditWorsened: "auditWorsened",
   DomainAlert: "domainAlert",
   SpendLimit: "spendLimit",
+  ProjectInvitation: "projectInvitation",
 };
 
 let cachedTransporter: Transporter | null = null;
