@@ -9,7 +9,7 @@ import type { Actor } from "#server/services/context";
  * Who calls, for which project, for which feature.
  *
  * A user actor (a userId) needs a `projectCuid`; the project is resolved through
- * `requireOwnedProject`. A system actor passes `asSystem("<reason>")` and may
+ * `requireProjectAccess`. A system actor passes `asSystem("<reason>")` and may
  * pass `null` for account-level work that belongs to no project.
  */
 export type ProviderCallContext = {

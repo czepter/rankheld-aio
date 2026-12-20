@@ -1,5 +1,5 @@
 import type { Actor } from "#server/services/context";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   domainKeywordsTable,
   type DomainKeywordExportRow,
@@ -61,7 +61,11 @@ export async function exportDomainTable(
   total: number;
   truncated: boolean;
 }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const pages = [...new Set(input.pages)].slice(0, MAX_EXPORT_PAGES);
   const loaded = await loadCachedDomainPages(
     actor,

@@ -2,7 +2,7 @@ import * as bingConnectionRepo from "#server/repositories/bing-connection.repo";
 import * as bingSiteRepo from "#server/repositories/bing-site.repo";
 import { BingClientError } from "#server/services/bing/errors";
 import { ServiceError } from "#server/services/errors";
-import { findOwnedProjectOrNull } from "#server/services/projects/ownership";
+import { findProjectAccessOrNull } from "#server/services/projects/access";
 import { matchBingSite } from "#server/utils/bing-site-match";
 
 import { createBingTransportForConnection } from "./token";
@@ -77,7 +77,11 @@ export async function listBingConnectionSites(
 
   let suggestedSiteUrl: string | null = null;
   if (projectCuid) {
-    const project = await findOwnedProjectOrNull(userId, projectCuid);
+    const project = await findProjectAccessOrNull(
+      userId,
+      projectCuid,
+      "google.connect",
+    );
     if (project?.rootUrl) {
       suggestedSiteUrl = matchBingSite(sites, project.rootUrl)?.siteUrl ?? null;
     }

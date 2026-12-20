@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import { createTrackedKeywords } from "#server/services/serp/keyword-units";
 import { assertAddKeywordsAffordable } from "#server/services/serp/add-spend";
@@ -36,9 +36,10 @@ export default defineEventHandler(
     const { cuid } = getRouterParams(event);
 
     try {
-      const project = await requireOwnedProject(
+      const project = await requireProjectAccess(
         session.user.id,
         cuid as string,
+        "project.spend",
       );
 
       const body = (await readBody(

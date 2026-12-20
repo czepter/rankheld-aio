@@ -7,7 +7,7 @@ import * as projectRepo from "#server/repositories/project.repo";
 import * as spendSkipRepo from "#server/repositories/spend-skip.repo";
 import { asSystem } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { fetchBacklinkSummary } from "#server/services/provider/calls/backlinks";
 import { ProviderError } from "#server/services/provider/errors";
 import { isSpendLimitReachedError } from "#server/services/spend/errors";
@@ -179,7 +179,7 @@ export async function runBacklinkArchiveFor(
   const actor = asSystem("backlink-archive");
   let project;
   try {
-    project = await requireOwnedProject(actor, projectCuid);
+    project = await requireProjectAccess(actor, projectCuid, "project.spend");
   } catch (error) {
     // Only a project that does not exist (any more) is skipped; a database
     // error must show as a failed job.

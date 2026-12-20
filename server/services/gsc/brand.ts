@@ -8,7 +8,7 @@ import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { enqueueBrandRollup } from "#server/services/gsc/brand-rollup-enqueue";
 import { getBrandTerms } from "#server/services/projects/brand-terms";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { subtractDaysIso } from "#server/utils/date-window";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type {
@@ -110,7 +110,11 @@ export async function getBrandRules(
   actor: Actor,
   projectCuid: string,
 ): Promise<BrandRulesResponse> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const [terms, ruleRows, loaded] = await Promise.all([
     getBrandTerms(project.id),
     projectBrandRuleRepo.listByProjectId(project.id),
@@ -197,7 +201,11 @@ export async function putBrandRules(
   projectCuid: string,
   drafts: readonly BrandRuleDto[],
 ): Promise<BrandRulesResponse> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const rows = normalizeBrandRuleDrafts(drafts);
 
   await projectBrandRuleRepo.replaceForProject(project.id, rows);
@@ -227,7 +235,11 @@ export async function previewBrandRules(
   drafts: readonly BrandRuleDto[],
   today: Date = new Date(),
 ): Promise<BrandRulePreviewResponse> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const rows = normalizeBrandRuleDrafts(drafts);
   const terms = await getBrandTerms(project.id);
   const { spec } = specFrom(
@@ -303,7 +315,11 @@ export async function getBrandSplit(
     "country" | "startDate" | "endDate"
   >,
 ): Promise<BrandSplitResponse> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const properties = await gscPropertyRepo.findByProjectIds([project.id]);
   const property = properties[0];
 

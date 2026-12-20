@@ -1,6 +1,6 @@
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   competitorDiscoveryTable,
   filterRows as filterDiscovery,
@@ -65,7 +65,11 @@ export async function exportCompetitorDiscovery(
   projectCuid: string,
   input: DiscoveryExportInput,
 ): Promise<Exported> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   // An export is not a visit: it leaves the search where it is in the history.
   const opened = await openCompetitorDiscovery(
     actor,
@@ -134,7 +138,11 @@ export async function exportKeywordGap(
   projectCuid: string,
   input: GapExportInput,
 ): Promise<Exported> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   // An export is not a visit: it leaves the search where it is in the history.
   const opened = await openKeywordGap(actor, projectCuid, input.searchCuid, {
     touch: false,

@@ -1,7 +1,7 @@
 import { createError, getRouterParams, readValidatedBody } from "h3";
 
 import { disconnectProjectAnalytics } from "#server/services/analytics/connect";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { auth } from "#server/utils/auth";
 import { gaDisconnectBodySchema } from "#server/utils/ga-input";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
   const { cuid } = getRouterParams(event) as { cuid: string };
 
   try {
-    await requireOwnedProject(session.user.id, cuid);
+    await requireProjectAccess(session.user.id, cuid, "google.connect");
   } catch (error) {
     handleServiceError(error);
   }

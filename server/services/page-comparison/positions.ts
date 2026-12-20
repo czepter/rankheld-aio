@@ -4,7 +4,7 @@ import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { normalizeDomain } from "#server/services/serp/competitors";
 import { toItems } from "#server/services/serp/ranking-shapes";
 import type { ComparisonPositionHistoryDto } from "~~/shared/types/page-comparison";
@@ -51,7 +51,11 @@ export async function getComparisonPositionHistory(
   projectCuid: string,
   comparisonCuid: string,
 ): Promise<ComparisonPositionHistoryDto> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const comparison = await comparisonRepo.findByProjectAndCuid(
     project.id,
     comparisonCuid,

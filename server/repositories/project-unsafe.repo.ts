@@ -7,9 +7,9 @@ import type { ProjectRow } from "#server/repositories/project.repo";
 
 /**
  * Unscoped lookup by cuid, no ownership check whatsoever. This exists solely
- * to back the system-context path in server/services/projects/ownership.ts
- * (`requireOwnedProject` / `findOwnedProjectOrNull`, for callers holding
- * `asSystem(...)`). Do not call it from anywhere else — `requireOwnedProject`
+ * to back the system-context path in server/services/projects/access.ts
+ * (`requireProjectAccess` / `findProjectAccessOrNull`, for callers holding
+ * `asSystem(...)`). Do not call it from anywhere else — `requireProjectAccess`
  * is the way in for every other service.
  *
  * This function lives in its own module rather than alongside the rest of

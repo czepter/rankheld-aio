@@ -1,5 +1,5 @@
 import * as projectRepo from "#server/repositories/project.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import { latestCompareSitesName } from "#server/services/serp/compare-sites-name";
 import type { Actor } from "#server/services/context";
@@ -11,7 +11,11 @@ export async function getGoogleBusinessName(
   projectCuid: string,
   { withSuggestion = false } = {},
 ): Promise<GoogleBusinessNameResponse> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   return {
     name: project.googleBusinessName,
     suggestion:
@@ -29,7 +33,11 @@ export async function setGoogleBusinessName(
   projectCuid: string,
   name: string,
 ): Promise<{ name: string | null }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const stored = name.trim() || null;
   await projectRepo.updateGoogleBusinessNameById(project.id, stored);
   return { name: stored };

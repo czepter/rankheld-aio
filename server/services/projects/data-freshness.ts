@@ -1,6 +1,6 @@
 import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { subtractDaysIso } from "#server/utils/date-window";
 import type { ProjectDataFreshness } from "#shared/types/data-freshness";
 
@@ -22,7 +22,11 @@ export async function getProjectDataFreshness(
   projectCuid: string,
   now = new Date(),
 ): Promise<ProjectDataFreshness> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const properties = await gscPropertyRepo.findByProjectIds([project.id]);
   if (properties.length === 0) {
     return { gscDataThrough: null, gscConnected: false };

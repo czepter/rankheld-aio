@@ -1,4 +1,4 @@
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { createOAuthState, getOAuthClient } from "#server/utils/gsc-oauth";
 import { assertProjectHasNoGscAccount } from "#server/services/gsc/sync-overview";
 
@@ -15,7 +15,11 @@ export async function startGscOauth(
   projectCuid: string,
   options: { onboarding: boolean; returnTo?: "settings-syncs" },
 ): Promise<string> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "google.connect",
+  );
   await assertProjectHasNoGscAccount(project.id, {
     allowExisting: options.returnTo === "settings-syncs",
   });

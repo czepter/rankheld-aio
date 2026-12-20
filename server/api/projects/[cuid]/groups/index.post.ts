@@ -1,5 +1,5 @@
 import { createKeywordGroup } from "#server/services/groups/keyword-group-writes";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 import { keywordGroupBodySchema } from "#server/utils/keyword-group-rule-input";
@@ -20,7 +20,7 @@ export default defineEventHandler(
     // with both an invalid body and a nonexistent/foreign project cuid must
     // still 404, matching the pre-service-extraction ordering.
     try {
-      await requireOwnedProject(session.user.id, projectCuid);
+      await requireProjectAccess(session.user.id, projectCuid, "project.write");
     } catch (error) {
       handleServiceError(error);
     }

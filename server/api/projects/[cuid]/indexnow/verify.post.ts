@@ -6,7 +6,7 @@ import {
 } from "h3";
 
 import { verifyHosts } from "#server/services/indexnow/key";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 import { indexNowRetryAfterSeconds } from "#server/utils/indexnow-rate-limit";
@@ -20,7 +20,11 @@ export default defineEventHandler(async (event) => {
 
   try {
     // A project that is not the caller's is a 404 before anything is counted.
-    await requireOwnedProject(session.user.id, cuid as string);
+    await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.write",
+    );
 
     const retryAfter = await indexNowRetryAfterSeconds(
       "verify",

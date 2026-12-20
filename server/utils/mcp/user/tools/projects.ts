@@ -41,7 +41,7 @@ export const rankheldGetProjectContextDef: UserToolDef<
   destructive: false,
   annotations: { readOnlyHint: true },
   scope: "rankheld:project:read",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.read", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     return handlers.rankheld_get_project_context({
       input,

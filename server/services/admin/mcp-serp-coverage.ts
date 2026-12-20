@@ -3,7 +3,7 @@ import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { asSystem } from "#server/services/context";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { toIsoDate } from "#server/services/serp/clock";
 import { projectDomain } from "#server/services/serp/constants";
 import { toItems } from "#server/services/serp/ranking-shapes";
@@ -84,9 +84,10 @@ const iso = (value: Date | null) => value?.toISOString() ?? null;
 export async function diagnoseSerpCoverageForMcp(
   input: McpSerpCoverageInput,
 ): Promise<McpSerpCoverageResult> {
-  const project = await requireOwnedProject(
+  const project = await requireProjectAccess(
     asSystem("mcp-admin-serp-coverage"),
     input.projectCuid,
+    "project.read",
   );
   const domain = projectDomain(project.rootUrl ?? "");
   const dates = datesBetween(input.startDate, input.endDate);

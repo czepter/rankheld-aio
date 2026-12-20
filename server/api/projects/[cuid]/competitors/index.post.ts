@@ -7,7 +7,7 @@ import {
 import { z } from "zod";
 
 import { isUniqueViolation } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { addCompetitor } from "#server/services/serp/competitors";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
@@ -24,7 +24,11 @@ export default defineEventHandler(async (event) => {
   const { cuid } = getRouterParams(event);
 
   try {
-    const project = await requireOwnedProject(session.user.id, cuid as string);
+    const project = await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.write",
+    );
 
     const body = await readValidatedBody(event, bodySchema.safeParse);
     if (!body.success) {

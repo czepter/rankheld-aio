@@ -1,7 +1,7 @@
 import * as projectSetupRepo from "#server/repositories/project-setup.repo";
 import * as userPropertyRepo from "#server/repositories/user-property.repo";
 import { getAnalyticsGate } from "#server/services/analytics/gate";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { withDbRetry } from "#server/utils/db-retry";
 import {
   SETUP_SITEMAP_LOOKBACK_DAYS,
@@ -29,7 +29,11 @@ async function loadSetupState(
   dismissal: SetupDismissal | null;
   gates: NonNullable<SetupProgress["gates"]>;
 }> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const sitemapSince = new Date(
     now.getTime() - SETUP_SITEMAP_LOOKBACK_DAYS * DAY_MS,
   );

@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { declineCompetitorDomain } from "#server/services/serp/competitors";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
@@ -13,7 +13,11 @@ export default defineEventHandler(async (event) => {
   const domain = decodeURIComponent(rawDomain as string);
 
   try {
-    const project = await requireOwnedProject(session.user.id, cuid as string);
+    const project = await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.write",
+    );
 
     await declineCompetitorDomain(project.id, domain);
 

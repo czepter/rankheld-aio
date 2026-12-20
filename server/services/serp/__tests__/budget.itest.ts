@@ -288,7 +288,8 @@ describeIntegration("account tracking defaults", () => {
       const { project } = await createProject(owner.id, {
         rootUrl: "https://example.com",
       });
-      const row = await projectRepo.findByCuidAndUser(project.id, owner.id);
+      const row = (await projectRepo.findAccessByCuid(project.id, owner.id))
+        ?.project;
       expect(row?.defaultSerpLocationCode).toBe(2840);
       expect(row?.defaultSerpLanguageCode).toBe("en");
     });
@@ -300,7 +301,8 @@ describeIntegration("account tracking defaults", () => {
       const { project } = await createProject(owner.id, {
         rootUrl: "https://example.com",
       });
-      const row = await projectRepo.findByCuidAndUser(project.id, owner.id);
+      const row = (await projectRepo.findAccessByCuid(project.id, owner.id))
+        ?.project;
       expect(row?.defaultSerpLocationCode).toBeNull();
       expect(row?.defaultSerpLanguageCode).toBeNull();
     });

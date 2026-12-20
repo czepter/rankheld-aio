@@ -1,6 +1,6 @@
 import * as pageRepo from "#server/repositories/page.repo";
 import { asSystem } from "#server/services/context";
-import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
+import { findProjectByIdAsSystem } from "#server/services/projects/access";
 
 import type {
   PageRow,

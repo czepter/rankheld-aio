@@ -1,6 +1,6 @@
 import { defineEventHandler, getQuery, getRouterParams, createError } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { getProjectBlockOverview } from "#server/services/serp/block-presence";
 import { projectDomain } from "#server/services/serp/constants";
 import { normalizeProjectPerformanceRequestDateRange } from "#server/utils/project-performance-filters";
@@ -20,7 +20,11 @@ export default defineEventHandler(async (event): Promise<SerpBlockOverview> => {
   const { cuid } = getRouterParams(event);
 
   try {
-    const project = await requireOwnedProject(session.user.id, cuid as string);
+    const project = await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.read",
+    );
     const query = getQuery(event);
     const range = normalizeProjectPerformanceRequestDateRange({
       startDate: firstQueryValue(query.startDate),

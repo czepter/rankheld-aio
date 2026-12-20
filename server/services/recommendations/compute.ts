@@ -25,7 +25,7 @@ import {
   type CwvStatus,
 } from "#server/services/cwv/report";
 import { ServiceError } from "#server/services/errors";
-import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
+import { findProjectByIdAsSystem } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import { subtractDaysIso } from "#server/utils/date-window";
 import type {

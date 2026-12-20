@@ -6,7 +6,7 @@ import {
   type CwvP75Point,
 } from "#server/services/cwv/p75-series";
 import { buildOnpageDailySnapshot } from "#server/services/pages/onpage-rollup";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { withDbRetry } from "#server/utils/db-retry";
 import { addDaysIso, subtractDaysIso } from "#server/utils/date-window";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
@@ -143,7 +143,11 @@ export async function getProjectOnpageTrend(
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
 ): Promise<OnpageTrendResult> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
 
   const earliest = subtractDaysIso(filters.endDate, MAX_LOOKBACK_DAYS);
   const startDate = filters.startDate < earliest ? earliest : filters.startDate;

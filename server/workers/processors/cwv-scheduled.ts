@@ -4,7 +4,7 @@ import {
   touchProjectUpdatedAt,
 } from "#server/services/cwv/scheduled";
 import { recordCwvRun, recordFailedCwvRun } from "#server/services/cwv/runs";
-import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
+import { findProjectByIdAsSystem } from "#server/services/projects/access";
 import { enqueueProjectRecommendations } from "#server/services/recommendations/enqueue";
 import { publishProjectEvent } from "#server/services/events/project-events";
 import { missingRow, toJobError } from "../lib/job-failures";

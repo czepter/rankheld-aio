@@ -5,7 +5,7 @@ import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { asSystem } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { toIsoDate } from "#server/services/serp/clock";
 import { projectDomain } from "#server/services/serp/constants";
 import { isUnitDueOn } from "#server/services/serp/measurement";
@@ -41,7 +41,11 @@ async function resolveScope(
   caller: string,
   options: { onlyActive?: boolean } = {},
 ): Promise<Scope> {
-  const project = await requireOwnedProject(asSystem(caller), projectCuid);
+  const project = await requireProjectAccess(
+    asSystem(caller),
+    projectCuid,
+    "project.read",
+  );
   const keywords = new Map<number, string>();
   const activatedAt = new Map<number, Date>();
   for (const row of await trackedKeywordRepo.listByProject(project.id)) {

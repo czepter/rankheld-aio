@@ -1,5 +1,5 @@
 import * as syncEventRepo from "#server/repositories/sync-event.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 
 /**
  * MCP-facing sync-event service, relocated from
@@ -29,7 +29,11 @@ export async function listSyncEventsForUser(input: {
   limit: number;
   cursor?: string;
 }): Promise<{ items: McpSyncEventDto[]; nextCursor: string | null }> {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const project = await requireProjectAccess(
+    input.userId,
+    input.projectCuid,
+    "project.read",
+  );
   const cursorId = input.cursor ? Number(input.cursor) : null;
 
   const rows = await syncEventRepo.listByProjectPaged(project.id, {

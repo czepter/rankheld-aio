@@ -12,7 +12,7 @@ import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { loadBrandSpec } from "#server/services/gsc/brand";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { subtractDaysIso } from "#server/utils/date-window";
 import { classifyBrand } from "~~/shared/utils/brand-match";
 import {
@@ -41,7 +41,11 @@ export async function listPageTargets(
   projectCuid: string,
   input: PageTargetListInput = {},
 ): Promise<PageTargetList> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const search = input.search?.trim() ?? "";
   const pattern = search ? `%${search.replace(/[\\%_]/g, "\\$&")}%` : null;
   const page = Math.max(1, Math.trunc(input.page ?? 1));
@@ -177,7 +181,11 @@ export async function getPageTarget(
   projectCuid: string,
   pageCuid: string,
 ): Promise<PageTargetState> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const page = await requirePage(project.id, pageCuid);
   const [row] = await pageTargetRepo.findByPageIds([page.id]);
   if (row) {
@@ -206,7 +214,11 @@ export async function savePageTarget(
   pageCuid: string,
   input: { keyword: string; place?: string | null },
 ): Promise<PageTargetValue> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const page = await requirePage(project.id, pageCuid);
 
   const keyword = collapse(input.keyword);
@@ -239,7 +251,11 @@ export async function removePageTarget(
   projectCuid: string,
   pageCuid: string,
 ): Promise<void> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const page = await requirePage(project.id, pageCuid);
   await pageTargetRepo.deleteByPageId(project.id, page.id);
 }

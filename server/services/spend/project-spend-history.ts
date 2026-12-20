@@ -1,6 +1,6 @@
 import * as providerCostRepo from "#server/repositories/provider-cost.repo";
 import type { ProjectChargedDailyRow } from "#server/repositories/provider-cost.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import type {
   ProjectSpendHistory,
   ProjectSpendPeriod,
@@ -238,7 +238,11 @@ export async function getProjectSpendHistory(
   period: ProjectSpendPeriod,
   now: Date = new Date(),
 ): Promise<ProjectSpendHistory> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const range = spendRanges(period, now);
   const [rows, previousRows, recordedSince] = await Promise.all([
     providerCostRepo.listChargedDailyForProject(

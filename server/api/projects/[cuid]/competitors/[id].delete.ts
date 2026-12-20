@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { removeCompetitor } from "#server/services/serp/competitors";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
@@ -12,7 +12,11 @@ export default defineEventHandler(async (event) => {
   const { cuid, id } = getRouterParams(event);
 
   try {
-    const project = await requireOwnedProject(session.user.id, cuid as string);
+    const project = await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.write",
+    );
 
     const result = await removeCompetitor(project.id, id as string);
     if (!result.ok) throw createError({ statusCode: 404 });

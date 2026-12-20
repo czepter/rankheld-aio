@@ -2,7 +2,7 @@ import * as keyRepo from "#server/repositories/indexnow-key.repo";
 import * as urlStateRepo from "#server/repositories/indexnow-url-state.repo";
 import * as sitemapEventRepo from "#server/repositories/sitemap-event.repo";
 import type { SystemContext } from "#server/services/context";
-import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
+import { findProjectByIdAsSystem } from "#server/services/projects/access";
 import { queues } from "#server/workers/queues";
 import {
   normalizeIndexNowUrl,
@@ -54,7 +54,10 @@ export async function recordSitemapCrawl(
   system: SystemContext,
   projectId: number,
   entries: SitemapEntry[],
-  { now = new Date(), complete = false }: { now?: Date; complete?: boolean } = {},
+  {
+    now = new Date(),
+    complete = false,
+  }: { now?: Date; complete?: boolean } = {},
 ): Promise<{ recorded: number; queued: boolean }> {
   const row = await keyRepo.findByProjectId(projectId);
   if (!row || entries.length === 0) return { recorded: 0, queued: false };

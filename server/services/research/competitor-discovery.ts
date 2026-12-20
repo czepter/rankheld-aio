@@ -4,7 +4,7 @@ import type { ProjectRow } from "#server/repositories/project.repo";
 import { componentLogger } from "#server/infra/logger";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { fetchSerpCompetitors } from "#server/services/provider/calls/competitor-research";
 import type {
   SerpCompetitorItem,
@@ -176,7 +176,11 @@ export async function estimateCompetitorDiscovery(
   projectCuid: string,
   input: DiscoveryInput,
 ): Promise<ResearchEstimate> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const r = await resolveDiscovery(actor, project, input);
   const visible = await ownerAmountsVisible(actor);
   return toEstimate(await priced(r), visible);
@@ -437,7 +441,11 @@ export async function runCompetitorDiscovery(
   input: DiscoveryInput,
   options: DiscoveryCallOptions = {},
 ): Promise<DiscoveryResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const r = await resolveDiscovery(actor, project, input);
   const visible = await ownerAmountsVisible(actor);
 
@@ -487,7 +495,11 @@ export async function openCompetitorDiscovery(
   searchCuid: string,
   options: { touch?: boolean } = {},
 ): Promise<DiscoveryOpened> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const row = await researchSearchRepo.findByCuid(project.id, searchCuid);
   if (!row || row.kind !== DISCOVERY_RESEARCH_KIND) {
     throw new ServiceError(404, "Search not found");
@@ -540,7 +552,11 @@ export async function addDiscoveredCompetitors(
   projectCuid: string,
   domains: unknown,
 ): Promise<AddDiscoveredResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   if (!Array.isArray(domains) || domains.length === 0) {
     throw new ServiceError(400, "Choose at least one domain", {
       code: "invalid_domains",

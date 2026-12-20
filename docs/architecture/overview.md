@@ -30,7 +30,7 @@ For detailed decisions on architecture, consult the ADRs in `./decisions/`. For 
 
 **Out of scope (v2):**
 
-- Multi-tenant RBAC beyond user/admin (a project belongs to one user; there are no team tables)
+- Organisations or teams above projects. A project belongs to one owner (`projects.user_id`); other people join one project at a time as editor or viewer (`project_members`, RANKH-81). Every project-scoped call goes through `requireProjectAccess(actor, cuid, capability)`.
 - 2FA
 
 ## Capability matrix

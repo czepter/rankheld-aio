@@ -8,7 +8,7 @@ import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import type { Actor } from "#server/services/context";
 import { isUniqueViolation, ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import type { PageComparisonListItemDto } from "~~/shared/types/page-comparison";
 import {
@@ -123,7 +123,11 @@ export async function createPageComparison(
   deps: { now?: () => Date; check?: typeof checkUrl } = {},
 ): Promise<PageComparisonListItemDto> {
   const now = (deps.now ?? (() => new Date()))();
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const tracked = await trackedKeywordRepo.findByProjectAndCuid(
     project.id,
     keywordCuid,
@@ -234,7 +238,11 @@ export async function previewPageComparison(
   deps: { now?: () => Date; check?: typeof checkUrl } = {},
 ): Promise<PageComparisonStartPreview> {
   const now = (deps.now ?? (() => new Date()))();
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const tracked = await trackedKeywordRepo.findByProjectAndCuid(
     project.id,
     keywordCuid,

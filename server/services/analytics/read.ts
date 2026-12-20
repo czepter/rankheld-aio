@@ -2,7 +2,7 @@ import * as analyticsDailyRepo from "#server/repositories/analytics-daily.repo";
 import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import * as syncEventRepo from "#server/repositories/sync-event.repo";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { previousWindow, subtractDaysIso } from "#server/utils/date-window";
 import {
   ANALYTICS_STALE_AFTER_DAYS,
@@ -64,7 +64,11 @@ export async function getAnalyticsSummary(
   now: Date = new Date(),
   days: number = ANALYTICS_SUMMARY_DAYS,
 ) {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const property = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );
@@ -205,7 +209,11 @@ export async function listUnmatchedLandingPages(
   projectCuid: string,
   query: { startDate: string; endDate: string; page: number },
 ) {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const property = await analyticsSourceRepo.findByProjectId(project.id);
   if (!property) {
     throw new ServiceError(404, "Analytics is not connected", {
@@ -253,7 +261,11 @@ export async function listAnalyticsSyncEvents(
   projectCuid: string,
   page: { cursor?: number | null; limit: number },
 ) {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const [rows, total] = await Promise.all([
     syncEventRepo.listByProjectAndTypesPaged(project.id, SYNC_EVENT_TYPES, {
       cursor: page.cursor,
@@ -297,7 +309,11 @@ export async function runArchiveReport(
     offset: number;
   },
 ) {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const property = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );

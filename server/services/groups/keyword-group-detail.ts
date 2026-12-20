@@ -9,7 +9,7 @@ import {
   loadProjectPropertyIds,
   matchGroupQueries,
 } from "#server/services/groups/keyword-group-shared";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   HISTORICAL_PAGE_LOOKBACK_DAYS,
   subtractDaysIso,
@@ -115,7 +115,11 @@ export async function getKeywordGroupDetail(
   filters: ProjectPerformanceRequestFilters,
   now: Date = new Date(),
 ): Promise<KeywordGroupDetailResponse> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const comparison = getProjectPerformanceComparisonDateRange(filters);
 
   const group = await loadKeywordGroupByCuid(project.id, groupCuid);

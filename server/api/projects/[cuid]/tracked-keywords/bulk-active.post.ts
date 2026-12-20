@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   bulkUpdateTrackedKeywords,
   MAX_BULK_TRACKED_KEYWORD_IDS,
@@ -16,7 +16,11 @@ export default defineEventHandler(async (event) => {
   const { cuid } = getRouterParams(event);
 
   try {
-    const project = await requireOwnedProject(session.user.id, cuid as string);
+    const project = await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.spend",
+    );
 
     const body = await readBody<{ ids?: string[]; active?: boolean }>(event);
     const ids = Array.isArray(body?.ids)

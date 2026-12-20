@@ -1,7 +1,7 @@
 import * as pageRepo from "#server/repositories/page.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   PROJECT_SEARCH_MAX_LENGTH,
   PROJECT_SEARCH_MIN_LENGTH,
@@ -37,7 +37,11 @@ export async function searchProject(
   rawTerm: unknown,
 ): Promise<ProjectSearchResponse> {
   /* Ownership first: a foreign project answers 404 whatever the term. */
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const pattern = containsPattern(parseSearchTerm(rawTerm));
 
   /* One row more than listed says whether there are more. */

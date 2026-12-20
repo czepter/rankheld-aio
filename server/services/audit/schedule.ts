@@ -6,7 +6,7 @@ import type { AuditScheduleRow } from "#server/repositories/audit-schedule.repo"
 import { asSystem, type Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { publishProjectEvent } from "#server/services/events/project-events";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { componentLogger } from "#server/infra/logger";
 
 import { assertCrawlAllowed } from "./coverage";
@@ -50,7 +50,11 @@ export function nextRunAfter(
 }
 
 export async function getAuditSchedule(actor: Actor, projectCuid: string) {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const row = await scheduleRepo.findByProject(project.id);
   return { schedule: row ? viewOfSchedule(row) : null };
 }
@@ -69,7 +73,11 @@ export async function putAuditSchedule(
   },
   context: { renderAvailable: boolean },
 ) {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const options = resolveAuditOptions(
     input.options,
     project.rootUrl,

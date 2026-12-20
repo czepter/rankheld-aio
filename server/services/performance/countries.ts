@@ -1,7 +1,7 @@
 import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import type { Actor } from "#server/services/context";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { withDbRetry } from "#server/utils/db-retry";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type { GscCountriesResponse } from "~~/shared/types/gsc-brand";
@@ -20,7 +20,11 @@ export async function getProjectCountries(
   projectCuid: string,
   filters: Pick<ProjectPerformanceRequestFilters, "startDate" | "endDate">,
 ): Promise<GscCountriesResponse> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const properties = await gscPropertyRepo.findByProjectIds([project.id]);
 
   const rows = await withDbRetry(() =>

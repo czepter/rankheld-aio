@@ -4,8 +4,8 @@
  * user).
  *
  * Project-scoped services take `userId: string` as their first parameter and
- * enforce ownership internally via `requireOwnedProject`
- * (server/services/projects/ownership.ts). Because that parameter is
+ * enforce ownership internally via `requireProjectAccess`
+ * (server/services/projects/access.ts). Because that parameter is
  * required, forgetting the ownership check is a type error, not a silent
  * data leak. Workers have no user to check ownership against, so they need a
  * distinct actor type that:

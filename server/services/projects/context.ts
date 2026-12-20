@@ -1,5 +1,5 @@
 import * as mcpProjectContextRepo from "#server/repositories/mcp-project-context.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { getProjectSyncStatus } from "#server/services/projects/sync-status";
 
 export type ProjectContext = {
@@ -21,7 +21,7 @@ export type ProjectContext = {
  * its sync-status, and its persisted agent context, ready for an adapter to
  * serialize into whatever wire shape its transport needs.
  *
- * Throws `ServiceError(404)` (via `requireOwnedProject`) when the project
+ * Throws `ServiceError(404)` (via `requireProjectAccess`) when the project
  * does not exist or is not owned by this user.
  */
 export async function getProjectContext(
@@ -29,7 +29,11 @@ export async function getProjectContext(
   projectCuid: string,
   now: Date = new Date(),
 ): Promise<ProjectContext> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
 
   const syncStatus = await getProjectSyncStatus(project.id, now);
   const contextRows = await mcpProjectContextRepo.listByProjectAndUser(
@@ -67,13 +71,17 @@ export type ProjectContextUpsertInput = {
  * Domain-level MCP project-context upsert, relocated from
  * server/utils/mcp/tools/handlers.ts (sub-project 3, Task 5). Backs
  * `rankheld_set_project_context`. Throws `ServiceError(404)` (via
- * `requireOwnedProject`) when the project does not exist or is not owned by
+ * `requireProjectAccess`) when the project does not exist or is not owned by
  * this user.
  */
 export async function upsertProjectContextForUser(
   input: ProjectContextUpsertInput,
 ): Promise<{ cuid: string }> {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const project = await requireProjectAccess(
+    input.userId,
+    input.projectCuid,
+    "project.write",
+  );
 
   const row = await mcpProjectContextRepo.upsert({
     projectId: project.id,

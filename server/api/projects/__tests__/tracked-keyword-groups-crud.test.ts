@@ -12,10 +12,10 @@ describe("tracked-keyword-groups endpoints", () => {
   it("GET / lists groups scoped to the owned project", () => {
     const src = read("../[cuid]/tracked-keyword-groups/index.get.ts");
     // Sub-project 4 renamed the ownership-scoping helper from
-    // resolveOwnedProject to requireOwnedProject; the guarantee pinned here
+    // requireProjectAccessForEvent to requireProjectAccess; the guarantee pinned here
     // (this endpoint is scoped to a project the caller owns) is unchanged —
     // matches what the sibling already-passing adapters assert.
-    expect(src).toContain("requireOwnedProject");
+    expect(src).toContain("requireProjectAccess");
     expect(src).toContain("listTrackedKeywordGroupDtos");
     // The SQL moved into the service/repo layers; guard against a regression
     // back to raw DB access in the adapter itself.
@@ -87,9 +87,9 @@ describe("tracked-keyword-groups endpoints", () => {
 
   it("POST bulk-frequency scopes to the owned project and recomputes affected units", () => {
     const src = read("../[cuid]/tracked-keywords/bulk-frequency.post.ts");
-    // See the rename note above: requireOwnedProject is the current name for
+    // See the rename note above: requireProjectAccess is the current name for
     // the ownership-scoping guarantee.
-    expect(src).toContain("requireOwnedProject");
+    expect(src).toContain("requireProjectAccess");
     expect(src).toContain("isSerpFetchFrequency");
     expect(src).not.toContain("#server/db");
 

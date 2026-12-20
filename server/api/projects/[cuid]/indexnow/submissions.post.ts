@@ -7,7 +7,7 @@ import {
 } from "h3";
 import { z } from "zod";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { submitUrls } from "#server/services/indexnow/submit";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
@@ -45,7 +45,11 @@ export default defineEventHandler(async (event) => {
   try {
     // Ownership before the body, so a project that is not the caller's is a
     // 404 whatever the body says.
-    await requireOwnedProject(session.user.id, cuid as string);
+    await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.write",
+    );
 
     const retryAfter = await indexNowRetryAfterSeconds(
       "submit",

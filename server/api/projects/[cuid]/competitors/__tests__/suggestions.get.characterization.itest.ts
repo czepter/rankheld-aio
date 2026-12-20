@@ -8,8 +8,8 @@
 // gate that move must reproduce byte-for-byte.
 //
 // This endpoint currently resolves ownership via
-// server/utils/keyword-groups.ts's `resolveOwnedProject`, not
-// server/services/projects/ownership.ts's `requireOwnedProject` (unlike its
+// server/utils/keyword-groups.ts's `requireProjectAccessForEvent`, not
+// server/services/projects/access.ts's `requireProjectAccess` (unlike its
 // sibling competitors endpoints) — the 404 case below pins the same
 // not-owned -> 404 behavior regardless of which resolver is used.
 

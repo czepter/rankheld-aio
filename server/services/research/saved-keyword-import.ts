@@ -3,8 +3,12 @@ import * as savedKeywordRepo from "#server/repositories/saved-keyword.repo";
 import type { ProjectRow } from "#server/repositories/project.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
-import { hasUnsafeText, isValidId, MAX_TAGS_PER_KEYWORD } from "~~/shared/utils/saved-keywords";
+import { requireProjectAccess } from "#server/services/projects/access";
+import {
+  hasUnsafeText,
+  isValidId,
+  MAX_TAGS_PER_KEYWORD,
+} from "~~/shared/utils/saved-keywords";
 import type {
   ImportPreview,
   ImportResult,
@@ -54,13 +58,18 @@ const REFUSALS = {
 } as const;
 
 /** Reads, classifies and measures the import. Writes nothing, calls no provider. */
-async function analyse(project: ProjectRow, input: ImportInput): Promise<Analysis> {
+async function analyse(
+  project: ProjectRow,
+  input: ImportInput,
+): Promise<Analysis> {
   const parsed = parseImportText(input.text, input.format ?? "lines");
   if (!parsed.ok) {
     throw new ServiceError(400, REFUSALS[parsed.code], { code: parsed.code });
   }
   if (input.locationCode !== undefined && !isValidId(input.locationCode)) {
-    throw new ServiceError(400, "Invalid location", { code: "unknown_location" });
+    throw new ServiceError(400, "Invalid location", {
+      code: "unknown_location",
+    });
   }
   const market = await resolveMarket(project, input);
   const marketOnly = {
@@ -77,7 +86,10 @@ async function analyse(project: ProjectRow, input: ImportInput): Promise<Analysi
   const [existing, count, limit] = await Promise.all([
     savedKeywordRepo.findExisting(
       project.id,
-      candidates.map((normalizedKeyword) => ({ normalizedKeyword, ...marketOnly })),
+      candidates.map((normalizedKeyword) => ({
+        normalizedKeyword,
+        ...marketOnly,
+      })),
     ),
     savedKeywordRepo.countByProject(project.id),
     getSavedKeywordLimit(),
@@ -86,7 +98,9 @@ async function analyse(project: ProjectRow, input: ImportInput): Promise<Analysi
   const classified = classifyImport(
     parsed.cells,
     (normalizedKeyword) =>
-      existing.has(savedKeywordRepo.marketKeyString({ normalizedKeyword, ...marketOnly })),
+      existing.has(
+        savedKeywordRepo.marketKeyString({ normalizedKeyword, ...marketOnly }),
+      ),
     remaining,
   );
   const existingIds = classified.existing.flatMap((row) => {
@@ -108,11 +122,15 @@ async function analyse(project: ProjectRow, input: ImportInput): Promise<Analysi
   };
 }
 
-async function tagPlanOf(project: ProjectRow, tag: TagInput | undefined): Promise<ImportTagPlan> {
+async function tagPlanOf(
+  project: ProjectRow,
+  tag: TagInput | undefined,
+): Promise<ImportTagPlan> {
   if (tag === undefined) return null;
   const plan = await planTags(project.id, [tag]);
   const existing = plan.existing[0];
-  if (existing) return { id: existing.id, name: existing.name, willBeCreated: false };
+  if (existing)
+    return { id: existing.id, name: existing.name, willBeCreated: false };
   return { id: null, name: plan.toCreate[0]!, willBeCreated: true };
 }
 
@@ -133,7 +151,11 @@ export async function previewImport(
   projectCuid: string,
   input: ImportInput,
 ): Promise<ImportPreview> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const analysis = await analyse(project, input);
   const [tag, estimate] = await Promise.all([
     tagPlanOf(project, input.tag),
@@ -185,7 +207,11 @@ export async function importKeywords(
   projectCuid: string,
   input: ImportInput & CostCeiling & { fetchMetrics?: boolean },
 ): Promise<ImportResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const analysis = await analyse(project, input);
   const { classified } = analysis;
 
@@ -203,7 +229,10 @@ export async function importKeywords(
     ...analysis.market,
   }));
   let tagLinksSkipped = 0;
-  if (toWrite.length > 0 || (input.tag !== undefined && analysis.existingIds.length > 0)) {
+  if (
+    toWrite.length > 0 ||
+    (input.tag !== undefined && analysis.existingIds.length > 0)
+  ) {
     ({ tagLinksSkipped } = await persistImport(
       actor,
       project,
@@ -225,7 +254,8 @@ export async function importKeywords(
         if (!started.run) refreshSkipped = "nothing_to_fetch";
       } catch (error) {
         // Another refresh opened in between: the rows are saved, the refresh is not.
-        if (!(error instanceof ServiceError && error.statusCode === 409)) throw error;
+        if (!(error instanceof ServiceError && error.statusCode === 409))
+          throw error;
         refreshSkipped = "refresh_open";
       }
     }

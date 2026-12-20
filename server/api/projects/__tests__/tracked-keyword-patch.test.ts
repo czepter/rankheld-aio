@@ -20,10 +20,10 @@ describe("tracked-keyword PATCH endpoint", () => {
 
   it("scopes the tracked keyword to the authenticated user's project", () => {
     // Sub-project 4 moved ownership scoping out of the adapter and into
-    // requireOwnedProject -> project.repo.findByCuidAndUser, which is what
+    // requireProjectAccess -> project.repo.findAccessByCuid, which is what
     // now issues the userId-scoped SQL. Pin the predicate there instead.
-    expect(source).toContain(
-      "requireOwnedProject(session.user.id, cuid as string)",
+    expect(source).toMatch(
+      /requireProjectAccess\(\s*session\.user\.id,\s*cuid as string,\s*"project\.write",?\s*\)/,
     );
     expect(projectRepoSource).toContain("eq(projects.userId, userId)");
     // The adapter itself must not regain a raw db import now that the query

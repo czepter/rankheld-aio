@@ -5,7 +5,7 @@ import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   listDirectoryDomains,
   normalizeDomain,
@@ -101,7 +101,11 @@ export async function getComparisonCandidates(
   keywordCuid: string,
   now: Date = new Date(),
 ): Promise<ComparisonCandidatesDto> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const tracked = await trackedKeywordRepo.findByProjectAndCuid(
     project.id,
     keywordCuid,

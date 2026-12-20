@@ -12,7 +12,7 @@ import {
   previewBingSubmission,
   submitBingUrls,
 } from "#server/services/bing/submit";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { auth } from "#server/utils/auth";
 import { bingSubmitRetryAfterSeconds } from "#server/utils/bing-rate-limit";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -37,7 +37,11 @@ export default defineEventHandler(async (event) => {
   try {
     // Ownership before the body, so a project that is not the caller's is a
     // 404 whatever the body says.
-    await requireOwnedProject(session.user.id, cuid as string);
+    await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.write",
+    );
 
     const body = await readValidatedBody(event, bodySchema.safeParse);
     if (!body.success) {

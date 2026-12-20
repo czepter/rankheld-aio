@@ -1,5 +1,5 @@
 import * as projectRepo from "#server/repositories/project.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 
 import type { Actor } from "#server/services/context";
 import type { SerpDefaultsRow } from "#server/repositories/project.repo";
@@ -8,7 +8,7 @@ import type { SerpDefaultsRow } from "#server/repositories/project.repo";
 // `projectId` rather than re-resolving ownership itself (unlike
 // `getSerpDefaults`). The original serp-defaults.patch.ts reads the request
 // body *after* its ownership lookup, so the adapter resolves ownership via
-// `requireOwnedProject` first and reads the body second, then calls this
+// `requireProjectAccess` first and reads the body second, then calls this
 // function — preserving that exact order (auth -> ownership -> body read ->
 // write) rather than having the service read the body before ownership is
 // known.
@@ -19,7 +19,7 @@ import type { SerpDefaultsRow } from "#server/repositories/project.repo";
  */
 
 /**
- * `requireOwnedProject` already selects every column of the project row
+ * `requireProjectAccess` already selects every column of the project row
  * (including `defaultSerpLocationCode`/`defaultSerpLanguageCode`), so the
  * GET side needs no separate query — moved verbatim in effect, just reusing
  * the ownership lookup's own result instead of re-querying the two columns.
@@ -28,7 +28,11 @@ export async function getSerpDefaults(
   actor: Actor,
   projectCuid: string,
 ): Promise<SerpDefaultsRow> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   return {
     defaultSerpLocationCode: project.defaultSerpLocationCode,
     defaultSerpLanguageCode: project.defaultSerpLanguageCode,

@@ -15,7 +15,7 @@ import {
   toSegment,
   type SegmentSums,
 } from "#server/services/performance/search-performance-blocks-math";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type {
   BrandSplitPoint,
@@ -50,7 +50,11 @@ export async function getSearchPerformanceBrandSplit(
 ): Promise<BrandSplitResponse> {
   if (source === "google") return getBrandSplit(actor, projectCuid, filters);
 
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const siteId = await bingSiteIdFor(project.id, source, filters.country);
   if (siteId === null && source === "all") {
     return getBrandSplit(actor, projectCuid, filters);

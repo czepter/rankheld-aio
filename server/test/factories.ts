@@ -36,6 +36,7 @@ import {
   performanceAnnotationPages,
   performanceAnnotations,
   projectGscProperties,
+  projectMembers,
   projects,
   researchSearches,
   serpKeywords,
@@ -104,6 +105,25 @@ export async function makeProject(input: {
     })
     .returning({ id: projects.id, cuid: projects.cuid });
 
+  return row!;
+}
+
+/** A person besides the owner who works in a project. */
+export async function makeProjectMember(input: {
+  projectId: number;
+  userId: string;
+  role: "editor" | "viewer";
+  invitedBy?: string;
+}) {
+  const [row] = await db
+    .insert(projectMembers)
+    .values({
+      projectId: input.projectId,
+      userId: input.userId,
+      role: input.role,
+      invitedBy: input.invitedBy ?? null,
+    })
+    .returning({ id: projectMembers.id });
   return row!;
 }
 

@@ -6,7 +6,7 @@ import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as unassignedKeywordDailyRepo from "#server/repositories/unassigned-keyword-daily.repo";
 import { fetchReachTotals } from "#server/services/performance/overview-reach";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   aggregateDailyPerformanceRows,
   buildTopQueries,
@@ -52,7 +52,7 @@ export type ProjectOverview = Record<string, unknown>;
  * logic itself is unchanged — including its known bugs, which the endpoint's
  * characterization snapshot deliberately freezes.
  *
- * Throws `ServiceError(404)` (via `requireOwnedProject`) when the project
+ * Throws `ServiceError(404)` (via `requireProjectAccess`) when the project
  * does not exist or is not owned by this user.
  */
 export async function getProjectOverview(
@@ -61,7 +61,11 @@ export async function getProjectOverview(
   filters: ProjectPerformanceRequestFilters,
   now: Date = new Date(),
 ): Promise<ProjectOverview> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
 
   // Get property IDs for this project to prevent IDOR
   const propertyRows = await gscPropertyRepo.findByProjectIds([project.id]);

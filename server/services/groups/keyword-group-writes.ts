@@ -9,7 +9,7 @@ import {
   type KeywordGroupRecord,
 } from "#server/services/groups/keyword-group-shared";
 import { isUniqueViolation, ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { normalizeKeywordGroupRules } from "#server/utils/keyword-group-rule-input";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type {
@@ -87,7 +87,11 @@ export async function resolveKeywordGroup(
   projectCuid: string,
   groupCuid: string,
 ): Promise<KeywordGroupRecord> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
   const existing = await loadKeywordGroupByCuid(project.id, groupCuid);
   if (!existing) throw new ServiceError(404, "Keyword group not found");
   return existing;
@@ -101,7 +105,11 @@ export async function createKeywordGroup(
   filters: ProjectPerformanceRequestFilters,
   now: Date = new Date(),
 ): Promise<KeywordGroupDetail> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
 
   const rules = normalizeKeywordGroupRules(input.rules);
   if (rules.length === 0) {
@@ -138,7 +146,11 @@ export async function updateKeywordGroup(
   filters: ProjectPerformanceRequestFilters,
   now: Date = new Date(),
 ): Promise<KeywordGroupDetail> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
 
   const existing = await loadKeywordGroupByCuid(project.id, groupCuid);
   if (!existing) throw new ServiceError(404, "Keyword group not found");
@@ -179,7 +191,11 @@ export async function deleteKeywordGroup(
   projectCuid: string,
   groupCuid: string,
 ): Promise<void> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
 
   const existing = await loadKeywordGroupByCuid(project.id, groupCuid);
   if (!existing) throw new ServiceError(404, "Keyword group not found");

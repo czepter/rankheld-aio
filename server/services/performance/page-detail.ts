@@ -13,7 +13,7 @@ import {
 } from "#server/services/cwv/report";
 import { getPageAnalytics } from "#server/services/analytics/read";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import { listTrackedKeywordDtos } from "#server/services/serp/list";
 import {
@@ -57,7 +57,7 @@ import {
  * the screen can say the two halves cover different data instead of
  * presenting them as one view (spec 6.3 finding 3).
  *
- * Throws `ServiceError(404)` (via `requireOwnedProject`, and directly when
+ * Throws `ServiceError(404)` (via `requireProjectAccess`, and directly when
  * `slug` does not match any page cuid for this project).
  */
 export async function getProjectPageDetail(
@@ -67,7 +67,11 @@ export async function getProjectPageDetail(
   filters: ProjectPerformanceRequestFilters,
 ) {
   const comparisonFilters = getProjectPerformanceComparisonDateRange(filters);
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
 
   const pageRows = await pageRepo.listByProjectId(project.id);
   const pageIdentities = pageRows.map((row) => ({

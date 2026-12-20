@@ -5,7 +5,7 @@ import { ServiceError } from "#server/services/errors";
 
 // The annotations MCP service (server/services/annotations/mcp.ts) is what
 // actually raises ServiceError for this tool group (via
-// requireOwnedProject). Stubbing the handler factory lets this test force a
+// requireProjectAccess). Stubbing the handler factory lets this test force a
 // specific ServiceError out of that real call path — through the real
 // `rankheldGetAnnotationTimelineDef` tool def and the real `wrapTool` —
 // without needing a seeded database. `vi.mock` calls are hoisted above the

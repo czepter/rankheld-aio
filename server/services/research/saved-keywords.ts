@@ -7,7 +7,7 @@ import { inTransaction } from "#server/repositories/transaction.repo";
 import type { Actor } from "#server/services/context";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { getInstanceSetting } from "#server/services/settings/instance-settings";
 import type {
   BulkResult,
@@ -72,18 +72,26 @@ export type Market = { locationCode: number; languageCode: string };
 export async function assertMarkets(markets: readonly Market[]): Promise<void> {
   for (const market of markets) {
     if (!isValidId(market.locationCode)) {
-      throw new ServiceError(400, "Invalid location", { code: "unknown_location" });
+      throw new ServiceError(400, "Invalid location", {
+        code: "unknown_location",
+      });
     }
     if (!LANGUAGE_CODE.test(market.languageCode)) {
-      throw new ServiceError(400, "Invalid language", { code: "invalid_language" });
+      throw new ServiceError(400, "Invalid language", {
+        code: "invalid_language",
+      });
     }
   }
   const codes = [...new Set(markets.map((market) => market.locationCode))];
   const known = new Set(
-    (await dataforseoLocationRepo.listByCodes(codes)).map((row) => row.locationCode),
+    (await dataforseoLocationRepo.listByCodes(codes)).map(
+      (row) => row.locationCode,
+    ),
   );
   if (codes.some((code) => !known.has(code))) {
-    throw new ServiceError(400, "Unknown location", { code: "unknown_location" });
+    throw new ServiceError(400, "Unknown location", {
+      code: "unknown_location",
+    });
   }
 }
 
@@ -93,7 +101,10 @@ export async function assertMarkets(markets: readonly Market[]): Promise<void> {
 
 export type CandidateKeyword = Market & { keyword: string };
 
-export type PreparedKeyword = Market & { keyword: string; normalizedKeyword: string };
+export type PreparedKeyword = Market & {
+  keyword: string;
+  normalizedKeyword: string;
+};
 
 /**
  * What a source of keywords hands the save service. The save rules (limit,
@@ -176,9 +187,15 @@ const SAVE_RESOLVERS: SaveResolvers = {
    * saves the keywords without them.
    */
   research: async (actor, project, from, keywords) => {
-    const search = await researchSearchRepo.findByCuid(project.id, from.searchCuid);
+    const search = await researchSearchRepo.findByCuid(
+      project.id,
+      from.searchCuid,
+    );
     if (!search) throw new ServiceError(404, "Search not found");
-    const params = search.params as { locationCode: number; languageCode: string };
+    const params = search.params as {
+      locationCode: number;
+      languageCode: string;
+    };
     const market = {
       locationCode: params.locationCode,
       languageCode: params.languageCode,
@@ -261,8 +278,13 @@ export async function saveKeywords(
   projectCuid: string,
   input: SaveKeywordsInput,
 ): Promise<SaveKeywordsResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
-  const requested = "from" in input ? input.keywords.length : input.items.length;
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
+  const requested =
+    "from" in input ? input.keywords.length : input.items.length;
   if (requested === 0) return { created: 0, updated: 0, withoutMetrics: 0 };
   if (requested > MAX_SAVED_KEYWORDS_PER_REQUEST) {
     throw new ServiceError(
@@ -420,10 +442,17 @@ export async function persistImport(
   existingIds: number[],
   tagInputs: readonly TagInput[],
 ): Promise<Persisted> {
-  return persist(actor, project, { source: "import", keywords: rows }, rows, tagInputs, {
-    existingIds,
-    lenientTags: true,
-  });
+  return persist(
+    actor,
+    project,
+    { source: "import", keywords: rows },
+    rows,
+    tagInputs,
+    {
+      existingIds,
+      lenientTags: true,
+    },
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -480,7 +509,11 @@ export async function listSavedKeywords(
   projectCuid: string,
   query: SavedKeywordListQuery = {},
 ): Promise<SavedKeywordList> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const sort = query.sort ?? "created";
   const dir = query.dir ?? DEFAULT_DIRECTION[sort];
   const page = query.page ?? 1;
@@ -488,10 +521,15 @@ export async function listSavedKeywords(
   const { sort: _s, dir: _d, page: _p, pageSize: _ps, ...filter } = query;
 
   const [rows, total, count, untagged, locations, limit] = await Promise.all([
-    savedKeywordRepo.list(project.id, filter, { sort, dir }, {
-      limit: pageSize,
-      offset: (page - 1) * pageSize,
-    }),
+    savedKeywordRepo.list(
+      project.id,
+      filter,
+      { sort, dir },
+      {
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      },
+    ),
     savedKeywordRepo.countFiltered(project.id, filter),
     savedKeywordRepo.countByProject(project.id),
     savedKeywordRepo.countUntagged(project.id),
@@ -519,15 +557,24 @@ export async function listAllSavedKeywords(
   projectCuid: string,
   query: SavedKeywordListQuery = {},
 ): Promise<{ rows: SavedKeywordDto[]; total: number; truncated: boolean }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const sort = query.sort ?? "created";
   const dir = query.dir ?? DEFAULT_DIRECTION[sort];
   const { sort: _s, dir: _d, page: _p, pageSize: _ps, ...filter } = query;
   const [rows, total] = await Promise.all([
-    savedKeywordRepo.list(project.id, filter, { sort, dir }, {
-      limit: MAX_EXPORT_ROWS,
-      offset: 0,
-    }),
+    savedKeywordRepo.list(
+      project.id,
+      filter,
+      { sort, dir },
+      {
+        limit: MAX_EXPORT_ROWS,
+        offset: 0,
+      },
+    ),
     savedKeywordRepo.countFiltered(project.id, filter),
   ]);
   return { rows: await toDtos(rows), total, truncated: total > rows.length };
@@ -560,12 +607,19 @@ export async function bulkTags(
   projectCuid: string,
   input: { ids: number[]; add?: TagInput[]; remove?: TagInput[] },
 ): Promise<BulkResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   assertIds(input.ids);
   for (const tag of input.remove ?? []) {
     const bad =
-      typeof tag === "number" ? !isValidId(tag) : tag.length > 200 || hasUnsafeText(tag);
-    if (bad) throw new ServiceError(400, "Invalid tag", { code: "unknown_tag" });
+      typeof tag === "number"
+        ? !isValidId(tag)
+        : tag.length > 200 || hasUnsafeText(tag);
+    if (bad)
+      throw new ServiceError(400, "Invalid tag", { code: "unknown_tag" });
   }
   return inTransaction(async () => {
     // One writer at a time per project: the tag caps are read, then written.
@@ -608,7 +662,11 @@ export async function bulkDelete(
   projectCuid: string,
   input: { ids: number[] },
 ): Promise<BulkResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   assertIds(input.ids);
   return inTransaction(async () => {
     const deleted = await savedKeywordRepo.deleteByIds(project.id, [

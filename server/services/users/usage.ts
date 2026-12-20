@@ -8,7 +8,7 @@ import type { UserUsageResponse } from "~~/shared/types/user-usage";
  * compare them with.
  */
 export async function getUserUsage(userId: string): Promise<UserUsageResponse> {
-  const projectIds = (await projectRepo.listByUser(userId)).map(
+  const projectIds = (await projectRepo.listOwnedByUser(userId)).map(
     (project) => project.id,
   );
   if (projectIds.length === 0) return { trackedKeywords: 0, pages: 0 };

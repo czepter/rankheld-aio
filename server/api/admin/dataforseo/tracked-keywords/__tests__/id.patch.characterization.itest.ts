@@ -5,9 +5,9 @@
 // Unlike the project-scoped SERP adapters, this endpoint is deliberately NOT
 // rewired as part of Task 7: it is admin-only, keyed by the raw numeric
 // `trackedKeywords.id` rather than a project cuid, and has no
-// `requireOwnedProject` equivalent to resolve against (there is no
+// `requireProjectAccess` equivalent to resolve against (there is no
 // authenticated project owner in this request at all — only an admin
-// session). Forcing it into the `requireOwnedProject` + service-adapter
+// session). Forcing it into the `requireProjectAccess` + service-adapter
 // pattern used by the rest of this sub-project would mean inventing a new,
 // unscoped "any tracked keyword by internal id" service method solely for
 // this one admin tool, which is a worse shape than the direct query it has

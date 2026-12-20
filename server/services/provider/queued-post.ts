@@ -2,7 +2,7 @@ import { componentLogger } from "#server/infra/logger";
 import { inTransaction } from "#server/repositories/transaction.repo";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   roundLedgerUsd,
   type CostEstimate,
@@ -122,7 +122,7 @@ export async function postQueuedTasks(
   const project =
     ctx.projectCuid === null
       ? null
-      : await requireOwnedProject(ctx.actor, ctx.projectCuid);
+      : await requireProjectAccess(ctx.actor, ctx.projectCuid, "project.spend");
   const userId = isSystemContext(ctx.actor) ? null : ctx.actor;
   const actorReason = isSystemContext(ctx.actor) ? ctx.actor.reason : null;
 

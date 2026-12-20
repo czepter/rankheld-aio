@@ -174,7 +174,7 @@ describeIntegration("GET /api/projects/:cuid/groups characterization", () => {
         cuid: "gidx-group-guarded",
       });
 
-      // Non-vacuous: resolveOwnedProject's ownership filter, dropped, would
+      // Non-vacuous: requireProjectAccessForEvent's ownership filter, dropped, would
       // resolve the owner's project (and its group) for this intruder.
       await mockSession(other.id);
 

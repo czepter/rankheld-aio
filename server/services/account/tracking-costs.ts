@@ -26,7 +26,7 @@ export async function getAccountCostOverview(
 ): Promise<AccountCostOverview> {
   const [settings, projects, visible] = await Promise.all([
     getAccountTrackingSettings(userId),
-    projectRepo.listByUser(userId),
+    projectRepo.listOwnedByUser(userId),
     amountsVisibleTo(userId),
   ]);
   const ids = projects.map((project) => project.id);

@@ -1,6 +1,6 @@
 import * as trackedKeywordGroupRepo from "#server/repositories/tracked-keyword-group.repo";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "./constants";
 import { listTrackedKeywordDtos } from "./list";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
@@ -18,7 +18,11 @@ export async function getTrackedKeywordGroupDetail(
   projectCuid: string,
   groupCuid: string,
 ): Promise<{ id: string; name: string; keywords: TrackedKeywordDto[] }> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
 
   const group = await trackedKeywordGroupRepo.findByProjectAndCuid(
     project.id,

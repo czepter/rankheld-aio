@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 // Shaping only; the loaders that read the database are not under test here.
 vi.mock("#server/repositories/provider-cost.repo", () => ({}));
-vi.mock("#server/services/projects/ownership", () => ({}));
+vi.mock("#server/services/projects/access", () => ({}));
 
 const {
   buildProjectSpendHistory,

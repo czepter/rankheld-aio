@@ -10,7 +10,7 @@ import {
   runAnalyticsReport,
   type AnalyticsReportKey,
 } from "#server/services/analytics/reports";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { auth } from "#server/utils/auth";
 import { analyticsReportBodySchema } from "#server/utils/ga-input";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   };
 
   try {
-    await requireOwnedProject(session.user.id, cuid);
+    await requireProjectAccess(session.user.id, cuid, "project.read");
   } catch (error) {
     handleServiceError(error);
   }

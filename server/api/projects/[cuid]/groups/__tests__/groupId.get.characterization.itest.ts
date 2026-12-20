@@ -185,7 +185,7 @@ describeIntegration(
           cuid: "ggdet-group-guarded",
         });
 
-        // Non-vacuous: resolveOwnedProject's/requireOwnedProject's ownership
+        // Non-vacuous: requireProjectAccessForEvent's/requireProjectAccess's ownership
         // filter, dropped, would resolve the owner's project (and its group)
         // for this intruder.
         await mockSession(other.id);

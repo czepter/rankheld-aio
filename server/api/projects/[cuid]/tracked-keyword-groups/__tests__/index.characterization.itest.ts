@@ -183,7 +183,7 @@ describeIntegration(
           cuid: "char-project-groups-guarded",
         });
 
-        // Non-vacuous: resolveOwnedProject's ownership filter, dropped, would
+        // Non-vacuous: requireProjectAccessForEvent's ownership filter, dropped, would
         // resolve the owner's project for this intruder session.
         await mockSession(other.id);
 

@@ -217,8 +217,8 @@ describeIntegration(
     // Regression test for the Task 5 adapter rewire, which validated the
     // request body BEFORE resolving/authorizing the project, so an invalid
     // body against a foreign project cuid returned 400 instead of 404. The
-    // project must be resolved/authorized first — see requireOwnedProject in
-    // server/services/projects/ownership.ts.
+    // project must be resolved/authorized first — see requireProjectAccess in
+    // server/services/projects/access.ts.
     it("refuses a project owned by someone else with 404 even when the body is also invalid", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "tkgpost-404-400-owner" });

@@ -1,5 +1,5 @@
 import * as projectRepo from "#server/repositories/project.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import { latestSerpItemsByKeyword } from "#server/services/serp/competitors";
 import type { OwnProfilesResponse } from "~~/shared/types/own-profiles";
@@ -24,7 +24,11 @@ export async function getOwnProfileUrls(
   actor: Actor,
   projectCuid: string,
 ): Promise<{ urls: string[] }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   return { urls: project.ownProfileUrls };
 }
 
@@ -37,7 +41,11 @@ export async function getOwnProfilesWithSuggestions(
   actor: Actor,
   projectCuid: string,
 ): Promise<OwnProfilesResponse> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const urls = project.ownProfileUrls;
   const byKeyword = await latestSerpItemsByKeyword(project.id);
   const entries = [...byKeyword.values()];
@@ -62,7 +70,11 @@ export async function setOwnProfiles(
   projectCuid: string,
   urls: string[],
 ): Promise<{ urls: string[] }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const normalized = normalizeOwnProfileUrls(
     urls,
     projectDomain(project.rootUrl),
@@ -89,7 +101,11 @@ export async function addOwnProfiles(
   projectCuid: string,
   inputs: string[],
 ): Promise<AddOwnProfilesResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const ownDomain = projectDomain(project.rootUrl);
   const wanted = normalizeOwnProfileUrls(inputs, ownDomain);
   const rejected = inputs.filter(
@@ -126,7 +142,11 @@ export async function removeOwnProfiles(
   projectCuid: string,
   inputs: string[],
 ): Promise<{ urls: string[]; removed: string[]; notFound: string[] }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const keyOf = (input: string) => normalizeOwnProfileUrl(input)?.toLowerCase();
   const targets = new Set(inputs.map(keyOf));
 

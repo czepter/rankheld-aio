@@ -1,6 +1,6 @@
 import * as bingConnectionRepo from "#server/repositories/bing-connection.repo";
 import * as bingSiteRepo from "#server/repositories/bing-site.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 
 /**
  * Removes the project's Bing site, which cascades every Bing dataset of the
@@ -11,7 +11,11 @@ export async function disconnectBingSite(args: {
   projectCuid: string;
   userId: string;
 }): Promise<{ disconnected: boolean; deletedConnection: boolean }> {
-  const project = await requireOwnedProject(args.userId, args.projectCuid);
+  const project = await requireProjectAccess(
+    args.userId,
+    args.projectCuid,
+    "google.connect",
+  );
 
   const deleted = await bingSiteRepo.deleteByProjectIdReturning(project.id);
   const connectionIds = [

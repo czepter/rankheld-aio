@@ -303,7 +303,7 @@ describeIntegration(
           cuid: "char-project-trend-guarded",
         });
 
-        // Non-vacuous: resolveOwnedProject's ownership `and(eq(cuid), eq(userId))`
+        // Non-vacuous: requireProjectAccessForEvent's ownership `and(eq(cuid), eq(userId))`
         // filter, dropped, would resolve the owner's project for this intruder.
         await mockSession(other.id);
 

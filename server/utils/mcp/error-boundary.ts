@@ -29,7 +29,7 @@ const log = componentLogger("mcp");
  * other server-side callers, not vetted for exposure to an MCP client, and
  * the whole point of this boundary is to stop trusting that text.
  *
- * 404 maps to the same "Project not found" text `requireOwnedProject`
+ * 404 maps to the same "Project not found" text `requireProjectAccess`
  * already uses — this is not a new message, it keeps today's client-visible
  * result byte-identical (see the projects/performance characterization
  * snapshots, which pin this exact string).
