@@ -127,6 +127,9 @@ const date = "2026-07-01";
 const files = { format: "csv", locale: "de" } as const;
 
 export const ROUTE_PROBES: Record<string, RouteProbe> = {
+  "POST /api/projects/:cuid/invitations": {
+    body: { email: "invitee@example.com", role: "viewer" },
+  },
   "POST /api/projects/:cuid/annotations": { body: { date, note: "x" } },
   "PUT /api/projects/:cuid/annotations/:annotationCuid": {
     body: { date, note: "x" },

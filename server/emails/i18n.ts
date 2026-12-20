@@ -56,6 +56,16 @@ export const emailStrings = {
       cta: "Google Search Console neu verbinden",
       note: "Nach dem erneuten Verbinden laufen die geplanten Synchronisierungen wieder an.",
     },
+    projectInvitation: {
+      subject: "Einladung zum Projekt {projectName}",
+      heading: "Einladung zu {projectName}",
+      intro:
+        "{inviterName} lädt dich als {roleLabel} zum Projekt {projectName} ein.",
+      roleEditor: "Bearbeiter",
+      roleViewer: "Leser",
+      cta: "Einladung ansehen",
+      expires: "Der Link gilt {days} Tage und nur für diese E-Mail-Adresse.",
+    },
     spendLimit: {
       subject: "Kostenlimit {level}: {scopeLabel}",
       heading: "Kostenlimit zu {percent} % erreicht",
@@ -290,6 +300,17 @@ export const emailStrings = {
       googleAccount: "Google account",
       cta: "Reconnect Google Search Console",
       note: "Scheduled syncs will continue after the connection is refreshed.",
+    },
+    projectInvitation: {
+      subject: "Invitation to the project {projectName}",
+      heading: "Invitation to {projectName}",
+      intro:
+        "{inviterName} invites you to the project {projectName} as {roleLabel}.",
+      roleEditor: "editor",
+      roleViewer: "viewer",
+      cta: "View the invitation",
+      expires:
+        "The link is valid for {days} days and only for this email address.",
     },
     spendLimit: {
       subject: "Spend limit {level}: {scopeLabel}",
