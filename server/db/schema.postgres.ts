@@ -271,6 +271,43 @@ export const projects = pgTable(
   }),
 );
 
+/**
+ * People besides the owner who may work in a project (RANKH-81). The owner is
+ * `projects.user_id` and has no row here; a row carries only the two roles a
+ * member can hold. Not `admin`: that word already means the instance-wide
+ * `user.role = 'admin'`. What each role may do lives in
+ * shared/utils/project-capabilities.ts, not in the database.
+ */
+export const projectMembers = pgTable(
+  "project_members",
+  {
+    ...idColumns("project_members"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").$type<"editor" | "viewer">().notNull(),
+    /** Null once the inviting person's account is gone. */
+    invitedBy: text("invited_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    projectUserUnique: uniqueIndex("project_members_project_user_unique").on(
+      table.projectId,
+      table.userId,
+    ),
+    userIdx: index("project_members_user_idx").on(table.userId),
+    roleCheck: check(
+      "project_members_role_check",
+      sql`${table.role} IN ('editor', 'viewer')`,
+    ),
+  }),
+);
+
 export const performanceAnnotations = pgTable(
   "performance_annotations",
   {
