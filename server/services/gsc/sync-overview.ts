@@ -34,7 +34,7 @@ import type { SyncEventMessage } from "#shared/types/sync-events";
  * uses `requireProjectAccess` from server/services/projects/access.ts
  * instead, which throws the identical `ServiceError(404, "Project not
  * found")` for the identical `and(eq(cuid), eq(userId))` lookup (see
- * project.repo.ts#findByCuidAndUser). Two call sites
+ * project.repo.ts#findAccessByCuid). Two call sites
  * (server/api/projects/[cuid]/syncs/events.get.ts) that imported
  * `getProjectByCuidForUser` directly now call `requireProjectAccess` too.
  */
