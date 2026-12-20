@@ -19,6 +19,11 @@ export type McpProjectSummary = {
   syncStatus: string | null;
 };
 
+export type McpProjectListItem = McpProjectSummary & {
+  /** The caller's role in the project. */
+  role: "owner" | "editor" | "viewer";
+};
+
 export type McpProjectContext = McpProjectSummary & {
   gscProperty?: string | null;
   latestSyncAt?: string | null;
@@ -31,7 +36,7 @@ export type McpProjectRepository = {
     limit: number;
     cursor: number | null;
     projectCuids?: readonly string[] | null;
-  }): Promise<{ items: McpProjectSummary[]; nextCursor: string | null }>;
+  }): Promise<{ items: McpProjectListItem[]; nextCursor: string | null }>;
   getProjectContextForUser(input: {
     userId: string;
     projectCuid: string;

@@ -14,7 +14,8 @@ export const rankheldListProjectsDef: UserToolDef<
   z.infer<typeof listProjectsInput>
 > = {
   name: "rankheld_list_projects",
-  description: "List Rankheld projects visible to the authenticated user.",
+  description:
+    "List Rankheld projects visible to the authenticated user, each with the user's role in it (owner, editor or viewer).",
   inputSchema: listProjectsInput,
   outputSchema: z.looseObject({}),
   destructive: false,

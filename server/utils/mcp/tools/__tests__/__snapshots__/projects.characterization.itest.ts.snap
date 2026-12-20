@@ -19,18 +19,21 @@ exports[`MCP project tools characterization > matches the committed list + conte
       {
         "cuid": "mcp-char-bare",
         "name": "Bare Project",
+        "role": "owner",
         "rootUrl": "https://bare.example.com",
         "syncStatus": null,
       },
       {
         "cuid": "mcp-char-notstarted",
         "name": "Not Started Project",
+        "role": "owner",
         "rootUrl": "https://notstarted.example.com",
         "syncStatus": "not-started",
       },
       {
         "cuid": "mcp-char-synced",
         "name": "Synced Project",
+        "role": "owner",
         "rootUrl": "https://synced.example.com",
         "syncStatus": "completed",
       },
@@ -64,12 +67,14 @@ exports[`MCP project tools characterization > paginates the project list with a 
       {
         "cuid": "mcp-page-a",
         "name": "Page Project mcp-page-a",
+        "role": "owner",
         "rootUrl": "https://mcp-page-a.example.com",
         "syncStatus": null,
       },
       {
         "cuid": "mcp-page-b",
         "name": "Page Project mcp-page-b",
+        "role": "owner",
         "rootUrl": "https://mcp-page-b.example.com",
         "syncStatus": null,
       },
@@ -81,12 +86,14 @@ exports[`MCP project tools characterization > paginates the project list with a 
       {
         "cuid": "mcp-page-c",
         "name": "Page Project mcp-page-c",
+        "role": "owner",
         "rootUrl": "https://mcp-page-c.example.com",
         "syncStatus": null,
       },
       {
         "cuid": "mcp-page-d",
         "name": "Page Project mcp-page-d",
+        "role": "owner",
         "rootUrl": "https://mcp-page-d.example.com",
         "syncStatus": null,
       },
