@@ -48,6 +48,11 @@ export const INSTANCE_SETTINGS = {
   },
   /** Backlink research (RANKH-54): off until the operator has the provider's backlinks product. */
   "backlinks.enabled": { schema: z.boolean(), default: false },
+  /**
+   * Project members and invitations (RANKH-81, stage 2a). Off: every member
+   * and invitation route and tool answers 404 and nothing changes for anyone.
+   */
+  "teams.enabled": { schema: z.boolean(), default: false },
 } as const;
 
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;
