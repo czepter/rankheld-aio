@@ -236,7 +236,12 @@ describeIntegration("Bing URL submission", () => {
 
   it("does not count yesterday against today", async () => {
     await submitBingUrls(userA, A.cuid, { urls: urls(5), source: "ui" }, deps);
-    clock = new Date("2026-12-20T00:00:01.000Z");
+    // The log rows carry the real database time, so "tomorrow" is relative
+    // to the real clock, not a fixed date.
+    const tomorrow = new Date();
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    tomorrow.setUTCHours(0, 0, 1, 0);
+    clock = tomorrow;
     const quota = await getUrlSubmissionQuota(userA, A.cuid, deps);
     expect(quota.submittedToday).toBe(0);
     expect(quota.remaining).toBe(100);
