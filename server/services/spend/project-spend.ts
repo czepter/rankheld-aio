@@ -287,7 +287,7 @@ export async function setProjectSpendLimit(
   const project = await requireProjectAccess(
     asSystem("admin:spend-limit"),
     projectCuid,
-    "project.write",
+    "project.spend",
   );
   if (monthlyUsd === "inherit") {
     await projectSpendLimitRepo.remove(project.id);
