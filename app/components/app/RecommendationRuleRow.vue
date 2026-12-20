@@ -30,7 +30,7 @@ const to = computed(() =>
 
 <template>
   <li
-    class="grid grid-cols-[10px_minmax(0,1fr)] items-center gap-x-4 gap-y-2.5 border-b border-line-soft px-1 py-3.5 md:grid-cols-[10px_minmax(0,1fr)_110px_90px_130px_auto]"
+    class="grid grid-cols-[10px_minmax(0,1fr)] items-center gap-x-4 gap-y-2.5 border-b border-line-soft px-1 py-3.5 md:grid-cols-[10px_minmax(0,1fr)_110px_90px_130px_160px]"
   >
     <span
       class="size-2 rounded-full"
@@ -72,7 +72,7 @@ const to = computed(() =>
         <small class="block text-[12.5px] text-fg-3">&nbsp;</small>
       </template>
     </p>
-    <div class="col-start-2 md:col-start-auto md:text-right">
+    <div class="col-start-2 md:col-start-auto md:justify-self-end">
       <RhButton variant="secondary" :to="to">{{
         t(`${prefix}.action`)
       }}</RhButton>
