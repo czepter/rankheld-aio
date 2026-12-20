@@ -124,7 +124,7 @@ export async function makeProjectMember(input: {
       role: input.role,
       invitedBy: input.invitedBy ?? null,
     })
-    .returning({ id: projectMembers.id });
+    .returning({ id: projectMembers.id, cuid: projectMembers.cuid });
   return row!;
 }
 

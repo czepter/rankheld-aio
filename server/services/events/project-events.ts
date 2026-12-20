@@ -178,6 +178,31 @@ export async function publishProjectEvent(
 }
 
 /**
+ * Tells the open event streams of a project that a person lost access: the
+ * stream of that person closes itself, every other stream ignores the message
+ * and never forwards it. Not a `ProjectEvent`, not stored.
+ */
+export const MEMBERSHIP_REVOKED = "membership-revoked";
+
+export async function publishMembershipRevoked(
+  projectId: number,
+  userId: string,
+): Promise<void> {
+  const channel = `projects:${projectId}:events`;
+  try {
+    await getRedis().publish(
+      channel,
+      JSON.stringify({ type: MEMBERSHIP_REVOKED, userId }),
+    );
+  } catch (err) {
+    log.error(
+      { err, channel, projectId },
+      "failed to publish a membership revocation",
+    );
+  }
+}
+
+/**
  * Create a page discovery event
  */
 export function createPageDiscoveryEvent(

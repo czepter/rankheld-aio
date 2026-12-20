@@ -12,6 +12,7 @@ import {
   recordSseDisconnect,
   logSseEvent,
 } from "#server/utils/metrics";
+import { MEMBERSHIP_REVOKED } from "#server/services/events/project-events";
 import { findProjectAccessOrNull } from "#server/services/projects/access";
 import { componentLogger } from "#server/infra/logger";
 
@@ -103,8 +104,14 @@ export default defineEventHandler(async (event) => {
   pubsub.on("message", (subscribedChannel, message) => {
     if (subscribedChannel === channel && isConnected) {
       try {
-        const eventData = JSON.parse(message) as ProjectEvent;
-        sendEvent(eventData);
+        const parsed = JSON.parse(message) as
+          ProjectEvent | { type: typeof MEMBERSHIP_REVOKED; userId: string };
+        // A control message, never forwarded: it ends this person's stream.
+        if (parsed.type === MEMBERSHIP_REVOKED) {
+          if (parsed.userId === session.user!.id) void eventStream.close();
+          return;
+        }
+        sendEvent(parsed);
       } catch (err) {
         log.warn({ err, channel }, "dropped an unparseable event message");
       }
