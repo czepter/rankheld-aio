@@ -36,7 +36,7 @@ import {
 } from "#server/services/groups/keyword-group-shared";
 import { loadPageGroupsWithRules } from "#server/services/groups/page-group-metrics";
 import { findMatchingPageGroupPages } from "#server/services/groups/page-group-presentation";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   getProjectPerformanceComparisonDateRange,
   type ProjectPerformanceRequestFilters,
@@ -122,7 +122,11 @@ export async function loadContext(
   userId: string,
   projectCuid: string,
 ): Promise<SiteContext | null> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const row = await bingSiteRepo.findByProjectIdWithConnection(project.id);
   if (!row) return null;
   return {
@@ -141,7 +145,7 @@ export async function assertBingReadAccess(
   userId: string,
   projectCuid: string,
 ): Promise<void> {
-  await requireOwnedProject(userId, projectCuid);
+  await requireProjectAccess(userId, projectCuid, "project.read");
 }
 
 function connected<T>(

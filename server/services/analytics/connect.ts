@@ -7,7 +7,7 @@ import * as searchOpportunityRepo from "#server/repositories/search-opportunity.
 import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import { componentLogger } from "#server/infra/logger";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   createGaOAuthState,
   getGaOAuthClient,
@@ -89,7 +89,7 @@ export async function startGaOauth(
   projectCuid: string,
   options: { returnTo?: "settings-integrations" } = {},
 ): Promise<string> {
-  await requireOwnedProject(userId, projectCuid);
+  await requireProjectAccess(userId, projectCuid, "google.connect");
   if (!isGoogleOAuthConfigured()) throw notConfigured();
 
   // Consents nobody finished must not keep refresh tokens around.
@@ -115,7 +115,11 @@ export async function completeGaOauth(
   userEmail: string,
 ): Promise<GaOauthCallbackResult> {
   const { projectCuid, returnTo } = verifyGaOAuthState(state);
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "google.connect",
+  );
 
   const oauthClient = await getGaOAuthClient();
   const { tokens } = await oauthClient.getToken(code);
@@ -314,7 +318,11 @@ export async function connectAnalyticsSource(
   projectCuid: string,
   input: ConnectAnalyticsSourceInput,
 ) {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "google.connect",
+  );
   const provider = input.provider ?? "google";
   const connectionId = input.connectionId ?? input.gaConnectionId;
   const siteId = input.siteId ?? input.propertyId;
@@ -507,7 +515,11 @@ export async function disconnectProjectAnalytics(args: {
   projectCuid: string;
   deleteData: boolean;
 }) {
-  const project = await requireOwnedProject(args.userId, args.projectCuid);
+  const project = await requireProjectAccess(
+    args.userId,
+    args.projectCuid,
+    "google.connect",
+  );
   const property = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );
@@ -575,7 +587,11 @@ export async function getAnalyticsConnectionStatus(
   userId: string,
   projectCuid: string,
 ) {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const row = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );

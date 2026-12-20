@@ -4,7 +4,7 @@ import * as syncEventRepo from "#server/repositories/sync-event.repo";
 import { ServiceError } from "#server/services/errors";
 import { syncEventMessage } from "#server/services/gsc/sync-event-message";
 import { gateOfBingSite, type BingGate } from "#server/services/bing/status";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { enqueueBingSync } from "#server/utils/bing-sync";
 import type { SyncEventMessage } from "#shared/types/sync-events";
 
@@ -89,7 +89,11 @@ export async function getBingSyncOverview(
   userId: string,
   projectCuid: string,
 ): Promise<BingSyncOverview> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const row = await bingSiteRepo.findByProjectIdWithConnection(project.id);
   if (!row) {
     return {
@@ -135,7 +139,11 @@ export async function queueBingManualSync(
   projectCuid: string,
   now: Date = new Date(),
 ): Promise<{ queued: true }> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
   const row = await bingSiteRepo.findByProjectIdWithConnection(project.id);
   const gate = gateOfBingSite(row);
   if (!row || gate === "missing") {

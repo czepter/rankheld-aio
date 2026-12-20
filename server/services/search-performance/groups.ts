@@ -23,7 +23,7 @@ import {
   loadKeywordGroupsWithRules,
   matchGroupQueries,
 } from "#server/services/groups/keyword-group-shared";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { aggregateProjectQueryDetail } from "#server/utils/project-query-detail";
 import {
   getProjectPerformanceComparisonDateRange,
@@ -137,7 +137,11 @@ export async function getSearchPerformanceGroups(
   filters: ProjectPerformanceRequestFilters,
   source: SearchPerformanceSource,
 ): Promise<CombinedGroupListResult> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   if (source === "google") return listKeywordGroups(project.id, filters);
 
   /* Google's deltas run over the same compare range as Bing's. */
@@ -240,7 +244,11 @@ export async function getSearchPerformanceGroupDetail(
   );
   if (source === "google") return googleDetail;
 
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const includeGoogle = source === "all";
   const { meta, window } = await openBingWindow(userId, projectCuid, filters);
 

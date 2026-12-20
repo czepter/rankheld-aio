@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getProjectOverview: vi.fn(),
   listTrackedKeywordDtos: vi.fn(),
-  requireOwnedProject: vi.fn(),
+  requireProjectAccess: vi.fn(),
   listPages: vi.fn(),
   listCwvRuns: vi.fn(),
 }));
@@ -14,8 +14,8 @@ vi.mock("#server/services/performance/overview", () => ({
 vi.mock("#server/services/serp/list", () => ({
   listTrackedKeywordDtos: mocks.listTrackedKeywordDtos,
 }));
-vi.mock("#server/services/projects/ownership", () => ({
-  requireOwnedProject: mocks.requireOwnedProject,
+vi.mock("#server/services/projects/access", () => ({
+  requireProjectAccess: mocks.requireProjectAccess,
 }));
 vi.mock("#server/repositories/page.repo", () => ({
   listByProjectId: mocks.listPages,
@@ -54,7 +54,7 @@ const topQuery = (overrides: Record<string, unknown>) => ({
 });
 
 beforeEach(() => {
-  mocks.requireOwnedProject.mockResolvedValue({
+  mocks.requireProjectAccess.mockResolvedValue({
     id: 7,
     rootUrl: "https://example.com",
   });

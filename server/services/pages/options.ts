@@ -1,5 +1,5 @@
 import * as pageRepo from "#server/repositories/page.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { classifyProjectPageLifecycle } from "#server/utils/project-pages";
 
 import type { Actor } from "#server/services/context";
@@ -18,7 +18,11 @@ export async function listPageOptions(
   actor: Actor,
   projectCuid: string,
 ): Promise<{ pages: PageOption[] }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const options = await pageRepo.listOptionsByProjectId(project.id);
   const liveSitemapUrls = await pageRepo.findLiveSitemapMembershipUrlSet(
     project.id,

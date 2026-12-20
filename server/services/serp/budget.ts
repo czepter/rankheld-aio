@@ -62,7 +62,7 @@ export async function checkSerpBudget(
 
   const apply = await change();
 
-  const ownedIds = (await projectRepo.listByUser(userId)).map((p) => p.id);
+  const ownedIds = (await projectRepo.listOwnedByUser(userId)).map((p) => p.id);
   if (!ownedIds.includes(projectId)) ownedIds.push(projectId);
   const rowsByProject = await listForecastRowsByProject(ownedIds);
 

@@ -2,7 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 
 import * as gscConnectionRepo from "#server/repositories/gsc-connection.repo";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   encryptToken,
   getOAuthClient,
@@ -43,7 +43,11 @@ export async function completeGscOauth(
   userEmail: string,
 ): Promise<GscOauthCallbackResult> {
   const { projectCuid, onboarding, returnTo } = verifyOAuthState(state);
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "google.connect",
+  );
 
   const oauthClient = await getOAuthClient();
   const { tokens } = await oauthClient.getToken(code);

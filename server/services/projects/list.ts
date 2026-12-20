@@ -88,7 +88,7 @@ export async function listProjectsForUser(
   userId: string,
   now: Date = new Date(),
 ): Promise<ProjectListItem[]> {
-  const userProjects = await projectRepo.listByUser(userId);
+  const userProjects = await projectRepo.listForMember(userId);
 
   if (userProjects.length === 0) return [];
 
@@ -257,7 +257,7 @@ export async function listProjectsPageForUser(
   },
   now: Date = new Date(),
 ): Promise<ProjectPage> {
-  const rows = await projectRepo.listByUserAfterId(
+  const rows = await projectRepo.listForMemberAfterId(
     userId,
     cursor,
     limit + 1,

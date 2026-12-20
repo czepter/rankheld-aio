@@ -15,7 +15,7 @@ import {
   getProjectPages,
   type ProjectPagesResult,
 } from "#server/services/performance/pages-list";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
   emptyUnattributedProjectPageRows,
@@ -194,7 +194,11 @@ async function emptyPages(
   projectCuid: string,
 ): Promise<ProjectPagesResult> {
   /* The discovered pages and their status counts stay, without figures. */
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const { identities } = await loadProjectPages(project.id);
   return { pages: [], summary: summarizeProjectPages([], identities) };
 }

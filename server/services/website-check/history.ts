@@ -6,7 +6,7 @@
 import * as stateRepo from "#server/repositories/audit-page-state.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { stateOf } from "#server/services/audit/states";
 import { PAGE_STATE_CHECKS } from "#server/services/audit/checks/registry";
 import type {
@@ -47,7 +47,11 @@ export async function getLatestStates(
   actor: Actor,
   projectCuid: string,
 ): Promise<WebsiteCheckStates> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const [run] = await stateRepo.listRecordedRuns({
     projectId: project.id,
     limit: 1,
@@ -67,7 +71,11 @@ export async function getPageHistory(
   projectCuid: string,
   url: string,
 ): Promise<PageHistory> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const runs = await stateRepo.listRecordedRuns({
     projectId: project.id,
     limit: HISTORY_RUNS,
@@ -98,7 +106,11 @@ export async function getCheckHistory(
   projectCuid: string,
   checkId: string,
 ): Promise<CheckHistory> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   if (!PAGE_STATE_CHECKS.includes(checkId)) {
     throw new ServiceError(404, "Unknown check");
   }

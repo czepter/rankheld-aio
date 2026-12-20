@@ -8,7 +8,7 @@ import * as cwvRunDetailRepo from "#server/repositories/cwv-run-detail.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { resolveCanonicalProjectPageIdentity } from "#server/utils/project-pages";
 
 import {
@@ -164,7 +164,11 @@ export type PageLighthouse = {
  * as that page.
  */
 async function findPage(actor: Actor, projectCuid: string, pageCuid: string) {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const rows = await pageRepo.listByProjectId(project.id);
   const page = rows.find((row) => row.cuid === pageCuid);
   if (!page) throw new ServiceError(404, "Page not found");

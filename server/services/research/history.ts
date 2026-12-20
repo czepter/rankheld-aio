@@ -7,7 +7,7 @@ import type { Actor } from "#server/services/context";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { canonicalJson } from "#server/services/provider/cache-key";
 import {
   RESEARCH_HISTORY_LIMIT,
@@ -103,7 +103,11 @@ export async function listSearches(
   projectCuid: string,
   kind: string,
 ): Promise<ResearchSearchSummary[]> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   if (!isResearchSearchKind(kind)) {
     throw new ServiceError(400, "Unknown kind of search", {
       code: "invalid_kind",
@@ -129,7 +133,11 @@ export async function removeSearch(
   projectCuid: string,
   searchCuid: string,
 ): Promise<void> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const removed = await researchSearchRepo.removeByCuid(project.id, searchCuid);
   if (!removed) throw new ServiceError(404, "Search not found");
 }

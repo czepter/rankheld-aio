@@ -14,7 +14,7 @@
  * it is.
  *
  * No access check: the caller already holds a project id it resolved through
- * `requireOwnedProject` or `asSystem`.
+ * `requireProjectAccess` or `asSystem`.
  */
 export async function getBrandTerms(_projectId: number): Promise<string[]> {
   return [];

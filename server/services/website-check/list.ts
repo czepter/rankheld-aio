@@ -7,7 +7,7 @@ import * as pageTargetRepo from "#server/repositories/page-target.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import { PAGE_STATE_CHECKS } from "#server/services/audit/checks/registry";
 import type { Actor } from "#server/services/context";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { pageStates, runView } from "#server/services/website-check/history";
 import { suggestTargets } from "#server/services/website-check/targets";
 import type {
@@ -34,7 +34,11 @@ export async function getWebsiteCheckList(
   actor: Actor,
   projectCuid: string,
 ): Promise<WebsiteCheckList> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const runs = await stateRepo.listRecordedRuns({
     projectId: project.id,
     limit: LIST_HISTORY_RUNS,

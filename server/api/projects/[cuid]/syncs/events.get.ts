@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getQuery, getRouterParams } from "h3";
 import { auth } from "#server/utils/auth";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { listProjectSyncEvents } from "#server/services/gsc/sync-overview";
 
 function parsePositiveInt(value: unknown) {
@@ -17,7 +17,11 @@ export default defineEventHandler(async (event) => {
 
   const { cuid } = getRouterParams(event) as { cuid: string };
   const query = getQuery(event);
-  const project = await requireOwnedProject(session.user.id, cuid);
+  const project = await requireProjectAccess(
+    session.user.id,
+    cuid,
+    "project.read",
+  );
 
   const requestedLimit = parsePositiveInt(query.limit) ?? 25;
   return listProjectSyncEvents({

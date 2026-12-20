@@ -4,7 +4,7 @@ import * as runRepo from "#server/repositories/recommendation-run.repo";
 import * as stepRepo from "#server/repositories/recommendation-step.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import type { Actor } from "#server/services/context";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { subtractDaysIso } from "#server/utils/date-window";
 import { withDbRetry } from "#server/utils/db-retry";
 import type {
@@ -86,7 +86,11 @@ export async function getProjectRecommendations(
   actor: Actor,
   projectCuid: string,
 ): Promise<RecommendationsResponse> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
 
   const [properties, run, ruleRows, openCards, doneCards] = await withDbRetry(
     () =>

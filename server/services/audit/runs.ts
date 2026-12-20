@@ -5,7 +5,7 @@ import type { AuditRunRow } from "#server/repositories/audit-run.repo";
 import { isSystemContext, type Actor } from "#server/services/context";
 import { isUniqueViolation, ServiceError } from "#server/services/errors";
 import { publishProjectEvent } from "#server/services/events/project-events";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { componentLogger } from "#server/infra/logger";
 
 import { assertCrawlAllowed } from "./coverage";
@@ -56,7 +56,11 @@ export async function findRun(
   projectCuid: string,
   runCuid: string,
 ) {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const run = await runRepo.findByCuidAndProject(runCuid, project.id);
   if (!run) throw new ServiceError(404, "Audit run not found");
   return { project, run };
@@ -68,7 +72,11 @@ export async function startAuditRun(
   input: AuditOptionsInput,
   context: { renderAvailable: boolean; trigger?: AuditTrigger },
 ): Promise<AuditRunView> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const options = resolveAuditOptions(
     input,
     project.rootUrl,
@@ -115,7 +123,11 @@ export async function listAuditRuns(
   projectCuid: string,
   options: { cursor?: string; limit: number },
 ) {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   let beforeId: number | undefined;
   if (options.cursor) {
     const last = await runRepo.findByCuidAndProject(options.cursor, project.id);

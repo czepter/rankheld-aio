@@ -6,7 +6,7 @@ import {
 } from "h3";
 
 import { connectGscProperty } from "#server/services/gsc/connect";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { auth } from "#server/utils/auth";
 import { gscConnectBodySchema } from "#server/utils/gsc-connect-input";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
   // `connectGscProperty` resolves ownership again — one extra single-row
   // indexed lookup on an operation that already enqueues seven backfill jobs.
   try {
-    await requireOwnedProject(session.user!.id, cuid);
+    await requireProjectAccess(session.user!.id, cuid, "google.connect");
   } catch (error) {
     handleServiceError(error);
   }

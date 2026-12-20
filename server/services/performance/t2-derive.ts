@@ -6,7 +6,7 @@ import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as snapshotRepo from "#server/repositories/snapshot.repo";
 import * as unassignedKeywordDailyRepo from "#server/repositories/unassigned-keyword-daily.repo";
 import { ServiceError } from "#server/services/errors";
-import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
+import { findProjectByIdAsSystem } from "#server/services/projects/access";
 import {
   UNASSIGNED_KEYWORD_COUNTRY_ALL,
   UNASSIGNED_KEYWORD_QUERY,

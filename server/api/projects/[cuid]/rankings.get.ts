@@ -1,6 +1,6 @@
 import { defineEventHandler } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import { listTrackedKeywordDtos } from "#server/services/serp/list";
 import { summarizeRankings } from "#server/services/serp/trend";
@@ -16,9 +16,10 @@ export default defineEventHandler(
     const { cuid } = getRouterParams(event);
 
     try {
-      const project = await requireOwnedProject(
+      const project = await requireProjectAccess(
         session.user.id,
         cuid as string,
+        "project.read",
       );
 
       const keywords = await listTrackedKeywordDtos(

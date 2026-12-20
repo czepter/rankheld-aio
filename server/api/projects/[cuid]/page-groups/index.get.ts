@@ -6,13 +6,16 @@ import {
   buildPageGroupSummary,
   findMatchingPageGroupPages,
 } from "#server/services/groups/page-group-presentation";
-import { resolveOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccessForEvent } from "#server/services/projects/access";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type { PageGroupListResponse } from "~~/shared/types/page-groups";
 
 export default defineEventHandler(
   async (event): Promise<PageGroupListResponse> => {
-    const { project } = await resolveOwnedProject(event);
+    const { project } = await requireProjectAccessForEvent(
+      event,
+      "project.read",
+    );
     const filters = getProjectPerformanceRequestFilters(event);
     const groups = await loadPageGroupsWithRules(project.id);
     if (groups.length === 0) return { groups: [] };

@@ -5,7 +5,7 @@ import {
   searchLocations,
 } from "#server/services/dataforseo/reference-data";
 import { assertAddKeywordsAffordable } from "#server/services/serp/add-spend";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import {
   createTrackedKeywords,
@@ -59,7 +59,11 @@ export async function listSerpKeywordsForMcp(input: {
   userId: string;
   projectCuid: string;
 }) {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const project = await requireProjectAccess(
+    input.userId,
+    input.projectCuid,
+    "project.read",
+  );
   const keywords = await listTrackedKeywordDtos(
     project.id,
     projectDomain(project.rootUrl ?? ""),
@@ -126,7 +130,7 @@ export type McpAddSerpKeywordsResult =
  * billed.
  */
 export async function resolveMcpSerpUnit(
-  project: Awaited<ReturnType<typeof requireOwnedProject>>,
+  project: Awaited<ReturnType<typeof requireProjectAccess>>,
   input: Pick<
     McpAddSerpKeywordsInput,
     "locationCode" | "languageCode" | "fetchFrequency"
@@ -180,7 +184,11 @@ export async function resolveMcpSerpUnit(
 export async function addSerpKeywordsForMcp(
   input: McpAddSerpKeywordsInput,
 ): Promise<McpAddSerpKeywordsResult> {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const project = await requireProjectAccess(
+    input.userId,
+    input.projectCuid,
+    "project.spend",
+  );
   const resolved = await resolveMcpSerpUnit(project, input);
   if (resolved.status !== "ok") return resolved;
   const { unit, fetchFrequency } = resolved;

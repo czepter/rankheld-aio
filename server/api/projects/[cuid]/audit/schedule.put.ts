@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import { auditOptionsSchema } from "#server/services/audit/options";
 import { putAuditSchedule } from "#server/services/audit/schedule";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { auth } from "#server/utils/auth";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { isBrowserlessConfigured } from "#server/workers/lib/browserless";
@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     // A foreign project answers 404 whatever the body says.
-    await requireOwnedProject(session.user.id, cuid);
+    await requireProjectAccess(session.user.id, cuid, "project.write");
     const body = await readValidatedBody(event, bodySchema.safeParse);
     if (!body.success) {
       throw createError({ statusCode: 400, statusMessage: "Invalid body" });

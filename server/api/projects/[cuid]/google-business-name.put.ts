@@ -6,7 +6,7 @@ import {
 } from "h3";
 import { z } from "zod";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { setGoogleBusinessName } from "#server/services/projects/google-business-name";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
@@ -22,7 +22,11 @@ export default defineEventHandler(
 
     try {
       // auth -> ownership -> body validation, like own-profiles.put.ts.
-      await requireOwnedProject(session.user.id, cuid as string);
+      await requireProjectAccess(
+        session.user.id,
+        cuid as string,
+        "project.write",
+      );
 
       const body = await readValidatedBody(event, bodySchema.safeParse);
       if (!body.success) {

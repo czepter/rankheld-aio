@@ -1,6 +1,6 @@
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   filterRows,
   keywordResearchTable,
@@ -64,19 +64,30 @@ export async function exportKeywordResearch(
   total: number;
   truncated: boolean;
 }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   // Only this seed's answers are needed; another seed of the search that
   // failed or expired does not stop the export.
   const seedKey = normalizeSeed(input.seed);
-  const opened = await openResearchSearch(actor, projectCuid, input.searchCuid, {
-    onlySeed: seedKey,
-  });
+  const opened = await openResearchSearch(
+    actor,
+    projectCuid,
+    input.searchCuid,
+    {
+      onlySeed: seedKey,
+    },
+  );
   if (opened.expired) {
     throw new ServiceError(409, "The result has expired; search again", {
       code: "result_expired",
     });
   }
-  const seed = opened.result.seeds.find((candidate) => candidate.seed === seedKey);
+  const seed = opened.result.seeds.find(
+    (candidate) => candidate.seed === seedKey,
+  );
   if (!seed) throw new ServiceError(404, "Seed not found in this search");
 
   let rows = expand(seed.rows);

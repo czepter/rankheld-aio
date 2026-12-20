@@ -278,7 +278,7 @@ describe("processT2Derive", () => {
     mocks.snapshotDateValues.length = 0;
     mocks.selectResults.push(
       // Project lookup: sub-project 5 moved this off `db.query.projects.findFirst`
-      // onto `findProjectByIdAsSystem` (server/services/projects/ownership.ts),
+      // onto `findProjectByIdAsSystem` (server/services/projects/access.ts),
       // which resolves the project via a plain `db.select(...).limit(1)` so the
       // eslint rule restricting `project-unsafe.repo` to that one call site stays
       // enforceable. That is one more `db.select()` in the sequence than before

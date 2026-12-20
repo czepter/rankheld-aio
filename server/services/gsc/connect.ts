@@ -3,7 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import * as gscConnectionRepo from "#server/repositories/gsc-connection.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   enqueueGscBackfill,
   GSC_BACKFILL_LEVELS,
@@ -32,7 +32,11 @@ export async function connectGscProperty(
   projectCuid: string,
   input: ConnectGscPropertyInput,
 ) {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "google.connect",
+  );
   await assertProjectHasNoGscAccount(project.id, {
     allowExisting: input.reconnect === true,
   });

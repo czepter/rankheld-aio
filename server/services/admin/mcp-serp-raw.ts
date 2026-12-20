@@ -1,6 +1,6 @@
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import { asSystem } from "#server/services/context";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   resolveTrackedKeywordByText,
   type TrackedKeywordMatch,
@@ -34,11 +34,12 @@ export async function getRawSerpRankingForMcp(
   let serpKeywordId = input.serpKeywordId;
 
   if (serpKeywordId === undefined) {
-    const project = await requireOwnedProject(
+    const project = await requireProjectAccess(
       asSystem("mcp-admin-serp-raw"),
       // Validated by the tool's zod schema: serpKeywordId, or projectCuid +
       // keyword, is required.
       input.projectCuid as string,
+      "project.read",
     );
     const lookup = await resolveTrackedKeywordByText(
       project.id,

@@ -14,7 +14,7 @@ import {
   agreedCeiling,
   shownEstimate,
 } from "#server/services/spend/owner-amounts";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   normalizeSerpKeyword,
   type SerpKeywordDevice,
@@ -86,7 +86,11 @@ type LookupInput = {
  * not know is a 400, as the paid route would refuse it.
  */
 export async function estimatePaaLookup(input: LookupInput) {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const project = await requireProjectAccess(
+    input.userId,
+    input.projectCuid,
+    "project.spend",
+  );
   const resolved = await resolveMcpSerpUnit(project, input);
   if (resolved.status !== "ok") {
     throw new ServiceError(400, "Unknown market", { code: resolved.status });
@@ -128,7 +132,11 @@ export async function fetchPaaLookup(
     confirmed?: boolean;
   },
 ) {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const project = await requireProjectAccess(
+    input.userId,
+    input.projectCuid,
+    "project.spend",
+  );
   const resolved = await resolveMcpSerpUnit(project, input);
   if (resolved.status !== "ok") return resolved;
   const { unit } = resolved;

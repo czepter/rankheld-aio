@@ -1,6 +1,6 @@
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { getBacklinkArchive } from "#server/services/backlinks/archive";
 import {
   backlinkArchiveTable,
@@ -42,7 +42,11 @@ export async function exportBacklinkTable(
   projectCuid: string,
   input: BacklinkExportInput,
 ): Promise<{ body: string; fileName: string; rows: number }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const t = translator(LOCALES[input.locale]);
   const write = input.format === "csv" ? serializeCsv : serializeTsv;
   const header = (key: string) => t(key);

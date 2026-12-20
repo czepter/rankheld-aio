@@ -6,7 +6,7 @@ import * as pageRepo from "#server/repositories/page.repo";
 import type { GscChangeSqlRow } from "#server/repositories/gsc-changes-sql";
 import type { Actor } from "#server/services/context";
 import { resolveBrandScope } from "#server/services/gsc/brand";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { subtractDaysIso } from "#server/utils/date-window";
 import { withDbRetry } from "#server/utils/db-retry";
 import {
@@ -87,7 +87,11 @@ export async function getProjectChanges(
   dimension: ChangesDimension,
   filters: ProjectPerformanceRequestFilters,
 ): Promise<GscChangesResponse> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
 
   const { window, comparisonWindow, windowShortened } = changesWindows(filters);
   const base = { dimension, window, comparisonWindow, windowShortened };

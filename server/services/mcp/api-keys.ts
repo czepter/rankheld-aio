@@ -10,7 +10,7 @@ import * as mcpApiKeyRepo from "#server/repositories/mcp-api-key.repo";
 import * as projectRepo from "#server/repositories/project.repo";
 import { ServiceError } from "#server/services/errors";
 import { isActiveUser } from "#server/services/mcp/admin-access";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { createOpaqueToken, hashToken } from "#server/utils/mcp/crypto";
 import { MCP_SCOPES, type McpScope } from "#server/utils/mcp/metadata";
 import {
@@ -46,7 +46,9 @@ function invalid(code: string, message: string): ServiceError {
   return new ServiceError(400, message, { code });
 }
 
-type OwnedProject = Awaited<ReturnType<typeof projectRepo.listByUser>>[number];
+type OwnedProject = Awaited<
+  ReturnType<typeof projectRepo.listForMember>
+>[number];
 
 function toDto(
   row: mcpApiKeyRepo.McpApiKeyRow,
@@ -116,7 +118,7 @@ async function resolveProjectSelection(
   }
   const ids: number[] = [];
   for (const cuid of cuids) {
-    ids.push((await requireOwnedProject(userId, cuid)).id);
+    ids.push((await requireProjectAccess(userId, cuid, "project.read")).id);
   }
   return ids;
 }
@@ -149,7 +151,7 @@ export async function createApiKey(
     expiresAt: new Date(now.getTime() + days * DAY_MS),
   });
 
-  const owned = await projectRepo.listByUser(userId);
+  const owned = await projectRepo.listForMember(userId);
   return { key, apiKey: toDto(row, owned, now) };
 }
 
@@ -160,7 +162,7 @@ export async function listApiKeys(
 ): Promise<McpApiKeyListResponse> {
   const [rows, owned] = await Promise.all([
     mcpApiKeyRepo.listUnrevokedByUser(userId),
-    projectRepo.listByUser(userId),
+    projectRepo.listForMember(userId),
   ]);
   return { keys: rows.map((row) => toDto(row, owned, now)) };
 }
@@ -168,7 +170,7 @@ export async function listApiKeys(
 export async function getApiKeyOptions(
   userId: string,
 ): Promise<McpApiKeyOptionsResponse> {
-  const owned = await projectRepo.listByUser(userId);
+  const owned = await projectRepo.listForMember(userId);
   return {
     scopes: API_KEY_SCOPES.map((scope) => ({
       scope,
@@ -219,7 +221,7 @@ export async function authenticateApiKey(
   let projectCuids: string[] | null = null;
   if (row.projectIds !== null) {
     const selected = new Set(row.projectIds);
-    const owned = await projectRepo.listByUser(row.userId);
+    const owned = await projectRepo.listForMember(row.userId);
     projectCuids = owned
       .filter((project) => selected.has(project.id))
       .map((project) => project.cuid);

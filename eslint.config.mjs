@@ -192,7 +192,7 @@ export default withNuxt(
   {
     // findByCuidUnsafeNoOwnershipCheck (server/repositories/project-unsafe.repo.ts)
     // is the unscoped project lookup that backs the system-context
-    // (asSystem(...)) path in ownership.ts. It must not be reachable from
+    // (asSystem(...)) path in access.ts. It must not be reachable from
     // anywhere else, or the "grep for asSystem(" claim in
     // server/services/context.ts stops being true.
     //
@@ -203,7 +203,7 @@ export default withNuxt(
     // a namespace import will dereference, so `importNames` treats *any*
     // namespace import of the module as importing every export — which
     // false-positived on unrelated callers of project.repo.ts (e.g.
-    // list.ts, which only uses listByUser/listByUserAfterId) when tried.
+    // list.ts, which only uses the member list queries) when tried.
     // Splitting the unsafe lookup into its own single-export module lets a
     // whole-module ban be both correct and precise.
     //
@@ -213,7 +213,7 @@ export default withNuxt(
     // overlapping files REPLACES the first block's options rather than adding
     // to them, so this ban would silently drop the db-import restrictions for
     // every service file it matches. The two also need different `ignores`
-    // (ownership.ts is exempt here and not there), which one shared block
+    // (access.ts is exempt here and not there), which one shared block
     // cannot express. Using the `@typescript-eslint/no-restricted-imports`
     // rule name sidesteps both problems: a distinct name is a distinct rule
     // instance, so the two configurations layer instead of colliding.
@@ -224,7 +224,7 @@ export default withNuxt(
     // same module, which "paths" cannot see.
     files: ["server/services/**/*.ts"],
     ignores: [
-      "server/services/projects/ownership.ts",
+      "server/services/projects/access.ts",
       "**/__tests__/**",
       "**/*.test.ts",
       "**/*.itest.ts",
@@ -237,16 +237,42 @@ export default withNuxt(
             {
               name: "#server/repositories/project-unsafe.repo",
               message:
-                "findByCuidUnsafeNoOwnershipCheck bypasses ownership checks entirely and exists only to back the system-context path in server/services/projects/ownership.ts. Use requireOwnedProject / findOwnedProjectOrNull instead.",
+                "findByCuidUnsafeNoOwnershipCheck bypasses ownership checks entirely and exists only to back the system-context path in server/services/projects/access.ts. Use requireProjectAccess / findProjectAccessOrNull instead.",
             },
           ],
           patterns: [
             {
               group: ["**/repositories/project-unsafe.repo"],
               message:
-                "findByCuidUnsafeNoOwnershipCheck bypasses ownership checks entirely and exists only to back the system-context path in server/services/projects/ownership.ts. Use requireOwnedProject / findOwnedProjectOrNull instead.",
+                "findByCuidUnsafeNoOwnershipCheck bypasses ownership checks entirely and exists only to back the system-context path in server/services/projects/access.ts. Use requireProjectAccess / findProjectAccessOrNull instead.",
             },
           ],
+        },
+      ],
+    },
+  },
+  {
+    // RANKH-81: one door, `requireProjectAccess(actor, cuid, capability)`.
+    // The three owner-only names were deleted, not aliased; this keeps them
+    // from coming back (a copy-paste from old code, an old branch). It checks
+    // the identifier, so a call, an import and a mock are all caught, tests
+    // included. Own rule name, so it layers with the blocks above instead of
+    // replacing them.
+    files: ["server/**/*.ts", "shared/**/*.ts", "app/**/*.{ts,vue}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "Identifier[name=/^(requireOwnedProject|findOwnedProjectOrNull|resolveOwnedProject)$/]",
+          message:
+            "Removed in RANKH-81. Use requireProjectAccess / findProjectAccessOrNull / requireProjectAccessForEvent from #server/services/projects/access and name the capability (project.read, project.write, project.spend, google.connect, members.manage, project.delete).",
+        },
+        {
+          selector:
+            "MemberExpression[object.name='projectRepo'][property.name=/^listByUser(AfterId)?$/]",
+          message:
+            "Removed in RANKH-81. listForMember / listForMemberAfterId for what a person can open, listOwnedByUser for what belongs to the owner alone (quota, costs).",
         },
       ],
     },

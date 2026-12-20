@@ -5,7 +5,7 @@ import {
   readValidatedBody,
 } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { saveStartPageChecklist } from "#server/services/website-check/checklist";
 import { auth } from "#server/utils/auth";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -18,7 +18,11 @@ export default defineEventHandler(async (event) => {
   const { cuid } = getRouterParams(event);
 
   try {
-    await requireOwnedProject(session.user.id, cuid as string);
+    await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.write",
+    );
 
     const body = await readValidatedBody(
       event,

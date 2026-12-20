@@ -7,7 +7,7 @@ import {
 } from "#server/services/performance/striking-distance";
 
 const mocks = vi.hoisted(() => ({
-  requireOwnedProject: vi.fn(),
+  requireProjectAccess: vi.fn(),
   findByProjectIds: vi.fn(),
   latestDateInRange: vi.fn(),
   strikingDistanceQueries: vi.fn(),
@@ -21,8 +21,8 @@ const mocks = vi.hoisted(() => ({
   serpPositionsOf: vi.fn(),
 }));
 
-vi.mock("#server/services/projects/ownership", () => ({
-  requireOwnedProject: mocks.requireOwnedProject,
+vi.mock("#server/services/projects/access", () => ({
+  requireProjectAccess: mocks.requireProjectAccess,
 }));
 // The brand service reaches the database through its repositories; this test
 // does not exercise the brand filter, so the scope is stubbed.
@@ -72,7 +72,7 @@ const NO_RANGE = {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.requireOwnedProject.mockResolvedValue({
+  mocks.requireProjectAccess.mockResolvedValue({
     id: 1,
     cuid: "p1",
     rootUrl: "https://x.test",
@@ -115,7 +115,7 @@ const match = (query: string, impressions: number, page: string | null) => ({
 
 describe("getProjectStrikingDistance", () => {
   it("propagates the 404 of the ownership check without touching any data", async () => {
-    mocks.requireOwnedProject.mockRejectedValue(
+    mocks.requireProjectAccess.mockRejectedValue(
       new ServiceError(404, "Project not found"),
     );
 
@@ -373,7 +373,7 @@ describe("getProjectStrikingDistance", () => {
 
 describe("getStrikingDistanceQueryDetail", () => {
   it("propagates the 404 of the ownership check without reading anything", async () => {
-    mocks.requireOwnedProject.mockRejectedValue(
+    mocks.requireProjectAccess.mockRejectedValue(
       new ServiceError(404, "Project not found"),
     );
 

@@ -11,7 +11,7 @@ import * as providerCacheRepo from "#server/repositories/provider-cache.repo";
 import { inTransaction } from "#server/repositories/transaction.repo";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   ZERO_COST_ESTIMATE,
   roundLedgerUsd,
@@ -87,7 +87,7 @@ type CallScope = {
 
 /**
  * The ownership step of every call. A user actor needs a project and gets it
- * through `requireOwnedProject` (404 when it is not theirs); a system actor may
+ * through `requireProjectAccess` (404 when it is not theirs); a system actor may
  * name a project or run account-level with `null`.
  */
 async function resolveCallScope(ctx: ProviderCallContext): Promise<CallScope> {
@@ -95,7 +95,11 @@ async function resolveCallScope(ctx: ProviderCallContext): Promise<CallScope> {
     const project =
       ctx.projectCuid === null
         ? null
-        : await requireOwnedProject(ctx.actor, ctx.projectCuid);
+        : await requireProjectAccess(
+            ctx.actor,
+            ctx.projectCuid,
+            "project.spend",
+          );
     return {
       projectId: project?.id ?? null,
       userId: null,
@@ -105,7 +109,11 @@ async function resolveCallScope(ctx: ProviderCallContext): Promise<CallScope> {
   if (ctx.projectCuid === null) {
     throw new ServiceError(400, "A project is required for this request");
   }
-  const project = await requireOwnedProject(ctx.actor, ctx.projectCuid);
+  const project = await requireProjectAccess(
+    ctx.actor,
+    ctx.projectCuid,
+    "project.spend",
+  );
   return { projectId: project.id, userId: ctx.actor, actorReason: null };
 }
 

@@ -12,7 +12,7 @@ import {
   recordSseDisconnect,
   logSseEvent,
 } from "#server/utils/metrics";
-import { findOwnedProjectOrNull } from "#server/services/projects/ownership";
+import { findProjectAccessOrNull } from "#server/services/projects/access";
 import { componentLogger } from "#server/infra/logger";
 
 const log = componentLogger("projectEventStream");
@@ -28,7 +28,11 @@ export default defineEventHandler(async (event) => {
 
   const { cuid } = getRouterParams(event);
 
-  const project = await findOwnedProjectOrNull(session.user.id, cuid as string);
+  const project = await findProjectAccessOrNull(
+    session.user.id,
+    cuid as string,
+    "project.read",
+  );
 
   if (!project) {
     throw createError({ statusCode: 404 });

@@ -7,7 +7,7 @@ import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import type { Actor } from "#server/services/context";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { assertProviderConfigured } from "#server/services/provider/configured";
 import {
   COST_ABOVE_MAX_CODE,
@@ -107,7 +107,11 @@ export async function suggestSeeds(
   actor: Actor,
   projectCuid: string,
 ): Promise<SuggestedSeed[]> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const suggestions: SuggestedSeed[] = [];
   const seen = new Set<string>();
   const add = (keyword: string, source: SuggestedSeed["source"]) => {
@@ -146,7 +150,11 @@ export async function estimateKeywordResearch(
   projectCuid: string,
   input: KeywordResearchInput,
 ): Promise<ShownAmounts<KeywordResearchEstimate>> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const r = await resolveSearch(actor, project, input);
   return shownResearchEstimate(actor, await estimateResolved(r));
 }
@@ -600,7 +608,11 @@ async function runSearch(
   input: KeywordResearchInput,
   options: CostCeiling,
 ): Promise<KeywordResearchResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const r = await resolveSearch(actor, project, input);
 
   const storedBatches = await storedBatchesOf(r);
@@ -668,7 +680,11 @@ export async function listResearchSearches(
   actor: Actor,
   projectCuid: string,
 ): Promise<KeywordResearchSearchSummary[]> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const rows = await researchSearchRepo.listNewest(
     project.id,
     KEYWORD_RESEARCH_KIND,
@@ -736,7 +752,11 @@ export async function openResearchSearch(
   searchCuid: string,
   options: { onlySeed?: string; readOnly?: boolean } = {},
 ): Promise<OpenedSearch> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   // An id that cannot be one (control characters, a NUL byte Postgres refuses)
   // is a search that does not exist, not a database error.
   const row = SEARCH_CUID.test(searchCuid)

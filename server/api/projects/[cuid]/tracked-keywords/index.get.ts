@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import { listTrackedKeywordDtos } from "#server/services/serp/list";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -15,9 +15,10 @@ export default defineEventHandler(
     const { cuid } = getRouterParams(event);
 
     try {
-      const project = await requireOwnedProject(
+      const project = await requireProjectAccess(
         session.user.id,
         cuid as string,
+        "project.read",
       );
 
       const keywords = await listTrackedKeywordDtos(

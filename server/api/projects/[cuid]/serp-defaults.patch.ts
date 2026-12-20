@@ -6,7 +6,7 @@ import {
 } from "h3";
 import { z } from "zod";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { updateSerpDefaults } from "#server/services/projects/serp-defaults";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
@@ -38,9 +38,10 @@ export default defineEventHandler(
 
     try {
       // Preserve the existing order: auth -> ownership -> body validation.
-      const project = await requireOwnedProject(
+      const project = await requireProjectAccess(
         session.user.id,
         cuid as string,
+        "project.write",
       );
 
       const body = await readValidatedBody(event, bodySchema.safeParse);

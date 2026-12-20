@@ -2,7 +2,7 @@
 
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 
 import { translator } from "~~/shared/utils/messages";
 import { exportFileName } from "~~/shared/utils/table-export";
@@ -35,7 +35,11 @@ export async function runExport(
     unknown
   >,
 ): Promise<ExportResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const source = SOURCES[tableKey];
   if (!source) throw new ServiceError(404, "Unknown table");
   // JSON is for nested tables; none of these is.

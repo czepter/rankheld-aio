@@ -291,7 +291,7 @@ export async function updateFetchFrequencyByProjectAndCuids(
  * with `.returning({id, serpKeywordId})`, for
  * server/api/admin/dataforseo/tracked-keywords/[id].patch.ts — the one
  * endpoint that addresses a tracked keyword by its raw numeric id (no
- * project cuid, no `requireOwnedProject`) and needs the affected
+ * project cuid, no `requireProjectAccess`) and needs the affected
  * `serpKeywordId` back to recompute the technical unit's resolved cadence.
  * Moved verbatim from that adapter's inline `db.update(trackedKeywords)
  * .set({active}).where(eq(trackedKeywords.id, id)).returning({id,

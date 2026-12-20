@@ -1,4 +1,4 @@
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   createBingOAuthState,
   getBingRedirectUri,
@@ -24,7 +24,11 @@ export async function startBingOauth(
   projectCuid: string,
   options: { returnTo?: BingReturnTo } = {},
 ): Promise<string> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "google.connect",
+  );
   assertBingConfigured();
   await assertProjectHasNoBingSite(project.id, {
     allowExisting: options.returnTo === "settings-bing",

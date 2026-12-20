@@ -31,7 +31,7 @@ import {
   type ChangeIdentity,
   type StatMap,
 } from "#server/services/performance/search-performance-blocks-math";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { withDbRetry } from "#server/utils/db-retry";
 import { pageIdentityKey } from "#server/utils/project-pages";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
@@ -181,7 +181,11 @@ export async function getSearchPerformanceChanges(
   if (source === "google") {
     return getProjectChanges(actor, projectCuid, dimension, filters);
   }
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const siteId = await bingSiteIdFor(project.id, source, filters.country);
   if (siteId === null && source === "all") {
     return getProjectChanges(actor, projectCuid, dimension, filters);

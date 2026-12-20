@@ -23,7 +23,7 @@ import {
   resolveTimelineDailyRange,
   shiftIsoDate,
 } from "#server/services/annotations/window";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 
 /**
  * Read paths relocated from server/utils/project-performance-annotations.ts
@@ -112,7 +112,11 @@ export async function getProjectAnnotationsDataStartDate(
   userId: string,
   projectCuid: string,
 ): Promise<string | null> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   return gscDailyRepo.coverageStartDate(project.id);
 }
 
@@ -122,7 +126,11 @@ export async function getProjectAnnotations(
   projectCuid: string,
   options: LoadAnnotationsOptions = {},
 ): Promise<AnnotationResponse[]> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
 
   const linkedIds = await loadLinkedAnnotationIds({
     keyword: options.keyword?.trim() || null,
@@ -225,7 +233,11 @@ export async function getProjectAnnotationTimeline(
   options: LoadTimelineOptions = {},
   now: Date = new Date(),
 ) {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
 
   const resolvedLimit = resolveAnnotationTimelineLimit(options.limit);
   const annotationRows = await annotationRepo.listByProjectOrderedByDateDesc(

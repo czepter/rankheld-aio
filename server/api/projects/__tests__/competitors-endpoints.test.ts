@@ -17,7 +17,7 @@ function read(rel: string) {
 describe("competitors endpoints", () => {
   it("GET / lists tracked competitors with derived metrics", () => {
     const src = read("../[cuid]/competitors/index.get.ts");
-    expect(src).toContain("requireOwnedProject");
+    expect(src).toContain("requireProjectAccess");
     expect(src).toContain("listCompetitorsWithSummary");
     expect(src).not.toContain("#server/db");
 
@@ -73,7 +73,7 @@ describe("competitors endpoints", () => {
 
   it("POST / normalizes and inserts a domain", () => {
     const src = read("../[cuid]/competitors/index.post.ts");
-    expect(src).toContain("requireOwnedProject");
+    expect(src).toContain("requireProjectAccess");
     expect(src).toContain("addCompetitor");
     expect(src).not.toContain("#server/db");
 
@@ -84,7 +84,7 @@ describe("competitors endpoints", () => {
 
   it("DELETE /[id] removes a tracked competitor", () => {
     const src = read("../[cuid]/competitors/[id].delete.ts");
-    expect(src).toContain("requireOwnedProject");
+    expect(src).toContain("requireProjectAccess");
     expect(src).toContain("removeCompetitor");
     expect(src).not.toContain("#server/db");
 
@@ -130,8 +130,8 @@ vi.mock("#server/utils/auth", () => ({
   },
 }));
 
-vi.mock("#server/services/projects/ownership", () => ({
-  requireOwnedProject: async () => mocks.project,
+vi.mock("#server/services/projects/access", () => ({
+  requireProjectAccess: async () => mocks.project,
 }));
 
 vi.mock("#server/services/serp/competitor-board", () => ({

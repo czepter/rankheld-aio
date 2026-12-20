@@ -1,7 +1,7 @@
 import * as projectKeywordMetricRepo from "#server/repositories/project-keyword-metric.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import type { KeywordResearchRow } from "~~/shared/types/keyword-research";
 import { normalizeSeed } from "~~/shared/utils/keyword-research";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
@@ -43,7 +43,11 @@ export async function keepResearchMetrics(
   projectCuid: string,
   input: KeepMetricsInput,
 ): Promise<KeepMetricsResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const wanted = [
     ...new Set(input.keywords.map((keyword) => normalizeSerpKeyword(keyword))),
   ].filter((keyword) => keyword !== "");
@@ -59,11 +63,16 @@ export async function keepResearchMetrics(
   // Only the keywords' own seed is needed: another seed of the search that
   // failed or expired must not stop the metrics of this one from being kept.
   const seedKey = normalizeSeed(input.seed);
-  const opened = await openResearchSearch(actor, projectCuid, input.searchCuid, {
-    onlySeed: seedKey,
-    // Saving calls this inside its transaction.
-    readOnly: true,
-  });
+  const opened = await openResearchSearch(
+    actor,
+    projectCuid,
+    input.searchCuid,
+    {
+      onlySeed: seedKey,
+      // Saving calls this inside its transaction.
+      readOnly: true,
+    },
+  );
   if (opened.expired) return { written: 0, withoutMetrics: wanted.length };
   // A city search whose local volumes are missing shows empty local cells.
   // Writing those would replace the numbers the project already keeps with
@@ -72,10 +81,15 @@ export async function keepResearchMetrics(
     return { written: 0, withoutMetrics: wanted.length };
   }
 
-  const seed = opened.result.seeds.find((candidate) => candidate.seed === seedKey);
+  const seed = opened.result.seeds.find(
+    (candidate) => candidate.seed === seedKey,
+  );
   if (!seed) throw new ServiceError(404, "Seed not found in this search");
 
-  const rows = new Map<string, Omit<KeywordResearchRow, "isTracked" | "isSaved">>();
+  const rows = new Map<
+    string,
+    Omit<KeywordResearchRow, "isTracked" | "isSaved">
+  >();
   for (const row of flatten(seed.rows)) rows.set(row.normalizedKeyword, row);
   if (seed.overview) {
     rows.set(seed.seed, {
@@ -113,7 +127,10 @@ export async function keepResearchMetrics(
     ];
   });
   await projectKeywordMetricRepo.upsertMany(writes, { keepEnrichment });
-  return { written: writes.length, withoutMetrics: wanted.length - writes.length };
+  return {
+    written: writes.length,
+    withoutMetrics: wanted.length - writes.length,
+  };
 }
 
 /** What a ranked keyword table shows of a keyword, and when the provider said it. */
@@ -162,5 +179,8 @@ export async function keepTableMetrics(
     ];
   });
   await projectKeywordMetricRepo.upsertMany(writes, { partial: true });
-  return { written: writes.length, withoutMetrics: wanted.length - writes.length };
+  return {
+    written: writes.length,
+    withoutMetrics: wanted.length - writes.length,
+  };
 }

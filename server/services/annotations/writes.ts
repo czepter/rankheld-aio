@@ -10,7 +10,7 @@ import type {
 } from "#server/services/annotations/types";
 import { ServiceError } from "#server/services/errors";
 import { normalizeMeasureLinks } from "#server/services/measures/presentation";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 
 /**
  * Write paths relocated from server/utils/project-performance-annotations.ts
@@ -36,7 +36,11 @@ export async function createProjectAnnotation(
   projectCuid: string,
   input: CreateAnnotationInput,
 ): Promise<AnnotationResponse> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
   const keywords = normalizeAnnotationLinks(input.keywords);
   const pages = normalizeAnnotationLinks(input.pages);
 
@@ -62,7 +66,11 @@ export async function updateProjectAnnotation(
   annotationCuid: string,
   input: UpdateAnnotationInput,
 ): Promise<AnnotationResponse> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
   const current = await annotationRepo.findByCuidProjectUser(
     project.id,
     userId,

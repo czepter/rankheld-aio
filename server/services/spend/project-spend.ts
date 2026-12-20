@@ -3,7 +3,7 @@ import * as spendReservationRepo from "#server/repositories/spend-reservation.re
 import * as spendSkipRepo from "#server/repositories/spend-skip.repo";
 import type { SpendSkipRow } from "#server/repositories/spend-skip.repo";
 import { asSystem } from "#server/services/context";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 import type {
   ProjectFeatureSpend,
@@ -162,7 +162,11 @@ export async function getProjectSpend(
   projectCuid: string,
   now: Date = new Date(),
 ): Promise<ProjectSpend> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const period = spendPeriods(now);
   const settings = await loadSpendSettings();
   const limits = await resolveProjectLimits(
@@ -280,9 +284,10 @@ export async function setProjectSpendLimit(
   projectCuid: string,
   monthlyUsd: ProjectLimitInput,
 ): Promise<ProjectLimitResult> {
-  const project = await requireOwnedProject(
+  const project = await requireProjectAccess(
     asSystem("admin:spend-limit"),
     projectCuid,
+    "project.write",
   );
   if (monthlyUsd === "inherit") {
     await projectSpendLimitRepo.remove(project.id);

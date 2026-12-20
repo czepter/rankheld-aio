@@ -2,7 +2,7 @@ import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import * as queryInsightsRepo from "#server/repositories/query-insights.repo";
 import { resolveBrandScope } from "#server/services/gsc/brand";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { withDbRetry } from "#server/utils/db-retry";
 import { subtractDaysIso } from "#server/utils/date-window";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
@@ -79,7 +79,11 @@ export async function getProjectQueryInsights(
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
 ): Promise<QueryInsightsResult> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
 
   const propertyRows = await gscPropertyRepo.findByProjectIds([project.id]);
   const propertyIds = propertyRows.map((property) => property.id);

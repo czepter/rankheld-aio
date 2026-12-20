@@ -1,4 +1,4 @@
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { getTrackedKeywordDetail } from "#server/services/serp/detail";
 import { projectDomain } from "#server/services/serp/constants";
 import { resolveTrackedKeywordByText } from "#server/services/serp/keyword-lookup";
@@ -29,7 +29,11 @@ export type McpSerpKeywordHistoryResult =
 export async function getSerpKeywordHistoryForMcp(
   input: McpSerpKeywordHistoryInput,
 ): Promise<McpSerpKeywordHistoryResult> {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const project = await requireProjectAccess(
+    input.userId,
+    input.projectCuid,
+    "project.read",
+  );
 
   let trackedKeywordCuid = input.trackedKeywordCuid;
   if (!trackedKeywordCuid) {

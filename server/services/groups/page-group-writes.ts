@@ -9,7 +9,7 @@ import {
   findMatchingPageGroupPages,
 } from "#server/services/groups/page-group-presentation";
 import { isUniqueViolation, ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { normalizePageGroupRules } from "#server/utils/page-group-rule-input";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type {
@@ -78,7 +78,11 @@ export async function resolvePageGroup(
   projectCuid: string,
   groupCuid: string,
 ): Promise<PageGroupRecord> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
   const existing = await loadPageGroupByCuid(project.id, groupCuid);
   if (!existing) throw new ServiceError(404, "Page group not found");
   return existing;
@@ -92,7 +96,11 @@ export async function createPageGroup(
   filters: ProjectPerformanceRequestFilters,
   now: Date = new Date(),
 ): Promise<PageGroupDetail> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
 
   const rules = normalizePageGroupRules(input.rules);
   if (rules.length === 0) {
@@ -130,7 +138,11 @@ export async function updatePageGroup(
   filters: ProjectPerformanceRequestFilters,
   now: Date = new Date(),
 ): Promise<PageGroupDetail> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
 
   const existing = await loadPageGroupByCuid(project.id, groupCuid);
   if (!existing) throw new ServiceError(404, "Page group not found");
@@ -169,7 +181,11 @@ export async function deletePageGroup(
   projectCuid: string,
   groupCuid: string,
 ): Promise<void> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
 
   const existing = await loadPageGroupByCuid(project.id, groupCuid);
   if (!existing) throw new ServiceError(404, "Page group not found");

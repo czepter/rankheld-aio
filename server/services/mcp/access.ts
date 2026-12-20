@@ -1,6 +1,6 @@
 import type { ProjectRow } from "#server/repositories/project.repo";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 
 /**
  * Who is calling, as far as project access is concerned. Says nothing about
@@ -23,7 +23,11 @@ export async function requireMcpProjectAccess(
   principal: McpAccessPrincipal,
   projectCuid: string,
 ): Promise<ProjectRow> {
-  const project = await requireOwnedProject(principal.userId, projectCuid);
+  const project = await requireProjectAccess(
+    principal.userId,
+    projectCuid,
+    "project.read",
+  );
   if (
     principal.projectCuids &&
     !principal.projectCuids.includes(project.cuid)

@@ -1,6 +1,6 @@
 import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as pageRepo from "#server/repositories/page.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   GOOD_CLS,
   GOOD_LCP_S,
@@ -68,7 +68,11 @@ export async function getCwvReport(
   actor: Actor,
   projectCuid: string,
 ): Promise<{ cwvData: CwvDataRow[] }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
 
   const runRows = await cwvRunRepo.listByProjectIdOrderedByCapturedAtDesc(
     project.id,

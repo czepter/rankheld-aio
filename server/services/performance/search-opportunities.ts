@@ -14,8 +14,8 @@ import { ServiceError } from "#server/services/errors";
 import { indexLandingTotals } from "#server/services/performance/landing-values";
 import {
   findProjectByIdAsSystem,
-  requireOwnedProject,
-} from "#server/services/projects/ownership";
+  requireProjectAccess,
+} from "#server/services/projects/access";
 import { subtractDaysIso } from "#server/utils/date-window";
 import { withDbRetry } from "#server/utils/db-retry";
 import type {
@@ -274,7 +274,11 @@ export async function getProjectSearchOpportunities(
   projectCuid: string,
   filters: SearchOpportunitiesFilters,
 ): Promise<SearchOpportunitiesResponse> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const gate = await getAnalyticsGate(project.id);
   const analytics = { status: gate.status, configured: gate.configured };
 

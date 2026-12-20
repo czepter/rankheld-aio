@@ -3,7 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import * as bingConnectionRepo from "#server/repositories/bing-connection.repo";
 import { BingClientError } from "#server/services/bing/errors";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   verifyBingOAuthState,
   type BingReturnTo,
@@ -47,7 +47,11 @@ export async function completeBingOauth(
     throw new ServiceError(400, "Invalid OAuth state");
   }
   const { projectCuid, returnTo } = verified;
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "google.connect",
+  );
 
   let tokens: Awaited<ReturnType<typeof exchangeCode>>;
   try {
@@ -62,7 +66,11 @@ export async function completeBingOauth(
   }
 
   if (!tokens.accessToken || !tokens.refreshToken) {
-    return { kind: "missing-refresh-token", projectCuid: project.cuid, returnTo };
+    return {
+      kind: "missing-refresh-token",
+      projectCuid: project.cuid,
+      returnTo,
+    };
   }
 
   const scopes = (tokens.scope ?? "").split(/[\s,]+/).filter(Boolean);
@@ -76,7 +84,8 @@ export async function completeBingOauth(
     scopes: scopes.length > 0 ? scopes : [BING_OAUTH_SCOPE],
     expiresAt: new Date(Date.now() + tokens.expiresInSeconds * 1000),
   });
-  if (!connection) throw new ServiceError(500, "Failed to save Bing connection");
+  if (!connection)
+    throw new ServiceError(500, "Failed to save Bing connection");
 
   return {
     kind: "connected",

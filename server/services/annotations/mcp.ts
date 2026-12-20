@@ -1,9 +1,9 @@
 import * as annotationRepo from "#server/repositories/annotation.repo";
 import { isoDay } from "#server/services/annotations/window";
 import {
-  findOwnedProjectOrNull,
-  requireOwnedProject,
-} from "#server/services/projects/ownership";
+  findProjectAccessOrNull,
+  requireProjectAccess,
+} from "#server/services/projects/access";
 
 /**
  * MCP-facing annotation service, relocated from
@@ -113,7 +113,11 @@ export async function listAnnotationTimelineForUser(input: {
   cursor?: string;
   kind?: string;
 }): Promise<{ annotations: McpAnnotationDto[]; nextCursor: string | null }> {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const project = await requireProjectAccess(
+    input.userId,
+    input.projectCuid,
+    "project.read",
+  );
 
   const cursor = input.cursor ? decodeAnnotationCursor(input.cursor) : null;
   const rows = await annotationRepo.listByProjectAndUserPaged(
@@ -148,7 +152,11 @@ export async function listMeasureBoardForUser(input: {
   projectCuid: string;
   limit: number;
 }): Promise<{ measures: McpAnnotationDto[] }> {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const project = await requireProjectAccess(
+    input.userId,
+    input.projectCuid,
+    "project.read",
+  );
 
   const rows = await annotationRepo.listMeasuresByProjectAndUser(
     project.id,
@@ -166,7 +174,11 @@ export async function findAnnotationByIdempotencyKey(input: {
   projectCuid: string;
   idempotencyKey: string;
 }): Promise<McpAnnotationDto | null> {
-  const project = await findOwnedProjectOrNull(input.userId, input.projectCuid);
+  const project = await findProjectAccessOrNull(
+    input.userId,
+    input.projectCuid,
+    "project.read",
+  );
   if (!project) return null;
 
   const row = await annotationRepo.findByIdempotencyKey(
@@ -201,7 +213,11 @@ export async function createAnnotationForUser(input: {
   pages: string[];
   idempotencyKey?: string;
 }): Promise<McpAnnotationDto> {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const project = await requireProjectAccess(
+    input.userId,
+    input.projectCuid,
+    "project.write",
+  );
 
   const annotation = await annotationRepo.insert({
     projectId: project.id,
@@ -243,7 +259,11 @@ export async function updateAnnotationForUser(input: {
   pages?: string[];
   now?: Date;
 }): Promise<McpAnnotationDto | null> {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const project = await requireProjectAccess(
+    input.userId,
+    input.projectCuid,
+    "project.write",
+  );
 
   // `updatedAt` is stamped by updateByCuidAndUser itself — building `now()`
   // here would mean importing drizzle-orm into the service layer.

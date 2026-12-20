@@ -6,7 +6,7 @@ import * as syncEventRepo from "#server/repositories/sync-event.repo";
 import * as syncJobRepo from "#server/repositories/sync-job.repo";
 import { ServiceError } from "#server/services/errors";
 import { syncEventMessage } from "#server/services/gsc/sync-event-message";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   enqueueGscBackfill,
   enqueueGscIncremental,
@@ -31,12 +31,12 @@ import type { SyncEventMessage } from "#shared/types/sync-events";
  * + backfill-queue + disconnect + overview orchestration.
  *
  * `getProjectByCuidForUser` did NOT move here — every internal call site now
- * uses `requireOwnedProject` from server/services/projects/ownership.ts
+ * uses `requireProjectAccess` from server/services/projects/access.ts
  * instead, which throws the identical `ServiceError(404, "Project not
  * found")` for the identical `and(eq(cuid), eq(userId))` lookup (see
  * project.repo.ts#findByCuidAndUser). Two call sites
  * (server/api/projects/[cuid]/syncs/events.get.ts) that imported
- * `getProjectByCuidForUser` directly now call `requireOwnedProject` too.
+ * `getProjectByCuidForUser` directly now call `requireProjectAccess` too.
  */
 
 type SyncStatus = "not-started" | "queued" | "running" | "completed" | "failed";
@@ -129,7 +129,11 @@ export async function queueProjectGscBackfillForProject(args: {
   projectCuid: string;
   userId: string;
 }) {
-  const project = await requireOwnedProject(args.userId, args.projectCuid);
+  const project = await requireProjectAccess(
+    args.userId,
+    args.projectCuid,
+    "project.write",
+  );
 
   const properties = await gscPropertyRepo.findAllByProjectId(project.id);
 
@@ -213,7 +217,11 @@ export async function disconnectProjectGscAccount(args: {
   projectCuid: string;
   userId: string;
 }) {
-  const project = await requireOwnedProject(args.userId, args.projectCuid);
+  const project = await requireProjectAccess(
+    args.userId,
+    args.projectCuid,
+    "google.connect",
+  );
 
   const deletedProperties = await gscPropertyRepo.deleteByProjectIdReturning(
     project.id,
@@ -366,7 +374,11 @@ export async function getProjectGscSyncOverview(args: {
   const quotaStatusForEmail =
     args.quotaStatusForEmail ?? defaultQuotaStatusForEmail;
 
-  const project = await requireOwnedProject(args.userId, args.projectCuid);
+  const project = await requireProjectAccess(
+    args.userId,
+    args.projectCuid,
+    "project.read",
+  );
 
   const properties = await gscPropertyRepo.findAllByProjectId(project.id);
 

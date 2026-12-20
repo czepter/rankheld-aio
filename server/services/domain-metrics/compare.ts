@@ -12,7 +12,7 @@ import {
 import { ownHostOf } from "#server/services/backlinks/own-domain";
 import { RunBudget } from "#server/services/backlinks/run-budget";
 import type { Actor } from "#server/services/context";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { resolveMarket } from "#server/services/research/market";
 import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
 import {
@@ -46,7 +46,11 @@ export async function getDomainComparison(
   actor: Actor,
   projectCuid: string,
 ): Promise<DomainComparison> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const domains = await domainsOf(project);
   // Newest first, so the first row of a domain is its latest reading.
   const rows = await domainMetricRepo.listDone(project.id, domains);
@@ -103,7 +107,11 @@ export async function estimateDomainComparison(
   actor: Actor,
   projectCuid: string,
 ) {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const estimate = await price(await readsOf(actor, project));
   return hideEstimate(estimate, await amountsVisibleTo(actor));
 }
@@ -113,7 +121,11 @@ export async function fetchDomainComparison(
   projectCuid: string,
   input: CostCeiling,
 ): Promise<DomainComparison> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const reads = await readsOf(actor, project);
   const estimate = await price(reads);
 

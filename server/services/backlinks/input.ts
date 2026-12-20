@@ -1,7 +1,7 @@
 import type { ProjectRow } from "#server/repositories/project.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import type {
   BacklinkProviderScope,
   BacklinkRequestTarget,
@@ -81,7 +81,11 @@ export async function resolveBacklinkRequest(
   input: BacklinkRequestInput,
   options: { history?: boolean; feature?: ProviderFeatureKey } = {},
 ): Promise<BacklinkResolved> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   await assertBacklinksEnabled();
 
   const raw = input.target ?? "";

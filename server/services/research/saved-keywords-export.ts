@@ -1,6 +1,6 @@
 import * as dataforseoLocationRepo from "#server/repositories/dataforseo-location.repo";
 import type { Actor } from "#server/services/context";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   savedKeywordsTable,
   type SavedKeywordExportRow,
@@ -45,8 +45,16 @@ export async function exportSavedKeywords(
   total: number;
   truncated: boolean;
 }> {
-  const project = await requireOwnedProject(actor, projectCuid);
-  const listed = await listAllSavedKeywords(actor, projectCuid, input.query ?? {});
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
+  const listed = await listAllSavedKeywords(
+    actor,
+    projectCuid,
+    input.query ?? {},
+  );
   let rows = listed.rows;
   let total = listed.total;
   if (input.ids) {
@@ -58,7 +66,9 @@ export async function exportSavedKeywords(
   const locations = await dataforseoLocationRepo.listByCodes([
     ...new Set(rows.map((row) => row.locationCode)),
   ]);
-  const names = new Map(locations.map((row) => [row.locationCode, row.locationName]));
+  const names = new Map(
+    locations.map((row) => [row.locationCode, row.locationName]),
+  );
   const exportRows: SavedKeywordExportRow[] = rows.map((row) => ({
     ...row,
     locationName: names.get(row.locationCode) ?? String(row.locationCode),

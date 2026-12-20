@@ -2,7 +2,7 @@ import * as keyRepo from "#server/repositories/indexnow-key.repo";
 import * as submissionRepo from "#server/repositories/indexnow-submission.repo";
 import * as urlStateRepo from "#server/repositories/indexnow-url-state.repo";
 import type { SystemContext } from "#server/services/context";
-import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
+import { findProjectByIdAsSystem } from "#server/services/projects/access";
 import { INDEXNOW_LOG_RETENTION_DAYS } from "~~/shared/utils/indexnow";
 
 import { hostsFor, projectHosts, verifiedHosts } from "./hosts";

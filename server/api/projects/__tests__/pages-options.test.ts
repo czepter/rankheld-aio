@@ -40,9 +40,9 @@ describe("project pages options endpoint", () => {
     expect(adapterSource).not.toContain("#server/repositories");
   });
 
-  it("delegates to the service, which scopes pages via requireOwnedProject", () => {
+  it("delegates to the service, which scopes pages via requireProjectAccess", () => {
     expect(adapterSource).toContain("listPageOptions");
-    expect(serviceSource).toContain("requireOwnedProject");
+    expect(serviceSource).toContain("requireProjectAccess");
   });
 
   it("selects id (cuid), url, and statusCode, ordered by url (page.repo.ts)", () => {

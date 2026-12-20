@@ -9,6 +9,6 @@ import * as projectRepo from "#server/repositories/project.repo";
  * authenticated page load.
  */
 export async function countProjectsForUser(userId: string): Promise<number> {
-  const rows = await projectRepo.listByUser(userId);
+  const rows = await projectRepo.listForMember(userId);
   return rows.length;
 }

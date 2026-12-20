@@ -5,7 +5,7 @@ import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo
 import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { isoDay } from "#server/services/annotations/window";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   cached,
   redisMilestoneCache,
@@ -202,7 +202,11 @@ export async function getMilestones(
   now: Date = new Date(),
   cache: MilestoneCache = redisMilestoneCache,
 ): Promise<MilestonesResponse> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const today = isoDay(now);
 
   const [searchConsole, serp, doneDays] = await Promise.all([

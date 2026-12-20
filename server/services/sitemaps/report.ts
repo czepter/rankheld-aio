@@ -1,7 +1,7 @@
 import * as gscSitemapEventRepo from "#server/repositories/gsc-sitemap-event.repo";
 import * as projectSitemapRepo from "#server/repositories/project-sitemap.repo";
 import * as sitemapEventRepo from "#server/repositories/sitemap-event.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { applyDecisions, urlPath } from "#server/utils/sitemap-decisions";
 import { buildDetectedSitemapRows } from "#server/utils/sitemap-display-rows";
 import {
@@ -53,7 +53,11 @@ export async function getSitemapsReport(
   actor: Actor,
   projectCuid: string,
 ): Promise<{ sitemaps: SitemapRow[] }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const decisions = await projectSitemapRepo.findByProjectId(project.id);
 
   const [read, listed] = await Promise.all([

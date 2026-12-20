@@ -36,7 +36,7 @@ export const ACTIVITY_PHRASES: Record<
 export async function getUserActivity(
   userId: string,
 ): Promise<UserActivityResponse> {
-  const projects = await projectRepo.listByUser(userId);
+  const projects = await projectRepo.listForMember(userId);
   if (projects.length === 0) return { items: [] };
 
   const byId = new Map(

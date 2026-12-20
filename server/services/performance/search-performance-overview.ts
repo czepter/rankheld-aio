@@ -44,7 +44,7 @@ import {
   type BingFirstSeen,
   type BingWindow,
 } from "#server/services/performance/search-performance-bing";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { mapWithConcurrency } from "#server/utils/concurrency";
 import { calculateProjectPerformanceKpiDeltas } from "#server/utils/project-performance-kpi-deltas";
 import {
@@ -797,7 +797,11 @@ export async function getSearchPerformanceOverview(
     )) as unknown as SearchPerformanceOverviewData;
   }
 
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const bingRow = await bingSiteRepo.findByProjectIdWithConnection(project.id);
   const excluded = filters.country !== "all" ? "country_filter" : null;
 

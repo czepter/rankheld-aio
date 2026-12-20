@@ -30,7 +30,7 @@ import {
   type QueryTotal,
   type WindowStat,
 } from "#server/services/performance/search-performance-blocks-math";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { subtractDaysIso } from "#server/utils/date-window";
 import { withDbRetry } from "#server/utils/db-retry";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
@@ -78,7 +78,11 @@ export async function getSearchPerformanceQueryInsights(
   if (source === "google") {
     return getProjectQueryInsights(userId, projectCuid, filters);
   }
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const siteId = await bingSiteIdFor(project.id, source, filters.country);
   if (siteId === null && source === "all") {
     return getProjectQueryInsights(userId, projectCuid, filters);

@@ -6,7 +6,7 @@ import {
 } from "h3";
 
 import { previewBrandRules } from "#server/services/gsc/brand";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { auth } from "#server/utils/auth";
 import { brandRulesBodySchema } from "#server/utils/brand-rules-body";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
   const { cuid } = getRouterParams(event);
 
   try {
-    await requireOwnedProject(session.user.id, cuid as string);
+    await requireProjectAccess(session.user.id, cuid as string, "project.read");
 
     const body = await readValidatedBody(event, brandRulesBodySchema.safeParse);
     if (!body.success) {

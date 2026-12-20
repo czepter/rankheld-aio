@@ -4,7 +4,7 @@ import * as savedKeywordRepo from "#server/repositories/saved-keyword.repo";
 import { inTransaction } from "#server/repositories/transaction.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import type {
   KeywordTagDto,
   KeywordTagUsageDto,
@@ -62,7 +62,11 @@ export async function listTags(
   actor: Actor,
   projectCuid: string,
 ): Promise<KeywordTagUsageDto[]> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const [tags, saved, tracked] = await Promise.all([
     keywordTagRepo.listByProject(project.id),
     keywordTagRepo.savedUsageByTag(project.id),
@@ -88,7 +92,11 @@ export async function createTag(
   projectCuid: string,
   input: { name: string; color?: number },
 ): Promise<KeywordTagDto> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const name = validName(input.name);
   const color = input.color === undefined ? null : validColor(input.color);
   // The project lock makes the count and the insert one step: parallel
@@ -120,7 +128,11 @@ export async function updateTag(
   tagId: number,
   patch: { name?: string; color?: number },
 ): Promise<KeywordTagDto> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   if (!isValidId(tagId)) throw new ServiceError(404, "Tag not found");
   return inTransaction(async () => {
     await savedKeywordRepo.lockProject(project.id);
@@ -160,7 +172,11 @@ export async function deleteTag(
   tagId: number,
   options: { force?: boolean } = {},
 ): Promise<{ removedFrom: { saved: number; tracked: number } }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   if (!isValidId(tagId)) throw new ServiceError(404, "Tag not found");
   const tag = await keywordTagRepo.findById(project.id, tagId);
   if (!tag) throw new ServiceError(404, "Tag not found");

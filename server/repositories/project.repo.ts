@@ -1,20 +1,48 @@
-import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { projects, user } from "#server/db/schema.postgres";
+import { projectMembers, projects, user } from "#server/db/schema.postgres";
+
+import type { ProjectRole } from "~~/shared/utils/project-capabilities";
 
 export type ProjectRow = typeof projects.$inferSelect;
 
-export async function findByCuidAndUser(
+/** A project row with the role the asking person holds in it. */
+export type ProjectWithRole = ProjectRow & { role: ProjectRole };
+
+/**
+ * One query for the whole access decision: the project by cuid, left-joined to
+ * the asking person's membership. A row comes back only when the person owns
+ * the project or is a member of it; anyone else gets `null`, the same as for a
+ * cuid that does not exist. Read on every request, never cached.
+ */
+export async function findAccessByCuid(
   projectCuid: string,
   userId: string,
-): Promise<ProjectRow | null> {
+): Promise<{ project: ProjectRow; role: ProjectRole } | null> {
   const rows = await db
-    .select()
+    .select({ project: projects, memberRole: projectMembers.role })
     .from(projects)
-    .where(and(eq(projects.userId, userId), eq(projects.cuid, projectCuid)))
+    .leftJoin(
+      projectMembers,
+      and(
+        eq(projectMembers.projectId, projects.id),
+        eq(projectMembers.userId, userId),
+      ),
+    )
+    .where(
+      and(
+        eq(projects.cuid, projectCuid),
+        or(eq(projects.userId, userId), isNotNull(projectMembers.id)),
+      ),
+    )
     .limit(1);
-  return rows[0] ?? null;
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    project: row.project,
+    role: row.project.userId === userId ? "owner" : row.memberRole!,
+  };
 }
 
 /**
@@ -25,33 +53,73 @@ export async function findByCuidAndUser(
  * comment for why.
  */
 
-export async function listByUser(userId: string): Promise<ProjectRow[]> {
+/**
+ * The projects a person owns, and only those. For what belongs to the owner
+ * alone: the project quota, tracked-keyword costs, the spend budget.
+ */
+export async function listOwnedByUser(userId: string): Promise<ProjectRow[]> {
   return db.select().from(projects).where(eq(projects.userId, userId));
 }
 
 /**
- * Keyset pagination by ascending id. `afterId` null starts from the beginning.
- * Returns at most `limit` rows; callers asking for limit+1 detect "more".
- * `onlyCuids`, when given, restricts the rows to those cuids.
+ * Every project a person can open: the ones they own and the ones they are a
+ * member of, each with the role they hold.
  */
-export async function listByUserAfterId(
+export async function listForMember(
+  userId: string,
+): Promise<ProjectWithRole[]> {
+  const rows = await db
+    .select({ project: projects, memberRole: projectMembers.role })
+    .from(projects)
+    .leftJoin(
+      projectMembers,
+      and(
+        eq(projectMembers.projectId, projects.id),
+        eq(projectMembers.userId, userId),
+      ),
+    )
+    .where(or(eq(projects.userId, userId), isNotNull(projectMembers.id)));
+  return rows.map((row) => ({
+    ...row.project,
+    role: row.project.userId === userId ? "owner" : row.memberRole!,
+  }));
+}
+
+/**
+ * Keyset pagination by ascending id over `listForMember`. `afterId` null
+ * starts from the beginning. Returns at most `limit` rows; callers asking for
+ * limit+1 detect "more". `onlyCuids`, when given, restricts the rows to those
+ * cuids.
+ */
+export async function listForMemberAfterId(
   userId: string,
   afterId: number | null,
   limit: number,
   onlyCuids?: readonly string[] | null,
-): Promise<ProjectRow[]> {
+): Promise<ProjectWithRole[]> {
   const where = and(
-    eq(projects.userId, userId),
+    or(eq(projects.userId, userId), isNotNull(projectMembers.id)),
     afterId === null ? undefined : gt(projects.id, afterId),
     onlyCuids ? inArray(projects.cuid, [...onlyCuids]) : undefined,
   );
 
-  return db
-    .select()
+  const rows = await db
+    .select({ project: projects, memberRole: projectMembers.role })
     .from(projects)
+    .leftJoin(
+      projectMembers,
+      and(
+        eq(projectMembers.projectId, projects.id),
+        eq(projectMembers.userId, userId),
+      ),
+    )
     .where(where)
     .orderBy(projects.id)
     .limit(limit);
+  return rows.map((row) => ({
+    ...row.project,
+    role: row.project.userId === userId ? "owner" : row.memberRole!,
+  }));
 }
 
 /**

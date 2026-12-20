@@ -1,7 +1,7 @@
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as projectSitemapRepo from "#server/repositories/project-sitemap.repo";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { findSitemapUrlByCuid } from "#server/services/sitemaps/report";
 import { normalizeSitemapUrl } from "#server/utils/sitemap-url";
 import { enqueuePageDiscovery } from "#server/utils/page-discovery-queue";
@@ -14,7 +14,11 @@ export async function addSitemap(
   projectCuid: string,
   rawUrl: string,
 ): Promise<{ cuid: string; url: string }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const url = normalizeSitemapUrl(rawUrl, project.rootUrl);
   await projectSitemapRepo.upsertManual(project.id, url);
   return { cuid: projectSitemapCuid(projectCuid, url), url };
@@ -25,7 +29,11 @@ async function requireSitemapUrl(
   projectCuid: string,
   sitemapCuid: string,
 ) {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const url = await findSitemapUrlByCuid(project, projectCuid, sitemapCuid);
   if (!url) throw new ServiceError(404, "Sitemap not found");
   return { project, url };

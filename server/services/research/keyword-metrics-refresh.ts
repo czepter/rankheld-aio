@@ -27,8 +27,8 @@ import { ServiceError } from "#server/services/errors";
 import { publishProjectEvent } from "#server/services/events/project-events";
 import {
   findProjectByIdAsSystem,
-  requireOwnedProject,
-} from "#server/services/projects/ownership";
+  requireProjectAccess,
+} from "#server/services/projects/access";
 import type { ProviderCallFunction } from "#server/services/provider/calls";
 import {
   fetchAdsSearchVolume,
@@ -339,7 +339,11 @@ export async function estimateMetricsRefresh(
   projectCuid: string,
   input: RefreshInput,
 ): Promise<ShownAmounts<RefreshEstimate>> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const plan = await planRefresh(project, await resolveKeys(project, input));
   return shownEstimate(actor, await estimatePlan(actor, project, plan));
 }
@@ -511,7 +515,11 @@ export async function startMetricsRefresh(
   projectCuid: string,
   input: RefreshInput & CostCeiling,
 ): Promise<StartRefreshResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const keys = await resolveKeys(project, input);
   return startRefreshForKeys(actor, project, input.target, keys, {
     maxCostUsd: input.maxCostUsd,
@@ -524,7 +532,11 @@ export async function getMetricsRefresh(
   actor: Actor,
   projectCuid: string,
 ): Promise<RefreshRunDto | null> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const row = await keywordMetricsRefreshRepo.findCurrent(project.id);
   return row ? toRunDto(row) : null;
 }

@@ -14,7 +14,7 @@ import {
   splitMeasureNote,
 } from "#server/services/measures/presentation";
 import { getPageComparison } from "#server/services/page-comparison/get";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   MEASURE_MIN_DONE_ON,
   type EditableMeasureStatus,
@@ -97,7 +97,11 @@ export async function createMeasure(
   input: CreateMeasureInput,
   now: Date = new Date(),
 ): Promise<MeasureCreateResponse> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
   if (input.doneOn !== undefined) {
     if (input.status !== "done") {
       throw new ServiceError(400, "doneOn needs the status done");
@@ -161,7 +165,11 @@ export async function patchMeasure(
   input: PatchMeasureInput,
   now: Date = new Date(),
 ): Promise<MeasureResponse> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
   if (input.doneOn !== undefined) assertDoneOn(input.doneOn, now);
 
   const row = await annotationRepo.patchMeasureWithLinks({

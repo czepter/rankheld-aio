@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  requireOwnedProject: vi.fn(),
+  requireProjectAccess: vi.fn(),
   resolveTrackedKeywordByText: vi.fn(),
   getTrackedKeywordDetail: vi.fn(),
 }));
 
-vi.mock("#server/services/projects/ownership", () => ({
-  requireOwnedProject: mocks.requireOwnedProject,
+vi.mock("#server/services/projects/access", () => ({
+  requireProjectAccess: mocks.requireProjectAccess,
 }));
 vi.mock("#server/services/serp/keyword-lookup", () => ({
   resolveTrackedKeywordByText: mocks.resolveTrackedKeywordByText,
@@ -24,7 +24,7 @@ const DATE_RANGE = { from: "2026-01-01", to: "2026-01-31" };
 describe("getSerpKeywordHistoryForMcp", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.requireOwnedProject.mockResolvedValue(PROJECT);
+    mocks.requireProjectAccess.mockResolvedValue(PROJECT);
   });
 
   it("checks project ownership before anything else", async () => {
@@ -41,7 +41,11 @@ describe("getSerpKeywordHistoryForMcp", () => {
       dateRange: DATE_RANGE,
     });
 
-    expect(mocks.requireOwnedProject).toHaveBeenCalledWith("u1", "p1");
+    expect(mocks.requireProjectAccess).toHaveBeenCalledWith(
+      "u1",
+      "p1",
+      "project.read",
+    );
   });
 
   it("resolves by keyword text when no cuid is given, then loads the detail", async () => {

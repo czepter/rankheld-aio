@@ -1,6 +1,6 @@
 import { defineEventHandler, getQuery, getRouterParams } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import {
   getProjectSerpComparison,
@@ -24,7 +24,11 @@ export default defineEventHandler(async (event): Promise<SerpTrendResponse> => {
   const { cuid } = getRouterParams(event);
 
   try {
-    const project = await requireOwnedProject(session.user.id, cuid as string);
+    const project = await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.read",
+    );
     const domain = projectDomain(project.rootUrl ?? "");
 
     // Same date-range contract as GSC's performance filters (app/utils +

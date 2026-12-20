@@ -8,7 +8,7 @@ import { componentLogger } from "#server/infra/logger";
 import type { Actor } from "#server/services/context";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { domainResearchEstimate } from "#server/services/provider/calls/domain-research-price";
 import { assertProviderConfigured } from "#server/services/provider/configured";
 import {
@@ -456,7 +456,11 @@ export async function estimateKeywordGap(
   projectCuid: string,
   input: GapInput,
 ): Promise<GapEstimate> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const r = await resolveGap(actor, project, input);
   const visible = await ownerAmountsVisible(actor);
   const { loads, summaries } = await peekWalk(r);
@@ -790,7 +794,11 @@ export async function runKeywordGap(
   input: GapInput,
   options: GapCallOptions = {},
 ): Promise<GapResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const r = await resolveGap(actor, project, input);
   const visible = await ownerAmountsVisible(actor);
 
@@ -798,10 +806,7 @@ export async function runKeywordGap(
   const estimate = rawPrice(r, before.summaries);
   const maxCostUsd = await agreedCeiling(actor, options, () => estimate);
   try {
-    if (
-      maxCostUsd !== undefined &&
-      estimate.maxUsd > maxCostUsd + 1e-9
-    ) {
+    if (maxCostUsd !== undefined && estimate.maxUsd > maxCostUsd + 1e-9) {
       throw new CostAboveMaxError(estimate.maxUsd, maxCostUsd);
     }
     if (estimate.maxUsd > 0) {
@@ -871,7 +876,11 @@ export async function openKeywordGap(
   searchCuid: string,
   options: { touch?: boolean } = {},
 ): Promise<GapOpened> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const row = await researchSearchRepo.findByCuid(project.id, searchCuid);
   if (!row || row.kind !== KEYWORD_GAP_KIND) {
     throw new ServiceError(404, "Search not found");

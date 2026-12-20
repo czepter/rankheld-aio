@@ -29,7 +29,7 @@ import {
   type StrikingDistanceFilters,
 } from "#server/services/performance/striking-distance-helpers";
 import type { Actor } from "#server/services/context";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   loadTrackedMarkets,
   serpPositionsOf,
@@ -159,7 +159,11 @@ export async function getProjectStrikingDistance(
   filters: StrikingDistanceFilters & StrikingDistanceListing,
   today: Date = new Date(),
 ): Promise<StrikingDistanceResponse> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const {
     sort = STRIKING_DISTANCE_SORTS[0],
     limit = STRIKING_DISTANCE_LIMIT,
@@ -271,7 +275,11 @@ export async function getStrikingDistanceQueryDetail(
   filters: StrikingDistanceFilters,
   today: Date = new Date(),
 ): Promise<StrikingDistanceQueryDetail> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const { propertyIds, resolved } = await resolveEvaluation(
     project.id,
     filters,

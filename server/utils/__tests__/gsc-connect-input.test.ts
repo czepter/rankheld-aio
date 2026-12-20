@@ -89,7 +89,7 @@ describe("POST /api/projects/[cuid]/gsc-connect check ordering", () => {
   // codebase keeps re-learning to avoid.
   it("resolves ownership before it validates the body", () => {
     const src = read("../../api/projects/[cuid]/gsc-connect.post.ts");
-    const ownership = src.indexOf("await requireOwnedProject(");
+    const ownership = src.indexOf("await requireProjectAccess(");
     const validation = src.indexOf("await readValidatedBody(");
     expect(ownership).toBeGreaterThan(-1);
     expect(validation).toBeGreaterThan(-1);

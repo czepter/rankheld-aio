@@ -10,7 +10,7 @@ import {
   getLcpStatus,
 } from "#server/services/cwv/report";
 import { loadSitemapCoverage } from "#server/services/pages/sitemap-coverage";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
   aggregateProjectPages,
@@ -126,7 +126,7 @@ export type ProjectPagesResult = {
  * (`normalizeProjectPageHttpStatusFilter(query.httpStatus)` and
  * `query.mode === "all"`) rather than `getProjectPerformanceRequestFilters`.
  *
- * Throws `ServiceError(404)` (via `requireOwnedProject`) when the project
+ * Throws `ServiceError(404)` (via `requireProjectAccess`) when the project
  * does not exist or is not owned by this user.
  */
 export async function getProjectPages(
@@ -137,7 +137,11 @@ export async function getProjectPages(
   isAllMode: boolean,
   now: Date = new Date(),
 ): Promise<ProjectPagesResult> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
 
   const propertyRows = await gscPropertyRepo.findByProjectIds([project.id]);
   const propertyIds = propertyRows.map((p) => p.id);
@@ -416,7 +420,11 @@ export async function getProjectPagesTechnicalOverview(
   filters: ProjectPerformanceRequestFilters,
   now: Date = new Date(),
 ): Promise<ProjectPagesTechnicalResult> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
 
   const pageRows = await pageRepo.listByProjectId(project.id);
   const { liveSitemapUrls, stateOf } = await loadSitemapCoverage(

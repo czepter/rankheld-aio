@@ -65,8 +65,13 @@ authoritative version; the rationale is in
   owns the table.
 - **Repositories may not import services.** One file per table,
   `<entity>.repo.ts`, Drizzle only — no auth checks, no business rules.
-- **Ownership goes through `requireOwnedProject` / `findOwnedProjectOrNull`**
-  (`server/services/projects/ownership.ts`). The unscoped lookup lives in
+- **Project access goes through `requireProjectAccess(actor, cuid, capability)`
+  / `findProjectAccessOrNull`** (`server/services/projects/access.ts`). Name the
+  capability: `project.read`, `project.write`, `project.spend`,
+  `google.connect`, `members.manage`, `project.delete`. What each role may do is
+  one table in `shared/utils/project-capabilities.ts`; membership is read on
+  every call, never cached. A new route or MCP tool needs an entry in the
+  capability registry or the build fails. The unscoped lookup lives in
   `project-unsafe.repo.ts` and is banned everywhere else; do not reach for it.
   To act without a user, use `asSystem(...)` from `server/services/context.ts` —
   it is a branded type precisely so every system-context path is greppable.

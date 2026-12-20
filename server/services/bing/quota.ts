@@ -6,7 +6,7 @@ import * as bingSubmissionRepo from "#server/repositories/bing-url-submission.re
 import type { ProjectRow } from "#server/repositories/project.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 
 import { assertBingConfigured } from "./config";
 import { BingClientError } from "./errors";
@@ -63,7 +63,11 @@ export async function loadSubmitContext(
   projectCuid: string,
 ): Promise<BingSubmitContext> {
   assertBingConfigured();
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const found = await bingSiteRepo.findByProjectIdWithConnection(project.id);
   if (!found) throw new ServiceError(409, "bing_not_connected");
   const { site, connection } = found;
