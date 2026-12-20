@@ -58,7 +58,12 @@ export async function listFindingChecks(
   runCuid: string,
   options: { sort?: "severity" | "clicks" } = {},
 ): Promise<AuditCheckList> {
-  const { project, run } = await findRun(actor, projectCuid, runCuid);
+  const { project, run } = await findRun(
+    actor,
+    projectCuid,
+    runCuid,
+    "project.read",
+  );
   const comparison = run.summary?.comparison;
   const rows = await findingRepo.summarizeByCheck({
     runId: run.id,
@@ -137,7 +142,12 @@ export async function listFindingUrls(
     sort?: "url" | "clicks";
   },
 ): Promise<AuditFindingList> {
-  const { project, run } = await findRun(actor, projectCuid, runCuid);
+  const { project, run } = await findRun(
+    actor,
+    projectCuid,
+    runCuid,
+    "project.read",
+  );
   if (!AUDIT_CHECKS.some((check) => check.id === checkId)) {
     throw new ServiceError(404, "Unknown check");
   }
@@ -240,7 +250,12 @@ export async function listAuditPages(
     filters?: AuditPageQuery;
   },
 ): Promise<AuditPageList> {
-  const { project, run } = await findRun(actor, projectCuid, runCuid);
+  const { project, run } = await findRun(
+    actor,
+    projectCuid,
+    runCuid,
+    "project.read",
+  );
   const sort = options.sort ?? "crawl";
   const keyset = sort === "crawl";
   const filters = pageFilters(
@@ -313,7 +328,12 @@ export async function exportFindings(
     limit: number;
   },
 ) {
-  const { project, run } = await findRun(actor, projectCuid, runCuid);
+  const { project, run } = await findRun(
+    actor,
+    projectCuid,
+    runCuid,
+    "project.read",
+  );
   const filter = {
     runId: run.id,
     checkIds: options.checkIds,
@@ -349,7 +369,12 @@ export async function exportPages(
     limit: number;
   },
 ) {
-  const { project, run } = await findRun(actor, projectCuid, runCuid);
+  const { project, run } = await findRun(
+    actor,
+    projectCuid,
+    runCuid,
+    "project.read",
+  );
   const filters = pageFilters(options.filters, options.ids, orphansKnown(run));
   const rows = await pageRepo.search({
     runId: run.id,

@@ -64,7 +64,7 @@ export async function previewBingSubmission(
   input: { urls: string[] },
   deps: BingSubmitDeps = defaultBingSubmitDeps,
 ): Promise<BingSubmissionPreview> {
-  const ctx = await loadSubmitContext(actor, projectCuid);
+  const ctx = await loadSubmitContext(actor, projectCuid, "project.write");
   const plan = planBingSubmission(
     input.urls,
     ctx.site.siteUrl,
@@ -104,7 +104,7 @@ export async function submitBingUrls(
   input: { urls: string[]; source: BingSubmissionSource },
   deps: BingSubmitDeps = defaultBingSubmitDeps,
 ): Promise<BingSubmitResult> {
-  const ctx = await loadSubmitContext(actor, projectCuid);
+  const ctx = await loadSubmitContext(actor, projectCuid, "project.write");
   const plan = planBingSubmission(
     input.urls,
     ctx.site.siteUrl,

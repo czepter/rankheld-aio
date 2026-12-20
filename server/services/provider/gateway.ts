@@ -47,6 +47,7 @@ import {
   writeTaskResiliently,
   type RecordedTask,
 } from "./task-recording";
+import type { Capability } from "~~/shared/utils/project-capabilities";
 import { getSpendGuard, type SpendContext } from "./spend-guard";
 import { toProviderError } from "./transport-errors";
 
@@ -90,16 +91,15 @@ type CallScope = {
  * through `requireProjectAccess` (404 when it is not theirs); a system actor may
  * name a project or run account-level with `null`.
  */
-async function resolveCallScope(ctx: ProviderCallContext): Promise<CallScope> {
+async function resolveCallScope(
+  ctx: ProviderCallContext,
+  capability: Capability,
+): Promise<CallScope> {
   if (isSystemContext(ctx.actor)) {
     const project =
       ctx.projectCuid === null
         ? null
-        : await requireProjectAccess(
-            ctx.actor,
-            ctx.projectCuid,
-            "project.spend",
-          );
+        : await requireProjectAccess(ctx.actor, ctx.projectCuid, capability);
     return {
       projectId: project?.id ?? null,
       userId: null,
@@ -112,7 +112,7 @@ async function resolveCallScope(ctx: ProviderCallContext): Promise<CallScope> {
   const project = await requireProjectAccess(
     ctx.actor,
     ctx.projectCuid,
-    "project.spend",
+    capability,
   );
   return { projectId: project.id, userId: ctx.actor, actorReason: null };
 }
@@ -686,7 +686,7 @@ export async function callProvider<P, N, D>(
   options: ProviderCallOptions = {},
 ): Promise<ProviderCallResult<D>> {
   assertProviderConfigured();
-  const scope = await resolveCallScope(ctx);
+  const scope = await resolveCallScope(ctx, "project.spend");
   const normalized = call.normalize(params);
   const cacheKey = buildCacheKey(call.provider, call.endpoint, normalized);
   const ttlSeconds = PROVIDER_FEATURES[ctx.feature].ttlSeconds;
@@ -756,7 +756,7 @@ export async function estimateProviderCall<P, N, D>(
   call: ProviderCall<P, N, D>,
   params: P,
 ): Promise<ProviderCallEstimate> {
-  const scope = await resolveCallScope(ctx);
+  const scope = await resolveCallScope(ctx, "project.spend");
   const normalized = call.normalize(params);
   const estimate = call.estimate(normalized);
   const ttlSeconds = PROVIDER_FEATURES[ctx.feature].ttlSeconds;
@@ -804,7 +804,7 @@ export async function peekProviderCall<P, N, D>(
   params: P,
   options?: ProviderPeekOptions,
 ): Promise<ProviderCachedResult<D> | ProviderStoredResult<D> | null> {
-  const scope = await resolveCallScope(ctx);
+  const scope = await resolveCallScope(ctx, "project.read");
   if (PROVIDER_FEATURES[ctx.feature].ttlSeconds <= 0) return null;
   const normalized = call.normalize(params);
   const cacheKey = buildCacheKey(call.provider, call.endpoint, normalized);
@@ -837,7 +837,7 @@ export async function isProviderCallBlocked<P, N, D>(
   call: ProviderCall<P, N, D>,
   params: P,
 ): Promise<boolean> {
-  const scope = await resolveCallScope(ctx);
+  const scope = await resolveCallScope(ctx, "project.read");
   if (PROVIDER_FEATURES[ctx.feature].ttlSeconds <= 0) return false;
   const normalized = call.normalize(params);
   return isLockHeldAfterPossibleBill(

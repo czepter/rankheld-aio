@@ -6,6 +6,7 @@ import { isSystemContext, type Actor } from "#server/services/context";
 import { isUniqueViolation, ServiceError } from "#server/services/errors";
 import { publishProjectEvent } from "#server/services/events/project-events";
 import { requireProjectAccess } from "#server/services/projects/access";
+import type { Capability } from "~~/shared/utils/project-capabilities";
 import { componentLogger } from "#server/infra/logger";
 
 import { assertCrawlAllowed } from "./coverage";
@@ -55,12 +56,9 @@ export async function findRun(
   actor: Actor,
   projectCuid: string,
   runCuid: string,
+  capability: Capability,
 ) {
-  const project = await requireProjectAccess(
-    actor,
-    projectCuid,
-    "project.read",
-  );
+  const project = await requireProjectAccess(actor, projectCuid, capability);
   const run = await runRepo.findByCuidAndProject(runCuid, project.id);
   if (!run) throw new ServiceError(404, "Audit run not found");
   return { project, run };
@@ -152,7 +150,7 @@ export async function getAuditRun(
   projectCuid: string,
   runCuid: string,
 ): Promise<AuditRunView> {
-  const { run } = await findRun(actor, projectCuid, runCuid);
+  const { run } = await findRun(actor, projectCuid, runCuid, "project.read");
   return viewOfRun(run);
 }
 
@@ -170,7 +168,7 @@ export async function cancelAuditRun(
   projectCuid: string,
   runCuid: string,
 ): Promise<AuditRunView> {
-  const { run } = await findRun(actor, projectCuid, runCuid);
+  const { run } = await findRun(actor, projectCuid, runCuid, "project.write");
   if (!isActive(run)) throw new ServiceError(409, "AUDIT_RUN_NOT_ACTIVE");
 
   await runRepo.requestCancel(run.id, new Date());
@@ -194,7 +192,7 @@ export async function rerunAuditRun(
   runCuid: string,
   context: { renderAvailable: boolean },
 ): Promise<AuditRunView> {
-  const { run } = await findRun(actor, projectCuid, runCuid);
+  const { run } = await findRun(actor, projectCuid, runCuid, "project.write");
   return startAuditRun(actor, projectCuid, run.options, context);
 }
 
@@ -203,7 +201,7 @@ export async function deleteAuditRun(
   projectCuid: string,
   runCuid: string,
 ): Promise<void> {
-  const { run } = await findRun(actor, projectCuid, runCuid);
+  const { run } = await findRun(actor, projectCuid, runCuid, "project.write");
   if (isActive(run)) {
     // Ends it first: the crawling worker stops when it sees that.
     await runRepo.finish(run.id, {

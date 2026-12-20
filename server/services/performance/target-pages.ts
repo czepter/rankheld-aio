@@ -122,7 +122,7 @@ async function resolveKeywordQueryForUser(
   const project = await requireProjectAccess(
     userId,
     projectCuid,
-    "project.read",
+    "project.write",
   );
 
   const keywordQuery = await findKeywordQuery(
