@@ -228,6 +228,8 @@ export type ProjectPageItem = {
   name: string;
   rootUrl: string;
   syncStatus: string | null;
+  /** The caller's role in the project: `owner`, `editor` or `viewer`. */
+  role: "owner" | "editor" | "viewer";
 };
 
 export type ProjectPage = {
@@ -276,6 +278,7 @@ export async function listProjectsPageForUser(
       name: project.name,
       rootUrl: project.rootUrl,
       syncStatus: syncStatuses.get(project.id)?.syncStatus ?? null,
+      role: project.role,
     })),
     nextCursor: rows.length > limit ? items[items.length - 1]!.id : null,
   };

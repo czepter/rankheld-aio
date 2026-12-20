@@ -20,6 +20,7 @@ describe("MCP project read tools", () => {
             name: "Rankheld",
             rootUrl: "https://rankheld.com",
             syncStatus: "ok",
+            role: "owner" as const,
           },
         ],
         nextCursor: null,
@@ -30,7 +31,7 @@ describe("MCP project read tools", () => {
     await expect(
       rankheldListProjects({ limit: 500, cursor: "42" }, auth, repo),
     ).resolves.toMatchObject({
-      projects: [{ cuid: "project_1", name: "Rankheld" }],
+      projects: [{ cuid: "project_1", name: "Rankheld", role: "owner" }],
       nextCursor: null,
     });
     expect(repo.listProjectsForUser).toHaveBeenCalledWith({
@@ -49,6 +50,7 @@ describe("MCP project read tools", () => {
             name: "Rankheld",
             rootUrl: "https://rankheld.com",
             syncStatus: "ok",
+            role: "owner" as const,
           },
         ],
         nextCursor: null,
@@ -59,7 +61,7 @@ describe("MCP project read tools", () => {
     await expect(
       rankheldListProjects({ cursor: "abc" }, auth, repo),
     ).resolves.toMatchObject({
-      projects: [{ cuid: "project_1", name: "Rankheld" }],
+      projects: [{ cuid: "project_1", name: "Rankheld", role: "owner" }],
       nextCursor: null,
     });
     // A non-finite cursor must reach the repository as `null` (page one),
