@@ -5,10 +5,14 @@ import * as invitationRepo from "#server/repositories/project-invitation.repo";
 import * as memberRepo from "#server/repositories/project-member.repo";
 import * as userRepo from "#server/repositories/user.repo";
 import { ServiceError } from "#server/services/errors";
-import { requireProjectAccess } from "#server/services/projects/access";
+import { asSystem } from "#server/services/context";
+import {
+  findProjectByIdAsSystem,
+  requireProjectAccess,
+} from "#server/services/projects/access";
 
 import { assertTeamsEnabled } from "./gate";
-import { newInvitationToken } from "./invitation-token";
+import { hashInvitationToken, newInvitationToken } from "./invitation-token";
 
 import type { EmailLocale } from "#server/emails/i18n";
 import type { ProjectInvitationRow } from "#server/repositories/project-invitation.repo";
@@ -226,4 +230,168 @@ export async function revokeInvitation(
     });
   }
   return { invitation: toView(existing, now) };
+}
+
+const MASK = "***";
+
+/** `p***@example.com`: enough for a person to see which address was meant. */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf("@");
+  if (at <= 0) return MASK;
+  return `${email.slice(0, 1)}${MASK}${email.slice(at)}`;
+}
+
+export type InvitationPreview =
+  | {
+      status: "pending";
+      projectName: string;
+      role: "editor" | "viewer";
+      email: string;
+      accountExists: boolean;
+    }
+  | { status: Exclude<InvitationStatus, "pending"> };
+
+/**
+ * What the page behind the link needs before anybody has signed in: the
+ * address to pre-fill and whether that address already has an account. The
+ * token is the credential, so whoever holds it may see the address it was sent
+ * to. A used, revoked or expired link shows only that.
+ */
+export async function previewInvitation(
+  token: string,
+  now: Date = new Date(),
+): Promise<InvitationPreview> {
+  await assertTeamsEnabled();
+  const invitation = await invitationRepo.findByTokenSha256(
+    hashInvitationToken(token),
+  );
+  if (!invitation)
+    throw new ServiceError(404, "Invitation not found", {
+      code: "invitation_not_found",
+    });
+  const status = invitationStatus(invitation, now);
+  if (status !== "pending") return { status };
+  const project = await findProjectByIdAsSystem(
+    asSystem("invitation:preview"),
+    invitation.projectId,
+  );
+  if (!project)
+    throw new ServiceError(404, "Invitation not found", {
+      code: "invitation_not_found",
+    });
+  const account = await userRepo.findByEmail(invitation.email);
+  return {
+    status: "pending",
+    projectName: project.name,
+    role: invitation.role,
+    email: invitation.email,
+    accountExists: Boolean(account),
+  };
+}
+
+export type AcceptedInvitation = {
+  project: { cuid: string; name: string };
+  role: "editor" | "viewer";
+  /** True when the person already was a member: the role they had stays. */
+  alreadyMember: boolean;
+};
+
+/** Why an invitation cannot be accepted, in the order a person should hear it. */
+function refusalFor(
+  invitation: ProjectInvitationRow,
+  accountEmail: string,
+  now: Date,
+): ServiceError | null {
+  const status = invitationStatus(invitation, now);
+  if (status === "used") {
+    return new ServiceError(409, "This invitation was already used", {
+      code: "invitation_used",
+    });
+  }
+  if (status === "revoked") {
+    return new ServiceError(410, "This invitation was withdrawn", {
+      code: "invitation_revoked",
+    });
+  }
+  if (status === "expired") {
+    return new ServiceError(410, "This invitation has expired", {
+      code: "invitation_expired",
+    });
+  }
+  if (invitation.email !== accountEmail.trim().toLowerCase()) {
+    return new ServiceError(
+      403,
+      "This invitation was sent to a different e-mail address. Sign in with that address to accept it.",
+      {
+        code: "invitation_email_mismatch",
+        invitedEmail: maskEmail(invitation.email),
+      },
+    );
+  }
+  return null;
+}
+
+/**
+ * Accepts an invitation for the signed-in account. The account's address must
+ * be the one the invitation was sent to. The invitation is used up and the
+ * membership created in one transaction, so two accepts at once make one
+ * member and one `invitation_used`.
+ */
+export async function acceptInvitation(
+  userId: string,
+  token: string,
+  now: Date = new Date(),
+): Promise<AcceptedInvitation> {
+  await assertTeamsEnabled();
+  const account = await userRepo.findById(userId);
+  if (!account) throw new ServiceError(401, "Unauthorized");
+
+  const invitation = await invitationRepo.findByTokenSha256(
+    hashInvitationToken(token),
+  );
+  if (!invitation) {
+    throw new ServiceError(404, "Invitation not found", {
+      code: "invitation_not_found",
+    });
+  }
+  const refusal = refusalFor(invitation, account.email, now);
+  if (refusal) throw refusal;
+
+  const project = await findProjectByIdAsSystem(
+    asSystem("invitation:accept"),
+    invitation.projectId,
+  );
+  if (!project) {
+    throw new ServiceError(404, "Invitation not found", {
+      code: "invitation_not_found",
+    });
+  }
+  if (project.userId === userId) {
+    throw new ServiceError(409, "Already a member of this project", {
+      code: "already_member",
+    });
+  }
+
+  const claimed = await invitationRepo.claimOpen({
+    invitationId: invitation.id,
+    userId,
+    now,
+  });
+  if (!claimed) {
+    // Someone was faster, or it was withdrawn a moment ago: say which.
+    const current = await invitationRepo.findByTokenSha256(
+      hashInvitationToken(token),
+    );
+    throw (
+      (current && refusalFor(current, account.email, now)) ??
+      new ServiceError(409, "This invitation was already used", {
+        code: "invitation_used",
+      })
+    );
+  }
+  return {
+    project: { cuid: project.cuid, name: project.name },
+    role: invitation.role,
+    alreadyMember: !claimed.memberAdded,
+  };
 }
