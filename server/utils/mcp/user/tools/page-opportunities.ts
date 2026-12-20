@@ -25,7 +25,7 @@ export const rankheldListPageOpportunitiesDef: UserToolDef<
   destructive: false,
   annotations: { readOnlyHint: true },
   scope: "rankheld:analytics:read",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.read", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) =>
     handlers.rankheld_list_page_opportunities({
       input,

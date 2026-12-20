@@ -19,7 +19,7 @@ export const rankheldListOwnProfilesDef: UserToolDef<
   destructive: false,
   annotations: { readOnlyHint: true },
   scope: "rankheld:analysis:read",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.read", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     return handlers.rankheld_list_own_profiles({
       input,
@@ -44,7 +44,7 @@ export const rankheldAddOwnProfilesDef: UserToolDef<
   destructive: true,
   annotations: { destructiveHint: false, idempotentHint: true },
   scope: "rankheld:keyword:write",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.write", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_add_own_profiles({
@@ -65,7 +65,7 @@ export const rankheldRemoveOwnProfilesDef: UserToolDef<
   destructive: true,
   annotations: { destructiveHint: true, idempotentHint: true },
   scope: "rankheld:keyword:write",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.write", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_remove_own_profiles({

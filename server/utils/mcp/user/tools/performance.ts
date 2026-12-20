@@ -26,7 +26,7 @@ export const rankheldAnalyzePerformanceDef: UserToolDef<
   destructive: false,
   annotations: { readOnlyHint: true },
   scope: "rankheld:analysis:read",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.read", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     await ctx.sendProgress?.({ progress: 0, total: 1, message: "Analyzing…" });
     const result = await handlers.rankheld_analyze_performance({
@@ -54,7 +54,7 @@ export const rankheldListSyncEventsDef: UserToolDef<
   destructive: false,
   annotations: { readOnlyHint: true },
   scope: "rankheld:analysis:read",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.read", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     return handlers.rankheld_list_sync_events({
       input,

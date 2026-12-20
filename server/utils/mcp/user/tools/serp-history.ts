@@ -34,6 +34,7 @@ export const rankheldGetSerpKeywordHistoryDef: UserToolDef<
   annotations: { readOnlyHint: true },
   scope: "rankheld:analysis:read",
   access: {
+    capability: "project.read",
     project: { param: "project_cuid" },
     children: [{ param: "tracked_keyword_cuid", kind: "tracked_keyword" }],
   },

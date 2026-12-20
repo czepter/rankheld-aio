@@ -39,7 +39,7 @@ export const rankheldFetchPaaDef: UserToolDef<z.infer<typeof fetchPaaInput>> = {
   // As for rankheld_add_serp_keywords: the human is asked on every call.
   meta: { "anthropic/requiresUserInteraction": true },
   scope: "rankheld:keyword:write",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.spend", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_fetch_paa({
@@ -68,6 +68,7 @@ export const rankheldListPaaQuestionsDef: UserToolDef<
   annotations: { readOnlyHint: true },
   scope: "rankheld:analysis:read",
   access: {
+    capability: "project.read",
     project: { param: "project_cuid" },
     children: [{ param: "tracked_keyword_cuid", kind: "tracked_keyword" }],
   },
@@ -97,6 +98,7 @@ export const rankheldListPaaLookupsDef: UserToolDef<
   annotations: { readOnlyHint: true },
   scope: "rankheld:analysis:read",
   access: {
+    capability: "project.read",
     project: { param: "project_cuid" },
     children: [{ param: "search_cuid", kind: "research_search" }],
   },

@@ -60,7 +60,7 @@ export const rankheldGetBingPerformanceDef: UserToolDef<
   destructive: false,
   annotations: { readOnlyHint: true },
   scope: "rankheld:project:read",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.read", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     const userId = userAuthFromCtx(ctx).userId;
     const filters = toFilters(input);
@@ -80,28 +80,31 @@ const crawlInput = z.object({
   limit: z.number().int().min(1).max(BING_MCP_MAX_ISSUES).optional(),
 });
 
-export const rankheldGetBingCrawlDef: UserToolDef<
-  z.infer<typeof crawlInput>
-> = {
-  name: "rankheld_get_bing_crawl",
-  description:
-    "Bing crawl and index state of a project: the latest crawl stats and their recent series, crawl issue counts per HTTP code with history, and the inbound link totals. Set include_issues to also get the newest crawl issue list (limit up to 100) with the issue flags decoded. Answers {connected:false} when the project has no Bing site.",
-  inputSchema: crawlInput,
-  outputSchema: z.looseObject({}),
-  destructive: false,
-  annotations: { readOnlyHint: true },
-  scope: "rankheld:project:read",
-  access: { project: { param: "project_cuid" } },
-  run: async ({ input, ctx }) => {
-    const userId = userAuthFromCtx(ctx).userId;
-    const crawl = await getBingCrawl(userId, input.project_cuid, toFilters({}));
-    if (!input.include_issues || !crawl.connected) return crawl;
-    const issues = await listBingCrawlIssues(userId, input.project_cuid, {
-      limit: input.limit ?? BING_MCP_MAX_ISSUES,
-    });
-    return { ...crawl, issueList: issues.connected ? issues : null };
-  },
-};
+export const rankheldGetBingCrawlDef: UserToolDef<z.infer<typeof crawlInput>> =
+  {
+    name: "rankheld_get_bing_crawl",
+    description:
+      "Bing crawl and index state of a project: the latest crawl stats and their recent series, crawl issue counts per HTTP code with history, and the inbound link totals. Set include_issues to also get the newest crawl issue list (limit up to 100) with the issue flags decoded. Answers {connected:false} when the project has no Bing site.",
+    inputSchema: crawlInput,
+    outputSchema: z.looseObject({}),
+    destructive: false,
+    annotations: { readOnlyHint: true },
+    scope: "rankheld:project:read",
+    access: { capability: "project.read", project: { param: "project_cuid" } },
+    run: async ({ input, ctx }) => {
+      const userId = userAuthFromCtx(ctx).userId;
+      const crawl = await getBingCrawl(
+        userId,
+        input.project_cuid,
+        toFilters({}),
+      );
+      if (!input.include_issues || !crawl.connected) return crawl;
+      const issues = await listBingCrawlIssues(userId, input.project_cuid, {
+        limit: input.limit ?? BING_MCP_MAX_ISSUES,
+      });
+      return { ...crawl, issueList: issues.connected ? issues : null };
+    },
+  };
 
 const submitInput = z.object({
   project_cuid: z.string().min(1),
@@ -141,7 +144,7 @@ export const rankheldSubmitUrlsBingDef: UserToolDef<SubmitInput> = {
     openWorldHint: true,
   },
   scope: "rankheld:indexing:write",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.write", project: { param: "project_cuid" } },
   dryRun: async ({ input, ctx }) => {
     try {
       return await previewBingSubmission(
