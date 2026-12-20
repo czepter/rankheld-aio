@@ -112,6 +112,12 @@ export const ROUTE_CAPABILITIES: Record<string, RouteAccess> = {
   "GET /api/projects/:cuid/groups": r("project.read"),
   "GET /api/projects/:cuid/groups/:groupId": r("project.read"),
   "GET /api/projects/:cuid/groups/suggestions": r("project.read"),
+  "GET /api/invitations/:token": none(
+    "The invitation token in the path is the credential; there is no project to check.",
+  ),
+  "POST /api/invitations/accept": none(
+    "The invitation token in the body is the credential; the account's address must match the invitation.",
+  ),
   "GET /api/projects/:cuid/indexnow": r("project.read"),
   "GET /api/projects/:cuid/invitations": r("members.manage"),
   "POST /api/projects/:cuid/invitations": r("members.manage"),
