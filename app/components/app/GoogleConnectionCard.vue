@@ -262,41 +262,52 @@ const disconnectGsc = async () => {
         </template>
       </div>
       <div v-if="connectedProperty" class="flex items-center gap-2">
-        <Button
-          variant="outline"
-          :loading="syncPending"
-          :disabled="!canRunSync"
-          @click="startSync"
+        <AppCapabilityGate
+          capability="project.write"
+          :label="$t('searchConsole.sync.now')"
         >
-          <Icon name="lucide:refresh-cw" class="size-4" aria-hidden="true" />
-          {{ $t("searchConsole.sync.now") }}
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger as-child>
-            <Button
-              variant="outline"
-              size="icon"
-              :aria-label="$t('searchConsole.sync.moreActions')"
-            >
-              <Icon name="lucide:ellipsis" class="size-4" aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-52">
-            <DropdownMenuItem v-if="showReconnectAction" as-child>
-              <a :href="oauthStartHref">
-                <Icon name="lucide:key-round" class="size-3.5" />
-                {{ $t("searchConsole.sync.renew") }}
-              </a>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              class="text-destructive focus:text-destructive"
-              @select="disconnectDialogOpen = true"
-            >
-              <Icon name="lucide:unlink" class="size-3.5" />
-              {{ $t("searchConsole.sync.disconnect") }}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+          <Button
+            variant="outline"
+            :loading="syncPending"
+            :disabled="!canRunSync"
+            @click="startSync"
+          >
+            <Icon name="lucide:refresh-cw" class="size-4" aria-hidden="true" />
+            {{ $t("searchConsole.sync.now") }}
+          </Button>
+        </AppCapabilityGate>
+        <AppCapabilityGate capability="google.connect">
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button
+                variant="outline"
+                size="icon"
+                :aria-label="$t('searchConsole.sync.moreActions')"
+              >
+                <Icon
+                  name="lucide:ellipsis"
+                  class="size-4"
+                  aria-hidden="true"
+                />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" class="w-52">
+              <DropdownMenuItem v-if="showReconnectAction" as-child>
+                <a :href="oauthStartHref">
+                  <Icon name="lucide:key-round" class="size-3.5" />
+                  {{ $t("searchConsole.sync.renew") }}
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                class="text-destructive focus:text-destructive"
+                @select="disconnectDialogOpen = true"
+              >
+                <Icon name="lucide:unlink" class="size-3.5" />
+                {{ $t("searchConsole.sync.disconnect") }}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </AppCapabilityGate>
       </div>
     </div>
 
@@ -325,12 +336,17 @@ const disconnectGsc = async () => {
           })
         }}
       </p>
-      <a
-        :href="oauthStartHref"
-        class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10"
+      <AppCapabilityGate
+        capability="google.connect"
+        :label="$t('searchConsole.sync.reconnect')"
       >
-        {{ $t("searchConsole.sync.reconnect") }}
-      </a>
+        <a
+          :href="oauthStartHref"
+          class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10"
+        >
+          {{ $t("searchConsole.sync.reconnect") }}
+        </a>
+      </AppCapabilityGate>
     </div>
 
     <template v-if="connectedProperty">
@@ -445,14 +461,20 @@ const disconnectGsc = async () => {
       <p class="mt-1 text-sm text-fg-2">
         {{ $t("searchConsole.sync.connectHint") }}
       </p>
-      <a
+      <AppCapabilityGate
         v-if="showConnectAction"
-        :href="oauthStartHref"
-        class="mt-4 inline-flex h-[34px] items-center gap-[7px] rounded-md bg-fg px-3.5 text-sm font-medium text-on-fg no-underline transition-colors hover:bg-fg/90"
+        capability="google.connect"
+        :label="$t('searchConsole.sync.connect')"
+        class="mt-4"
       >
-        <Icon name="lucide:link" class="size-4" aria-hidden="true" />
-        {{ $t("searchConsole.sync.connect") }}
-      </a>
+        <a
+          :href="oauthStartHref"
+          class="mt-4 inline-flex h-[34px] items-center gap-[7px] rounded-md bg-fg px-3.5 text-sm font-medium text-on-fg no-underline transition-colors hover:bg-fg/90"
+        >
+          <Icon name="lucide:link" class="size-4" aria-hidden="true" />
+          {{ $t("searchConsole.sync.connect") }}
+        </a>
+      </AppCapabilityGate>
     </RhCard>
 
     <div

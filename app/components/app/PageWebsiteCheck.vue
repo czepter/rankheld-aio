@@ -207,45 +207,46 @@ const inputClass =
       />
       <AppDetailState v-else-if="!target" kind="loading" compact />
       <template v-else>
-        <form class="flex flex-wrap items-end gap-3" @submit.prevent="save">
-          <label class="grid min-w-0 flex-[2_1_240px] gap-1.5 text-sm">
-            <span class="font-medium">
-              {{ $t("websiteCheck.page.keyword") }}
-            </span>
-            <input
-              v-model="keyword"
-              type="text"
-              :maxlength="MAX_TARGET_KEYWORD_LENGTH"
-              :class="inputClass"
-            />
-          </label>
-          <label class="grid min-w-0 flex-[1_1_160px] gap-1.5 text-sm">
-            <span class="font-medium">
-              {{ $t("websiteCheck.page.place") }}
-            </span>
-            <input
-              v-model="place"
-              type="text"
-              :maxlength="MAX_TARGET_PLACE_LENGTH"
-              :class="inputClass"
-            />
-          </label>
-          <RhButton
-            variant="secondary"
-            :disabled="busy || !keyword.trim()"
-            @click="save"
-          >
-            {{ $t("websiteCheck.page.save") }}
-          </RhButton>
-          <RhButton
-            v-if="target.target"
-            variant="secondary"
-            :disabled="busy"
-            @click="remove"
-          >
-            {{ $t("websiteCheck.page.remove") }}
-          </RhButton>
-        </form>
+        <AppReadOnlyFields capability="project.write">
+          <form class="flex flex-wrap items-end gap-3" @submit.prevent="save">
+            <label class="grid min-w-0 flex-[2_1_240px] gap-1.5 text-sm">
+              <span class="font-medium">
+                {{ $t("websiteCheck.page.keyword") }}
+              </span>
+              <input
+                v-model="keyword"
+                type="text"
+                :maxlength="MAX_TARGET_KEYWORD_LENGTH"
+                :class="inputClass"
+              />
+            </label>
+            <label class="grid min-w-0 flex-[1_1_160px] gap-1.5 text-sm">
+              <span class="font-medium">
+                {{ $t("websiteCheck.page.place") }}
+              </span>
+              <input
+                v-model="place"
+                type="text"
+                :maxlength="MAX_TARGET_PLACE_LENGTH"
+                :class="inputClass"
+              />
+            </label>
+            <AppCapabilityGate capability="project.write">
+              <RhButton
+                variant="secondary"
+                :disabled="busy || !keyword.trim()"
+                @click="save"
+              >
+                {{ $t("websiteCheck.page.save") }}
+              </RhButton>
+            </AppCapabilityGate>
+            <AppCapabilityGate v-if="target.target" capability="project.write">
+              <RhButton variant="secondary" :disabled="busy" @click="remove">
+                {{ $t("websiteCheck.page.remove") }}
+              </RhButton>
+            </AppCapabilityGate>
+          </form>
+        </AppReadOnlyFields>
         <div
           v-if="!target.target && target.suggestion"
           class="mt-3 flex flex-wrap items-center gap-2 text-sm"
@@ -260,9 +261,11 @@ const inputClass =
           <RhChip>
             {{ $t(`websiteCheck.list.source.${target.suggestion.source}`) }}
           </RhChip>
-          <RhButton variant="secondary" :disabled="busy" @click="adopt">
-            {{ $t("websiteCheck.list.adopt") }}
-          </RhButton>
+          <AppCapabilityGate capability="project.write">
+            <RhButton variant="secondary" :disabled="busy" @click="adopt">
+              {{ $t("websiteCheck.list.adopt") }}
+            </RhButton>
+          </AppCapabilityGate>
         </div>
         <p v-if="saveFailed" class="mt-3 text-sm text-red" role="alert">
           {{ $t("websiteCheck.saveError") }}

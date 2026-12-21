@@ -3,6 +3,7 @@ import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
 import { formatKeywordGroupRuleText } from "~/utils/keyword-group-rule-display";
 import { sectionState } from "~/utils/section-state";
 import { serpGroupRuleTree } from "~/utils/serp-group-rule-tree";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Gruppen" });
 
@@ -12,6 +13,7 @@ const route = useRoute();
 const localePath = useLocalePath();
 const { t } = useI18n();
 const projectId = route.params.project as string;
+const { can } = useProjectCapabilities();
 
 type TrackedKeywordGroupDto = {
   id: string;
@@ -95,11 +97,16 @@ const groupColumns = computed(() => [
     align: "right" as const,
   },
   { key: "rules", label: t("serp.groups.columns.rules"), clip: true },
-  {
-    key: "actions",
-    label: t("serp.groups.columns.actions"),
-    ariaLabel: t("serp.groups.actionsColumnAriaLabel"),
-  },
+  /* Deleting is the only action: without it there is no column. */
+  ...(can("project.write")
+    ? [
+        {
+          key: "actions",
+          label: t("serp.groups.columns.actions"),
+          ariaLabel: t("serp.groups.actionsColumnAriaLabel"),
+        },
+      ]
+    : []),
 ]);
 
 /* A nested rule is stored as one JSON string, so the rules are read as a tree
@@ -147,9 +154,14 @@ async function onDelete(groupId: string, name: string) {
   <div class="px-[34px] pt-[30px] pb-14">
     <RhPageHeader :title="$t('serp.groups.title')">
       <template #actions>
-        <RhButton @click="showForm = true">{{
-          $t("serp.groups.newGroupButton")
-        }}</RhButton>
+        <AppCapabilityGate
+          capability="project.write"
+          :label="$t('serp.groups.newGroupButton')"
+        >
+          <RhButton @click="showForm = true">{{
+            $t("serp.groups.newGroupButton")
+          }}</RhButton>
+        </AppCapabilityGate>
       </template>
     </RhPageHeader>
     <Dialog v-model:open="showForm">

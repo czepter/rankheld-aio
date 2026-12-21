@@ -20,13 +20,15 @@ const { t } = useI18n();
     <RhCard>
       <div class="flex items-center justify-between gap-4">
         <h2 class="text-[15px] font-medium text-fg">{{ title }}</h2>
-        <RhButton
-          variant="secondary"
-          :disabled="disabled"
-          @click="emit('load')"
+        <AppCapabilityGate capability="project.spend" :label="button"
+          ><RhButton
+            variant="secondary"
+            :disabled="disabled"
+            @click="emit('load')"
+          >
+            {{ button }}
+          </RhButton></AppCapabilityGate
         >
-          {{ button }}
-        </RhButton>
       </div>
     </RhCard>
     <AppPaidActionConfirm

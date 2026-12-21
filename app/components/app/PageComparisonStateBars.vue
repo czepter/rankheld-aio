@@ -58,19 +58,21 @@ const failed = computed(() =>
     >
       <p class="min-w-0 break-words">{{ t(problem.key, problem.params) }}</p>
       <div class="flex flex-wrap gap-2">
-        <RhButton
-          variant="secondary"
-          @click="emit('otherPage', problem.slot, problem.url)"
-        >
-          {{ t("pageComparison.otherPage") }}
-        </RhButton>
-        <RhButton
-          variant="secondary"
-          :disabled="pending"
-          @click="emit('retry')"
-        >
-          {{ t("pageComparison.retry") }}
-        </RhButton>
+        <AppCapabilityGate capability="project.spend">
+          <RhButton
+            variant="secondary"
+            @click="emit('otherPage', problem.slot, problem.url)"
+          >
+            {{ t("pageComparison.otherPage") }}
+          </RhButton>
+          <RhButton
+            variant="secondary"
+            :disabled="pending"
+            @click="emit('retry')"
+          >
+            {{ t("pageComparison.retry") }}
+          </RhButton>
+        </AppCapabilityGate>
       </div>
     </div>
     <div
@@ -79,9 +81,15 @@ const failed = computed(() =>
       class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl bg-red-bg px-[18px] py-3.5 text-sm text-fg"
     >
       <p>{{ t(failed.key) }}</p>
-      <RhButton variant="secondary" :disabled="pending" @click="emit('retry')">
-        {{ t("pageComparison.retry") }}
-      </RhButton>
+      <AppCapabilityGate capability="project.spend">
+        <RhButton
+          variant="secondary"
+          :disabled="pending"
+          @click="emit('retry')"
+        >
+          {{ t("pageComparison.retry") }}
+        </RhButton>
+      </AppCapabilityGate>
     </div>
   </div>
 </template>

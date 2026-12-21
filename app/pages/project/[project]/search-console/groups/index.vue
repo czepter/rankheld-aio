@@ -414,9 +414,14 @@ const onCreate = async (payload: {
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
           @update:filters="updatePerformanceFilters"
         />
-        <RhButton :disabled="formOpen" @click="openForm">
-          {{ $t("searchConsole.groups.add") }}
-        </RhButton>
+        <AppCapabilityGate
+          capability="project.write"
+          :label="$t('searchConsole.groups.add')"
+        >
+          <RhButton :disabled="formOpen" @click="openForm">
+            {{ $t("searchConsole.groups.add") }}
+          </RhButton>
+        </AppCapabilityGate>
       </template>
     </RhPageHeader>
 
@@ -428,12 +433,17 @@ const onCreate = async (payload: {
       <p class="text-sm text-amber">
         {{ $t("bing.gate.expired", { date: reconnectDate }) }}
       </p>
-      <a
-        :href="reconnectHref"
-        class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10"
+      <AppCapabilityGate
+        capability="google.connect"
+        :label="$t('bing.reconnect')"
       >
-        {{ $t("bing.reconnect") }}
-      </a>
+        <a
+          :href="reconnectHref"
+          class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10"
+        >
+          {{ $t("bing.reconnect") }}
+        </a>
+      </AppCapabilityGate>
     </div>
 
     <RhFilterBar class="mt-[26px]">
@@ -485,38 +495,42 @@ const onCreate = async (payload: {
     </RhCard>
     <!-- Also while refreshing after a click: removing the card would drop the
          keyboard focus. A new period starts with an empty list. -->
-    <RhCard
+    <AppCapabilityGate
       v-else-if="suggestions.length > 0"
-      class="mt-3.5"
-      :title="$t('searchConsole.groups.suggestions')"
-      :subtitle="$t('searchConsole.groups.suggestionsSubtitle')"
+      capability="project.write"
     >
-      <div class="mt-3.5 flex flex-wrap gap-2">
-        <button
-          v-for="suggestion in suggestions"
-          :key="suggestion.term"
-          type="button"
-          :disabled="seedingTerm === suggestion.term"
-          class="inline-flex cursor-pointer items-center gap-2 rounded-md bg-raised px-2.5 py-1.5 text-[13px] transition-colors hover:bg-btn-hover focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
-          @click="seedGroupFromSuggestion(suggestion.term)"
-        >
-          <span class="text-fg">{{ suggestion.term }}</span>
-          <span class="text-fg-2">
-            {{
-              $t("searchConsole.groups.suggestionCounts", {
-                keywords: formatInt(suggestion.matchedQueryCount, locale),
-                clicks: formatInt(suggestion.clicks, locale),
-              })
-            }}
-          </span>
-          <Icon
-            name="lucide:plus"
-            class="size-3.5 text-fg"
-            aria-hidden="true"
-          />
-        </button>
-      </div>
-    </RhCard>
+      <RhCard
+        class="mt-3.5"
+        :title="$t('searchConsole.groups.suggestions')"
+        :subtitle="$t('searchConsole.groups.suggestionsSubtitle')"
+      >
+        <div class="mt-3.5 flex flex-wrap gap-2">
+          <button
+            v-for="suggestion in suggestions"
+            :key="suggestion.term"
+            type="button"
+            :disabled="seedingTerm === suggestion.term"
+            class="inline-flex cursor-pointer items-center gap-2 rounded-md bg-raised px-2.5 py-1.5 text-[13px] transition-colors hover:bg-btn-hover focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+            @click="seedGroupFromSuggestion(suggestion.term)"
+          >
+            <span class="text-fg">{{ suggestion.term }}</span>
+            <span class="text-fg-2">
+              {{
+                $t("searchConsole.groups.suggestionCounts", {
+                  keywords: formatInt(suggestion.matchedQueryCount, locale),
+                  clicks: formatInt(suggestion.clicks, locale),
+                })
+              }}
+            </span>
+            <Icon
+              name="lucide:plus"
+              class="size-3.5 text-fg"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      </RhCard>
+    </AppCapabilityGate>
 
     <!-- No sum: a query can belong to several groups. -->
     <RhListTable

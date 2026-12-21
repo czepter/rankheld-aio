@@ -8,9 +8,16 @@ import type { Capability } from "~~/shared/utils/project-capabilities";
  * control in it disabled. Buttons that save belong in their own
  * AppCapabilityGate, so they are gone and not merely grey.
  */
-const props = withDefaults(defineProps<{ capability?: Capability }>(), {
-  capability: "project.write",
-});
+const props = withDefaults(
+  defineProps<{
+    capability?: Capability;
+    /** Spacing between the wrapped blocks, for the locked state only. */
+    spacing?: string;
+    /** Without the line: another block on the page already says it. */
+    quiet?: boolean;
+  }>(),
+  { capability: "project.write", spacing: undefined },
+);
 
 const { t } = useI18n();
 const { can } = useProjectCapabilities();
@@ -20,6 +27,7 @@ const { can } = useProjectCapabilities();
   <slot v-if="can(props.capability)" />
   <div v-else data-read-only-fields>
     <p
+      v-if="!quiet"
       class="mb-4 flex items-start gap-2 rounded-md bg-raised px-3.5 py-3 text-[13.5px] text-fg-2"
     >
       <Icon
@@ -31,7 +39,7 @@ const { can } = useProjectCapabilities();
         {{ t("access.viewOnly") }} {{ t(lockedReasonKey(props.capability)) }}
       </span>
     </p>
-    <fieldset disabled class="min-w-0 border-0 p-0">
+    <fieldset disabled class="min-w-0 border-0 p-0" :class="spacing">
       <slot />
     </fieldset>
   </div>

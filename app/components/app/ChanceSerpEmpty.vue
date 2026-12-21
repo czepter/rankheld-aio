@@ -18,12 +18,21 @@ const topOpen = ref(false);
 <template>
   <AppChanceState :title="$t('chances.serp.empty.title')">
     <div class="flex flex-wrap items-center justify-center gap-3">
-      <AppTrackKeywordDialog
-        :project-id="projectId"
-        :trigger-label="$t('chances.serp.empty.track')"
-        @tracked="emit('tracked')"
-      />
-      <template v-if="top.length">
+      <AppCapabilityGate
+        capability="project.spend"
+        :label="$t('chances.serp.empty.track')"
+      >
+        <AppTrackKeywordDialog
+          :project-id="projectId"
+          :trigger-label="$t('chances.serp.empty.track')"
+          @tracked="emit('tracked')"
+        />
+      </AppCapabilityGate>
+      <AppCapabilityGate
+        v-if="top.length"
+        capability="project.spend"
+        :label="$t('chances.serp.empty.topQueries')"
+      >
         <RhButton variant="secondary" @click="topOpen = true">
           {{ $t("chances.serp.empty.topQueries") }}
         </RhButton>
@@ -37,7 +46,7 @@ const topOpen = ref(false);
           :initial-keywords="top"
           @tracked="emit('tracked')"
         />
-      </template>
+      </AppCapabilityGate>
     </div>
   </AppChanceState>
 </template>

@@ -434,14 +434,15 @@ const NUMBER = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap";
                   </td>
                 </template>
                 <td class="px-3 py-2.5 text-right whitespace-nowrap">
-                  <button
-                    v-if="!sub"
-                    type="button"
-                    class="cursor-pointer text-[13.5px] text-blue-ink underline underline-offset-2"
-                    @click="$emit('serp', row.keyword)"
+                  <AppCapabilityGate v-if="!sub" capability="project.spend"
+                    ><button
+                      type="button"
+                      class="cursor-pointer text-[13.5px] text-blue-ink underline underline-offset-2"
+                      @click="$emit('serp', row.keyword)"
+                    >
+                      {{ $t("research.keywords.viewSerp") }}
+                    </button></AppCapabilityGate
                   >
-                    {{ $t("research.keywords.viewSerp") }}
-                  </button>
                 </td>
               </tr>
             </tbody>

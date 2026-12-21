@@ -51,20 +51,24 @@ async function toggle(id: string) {
         }}
       </span>
     </template>
-    <ul class="mt-3.5 flex flex-wrap gap-x-7 gap-y-3 max-sm:flex-col">
-      <li v-for="item in items" :key="item.id">
-        <label class="flex cursor-pointer items-center gap-2.5 text-sm text-fg">
-          <input
-            type="checkbox"
-            class="size-4 cursor-pointer accent-fg"
-            :checked="item.checked"
-            :disabled="saving"
-            @change="toggle(item.id)"
-          />
-          {{ $t(`websiteCheck.startpage.item.${item.id}`) }}
-        </label>
-      </li>
-    </ul>
+    <AppReadOnlyFields capability="project.write">
+      <ul class="mt-3.5 flex flex-wrap gap-x-7 gap-y-3 max-sm:flex-col">
+        <li v-for="item in items" :key="item.id">
+          <label
+            class="flex cursor-pointer items-center gap-2.5 text-sm text-fg"
+          >
+            <input
+              type="checkbox"
+              class="size-4 cursor-pointer accent-fg"
+              :checked="item.checked"
+              :disabled="saving"
+              @change="toggle(item.id)"
+            />
+            {{ $t(`websiteCheck.startpage.item.${item.id}`) }}
+          </label>
+        </li>
+      </ul>
+    </AppReadOnlyFields>
     <p v-if="saveFailed" class="mt-3 text-sm text-red" role="alert">
       {{ $t("websiteCheck.saveError") }}
     </p>

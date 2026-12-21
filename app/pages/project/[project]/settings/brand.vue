@@ -243,9 +243,15 @@ const triggerClass =
       <p class="text-[15px] font-medium text-fg">
         {{ $t("brandRules.emptyTitle") }}
       </p>
-      <RhButton class="mt-4" @click="addRule">
-        {{ $t("brandRules.emptyAction") }}
-      </RhButton>
+      <AppCapabilityGate
+        capability="project.write"
+        :label="$t('brandRules.emptyAction')"
+        class="mt-4"
+      >
+        <RhButton class="mt-4" @click="addRule">
+          {{ $t("brandRules.emptyAction") }}
+        </RhButton>
+      </AppCapabilityGate>
     </RhCard>
 
     <template v-else>
@@ -287,92 +293,96 @@ const triggerClass =
           </span>
         </template>
 
-        <div ref="list" class="mt-4">
-          <template v-if="drafts.length">
-            <div
-              class="hidden grid-cols-[150px_150px_minmax(0,1fr)_120px_32px] gap-2.5 border-b border-line pb-2 text-[13px] text-fg-2 md:grid"
-              aria-hidden="true"
-            >
-              <span>{{ $t("brandRules.effect") }}</span>
-              <span>{{ $t("brandRules.mode") }}</span>
-              <span>{{ $t("brandRules.term") }}</span>
-              <span class="text-right">{{ $t("brandRules.matches") }}</span>
-              <span />
-            </div>
-            <ul>
-              <li
-                v-for="(row, index) in drafts"
-                :key="row.id"
-                class="grid grid-cols-2 items-center gap-2.5 py-2 md:grid-cols-[150px_150px_minmax(0,1fr)_120px_32px]"
+        <AppReadOnlyFields capability="project.write">
+          <div ref="list" class="mt-4">
+            <template v-if="drafts.length">
+              <div
+                class="hidden grid-cols-[150px_150px_minmax(0,1fr)_120px_32px] gap-2.5 border-b border-line pb-2 text-[13px] text-fg-2 md:grid"
+                aria-hidden="true"
               >
-                <Select v-model="row.effect">
-                  <SelectTrigger
-                    :class="triggerClass"
-                    :aria-label="`${$t('brandRules.effect')} ${index + 1}`"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem
-                      v-for="effect in BRAND_RULE_EFFECTS"
-                      :key="effect"
-                      :value="effect"
-                    >
-                      {{ $t(`brandRules.effects.${effect}`) }}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select v-model="row.mode">
-                  <SelectTrigger
-                    :class="triggerClass"
-                    :aria-label="`${$t('brandRules.mode')} ${index + 1}`"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem
-                      v-for="mode in BRAND_RULE_MODES"
-                      :key="mode"
-                      :value="mode"
-                    >
-                      {{ $t(`brandRules.modes.${mode}`) }}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-                <input
-                  v-model="row.term"
-                  type="text"
-                  :maxlength="MAX_BRAND_TERM_LENGTH"
-                  :aria-label="`${$t('brandRules.term')} ${index + 1}`"
-                  class="col-span-2 h-8 w-full min-w-0 rounded-md border border-line bg-field px-3 text-[13.5px] text-fg focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring/50 md:col-span-1"
-                />
-                <span class="text-[13.5px] text-fg-3 md:text-right">{{
-                  matches(row.id)
-                }}</span>
-                <button
-                  type="button"
-                  class="inline-flex size-8 cursor-pointer items-center justify-center justify-self-end rounded-md text-fg-3 hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
-                  :aria-label="$t('brandRules.remove', { number: index + 1 })"
-                  @click="removeRule(row.id)"
+                <span>{{ $t("brandRules.effect") }}</span>
+                <span>{{ $t("brandRules.mode") }}</span>
+                <span>{{ $t("brandRules.term") }}</span>
+                <span class="text-right">{{ $t("brandRules.matches") }}</span>
+                <span />
+              </div>
+              <ul>
+                <li
+                  v-for="(row, index) in drafts"
+                  :key="row.id"
+                  class="grid grid-cols-2 items-center gap-2.5 py-2 md:grid-cols-[150px_150px_minmax(0,1fr)_120px_32px]"
                 >
-                  <Icon
-                    name="lucide:trash-2"
-                    class="size-4"
-                    aria-hidden="true"
+                  <Select v-model="row.effect">
+                    <SelectTrigger
+                      :class="triggerClass"
+                      :aria-label="`${$t('brandRules.effect')} ${index + 1}`"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem
+                        v-for="effect in BRAND_RULE_EFFECTS"
+                        :key="effect"
+                        :value="effect"
+                      >
+                        {{ $t(`brandRules.effects.${effect}`) }}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select v-model="row.mode">
+                    <SelectTrigger
+                      :class="triggerClass"
+                      :aria-label="`${$t('brandRules.mode')} ${index + 1}`"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem
+                        v-for="mode in BRAND_RULE_MODES"
+                        :key="mode"
+                        :value="mode"
+                      >
+                        {{ $t(`brandRules.modes.${mode}`) }}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <input
+                    v-model="row.term"
+                    type="text"
+                    :maxlength="MAX_BRAND_TERM_LENGTH"
+                    :aria-label="`${$t('brandRules.term')} ${index + 1}`"
+                    class="col-span-2 h-8 w-full min-w-0 rounded-md border border-line bg-field px-3 text-[13.5px] text-fg focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring/50 md:col-span-1"
                   />
-                </button>
-              </li>
-            </ul>
-          </template>
-          <RhButton
-            variant="secondary"
-            class="mt-2"
-            :disabled="full"
-            @click="addRule"
-          >
-            {{ $t("brandRules.add") }}
-          </RhButton>
-        </div>
+                  <span class="text-[13.5px] text-fg-3 md:text-right">{{
+                    matches(row.id)
+                  }}</span>
+                  <button
+                    type="button"
+                    class="inline-flex size-8 cursor-pointer items-center justify-center justify-self-end rounded-md text-fg-3 hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
+                    :aria-label="$t('brandRules.remove', { number: index + 1 })"
+                    @click="removeRule(row.id)"
+                  >
+                    <Icon
+                      name="lucide:trash-2"
+                      class="size-4"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </li>
+              </ul>
+            </template>
+            <AppCapabilityGate capability="project.write">
+              <RhButton
+                variant="secondary"
+                class="mt-2"
+                :disabled="full"
+                @click="addRule"
+              >
+                {{ $t("brandRules.add") }}
+              </RhButton>
+            </AppCapabilityGate>
+          </div>
+        </AppReadOnlyFields>
 
         <h4 class="mt-7 text-[15px] font-medium text-fg">
           {{ $t("brandRules.check.title") }}
@@ -471,18 +481,20 @@ const triggerClass =
           </template>
         </div>
 
-        <div class="mt-6 flex flex-wrap gap-2.5 border-t border-line pt-5">
-          <RhButton :disabled="!dirty || saving" @click="save">
-            {{ $t("brandRules.save") }}
-          </RhButton>
-          <RhButton
-            variant="secondary"
-            :disabled="!dirty || saving"
-            @click="discard"
-          >
-            {{ $t("brandRules.discard") }}
-          </RhButton>
-        </div>
+        <AppCapabilityGate capability="project.write">
+          <div class="mt-6 flex flex-wrap gap-2.5 border-t border-line pt-5">
+            <RhButton :disabled="!dirty || saving" @click="save">
+              {{ $t("brandRules.save") }}
+            </RhButton>
+            <RhButton
+              variant="secondary"
+              :disabled="!dirty || saving"
+              @click="discard"
+            >
+              {{ $t("brandRules.discard") }}
+            </RhButton>
+          </div>
+        </AppCapabilityGate>
       </RhCard>
     </template>
   </div>

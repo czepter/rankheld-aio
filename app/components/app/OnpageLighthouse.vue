@@ -224,10 +224,15 @@ const charts = computed(() => {
         class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
       >
         <span class="text-[15px] text-fg">{{ t("audit.onpage.none") }}</span>
-        <RhButton variant="secondary" :to="`${auditPath}?start=1`">
-          <Icon name="lucide:play" class="size-4" aria-hidden="true" />
-          {{ t("auditLighthouse.start") }}
-        </RhButton>
+        <AppCapabilityGate
+          capability="project.write"
+          :label="t('auditLighthouse.start')"
+        >
+          <RhButton variant="secondary" :to="`${auditPath}?start=1`">
+            <Icon name="lucide:play" class="size-4" aria-hidden="true" />
+            {{ t("auditLighthouse.start") }}
+          </RhButton>
+        </AppCapabilityGate>
       </div>
     </RhCard>
 

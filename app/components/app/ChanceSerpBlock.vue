@@ -75,13 +75,18 @@ const change = (device: StrikingDistanceSerpDevice) =>
       v-if="!serp"
       class="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1"
     >
-      <AppTrackKeywordDialog
-        :project-id="projectId"
-        :initial-keywords="[keyword]"
-        :trigger-label="$t('chances.serp.track')"
-        trigger-variant="secondary"
-        @tracked="emit('tracked')"
-      />
+      <AppCapabilityGate
+        capability="project.spend"
+        :label="$t('chances.serp.track')"
+      >
+        <AppTrackKeywordDialog
+          :project-id="projectId"
+          :initial-keywords="[keyword]"
+          :trigger-label="$t('chances.serp.track')"
+          trigger-variant="secondary"
+          @tracked="emit('tracked')"
+        />
+      </AppCapabilityGate>
       <span v-if="price" class="text-[12.5px] text-fg-2">{{ price }}</span>
     </div>
 

@@ -258,9 +258,11 @@ defineExpose({
       >
         {{ $t("chances.serp.openKeyword") }}
       </RhButton>
-      <RhButton variant="secondary" @click="noteOpen = true">
-        {{ $t("chances.note") }}
-      </RhButton>
+      <AppCapabilityGate capability="project.write" :label="$t('chances.note')">
+        <RhButton variant="secondary" @click="noteOpen = true">
+          {{ $t("chances.note") }}
+        </RhButton>
+      </AppCapabilityGate>
       <RhButton v-if="detailPath" variant="secondary" :to="detailPath">
         {{ $t("chances.openQuery") }}
       </RhButton>

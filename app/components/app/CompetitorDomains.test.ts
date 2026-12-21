@@ -91,6 +91,9 @@ async function render() {
         "~~/shared/utils/money": money,
         "~/utils/section-state": sectionStates,
         "~~/shared/utils/domain-metrics": domainMetrics,
+        "~/composables/useProjectCapabilities": {
+          useProjectCapabilities: () => ({ can: () => true }),
+        },
       },
       globals,
       render: true,

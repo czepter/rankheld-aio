@@ -41,22 +41,24 @@ defineEmits<{
         <DropdownMenuItem v-if="openable" @select="$emit('open')">
           {{ $t("detail.sitemap.actions.open") }}
         </DropdownMenuItem>
-        <DropdownMenuItem v-if="!ignored" @select="$emit('refresh')">
-          {{ $t("detail.sitemap.actions.refresh") }}
-        </DropdownMenuItem>
-        <DropdownMenuItem v-if="!ignored" @select="$emit('ignore')">
-          {{ $t("detail.sitemap.actions.ignore") }}
-        </DropdownMenuItem>
-        <DropdownMenuItem v-else @select="$emit('unignore')">
-          {{ $t("detail.sitemap.actions.unignore") }}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          class="text-red focus:text-red"
-          @select="$emit('remove')"
-        >
-          {{ $t("detail.sitemap.actions.remove") }}
-        </DropdownMenuItem>
+        <AppCapabilityGate capability="project.write">
+          <DropdownMenuItem v-if="!ignored" @select="$emit('refresh')">
+            {{ $t("detail.sitemap.actions.refresh") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem v-if="!ignored" @select="$emit('ignore')">
+            {{ $t("detail.sitemap.actions.ignore") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem v-else @select="$emit('unignore')">
+            {{ $t("detail.sitemap.actions.unignore") }}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            class="text-red focus:text-red"
+            @select="$emit('remove')"
+          >
+            {{ $t("detail.sitemap.actions.remove") }}
+          </DropdownMenuItem>
+        </AppCapabilityGate>
       </DropdownMenuContent>
     </DropdownMenu>
   </span>

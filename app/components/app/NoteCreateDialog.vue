@@ -72,44 +72,46 @@ async function save() {
 </script>
 
 <template>
-  <Dialog v-model:open="open">
-    <DialogContent class="max-w-md" :aria-describedby="undefined">
-      <DialogHeader>
-        <DialogTitle>{{ $t("detail.noteDialog.title") }}</DialogTitle>
-      </DialogHeader>
+  <AppCapabilityGate capability="project.write">
+    <Dialog v-model:open="open">
+      <DialogContent class="max-w-md" :aria-describedby="undefined">
+        <DialogHeader>
+          <DialogTitle>{{ $t("detail.noteDialog.title") }}</DialogTitle>
+        </DialogHeader>
 
-      <form class="grid gap-4" @submit.prevent="save">
-        <label class="grid gap-1.5 text-sm">
-          <span class="text-muted-foreground">
-            {{ $t("detail.noteDialog.date") }}
-          </span>
-          <Input v-model="date" type="date" required />
-        </label>
-        <label class="grid gap-1.5 text-sm">
-          <span class="text-muted-foreground">
-            {{ $t("detail.noteDialog.note") }}
-          </span>
-          <textarea
-            v-model="note"
-            :maxlength="NOTE_MAX_LENGTH"
-            rows="4"
-            required
-            class="min-h-24 w-full resize-y rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            :placeholder="$t('detail.noteDialog.placeholder')"
-          />
-        </label>
-        <p v-if="error" class="text-sm text-destructive" role="alert">
-          {{ error }}
-        </p>
-        <DialogFooter>
-          <Button type="button" variant="outline" @click="open = false">
-            {{ $t("detail.common.cancel") }}
-          </Button>
-          <Button type="submit" :disabled="!canSave">
-            {{ $t("detail.noteDialog.save") }}
-          </Button>
-        </DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>
+        <form class="grid gap-4" @submit.prevent="save">
+          <label class="grid gap-1.5 text-sm">
+            <span class="text-muted-foreground">
+              {{ $t("detail.noteDialog.date") }}
+            </span>
+            <Input v-model="date" type="date" required />
+          </label>
+          <label class="grid gap-1.5 text-sm">
+            <span class="text-muted-foreground">
+              {{ $t("detail.noteDialog.note") }}
+            </span>
+            <textarea
+              v-model="note"
+              :maxlength="NOTE_MAX_LENGTH"
+              rows="4"
+              required
+              class="min-h-24 w-full resize-y rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              :placeholder="$t('detail.noteDialog.placeholder')"
+            />
+          </label>
+          <p v-if="error" class="text-sm text-destructive" role="alert">
+            {{ error }}
+          </p>
+          <DialogFooter>
+            <Button type="button" variant="outline" @click="open = false">
+              {{ $t("detail.common.cancel") }}
+            </Button>
+            <Button type="submit" :disabled="!canSave">
+              {{ $t("detail.noteDialog.save") }}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  </AppCapabilityGate>
 </template>

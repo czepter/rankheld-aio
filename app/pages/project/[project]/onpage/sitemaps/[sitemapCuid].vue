@@ -175,17 +175,19 @@ const facts = computed<RhFact[]>(() => {
         </RhChip>
       </template>
       <template v-if="selectedSitemap" #actions>
-        <AppSitemapMenu
-          :label="
-            $t('detail.sitemap.actions.menu', { url: selectedSitemap.url })
-          "
-          :ignored="isIgnored"
-          :disabled="actions.busy.value"
-          @refresh="actions.refresh(sitemapCuid)"
-          @ignore="actions.ignore(sitemapCuid)"
-          @unignore="actions.unignore(sitemapCuid)"
-          @remove="remove"
-        />
+        <AppCapabilityGate capability="project.write">
+          <AppSitemapMenu
+            :label="
+              $t('detail.sitemap.actions.menu', { url: selectedSitemap.url })
+            "
+            :ignored="isIgnored"
+            :disabled="actions.busy.value"
+            @refresh="actions.refresh(sitemapCuid)"
+            @ignore="actions.ignore(sitemapCuid)"
+            @unignore="actions.unignore(sitemapCuid)"
+            @remove="remove"
+          />
+        </AppCapabilityGate>
       </template>
     </RhDetailHeader>
 

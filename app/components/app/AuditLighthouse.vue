@@ -257,9 +257,15 @@ const exportOf = (one: AuditMeasurement, payload = false) =>
 
   <RhCard v-else-if="!data.enabled" :title="$t('auditLighthouse.offTitle')">
     <p class="mt-1.5 text-sm text-fg-2">{{ $t("auditLighthouse.offText") }}</p>
-    <RhButton class="mt-4" :disabled="busy" @click="$emit('start')">
-      {{ $t("auditLighthouse.start") }}
-    </RhButton>
+    <AppCapabilityGate
+      capability="project.write"
+      :label="$t('auditLighthouse.start')"
+      class="mt-4"
+    >
+      <RhButton class="mt-4" :disabled="busy" @click="$emit('start')">
+        {{ $t("auditLighthouse.start") }}
+      </RhButton>
+    </AppCapabilityGate>
   </RhCard>
 
   <AppDetailState

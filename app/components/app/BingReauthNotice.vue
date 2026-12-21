@@ -34,11 +34,16 @@ const href = computed(
     <p class="text-sm text-amber">
       {{ $t("bing.gate.expired", { date }) }}
     </p>
-    <a
-      :href="href"
-      class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10"
+    <AppCapabilityGate
+      capability="google.connect"
+      :label="$t('bing.reconnect')"
     >
-      {{ $t("bing.reconnect") }}
-    </a>
+      <a
+        :href="href"
+        class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10"
+      >
+        {{ $t("bing.reconnect") }}
+      </a>
+    </AppCapabilityGate>
   </div>
 </template>

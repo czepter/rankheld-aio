@@ -774,22 +774,31 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
         >
           {{ $t("searchConsole.export") }}
         </RhButton>
-        <RhButton
-          :disabled="saveGroupDraft.prefill === null"
-          :aria-describedby="
-            saveGroupDraft.reason ? 'save-group-reason' : undefined
-          "
-          @click="openSaveGroup"
+        <AppCapabilityGate
+          capability="project.write"
+          :label="$t('searchConsole.queries.saveAsGroup')"
         >
-          {{ $t("searchConsole.queries.saveAsGroup") }}
-        </RhButton>
-        <p
+          <RhButton
+            :disabled="saveGroupDraft.prefill === null"
+            :aria-describedby="
+              saveGroupDraft.reason ? 'save-group-reason' : undefined
+            "
+            @click="openSaveGroup"
+          >
+            {{ $t("searchConsole.queries.saveAsGroup") }}
+          </RhButton>
+        </AppCapabilityGate>
+        <AppCapabilityGate
           v-if="saveGroupDraft.reason"
-          id="save-group-reason"
-          class="w-full text-right text-[13px] text-fg-2"
+          capability="project.write"
         >
-          {{ $t(saveGroupDraft.reason) }}
-        </p>
+          <p
+            id="save-group-reason"
+            class="w-full text-right text-[13px] text-fg-2"
+          >
+            {{ $t(saveGroupDraft.reason) }}
+          </p>
+        </AppCapabilityGate>
       </template>
     </RhPageHeader>
 

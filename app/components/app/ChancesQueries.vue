@@ -176,9 +176,14 @@ const gridColumns =
       role="status"
     >
       <p class="min-w-0 flex-1 font-medium">{{ $t("chances.reauth.title") }}</p>
-      <RhButton variant="secondary" :to="localePath(`${settings}/analytics`)">
-        {{ $t("chances.reauth.action") }}
-      </RhButton>
+      <AppCapabilityGate
+        capability="google.connect"
+        :label="$t('chances.reauth.action')"
+      >
+        <RhButton variant="secondary" :to="localePath(`${settings}/analytics`)">
+          {{ $t("chances.reauth.action") }}
+        </RhButton>
+      </AppCapabilityGate>
     </div>
 
     <div
@@ -209,15 +214,19 @@ const gridColumns =
         @update:model-value="emit('filter', { brand: $event || 'all' })"
       />
       <div class="flex flex-wrap items-center gap-3 md:ml-auto">
-        <NuxtLink
+        <AppCapabilityGate
           v-if="
             data?.analytics.status === 'missing' && data.analytics.configured
           "
-          class="rh-link text-[13.5px]"
-          :to="localePath(`${settings}/analytics`)"
+          capability="google.connect"
         >
-          {{ $t("chances.connectAnalytics") }}
-        </NuxtLink>
+          <NuxtLink
+            class="rh-link text-[13.5px]"
+            :to="localePath(`${settings}/analytics`)"
+          >
+            {{ $t("chances.connectAnalytics") }}
+          </NuxtLink>
+        </AppCapabilityGate>
         <AppFilterSelect
           :label="$t('chances.sort.label')"
           :options="sortOptions"
@@ -249,9 +258,14 @@ const gridColumns =
         v-else-if="!data.hasProperty"
         :title="$t('chances.noProperty')"
       >
-        <RhButton :to="localePath(`${settings}/search-console`)">
-          {{ $t("chances.connectSearchConsole") }}
-        </RhButton>
+        <AppCapabilityGate
+          capability="google.connect"
+          :label="$t('chances.connectSearchConsole')"
+        >
+          <RhButton :to="localePath(`${settings}/search-console`)">
+            {{ $t("chances.connectSearchConsole") }}
+          </RhButton>
+        </AppCapabilityGate>
       </AppChanceState>
       <AppChanceState v-else-if="!data.window" :title="$t('chances.noData')" />
       <AppChanceState
@@ -382,7 +396,10 @@ const gridColumns =
                       }}</span
                     >
                   </template>
-                  <template v-else>
+                  <AppCapabilityGate v-else capability="project.spend">
+                    <template #locked>
+                      <span class="text-fg-3">–</span>
+                    </template>
                     <button
                       type="button"
                       class="relative inline-flex h-7 cursor-pointer items-center rounded-md bg-raised px-2.5 text-[13px] font-medium text-fg transition-colors hover:bg-btn-hover"
@@ -395,7 +412,7 @@ const gridColumns =
                       class="block text-[12.5px] text-fg-3"
                       >{{ trackPrice.first.value }}</span
                     >
-                  </template>
+                  </AppCapabilityGate>
                 </span>
                 <span class="contents md:flex md:items-center md:gap-4">
                   <AppScoreStack

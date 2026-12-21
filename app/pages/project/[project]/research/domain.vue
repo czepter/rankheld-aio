@@ -15,6 +15,8 @@ import { usePaidAction, type CostConsent } from "~/composables/usePaidAction";
 import { usePriceFacts } from "~/composables/usePriceFacts";
 import { useResearchHistory } from "~/composables/useResearchHistory";
 import { useResearchMarket } from "~/composables/useResearchMarket";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
+import { lockedReasonKey } from "~/utils/locked-reason";
 import {
   defaultView,
   filtersFor,
@@ -87,6 +89,7 @@ const market = useResearchMarket(projectId, {
   languageCode: typeof query.lang === "string" ? query.lang : undefined,
 });
 const marketOpen = ref(false);
+const { can } = useProjectCapabilities();
 const priceFacts = usePriceFacts();
 
 /* The query card. */
@@ -311,13 +314,23 @@ const paging = usePaidAction({
   errorText,
 });
 
+const refuseSpend = () => {
+  message.value = {
+    tone: "info",
+    text: t(lockedReasonKey("project.spend")),
+  };
+};
+
 async function change(patch: Partial<DomainView>, place: Place) {
   if (!shown.value) return;
+  const next = { ...copyView(shown.value.view), page: 1, ...patch };
+  /* Without the right to spend only what is stored can be read. */
+  if (!can("project.spend")) {
+    await reopen(shown.value.search, next).catch(refuseSpend);
+    return;
+  }
   searching.cancel();
-  pending.value = {
-    view: { ...copyView(shown.value.view), page: 1, ...patch },
-    place,
-  };
+  pending.value = { view: next, place };
   /* The bar closes when its input changes; let that happen first. */
   await nextTick();
   await paging.open();
@@ -400,7 +413,7 @@ function refreshPreview() {
   preview.value = null;
   const ticket = ++previewTicket;
   const search = draft.value;
-  if (!search) return;
+  if (!search || !can("project.spend")) return;
   previewTimer = setTimeout(async () => {
     const v = searchView(search);
     try {
@@ -467,6 +480,7 @@ async function openEntry(entry: ResearchSearchSummary) {
       message.value = { tone: "bad", text: t("research.shared.openFailed") };
       return;
     }
+    if (!can("project.spend")) return refuseSpend();
     nextView = next;
     await nextTick();
     await searching.open();
@@ -680,6 +694,12 @@ const GHOST =
     <template v-else>
       <RhCard>
         <form class="flex flex-col gap-3" novalidate @submit.prevent="submit">
+          <!-- A disabled default button keeps Enter from submitting. -->
+          <AppCapabilityGate capability="project.spend">
+            <template #locked
+              ><button type="submit" disabled hidden
+            /></template>
+          </AppCapabilityGate>
           <div class="flex flex-wrap items-center gap-2.5">
             <label class="relative min-w-0 flex-1 basis-64">
               <span class="sr-only">{{ t("research.domain.target") }}</span>
@@ -728,18 +748,20 @@ const GHOST =
               @update:location-code="market.locationCode.value = $event"
               @update:language-code="market.languageCode.value = $event"
             />
-            <button
-              type="submit"
-              class="inline-flex h-[34px] cursor-pointer items-center justify-center rounded-md bg-fg px-3.5 text-sm font-medium whitespace-nowrap text-on-fg hover:bg-fg/90 disabled:cursor-default disabled:opacity-50 max-sm:w-full"
-              :disabled="
-                !input.trim() ||
-                (touched && !parsed.ok) ||
-                searching.phase === 'running'
-              "
-              data-search-submit
+            <AppCapabilityGate capability="project.spend" :label="searchButton"
+              ><button
+                type="submit"
+                class="inline-flex h-[34px] cursor-pointer items-center justify-center rounded-md bg-fg px-3.5 text-sm font-medium whitespace-nowrap text-on-fg hover:bg-fg/90 disabled:cursor-default disabled:opacity-50 max-sm:w-full"
+                :disabled="
+                  !input.trim() ||
+                  (touched && !parsed.ok) ||
+                  searching.phase === 'running'
+                "
+                data-search-submit
+              >
+                {{ searchButton }}
+              </button></AppCapabilityGate
             >
-              {{ searchButton }}
-            </button>
           </div>
           <p v-if="inputError" role="alert" class="text-[13px] text-red">
             {{ inputError }}
@@ -765,20 +787,24 @@ const GHOST =
                 >
                   {{ t("research.shared.alreadyCompetitor") }}
                 </NuxtLink>
-                <button
+                <AppCapabilityGate
                   v-else
-                  type="button"
-                  :class="GHOST"
-                  data-add-competitor
-                  @click="addCompetitor"
+                  capability="project.write"
+                  :label="t('research.domain.addCompetitor')"
+                  ><button
+                    type="button"
+                    :class="GHOST"
+                    data-add-competitor
+                    @click="addCompetitor"
+                  >
+                    <span class="max-sm:hidden">{{
+                      t("research.domain.addCompetitor")
+                    }}</span>
+                    <span class="sm:hidden">{{
+                      t("research.domain.addCompetitorShort")
+                    }}</span>
+                  </button></AppCapabilityGate
                 >
-                  <span class="max-sm:hidden">{{
-                    t("research.domain.addCompetitor")
-                  }}</span>
-                  <span class="sm:hidden">{{
-                    t("research.domain.addCompetitorShort")
-                  }}</span>
-                </button>
               </template>
             </div>
           </div>
@@ -836,9 +862,13 @@ const GHOST =
             })
           "
         >
-          <button type="button" :class="GHOST" data-refetch @click="refetch">
-            {{ t("research.shared.refetch") }}
-          </button>
+          <AppCapabilityGate
+            capability="project.spend"
+            :label="t('research.shared.refetch')"
+            ><button type="button" :class="GHOST" data-refetch @click="refetch">
+              {{ t("research.shared.refetch") }}
+            </button></AppCapabilityGate
+          >
         </ResearchNotice>
 
         <ResearchStatePanel

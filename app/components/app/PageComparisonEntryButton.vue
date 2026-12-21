@@ -50,14 +50,22 @@ const goTo = (id: string | null) =>
 </script>
 
 <template>
-  <RhButton variant="secondary" @click="onClick">
-    {{ t("pageComparison.compare") }}
-  </RhButton>
-  <AppPageComparisonPicker
-    v-model:open="pickerOpen"
-    :project-id="projectId"
-    :tracked-id="trackedId"
-    @started="goTo($event.id)"
-    @running="goTo"
-  />
+  <!-- With an analysis the button only opens it; without one it starts one. -->
+  <AppCapabilityGate
+    :capability="hasAnalysis === false ? 'project.spend' : 'project.read'"
+    :label="t('pageComparison.compare')"
+  >
+    <RhButton variant="secondary" @click="onClick">
+      {{ t("pageComparison.compare") }}
+    </RhButton>
+  </AppCapabilityGate>
+  <AppCapabilityGate capability="project.spend">
+    <AppPageComparisonPicker
+      v-model:open="pickerOpen"
+      :project-id="projectId"
+      :tracked-id="trackedId"
+      @started="goTo($event.id)"
+      @running="goTo"
+    />
+  </AppCapabilityGate>
 </template>

@@ -2,13 +2,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { perfectSignals } from "../../../shared/utils/__helpers__/page-comparison";
 import {
+  access,
   comparison,
   mountSection,
   page,
 } from "../../test/page-comparison-details";
 import { click, findAll, settle, textOf } from "../../test/mount";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  access.spend = true;
+  vi.unstubAllGlobals();
+});
 
 const read = (referringDomains: number, backlinks: number) => ({
   referringDomains,
@@ -23,7 +27,12 @@ const read = (referringDomains: number, backlinks: number) => ({
   readCount: 1,
 });
 
-const quote = { expectedUsd: 0.07, maxUsd: 0.08, units: 3, pricesAsOf: "2026-12-12" };
+const quote = {
+  expectedUsd: 0.07,
+  maxUsd: 0.08,
+  units: 3,
+  pricesAsOf: "2026-12-12",
+};
 
 const server = (
   run: () => unknown = vi.fn(() => ({ pages: [], costUsd: 0.07 })),
@@ -53,6 +62,19 @@ describe("AppPageComparisonLinks", () => {
     expect(text()).toContain("Backlinks laden");
     expect(text()).toContain("0,08 $");
     expect(text()).not.toContain("Neu laden");
+  });
+
+  it("asks no price for someone who may not spend", async () => {
+    access.spend = false;
+    const { $fetch } = await mountSection(
+      "PageComparisonLinks",
+      { cmp: unread(), projectId: "proj" },
+      server().answer,
+    );
+    await settle();
+    expect(
+      $fetch.mock.calls.filter(([url]) => url.endsWith("/estimate")),
+    ).toEqual([]);
   });
 
   it("opens the cost bar under the row and runs with the shown ceiling", async () => {
@@ -115,10 +137,20 @@ describe("AppPageComparisonLinks", () => {
     expect(text()).toContain("Neu laden");
     expect(text()).toContain("Backlinks zur Seite");
     expect(text()).not.toContain("Backlinks laden");
-    const cells = findAll(root, (node) => node.tag === "div" && textOf(node) === "12");
-    expect(cells.some((cell) => String(cell.props.class).includes("text-red"))).toBe(true);
-    const best = findAll(root, (node) => node.tag === "div" && textOf(node) === "148");
-    expect(best.some((cell) => String(cell.props.class).includes("font-medium"))).toBe(true);
+    const cells = findAll(
+      root,
+      (node) => node.tag === "div" && textOf(node) === "12",
+    );
+    expect(
+      cells.some((cell) => String(cell.props.class).includes("text-red")),
+    ).toBe(true);
+    const best = findAll(
+      root,
+      (node) => node.tag === "div" && textOf(node) === "148",
+    );
+    expect(
+      best.some((cell) => String(cell.props.class).includes("font-medium")),
+    ).toBe(true);
   });
 
   it("asks for a fresh read on Neu laden", async () => {
@@ -158,7 +190,9 @@ describe("AppPageComparisonLinks", () => {
     );
     click(root, "Neu laden 0,08 $");
     await settle();
-    const bars = findAll(root, (node) => textOf(node).startsWith("Kosten bestätigen"));
+    const bars = findAll(root, (node) =>
+      textOf(node).startsWith("Kosten bestätigen"),
+    );
     expect(bars.length).toBeGreaterThan(0);
     const top = findAll(root, (node) =>
       String(node.props.class ?? "").includes("basis-full"),

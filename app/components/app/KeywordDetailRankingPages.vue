@@ -211,18 +211,20 @@ async function setTargetPageFromRankingRow(pageId: string) {
   <div class="min-w-0">
     <RhRowList :title="$t('detail.keyword.pages.title')">
       <template #actions>
-        <button
-          v-if="canEditTargetPage"
-          type="button"
-          class="rh-link cursor-pointer text-[13.5px]"
-          @click="openTargetPageDialog"
-        >
-          {{
-            target
-              ? $t("detail.keyword.target.change")
-              : $t("detail.keyword.target.set")
-          }}
-        </button>
+        <AppCapabilityGate capability="project.write">
+          <button
+            v-if="canEditTargetPage"
+            type="button"
+            class="rh-link cursor-pointer text-[13.5px]"
+            @click="openTargetPageDialog"
+          >
+            {{
+              target
+                ? $t("detail.keyword.target.change")
+                : $t("detail.keyword.target.set")
+            }}
+          </button>
+        </AppCapabilityGate>
       </template>
 
       <div v-if="summary || ignoresCountry" class="flex flex-wrap gap-2 py-2.5">
@@ -270,38 +272,44 @@ async function setTargetPageFromRankingRow(pageId: string) {
         <RhChip v-if="chipFor(row)" :tone="chipFor(row)!.tone">
           {{ chipFor(row)!.text }}
         </RhChip>
-        <DropdownMenu v-if="canEditTargetPage && row.id">
-          <DropdownMenuTrigger as-child>
-            <button
-              type="button"
-              class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-fg-2 hover:bg-raised hover:text-fg"
-              :aria-label="
-                $t('detail.keyword.target.rowActions', {
-                  url: urlPath(row.url),
-                })
-              "
-            >
-              <Icon name="lucide:ellipsis" class="size-4" aria-hidden="true" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="min-w-44">
-            <DropdownMenuItem
-              v-if="isTargetRankingRow(row)"
-              :disabled="rowActionPending === '__remove__'"
-              class="text-red focus:text-red"
-              @click="removeTargetPage"
-            >
-              {{ $t("detail.keyword.target.remove") }}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              v-else
-              :disabled="rowActionPending === row.id"
-              @click="setTargetPageFromRankingRow(row.id)"
-            >
-              {{ $t("detail.keyword.target.setFromRow") }}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <AppCapabilityGate capability="project.write">
+          <DropdownMenu v-if="canEditTargetPage && row.id">
+            <DropdownMenuTrigger as-child>
+              <button
+                type="button"
+                class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-fg-2 hover:bg-raised hover:text-fg"
+                :aria-label="
+                  $t('detail.keyword.target.rowActions', {
+                    url: urlPath(row.url),
+                  })
+                "
+              >
+                <Icon
+                  name="lucide:ellipsis"
+                  class="size-4"
+                  aria-hidden="true"
+                />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" class="min-w-44">
+              <DropdownMenuItem
+                v-if="isTargetRankingRow(row)"
+                :disabled="rowActionPending === '__remove__'"
+                class="text-red focus:text-red"
+                @click="removeTargetPage"
+              >
+                {{ $t("detail.keyword.target.remove") }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                v-else
+                :disabled="rowActionPending === row.id"
+                @click="setTargetPageFromRankingRow(row.id)"
+              >
+                {{ $t("detail.keyword.target.setFromRow") }}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </AppCapabilityGate>
       </div>
 
       <p v-if="rows.length === 0" class="py-3.5 text-sm text-fg-2">

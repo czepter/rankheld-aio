@@ -391,15 +391,17 @@ const duelWidth = (part: number, total: number) =>
 
       <template #cell-actions="{ row }">
         <span class="flex justify-end">
-          <Button
-            v-if="!row.own"
-            variant="ghost"
-            size="sm"
-            :aria-label="$t('serp.competitors.remove')"
-            @click.stop="$emit('remove', String(row.id))"
-          >
-            ×
-          </Button>
+          <AppCapabilityGate capability="project.write">
+            <Button
+              v-if="!row.own"
+              variant="ghost"
+              size="sm"
+              :aria-label="$t('serp.competitors.remove')"
+              @click.stop="$emit('remove', String(row.id))"
+            >
+              ×
+            </Button>
+          </AppCapabilityGate>
         </span>
       </template>
     </AppPrototypeDataTable>

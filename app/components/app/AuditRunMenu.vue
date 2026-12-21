@@ -37,18 +37,23 @@ defineEmits<{ open: []; rerun: []; cancel: []; remove: [] }>();
         <DropdownMenuItem v-if="openable" @select="$emit('open')">
           {{ $t("audit.menu.open") }}
         </DropdownMenuItem>
-        <DropdownMenuItem v-if="active" @select="$emit('cancel')">
-          {{ $t("detail.common.cancel") }}
-        </DropdownMenuItem>
-        <DropdownMenuItem v-if="!active && rerunnable" @select="$emit('rerun')">
-          {{ $t("audit.run.rerun") }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          class="text-red focus:text-red"
-          @select="$emit('remove')"
-        >
-          {{ $t("audit.delete") }}
-        </DropdownMenuItem>
+        <AppCapabilityGate capability="project.write">
+          <DropdownMenuItem v-if="active" @select="$emit('cancel')">
+            {{ $t("detail.common.cancel") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            v-if="!active && rerunnable"
+            @select="$emit('rerun')"
+          >
+            {{ $t("audit.run.rerun") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            class="text-red focus:text-red"
+            @select="$emit('remove')"
+          >
+            {{ $t("audit.delete") }}
+          </DropdownMenuItem>
+        </AppCapabilityGate>
       </DropdownMenuContent>
     </DropdownMenu>
   </span>

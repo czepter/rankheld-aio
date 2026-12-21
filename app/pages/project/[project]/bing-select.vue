@@ -97,72 +97,74 @@ const connectSelectedSite = async () => {
 
 <template>
   <NuxtLayout name="app">
-    <div class="prototype-screen min-w-0 overflow-hidden">
-      <AppPrototypePageHeader
-        :title="$t('bing.select.title')"
-        :crumbs="crumbs"
-      />
+    <AppWriteOnlyPage capability="google.connect">
+      <div class="prototype-screen min-w-0 overflow-hidden">
+        <AppPrototypePageHeader
+          :title="$t('bing.select.title')"
+          :crumbs="crumbs"
+        />
 
-      <section class="prototype-content w-full max-w-3xl space-y-4">
-        <RhCard :title="$t('bing.select.site')">
-          <template #actions>
-            <NuxtLink
-              :to="returnPath"
-              class="text-sm text-fg-2 no-underline hover:text-fg"
-            >
-              {{ $t("bing.select.cancel") }}
-            </NuxtLink>
-          </template>
-
-          <p v-if="pending" class="py-8 text-sm text-fg-2">
-            {{ $t("bing.select.loading") }}
-          </p>
-          <p v-else-if="error" class="py-8 text-sm text-destructive">
-            {{ $t("bing.select.failed") }}
-          </p>
-          <p v-else-if="!verifiedSites.length" class="py-8 text-sm text-fg-2">
-            {{ $t("bing.select.none") }}
-          </p>
-
-          <form
-            v-else
-            class="mt-4 space-y-5"
-            @submit.prevent="connectSelectedSite"
-          >
-            <div class="space-y-2">
-              <label
-                v-for="site in verifiedSites"
-                :key="site.siteUrl"
-                class="flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-md border px-3 py-3 transition-colors hover:bg-hover"
-                :class="
-                  selectedSiteUrl === site.siteUrl
-                    ? 'border-fg bg-raised'
-                    : 'border-line'
-                "
+        <section class="prototype-content w-full max-w-3xl space-y-4">
+          <RhCard :title="$t('bing.select.site')">
+            <template #actions>
+              <NuxtLink
+                :to="returnPath"
+                class="text-sm text-fg-2 no-underline hover:text-fg"
               >
-                <span
-                  class="block min-w-0 flex-1 truncate font-mono text-sm text-fg"
-                >
-                  {{ site.siteUrl }}
-                </span>
-                <input
-                  v-model="selectedSiteUrl"
-                  type="radio"
-                  name="siteUrl"
-                  :value="site.siteUrl"
-                  class="size-4 accent-primary"
-                />
-              </label>
-            </div>
+                {{ $t("bing.select.cancel") }}
+              </NuxtLink>
+            </template>
 
-            <div class="flex justify-end">
-              <Button type="submit" :loading="loading">
-                {{ $t("bing.select.submit") }}
-              </Button>
-            </div>
-          </form>
-        </RhCard>
-      </section>
-    </div>
+            <p v-if="pending" class="py-8 text-sm text-fg-2">
+              {{ $t("bing.select.loading") }}
+            </p>
+            <p v-else-if="error" class="py-8 text-sm text-destructive">
+              {{ $t("bing.select.failed") }}
+            </p>
+            <p v-else-if="!verifiedSites.length" class="py-8 text-sm text-fg-2">
+              {{ $t("bing.select.none") }}
+            </p>
+
+            <form
+              v-else
+              class="mt-4 space-y-5"
+              @submit.prevent="connectSelectedSite"
+            >
+              <div class="space-y-2">
+                <label
+                  v-for="site in verifiedSites"
+                  :key="site.siteUrl"
+                  class="flex min-w-0 cursor-pointer items-center justify-between gap-3 rounded-md border px-3 py-3 transition-colors hover:bg-hover"
+                  :class="
+                    selectedSiteUrl === site.siteUrl
+                      ? 'border-fg bg-raised'
+                      : 'border-line'
+                  "
+                >
+                  <span
+                    class="block min-w-0 flex-1 truncate font-mono text-sm text-fg"
+                  >
+                    {{ site.siteUrl }}
+                  </span>
+                  <input
+                    v-model="selectedSiteUrl"
+                    type="radio"
+                    name="siteUrl"
+                    :value="site.siteUrl"
+                    class="size-4 accent-primary"
+                  />
+                </label>
+              </div>
+
+              <div class="flex justify-end">
+                <Button type="submit" :loading="loading">
+                  {{ $t("bing.select.submit") }}
+                </Button>
+              </div>
+            </form>
+          </RhCard>
+        </section>
+      </div>
+    </AppWriteOnlyPage>
   </NuxtLayout>
 </template>

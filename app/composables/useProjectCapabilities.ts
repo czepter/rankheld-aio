@@ -22,7 +22,8 @@ export function useProjectCapabilities(
   projectId?: MaybeRefOrGetter<string | undefined>,
 ) {
   const route = useRoute();
-  const { data } = useProjectList();
+  const list = useProjectList();
+  const { data } = list;
 
   const project = computed(() => {
     const id =
@@ -33,6 +34,8 @@ export function useProjectCapabilities(
 
   return {
     role,
+    /** Await before deciding about a request that must not be sent. */
+    ready: list,
     /** True for the property of a shared team, whatever the caller's role. */
     teamsEnabled: computed(() => role.value !== null),
     ownerName: computed(() => project.value?.ownerName ?? null),

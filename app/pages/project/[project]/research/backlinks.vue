@@ -592,10 +592,13 @@ const tabLabels = computed(() =>
             :status="archive!"
             @changed="readArchive"
           />
-          <ResearchBacklinkRecentSearches
-            :searches="searches"
-            @open="openSearch"
-          />
+          <!-- Reopening a backlink search needs the right to spend. -->
+          <AppCapabilityGate capability="project.spend">
+            <ResearchBacklinkRecentSearches
+              :searches="searches"
+              @open="openSearch"
+            />
+          </AppCapabilityGate>
         </aside>
       </div>
 
