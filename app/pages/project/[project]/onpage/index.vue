@@ -101,7 +101,7 @@ const eventsRequest = useSectionResource<OnpageEventsResponse>(
   "days=7&limit=5",
 );
 
-/* Not awaited: one line of the page, which can follow. */
+/* Not awaited: the Lighthouse row and one line of the page can follow. */
 const auditRequest = useSectionResource<AuditRunList>(projectId, "audit/runs");
 
 const [trendRequest, pagesRequest, cwvRequest, notesRequest] =
@@ -243,6 +243,11 @@ const auditPath = computed(() =>
   ),
 );
 
+const auditState = computed(() =>
+  sectionState(auditRequest.status.value, auditRequest.data.value),
+);
+const auditBase = computed(() => localePath(`${projectBase}/onpage/audit`));
+
 /* ── Links: each carries the page's current period ─────────────────────── */
 
 const withFilters = (path: string) =>
@@ -276,6 +281,15 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
     </RhPageHeader>
 
     <RhKpiStrip class="mt-[30px]" :kpis="kpis" />
+
+    <AppOnpageLighthouse
+      class="mt-10"
+      :project-id="projectId"
+      :runs="auditRequest.data.value?.runs ?? []"
+      :state="auditState"
+      :can-measure="auditRequest.data.value?.renderAvailable ?? false"
+      :audit-path="auditBase"
+    />
 
     <h2 class="mt-10 mb-4 text-[17px] font-medium text-fg-2">
       Aufschlüsselung
