@@ -1053,3 +1053,32 @@ export async function weeklyBestPagePositions(
   `)) as unknown as GscPageWeeklyRow[];
   return rows;
 }
+
+/**
+ * Latest day each URL shows up in the Search Console data of the properties,
+ * from `since` on. Reads the (property, page_url, date) index.
+ */
+export async function lastSeenByPageUrls(
+  propertyIds: number[],
+  urls: string[],
+  since: string,
+): Promise<Map<string, string>> {
+  if (propertyIds.length === 0 || urls.length === 0) return new Map();
+
+  const rows = await db
+    .select({
+      pageUrl: gscDailyPage.pageUrl,
+      lastSeen: sql<string>`max(${gscDailyPage.date})::text`,
+    })
+    .from(gscDailyPage)
+    .where(
+      and(
+        inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+        inArray(gscDailyPage.pageUrl, urls),
+        gte(gscDailyPage.date, since),
+      ),
+    )
+    .groupBy(gscDailyPage.pageUrl);
+
+  return new Map(rows.map((row) => [row.pageUrl, row.lastSeen]));
+}
