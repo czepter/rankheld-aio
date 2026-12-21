@@ -71,6 +71,7 @@ jobs:
     outputs:
       tree: ${{ steps.tree.outputs.tree }}
       skip: ${{ steps.marker.outputs.skip }}
+      scope: ${{ steps.scope.outputs.scope }}
 
     env:
       GH_TOKEN: ${{ github.token }}
@@ -108,7 +109,11 @@ jobs:
               gh api -X POST "repos/$REPO/actions/runs/$id/cancel" >/dev/null || true
             done
 
+      # Depth 2 so that on a pull_request the merge commit's first parent, the
+      # base it was merged onto, is at hand for the scope step below.
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
 
       # On a pull_request this is the tree of refs/pull/N/merge — the result of
       # the merge, which is exactly the tree that will appear on the base branch
@@ -150,6 +155,41 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # How much of the suite this change needs, from the files it touches:
+      #
+      #   docs      only prose and pictures          -> no test job runs
+      #   frontend  only app/, i18n/ or public/ files that no server code or
+      #             itest imports                    -> lint, typecheck, unit
+      #   full      anything else                    -> every job
+      #
+      # The integration shards only run server/**/*.itest.ts, so a page or a
+      # component they never import cannot change their result. The rules, and
+      # the import walk that decides "never import", are in
+      # scripts/ci-scope.mjs, with tests in scripts/ci-scope.test.mjs.
+      #
+      # Only a pull_request is scoped. Its diff is the merge commit against its
+      # first parent: exactly what the PR adds to its base.
+      #
+      # A push to dev or main always runs `full`, unless the marker above
+      # already skips it. Scoping a push by its diff to the previous commit
+      # would trust that the previous commit passed, and it may not have: its
+      # run can have failed, or been cancelled as superseded by this one. The
+      # push is the backstop that covers both, and the one that catches a PR
+      # whose base moved on after it was tested. The weekly run and a manual
+      # run are `full` too.
+      #
+      # "Re-run" on a pull request repeats its scope. A manual run of the
+      # workflow gets every job.
+      - name: Decide which jobs this change needs
+        id: scope
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "scope=full" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node --test scripts/ci-scope.test.mjs
+          node scripts/ci-scope.mjs "$(git rev-parse HEAD^1)" HEAD
+
   # The suite is split into parallel jobs because run serially in one job it
   # took ~28 minutes, of which ~21 were the integration files (240 files, run
   # in batches of 8 with a database reset between batches). lint, typecheck and
@@ -161,12 +201,14 @@ jobs:
   # passing — unlike a workflow skipped by a paths or branches filter, which
   # never reports at all and leaves a required check pending forever. Gating
   # the jobs rather than the workflow is what keeps this safe to make required.
+  # The same `if` reads the scope: lint, typecheck and unit sit out a docs-only
+  # change, and the integration shards run only for `full`.
   lint:
     name: lint
     runs-on: ubuntu-24.04
 
     needs: dedupe
-    if: needs.dedupe.outputs.skip != 'true'
+    if: needs.dedupe.outputs.skip != 'true' && needs.dedupe.outputs.scope != 'docs'
 
     steps:
       - uses: actions/checkout@v6
@@ -206,7 +248,7 @@ jobs:
     runs-on: ubuntu-24.04
 
     needs: dedupe
-    if: needs.dedupe.outputs.skip != 'true'
+    if: needs.dedupe.outputs.skip != 'true' && needs.dedupe.outputs.scope != 'docs'
 
     steps:
       - uses: actions/checkout@v6
@@ -234,7 +276,7 @@ jobs:
     runs-on: ubuntu-24.04
 
     needs: dedupe
-    if: needs.dedupe.outputs.skip != 'true'
+    if: needs.dedupe.outputs.skip != 'true' && needs.dedupe.outputs.scope != 'docs'
 
     env:
       CI: "true"
@@ -281,7 +323,7 @@ jobs:
     runs-on: ubuntu-24.04
 
     needs: dedupe
-    if: needs.dedupe.outputs.skip != 'true'
+    if: needs.dedupe.outputs.skip != 'true' && needs.dedupe.outputs.scope == 'full'
 
     strategy:
       fail-fast: false
@@ -394,6 +436,10 @@ jobs:
   #
   # `dedupe` is in `needs` for the skip output and the tree hash: when it says
   # skip, this job is skipped with the rest and reports as passing.
+  #
+  # A smaller scope asks fewer jobs to succeed, and records no marker: the
+  # marker means "every job passed on this tree", and a frontend run skipped
+  # the integration shards.
   test:
     name: unit + integration
     runs-on: ubuntu-24.04
@@ -401,17 +447,24 @@ jobs:
     if: always() && needs.dedupe.outputs.skip != 'true'
 
     steps:
-      - name: Require every test job to have passed
+      - name: Require every test job of this scope to have passed
         env:
+          SCOPE: ${{ needs.dedupe.outputs.scope }}
           LINT: ${{ needs.lint.result }}
           TYPECHECK: ${{ needs.typecheck.result }}
           UNIT: ${{ needs.unit.result }}
           INTEGRATION: ${{ needs.integration.result }}
         run: |
-          echo "lint=$LINT typecheck=$TYPECHECK unit=$UNIT integration=$INTEGRATION"
-          for result in "$LINT" "$TYPECHECK" "$UNIT" "$INTEGRATION"; do
+          echo "scope=$SCOPE lint=$LINT typecheck=$TYPECHECK unit=$UNIT integration=$INTEGRATION"
+          # An empty or unknown scope means `dedupe` broke: demand everything.
+          case "$SCOPE" in
+            docs)     required="" ;;
+            frontend) required="$LINT $TYPECHECK $UNIT" ;;
+            *)        required="$LINT $TYPECHECK $UNIT $INTEGRATION" ;;
+          esac
+          for result in $required; do
             if [ "$result" != "success" ]; then
-              echo "::error::not every test job succeeded"
+              echo "::error::not every test job of scope '$SCOPE' succeeded"
               exit 1
             fi
           done
@@ -421,6 +474,7 @@ jobs:
       # result reflects whatever the service images and the toolchain have drifted
       # to in the meantime.
       - name: Record this tree as tested
+        if: needs.dedupe.outputs.scope == 'full'
         env:
           TREE: ${{ needs.dedupe.outputs.tree }}
         run: |
@@ -430,6 +484,7 @@ jobs:
             > "$RUNNER_TEMP/tested-tree/marker"
 
       - uses: actions/upload-artifact@v7
+        if: needs.dedupe.outputs.scope == 'full'
         with:
           name: tested-tree-${{ needs.dedupe.outputs.tree }}
           path: ${{ runner.temp }}/tested-tree/marker
@@ -440,9 +495,19 @@ jobs:
   # redis, no fake auth secrets — and running it alongside rather than inside
   # that job means a flaky npm registry can never take the test suite down
   # with it, and a failing audit still lets you read the test results.
+  #
+  # On a pull request it skips a `docs` or `frontend` change: those never
+  # touch package.json or pnpm-lock.yaml, so they cannot bring in an advisory,
+  # and a new advisory against unchanged dependencies still surfaces in the
+  # weekly run and on every push to dev and main.
   audit:
     name: dependency audit
     runs-on: ubuntu-24.04
+
+    # `!cancelled()` so a broken `dedupe` cannot drop the audit: its scope is
+    # then empty, which counts as `full`.
+    needs: dedupe
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (needs.dedupe.outputs.scope != 'docs' && needs.dedupe.outputs.scope != 'frontend')) }}
 
     permissions:
       contents: read
