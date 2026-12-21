@@ -25,14 +25,14 @@ const record: McpSessionRecord = {
 };
 
 describe("buildUserMcpServer", () => {
-  it("registers the 36 user tools on a rankheld-named server", () => {
+  it("registers the 37 user tools on a rankheld-named server", () => {
     const server = buildUserMcpServer(record, "s1");
     const names = Object.keys(
       (server as unknown as { _registeredTools: Record<string, unknown> })
         ._registeredTools,
     );
     expect(names).toContain("rankheld_list_projects");
-    expect(names).toHaveLength(36);
+    expect(names).toHaveLength(37);
   });
 
   it("demands a human approval for the billed tools only", async () => {

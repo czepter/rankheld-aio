@@ -4,6 +4,7 @@ import type { PerformanceTrendPoint } from "~/utils/project-performance-chart";
 import { shiftIsoDay } from "./iso-day";
 import { onpageCardState, onpageKpis } from "./overview-kpis";
 import type { DeltaTranslate } from "~~/shared/utils/rh-delta";
+import { ONPAGE_PROBLEM_MATCHERS } from "~~/shared/utils/onpage-problems";
 import { displayProjectRelativeUrl } from "./prototype-format";
 import {
   dailySeries,
@@ -81,16 +82,15 @@ export const NO_PAGES = "Keine Seiten erfasst.";
 
 /* ── Problems ──────────────────────────────────────────────────────────── */
 
-const status = (page: TechnicalPage) => page.statusCode ?? 0;
+const matchers = ONPAGE_PROBLEM_MATCHERS;
 
 const hasCwvProblem = (page: TechnicalPage) =>
-  page.cwvStatus === "poor" || page.cwvStatus === "needs-improvement";
-
-const lacksSitemap = (page: TechnicalPage) =>
-  !page.inSitemap && page.sitemapState !== "redirect-target-listed";
+  matchers.cwvPoor(page) || matchers.cwvNeedsImprovement(page);
 
 export const hasProblem = (page: TechnicalPage) =>
-  status(page) >= 400 || hasCwvProblem(page) || lacksSitemap(page);
+  matchers.httpError(page) ||
+  hasCwvProblem(page) ||
+  matchers.notInSitemap(page);
 
 const PROBLEM_TYPES: Array<{
   key: string;
@@ -103,35 +103,34 @@ const PROBLEM_TYPES: Array<{
     key: "notFound",
     label: "Seite nicht gefunden (404)",
     http: true,
-    matches: (page) => status(page) === 404,
+    matches: matchers.notFound,
   },
   {
     key: "clientError",
     label: "Anderer Client-Fehler (4xx)",
     http: true,
-    matches: (page) =>
-      status(page) >= 400 && status(page) < 500 && status(page) !== 404,
+    matches: matchers.clientError,
   },
   {
     key: "serverError",
     label: "Server-Fehler (5xx)",
     http: true,
-    matches: (page) => status(page) >= 500,
+    matches: matchers.serverError,
   },
   {
     key: "cwvPoor",
     label: "Core Web Vitals schlecht",
-    matches: (page) => page.cwvStatus === "poor",
+    matches: matchers.cwvPoor,
   },
   {
     key: "cwvNeedsImprovement",
     label: "Core Web Vitals verbesserungswürdig",
-    matches: (page) => page.cwvStatus === "needs-improvement",
+    matches: matchers.cwvNeedsImprovement,
   },
   {
     key: "notInSitemap",
     label: "Nicht in einer Sitemap",
-    matches: lacksSitemap,
+    matches: matchers.notInSitemap,
   },
 ];
 
@@ -144,9 +143,6 @@ export const HTTP_ERROR = "httpError";
 export const CWV_PROBLEM = "cwv";
 export const SITEMAP_NOT_OK = "sitemapNot2xx";
 
-const answers2xx = (page: TechnicalPage) =>
-  status(page) >= 200 && status(page) < 300;
-
 const LINK_FILTERS = [
   {
     key: ANY_PROBLEM,
@@ -156,12 +152,12 @@ const LINK_FILTERS = [
   {
     key: NOT_OK,
     label: "Ohne Status 200",
-    matches: (page: TechnicalPage) => status(page) >= 300 && status(page) < 600,
+    matches: matchers.httpNot2xx,
   },
   {
     key: HTTP_ERROR,
     label: "HTTP-Fehler (4xx und 5xx)",
-    matches: (page: TechnicalPage) => status(page) >= 400,
+    matches: matchers.httpError,
   },
   {
     key: CWV_PROBLEM,
@@ -171,7 +167,7 @@ const LINK_FILTERS = [
   {
     key: SITEMAP_NOT_OK,
     label: "In Sitemap, nicht 2xx",
-    matches: (page: TechnicalPage) => page.inSitemap && !answers2xx(page),
+    matches: matchers.sitemapNot2xx,
   },
   {
     key: "noindex",

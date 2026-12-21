@@ -48,6 +48,7 @@ import type {
   LighthouseFailedAudit,
 } from "../../shared/types/lighthouse";
 import type { RichResultIssue } from "../../shared/types/inspection";
+import type { RecommendationRuleUrl } from "../../shared/types/recommendations";
 import type { WatchedLink } from "../../shared/types/domain-metrics";
 import type { StructuredDataSummary } from "../../shared/types/structured-data";
 import type {
@@ -2970,6 +2971,8 @@ export const recommendationRules = pgTable(
       .notNull()
       .default({}),
     path: text("path").notNull(),
+    /** The URLs `count` counts; null for rules that count no pages. */
+    urls: jsonb("urls").$type<RecommendationRuleUrl[]>(),
     computedAt: timestamp("computed_at", { withTimezone: true }).notNull(),
   },
   (table) => ({

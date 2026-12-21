@@ -2,6 +2,7 @@ import { and, asc, desc, eq, getTableColumns, gte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { pageInspectionEvents } from "#server/db/schema.postgres";
+import { sqlList } from "#server/repositories/sql-list";
 
 export type PageInspectionEventRow = typeof pageInspectionEvents.$inferSelect;
 export type PageInspectionEventInsert =
@@ -301,4 +302,33 @@ export async function listBaselineReadings(
     richResultIssues: row.rich_result_issues,
     errorMessage: null,
   }));
+}
+
+export type PageReferrerRow = {
+  url: string;
+  referringUrls: string[] | null;
+};
+
+/**
+ * The pages Google says it found a link on, from the newest successful
+ * inspection of each of the given project page URLs.
+ */
+export async function listLatestReferrersByUrls(
+  projectId: number,
+  pageUrls: string[],
+  now: Date = new Date(),
+): Promise<PageReferrerRow[]> {
+  if (pageUrls.length === 0) return [];
+
+  return (await db.execute(sql`
+    select distinct on (p.url) p.url, e.referring_urls as "referringUrls"
+    from pages p
+    join page_inspection_events e
+      on e.page_id = p.id and e.project_id = p.project_id
+    where p.project_id = ${projectId}
+      and p.url in (${sqlList(pageUrls)})
+      and e.captured_at >= ${new Date(now.getTime() - LATEST_VERDICT_LOOKBACK_DAYS * 86_400_000).toISOString()}::timestamptz
+      and e.error_message is null
+    order by p.url, e.captured_at desc
+  `)) as unknown as PageReferrerRow[];
 }

@@ -49,7 +49,9 @@ const emptyEffect: MeasuredEffect = {
   verdict: "measuring",
 };
 
-function toRule(row: ruleRepo.RecommendationRuleRow): RecommendationRule {
+function toRule(
+  row: ruleRepo.RecommendationRuleSummaryRow,
+): RecommendationRule {
   return {
     key: row.ruleKey as RecommendationRuleKey,
     section: row.section === "tidy" ? "tidy" : "fix",

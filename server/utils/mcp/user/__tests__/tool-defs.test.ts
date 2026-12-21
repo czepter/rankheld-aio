@@ -34,6 +34,7 @@ vi.mock("#server/utils/mcp/tools/handlers", () => ({
     rankheld_add_own_profiles: vi.fn().mockResolvedValue({}),
     rankheld_remove_own_profiles: vi.fn().mockResolvedValue({}),
     rankheld_list_recommendations: vi.fn().mockResolvedValue({ cards: [] }),
+    rankheld_list_onpage_problem_urls: vi.fn().mockResolvedValue({ urls: [] }),
     rankheld_analytics_report: vi.fn().mockResolvedValue({ rows: [] }),
     rankheld_list_page_opportunities: vi.fn().mockResolvedValue({ rows: [] }),
     rankheld_list_sync_events: vi.fn().mockResolvedValue({ events: [] }),
@@ -119,6 +120,10 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_fetch_paa: { project_cuid: "p1", keyword: "k" },
     rankheld_list_paa_lookups: { project_cuid: "p1" },
     rankheld_list_recommendations: { project_cuid: "p1" },
+    rankheld_list_onpage_problem_urls: {
+      project_cuid: "p1",
+      problem: "httpError",
+    },
     rankheld_analytics_report: {
       project_cuid: "p1",
       report: "organic_summary",
@@ -209,6 +214,7 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_add_own_profiles: "rankheld:keyword:write",
     rankheld_remove_own_profiles: "rankheld:keyword:write",
     rankheld_list_recommendations: "rankheld:analysis:read",
+    rankheld_list_onpage_problem_urls: "rankheld:analysis:read",
     rankheld_analytics_report: "rankheld:analytics:read",
     rankheld_list_page_opportunities: "rankheld:analytics:read",
     rankheld_list_sync_events: "rankheld:analysis:read",

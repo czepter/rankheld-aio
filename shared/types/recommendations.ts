@@ -13,6 +13,16 @@ export type RecommendationWindow = { startDate: string; endDate: string };
 /** Where a row, column or step gets its data. */
 export type RecommendationSource = "gsc" | "serp" | "audit" | "cwv" | "onpage";
 
+/** One URL an on-page rule counted, as it was when the rule was computed. */
+export type RecommendationRuleUrl = {
+  url: string;
+  statusCode: number | null;
+  /** ISO time of the status check the row rests on; null if never checked. */
+  checkedAt: string | null;
+  /** Search Console clicks of the window; null without Search Console data. */
+  clicks: number | null;
+};
+
 export type RecommendationRuleKey =
   | "fix-http-errors"
   | "fix-noindex-with-traffic"

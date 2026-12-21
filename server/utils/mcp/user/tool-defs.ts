@@ -26,6 +26,7 @@ import {
 import { rankheldAnalyticsReportDef } from "./tools/analytics";
 import { rankheldListPageOpportunitiesDef } from "./tools/page-opportunities";
 import { rankheldListRecommendationsDef } from "./tools/recommendations";
+import { rankheldListOnpageProblemUrlsDef } from "./tools/onpage-problems";
 import {
   rankheldGetUrlInspectionsDef,
   rankheldInspectUrlsDef,
@@ -80,6 +81,7 @@ export const RANKHELD_USER_TOOL_DEFS: UserToolDef<any>[] = [
   rankheldAddOwnProfilesDef,
   rankheldRemoveOwnProfilesDef,
   rankheldListRecommendationsDef,
+  rankheldListOnpageProblemUrlsDef,
   rankheldAnalyticsReportDef,
   rankheldListPageOpportunitiesDef,
   rankheldGetAnnotationTimelineDef,
