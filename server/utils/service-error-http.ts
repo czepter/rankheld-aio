@@ -67,3 +67,16 @@ export function handleServiceError(error: unknown): never {
   }
   throw error;
 }
+
+/**
+ * For a route whose URL holds a secret. An unexpected error must not reach
+ * Nitro as unhandled, which prints the URL to the console. As the cause of our
+ * own 500 it goes to the request logger and the error tracker instead, which
+ * both redact the path.
+ */
+export function handleSecretUrlError(error: unknown): never {
+  if (error instanceof ServiceError || error instanceof ProviderError) {
+    handleServiceError(error);
+  }
+  throw createError({ statusCode: 500, cause: error });
+}

@@ -1,5 +1,5 @@
 import { previewInvitation } from "#server/services/teams/invitations";
-import { handleServiceError } from "#server/utils/service-error-http";
+import { handleSecretUrlError } from "#server/utils/service-error-http";
 
 /**
  * What the invitation page shows before sign-in: the address to pre-fill and
@@ -12,6 +12,6 @@ export default defineEventHandler(async (event) => {
   try {
     return await previewInvitation(token);
   } catch (error) {
-    handleServiceError(error);
+    handleSecretUrlError(error);
   }
 });

@@ -235,6 +235,10 @@ describe("/invite/[token]", () => {
       },
     });
     expect(page.thrown.map((error) => error.statusCode)).toContain(404);
+    /* A fatal error would put the URL, token included, on the console. */
+    expect(page.thrown).not.toContainEqual(
+      expect.objectContaining({ fatal: true }),
+    );
     expect(page.text()).toBe("");
   });
 
