@@ -455,6 +455,7 @@ const SECONDARY = `${BUTTON} cursor-pointer bg-raised text-fg hover:bg-btn-hover
             </div>
           </dl>
           <slot />
+          <AppQuotaOwnerNote />
         </template>
       </div>
 
