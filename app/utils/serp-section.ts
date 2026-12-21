@@ -400,13 +400,60 @@ export const keywordView = (value: unknown) =>
 
 /* ── Further figures: a second, compact strip ──────────────────────────── */
 
-const EXTRA_KEYS = ["ranking", "avg", "pagesTop3", "volatility"];
+const EXTRA_KEYS = ["ranking", "avg", "pagesTop3", "volatility", "moved"];
 
-/** The daily value behind an extra tile; volatility has no series. */
+/** The daily value behind an extra tile; volatility and moved are no daily counts. */
 const EXTRA_SPARKS: Record<string, (point: SerpTrendPoint) => number | null> = {
   ranking: (point) => point.rankingCount,
   avg: (point) => point.avgPosition,
   pagesTop3: (point) => point.pagesTop3,
+};
+
+/** The explanation behind a tile's info button. */
+const EXTRA_INFO: Record<string, string> = {
+  volatility: "volatilityInfo",
+  moved: "movedInfo",
+};
+
+/** Days one point of the volatility line looks back, itself included. */
+const VOLATILITY_DAYS = 7;
+
+/**
+ * The volatility of the last seven days for each calendar day of the trend:
+ * the population standard deviation of the days' average positions, like the
+ * window's figure. A point needs seven days of the trend behind it, so the
+ * first six days are gaps rather than shorter, noisier windows. Days without
+ * a position are left out; fewer than two leave a gap.
+ */
+export function rollingVolatility(trend: readonly SerpTrendPoint[]) {
+  const positions = dailySeries(trend, null, (point) => point.avgPosition);
+  return positions.map((_, index) => {
+    if (index < VOLATILITY_DAYS - 1) return null;
+    const values = positions
+      .slice(index - VOLATILITY_DAYS + 1, index + 1)
+      .filter((value): value is number => value !== null);
+    if (values.length < 2) return null;
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    const variance =
+      values.reduce((sum, value) => sum + (value - mean) ** 2, 0) /
+      values.length;
+    return Math.sqrt(variance);
+  });
+}
+
+/** A change of the volatility in words: lower is steadier, so no sign. */
+function volatilityChange(t: Translate, delta: number) {
+  const rounded = Math.round(delta * 10) / 10;
+  if (rounded === 0) return "±0";
+  return t(t_(rounded < 0 ? "extras.steadier" : "extras.restless"), {
+    value: oneDecimal(Math.abs(rounded)),
+  });
+}
+
+/** The window's volatility and the one of the comparison window. */
+export type VolatilityPair = {
+  current: number | null;
+  previous: number | null;
 };
 
 /** A position difference in words: lower is better, so no sign. */
@@ -419,15 +466,20 @@ function positionChange(t: Translate, delta: number) {
 }
 
 /**
- * Four values of the former tiles that no other page shows. A change is only
- * written when there is one; a caption becomes the label's explanation.
+ * Five values that no other page shows. A change is only written when there
+ * is one; the volatility and the moved keywords carry an explanation.
  */
 export function serpExtraKpis(
   t: Translate,
   cards: readonly SerpKpiCard[],
   deltas: SerpComparisonDeltas,
   trend: readonly SerpTrendPoint[] = [],
+  volatility: VolatilityPair = { current: null, previous: null },
 ): SectionKpi[] {
+  const volatilityDelta =
+    volatility.current === null || volatility.previous === null
+      ? null
+      : volatility.current - volatility.previous;
   const changes: Record<
     string,
     { change: string; tone: SectionKpi["tone"] } | null
@@ -449,17 +501,41 @@ export function serpExtraKpis(
               digits: 1,
             }),
           },
+    volatility:
+      volatilityDelta === null
+        ? null
+        : {
+            change: volatilityChange(t, volatilityDelta),
+            tone: deltaTone(volatilityDelta, {
+              lowerIsBetter: true,
+              digits: 1,
+            }),
+          },
   };
 
   return EXTRA_KEYS.flatMap((key) => {
     const card = cards.find((candidate) => candidate.key === key);
     if (!card) return [];
-    const change = changes[key];
     const pick = EXTRA_SPARKS[key];
+    const info = EXTRA_INFO[key];
+    /* The moved keywords have no better or worse direction: the card's own
+       "up, down" text is the change and stays neutral. */
+    const change =
+      key === "moved"
+        ? card.change
+          ? { change: card.change, tone: "neutral" as const }
+          : null
+        : changes[key];
     return [
       {
         key,
         label: card.label,
+        ...(info
+          ? {
+              info: t(t_(info)),
+              infoLabel: t(t_("infoLabel"), { label: card.label }),
+            }
+          : {}),
         /* The tiles' averages carry a decimal point; this page writes a
            comma, like every other number on it. */
         value: card.value.replace(/^(\d+)\.(\d)$/, "$1,$2"),
@@ -470,7 +546,9 @@ export function serpExtraKpis(
               spark: dailySeries(trend, null, pick),
               sparkInverted: key === "avg",
             }
-          : {}),
+          : key === "volatility"
+            ? { spark: rollingVolatility(trend), sparkInverted: false }
+            : {}),
       },
     ];
   });

@@ -11,6 +11,7 @@ import {
   distributionBars,
   isoWeekNumber,
   keywordView,
+  rollingVolatility,
   serpExtraKpis,
   serpFeatureRows,
   serpMovers,
@@ -497,16 +498,21 @@ describe("keyword list views", () => {
 });
 
 describe("further figures", () => {
-  const cards = ["tracked", "ranking", "avg", "pagesTop3", "volatility"].map(
-    (key) => ({
-      key,
-      label: key,
-      value: "7",
-      metric: null,
-      change: "—",
-      caption: key === "avg" ? "5 von 7" : undefined,
-    }),
-  );
+  const cards = [
+    "tracked",
+    "ranking",
+    "avg",
+    "pagesTop3",
+    "volatility",
+    "moved",
+  ].map((key) => ({
+    key,
+    label: key,
+    value: "7",
+    metric: null,
+    change: key === "moved" ? "3 gestiegen, 1 gefallen" : "—",
+    caption: key === "avg" ? "5 von 7" : undefined,
+  }));
   const deltas = {
     rankingCountDelta: 0,
     avgPositionDelta: -0.84,
@@ -514,7 +520,7 @@ describe("further figures", () => {
     latestVisibilityDelta: null,
   };
 
-  it("keeps four figures with only the changes that exist", () => {
+  it("keeps five figures with only the changes that exist", () => {
     expect(
       serpExtraKpis(t, cards, deltas).map((kpi) => [
         kpi.key,
@@ -526,10 +532,61 @@ describe("further figures", () => {
       ["avg", "0,8 besser", "better"],
       ["pagesTop3", null, "neutral"],
       ["volatility", null, "neutral"],
+      ["moved", "3 gestiegen, 1 gefallen", "neutral"],
     ]);
   });
 
-  it("draws ranking, position (inverted) and pages; volatility has no line", () => {
+  it("writes the volatility change in words, lower being better", () => {
+    const change = (current: number | null, previous: number | null) => {
+      const row = serpExtraKpis(t, cards, deltas, [], {
+        current,
+        previous,
+      }).find((kpi) => kpi.key === "volatility")!;
+      return [row.change, row.tone];
+    };
+    expect(change(1.2, 2.5)).toEqual(["1,3 stabiler", "better"]);
+    expect(change(2.5, 1.2)).toEqual(["1,3 unruhiger", "worse"]);
+    expect(change(1.51, 1.5)).toEqual(["±0", "neutral"]);
+    expect(change(null, 1.5)).toEqual([null, "neutral"]);
+    expect(change(1.5, null)).toEqual([null, "neutral"]);
+  });
+
+  it("explains volatility and moved keywords behind the info button", () => {
+    const rows = serpExtraKpis(t, cards, deltas);
+    const row = (key: string) => rows.find((kpi) => kpi.key === key)!;
+    expect(row("volatility")).toMatchObject({
+      info: de.serp.overview.volatilityInfo,
+      infoLabel: "Erklärung zu volatility",
+    });
+    expect(row("moved")).toMatchObject({
+      info: de.serp.overview.movedInfo,
+      infoLabel: "Erklärung zu moved",
+    });
+    expect(row("ranking").info).toBeUndefined();
+  });
+
+  it("shows the moved keywords as the card counts them, without a line", () => {
+    const rows = serpExtraKpis(
+      t,
+      cards.map((card) =>
+        card.key === "moved" ? { ...card, value: "4" } : card,
+      ),
+      deltas,
+      [day("2026-11-10", 10), day("2026-11-11", 10)],
+    );
+    const moved = rows.find((kpi) => kpi.key === "moved")!;
+    expect(moved.value).toBe("4");
+    expect(moved.spark).toBeUndefined();
+    expect(rows.map((kpi) => kpi.key)).toEqual([
+      "ranking",
+      "avg",
+      "pagesTop3",
+      "volatility",
+      "moved",
+    ]);
+  });
+
+  it("draws ranking, position (inverted), pages and the rolling volatility", () => {
     const trend = [
       day("2026-11-10", 10, { rankingCount: 8, avgPosition: 9.5 }),
       gap("2026-11-11", 10),
@@ -545,17 +602,21 @@ describe("further figures", () => {
     });
     expect(row("pagesTop3").spark).toEqual([2, null, 2]);
     expect(row("pagesTop3").sparkInverted).toBe(false);
-    expect(row("volatility").spark).toBeUndefined();
+    expect(row("volatility")).toMatchObject({
+      /* Three days are too short for a seven-day point. */
+      spark: [null, null, null],
+      sparkInverted: false,
+    });
   });
 
   it("writes the tiles' decimals with a comma and leaves the rest", () => {
-    const values = ["12", "18.8", "—", "7"];
+    const values = ["12", "18.8", "—", "7", "9"];
     const rows = serpExtraKpis(
       t,
       cards.slice(1).map((card, n) => ({ ...card, value: values[n]! })),
       deltas,
     );
-    expect(rows.map((row) => row.value)).toEqual(["12", "18,8", "—", "7"]);
+    expect(rows.map((row) => row.value)).toEqual(["12", "18,8", "—", "7", "9"]);
   });
 
   it("invents no change and prints no dash for a missing one", () => {
@@ -564,7 +625,60 @@ describe("further figures", () => {
       rankingCountDelta: null,
       avgPositionDelta: null,
     });
-    expect(rows.map((row) => row.change)).toEqual([null, null, null, null]);
+    expect(rows.map((row) => row.change)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      "3 gestiegen, 1 gefallen",
+    ]);
+  });
+});
+
+describe("rolling volatility", () => {
+  const at = (date: string, avgPosition: number | null) =>
+    day(date, 10, { avgPosition });
+
+  const week = (positions: Array<number | null>) =>
+    positions.map((position, n) =>
+      at(`2026-11-${String(10 + n).padStart(2, "0")}`, position),
+    );
+
+  it("draws nothing before seven days of the trend lie behind a point", () => {
+    expect(rollingVolatility(week([5, 9, 9, 9, 9, 9]))).toEqual(
+      Array(6).fill(null),
+    );
+    expect(rollingVolatility(week([5, 9]))).toEqual([null, null]);
+    expect(rollingVolatility([])).toEqual([]);
+  });
+
+  it("is a gap with fewer than two positions in the seven days", () => {
+    expect(
+      rollingVolatility(week([null, null, null, null, null, 5, 9])).at(-1),
+    ).toBe(2);
+    expect(
+      rollingVolatility(week([null, null, null, null, null, null, 9])).at(-1),
+    ).toBeNull();
+  });
+
+  it("skips days without a position and keeps the calendar axis", () => {
+    const result = rollingVolatility([
+      at("2026-11-10", 4),
+      at("2026-11-11", null),
+      at("2026-11-16", 8),
+    ]);
+    /* The 12th to 15th have no row at all: they are days of the axis. */
+    expect(result).toEqual([null, null, null, null, null, null, 2]);
+  });
+
+  it("looks back seven days, the day itself included", () => {
+    const trend = Array.from({ length: 8 }, (_, n) =>
+      at(`2026-11-${String(10 + n).padStart(2, "0")}`, n === 0 ? 100 : 10),
+    );
+    const result = rollingVolatility(trend);
+    /* On the 16th the 100 is still inside, on the 17th it has left. */
+    expect(result[6]).toBeGreaterThan(30);
+    expect(result[7]).toBe(0);
   });
 });
 

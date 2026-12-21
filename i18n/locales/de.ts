@@ -5051,6 +5051,10 @@ export default {
       infoLabel: "Erklärung zu {label}",
       visibilityInfo:
         "Anteil des möglichen Klickpotenzials, nach Suchvolumen gewichtet.",
+      volatilityInfo:
+        "Schwankung der täglichen Ø Position im Zeitraum, in Plätzen (Standardabweichung). Niedriger ist stabiler. Die Linie zeigt je Tag die Schwankung der 7 Tage bis dahin.",
+      movedInfo:
+        "Keywords, deren Platz sich zwischen den letzten beiden Messungen mit Ranking geändert hat.",
       noComparableDay: "Keine Daten.",
       noMeasurement: "Keine Messung.",
       distribution: {
@@ -5099,6 +5103,9 @@ export default {
       extras: {
         better: "{value} besser",
         worse: "{value} schlechter",
+        steadier: "{value} stabiler",
+        restless: "{value} unruhiger",
+        moved: "{up} gestiegen, {down} gefallen",
       },
       rankBucketsAsOf: "Stand {date}",
       buckets: {
@@ -5129,7 +5136,7 @@ export default {
       kpiVisibility: "Sichtbarkeit",
       kpiVisibilityLatestDay: "Letzter Messtag, ungewichtet",
       kpiVolatility: "Volatilität",
-      kpiVolatilityCaption: "Streuung der Tagesposition im Zeitraum",
+      kpiMoved: "Bewegte Keywords",
       dateRangeLabel: "Zeitraum",
       empty: "Noch keine Keywords. Lege oben welche an.",
       emptyStateTitle: "Noch keine Messdaten",

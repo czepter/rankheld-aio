@@ -22,7 +22,7 @@ export type SerpKpiCard = {
 };
 
 /**
- * The nine SERP headline KPIs, shared by the SERP Übersicht and the rankings
+ * The ten SERP headline KPIs, shared by the SERP Übersicht and the rankings
  * list so the two pages can never drift apart on wording, formatting or
  * delta polarity.
  *
@@ -115,7 +115,16 @@ export function useSerpKpiCards(
         label: t("serp.rankings.kpiVolatility"),
         value: w.volatility === null ? "—" : w.volatility.toFixed(1),
         metric: null,
-        caption: t("serp.rankings.kpiVolatilityCaption"),
+      },
+      {
+        key: "moved",
+        label: t("serp.rankings.kpiMoved"),
+        value: formatInt(s.improved + s.declined),
+        metric: null,
+        change: t("serp.overview.extras.moved", {
+          up: formatInt(s.improved),
+          down: formatInt(s.declined),
+        }),
       },
     ];
   });
