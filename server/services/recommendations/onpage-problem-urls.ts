@@ -45,8 +45,6 @@ export const PROBLEM_URLS_DEFAULT_LIMIT = 50;
 export const PROBLEM_URLS_MAX_LIMIT = 200;
 /** Linking pages named per URL; `linkedFromCount` says how many there are. */
 const LINK_SOURCES_PER_URL = 10;
-/** Search Console keeps 16 months; older days cannot exist. */
-const SEARCH_CONSOLE_RETENTION_DAYS = 487;
 
 type RuleSource = {
   rule: RecommendationRuleKey;
@@ -91,7 +89,7 @@ export type OnpageProblemUrl = RecommendationRuleUrl & {
   inSitemaps: string[];
   /** Pages Google reported a link on, from the latest URL inspection. */
   googleReferringUrls: string[];
-  /** Latest day (YYYY-MM-DD) the URL appears in Search Console data. */
+  /** Latest day (YYYY-MM-DD) within the last 90 days Google showed the URL. */
   searchConsoleLastSeen: string | null;
   /** False: nothing Rankheld has read says where this address comes from. */
   sourceKnown: boolean;
@@ -234,7 +232,7 @@ async function searchConsoleLastSeen(
   return gscDailyPageRepo.lastSeenByPageUrls(
     properties.map((property) => property.id),
     urls,
-    subtractDaysIso(today, SEARCH_CONSOLE_RETENTION_DAYS),
+    today,
   );
 }
 
@@ -307,8 +305,7 @@ async function withSources(
           linkedFromCount > 0 ||
           redirectedFrom.length > 0 ||
           inSitemaps.length > 0 ||
-          googleReferringUrls.length > 0 ||
-          searchConsole.has(entry.url),
+          googleReferringUrls.length > 0,
       };
     }),
   };

@@ -23,6 +23,9 @@ import { describeIntegration, truncateAll } from "#server/test/harness";
 const ROOT = "https://www.example.com";
 const NOW = new Date();
 
+const daysBefore = (days: number) =>
+  new Date(NOW.getTime() - days * 86_400_000).toISOString().slice(0, 10);
+
 let userId: string;
 let projectId: number;
 let projectCuid: string;
@@ -290,12 +293,12 @@ describeIntegration("on-page problem URLs", () => {
     });
   });
 
-  it("knows a URL from Search Console alone", async () => {
+  it("shows Search Console as extra information, not as a source", async () => {
     await seedPages();
     await compute(projectId, NOW);
     const property = await makeGscProperty({ projectId, userId });
     await db.insert(gscDailyPage).values(
-      ["2026-11-02", "2026-12-05"].map((date) => ({
+      [daysBefore(40), daysBefore(5)].map((date) => ({
         projectGscPropertyId: property.id,
         date,
         pageUrl: `${ROOT}/gone-5`,
@@ -306,12 +309,17 @@ describeIntegration("on-page problem URLs", () => {
       })),
     );
 
-    const result = await list(userId, projectCuid, { problem: "notFound" });
+    const result = await list(
+      userId,
+      projectCuid,
+      { problem: "notFound" },
+      NOW,
+    );
     const of = (path: string) =>
       result.urls.find((row) => row.url === `${ROOT}${path}`)!;
     expect(of("/gone-5")).toMatchObject({
-      searchConsoleLastSeen: "2026-12-05",
-      sourceKnown: true,
+      searchConsoleLastSeen: daysBefore(5),
+      sourceKnown: false,
     });
     expect(of("/gone-4")).toMatchObject({
       searchConsoleLastSeen: null,

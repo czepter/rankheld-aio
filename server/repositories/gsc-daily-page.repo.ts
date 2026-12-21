@@ -105,7 +105,7 @@ export async function upsertDailyPageCountryRows(
 // discovered previously already exists and is not deleted by this bound; the
 // only effect is that a very stale URL's `lastSeenDate` stops advancing,
 // which is the correct signal for a page GSC hasn't reported in three months.
-const DISTINCT_PAGE_URLS_LOOKBACK_DAYS = 90;
+export const DISTINCT_PAGE_URLS_LOOKBACK_DAYS = 90;
 
 function distinctPageUrlsLowerBound(): string {
   return subtractDaysIso(
@@ -1055,14 +1055,17 @@ export async function weeklyBestPagePositions(
 }
 
 /**
- * Latest day each URL shows up in the Search Console data of the properties,
- * from `since` on. Reads the (property, page_url, date) index.
+ * Latest day each URL shows up in the Search Console data of the properties
+ * within the last `DISTINCT_PAGE_URLS_LOOKBACK_DAYS` days before `today`.
+ * Older chunks are compressed (segmented by property, not by URL), so the
+ * window is kept short.
  */
 export async function lastSeenByPageUrls(
   propertyIds: number[],
   urls: string[],
-  since: string,
+  today: string,
 ): Promise<Map<string, string>> {
+  const since = subtractDaysIso(today, DISTINCT_PAGE_URLS_LOOKBACK_DAYS);
   if (propertyIds.length === 0 || urls.length === 0) return new Map();
 
   const rows = await db

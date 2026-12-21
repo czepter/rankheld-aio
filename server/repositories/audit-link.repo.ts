@@ -107,7 +107,13 @@ export async function sourcesByTargets(
       AND url IN (${sqlList([...new Set(addresses.map((a) => a.address))])})
   `)) as unknown as Array<{ id: number; url: string }>;
   const pageIds = new Map(pageRows.map((row) => [row.url, row.id]));
-  const unresolved = addresses.some((a) => !pageIds.has(a.address));
+  const unresolved = [
+    ...new Set(
+      addresses
+        .map((a) => a.address)
+        .filter((address) => !pageIds.has(address)),
+    ),
+  ];
 
   const values = sql.join(
     addresses.map(
@@ -116,16 +122,21 @@ export async function sourcesByTargets(
     ),
     sql`, `,
   );
-  const byUrl = unresolved
-    ? sql`
+  // An address without a page in the run only has links with a null
+  // `to_page_id`; read them once, then match them to the addresses.
+  const byUrl =
+    unresolved.length > 0
+      ? sql`
       UNION ALL
       SELECT a.target, a.direct, a.address, fp.url AS source_url, l.anchor
-      FROM addr a
-      JOIN audit_links l ON l.run_id = ${runId} AND l.to_url = a.address
+      FROM audit_links l
+      JOIN addr a ON a.address = l.to_url AND a.page_id IS NULL
       JOIN audit_pages fp ON fp.id = l.from_page_id
-      WHERE a.page_id IS NULL
+      WHERE l.run_id = ${runId}
+        AND l.to_page_id IS NULL
+        AND l.to_url IN (${sqlList(unresolved)})
         AND fp.url <> a.address AND fp.url <> a.target`
-    : sql``;
+      : sql``;
 
   const rows = (await db.execute(sql`
     WITH addr(address, target, direct, page_id) AS (VALUES ${values}),
