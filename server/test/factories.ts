@@ -67,7 +67,7 @@ export function resetFactorySequence() {
 }
 
 export async function makeUser(
-  overrides: { id?: string; email?: string } = {},
+  overrides: { id?: string; email?: string; name?: string } = {},
 ) {
   const suffix = nextSuffix();
   const id = overrides.id ?? `test-user-${suffix}`;
@@ -76,7 +76,7 @@ export async function makeUser(
     .insert(user)
     .values({
       id,
-      name: `Test User ${suffix}`,
+      name: overrides.name ?? `Test User ${suffix}`,
       email: overrides.email ?? `test-user-${suffix}@example.com`,
       emailVerified: true,
     })
