@@ -95,6 +95,10 @@ export default defineNuxtConfig({
     // navigations — leaving the guard nothing to validate ("Untrusted request
     // origin"). Emit a same-origin Referer here so the guard always has a
     // trustworthy signal; cross-origin navigations still leak only the origin.
+    // The invitation token is in the path: no share image and no indexing, so
+    // the token is not repeated in further URLs.
+    "/invite/**": { ogImage: false, robots: false },
+    "/en/invite/**": { ogImage: false, robots: false },
     "/oauth-consent": {
       security: {
         headers: { referrerPolicy: "strict-origin-when-cross-origin" as const },

@@ -1,0 +1,400 @@
+/* /invite/[token] in every state, and that with teams off it does not exist. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as vue from "vue";
+
+import { PROJECTS_DATA_KEY } from "../composables/useProjectData";
+import { germanT } from "../test/locale-t";
+import { loadSfc, vue as sfcVue } from "../test/load-sfc";
+import {
+  click,
+  findAll,
+  mount,
+  textOf,
+  typeInto,
+  vModelText,
+} from "../test/mount";
+import { apiError } from "../utils/analytics-ui";
+import { maskInvitedEmail } from "../../shared/utils/mask-invited-email";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const settle = async () => {
+  for (let i = 0; i < 8; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+};
+
+const PENDING = {
+  status: "pending",
+  projectName: "Shop",
+  role: "viewer",
+  email: "jana@example.com",
+  accountExists: true,
+};
+
+const refusal = (statusCode: number, data?: Record<string, unknown>) =>
+  Object.assign(new Error("refused"), { statusCode, data: { data } });
+
+const passThrough = (tag: string) =>
+  sfcVue.defineComponent({
+    setup:
+      (_props, { slots }) =>
+      () =>
+        sfcVue.h(tag, slots.default?.()),
+  });
+
+const STUBS = {
+  AppBrandMark: passThrough("p"),
+  Button: sfcVue.defineComponent({
+    props: { asChild: Boolean },
+    setup:
+      (props, { slots }) =>
+      () =>
+        props.asChild
+          ? slots.default?.()
+          : sfcVue.h("button", slots.default?.()),
+  }),
+  NuxtLink: passThrough("a"),
+  Input: sfcVue.defineComponent({
+    props: { modelValue: { type: String, default: "" } },
+    emits: ["update:modelValue"],
+    setup:
+      (props, { emit }) =>
+      () =>
+        sfcVue.h("input", {
+          value: props.modelValue,
+          "onUpdate:modelValue": (next: string) =>
+            emit("update:modelValue", next),
+        }),
+  }),
+};
+
+type Options = {
+  preview?: () => unknown;
+  /** The signed-in address; null is nobody. */
+  session?: string | null;
+  accept?: () => unknown;
+  signInEmail?: () => Promise<{ error: null | { code: string } }>;
+  /** Whether signing up leaves a session behind. */
+  signedUpWithSession?: boolean;
+};
+
+async function mountInvite({
+  preview = () => PENDING,
+  session = null,
+  accept = () => ({
+    project: { cuid: "p", name: "Shop" },
+    role: "viewer",
+    alreadyMember: false,
+  }),
+  signInEmail,
+  signedUpWithSession = false,
+}: Options = {}) {
+  let current = session;
+  const $fetch = vi.fn(async (url: string, _options?: unknown) => {
+    if (url === "/api/invitations/accept") return accept();
+    if (url === "/api/resend-verification") return { sent: true };
+    return preview();
+  });
+  const signIn = {
+    email: vi.fn(async (input: { email: string }) => {
+      const result = signInEmail ? await signInEmail() : { error: null };
+      if (!result.error) current = input.email;
+      return result;
+    }),
+  };
+  const signUp = {
+    email: vi.fn(async (input: { email: string }) => {
+      if (signedUpWithSession) current = input.email;
+      return { error: null };
+    }),
+  };
+  const signOut = vi.fn(async () => {
+    current = null;
+  });
+  const toast = { success: vi.fn(), error: vi.fn() };
+  const navigateTo = vi.fn(async () => {});
+  const clearNuxtData = vi.fn();
+
+  async function useAsyncData(_key: string, handler: () => Promise<unknown>) {
+    const data = vue.ref<unknown>(undefined);
+    const error = vue.ref<unknown>(null);
+    const refresh = async () => {
+      try {
+        data.value = await handler();
+        error.value = null;
+      } catch (failure) {
+        data.value = undefined;
+        error.value = failure;
+      }
+    };
+    await refresh();
+    return { data, error, refresh };
+  }
+
+  const globals = {
+    definePageMeta: () => {},
+    useRoute: () => ({ params: { token: "tok" }, query: {} }),
+    useLocalePath: () => (to: string) => to,
+    useI18n: () => ({ t: germanT, locale: vue.ref("de") }),
+    useNuxtApp: () => ({ $toast: toast }),
+    useAuth: () => ({
+      client: {
+        getSession: async () => ({
+          data: current ? { user: { email: current } } : null,
+        }),
+      },
+      signIn,
+      signUp,
+      signOut,
+    }),
+    useId: () => "id",
+    useAsyncData,
+    createError: (input: Record<string, unknown>) =>
+      Object.assign(new Error(String(input.statusMessage)), input),
+    navigateTo,
+    clearNuxtData,
+    ref: sfcVue.ref,
+    computed: sfcVue.computed,
+    watch: sfcVue.watch,
+    nextTick: sfcVue.nextTick,
+    onMounted: sfcVue.onMounted,
+    $fetch,
+  };
+
+  const page = await loadSfc("app/pages/invite/[token].vue", {
+    modules: {
+      "~/composables/useProjectData": { PROJECTS_DATA_KEY },
+      "~/utils/analytics-ui": { apiError },
+      "~~/shared/utils/mask-invited-email": { maskInvitedEmail },
+      vue: { ...sfcVue, vModelText },
+    },
+    globals,
+    render: true,
+  });
+  const thrown: { statusCode?: number }[] = [];
+  const host = sfcVue.defineComponent({
+    render: () =>
+      sfcVue.h(sfcVue.Suspense, null, { default: () => sfcVue.h(page) }),
+  });
+  const root = mount(
+    host,
+    () => ({}),
+    (app) => {
+      app.config.globalProperties.$t = germanT as never;
+      app.config.warnHandler = () => {};
+      app.config.errorHandler = (error) => {
+        thrown.push(error as { statusCode?: number });
+      };
+      for (const [name, stub] of Object.entries(STUBS)) {
+        app.component(name, stub as never);
+      }
+    },
+  );
+  await settle();
+
+  const all = (tag: string) => findAll(root, (node) => node.tag === tag);
+  return {
+    thrown,
+    signIn,
+    signUp,
+    signOut,
+    toast,
+    navigateTo,
+    clearNuxtData,
+    $fetch,
+    accepted: () =>
+      $fetch.mock.calls.filter(([url]) => url === "/api/invitations/accept"),
+    text: () => textOf(root),
+    inputs: () => all("input"),
+    async press(label: string) {
+      click(root, label);
+      await settle();
+    },
+    async submit() {
+      const [form] = all("form");
+      (form!.props.onSubmit as (event: object) => void)({
+        preventDefault() {},
+      });
+      await settle();
+    },
+    async type(index: number, value: string) {
+      typeInto(all("input")[index]!, value);
+      await settle();
+    },
+  };
+}
+
+const INVALID = "Einladung ungültig oder abgelaufen";
+
+describe("/invite/[token]", () => {
+  it("does not exist while teams are off", async () => {
+    const page = await mountInvite({
+      preview: () => {
+        throw refusal(404);
+      },
+    });
+    expect(page.thrown.map((error) => error.statusCode)).toContain(404);
+    expect(page.text()).toBe("");
+  });
+
+  it.each([
+    [
+      "an unknown token",
+      () => {
+        throw refusal(404, { code: "invitation_not_found" });
+      },
+    ],
+    ["a used one", () => ({ status: "used" })],
+    ["a withdrawn one", () => ({ status: "revoked" })],
+    ["an expired one", () => ({ status: "expired" })],
+  ])("answers %s with the one shared message", async (_name, preview) => {
+    const out = await mountInvite({ preview });
+    expect(out.text()).toContain(INVALID);
+    expect(out.text()).toContain("Anmelden");
+
+    const signedIn = await mountInvite({ preview, session: "a@b.de" });
+    expect(signedIn.text()).toContain(INVALID);
+    expect(signedIn.text()).toContain("Zu meinen Properties");
+  });
+
+  it("offers a retry when the invitation could not be checked", async () => {
+    let broken = true;
+    const page = await mountInvite({
+      preview: () => {
+        if (broken) throw refusal(500);
+        return PENDING;
+      },
+    });
+    expect(page.text()).toContain("Die Einladung konnte nicht geprüft werden.");
+    broken = false;
+    await page.press("Erneut versuchen");
+    expect(page.text()).toContain("Bei Shop mitarbeiten");
+  });
+
+  it("signs an existing account in with the invited address and accepts", async () => {
+    const page = await mountInvite();
+    expect(page.text()).toContain("Bei Shop mitarbeiten");
+    expect(page.inputs()[0]!.props.value).toBeDefined();
+    await page.type(1, "secret-password");
+    await page.submit();
+    expect(page.signIn.email).toHaveBeenCalledWith({
+      email: "jana@example.com",
+      password: "secret-password",
+    });
+    expect(page.accepted()).toHaveLength(1);
+    expect(page.clearNuxtData).toHaveBeenCalledWith(PROJECTS_DATA_KEY);
+    expect(page.navigateTo).toHaveBeenCalledWith("/project/p");
+    expect(page.toast.success).toHaveBeenCalledWith(
+      "Willkommen bei Shop",
+      expect.objectContaining({
+        description: expect.stringContaining("Du bist Leser"),
+      }),
+    );
+  });
+
+  it("says a wrong password without accepting", async () => {
+    const page = await mountInvite({
+      signInEmail: async () => ({ error: { code: "INVALID_PASSWORD" } }),
+    });
+    await page.type(1, "wrong-password");
+    await page.submit();
+    expect(page.text()).toContain("Anmelden hat nicht geklappt.");
+    expect(page.accepted()).toEqual([]);
+  });
+
+  it("creates an account and waits for the address to be confirmed", async () => {
+    const page = await mountInvite({
+      preview: () => ({ ...PENDING, accountExists: false }),
+    });
+    await page.submit();
+    expect(page.text()).toContain("Bitte gib deinen Namen ein.");
+    await page.type(1, "Jana");
+    await page.type(2, "short");
+    await page.submit();
+    expect(page.text()).toContain("mindestens 8 Zeichen");
+    expect(page.signUp.email).not.toHaveBeenCalled();
+
+    await page.type(2, "long-enough");
+    await page.submit();
+    expect(page.signUp.email).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: "jana@example.com",
+        callbackURL: "/invite/tok",
+      }),
+    );
+    expect(page.text()).toContain("Bestätige deine Adresse");
+    expect(page.accepted()).toEqual([]);
+  });
+
+  it("accepts at once when the new account is signed in", async () => {
+    const page = await mountInvite({
+      preview: () => ({ ...PENDING, accountExists: false }),
+      signedUpWithSession: true,
+    });
+    await page.type(1, "Jana");
+    await page.type(2, "long-enough");
+    await page.submit();
+    expect(page.accepted()).toHaveLength(1);
+    expect(page.navigateTo).toHaveBeenCalledWith("/project/p");
+  });
+
+  it("accepts for the signed-in invited address only on the button", async () => {
+    const page = await mountInvite({ session: "Jana@Example.com" });
+    expect(page.accepted()).toEqual([]);
+    await page.press("Einladung annehmen");
+    expect(page.accepted()).toEqual([
+      ["/api/invitations/accept", { method: "POST", body: { token: "tok" } }],
+    ]);
+    expect(page.navigateTo).toHaveBeenCalledWith("/project/p");
+  });
+
+  it("names another account the invited address only masked", async () => {
+    const page = await mountInvite({ session: "tom@example.com" });
+    expect(page.text()).toContain(
+      "Du bist als tom@example.com angemeldet. Die Einladung ging an j***@example.com.",
+    );
+    expect(page.text()).not.toContain("jana@example.com");
+    await page.press("Abmelden und neu anmelden");
+    expect(page.signOut).toHaveBeenCalled();
+    expect(page.text()).toContain("Anmelden und annehmen");
+  });
+
+  it.each([
+    [
+      "already a member",
+      () => ({
+        project: { cuid: "p", name: "Shop" },
+        role: "viewer",
+        alreadyMember: true,
+      }),
+      "Du bist schon Mitglied",
+    ],
+    [
+      "the owner",
+      () => {
+        throw refusal(409, { code: "already_member" });
+      },
+      "Du bist schon Mitglied",
+    ],
+    [
+      "too late",
+      () => {
+        throw refusal(410, { code: "invitation_expired" });
+      },
+      INVALID,
+    ],
+    [
+      "a failure",
+      () => {
+        throw refusal(500);
+      },
+      "Die Einladung wurde nicht angenommen.",
+    ],
+  ])("answers an accept that is %s", async (_name, accept, text) => {
+    const page = await mountInvite({ session: "jana@example.com", accept });
+    await page.press("Einladung annehmen");
+    expect(page.text()).toContain(text);
+    expect(page.navigateTo).not.toHaveBeenCalled();
+  });
+});
