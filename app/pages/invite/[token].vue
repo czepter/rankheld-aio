@@ -130,16 +130,41 @@ const heading = computed(() => {
   }
 });
 
-/* The heading takes the focus whenever the page turns into something else. */
+const pending = ref(false);
+const formError = ref("");
+/* The field the message is about, if it is about one. */
+const errorField = ref<"name" | "password" | null>(null);
+const errorMessage = ref<HTMLElement | null>(null);
+
+async function showError(message: string, field: "name" | "password" | null) {
+  formError.value = message;
+  errorField.value = field;
+  await nextTick();
+  errorMessage.value?.focus();
+}
+
+function clearError() {
+  formError.value = "";
+  errorField.value = null;
+}
+
+/* The heading takes the focus whenever the page turns into something else,
+   unless a form message has it. */
 const title = ref<HTMLElement | null>(null);
 watch(view, async (next) => {
-  if (next === "checking") return;
+  if (next === "checking" || formError.value) return;
   await nextTick();
   title.value?.focus();
 });
 
-const pending = ref(false);
-const formError = ref("");
+const passwordNotes = computed(() =>
+  [
+    view.value === "signUp" ? `${id}-password-hint` : `${id}-forgot`,
+    errorField.value === "password" ? `${id}-error` : null,
+  ]
+    .filter(Boolean)
+    .join(" "),
+);
 const name = ref("");
 const password = ref("");
 
@@ -198,7 +223,7 @@ async function sendVerification() {
 
 async function logIn() {
   if (pending.value || !invitation.value) return;
-  formError.value = "";
+  clearError();
   pending.value = true;
   /* No `callbackURL`: the client would leave the page before accepting. */
   const result = await signIn.email({
@@ -215,7 +240,7 @@ async function logIn() {
       await sendVerification();
       return;
     }
-    formError.value = t("invite.signInFailed");
+    await showError(t("invite.signInFailed"), "password");
     return;
   }
   await readSession();
@@ -224,12 +249,13 @@ async function logIn() {
 
 async function createAccount() {
   if (pending.value || !invitation.value) return;
-  formError.value = !name.value.trim()
-    ? t("invite.nameRequired")
-    : password.value.length < 8
-      ? t("invite.passwordShort")
-      : "";
-  if (formError.value) return;
+  clearError();
+  if (!name.value.trim()) {
+    return showError(t("invite.nameRequired"), "name");
+  }
+  if (password.value.length < 8) {
+    return showError(t("invite.passwordShort"), "password");
+  }
   pending.value = true;
   const result = await signUp.email({
     name: name.value.trim(),
@@ -242,9 +268,9 @@ async function createAccount() {
   if (result.error) {
     if (result.error.code?.startsWith("USER_ALREADY_EXISTS")) {
       hasAccount.value = true;
-      formError.value = t("invite.accountExists");
+      await showError(t("invite.accountExists"), null);
     } else {
-      formError.value = t("invite.signUpFailed");
+      await showError(t("invite.signUpFailed"), null);
     }
     return;
   }
@@ -255,6 +281,7 @@ async function createAccount() {
 }
 
 function confirmedAddress() {
+  clearError();
   hasAccount.value = true;
   step.value = null;
   void readSession();
@@ -262,6 +289,7 @@ function confirmedAddress() {
 
 async function switchAccount() {
   await signOut();
+  clearError();
   invitedMasked.value = null;
   password.value = "";
   await readSession();
@@ -384,17 +412,17 @@ const maskedInvite = computed(
       </template>
 
       <template v-else-if="invitation">
-        <dl class="mt-4 border-y border-line-soft py-3 text-[14.5px]">
-          <div class="flex justify-between gap-4">
+        <div class="mt-4 border-y border-line-soft py-3 text-[14.5px]">
+          <dl class="flex justify-between gap-4">
             <dt class="text-fg-2">{{ t("invite.yourRole") }}</dt>
             <dd class="font-medium text-fg">
               {{ t(`access.role.${invitation.role}`) }}
             </dd>
-          </div>
+          </dl>
           <p class="mt-1 text-[13px] text-fg-3">
             {{ t(`members.rolesText.${invitation.role}`) }}
           </p>
-        </dl>
+        </div>
 
         <template v-if="view === 'confirm'">
           <p class="mt-4 text-[14px] text-fg-2">
@@ -439,6 +467,10 @@ const maskedInvite = computed(
               v-model="name"
               class="h-11"
               autocomplete="name"
+              :aria-invalid="errorField === 'name' ? 'true' : undefined"
+              :aria-describedby="
+                errorField === 'name' ? `${id}-error` : undefined
+              "
             />
           </div>
 
@@ -463,13 +495,29 @@ const maskedInvite = computed(
               :autocomplete="
                 view === 'signIn' ? 'current-password' : 'new-password'
               "
+              :aria-invalid="errorField === 'password' ? 'true' : undefined"
+              :aria-describedby="passwordNotes"
             />
-            <p v-if="view === 'signUp'" class="text-[13px] text-fg-3">
+            <p
+              v-if="view === 'signUp'"
+              :id="`${id}-password-hint`"
+              class="text-[13px] text-fg-3"
+            >
               {{ t("invite.passwordHint") }}
+            </p>
+            <p v-else :id="`${id}-forgot`" class="text-[13px] text-fg-3">
+              {{ t("invite.forgotReturn") }}
             </p>
           </div>
 
-          <p v-if="formError" class="text-sm text-destructive" role="alert">
+          <p
+            v-if="formError"
+            :id="`${id}-error`"
+            ref="errorMessage"
+            tabindex="-1"
+            class="text-sm text-destructive"
+            role="alert"
+          >
             {{ formError }}
           </p>
 

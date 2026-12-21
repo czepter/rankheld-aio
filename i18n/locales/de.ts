@@ -659,6 +659,8 @@ export default {
     signInAccept: "Anmelden und annehmen",
     create: "Konto erstellen",
     signInFailed: "Anmelden hat nicht geklappt. Prüfe dein Passwort.",
+    forgotReturn:
+      "Öffne nach dem Zurücksetzen den Link aus der Einladung noch einmal.",
     signUpFailed: "Das Konto wurde nicht angelegt. Versuch es noch einmal.",
     accountExists: "Für diese Adresse gibt es schon ein Konto. Melde dich an.",
     verifyTitle: "Bestätige deine Adresse",

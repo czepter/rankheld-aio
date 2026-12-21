@@ -654,6 +654,7 @@ export default {
     signInAccept: "Sign in and accept",
     create: "Create account",
     signInFailed: "Signing in did not work. Check your password.",
+    forgotReturn: "After resetting, open the link from the invitation again.",
     signUpFailed: "The account was not created. Please try again.",
     accountExists: "This address already has an account. Sign in.",
     verifyTitle: "Confirm your address",
