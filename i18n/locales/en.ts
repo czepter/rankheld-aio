@@ -5019,6 +5019,10 @@ export default {
       infoLabel: "About {label}",
       visibilityInfo:
         "Share of the possible click potential, weighted by search volume.",
+      volatilityInfo:
+        "How much the daily average position moves within the period, in places (standard deviation). Lower means steadier. The line shows the value over the last 7 days for each day.",
+      movedInfo:
+        "Keywords whose position changed since the previous measurement.",
       noComparableDay: "No data.",
       noMeasurement: "No measurement.",
       distribution: {
@@ -5067,6 +5071,9 @@ export default {
       extras: {
         better: "{value} better",
         worse: "{value} worse",
+        calmer: "{value} calmer",
+        restless: "{value} more restless",
+        moved: "{up} up, {down} down",
       },
       rankBucketsAsOf: "As of {date}",
       buckets: {
@@ -5097,7 +5104,7 @@ export default {
       kpiVisibility: "Visibility",
       kpiVisibilityLatestDay: "Latest measured day, unweighted",
       kpiVolatility: "Volatility",
-      kpiVolatilityCaption: "Spread of the daily position within the period",
+      kpiMoved: "Moved keywords",
       dateRangeLabel: "Date range",
       empty: "No keywords yet. Add some above.",
       emptyStateTitle: "No measurements yet",

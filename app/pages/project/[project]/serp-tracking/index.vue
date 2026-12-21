@@ -259,6 +259,10 @@ const extras = computed(() =>
         summaryCards.value,
         trendRequest.data.value.deltas,
         trend.value,
+        {
+          current: trendRequest.data.value.summary.volatility,
+          previous: trendRequest.data.value.comparisonSummary.volatility,
+        },
       )
     : [],
 );
