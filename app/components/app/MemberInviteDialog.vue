@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { apiError } from "~/utils/analytics-ui";
-import { looksLikeEmail } from "~/utils/members";
+import { looksLikeEmail, type Invitation } from "~/utils/members";
 import type { MemberRole } from "~~/shared/utils/project-capabilities";
 
 export type InviteResult = {
@@ -37,6 +37,12 @@ const pending = ref(false);
 const sent = ref<InviteResult | null>(null);
 const copied = ref(false);
 const copyError = ref("");
+/* The open invitation to the typed address. Inviting it again replaces its
+   link and role, so that takes a second, named step. */
+const existing = ref<Invitation | null>(null);
+watch(email, () => {
+  existing.value = null;
+});
 
 function reset() {
   email.value = "";
@@ -46,6 +52,7 @@ function reset() {
   sent.value = null;
   copied.value = false;
   copyError.value = "";
+  existing.value = null;
 }
 
 watch(
@@ -67,7 +74,7 @@ const until = computed(() =>
     : "",
 );
 
-async function submit() {
+async function submit(replace = false) {
   if (pending.value) return;
   const address = email.value.trim().toLowerCase();
   emailError.value = looksLikeEmail(address)
@@ -77,12 +84,23 @@ async function submit() {
 
   pending.value = true;
   error.value = "";
+  const url = `/api/projects/${encodeURIComponent(props.projectId)}/invitations`;
   try {
+    if (!replace) {
+      /* Asked now: the list behind the dialog may be missing or old. */
+      const { invitations } = await $fetch<{ invitations: Invitation[] }>(url);
+      existing.value =
+        invitations.find(
+          (item) =>
+            item.status === "pending" && item.email.toLowerCase() === address,
+        ) ?? null;
+      if (existing.value) return;
+    }
     const answer = await $fetch<{
       invitation: { expiresAt: string };
       link: string;
       mail: "sent" | "failed";
-    }>(`/api/projects/${encodeURIComponent(props.projectId)}/invitations`, {
+    }>(url, {
       method: "POST",
       body: {
         email: address,
@@ -125,7 +143,10 @@ async function copy() {
 
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)">
-    <DialogContent :close-label="t('members.cancel')">
+    <DialogContent
+      class="max-h-[90dvh] overflow-y-auto"
+      :close-label="t('members.cancel')"
+    >
       <template v-if="!sent">
         <DialogHeader>
           <DialogTitle>{{ t("members.dialog.title") }}</DialogTitle>
@@ -134,7 +155,7 @@ async function copy() {
           </DialogDescription>
         </DialogHeader>
 
-        <form class="space-y-4" novalidate @submit.prevent="submit">
+        <form class="space-y-4" novalidate @submit.prevent="submit()">
           <div class="space-y-1.5">
             <label :for="`${id}-email`" class="block text-sm text-fg">
               {{ t("members.dialog.email") }}
@@ -144,9 +165,13 @@ async function copy() {
               v-model="email"
               type="email"
               autocomplete="off"
-              :aria-invalid="emailError ? 'true' : undefined"
+              :aria-invalid="emailError || existing ? 'true' : undefined"
               :aria-describedby="
-                emailError ? `${id}-email-error` : `${id}-email-hint`
+                emailError
+                  ? `${id}-email-error`
+                  : existing
+                    ? `${id}-email-open`
+                    : `${id}-email-hint`
               "
             />
             <p
@@ -157,6 +182,34 @@ async function copy() {
             >
               {{ emailError }}
             </p>
+            <div
+              v-else-if="existing"
+              :id="`${id}-email-open`"
+              class="text-sm text-destructive"
+              role="alert"
+              data-open-invitation
+            >
+              <p>
+                {{ t("members.dialog.openExists") }}
+                {{ t("members.dialog.openReplaces") }}
+                <template v-if="existing.role !== role">
+                  {{
+                    t("members.dialog.openRoleChange", {
+                      from: t(`access.role.${existing.role}`),
+                      to: t(`access.role.${role}`),
+                    })
+                  }}
+                </template>
+              </p>
+              <button
+                type="button"
+                class="rh-link cursor-pointer"
+                :disabled="pending"
+                @click="submit(true)"
+              >
+                {{ t("members.resend") }}
+              </button>
+            </div>
             <p v-else :id="`${id}-email-hint`" class="text-[13px] text-fg-3">
               {{ t("members.dialog.emailHint") }}
             </p>

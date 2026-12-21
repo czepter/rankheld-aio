@@ -405,6 +405,38 @@ describe("settings/members", () => {
     );
   });
 
+  it("says that an address already has an open invitation before replacing it", async () => {
+    const page = await mountMembers("owner", () => ({
+      invitation: { expiresAt: "2026-12-28T12:00:00.000Z" },
+      link: "https://app.test/invite/new",
+      mail: "sent",
+    }));
+    await page.press("Person einladen");
+    typeInto(page.inputs()[0]!, "Jana@example.com");
+    await page.fire(page.forms()[0]!, "onSubmit", { preventDefault() {} });
+
+    expect(page.text()).toContain(
+      "Für diese Adresse gibt es schon eine offene Einladung.",
+    );
+    expect(page.inputs()[0]!.props["aria-invalid"]).toBe("true");
+    expect(writes(page.calls)).toEqual([]);
+
+    const [notice] = findAll(
+      page.root,
+      (node) => node.props["data-open-invitation"] !== undefined,
+    );
+    const [resend] = findAll(notice!, (node) => node.tag === "button");
+    await page.fire(resend!, "onClick");
+    expect(writes(page.calls)).toEqual([
+      {
+        url: `${BASE}/invitations`,
+        method: "POST",
+        body: { email: "jana@example.com", role: "viewer", locale: "de" },
+      },
+    ]);
+    expect(page.text()).toContain("Einladung gesendet");
+  });
+
   it("hands the link over when the mail did not go out", async () => {
     const page = await mountMembers("owner", () => ({
       invitation: { expiresAt: "2026-12-28T12:00:00.000Z" },

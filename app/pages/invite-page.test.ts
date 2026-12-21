@@ -293,6 +293,31 @@ describe("/invite/[token]", () => {
     );
   });
 
+  it("ties a form message to its field", async () => {
+    const page = await mountInvite({
+      preview: () => ({ ...PENDING, accountExists: false }),
+    });
+    await page.submit();
+    const [, name, password] = page.inputs();
+    expect(name!.props["aria-invalid"]).toBe("true");
+    expect(name!.props["aria-describedby"]).toBe("id-error");
+    expect(password!.props["aria-invalid"]).toBeUndefined();
+
+    await page.type(1, "Jana");
+    await page.submit();
+    expect(page.inputs()[1]!.props["aria-invalid"]).toBeUndefined();
+    expect(page.inputs()[2]!.props["aria-describedby"]).toBe(
+      "id-password-hint id-error",
+    );
+  });
+
+  it("says to open the invitation again after a password reset", async () => {
+    const page = await mountInvite();
+    expect(page.text()).toContain(
+      "Öffne nach dem Zurücksetzen den Link aus der Einladung noch einmal.",
+    );
+  });
+
   it("says a wrong password without accepting", async () => {
     const page = await mountInvite({
       signInEmail: async () => ({ error: { code: "INVALID_PASSWORD" } }),
