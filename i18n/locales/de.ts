@@ -5052,9 +5052,9 @@ export default {
       visibilityInfo:
         "Anteil des möglichen Klickpotenzials, nach Suchvolumen gewichtet.",
       volatilityInfo:
-        "Wie stark die tägliche Ø-Position im Zeitraum schwankt, in Plätzen (Standardabweichung). Niedriger heißt stabiler. Die Linie zeigt den Wert der jeweils letzten 7 Tage.",
+        "Schwankung der täglichen Ø Position im Zeitraum, in Plätzen (Standardabweichung). Niedriger ist stabiler. Die Linie zeigt je Tag die Schwankung der 7 Tage bis dahin.",
       movedInfo:
-        "Keywords, deren Position sich seit der vorigen Messung geändert hat.",
+        "Keywords, deren Platz sich zwischen den letzten beiden Messungen mit Ranking geändert hat.",
       noComparableDay: "Keine Daten.",
       noMeasurement: "Keine Messung.",
       distribution: {
@@ -5103,7 +5103,7 @@ export default {
       extras: {
         better: "{value} besser",
         worse: "{value} schlechter",
-        calmer: "{value} ruhiger",
+        steadier: "{value} stabiler",
         restless: "{value} unruhiger",
         moved: "{up} gestiegen, {down} gefallen",
       },

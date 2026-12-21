@@ -5020,9 +5020,9 @@ export default {
       visibilityInfo:
         "Share of the possible click potential, weighted by search volume.",
       volatilityInfo:
-        "How much the daily average position moves within the period, in places (standard deviation). Lower means steadier. The line shows the value over the last 7 days for each day.",
+        "Spread of the daily average position in the period, in places (standard deviation). Lower is steadier. The line shows, for each day, the spread of the 7 days up to it.",
       movedInfo:
-        "Keywords whose position changed since the previous measurement.",
+        "Keywords whose position changed between their last two ranked measurements.",
       noComparableDay: "No data.",
       noMeasurement: "No measurement.",
       distribution: {
@@ -5071,8 +5071,8 @@ export default {
       extras: {
         better: "{value} better",
         worse: "{value} worse",
-        calmer: "{value} calmer",
-        restless: "{value} more restless",
+        steadier: "{value} steadier",
+        restless: "{value} less steady",
         moved: "{up} up, {down} down",
       },
       rankBucketsAsOf: "As of {date}",

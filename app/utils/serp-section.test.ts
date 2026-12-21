@@ -544,7 +544,7 @@ describe("further figures", () => {
       }).find((kpi) => kpi.key === "volatility")!;
       return [row.change, row.tone];
     };
-    expect(change(1.2, 2.5)).toEqual(["1,3 ruhiger", "better"]);
+    expect(change(1.2, 2.5)).toEqual(["1,3 stabiler", "better"]);
     expect(change(2.5, 1.2)).toEqual(["1,3 unruhiger", "worse"]);
     expect(change(1.51, 1.5)).toEqual(["±0", "neutral"]);
     expect(change(null, 1.5)).toEqual([null, "neutral"]);
@@ -603,7 +603,8 @@ describe("further figures", () => {
     expect(row("pagesTop3").spark).toEqual([2, null, 2]);
     expect(row("pagesTop3").sparkInverted).toBe(false);
     expect(row("volatility")).toMatchObject({
-      spark: [null, 0.75, 0.75],
+      /* Three days are too short for a seven-day point. */
+      spark: [null, null, null],
       sparkInverted: false,
     });
   });
@@ -638,22 +639,36 @@ describe("rolling volatility", () => {
   const at = (date: string, avgPosition: number | null) =>
     day(date, 10, { avgPosition });
 
-  it("is a gap until two days have a position", () => {
-    expect(
-      rollingVolatility([at("2026-11-10", 5), at("2026-11-11", 9)]),
-    ).toEqual([null, 2]);
-    expect(rollingVolatility([at("2026-11-10", 5)])).toEqual([null]);
+  const week = (positions: Array<number | null>) =>
+    positions.map((position, n) =>
+      at(`2026-11-${String(10 + n).padStart(2, "0")}`, position),
+    );
+
+  it("draws nothing before seven days of the trend lie behind a point", () => {
+    expect(rollingVolatility(week([5, 9, 9, 9, 9, 9]))).toEqual(
+      Array(6).fill(null),
+    );
+    expect(rollingVolatility(week([5, 9]))).toEqual([null, null]);
     expect(rollingVolatility([])).toEqual([]);
+  });
+
+  it("is a gap with fewer than two positions in the seven days", () => {
+    expect(
+      rollingVolatility(week([null, null, null, null, null, 5, 9])).at(-1),
+    ).toBe(2);
+    expect(
+      rollingVolatility(week([null, null, null, null, null, null, 9])).at(-1),
+    ).toBeNull();
   });
 
   it("skips days without a position and keeps the calendar axis", () => {
     const result = rollingVolatility([
       at("2026-11-10", 4),
       at("2026-11-11", null),
-      at("2026-11-13", 8),
+      at("2026-11-16", 8),
     ]);
-    /* The 12th has no row at all: it is a day of the axis and a gap. */
-    expect(result).toEqual([null, null, null, 2]);
+    /* The 12th to 15th have no row at all: they are days of the axis. */
+    expect(result).toEqual([null, null, null, null, null, null, 2]);
   });
 
   it("looks back seven days, the day itself included", () => {

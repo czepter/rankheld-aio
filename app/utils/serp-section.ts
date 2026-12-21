@@ -421,14 +421,16 @@ const VOLATILITY_DAYS = 7;
 /**
  * The volatility of the last seven days for each calendar day of the trend:
  * the population standard deviation of the days' average positions, like the
- * window's figure. Days without a position are left out; fewer than two
- * leave a gap.
+ * window's figure. A point needs seven days of the trend behind it, so the
+ * first six days are gaps rather than shorter, noisier windows. Days without
+ * a position are left out; fewer than two leave a gap.
  */
 export function rollingVolatility(trend: readonly SerpTrendPoint[]) {
   const positions = dailySeries(trend, null, (point) => point.avgPosition);
   return positions.map((_, index) => {
+    if (index < VOLATILITY_DAYS - 1) return null;
     const values = positions
-      .slice(Math.max(0, index - VOLATILITY_DAYS + 1), index + 1)
+      .slice(index - VOLATILITY_DAYS + 1, index + 1)
       .filter((value): value is number => value !== null);
     if (values.length < 2) return null;
     const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -439,11 +441,11 @@ export function rollingVolatility(trend: readonly SerpTrendPoint[]) {
   });
 }
 
-/** A change of the volatility in words: lower is calmer, so no sign. */
+/** A change of the volatility in words: lower is steadier, so no sign. */
 function volatilityChange(t: Translate, delta: number) {
   const rounded = Math.round(delta * 10) / 10;
   if (rounded === 0) return "±0";
-  return t(t_(rounded < 0 ? "extras.calmer" : "extras.restless"), {
+  return t(t_(rounded < 0 ? "extras.steadier" : "extras.restless"), {
     value: oneDecimal(Math.abs(rounded)),
   });
 }
