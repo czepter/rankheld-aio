@@ -1,4 +1,4 @@
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { recommendationRules } from "#server/db/schema.postgres";
@@ -23,12 +23,36 @@ export async function replaceForProject(
   }
 }
 
+/** A rule row without its URL list, which only `findByKey` reads. */
+export type RecommendationRuleSummaryRow = Omit<RecommendationRuleRow, "urls">;
+
+const { urls: _urls, ...summaryColumns } = getTableColumns(recommendationRules);
+
+/** One rule of a project, with the URLs it counted. */
+export async function findByKey(
+  projectId: number,
+  ruleKey: string,
+): Promise<RecommendationRuleRow | null> {
+  const rows = await db
+    .select()
+    .from(recommendationRules)
+    .where(
+      and(
+        eq(recommendationRules.projectId, projectId),
+        eq(recommendationRules.ruleKey, ruleKey),
+      ),
+    )
+    .limit(1);
+
+  return rows[0] ?? null;
+}
+
 /** Largest clicks at stake first, then the larger count, then the key. */
 export async function listByProject(
   projectId: number,
-): Promise<RecommendationRuleRow[]> {
+): Promise<RecommendationRuleSummaryRow[]> {
   return db
-    .select()
+    .select(summaryColumns)
     .from(recommendationRules)
     .where(eq(recommendationRules.projectId, projectId))
     .orderBy(

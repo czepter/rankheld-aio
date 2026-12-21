@@ -26,6 +26,7 @@ import {
 import { alias, type PgColumn } from "drizzle-orm/pg-core";
 
 import { db } from "#server/db";
+import { sqlList } from "#server/repositories/sql-list";
 import {
   auditLinks,
   auditPages,
@@ -785,4 +786,21 @@ export async function findByRunAndUrl(
     .where(and(eq(auditPages.runId, runId), eq(auditPages.url, url)))
     .limit(1);
   return row ?? null;
+}
+
+/** The pages of a run that redirect to one of the given URLs. */
+export async function redirectSources(
+  runId: number,
+  targetUrls: string[],
+): Promise<Array<{ url: string; redirectTo: string }>> {
+  if (targetUrls.length === 0) return [];
+
+  return (await db.execute(sql`
+    SELECT url, redirect_to AS "redirectTo"
+    FROM audit_pages
+    WHERE run_id = ${runId}
+      AND redirect_to IN (${sqlList(targetUrls)})
+      AND url <> redirect_to
+    ORDER BY url
+  `)) as unknown as Array<{ url: string; redirectTo: string }>;
 }

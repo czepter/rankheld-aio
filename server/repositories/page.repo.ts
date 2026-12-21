@@ -25,6 +25,7 @@ import {
 } from "#server/db/schema.postgres";
 import { reduceLiveMembership } from "#server/repositories/sitemap-event.repo";
 import { subtractDaysIso } from "#server/utils/date-window";
+import type { RecommendationRuleUrl } from "~~/shared/types/recommendations";
 import { ONPAGE_EVENT_THRESHOLDS as LIMITS } from "~~/shared/utils/onpage-event-thresholds";
 
 export type PageRow = typeof pages.$inferSelect;
@@ -1310,7 +1311,17 @@ export type PageRuleFacts = {
   serverErrors: number;
   exampleUrl: string | null;
   exampleClicks: number | null;
+  /** Every page of the count: most clicks first, then by address. */
+  urls: RecommendationRuleUrl[];
 };
+
+/** A `pages p` row as an entry of a rule's URL list. */
+const ruleUrlJson = (clicks: SQL) => sql`jsonb_build_object(
+  'url', p.url,
+  'statusCode', p.status_code,
+  'checkedAt', to_char(p.last_status_check_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+  'clicks', ${clicks}
+)`;
 
 const PAGE_RULE_PREDICATES: Record<PageRuleKind, () => SQL> = {
   "http-errors": () => sql`p.status_code >= 400`,
@@ -1363,6 +1374,8 @@ export async function ruleFacts(
   window: { startDate: string; endDate: string } | null,
   kind: PageRuleKind,
 ): Promise<PageRuleFacts> {
+  const clicks =
+    window && propertyIds.length > 0 ? sql`COALESCE(c.clicks, 0)` : sql`NULL`;
   const rows = (await db.execute(sql`
     WITH c AS (${windowClicks(propertyIds, window)})
     SELECT
@@ -1371,7 +1384,8 @@ export async function ruleFacts(
       COUNT(*) FILTER (WHERE p.status_code >= 400 AND p.status_code < 500)::int AS "clientErrors",
       COUNT(*) FILTER (WHERE p.status_code >= 500)::int AS "serverErrors",
       (array_agg(p.url ORDER BY c.clicks DESC NULLS LAST, p.url))[1] AS "exampleUrl",
-      (array_agg(COALESCE(c.clicks, 0) ORDER BY c.clicks DESC NULLS LAST, p.url))[1]::float AS "exampleClicks"
+      (array_agg(COALESCE(c.clicks, 0) ORDER BY c.clicks DESC NULLS LAST, p.url))[1]::float AS "exampleClicks",
+      COALESCE(jsonb_agg(${ruleUrlJson(clicks)} ORDER BY c.clicks DESC NULLS LAST, p.url), '[]'::jsonb) AS urls
     FROM pages p
     LEFT JOIN c ON c.page_url = p.url
     WHERE p.project_id = ${projectId} AND ${PAGE_RULE_PREDICATES[kind]()}
@@ -1385,6 +1399,7 @@ export async function ruleFacts(
       serverErrors: 0,
       exampleUrl: null,
       exampleClicks: null,
+      urls: [],
     }
   );
 }
@@ -1393,14 +1408,17 @@ export async function ruleFacts(
  * Pages answering 2xx that no live sitemap lists: the last membership event
  * per sitemap and URL says "added", ignored or removed sitemaps do not count.
  */
-export async function countNotInAnySitemap(
-  projectId: number,
-): Promise<{ count: number; exampleUrl: string | null }> {
+export async function countNotInAnySitemap(projectId: number): Promise<{
+  count: number;
+  exampleUrl: string | null;
+  urls: RecommendationRuleUrl[];
+}> {
   const since = sitemapMembershipLowerBound();
   const rows = (await db.execute(sql`
     SELECT
       COUNT(*)::int AS count,
-      (array_agg(p.url ORDER BY p.url))[1] AS "exampleUrl"
+      (array_agg(p.url ORDER BY p.url))[1] AS "exampleUrl",
+      COALESCE(jsonb_agg(${ruleUrlJson(sql`NULL`)} ORDER BY p.url), '[]'::jsonb) AS urls
     FROM pages p
     WHERE p.project_id = ${projectId}
       AND p.status_code >= 200 AND p.status_code < 300
@@ -1421,9 +1439,50 @@ export async function countNotInAnySitemap(
         ) live
         WHERE live.event = 'added'
       )
-  `)) as unknown as { count: number; exampleUrl: string | null }[];
+  `)) as unknown as {
+    count: number;
+    exampleUrl: string | null;
+    urls: RecommendationRuleUrl[];
+  }[];
 
-  return rows[0] ?? { count: 0, exampleUrl: null };
+  return rows[0] ?? { count: 0, exampleUrl: null, urls: [] };
+}
+
+/** The sitemaps that currently list each of the given page URLs. */
+export async function findLiveSitemapsByUrls(
+  projectId: number,
+  pageUrls: string[],
+): Promise<Map<string, string[]>> {
+  if (pageUrls.length === 0) return new Map();
+
+  const rows = await db
+    .select({
+      sitemapId: sitemapUrlMembershipEvents.sitemapId,
+      pageUrl: sitemapUrlMembershipEvents.pageUrl,
+      event: sitemapUrlMembershipEvents.event,
+      capturedAt: sitemapUrlMembershipEvents.capturedAt,
+    })
+    .from(sitemapUrlMembershipEvents)
+    .where(
+      and(
+        eq(sitemapUrlMembershipEvents.projectId, projectId),
+        inArray(sitemapUrlMembershipEvents.pageUrl, pageUrls),
+        gte(
+          sitemapUrlMembershipEvents.capturedAt,
+          sitemapMembershipLowerBound(),
+        ),
+        sitemapStillCounts(projectId),
+      ),
+    )
+    .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))
+    .execute();
+
+  const sitemaps = new Map<string, string[]>();
+  for (const { pageUrl, sitemapId } of reduceLiveMembership(rows).values()) {
+    sitemaps.set(pageUrl, [...(sitemaps.get(pageUrl) ?? []), sitemapId].sort());
+  }
+
+  return sitemaps;
 }
 
 /**

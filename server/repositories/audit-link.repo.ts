@@ -67,3 +67,35 @@ export async function distinctInboundCounts(
 
   return new Map(rows.map((row) => [row.pageId, row.n]));
 }
+
+export type LinkSourceRow = {
+  toUrl: string;
+  sourceUrl: string;
+  anchor: string;
+  /** How many pages of the run link to `toUrl`, of which `perTarget` come. */
+  total: number;
+};
+
+/** For each target URL of a run, the pages that link to it, by address. */
+export async function sourcesByTargetUrls(
+  runId: number,
+  targetUrls: string[],
+  perTarget: number,
+): Promise<LinkSourceRow[]> {
+  if (targetUrls.length === 0) return [];
+
+  return (await db.execute(sql`
+    SELECT "toUrl", "sourceUrl", anchor, total FROM (
+      SELECT l.to_url AS "toUrl", p.url AS "sourceUrl", l.anchor,
+        COUNT(*) OVER (PARTITION BY l.to_url)::int AS total,
+        ROW_NUMBER() OVER (PARTITION BY l.to_url ORDER BY p.url) AS position
+      FROM audit_links l
+      JOIN audit_pages p ON p.id = l.from_page_id
+      WHERE l.run_id = ${runId}
+        AND l.to_url IN (${sqlList(targetUrls)})
+        AND p.url <> l.to_url
+    ) ranked
+    WHERE position <= ${perTarget}
+    ORDER BY "toUrl", "sourceUrl"
+  `)) as unknown as LinkSourceRow[];
+}

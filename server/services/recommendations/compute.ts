@@ -30,6 +30,8 @@ import { projectDomain } from "#server/services/serp/constants";
 import { subtractDaysIso } from "#server/utils/date-window";
 import type {
   RecommendationCwvMetric,
+  RecommendationRuleKey,
+  RecommendationRuleUrl,
   RecommendationSignals,
 } from "~~/shared/types/recommendations";
 import { expectedCtr } from "~~/shared/utils/ctr-curve";
@@ -542,6 +544,15 @@ export async function computeProjectRecommendations(
     ),
   };
   const rules = evaluateRules(ruleFacts);
+  // Read by the same statements as the counts, so list and count agree.
+  const urlsByRule: Partial<
+    Record<RecommendationRuleKey, RecommendationRuleUrl[]>
+  > = {
+    "fix-http-errors": httpErrors.urls,
+    "fix-noindex-with-traffic": noindexWithTraffic.urls,
+    "fix-canonical-elsewhere": canonicalElsewhere.urls,
+    "tidy-sitemap-missing": notInSitemap.urls,
+  };
 
   const plan = planCards<CardCandidate>({
     maxOpenCards: MAX_OPEN_CARDS,
@@ -649,6 +660,7 @@ export async function computeProjectRecommendations(
           rule.clicksAtStake === null ? null : Math.round(rule.clicksAtStake),
         params: rule.params,
         path: rule.path,
+        urls: urlsByRule[rule.key] ?? null,
         computedAt,
       })),
     );

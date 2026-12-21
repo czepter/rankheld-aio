@@ -97,6 +97,9 @@ export const ISOLATION_FIXTURES: Record<string, IsolationFixture> = {
     }),
   },
   rankheld_list_recommendations: { input: onlyProject },
+  rankheld_list_onpage_problem_urls: {
+    input: (ids) => ({ project_cuid: ids.project, problem: "httpError" }),
+  },
   rankheld_analytics_report: {
     input: (ids) => ({
       project_cuid: ids.project,
