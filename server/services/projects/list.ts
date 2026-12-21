@@ -5,8 +5,11 @@ import * as pageRepo from "#server/repositories/page.repo";
 import * as projectRepo from "#server/repositories/project.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
+import * as userRepo from "#server/repositories/user.repo";
 import { getProjectSyncStatuses } from "#server/services/projects/sync-status";
+import { isTeamsEnabled } from "#server/services/teams/gate";
 import { subtractDaysIso } from "#server/utils/date-window";
+import type { ProjectRole } from "~~/shared/utils/project-capabilities";
 
 /**
  * How far back the list page's clicks/impressions/avgCtr/avgPosition
@@ -77,7 +80,14 @@ export type ProjectListItem = {
   latestSyncAt: Date | null;
   signals: ProjectSignals | null;
   card: ProjectCardStats;
+  /**
+   * The caller's role and the owner's name, while `teams.enabled` is on. Null
+   * while it is off: the list then answers as if project members did not exist.
+   */
+  team: ProjectTeamInfo | null;
 };
+
+export type ProjectTeamInfo = { role: ProjectRole; ownerName: string };
 
 /**
  * Domain-level project list for a user: ownership-scoped project rows plus
@@ -194,6 +204,16 @@ export async function listProjectsForUser(
     });
   }
 
+  const ownerNames = (await isTeamsEnabled())
+    ? new Map(
+        (
+          await userRepo.findNamesByIds([
+            ...new Set(userProjects.map((project) => project.userId)),
+          ])
+        ).map((row) => [row.id, row.name]),
+      )
+    : null;
+
   return userProjects.map((project) => {
     const metrics = metricsByProject.get(project.id);
     // Both are numbers now (see sumMetricsByPropertyIds): the repository
@@ -219,6 +239,10 @@ export async function listProjectsForUser(
       latestSyncAt: syncStatuses.get(project.id)?.latestSyncAt ?? null,
       signals: signalsByProject.get(project.id) ?? null,
       card: cardOf(project.id),
+      team: ownerNames && {
+        role: project.role,
+        ownerName: ownerNames.get(project.userId) ?? "",
+      },
     };
   });
 }

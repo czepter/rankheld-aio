@@ -1,4 +1,14 @@
-import { and, count, desc, eq, gte, isNull, like, or } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  like,
+  or,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import { user } from "#server/db/schema.postgres";
@@ -35,6 +45,17 @@ export async function findById(id: string): Promise<AdminUserRow | null> {
     .where(eq(user.id, id))
     .limit(1);
   return row ?? null;
+}
+
+/** The names of these accounts, in no particular order. */
+export async function findNamesByIds(
+  ids: readonly string[],
+): Promise<{ id: string; name: string }[]> {
+  if (ids.length === 0) return [];
+  return db
+    .select({ id: user.id, name: user.name })
+    .from(user)
+    .where(inArray(user.id, [...ids]));
 }
 
 export type UserUpdateFields = {

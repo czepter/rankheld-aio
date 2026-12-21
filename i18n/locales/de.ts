@@ -633,6 +633,13 @@ export default {
     propertiesLoading: "Properties werden geladen …",
     propertiesFailed: "Konnte nicht geladen werden.",
   },
+  access: {
+    role: { owner: "Besitzer", editor: "Bearbeiter", viewer: "Leser" },
+    lockedEditor: "Dazu brauchst du die Rolle Bearbeiter.",
+    lockedSpend: "Löst Kosten aus. Das kann nur ein Bearbeiter oder Besitzer.",
+    lockedOwner: "Das kann nur der Besitzer.",
+    youAre: "Du bist {role}.",
+  },
   settingsNav: {
     analytics: "Analytics",
     indexnow: "IndexNow",
