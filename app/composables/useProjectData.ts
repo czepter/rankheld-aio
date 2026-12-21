@@ -1,3 +1,4 @@
+import type { NuxtApp } from "#app";
 import { pages as prototypePages } from "~/data/pages";
 import { projects as prototypeProjects } from "~/data/projects";
 import { queries as prototypeQueries } from "~/data/queries";
@@ -325,6 +326,15 @@ export function useProjectList() {
     () => $fetch<{ projects: ProjectSummary[] }>("/api/projects", fetchOptions),
     {
       default: () => ({ projects: [] as ProjectSummary[] }),
+      /* Every locked control reads this list. In the browser a loaded key is not
+         asked again; while rendering on the server it would be, once per
+         reader, so there they share the one answer. */
+      ...(import.meta.server && {
+        dedupe: "defer" as const,
+        getCachedData: (key: string, nuxtApp: NuxtApp) =>
+          nuxtApp.payload.data[key] as
+            { projects: ProjectSummary[] } | undefined,
+      }),
     },
   );
 }
