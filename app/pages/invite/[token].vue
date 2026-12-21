@@ -60,12 +60,13 @@ const preview = await useAsyncData(`invitation:${token}`, () =>
 const previewError = computed(() =>
   preview.error.value ? apiError(preview.error.value) : null,
 );
-/* A 404 without a code is the switch, not an unknown token. */
+/* A 404 without a code is the switch, not an unknown token. Not `fatal`: Nitro
+   prints the URL of a fatal error to the console, and this one holds the
+   token. */
 if (previewError.value?.status === 404 && previewError.value.code === null) {
   throw createError({
     statusCode: 404,
     statusMessage: "Page not found",
-    fatal: true,
   });
 }
 
