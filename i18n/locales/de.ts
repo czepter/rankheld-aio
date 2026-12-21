@@ -5948,6 +5948,7 @@ export default {
       save: "Speichern",
       saved: "Name gespeichert",
       error: "Speichern fehlgeschlagen",
+      loadFailed: "Konnte nicht geladen werden.",
       found: "Gefunden:",
       adopt: "Übernehmen",
     },

@@ -75,8 +75,8 @@ const until = computed(() =>
 );
 
 async function submit(replace = false) {
-  if (pending.value) return;
-  const address = email.value.trim().toLowerCase();
+  if (pending.value || (replace && !existing.value)) return;
+  let address = email.value.trim().toLowerCase();
   emailError.value = looksLikeEmail(address)
     ? ""
     : t("members.dialog.emailInvalid");
@@ -95,6 +95,11 @@ async function submit(replace = false) {
             item.status === "pending" && item.email.toLowerCase() === address,
         ) ?? null;
       if (existing.value) return;
+    }
+    /* A resend goes to the address that was checked, never to what the field
+       holds now. */
+    if (replace && existing.value) {
+      address = existing.value.email.toLowerCase();
     }
     const answer = await $fetch<{
       invitation: { expiresAt: string };
@@ -165,6 +170,7 @@ async function copy() {
               v-model="email"
               type="email"
               autocomplete="off"
+              :readonly="pending"
               :aria-invalid="emailError || existing ? 'true' : undefined"
               :aria-describedby="
                 emailError
@@ -210,7 +216,7 @@ async function copy() {
                 {{ t("members.resend") }}
               </button>
             </div>
-            <p v-else :id="`${id}-email-hint`" class="text-[13px] text-fg-3">
+            <p v-else :id="`${id}-email-hint`" class="text-[13px] text-fg-2">
               {{ t("members.dialog.emailHint") }}
             </p>
           </div>

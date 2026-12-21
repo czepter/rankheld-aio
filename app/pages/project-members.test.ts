@@ -437,6 +437,29 @@ describe("settings/members", () => {
     expect(page.text()).toContain("Einladung gesendet");
   });
 
+  it("takes the resend away when the address is typed over", async () => {
+    const page = await mountMembers("owner", () => ({
+      invitation: { expiresAt: "2026-12-28T12:00:00.000Z" },
+      link: "https://app.test/invite/new",
+      mail: "sent",
+    }));
+    await page.press("Person einladen");
+    typeInto(page.inputs()[0]!, "jana@example.com");
+    await page.fire(page.forms()[0]!, "onSubmit", { preventDefault() {} });
+    const open = () =>
+      findAll(
+        page.root,
+        (node) => node.props["data-open-invitation"] !== undefined,
+      );
+    expect(open()).toHaveLength(1);
+
+    typeInto(page.inputs()[0]!, "other@example.com");
+    await settle();
+
+    expect(open()).toHaveLength(0);
+    expect(writes(page.calls)).toEqual([]);
+  });
+
   it("hands the link over when the mail did not go out", async () => {
     const page = await mountMembers("owner", () => ({
       invitation: { expiresAt: "2026-12-28T12:00:00.000Z" },

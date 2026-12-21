@@ -39,7 +39,7 @@ function withdraw(invitation: OpenInvitation) {
     >
       <div class="min-w-0 flex-1 basis-56">
         <p class="truncate text-[14.5px] text-fg">{{ invitation.email }}</p>
-        <p class="text-[13px] text-fg-3">
+        <p class="text-[13px] text-fg-2">
           {{ t(`access.role.${invitation.role}`) }} ·
           {{ t("members.sentAt", { date: day(invitation.createdAt) }) }}
         </p>
