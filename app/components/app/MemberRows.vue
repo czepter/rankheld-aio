@@ -19,6 +19,7 @@ defineProps<{
 const emit = defineEmits<{
   role: [member: Member, role: MemberRole];
   remove: [member: Member];
+  transfer: [member: Member];
 }>();
 
 const { t } = useI18n();
@@ -95,6 +96,13 @@ const nameOf = (member: Member) => member.name || member.email;
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="max-w-72">
+            <DropdownMenuItem
+              v-if="member.cuid"
+              @select="emit('transfer', member)"
+            >
+              {{ t("members.transfer", { name: nameOf(member) }) }}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator v-if="member.cuid" />
             <DropdownMenuItem
               v-if="member.cuid"
               variant="destructive"

@@ -786,6 +786,20 @@ export default {
         "If {name} then has access to no property at all, their AI connections are revoked too.",
       confirm: "Remove {name}",
     },
+    transfer: "Transfer ownership…",
+    transferDialog: {
+      title: "Transfer ownership to {name}",
+      lead: "{name} becomes the owner of {property}.",
+      rights:
+        "{name} invites people, connects Google and Bing and can delete the property.",
+      you: "You become an editor. {name} can make you the owner again.",
+      costs: "Costs of paid lookups count on {name} from now on.",
+      google:
+        "Your connections to Google, Bing and Analytics are released. {name} connects again, the history stays.",
+      confirm: "Transfer ownership",
+      done: "{name} is now the owner. You are an editor.",
+      changed: "The property has a different owner by now.",
+    },
     leaveDialog: {
       title: "Leave {property}?",
       lead: "This happens as soon as you confirm:",

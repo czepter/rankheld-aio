@@ -796,6 +796,20 @@ export default {
         "Hat {name} danach auf keine Property mehr Zugriff, werden auch die KI-Zugänge widerrufen.",
       confirm: "{name} entfernen",
     },
+    transfer: "Eigentum übertragen…",
+    transferDialog: {
+      title: "Eigentum an {name} übertragen",
+      lead: "{name} wird Besitzer von {property}.",
+      rights:
+        "{name} lädt Personen ein, verbindet Google und Bing und kann die Property löschen.",
+      you: "Du wirst Bearbeiter. {name} kann dich wieder zum Besitzer machen.",
+      costs: "Kosten für bezahlte Abrufe zählen ab jetzt auf {name}.",
+      google:
+        "Deine Verbindungen zu Google, Bing und Analytics werden gelöst. {name} verbindet neu, der Verlauf bleibt.",
+      confirm: "Eigentum übertragen",
+      done: "{name} ist jetzt Besitzer. Du bist Bearbeiter.",
+      changed: "Die Property hat inzwischen einen anderen Besitzer.",
+    },
     leaveDialog: {
       title: "{property} verlassen?",
       lead: "Das passiert sofort, wenn du bestätigst:",

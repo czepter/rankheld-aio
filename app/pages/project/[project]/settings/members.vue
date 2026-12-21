@@ -237,6 +237,71 @@ function askRemove(member: Member) {
   removing.value = member;
 }
 
+/* Hand over */
+const transferring = ref<Member | null>(null);
+const transferRows = computed(() => {
+  const name = transferring.value ? nameOf(transferring.value) : "";
+  return [
+    {
+      icon: "lucide:shield-check",
+      text: t("members.transferDialog.rights", { name }),
+    },
+    {
+      icon: "lucide:user-round",
+      text: t("members.transferDialog.you", { name }),
+    },
+    {
+      icon: "lucide:wallet",
+      text: t("members.transferDialog.costs", { name }),
+    },
+    { icon: "lucide:plug", text: t("members.transferDialog.google", { name }) },
+  ];
+});
+
+function askTransfer(member: Member) {
+  dialogError.value = "";
+  transferring.value = member;
+}
+
+/* The role changed: the list first, so the invitations (owner only) are not
+   asked for by somebody who just stopped being the owner. */
+async function refreshAfterTransfer() {
+  await members.refresh();
+  await Promise.all([
+    invitations.refresh(),
+    refreshNuxtData(PROJECTS_DATA_KEY),
+  ]);
+}
+
+async function confirmTransfer() {
+  const member = transferring.value;
+  if (!member?.cuid) return;
+  pending.value = true;
+  dialogError.value = "";
+  try {
+    await $fetch(`${base}/transfer`, {
+      method: "POST",
+      body: { memberCuid: member.cuid },
+    });
+    transferring.value = null;
+    $toast.success(t("members.transferDialog.done", { name: nameOf(member) }));
+    await refreshAfterTransfer();
+    await nextTick();
+    heading.value?.focus();
+  } catch (failure) {
+    const { status } = apiError(failure);
+    if (status === 404 || status === 409 || status === 403) {
+      transferring.value = null;
+      $toast.error(t("members.transferDialog.changed"));
+      await refreshAfterTransfer();
+    } else {
+      dialogError.value = t("members.toast.failed");
+    }
+  } finally {
+    pending.value = false;
+  }
+}
+
 function askLeave() {
   dialogError.value = "";
   leaving.value = true;
@@ -354,6 +419,7 @@ async function confirmLeave() {
             :saving-cuid="savingCuid"
             @role="changeRole"
             @remove="askRemove"
+            @transfer="askTransfer"
           />
           <p v-if="alone" class="pt-3 text-sm text-fg-2">
             {{ t("members.empty") }}
@@ -436,6 +502,28 @@ async function confirmLeave() {
       :error="dialogError"
       @update:open="!$event && (removing = null)"
       @confirm="confirmRemove"
+    />
+
+    <AppMemberRemoveDialog
+      :open="transferring !== null"
+      :title="
+        t('members.transferDialog.title', {
+          name: transferring ? nameOf(transferring) : '',
+        })
+      "
+      :lead="
+        t('members.transferDialog.lead', {
+          name: transferring ? nameOf(transferring) : '',
+          property,
+        })
+      "
+      :rows="transferRows"
+      :confirm-label="t('members.transferDialog.confirm')"
+      confirm-variant="default"
+      :pending="pending"
+      :error="dialogError"
+      @update:open="!$event && (transferring = null)"
+      @confirm="confirmTransfer"
     />
 
     <AppMemberRemoveDialog

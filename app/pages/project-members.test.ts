@@ -118,6 +118,7 @@ for (const name of [
   "DropdownMenu",
   "DropdownMenuTrigger",
   "DropdownMenuContent",
+  "DropdownMenuSeparator",
   "Popover",
   "PopoverTrigger",
   "PopoverContent",
@@ -358,6 +359,63 @@ describe("settings/members", () => {
     ]);
     expect(page.toast.success).toHaveBeenCalledWith(
       "Ben hat keinen Zugriff mehr.",
+    );
+  });
+
+  it("hands the property over only after the question, which lists the consequences", async () => {
+    const page = await mountMembers("owner", () => ({
+      transferred: true,
+      connectionsReleased: 1,
+    }));
+    expect(page.labels()).toContain("Eigentum übertragen…");
+    await page.press("Eigentum übertragen…");
+    expect(writes(page.calls)).toEqual([]);
+    expect(page.text()).toContain("Eigentum an Ben übertragen");
+    expect(page.text()).toContain("Ben wird Besitzer von Shop.");
+    expect(page.text()).toContain(
+      "Du wirst Bearbeiter. Ben kann dich wieder zum Besitzer machen.",
+    );
+    expect(page.text()).toContain(
+      "Kosten für bezahlte Abrufe zählen ab jetzt auf Ben.",
+    );
+    expect(page.text()).toContain(
+      "Deine Verbindungen zu Google, Bing und Analytics werden gelöst.",
+    );
+    await page.press("Eigentum übertragen");
+    expect(writes(page.calls)).toEqual([
+      {
+        url: `${BASE}/transfer`,
+        method: "POST",
+        body: { memberCuid: "m-Ben" },
+      },
+    ]);
+    expect(page.toast.success).toHaveBeenCalledWith(
+      "Ben ist jetzt Besitzer. Du bist Bearbeiter.",
+    );
+  });
+
+  it.each(["editor", "viewer"] as const)(
+    "gives the %s no way to hand the property over",
+    async (role) => {
+      const page = await mountMembers(role);
+      expect(page.labels()).not.toContain("Eigentum übertragen…");
+    },
+  );
+
+  it("says so when somebody else was faster", async () => {
+    const page = await mountMembers("owner", (call) => {
+      if (call.url === `${BASE}/transfer`) {
+        throw Object.assign(new Error("conflict"), {
+          statusCode: 409,
+          data: { data: { code: "owner_changed" } },
+        });
+      }
+      return {};
+    });
+    await page.press("Eigentum übertragen…");
+    await page.press("Eigentum übertragen");
+    expect(page.toast.error).toHaveBeenCalledWith(
+      "Die Property hat inzwischen einen anderen Besitzer.",
     );
   });
 
