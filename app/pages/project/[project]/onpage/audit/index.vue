@@ -33,6 +33,7 @@ import type {
 definePageMeta({ middleware: "auth", layout: "app", title: "Site-Audit" });
 
 const route = useRoute();
+const router = useRouter();
 const { t } = useI18n();
 const localePath = useLocalePath();
 const labels = useRhListLabels();
@@ -272,6 +273,15 @@ const scheduleSummary = computed(() => {
 });
 
 const drawer = ref(false);
+/* `?start=1` comes from a button elsewhere that starts an audit. Opened after
+   mounting, so the server renders the page without it. */
+onMounted(() => {
+  if (route.query.start !== "1") return;
+  drawer.value = true;
+  /* Dropped from the address, so a reload does not open it again. */
+  const { start: _, ...query } = route.query;
+  router.replace({ query });
+});
 const started = (run: AuditRunDto) => navigateTo(runPath(run.cuid));
 const scheduleSaved = (saved: AuditScheduleDto) => {
   scheduled.data.value = { schedule: saved };

@@ -10,6 +10,7 @@ describe("OnPage Übersicht", () => {
     const order = [
       "<RhPageHeader",
       "<RhKpiStrip",
+      "<AppOnpageLighthouse",
       "Aufschlüsselung",
       'title="Seiten ohne Status 200"',
       'title="Core Web Vitals"',
