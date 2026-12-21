@@ -628,6 +628,13 @@ export default {
     propertiesLoading: "Loading properties …",
     propertiesFailed: "Could not be loaded.",
   },
+  access: {
+    role: { owner: "Owner", editor: "Editor", viewer: "Viewer" },
+    lockedEditor: "You need the Editor role for this.",
+    lockedSpend: "This costs money. Only an editor or the owner can do it.",
+    lockedOwner: "Only the owner can do this.",
+    youAre: "Your role: {role}.",
+  },
   settingsNav: {
     analytics: "Analytics",
     indexnow: "IndexNow",
