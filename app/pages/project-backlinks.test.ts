@@ -829,7 +829,12 @@ describe("backlinks page", () => {
     await page.press("Gesamter Zeitraum");
 
     expect(page.posts("reopen")[0]!.body).toMatchObject({ fullHistory: true });
-    expect(findAll(page.root, (n) => n.tag === "rect")).not.toHaveLength(0);
+    expect(
+      findAll(
+        page.root,
+        (n) => n.tag === "path" && n.props.fill === "var(--orange)",
+      ),
+    ).not.toHaveLength(0);
     /* The amount paid for this search stays in the head. */
     expect(page.text()).toContain("Gerade geladen · 0,05 $");
   });

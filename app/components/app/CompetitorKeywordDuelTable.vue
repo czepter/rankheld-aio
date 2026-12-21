@@ -194,12 +194,12 @@ function barText(row: (typeof tableRows.value)[number]) {
                 >
                   <span
                     v-if="row.bar.side === 'left'"
-                    class="absolute inset-y-0 right-1/2 rounded-full bg-orange"
+                    class="absolute inset-y-0 right-1/2 rounded-l-full bg-orange"
                     :style="{ width: `${row.bar.width / 2}%` }"
                   />
                   <span
                     v-else-if="row.bar.side === 'right'"
-                    class="absolute inset-y-0 left-1/2 rounded-full bg-blue"
+                    class="absolute inset-y-0 left-1/2 rounded-r-full bg-blue"
                     :style="{ width: `${row.bar.width / 2}%` }"
                   />
                 </span>

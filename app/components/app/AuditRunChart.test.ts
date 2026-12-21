@@ -138,7 +138,7 @@ describe("AuditRunChart", () => {
         },
       ),
     );
-    expect(html.match(/<rect/g)).toHaveLength(3);
+    expect(html.match(/<path/g)).toHaveLength(3);
     expect(circles(html)).toBe(0);
     expect(html).toContain("m, 01.12.: 3");
   });

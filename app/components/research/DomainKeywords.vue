@@ -131,7 +131,7 @@ const HEAD = "px-3.5 py-3 font-normal whitespace-nowrap";
               <span class="block w-[88px]" aria-hidden="true">
                 <span
                   v-if="share(row.estimatedTraffic)"
-                  class="block h-1.5 rounded-full bg-blue"
+                  class="block h-1.5 rounded-r-full bg-blue"
                   :style="{ width: `${share(row.estimatedTraffic)}%` }"
                 />
               </span>
