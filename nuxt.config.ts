@@ -76,6 +76,7 @@ export default defineNuxtConfig({
     "**/*.characterization.itest.ts",
   ],
   routeRules: {
+    "/mcp": mcpRouteSecurity,
     "/api/mcp": mcpRouteSecurity,
     "/api/mcp/**": mcpRouteSecurity,
     "/api/oauth/**": mcpRouteSecurity,
