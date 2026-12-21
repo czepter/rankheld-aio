@@ -289,9 +289,15 @@ const pickedLabel = computed(
         <p class="text-[15px] text-fg">
           {{ t("analyticsUi.card.notConnected") }}
         </p>
-        <Button as="a" size="sm" class="mt-3" :href="settingsPath">
-          {{ t("analyticsUi.common.connect") }}
-        </Button>
+        <AppCapabilityGate
+          capability="google.connect"
+          :label="t('analyticsUi.common.connect')"
+          class="mt-3"
+        >
+          <Button as="a" size="sm" class="mt-3" :href="settingsPath">
+            {{ t("analyticsUi.common.connect") }}
+          </Button>
+        </AppCapabilityGate>
       </RhCard>
       <template v-else>
         <div
@@ -301,9 +307,11 @@ const pickedLabel = computed(
           <p class="text-sm text-amber">
             {{ t("analyticsUi.connected.expired") }}.
           </p>
-          <NuxtLink :to="settingsPath" class="rh-link text-sm">
-            {{ t("analyticsUi.connected.reconnect") }}
-          </NuxtLink>
+          <AppCapabilityGate capability="google.connect">
+            <NuxtLink :to="settingsPath" class="rh-link text-sm">
+              {{ t("analyticsUi.connected.reconnect") }}
+            </NuxtLink>
+          </AppCapabilityGate>
         </div>
 
         <RhCard v-if="!filled">

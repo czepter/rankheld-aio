@@ -334,9 +334,15 @@ function saveCap() {
       <p v-if="keyError" class="mt-3 text-sm text-destructive" role="alert">
         {{ keyError }}
       </p>
-      <Button class="mt-4" :loading="keyPending" @click="createKey">
-        {{ t("indexnow.ui.createKey") }}
-      </Button>
+      <AppCapabilityGate
+        capability="project.write"
+        :label="t('indexnow.ui.createKey')"
+        class="mt-4"
+      >
+        <Button class="mt-4" :loading="keyPending" @click="createKey">
+          {{ t("indexnow.ui.createKey") }}
+        </Button>
+      </AppCapabilityGate>
     </RhCard>
 
     <template v-else>
@@ -415,78 +421,106 @@ function saveCap() {
             <p class="mt-1 text-sm text-fg-2">
               {{ t("indexnow.ui.redirectNote") }}
             </p>
-            <Button
-              size="sm"
+            <AppCapabilityGate
+              capability="project.write"
+              :label="t('indexnow.ui.stepCheck')"
               class="mt-3"
-              :loading="keyPending"
-              @click="verify"
             >
-              {{
-                checkedOnce
-                  ? t("indexnow.ui.checkAgain")
-                  : t("indexnow.ui.stepCheck")
-              }}
-            </Button>
+              <Button
+                size="sm"
+                class="mt-3"
+                :loading="keyPending"
+                @click="verify"
+              >
+                {{
+                  checkedOnce
+                    ? t("indexnow.ui.checkAgain")
+                    : t("indexnow.ui.stepCheck")
+                }}
+              </Button>
+            </AppCapabilityGate>
           </li>
         </ol>
       </RhCard>
 
       <RhCard :title="t('indexnow.ui.sendUrls')">
         <template #actions>
-          <RhSegmented
-            v-model="mode"
-            :label="t('indexnow.ui.sendMode')"
-            :options="[
-              { value: 'paste', label: t('indexnow.ui.paste') },
-              {
-                value: 'sitemap',
-                label: t('indexnow.ui.sitemap', { count: sitemapCount }),
-              },
-            ]"
-          />
+          <AppCapabilityGate capability="project.write">
+            <RhSegmented
+              v-model="mode"
+              :label="t('indexnow.ui.sendMode')"
+              :options="[
+                { value: 'paste', label: t('indexnow.ui.paste') },
+                {
+                  value: 'sitemap',
+                  label: t('indexnow.ui.sitemap', { count: sitemapCount }),
+                },
+              ]"
+            />
+          </AppCapabilityGate>
         </template>
 
-        <div v-if="mode === 'paste'" class="mt-4">
-          <label class="grid gap-1.5 text-sm text-fg">
-            {{ t("indexnow.ui.pasteLabel") }}
-            <textarea
-              v-model="text"
-              rows="5"
-              class="w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-[13px] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              spellcheck="false"
-            />
-          </label>
-        </div>
-        <div v-else class="mt-4 space-y-1 text-sm">
-          <p class="text-fg">
-            {{
-              t("indexnow.ui.sitemapPending", {
-                new: formatCount(data.pending.new, locale),
-                changed: formatCount(data.pending.changed, locale),
-              })
-            }}
-          </p>
-          <p v-if="!data.pending.sitemapHasLastmod" class="text-fg-2">
-            {{ t("indexnow.noLastmod") }}
-          </p>
-        </div>
+        <!-- Without the right to send, only what the sitemaps hold is left. -->
+        <AppCapabilityGate capability="project.write">
+          <div v-if="mode === 'paste'" class="mt-4">
+            <label class="grid gap-1.5 text-sm text-fg">
+              {{ t("indexnow.ui.pasteLabel") }}
+              <textarea
+                v-model="text"
+                rows="5"
+                class="w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-[13px] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                spellcheck="false"
+              />
+            </label>
+          </div>
+          <div v-else class="mt-4 space-y-1 text-sm">
+            <p class="text-fg">
+              {{
+                t("indexnow.ui.sitemapPending", {
+                  new: formatCount(data.pending.new, locale),
+                  changed: formatCount(data.pending.changed, locale),
+                })
+              }}
+            </p>
+            <p v-if="!data.pending.sitemapHasLastmod" class="text-fg-2">
+              {{ t("indexnow.noLastmod") }}
+            </p>
+          </div>
+          <template #locked>
+            <div class="mt-4 space-y-1 text-sm">
+              <p class="text-fg">
+                {{
+                  t("indexnow.ui.sitemapPending", {
+                    new: formatCount(data.pending.new, locale),
+                    changed: formatCount(data.pending.changed, locale),
+                  })
+                }}
+              </p>
+              <p v-if="!data.pending.sitemapHasLastmod" class="text-fg-2">
+                {{ t("indexnow.noLastmod") }}
+              </p>
+            </div>
+          </template>
+        </AppCapabilityGate>
 
         <div class="mt-2 flex flex-wrap justify-between gap-2 text-[13px]">
           <p class="text-fg-2">
             {{ t("indexnow.ui.hostsOnly", { host: bareHost }) }}
           </p>
-          <p
-            v-if="mode === 'paste'"
-            class="tabular-nums"
-            :class="tooMany ? 'text-destructive' : 'text-fg-2'"
-          >
-            {{
-              t("indexnow.ui.counter", {
-                count: formatCount(lines.length, locale),
-                max: formatCount(max, locale),
-              })
-            }}
-          </p>
+          <AppCapabilityGate capability="project.write">
+            <p
+              v-if="mode === 'paste'"
+              class="tabular-nums"
+              :class="tooMany ? 'text-destructive' : 'text-fg-2'"
+            >
+              {{
+                t("indexnow.ui.counter", {
+                  count: formatCount(lines.length, locale),
+                  max: formatCount(max, locale),
+                })
+              }}
+            </p>
+          </AppCapabilityGate>
         </div>
         <div v-if="tooMany" class="mt-2 flex flex-wrap items-center gap-3">
           <p class="text-sm text-destructive" role="alert">
@@ -498,9 +532,11 @@ function saveCap() {
         </div>
 
         <div class="mt-4 flex flex-wrap items-center gap-3">
-          <Button :disabled="!canSend" :loading="sending" @click="send">
-            {{ t("indexnow.ui.send") }}
-          </Button>
+          <AppCapabilityGate capability="project.write">
+            <Button :disabled="!canSend" :loading="sending" @click="send">
+              {{ t("indexnow.ui.send") }}
+            </Button>
+          </AppCapabilityGate>
           <p v-if="!verified" class="text-sm text-fg-2">
             {{ t("indexnow.notConfirmed") }}
           </p>
@@ -562,43 +598,47 @@ function saveCap() {
           </template>
         </div>
         <!-- RANKH-64: the card says which engines take part. -->
-        <p class="mt-3 text-[13px] text-fg-2">{{ t("indexnow.googleNote") }}</p>
+        <p class="mt-3 text-[13px] text-fg-2">
+          {{ t("indexnow.googleNote") }}
+        </p>
       </RhCard>
 
       <RhCard>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <span id="indexnow-auto" class="text-[15px] font-medium text-fg">
-            {{ t("indexnow.ui.autoSend") }}
-          </span>
-          <div class="flex flex-wrap items-center gap-3 text-sm text-fg-2">
-            <label class="flex items-center gap-2">
-              {{ t("indexnow.ui.atMost") }}
-              <Input
-                v-model="cap"
-                type="number"
-                min="1"
-                max="10000"
-                class="w-24"
-                @change="saveCap"
+        <AppReadOnlyFields capability="project.write">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <span id="indexnow-auto" class="text-[15px] font-medium text-fg">
+              {{ t("indexnow.ui.autoSend") }}
+            </span>
+            <div class="flex flex-wrap items-center gap-3 text-sm text-fg-2">
+              <label class="flex items-center gap-2">
+                {{ t("indexnow.ui.atMost") }}
+                <Input
+                  v-model="cap"
+                  type="number"
+                  min="1"
+                  max="10000"
+                  class="w-24"
+                  @change="saveCap"
+                />
+                {{ t("indexnow.ui.perDay") }}
+              </label>
+              <Switch
+                :model-value="data.settings.autoSubmit"
+                aria-labelledby="indexnow-auto"
+                @update:model-value="
+                  (value: boolean) => save({ autoSubmit: value })
+                "
               />
-              {{ t("indexnow.ui.perDay") }}
-            </label>
-            <Switch
-              :model-value="data.settings.autoSubmit"
-              aria-labelledby="indexnow-auto"
-              @update:model-value="
-                (value: boolean) => save({ autoSubmit: value })
-              "
-            />
+            </div>
           </div>
-        </div>
-        <p
-          v-if="settingsError"
-          class="mt-2 text-sm text-destructive"
-          role="alert"
-        >
-          {{ settingsError }}
-        </p>
+          <p
+            v-if="settingsError"
+            class="mt-2 text-sm text-destructive"
+            role="alert"
+          >
+            {{ settingsError }}
+          </p>
+        </AppReadOnlyFields>
       </RhCard>
 
       <section>
@@ -606,18 +646,20 @@ function saveCap() {
           <h3 class="text-[17px] font-medium text-fg">
             {{ t("indexnow.ui.keyAndFile") }}
           </h3>
-          <button
-            type="button"
-            class="rh-link cursor-pointer text-[14.5px]"
-            :disabled="keyPending"
-            @click="verify"
-          >
-            {{
-              keyPending
-                ? t("indexnow.ui.checking")
-                : t("indexnow.ui.checkAgain")
-            }}
-          </button>
+          <AppCapabilityGate capability="project.write">
+            <button
+              type="button"
+              class="rh-link cursor-pointer text-[14.5px]"
+              :disabled="keyPending"
+              @click="verify"
+            >
+              {{
+                keyPending
+                  ? t("indexnow.ui.checking")
+                  : t("indexnow.ui.checkAgain")
+              }}
+            </button>
+          </AppCapabilityGate>
         </div>
         <RhCard>
           <p v-if="keyError" class="text-sm text-destructive" role="alert">

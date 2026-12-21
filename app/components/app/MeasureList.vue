@@ -83,14 +83,21 @@ const path = (measure: MeasureDto) =>
           "
         >
           <div class="grid items-center gap-x-4 px-5 py-3" :class="gridColumns">
-            <AppMeasureTick
+            <AppCapabilityGate
               v-if="tickable(measure)"
-              class="relative z-10"
-              :done="measure.status === 'done'"
-              :label="$t('measures.list.tick', { title: measure.title })"
-              :disabled="busyIds.includes(measure.id)"
-              @toggle="emit('tick', measure)"
-            />
+              capability="project.write"
+            >
+              <AppMeasureTick
+                class="relative z-10"
+                :done="measure.status === 'done'"
+                :label="$t('measures.list.tick', { title: measure.title })"
+                :disabled="busyIds.includes(measure.id)"
+                @toggle="emit('tick', measure)"
+              />
+              <template #locked>
+                <span class="size-6" aria-hidden="true" />
+              </template>
+            </AppCapabilityGate>
             <span v-else class="size-6" aria-hidden="true" />
             <span class="min-w-0">
               <button

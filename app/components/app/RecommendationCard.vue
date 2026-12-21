@@ -352,12 +352,14 @@ const chipTone = {
             class="text-[13.5px] text-fg-2"
           >
             {{ t("recommendations.audit.none") }}
-            <NuxtLink
-              :to="localePath(`/project/${projectId}/onpage/audit`)"
-              class="rh-link"
-            >
-              {{ t("recommendations.audit.start") }}
-            </NuxtLink>
+            <AppCapabilityGate capability="project.write">
+              <NuxtLink
+                :to="localePath(`/project/${projectId}/onpage/audit`)"
+                class="rh-link"
+              >
+                {{ t("recommendations.audit.start") }}
+              </NuxtLink>
+            </AppCapabilityGate>
           </p>
           <p
             v-else-if="signals.audit.status === 'not_fetched'"
@@ -501,13 +503,18 @@ const chipTone = {
                 "
                 class="mt-2"
               >
-                <AppTrackKeywordDialog
-                  :project-id="projectId"
-                  :initial-keywords="[signals.serp.keyword]"
-                  :trigger-label="t('recommendations.step.trackNow')"
-                  trigger-variant="secondary"
-                  @tracked="emit('tracked')"
-                />
+                <AppCapabilityGate
+                  capability="project.spend"
+                  :label="t('recommendations.step.trackNow')"
+                >
+                  <AppTrackKeywordDialog
+                    :project-id="projectId"
+                    :initial-keywords="[signals.serp.keyword]"
+                    :trigger-label="t('recommendations.step.trackNow')"
+                    trigger-variant="secondary"
+                    @tracked="emit('tracked')"
+                  />
+                </AppCapabilityGate>
               </div>
             </div>
             <span

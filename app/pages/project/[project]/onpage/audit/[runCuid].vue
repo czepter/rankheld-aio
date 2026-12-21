@@ -300,18 +300,23 @@ const tabClass = (current: boolean) =>
         :description="sentence"
       >
         <template #actions>
-          <RhButton
+          <AppCapabilityGate
             v-if="active"
-            variant="secondary"
-            :disabled="busy || !!run.cancelRequestedAt"
-            @click="cancel"
+            capability="project.write"
+            :label="$t('detail.common.cancel')"
           >
-            {{
-              run.cancelRequestedAt
-                ? $t("audit.run.cancelling")
-                : $t("detail.common.cancel")
-            }}
-          </RhButton>
+            <RhButton
+              variant="secondary"
+              :disabled="busy || !!run.cancelRequestedAt"
+              @click="cancel"
+            >
+              {{
+                run.cancelRequestedAt
+                  ? $t("audit.run.cancelling")
+                  : $t("detail.common.cancel")
+              }}
+            </RhButton>
+          </AppCapabilityGate>
           <template v-else>
             <DropdownMenu
               v-if="
@@ -359,15 +364,22 @@ const tabClass = (current: boolean) =>
               :selected="exportsPages ? selectedPages : selectedChecks"
               :total="exportsPages ? matchingPages : null"
             />
-            <RhButton :disabled="busy" @click="rerun">
-              <Icon name="lucide:play" class="size-4" aria-hidden="true" />
-              {{ $t("audit.run.rerun") }}
-            </RhButton>
-            <AppAuditRunMenu
-              :label="$t('audit.menu.label')"
-              :disabled="busy"
-              @remove="remove"
-            />
+            <AppCapabilityGate
+              capability="project.write"
+              :label="$t('audit.run.rerun')"
+            >
+              <RhButton :disabled="busy" @click="rerun">
+                <Icon name="lucide:play" class="size-4" aria-hidden="true" />
+                {{ $t("audit.run.rerun") }}
+              </RhButton>
+            </AppCapabilityGate>
+            <AppCapabilityGate capability="project.write">
+              <AppAuditRunMenu
+                :label="$t('audit.menu.label')"
+                :disabled="busy"
+                @remove="remove"
+              />
+            </AppCapabilityGate>
           </template>
         </template>
       </RhDetailHeader>

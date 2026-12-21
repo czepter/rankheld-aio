@@ -4,6 +4,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import AppPaidActionConfirm from "~/components/app/PaidActionConfirm.vue";
 import type { CostRow } from "~/composables/useMoney";
 import { usePaidAction, type CostConsent } from "~/composables/usePaidAction";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 import {
   emptyForm,
   formOf,
@@ -71,12 +72,18 @@ const { data: history, refresh: refreshHistory } = await useAsyncData(
     ),
   { default: () => ({ searches: [] as KeywordResearchSearchSummary[] }) },
 );
+const { can, ready } = useProjectCapabilities();
+/* The role has to be there before deciding whether to ask for suggestions. */
+await ready;
 const { data: suggestions } = await useAsyncData(
   `research-seeds:${projectId}`,
-  () =>
-    $fetch<{ seeds: SuggestedSeed[] }>(`${base}/research/keywords/seeds`, {
-      headers,
-    }),
+  async () =>
+    /* Suggestions only fill the paid search, and the route says so. */
+    can("project.spend")
+      ? $fetch<{ seeds: SuggestedSeed[] }>(`${base}/research/keywords/seeds`, {
+          headers,
+        })
+      : { seeds: [] as SuggestedSeed[] },
   { default: () => ({ seeds: [] as SuggestedSeed[] }) },
 );
 const { data: defaults } = await useAsyncData(
@@ -587,13 +594,17 @@ function markSerp(key: "isSaved" | "isTracked") {
           </p>
           <p class="text-[13.5px] text-fg-2">{{ expired.seeds.join(", ") }}</p>
         </div>
-        <RhButton
-          variant="secondary"
-          data-renew
-          @click="searchAgain(searchBody(formOf(expired)))"
+        <AppCapabilityGate
+          capability="project.spend"
+          :label="$t('research.keywords.older.renew')"
+          ><RhButton
+            variant="secondary"
+            data-renew
+            @click="searchAgain(searchBody(formOf(expired)))"
+          >
+            {{ $t("research.keywords.older.renew") }}
+          </RhButton></AppCapabilityGate
         >
-          {{ $t("research.keywords.older.renew") }}
-        </RhButton>
       </div>
       <AppPaidActionConfirm
         :action="again"
@@ -618,13 +629,17 @@ function markSerp(key: "isSaved" | "isTracked") {
               })
             }}
           </p>
-          <RhButton
-            variant="secondary"
-            data-renew
-            @click="searchAgain(view.body, true)"
+          <AppCapabilityGate
+            capability="project.spend"
+            :label="$t('research.keywords.older.renew')"
+            ><RhButton
+              variant="secondary"
+              data-renew
+              @click="searchAgain(view.body, true)"
+            >
+              {{ $t("research.keywords.older.renew") }}
+            </RhButton></AppCapabilityGate
           >
-            {{ $t("research.keywords.older.renew") }}
-          </RhButton>
         </div>
         <AppPaidActionConfirm
           v-if="againInOlder"
@@ -683,13 +698,17 @@ function markSerp(key: "isSaved" | "isTracked") {
             {{ $t("research.keywords.gap.local", { place: places.local }) }}
           </p>
         </div>
-        <RhButton
-          variant="secondary"
-          data-retry
-          @click="searchAgain(view.body)"
+        <AppCapabilityGate
+          capability="project.spend"
+          :label="$t('research.keywords.gap.retry')"
+          ><RhButton
+            variant="secondary"
+            data-retry
+            @click="searchAgain(view.body)"
+          >
+            {{ $t("research.keywords.gap.retry") }}
+          </RhButton></AppCapabilityGate
         >
-          {{ $t("research.keywords.gap.retry") }}
-        </RhButton>
       </div>
 
       <AppPaidActionConfirm
@@ -745,17 +764,21 @@ function markSerp(key: "isSaved" | "isTracked") {
       >
         <template #selection>
           <template v-if="selectedRows.length">
-            <span class="max-sm:hidden">
-              <AppSaveKeywordsPopover
-                :project-id="projectId"
-                :count="selectedRows.length"
-                :source="saveSource"
-                @saved="saved"
-              />
-            </span>
-            <RhButton class="max-sm:hidden" data-track @click="openTracking">
-              {{ $t("research.keywords.track.button") }}
-            </RhButton>
+            <AppCapabilityGate capability="project.write">
+              <span class="max-sm:hidden">
+                <AppSaveKeywordsPopover
+                  :project-id="projectId"
+                  :count="selectedRows.length"
+                  :source="saveSource"
+                  @saved="saved"
+                />
+              </span>
+            </AppCapabilityGate>
+            <AppCapabilityGate capability="project.spend">
+              <RhButton class="max-sm:hidden" data-track @click="openTracking">
+                {{ $t("research.keywords.track.button") }}
+              </RhButton>
+            </AppCapabilityGate>
           </template>
           <AppRouteExportMenu
             :project-id="projectId"
@@ -770,26 +793,27 @@ function markSerp(key: "isSaved" | "isTracked") {
       </AppResearchTable>
 
       <!-- On a phone the actions of a selection stay within reach. -->
-      <div
-        v-if="selectedRows.length"
-        class="sticky bottom-3 z-20 flex items-center gap-2 rounded-full border border-line bg-card px-4 py-2 shadow-md sm:hidden"
-        data-tray
+      <AppCapabilityGate v-if="selectedRows.length" capability="project.write"
+        ><div
+          class="sticky bottom-3 z-20 flex items-center gap-2 rounded-full border border-line bg-card px-4 py-2 shadow-md sm:hidden"
+          data-tray
+        >
+          <span class="mr-auto text-[13.5px] text-fg">{{
+            $t("research.keywords.selection.count", {
+              count: selectedRows.length,
+            })
+          }}</span>
+          <AppSaveKeywordsPopover
+            :project-id="projectId"
+            :count="selectedRows.length"
+            :source="saveSource"
+            @saved="saved"
+          />
+          <RhButton @click="openTracking">
+            {{ $t("research.keywords.track.button") }}
+          </RhButton>
+        </div></AppCapabilityGate
       >
-        <span class="mr-auto text-[13.5px] text-fg">{{
-          $t("research.keywords.selection.count", {
-            count: selectedRows.length,
-          })
-        }}</span>
-        <AppSaveKeywordsPopover
-          :project-id="projectId"
-          :count="selectedRows.length"
-          :source="saveSource"
-          @saved="saved"
-        />
-        <RhButton @click="openTracking">
-          {{ $t("research.keywords.track.button") }}
-        </RhButton>
-      </div>
     </template>
 
     <template v-else-if="!expired && !opening">

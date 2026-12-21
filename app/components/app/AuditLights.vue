@@ -275,22 +275,29 @@ const smallButton =
                   )
                 }}
               </RhChip>
-              <button
-                type="button"
-                :class="smallButton"
-                :disabled="adopting !== null"
-                @click="adopt(item(row.url))"
-              >
-                {{ $t("websiteCheck.list.adopt") }}
-              </button>
+              <AppCapabilityGate capability="project.write">
+                <button
+                  type="button"
+                  :class="smallButton"
+                  :disabled="adopting !== null"
+                  @click="adopt(item(row.url))"
+                >
+                  {{ $t("websiteCheck.list.adopt") }}
+                </button>
+              </AppCapabilityGate>
             </span>
-            <NuxtLink
+            <AppCapabilityGate
               v-else-if="item(row.url).pageId"
-              :to="pageLink(item(row.url).pageId!)"
-              :class="smallButton"
+              capability="project.write"
             >
-              {{ $t("websiteCheck.list.setKeyword") }}
-            </NuxtLink>
+              <NuxtLink
+                :to="pageLink(item(row.url).pageId!)"
+                :class="smallButton"
+              >
+                {{ $t("websiteCheck.list.setKeyword") }}
+              </NuxtLink>
+              <template #locked><span class="text-fg-3">–</span></template>
+            </AppCapabilityGate>
             <span v-else class="text-fg-3">–</span>
           </template>
           <template #cell-open="{ row }">
@@ -382,14 +389,20 @@ const smallButton =
           <p v-if="nextRunDay" class="mt-2 text-sm text-fg-2">
             {{ $t("audit.lights.nextRun", { date: nextRunDay }) }}
           </p>
-          <RhButton
+          <AppCapabilityGate
+            capability="project.write"
+            :label="$t('audit.start')"
             class="mt-4"
-            :disabled="startBlocked"
-            @click="emit('start')"
           >
-            <Icon name="lucide:play" class="size-4" aria-hidden="true" />
-            {{ $t("audit.start") }}
-          </RhButton>
+            <RhButton
+              class="mt-4"
+              :disabled="startBlocked"
+              @click="emit('start')"
+            >
+              <Icon name="lucide:play" class="size-4" aria-hidden="true" />
+              {{ $t("audit.start") }}
+            </RhButton>
+          </AppCapabilityGate>
         </RhCard>
         <AppWebsiteCheckStartpage :project-id="projectId" />
       </template>
@@ -402,14 +415,20 @@ const smallButton =
           <p class="mt-2 max-w-[640px] text-sm text-fg-2">
             {{ $t("audit.empty.text") }}
           </p>
-          <RhButton
+          <AppCapabilityGate
+            capability="project.write"
+            :label="$t('audit.empty.action')"
             class="mt-4"
-            :disabled="startBlocked"
-            @click="emit('start')"
           >
-            <Icon name="lucide:play" class="size-4" aria-hidden="true" />
-            {{ $t("audit.empty.action") }}
-          </RhButton>
+            <RhButton
+              class="mt-4"
+              :disabled="startBlocked"
+              @click="emit('start')"
+            >
+              <Icon name="lucide:play" class="size-4" aria-hidden="true" />
+              {{ $t("audit.empty.action") }}
+            </RhButton>
+          </AppCapabilityGate>
         </RhCard>
         <AppWebsiteCheckStartpage :project-id="projectId" />
       </template>

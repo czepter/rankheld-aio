@@ -32,6 +32,7 @@
     "db:dump": "node scripts/db-dump.mjs",
     "db:agent-role": "node scripts/db-create-agent-role.mjs",
     "db:test:reset": "node scripts/db-test-reset.mjs",
+    "db:seed-team-demo": "tsx scripts/seed-team-demo.ts",
     "prod:export": "node scripts/prod-export.mjs",
     "prod:import": "node scripts/prod-import.mjs",
     "serp:reprocess-raw": "tsx scripts/serp-reprocess-raw.ts",

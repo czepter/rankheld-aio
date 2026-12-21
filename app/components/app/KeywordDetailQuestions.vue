@@ -69,9 +69,14 @@ const fetchLink = computed(() => {
   <RhRowList
     v-if="questions.length > 0"
     :title="$t('serp.detail.questions.title')"
-    :link-to="stored ? undefined : fetchLink"
-    :link-label="$t('serp.detail.questions.fetch')"
   >
+    <template v-if="!stored" #actions>
+      <AppCapabilityGate capability="project.spend">
+        <NuxtLink :to="fetchLink" class="rh-link text-[14.5px]">
+          {{ $t("serp.detail.questions.fetch") }}
+        </NuxtLink>
+      </AppCapabilityGate>
+    </template>
     <ul class="divide-y divide-line-soft">
       <li v-for="item in questions" :key="item.question" class="py-2.5">
         <p class="text-sm text-fg">{{ item.question }}</p>

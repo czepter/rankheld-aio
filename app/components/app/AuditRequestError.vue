@@ -15,14 +15,16 @@ const localePath = useLocalePath();
 <template>
   <div class="text-sm text-red" role="alert">
     <p class="break-words">{{ $t(error.key, error.params) }}</p>
-    <p v-if="error.gscLink" class="mt-1.5">
-      <NuxtLink
-        :to="localePath(`/project/${projectId}/gsc-select`)"
-        class="rh-link"
-      >
-        {{ $t("audit.connectSearchConsole") }}
-      </NuxtLink>
-    </p>
+    <AppCapabilityGate v-if="error.gscLink" capability="google.connect">
+      <p class="mt-1.5">
+        <NuxtLink
+          :to="localePath(`/project/${projectId}/gsc-select`)"
+          class="rh-link"
+        >
+          {{ $t("audit.connectSearchConsole") }}
+        </NuxtLink>
+      </p>
+    </AppCapabilityGate>
     <p v-else-if="error.runActive && activeRunId" class="mt-1.5">
       <NuxtLink
         :to="localePath(`/project/${projectId}/onpage/audit/${activeRunId}`)"

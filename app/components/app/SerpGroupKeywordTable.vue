@@ -118,16 +118,25 @@ const rows = computed(() =>
           <td :class="PINNED_CELL_CLASS">
             <!-- Only a manual pin can be removed; a rule match would come
                  straight back. -->
-            <RhButton
+            <AppCapabilityGate
               v-if="row.groupIsManual"
-              variant="secondary"
-              class="disabled:cursor-default disabled:opacity-50 max-sm:!h-auto max-sm:min-h-[34px] max-sm:w-[112px] max-sm:justify-center max-sm:!px-2 max-sm:py-1 max-sm:text-center max-sm:leading-tight max-sm:!whitespace-normal"
-              :disabled="removing === row.id"
-              :aria-label="`${$t('serp.groups.detail.removeFromGroup')}: ${row.keyword}`"
-              @click="$emit('remove', row.id)"
+              capability="project.write"
             >
-              {{ $t("serp.groups.detail.removeFromGroup") }}
-            </RhButton>
+              <RhButton
+                variant="secondary"
+                class="disabled:cursor-default disabled:opacity-50 max-sm:!h-auto max-sm:min-h-[34px] max-sm:w-[112px] max-sm:justify-center max-sm:!px-2 max-sm:py-1 max-sm:text-center max-sm:leading-tight max-sm:!whitespace-normal"
+                :disabled="removing === row.id"
+                :aria-label="`${$t('serp.groups.detail.removeFromGroup')}: ${row.keyword}`"
+                @click="$emit('remove', row.id)"
+              >
+                {{ $t("serp.groups.detail.removeFromGroup") }}
+              </RhButton>
+              <template #locked>
+                <span class="text-[13px] text-fg-3">
+                  {{ $t("detail.group.chips.manual") }}
+                </span>
+              </template>
+            </AppCapabilityGate>
             <span v-else class="text-[13px] text-fg-3">
               {{ $t("serp.groups.detail.ruleBasedLabel") }}
             </span>

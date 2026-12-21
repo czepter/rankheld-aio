@@ -629,6 +629,14 @@ export default {
     propertiesFailed: "Could not be loaded.",
   },
   access: {
+    readOnlyChip: "Read only",
+    readOnlyTitle: "You are a viewer in {property}",
+    readOnlyText:
+      "You see everything and can export. Changes and paid lookups are locked. The owner can grant more: {owner}.",
+    viewOnly: "You can only look at this.",
+    notSet: "Not set",
+    toOverview: "To the overview",
+    refused: "Not done.",
     role: { owner: "Owner", editor: "Editor", viewer: "Viewer" },
     lockedEditor: "You need the Editor role for this.",
     lockedSpend: "This costs money. Only an editor or the owner can do it.",

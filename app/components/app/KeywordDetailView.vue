@@ -616,14 +616,16 @@ const canEditTargetPage = computed(
           :project-id="projectId"
           :tracked-id="page.trackedId.value"
         />
-        <RhButton
+        <AppCapabilityGate
           v-if="detail"
-          variant="secondary"
-          @click="trackingDialogOpen = true"
+          capability="project.write"
+          :label="$t('serp.detail.trackingButton')"
         >
-          <Icon name="lucide:settings" class="size-4" aria-hidden="true" />
-          {{ $t("serp.detail.trackingButton") }}
-        </RhButton>
+          <RhButton variant="secondary" @click="trackingDialogOpen = true">
+            <Icon name="lucide:settings" class="size-4" aria-hidden="true" />
+            {{ $t("serp.detail.trackingButton") }}
+          </RhButton>
+        </AppCapabilityGate>
         <AppTrackKeywordDialog
           v-else-if="state === 'ready' && untracked && !synthetic"
           :project-id="projectId"
@@ -632,12 +634,17 @@ const canEditTargetPage = computed(
           trigger-variant="secondary"
           @tracked="onTracked"
         />
-        <AppDetailNoteAction
+        <AppCapabilityGate
           v-if="state === 'ready'"
-          :project-id="projectId"
-          :keywords="[title]"
-          @created="notes.refresh()"
-        />
+          capability="project.write"
+          :label="$t('detail.notes.add')"
+        >
+          <AppDetailNoteAction
+            :project-id="projectId"
+            :keywords="[title]"
+            @created="notes.refresh()"
+          />
+        </AppCapabilityGate>
       </template>
     </RhDetailHeader>
 

@@ -30,6 +30,8 @@ import {
   parseDomainInput,
   parseExcludedDomains,
 } from "~~/shared/utils/competitor-research";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
+import { lockedReasonKey } from "~/utils/locked-reason";
 import {
   DEFAULT_DISCOVERY_RESULT_TYPES,
   DISCOVERY_MAX_EXCLUDED_DOMAINS,
@@ -81,6 +83,7 @@ const headers = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
 const history = useResearchHistory(projectId, "competitors");
 const market = useResearchMarket(projectId);
 const marketOpen = ref(false);
+const { can } = useProjectCapabilities();
 const priceFacts = usePriceFacts();
 
 /* The project's own keyword lists, to start from. */
@@ -272,7 +275,7 @@ function refreshPreview() {
   preview.value = null;
   const ticket = ++previewTicket;
   const input = request.value;
-  if (!input) return;
+  if (!input || !can("project.spend")) return;
   previewTimer = setTimeout(async () => {
     try {
       const quote = await post<ResearchEstimate>(`${api}/estimate`, input);
@@ -328,6 +331,10 @@ async function open(cuid: string, params?: StoredParams) {
   }
   /* Nothing is stored any more: show the price of fetching it again. */
   panel.value = true;
+  if (!can("project.spend")) {
+    message.value = t(lockedReasonKey("project.spend"));
+    return;
+  }
   await nextTick();
   await searching.open();
 }
@@ -537,6 +544,12 @@ const TEXT_LINK =
     <template v-else>
       <RhCard>
         <form novalidate @submit.prevent="submit">
+          <!-- A disabled default button keeps Enter from submitting. -->
+          <AppCapabilityGate capability="project.spend">
+            <template #locked
+              ><button type="submit" disabled hidden
+            /></template>
+          </AppCapabilityGate>
           <template v-if="panel">
             <div class="flex flex-wrap justify-end gap-2">
               <ResearchRecentSearches
@@ -580,14 +593,18 @@ const TEXT_LINK =
               </template>
               <div class="flex flex-col gap-3">
                 <div class="flex justify-end">
-                  <button
-                    type="submit"
-                    :class="PRIMARY"
-                    :disabled="!request || searching.phase === 'running'"
-                    data-search-submit
+                  <AppCapabilityGate
+                    capability="project.spend"
+                    :label="submitLabel"
+                    ><button
+                      type="submit"
+                      :class="PRIMARY"
+                      :disabled="!request || searching.phase === 'running'"
+                      data-search-submit
+                    >
+                      {{ submitLabel }}
+                    </button></AppCapabilityGate
                   >
-                    {{ submitLabel }}
-                  </button>
                 </div>
                 <AppPaidActionConfirm
                   :action="searching"
@@ -675,14 +692,18 @@ const TEXT_LINK =
                   @open="openEntry"
                   @remove="history.remove"
                 />
-                <button
-                  type="submit"
-                  :class="PRIMARY"
-                  :disabled="!request || searching.phase === 'running'"
-                  data-search-submit
+                <AppCapabilityGate
+                  capability="project.spend"
+                  :label="submitLabel"
+                  ><button
+                    type="submit"
+                    :class="PRIMARY"
+                    :disabled="!request || searching.phase === 'running'"
+                    data-search-submit
+                  >
+                    {{ submitLabel }}
+                  </button></AppCapabilityGate
                 >
-                  {{ submitLabel }}
-                </button>
               </div>
             </div>
             <AppPaidActionConfirm
@@ -720,9 +741,13 @@ const TEXT_LINK =
             })
           "
         >
-          <button type="button" :class="GHOST" data-refetch @click="refetch">
-            {{ t("research.shared.refetch") }}
-          </button>
+          <AppCapabilityGate
+            capability="project.spend"
+            :label="t('research.shared.refetch')"
+            ><button type="button" :class="GHOST" data-refetch @click="refetch">
+              {{ t("research.shared.refetch") }}
+            </button></AppCapabilityGate
+          >
         </ResearchNotice>
 
         <ResearchStatePanel
@@ -760,18 +785,22 @@ const TEXT_LINK =
               @update:model-value="excluded = $event.join(', ')"
             />
             <div class="ml-auto flex items-center gap-3">
-              <span class="text-[13px] text-fg-3" aria-live="polite">
-                {{ t("research.shared.selected", { count: picked.length }) }}
-              </span>
-              <button
-                type="button"
-                class="inline-flex h-[30px] cursor-pointer items-center rounded-md bg-fg px-[11px] text-[13px] font-medium text-on-fg hover:bg-fg/90 disabled:cursor-default disabled:opacity-50"
-                :disabled="picked.length === 0 || adding"
-                data-add-selected
-                @click="add(picked)"
+              <AppCapabilityGate capability="project.write">
+                <span class="text-[13px] text-fg-3" aria-live="polite">
+                  {{ t("research.shared.selected", { count: picked.length }) }}
+                </span>
+              </AppCapabilityGate>
+              <AppCapabilityGate capability="project.write"
+                ><button
+                  type="button"
+                  class="inline-flex h-[30px] cursor-pointer items-center rounded-md bg-fg px-[11px] text-[13px] font-medium text-on-fg hover:bg-fg/90 disabled:cursor-default disabled:opacity-50"
+                  :disabled="picked.length === 0 || adding"
+                  data-add-selected
+                  @click="add(picked)"
+                >
+                  {{ t("research.competitors.addToBoard") }}
+                </button></AppCapabilityGate
               >
-                {{ t("research.competitors.addToBoard") }}
-              </button>
             </div>
           </div>
 

@@ -207,27 +207,40 @@ const rowClass =
       v-if="measure.status === 'suggested'"
       class="mt-5 flex flex-wrap items-center gap-2"
     >
-      <RhButton @click="emit('status', 'planned')">
-        {{ $t("measures.list.detail.accept") }}
-      </RhButton>
-      <RhButton variant="secondary" @click="emit('status', 'dismissed')">
-        {{ $t("measures.list.detail.dismiss") }}
-      </RhButton>
+      <AppCapabilityGate
+        capability="project.write"
+        :label="$t('measures.list.detail.accept')"
+      >
+        <RhButton @click="emit('status', 'planned')">
+          {{ $t("measures.list.detail.accept") }}
+        </RhButton>
+      </AppCapabilityGate>
+      <AppCapabilityGate capability="project.write">
+        <RhButton variant="secondary" @click="emit('status', 'dismissed')">
+          {{ $t("measures.list.detail.dismiss") }}
+        </RhButton>
+      </AppCapabilityGate>
     </div>
     <div v-else class="mt-5 flex flex-wrap items-center justify-between gap-2">
-      <RhSegmented
-        :model-value="segment"
-        :options="segments"
-        :label="$t('measures.list.detail.status')"
-        @update:model-value="emit('status', $event as EditableMeasureStatus)"
-      />
-      <RhButton
+      <AppCapabilityGate capability="project.write">
+        <RhSegmented
+          :model-value="segment"
+          :options="segments"
+          :label="$t('measures.list.detail.status')"
+          @update:model-value="emit('status', $event as EditableMeasureStatus)"
+        />
+        <template #locked>
+          <AppMeasureStatusChip :status="measure.status" />
+        </template>
+      </AppCapabilityGate>
+      <AppCapabilityGate
         v-if="measure.status !== 'dismissed'"
-        variant="secondary"
-        @click="emit('status', 'dismissed')"
+        capability="project.write"
       >
-        {{ $t("measures.list.detail.dismiss") }}
-      </RhButton>
+        <RhButton variant="secondary" @click="emit('status', 'dismissed')">
+          {{ $t("measures.list.detail.dismiss") }}
+        </RhButton>
+      </AppCapabilityGate>
     </div>
 
     <div
@@ -236,44 +249,70 @@ const rowClass =
     >
       <div class="min-w-0">
         <p :class="sectionHeading">{{ $t("measures.list.detail.priority") }}</p>
-        <Select
-          :model-value="measure.priority ?? NONE"
-          @update:model-value="pickPriority"
-        >
-          <SelectTrigger
-            class="mt-2 h-[36px] w-full rounded-md border border-line bg-field px-3 text-sm text-fg shadow-none"
-            :aria-label="$t('measures.list.detail.priority')"
+        <AppCapabilityGate capability="project.write">
+          <Select
+            :model-value="measure.priority ?? NONE"
+            @update:model-value="pickPriority"
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start">
-            <SelectItem
-              v-for="option in priorities"
-              :key="option.value"
-              :value="option.value"
+            <SelectTrigger
+              class="mt-2 h-[36px] w-full rounded-md border border-line bg-field px-3 text-sm text-fg shadow-none"
+              :aria-label="$t('measures.list.detail.priority')"
             >
-              {{ option.label }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start">
+              <SelectItem
+                v-for="option in priorities"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <template #locked>
+            <p class="mt-2 text-sm text-fg">
+              {{
+                measure.priority
+                  ? $t(`measures.priority.${measure.priority}`)
+                  : "–"
+              }}
+            </p>
+          </template>
+        </AppCapabilityGate>
       </div>
-      <label v-if="measure.status === 'done'" class="block min-w-0">
-        <span :class="sectionHeading">{{
-          $t("measures.list.detail.doneOn")
-        }}</span>
-        <Input
-          :key="failures"
-          v-model="doneOnValue"
-          class="mt-2 [&_input]:h-[36px]"
-          type="date"
-          :min="MEASURE_MIN_DONE_ON"
-          :max="today"
-          :readonly="saving"
-          @change="typedDoneOn"
-          @blur="leaveDoneOn"
-          @keydown.enter="leaveDoneOn"
-        />
-      </label>
+      <AppCapabilityGate
+        v-if="measure.status === 'done'"
+        capability="project.write"
+      >
+        <label class="block min-w-0">
+          <span :class="sectionHeading">{{
+            $t("measures.list.detail.doneOn")
+          }}</span>
+          <Input
+            :key="failures"
+            v-model="doneOnValue"
+            class="mt-2 [&_input]:h-[36px]"
+            type="date"
+            :min="MEASURE_MIN_DONE_ON"
+            :max="today"
+            :readonly="saving"
+            @change="typedDoneOn"
+            @blur="leaveDoneOn"
+            @keydown.enter="leaveDoneOn"
+          />
+        </label>
+        <template #locked>
+          <div class="min-w-0">
+            <p :class="sectionHeading">
+              {{ $t("measures.list.detail.doneOn") }}
+            </p>
+            <p class="mt-2 text-sm text-fg">
+              {{ measure.doneOn ? formatIsoDay(measure.doneOn, locale) : "–" }}
+            </p>
+          </div>
+        </template>
+      </AppCapabilityGate>
     </div>
 
     <section v-if="effect" class="mt-6">
@@ -416,8 +455,14 @@ const rowClass =
       </ol>
     </section>
 
-    <RhButton class="mt-5" variant="secondary" @click="emit('edit')">
-      {{ $t("measures.list.detail.edit") }}
-    </RhButton>
+    <AppCapabilityGate
+      capability="project.write"
+      :label="$t('measures.list.detail.edit')"
+      class="mt-5"
+    >
+      <RhButton class="mt-5" variant="secondary" @click="emit('edit')">
+        {{ $t("measures.list.detail.edit") }}
+      </RhButton>
+    </AppCapabilityGate>
   </div>
 </template>

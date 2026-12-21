@@ -91,19 +91,20 @@ async function track(query: string) {
                     position: row.tracked.position,
                   })
             }}</span>
-            <button
-              v-else
-              type="button"
-              class="cursor-pointer text-blue-ink hover:underline disabled:cursor-default disabled:text-fg-3 disabled:no-underline"
-              :disabled="busy || !!add.paid.blocked"
-              @click="track(row.query)"
-            >
-              {{
-                selected === row.query && add.paid.phase === "running"
-                  ? t("serp.detail.relatedSearches.tracking")
-                  : t("serp.detail.relatedSearches.track")
-              }}
-            </button>
+            <AppCapabilityGate v-else capability="project.spend">
+              <button
+                type="button"
+                class="cursor-pointer text-blue-ink hover:underline disabled:cursor-default disabled:text-fg-3 disabled:no-underline"
+                :disabled="busy || !!add.paid.blocked"
+                @click="track(row.query)"
+              >
+                {{
+                  selected === row.query && add.paid.phase === "running"
+                    ? t("serp.detail.relatedSearches.tracking")
+                    : t("serp.detail.relatedSearches.track")
+                }}
+              </button>
+            </AppCapabilityGate>
           </dd>
         </div>
         <AppAddKeywordsConfirm

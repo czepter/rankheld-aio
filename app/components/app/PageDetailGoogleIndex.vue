@@ -256,21 +256,37 @@ const historyRows = computed(() => {
         class="flex flex-wrap items-center gap-x-3.5 gap-y-2 max-sm:basis-full"
       >
         <template v-if="connection.state === 'missing'">
-          <RhButton :to="settingsPath">
-            {{ $t("googleIndex.connect") }}
-          </RhButton>
+          <AppCapabilityGate
+            capability="google.connect"
+            :label="$t('googleIndex.connect')"
+          >
+            <RhButton :to="settingsPath">
+              {{ $t("googleIndex.connect") }}
+            </RhButton>
+          </AppCapabilityGate>
         </template>
         <template v-else>
-          <RhButton v-if="problemKey === 'reauth'" :to="settingsPath">
-            {{ $t("googleIndex.reconnect") }}
-          </RhButton>
-          <RhButton
-            v-else-if="canCheck"
-            :disabled="checking || spent || connection.state === 'unknown'"
-            @click="emit('check')"
+          <AppCapabilityGate
+            v-if="problemKey === 'reauth'"
+            capability="google.connect"
+            :label="$t('googleIndex.reconnect')"
           >
-            {{ buttonLabel }}
-          </RhButton>
+            <RhButton :to="settingsPath">
+              {{ $t("googleIndex.reconnect") }}
+            </RhButton>
+          </AppCapabilityGate>
+          <AppCapabilityGate
+            v-else-if="canCheck"
+            capability="project.write"
+            :label="buttonLabel"
+          >
+            <RhButton
+              :disabled="checking || spent || connection.state === 'unknown'"
+              @click="emit('check')"
+            >
+              {{ buttonLabel }}
+            </RhButton>
+          </AppCapabilityGate>
           <span v-if="quota" class="text-[13px] text-fg-2 tabular-nums">
             {{
               $t("urlInspection.quotaLine", {

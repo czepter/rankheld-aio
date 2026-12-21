@@ -98,12 +98,18 @@ function submitted(next: BingQuotaAnswer) {
     <BingConnectGate :project-id="projectId" class="mt-[30px]">
       <template v-if="usable">
         <BingQuotaCard :quota="quotaNow" :state="quotaState" />
-        <BingSubmitForm
+        <AppCapabilityGate
+          capability="project.write"
+          :label="$t('bing.submit.send')"
           class="mt-[22px]"
-          :project-id="projectId"
-          :quota="quotaNow"
-          @submitted="submitted"
-        />
+        >
+          <BingSubmitForm
+            class="mt-[22px]"
+            :project-id="projectId"
+            :quota="quotaNow"
+            @submitted="submitted"
+          />
+        </AppCapabilityGate>
       </template>
 
       <section :class="usable ? 'mt-10' : ''">

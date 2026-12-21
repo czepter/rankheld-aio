@@ -17,6 +17,7 @@ import { projectPagePath } from "~/utils/project-page-paths";
 import { emptyRowsText } from "~/utils/rh-list";
 import { keywordView } from "~/utils/serp-section";
 import { sectionState, type SectionState } from "~/utils/section-state";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 
 // AppPrototypeDataTable's DataRow (Record<string, TableCellValue>) only
 // covers string | number | null | string[] — narrower than the boolean and
@@ -50,6 +51,8 @@ const addKeywords = ref(
 const localePath = useLocalePath();
 const { t } = useI18n();
 const projectId = route.params.project as string;
+/* Selecting rows only leads to writes. */
+const { can } = useProjectCapabilities();
 
 const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
@@ -245,11 +248,15 @@ const hasCompetitors = computed(() =>
 );
 
 const keywordColumns = computed(() => [
-  {
-    key: "select",
-    label: "",
-    ariaLabel: t("serp.keywordsPage.columns.select"),
-  },
+  ...(can("project.write")
+    ? [
+        {
+          key: "select",
+          label: "",
+          ariaLabel: t("serp.keywordsPage.columns.select"),
+        },
+      ]
+    : []),
   {
     key: "keyword",
     label: t("serp.keywordsPage.columns.keyword"),
@@ -631,6 +638,7 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
         />
 
         <label
+          v-if="can('project.write')"
           class="flex w-fit items-center gap-1.5 text-xs text-muted-foreground"
         >
           <input

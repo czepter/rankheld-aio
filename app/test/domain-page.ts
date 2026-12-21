@@ -11,6 +11,7 @@ import * as spend from "../composables/useProjectSpend";
 import * as history from "../composables/useResearchHistory";
 import * as market from "../composables/useResearchMarket";
 import * as downloadFile from "../utils/download-file";
+import * as lockedReason from "../utils/locked-reason";
 import * as moneyUtil from "~~/shared/utils/money";
 import * as format from "../utils/prototype-format";
 import * as researchDomain from "../utils/research-domain";
@@ -47,6 +48,11 @@ const modules = {
   "~/composables/useResearchMarket": market,
   "~/components/ui/switch": { Switch: "Switch" },
   "~/utils/download-file": downloadFile,
+  "~/utils/locked-reason": lockedReason,
+  /* Teams switched off: everything is allowed. */
+  "~/composables/useProjectCapabilities": {
+    useProjectCapabilities: () => ({ can: () => true }),
+  },
   "~~/shared/utils/money": moneyUtil,
   "~/utils/prototype-format": format,
   "~/utils/research-domain": researchDomain,

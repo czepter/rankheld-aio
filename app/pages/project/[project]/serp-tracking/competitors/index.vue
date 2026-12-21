@@ -323,65 +323,70 @@ async function declineSuggestion(domain: string) {
             {{ suggestionCount }}
           </span>
         </Button>
-        <Dialog v-model:open="addDialogOpen">
-          <DialogTrigger as-child>
-            <Button>
-              <Icon name="lucide:plus" class="size-4" />
-              {{ $t("serp.competitors.addButton") }}
-            </Button>
-          </DialogTrigger>
-          <DialogContent :aria-describedby="undefined">
-            <DialogHeader>
-              <DialogTitle>{{
-                $t("serp.competitors.dialogTitle")
-              }}</DialogTitle>
-            </DialogHeader>
-            <div class="space-y-3">
-              <div class="space-y-1">
-                <label for="competitor-domain" class="text-xs font-medium">
-                  {{ $t("serp.competitors.domainLabel") }}
-                </label>
-                <input
-                  id="competitor-domain"
-                  v-model="domainInput"
-                  type="text"
-                  :placeholder="$t('serp.competitors.domainPlaceholder')"
-                  class="h-8 w-full rounded-sm border border-border bg-secondary px-3 text-sm"
-                />
-              </div>
-              <div class="space-y-1">
-                <label for="competitor-label" class="text-xs font-medium">
-                  {{ $t("serp.competitors.labelLabel") }}
-                </label>
-                <input
-                  id="competitor-label"
-                  v-model="labelInput"
-                  type="text"
-                  class="h-8 w-full rounded-sm border border-border bg-secondary px-3 text-sm"
-                />
-              </div>
-              <p v-if="errorMessage" class="text-xs text-destructive">
-                {{ errorMessage }}
-              </p>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" @click="addDialogOpen = false">
-                {{ $t("serp.competitors.cancel") }}
+        <AppCapabilityGate
+          capability="project.write"
+          :label="$t('serp.competitors.addButton')"
+        >
+          <Dialog v-model:open="addDialogOpen">
+            <DialogTrigger as-child>
+              <Button>
+                <Icon name="lucide:plus" class="size-4" />
+                {{ $t("serp.competitors.addButton") }}
               </Button>
-              <Button
-                variant="outline"
-                :disabled="submitting || !domainInput.trim()"
-                @click="addCompetitor(domainInput, labelInput || undefined)"
-              >
-                {{
-                  submitting
-                    ? $t("serp.competitors.submitting")
-                    : $t("serp.competitors.submit")
-                }}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+            </DialogTrigger>
+            <DialogContent :aria-describedby="undefined">
+              <DialogHeader>
+                <DialogTitle>{{
+                  $t("serp.competitors.dialogTitle")
+                }}</DialogTitle>
+              </DialogHeader>
+              <div class="space-y-3">
+                <div class="space-y-1">
+                  <label for="competitor-domain" class="text-xs font-medium">
+                    {{ $t("serp.competitors.domainLabel") }}
+                  </label>
+                  <input
+                    id="competitor-domain"
+                    v-model="domainInput"
+                    type="text"
+                    :placeholder="$t('serp.competitors.domainPlaceholder')"
+                    class="h-8 w-full rounded-sm border border-border bg-secondary px-3 text-sm"
+                  />
+                </div>
+                <div class="space-y-1">
+                  <label for="competitor-label" class="text-xs font-medium">
+                    {{ $t("serp.competitors.labelLabel") }}
+                  </label>
+                  <input
+                    id="competitor-label"
+                    v-model="labelInput"
+                    type="text"
+                    class="h-8 w-full rounded-sm border border-border bg-secondary px-3 text-sm"
+                  />
+                </div>
+                <p v-if="errorMessage" class="text-xs text-destructive">
+                  {{ errorMessage }}
+                </p>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" @click="addDialogOpen = false">
+                  {{ $t("serp.competitors.cancel") }}
+                </Button>
+                <Button
+                  variant="outline"
+                  :disabled="submitting || !domainInput.trim()"
+                  @click="addCompetitor(domainInput, labelInput || undefined)"
+                >
+                  {{
+                    submitting
+                      ? $t("serp.competitors.submitting")
+                      : $t("serp.competitors.submit")
+                  }}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </AppCapabilityGate>
       </template>
     </RhPageHeader>
 
@@ -469,13 +474,15 @@ async function declineSuggestion(domain: string) {
                 }}
               </span>
             </span>
-            <Button
-              variant="outline"
-              size="sm"
-              @click="addCompetitor(suggestion.domain)"
-            >
-              {{ $t("serp.competitors.suggestions.track") }}
-            </Button>
+            <AppCapabilityGate capability="project.write">
+              <Button
+                variant="outline"
+                size="sm"
+                @click="addCompetitor(suggestion.domain)"
+              >
+                {{ $t("serp.competitors.suggestions.track") }}
+              </Button>
+            </AppCapabilityGate>
           </li>
         </ul>
       </div>

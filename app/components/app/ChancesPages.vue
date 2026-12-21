@@ -169,12 +169,15 @@ const notComputed = computed(
       v-else-if="notConnected"
       :title="$t('chances.analyticsMissing')"
     >
-      <RhButton
+      <AppCapabilityGate
         v-if="data.analytics.configured"
-        :to="localePath(`${settings}/analytics`)"
+        capability="google.connect"
+        :label="$t('chances.connectAnalytics')"
       >
-        {{ $t("chances.connectAnalytics") }}
-      </RhButton>
+        <RhButton :to="localePath(`${settings}/analytics`)">
+          {{ $t("chances.connectAnalytics") }}
+        </RhButton>
+      </AppCapabilityGate>
       <NuxtLink
         class="rh-link text-sm"
         :to="localePath(`/project/${projectId}/search-console/opportunities`)"
@@ -200,9 +203,17 @@ const notComputed = computed(
             }}
           </template>
         </p>
-        <RhButton variant="secondary" :to="localePath(`${settings}/analytics`)">
-          {{ $t("chances.reauth.action") }}
-        </RhButton>
+        <AppCapabilityGate
+          capability="google.connect"
+          :label="$t('chances.reauth.action')"
+        >
+          <RhButton
+            variant="secondary"
+            :to="localePath(`${settings}/analytics`)"
+          >
+            {{ $t("chances.reauth.action") }}
+          </RhButton>
+        </AppCapabilityGate>
       </div>
 
       <AppChanceState v-if="notComputed" :title="$t('chances.firstRun')" />

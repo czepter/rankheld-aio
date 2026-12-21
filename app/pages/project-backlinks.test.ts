@@ -311,6 +311,10 @@ async function setup(
     "~/utils/backlinks-view": view,
     "~~/shared/utils/money": money,
     "~/utils/rh-chart": chart,
+    /* Teams switched off: everything is allowed. */
+    "~/composables/useProjectCapabilities": {
+      useProjectCapabilities: () => ({ can: () => true }),
+    },
     "~/composables/useBacklinkExport": exportComposable,
     "~/composables/useBacklinkOverview": overviewComposable,
     "~/composables/useBacklinkTable": tableComposable,

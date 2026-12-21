@@ -44,15 +44,24 @@ function tracked() {
 
 <template>
   <div class="flex flex-wrap items-center gap-2">
-    <RhButton data-track @click="trackOpen = true">
-      {{ $t("research.keywords.track.button") }}
-    </RhButton>
-    <AppSaveKeywordsPopover
+    <AppCapabilityGate
+      capability="project.spend"
+      :label="$t('research.keywords.track.button')"
       :project-id="projectId"
-      :count="1"
-      :source="items"
-      @saved="saved"
-    />
+      ><RhButton data-track @click="trackOpen = true">
+        {{ $t("research.keywords.track.button") }}
+      </RhButton></AppCapabilityGate
+    >
+    <AppCapabilityGate
+      capability="project.write"
+      :label="$t('research.keywords.save.button')"
+      :project-id="projectId"
+      ><AppSaveKeywordsPopover
+        :project-id="projectId"
+        :count="1"
+        :source="items"
+        @saved="saved"
+    /></AppCapabilityGate>
     <AppRouteExportMenu
       :project-id="projectId"
       path="exports/serp-preview"

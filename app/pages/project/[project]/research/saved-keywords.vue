@@ -486,17 +486,25 @@ const empty = emptyListState;
       <template #actions>
         <div class="flex flex-col items-end gap-2.5 max-sm:items-start">
           <div class="flex flex-wrap items-start justify-end gap-2">
-            <RhButton data-add @click="importOpen = true">
-              {{ $t("research.saved.add") }}
-            </RhButton>
-            <RhButton
-              variant="secondary"
-              :disabled="!list?.count || !!paid.blocked || running"
-              data-refresh
-              @click="paid.open()"
+            <AppCapabilityGate
+              capability="project.spend"
+              :label="$t('research.saved.add')"
+              ><RhButton data-add @click="importOpen = true">
+                {{ $t("research.saved.add") }}
+              </RhButton></AppCapabilityGate
             >
-              {{ $t("research.saved.refresh.button") }}
-            </RhButton>
+            <AppCapabilityGate
+              capability="project.spend"
+              :label="$t('research.saved.refresh.button')"
+              ><RhButton
+                variant="secondary"
+                :disabled="!list?.count || !!paid.blocked || running"
+                data-refresh
+                @click="paid.open()"
+              >
+                {{ $t("research.saved.refresh.button") }}
+              </RhButton></AppCapabilityGate
+            >
             <AppRouteExportMenu
               :project-id="projectId"
               path="saved-keywords/export"
@@ -592,9 +600,13 @@ const empty = emptyListState;
         <RhButton :to="localePath(`/project/${projectId}/research/keywords`)">
           {{ $t("research.saved.empty.research") }}
         </RhButton>
-        <RhButton variant="secondary" @click="importOpen = true">
-          {{ $t("research.saved.empty.import") }}
-        </RhButton>
+        <AppCapabilityGate
+          capability="project.spend"
+          :label="$t('research.saved.empty.import')"
+          ><RhButton variant="secondary" @click="importOpen = true">
+            {{ $t("research.saved.empty.import") }}
+          </RhButton></AppCapabilityGate
+        >
       </div>
     </div>
 
@@ -629,13 +641,15 @@ const empty = emptyListState;
           {{ $t("research.saved.untagged") }}
           <span class="opacity-60">{{ count(list.untagged) }}</span>
         </button>
-        <button
-          type="button"
-          class="ml-1 cursor-pointer text-[13.5px] text-blue-ink underline underline-offset-2"
-          @click="manageOpen = true"
+        <AppCapabilityGate capability="project.write"
+          ><button
+            type="button"
+            class="ml-1 cursor-pointer text-[13.5px] text-blue-ink underline underline-offset-2"
+            @click="manageOpen = true"
+          >
+            {{ $t("research.saved.tags.manage") }}
+          </button></AppCapabilityGate
         >
-          {{ $t("research.saved.tags.manage") }}
-        </button>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -832,13 +846,15 @@ const empty = emptyListState;
                     }}</span>
                   </td>
                   <td class="px-3 py-2.5 text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      class="cursor-pointer text-[13.5px] text-blue-ink underline underline-offset-2"
-                      @click="openSerp(row)"
+                    <AppCapabilityGate capability="project.spend"
+                      ><button
+                        type="button"
+                        class="cursor-pointer text-[13.5px] text-blue-ink underline underline-offset-2"
+                        @click="openSerp(row)"
+                      >
+                        {{ $t("research.keywords.viewSerp") }}
+                      </button></AppCapabilityGate
                     >
-                      {{ $t("research.keywords.viewSerp") }}
-                    </button>
                   </td>
                 </tr>
               </tbody>
@@ -865,33 +881,35 @@ const empty = emptyListState;
             count: count(selected.length),
           })
         }}</span>
-        <Popover>
-          <PopoverTrigger as-child>
-            <RhButton variant="secondary" :disabled="tooManyPicked">
-              {{ $t("research.saved.tags.button") }}
-            </RhButton>
-          </PopoverTrigger>
-          <PopoverContent side="top" class="w-72">
-            <AppTagPicker
-              :title="
-                t(
-                  'research.saved.tags.for',
-                  { count: selected.length },
-                  selected.length,
-                )
-              "
-              :tags="tags"
-              :checked="checkedTags"
-              :partial="partialTags"
-              :disabled="busy"
-              @toggle="
-                (id: number, on: boolean) =>
-                  changeTags(on ? { add: [id] } : { remove: [id] })
-              "
-              @create="(name: string) => changeTags({ add: [name] })"
-            />
-          </PopoverContent>
-        </Popover>
+        <AppCapabilityGate capability="project.write">
+          <Popover>
+            <PopoverTrigger as-child>
+              <RhButton variant="secondary" :disabled="tooManyPicked">
+                {{ $t("research.saved.tags.button") }}
+              </RhButton>
+            </PopoverTrigger>
+            <PopoverContent side="top" class="w-72">
+              <AppTagPicker
+                :title="
+                  t(
+                    'research.saved.tags.for',
+                    { count: selected.length },
+                    selected.length,
+                  )
+                "
+                :tags="tags"
+                :checked="checkedTags"
+                :partial="partialTags"
+                :disabled="busy"
+                @toggle="
+                  (id: number, on: boolean) =>
+                    changeTags(on ? { add: [id] } : { remove: [id] })
+                "
+                @create="(name: string) => changeTags({ add: [name] })"
+              />
+            </PopoverContent>
+          </Popover>
+        </AppCapabilityGate>
         <RhButton variant="secondary" data-copy @click="copy">
           {{ $t("research.saved.copy") }}
         </RhButton>
@@ -900,21 +918,25 @@ const empty = emptyListState;
           path="saved-keywords/export"
           :body="exportSelection"
         />
-        <RhButton
-          :disabled="!!paid.blocked || tooManyPicked"
-          data-track
-          @click="openTracking"
+        <AppCapabilityGate capability="project.spend"
+          ><RhButton
+            :disabled="!!paid.blocked || tooManyPicked"
+            data-track
+            @click="openTracking"
+          >
+            {{ $t("research.keywords.track.button") }}
+          </RhButton></AppCapabilityGate
         >
-          {{ $t("research.keywords.track.button") }}
-        </RhButton>
-        <RhButton
-          variant="secondary"
-          :disabled="tooManyPicked"
-          data-delete
-          @click="deleteOpen = true"
+        <AppCapabilityGate capability="project.write"
+          ><RhButton
+            variant="secondary"
+            :disabled="tooManyPicked"
+            data-delete
+            @click="deleteOpen = true"
+          >
+            {{ $t("research.saved.delete.confirm") }}
+          </RhButton></AppCapabilityGate
         >
-          {{ $t("research.saved.delete.confirm") }}
-        </RhButton>
         <button
           type="button"
           class="grid size-8 cursor-pointer place-items-center rounded-md bg-raised text-fg"

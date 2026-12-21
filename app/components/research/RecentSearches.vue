@@ -76,17 +76,22 @@ function pick(search: ResearchSearchSummary) {
               entry.when
             }}</span>
           </button>
-          <button
-            type="button"
-            class="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 hover:bg-btn-hover hover:text-fg"
-            :aria-label="
-              t('research.shared.removeEntry', { name: entry.title })
-            "
-            data-recent-remove
-            @click="emit('remove', entry.search.cuid)"
-          >
-            <Icon name="lucide:x" class="size-3.5" aria-hidden="true" />
-          </button>
+          <AppCapabilityGate capability="project.write"
+            ><button
+              type="button"
+              class="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 hover:bg-btn-hover hover:text-fg"
+              :aria-label="
+                t('research.shared.removeEntry', { name: entry.title })
+              "
+              data-recent-remove
+              @click="emit('remove', entry.search.cuid)"
+            >
+              <Icon
+                name="lucide:x"
+                class="size-3.5"
+                aria-hidden="true"
+              /></button
+          ></AppCapabilityGate>
         </li>
       </ul>
     </PopoverContent>

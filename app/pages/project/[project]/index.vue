@@ -261,10 +261,12 @@ const MOVERS_BASIS = `${formatDayRange(
         >
           {{ t("recommendations.title") }}
         </RhButton>
-        <RhButton variant="secondary" :to="newNotePath">
-          <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
-          Notiz
-        </RhButton>
+        <AppCapabilityGate capability="project.write" label="Notiz">
+          <RhButton variant="secondary" :to="newNotePath">
+            <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
+            Notiz
+          </RhButton>
+        </AppCapabilityGate>
       </template>
     </RhPageHeader>
 
@@ -317,13 +319,17 @@ const MOVERS_BASIS = `${formatDayRange(
           </RhKpiGrid>
           <p v-else class="mt-5 text-sm text-fg-2">
             {{ searchConsoleCard.empty }}
-            <NuxtLink
+            <AppCapabilityGate
               v-if="!freshness.gscConnected"
-              :to="localePath(`${projectBase}/settings/search-console`)"
-              class="rh-link"
+              capability="google.connect"
             >
-              Verbinden
-            </NuxtLink>
+              <NuxtLink
+                :to="localePath(`${projectBase}/settings/search-console`)"
+                class="rh-link"
+              >
+                Verbinden
+              </NuxtLink>
+            </AppCapabilityGate>
           </p>
         </RhCard>
 
@@ -480,7 +486,9 @@ const MOVERS_BASIS = `${formatDayRange(
         </template>
         <template v-else>
           Noch keine Notizen.
-          <NuxtLink :to="newNotePath" class="rh-link">Notiz anlegen</NuxtLink>
+          <AppCapabilityGate capability="project.write">
+            <NuxtLink :to="newNotePath" class="rh-link">Notiz anlegen</NuxtLink>
+          </AppCapabilityGate>
         </template>
       </p>
     </RhRowList>

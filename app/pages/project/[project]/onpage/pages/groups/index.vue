@@ -227,10 +227,12 @@ function resolveGroupErrorMessage(error: unknown): string {
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
           @update:filters="updatePerformanceFilters"
         />
-        <RhButton :aria-expanded="formOpen" @click="formOpen = !formOpen">
-          <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />
-          Seitengruppe
-        </RhButton>
+        <AppCapabilityGate capability="project.write" label="Seitengruppe">
+          <RhButton :aria-expanded="formOpen" @click="formOpen = !formOpen">
+            <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />
+            Seitengruppe
+          </RhButton>
+        </AppCapabilityGate>
       </template>
     </RhPageHeader>
 

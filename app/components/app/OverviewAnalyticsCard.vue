@@ -122,9 +122,14 @@ const chart = computed(() => {
       <p class="text-[15px] text-fg">
         {{ t("analyticsUi.card.notConnected") }}
       </p>
-      <Button as="a" size="sm" :href="settingsPath">
-        {{ t("analyticsUi.common.connect") }}
-      </Button>
+      <AppCapabilityGate
+        capability="google.connect"
+        :label="t('analyticsUi.common.connect')"
+      >
+        <Button as="a" size="sm" :href="settingsPath">
+          {{ t("analyticsUi.common.connect") }}
+        </Button>
+      </AppCapabilityGate>
     </div>
 
     <RhCard

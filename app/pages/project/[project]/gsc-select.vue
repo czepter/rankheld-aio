@@ -120,22 +120,10 @@ const connectSelectedProperty = async () => {
 </script>
 
 <template>
-  <AppGscPropertySelectOnboarding
-    v-if="isOnboarding"
-    v-model:backfill-months="backfillMonths"
-    v-model:selected-site-url="selectedSiteUrl"
-    :error="error"
-    :loading="loading"
-    :pending="pending"
-    :return-path="returnPath"
-    :verified-sites="verifiedSites"
-    @submit="connectSelectedProperty"
-  />
-  <NuxtLayout v-else name="app">
-    <AppGscPropertySelectApp
+  <AppWriteOnlyPage v-if="isOnboarding" capability="google.connect">
+    <AppGscPropertySelectOnboarding
       v-model:backfill-months="backfillMonths"
       v-model:selected-site-url="selectedSiteUrl"
-      :crumbs="crumbs"
       :error="error"
       :loading="loading"
       :pending="pending"
@@ -143,5 +131,20 @@ const connectSelectedProperty = async () => {
       :verified-sites="verifiedSites"
       @submit="connectSelectedProperty"
     />
+  </AppWriteOnlyPage>
+  <NuxtLayout v-else name="app">
+    <AppWriteOnlyPage capability="google.connect">
+      <AppGscPropertySelectApp
+        v-model:backfill-months="backfillMonths"
+        v-model:selected-site-url="selectedSiteUrl"
+        :crumbs="crumbs"
+        :error="error"
+        :loading="loading"
+        :pending="pending"
+        :return-path="returnPath"
+        :verified-sites="verifiedSites"
+        @submit="connectSelectedProperty"
+      />
+    </AppWriteOnlyPage>
   </NuxtLayout>
 </template>

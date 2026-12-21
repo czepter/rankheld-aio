@@ -92,6 +92,10 @@ function submit() {
       :class="folded ? 'max-sm:hidden' : ''"
       @submit.prevent="submit"
     >
+      <!-- A disabled default button keeps Enter from submitting. -->
+      <AppCapabilityGate capability="project.spend">
+        <template #locked><button type="submit" disabled hidden /></template>
+      </AppCapabilityGate>
       <div class="grid gap-5 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
         <div>
           <div class="mb-1.5 flex justify-between gap-2 text-[13px]">
@@ -192,15 +196,20 @@ function submit() {
           />
           {{ $t("research.keywords.form.groupVariants") }}
         </label>
-        <RhButton
-          class="ml-auto h-10! px-5! max-sm:w-full max-sm:justify-center"
-          :disabled="!canSearch"
-          data-search
-          @click="submit"
+        <AppCapabilityGate
+          capability="project.spend"
+          :label="$t('research.keywords.form.search')"
+          class="ml-auto max-sm:w-full max-sm:justify-center"
+          ><RhButton
+            class="ml-auto h-10! px-5! max-sm:w-full max-sm:justify-center"
+            :disabled="!canSearch"
+            data-search
+            @click="submit"
+          >
+            <Icon name="lucide:search" class="size-4" aria-hidden="true" />
+            {{ $t("research.keywords.form.search") }}
+          </RhButton></AppCapabilityGate
         >
-          <Icon name="lucide:search" class="size-4" aria-hidden="true" />
-          {{ $t("research.keywords.form.search") }}
-        </RhButton>
       </div>
       <slot />
     </form>

@@ -298,10 +298,12 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           label="Typ"
           :options="kindOptions"
         />
-        <RhButton @click="createOpen = true">
-          <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
-          Notiz hinzufügen
-        </RhButton>
+        <AppCapabilityGate capability="project.write" label="Notiz hinzufügen">
+          <RhButton @click="createOpen = true">
+            <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
+            Notiz hinzufügen
+          </RhButton>
+        </AppCapabilityGate>
       </template>
     </RhPageHeader>
 
@@ -590,9 +592,11 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           </template>
 
           <div class="mt-7">
-            <RhButton variant="secondary" @click="editFromDrawer">
-              Bearbeiten
-            </RhButton>
+            <AppCapabilityGate capability="project.write" label="Bearbeiten">
+              <RhButton variant="secondary" @click="editFromDrawer">
+                Bearbeiten
+              </RhButton>
+            </AppCapabilityGate>
           </div>
         </template>
       </SheetContent>

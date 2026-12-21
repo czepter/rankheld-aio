@@ -15,10 +15,12 @@ useReturnFocus(open);
 </script>
 
 <template>
-  <RhButton variant="secondary" @click="open = true">
-    <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
-    {{ $t("detail.notes.add") }}
-  </RhButton>
+  <AppCapabilityGate capability="project.write" :label="$t('detail.notes.add')">
+    <RhButton variant="secondary" @click="open = true">
+      <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
+      {{ $t("detail.notes.add") }}
+    </RhButton>
+  </AppCapabilityGate>
   <AppNoteCreateDialog
     v-model:open="open"
     :project-id="projectId"

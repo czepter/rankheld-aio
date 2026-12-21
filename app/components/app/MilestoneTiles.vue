@@ -82,13 +82,19 @@ const progress = (track: MilestoneTrack) => {
         @select="toggle(tile.track.key)"
       >
         <template #note>
-          <NuxtLink
+          <AppCapabilityGate
             v-if="tile.track.state === 'missing'"
-            :to="fix(tile.track.key).to"
-            class="rh-link"
+            :capability="
+              isSearchConsole(tile.track.key)
+                ? 'google.connect'
+                : 'project.spend'
+            "
           >
-            {{ fix(tile.track.key).text }}
-          </NuxtLink>
+            <NuxtLink :to="fix(tile.track.key).to" class="rh-link">
+              {{ fix(tile.track.key).text }}
+            </NuxtLink>
+            <template #locked>{{ "\u00a0" }}</template>
+          </AppCapabilityGate>
           <NuxtLink
             v-else-if="tile.track.state === 'pending'"
             :to="progress(tile.track).to"

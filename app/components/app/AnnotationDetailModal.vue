@@ -333,9 +333,11 @@ function saveDraft() {
         <Button v-else type="button" variant="outline" @click="closeModal">
           {{ $t("detail.noteModal.close") }}
         </Button>
-        <Button v-if="!isEditing" type="button" @click="startEditing">
-          {{ $t("detail.noteModal.edit") }}
-        </Button>
+        <AppCapabilityGate v-if="!isEditing" capability="project.write">
+          <Button type="button" @click="startEditing">
+            {{ $t("detail.noteModal.edit") }}
+          </Button>
+        </AppCapabilityGate>
         <Button v-else type="submit" :disabled="pending">
           {{ $t("detail.noteModal.save") }}
         </Button>

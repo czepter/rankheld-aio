@@ -25,17 +25,21 @@ const BUTTON =
       <span class="mr-1 text-[13.5px] text-fg" aria-live="polite">
         {{ t("research.shared.selected", { count }) }}
       </span>
-      <button
-        type="button"
-        :class="BUTTON"
-        :disabled="saving"
-        @click="emit('save')"
+      <AppCapabilityGate capability="project.write"
+        ><button
+          type="button"
+          :class="BUTTON"
+          :disabled="saving"
+          @click="emit('save')"
+        >
+          {{ t("research.shared.save") }}
+        </button></AppCapabilityGate
       >
-        {{ t("research.shared.save") }}
-      </button>
-      <button type="button" :class="BUTTON" @click="emit('track')">
-        {{ t("research.shared.track") }}
-      </button>
+      <AppCapabilityGate capability="project.spend"
+        ><button type="button" :class="BUTTON" @click="emit('track')">
+          {{ t("research.shared.track") }}
+        </button></AppCapabilityGate
+      >
     </template>
     <slot />
     <button

@@ -188,9 +188,14 @@ const ownUrl = computed(() => currentUrls.value?.ownUrl ?? "");
       </template>
       <template #actions>
         <template v-if="state === 'empty'">
-          <RhButton @click="openPicker()">
-            {{ t("pageComparison.compare") }}
-          </RhButton>
+          <AppCapabilityGate
+            capability="project.spend"
+            :label="t('pageComparison.compare')"
+          >
+            <RhButton @click="openPicker()">
+              {{ t("pageComparison.compare") }}
+            </RhButton>
+          </AppCapabilityGate>
         </template>
         <template v-else-if="running">
           <RhButton disabled>{{ t("pageComparison.runningButton") }}</RhButton>
@@ -201,15 +206,25 @@ const ownUrl = computed(() => currentUrls.value?.ownUrl ?? "");
             :selected-id="selectedId"
             @select="pc.select($event)"
           />
-          <RhButton
-            variant="secondary"
-            @click="openPicker(currentUrls ?? undefined)"
+          <AppCapabilityGate
+            capability="project.spend"
+            :label="t('pageComparison.changePages')"
           >
-            {{ t("pageComparison.changePages") }}
-          </RhButton>
-          <RhButton :disabled="starting" @click="rerun">
-            {{ t("pageComparison.rerun") }}
-          </RhButton>
+            <RhButton
+              variant="secondary"
+              @click="openPicker(currentUrls ?? undefined)"
+            >
+              {{ t("pageComparison.changePages") }}
+            </RhButton>
+          </AppCapabilityGate>
+          <AppCapabilityGate
+            capability="project.spend"
+            :label="t('pageComparison.rerun')"
+          >
+            <RhButton :disabled="starting" @click="rerun">
+              {{ t("pageComparison.rerun") }}
+            </RhButton>
+          </AppCapabilityGate>
           <AppPageComparisonAgentMenu
             :project-id="projectId"
             :cmp="cmp"

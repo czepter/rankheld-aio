@@ -409,10 +409,15 @@ const footer = computed(() => {
     <div :class="detailOpen ? 'hidden xl:block' : ''">
       <RhPageHeader :title="t('measures.list.title')" :description="summary">
         <template v-if="!listEmpty" #actions>
-          <RhButton @click="openDrawer(null)">
-            <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
-            {{ $t("measures.list.create") }}
-          </RhButton>
+          <AppCapabilityGate
+            capability="project.write"
+            :label="$t('measures.list.create')"
+          >
+            <RhButton @click="openDrawer(null)">
+              <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
+              {{ $t("measures.list.create") }}
+            </RhButton>
+          </AppCapabilityGate>
         </template>
       </RhPageHeader>
 
@@ -480,10 +485,15 @@ const footer = computed(() => {
         v-else-if="items.length === 0"
         :title="$t('measures.list.empty.title')"
       >
-        <RhButton @click="openDrawer(null)">
-          <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
-          {{ $t("measures.list.create") }}
-        </RhButton>
+        <AppCapabilityGate
+          capability="project.write"
+          :label="$t('measures.list.create')"
+        >
+          <RhButton @click="openDrawer(null)">
+            <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
+            {{ $t("measures.list.create") }}
+          </RhButton>
+        </AppCapabilityGate>
         <RhButton
           variant="secondary"
           :to="localePath(`/project/${projectId}/serp-tracking/keywords`)"
@@ -547,12 +557,14 @@ const footer = computed(() => {
       </div>
     </div>
 
-    <AppMeasureDrawer
-      v-model:open="drawerOpen"
-      :project-id="projectId"
-      :measure="editing"
-      :domain="domain"
-      @saved="saved"
-    />
+    <AppCapabilityGate capability="project.write">
+      <AppMeasureDrawer
+        v-model:open="drawerOpen"
+        :project-id="projectId"
+        :measure="editing"
+        :domain="domain"
+        @saved="saved"
+      />
+    </AppCapabilityGate>
   </div>
 </template>

@@ -7,6 +7,7 @@ import { computed, nextTick, ref, shallowRef, watch } from "vue";
 
 import { usePaidAction } from "~/composables/usePaidAction";
 import type { PaidEstimate } from "~/composables/usePaidAction";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 import { dayLabel, failureOf, failureText } from "~/utils/backlinks-view";
 import type {
   BacklinkArchiveEstimate,
@@ -54,7 +55,9 @@ async function readMonthly() {
     }
   }
 }
-if (import.meta.client) void readMonthly();
+/* The estimate is refused without the right to spend. */
+const { can } = useProjectCapabilities(() => props.projectId);
+if (import.meta.client && can("project.spend")) void readMonthly();
 
 const monthlyAmount = (interval: string) => {
   const price = monthly.value[interval];
@@ -235,72 +238,86 @@ const applyLabel = computed(() =>
       <p class="mt-2 text-sm text-fg-2">{{ summary }}</p>
       <p v-if="missedRun" class="mt-2 text-sm text-red">{{ missedRun }}</p>
       <div class="mt-3 flex flex-wrap gap-2">
-        <RhButton variant="secondary" @click="edit">
-          {{ t("research.backlinks.archive.change") }}
-        </RhButton>
-        <RhButton variant="secondary" :disabled="busy" @click="setFree('off')">
-          {{ t("research.backlinks.archive.turnOff") }}
-        </RhButton>
+        <AppCapabilityGate
+          capability="project.spend"
+          :label="t('research.backlinks.archive.change')"
+          ><RhButton variant="secondary" @click="edit">
+            {{ t("research.backlinks.archive.change") }}
+          </RhButton></AppCapabilityGate
+        >
+        <AppCapabilityGate capability="project.spend"
+          ><RhButton
+            variant="secondary"
+            :disabled="busy"
+            @click="setFree('off')"
+          >
+            {{ t("research.backlinks.archive.turnOff") }}
+          </RhButton></AppCapabilityGate
+        >
       </div>
     </template>
 
     <form v-else class="mt-3" @submit.prevent="apply">
-      <fieldset class="flex flex-col gap-0.5">
-        <legend class="sr-only">
-          {{ t("research.backlinks.archive.title") }}
-        </legend>
-        <label
-          v-for="interval in BACKLINK_ARCHIVE_INTERVALS"
-          :key="interval"
-          class="flex cursor-pointer items-center gap-3 rounded-md px-2.5 py-2 text-sm text-fg has-checked:bg-card-2"
-        >
-          <input
-            v-model="chosen"
-            type="radio"
-            name="backlink-archive"
-            :value="interval"
-            class="size-4 accent-blue"
-          />
-          <span class="flex-1">
-            {{ t(`research.backlinks.archive.option.${interval}`) }}
-          </span>
-          <span v-if="perMonth(interval)" class="text-[13px] text-fg-3">
-            {{ perMonth(interval) }}
-          </span>
-        </label>
-      </fieldset>
-      <div class="mt-3 flex flex-wrap gap-2">
-        <RhButton
-          variant="secondary"
-          :disabled="
-            busy ||
-            chosen === status.interval ||
-            (!!paid.blocked && RANK[chosen] > RANK[status.interval])
+      <AppReadOnlyFields capability="project.spend">
+        <fieldset class="flex flex-col gap-0.5">
+          <legend class="sr-only">
+            {{ t("research.backlinks.archive.title") }}
+          </legend>
+          <label
+            v-for="interval in BACKLINK_ARCHIVE_INTERVALS"
+            :key="interval"
+            class="flex cursor-pointer items-center gap-3 rounded-md px-2.5 py-2 text-sm text-fg has-checked:bg-card-2"
+          >
+            <input
+              v-model="chosen"
+              type="radio"
+              name="backlink-archive"
+              :value="interval"
+              class="size-4 accent-blue"
+            />
+            <span class="flex-1">
+              {{ t(`research.backlinks.archive.option.${interval}`) }}
+            </span>
+            <span v-if="perMonth(interval)" class="text-[13px] text-fg-3">
+              {{ perMonth(interval) }}
+            </span>
+          </label>
+        </fieldset>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <AppCapabilityGate capability="project.spend"
+            ><RhButton
+              variant="secondary"
+              :disabled="
+                busy ||
+                chosen === status.interval ||
+                (!!paid.blocked && RANK[chosen] > RANK[status.interval])
+              "
+              @click="apply"
+            >
+              {{ applyLabel }}
+            </RhButton></AppCapabilityGate
+          >
+          <RhButton
+            v-if="status.interval !== 'off'"
+            variant="secondary"
+            @click="editing = false"
+          >
+            {{ t("cost.confirm.cancel") }}
+          </RhButton>
+        </div>
+        <AppPaidActionConfirm
+          class="mt-3"
+          :action="paid"
+          :title="
+            status.interval === 'off'
+              ? t('research.backlinks.archive.confirmTitle')
+              : t('research.backlinks.archive.raiseTitle')
           "
-          @click="apply"
-        >
-          {{ applyLabel }}
-        </RhButton>
-        <RhButton
-          v-if="status.interval !== 'off'"
-          variant="secondary"
-          @click="editing = false"
-        >
-          {{ t("cost.confirm.cancel") }}
-        </RhButton>
-      </div>
-      <AppPaidActionConfirm
-        class="mt-3"
-        :action="paid"
-        :title="
-          status.interval === 'off'
-            ? t('research.backlinks.archive.confirmTitle')
-            : t('research.backlinks.archive.raiseTitle')
-        "
-        :subtitle="barText"
-        :verb="t('research.backlinks.archive.verb')"
-        :confirm-text="confirmText"
-      />
+          :subtitle="barText"
+          :verb="t('research.backlinks.archive.verb')"
+          :confirm-text="confirmText"
+        />
+      </AppReadOnlyFields>
     </form>
 
     <p v-if="error" role="alert" class="mt-2 text-sm text-red">{{ error }}</p>

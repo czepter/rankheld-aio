@@ -206,10 +206,15 @@ const cell = "py-2.5 pr-4 align-top";
     </div>
 
     <div class="mt-3 flex flex-wrap items-start gap-2">
-      <RhButton variant="secondary" @click="note">
-        <Icon name="lucide:pencil" class="size-4" aria-hidden="true" />
-        {{ $t("audit.issues.note") }}
-      </RhButton>
+      <AppCapabilityGate
+        capability="project.write"
+        :label="$t('audit.issues.note')"
+      >
+        <RhButton variant="secondary" @click="note">
+          <Icon name="lucide:pencil" class="size-4" aria-hidden="true" />
+          {{ $t("audit.issues.note") }}
+        </RhButton>
+      </AppCapabilityGate>
       <RhExportMenu
         :project-id="projectId"
         table="audit-issues"

@@ -113,28 +113,29 @@ const measureLink = (id: string) => ({
           <a :href="`#${gapAnchor(gaps[index]!.area)}`" class="hover:text-fg-2">
             {{ row.sub }}
           </a>
-          ·
-          <span
-            v-if="measures[row.key]"
-            class="inline-flex items-center gap-2 align-middle"
-          >
-            <AppMeasureStatusChip :status="measures[row.key]!.status" />
-            <NuxtLink
-              :to="measureLink(measures[row.key]!.id)"
-              :data-measure-link="row.key"
+          <template v-if="measures[row.key]">
+            ·
+            <span class="inline-flex items-center gap-2 align-middle">
+              <AppMeasureStatusChip :status="measures[row.key]!.status" />
+              <NuxtLink
+                :to="measureLink(measures[row.key]!.id)"
+                :data-measure-link="row.key"
+                class="rh-link"
+              >
+                {{ $t("measures.form.gapOpen") }}
+              </NuxtLink>
+            </span>
+          </template>
+          <AppCapabilityGate v-else capability="project.write">
+            ·
+            <button
+              type="button"
               class="rh-link"
+              @click="createMeasure(row.key)"
             >
-              {{ $t("measures.form.gapOpen") }}
-            </NuxtLink>
-          </span>
-          <button
-            v-else
-            type="button"
-            class="rh-link"
-            @click="createMeasure(row.key)"
-          >
-            {{ $t("measures.form.gapCreate") }}
-          </button>
+              {{ $t("measures.form.gapCreate") }}
+            </button>
+          </AppCapabilityGate>
         </span>
       </template>
     </AppPageComparisonRow>

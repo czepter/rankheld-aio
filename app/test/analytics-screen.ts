@@ -40,6 +40,16 @@ const Facts = vue.defineComponent({
     ),
 });
 
+/* `AppCapabilityGate` as someone without the right sees it: only what stands
+   in for the locked control. */
+export const LockedGate = vue.defineComponent({
+  inheritAttrs: false,
+  setup:
+    (_props, { slots }) =>
+    () =>
+      slots.locked?.(),
+});
+
 const Dialog = vue.defineComponent({
   props: { open: Boolean },
   setup:
@@ -100,12 +110,18 @@ export async function mountScreen(
     props = {},
     query = {},
     children = [],
+    components = {},
+    modules = {},
   }: {
     fetch: Fetch;
     props?: Record<string, unknown>;
     query?: Record<string, string>;
     /** Names of child components that only need to show up. */
     children?: string[];
+    /** Stand-ins of the test's own, by component name. */
+    components?: Record<string, VueTypes.Component>;
+    /** Further modules the screen imports, by the path it names. */
+    modules?: Record<string, unknown>;
   },
 ) {
   const $fetch = vi.fn(fetch);
@@ -114,6 +130,7 @@ export async function mountScreen(
     modules: {
       "~/utils/analytics-ui": analyticsUi,
       "~~/shared/utils/rh-delta": rhDelta,
+      ...modules,
     },
     globals: {
       ref: vue.ref,
@@ -128,7 +145,7 @@ export async function mountScreen(
       useRouter: () => ({ replace: vi.fn() }),
       useLocalePath: () => (to: string) => to,
       useRequestHeaders: () => ({}),
-      useAsyncData: async (
+      useAsyncData: (
         _key: string,
         handler: () => Promise<unknown>,
         options: { watch?: Array<VueTypes.Ref<unknown>> } = {},
@@ -146,8 +163,12 @@ export async function mountScreen(
           }
         };
         if (options.watch) vue.watch(options.watch, () => void refresh());
-        await refresh();
-        return { data, error, pending: vue.ref(false), refresh };
+        /* Like Nuxt: the state is readable at once, and awaiting waits. */
+        const state = { data, error, pending: vue.ref(false), refresh };
+        return Object.assign(
+          refresh().then(() => state),
+          state,
+        );
       },
       $fetch,
     },
@@ -163,10 +184,14 @@ export async function mountScreen(
     host,
     () => ({}),
     (app) => {
+      app.config.globalProperties.$t = germanT as never;
       for (const [name, stand] of Object.entries(COMPONENTS)) {
         app.component(name, stand);
       }
       for (const name of children) app.component(name, stub(`x-${name}`));
+      for (const [name, stand] of Object.entries(components)) {
+        app.component(name, stand as never);
+      }
     },
   );
   await flush();

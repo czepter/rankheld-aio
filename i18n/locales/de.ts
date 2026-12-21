@@ -634,6 +634,14 @@ export default {
     propertiesFailed: "Konnte nicht geladen werden.",
   },
   access: {
+    readOnlyChip: "Nur Lesezugriff",
+    readOnlyTitle: "Du bist Leser in {property}",
+    readOnlyText:
+      "Du siehst alles und kannst exportieren. Ändern und Abrufe mit Kosten sind gesperrt. Mehr Rechte vergibt der Besitzer: {owner}.",
+    viewOnly: "Du siehst das nur.",
+    notSet: "Nicht hinterlegt",
+    toOverview: "Zur Übersicht",
+    refused: "Nicht ausgeführt.",
     role: { owner: "Besitzer", editor: "Bearbeiter", viewer: "Leser" },
     lockedEditor: "Dazu brauchst du die Rolle Bearbeiter.",
     lockedSpend: "Löst Kosten aus. Das kann nur ein Bearbeiter oder Besitzer.",
