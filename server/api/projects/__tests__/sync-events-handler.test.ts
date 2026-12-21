@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  requireOwnedProject: vi.fn(async () => ({ id: 17 })),
+  requireProjectAccess: vi.fn(async () => ({ id: 17 })),
   getSession: vi.fn(async () => ({ user: { id: "test-user" } })),
   listProjectSyncEvents: vi.fn(async () => ({
     items: [],
@@ -17,8 +17,8 @@ vi.mock("#server/utils/auth", () => ({
   },
 }));
 
-vi.mock("#server/services/projects/ownership", () => ({
-  requireOwnedProject: mocks.requireOwnedProject,
+vi.mock("#server/services/projects/access", () => ({
+  requireProjectAccess: mocks.requireProjectAccess,
 }));
 
 vi.mock("#server/services/gsc/sync-overview", () => ({
@@ -63,9 +63,10 @@ describe("GET /api/projects/[cuid]/syncs/events handler", () => {
     const result = await handler(createEvent() as never);
 
     expect(result).toEqual({ items: [], nextCursor: null });
-    expect(mocks.requireOwnedProject).toHaveBeenCalledWith(
+    expect(mocks.requireProjectAccess).toHaveBeenCalledWith(
       "test-user",
       "project-cuid",
+      "project.read",
     );
     expect(mocks.listProjectSyncEvents).toHaveBeenCalledWith({
       projectId: 17,

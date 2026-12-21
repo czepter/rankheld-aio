@@ -293,7 +293,7 @@ export async function getAuditLighthouse(
   projectCuid: string,
   runCuid: string,
 ) {
-  const { run } = await findRun(actor, projectCuid, runCuid);
+  const { run } = await findRun(actor, projectCuid, runCuid, "project.read");
   const rows = await lighthouseRepo.listByRun(run.id);
 
   const pages = new Map<
@@ -351,7 +351,12 @@ export async function exportAuditLighthouse(
     payload?: boolean;
   },
 ): Promise<{ body: string; fileName: string }> {
-  const { project, run } = await findRun(actor, projectCuid, runCuid);
+  const { project, run } = await findRun(
+    actor,
+    projectCuid,
+    runCuid,
+    "project.read",
+  );
   const device: LighthouseDevice | undefined =
     options.device === undefined || options.device === ""
       ? undefined

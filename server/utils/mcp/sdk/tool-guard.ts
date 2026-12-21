@@ -45,5 +45,5 @@ export async function authorizeToolCall<I>(
   if (typeof projectCuid !== "string") {
     throw new Error(`Tool ${def.name} received no project to check`);
   }
-  await requireMcpProjectAccess(principal, projectCuid);
+  await requireMcpProjectAccess(principal, projectCuid, def.access.capability);
 }

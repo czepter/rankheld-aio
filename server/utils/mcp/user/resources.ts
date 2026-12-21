@@ -86,7 +86,7 @@ export function registerRankheldResources(
     async (uri: URL, variables: Record<string, string | string[]>) => {
       requirePrincipalScope(principal, PROJECT_READ_SCOPE);
       const projectCuid = String(variables.project_cuid);
-      await requireMcpProjectAccess(principal, projectCuid);
+      await requireMcpProjectAccess(principal, projectCuid, "project.read");
       const payload = await handlers.rankheld_get_project_context({
         input: { project_cuid: projectCuid },
         auth,

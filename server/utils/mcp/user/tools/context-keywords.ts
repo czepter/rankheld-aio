@@ -29,7 +29,7 @@ export const rankheldSetProjectContextDef: UserToolDef<
   destructive: true,
   annotations: { destructiveHint: true, idempotentHint: true },
   scope: "rankheld:context:write",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.write", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_set_project_context({
@@ -61,6 +61,7 @@ export const rankheldSetKeywordTargetPageDef: UserToolDef<
   annotations: { destructiveHint: true, idempotentHint: true },
   scope: "rankheld:keyword:write",
   access: {
+    capability: "project.write",
     project: { param: "project_cuid" },
     children: [
       { param: "keyword_query_cuid", kind: "keyword_query" },

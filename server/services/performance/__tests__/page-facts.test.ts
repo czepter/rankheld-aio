@@ -5,7 +5,7 @@ import { ServiceError } from "#server/services/errors";
 import { getPageFacts } from "../page-facts";
 
 const mocks = vi.hoisted(() => ({
-  requireOwnedProject: vi.fn(),
+  requireProjectAccess: vi.fn(),
   listByProjectId: vi.fn(),
   getPageCheck: vi.fn(),
   getPageLighthouse: vi.fn(),
@@ -13,8 +13,8 @@ const mocks = vi.hoisted(() => ({
   loadTrackedMarkets: vi.fn(),
 }));
 
-vi.mock("#server/services/projects/ownership", () => ({
-  requireOwnedProject: mocks.requireOwnedProject,
+vi.mock("#server/services/projects/access", () => ({
+  requireProjectAccess: mocks.requireProjectAccess,
 }));
 vi.mock("#server/repositories/page.repo", () => ({
   listByProjectId: mocks.listByProjectId,
@@ -45,7 +45,7 @@ const market = (keyword: string, rankingUrl: string | null) => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.requireOwnedProject.mockResolvedValue({
+  mocks.requireProjectAccess.mockResolvedValue({
     id: 1,
     cuid: "p1",
     rootUrl: "https://x.test",

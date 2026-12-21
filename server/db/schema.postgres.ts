@@ -271,6 +271,83 @@ export const projects = pgTable(
   }),
 );
 
+/**
+ * People besides the owner who may work in a project (RANKH-81). The owner is
+ * `projects.user_id` and has no row here; a row carries only the two roles a
+ * member can hold. Not `admin`: that word already means the instance-wide
+ * `user.role = 'admin'`. What each role may do lives in
+ * shared/utils/project-capabilities.ts, not in the database.
+ */
+export const projectMembers = pgTable(
+  "project_members",
+  {
+    ...idColumns("project_members"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").$type<"editor" | "viewer">().notNull(),
+    /** Null once the inviting person's account is gone. */
+    invitedBy: text("invited_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    projectUserUnique: uniqueIndex("project_members_project_user_unique").on(
+      table.projectId,
+      table.userId,
+    ),
+    userIdx: index("project_members_user_idx").on(table.userId),
+    roleCheck: check(
+      "project_members_role_check",
+      sql`${table.role} IN ('editor', 'viewer')`,
+    ),
+  }),
+);
+
+/**
+ * An open or used invitation to a project (RANKH-81, stage 2a). Only the
+ * SHA-256 of the token is stored; the e-mail address is lower-cased and the
+ * invitation can be accepted only by the account that owns it. `usedAt` and
+ * `revokedAt` end it for good; a new invitation is a new row.
+ */
+export const projectInvitations = pgTable(
+  "project_invitations",
+  {
+    ...idColumns("project_invitations"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role").$type<"editor" | "viewer">().notNull(),
+    tokenSha256: text("token_sha256").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /** Null once the inviting person's account is gone. */
+    invitedBy: text("invited_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    tokenUnique: uniqueIndex("project_invitations_token_sha256_unique").on(
+      table.tokenSha256,
+    ),
+    projectIdx: index("project_invitations_project_idx").on(
+      table.projectId,
+      table.createdAt,
+    ),
+    roleCheck: check(
+      "project_invitations_role_check",
+      sql`${table.role} IN ('editor', 'viewer')`,
+    ),
+  }),
+);
+
 export const performanceAnnotations = pgTable(
   "performance_annotations",
   {

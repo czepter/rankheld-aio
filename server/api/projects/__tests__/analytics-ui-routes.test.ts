@@ -17,8 +17,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("#server/utils/auth", () => ({
   auth: { api: { getSession: vi.fn() } },
 }));
-vi.mock("#server/services/projects/ownership", () => ({
-  requireOwnedProject: vi.fn(),
+vi.mock("#server/services/projects/access", () => ({
+  requireProjectAccess: vi.fn(),
 }));
 vi.mock("#server/services/analytics/read", () => ({
   ARCHIVE_REPORT_KEYS: ["organic_summary", "landing_pages"],

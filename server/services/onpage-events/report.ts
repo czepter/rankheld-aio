@@ -8,7 +8,7 @@ import * as projectSitemapRepo from "#server/repositories/project-sitemap.repo";
 import * as sitemapEventRepo from "#server/repositories/sitemap-event.repo";
 import { loadPageGroupsWithRules } from "#server/services/groups/page-group-metrics";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { sitemapUrlKey } from "#server/services/sitemaps/search-console";
 import {
   filterPagesByRuleNodes,
@@ -124,7 +124,11 @@ export async function getOnpageEvents(
   projectCuid: string,
   options: OnpageEventsOptions,
 ): Promise<OnpageEventsResponse> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const days = parsePeriodDays(options.days);
   const now = options.now ?? new Date();
   const limit = Math.min(

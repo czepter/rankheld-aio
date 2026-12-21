@@ -1,6 +1,8 @@
 import type { ProjectRow } from "#server/repositories/project.repo";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
+
+import type { Capability } from "~~/shared/utils/project-capabilities";
 
 /**
  * Who is calling, as far as project access is concerned. Says nothing about
@@ -13,8 +15,8 @@ export type McpAccessPrincipal = {
 };
 
 /**
- * May this MCP caller act on this project? Asked before any tool or resource
- * touches it; the services behind them keep their own ownership check.
+ * May this MCP caller do `capability` in this project? Asked before any tool or
+ * resource touches it; the services behind them keep their own access check.
  *
  * Throws the same `ServiceError(404)` for a foreign project, an unknown one
  * and an own one outside the credential's selection.
@@ -22,13 +24,12 @@ export type McpAccessPrincipal = {
 export async function requireMcpProjectAccess(
   principal: McpAccessPrincipal,
   projectCuid: string,
+  capability: Capability,
 ): Promise<ProjectRow> {
-  const project = await requireOwnedProject(principal.userId, projectCuid);
-  if (
-    principal.projectCuids &&
-    !principal.projectCuids.includes(project.cuid)
-  ) {
+  // The credential's selection comes first: a project outside it must look
+  // the same as an unknown one, whatever role the person holds there.
+  if (principal.projectCuids && !principal.projectCuids.includes(projectCuid)) {
     throw new ServiceError(404, "Project not found");
   }
-  return project;
+  return requireProjectAccess(principal.userId, projectCuid, capability);
 }

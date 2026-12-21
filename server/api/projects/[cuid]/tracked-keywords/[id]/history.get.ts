@@ -1,6 +1,6 @@
 import { defineEventHandler, getQuery, getRouterParams } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import { getTrackedKeywordHistoryResponse } from "#server/services/serp/history";
 import { normalizeProjectPerformanceRequestDateRange } from "#server/utils/project-performance-filters";
@@ -28,9 +28,10 @@ export default defineEventHandler(
     });
 
     try {
-      const project = await requireOwnedProject(
+      const project = await requireProjectAccess(
         session.user.id,
         cuid as string,
+        "project.read",
       );
 
       const response = await getTrackedKeywordHistoryResponse(

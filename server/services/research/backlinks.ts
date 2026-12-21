@@ -57,7 +57,7 @@ import {
   BACKLINK_HISTORY_FROM,
   BACKLINK_HISTORY_MONTHS,
 } from "~~/shared/utils/backlink-prices";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 
 import de from "~~/i18n/locales/de";
 
@@ -160,7 +160,7 @@ export async function estimateBacklinkRequest(
     case "archive": {
       if (!isBacklinkArchiveInterval(input.interval)) {
         // Ownership first, so a foreign project never learns what is valid.
-        await requireOwnedProject(actor, projectCuid);
+        await requireProjectAccess(actor, projectCuid, "project.spend");
         throw badRequest(
           "invalid_interval",
           "The interval is off, weekly or daily",
@@ -169,7 +169,7 @@ export async function estimateBacklinkRequest(
       return estimateBacklinkArchive(actor, projectCuid, input.interval);
     }
     default:
-      await requireOwnedProject(actor, projectCuid);
+      await requireProjectAccess(actor, projectCuid, "project.spend");
       throw badRequest("invalid_kind", "Unknown kind of estimate");
   }
 }

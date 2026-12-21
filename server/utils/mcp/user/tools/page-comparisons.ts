@@ -123,6 +123,7 @@ export const rankheldListPageComparisonsDef: UserToolDef<
   annotations: { readOnlyHint: true },
   scope: "rankheld:analysis:read",
   access: {
+    capability: "project.read",
     project: { param: "project_cuid" },
     children: [
       { param: "tracked_keyword_cuid", kind: "tracked_keyword" },
@@ -158,6 +159,7 @@ export const rankheldGetPageComparisonDef: UserToolDef<
   annotations: { readOnlyHint: true },
   scope: "rankheld:analysis:read",
   access: {
+    capability: "project.read",
     project: { param: "project_cuid" },
     children: [{ param: "page_comparison_cuid", kind: "page_comparison" }],
   },
@@ -219,6 +221,7 @@ export const rankheldGetPageComparisonCandidatesDef: UserToolDef<
   annotations: { readOnlyHint: true },
   scope: "rankheld:analysis:read",
   access: {
+    capability: "project.read",
     project: { param: "project_cuid" },
     children: [{ param: "tracked_keyword_cuid", kind: "tracked_keyword" }],
   },
@@ -358,6 +361,7 @@ export const rankheldStartPageComparisonDef: UserToolDef<StartInput> = {
   annotations: { destructiveHint: false, openWorldHint: true },
   scope: "rankheld:keyword:write",
   access: {
+    capability: "project.spend",
     project: { param: "project_cuid" },
     children: [{ param: "tracked_keyword_cuid", kind: "tracked_keyword" }],
   },
@@ -433,6 +437,7 @@ export const rankheldFetchPageComparisonBacklinksDef: UserToolDef<BacklinksInput
     meta: { "anthropic/requiresUserInteraction": true },
     scope: "rankheld:keyword:write",
     access: {
+      capability: "project.spend",
       project: { param: "project_cuid" },
       children: [{ param: "page_comparison_cuid", kind: "page_comparison" }],
     },
@@ -512,6 +517,7 @@ export const rankheldCreateComparisonMeasureDef: UserToolDef<
   annotations: { destructiveHint: false, idempotentHint: true },
   scope: "rankheld:annotation:write",
   access: {
+    capability: "project.write",
     project: { param: "project_cuid" },
     children: [{ param: "page_comparison_cuid", kind: "page_comparison" }],
   },

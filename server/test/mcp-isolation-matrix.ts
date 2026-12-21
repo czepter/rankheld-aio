@@ -4,7 +4,7 @@
  * path a client takes, proving the guard) and through `def.run` without the
  * guard (proving the service's own ownership check).
  */
-import { asc } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -37,6 +37,7 @@ import {
   performanceAnnotations,
   projectAnalyticsSources,
   projectBingSites,
+  projectMembers,
   projects,
   serpKeywords,
   syncEvents,
@@ -54,6 +55,7 @@ import {
   makePage,
   makePageComparison,
   makeProject,
+  makeProjectMember,
   makeResearchSearch,
   makeSerpKeyword,
   makeSyncEvent,
@@ -72,6 +74,7 @@ import {
   type IsolationIds,
 } from "#server/test/mcp-isolation-fixtures";
 import { MCP_SCOPES } from "#server/utils/mcp/metadata";
+import { roleHasCapability } from "~~/shared/utils/project-capabilities";
 import type { OAuthUserPrincipal } from "#server/utils/mcp/sdk/principal";
 import {
   wrapTool,
@@ -79,6 +82,11 @@ import {
   type ToolRunContext,
 } from "#server/utils/mcp/sdk/tool-wrapper";
 import { RANKHELD_USER_TOOL_DEFS } from "#server/utils/mcp/user/tool-defs";
+
+const ACCESS_DENIED_TEXT = "You do not have access to this resource.";
+
+/** Tools whose target row is scoped to its author as well as the project. */
+const AUTHOR_SCOPED_TOOLS = new Set(["rankheld_update_annotation"]);
 
 export const ISOLATION_SECRET = "isolation-matrix-secret-32-characters-x";
 
@@ -122,6 +130,12 @@ type Tenant = IsolationIds & { name: string };
 export type IsolationWorld = {
   userA: string;
   userB: string;
+  /** Editor of A1 (owned by userA). */
+  editor: string;
+  /** Viewer of A1. */
+  viewer: string;
+  /** Was a member of A1 and was removed. */
+  removed: string;
   A1: Tenant;
   A2: Tenant;
   B1: Tenant;
@@ -264,10 +278,43 @@ export async function seedIsolationWorld(): Promise<IsolationWorld> {
     await import("#server/services/settings/instance-settings");
   await updateInstanceSettings("iso-admin", { "backlinks.enabled": true });
 
+  const editor = (await makeUser({ id: "iso-user-editor" })).id;
+  const viewer = (await makeUser({ id: "iso-user-viewer" })).id;
+  const removed = (await makeUser({ id: "iso-user-removed" })).id;
+  const A1 = await seedProject(userA, "A1");
+  const [a1] = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(eq(projects.cuid, A1.project));
+  for (const [userId, role] of [
+    [editor, "editor"],
+    [viewer, "viewer"],
+    [removed, "viewer"],
+  ] as const) {
+    await makeProjectMember({
+      projectId: a1!.id,
+      userId,
+      role,
+      invitedBy: userA,
+    });
+  }
+  // Removal ends access with the commit of the delete, nothing else.
+  await db
+    .delete(projectMembers)
+    .where(
+      and(
+        eq(projectMembers.projectId, a1!.id),
+        eq(projectMembers.userId, removed),
+      ),
+    );
+
   return {
     userA,
     userB,
-    A1: await seedProject(userA, "A1"),
+    editor,
+    viewer,
+    removed,
+    A1,
     A2: await seedProject(userA, "A2"),
     B1: await seedProject(userB, "B1"),
   };
@@ -495,9 +542,15 @@ export function runIsolationMatrix(
       const projectParam =
         def.access.project === "none" ? null : def.access.project.param;
 
-      function ctx(scopes: string[] = [def.scope]): ToolRunContext {
+      function ctx(
+        scopes: string[] = [def.scope],
+        userId?: string,
+      ): ToolRunContext {
         return {
-          principal: makePrincipal(world, scopes),
+          principal: {
+            ...makePrincipal(world, scopes),
+            ...(userId ? { userId } : {}),
+          },
           sessionId: "iso-session",
           requestId: "iso-request",
           secret: ISOLATION_SECRET,
@@ -508,28 +561,33 @@ export function runIsolationMatrix(
       function guarded(
         input: Record<string, unknown>,
         scopes?: string[],
+        userId?: string,
       ): Promise<ToolCallResult> {
-        return wrapTool(def, { audit })(input, ctx(scopes));
+        return wrapTool(def, { audit })(input, ctx(scopes, userId));
       }
 
       /** A client's whole call: for a write, the dry run and then the confirm. */
       async function confirmed(
         input: Record<string, unknown>,
+        userId?: string,
       ): Promise<ToolCallResult> {
-        const first = await guarded(input);
+        const first = await guarded(input, undefined, userId);
         if (!def.destructive || first.isError) return first;
         const { confirmToken } = first.structuredContent as {
           confirmToken: string;
         };
-        return guarded({ ...input, confirmToken });
+        return guarded({ ...input, confirmToken }, undefined, userId);
       }
 
       /** `def.run` without the guard, as a comparable outcome. */
-      async function unguarded(input: Record<string, unknown>) {
+      async function unguarded(
+        input: Record<string, unknown>,
+        userId?: string,
+      ) {
         try {
           const result = await def.run({
             input: def.inputSchema.parse(input),
-            ctx: ctx(),
+            ctx: ctx(undefined, userId),
           });
           return { ok: true as const, result };
         } catch (error) {
@@ -625,6 +683,67 @@ export function runIsolationMatrix(
           expect(await snapshotRows()).toEqual(before);
         },
       );
+
+      // RANKH-81: what each member role may do with this tool, by the
+      // capability the tool declares. The guard decides first, the service
+      // decides again without it.
+      const capability = def.access.capability;
+      for (const [role, userId] of [
+        ["editor", () => world.editor],
+        ["viewer", () => world.viewer],
+      ] as const) {
+        const allowed = roleHasCapability(role, capability);
+        it(
+          allowed
+            ? `lets a ${role} of the project use it (${capability})`
+            : `refuses a ${role} of the project: ${capability} is not theirs`,
+          async () => {
+            const input = fixture.input(world.A1);
+            if (allowed) {
+              const result = await confirmed(input, userId());
+              if (AUTHOR_SCOPED_TOOLS.has(def.name)) {
+                // The capability lets the member in; the row itself is the
+                // owner's and stays out of reach until annotations belong to
+                // the project (RANKH-81 stage 2a).
+                expect(result.content[0]?.text).not.toBe(ACCESS_DENIED_TEXT);
+                return;
+              }
+              expect(result.isError, result.content[0]?.text).toBeFalsy();
+              return;
+            }
+            const before = await snapshotRows();
+            expect(await guarded(input, undefined, userId())).toEqual({
+              content: [
+                {
+                  type: "text",
+                  text: ACCESS_DENIED_TEXT,
+                },
+              ],
+              isError: true,
+            });
+            if (serviceRefuses) {
+              const bare = await unguarded(input, userId());
+              expect(bare.ok, JSON.stringify(bare)).toBe(false);
+              expect(bare).toMatchObject({ statusCode: 403 });
+            }
+            expect(await snapshotRows()).toEqual(before);
+          },
+        );
+      }
+
+      it("treats a removed member like a stranger: the project is not found", async () => {
+        const before = await snapshotRows();
+        const input = fixture.input(world.A1);
+        expect(await guarded(input, undefined, world.removed)).toEqual({
+          content: [{ type: "text", text: "Project not found" }],
+          isError: true,
+        });
+        if (serviceRefuses) {
+          const bare = await unguarded(input, world.removed);
+          expect(bare).toMatchObject({ ok: false, statusCode: 404 });
+        }
+        expect(await snapshotRows()).toEqual(before);
+      });
 
       for (const child of def.access.children ?? []) {
         // A field that takes a list gets the id inside a list: a bare string

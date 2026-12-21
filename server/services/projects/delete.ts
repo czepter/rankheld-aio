@@ -1,5 +1,6 @@
 import * as projectDeleteRepo from "#server/repositories/project-delete.repo";
 import { disconnectAnalyticsForProjectDelete } from "#server/services/analytics/connect";
+import { requireProjectAccess } from "#server/services/projects/access";
 
 /**
  * Service-layer entry point for DELETE /api/projects/[cuid], relocated from
@@ -20,6 +21,10 @@ export async function deleteProjectForUser(
   args: DeleteProjectForUserArgs,
   database?: ProjectDeleteDatabase,
 ) {
+  // Only the owner deletes. A member is told so (403), a stranger gets the
+  // same 404 as for an unknown project; the transaction below still scopes its
+  // own query to the owner.
+  await requireProjectAccess(args.userId, args.projectCuid, "project.delete");
   // Before the project goes: the analytics grant is revoked and its tokens are
   // deleted, which the project's own cascade would leave behind (the
   // connection belongs to the user, not to the project).

@@ -1,5 +1,5 @@
 import { asSystem } from "#server/services/context";
-import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
+import { findProjectByIdAsSystem } from "#server/services/projects/access";
 import {
   persistDetectedRenderingMode,
   sampleProjectUrls as sampleProjectUrlsService,

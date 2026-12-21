@@ -14,7 +14,8 @@ export const rankheldListProjectsDef: UserToolDef<
   z.infer<typeof listProjectsInput>
 > = {
   name: "rankheld_list_projects",
-  description: "List Rankheld projects visible to the authenticated user.",
+  description:
+    "List Rankheld projects visible to the authenticated user, each with the user's role in it (owner, editor or viewer).",
   inputSchema: listProjectsInput,
   outputSchema: z.looseObject({}),
   destructive: false,
@@ -41,7 +42,7 @@ export const rankheldGetProjectContextDef: UserToolDef<
   destructive: false,
   annotations: { readOnlyHint: true },
   scope: "rankheld:project:read",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.read", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     return handlers.rankheld_get_project_context({
       input,

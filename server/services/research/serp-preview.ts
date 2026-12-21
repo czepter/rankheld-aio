@@ -20,7 +20,7 @@ import {
 import { ServiceError, isUniqueViolation } from "#server/services/errors";
 import type { Actor } from "#server/services/context";
 import { publishProjectEvent } from "#server/services/events/project-events";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { adjustPostedSerpTaskCost } from "#server/services/provider/task-ledger";
 import { ProviderError } from "#server/services/provider/errors";
 import { postQueuedTasks } from "#server/services/provider/queued-post";
@@ -374,7 +374,11 @@ async function priceSerpPreview(
   projectCuid: string,
   body: SerpPreviewRequestBody,
 ): Promise<SerpPreviewEstimateDto> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const request = await normalizeRequest(body);
   const key = keyOf(project.id, request);
   const limit = await maxReads();
@@ -441,7 +445,11 @@ async function startPreview(
   body: SerpPreviewRequestBody,
   source: "ui" | "mcp",
 ): Promise<StartSerpPreviewDto> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const request = await normalizeRequest(body);
   const key = keyOf(project.id, request);
   const now = new Date();
@@ -635,7 +643,11 @@ export async function getSerpPreview(
   projectCuid: string,
   previewCuid: string,
 ): Promise<SerpPreviewDto> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const preview = await serpPreviewRepo.findByCuid(project.id, previewCuid);
   if (!preview) throw new ServiceError(404, "Preview not found");
   if (preview.state === "pending") {
@@ -651,7 +663,11 @@ export async function listSerpPreviews(
   projectCuid: string,
   limit = 20,
 ): Promise<SerpPreviewListItemDto[]> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const capped = Math.min(50, Math.max(1, Math.trunc(limit)));
   return (await serpPreviewRepo.listRecent(project.id, capped)).map(toListItem);
 }
@@ -665,7 +681,11 @@ export async function exportSerpPreviewRows(
   projectCuid: string,
   previewCuid: string,
 ): Promise<{ rows: SerpPreviewRowDto[]; date: Date; total: number }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const preview = await serpPreviewRepo.findByCuid(project.id, previewCuid);
   if (!preview) throw new ServiceError(404, "Preview not found");
   const dto = await toDto(actor, project, preview, new Date());

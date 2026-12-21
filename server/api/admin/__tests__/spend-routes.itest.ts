@@ -114,6 +114,7 @@ describeIntegration("spend settings and limits routes", () => {
           "research.maxSavedKeywordsPerProject": 25_000,
           "research.serpPreview.maxReads": 3,
           "backlinks.enabled": false,
+          "teams.enabled": false,
         },
         invalid: [],
       });

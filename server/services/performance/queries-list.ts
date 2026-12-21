@@ -5,7 +5,7 @@ import * as pageRepo from "#server/repositories/page.repo";
 import * as unassignedKeywordDailyRepo from "#server/repositories/unassigned-keyword-daily.repo";
 import { computeKeywordTargetStatus } from "#server/services/performance/target-pages";
 import { resolveBrandScope } from "#server/services/gsc/brand";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type {
   KeywordTargetPageDto,
@@ -61,7 +61,7 @@ export type ProjectQueriesResult = {
  * Imports the pure `computeKeywordTargetStatus` helper from
  * server/services/performance/target-pages.ts (sub-project 3, Task 6).
  *
- * Throws `ServiceError(404)` (via `requireOwnedProject`) when the project
+ * Throws `ServiceError(404)` (via `requireProjectAccess`) when the project
  * does not exist or is not owned by this user.
  */
 export async function getProjectQueries(
@@ -71,7 +71,11 @@ export async function getProjectQueries(
   options: { limit?: number } = {},
 ): Promise<ProjectQueriesResult> {
   const limit = options.limit ?? 500;
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
 
   const propertyRows = await gscPropertyRepo.findByProjectIds([project.id]);
   const propertyIds = propertyRows.map((p) => p.id);

@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { buildCompetitorBoard } from "#server/services/serp/competitor-board";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -13,7 +13,11 @@ export default defineEventHandler(async (event) => {
   const { cuid } = getRouterParams(event);
 
   try {
-    const project = await requireOwnedProject(session.user.id, cuid as string);
+    const project = await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.read",
+    );
     // Same date-range contract as every GSC and SERP page: the page reuses
     // AppPrototypeDateRangeFilter and this parser rather than owning a second,
     // competitors-only time picker.

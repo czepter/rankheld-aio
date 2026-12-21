@@ -6,15 +6,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SetupFacts } from "~~/shared/utils/project-setup-checklist";
 
 const mocks = vi.hoisted(() => ({
-  requireOwnedProject: vi.fn(),
+  requireProjectAccess: vi.fn(),
   findSetupFactsByProjectId: vi.fn(),
   findByUserAndKey: vi.fn(),
   upsert: vi.fn(),
   getAnalyticsGate: vi.fn(),
 }));
 
-vi.mock("#server/services/projects/ownership", () => ({
-  requireOwnedProject: mocks.requireOwnedProject,
+vi.mock("#server/services/projects/access", () => ({
+  requireProjectAccess: mocks.requireProjectAccess,
 }));
 vi.mock("#server/repositories/project-setup.repo", () => ({
   findSetupFactsByProjectId: mocks.findSetupFactsByProjectId,
@@ -65,7 +65,7 @@ describe("getProjectSetupProgress", () => {
       configured: true,
       status: "missing",
     });
-    mocks.requireOwnedProject.mockResolvedValue({ id: 5, cuid: CUID });
+    mocks.requireProjectAccess.mockResolvedValue({ id: 5, cuid: CUID });
     mocks.findSetupFactsByProjectId.mockResolvedValue(none);
     mocks.findByUserAndKey.mockResolvedValue(null);
   });
@@ -92,14 +92,18 @@ describe("getProjectSetupProgress", () => {
   });
 
   it("checks ownership first and propagates its 404", async () => {
-    mocks.requireOwnedProject.mockRejectedValue(
+    mocks.requireProjectAccess.mockRejectedValue(
       new ServiceError(404, "Project not found"),
     );
 
     await expect(
       getProjectSetupProgress(USER, CUID, NOW),
     ).rejects.toMatchObject({ statusCode: 404 });
-    expect(mocks.requireOwnedProject).toHaveBeenCalledWith(USER, CUID);
+    expect(mocks.requireProjectAccess).toHaveBeenCalledWith(
+      USER,
+      CUID,
+      "project.read",
+    );
     expect(mocks.findSetupFactsByProjectId).not.toHaveBeenCalled();
     expect(mocks.findByUserAndKey).not.toHaveBeenCalled();
   });
@@ -251,7 +255,7 @@ describe("dismissProjectSetupChecklist", () => {
       configured: true,
       status: "missing",
     });
-    mocks.requireOwnedProject.mockResolvedValue({ id: 5, cuid: CUID });
+    mocks.requireProjectAccess.mockResolvedValue({ id: 5, cuid: CUID });
     mocks.findSetupFactsByProjectId.mockResolvedValue(none);
     mocks.findByUserAndKey.mockResolvedValue(null);
     mocks.upsert.mockResolvedValue(undefined);
@@ -288,7 +292,7 @@ describe("dismissProjectSetupChecklist", () => {
   });
 
   it("writes nothing for a project the user does not own", async () => {
-    mocks.requireOwnedProject.mockRejectedValue(
+    mocks.requireProjectAccess.mockRejectedValue(
       new ServiceError(404, "Project not found"),
     );
 

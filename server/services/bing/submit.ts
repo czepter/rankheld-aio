@@ -3,7 +3,7 @@ import * as bingSubmissionRepo from "#server/repositories/bing-url-submission.re
 import type { Actor } from "#server/services/context";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import type { BingUrlSubmissionRow } from "#server/repositories/bing-url-submission.repo";
 
 import { BingClientError } from "./errors";
@@ -64,7 +64,7 @@ export async function previewBingSubmission(
   input: { urls: string[] },
   deps: BingSubmitDeps = defaultBingSubmitDeps,
 ): Promise<BingSubmissionPreview> {
-  const ctx = await loadSubmitContext(actor, projectCuid);
+  const ctx = await loadSubmitContext(actor, projectCuid, "project.write");
   const plan = planBingSubmission(
     input.urls,
     ctx.site.siteUrl,
@@ -104,7 +104,7 @@ export async function submitBingUrls(
   input: { urls: string[]; source: BingSubmissionSource },
   deps: BingSubmitDeps = defaultBingSubmitDeps,
 ): Promise<BingSubmitResult> {
-  const ctx = await loadSubmitContext(actor, projectCuid);
+  const ctx = await loadSubmitContext(actor, projectCuid, "project.write");
   const plan = planBingSubmission(
     input.urls,
     ctx.site.siteUrl,
@@ -232,7 +232,11 @@ export async function listBingSubmissions(
   projectCuid: string,
   page: { limit: number; offset: number },
 ): Promise<{ total: number; items: BingSubmissionLogItem[] }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const [rows, total] = await Promise.all([
     bingSubmissionRepo.listByProject(project.id, page),
     bingSubmissionRepo.countByProject(project.id),

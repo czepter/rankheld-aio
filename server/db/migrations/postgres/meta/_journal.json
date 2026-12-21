@@ -687,6 +687,20 @@
       "when": 1789000102000,
       "tag": "0102_bing_webmaster",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1789000103000,
+      "tag": "0103_project_members",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1789000104000,
+      "tag": "0104_project_invitations",
+      "breakpoints": true
     }
   ]
 }

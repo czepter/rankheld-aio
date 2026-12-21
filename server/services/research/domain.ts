@@ -14,7 +14,7 @@ import { componentLogger } from "#server/infra/logger";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { ProviderError } from "#server/services/provider/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   fetchDomainRankOverview,
   fetchRankedKeywords,
@@ -412,7 +412,11 @@ export async function estimateDomainRequest(
   projectCuid: string,
   input: DomainEstimateInput,
 ): Promise<ShownAmounts<ProviderCallEstimate>> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const r = await resolveRequest(actor, project, input);
   const priced = async <P>(
     call: {
@@ -647,7 +651,11 @@ export async function getDomainOverview(
   input: DomainRequestInput,
   options: DomainCallOptions = {},
 ): Promise<DomainOverviewResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const r = await resolveRequest(actor, project, input);
   const result = await hidingAmounts(actor, async () => {
     const maxCostUsd = await agreedCeiling(actor, options, () =>
@@ -771,7 +779,11 @@ export async function listDomainKeywords(
   input: DomainKeywordsInput,
   options: DomainCallOptions = {},
 ): Promise<DomainKeywordsResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const r = await resolveRequest(actor, project, input);
   return shownCharge(
     actor,
@@ -813,7 +825,11 @@ export async function listDomainPages(
   input: DomainPagesInput,
   options: DomainCallOptions = {},
 ): Promise<DomainPagesResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const r = await resolveRequest(actor, project, input);
   return shownCharge(
     actor,
@@ -851,7 +867,11 @@ export async function reopenDomainResearch(
   projectCuid: string,
   input: DomainEstimateInput,
 ): Promise<DomainOverviewResult | DomainKeywordsResult | DomainPagesResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const r = await resolveRequest(actor, project, input, {
     requireCoverage: false,
   });
@@ -923,7 +943,11 @@ export async function loadCachedDomainPages(
   market: DomainMarket;
   fetchedAt: Date;
 }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const r = await resolveRequest(actor, project, input, {
     requireCoverage: false,
   });

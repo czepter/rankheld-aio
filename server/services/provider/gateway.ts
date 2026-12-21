@@ -11,7 +11,7 @@ import * as providerCacheRepo from "#server/repositories/provider-cache.repo";
 import { inTransaction } from "#server/repositories/transaction.repo";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   ZERO_COST_ESTIMATE,
   roundLedgerUsd,
@@ -47,6 +47,7 @@ import {
   writeTaskResiliently,
   type RecordedTask,
 } from "./task-recording";
+import type { Capability } from "~~/shared/utils/project-capabilities";
 import { getSpendGuard, type SpendContext } from "./spend-guard";
 import { toProviderError } from "./transport-errors";
 
@@ -87,15 +88,18 @@ type CallScope = {
 
 /**
  * The ownership step of every call. A user actor needs a project and gets it
- * through `requireOwnedProject` (404 when it is not theirs); a system actor may
+ * through `requireProjectAccess` (404 when it is not theirs); a system actor may
  * name a project or run account-level with `null`.
  */
-async function resolveCallScope(ctx: ProviderCallContext): Promise<CallScope> {
+async function resolveCallScope(
+  ctx: ProviderCallContext,
+  capability: Capability,
+): Promise<CallScope> {
   if (isSystemContext(ctx.actor)) {
     const project =
       ctx.projectCuid === null
         ? null
-        : await requireOwnedProject(ctx.actor, ctx.projectCuid);
+        : await requireProjectAccess(ctx.actor, ctx.projectCuid, capability);
     return {
       projectId: project?.id ?? null,
       userId: null,
@@ -105,7 +109,11 @@ async function resolveCallScope(ctx: ProviderCallContext): Promise<CallScope> {
   if (ctx.projectCuid === null) {
     throw new ServiceError(400, "A project is required for this request");
   }
-  const project = await requireOwnedProject(ctx.actor, ctx.projectCuid);
+  const project = await requireProjectAccess(
+    ctx.actor,
+    ctx.projectCuid,
+    capability,
+  );
   return { projectId: project.id, userId: ctx.actor, actorReason: null };
 }
 
@@ -678,7 +686,7 @@ export async function callProvider<P, N, D>(
   options: ProviderCallOptions = {},
 ): Promise<ProviderCallResult<D>> {
   assertProviderConfigured();
-  const scope = await resolveCallScope(ctx);
+  const scope = await resolveCallScope(ctx, "project.spend");
   const normalized = call.normalize(params);
   const cacheKey = buildCacheKey(call.provider, call.endpoint, normalized);
   const ttlSeconds = PROVIDER_FEATURES[ctx.feature].ttlSeconds;
@@ -748,7 +756,7 @@ export async function estimateProviderCall<P, N, D>(
   call: ProviderCall<P, N, D>,
   params: P,
 ): Promise<ProviderCallEstimate> {
-  const scope = await resolveCallScope(ctx);
+  const scope = await resolveCallScope(ctx, "project.spend");
   const normalized = call.normalize(params);
   const estimate = call.estimate(normalized);
   const ttlSeconds = PROVIDER_FEATURES[ctx.feature].ttlSeconds;
@@ -796,7 +804,7 @@ export async function peekProviderCall<P, N, D>(
   params: P,
   options?: ProviderPeekOptions,
 ): Promise<ProviderCachedResult<D> | ProviderStoredResult<D> | null> {
-  const scope = await resolveCallScope(ctx);
+  const scope = await resolveCallScope(ctx, "project.read");
   if (PROVIDER_FEATURES[ctx.feature].ttlSeconds <= 0) return null;
   const normalized = call.normalize(params);
   const cacheKey = buildCacheKey(call.provider, call.endpoint, normalized);
@@ -829,7 +837,7 @@ export async function isProviderCallBlocked<P, N, D>(
   call: ProviderCall<P, N, D>,
   params: P,
 ): Promise<boolean> {
-  const scope = await resolveCallScope(ctx);
+  const scope = await resolveCallScope(ctx, "project.read");
   if (PROVIDER_FEATURES[ctx.feature].ttlSeconds <= 0) return false;
   const normalized = call.normalize(params);
   return isLockHeldAfterPossibleBill(

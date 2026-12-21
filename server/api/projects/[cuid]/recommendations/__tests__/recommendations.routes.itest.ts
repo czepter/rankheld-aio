@@ -127,7 +127,9 @@ describeIntegration("recommendations routes", () => {
     }
 
     expect(spy.statements.length).toBeGreaterThan(0);
-    const allowed = /^(recommendation_\w+|projects|project_gsc_properties)$/;
+    // project_members: the project door joins the caller's membership.
+    const allowed =
+      /^(recommendation_\w+|projects|project_members|project_gsc_properties)$/;
     for (const statement of spy.statements) {
       const tables = [
         ...statement.matchAll(/\b(?:from|join)\s+"?(\w+)"?/gi),

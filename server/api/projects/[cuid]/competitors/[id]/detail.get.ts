@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { buildCompetitorDetail } from "#server/services/serp/competitor-detail";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -13,7 +13,11 @@ export default defineEventHandler(async (event) => {
   const { cuid, id } = getRouterParams(event);
 
   try {
-    const project = await requireOwnedProject(session.user.id, cuid as string);
+    const project = await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.read",
+    );
     const { startDate, endDate, compare } =
       getProjectPerformanceRequestFilters(event);
 

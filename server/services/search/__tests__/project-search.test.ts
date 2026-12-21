@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 /* The pure helpers; the queries are covered by the endpoint's itest. */
 vi.mock("#server/repositories/page.repo", () => ({}));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({}));
-vi.mock("#server/services/projects/ownership", () => ({}));
+vi.mock("#server/services/projects/access", () => ({}));
 
 const { containsPattern, parseSearchTerm } =
   await import("#server/services/search/project-search");

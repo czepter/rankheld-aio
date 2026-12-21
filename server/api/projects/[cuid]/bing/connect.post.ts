@@ -6,7 +6,7 @@ import {
 } from "h3";
 
 import { connectBingSite } from "#server/services/bing/connect";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { auth } from "#server/utils/auth";
 import { bingConnectBodySchema } from "#server/utils/bing-connect-input";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
   // Ownership before body validation: a bad body on a foreign project is a 404,
   // so a 400 never confirms that the cuid exists.
   try {
-    await requireOwnedProject(session.user.id, cuid);
+    await requireProjectAccess(session.user.id, cuid, "google.connect");
   } catch (error) {
     handleServiceError(error);
   }

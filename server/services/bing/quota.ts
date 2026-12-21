@@ -6,7 +6,8 @@ import * as bingSubmissionRepo from "#server/repositories/bing-url-submission.re
 import type { ProjectRow } from "#server/repositories/project.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
+import type { Capability } from "~~/shared/utils/project-capabilities";
 
 import { assertBingConfigured } from "./config";
 import { BingClientError } from "./errors";
@@ -61,9 +62,10 @@ export type BingUrlQuota = {
 export async function loadSubmitContext(
   actor: Actor,
   projectCuid: string,
+  capability: Capability,
 ): Promise<BingSubmitContext> {
   assertBingConfigured();
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(actor, projectCuid, capability);
   const found = await bingSiteRepo.findByProjectIdWithConnection(project.id);
   if (!found) throw new ServiceError(409, "bing_not_connected");
   const { site, connection } = found;
@@ -190,7 +192,7 @@ export async function getUrlSubmissionQuota(
   projectCuid: string,
   deps: BingSubmitDeps = defaultBingSubmitDeps,
 ): Promise<BingUrlQuota> {
-  const ctx = await loadSubmitContext(actor, projectCuid);
+  const ctx = await loadSubmitContext(actor, projectCuid, "project.read");
   let transport: BingTransport;
   try {
     transport = await deps.openTransport(ctx.connection);

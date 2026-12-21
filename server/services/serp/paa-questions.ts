@@ -2,7 +2,7 @@ import * as projectRepo from "#server/repositories/project.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import type { SerpPaaSource } from "~~/shared/types/serp-rankings";
 import { isOwnSerpSource } from "~~/shared/utils/own-profiles";
 import { projectDomain } from "./constants";
@@ -134,7 +134,11 @@ export async function listPaaQuestionsForMcp(input: {
   to: string;
   limit: number;
 }) {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const project = await requireProjectAccess(
+    input.userId,
+    input.projectCuid,
+    "project.read",
+  );
 
   const all = await trackedKeywordRepo.listByProjectOrderedByCreatedAtDesc(
     project.id,

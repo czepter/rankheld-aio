@@ -3,7 +3,7 @@ import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as unassignedKeywordDailyRepo from "#server/repositories/unassigned-keyword-daily.repo";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   aggregateProjectDailyPerformanceDetails,
   type ProjectDailyPerformanceDriverInputRow,
@@ -38,7 +38,7 @@ function addIsoDays(value: string, days: number) {
  * itself is unchanged.
  *
  * Throws `ServiceError(400)` when `selectedDate` is missing/invalid, and
- * `ServiceError(404)` (via `requireOwnedProject`) when the project does not
+ * `ServiceError(404)` (via `requireProjectAccess`) when the project does not
  * exist or is not owned by this user.
  */
 export async function getProjectDailyDetails(
@@ -54,7 +54,11 @@ export async function getProjectDailyDetails(
   const baselineStartDate = addIsoDays(selectedDate, -7);
   const baselineEndDate = addIsoDays(selectedDate, -1);
 
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
 
   const propertyRows = await gscPropertyRepo.findByProjectIds([project.id]);
   const propertyIds = propertyRows.map((row) => row.id);

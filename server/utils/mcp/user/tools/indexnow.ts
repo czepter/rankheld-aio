@@ -41,7 +41,7 @@ export const rankheldSubmitIndexNowDef: UserToolDef<SubmitInput> = {
   destructive: true,
   annotations: { destructiveHint: false, idempotentHint: false },
   scope: "rankheld:indexing:write",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.write", project: { param: "project_cuid" } },
   dryRun: async ({ input, ctx }) =>
     previewSubmission(
       userAuthFromCtx(ctx).userId,
@@ -98,7 +98,7 @@ export const rankheldGetIndexNowStatusDef: UserToolDef<
   destructive: false,
   annotations: { readOnlyHint: true },
   scope: "rankheld:project:read",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.read", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     const userId = userAuthFromCtx(ctx).userId;
     const [overview, log] = await Promise.all([

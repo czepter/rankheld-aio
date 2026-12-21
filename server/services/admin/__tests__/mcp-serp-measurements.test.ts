@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  requireOwnedProject: vi.fn(async () => ({
+  requireProjectAccess: vi.fn(async () => ({
     id: 1,
     rootUrl: "https://www.example.com/",
   })),
@@ -13,8 +13,8 @@ const mocks = vi.hoisted(() => ({
   findByIds: vi.fn(),
 }));
 
-vi.mock("#server/services/projects/ownership", () => ({
-  requireOwnedProject: mocks.requireOwnedProject,
+vi.mock("#server/services/projects/access", () => ({
+  requireProjectAccess: mocks.requireProjectAccess,
 }));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listByProject: mocks.listByProject,
@@ -86,7 +86,7 @@ function row(
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.requireOwnedProject.mockResolvedValue({
+  mocks.requireProjectAccess.mockResolvedValue({
     id: 1,
     rootUrl: "https://www.example.com/",
   });

@@ -1,7 +1,7 @@
 import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 
 export type McpPerformanceFocus = "queries" | "pages" | "cwv" | "mixed";
 
@@ -124,7 +124,7 @@ function topLosers(rows: PerformanceRow[], type: "query" | "page") {
  * includes), which the MCP performance characterization snapshot deliberately
  * freezes.
  *
- * Throws `ServiceError(404)` (via `requireOwnedProject`) when the project
+ * Throws `ServiceError(404)` (via `requireProjectAccess`) when the project
  * does not exist or is not owned by this user.
  */
 export async function analyzeProjectPerformanceForMcp(
@@ -132,7 +132,11 @@ export async function analyzeProjectPerformanceForMcp(
   projectCuid: string,
   input: { from: string; to: string; focus: McpPerformanceFocus },
 ): Promise<McpPerformanceResult> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
 
   const propertyRows = await gscPropertyRepo.findByProjectIds([project.id]);
   const propertyIds = propertyRows.map((row) => row.id);

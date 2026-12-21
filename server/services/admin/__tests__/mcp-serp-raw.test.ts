@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  requireOwnedProject: vi.fn(),
+  requireProjectAccess: vi.fn(),
   resolveTrackedKeywordByText: vi.fn(),
   listRecentBySerpKeywordId: vi.fn(),
 }));
 
-vi.mock("#server/services/projects/ownership", () => ({
-  requireOwnedProject: mocks.requireOwnedProject,
+vi.mock("#server/services/projects/access", () => ({
+  requireProjectAccess: mocks.requireProjectAccess,
 }));
 vi.mock("#server/services/serp/keyword-lookup", () => ({
   resolveTrackedKeywordByText: mocks.resolveTrackedKeywordByText,
@@ -32,7 +32,7 @@ describe("getRawSerpRankingForMcp", () => {
       limit: 3,
     });
 
-    expect(mocks.requireOwnedProject).not.toHaveBeenCalled();
+    expect(mocks.requireProjectAccess).not.toHaveBeenCalled();
     expect(mocks.listRecentBySerpKeywordId).toHaveBeenCalledWith(42, 3);
     expect(result).toEqual({
       status: "found",
@@ -41,7 +41,7 @@ describe("getRawSerpRankingForMcp", () => {
   });
 
   it("resolves project + keyword with a system actor, not an ownership check", async () => {
-    mocks.requireOwnedProject.mockResolvedValue({ id: 11 });
+    mocks.requireProjectAccess.mockResolvedValue({ id: 11 });
     mocks.resolveTrackedKeywordByText.mockResolvedValue({
       status: "found",
       match: { serpKeywordId: 7 },
@@ -54,7 +54,7 @@ describe("getRawSerpRankingForMcp", () => {
       limit: 3,
     });
 
-    const [actor, projectCuid] = mocks.requireOwnedProject.mock.calls[0]!;
+    const [actor, projectCuid] = mocks.requireProjectAccess.mock.calls[0]!;
     expect(isSystemContext(actor)).toBe(true);
     expect(projectCuid).toBe("p1");
     expect(mocks.resolveTrackedKeywordByText).toHaveBeenCalledWith(
@@ -66,7 +66,7 @@ describe("getRawSerpRankingForMcp", () => {
   });
 
   it("propagates an ambiguous keyword lookup instead of guessing", async () => {
-    mocks.requireOwnedProject.mockResolvedValue({ id: 11 });
+    mocks.requireProjectAccess.mockResolvedValue({ id: 11 });
     const candidates = [{ serpKeywordId: 7 }, { serpKeywordId: 8 }];
     mocks.resolveTrackedKeywordByText.mockResolvedValue({
       status: "ambiguous",

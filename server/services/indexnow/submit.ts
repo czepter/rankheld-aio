@@ -7,7 +7,7 @@ import * as pageRepo from "#server/repositories/page.repo";
 import { isSystemContext } from "#server/services/context";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import type { ProjectRow } from "#server/repositories/project.repo";
 import {
   indexNowErrorForStatus,
@@ -116,7 +116,11 @@ export async function recheckStaleHosts(
     changed = true;
     const check = await deps.verifyKeyFile(state.host, row.key);
     if (check.ok) {
-      next.push({ ...state, lastCheckedAt: now.toISOString(), lastError: null });
+      next.push({
+        ...state,
+        lastCheckedAt: now.toISOString(),
+        lastError: null,
+      });
     } else if (isTransientKeyFileError(check.error)) {
       next.push({ ...state, lastError: check.error });
     } else {
@@ -342,11 +346,7 @@ async function expand(
     for (const entry of pending) {
       candidates.push({ url: entry.url, lastmod: entry.sitemapLastmod });
     }
-    const counts = await urlStateRepo.countPending(
-      project.id,
-      since,
-      hosts,
-    );
+    const counts = await urlStateRepo.countPending(project.id, since, hosts);
     const total =
       input.sitemap === "new" ? counts.new : counts.new + counts.changed;
     remaining = Math.max(0, total - pending.length);
@@ -381,7 +381,11 @@ export async function previewSubmission(
   input: SubmitInput,
   deps: Pick<IndexNowDeps, "now"> = defaultDeps,
 ): Promise<SubmitPreview> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const row = await keyRepo.findByProjectId(project.id);
   const hosts = row ? hostsFor(project.rootUrl, row) : [];
   const { candidates, remaining } = await expand(
@@ -455,7 +459,11 @@ export async function submitUrls(
   input: SubmitInput,
   deps: IndexNowDeps = defaultDeps,
 ): Promise<SubmitResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const row = await requireKey(project);
 
   // A stale host is checked first, so a key file that is gone is not used and

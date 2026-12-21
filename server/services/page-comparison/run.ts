@@ -5,7 +5,7 @@ import type { ComparisonPageRow } from "#server/repositories/page-comparison-pag
 import type { PageComparisonRow } from "#server/repositories/page-comparison.repo";
 import { asSystem } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
+import { findProjectByIdAsSystem } from "#server/services/projects/access";
 import type { CwvMeasurement } from "#server/workers/lib/cwv-measure";
 import type {
   ComparisonBlockedReason,

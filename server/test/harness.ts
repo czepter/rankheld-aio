@@ -77,6 +77,9 @@ const TABLES = [
   "bing_sync_runs",
   "project_bing_sites",
   "bing_connections",
+  // Projekt-Mitglieder (RANKH-81). Cascade from "projects"/"user".
+  "project_members",
+  "project_invitations",
   // Seitenvergleich. They cascade from "projects"; named so an analysis never
   // survives into another test.
   "page_comparison_backlink_reads",

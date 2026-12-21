@@ -66,7 +66,7 @@ export type CreateTrackedKeywordsResult = {
  * server/api/admin/dataforseo/tracked-keywords/[id].patch.ts — the one
  * adapter this programme carried on a direct db import for months (it
  * addresses a raw `trackedKeywords.id`, not a project cuid, so
- * `requireOwnedProject` does not apply here). Toggles `active` and
+ * `requireProjectAccess` does not apply here). Toggles `active` and
  * recomputes the technical unit's resolved cadence, returning `null` when
  * no row matched the id so the adapter can 404 without a separate lookup —
  * matching the endpoint's original `rows.length === 0` check.

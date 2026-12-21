@@ -3,7 +3,7 @@ import * as comparisonRepo from "#server/repositories/page-comparison.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import type { PageComparisonListItemDto } from "~~/shared/types/page-comparison";
 
 import { toListItem } from "./dto";
@@ -14,7 +14,11 @@ export async function listPageComparisons(
   keywordCuid: string,
   query: { limit: number; before?: string },
 ): Promise<{ items: PageComparisonListItemDto[]; nextBefore: string | null }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const tracked = await trackedKeywordRepo.findByProjectAndCuid(
     project.id,
     keywordCuid,

@@ -44,7 +44,7 @@ export const rankheldListSerpKeywordsDef: UserToolDef<
   destructive: false,
   annotations: { readOnlyHint: true },
   scope: "rankheld:analysis:read",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.read", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     return handlers.rankheld_list_serp_keywords({
       input,
@@ -78,7 +78,7 @@ export const rankheldAddSerpKeywordsDef: UserToolDef<
   // mode or allow rules say. The confirmToken alone can be sent by the agent.
   meta: { "anthropic/requiresUserInteraction": true },
   scope: "rankheld:keyword:write",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.spend", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_add_serp_keywords({

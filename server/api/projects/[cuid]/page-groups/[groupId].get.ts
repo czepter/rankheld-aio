@@ -8,7 +8,7 @@ import {
   findMatchingPageGroupPages,
   toPageGroupPageRows,
 } from "#server/services/groups/page-group-presentation";
-import { resolveOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccessForEvent } from "#server/services/projects/access";
 import {
   getProjectPerformanceComparisonDateRange,
   getProjectPerformanceRequestFilters,
@@ -17,7 +17,10 @@ import type { PageGroupDetailResponse } from "~~/shared/types/page-groups";
 
 export default defineEventHandler(
   async (event): Promise<PageGroupDetailResponse> => {
-    const { project } = await resolveOwnedProject(event);
+    const { project } = await requireProjectAccessForEvent(
+      event,
+      "project.read",
+    );
     const filters = getProjectPerformanceRequestFilters(event);
     const comparisonFilters = {
       ...filters,

@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { ownerAmountsVisible } from "#server/services/spend/owner-amounts";
 import { MAX_BULK_TRACKED_KEYWORD_IDS } from "#server/services/serp/writes";
 import {
@@ -52,9 +52,10 @@ export default defineEventHandler(
     const { cuid } = getRouterParams(event);
 
     try {
-      const project = await requireOwnedProject(
+      const project = await requireProjectAccess(
         session.user.id,
         cuid as string,
+        "project.spend",
       );
 
       const body = (await readBody(event)) as EstimateBody | null;

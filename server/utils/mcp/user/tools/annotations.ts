@@ -25,7 +25,7 @@ export const rankheldGetAnnotationTimelineDef: UserToolDef<
   destructive: false,
   annotations: { readOnlyHint: true },
   scope: "rankheld:analysis:read",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.read", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     return handlers.rankheld_get_annotation_timeline({
       input,
@@ -49,7 +49,7 @@ export const rankheldGetMeasureBoardDef: UserToolDef<
   destructive: false,
   annotations: { readOnlyHint: true },
   scope: "rankheld:analysis:read",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.read", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     return handlers.rankheld_get_measure_board({
       input,
@@ -86,7 +86,7 @@ export const rankheldCreateAnnotationDef: UserToolDef<
   destructive: true,
   annotations: { destructiveHint: true },
   scope: "rankheld:annotation:write",
-  access: { project: { param: "project_cuid" } },
+  access: { capability: "project.write", project: { param: "project_cuid" } },
   run: async ({ input, ctx }) => {
     const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_create_annotation({
@@ -122,6 +122,7 @@ export const rankheldUpdateAnnotationDef: UserToolDef<
   annotations: { destructiveHint: true, idempotentHint: true },
   scope: "rankheld:annotation:write",
   access: {
+    capability: "project.write",
     project: { param: "project_cuid" },
     children: [{ param: "annotation_cuid", kind: "annotation" }],
   },

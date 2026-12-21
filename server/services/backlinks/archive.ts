@@ -3,7 +3,7 @@ import * as backlinkSnapshotRepo from "#server/repositories/backlink-snapshot.re
 import * as projectRepo from "#server/repositories/project.repo";
 import { inTransaction } from "#server/repositories/transaction.repo";
 import type { Actor } from "#server/services/context";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { fetchBacklinkHistory } from "#server/services/provider/calls/backlinks";
 import { BACKLINKS_NOT_ACTIVATED_STATUS } from "#server/services/provider/calls/backlinks-price";
 import { ProviderError } from "#server/services/provider/errors";
@@ -131,7 +131,11 @@ async function priceBacklinkArchive(
   projectCuid: string,
   interval: BacklinkArchiveInterval,
 ): Promise<BacklinkArchiveEstimate> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   await assertBacklinksEnabled();
   const current = project.backlinkArchiveInterval;
   const needsSeed = current === "off" && interval !== "off";
@@ -246,7 +250,11 @@ async function changeBacklinkArchive(
     confirmed?: boolean;
   },
 ): Promise<BacklinkArchiveChangeResult> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   if (!isBacklinkArchiveInterval(input.interval)) {
     throw badRequest(
       "invalid_interval",
@@ -382,7 +390,11 @@ export async function getBacklinkArchive(
   projectCuid: string,
   range: { from?: string; to?: string } = {},
 ): Promise<BacklinkArchiveStatus> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   await assertBacklinksEnabled();
   for (const day of [range.from, range.to]) {
     if (day !== undefined && !isCalendarDay(day)) {

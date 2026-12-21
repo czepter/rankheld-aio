@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  requireOwnedProject: vi.fn(),
+  requireProjectAccess: vi.fn(),
   listByProject: vi.fn(),
   findByIds: vi.fn(),
   listBySerpKeywordIds: vi.fn(),
   listBySerpKeywordIdsEnqueuedInRange: vi.fn(),
 }));
 
-vi.mock("#server/services/projects/ownership", () => ({
-  requireOwnedProject: mocks.requireOwnedProject,
+vi.mock("#server/services/projects/access", () => ({
+  requireProjectAccess: mocks.requireProjectAccess,
 }));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listByProject: mocks.listByProject,
@@ -51,7 +51,7 @@ const task = (
 describe("diagnoseSerpCoverageForMcp", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.requireOwnedProject.mockResolvedValue({
+    mocks.requireProjectAccess.mockResolvedValue({
       id: 11,
       rootUrl: "https://www.50mm-freunde.de",
     });
@@ -111,7 +111,7 @@ describe("diagnoseSerpCoverageForMcp", () => {
       endDate: "2026-09-22",
     });
 
-    const [actor, cuid] = mocks.requireOwnedProject.mock.calls[0]!;
+    const [actor, cuid] = mocks.requireProjectAccess.mock.calls[0]!;
     expect(isSystemContext(actor)).toBe(true);
     expect(cuid).toBe("p1");
     expect(mocks.listBySerpKeywordIds).toHaveBeenCalledWith([7], "2026-09-20");

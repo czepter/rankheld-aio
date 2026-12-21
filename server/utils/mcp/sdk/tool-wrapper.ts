@@ -6,6 +6,7 @@ import {
 import type { AdminMcpAuditRepository } from "#server/utils/mcp/admin/audit";
 import { toSafeMcpServiceError } from "#server/utils/mcp/error-boundary";
 import type { McpScope } from "#server/utils/mcp/metadata";
+import type { Capability } from "~~/shared/utils/project-capabilities";
 import type { Principal } from "./principal";
 import { authorizeToolCall, McpScopeError } from "./tool-guard";
 
@@ -52,12 +53,21 @@ export type McpChildKind =
   | "research_search"
   | "page_comparison";
 
-export type McpToolAccess = {
-  /** The input field holding the project cuid, if the tool has one. */
-  project: "none" | { param: string };
-  /** Every other input field holding an id of something inside a project. */
-  children?: Array<{ param: string; kind: McpChildKind }>;
-};
+/**
+ * Where a tool reaches into a project. A tool that takes a project must name
+ * the capability it needs (RANKH-81): `authorizeToolCall` asks for it before
+ * anything else, and the isolation matrix runs every role against it.
+ */
+export type McpToolAccess =
+  | { project: "none"; children?: undefined; capability?: undefined }
+  | {
+      /** The input field holding the project cuid. */
+      project: { param: string };
+      /** What the caller must be allowed to do in that project. */
+      capability: Capability;
+      /** Every other input field holding an id of something inside a project. */
+      children?: Array<{ param: string; kind: McpChildKind }>;
+    };
 
 export type ToolDef<I = unknown> = {
   name: string;

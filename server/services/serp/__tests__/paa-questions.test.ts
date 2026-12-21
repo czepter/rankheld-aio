@@ -7,8 +7,8 @@ import {
 } from "../paa-questions";
 
 vi.mock("#server/db", () => ({ db: {} }));
-vi.mock("#server/services/projects/ownership", () => ({
-  requireOwnedProject: async () => ({ id: 1, rootUrl: "https://me.de" }),
+vi.mock("#server/services/projects/access", () => ({
+  requireProjectAccess: async () => ({ id: 1, rootUrl: "https://me.de" }),
 }));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listByProjectOrderedByCreatedAtDesc: async () => [

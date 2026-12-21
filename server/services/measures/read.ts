@@ -8,7 +8,7 @@ import {
   readMeasureStatus,
   splitMeasureNote,
 } from "#server/services/measures/presentation";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   ACTIVE_MEASURE_STATUSES,
   MEASURE_STATUSES,
@@ -30,7 +30,11 @@ export async function listMeasures(
   projectCuid: string,
   now: Date = new Date(),
 ): Promise<MeasuresResponse> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const rows = await annotationRepo.listMeasuresNewestFirst(
     project.id,
     userId,
@@ -44,7 +48,11 @@ export async function countActiveMeasures(
   userId: string,
   projectCuid: string,
 ): Promise<MeasureCountResponse> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   return {
     count: await annotationRepo.countActiveMeasures(
       project.id,
@@ -65,7 +73,11 @@ export async function listComparisonMeasures(
   projectCuid: string,
   comparisonCuid: string,
 ): Promise<ComparisonMeasuresResponse> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const comparison = await comparisonRepo.findByProjectAndCuid(
     project.id,
     comparisonCuid,

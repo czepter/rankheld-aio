@@ -3,7 +3,7 @@ import * as projectRepo from "#server/repositories/project.repo";
 import * as researchSearchRepo from "#server/repositories/research-search.repo";
 import { getLocationByCode } from "#server/services/dataforseo/reference-data";
 import { fetchPaaLive } from "#server/services/provider/calls/serp";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { ServiceError } from "#server/services/errors";
 import { recordSearch, listSearches } from "#server/services/research/history";
 import { linkSearchAnswers } from "#server/services/research/search-answers";
@@ -74,7 +74,11 @@ export async function listPaaLookups(input: {
   searchCuid?: string;
   limit: number;
 }) {
-  const project = await requireOwnedProject(input.userId, input.projectCuid);
+  const project = await requireProjectAccess(
+    input.userId,
+    input.projectCuid,
+    "project.read",
+  );
 
   if (!input.searchCuid) {
     const lookups = await listSearches(

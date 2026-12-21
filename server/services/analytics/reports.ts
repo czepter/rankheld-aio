@@ -4,7 +4,7 @@ import * as gaConnectionRepo from "#server/repositories/ga-connection.repo";
 import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import { getRedis } from "#server/infra/redis";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { engagementRate } from "~~/shared/utils/analytics-metrics";
 
 import {
@@ -503,7 +503,11 @@ export async function runAnalyticsReport(
   if (!ANALYTICS_REPORT_KEYS.includes(report)) {
     throw new ServiceError(404, "Unknown analytics report");
   }
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const property = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );

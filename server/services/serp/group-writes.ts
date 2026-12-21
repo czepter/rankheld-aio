@@ -1,6 +1,6 @@
 import * as trackedKeywordGroupRepo from "#server/repositories/tracked-keyword-group.repo";
 import { isUniqueViolation, ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   normalizeKeywordGroupRules,
   type NormalizedKeywordGroupRule,
@@ -60,7 +60,11 @@ export async function resolveTrackedKeywordGroup(
   projectCuid: string,
   groupCuid: string,
 ): Promise<trackedKeywordGroupRepo.TrackedKeywordGroupRow> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
   const group = await trackedKeywordGroupRepo.findByProjectAndCuid(
     project.id,
     groupCuid,
@@ -75,7 +79,11 @@ export async function createTrackedKeywordGroup(
   projectCuid: string,
   input: TrackedKeywordGroupWriteInput,
 ): Promise<{ id: string; name: string }> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
   const rules = requireNonEmptyRules(input);
 
   let inserted: { id: number; cuid: string; name: string };
@@ -105,7 +113,11 @@ export async function updateTrackedKeywordGroup(
   groupCuid: string,
   input: TrackedKeywordGroupWriteInput,
 ): Promise<{ ok: true }> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
 
   const group = await trackedKeywordGroupRepo.findByProjectAndCuid(
     project.id,
@@ -141,7 +153,11 @@ export async function deleteTrackedKeywordGroup(
   projectCuid: string,
   groupCuid: string,
 ): Promise<{ ok: true }> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
 
   const group = await trackedKeywordGroupRepo.findByProjectAndCuid(
     project.id,

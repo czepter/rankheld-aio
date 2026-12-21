@@ -4,7 +4,7 @@ import { getLcpStatus } from "#server/services/cwv/report";
 import { getProjectOverview } from "#server/services/performance/overview";
 import { projectDomain } from "#server/services/serp/constants";
 import { listTrackedKeywordDtos } from "#server/services/serp/list";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { withDbRetry } from "#server/utils/db-retry";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type { MoverRow, MoverSource } from "#shared/types/movers";
@@ -75,7 +75,11 @@ export async function getProjectMovers(
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
 ): Promise<{ movers: MoverRow[] }> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const domain = projectDomain(project.rootUrl ?? "");
 
   const [overview, trackedKeywords] = await Promise.all([

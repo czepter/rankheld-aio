@@ -1,7 +1,7 @@
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as targetPageRepo from "#server/repositories/keyword-target-page.repo";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   getProjectPerformanceDefaultDateRange,
   type ProjectPerformanceRequestFilters,
@@ -119,7 +119,11 @@ async function resolveKeywordQueryForUser(
   projectCuid: string,
   keywordQueryCuidOrText: string,
 ) {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.write",
+  );
 
   const keywordQuery = await findKeywordQuery(
     project.id,

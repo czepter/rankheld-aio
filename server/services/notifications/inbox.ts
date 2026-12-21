@@ -19,7 +19,7 @@ export async function getUserInbox(
   userId: string,
   now: Date = new Date(),
 ): Promise<UserNotificationsResponse> {
-  const projects = await projectRepo.listByUser(userId);
+  const projects = await projectRepo.listForMember(userId);
   if (projects.length === 0) return { items: [], more: false };
 
   const projectsById = new Map(

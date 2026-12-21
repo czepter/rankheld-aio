@@ -4,7 +4,7 @@ import * as pageRepo from "#server/repositories/page.repo";
 import * as pageInspectionRepo from "#server/repositories/page-inspection-event.repo";
 import { isSystemContext, type Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { notifyGscAuthExpired } from "#server/workers/lib/gsc-auth-expired-notification";
 import {
   isUrlInProperty,
@@ -157,7 +157,11 @@ export async function inspectUrls(
   const deadlineMs = dependencies.deadlineMs ?? CALL_DEADLINE_MS;
   const startedAt = now().getTime();
 
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
 
   const pageCuids = unique(input.pageIds ?? []);
   const urls = unique((input.urls ?? []).map((url) => url.trim()));
@@ -425,7 +429,11 @@ export async function listUrlInspections(
   projectCuid: string,
   options: { pageId?: string; limit?: number } = {},
 ): Promise<UrlInspectionHistory> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const limit = Math.min(
     Math.max(Math.trunc(options.limit ?? DEFAULT_HISTORY_LIMIT), 1),
     MAX_HISTORY_LIMIT,
@@ -468,7 +476,11 @@ export async function getUrlInspectionQuota(
   actor: Actor,
   projectCuid: string,
 ): Promise<InspectionQuotaInfo> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const property = await requireProperty(project.id);
   return {
     ...(await getInspectionQuota(property.propertyUrl)),
@@ -482,7 +494,11 @@ export async function setUrlInspectionRecheck(
   projectCuid: string,
   enabled: boolean,
 ): Promise<{ recheckEnabled: boolean }> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const updated = await gscPropertyRepo.setUrlInspectionRecheckByProjectId(
     project.id,
     enabled,

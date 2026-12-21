@@ -3,14 +3,11 @@ import { createId } from "@paralleldrive/cuid2";
 import * as bingConnectionRepo from "#server/repositories/bing-connection.repo";
 import * as bingSiteRepo from "#server/repositories/bing-site.repo";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { enqueueBingSync } from "#server/utils/bing-sync";
 
 import { assertBingConfigured } from "./config";
-import {
-  assertProjectHasNoBingSite,
-  fetchBingSites,
-} from "./connections";
+import { assertProjectHasNoBingSite, fetchBingSites } from "./connections";
 
 export type ConnectBingSiteInput = {
   bingConnectionId: number;
@@ -36,7 +33,11 @@ export async function connectBingSite(
   projectCuid: string,
   input: ConnectBingSiteInput,
 ): Promise<{ siteCuid: string; message: string }> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "google.connect",
+  );
   assertBingConfigured();
   await assertProjectHasNoBingSite(project.id, {
     allowExisting: input.reconnect === true,

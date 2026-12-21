@@ -10,7 +10,7 @@ import * as pageTargetRepo from "#server/repositories/page-target.repo";
 import { stateOf } from "#server/services/audit/states";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { mentions } from "~~/shared/utils/target-match";
 import type { WebsiteCheckPage } from "~~/shared/types/check-state";
 
@@ -19,7 +19,11 @@ export async function getPageCheck(
   projectCuid: string,
   url: string,
 ): Promise<WebsiteCheckPage> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const [run] = await stateRepo.listRecordedRuns({
     projectId: project.id,
     limit: 1,

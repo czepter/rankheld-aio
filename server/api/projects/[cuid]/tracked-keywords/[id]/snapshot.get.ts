@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import { getTrackedKeywordSnapshot } from "#server/services/serp/snapshot";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -14,7 +14,11 @@ export default defineEventHandler(async (event): Promise<SerpSnapshot> => {
   const { cuid, id } = getRouterParams(event);
 
   try {
-    const project = await requireOwnedProject(session.user.id, cuid as string);
+    const project = await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.read",
+    );
 
     const snapshot = await getTrackedKeywordSnapshot(
       project.id,

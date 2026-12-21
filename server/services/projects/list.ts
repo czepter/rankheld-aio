@@ -88,7 +88,7 @@ export async function listProjectsForUser(
   userId: string,
   now: Date = new Date(),
 ): Promise<ProjectListItem[]> {
-  const userProjects = await projectRepo.listByUser(userId);
+  const userProjects = await projectRepo.listForMember(userId);
 
   if (userProjects.length === 0) return [];
 
@@ -228,6 +228,8 @@ export type ProjectPageItem = {
   name: string;
   rootUrl: string;
   syncStatus: string | null;
+  /** The caller's role in the project: `owner`, `editor` or `viewer`. */
+  role: "owner" | "editor" | "viewer";
 };
 
 export type ProjectPage = {
@@ -257,7 +259,7 @@ export async function listProjectsPageForUser(
   },
   now: Date = new Date(),
 ): Promise<ProjectPage> {
-  const rows = await projectRepo.listByUserAfterId(
+  const rows = await projectRepo.listForMemberAfterId(
     userId,
     cursor,
     limit + 1,
@@ -276,6 +278,7 @@ export async function listProjectsPageForUser(
       name: project.name,
       rootUrl: project.rootUrl,
       syncStatus: syncStatuses.get(project.id)?.syncStatus ?? null,
+      role: project.role,
     })),
     nextCursor: rows.length > limit ? items[items.length - 1]!.id : null,
   };

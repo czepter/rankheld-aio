@@ -5,7 +5,7 @@ import * as bingQueryWeeklyRepo from "#server/repositories/bing-query-weekly.rep
 import * as bingSiteRepo from "#server/repositories/bing-site.repo";
 import * as bingSyncRunRepo from "#server/repositories/bing-sync-run.repo";
 import * as bingTrafficDailyRepo from "#server/repositories/bing-traffic-daily.repo";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 
 import { isBingConfigured } from "./config";
 
@@ -63,7 +63,11 @@ export async function getBingStatus(
   userId: string,
   projectCuid: string,
 ): Promise<BingStatus> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const configured = isBingConfigured();
   const found = await bingSiteRepo.findByProjectIdWithConnection(project.id);
 

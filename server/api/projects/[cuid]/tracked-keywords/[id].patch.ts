@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import { getTrackedKeywordDetail } from "#server/services/serp/detail";
 import { updateTrackedKeyword } from "#server/services/serp/writes";
@@ -16,7 +16,11 @@ export default defineEventHandler(async (event) => {
   const { cuid, id } = getRouterParams(event);
 
   try {
-    const project = await requireOwnedProject(session.user.id, cuid as string);
+    const project = await requireProjectAccess(
+      session.user.id,
+      cuid as string,
+      "project.write",
+    );
 
     const body = await readBody<{
       active?: boolean;

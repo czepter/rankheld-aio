@@ -4,14 +4,17 @@ import {
   loadProjectPropertyIds,
   toMatcherRules,
 } from "#server/services/groups/keyword-group-shared";
-import { resolveOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccessForEvent } from "#server/services/projects/access";
 import { buildKeywordGroupSuggestions } from "~~/shared/utils/keyword-group-suggestions";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type { KeywordGroupSuggestionsResponse } from "~~/shared/types/keyword-groups";
 
 export default defineEventHandler(
   async (event): Promise<KeywordGroupSuggestionsResponse> => {
-    const { project } = await resolveOwnedProject(event);
+    const { project } = await requireProjectAccessForEvent(
+      event,
+      "project.read",
+    );
     const filters = getProjectPerformanceRequestFilters(event);
 
     const [groups, propertyIds] = await Promise.all([

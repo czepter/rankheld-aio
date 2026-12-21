@@ -4,7 +4,7 @@ import * as urlStateRepo from "#server/repositories/indexnow-url-state.repo";
 import { isSystemContext } from "#server/services/context";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import {
   indexNowHostsOf,
   indexNowKeyFileName,
@@ -64,7 +64,11 @@ export async function getOverview(
   projectCuid: string,
   deps: Pick<IndexNowDeps, "now"> = defaultDeps,
 ): Promise<IndexNowOverview> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const row = await keyRepo.findByProjectId(project.id);
 
   if (!row) {
@@ -116,7 +120,11 @@ export async function createKey(
   actor: Actor,
   projectCuid: string,
 ): Promise<IndexNowOverview> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const hosts = indexNowHostsOf(project.rootUrl);
   if (hosts.length === 0) {
     throw new ServiceError(409, "The project's address is not a valid host");
@@ -144,7 +152,11 @@ export async function deleteKey(
   actor: Actor,
   projectCuid: string,
 ): Promise<void> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   await urlStateRepo.deleteByProjectId(project.id);
   const removed = await keyRepo.deleteByProjectId(project.id);
   if (!removed) throw new ServiceError(404, "No IndexNow key");
@@ -156,7 +168,11 @@ export async function verifyHosts(
   projectCuid: string,
   deps: Pick<IndexNowDeps, "verifyKeyFile" | "now"> = defaultDeps,
 ): Promise<IndexNowOverview> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const row = await keyRepo.findByProjectId(project.id);
   if (!row) throw new ServiceError(404, "No IndexNow key");
 
@@ -199,7 +215,11 @@ export async function updateSettings(
   projectCuid: string,
   input: IndexNowSettingsInput,
 ): Promise<IndexNowOverview> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.write",
+  );
   const row = await keyRepo.findByProjectId(project.id);
   if (!row) throw new ServiceError(404, "No IndexNow key");
 
@@ -263,7 +283,11 @@ export async function listSubmissions(
   projectCuid: string,
   page: { limit: number; offset: number },
 ) {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const [rows, total] = await Promise.all([
     submissionRepo.listByProjectId(project.id, page),
     submissionRepo.countByProjectId(project.id),

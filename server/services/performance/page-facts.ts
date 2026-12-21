@@ -9,7 +9,7 @@ import { ServiceError } from "#server/services/errors";
 import { getPageGoogleIndex } from "#server/services/performance/google-index";
 import { loadTrackedMarkets } from "#server/services/performance/serp-tracking";
 import { projectDomain } from "#server/services/serp/constants";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { getPageCheck } from "#server/services/website-check/page-detail";
 import { LIGHTHOUSE_DEVICES } from "~~/shared/types/lighthouse";
 import type { PageFacts } from "~~/shared/types/page-facts";
@@ -23,7 +23,11 @@ export async function getPageFacts(
   projectCuid: string,
   url: string,
 ): Promise<PageFacts> {
-  const project = await requireOwnedProject(userId, projectCuid);
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.read",
+  );
   const rows = await pageRepo.listByProjectId(project.id);
   const page = rows.find((row) => same(row.url, url)) ?? null;
 

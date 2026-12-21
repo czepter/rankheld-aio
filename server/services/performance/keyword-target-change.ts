@@ -14,7 +14,7 @@ import {
   findKeywordQuery,
   setKeywordQueryTargetPageForUser,
 } from "#server/services/performance/target-pages";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import { updateTrackedKeyword } from "#server/services/serp/writes";
 import { UNASSIGNED_KEYWORD_NORMALIZED_QUERY } from "~~/shared/utils/project-unassigned-keyword";
@@ -157,7 +157,11 @@ async function checkPage(
 }
 
 export async function checkKeywordTargetChange(change: KeywordTargetChange) {
-  const project = await requireOwnedProject(change.userId, change.projectCuid);
+  const project = await requireProjectAccess(
+    change.userId,
+    change.projectCuid,
+    "project.read",
+  );
   await checkKeyword(project.id, change);
   const page = await checkPage(project, change);
   return { project, page };

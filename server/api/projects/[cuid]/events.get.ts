@@ -12,7 +12,8 @@ import {
   recordSseDisconnect,
   logSseEvent,
 } from "#server/utils/metrics";
-import { findOwnedProjectOrNull } from "#server/services/projects/ownership";
+import { MEMBERSHIP_REVOKED } from "#server/services/events/project-events";
+import { findProjectAccessOrNull } from "#server/services/projects/access";
 import { componentLogger } from "#server/infra/logger";
 
 const log = componentLogger("projectEventStream");
@@ -28,7 +29,11 @@ export default defineEventHandler(async (event) => {
 
   const { cuid } = getRouterParams(event);
 
-  const project = await findOwnedProjectOrNull(session.user.id, cuid as string);
+  const project = await findProjectAccessOrNull(
+    session.user.id,
+    cuid as string,
+    "project.read",
+  );
 
   if (!project) {
     throw createError({ statusCode: 404 });
@@ -99,8 +104,14 @@ export default defineEventHandler(async (event) => {
   pubsub.on("message", (subscribedChannel, message) => {
     if (subscribedChannel === channel && isConnected) {
       try {
-        const eventData = JSON.parse(message) as ProjectEvent;
-        sendEvent(eventData);
+        const parsed = JSON.parse(message) as
+          ProjectEvent | { type: typeof MEMBERSHIP_REVOKED; userId: string };
+        // A control message, never forwarded: it ends this person's stream.
+        if (parsed.type === MEMBERSHIP_REVOKED) {
+          if (parsed.userId === session.user!.id) void eventStream.close();
+          return;
+        }
+        sendEvent(parsed);
       } catch (err) {
         log.warn({ err, channel }, "dropped an unparseable event message");
       }

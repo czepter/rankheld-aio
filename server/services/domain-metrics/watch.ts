@@ -21,7 +21,7 @@ import { ownHostOf } from "#server/services/backlinks/own-domain";
 import { RunBudget } from "#server/services/backlinks/run-budget";
 import { asSystem, type Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { resolveMarket } from "#server/services/research/market";
 import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
 import { isSpendLimitReachedError } from "#server/services/spend/errors";
@@ -79,7 +79,11 @@ export async function getDomainWatch(
   actor: Actor,
   projectCuid: string,
 ): Promise<DomainWatchStatus> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const domain = ownHostOf(project);
   const [interval, rows, backlinksAvailable] = await Promise.all([
     domainWatchRepo.findInterval(project.id),
@@ -125,7 +129,11 @@ export async function estimateDomainWatch(
   projectCuid: string,
   interval: DomainWatchInterval,
 ): Promise<DomainWatchEstimate> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const estimate = await priceWatch(actor, project, interval);
   return {
     ...hideEstimate(estimate, await amountsVisibleTo(actor)),
@@ -139,7 +147,11 @@ export async function setDomainWatch(
   projectCuid: string,
   input: CostCeiling & { interval: DomainWatchInterval },
 ): Promise<DomainWatchStatus> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const current = await domainWatchRepo.findInterval(project.id);
   const { interval } = input;
 
@@ -194,7 +206,7 @@ export async function runDomainWatchFor(
   const actor = asSystem("domain-watch");
   let project: ProjectRow;
   try {
-    project = await requireOwnedProject(actor, projectCuid);
+    project = await requireProjectAccess(actor, projectCuid, "project.spend");
   } catch (error) {
     if (error instanceof ServiceError && error.statusCode === 404) {
       return { status: "skipped", reason: "project_gone" };

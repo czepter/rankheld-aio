@@ -3,7 +3,7 @@ import {
   loadTopPages,
   loadTopQueries,
 } from "#server/services/cache/warm-payload";
-import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
+import { findProjectByIdAsSystem } from "#server/services/projects/access";
 import { asSystem } from "#server/services/context";
 import { publishProjectEvent } from "#server/services/events/project-events";
 import { missingRow, toJobError } from "../lib/job-failures";

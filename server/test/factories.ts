@@ -36,6 +36,8 @@ import {
   performanceAnnotationPages,
   performanceAnnotations,
   projectGscProperties,
+  projectInvitations,
+  projectMembers,
   projects,
   researchSearches,
   serpKeywords,
@@ -104,6 +106,54 @@ export async function makeProject(input: {
     })
     .returning({ id: projects.id, cuid: projects.cuid });
 
+  return row!;
+}
+
+/** A person besides the owner who works in a project. */
+export async function makeProjectMember(input: {
+  projectId: number;
+  userId: string;
+  role: "editor" | "viewer";
+  invitedBy?: string;
+}) {
+  const [row] = await db
+    .insert(projectMembers)
+    .values({
+      projectId: input.projectId,
+      userId: input.userId,
+      role: input.role,
+      invitedBy: input.invitedBy ?? null,
+    })
+    .returning({ id: projectMembers.id, cuid: projectMembers.cuid });
+  return row!;
+}
+
+/** An invitation as the invite service would store it; `tokenSha256` stands in for the hash. */
+export async function makeProjectInvitation(input: {
+  projectId: number;
+  email: string;
+  role?: "editor" | "viewer";
+  tokenSha256?: string;
+  expiresAt?: Date;
+  usedAt?: Date | null;
+  revokedAt?: Date | null;
+  invitedBy?: string;
+}) {
+  const [row] = await db
+    .insert(projectInvitations)
+    .values({
+      projectId: input.projectId,
+      email: input.email.toLowerCase(),
+      role: input.role ?? "viewer",
+      tokenSha256:
+        input.tokenSha256 ??
+        `hash-${Math.random().toString(36).slice(2)}${Date.now()}`,
+      expiresAt: input.expiresAt ?? new Date(Date.now() + 7 * 86_400_000),
+      usedAt: input.usedAt ?? null,
+      revokedAt: input.revokedAt ?? null,
+      invitedBy: input.invitedBy ?? null,
+    })
+    .returning({ id: projectInvitations.id });
   return row!;
 }
 

@@ -37,6 +37,7 @@ export const rankheldInspectUrlsDef: UserToolDef<
   annotations: { destructiveHint: false, openWorldHint: true },
   scope: "rankheld:indexing:write",
   access: {
+    capability: "project.write",
     project: { param: "project_cuid" },
     children: [{ param: "page_cuids", kind: "page" }],
   },
@@ -67,6 +68,7 @@ export const rankheldGetUrlInspectionsDef: UserToolDef<
   annotations: { readOnlyHint: true },
   scope: "rankheld:project:read",
   access: {
+    capability: "project.read",
     project: { param: "project_cuid" },
     children: [{ param: "page_cuid", kind: "page" }],
   },

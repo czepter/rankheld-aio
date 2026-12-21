@@ -1,6 +1,6 @@
 import * as gscConnectionRepo from "#server/repositories/gsc-connection.repo";
 import { ServiceError } from "#server/services/errors";
-import { findOwnedProjectOrNull } from "#server/services/projects/ownership";
+import { findProjectAccessOrNull } from "#server/services/projects/access";
 import { decryptToken, getOAuthClient } from "#server/utils/gsc-oauth";
 import { findMatchingGscSite, gscPropertyType } from "#server/utils/gsc-sync";
 
@@ -72,7 +72,11 @@ export async function listGscConnectionSites(
   // rootUrl against the available verified properties via findMatchingGscSite.
   let suggestedSiteUrl: string | null = null;
   if (projectCuid) {
-    const project = await findOwnedProjectOrNull(userId, projectCuid);
+    const project = await findProjectAccessOrNull(
+      userId,
+      projectCuid,
+      "google.connect",
+    );
     const rootUrl = project?.rootUrl;
     if (rootUrl) {
       suggestedSiteUrl = findMatchingGscSite(sites, rootUrl)?.siteUrl ?? null;

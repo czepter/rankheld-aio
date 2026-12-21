@@ -14,7 +14,7 @@ import {
 import { RunBudget } from "#server/services/backlinks/run-budget";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { fetchBacklinkSummary } from "#server/services/provider/calls/backlinks";
 import { backlinkEstimate } from "#server/services/provider/calls/backlinks-price";
 import { ProviderError } from "#server/services/provider/errors";
@@ -118,7 +118,11 @@ async function resolveTargets(
   comparisonCuid: string,
   slots: number[] | undefined,
 ): Promise<Target[]> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
   const comparison = await comparisonRepo.findByProjectAndCuid(
     project.id,
     comparisonCuid,

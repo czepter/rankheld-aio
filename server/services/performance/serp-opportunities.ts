@@ -7,7 +7,7 @@ import {
 } from "#server/services/analytics/access";
 import { gateOfSource } from "#server/services/analytics/gate";
 import type { Actor } from "#server/services/context";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
 import {
   loadTrackedMarkets,
@@ -62,7 +62,11 @@ export async function getProjectSerpOpportunities(
   listing: SerpOpportunityListing = {},
   today: Date = new Date(),
 ): Promise<SerpOpportunitiesResponse> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const {
     sort = SERP_KEYWORD_SORTS[0],
     limit = SERP_KEYWORD_LIMIT,
@@ -132,7 +136,11 @@ export async function getSerpOpportunityDetail(
   market: { locationCode: number; languageCode: string } | undefined,
   today: Date = new Date(),
 ): Promise<SerpOpportunityDetail> {
-  const project = await requireOwnedProject(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
   const window = defaultStrikingDistanceRange(today);
   const tracked = { id: project.id, domain: projectDomain(project.rootUrl) };
 
