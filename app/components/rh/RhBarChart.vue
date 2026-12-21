@@ -2,6 +2,7 @@
 import { useElementSize } from "@vueuse/core";
 import type { NoteMark } from "~/utils/overview-notes";
 import {
+  barPath,
   countTicks,
   formatAxisDay,
   markIndex,
@@ -224,13 +225,16 @@ const readout = computed(() => {
           :height="chart.plot.height"
           class="fill-transparent group-hover:fill-fg/5 group-focus-visible:fill-fg/10 group-focus-visible:stroke-ring"
         />
-        <rect
+        <path
           v-if="bar.height > 0"
-          :x="bar.x"
-          :y="bar.y"
-          :width="chart.barWidth"
-          :height="bar.height"
-          rx="2"
+          :d="
+            barPath({
+              x: bar.x,
+              width: chart.barWidth,
+              base: bar.y + bar.height,
+              tip: bar.y,
+            })
+          "
           :fill="RH_SERIES_COLOR.blue"
         />
       </g>

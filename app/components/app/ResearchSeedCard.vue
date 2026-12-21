@@ -123,7 +123,7 @@ const max = computed(() =>
       >
         <span class="flex h-10 w-full items-end">
           <span
-            class="block w-full rounded-[2px] bg-blue"
+            class="block w-full rounded-t-[2px] bg-blue"
             :style="{ height: `${((bar.value ?? 0) / max) * 100}%` }"
           />
         </span>

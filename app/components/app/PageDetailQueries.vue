@@ -120,7 +120,7 @@ const link = (query: QueryRow) =>
             </td>
             <td>
               <span
-                class="mr-2.5 inline-block h-1.5 rounded-full bg-blue align-middle"
+                class="mr-2.5 inline-block h-1.5 rounded-r-full bg-blue align-middle"
                 :style="{ width: `${barWidth(query.clicks)}px` }"
                 aria-hidden="true"
               />{{ formatCount(query.clicks) }}

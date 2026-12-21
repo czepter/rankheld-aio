@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   axisTicks,
+  barPath,
   countTicks,
   fittingTicks,
   formatAxisDay,
@@ -356,5 +357,25 @@ describe("xTickCount", () => {
 
   it("always labels both ends", () => {
     expect(xTickCount(1)).toBe(2);
+  });
+});
+
+describe("barPath", () => {
+  it("rounds only the tip of a bar above its base", () => {
+    expect(barPath({ x: 10, width: 8, base: 100, tip: 60 })).toBe(
+      "M10,100V62Q10,60 12,60H16Q18,60 18,62V100Z",
+    );
+  });
+
+  it("rounds only the tip of a bar below its base", () => {
+    expect(barPath({ x: 10, width: 8, base: 100, tip: 140 })).toBe(
+      "M10,100V138Q10,140 12,140H16Q18,140 18,138V100Z",
+    );
+  });
+
+  it("has no radius for an empty bar", () => {
+    expect(barPath({ x: 10, width: 8, base: 100, tip: 100 })).toBe(
+      "M10,100V100Q10,100 10,100H18Q18,100 18,100V100Z",
+    );
   });
 });

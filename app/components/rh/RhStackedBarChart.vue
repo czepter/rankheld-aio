@@ -2,6 +2,7 @@
 import { useElementSize } from "@vueuse/core";
 import type { NoteMark } from "~/utils/overview-notes";
 import {
+  barPath,
   countTicks,
   fittingTicks,
   markIndex,
@@ -251,14 +252,20 @@ const readout = computed(() => {
           :height="chart.plot.height"
           class="fill-transparent group-hover:fill-fg/5 group-focus-visible:fill-fg/10 group-focus-visible:stroke-ring"
         />
-        <rect
+        <path
           v-for="(segment, position) in bar.segments"
           :key="segment.key"
-          :x="bar.x"
-          :y="segment.y"
-          :width="chart.barWidth"
-          :height="segment.height"
-          :rx="position === bar.segments.length - 1 ? 2 : 0"
+          :d="
+            barPath(
+              {
+                x: bar.x,
+                width: chart.barWidth,
+                base: segment.y + segment.height,
+                tip: segment.y,
+              },
+              position === bar.segments.length - 1 ? 2 : 0,
+            )
+          "
           :fill="segment.color"
         />
         <rect

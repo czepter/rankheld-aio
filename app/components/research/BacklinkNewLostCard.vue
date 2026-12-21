@@ -6,7 +6,7 @@ import { computed, ref } from "vue";
 import { monthLabel, newLostRows } from "~/utils/backlinks-view";
 import type { GrowthMetric } from "~/utils/backlinks-view";
 import { formatUnitCount } from "~~/shared/utils/money";
-import { niceStep } from "~/utils/rh-chart";
+import { barPath, niceStep } from "~/utils/rh-chart";
 import type { RhView } from "~/components/rh/RhSegToggle.vue";
 import type { BacklinkHistoryPoint } from "~~/shared/types/backlinks";
 
@@ -67,8 +67,8 @@ const chart = computed(() => {
         month: row.month,
         x,
         width: bar,
-        added: { y: y(row.added), height: y(0) - y(row.added) },
-        lost: { height: y(-row.lost) - y(0) },
+        added: barPath({ x, width: bar, base: y(0), tip: y(row.added) }),
+        lost: barPath({ x, width: bar, base: y(0), tip: y(-row.lost) }),
         label:
           (rows.value.length - 1 - index) % every === 0
             ? month.split(" ")[0]
@@ -142,22 +142,8 @@ const chart = computed(() => {
         </g>
         <g v-for="bar in chart.bars" :key="bar.month">
           <title>{{ bar.text }}</title>
-          <rect
-            :x="bar.x"
-            :y="bar.added.y"
-            :width="bar.width"
-            :height="bar.added.height"
-            rx="2"
-            fill="var(--blue)"
-          />
-          <rect
-            :x="bar.x"
-            :y="chart.zero"
-            :width="bar.width"
-            :height="bar.lost.height"
-            rx="2"
-            fill="var(--orange)"
-          />
+          <path :d="bar.added" fill="var(--blue)" />
+          <path :d="bar.lost" fill="var(--orange)" />
           <text
             v-if="bar.label"
             :x="bar.x + bar.width / 2"

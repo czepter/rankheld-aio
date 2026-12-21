@@ -120,7 +120,7 @@ const LINK =
               <span class="block w-[88px]" aria-hidden="true">
                 <span
                   v-if="share(row.sharedKeywords)"
-                  class="block h-1.5 rounded-full bg-blue"
+                  class="block h-1.5 rounded-r-full bg-blue"
                   :style="{ width: `${share(row.sharedKeywords)}%` }"
                 />
               </span>
