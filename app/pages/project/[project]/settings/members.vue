@@ -16,7 +16,7 @@ import type {
   ProjectRole,
 } from "~~/shared/utils/project-capabilities";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Mitglieder" });
+definePageMeta({ middleware: "auth", layout: "app", title: "members.title" });
 
 const route = useRoute();
 const localePath = useLocalePath();

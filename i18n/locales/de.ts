@@ -640,6 +640,61 @@ export default {
     lockedOwner: "Das kann nur der Besitzer.",
     youAre: "Du bist {role}.",
   },
+  invite: {
+    pageTitle: "Einladung",
+    checking: "Einladung wird geprüft …",
+    title: "Bei {property} mitarbeiten",
+    yourRole: "Deine Rolle",
+    signedInAs: "Angemeldet als {email}",
+    accept: "Einladung annehmen",
+    toProperties: "Zu meinen Properties",
+    toProperty: "Zur Property",
+    email: "E-Mail-Adresse",
+    name: "Name",
+    password: "Passwort",
+    passwordHint: "Mindestens 8 Zeichen.",
+    nameRequired: "Bitte gib deinen Namen ein.",
+    passwordShort: "Das Passwort braucht mindestens 8 Zeichen.",
+    forgot: "Passwort vergessen?",
+    signInAccept: "Anmelden und annehmen",
+    create: "Konto erstellen",
+    signInFailed: "Anmelden hat nicht geklappt. Prüfe dein Passwort.",
+    forgotReturn:
+      "Öffne nach dem Zurücksetzen den Link aus der Einladung noch einmal.",
+    signUpFailed: "Das Konto wurde nicht angelegt. Versuch es noch einmal.",
+    accountExists: "Für diese Adresse gibt es schon ein Konto. Melde dich an.",
+    verifyTitle: "Bestätige deine Adresse",
+    verifyText:
+      "Öffne den Link in der E-Mail an {email}. Danach kannst du die Einladung hier annehmen.",
+    verifyResend: "Link erneut senden",
+    verifySent: "E-Mail gesendet.",
+    verifyNotSent: "Die E-Mail konnte nicht gesendet werden.",
+    verifyDone: "Ich habe bestätigt",
+    mismatchTitle: "Diese Einladung gilt für eine andere Adresse",
+    mismatchText:
+      "Du bist als {current} angemeldet. Die Einladung ging an {invited}.",
+    mismatchHint:
+      "Melde dich mit dieser Adresse an. An deinem Konto ändert sich nichts.",
+    switchAccount: "Abmelden und neu anmelden",
+    invalidTitle: "Einladung ungültig oder abgelaufen",
+    invalidText:
+      "Einladungen gelten 7 Tage und nur einmal. Bitte die Person, die dich eingeladen hat, dir eine neue zu schicken.",
+    invalidMaybeUsed:
+      "Hast du sie schon angenommen? Dann findest du die Property in deiner Übersicht.",
+    signIn: "Anmelden",
+    memberTitle: "Du bist schon Mitglied",
+    failedTitle: "Das hat nicht geklappt",
+    checkFailed: "Die Einladung konnte nicht geprüft werden.",
+    acceptFailed:
+      "Die Einladung wurde nicht angenommen. Versuch es noch einmal.",
+    retry: "Erneut versuchen",
+    welcome: "Willkommen bei {property}",
+    welcomeRole: {
+      editor: "Du bist Bearbeiter.",
+      viewer:
+        "Du bist Leser: Du siehst alles und kannst exportieren, änderst aber nichts.",
+    },
+  },
   members: {
     title: "Mitglieder",
     invite: "Person einladen",

@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import type { H3Event } from "h3";
 
 import { createLogger, getLogger } from "#server/infra/logger";
+import { redactPath } from "#server/infra/redact-path";
 import { captureError, initErrorTracking } from "#server/infra/sentry";
 
 /**
@@ -57,7 +58,7 @@ declare module "h3" {
 function pathOf(event: H3Event): string {
   const raw = event.path ?? "";
   const queryIndex = raw.indexOf("?");
-  return queryIndex === -1 ? raw : raw.slice(0, queryIndex);
+  return redactPath(queryIndex === -1 ? raw : raw.slice(0, queryIndex));
 }
 
 export default defineNitroPlugin((nitroApp) => {
