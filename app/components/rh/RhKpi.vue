@@ -49,8 +49,10 @@ defineEmits<{ select: [] }>();
 </script>
 
 <template>
+  <!-- A column, so the chart line can drop to the foot of a cell that its row
+       made taller: a meter then sits on the baseline of a neighbour's sparkline. -->
   <div
-    class="min-w-0"
+    class="flex min-w-0 flex-col"
     :class="kpiPickClass(props.selectable)"
     :data-selected="selectable ? selected : undefined"
   >
@@ -115,8 +117,8 @@ defineEmits<{ select: [] }>();
     <dd v-if="note || $slots.note" class="mt-[3px] text-[13px] text-fg-2">
       <slot name="note">{{ note }}</slot>
     </dd>
-    <!-- A sparkline or meter. -->
-    <dd v-if="$slots.default">
+    <!-- A sparkline or meter, at the foot of the cell. -->
+    <dd v-if="$slots.default" class="mt-auto">
       <slot />
     </dd>
   </div>
