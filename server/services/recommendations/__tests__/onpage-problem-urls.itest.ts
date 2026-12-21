@@ -5,6 +5,7 @@ import { db } from "#server/db";
 import {
   auditLinks,
   auditPages,
+  gscDailyPage,
   pageInspectionEvents,
   pages,
   recommendationRules,
@@ -12,6 +13,7 @@ import {
 } from "#server/db/schema.postgres";
 import {
   makeAuditRunWithFindings,
+  makeGscProperty,
   makePage,
   makeProject,
   makeUser,
@@ -20,6 +22,9 @@ import { describeIntegration, truncateAll } from "#server/test/harness";
 
 const ROOT = "https://www.example.com";
 const NOW = new Date();
+
+const daysBefore = (days: number) =>
+  new Date(NOW.getTime() - days * 86_400_000).toISOString().slice(0, 10);
 
 let userId: string;
 let projectId: number;
@@ -45,11 +50,13 @@ async function link(
   from: { id: number },
   path: string,
   anchor = "",
+  toPageId: number | null = null,
 ) {
   await db.insert(auditLinks).values({
     runId,
     fromPageId: from.id,
     toUrl: `${ROOT}${path}`,
+    toPageId,
     anchor,
   });
 }
@@ -124,19 +131,27 @@ describeIntegration("on-page problem URLs", () => {
     expect(all.urls.map((row) => row.url)).toContain(`${ROOT}/gone-1`);
     expect(all.urls.map((row) => row.url)).not.toContain(`${ROOT}/fine`);
 
+    // The parts are disjoint, like the filters of the pages list.
     const client = await list(userId, projectCuid, { problem: "clientError" });
-    expect(client.total).toBe(rule.params.clientErrors);
-    expect(client.recommendation?.count).toBe(7);
+    const notFound = await list(userId, projectCuid, { problem: "notFound" });
     const server = await list(userId, projectCuid, { problem: "serverError" });
+    expect(client.total).toBe(1);
+    expect(client.urls[0]).toMatchObject({
+      url: `${ROOT}/forbidden`,
+      statusCode: 410,
+    });
+    expect(client.recommendation?.count).toBeNull();
+    expect(notFound.recommendation?.count).toBeNull();
+    expect(notFound.total + client.total).toBe(rule.params.clientErrors);
+    expect(notFound.total + client.total + server.total).toBe(all.total);
+    expect(server.recommendation?.count).toBe(1);
     expect(server.total).toBe(rule.params.serverErrors);
     expect(server.urls[0]).toMatchObject({
       url: `${ROOT}/broken`,
       statusCode: 500,
       checkedAt: "2026-12-01T08:30:00.000Z",
     });
-    expect(
-      (await list(userId, projectCuid, { problem: "notFound" })).total,
-    ).toBe(6);
+    expect(notFound.total).toBe(6);
   });
 
   it("pages through the whole list", async () => {
@@ -167,14 +182,19 @@ describeIntegration("on-page problem URLs", () => {
     });
     const home = await auditPage(run.id, "/");
     const story = await auditPage(run.id, "/story");
-    await auditPage(run.id, "/old", {
+    const old = await auditPage(run.id, "/old", {
       crawlResult: "redirected",
       statusCode: 301,
       redirectTo: `${ROOT}/gone-2`,
     });
+    // Neither /gone-1 nor /gone-2 is an audit page: found by address.
     await link(run.id, home, "/gone-1", "Galerie");
     await link(run.id, story, "/gone-1");
-    await link(run.id, home, "/old", "Alt");
+    await link(run.id, home, "/old", "Alt", old.id);
+    // /gone-6 is an audit page: its links are found by page id.
+    const gone6 = await auditPage(run.id, "/gone-6", { statusCode: 404 });
+    await link(run.id, home, "/gone-6", "Sechs", gone6.id);
+    await link(run.id, story, "/gone-6", "Sechs", gone6.id);
     await db.insert(sitemapUrlMembershipEvents).values({
       projectId,
       sitemapId: `${ROOT}/sitemap.xml`,
@@ -224,12 +244,85 @@ describeIntegration("on-page problem URLs", () => {
       googleReferringUrls: ["https://elsewhere.example.org/post"],
       sourceKnown: true,
     });
+    expect(of("/gone-6")).toMatchObject({
+      linkedFrom: [
+        { url: `${ROOT}/`, anchor: "Sechs" },
+        { url: `${ROOT}/story`, anchor: "Sechs" },
+      ],
+      linkedFromCount: 2,
+    });
     expect(of("/gone-5")).toMatchObject({
       linkedFrom: [],
       linkedFromCount: 0,
       redirectedFrom: [],
       inSitemaps: [],
       googleReferringUrls: [],
+      searchConsoleLastSeen: null,
+      sourceKnown: false,
+    });
+  });
+
+  it("counts a page once when it links both the address and its redirect", async () => {
+    await seedPages();
+    await compute(projectId, NOW);
+    const run = await makeAuditRunWithFindings({
+      projectId,
+      finishedAt: new Date("2026-12-01T10:00:00Z"),
+    });
+    const home = await auditPage(run.id, "/");
+    const story = await auditPage(run.id, "/story");
+    const target = await auditPage(run.id, "/gone-1", { statusCode: 404 });
+    const old = await auditPage(run.id, "/old", {
+      crawlResult: "redirected",
+      statusCode: 301,
+      redirectTo: `${ROOT}/gone-1`,
+    });
+    await link(run.id, home, "/gone-1", "Direkt", target.id);
+    await link(run.id, home, "/old", "Alt", old.id);
+    await link(run.id, story, "/old", "Nur alt", old.id);
+
+    const result = await list(userId, projectCuid, { problem: "notFound" });
+    expect(
+      result.urls.find((row) => row.url === `${ROOT}/gone-1`),
+    ).toMatchObject({
+      linkedFromCount: 2,
+      linkedFrom: [
+        { url: `${ROOT}/`, anchor: "Direkt" },
+        { url: `${ROOT}/story`, anchor: "Nur alt", via: `${ROOT}/old` },
+      ],
+    });
+  });
+
+  it("shows Search Console as extra information, not as a source", async () => {
+    await seedPages();
+    await compute(projectId, NOW);
+    const property = await makeGscProperty({ projectId, userId });
+    await db.insert(gscDailyPage).values(
+      [daysBefore(40), daysBefore(5)].map((date) => ({
+        projectGscPropertyId: property.id,
+        date,
+        pageUrl: `${ROOT}/gone-5`,
+        clicks: 0,
+        impressions: 3,
+        ctr: 0,
+        position: 20,
+      })),
+    );
+
+    const result = await list(
+      userId,
+      projectCuid,
+      { problem: "notFound" },
+      NOW,
+    );
+    const of = (path: string) =>
+      result.urls.find((row) => row.url === `${ROOT}${path}`)!;
+    expect(of("/gone-5")).toMatchObject({
+      searchConsoleLastSeen: daysBefore(5),
+      sourceKnown: false,
+    });
+    expect(of("/gone-4")).toMatchObject({
+      searchConsoleLastSeen: null,
       sourceKnown: false,
     });
   });

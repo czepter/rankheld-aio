@@ -6,6 +6,7 @@
 import * as auditLinkRepo from "#server/repositories/audit-link.repo";
 import * as auditPageRepo from "#server/repositories/audit-page.repo";
 import * as auditRunRepo from "#server/repositories/audit-run.repo";
+import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as inspectionRepo from "#server/repositories/page-inspection-event.repo";
@@ -48,7 +49,7 @@ const LINK_SOURCES_PER_URL = 10;
 type RuleSource = {
   rule: RecommendationRuleKey;
   /** The rule's param holding this problem's share of the count. */
-  countParam?: "clientErrors" | "serverErrors";
+  countParam?: "serverErrors";
   /** The problem is a part of the rule's URLs. */
   matches?: (entry: RecommendationRuleUrl) => boolean;
   /** `count` of the rule does not describe this problem. */
@@ -65,8 +66,8 @@ const RULE_SOURCES: Partial<Record<OnpageProblem, RuleSource>> = {
   },
   clientError: {
     rule: "fix-http-errors",
-    countParam: "clientErrors",
-    matches: (entry) => (entry.statusCode ?? 0) < 500,
+    matches: ONPAGE_PROBLEM_MATCHERS.clientError,
+    noCount: true,
   },
   serverError: {
     rule: "fix-http-errors",
@@ -88,6 +89,8 @@ export type OnpageProblemUrl = RecommendationRuleUrl & {
   inSitemaps: string[];
   /** Pages Google reported a link on, from the latest URL inspection. */
   googleReferringUrls: string[];
+  /** Latest day (YYYY-MM-DD) within the last 90 days Google showed the URL. */
+  searchConsoleLastSeen: string | null;
   /** False: nothing Rankheld has read says where this address comes from. */
   sourceKnown: boolean;
 };
@@ -219,10 +222,25 @@ async function liveProblemList(
   };
 }
 
+async function searchConsoleLastSeen(
+  projectId: number,
+  urls: string[],
+  today: string,
+): Promise<Map<string, string>> {
+  const properties = await gscPropertyRepo.findByProjectIds([projectId]);
+
+  return gscDailyPageRepo.lastSeenByPageUrls(
+    properties.map((property) => property.id),
+    urls,
+    today,
+  );
+}
+
 /** Where each URL of one result page is linked, redirected from or listed. */
 async function withSources(
   projectId: number,
   entries: RecommendationRuleUrl[],
+  now: Date,
 ): Promise<Pick<OnpageProblemUrlsResult, "linkSources" | "urls">> {
   const run = await auditRunRepo.findLatestCompleted(projectId);
   const usable = run && !run.prunedAt ? run : null;
@@ -234,20 +252,27 @@ async function withSources(
   const redirects = usable
     ? await auditPageRepo.redirectSources(usable.id, targets)
     : [];
-  const [links, sitemaps, referrers] = await Promise.all([
+  const redirectsByTarget = Map.groupBy(redirects, (row) => row.redirectTo);
+  const today = now.toISOString().slice(0, 10);
+  const [links, sitemaps, referrers, searchConsole] = await Promise.all([
     usable
-      ? auditLinkRepo.sourcesByTargetUrls(
+      ? auditLinkRepo.sourcesByTargets(
           usable.id,
-          [...new Set([...targets, ...redirects.map((row) => row.url)])],
+          targets.map((target) => ({
+            target,
+            aliases: (redirectsByTarget.get(target) ?? []).map(
+              (row) => row.url,
+            ),
+          })),
           LINK_SOURCES_PER_URL,
         )
       : Promise.resolve([]),
     pageRepo.findLiveSitemapsByUrls(projectId, urls),
     inspectionRepo.listLatestReferrersByUrls(projectId, urls),
+    searchConsoleLastSeen(projectId, urls, today),
   ]);
 
-  const linksByTarget = Map.groupBy(links, (row) => row.toUrl);
-  const redirectsByTarget = Map.groupBy(redirects, (row) => row.redirectTo);
+  const linksByTarget = new Map(links.map((row) => [row.target, row]));
   const referrersByUrl = new Map(
     referrers.map((row) => [row.url, row.referringUrls ?? []]),
   );
@@ -262,21 +287,9 @@ async function withSources(
       const redirectedFrom = (redirectsByTarget.get(target) ?? []).map(
         (row) => row.url,
       );
-      // Links to the URL itself first, then links to what redirects to it.
-      const linked = [target, ...redirectedFrom].flatMap((to) => {
-        const rows = linksByTarget.get(to) ?? [];
-        return rows.length === 0 ? [] : [{ to, total: rows[0]!.total, rows }];
-      });
-      const linkedFrom = linked
-        .flatMap(({ to, rows }) =>
-          rows.map((row) => ({
-            url: row.sourceUrl,
-            anchor: row.anchor,
-            ...(to !== target && { via: to }),
-          })),
-        )
-        .slice(0, LINK_SOURCES_PER_URL);
-      const linkedFromCount = linked.reduce((sum, to) => sum + to.total, 0);
+      const linked = linksByTarget.get(target);
+      const linkedFrom = linked?.sources ?? [];
+      const linkedFromCount = linked?.total ?? 0;
       const inSitemaps = sitemaps.get(entry.url) ?? [];
       const googleReferringUrls = referrersByUrl.get(entry.url) ?? [];
 
@@ -287,6 +300,7 @@ async function withSources(
         redirectedFrom,
         inSitemaps,
         googleReferringUrls,
+        searchConsoleLastSeen: searchConsole.get(entry.url) ?? null,
         sourceKnown:
           linkedFromCount > 0 ||
           redirectedFrom.length > 0 ||
@@ -337,6 +351,6 @@ export async function listOnpageProblemUrls(
     total: entries.length,
     offset,
     nextOffset: next < entries.length ? next : null,
-    ...(await withSources(project.id, entries.slice(offset, next))),
+    ...(await withSources(project.id, entries.slice(offset, next), now)),
   };
 }
