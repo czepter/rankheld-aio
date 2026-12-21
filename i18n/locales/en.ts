@@ -634,6 +634,7 @@ export default {
     readOnlyText:
       "You see everything and can export. Changes and paid lookups are locked. The owner can grant more: {owner}.",
     viewOnly: "You can only look at this.",
+    notSet: "Not set",
     toOverview: "To the overview",
     refused: "Not done.",
     role: { owner: "Owner", editor: "Editor", viewer: "Viewer" },

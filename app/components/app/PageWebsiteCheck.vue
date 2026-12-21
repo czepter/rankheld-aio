@@ -207,7 +207,7 @@ const inputClass =
       />
       <AppDetailState v-else-if="!target" kind="loading" compact />
       <template v-else>
-        <AppReadOnlyFields capability="project.write">
+        <AppCapabilityGate capability="project.write">
           <form class="flex flex-wrap items-end gap-3" @submit.prevent="save">
             <label class="grid min-w-0 flex-[2_1_240px] gap-1.5 text-sm">
               <span class="font-medium">
@@ -231,22 +231,40 @@ const inputClass =
                 :class="inputClass"
               />
             </label>
-            <AppCapabilityGate capability="project.write">
-              <RhButton
-                variant="secondary"
-                :disabled="busy || !keyword.trim()"
-                @click="save"
-              >
-                {{ $t("websiteCheck.page.save") }}
-              </RhButton>
-            </AppCapabilityGate>
-            <AppCapabilityGate v-if="target.target" capability="project.write">
-              <RhButton variant="secondary" :disabled="busy" @click="remove">
-                {{ $t("websiteCheck.page.remove") }}
-              </RhButton>
-            </AppCapabilityGate>
+            <RhButton
+              variant="secondary"
+              :disabled="busy || !keyword.trim()"
+              @click="save"
+            >
+              {{ $t("websiteCheck.page.save") }}
+            </RhButton>
+            <RhButton
+              v-if="target.target"
+              variant="secondary"
+              :disabled="busy"
+              @click="remove"
+            >
+              {{ $t("websiteCheck.page.remove") }}
+            </RhButton>
           </form>
-        </AppReadOnlyFields>
+          <template #locked>
+            <dl
+              class="flex flex-wrap gap-x-10 gap-y-3 text-sm"
+              data-target-values
+            >
+              <div>
+                <dt class="font-medium">
+                  {{ $t("websiteCheck.page.keyword") }}
+                </dt>
+                <dd>{{ keyword || $t("access.notSet") }}</dd>
+              </div>
+              <div>
+                <dt class="font-medium">{{ $t("websiteCheck.page.place") }}</dt>
+                <dd>{{ place || $t("access.notSet") }}</dd>
+              </div>
+            </dl>
+          </template>
+        </AppCapabilityGate>
         <div
           v-if="!target.target && target.suggestion"
           class="mt-3 flex flex-wrap items-center gap-2 text-sm"

@@ -639,6 +639,7 @@ export default {
     readOnlyText:
       "Du siehst alles und kannst exportieren. Ändern und Abrufe mit Kosten sind gesperrt. Mehr Rechte vergibt der Besitzer: {owner}.",
     viewOnly: "Du siehst das nur.",
+    notSet: "Nicht hinterlegt",
     toOverview: "Zur Übersicht",
     refused: "Nicht ausgeführt.",
     role: { owner: "Besitzer", editor: "Bearbeiter", viewer: "Leser" },

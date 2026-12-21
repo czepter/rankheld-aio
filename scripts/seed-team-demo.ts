@@ -1,7 +1,7 @@
 // A local demo of project members: owner, editor, viewer, an open and an expired
 // invitation, with `teams.enabled` on. For looking at the interface only.
 //
-//   DEMO_DATABASE_URL=postgres://app:app@127.0.0.1:15433/rankheld_demo pnpm db:seed-team-demo
+//   DEMO_DATABASE_URL=postgres://app:app@127.0.0.1:15477/rankheld_demo pnpm db:seed-team-demo
 //   DATABASE_URL=$DEMO_DATABASE_URL pnpm dev
 //
 // It writes to DEMO_DATABASE_URL only, and only into a local database whose name

@@ -445,21 +445,23 @@ function saveCap() {
 
       <RhCard :title="t('indexnow.ui.sendUrls')">
         <template #actions>
-          <RhSegmented
-            v-model="mode"
-            :label="t('indexnow.ui.sendMode')"
-            :options="[
-              { value: 'paste', label: t('indexnow.ui.paste') },
-              {
-                value: 'sitemap',
-                label: t('indexnow.ui.sitemap', { count: sitemapCount }),
-              },
-            ]"
-          />
+          <AppCapabilityGate capability="project.write">
+            <RhSegmented
+              v-model="mode"
+              :label="t('indexnow.ui.sendMode')"
+              :options="[
+                { value: 'paste', label: t('indexnow.ui.paste') },
+                {
+                  value: 'sitemap',
+                  label: t('indexnow.ui.sitemap', { count: sitemapCount }),
+                },
+              ]"
+            />
+          </AppCapabilityGate>
         </template>
 
-        <!-- Only the fields: the paste/sitemap switch above only reads. -->
-        <AppReadOnlyFields capability="project.write">
+        <!-- Without the right to send, only what the sitemaps hold is left. -->
+        <AppCapabilityGate capability="project.write">
           <div v-if="mode === 'paste'" class="mt-4">
             <label class="grid gap-1.5 text-sm text-fg">
               {{ t("indexnow.ui.pasteLabel") }}
@@ -484,24 +486,41 @@ function saveCap() {
               {{ t("indexnow.noLastmod") }}
             </p>
           </div>
-        </AppReadOnlyFields>
+          <template #locked>
+            <div class="mt-4 space-y-1 text-sm">
+              <p class="text-fg">
+                {{
+                  t("indexnow.ui.sitemapPending", {
+                    new: formatCount(data.pending.new, locale),
+                    changed: formatCount(data.pending.changed, locale),
+                  })
+                }}
+              </p>
+              <p v-if="!data.pending.sitemapHasLastmod" class="text-fg-2">
+                {{ t("indexnow.noLastmod") }}
+              </p>
+            </div>
+          </template>
+        </AppCapabilityGate>
 
         <div class="mt-2 flex flex-wrap justify-between gap-2 text-[13px]">
           <p class="text-fg-2">
             {{ t("indexnow.ui.hostsOnly", { host: bareHost }) }}
           </p>
-          <p
-            v-if="mode === 'paste'"
-            class="tabular-nums"
-            :class="tooMany ? 'text-destructive' : 'text-fg-2'"
-          >
-            {{
-              t("indexnow.ui.counter", {
-                count: formatCount(lines.length, locale),
-                max: formatCount(max, locale),
-              })
-            }}
-          </p>
+          <AppCapabilityGate capability="project.write">
+            <p
+              v-if="mode === 'paste'"
+              class="tabular-nums"
+              :class="tooMany ? 'text-destructive' : 'text-fg-2'"
+            >
+              {{
+                t("indexnow.ui.counter", {
+                  count: formatCount(lines.length, locale),
+                  max: formatCount(max, locale),
+                })
+              }}
+            </p>
+          </AppCapabilityGate>
         </div>
         <div v-if="tooMany" class="mt-2 flex flex-wrap items-center gap-3">
           <p class="text-sm text-destructive" role="alert">
@@ -585,7 +604,7 @@ function saveCap() {
       </RhCard>
 
       <RhCard>
-        <AppReadOnlyFields capability="project.write" quiet>
+        <AppReadOnlyFields capability="project.write">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <span id="indexnow-auto" class="text-[15px] font-medium text-fg">
               {{ t("indexnow.ui.autoSend") }}

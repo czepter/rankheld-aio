@@ -271,19 +271,19 @@ async function adoptSuggestion(url: string) {
               </AppCapabilityGate>
             </template>
           </AppSerpStatusLine>
-          <form
-            class="flex items-center gap-2 px-[22px] py-3"
-            @submit.prevent="saveBusinessName(businessNameInput)"
-          >
-            <Input
-              v-model="businessNameInput"
-              class="min-w-0 flex-1"
-              maxlength="200"
-              :aria-label="t('serpBlocks.businessName.inputLabel')"
-              :disabled="businessNameSaving"
-              autocomplete="off"
-            />
-            <AppCapabilityGate capability="project.write">
+          <AppCapabilityGate capability="project.write">
+            <form
+              class="flex items-center gap-2 px-[22px] py-3"
+              @submit.prevent="saveBusinessName(businessNameInput)"
+            >
+              <Input
+                v-model="businessNameInput"
+                class="min-w-0 flex-1"
+                maxlength="200"
+                :aria-label="t('serpBlocks.businessName.inputLabel')"
+                :disabled="businessNameSaving"
+                autocomplete="off"
+              />
               <Button
                 type="submit"
                 variant="ghost"
@@ -291,8 +291,16 @@ async function adoptSuggestion(url: string) {
               >
                 {{ t("serpBlocks.businessName.save") }}
               </Button>
-            </AppCapabilityGate>
-          </form>
+            </form>
+            <template #locked>
+              <p
+                class="px-[22px] py-3.5 text-sm text-fg"
+                data-business-name-value
+              >
+                {{ businessNameInput || t("access.notSet") }}
+              </p>
+            </template>
+          </AppCapabilityGate>
         </div>
       </section>
 
@@ -394,19 +402,19 @@ async function adoptSuggestion(url: string) {
             </template>
           </AppSerpStatusLine>
 
-          <form
-            class="flex items-center gap-2 px-[22px] py-3"
-            @submit.prevent="addProfile"
-          >
-            <Input
-              v-model="profileInput"
-              class="min-w-0 flex-1"
-              :aria-label="t('ownProfiles.inputLabel')"
-              :placeholder="t('ownProfiles.placeholder')"
-              :disabled="profileSaving"
-              autocomplete="off"
-            />
-            <AppCapabilityGate capability="project.write">
+          <AppCapabilityGate capability="project.write">
+            <form
+              class="flex items-center gap-2 px-[22px] py-3"
+              @submit.prevent="addProfile"
+            >
+              <Input
+                v-model="profileInput"
+                class="min-w-0 flex-1"
+                :aria-label="t('ownProfiles.inputLabel')"
+                :placeholder="t('ownProfiles.placeholder')"
+                :disabled="profileSaving"
+                autocomplete="off"
+              />
               <Button
                 type="submit"
                 variant="ghost"
@@ -416,8 +424,8 @@ async function adoptSuggestion(url: string) {
                   profileSaving ? t("ownProfiles.adding") : t("ownProfiles.add")
                 }}
               </Button>
-            </AppCapabilityGate>
-          </form>
+            </form>
+          </AppCapabilityGate>
         </div>
 
         <p
