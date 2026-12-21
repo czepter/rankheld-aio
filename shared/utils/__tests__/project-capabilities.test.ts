@@ -21,6 +21,7 @@ const ADR_MATRIX: Record<ProjectRole, Capability[]> = {
     "google.connect",
     "members.manage",
     "project.delete",
+    "project.mail",
   ],
   editor: ["project.read", "project.write", "project.spend"],
   viewer: ["project.read"],
@@ -48,11 +49,12 @@ describe("project capabilities", () => {
     expect(MEMBER_ROLES).not.toContain("admin");
   });
 
-  it("gives only the owner the three powers that stay with the owner", () => {
+  it("gives only the owner the powers that stay with the owner", () => {
     for (const capability of [
       "google.connect",
       "members.manage",
       "project.delete",
+      "project.mail",
     ] as const) {
       expect(roleHasCapability("editor", capability)).toBe(false);
       expect(roleHasCapability("viewer", capability)).toBe(false);

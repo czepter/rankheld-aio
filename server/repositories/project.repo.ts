@@ -248,6 +248,8 @@ export type ProjectNotificationContextRow = {
   ownerEmail: string;
   ownerName: string;
   ownerLocale: "de" | "en" | null;
+  /** The owner has not switched this project's mails off. */
+  mailsEnabled: boolean;
 };
 
 /**
@@ -270,6 +272,7 @@ export async function listNotificationContexts(): Promise<
       ownerEmail: user.email,
       ownerName: user.name,
       ownerLocale: user.locale,
+      mailsEnabled: projects.mailsEnabled,
     })
     .from(projects)
     .innerJoin(user, eq(projects.userId, user.id))
@@ -433,4 +436,17 @@ export async function listWithBacklinkArchive(): Promise<
     .from(projects)
     .where(ne(projects.backlinkArchiveInterval, "off"));
   return rows;
+}
+
+/** Switches a project's mails on or off. False when the project is gone. */
+export async function setMailsEnabled(
+  projectId: number,
+  mailsEnabled: boolean,
+): Promise<boolean> {
+  const rows = await db
+    .update(projects)
+    .set({ mailsEnabled })
+    .where(eq(projects.id, projectId))
+    .returning({ id: projects.id });
+  return rows.length > 0;
 }

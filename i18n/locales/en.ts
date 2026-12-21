@@ -787,6 +787,13 @@ export default {
       confirm: "Remove {name}",
     },
     transfer: "Transfer ownership…",
+    mails: {
+      title: "Mails for {property}",
+      on: "Ranking alerts, weekly summary, expired access, audit reports and domain watch go to {email}.",
+      off: "Off",
+      offText:
+        "You only see expired access to Google, Bing and Analytics here in the property. Nobody else gets mails.",
+    },
     transferDialog: {
       title: "Transfer ownership to {name}",
       lead: "{name} becomes the owner of {property}.",

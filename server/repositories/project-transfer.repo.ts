@@ -24,7 +24,9 @@ export type OwnershipTransfer =
  * 2. the project row is locked `FOR UPDATE` and its owner re-read, so a second
  *    hand-over started at the same time finds a changed owner and stops;
  * 3. the new owner's membership row goes, the old owner gets one as editor;
- * 4. `projects.user_id` is swapped;
+ * 4. `projects.user_id` is swapped and the mail switch is back on: the new
+ *    owner did not choose to be muted, and needs the notice that a connection
+ *    has to be made again;
  * 5. provider links that ran over the old owner's own login are released, the
  *    new owner connects again.
  *
@@ -65,7 +67,7 @@ export async function transferOwnership(input: {
 
     await tx
       .update(projects)
-      .set({ userId: toUserId })
+      .set({ userId: toUserId, mailsEnabled: true })
       .where(eq(projects.id, projectId));
     await tx.insert(projectMembers).values({
       projectId,

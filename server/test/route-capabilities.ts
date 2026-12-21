@@ -127,6 +127,8 @@ export const ROUTE_CAPABILITIES: Record<string, RouteAccess> = {
   "DELETE /api/projects/:cuid/members/:memberCuid": r("members.manage"),
   "POST /api/projects/:cuid/leave": r("project.read"),
   "POST /api/projects/:cuid/transfer": r("project.delete"),
+  "GET /api/projects/:cuid/mails": r("project.mail"),
+  "PUT /api/projects/:cuid/mails": r("project.mail"),
   "GET /api/projects/:cuid/indexnow/submissions": r("project.read"),
   "GET /api/projects/:cuid/keyword-metrics/refresh": r("project.read"),
   "GET /api/projects/:cuid/keyword-tags": r("project.read"),

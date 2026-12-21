@@ -92,6 +92,9 @@ const alone = computed(
 );
 
 const property = computed(() => projectName.value ?? "");
+const ownerEmail = computed(
+  () => list.value.find((member) => member.role === "owner")?.email ?? "",
+);
 const nameOf = (member: Member) => member.name || member.email;
 
 const heading = ref<HTMLElement | null>(null);
@@ -425,6 +428,13 @@ async function confirmLeave() {
             {{ t("members.empty") }}
           </p>
         </RhCard>
+
+        <AppProjectMailsCard
+          v-if="isOwner && ownerEmail"
+          :project-id="projectId"
+          :property="property"
+          :email="ownerEmail"
+        />
 
         <RhCard
           v-if="

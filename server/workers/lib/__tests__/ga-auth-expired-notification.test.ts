@@ -14,12 +14,17 @@ vi.mock("#server/infra/logger", () => {
   return { componentLogger: () => log };
 });
 vi.mock("#server/infra/redis", () => ({ getRedis: vi.fn() }));
+const teams = vi.hoisted(() => ({ enabled: true }));
+vi.mock("#server/services/teams/gate", () => ({
+  isTeamsEnabled: async () => teams.enabled,
+}));
 
 const context = {
   projectCuid: "p1",
   projectName: "Example",
   propertyName: "Example GA4",
   ownerEmail: "owner@example.com",
+  mailsEnabled: true,
   ownerName: "Owner",
   ownerLocale: "de" as const,
   sourceName: "Google Analytics",
@@ -134,6 +139,29 @@ describe("notifyGaAuthExpired", () => {
     expect(await notifyGaAuthExpired(args, deps)).toEqual({
       status: "skipped",
       reason: "missing_context",
+    });
+  });
+
+  describe("with the owner's mail switch off", () => {
+    it("sends nothing and holds no dedupe key, but still marks the connection", async () => {
+      teams.enabled = true;
+      const deps = makeDeps();
+      deps.loadContext.mockResolvedValue({ ...context, mailsEnabled: false });
+      expect(await notifyGaAuthExpired(args, deps)).toEqual({
+        status: "skipped",
+        reason: "mails_off",
+      });
+      expect(deps.sendEmail).not.toHaveBeenCalled();
+      expect(deps.reserveNotification).not.toHaveBeenCalled();
+      expect(deps.markReauthRequired).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends again while teams are off", async () => {
+      teams.enabled = false;
+      const deps = makeDeps();
+      deps.loadContext.mockResolvedValue({ ...context, mailsEnabled: false });
+      expect(await notifyGaAuthExpired(args, deps)).toEqual({ status: "sent" });
+      teams.enabled = true;
     });
   });
 });

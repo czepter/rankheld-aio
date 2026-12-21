@@ -1,5 +1,6 @@
 import { componentLogger } from "#server/infra/logger";
 import { sendEmail } from "#server/emails/send";
+import { projectMailsAllowed } from "#server/services/notifications/mail-switch";
 import type { EmailLocale } from "#server/emails/i18n";
 import {
   rankingSummarySubject,
@@ -218,7 +219,7 @@ export async function loadGscBlock(
 
 export type RankingSummaryRunResult =
   | { status: "sent" }
-  | { status: "skipped"; reason: "no_keywords" | "deduped" }
+  | { status: "skipped"; reason: "no_keywords" | "deduped" | "mails_off" }
   | { status: "failed"; reason: "send_failed" };
 
 export type RunRankingSummaryDeps = {
@@ -275,6 +276,9 @@ export async function runRankingSummaryForProject(
   context: projectRepo.ProjectNotificationContextRow,
   deps: RunRankingSummaryDeps = {},
 ): Promise<RankingSummaryRunResult> {
+  if (!(await projectMailsAllowed(context))) {
+    return { status: "skipped", reason: "mails_off" };
+  }
   const reserve = deps.reserve ?? reserveNotification;
   const release = deps.release ?? releaseNotification;
   const send = deps.send ?? sendEmail;

@@ -5,6 +5,7 @@
  */
 
 import { sendEmail } from "#server/emails/send";
+import { projectMailsAllowed } from "#server/services/notifications/mail-switch";
 import type { EmailLocale } from "#server/emails/i18n";
 import {
   auditCriticalSubject,
@@ -46,6 +47,7 @@ export async function mailAuditChanges(run: AuditRunRow): Promise<boolean> {
 
   const context = await scheduleRepo.findNotificationContext(run.projectId);
   if (!context) return false;
+  if (!(await projectMailsAllowed(context))) return false;
   if (context.notifyOnWorsening) {
     const worsened = await worsenedInRun(run);
     // Until states were recorded there is nothing to compare with; the

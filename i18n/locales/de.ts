@@ -797,6 +797,13 @@ export default {
       confirm: "{name} entfernen",
     },
     transfer: "Eigentum übertragen…",
+    mails: {
+      title: "Mails zu {property}",
+      on: "Ranking-Warnungen, Wochenübersicht, abgelaufene Zugänge, Audit-Berichte und Domain-Beobachtung gehen an {email}.",
+      off: "Aus",
+      offText:
+        "Abgelaufene Zugänge zu Google, Bing und Analytics siehst du nur noch hier in der Property. Niemand sonst bekommt Mails.",
+    },
     transferDialog: {
       title: "Eigentum an {name} übertragen",
       lead: "{name} wird Besitzer von {property}.",

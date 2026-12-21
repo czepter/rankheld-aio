@@ -192,6 +192,7 @@ export type AnalyticsAuthExpiredContextRow = {
   ownerEmail: string;
   ownerName: string;
   ownerLocale: string | null;
+  mailsEnabled: boolean;
   gaConnectionId: number | null;
   googleAccountEmail: string | null;
   tokenConnectionId: number | null;
@@ -215,6 +216,7 @@ export async function findAuthExpiredNotificationContext(
       ownerEmail: user.email,
       ownerName: user.name,
       ownerLocale: user.locale,
+      mailsEnabled: projects.mailsEnabled,
       gaConnectionId: gaConnections.id,
       googleAccountEmail: gaConnections.googleAccountEmail,
       tokenConnectionId: analyticsTokenConnections.id,

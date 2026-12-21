@@ -245,6 +245,12 @@ export const projects = pgTable(
     // (`instagram.com/brand`, see shared/utils/own-profiles.ts). Organic
     // results on them count as the project's own; matched at read time.
     ownProfileUrls: text("own_profile_urls").array().notNull().default([]),
+    /**
+     * Whether the project's mails go out at all (RANKH-81, stage 3). Every mail
+     * about a project goes to its owner; the owner switches them off here. The
+     * choice belongs to the property and resets when it changes hands.
+     */
+    mailsEnabled: boolean("mails_enabled").notNull().default(true),
     // The own-domain backlink archive (RANKH-54): off | weekly | daily. Paid and
     // scheduled, so it starts only when the user switches it on.
     backlinkArchiveInterval: text("backlink_archive_interval")

@@ -128,6 +128,7 @@ const files = { format: "csv", locale: "de" } as const;
 
 export const ROUTE_PROBES: Record<string, RouteProbe> = {
   "PATCH /api/projects/:cuid/members/:memberCuid": { body: { role: "viewer" } },
+  "PUT /api/projects/:cuid/mails": { body: { enabled: false } },
   "POST /api/projects/:cuid/transfer": {
     body: { memberCuid: "missing-member" },
   },
