@@ -1,0 +1,465 @@
+/* The members page per role, what it asks the server, and that without a role
+   (teams off) it does not exist. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as vue from "vue";
+
+import { useProjectCapabilities } from "../composables/useProjectCapabilities";
+import {
+  PROJECTS_DATA_KEY,
+  useProjectList,
+} from "../composables/useProjectData";
+import { germanT } from "../test/locale-t";
+import { loadSfc, vue as sfcVue } from "../test/load-sfc";
+import {
+  click,
+  findAll,
+  mount,
+  textOf,
+  typeInto,
+  vModelText,
+  type TestNode,
+} from "../test/mount";
+import { apiError } from "../utils/analytics-ui";
+import * as memberUtils from "../utils/members";
+import type { ProjectRole } from "../../shared/utils/project-capabilities";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const settle = async () => {
+  for (let i = 0; i < 8; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+};
+
+const BASE = "/api/projects/p";
+
+type Call = { url: string; method: string; body?: unknown };
+
+const member = (role: ProjectRole, name: string, self = false) => ({
+  cuid: role === "owner" ? null : `m-${name}`,
+  name,
+  email: `${name.toLowerCase()}@example.com`,
+  role,
+  joinedAt: null,
+  isSelf: self,
+});
+
+function membersFor(me: ProjectRole) {
+  return {
+    role: me,
+    members: [
+      member("owner", "Olivia", me === "owner"),
+      member("editor", "Ben", me === "editor"),
+      member("viewer", "Tom", me === "viewer"),
+    ],
+  };
+}
+
+const passThrough = (tag?: string) =>
+  sfcVue.defineComponent({
+    setup:
+      (_props, { slots }) =>
+      () =>
+        tag ? sfcVue.h(tag, slots.default?.()) : slots.default?.(),
+  });
+
+const whenOpen = sfcVue.defineComponent({
+  props: { open: Boolean },
+  setup:
+    (props, { slots }) =>
+    () =>
+      props.open ? sfcVue.h("dialog", slots.default?.()) : null,
+});
+
+const STUBS: Record<string, unknown> = {
+  RhButton: passThrough("button"),
+  Button: passThrough("button"),
+  RhChip: passThrough("span"),
+  RhCard: sfcVue.defineComponent({
+    props: { title: { type: String, default: "" } },
+    setup:
+      (props, { slots }) =>
+      () =>
+        sfcVue.h("div", [props.title, slots.default?.()]),
+  }),
+  Input: sfcVue.defineComponent({
+    props: { modelValue: { type: String, default: "" } },
+    emits: ["update:modelValue"],
+    setup:
+      (props, { emit }) =>
+      () =>
+        sfcVue.h("input", {
+          value: props.modelValue,
+          "onUpdate:modelValue": (next: string) =>
+            emit("update:modelValue", next),
+        }),
+  }),
+  Dialog: whenOpen,
+  Select: passThrough("div"),
+  DropdownMenuItem: sfcVue.defineComponent({
+    emits: ["select"],
+    setup:
+      (_props, { slots, emit }) =>
+      () =>
+        sfcVue.h(
+          "button",
+          { onClick: () => emit("select", { preventDefault() {} }) },
+          slots.default?.(),
+        ),
+  }),
+  Icon: { render: () => null },
+};
+
+for (const name of [
+  "SelectTrigger",
+  "SelectValue",
+  "SelectContent",
+  "SelectItem",
+  "DropdownMenu",
+  "DropdownMenuTrigger",
+  "DropdownMenuContent",
+  "Popover",
+  "PopoverTrigger",
+  "PopoverContent",
+  "DialogContent",
+  "DialogHeader",
+  "DialogTitle",
+  "DialogDescription",
+  "DialogFooter",
+]) {
+  STUBS[name] = passThrough(name === "SelectItem" ? "span" : undefined);
+}
+
+async function mountMembers(
+  role: ProjectRole | undefined,
+  answer: (call: Call) => unknown = () => ({}),
+  /** The status the member list is refused with. */
+  membersStatus?: number,
+) {
+  const calls: Call[] = [];
+  const $fetch = vi.fn(
+    async (url: string, options: { method?: string; body?: unknown } = {}) => {
+      if (url === "/api/projects") {
+        return {
+          projects: [{ id: "p", name: "Shop", ownerName: "Olivia", role }],
+        };
+      }
+      const call = { url, method: options.method ?? "GET", body: options.body };
+      calls.push(call);
+      if (call.method === "GET") {
+        if (url === `${BASE}/members`) {
+          if (!membersStatus) return membersFor(role!);
+          throw Object.assign(new Error("refused"), {
+            statusCode: membersStatus,
+          });
+        }
+        if (url === `${BASE}/invitations`) {
+          return {
+            invitations: [
+              {
+                cuid: "i1",
+                email: "jana@example.com",
+                role: "viewer",
+                status: "pending",
+                expiresAt: new Date(Date.now() + 6 * 86_400_000).toISOString(),
+                createdAt: new Date().toISOString(),
+              },
+            ],
+          };
+        }
+      }
+      return answer(call);
+    },
+  );
+
+  /* Like Nuxt's: one request and one state per key. */
+  const requests = new Map<string, unknown>();
+  function useAsyncData(key: string, handler: () => Promise<unknown>) {
+    const known = requests.get(key);
+    if (known) return known;
+    const data = vue.ref<unknown>(undefined);
+    const error = vue.ref<unknown>(null);
+    const status = vue.ref("pending");
+    const refresh = async () => {
+      try {
+        data.value = await handler();
+        error.value = null;
+        status.value = "success";
+      } catch (failure) {
+        error.value = failure;
+        status.value = "error";
+      }
+    };
+    const result = { data, error, status, refresh };
+    const request = Object.assign(
+      refresh().then(() => result),
+      result,
+    );
+    requests.set(key, request);
+    return request;
+  }
+
+  const toast = { success: vi.fn(), error: vi.fn() };
+  const navigateTo = vi.fn(async () => {});
+  const globals = {
+    definePageMeta: () => {},
+    useRoute: () => ({ params: { project: "p" }, query: {} }),
+    useLocalePath: () => (to: string) => to,
+    useI18n: () => ({ t: germanT, locale: vue.ref("de") }),
+    useNuxtApp: () => ({ $toast: toast }),
+    useRequestHeaders: () => ({}),
+    useId: () => "id",
+    useAsyncData,
+    createError: (input: Record<string, unknown>) =>
+      Object.assign(new Error(String(input.statusMessage)), input),
+    navigateTo,
+    refreshNuxtData: vi.fn(async () => {}),
+    ref: sfcVue.ref,
+    computed: sfcVue.computed,
+    watch: sfcVue.watch,
+    nextTick: sfcVue.nextTick,
+    $fetch,
+  };
+  for (const name of [
+    "useRoute",
+    "useAsyncData",
+    "useRequestHeaders",
+  ] as const) {
+    vi.stubGlobal(name, globals[name]);
+  }
+  vi.stubGlobal("$fetch", $fetch);
+
+  const shared = {
+    "~/utils/analytics-ui": { apiError },
+    "~/utils/members": memberUtils,
+    "~/composables/useProjectCapabilities": { useProjectCapabilities },
+    "~/composables/useProjectData": { PROJECTS_DATA_KEY, useProjectList },
+    vue: { ...sfcVue, vModelText },
+    "reka-ui": {
+      AlertDialogRoot: whenOpen,
+      AlertDialogPortal: passThrough(),
+      AlertDialogOverlay: passThrough(),
+      AlertDialogContent: passThrough("div"),
+      AlertDialogTitle: passThrough("h2"),
+      AlertDialogDescription: passThrough("p"),
+      AlertDialogCancel: passThrough(),
+    },
+  };
+  const load = (path: string) =>
+    loadSfc(path, { modules: shared, globals, render: true });
+  const components = {
+    AppMemberRows: await load("app/components/app/MemberRows.vue"),
+    AppInvitationRows: await load("app/components/app/InvitationRows.vue"),
+    AppMemberInviteDialog: await load(
+      "app/components/app/MemberInviteDialog.vue",
+    ),
+    AppMemberRemoveDialog: await load(
+      "app/components/app/MemberRemoveDialog.vue",
+    ),
+  };
+  const page = await load("app/pages/project/[project]/settings/members.vue");
+
+  const thrown: { statusCode?: number }[] = [];
+  const host = sfcVue.defineComponent({
+    render: () =>
+      sfcVue.h(sfcVue.Suspense, null, { default: () => sfcVue.h(page) }),
+  });
+  const root = mount(
+    host,
+    () => ({}),
+    (app) => {
+      app.config.globalProperties.$t = germanT as never;
+      app.config.warnHandler = () => {};
+      app.config.errorHandler = (error) => {
+        thrown.push(error as { statusCode?: number });
+      };
+      for (const [name, stub] of Object.entries({ ...STUBS, ...components })) {
+        app.component(name, stub as never);
+      }
+    },
+  );
+  await settle();
+
+  const buttons = () => findAll(root, (node) => node.tag === "button");
+  return {
+    root,
+    calls,
+    thrown,
+    toast,
+    navigateTo,
+    text: () => textOf(root),
+    labels: () => buttons().map((node) => textOf(node)),
+    async press(label: string) {
+      click(root, label);
+      await settle();
+    },
+    async fire(node: TestNode, event: string, payload?: unknown) {
+      (node.props[event] as (value?: unknown) => void)(payload);
+      await settle();
+    },
+    inputs: () => findAll(root, (node) => node.tag === "input"),
+    forms: () => findAll(root, (node) => node.tag === "form"),
+  };
+}
+
+const writes = (calls: Call[]) => calls.filter((call) => call.method !== "GET");
+
+describe("settings/members", () => {
+  it("does not exist without a role, as with teams off", async () => {
+    const page = await mountMembers(undefined);
+    expect(page.thrown.map((error) => error.statusCode)).toContain(404);
+    expect(page.calls).toEqual([]);
+  });
+
+  it("gives the owner invite, roles, removal and the invitations", async () => {
+    const page = await mountMembers("owner");
+    expect(page.labels()).toContain("Person einladen");
+    expect(page.labels()).toContain("Ben entfernen…");
+    expect(page.labels()).toContain("Erneut senden");
+    expect(page.labels()).not.toContain("Property verlassen");
+    expect(page.text()).toContain("jana@example.com");
+    expect(page.text()).toContain("Offen · noch 6 Tage");
+    expect(page.text()).toContain(
+      "Kosten zählen auf das Kontingent von Olivia.",
+    );
+    expect(page.text()).toContain("Du kannst sie nicht verlassen.");
+    expect(page.text()).not.toContain("Olivia entfernen");
+  });
+
+  it.each(["editor", "viewer"] as const)(
+    "shows the %s the list, no management and the way out",
+    async (role) => {
+      const page = await mountMembers(role);
+      expect(page.text()).toContain("olivia@example.com");
+      expect(page.labels()).toContain("Property verlassen");
+      for (const label of [
+        "Person einladen",
+        "Ben entfernen…",
+        "Tom entfernen…",
+        "Erneut senden",
+      ]) {
+        expect(page.labels()).not.toContain(label);
+      }
+      expect(page.calls.map((call) => call.url)).toEqual([`${BASE}/members`]);
+    },
+  );
+
+  it("removes only after the question, which lists what happens", async () => {
+    const page = await mountMembers("owner", () => ({ removed: true }));
+    await page.press("Ben entfernen…");
+    expect(writes(page.calls)).toEqual([]);
+    expect(page.text()).toContain("Ben aus Shop entfernen?");
+    expect(page.text()).toContain(
+      "Hat Ben danach auf keine Property mehr Zugriff, werden auch die KI-Zugänge widerrufen.",
+    );
+    await page.press("Ben entfernen");
+    expect(writes(page.calls)).toEqual([
+      { url: `${BASE}/members/m-Ben`, method: "DELETE", body: undefined },
+    ]);
+    expect(page.toast.success).toHaveBeenCalledWith(
+      "Ben hat keinen Zugriff mehr.",
+    );
+  });
+
+  it("leaves after the question and goes to the dashboard", async () => {
+    const page = await mountMembers("viewer", () => ({ left: true }));
+    await page.press("Property verlassen");
+    expect(writes(page.calls)).toEqual([]);
+    const confirm = page.labels().lastIndexOf("Property verlassen");
+    const button = findAll(page.root, (node) => node.tag === "button")[
+      confirm
+    ]!;
+    await page.fire(button, "onClick");
+    expect(writes(page.calls)).toEqual([
+      { url: `${BASE}/leave`, method: "POST", body: undefined },
+    ]);
+    expect(page.navigateTo).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("invites as viewer unless said otherwise and shows the link once", async () => {
+    const page = await mountMembers("owner", () => ({
+      invitation: { expiresAt: "2026-12-28T12:00:00.000Z" },
+      link: "https://app.test/invite/secret",
+      mail: "sent",
+    }));
+    await page.press("Person einladen");
+
+    await page.fire(page.forms()[0]!, "onSubmit", { preventDefault() {} });
+    expect(page.text()).toContain(
+      "Bitte eine gültige E-Mail-Adresse eingeben.",
+    );
+    expect(writes(page.calls)).toEqual([]);
+
+    typeInto(page.inputs()[0]!, "Neu@Example.com");
+    await page.fire(page.forms()[0]!, "onSubmit", { preventDefault() {} });
+    expect(writes(page.calls)).toEqual([
+      {
+        url: `${BASE}/invitations`,
+        method: "POST",
+        body: { email: "neu@example.com", role: "viewer", locale: "de" },
+      },
+    ]);
+    expect(page.text()).toContain("Einladung gesendet");
+    expect(page.inputs().map((input) => input.props.value)).toContain(
+      "https://app.test/invite/secret",
+    );
+  });
+
+  it("says that an address already has an open invitation before replacing it", async () => {
+    const page = await mountMembers("owner", () => ({
+      invitation: { expiresAt: "2026-12-28T12:00:00.000Z" },
+      link: "https://app.test/invite/new",
+      mail: "sent",
+    }));
+    await page.press("Person einladen");
+    typeInto(page.inputs()[0]!, "Jana@example.com");
+    await page.fire(page.forms()[0]!, "onSubmit", { preventDefault() {} });
+
+    expect(page.text()).toContain(
+      "Für diese Adresse gibt es schon eine offene Einladung.",
+    );
+    expect(page.inputs()[0]!.props["aria-invalid"]).toBe("true");
+    expect(writes(page.calls)).toEqual([]);
+
+    const [notice] = findAll(
+      page.root,
+      (node) => node.props["data-open-invitation"] !== undefined,
+    );
+    const [resend] = findAll(notice!, (node) => node.tag === "button");
+    await page.fire(resend!, "onClick");
+    expect(writes(page.calls)).toEqual([
+      {
+        url: `${BASE}/invitations`,
+        method: "POST",
+        body: { email: "jana@example.com", role: "viewer", locale: "de" },
+      },
+    ]);
+    expect(page.text()).toContain("Einladung gesendet");
+  });
+
+  it("hands the link over when the mail did not go out", async () => {
+    const page = await mountMembers("owner", () => ({
+      invitation: { expiresAt: "2026-12-28T12:00:00.000Z" },
+      link: "https://app.test/invite/again",
+      mail: "failed",
+    }));
+    await page.press("Erneut senden");
+    expect(page.text()).toContain(
+      "Die E-Mail an jana@example.com konnte nicht gesendet werden.",
+    );
+    expect(page.inputs().map((input) => input.props.value)).toContain(
+      "https://app.test/invite/again",
+    );
+  });
+
+  it.each([
+    [404, "Du hast keinen Zugriff mehr auf diese Property"],
+    [500, "Die Mitglieder konnten nicht geladen werden"],
+  ])("answers a refused list (%i) with its own state", async (status, text) => {
+    const page = await mountMembers("viewer", () => ({}), status);
+    expect(page.text()).toContain(text);
+    expect(page.labels()).toContain(
+      status === 404 ? "Zu meinen Properties" : "Erneut versuchen",
+    );
+  });
+});

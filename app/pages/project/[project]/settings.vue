@@ -4,6 +4,7 @@ import {
   searchPerformanceDot,
   useBingStatus,
 } from "~/composables/useBingStatus";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 import { syncNavDot } from "~/utils/project-syncs-state";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
@@ -16,6 +17,8 @@ const projectId = route.params.project as string;
 /* Shares its requests with the Search Performance sub-page. */
 const { data: syncOverview } = await useProjectSyncOverview(projectId);
 const { data: bingStatus } = useBingStatus(projectId);
+/* Members exist only while teams are on. */
+const { teamsEnabled } = useProjectCapabilities();
 const searchConsoleDot = computed(() =>
   searchPerformanceDot(
     syncNavDot(syncOverview.value.property),
@@ -61,6 +64,16 @@ const entries = computed(() => [
     to: localePath(`${base}/costs`),
     dot: null,
   },
+  ...(teamsEnabled.value
+    ? [
+        {
+          key: "members",
+          label: t("members.title"),
+          to: localePath(`${base}/members`),
+          dot: null,
+        },
+      ]
+    : []),
   {
     key: "project",
     label: "Projekt",
