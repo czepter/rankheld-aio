@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { PROJECTS_DATA_KEY } from "~/composables/useProjectData";
+import { TEAMS_DATA_KEY } from "~/composables/useTeams";
 import { apiError } from "~/utils/analytics-ui";
 import { maskInvitedEmail } from "~~/shared/utils/mask-invited-email";
 
@@ -11,8 +12,8 @@ import { maskInvitedEmail } from "~~/shared/utils/mask-invited-email";
 definePageMeta({ title: "invite.pageTitle", layout: "auth" });
 
 /* A team invitation carries `teamName` where a property one carries
-   `projectName`. Its own wording follows with the team pages. */
-type Preview =
+   `projectName`. */
+type Preview = { kind?: "project" | "team" } & (
   | {
       status: "pending";
       projectName?: string;
@@ -21,7 +22,8 @@ type Preview =
       email: string;
       accountExists: boolean;
     }
-  | { status: "used" | "revoked" | "expired" };
+  | { status: "used" | "revoked" | "expired" }
+);
 
 type View =
   | "checking"
@@ -77,9 +79,12 @@ const invitation = computed(() => {
   const data = preview.data.value;
   return data?.status === "pending" ? data : null;
 });
-const property = computed(
+const isTeam = computed(() => preview.data.value?.kind === "team");
+/* The team or the property the link is about. */
+const subject = computed(
   () => invitation.value?.projectName ?? invitation.value?.teamName ?? "",
 );
+const { choose } = useTeamChoice();
 
 /* Undefined while it is being read, which happens in the browser only. */
 const me = ref<{ email: string } | null | undefined>(undefined);
@@ -98,7 +103,8 @@ const step = ref<"verify" | "member" | "acceptFailed" | null>(null);
 const gone = ref(false);
 const invitedMasked = ref<string | null>(null);
 const hasAccount = ref(false);
-const memberProject = ref<string | null>(null);
+/* Where "you are a member already" leads. */
+const memberPath = ref<string | null>(null);
 
 const view = computed<View>(() => {
   if (step.value) return step.value;
@@ -132,7 +138,9 @@ const heading = computed(() => {
     case "checking":
       return t("invite.checking");
     default:
-      return t("invite.title", { property: property.value });
+      return isTeam.value
+        ? t("invite.teamTitle", { team: subject.value })
+        : t("invite.title", { property: subject.value });
   }
 });
 
@@ -174,19 +182,57 @@ const passwordNotes = computed(() =>
 const name = ref("");
 const password = ref("");
 
+/* Chooses the team just joined and opens what there is of it. */
+async function enterTeam(
+  team: { cuid: string; name: string },
+  role: "editor" | "viewer",
+) {
+  let properties = 0;
+  try {
+    const [{ teams }, { data }] = await Promise.all([
+      $fetch<{ teams: { cuid: string; propertyCount: number }[] }>(
+        "/api/teams",
+      ),
+      client.getSession(),
+    ]);
+    if (data?.user) choose(data.user.id, team.cuid);
+    properties =
+      teams.find((item) => item.cuid === team.cuid)?.propertyCount ?? 0;
+  } catch {
+    /* The membership stands; the team page shows the rest. */
+  }
+  clearNuxtData(TEAMS_DATA_KEY);
+  $toast.success(t("invite.teamWelcome", { team: team.name }), {
+    description: t(`invite.welcomeRole.${role}`),
+    duration: 10_000,
+  });
+  await navigateTo(
+    localePath(properties ? "/dashboard" : `/team/${team.cuid}`),
+  );
+}
+
 async function accept() {
   pending.value = true;
   try {
     const result = await $fetch<{
-      /* Missing for a team invitation. */
+      kind?: "project" | "team";
       project?: { cuid: string; name: string };
+      team?: { cuid: string; name: string };
       role: "editor" | "viewer";
       alreadyMember: boolean;
     }>("/api/invitations/accept", { method: "POST", body: { token } });
     clearNuxtData(PROJECTS_DATA_KEY);
     if (result.alreadyMember) {
-      memberProject.value = result.project?.cuid ?? null;
+      memberPath.value = result.team
+        ? `/team/${result.team.cuid}`
+        : result.project
+          ? `/project/${result.project.cuid}`
+          : null;
       step.value = "member";
+      return;
+    }
+    if (result.team) {
+      await enterTeam(result.team, result.role);
       return;
     }
     if (!result.project) {
@@ -343,7 +389,7 @@ const maskedInvite = computed(
         </p>
         <template v-if="me">
           <p class="mt-3 text-[14.5px] text-fg-2">
-            {{ t("invite.invalidMaybeUsed") }}
+            {{ t(isTeam ? "invite.teamMaybeUsed" : "invite.invalidMaybeUsed") }}
           </p>
           <Button as-child class="mt-6 h-11 w-full">
             <NuxtLink :to="localePath('/dashboard')">
@@ -375,14 +421,16 @@ const maskedInvite = computed(
 
       <template v-else-if="view === 'member'">
         <Button as-child class="mt-6 h-11 w-full">
-          <NuxtLink
-            :to="
-              localePath(
-                memberProject ? `/project/${memberProject}` : '/dashboard',
+          <NuxtLink :to="localePath(memberPath ?? '/dashboard')">
+            {{
+              t(
+                !memberPath
+                  ? "invite.toProperties"
+                  : isTeam
+                    ? "invite.toTeam"
+                    : "invite.toProperty",
               )
-            "
-          >
-            {{ t(memberProject ? "invite.toProperty" : "invite.toProperties") }}
+            }}
           </NuxtLink>
         </Button>
       </template>
@@ -434,7 +482,9 @@ const maskedInvite = computed(
             </dd>
           </dl>
           <p class="mt-1 text-[13px] text-fg-2">
-            {{ t(`members.rolesText.${invitation.role}`) }}
+            {{
+              t(`${isTeam ? "teams" : "members"}.rolesText.${invitation.role}`)
+            }}
           </p>
         </div>
 

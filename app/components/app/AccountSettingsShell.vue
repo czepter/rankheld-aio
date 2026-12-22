@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useTeams } from "~/composables/useTeams";
+
 type SettingsNavItem = {
   label: string;
   to: string;
@@ -15,6 +17,17 @@ const router = useRouter();
 const localePath = useLocalePath();
 const { t } = useI18n();
 const { user, signOut } = useAuth();
+
+/* The way to a first team. Later the sidebar leads to the team page. */
+const { enabled, teams, status } = useTeams();
+const offerTeam = computed(
+  () => status.value === "success" && enabled.value && !teams.value.length,
+);
+const createOpen = ref(false);
+const createButton = ref<HTMLElement | null>(null);
+watch(createOpen, (open) => {
+  if (!open) setTimeout(() => createButton.value?.focus(), 0);
+});
 
 const navItems = computed<SettingsNavItem[]>(() => [
   {
@@ -107,6 +120,15 @@ const onSignOut = async () => {
           >
             {{ item.label }}
           </NuxtLink>
+          <button
+            v-if="offerTeam"
+            ref="createButton"
+            type="button"
+            class="flex h-9 shrink-0 cursor-pointer items-center border-l-2 border-transparent px-3 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground max-md:h-11 lg:w-full"
+            @click="createOpen = true"
+          >
+            {{ t("teams.create.title") }}
+          </button>
         </nav>
 
         <main class="min-w-0">
@@ -114,5 +136,6 @@ const onSignOut = async () => {
         </main>
       </div>
     </section>
+    <AppTeamCreateDialog v-model:open="createOpen" />
   </div>
 </template>

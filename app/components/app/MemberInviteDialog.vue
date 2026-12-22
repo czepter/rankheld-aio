@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { apiError } from "~/utils/analytics-ui";
 import { looksLikeEmail, type Invitation } from "~/utils/members";
+import { teamErrorKey } from "~/utils/teams";
 import type { MemberRole } from "~~/shared/utils/project-capabilities";
 
 export type InviteResult = {
@@ -14,12 +15,18 @@ export type InviteResult = {
  * Invites one address. The answer carries the link exactly once, so it is shown
  * here and nowhere else.
  */
-const props = defineProps<{
-  open: boolean;
-  projectId: string;
-  /** Opens on a result, e.g. a resend whose mail failed. */
-  result?: InviteResult | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    open: boolean;
+    /** The API of the property or the team invited into. */
+    endpoint: string;
+    /** Where the two roles are explained. */
+    rolesKey?: string;
+    /** Opens on a result, e.g. a resend whose mail failed. */
+    result?: InviteResult | null;
+  }>(),
+  { rolesKey: "members.rolesText", result: null },
+);
 const emit = defineEmits<{
   "update:open": [value: boolean];
   invited: [];
@@ -84,7 +91,7 @@ async function submit(replace = false) {
 
   pending.value = true;
   error.value = "";
-  const url = `/api/projects/${encodeURIComponent(props.projectId)}/invitations`;
+  const url = `${props.endpoint}/invitations`;
   try {
     if (!replace) {
       /* Asked now: the list behind the dialog may be missing or old. */
@@ -126,6 +133,8 @@ async function submit(replace = false) {
       error.value = t("members.dialog.alreadyMember", { email: address });
     } else if (code === "invitation_limit") {
       error.value = t("members.dialog.limit", { limit: Number(data.limit) });
+    } else if (code === "team_not_found" || code === "forbidden_role") {
+      error.value = t(teamErrorKey(code));
     } else {
       error.value = t("members.dialog.failed");
     }
@@ -244,7 +253,7 @@ async function copy() {
                   {{ t(`access.role.${option}`) }}
                 </span>
                 <span class="mt-0.5 block text-[13px] text-fg-2">
-                  {{ t(`members.rolesText.${option}`) }}
+                  {{ t(`${rolesKey}.${option}`) }}
                 </span>
               </span>
             </label>

@@ -6,15 +6,32 @@ import type {
 } from "~~/shared/utils/project-capabilities";
 
 /*
- * Everyone in a property. Only the owner gets controls: a role to change and a
- * menu per row. Editors and viewers read the list.
+ * Everyone in a property or a team. Only the owner gets controls: a role to
+ * change and a menu per row. Editors and viewers read the list. Somebody who is
+ * in a property through its team alone has no row here to change.
  */
-defineProps<{
-  members: Member[];
-  myRole: ProjectRole;
-  /** The member whose role is being saved. */
-  savingCuid?: string | null;
-}>();
+withDefaults(
+  defineProps<{
+    members: Member[];
+    myRole: ProjectRole;
+    /** The member whose role is being saved. */
+    savingCuid?: string | null;
+    /** Said at entries marked `viaTeam`. */
+    teamLabel?: string;
+    /** Whether a member can be made the owner. */
+    transferable?: boolean;
+    /** The owner's own menu: the way out they do not have, and why. */
+    leaveLabel?: string;
+    ownerStays?: string;
+  }>(),
+  {
+    savingCuid: null,
+    teamLabel: "",
+    transferable: true,
+    leaveLabel: "",
+    ownerStays: "",
+  },
+);
 
 const emit = defineEmits<{
   role: [member: Member, role: MemberRole];
@@ -30,7 +47,7 @@ const nameOf = (member: Member) => member.name || member.email;
   <ul class="divide-y divide-line-soft" data-member-rows>
     <li
       v-for="member in members"
-      :key="member.cuid ?? 'owner'"
+      :key="member.cuid ?? member.email"
       class="grid grid-cols-[32px_minmax(0,1fr)_44px] items-center gap-x-3 gap-y-1 py-3 sm:grid-cols-[32px_minmax(0,1fr)_150px_44px]"
       data-member-row
     >
@@ -49,12 +66,15 @@ const nameOf = (member: Member) => member.name || member.email;
         <p v-if="member.name" class="truncate text-[13px] text-fg-2">
           {{ member.email }}
         </p>
+        <p v-if="member.viaTeam" class="text-[13px] wrap-anywhere text-fg-2">
+          {{ teamLabel }}
+        </p>
       </div>
 
       <div class="col-start-2 row-start-2 sm:col-start-3 sm:row-start-1">
         <Select
           v-if="myRole === 'owner' && member.cuid"
-          :model-value="member.role"
+          :model-value="member.directRole ?? member.role"
           :disabled="savingCuid === member.cuid"
           @update:model-value="
             (value) => emit('role', member, value as MemberRole)
@@ -79,6 +99,22 @@ const nameOf = (member: Member) => member.name || member.email;
         <span v-else class="text-[14px] text-fg-2">
           {{ t(`access.role.${member.role}`) }}
         </span>
+        <!-- The team gives more than the row says: the higher role counts. -->
+        <p
+          v-if="
+            myRole === 'owner' &&
+            member.cuid &&
+            member.directRole &&
+            member.directRole !== member.role
+          "
+          class="mt-1 text-[12.5px] text-fg-2"
+        >
+          {{
+            t("members.effectiveRole", {
+              role: t(`access.role.${member.role}`),
+            })
+          }}
+        </p>
       </div>
 
       <div
@@ -86,7 +122,9 @@ const nameOf = (member: Member) => member.name || member.email;
         data-member-actions
       >
         <!-- The owner's own row carries the reason why they cannot go. -->
-        <DropdownMenu v-if="myRole === 'owner'">
+        <DropdownMenu
+          v-if="myRole === 'owner' && (member.cuid || member.role === 'owner')"
+        >
           <DropdownMenuTrigger as-child>
             <button
               type="button"
@@ -99,13 +137,13 @@ const nameOf = (member: Member) => member.name || member.email;
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="max-w-72">
             <DropdownMenuItem
-              v-if="member.cuid"
+              v-if="member.cuid && transferable"
               class="max-md:min-h-11"
               @select="emit('transfer', member)"
             >
               {{ t("members.transfer", { name: nameOf(member) }) }}
             </DropdownMenuItem>
-            <DropdownMenuSeparator v-if="member.cuid" />
+            <DropdownMenuSeparator v-if="member.cuid && transferable" />
             <DropdownMenuItem
               v-if="member.cuid"
               variant="destructive"
@@ -120,8 +158,10 @@ const nameOf = (member: Member) => member.name || member.email;
               class="flex-col items-start gap-1 text-fg-2"
               @select="(event: Event) => event.preventDefault()"
             >
-              <span>{{ t("members.leaveItem") }}</span>
-              <span class="text-[12.5px]">{{ t("members.ownerStays") }}</span>
+              <span>{{ leaveLabel || t("members.leaveItem") }}</span>
+              <span class="text-[12.5px]">{{
+                ownerStays || t("members.ownerStays")
+              }}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
