@@ -159,10 +159,8 @@ describe("AppSidebar one-level nav", () => {
   });
 
   it("folds a group with a button that never navigates", () => {
-    const button = sidebar.slice(
-      sidebar.indexOf("<button"),
-      sidebar.indexOf("</button>"),
-    );
+    const nav = sidebar.slice(sidebar.indexOf("<nav"));
+    const button = nav.slice(nav.indexOf("<button"), nav.indexOf("</button>"));
 
     expect(button).toContain('type="button"');
     expect(button).toContain(':aria-expanded="isOpen(entry.key)"');
@@ -176,14 +174,19 @@ describe("AppSidebar one-level nav", () => {
     );
   });
 
-  it("keeps the property switcher at the bottom, below the nav", () => {
+  it("keeps the property switcher at the top, above the nav", () => {
     const template = sidebar.slice(sidebar.indexOf("<template>"));
 
-    expect(template.indexOf("<DropdownMenu")).toBeGreaterThan(
-      template.indexOf("</nav>"),
+    expect(template.indexOf("<DropdownMenu")).toBeGreaterThan(-1);
+    expect(template.indexOf("<DropdownMenu")).toBeLessThan(
+      template.indexOf("<nav"),
     );
+    expect(template).toContain('side="bottom"');
     expect(template).toContain("nav.sidebar.propertyCount");
     expect(template).toContain("localePath('/dashboard')");
-    expect(template).toContain('v-if="adminNav"');
+    /* The admin link stays at the bottom. */
+    expect(template.indexOf('v-if="adminNav"')).toBeGreaterThan(
+      template.indexOf("</nav>"),
+    );
   });
 });
