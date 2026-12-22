@@ -1,6 +1,5 @@
-import { emailStrings, esc, fmt, type EmailLocale } from "../i18n";
-import { layout } from "./layout";
-import { button, heading, linkFallback, notes, paragraph } from "./theme";
+import { emailStrings, fmt, type EmailLocale } from "../i18n";
+import { invitationMail } from "./invitation";
 
 export type ProjectInvitationProps = {
   inviterName: string;
@@ -23,31 +22,9 @@ export function projectInvitation(
   props: ProjectInvitationProps & { locale?: EmailLocale },
 ): string {
   const locale: EmailLocale = props.locale ?? "de";
-  const t = emailStrings[locale];
-  const days = props.expiresInDays ?? 7;
-  const roleLabel =
-    props.role === "editor"
-      ? t.projectInvitation.roleEditor
-      : t.projectInvitation.roleViewer;
-
-  return layout({
+  return invitationMail(emailStrings[locale].projectInvitation, {
+    ...props,
     locale,
-    preview: fmt(t.projectInvitation.heading, {
-      projectName: props.projectName,
-    }),
-    body: `${heading(
-      fmt(t.projectInvitation.heading, { projectName: esc(props.projectName) }),
-    )}
-${paragraph(
-  fmt(t.projectInvitation.intro, {
-    inviterName: esc(props.inviterName),
-    roleLabel,
-    projectName: esc(props.projectName),
-  }),
-  16,
-)}
-${button(t.projectInvitation.cta, props.link)}
-${notes([fmt(t.projectInvitation.expires, { days }), t.common.ignoreIfNotYou])}
-${linkFallback(t.common.linkFallback, props.link)}`,
+    name: props.projectName,
   });
 }

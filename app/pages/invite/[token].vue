@@ -10,10 +10,13 @@ import { maskInvitedEmail } from "~~/shared/utils/mask-invited-email";
  */
 definePageMeta({ title: "invite.pageTitle", layout: "auth" });
 
+/* A team invitation carries `teamName` where a property one carries
+   `projectName`. Its own wording follows with the team pages. */
 type Preview =
   | {
       status: "pending";
-      projectName: string;
+      projectName?: string;
+      teamName?: string;
       role: "editor" | "viewer";
       email: string;
       accountExists: boolean;
@@ -74,7 +77,9 @@ const invitation = computed(() => {
   const data = preview.data.value;
   return data?.status === "pending" ? data : null;
 });
-const property = computed(() => invitation.value?.projectName ?? "");
+const property = computed(
+  () => invitation.value?.projectName ?? invitation.value?.teamName ?? "",
+);
 
 /* Undefined while it is being read, which happens in the browser only. */
 const me = ref<{ email: string } | null | undefined>(undefined);
@@ -173,14 +178,19 @@ async function accept() {
   pending.value = true;
   try {
     const result = await $fetch<{
-      project: { cuid: string; name: string };
+      /* Missing for a team invitation. */
+      project?: { cuid: string; name: string };
       role: "editor" | "viewer";
       alreadyMember: boolean;
     }>("/api/invitations/accept", { method: "POST", body: { token } });
     clearNuxtData(PROJECTS_DATA_KEY);
     if (result.alreadyMember) {
-      memberProject.value = result.project.cuid;
+      memberProject.value = result.project?.cuid ?? null;
       step.value = "member";
+      return;
+    }
+    if (!result.project) {
+      await navigateTo(localePath("/dashboard"));
       return;
     }
     $toast.success(t("invite.welcome", { property: result.project.name }), {
