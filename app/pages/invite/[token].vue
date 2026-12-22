@@ -317,7 +317,10 @@ const maskedInvite = computed(
   <div class="w-full max-w-[460px] py-8">
     <AppBrandMark class="mb-6" />
 
-    <div class="rounded-xl bg-card p-6 shadow-card sm:p-8" :data-invite="view">
+    <div
+      class="rounded-xl bg-card p-6 wrap-anywhere shadow-card sm:p-8"
+      :data-invite="view"
+    >
       <h1
         ref="title"
         tabindex="-1"

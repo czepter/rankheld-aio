@@ -62,6 +62,7 @@ const nameOf = (member: Member) => member.name || member.email;
         >
           <SelectTrigger
             class="w-[150px] max-sm:min-h-11"
+            :data-member-role="member.cuid"
             :aria-label="t('members.roleOf', { name: nameOf(member) })"
           >
             <SelectValue />
@@ -99,6 +100,7 @@ const nameOf = (member: Member) => member.name || member.email;
           <DropdownMenuContent align="end" class="max-w-72">
             <DropdownMenuItem
               v-if="member.cuid"
+              class="max-md:min-h-11"
               @select="emit('transfer', member)"
             >
               {{ t("members.transfer", { name: nameOf(member) }) }}
@@ -107,6 +109,7 @@ const nameOf = (member: Member) => member.name || member.email;
             <DropdownMenuItem
               v-if="member.cuid"
               variant="destructive"
+              class="max-md:min-h-11"
               @select="emit('remove', member)"
             >
               {{ t("members.remove", { name: nameOf(member) }) }}
