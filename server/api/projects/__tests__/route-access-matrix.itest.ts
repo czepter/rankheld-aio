@@ -1,7 +1,9 @@
 /**
  * The access matrix of every project route (RANKH-81): each entry of the
  * registry (server/test/route-capabilities.ts) is called as owner, editor,
- * viewer, stranger, removed member and signed-out visitor. The project door is
+ * viewer, stranger, removed member and signed-out visitor, and as team editor,
+ * team viewer, member of a foreign team and removed team member (ADR-013).
+ * The project door is
  * wrapped to record what it was asked and what it answered, and to stop the
  * handler the moment access is granted, so no route does any work here.
  */
@@ -12,12 +14,14 @@ import { and, eq } from "drizzle-orm";
 import { beforeAll, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
-import { projectMembers } from "#server/db/schema.postgres";
+import { projectMembers, teamMembers } from "#server/db/schema.postgres";
 import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import { callEndpoint, mockSession } from "#server/test/endpoint";
 import {
   makeProject,
   makeProjectMember,
+  makeTeam,
+  makeTeamMember,
   makeUser,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
@@ -28,7 +32,10 @@ import {
 import { ROUTE_PROBES } from "#server/test/route-probes";
 import { roleHasCapability } from "~~/shared/utils/project-capabilities";
 
-import type { Capability } from "~~/shared/utils/project-capabilities";
+import type {
+  Capability,
+  ProjectRole,
+} from "~~/shared/utils/project-capabilities";
 
 // Every h3 helper a handler may use without importing it (Nitro auto-imports).
 for (const [name, value] of Object.entries(h3)) {
@@ -141,9 +148,22 @@ const ACTORS = [
   "viewer",
   "stranger",
   "removed",
+  "teamEditor",
+  "teamViewer",
+  "otherTeam",
+  "teamRemoved",
   "anonymous",
 ] as const;
 type Actor = (typeof ACTORS)[number];
+
+/** The role each actor holds in the project; the others must get a 404. */
+const ROLE_OF: Partial<Record<Actor, ProjectRole>> = {
+  owner: "owner",
+  editor: "editor",
+  viewer: "viewer",
+  teamEditor: "editor",
+  teamViewer: "viewer",
+};
 
 type World = { cuid: string } & Record<Exclude<Actor, "anonymous">, string>;
 
@@ -178,7 +198,42 @@ describeIntegration("project routes: access by role", () => {
             eq(projectMembers.userId, removed),
           ),
         );
-      return { cuid: project.cuid, owner, editor, viewer, stranger, removed };
+
+      const teamEditor = (await makeUser({ id: "ram-team-editor" })).id;
+      const teamViewer = (await makeUser({ id: "ram-team-viewer" })).id;
+      const otherTeam = (await makeUser({ id: "ram-other-team" })).id;
+      const teamRemoved = (await makeUser({ id: "ram-team-removed" })).id;
+      const team = await makeTeam({ userId: owner, projectIds: [project.id] });
+      for (const [userId, role] of [
+        [teamEditor, "editor"],
+        [teamViewer, "viewer"],
+        [teamRemoved, "editor"],
+      ] as const) {
+        await makeTeamMember({ teamId: team.id, userId, role });
+      }
+      await db.delete(teamMembers).where(eq(teamMembers.userId, teamRemoved));
+      const foreign = await makeProject({ userId: stranger });
+      const foreignTeam = await makeTeam({
+        userId: stranger,
+        projectIds: [foreign.id],
+      });
+      await makeTeamMember({
+        teamId: foreignTeam.id,
+        userId: otherTeam,
+        role: "editor",
+      });
+      return {
+        cuid: project.cuid,
+        owner,
+        editor,
+        viewer,
+        stranger,
+        removed,
+        teamEditor,
+        teamViewer,
+        otherTeam,
+        teamRemoved,
+      };
     });
   });
 
@@ -277,13 +332,13 @@ describeIntegration("project routes: access by role", () => {
           `${label}: the route never reached a project door`,
         ).toBeDefined();
         expect(first!.capability, label).toBe(capability);
-        if (actor === "stranger" || actor === "removed") {
+        const role = ROLE_OF[actor];
+        if (!role) {
           expect(first!.outcome, label).toBe("404");
           expect(result.statusCode, label).toBe(404);
           continue;
         }
-        const allowed =
-          actor === "owner" || roleHasCapability(actor, capability);
+        const allowed = roleHasCapability(role, capability);
         expect(first!.outcome, label).toBe(allowed ? "granted" : "403");
         if (!allowed) expect(result.statusCode, label).toBe(403);
       }

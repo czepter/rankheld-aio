@@ -1,14 +1,26 @@
 import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { projectMembers, projects } from "#server/db/schema.postgres";
-import { releaseProviderLinks } from "#server/repositories/project-member-removal.repo";
+import {
+  projectMembers,
+  projects,
+  teamMembers,
+} from "#server/db/schema.postgres";
+import {
+  cleanUpLostAccess,
+  releaseProviderLinks,
+} from "#server/repositories/project-member-removal.repo";
 
 export type OwnershipTransfer =
   | {
       transferred: true;
-      /** Provider links of the project that ran over the old owner's login. */
+      /**
+       * Provider links released: those over the old owner's login, and over
+       * the login of anyone who lost the project with its team.
+       */
       connectionsReleased: number;
+      /** Team members who had the project only through the team. */
+      lostAccessUserIds: string[];
     }
   /** The project no longer belongs to the person who started the hand-over. */
   | { transferred: false; reason: "owner_changed" }
@@ -26,25 +38,28 @@ export type OwnershipTransfer =
  * 3. the new owner's membership row goes, the old owner gets one as editor;
  * 4. `projects.user_id` is swapped and the mail switch is back on: the new
  *    owner did not choose to be muted, and needs the notice that a connection
- *    has to be made again;
+ *    has to be made again. The project leaves its team (ADR-013), because the
+ *    new owner does not own that team;
  * 5. provider links that ran over the old owner's own login are released, the
- *    new owner connects again.
- *
- * Nobody loses access, only roles change, so no event stream is closed.
+ *    new owner connects again;
+ * 6. whoever reached the project only through that team loses it, with the
+ *    same cleanup as a removal (`cleanUpLostAccess`). The caller closes their
+ *    event streams. Everyone else only changes role.
  */
 export async function transferOwnership(input: {
   projectId: number;
   fromUserId: string;
   toUserId: string;
+  now: Date;
 }): Promise<OwnershipTransfer> {
-  const { projectId, fromUserId, toUserId } = input;
+  const { projectId, fromUserId, toUserId, now } = input;
   return db.transaction(async (tx) => {
     for (const userId of [fromUserId, toUserId].sort()) {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
     }
 
     const [locked] = await tx
-      .select({ userId: projects.userId })
+      .select({ userId: projects.userId, teamId: projects.teamId })
       .from(projects)
       .where(eq(projects.id, projectId))
       .for("update");
@@ -67,7 +82,7 @@ export async function transferOwnership(input: {
 
     await tx
       .update(projects)
-      .set({ userId: toUserId, mailsEnabled: true })
+      .set({ userId: toUserId, teamId: null, mailsEnabled: true })
       .where(eq(projects.id, projectId));
     await tx.insert(projectMembers).values({
       projectId,
@@ -81,6 +96,23 @@ export async function transferOwnership(input: {
       projectId,
       fromUserId,
     );
-    return { transferred: true, connectionsReleased };
+    // After the update, so the access check sees a project without a team.
+    const inTeam =
+      locked.teamId === null
+        ? []
+        : await tx
+            .select({ userId: teamMembers.userId })
+            .from(teamMembers)
+            .where(eq(teamMembers.teamId, locked.teamId));
+    const cleanup = await cleanUpLostAccess(
+      tx,
+      inTeam.map(({ userId }) => ({ userId, projectId })),
+      now,
+    );
+    return {
+      transferred: true,
+      connectionsReleased: connectionsReleased + cleanup.connectionsReleased,
+      lostAccessUserIds: cleanup.lost.map((pair) => pair.userId),
+    };
   });
 }
