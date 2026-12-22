@@ -9,6 +9,7 @@ export type GscAuthExpiredNotificationContext = {
   ownerEmail: string;
   ownerName: string;
   ownerLocale: EmailLocale | null;
+  mailsEnabled: boolean;
   gscConnectionId: number;
   googleAccountEmail: string;
   connectionUpdatedAt: Date | string;

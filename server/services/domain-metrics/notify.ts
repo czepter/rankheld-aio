@@ -1,5 +1,6 @@
 /** The mail about a watched domain that lost ground or gained spam. */
 import { sendEmail } from "#server/emails/send";
+import { projectMailsAllowed } from "#server/services/notifications/mail-switch";
 import type { EmailLocale } from "#server/emails/i18n";
 import {
   domainAlertSubject,
@@ -16,6 +17,7 @@ export async function mailDomainAlerts(
 ): Promise<boolean> {
   const context = await domainWatchRepo.findNotificationContext(projectId);
   if (!context) return false;
+  if (!(await projectMailsAllowed(context))) return false;
 
   const locale: EmailLocale = context.ownerLocale ?? "en";
   const base = (process.env.BETTER_AUTH_URL ?? "http://localhost:9999").replace(

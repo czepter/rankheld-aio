@@ -2,6 +2,7 @@ import { getRedis } from "#server/infra/redis";
 import { componentLogger } from "#server/infra/logger";
 
 import { sendEmail } from "#server/emails/send";
+import { projectMailsAllowed } from "#server/services/notifications/mail-switch";
 import { emailStrings, fmt } from "#server/emails/i18n";
 import {
   loadAnalyticsAuthExpiredContext as loadContextFromService,
@@ -33,7 +34,7 @@ type NotifyGaAuthExpiredDependencies = {
 
 export type NotifyGaAuthExpiredResult =
   | { status: "sent" }
-  | { status: "skipped"; reason: "missing_context" | "deduped" }
+  | { status: "skipped"; reason: "missing_context" | "deduped" | "mails_off" }
   | { status: "failed"; reason: "context_failed" | "send_failed" };
 
 /** One mail per connection and 30 days. */
@@ -110,6 +111,9 @@ export async function notifyGaAuthExpired(
     return { status: "failed", reason: "context_failed" };
   }
   if (!context) return { status: "skipped", reason: "missing_context" };
+  if (!(await projectMailsAllowed(context))) {
+    return { status: "skipped", reason: "mails_off" };
+  }
 
   const isToken = context.tokenConnectionId !== null;
   const key = isToken

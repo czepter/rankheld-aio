@@ -95,6 +95,20 @@ const STUBS: Record<string, unknown> = {
         }),
   }),
   Dialog: whenOpen,
+  Switch: sfcVue.defineComponent({
+    props: { modelValue: Boolean, disabled: Boolean },
+    emits: ["update:modelValue"],
+    setup:
+      (props, { emit, attrs }) =>
+      () =>
+        sfcVue.h("button", {
+          role: "switch",
+          "aria-checked": String(props.modelValue),
+          "aria-label": attrs["aria-label"],
+          disabled: props.disabled,
+          onClick: () => emit("update:modelValue", !props.modelValue),
+        }),
+  }),
   Select: passThrough("div"),
   DropdownMenuItem: sfcVue.defineComponent({
     emits: ["select"],
@@ -118,6 +132,7 @@ for (const name of [
   "DropdownMenu",
   "DropdownMenuTrigger",
   "DropdownMenuContent",
+  "DropdownMenuSeparator",
   "Popover",
   "PopoverTrigger",
   "PopoverContent",
@@ -132,7 +147,8 @@ for (const name of [
 
 async function mountMembers(
   role: ProjectRole | undefined,
-  answer: (call: Call) => unknown = () => ({}),
+  answer: (call: Call) => unknown = (call) =>
+    call.url === `${BASE}/mails` ? { enabled: true } : {},
   /** The status the member list is refused with. */
   membersStatus?: number,
 ) {
@@ -256,6 +272,7 @@ async function mountMembers(
     AppMemberRemoveDialog: await load(
       "app/components/app/MemberRemoveDialog.vue",
     ),
+    AppProjectMailsCard: await load("app/components/app/ProjectMailsCard.vue"),
   };
   const page = await load("app/pages/project/[project]/settings/members.vue");
 
@@ -297,6 +314,8 @@ async function mountMembers(
       (node.props[event] as (value?: unknown) => void)(payload);
       await settle();
     },
+    mailSwitch: () =>
+      findAll(root, (node) => node.props.role === "switch")[0] ?? null,
     inputs: () => findAll(root, (node) => node.tag === "input"),
     forms: () => findAll(root, (node) => node.tag === "form"),
   };
@@ -344,6 +363,58 @@ describe("settings/members", () => {
     },
   );
 
+  describe("the mail switch", () => {
+    it("is the owner's: on by default, naming where the mails go", async () => {
+      const page = await mountMembers("owner");
+      expect(page.mailSwitch()?.props["aria-label"]).toBe("Mails zu Shop");
+      expect(page.mailSwitch()?.props["aria-checked"]).toBe("true");
+      expect(page.text()).toContain("gehen an olivia@example.com.");
+      expect(page.text()).not.toContain("Niemand sonst bekommt Mails.");
+    });
+
+    it.each(["editor", "viewer"] as const)(
+      "is not shown to the %s, which never asks for it",
+      async (role) => {
+        const page = await mountMembers(role);
+        expect(page.mailSwitch()).toBeNull();
+        expect(page.calls.map((call) => call.url)).not.toContain(
+          `${BASE}/mails`,
+        );
+      },
+    );
+
+    it("switches off with one request, then says what that means", async () => {
+      const page = await mountMembers("owner", (call) =>
+        call.url === `${BASE}/mails` ? { enabled: call.method === "GET" } : {},
+      );
+
+      await page.fire(page.mailSwitch()!, "onClick");
+
+      expect(writes(page.calls)).toEqual([
+        {
+          url: `${BASE}/mails`,
+          method: "PUT",
+          body: { enabled: false },
+        },
+      ]);
+      expect(page.mailSwitch()?.props["aria-checked"]).toBe("false");
+      expect(page.text()).toContain("Aus");
+      expect(page.text()).toContain("Niemand sonst bekommt Mails.");
+    });
+
+    it("stays as it was and says so when saving fails", async () => {
+      const page = await mountMembers("owner", (call) => {
+        if (call.method === "PUT") throw new Error("down");
+        return call.url === `${BASE}/mails` ? { enabled: true } : {};
+      });
+
+      await page.fire(page.mailSwitch()!, "onClick");
+
+      expect(page.toast.error).toHaveBeenCalledWith("Das hat nicht geklappt.");
+      expect(page.mailSwitch()?.props["aria-checked"]).toBe("true");
+    });
+  });
+
   it("removes only after the question, which lists what happens", async () => {
     const page = await mountMembers("owner", () => ({ removed: true }));
     await page.press("Ben entfernen…");
@@ -358,6 +429,107 @@ describe("settings/members", () => {
     ]);
     expect(page.toast.success).toHaveBeenCalledWith(
       "Ben hat keinen Zugriff mehr.",
+    );
+  });
+
+  it("hands the property over only after the question, which lists the consequences", async () => {
+    const page = await mountMembers("owner", () => ({
+      transferred: true,
+      connectionsReleased: 1,
+    }));
+    expect(page.labels()).toContain("Eigentum übertragen…");
+    await page.press("Eigentum übertragen…");
+    expect(writes(page.calls)).toEqual([]);
+    expect(page.text()).toContain("Eigentum an Ben übertragen");
+    expect(page.text()).toContain("Ben wird Besitzer von Shop.");
+    expect(page.text()).toContain(
+      "Du wirst Bearbeiter. Ben kann dich wieder zum Besitzer machen.",
+    );
+    expect(page.text()).toContain(
+      "Kosten für bezahlte Abrufe zählen ab jetzt auf Ben.",
+    );
+    expect(page.text()).toContain(
+      "Deine Verbindungen zu Google, Bing und Analytics werden gelöst.",
+    );
+    await page.press("Eigentum übertragen");
+    expect(writes(page.calls)).toEqual([
+      {
+        url: `${BASE}/transfer`,
+        method: "POST",
+        body: { memberCuid: "m-Ben" },
+      },
+    ]);
+    expect(page.toast.success).toHaveBeenCalledWith(
+      "Ben ist jetzt Besitzer. Du bist Bearbeiter.",
+    );
+  });
+
+  describe("focus after the hand-over question closes", () => {
+    const closing = (page: Awaited<ReturnType<typeof mountMembers>>) =>
+      findAll(
+        page.root,
+        (node) => node.props.onCloseAutoFocus !== undefined,
+      )[0]!;
+
+    function stubDocument(buttonFor: (selector: string) => unknown) {
+      vi.stubGlobal("document", { querySelector: buttonFor });
+      vi.stubGlobal("CSS", { escape: (value: string) => value });
+    }
+
+    it("goes back to the row's button when it is dismissed", async () => {
+      const focus = vi.fn();
+      const selectors: string[] = [];
+      stubDocument((selector) => {
+        selectors.push(selector);
+        return { focus };
+      });
+      const page = await mountMembers("owner");
+      await page.press("Eigentum übertragen…");
+      const event = { preventDefault: vi.fn() };
+
+      await page.fire(closing(page), "onCloseAutoFocus", event);
+
+      expect(selectors).toEqual(['[data-member-actions="m-Ben"]']);
+      expect(event.preventDefault).toHaveBeenCalledTimes(1);
+      expect(focus).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves the focus alone when the row is gone", async () => {
+      const focus = vi.fn();
+      stubDocument(() => null);
+      const page = await mountMembers("owner");
+      await page.press("Eigentum übertragen…");
+      const event = { preventDefault: vi.fn() };
+
+      await page.fire(closing(page), "onCloseAutoFocus", event);
+
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(focus).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each(["editor", "viewer"] as const)(
+    "gives the %s no way to hand the property over",
+    async (role) => {
+      const page = await mountMembers(role);
+      expect(page.labels()).not.toContain("Eigentum übertragen…");
+    },
+  );
+
+  it("says so when somebody else was faster", async () => {
+    const page = await mountMembers("owner", (call) => {
+      if (call.url === `${BASE}/transfer`) {
+        throw Object.assign(new Error("conflict"), {
+          statusCode: 409,
+          data: { data: { code: "owner_changed" } },
+        });
+      }
+      return {};
+    });
+    await page.press("Eigentum übertragen…");
+    await page.press("Eigentum übertragen");
+    expect(page.toast.error).toHaveBeenCalledWith(
+      "Die Property hat inzwischen einen anderen Besitzer.",
     );
   });
 

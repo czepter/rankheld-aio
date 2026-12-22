@@ -9,6 +9,7 @@ export type BingAuthExpiredContext = {
   ownerEmail: string;
   ownerName: string;
   ownerLocale: EmailLocale | null;
+  mailsEnabled: boolean;
   bingConnectionId: number;
   accountEmail: string;
   /** Changes on every reconnect; keys the mail's dedupe. */
@@ -31,6 +32,7 @@ export async function loadBingAuthExpiredContext(args: {
     ownerEmail: row.ownerEmail,
     ownerName: row.ownerName,
     ownerLocale: row.ownerLocale as EmailLocale | null,
+    mailsEnabled: row.mailsEnabled,
     bingConnectionId: row.bingConnectionId,
     accountEmail: row.accountEmail,
     connectionUpdatedAt: row.connectionUpdatedAt,

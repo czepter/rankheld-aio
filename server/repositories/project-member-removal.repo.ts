@@ -28,6 +28,86 @@ export type MemberRemoval = {
 };
 
 /**
+ * Releases every provider link of a project that runs over one person's own
+ * Google, Bing or analytics connection (`*_connection_id = null`). The stored
+ * data stays; the project shows "not connected" until someone connects it.
+ * Returns how many links were released. Runs inside the caller's transaction.
+ */
+export async function releaseProviderLinks(
+  tx: Pick<typeof db, "select" | "update">,
+  projectId: number,
+  userId: string,
+): Promise<number> {
+  const released = [
+    await tx
+      .update(projectGscProperties)
+      .set({ gscConnectionId: null })
+      .where(
+        and(
+          eq(projectGscProperties.projectId, projectId),
+          inArray(
+            projectGscProperties.gscConnectionId,
+            tx
+              .select({ id: gscConnections.id })
+              .from(gscConnections)
+              .where(eq(gscConnections.userId, userId)),
+          ),
+        ),
+      )
+      .returning({ id: projectGscProperties.id }),
+    await tx
+      .update(projectBingSites)
+      .set({ bingConnectionId: null })
+      .where(
+        and(
+          eq(projectBingSites.projectId, projectId),
+          inArray(
+            projectBingSites.bingConnectionId,
+            tx
+              .select({ id: bingConnections.id })
+              .from(bingConnections)
+              .where(eq(bingConnections.userId, userId)),
+          ),
+        ),
+      )
+      .returning({ id: projectBingSites.id }),
+    await tx
+      .update(projectAnalyticsSources)
+      .set({ gaConnectionId: null })
+      .where(
+        and(
+          eq(projectAnalyticsSources.projectId, projectId),
+          inArray(
+            projectAnalyticsSources.gaConnectionId,
+            tx
+              .select({ id: gaConnections.id })
+              .from(gaConnections)
+              .where(eq(gaConnections.userId, userId)),
+          ),
+        ),
+      )
+      .returning({ id: projectAnalyticsSources.id }),
+    await tx
+      .update(projectAnalyticsSources)
+      .set({ tokenConnectionId: null })
+      .where(
+        and(
+          eq(projectAnalyticsSources.projectId, projectId),
+          inArray(
+            projectAnalyticsSources.tokenConnectionId,
+            tx
+              .select({ id: analyticsTokenConnections.id })
+              .from(analyticsTokenConnections)
+              .where(eq(analyticsTokenConnections.userId, userId)),
+          ),
+        ),
+      )
+      .returning({ id: projectAnalyticsSources.id }),
+  ];
+  return released.reduce((sum, rows) => sum + rows.length, 0);
+}
+
+/**
  * Everything that ends when a person leaves a project or is removed from it
  * (ADR-012 §5), in one transaction so no half-removed member can exist:
  *
@@ -82,72 +162,11 @@ export async function removeMember(input: {
       )
       .returning({ id: mcpApiKeys.id });
 
-    const released = [
-      await tx
-        .update(projectGscProperties)
-        .set({ gscConnectionId: null })
-        .where(
-          and(
-            eq(projectGscProperties.projectId, projectId),
-            inArray(
-              projectGscProperties.gscConnectionId,
-              tx
-                .select({ id: gscConnections.id })
-                .from(gscConnections)
-                .where(eq(gscConnections.userId, userId)),
-            ),
-          ),
-        )
-        .returning({ id: projectGscProperties.id }),
-      await tx
-        .update(projectBingSites)
-        .set({ bingConnectionId: null })
-        .where(
-          and(
-            eq(projectBingSites.projectId, projectId),
-            inArray(
-              projectBingSites.bingConnectionId,
-              tx
-                .select({ id: bingConnections.id })
-                .from(bingConnections)
-                .where(eq(bingConnections.userId, userId)),
-            ),
-          ),
-        )
-        .returning({ id: projectBingSites.id }),
-      await tx
-        .update(projectAnalyticsSources)
-        .set({ gaConnectionId: null })
-        .where(
-          and(
-            eq(projectAnalyticsSources.projectId, projectId),
-            inArray(
-              projectAnalyticsSources.gaConnectionId,
-              tx
-                .select({ id: gaConnections.id })
-                .from(gaConnections)
-                .where(eq(gaConnections.userId, userId)),
-            ),
-          ),
-        )
-        .returning({ id: projectAnalyticsSources.id }),
-      await tx
-        .update(projectAnalyticsSources)
-        .set({ tokenConnectionId: null })
-        .where(
-          and(
-            eq(projectAnalyticsSources.projectId, projectId),
-            inArray(
-              projectAnalyticsSources.tokenConnectionId,
-              tx
-                .select({ id: analyticsTokenConnections.id })
-                .from(analyticsTokenConnections)
-                .where(eq(analyticsTokenConnections.userId, userId)),
-            ),
-          ),
-        )
-        .returning({ id: projectAnalyticsSources.id }),
-    ];
+    const connectionsReleased = await releaseProviderLinks(
+      tx,
+      projectId,
+      userId,
+    );
 
     const [stillOwns] = await tx
       .select({ id: projects.id })
@@ -187,7 +206,7 @@ export async function removeMember(input: {
     return {
       removed: true,
       apiKeysNarrowed: narrowed.length,
-      connectionsReleased: released.reduce((sum, rows) => sum + rows.length, 0),
+      connectionsReleased,
       oauthRevoked: !keepsAccess,
     };
   });

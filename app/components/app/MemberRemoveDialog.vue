@@ -13,15 +13,20 @@ import {
  * The question before somebody loses access, with what happens listed. An alert
  * dialog: it opens on "cancel", not on the destructive button.
  */
-defineProps<{
-  open: boolean;
-  title: string;
-  lead: string;
-  rows: { icon: string; text: string }[];
-  confirmLabel: string;
-  pending?: boolean;
-  error?: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    open: boolean;
+    title: string;
+    lead: string;
+    rows: { icon: string; text: string }[];
+    confirmLabel: string;
+    /* Removing is destructive; handing the property over is not. */
+    confirmVariant?: "default" | "destructive";
+    pending?: boolean;
+    error?: string;
+  }>(),
+  { confirmVariant: "destructive" },
+);
 const emit = defineEmits<{
   "update:open": [value: boolean];
   confirm: [];
@@ -70,7 +75,7 @@ const { t } = useI18n();
             </Button>
           </AlertDialogCancel>
           <Button
-            variant="destructive"
+            :variant="props.confirmVariant"
             class="max-sm:h-11"
             :loading="pending"
             @click="emit('confirm')"

@@ -19,6 +19,7 @@ const context = {
   projectName: "Project One",
   propertyUrl: "sc-domain:example.com",
   ownerEmail: "owner@example.com",
+  mailsEnabled: true,
   ownerLocale: "de" as const,
   gscConnectionId: 7,
   connectionVersion: new Date("2026-07-01T00:00:00.000Z"),

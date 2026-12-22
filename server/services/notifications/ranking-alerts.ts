@@ -1,5 +1,6 @@
 import { componentLogger } from "#server/infra/logger";
 import { sendEmail } from "#server/emails/send";
+import { projectMailsAllowed } from "#server/services/notifications/mail-switch";
 import type { EmailLocale } from "#server/emails/i18n";
 import {
   rankingAlertSubject,
@@ -36,7 +37,7 @@ function formatTimestamp(date: Date, locale: EmailLocale): string {
 
 export type RankingAlertRunResult =
   | { status: "sent"; alerts: number }
-  | { status: "skipped"; reason: "no_alerts" | "deduped" }
+  | { status: "skipped"; reason: "no_alerts" | "deduped" | "mails_off" }
   | { status: "failed"; reason: "send_failed" };
 
 export type RunRankingAlertsDeps = {
@@ -112,6 +113,12 @@ export async function runRankingAlertsForProject(
   if (alerts.length === 0) {
     await advance([...silent, ...evaluated]);
     return { status: "skipped", reason: "no_alerts" };
+  }
+  // Switched off by the owner: the alerts are not news any more once the mail
+  // is switched on again, so the markers move as if they had been mailed.
+  if (!(await projectMailsAllowed(context))) {
+    await advance([...silent, ...evaluated]);
+    return { status: "skipped", reason: "mails_off" };
   }
 
   const key = `ranking-alert:${context.projectId}:${at.toISOString().slice(0, 10)}`;
