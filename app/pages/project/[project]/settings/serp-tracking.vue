@@ -60,7 +60,7 @@ async function saveSerpDefaults() {
 
 /* The name that recognises the project in the local pack. */
 const businessNameUrl = `/api/projects/${encodeURIComponent(projectId)}/google-business-name`;
-const { data: businessName } = await useAsyncData(
+const { data: businessName, error: businessNameError } = await useAsyncData(
   `google-business-name-settings:${projectId}`,
   () =>
     $fetch<GoogleBusinessNameResponse>(businessNameUrl, {
@@ -297,7 +297,11 @@ async function adoptSuggestion(url: string) {
                 class="px-[22px] py-3.5 text-sm text-fg"
                 data-business-name-value
               >
-                {{ businessNameInput || t("access.notSet") }}
+                {{
+                  businessNameError
+                    ? t("serpBlocks.businessName.loadFailed")
+                    : businessNameInput || t("access.notSet")
+                }}
               </p>
             </template>
           </AppCapabilityGate>

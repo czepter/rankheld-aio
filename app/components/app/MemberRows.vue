@@ -46,7 +46,7 @@ const nameOf = (member: Member) => member.name || member.email;
           <span class="truncate">{{ nameOf(member) }}</span>
           <RhChip v-if="member.isSelf">{{ t("members.you") }}</RhChip>
         </p>
-        <p v-if="member.name" class="truncate text-[13px] text-fg-3">
+        <p v-if="member.name" class="truncate text-[13px] text-fg-2">
           {{ member.email }}
         </p>
       </div>
@@ -91,6 +91,7 @@ const nameOf = (member: Member) => member.name || member.email;
               type="button"
               class="flex size-9 cursor-pointer items-center justify-center rounded-md text-fg-2 hover:bg-hover hover:text-fg max-sm:size-11"
               :aria-label="t('members.actionsFor', { name: nameOf(member) })"
+              :data-member-actions="member.cuid"
             >
               <Icon name="lucide:ellipsis" class="size-4" aria-hidden="true" />
             </button>
@@ -113,7 +114,7 @@ const nameOf = (member: Member) => member.name || member.email;
             <DropdownMenuItem
               v-else
               aria-disabled="true"
-              class="flex-col items-start gap-1 text-fg-3"
+              class="flex-col items-start gap-1 text-fg-2"
               @select="(event: Event) => event.preventDefault()"
             >
               <span>{{ t("members.leaveItem") }}</span>

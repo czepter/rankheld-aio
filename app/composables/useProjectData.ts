@@ -326,11 +326,13 @@ export function useProjectList() {
     () => $fetch<{ projects: ProjectSummary[] }>("/api/projects", fetchOptions),
     {
       default: () => ({ projects: [] as ProjectSummary[] }),
-      /* Every locked control reads this list. In the browser a loaded key is not
-         asked again; while rendering on the server it would be, once per
-         reader, so there they share the one answer. */
+      /* Every locked control reads this list. Readers that start together,
+         on the server or in the browser, share the one request: the default
+         would cancel the first and send a new one for each further reader. */
+      dedupe: "defer" as const,
+      /* While rendering on the server a loaded key would be asked again, once
+         per reader, so there they read what the first one fetched. */
       ...(import.meta.server && {
-        dedupe: "defer" as const,
         getCachedData: (key: string, nuxtApp: NuxtApp) =>
           nuxtApp.payload.data[key] as
             { projects: ProjectSummary[] } | undefined,

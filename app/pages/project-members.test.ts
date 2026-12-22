@@ -464,6 +464,50 @@ describe("settings/members", () => {
     );
   });
 
+  describe("focus after the hand-over question closes", () => {
+    const closing = (page: Awaited<ReturnType<typeof mountMembers>>) =>
+      findAll(
+        page.root,
+        (node) => node.props.onCloseAutoFocus !== undefined,
+      )[0]!;
+
+    function stubDocument(buttonFor: (selector: string) => unknown) {
+      vi.stubGlobal("document", { querySelector: buttonFor });
+      vi.stubGlobal("CSS", { escape: (value: string) => value });
+    }
+
+    it("goes back to the row's button when it is dismissed", async () => {
+      const focus = vi.fn();
+      const selectors: string[] = [];
+      stubDocument((selector) => {
+        selectors.push(selector);
+        return { focus };
+      });
+      const page = await mountMembers("owner");
+      await page.press("Eigentum übertragen…");
+      const event = { preventDefault: vi.fn() };
+
+      await page.fire(closing(page), "onCloseAutoFocus", event);
+
+      expect(selectors).toEqual(['[data-member-actions="m-Ben"]']);
+      expect(event.preventDefault).toHaveBeenCalledTimes(1);
+      expect(focus).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves the focus alone when the row is gone", async () => {
+      const focus = vi.fn();
+      stubDocument(() => null);
+      const page = await mountMembers("owner");
+      await page.press("Eigentum übertragen…");
+      const event = { preventDefault: vi.fn() };
+
+      await page.fire(closing(page), "onCloseAutoFocus", event);
+
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(focus).not.toHaveBeenCalled();
+    });
+  });
+
   it.each(["editor", "viewer"] as const)(
     "gives the %s no way to hand the property over",
     async (role) => {
@@ -563,6 +607,29 @@ describe("settings/members", () => {
       },
     ]);
     expect(page.text()).toContain("Einladung gesendet");
+  });
+
+  it("takes the resend away when the address is typed over", async () => {
+    const page = await mountMembers("owner", () => ({
+      invitation: { expiresAt: "2026-12-28T12:00:00.000Z" },
+      link: "https://app.test/invite/new",
+      mail: "sent",
+    }));
+    await page.press("Person einladen");
+    typeInto(page.inputs()[0]!, "jana@example.com");
+    await page.fire(page.forms()[0]!, "onSubmit", { preventDefault() {} });
+    const open = () =>
+      findAll(
+        page.root,
+        (node) => node.props["data-open-invitation"] !== undefined,
+      );
+    expect(open()).toHaveLength(1);
+
+    typeInto(page.inputs()[0]!, "other@example.com");
+    await settle();
+
+    expect(open()).toHaveLength(0);
+    expect(writes(page.calls)).toEqual([]);
   });
 
   it("hands the link over when the mail did not go out", async () => {

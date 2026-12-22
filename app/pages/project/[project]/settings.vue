@@ -108,7 +108,7 @@ const DOT_CLASS = {
     <AppPrototypePageHeader title="Einstellungen" :crumbs="crumbs" />
 
     <section
-      class="prototype-content grid items-start gap-6 md:grid-cols-[190px_minmax(0,1fr)] md:gap-10"
+      class="prototype-content grid grid-cols-1 items-start gap-6 md:grid-cols-[190px_minmax(0,1fr)] md:gap-10"
     >
       <nav aria-label="Einstellungen" data-settings-nav>
         <ul class="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">

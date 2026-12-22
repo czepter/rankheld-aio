@@ -5922,6 +5922,7 @@ export default {
       save: "Save",
       saved: "Name saved",
       error: "Saving failed",
+      loadFailed: "Could not be loaded.",
       found: "Found:",
       adopt: "Use it",
     },

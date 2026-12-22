@@ -237,7 +237,22 @@ const leaveRows = computed(() => [
 
 function askRemove(member: Member) {
   dialogError.value = "";
+  askedFrom = member.cuid ?? undefined;
   removing.value = member;
+}
+
+/* The dialogs open from a menu item that is gone by the time they close, so
+   the browser would drop the focus on the page. Back to the row's button. */
+let askedFrom: string | undefined;
+function backToRowButton(event: Event) {
+  const button = askedFrom
+    ? document.querySelector<HTMLElement>(
+        `[data-member-actions="${CSS.escape(askedFrom)}"]`,
+      )
+    : null;
+  if (!button) return;
+  event.preventDefault();
+  button.focus();
 }
 
 /* Hand over */
@@ -263,6 +278,7 @@ const transferRows = computed(() => {
 
 function askTransfer(member: Member) {
   dialogError.value = "";
+  askedFrom = member.cuid ?? undefined;
   transferring.value = member;
 }
 
@@ -465,7 +481,7 @@ async function confirmLeave() {
           />
         </RhCard>
 
-        <p v-if="ownerName" class="text-[13px] text-fg-3" data-quota-owner>
+        <p v-if="ownerName" class="text-[13px] text-fg-2" data-quota-owner>
           {{ t("members.quota", { owner: ownerName }) }}
         </p>
       </div>
@@ -512,6 +528,7 @@ async function confirmLeave() {
       :error="dialogError"
       @update:open="!$event && (removing = null)"
       @confirm="confirmRemove"
+      @closed="backToRowButton"
     />
 
     <AppMemberRemoveDialog
@@ -533,6 +550,7 @@ async function confirmLeave() {
       :pending="pending"
       :error="dialogError"
       @update:open="!$event && (transferring = null)"
+      @closed="backToRowButton"
       @confirm="confirmTransfer"
     />
 
