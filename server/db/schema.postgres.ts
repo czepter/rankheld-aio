@@ -48,6 +48,7 @@ import type {
   LighthouseFailedAudit,
 } from "../../shared/types/lighthouse";
 import type { RichResultIssue } from "../../shared/types/inspection";
+import type { RecommendationRuleUrl } from "../../shared/types/recommendations";
 import type { WatchedLink } from "../../shared/types/domain-metrics";
 import type { StructuredDataSummary } from "../../shared/types/structured-data";
 import type {
@@ -244,6 +245,12 @@ export const projects = pgTable(
     // (`instagram.com/brand`, see shared/utils/own-profiles.ts). Organic
     // results on them count as the project's own; matched at read time.
     ownProfileUrls: text("own_profile_urls").array().notNull().default([]),
+    /**
+     * Whether the project's mails go out at all (RANKH-81, stage 3). Every mail
+     * about a project goes to its owner; the owner switches them off here. The
+     * choice belongs to the property and resets when it changes hands.
+     */
+    mailsEnabled: boolean("mails_enabled").notNull().default(true),
     // The own-domain backlink archive (RANKH-54): off | weekly | daily. Paid and
     // scheduled, so it starts only when the user switches it on.
     backlinkArchiveInterval: text("backlink_archive_interval")
@@ -2970,6 +2977,8 @@ export const recommendationRules = pgTable(
       .notNull()
       .default({}),
     path: text("path").notNull(),
+    /** The URLs `count` counts; null for rules that count no pages. */
+    urls: jsonb("urls").$type<RecommendationRuleUrl[]>(),
     computedAt: timestamp("computed_at", { withTimezone: true }).notNull(),
   },
   (table) => ({

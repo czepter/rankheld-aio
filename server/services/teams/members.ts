@@ -1,5 +1,6 @@
 import * as memberRepo from "#server/repositories/project-member.repo";
 import * as removalRepo from "#server/repositories/project-member-removal.repo";
+import * as transferRepo from "#server/repositories/project-transfer.repo";
 import * as userRepo from "#server/repositories/user.repo";
 import { ServiceError } from "#server/services/errors";
 import { publishMembershipRevoked } from "#server/services/events/project-events";
@@ -177,4 +178,38 @@ export async function leaveProject(
   }
   await endMembership(project, userId, deps);
   return { left: true };
+}
+
+/**
+ * The owner hands the project to one of its members (ADR-012 §5, D4). The new
+ * owner is `projects.user_id` afterwards and carries the costs, the old owner
+ * becomes editor. Google, Bing and analytics links that ran over the old
+ * owner's login are released; the new owner connects again. Only the owner
+ * (`project.delete`); a viewer may be chosen too.
+ */
+export async function transferProject(
+  userId: string,
+  projectCuid: string,
+  memberCuid: string,
+): Promise<{ transferred: true; connectionsReleased: number }> {
+  await assertTeamsEnabled();
+  const project = await requireProjectAccess(
+    userId,
+    projectCuid,
+    "project.delete",
+  );
+  const member = await findMemberOrThrow(project, memberCuid);
+  const result = await transferRepo.transferOwnership({
+    projectId: project.id,
+    fromUserId: project.userId,
+    toUserId: member.userId,
+  });
+  if (!result.transferred) {
+    throw result.reason === "owner_changed"
+      ? new ServiceError(409, "The project has a new owner", {
+          code: "owner_changed",
+        })
+      : new ServiceError(404, "Member not found", { code: "member_not_found" });
+  }
+  return result;
 }

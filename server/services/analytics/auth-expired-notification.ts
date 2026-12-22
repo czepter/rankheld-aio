@@ -12,6 +12,7 @@ export type AnalyticsAuthExpiredContext = {
   ownerEmail: string;
   ownerName: string;
   ownerLocale: EmailLocale | null;
+  mailsEnabled: boolean;
   /** The product name of the source. */
   sourceName: string;
   /** Which connection the mail is about; exactly one of the two is set. */
@@ -58,6 +59,7 @@ export async function loadAnalyticsAuthExpiredContext(args: {
     ownerEmail: row.ownerEmail,
     ownerName: row.ownerName,
     ownerLocale: row.ownerLocale as EmailLocale | null,
+    mailsEnabled: row.mailsEnabled,
     sourceName: analyticsSource(row.provider).name,
     gaConnectionId: row.gaConnectionId,
     tokenConnectionId: row.tokenConnectionId,

@@ -278,41 +278,46 @@ async function untrack() {
           <RhButton variant="secondary" :to="gapHref">
             {{ $t("research.gap.title") }}
           </RhButton>
-          <div
-            v-if="confirmingUntrack"
-            class="flex flex-wrap items-center gap-2"
-            role="group"
-            :aria-label="$t('detail.competitor.untrackConfirm')"
-            @keydown.esc.stop.prevent="dismissUntrack"
+          <AppCapabilityGate
+            capability="project.write"
+            :label="$t('serp.competitors.detail.untrack')"
           >
-            <span class="text-sm text-fg-2">
-              {{ $t("detail.competitor.untrackConfirm") }}
-            </span>
+            <div
+              v-if="confirmingUntrack"
+              class="flex flex-wrap items-center gap-2"
+              role="group"
+              :aria-label="$t('detail.competitor.untrackConfirm')"
+              @keydown.esc.stop.prevent="dismissUntrack"
+            >
+              <span class="text-sm text-fg-2">
+                {{ $t("detail.competitor.untrackConfirm") }}
+              </span>
+              <RhButton
+                variant="secondary"
+                class="!text-red"
+                :disabled="untracking"
+                @click="untrack"
+              >
+                {{ $t("serp.competitors.detail.untrack") }}
+              </RhButton>
+              <RhButton
+                ref="untrackCancel"
+                variant="secondary"
+                :disabled="untracking"
+                @click="dismissUntrack"
+              >
+                {{ $t("detail.common.cancel") }}
+              </RhButton>
+            </div>
             <RhButton
+              v-else
+              ref="untrackTrigger"
               variant="secondary"
-              class="!text-red"
-              :disabled="untracking"
-              @click="untrack"
+              @click="askUntrack"
             >
               {{ $t("serp.competitors.detail.untrack") }}
             </RhButton>
-            <RhButton
-              ref="untrackCancel"
-              variant="secondary"
-              :disabled="untracking"
-              @click="dismissUntrack"
-            >
-              {{ $t("detail.common.cancel") }}
-            </RhButton>
-          </div>
-          <RhButton
-            v-else
-            ref="untrackTrigger"
-            variant="secondary"
-            @click="askUntrack"
-          >
-            {{ $t("serp.competitors.detail.untrack") }}
-          </RhButton>
+          </AppCapabilityGate>
         </template>
       </template>
     </RhDetailHeader>

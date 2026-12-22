@@ -11,6 +11,7 @@ import {
   requireProjectAccess,
 } from "#server/services/projects/access";
 
+import { maskInvitedEmail } from "~~/shared/utils/mask-invited-email";
 import { assertTeamsEnabled } from "./gate";
 import { hashInvitationToken, newInvitationToken } from "./invitation-token";
 
@@ -232,14 +233,7 @@ export async function revokeInvitation(
   return { invitation: toView(existing, now) };
 }
 
-const MASK = "***";
-
-/** `p***@example.com`: enough for a person to see which address was meant. */
-export function maskEmail(email: string): string {
-  const at = email.lastIndexOf("@");
-  if (at <= 0) return MASK;
-  return `${email.slice(0, 1)}${MASK}${email.slice(at)}`;
-}
+export const maskEmail = maskInvitedEmail;
 
 export type InvitationPreview =
   | {

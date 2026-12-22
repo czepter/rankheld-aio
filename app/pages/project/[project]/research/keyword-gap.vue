@@ -14,6 +14,8 @@ import { usePaidAction, type CostConsent } from "~/composables/usePaidAction";
 import { usePriceFacts } from "~/composables/usePriceFacts";
 import { useResearchHistory } from "~/composables/useResearchHistory";
 import { useResearchMarket } from "~/composables/useResearchMarket";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
+import { lockedReasonKey } from "~/utils/locked-reason";
 import { displayDomain } from "~/utils/prototype-format";
 import {
   errorData,
@@ -78,6 +80,7 @@ const headers = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
 const history = useResearchHistory(projectId, "keyword_gap");
 const market = useResearchMarket(projectId);
 const marketOpen = ref(false);
+const { can } = useProjectCapabilities();
 const priceFacts = usePriceFacts();
 
 const { data: projects } = useAsyncData(`research-projects`, () =>
@@ -325,7 +328,7 @@ function refreshPreview() {
   preview.value = null;
   const ticket = ++previewTicket;
   const input = request.value;
-  if (!input) return;
+  if (!input || !can("project.spend")) return;
   previewTimer = setTimeout(async () => {
     try {
       const quote = await post<GapEstimate>(`${api}/estimate`, input);
@@ -365,6 +368,13 @@ async function openSearch(cuid: string, params?: StoredParams) {
   if (!opened.expired) {
     result.value = null;
     show(opened.result);
+    return;
+  }
+  if (!can("project.spend")) {
+    message.value = {
+      tone: "info",
+      text: t(lockedReasonKey("project.spend")),
+    };
     return;
   }
   await nextTick();
@@ -727,14 +737,16 @@ const TEXT_LINK =
                 @open="openEntry"
                 @remove="history.remove"
               />
-              <button
-                type="submit"
-                class="inline-flex h-[34px] cursor-pointer items-center justify-center rounded-md bg-fg px-3.5 text-sm font-medium whitespace-nowrap text-on-fg hover:bg-fg/90 disabled:cursor-default disabled:opacity-50 max-sm:w-full"
-                :disabled="!request || searching.phase === 'running'"
-                data-search-submit
+              <AppCapabilityGate capability="project.spend" :label="submitLabel"
+                ><button
+                  type="submit"
+                  class="inline-flex h-[34px] cursor-pointer items-center justify-center rounded-md bg-fg px-3.5 text-sm font-medium whitespace-nowrap text-on-fg hover:bg-fg/90 disabled:cursor-default disabled:opacity-50 max-sm:w-full"
+                  :disabled="!request || searching.phase === 'running'"
+                  data-search-submit
+                >
+                  {{ submitLabel }}
+                </button></AppCapabilityGate
               >
-                {{ submitLabel }}
-              </button>
             </div>
           </div>
           <AppPaidActionConfirm
@@ -789,9 +801,13 @@ const TEXT_LINK =
           :text="incompleteText"
           data-incomplete
         >
-          <button type="button" :class="GHOST" data-refetch @click="refetch">
-            {{ t("research.shared.refetch") }}
-          </button>
+          <AppCapabilityGate
+            capability="project.spend"
+            :label="t('research.shared.refetch')"
+            ><button type="button" :class="GHOST" data-refetch @click="refetch">
+              {{ t("research.shared.refetch") }}
+            </button></AppCapabilityGate
+          >
         </ResearchNotice>
         <ResearchNotice
           v-else-if="result.stale && result.fetchedAt"
@@ -802,9 +818,13 @@ const TEXT_LINK =
             })
           "
         >
-          <button type="button" :class="GHOST" data-refetch @click="refetch">
-            {{ t("research.shared.refetch") }}
-          </button>
+          <AppCapabilityGate
+            capability="project.spend"
+            :label="t('research.shared.refetch')"
+            ><button type="button" :class="GHOST" data-refetch @click="refetch">
+              {{ t("research.shared.refetch") }}
+            </button></AppCapabilityGate
+          >
         </ResearchNotice>
         <ResearchNotice
           v-if="truncatedText"
@@ -812,15 +832,14 @@ const TEXT_LINK =
           :text="truncatedText"
           data-truncated
         >
-          <button
+          <AppCapabilityGate
             v-if="canDeepen"
-            type="button"
-            :class="GHOST"
-            data-deepen
-            @click="deepen"
+            capability="project.spend"
+            :label="t('research.gap.deepen')"
+            ><button type="button" :class="GHOST" data-deepen @click="deepen">
+              {{ t("research.gap.deepen") }}
+            </button></AppCapabilityGate
           >
-            {{ t("research.gap.deepen") }}
-          </button>
         </ResearchNotice>
         <AppPaidActionConfirm
           :action="deepening"

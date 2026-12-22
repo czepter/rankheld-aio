@@ -7,7 +7,10 @@ import { describe, expect, it } from "vitest";
 import { ServiceError } from "#server/services/errors";
 import { ComparisonUnavailableError } from "#server/services/page-comparison/errors";
 import { ProviderError } from "#server/services/provider/errors";
-import { handleServiceError } from "#server/utils/service-error-http";
+import {
+  handleSecretUrlError,
+  handleServiceError,
+} from "#server/utils/service-error-http";
 
 const API_DIR = fileURLToPath(new URL("../../api", import.meta.url));
 
@@ -136,6 +139,30 @@ describe("handleServiceError", () => {
   it("rethrows a non-ServiceError untouched", () => {
     const original = new Error("some unexpected failure");
     expect(() => handleServiceError(original)).toThrow(original);
+  });
+});
+
+describe("handleSecretUrlError", () => {
+  it("turns an unexpected error into a handled 500 that keeps the cause", () => {
+    const original = new Error("connection refused");
+    try {
+      handleSecretUrlError(original);
+    } catch (error) {
+      expect(error).toMatchObject({
+        statusCode: 500,
+        cause: original,
+        unhandled: false,
+        fatal: false,
+      });
+      return;
+    }
+    expect.unreachable("handleSecretUrlError must throw");
+  });
+
+  it("translates a ServiceError like everywhere else", () => {
+    expect(() =>
+      handleSecretUrlError(new ServiceError(404, "Invitation not found")),
+    ).toThrow(expect.objectContaining({ statusCode: 404 }));
   });
 });
 

@@ -319,10 +319,15 @@ const saveGroup = (payload: { name: string; rules: PageGroupRuleInput[] }) => {
             :pages="memberUrls"
             @created="notes.refresh()"
           />
-          <RhButton variant="secondary" @click="openForm">
-            <Icon name="lucide:filter" class="size-4" aria-hidden="true" />
-            {{ $t("detail.rules.editTitle") }}
-          </RhButton>
+          <AppCapabilityGate
+            capability="project.write"
+            :label="$t('detail.rules.editTitle')"
+          >
+            <RhButton variant="secondary" @click="openForm">
+              <Icon name="lucide:filter" class="size-4" aria-hidden="true" />
+              {{ $t("detail.rules.editTitle") }}
+            </RhButton>
+          </AppCapabilityGate>
         </template>
       </template>
     </RhDetailHeader>
@@ -341,18 +346,20 @@ const saveGroup = (payload: { name: string; rules: PageGroupRuleInput[] }) => {
       :link-label="$t('detail.pageGroup.backToList')"
     />
     <template v-else-if="detail && group">
-      <AppDetailRuleDrawer v-model:open="drawerOpen">
-        <AppPageGroupForm
-          variant="drawer"
-          :pages="pageList.data.value?.pages ?? []"
-          :preview-unavailable="!pageList.data.value"
-          :initial="group"
-          :submitting="submitting"
-          :error-message="formError"
-          @submit="saveGroup"
-          @cancel="drawerOpen = false"
-        />
-      </AppDetailRuleDrawer>
+      <AppCapabilityGate capability="project.write">
+        <AppDetailRuleDrawer v-model:open="drawerOpen">
+          <AppPageGroupForm
+            variant="drawer"
+            :pages="pageList.data.value?.pages ?? []"
+            :preview-unavailable="!pageList.data.value"
+            :initial="group"
+            :submitting="submitting"
+            :error-message="formError"
+            @submit="saveGroup"
+            @cancel="drawerOpen = false"
+          />
+        </AppDetailRuleDrawer>
+      </AppCapabilityGate>
 
       <p
         v-if="detail.capped"
@@ -381,9 +388,11 @@ const saveGroup = (payload: { name: string; rules: PageGroupRuleInput[] }) => {
         kind="empty"
         :message="$t('detail.pageGroup.noPages')"
       >
-        <RhButton variant="secondary" class="mt-3" @click="openForm">
-          {{ $t("detail.rules.editTitle") }}
-        </RhButton>
+        <AppCapabilityGate capability="project.write">
+          <RhButton variant="secondary" class="mt-3" @click="openForm">
+            {{ $t("detail.rules.editTitle") }}
+          </RhButton>
+        </AppCapabilityGate>
       </AppDetailState>
 
       <div :class="DETAIL_SPLIT_CLASS">

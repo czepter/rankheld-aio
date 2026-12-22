@@ -151,13 +151,19 @@ const tidyId = useId();
           <p class="mt-1.5 max-w-[640px] text-sm text-fg-2">
             {{ t("recommendations.noSearchConsole.detail") }}
           </p>
-          <RhButton
+          <AppCapabilityGate
+            capability="google.connect"
+            :label="t('recommendations.noSearchConsole.action')"
             class="mt-3"
-            variant="secondary"
-            :to="localePath(`/project/${projectId}/settings`)"
           >
-            {{ t("recommendations.noSearchConsole.action") }}
-          </RhButton>
+            <RhButton
+              class="mt-3"
+              variant="secondary"
+              :to="localePath(`/project/${projectId}/settings`)"
+            >
+              {{ t("recommendations.noSearchConsole.action") }}
+            </RhButton>
+          </AppCapabilityGate>
         </RhCard>
         <p
           v-else-if="response.cards.length === 0"

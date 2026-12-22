@@ -10,6 +10,7 @@ import AppPaidActionConfirm from "~/components/app/PaidActionConfirm.vue";
 import { useMoney } from "~/composables/useMoney";
 import { usePaidAction, type CostConsent } from "~/composables/usePaidAction";
 import { usePriceFacts } from "~/composables/usePriceFacts";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 import { useResearchHistory } from "~/composables/useResearchHistory";
 import { useResearchMarket } from "~/composables/useResearchMarket";
 import { stampText } from "~/utils/gsc-period";
@@ -61,6 +62,7 @@ type PaidEstimateAnswer = {
 const history = useResearchHistory(projectId, "paa");
 const market = useResearchMarket(projectId);
 const marketOpen = ref(false);
+const { can } = useProjectCapabilities();
 const priceFacts = usePriceFacts();
 const money = useMoney();
 
@@ -197,6 +199,7 @@ async function openSearch(cuid: string, params?: PaaLookupParams) {
   }
   fill(opened);
   outcome.value = "expired";
+  if (!can("project.spend")) return;
   await nextTick();
   await paid.open();
 }
@@ -297,6 +300,12 @@ const sourceLine = (source: NonNullable<PaaLookupQuestion["source"]>) =>
     <template v-else>
       <RhCard>
         <form class="flex flex-col gap-4" @submit.prevent="submit">
+          <!-- A disabled default button keeps Enter from submitting. -->
+          <AppCapabilityGate capability="project.spend">
+            <template #locked
+              ><button type="submit" disabled hidden
+            /></template>
+          </AppCapabilityGate>
           <div class="flex flex-wrap items-center gap-2.5">
             <input
               v-model="keyword"
@@ -326,14 +335,20 @@ const sourceLine = (source: NonNullable<PaaLookupQuestion["source"]>) =>
               :label="t('research.questions.opened')"
               :options="depths"
             />
-            <button
-              type="submit"
-              class="inline-flex h-[34px] cursor-pointer items-center justify-center rounded-md bg-fg px-3.5 text-sm font-medium whitespace-nowrap text-on-fg hover:bg-fg/90 disabled:cursor-default disabled:opacity-50 max-sm:w-full"
-              :disabled="!request || paid.phase === 'running' || !!paid.blocked"
-              data-submit
+            <AppCapabilityGate
+              capability="project.spend"
+              :label="t('research.questions.submit')"
+              ><button
+                type="submit"
+                class="inline-flex h-[34px] cursor-pointer items-center justify-center rounded-md bg-fg px-3.5 text-sm font-medium whitespace-nowrap text-on-fg hover:bg-fg/90 disabled:cursor-default disabled:opacity-50 max-sm:w-full"
+                :disabled="
+                  !request || paid.phase === 'running' || !!paid.blocked
+                "
+                data-submit
+              >
+                {{ t("research.questions.submit") }}
+              </button></AppCapabilityGate
             >
-              {{ t("research.questions.submit") }}
-            </button>
           </div>
           <AppPaidActionConfirm
             :action="paid"
@@ -402,20 +417,24 @@ const sourceLine = (source: NonNullable<PaaLookupQuestion["source"]>) =>
             <span class="ml-auto text-[13.5px] text-fg-2">{{
               fetchedLine
             }}</span>
-            <button
+            <AppCapabilityGate
               v-if="shown.stale"
-              type="button"
-              class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-md bg-raised px-[11px] text-[13px] font-medium text-fg hover:bg-btn-hover"
-              data-renew
-              @click="renew"
+              capability="project.spend"
+              :label="t('research.questions.renew')"
+              ><button
+                type="button"
+                class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-md bg-raised px-[11px] text-[13px] font-medium text-fg hover:bg-btn-hover"
+                data-renew
+                @click="renew"
+              >
+                <Icon
+                  name="lucide:refresh-cw"
+                  class="size-3.5"
+                  aria-hidden="true"
+                />
+                {{ t("research.questions.renew") }}
+              </button></AppCapabilityGate
             >
-              <Icon
-                name="lucide:refresh-cw"
-                class="size-3.5"
-                aria-hidden="true"
-              />
-              {{ t("research.questions.renew") }}
-            </button>
           </div>
         </RhCard>
 

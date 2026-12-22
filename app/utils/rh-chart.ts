@@ -255,6 +255,22 @@ export function placeBarLabel(
   };
 }
 
+/**
+ * Outline of a bar that stands on `base` and ends at `tip`, above or below it.
+ * Only the two corners at the tip are round, so the bar sits flat on its zero
+ * line.
+ */
+export function barPath(
+  bar: { x: number; width: number; base: number; tip: number },
+  radius = 2,
+) {
+  const { x, width, base, tip } = bar;
+  const r = Math.min(radius, width / 2, Math.abs(base - tip));
+  const inner = tip < base ? tip + r : tip - r;
+
+  return `M${x},${base}V${inner}Q${x},${tip} ${x + r},${tip}H${x + width - r}Q${x + width},${tip} ${x + width},${inner}V${base}Z`;
+}
+
 /** Index of a note day on a day axis, null when the chart does not show it. */
 export function markIndex(date: string, days: readonly string[]) {
   const index = days.indexOf(date);

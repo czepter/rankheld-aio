@@ -68,7 +68,7 @@ const share = (value: number | null) =>
               <span class="hidden w-[88px] sm:block" aria-hidden="true">
                 <span
                   v-if="share(row.estimatedTraffic)"
-                  class="block h-1.5 rounded-full bg-blue"
+                  class="block h-1.5 rounded-r-full bg-blue"
                   :style="{ width: `${share(row.estimatedTraffic)}%` }"
                 />
               </span>

@@ -2,7 +2,12 @@ import { eq } from "drizzle-orm";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
-import { auditRuns, auditSchedules } from "#server/db/schema.postgres";
+import {
+  auditRuns,
+  auditSchedules,
+  projects,
+} from "#server/db/schema.postgres";
+import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import {
   makeGscProperty,
   makeProject,
@@ -186,6 +191,32 @@ describeIntegration("mail on new critical findings", () => {
     await crawl(BROKEN, "schedule");
 
     expect(mail.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("says nothing while the owner switched the project's mails off", async () => {
+    await updateInstanceSettings(userId, { "teams.enabled": true });
+    await db
+      .update(projects)
+      .set({ mailsEnabled: false })
+      .where(eq(projects.cuid, projectCuid));
+    await schedule();
+    await crawl(CLEAN, "schedule");
+    const run = await crawl(BROKEN, "schedule");
+
+    expect(run.status).toBe("completed");
+    expect(mail.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("mails a muted project again while teams are off", async () => {
+    await db
+      .update(projects)
+      .set({ mailsEnabled: false })
+      .where(eq(projects.cuid, projectCuid));
+    await schedule();
+    await crawl(CLEAN, "schedule");
+    await crawl(BROKEN, "schedule");
+
+    expect(mail.sendEmail).toHaveBeenCalledTimes(1);
   });
 
   it("lets the run end when the mail cannot be sent", async () => {

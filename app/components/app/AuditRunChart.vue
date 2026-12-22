@@ -3,6 +3,7 @@ import { useElementSize } from "@vueuse/core";
 import { scoreTicks, type HistoryChart } from "~/utils/audit-overview";
 import {
   axisTicks,
+  barPath,
   countTicks,
   fittingTicks,
   lineSegments,
@@ -166,7 +167,12 @@ const geometry = computed(() => {
               x: x(index) - groupWidth / 2 + at * (barWidth + 4),
               y: top,
               width: barWidth,
-              height: Math.max(base - top, 0),
+              path: barPath({
+                x: x(index) - groupWidth / 2 + at * (barWidth + 4),
+                width: barWidth,
+                base: Math.max(base, top),
+                tip: top,
+              }),
               label: line.format(value),
               text: `${line.label}, ${run.label}: ${line.format(value)}`,
             },
@@ -247,16 +253,9 @@ const geometry = computed(() => {
           {{ tick.label }}
         </text>
         <g v-for="bar in geometry.bars" :key="bar.key">
-          <rect
-            :x="bar.x"
-            :y="bar.y"
-            :width="bar.width"
-            :height="bar.height"
-            rx="2"
-            :fill="bar.color"
-          >
+          <path :d="bar.path" :fill="bar.color">
             <title>{{ bar.text }}</title>
-          </rect>
+          </path>
           <text
             :x="bar.x + bar.width / 2"
             :y="bar.y - 5"

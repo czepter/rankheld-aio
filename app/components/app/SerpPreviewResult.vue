@@ -118,9 +118,14 @@ const failedText = computed(() =>
       role="alert"
     >
       <p class="text-[13.5px] text-fg">{{ failedText }}</p>
-      <RhButton variant="secondary" @click="$emit('refresh')">
-        {{ $t("research.serpPreview.renew") }}
-      </RhButton>
+      <AppCapabilityGate
+        capability="project.spend"
+        :project-id="projectId"
+        :label="$t('research.serpPreview.renew')"
+        ><RhButton variant="secondary" @click="$emit('refresh')">
+          {{ $t("research.serpPreview.renew") }}
+        </RhButton></AppCapabilityGate
+      >
     </div>
 
     <template v-else-if="preview.state !== 'pending' || preview.rows.length">
@@ -131,9 +136,14 @@ const failedText = computed(() =>
         <p class="font-medium text-fg">
           {{ $t("research.serpPreview.from", { date: stamp }) }}
         </p>
-        <RhButton variant="secondary" @click="$emit('refresh')">
-          {{ $t("research.serpPreview.renew") }}
-        </RhButton>
+        <AppCapabilityGate
+          capability="project.spend"
+          :project-id="projectId"
+          :label="$t('research.serpPreview.renew')"
+          ><RhButton variant="secondary" @click="$emit('refresh')">
+            {{ $t("research.serpPreview.renew") }}
+          </RhButton></AppCapabilityGate
+        >
       </div>
 
       <p class="font-medium text-fg">{{ rank }}</p>
@@ -160,30 +170,35 @@ const failedText = computed(() =>
               :title="decodeDomain(row.url)"
               >{{ decodeDomain(row.url) }}</span
             >
-            <span
-              v-if="
-                !row.isOwn &&
-                !row.isCompetitor &&
-                !row.isAggregatorDomain &&
-                !added.includes(row.domain)
-              "
-              class="block"
+            <AppCapabilityGate
+              capability="project.write"
+              :project-id="projectId"
             >
-              <button
-                type="button"
-                class="mt-1 cursor-pointer text-[12.5px] text-blue-ink underline underline-offset-2"
-                :aria-label="`${$t('research.serpPreview.addCompetitor')}: ${decodeDomain(row.domain)}`"
-                @click="addCompetitor(row.domain)"
-              >
-                {{ $t("research.serpPreview.addCompetitor") }}
-              </button>
               <span
-                v-if="addFailed === row.domain"
-                role="alert"
-                class="ml-2 text-[12.5px] text-red"
-                >{{ $t("research.serpPreview.addFailed") }}</span
+                v-if="
+                  !row.isOwn &&
+                  !row.isCompetitor &&
+                  !row.isAggregatorDomain &&
+                  !added.includes(row.domain)
+                "
+                class="block"
               >
-            </span>
+                <button
+                  type="button"
+                  class="mt-1 cursor-pointer text-[12.5px] text-blue-ink underline underline-offset-2"
+                  :aria-label="`${$t('research.serpPreview.addCompetitor')}: ${decodeDomain(row.domain)}`"
+                  @click="addCompetitor(row.domain)"
+                >
+                  {{ $t("research.serpPreview.addCompetitor") }}
+                </button>
+                <span
+                  v-if="addFailed === row.domain"
+                  role="alert"
+                  class="ml-2 text-[12.5px] text-red"
+                  >{{ $t("research.serpPreview.addFailed") }}</span
+                >
+              </span>
+            </AppCapabilityGate>
           </span>
           <span class="flex shrink-0 flex-col items-end gap-1">
             <RhChip v-if="row.isOwn" tone="blue">{{
@@ -227,14 +242,17 @@ const failedText = computed(() =>
       </div>
 
       <p v-if="!preview.expired" class="text-[13px] text-fg-3">
-        {{ $t("research.serpPreview.fetchedAt", { date: stamp }) }} ·
-        <button
-          type="button"
-          class="cursor-pointer text-blue-ink underline underline-offset-2"
-          @click="$emit('refresh')"
-        >
-          {{ $t("research.serpPreview.renew") }}
-        </button>
+        {{ $t("research.serpPreview.fetchedAt", { date: stamp }) }}
+        <AppCapabilityGate capability="project.spend" :project-id="projectId">
+          ·
+          <button
+            type="button"
+            class="cursor-pointer text-blue-ink underline underline-offset-2"
+            @click="$emit('refresh')"
+          >
+            {{ $t("research.serpPreview.renew") }}
+          </button>
+        </AppCapabilityGate>
       </p>
     </template>
   </div>

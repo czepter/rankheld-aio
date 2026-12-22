@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PaidEstimate } from "~/composables/usePaidAction";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 import { shortDay } from "~/utils/audit-results";
 import { formatCount } from "~~/shared/utils/detail-format";
 import { formatUsd, formatUsdMax } from "~~/shared/utils/money";
@@ -25,6 +26,7 @@ const props = defineProps<{
 }>();
 
 const { t, locale } = useI18n();
+const { can } = useProjectCapabilities(() => props.projectId);
 const labels = useRhListLabels();
 const base = `/api/projects/${encodeURIComponent(props.projectId)}/domain-metrics`;
 
@@ -185,7 +187,10 @@ const monthly = useAsyncData(
   ),
   async (): Promise<{ price: string | null }> => {
     const interval = status.value?.interval;
-    if (!interval || interval === "off") return { price: null };
+    /* The price is asked on a paid route, which a viewer may not call. */
+    if (!interval || interval === "off" || !can("project.spend")) {
+      return { price: null };
+    }
     const quote = await $fetch<DomainWatchEstimate>(`${base}/watch/estimate`, {
       method: "POST",
       body: { interval },
@@ -270,13 +275,18 @@ const warnings = computed(() =>
     />
     <RhCard v-else :title="$t('domainMetrics.compare.title')">
       <template #actions>
-        <RhButton
-          variant="secondary"
-          :disabled="!!fetching.blocked"
-          @click="fetching.open()"
+        <AppCapabilityGate
+          capability="project.spend"
+          :label="$t('domainMetrics.compare.fetch')"
         >
-          {{ $t("domainMetrics.compare.fetch") }}
-        </RhButton>
+          <RhButton
+            variant="secondary"
+            :disabled="!!fetching.blocked"
+            @click="fetching.open()"
+          >
+            {{ $t("domainMetrics.compare.fetch") }}
+          </RhButton>
+        </AppCapabilityGate>
       </template>
       <AppPaidActionConfirm
         class="mt-3"
@@ -352,12 +362,19 @@ const warnings = computed(() =>
         <span v-if="price" class="text-sm text-fg-2">
           {{ $t("domainMetrics.watch.perMonth", { price }) }}
         </span>
-        <RhSegmented
-          :model-value="chosen"
-          :options="intervals"
-          :label="$t('domainMetrics.watch.title')"
-          @update:model-value="choose"
-        />
+        <AppCapabilityGate capability="project.spend">
+          <RhSegmented
+            :model-value="chosen"
+            :options="intervals"
+            :label="$t('domainMetrics.watch.title')"
+            @update:model-value="choose"
+          />
+          <template #locked>
+            <span class="text-sm text-fg">
+              {{ $t(`domainMetrics.watch.interval.${status.interval}`) }}
+            </span>
+          </template>
+        </AppCapabilityGate>
       </template>
 
       <AppPaidActionConfirm

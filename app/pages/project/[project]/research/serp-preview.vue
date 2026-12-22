@@ -139,6 +139,10 @@ const meta = (entry: SerpPreviewListItemDto) =>
 
     <RhCard>
       <form class="flex flex-col gap-4" @submit.prevent="submit">
+        <!-- A disabled default button keeps Enter from submitting. -->
+        <AppCapabilityGate capability="project.spend">
+          <template #locked><button type="submit" disabled hidden /></template>
+        </AppCapabilityGate>
         <div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_300px]">
           <div class="min-w-0">
             <label
@@ -183,14 +187,19 @@ const meta = (entry: SerpPreviewListItemDto) =>
               (value: string) => (depth = Number(value) as SerpPreviewDepth)
             "
           />
-          <button
-            type="submit"
-            class="ml-auto inline-flex h-[34px] cursor-pointer items-center rounded-md bg-fg px-3.5 text-sm font-medium text-on-fg hover:bg-fg/90 disabled:cursor-default disabled:opacity-50"
-            :disabled="!ready || !!paid.blocked"
-            data-load
+          <AppCapabilityGate
+            capability="project.spend"
+            :label="$t('research.serpPreview.load')"
+            class="ml-auto"
+            ><button
+              type="submit"
+              class="ml-auto inline-flex h-[34px] cursor-pointer items-center rounded-md bg-fg px-3.5 text-sm font-medium text-on-fg hover:bg-fg/90 disabled:cursor-default disabled:opacity-50"
+              :disabled="!ready || !!paid.blocked"
+              data-load
+            >
+              {{ $t("research.serpPreview.load") }}
+            </button></AppCapabilityGate
           >
-            {{ $t("research.serpPreview.load") }}
-          </button>
         </div>
       </form>
       <AppPaidActionConfirm

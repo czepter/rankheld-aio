@@ -20,6 +20,8 @@ export const CAPABILITIES = [
   "members.manage",
   /** Delete the project, hand it over. */
   "project.delete",
+  /** Switch the project's mails (they all go to the owner) on or off. */
+  "project.mail",
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];

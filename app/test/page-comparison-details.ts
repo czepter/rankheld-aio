@@ -58,7 +58,13 @@ export const comparison = (
     ...over,
   }) as unknown as PageComparisonDto;
 
+/** What the caller of a mounted section may do; a viewer may not spend. */
+export const access = { spend: true };
+
 const modules = {
+  "~/composables/useProjectCapabilities": {
+    useProjectCapabilities: () => ({ can: () => access.spend }),
+  },
   "~~/shared/utils/page-comparison-columns": columns,
   "~~/shared/utils/detail-format": detailFormat,
   "~~/shared/utils/page-comparison-format": format,

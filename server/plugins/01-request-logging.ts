@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import type { H3Event } from "h3";
 
 import { createLogger, getLogger } from "#server/infra/logger";
+import { redactError, redactPath } from "#server/infra/redact-path";
 import { captureError, initErrorTracking } from "#server/infra/sentry";
 
 /**
@@ -57,7 +58,7 @@ declare module "h3" {
 function pathOf(event: H3Event): string {
   const raw = event.path ?? "";
   const queryIndex = raw.indexOf("?");
-  return queryIndex === -1 ? raw : raw.slice(0, queryIndex);
+  return redactPath(queryIndex === -1 ? raw : raw.slice(0, queryIndex));
 }
 
 export default defineNitroPlugin((nitroApp) => {
@@ -115,14 +116,22 @@ export default defineNitroPlugin((nitroApp) => {
     const log = event?.context.logger ?? getLogger();
     const path = event ? pathOf(event) : undefined;
 
-    log.error({ err: error, method: event?.method, path }, "request failed");
+    // The error can carry the address as well (Nuxt's 404 holds it in the
+    // message, statusMessage, stack and data.path), so it is redacted like
+    // `path` is. The tracker below gets the same copy.
+    const safeError = redactError(error);
+
+    log.error(
+      { err: safeError, method: event?.method, path },
+      "request failed",
+    );
 
     // 4xx is the client's problem (scanner 404s, rate-limit 429s, 401s) and
     // buried the real 5xx in the tracker; the log line above still has them.
     const status = (error as { statusCode?: number }).statusCode ?? 500;
     if (status < 500) return;
 
-    captureError(error, {
+    captureError(safeError, {
       requestId: event?.context.requestId,
       tags: { method: event?.method, path },
     });

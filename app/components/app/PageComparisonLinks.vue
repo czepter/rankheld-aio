@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PageComparisonDto } from "~~/shared/types/page-comparison";
 import { usePageComparisonBacklinks } from "~/composables/usePageComparisonBacklinks";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 import { formatTimestampDay } from "~~/shared/utils/detail-format";
 import {
   backlinksFetchedAt,
@@ -37,8 +38,13 @@ const hint = computed(() => {
     : undefined;
 });
 
-onMounted(() => backlinks.loadPrice(read.value));
-watch(read, (value) => backlinks.loadPrice(value));
+/* The price is asked on a paid route, which a viewer may not call. */
+const { can } = useProjectCapabilities(() => props.projectId);
+const loadPrice = (refreshing: boolean) => {
+  if (can("project.spend")) return backlinks.loadPrice(refreshing);
+};
+onMounted(() => loadPrice(read.value));
+watch(read, (value) => loadPrice(value));
 
 const barRows = computed(() => {
   const quote = paid.estimate;
@@ -77,24 +83,29 @@ const BUTTON =
     :hint="hint"
   >
     <template v-if="read" #controls>
-      <button
-        type="button"
-        :class="[BUTTON, 'bg-raised text-fg hover:bg-btn-hover']"
-        :disabled="
-          !!paid.blocked ||
-          paid.phase === 'estimating' ||
-          paid.phase === 'running'
-        "
-        data-backlinks-reload
-        @click="backlinks.open(true)"
+      <AppCapabilityGate
+        capability="project.spend"
+        :label="t('pageComparison.links.reload')"
       >
-        {{ t("pageComparison.links.reload") }}
-        <span
-          v-if="priceText"
-          class="border-l border-line pl-2 font-normal text-fg-2"
-          >{{ priceText }}</span
+        <button
+          type="button"
+          :class="[BUTTON, 'bg-raised text-fg hover:bg-btn-hover']"
+          :disabled="
+            !!paid.blocked ||
+            paid.phase === 'estimating' ||
+            paid.phase === 'running'
+          "
+          data-backlinks-reload
+          @click="backlinks.open(true)"
         >
-      </button>
+          {{ t("pageComparison.links.reload") }}
+          <span
+            v-if="priceText"
+            class="border-l border-line pl-2 font-normal text-fg-2"
+            >{{ priceText }}</span
+          >
+        </button>
+      </AppCapabilityGate>
       <div v-if="barUnderReload && paid.phase !== 'closed'" class="basis-full">
         <AppPaidActionConfirm
           :action="paid"
@@ -113,24 +124,29 @@ const BUTTON =
       :cols="cols"
     >
       <template v-if="!read && row.key === 'referringDomains'" #label-action>
-        <button
-          type="button"
-          :class="[BUTTON, 'bg-fg text-on-fg hover:bg-fg/90']"
-          :disabled="
-            !!paid.blocked ||
-            paid.phase === 'estimating' ||
-            paid.phase === 'running'
-          "
-          data-backlinks-load
-          @click="backlinks.open(false)"
+        <AppCapabilityGate
+          capability="project.spend"
+          :label="t('pageComparison.links.load')"
         >
-          {{ t("pageComparison.links.load") }}
-          <span
-            v-if="priceText"
-            class="border-l border-on-fg/30 pl-2 font-normal"
-            >{{ priceText }}</span
+          <button
+            type="button"
+            :class="[BUTTON, 'bg-fg text-on-fg hover:bg-fg/90']"
+            :disabled="
+              !!paid.blocked ||
+              paid.phase === 'estimating' ||
+              paid.phase === 'running'
+            "
+            data-backlinks-load
+            @click="backlinks.open(false)"
           >
-        </button>
+            {{ t("pageComparison.links.load") }}
+            <span
+              v-if="priceText"
+              class="border-l border-on-fg/30 pl-2 font-normal"
+              >{{ priceText }}</span
+            >
+          </button>
+        </AppCapabilityGate>
       </template>
     </AppPageComparisonRow>
     <ul

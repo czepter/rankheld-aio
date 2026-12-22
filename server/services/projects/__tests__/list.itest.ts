@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import { listProjectsForUser } from "#server/services/projects/list";
+import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import {
   makePage,
   makeTrackedCompetitor,
@@ -8,6 +9,7 @@ import {
   makeGscProperty,
   makeOnpageDaily,
   makeProject,
+  makeProjectMember,
   makeUser,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
@@ -157,6 +159,54 @@ describeIntegration("listProjectsForUser", () => {
       expect(bare.clicksPrevious28).toBeNull();
       expect(bare.clicks28).toBe(0);
       expect(bare).toMatchObject({ pages: 0, competitors: 0, keywords: 0 });
+    });
+  });
+
+  it("says nothing about roles while teams are off", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser();
+      const viewer = await makeUser();
+      const project = await makeProject({ userId: owner.id });
+      await makeProjectMember({
+        projectId: project.id,
+        userId: viewer.id,
+        role: "viewer",
+      });
+
+      const [own] = await listProjectsForUser(owner.id, NOW);
+      const [shared] = await listProjectsForUser(viewer.id, NOW);
+
+      expect(own!.team).toBeNull();
+      expect(shared!.team).toBeNull();
+    });
+  });
+
+  it("names the caller's role and the owner while teams are on", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ name: "Olivia Owner" });
+      const editor = await makeUser();
+      const viewer = await makeUser();
+      const project = await makeProject({ userId: owner.id });
+      for (const [user, role] of [
+        [editor, "editor"],
+        [viewer, "viewer"],
+      ] as const) {
+        await makeProjectMember({
+          projectId: project.id,
+          userId: user.id,
+          role,
+        });
+      }
+      await updateInstanceSettings(owner.id, { "teams.enabled": true });
+
+      for (const [user, role] of [
+        [owner, "owner"],
+        [editor, "editor"],
+        [viewer, "viewer"],
+      ] as const) {
+        const [listed] = await listProjectsForUser(user.id, NOW);
+        expect(listed!.team).toEqual({ role, ownerName: "Olivia Owner" });
+      }
     });
   });
 });

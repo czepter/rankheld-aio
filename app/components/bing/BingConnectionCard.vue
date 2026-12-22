@@ -298,49 +298,61 @@ const connectLinkClass =
         </template>
       </div>
       <div v-if="connected" class="flex items-center gap-2">
-        <Button
+        <AppCapabilityGate
           v-if="actions.sync"
-          variant="outline"
-          :loading="syncPending"
-          @click="startSync"
+          capability="project.write"
+          :label="$t('bing.settings.syncNow')"
         >
-          <Icon name="lucide:refresh-cw" class="size-4" aria-hidden="true" />
-          {{ $t("bing.settings.syncNow") }}
-        </Button>
-        <a
+          <Button variant="outline" :loading="syncPending" @click="startSync">
+            <Icon name="lucide:refresh-cw" class="size-4" aria-hidden="true" />
+            {{ $t("bing.settings.syncNow") }}
+          </Button>
+        </AppCapabilityGate>
+        <AppCapabilityGate
           v-else-if="reauth && actions.reconnect"
-          :href="oauthStartHref"
-          class="inline-flex h-9 items-center gap-2 rounded-md border border-input bg-background px-4 text-sm font-medium text-fg no-underline hover:bg-accent"
+          capability="google.connect"
+          :label="$t('bing.reconnect')"
         >
-          <Icon name="lucide:key-round" class="size-4" aria-hidden="true" />
-          {{ $t("bing.reconnect") }}
-        </a>
-        <DropdownMenu>
-          <DropdownMenuTrigger as-child>
-            <Button
-              variant="outline"
-              size="icon"
-              :aria-label="$t('bing.settings.moreActions')"
-            >
-              <Icon name="lucide:ellipsis" class="size-4" aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-52">
-            <DropdownMenuItem v-if="actions.reconnect && !reauth" as-child>
-              <a :href="oauthStartHref">
-                <Icon name="lucide:key-round" class="size-3.5" />
-                {{ $t("bing.reconnect") }}
-              </a>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              class="text-destructive focus:text-destructive"
-              @select="disconnectDialogOpen = true"
-            >
-              <Icon name="lucide:unlink" class="size-3.5" />
-              {{ $t("bing.settings.disconnect") }}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+          <a
+            :href="oauthStartHref"
+            class="inline-flex h-9 items-center gap-2 rounded-md border border-input bg-background px-4 text-sm font-medium text-fg no-underline hover:bg-accent"
+          >
+            <Icon name="lucide:key-round" class="size-4" aria-hidden="true" />
+            {{ $t("bing.reconnect") }}
+          </a>
+        </AppCapabilityGate>
+        <AppCapabilityGate capability="google.connect">
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button
+                variant="outline"
+                size="icon"
+                :aria-label="$t('bing.settings.moreActions')"
+              >
+                <Icon
+                  name="lucide:ellipsis"
+                  class="size-4"
+                  aria-hidden="true"
+                />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" class="w-52">
+              <DropdownMenuItem v-if="actions.reconnect && !reauth" as-child>
+                <a :href="oauthStartHref">
+                  <Icon name="lucide:key-round" class="size-3.5" />
+                  {{ $t("bing.reconnect") }}
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                class="text-destructive focus:text-destructive"
+                @select="disconnectDialogOpen = true"
+              >
+                <Icon name="lucide:unlink" class="size-3.5" />
+                {{ $t("bing.settings.disconnect") }}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </AppCapabilityGate>
       </div>
     </div>
 
@@ -373,13 +385,14 @@ const connectLinkClass =
       <p class="text-sm text-amber">
         {{ $t("bing.gate.expired", { date: reauthDate }) }}
       </p>
-      <a
-        v-if="actions.reconnect"
-        :href="oauthStartHref"
-        class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10"
-      >
-        {{ $t("bing.reconnect") }}
-      </a>
+      <AppCapabilityGate v-if="actions.reconnect" capability="google.connect">
+        <a
+          :href="oauthStartHref"
+          class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10"
+        >
+          {{ $t("bing.reconnect") }}
+        </a>
+      </AppCapabilityGate>
     </div>
 
     <template v-if="connected && status && statusTile">
@@ -493,10 +506,16 @@ const connectLinkClass =
         <p class="mt-1 text-sm text-fg-2">
           {{ $t("bing.notConnectedText") }}
         </p>
-        <a :href="oauthStartHref" :class="[connectLinkClass, 'mt-4']">
-          <Icon name="lucide:plug" class="size-4" aria-hidden="true" />
-          {{ $t("bing.connect") }}
-        </a>
+        <AppCapabilityGate
+          capability="google.connect"
+          :label="$t('bing.connect')"
+          class="mt-4"
+        >
+          <a :href="oauthStartHref" :class="[connectLinkClass, 'mt-4']">
+            <Icon name="lucide:plug" class="size-4" aria-hidden="true" />
+            {{ $t("bing.connect") }}
+          </a>
+        </AppCapabilityGate>
       </div>
     </RhCard>
 

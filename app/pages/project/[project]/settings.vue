@@ -4,6 +4,7 @@ import {
   searchPerformanceDot,
   useBingStatus,
 } from "~/composables/useBingStatus";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 import { syncNavDot } from "~/utils/project-syncs-state";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
@@ -16,6 +17,8 @@ const projectId = route.params.project as string;
 /* Shares its requests with the Search Performance sub-page. */
 const { data: syncOverview } = await useProjectSyncOverview(projectId);
 const { data: bingStatus } = useBingStatus(projectId);
+/* Members exist only while teams are on. */
+const { teamsEnabled } = useProjectCapabilities();
 const searchConsoleDot = computed(() =>
   searchPerformanceDot(
     syncNavDot(syncOverview.value.property),
@@ -61,6 +64,16 @@ const entries = computed(() => [
     to: localePath(`${base}/costs`),
     dot: null,
   },
+  ...(teamsEnabled.value
+    ? [
+        {
+          key: "members",
+          label: t("members.title"),
+          to: localePath(`${base}/members`),
+          dot: null,
+        },
+      ]
+    : []),
   {
     key: "project",
     label: "Projekt",
@@ -95,7 +108,7 @@ const DOT_CLASS = {
     <AppPrototypePageHeader title="Einstellungen" :crumbs="crumbs" />
 
     <section
-      class="prototype-content grid items-start gap-6 md:grid-cols-[190px_minmax(0,1fr)] md:gap-10"
+      class="prototype-content grid grid-cols-1 items-start gap-6 md:grid-cols-[190px_minmax(0,1fr)] md:gap-10"
     >
       <nav aria-label="Einstellungen" data-settings-nav>
         <ul class="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">

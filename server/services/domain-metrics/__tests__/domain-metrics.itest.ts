@@ -5,6 +5,7 @@ import { db } from "#server/db";
 import {
   dataforseoLocations,
   domainMetrics,
+  projects,
   providerCostEntries,
   user,
 } from "#server/db/schema.postgres";
@@ -304,5 +305,44 @@ describeIntegration("domain comparison", () => {
     await expect(
       compare.getDomainComparison(stranger.id, project.cuid),
     ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("stores the reading but mails nothing while the owner switched the mails off", async () => {
+    const { owner, project } = await setup();
+    await switchOn(owner, project);
+    await watch.runDomainWatchFor(project.cuid, at("2026-12-01"));
+    await updateInstanceSettings(owner.id, { "teams.enabled": true });
+    await db
+      .update(projects)
+      .set({ mailsEnabled: false })
+      .where(eq(projects.id, project.id));
+
+    Object.assign(figures, { traffic: 500, rank: 30 });
+    const result = await watch.runDomainWatchFor(
+      project.cuid,
+      at("2026-12-08"),
+    );
+
+    expect(result).toMatchObject({ status: "recorded" });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(
+      (await watch.getDomainWatch(owner.id, project.cuid)).history,
+    ).toHaveLength(2);
+  });
+
+  it("mails a muted project again while teams are off", async () => {
+    const { owner, project } = await setup();
+    await switchOn(owner, project);
+    await watch.runDomainWatchFor(project.cuid, at("2026-12-01"));
+    await updateInstanceSettings(owner.id, { "teams.enabled": false });
+    await db
+      .update(projects)
+      .set({ mailsEnabled: false })
+      .where(eq(projects.id, project.id));
+
+    Object.assign(figures, { traffic: 500, rank: 30 });
+    await watch.runDomainWatchFor(project.cuid, at("2026-12-08"));
+
+    expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 });

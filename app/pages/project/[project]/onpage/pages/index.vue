@@ -26,6 +26,7 @@ import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { problemFilter } from "~/utils/onpage-section";
 import { emptyRowsText, readyCount } from "~/utils/rh-list";
 import { sectionState } from "~/utils/section-state";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 import { exportFileName, serializeCsv } from "~~/shared/utils/table-export";
 
 type CwvStatus = "good" | "needs-improvement" | "poor";
@@ -275,13 +276,19 @@ const pageRows = computed(() =>
   })),
 );
 
+/* Selecting pages only leads to the Google check, which writes. */
+const { can } = useProjectCapabilities(projectId);
 const pageColumns = computed(() => [
-  {
-    key: "select",
-    label: "",
-    ariaLabel: t("pagesList.columns.page"),
-    sortable: false,
-  },
+  ...(can("project.write")
+    ? [
+        {
+          key: "select",
+          label: "",
+          ariaLabel: t("pagesList.columns.page"),
+          sortable: false,
+        },
+      ]
+    : []),
   { key: "page", label: t("pagesList.columns.page"), clip: true },
   { key: "statusCode", label: t("pagesList.columns.status") },
   { key: "ownCheck", label: t("pagesList.columns.ownCheck") },
@@ -485,18 +492,20 @@ const toggleStripFilter = (key: string) => {
       :empty-text="emptyText"
     >
       <template #top>
-        <AppPagesInspectBar
-          :selected="selected.length"
-          :running="running"
-          :done="done"
-          :max="MAX_CHECK"
-          :connection="connection"
-          :quota="quota"
-          :settings-path="settingsPath"
-          @check="check(selected)"
-          @clear="clearSelection"
-          @close="closeResult"
-        />
+        <AppCapabilityGate capability="project.write">
+          <AppPagesInspectBar
+            :selected="selected.length"
+            :running="running"
+            :done="done"
+            :max="MAX_CHECK"
+            :connection="connection"
+            :quota="quota"
+            :settings-path="settingsPath"
+            @check="check(selected)"
+            @clear="clearSelection"
+            @close="closeResult"
+          />
+        </AppCapabilityGate>
         <RhFilterBar class="border-b border-line-soft px-3.5 py-3">
           <RhSearchField v-model="search" :label="$t('pagesList.search')" />
           <AppFilterSelect
@@ -534,14 +543,16 @@ const toggleStripFilter = (key: string) => {
       </template>
 
       <template #cell-select="{ row }">
-        <input
-          type="checkbox"
-          class="size-4 cursor-pointer align-middle accent-(--blue)"
-          :checked="selected.includes(String(row.id))"
-          :disabled="running > 0"
-          :aria-label="t('pagesList.select', { page: row.page })"
-          @change="toggleSelected(String(row.id))"
-        />
+        <AppCapabilityGate capability="project.write">
+          <input
+            type="checkbox"
+            class="size-4 cursor-pointer align-middle accent-(--blue)"
+            :checked="selected.includes(String(row.id))"
+            :disabled="running > 0"
+            :aria-label="t('pagesList.select', { page: row.page })"
+            @change="toggleSelected(String(row.id))"
+          />
+        </AppCapabilityGate>
       </template>
       <template #cell-page="{ row }">
         <span class="rh-clip rh-clip-min font-mono text-[13px] text-blue-ink">

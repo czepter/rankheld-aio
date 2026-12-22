@@ -421,10 +421,15 @@ const saveGroup = (payload: {
             :project-id="projectId"
             @created="notes.refresh()"
           />
-          <RhButton variant="secondary" @click="openForm">
-            <Icon name="lucide:filter" class="size-4" aria-hidden="true" />
-            {{ $t("detail.rules.editTitle") }}
-          </RhButton>
+          <AppCapabilityGate
+            capability="project.write"
+            :label="$t('detail.rules.editTitle')"
+          >
+            <RhButton variant="secondary" @click="openForm">
+              <Icon name="lucide:filter" class="size-4" aria-hidden="true" />
+              {{ $t("detail.rules.editTitle") }}
+            </RhButton>
+          </AppCapabilityGate>
         </template>
       </template>
     </RhDetailHeader>
@@ -451,12 +456,17 @@ const saveGroup = (payload: {
         <p class="text-sm text-amber">
           {{ $t("bing.gate.expired", { date: reconnectDate }) }}
         </p>
-        <a
-          :href="reconnectHref"
-          class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10"
+        <AppCapabilityGate
+          capability="google.connect"
+          :label="$t('bing.reconnect')"
         >
-          {{ $t("bing.reconnect") }}
-        </a>
+          <a
+            :href="reconnectHref"
+            class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10"
+          >
+            {{ $t("bing.reconnect") }}
+          </a>
+        </AppCapabilityGate>
       </div>
       <p
         v-if="bingNoticeKey"
@@ -466,18 +476,20 @@ const saveGroup = (payload: {
       >
         {{ $t(bingNoticeKey) }}
       </p>
-      <AppDetailRuleDrawer v-model:open="drawerOpen">
-        <AppKeywordGroupForm
-          variant="drawer"
-          :queries="queryList.data.value?.queries ?? []"
-          :preview-unavailable="!queryList.data.value"
-          :initial="group"
-          :submitting="submitting"
-          :error-message="formError"
-          @submit="saveGroup"
-          @cancel="drawerOpen = false"
-        />
-      </AppDetailRuleDrawer>
+      <AppCapabilityGate capability="project.write">
+        <AppDetailRuleDrawer v-model:open="drawerOpen">
+          <AppKeywordGroupForm
+            variant="drawer"
+            :queries="queryList.data.value?.queries ?? []"
+            :preview-unavailable="!queryList.data.value"
+            :initial="group"
+            :submitting="submitting"
+            :error-message="formError"
+            @submit="saveGroup"
+            @cancel="drawerOpen = false"
+          />
+        </AppDetailRuleDrawer>
+      </AppCapabilityGate>
 
       <p
         v-if="includeBing && includeGoogle && !bingFailed"
@@ -515,9 +527,11 @@ const saveGroup = (payload: {
         kind="empty"
         :message="$t('detail.group.noQueries')"
       >
-        <RhButton variant="secondary" class="mt-3" @click="openForm">
-          {{ $t("detail.rules.editTitle") }}
-        </RhButton>
+        <AppCapabilityGate capability="project.write">
+          <RhButton variant="secondary" class="mt-3" @click="openForm">
+            {{ $t("detail.rules.editTitle") }}
+          </RhButton>
+        </AppCapabilityGate>
       </AppDetailState>
 
       <div :class="DETAIL_SPLIT_CLASS">

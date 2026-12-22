@@ -2,6 +2,7 @@ import type * as SentryNode from "@sentry/node";
 
 import { getEnv } from "./env";
 import { componentLogger, scrubApiKeys, scrubMessage } from "./logger";
+import { redactPath } from "./redact-path";
 
 /**
  * Error tracking, pointed at a self-hosted GlitchTip.
@@ -68,7 +69,7 @@ function scrubApiKeysDeep(
   value: unknown,
   seen = new Map<object, unknown>(),
 ): unknown {
-  if (typeof value === "string") return scrubApiKeys(value);
+  if (typeof value === "string") return redactPath(scrubApiKeys(value));
   if (value === null || typeof value !== "object") return value;
   const done = seen.get(value);
   if (done) return done;
@@ -87,7 +88,7 @@ function scrubApiKeysDeep(
 }
 
 function scrubValue(value: unknown, depth = 0): unknown {
-  if (typeof value === "string") return scrubMessage(value);
+  if (typeof value === "string") return redactPath(scrubMessage(value));
   if (value === null || typeof value !== "object") return value;
   if (depth >= 4) return scrubApiKeysDeep(value);
   if (Array.isArray(value))
@@ -105,9 +106,16 @@ function scrubValue(value: unknown, depth = 0): unknown {
 /**
  * Exported for the scrubbing test. Takes and returns the SDK's event shape
  * loosely so this module still type-checks with the SDK unloaded.
+ *
+ * Request bodies are dropped, not scrubbed: they arrive as one string and
+ * carry invitation tokens, passwords and customer URLs.
  */
 export function scrubEvent<T>(event: T): T {
-  return scrubValue(event) as T;
+  const scrubbed = scrubValue(event);
+  const request = (scrubbed as { request?: { data?: unknown } } | null)
+    ?.request;
+  if (request) delete request.data;
+  return scrubbed as T;
 }
 
 /**

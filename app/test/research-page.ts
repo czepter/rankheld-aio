@@ -169,6 +169,10 @@ export async function mountPage(
     modules: {
       "~/components/app/PaidActionConfirm.vue": { default: bar },
       "~/composables/usePaidAction": { usePaidAction },
+      /* Teams switched off: everything is allowed. */
+      "~/composables/useProjectCapabilities": {
+        useProjectCapabilities: () => ({ can: () => true }),
+      },
       "~/composables/useProjectEvents": {
         useProjectEvents: () => ({ events: vue.ref([]) }),
       },

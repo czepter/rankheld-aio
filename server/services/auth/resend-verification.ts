@@ -13,6 +13,7 @@ import * as userRepo from "#server/repositories/user.repo";
 import { sendEmail } from "#server/emails/send";
 import { ServiceError } from "#server/services/errors";
 import { componentLogger } from "#server/infra/logger";
+import { redactPath } from "#server/infra/redact-path";
 
 const log = componentLogger("resendVerification");
 
@@ -93,7 +94,12 @@ export async function resendVerification(
   )}`;
 
   log.debug(
-    { email: account.email, locale: account.locale ?? "en", callbackURL },
+    {
+      email: account.email,
+      locale: account.locale ?? "en",
+      /* May be the invitation page, whose path holds its token. */
+      callbackURL: redactPath(callbackURL),
+    },
     "sending the verification email",
   );
   try {

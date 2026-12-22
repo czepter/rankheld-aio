@@ -8,6 +8,7 @@
 import { computed, toValue, type MaybeRefOrGetter } from "vue";
 
 import { useMoney } from "~/composables/useMoney";
+import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 import type { ShownAddCostEstimate } from "~~/shared/utils/serp-cost-estimate";
 
 export function useTrackEstimate(
@@ -15,14 +16,17 @@ export function useTrackEstimate(
   keywords: MaybeRefOrGetter<string[]>,
 ) {
   const { amount } = useMoney();
+  const { can } = useProjectCapabilities(() => projectId);
+  /* The estimate is refused without the right to spend: nothing is asked. */
+  const wanted = () => (can("project.spend") ? toValue(keywords) : []);
   const key = computed(
-    () => `track-estimate:${projectId}:${toValue(keywords).join("\n")}`,
+    () => `track-estimate:${projectId}:${wanted().join("\n")}`,
   );
 
   const { data } = useAsyncData(
     key,
     async () => {
-      const list = toValue(keywords);
+      const list = wanted();
       if (list.length === 0) return null;
       return await $fetch<ShownAddCostEstimate>(
         `/api/projects/${encodeURIComponent(projectId)}/serp-cost-estimate`,

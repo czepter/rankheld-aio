@@ -114,6 +114,10 @@ vi.mock("#server/repositories/project.repo", () => ({
 }));
 vi.mock("#server/emails/send", () => ({ sendEmail: vi.fn() }));
 vi.mock("#server/infra/redis", () => ({ getRedis: vi.fn() }));
+const teams = vi.hoisted(() => ({ enabled: true }));
+vi.mock("#server/services/teams/gate", () => ({
+  isTeamsEnabled: async () => teams.enabled,
+}));
 
 const DOMAIN = "meinshop.de";
 const context: ProjectNotificationContextRow = {
@@ -122,6 +126,7 @@ const context: ProjectNotificationContextRow = {
   projectName: DOMAIN,
   rootUrl: `https://${DOMAIN}/`,
   ownerEmail: "owner@example.com",
+  mailsEnabled: true,
   ownerName: "Owner",
   ownerLocale: "de",
 };
@@ -188,8 +193,8 @@ function harness() {
   let failNextSend = false;
   let failNextAdvance = false;
 
-  const run = async (day: string) =>
-    runRankingAlertsForProject(context, {
+  const run = async (day: string, project = context) =>
+    runRankingAlertsForProject(project, {
       now: () => new Date(`${day}T06:15:00.000Z`),
       reserve: async (key) => {
         if (keys.has(key)) return false;
@@ -235,6 +240,61 @@ beforeEach(() => {
   db.statuses = [];
   db.openTaskUnits = new Set();
   nextTrackingId = 1;
+  teams.enabled = true;
+});
+
+describe("runRankingAlertsForProject: the owner switched the mails off", () => {
+  const muted = { ...context, mailsEnabled: false };
+
+  function jump() {
+    const unit = track({ alertEvaluatedThrough: "2026-10-25" });
+    measure(unit, "2026-10-25", 12);
+    measure(unit, "2026-11-02", 25);
+    return unit;
+  }
+
+  it("sends nothing, reserves nothing and moves the markers on", async () => {
+    const unit = jump();
+    const h = harness();
+
+    expect(await h.run("2026-11-02", muted)).toEqual({
+      status: "skipped",
+      reason: "mails_off",
+    });
+    expect(h.sent).toHaveLength(0);
+    expect(h.keys.size).toBe(0);
+    expect(unit.alertEvaluatedThrough).toBe("2026-11-02");
+  });
+
+  it("does not mail the old jump once the switch is on again", async () => {
+    jump();
+    const h = harness();
+    await h.run("2026-11-02", muted);
+
+    expect(await h.run("2026-11-03")).toEqual({
+      status: "skipped",
+      reason: "no_alerts",
+    });
+    expect(h.sent).toHaveLength(0);
+  });
+
+  it("mails again while teams are off, because nobody could switch it on", async () => {
+    jump();
+    teams.enabled = false;
+    const h = harness();
+
+    expect(await h.run("2026-11-02", muted)).toEqual({
+      status: "sent",
+      alerts: 1,
+    });
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it("mails with the switch on", async () => {
+    jump();
+    const h = harness();
+    expect(await h.run("2026-11-02")).toEqual({ status: "sent", alerts: 1 });
+  });
 });
 
 describe("runRankingAlertsForProject: a weekly unit", () => {

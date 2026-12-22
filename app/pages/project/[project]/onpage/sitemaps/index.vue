@@ -96,10 +96,15 @@ const sitemapColumns = [
   <div class="px-[34px] pt-[30px] pb-14">
     <RhPageHeader title="Sitemaps" :description="description">
       <template #actions>
-        <RhButton variant="secondary" @click="adding = true">
-          <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
-          {{ $t("detail.sitemap.actions.add") }}
-        </RhButton>
+        <AppCapabilityGate
+          capability="project.write"
+          :label="$t('detail.sitemap.actions.add')"
+        >
+          <RhButton variant="secondary" @click="adding = true">
+            <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
+            {{ $t("detail.sitemap.actions.add") }}
+          </RhButton>
+        </AppCapabilityGate>
       </template>
     </RhPageHeader>
 

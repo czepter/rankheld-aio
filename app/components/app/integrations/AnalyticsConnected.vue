@@ -338,38 +338,43 @@ onMounted(() => {
           }}<template v-if="google"> · {{ property.siteId }}</template>
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <Button
-          v-if="!google && !reauth"
-          variant="outline"
-          size="sm"
-          @click="tokenOpen = !tokenOpen"
-        >
-          {{
-            usesKey
-              ? t("analyticsUi.connected.replaceKey")
-              : t("analyticsUi.connected.replaceToken")
-          }}
-        </Button>
-        <Button variant="outline" size="sm" @click="dialog = 'site'">
-          {{
-            google
-              ? t("analyticsUi.connected.changeProperty")
-              : t("analyticsUi.connected.changeWebsite")
-          }}
-        </Button>
-        <Button variant="ghost" size="sm" @click="dialog = 'source'">
-          {{ t("analyticsUi.connected.changeSource") }}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          class="bg-red-bg text-red hover:bg-red-bg hover:text-red"
-          @click="dialog = 'disconnect'"
-        >
-          {{ t("analyticsUi.connected.disconnect") }}
-        </Button>
-      </div>
+      <AppCapabilityGate
+        capability="google.connect"
+        :label="t('analyticsUi.connected.changeSource')"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
+            v-if="!google && !reauth"
+            variant="outline"
+            size="sm"
+            @click="tokenOpen = !tokenOpen"
+          >
+            {{
+              usesKey
+                ? t("analyticsUi.connected.replaceKey")
+                : t("analyticsUi.connected.replaceToken")
+            }}
+          </Button>
+          <Button variant="outline" size="sm" @click="dialog = 'site'">
+            {{
+              google
+                ? t("analyticsUi.connected.changeProperty")
+                : t("analyticsUi.connected.changeWebsite")
+            }}
+          </Button>
+          <Button variant="ghost" size="sm" @click="dialog = 'source'">
+            {{ t("analyticsUi.connected.changeSource") }}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            class="bg-red-bg text-red hover:bg-red-bg hover:text-red"
+            @click="dialog = 'disconnect'"
+          >
+            {{ t("analyticsUi.connected.disconnect") }}
+          </Button>
+        </div>
+      </AppCapabilityGate>
     </div>
 
     <p v-if="actionError" class="text-sm text-destructive" role="alert">
@@ -397,9 +402,15 @@ onMounted(() => {
             })
           }}
         </RhChip>
-        <Button v-if="google" as="a" size="sm" :href="oauthHref">
-          {{ t("analyticsUi.connected.reconnect") }}
-        </Button>
+        <AppCapabilityGate
+          v-if="google"
+          capability="google.connect"
+          :label="t('analyticsUi.connected.reconnect')"
+        >
+          <Button as="a" size="sm" :href="oauthHref">
+            {{ t("analyticsUi.connected.reconnect") }}
+          </Button>
+        </AppCapabilityGate>
       </div>
       <p v-if="!google" class="mt-1 text-sm text-fg-2">
         {{
@@ -413,27 +424,28 @@ onMounted(() => {
       </p>
     </div>
 
-    <form
-      v-if="tokenShown"
-      class="flex max-w-[560px] flex-wrap items-end gap-2"
-      @submit.prevent="saveToken"
-    >
-      <label class="grid min-w-[240px] flex-1 gap-1.5 text-sm text-fg">
-        {{
-          usesKey
-            ? t("analyticsUi.connected.newKey")
-            : t("analyticsUi.connected.newToken")
-        }}
-        <Input v-model="token" type="password" autocomplete="off" required />
-      </label>
-      <Button type="submit" :loading="pending">
-        {{
-          usesKey
-            ? t("analyticsUi.connected.saveKey")
-            : t("analyticsUi.connected.saveToken")
-        }}
-      </Button>
-    </form>
+    <AppCapabilityGate v-if="tokenShown" capability="google.connect">
+      <form
+        class="flex max-w-[560px] flex-wrap items-end gap-2"
+        @submit.prevent="saveToken"
+      >
+        <label class="grid min-w-[240px] flex-1 gap-1.5 text-sm text-fg">
+          {{
+            usesKey
+              ? t("analyticsUi.connected.newKey")
+              : t("analyticsUi.connected.newToken")
+          }}
+          <Input v-model="token" type="password" autocomplete="off" required />
+        </label>
+        <Button type="submit" :loading="pending">
+          {{
+            usesKey
+              ? t("analyticsUi.connected.saveKey")
+              : t("analyticsUi.connected.saveToken")
+          }}
+        </Button>
+      </form>
+    </AppCapabilityGate>
 
     <RhCard v-if="running" data-backfill>
       <RhChip tone="blue">{{ t("analyticsUi.connected.running") }}</RhChip>
@@ -486,14 +498,19 @@ onMounted(() => {
       <p class="text-sm text-amber">
         {{ t("analyticsUi.connected.syncFailed") }}
       </p>
-      <Button
-        size="sm"
-        variant="outline"
-        :loading="pending"
-        @click="fetchAgain"
+      <AppCapabilityGate
+        capability="google.connect"
+        :label="t('analyticsUi.connected.fetchAgain')"
       >
-        {{ t("analyticsUi.connected.fetchAgain") }}
-      </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          :loading="pending"
+          @click="fetchAgain"
+        >
+          {{ t("analyticsUi.connected.fetchAgain") }}
+        </Button>
+      </AppCapabilityGate>
     </div>
 
     <div
@@ -506,14 +523,19 @@ onMounted(() => {
           {{ t("analyticsUi.connected.segmentEmptyMatomo") }}
         </template>
       </p>
-      <Button
-        size="sm"
-        variant="outline"
-        :loading="pending"
-        @click="fetchAgain"
+      <AppCapabilityGate
+        capability="google.connect"
+        :label="t('analyticsUi.connected.fetchAgain')"
       >
-        {{ t("analyticsUi.connected.fetchAgain") }}
-      </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          :loading="pending"
+          @click="fetchAgain"
+        >
+          {{ t("analyticsUi.connected.fetchAgain") }}
+        </Button>
+      </AppCapabilityGate>
     </div>
 
     <RhCard

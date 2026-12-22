@@ -36,6 +36,7 @@ import {
   type PerformanceChartScale,
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
+import { barPath } from "~/utils/rh-chart";
 import { seriesInk } from "~/utils/series-ink";
 
 type AnnotationContext = {
@@ -1166,14 +1167,20 @@ defineExpose({
           v-for="metricSeries in series"
           :key="`bars-${metricSeries.key}`"
         >
-          <rect
+          <path
             v-for="(bar, barIndex) in metricSeries.bars"
             :key="`${metricSeries.key}-${barIndex}`"
-            :x="bar.x - barWidth / 2"
-            :y="bar.y"
-            :width="barWidth"
-            :height="bar.height"
-            rx="1.5"
+            :d="
+              barPath(
+                {
+                  x: bar.x - barWidth / 2,
+                  width: barWidth,
+                  base: bar.y + bar.height,
+                  tip: bar.y,
+                },
+                1.5,
+              )
+            "
             :fill="metricSeries.color"
             fill-opacity="0.75"
           />

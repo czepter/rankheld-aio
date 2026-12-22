@@ -161,31 +161,43 @@ async function deleteStored() {
           {{ deleteError }}
         </p>
         <div class="mt-4 flex flex-wrap gap-2">
-          <Button size="sm" @click="openSetup(kept, 'reconnect')">
-            {{ t("analyticsUi.connected.reconnect") }}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            :loading="deleting"
-            @click="deleteStored"
+          <AppCapabilityGate
+            capability="google.connect"
+            :label="t('analyticsUi.connected.reconnect')"
           >
-            {{ t("analyticsUi.connected.deleteStored") }}
-          </Button>
+            <Button size="sm" @click="openSetup(kept, 'reconnect')">
+              {{ t("analyticsUi.connected.reconnect") }}
+            </Button>
+          </AppCapabilityGate>
+          <AppCapabilityGate capability="google.connect">
+            <Button
+              size="sm"
+              variant="outline"
+              :loading="deleting"
+              @click="deleteStored"
+            >
+              {{ t("analyticsUi.connected.deleteStored") }}
+            </Button>
+          </AppCapabilityGate>
         </div>
       </RhCard>
 
-      <AppIntegrationsAnalyticsSetup
+      <AppCapabilityGate
         v-if="showSetup || googleConnectionId || googleProblem"
-        :project-id="projectId"
-        :providers="shown.providers"
-        :initial-provider="chosen"
-        :stored="kept"
-        :stored-source="previousSource ?? shown.status.providerName"
-        :google-connection-id="googleConnectionId"
-        :google-problem="googleProblem"
-        @connected="onConnected"
-      />
+        capability="google.connect"
+        :label="t('analyticsUi.common.connect')"
+      >
+        <AppIntegrationsAnalyticsSetup
+          :project-id="projectId"
+          :providers="shown.providers"
+          :initial-provider="chosen"
+          :stored="kept"
+          :stored-source="previousSource ?? shown.status.providerName"
+          :google-connection-id="googleConnectionId"
+          :google-problem="googleProblem"
+          @connected="onConnected"
+        />
+      </AppCapabilityGate>
     </template>
   </div>
 </template>

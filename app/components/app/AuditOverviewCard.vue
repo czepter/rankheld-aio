@@ -344,19 +344,24 @@ const headCaption = computed(() => {
             class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[15px] text-fg"
           >
             <span>{{ t("audit.overview.noLighthouse") }}</span>
-            <RhButton
+            <AppCapabilityGate
               v-if="canMeasure && run.status === 'completed'"
-              variant="secondary"
-              :disabled="busy"
-              @click="emit('startLighthouse')"
+              capability="project.write"
+              :label="t('audit.overview.rerunLighthouse')"
             >
-              <Icon
-                name="lucide:refresh-cw"
-                class="size-4"
-                aria-hidden="true"
-              />
-              {{ t("audit.overview.rerunLighthouse") }}
-            </RhButton>
+              <RhButton
+                variant="secondary"
+                :disabled="busy"
+                @click="emit('startLighthouse')"
+              >
+                <Icon
+                  name="lucide:refresh-cw"
+                  class="size-4"
+                  aria-hidden="true"
+                />
+                {{ t("audit.overview.rerunLighthouse") }}
+              </RhButton>
+            </AppCapabilityGate>
           </div>
           <div
             v-else-if="needsLighthouse && state === 'measuring'"

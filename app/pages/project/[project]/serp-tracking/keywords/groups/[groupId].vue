@@ -188,10 +188,15 @@ const saveGroup = (payload: {
         </RhChip>
       </template>
       <template v-if="data && ruleTree" #actions>
-        <RhButton variant="secondary" @click="openForm">
-          <Icon name="lucide:filter" class="size-4" aria-hidden="true" />
-          {{ $t("detail.rules.editTitle") }}
-        </RhButton>
+        <AppCapabilityGate
+          capability="project.write"
+          :label="$t('detail.rules.editTitle')"
+        >
+          <RhButton variant="secondary" @click="openForm">
+            <Icon name="lucide:filter" class="size-4" aria-hidden="true" />
+            {{ $t("detail.rules.editTitle") }}
+          </RhButton>
+        </AppCapabilityGate>
       </template>
     </RhDetailHeader>
 
@@ -209,17 +214,19 @@ const saveGroup = (payload: {
       :link-label="$t('detail.group.backToList')"
     />
     <template v-else-if="data">
-      <AppDetailRuleDrawer v-model:open="drawerOpen">
-        <AppTrackedKeywordGroupForm
-          v-if="ruleTree"
-          variant="drawer"
-          :initial="{ name: data.name, ruleTree }"
-          :submitting="submitting"
-          :error-message="formError"
-          @submit="saveGroup"
-          @cancel="drawerOpen = false"
-        />
-      </AppDetailRuleDrawer>
+      <AppCapabilityGate capability="project.write">
+        <AppDetailRuleDrawer v-model:open="drawerOpen">
+          <AppTrackedKeywordGroupForm
+            v-if="ruleTree"
+            variant="drawer"
+            :initial="{ name: data.name, ruleTree }"
+            :submitting="submitting"
+            :error-message="formError"
+            @submit="saveGroup"
+            @cancel="drawerOpen = false"
+          />
+        </AppDetailRuleDrawer>
+      </AppCapabilityGate>
 
       <RhDetailKpiStrip :items="kpis" />
 
@@ -237,14 +244,16 @@ const saveGroup = (payload: {
             compact
             :message="$t('serp.groups.detail.emptyStateTitle')"
           >
-            <RhButton
-              v-if="ruleTree"
-              variant="secondary"
-              class="mt-3"
-              @click="openForm"
-            >
-              {{ $t("detail.rules.editTitle") }}
-            </RhButton>
+            <AppCapabilityGate capability="project.write">
+              <RhButton
+                v-if="ruleTree"
+                variant="secondary"
+                class="mt-3"
+                @click="openForm"
+              >
+                {{ $t("detail.rules.editTitle") }}
+              </RhButton>
+            </AppCapabilityGate>
           </AppDetailState>
           <AppSerpGroupKeywordTable
             v-else
@@ -269,16 +278,23 @@ const saveGroup = (payload: {
             :message="$t('detail.serpGroup.rulesError')"
             @retry="groupsRequest.refresh()"
           />
-          <AppSerpGroupFrequency
-            :project-id="projectId"
-            :keywords="keywords"
-            @applied="detailRequest.refresh()"
-          />
-          <AppDetailDeleteGroup
-            :name="data.name"
-            :endpoint="groupPath"
-            :back-to="listPath"
-          />
+          <AppCapabilityGate
+            capability="project.spend"
+            :label="$t('serp.groupDetail.setFrequencyLabel')"
+          >
+            <AppSerpGroupFrequency
+              :project-id="projectId"
+              :keywords="keywords"
+              @applied="detailRequest.refresh()"
+            />
+          </AppCapabilityGate>
+          <AppCapabilityGate capability="project.write">
+            <AppDetailDeleteGroup
+              :name="data.name"
+              :endpoint="groupPath"
+              :back-to="listPath"
+            />
+          </AppCapabilityGate>
         </div>
       </div>
     </template>

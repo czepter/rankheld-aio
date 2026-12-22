@@ -60,7 +60,7 @@ async function saveSerpDefaults() {
 
 /* The name that recognises the project in the local pack. */
 const businessNameUrl = `/api/projects/${encodeURIComponent(projectId)}/google-business-name`;
-const { data: businessName } = await useAsyncData(
+const { data: businessName, error: businessNameError } = await useAsyncData(
   `google-business-name-settings:${projectId}`,
   () =>
     $fetch<GoogleBusinessNameResponse>(businessNameUrl, {
@@ -212,199 +212,237 @@ async function adoptSuggestion(url: string) {
       </p>
     </div>
 
-    <RhCard
-      :title="t('serp.settings.locationCardTitle')"
-      :subtitle="t('serp.settings.locationCardDescription')"
-    >
-      <div class="mt-4">
-        <AppSerpLocationPicker
-          v-model:location-code="defaultLocationCode"
-          v-model:language-code="defaultLanguageCode"
-          layout="row"
-        />
-      </div>
-      <div class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button :disabled="serpDefaultsSaving" @click="saveSerpDefaults">
-          {{
-            serpDefaultsSaving
-              ? t("serp.settings.saving")
-              : t("serp.settings.save")
-          }}
-        </Button>
-        <span class="text-sm text-fg-2">{{ t("serp.settings.saveHint") }}</span>
-      </div>
-    </RhCard>
-
-    <section data-business-name>
-      <h3 class="text-[17px] font-medium text-fg">
-        {{ t("serpBlocks.businessName.title") }}
-      </h3>
-      <p class="mt-1 mb-3 text-[15px] text-fg-2">
-        {{ t("serpBlocks.businessName.description") }}
-      </p>
-      <div
-        class="divide-y divide-line-soft overflow-hidden rounded-xl bg-card shadow-card"
+    <AppReadOnlyFields capability="project.write" spacing="space-y-8">
+      <RhCard
+        :title="t('serp.settings.locationCardTitle')"
+        :subtitle="t('serp.settings.locationCardDescription')"
       >
-        <AppSerpStatusLine
-          v-if="businessName?.suggestion"
-          tone="info"
-          class="!mb-0 !items-center !rounded-none !px-[22px] !py-3"
-        >
-          {{ t("serpBlocks.businessName.found") }}
-          <strong class="font-semibold">{{ businessName.suggestion }}</strong>
-          <template #action>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              :disabled="businessNameSaving"
-              @click="saveBusinessName(businessName.suggestion!)"
-            >
-              {{ t("serpBlocks.businessName.adopt") }}
-            </Button>
-          </template>
-        </AppSerpStatusLine>
-        <form
-          class="flex items-center gap-2 px-[22px] py-3"
-          @submit.prevent="saveBusinessName(businessNameInput)"
-        >
-          <Input
-            v-model="businessNameInput"
-            class="min-w-0 flex-1"
-            maxlength="200"
-            :aria-label="t('serpBlocks.businessName.inputLabel')"
-            :disabled="businessNameSaving"
-            autocomplete="off"
+        <div class="mt-4">
+          <AppSerpLocationPicker
+            v-model:location-code="defaultLocationCode"
+            v-model:language-code="defaultLanguageCode"
+            layout="row"
           />
-          <Button type="submit" variant="ghost" :disabled="businessNameSaving">
-            {{ t("serpBlocks.businessName.save") }}
-          </Button>
-        </form>
-      </div>
-    </section>
+        </div>
+        <div class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <AppCapabilityGate capability="project.write">
+            <Button :disabled="serpDefaultsSaving" @click="saveSerpDefaults">
+              {{
+                serpDefaultsSaving
+                  ? t("serp.settings.saving")
+                  : t("serp.settings.save")
+              }}
+            </Button>
+          </AppCapabilityGate>
+          <span class="text-sm text-fg-2">{{
+            t("serp.settings.saveHint")
+          }}</span>
+        </div>
+      </RhCard>
 
-    <section data-own-profiles>
-      <h3 class="text-[17px] font-medium text-fg">
-        {{ t("ownProfiles.title") }}
-      </h3>
-      <p class="mt-1 mb-3 text-[15px] text-fg-2">
-        {{ t("ownProfiles.description") }}
-      </p>
-
-      <div
-        class="divide-y divide-line-soft overflow-hidden rounded-xl bg-card shadow-card"
-      >
-        <p
-          v-if="profileUrls.length === 0"
-          class="px-[22px] py-3.5 text-sm text-fg-2"
-        >
-          {{ t("ownProfiles.empty") }}
+      <section data-business-name>
+        <h3 class="text-[17px] font-medium text-fg">
+          {{ t("serpBlocks.businessName.title") }}
+        </h3>
+        <p class="mt-1 mb-3 text-[15px] text-fg-2">
+          {{ t("serpBlocks.businessName.description") }}
         </p>
         <div
-          v-for="url in profileUrls"
-          :key="url"
-          class="flex items-center justify-between gap-3 px-[22px] py-3"
+          class="divide-y divide-line-soft overflow-hidden rounded-xl bg-card shadow-card"
         >
-          <div class="min-w-0">
-            <span class="block truncate font-mono text-sm text-fg">{{
-              url
-            }}</span>
-            <span
-              v-if="profileStatByUrl.get(url)"
-              class="mt-0.5 block text-[13.5px] text-fg-2"
-              data-profile-stat
-            >
-              {{
-                profileStatByUrl.get(url)!.serpCount > 0
-                  ? t(
-                      "ownProfiles.stat",
-                      {
-                        count: profileStatByUrl.get(url)!.serpCount,
-                        rank: profileStatByUrl.get(url)!.bestRank,
-                      },
-                      profileStatByUrl.get(url)!.serpCount,
-                    )
-                  : t("ownProfiles.statNone")
-              }}
-            </span>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            :disabled="profileSaving"
-            :aria-label="t('ownProfiles.removeLabel', { url })"
-            :title="t('ownProfiles.remove')"
-            @click="removeProfile(url)"
+          <AppSerpStatusLine
+            v-if="businessName?.suggestion"
+            tone="info"
+            class="!mb-0 !items-center !rounded-none !px-[22px] !py-3"
           >
-            <Icon name="lucide:x" class="size-4" aria-hidden="true" />
-          </Button>
+            {{ t("serpBlocks.businessName.found") }}
+            <strong class="font-semibold">{{ businessName.suggestion }}</strong>
+            <template #action>
+              <AppCapabilityGate capability="project.write">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  :disabled="businessNameSaving"
+                  @click="saveBusinessName(businessName.suggestion!)"
+                >
+                  {{ t("serpBlocks.businessName.adopt") }}
+                </Button>
+              </AppCapabilityGate>
+            </template>
+          </AppSerpStatusLine>
+          <AppCapabilityGate capability="project.write">
+            <form
+              class="flex items-center gap-2 px-[22px] py-3"
+              @submit.prevent="saveBusinessName(businessNameInput)"
+            >
+              <Input
+                v-model="businessNameInput"
+                class="min-w-0 flex-1"
+                maxlength="200"
+                :aria-label="t('serpBlocks.businessName.inputLabel')"
+                :disabled="businessNameSaving"
+                autocomplete="off"
+              />
+              <Button
+                type="submit"
+                variant="ghost"
+                :disabled="businessNameSaving"
+              >
+                {{ t("serpBlocks.businessName.save") }}
+              </Button>
+            </form>
+            <template #locked>
+              <p
+                class="px-[22px] py-3.5 text-sm text-fg"
+                data-business-name-value
+              >
+                {{
+                  businessNameError
+                    ? t("serpBlocks.businessName.loadFailed")
+                    : businessNameInput || t("access.notSet")
+                }}
+              </p>
+            </template>
+          </AppCapabilityGate>
+        </div>
+      </section>
+
+      <section data-own-profiles>
+        <h3 class="text-[17px] font-medium text-fg">
+          {{ t("ownProfiles.title") }}
+        </h3>
+        <p class="mt-1 mb-3 text-[15px] text-fg-2">
+          {{ t("ownProfiles.description") }}
+        </p>
+
+        <div
+          class="divide-y divide-line-soft overflow-hidden rounded-xl bg-card shadow-card"
+        >
+          <p
+            v-if="profileUrls.length === 0"
+            class="px-[22px] py-3.5 text-sm text-fg-2"
+          >
+            {{ t("ownProfiles.empty") }}
+          </p>
+          <div
+            v-for="url in profileUrls"
+            :key="url"
+            class="flex items-center justify-between gap-3 px-[22px] py-3"
+          >
+            <div class="min-w-0">
+              <span class="block truncate font-mono text-sm text-fg">{{
+                url
+              }}</span>
+              <span
+                v-if="profileStatByUrl.get(url)"
+                class="mt-0.5 block text-[13.5px] text-fg-2"
+                data-profile-stat
+              >
+                {{
+                  profileStatByUrl.get(url)!.serpCount > 0
+                    ? t(
+                        "ownProfiles.stat",
+                        {
+                          count: profileStatByUrl.get(url)!.serpCount,
+                          rank: profileStatByUrl.get(url)!.bestRank,
+                        },
+                        profileStatByUrl.get(url)!.serpCount,
+                      )
+                    : t("ownProfiles.statNone")
+                }}
+              </span>
+            </div>
+            <AppCapabilityGate capability="project.write">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                :disabled="profileSaving"
+                :aria-label="t('ownProfiles.removeLabel', { url })"
+                :title="t('ownProfiles.remove')"
+                @click="removeProfile(url)"
+              >
+                <Icon name="lucide:x" class="size-4" aria-hidden="true" />
+              </Button>
+            </AppCapabilityGate>
+          </div>
+
+          <AppSerpStatusLine
+            v-for="suggestion in profileSuggestions"
+            :key="suggestion.url"
+            tone="info"
+            class="!mb-0 !items-center !rounded-none !px-[22px] !py-3"
+            data-profile-suggestion
+          >
+            <Icon
+              name="lucide:info"
+              class="mr-2 inline size-4 align-text-bottom"
+              aria-hidden="true"
+            />
+            {{ t("ownProfiles.found") }}
+            <strong class="font-semibold">{{ suggestion.url }}</strong>
+            {{ t("ownProfiles.inSerps", suggestion.serpCount) }},
+            {{
+              t(
+                suggestion.matchedIn === "title"
+                  ? "ownProfiles.titleContains"
+                  : "ownProfiles.addressContains",
+                { text: suggestion.matchedText },
+              )
+            }}
+            <template #action>
+              <AppCapabilityGate capability="project.write">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  :disabled="profileSaving"
+                  @click="adoptSuggestion(suggestion.url)"
+                >
+                  {{ t("ownProfiles.adopt") }}
+                </Button>
+              </AppCapabilityGate>
+            </template>
+          </AppSerpStatusLine>
+
+          <AppCapabilityGate capability="project.write">
+            <form
+              class="flex items-center gap-2 px-[22px] py-3"
+              @submit.prevent="addProfile"
+            >
+              <Input
+                v-model="profileInput"
+                class="min-w-0 flex-1"
+                :aria-label="t('ownProfiles.inputLabel')"
+                :placeholder="t('ownProfiles.placeholder')"
+                :disabled="profileSaving"
+                autocomplete="off"
+              />
+              <Button
+                type="submit"
+                variant="ghost"
+                :disabled="profileSaving || profileInput.trim() === ''"
+              >
+                {{
+                  profileSaving ? t("ownProfiles.adding") : t("ownProfiles.add")
+                }}
+              </Button>
+            </form>
+          </AppCapabilityGate>
         </div>
 
-        <AppSerpStatusLine
-          v-for="suggestion in profileSuggestions"
-          :key="suggestion.url"
-          tone="info"
-          class="!mb-0 !items-center !rounded-none !px-[22px] !py-3"
-          data-profile-suggestion
+        <p
+          v-if="profileError"
+          role="alert"
+          class="mt-2 text-sm text-destructive"
         >
-          <Icon
-            name="lucide:info"
-            class="mr-2 inline size-4 align-text-bottom"
-            aria-hidden="true"
-          />
-          {{ t("ownProfiles.found") }}
-          <strong class="font-semibold">{{ suggestion.url }}</strong>
-          {{ t("ownProfiles.inSerps", suggestion.serpCount) }},
-          {{
-            t(
-              suggestion.matchedIn === "title"
-                ? "ownProfiles.titleContains"
-                : "ownProfiles.addressContains",
-              { text: suggestion.matchedText },
-            )
-          }}
-          <template #action>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              :disabled="profileSaving"
-              @click="adoptSuggestion(suggestion.url)"
-            >
-              {{ t("ownProfiles.adopt") }}
-            </Button>
-          </template>
-        </AppSerpStatusLine>
-
-        <form
-          class="flex items-center gap-2 px-[22px] py-3"
-          @submit.prevent="addProfile"
-        >
-          <Input
-            v-model="profileInput"
-            class="min-w-0 flex-1"
-            :aria-label="t('ownProfiles.inputLabel')"
-            :placeholder="t('ownProfiles.placeholder')"
-            :disabled="profileSaving"
-            autocomplete="off"
-          />
-          <Button
-            type="submit"
-            variant="ghost"
-            :disabled="profileSaving || profileInput.trim() === ''"
-          >
-            {{ profileSaving ? t("ownProfiles.adding") : t("ownProfiles.add") }}
-          </Button>
-        </form>
-      </div>
-
-      <p v-if="profileError" role="alert" class="mt-2 text-sm text-destructive">
-        {{ profileError }}
-      </p>
-      <p v-else-if="profileSaved" class="mt-2 text-sm text-fg-2">
-        {{ profileSaved }}
-      </p>
-    </section>
+          {{ profileError }}
+        </p>
+        <p v-else-if="profileSaved" class="mt-2 text-sm text-fg-2">
+          {{ profileSaved }}
+        </p>
+      </section>
+    </AppReadOnlyFields>
   </div>
 </template>

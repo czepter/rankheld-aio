@@ -50,14 +50,15 @@ const HEAD = "px-3.5 py-3 font-normal whitespace-nowrap";
       <thead class="border-b border-line text-[13px] text-fg-2">
         <tr>
           <th scope="col" class="w-10 py-3 pl-3.5">
-            <input
-              type="checkbox"
-              class="size-4 cursor-pointer align-middle accent-blue"
-              :checked="allSelected"
-              :aria-label="t('research.shared.selectAll')"
-              data-select-all
-              @change="emit('toggleAll')"
-            />
+            <AppCapabilityGate capability="project.write"
+              ><input
+                type="checkbox"
+                class="size-4 cursor-pointer align-middle accent-blue"
+                :checked="allSelected"
+                :aria-label="t('research.shared.selectAll')"
+                data-select-all
+                @change="emit('toggleAll')"
+            /></AppCapabilityGate>
           </th>
           <th scope="col" :class="[HEAD, 'text-left']">
             {{ t("research.shared.keyword") }}
@@ -108,16 +109,17 @@ const HEAD = "px-3.5 py-3 font-normal whitespace-nowrap";
           :class="isSelected(row.keyword) ? 'bg-card-2' : ''"
         >
           <td class="py-3 pl-3.5">
-            <input
-              type="checkbox"
-              class="size-4 cursor-pointer align-middle accent-blue"
-              :checked="isSelected(row.keyword)"
-              :aria-label="
-                t('research.shared.selectRow', { name: row.keyword })
-              "
-              data-select-row
-              @change="emit('toggle', row.keyword)"
-            />
+            <AppCapabilityGate capability="project.write"
+              ><input
+                type="checkbox"
+                class="size-4 cursor-pointer align-middle accent-blue"
+                :checked="isSelected(row.keyword)"
+                :aria-label="
+                  t('research.shared.selectRow', { name: row.keyword })
+                "
+                data-select-row
+                @change="emit('toggle', row.keyword)"
+            /></AppCapabilityGate>
           </td>
           <td class="px-3.5 py-3 text-fg">
             {{ row.keyword }}
@@ -131,7 +133,7 @@ const HEAD = "px-3.5 py-3 font-normal whitespace-nowrap";
               <span class="block w-[88px]" aria-hidden="true">
                 <span
                   v-if="share(row.estimatedTraffic)"
-                  class="block h-1.5 rounded-full bg-blue"
+                  class="block h-1.5 rounded-r-full bg-blue"
                   :style="{ width: `${share(row.estimatedTraffic)}%` }"
                 />
               </span>
@@ -167,13 +169,14 @@ const HEAD = "px-3.5 py-3 font-normal whitespace-nowrap";
       class="flex gap-3 border-b border-line-soft px-3.5 py-3 last:border-b-0"
       :class="isSelected(row.keyword) ? 'bg-card-2' : ''"
     >
-      <input
-        type="checkbox"
-        class="mt-0.5 size-4 shrink-0 cursor-pointer accent-blue"
-        :checked="isSelected(row.keyword)"
-        :aria-label="t('research.shared.selectRow', { name: row.keyword })"
-        @change="emit('toggle', row.keyword)"
-      />
+      <AppCapabilityGate capability="project.write"
+        ><input
+          type="checkbox"
+          class="mt-0.5 size-4 shrink-0 cursor-pointer accent-blue"
+          :checked="isSelected(row.keyword)"
+          :aria-label="t('research.shared.selectRow', { name: row.keyword })"
+          @change="emit('toggle', row.keyword)"
+      /></AppCapabilityGate>
       <div class="min-w-0 flex-1">
         <p class="text-sm text-fg">
           {{ row.keyword }}

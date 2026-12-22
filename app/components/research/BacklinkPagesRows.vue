@@ -78,7 +78,7 @@ const tone = (status: number) =>
           <span class="inline-flex items-center justify-end gap-2.5">
             <span class="flex w-[90px] justify-end" aria-hidden="true">
               <span
-                class="h-1.5 rounded-full bg-blue"
+                class="h-1.5 rounded-l-full bg-blue"
                 :style="{ width: `${((row.backlinks ?? 0) / most) * 100}%` }"
               />
             </span>

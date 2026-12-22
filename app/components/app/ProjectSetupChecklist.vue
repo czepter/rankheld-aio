@@ -93,6 +93,15 @@ async function dismiss() {
   }
 }
 
+/* What a step's action changes; the other actions only lead to a page. */
+const stepCapability = {
+  gscConnected: "google.connect",
+  gscFirstData: "project.read",
+  serpKeyword: "project.read",
+  pagesDiscovered: "project.read",
+  firstAnnotation: "project.write",
+} as const;
+
 const stateIcon: Record<SetupStepState, string> = {
   done: "lucide:circle-check",
   running: "lucide:loader-circle",
@@ -217,7 +226,10 @@ const progressPercent = computed(() => {
           </p>
         </div>
 
-        <template v-if="actionText(step)">
+        <AppCapabilityGate
+          v-if="actionText(step)"
+          :capability="stepCapability[step.key]"
+        >
           <button
             v-if="step.key === 'firstAnnotation'"
             type="button"
@@ -238,7 +250,7 @@ const progressPercent = computed(() => {
               aria-hidden="true"
             />
           </NuxtLink>
-        </template>
+        </AppCapabilityGate>
       </li>
     </ol>
 

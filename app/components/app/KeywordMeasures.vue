@@ -79,14 +79,16 @@ const measuresPath = (query: string) =>
       :key="measure.id"
       class="flex items-center gap-3 py-3"
     >
-      <AppMeasureTick
-        v-if="measure.status !== 'suggested'"
-        :done="measure.status === 'done'"
-        :disabled="measure.status === 'done' || saving.includes(measure.id)"
-        :label="t('measures.rail.done', { title: measure.title })"
-        @toggle="tick(measure)"
-      />
-      <span v-else class="size-6 shrink-0" aria-hidden="true" />
+      <AppCapabilityGate capability="project.write">
+        <AppMeasureTick
+          v-if="measure.status !== 'suggested'"
+          :done="measure.status === 'done'"
+          :disabled="measure.status === 'done' || saving.includes(measure.id)"
+          :label="t('measures.rail.done', { title: measure.title })"
+          @toggle="tick(measure)"
+        />
+        <span v-else class="size-6 shrink-0" aria-hidden="true" />
+      </AppCapabilityGate>
       <NuxtLink
         :to="measuresPath(`measure=${encodeURIComponent(measure.id)}`)"
         class="min-w-0 flex-1 text-[15px] text-fg no-underline decoration-dash underline-offset-[3px] hover:underline"

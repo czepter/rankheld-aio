@@ -26,6 +26,10 @@ const { t } = useI18n();
       class="flex flex-wrap items-center gap-2.5"
       @submit.prevent="emit('search')"
     >
+      <!-- A disabled default button keeps Enter from submitting. -->
+      <AppCapabilityGate capability="project.spend">
+        <template #locked><button type="submit" disabled hidden /></template>
+      </AppCapabilityGate>
       <div
         class="flex h-[38px] min-w-0 flex-1 basis-64 items-center gap-2 rounded-md border border-line px-3.5 focus-within:border-ring"
       >
@@ -64,25 +68,30 @@ const { t } = useI18n();
           </SelectItem>
         </SelectContent>
       </Select>
-      <button
-        type="submit"
-        class="inline-flex h-[38px] cursor-pointer items-center gap-[7px] rounded-md bg-fg px-4 text-sm font-medium text-on-fg hover:bg-fg/90 disabled:cursor-default disabled:opacity-50"
-        :disabled="disabled || !target.trim()"
+      <AppCapabilityGate
+        capability="project.spend"
+        :label="t('research.backlinks.head.search')"
+        ><button
+          type="submit"
+          class="inline-flex h-[38px] cursor-pointer items-center gap-[7px] rounded-md bg-fg px-4 text-sm font-medium text-on-fg hover:bg-fg/90 disabled:cursor-default disabled:opacity-50"
+          :disabled="disabled || !target.trim()"
+        >
+          <Icon name="lucide:search" class="size-4" aria-hidden="true" />
+          {{ t("research.backlinks.head.search") }}
+        </button></AppCapabilityGate
       >
-        <Icon name="lucide:search" class="size-4" aria-hidden="true" />
-        {{ t("research.backlinks.head.search") }}
-      </button>
       <p v-if="meta" class="ml-auto text-[13px] text-fg-3">
         {{ meta }}
-        <button
-          v-if="stale"
-          type="button"
-          class="rh-link ml-1.5 cursor-pointer"
-          :disabled="disabled"
-          @click="emit('refresh')"
+        <AppCapabilityGate v-if="stale" capability="project.spend"
+          ><button
+            type="button"
+            class="rh-link ml-1.5 cursor-pointer"
+            :disabled="disabled"
+            @click="emit('refresh')"
+          >
+            {{ t("research.backlinks.head.refetch") }}
+          </button></AppCapabilityGate
         >
-          {{ t("research.backlinks.head.refetch") }}
-        </button>
       </p>
     </form>
 

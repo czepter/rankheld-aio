@@ -259,6 +259,10 @@ const extras = computed(() =>
         summaryCards.value,
         trendRequest.data.value.deltas,
         trend.value,
+        {
+          current: trendRequest.data.value.summary.volatility,
+          previous: trendRequest.data.value.comparisonSummary.volatility,
+        },
       )
     : [],
 );
@@ -638,12 +642,14 @@ const moverPath = (id: string) =>
           />
           <p v-if="showsBusinessNameHint" class="mt-2 text-[13.5px] text-fg-2">
             {{ t("serpBlocks.needsBusinessName") }}
-            <NuxtLink
-              :to="localePath(`${projectBase}/settings/serp-tracking`)"
-              class="rh-link"
-            >
-              {{ t("serpBlocks.addBusinessName") }}
-            </NuxtLink>
+            <AppCapabilityGate capability="project.write">
+              <NuxtLink
+                :to="localePath(`${projectBase}/settings/serp-tracking`)"
+                class="rh-link"
+              >
+                {{ t("serpBlocks.addBusinessName") }}
+              </NuxtLink>
+            </AppCapabilityGate>
           </p>
           <p v-if="otherFeatures" class="mt-2 text-[13.5px] text-fg-2">
             {{ t("serpBlocks.also", { list: otherFeatures }) }}

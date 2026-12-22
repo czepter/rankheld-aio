@@ -28,7 +28,7 @@ const gapClass = computed(() =>
     <i
       v-for="(bar, index) in bars"
       :key="index"
-      class="min-h-[2px] flex-1 rounded-[2px]"
+      class="min-h-[2px] flex-1 rounded-t-[2px]"
       :class="bar.current ? 'bg-blue' : 'bg-blue/30'"
       :style="{ height: `${barHeight(bar.value)}%` }"
       :title="bar.label"

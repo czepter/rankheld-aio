@@ -701,6 +701,20 @@
       "when": 1789000104000,
       "tag": "0104_project_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1789000105000,
+      "tag": "0105_recommendation_rule_urls",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1789000106000,
+      "tag": "0106_project_mails_enabled",
+      "breakpoints": true
     }
   ]
 }

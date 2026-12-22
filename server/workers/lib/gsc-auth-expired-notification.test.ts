@@ -2,11 +2,17 @@ import { describe, expect, it, vi } from "vitest";
 
 import { notifyGscAuthExpired } from "./gsc-auth-expired-notification";
 
+const teams = vi.hoisted(() => ({ enabled: true }));
+vi.mock("#server/services/teams/gate", () => ({
+  isTeamsEnabled: async () => teams.enabled,
+}));
+
 const context = {
   projectCuid: "proj_123",
   projectName: "50mm freunde",
   propertyUrl: "sc-domain:50mm-freunde.de",
   ownerEmail: "owner@example.com",
+  mailsEnabled: true,
   ownerName: "Christian",
   ownerLocale: "de" as const,
   gscConnectionId: 7,
@@ -147,5 +153,48 @@ describe("notifyGscAuthExpired", () => {
     expect(result).toEqual({ status: "failed", reason: "context_failed" });
     expect(reserveNotification).not.toHaveBeenCalled();
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  describe("with the owner's mail switch off", () => {
+    const args = {
+      projectId: 4,
+      projectGscPropertyId: 1,
+      trigger: "gsc-freshness-probe" as const,
+    };
+    const muted = { ...context, mailsEnabled: false };
+
+    it("sends nothing and holds no dedupe key, but still marks the connection", async () => {
+      teams.enabled = true;
+      const sendEmail = vi.fn(async () => undefined);
+      const reserveNotification = vi.fn(async () => true);
+      const markReauthRequired = vi.fn(async () => undefined);
+
+      const result = await notifyGscAuthExpired(args, {
+        baseUrl: "https://aio.rankheld.de",
+        loadContext: vi.fn(async () => muted),
+        reserveNotification,
+        markReauthRequired,
+        sendEmail,
+      });
+
+      expect(result).toEqual({ status: "skipped", reason: "mails_off" });
+      expect(sendEmail).not.toHaveBeenCalled();
+      expect(reserveNotification).not.toHaveBeenCalled();
+      expect(markReauthRequired).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends again while teams are off", async () => {
+      teams.enabled = false;
+      const sendEmail = vi.fn(async () => undefined);
+      const result = await notifyGscAuthExpired(args, {
+        baseUrl: "https://aio.rankheld.de",
+        loadContext: vi.fn(async () => muted),
+        reserveNotification: vi.fn(async () => true),
+        markReauthRequired: vi.fn(async () => undefined),
+        sendEmail,
+      });
+      expect(result).toEqual({ status: "sent" });
+      teams.enabled = true;
+    });
   });
 });

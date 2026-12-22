@@ -235,14 +235,23 @@ const createProject = async () => {
               Die Property ist angelegt. Es fehlt noch der Zugriff auf die
               Search Console, danach starten Sync und erster Crawl.
             </span>
-            <span class="mt-4 block">
-              <span
-                class="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[13px] font-medium whitespace-nowrap text-fg"
-              >
-                <Icon name="lucide:plug" class="size-3.5" aria-hidden="true" />
-                Search Console verbinden
+            <AppCapabilityGate
+              capability="google.connect"
+              :project-id="card.id"
+            >
+              <span class="mt-4 block">
+                <span
+                  class="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[13px] font-medium whitespace-nowrap text-fg"
+                >
+                  <Icon
+                    name="lucide:plug"
+                    class="size-3.5"
+                    aria-hidden="true"
+                  />
+                  Search Console verbinden
+                </span>
               </span>
-            </span>
+            </AppCapabilityGate>
           </template>
         </NuxtLink>
       </li>

@@ -33,6 +33,7 @@ import type {
 definePageMeta({ middleware: "auth", layout: "app", title: "Site-Audit" });
 
 const route = useRoute();
+const router = useRouter();
 const { t } = useI18n();
 const localePath = useLocalePath();
 const labels = useRhListLabels();
@@ -272,6 +273,15 @@ const scheduleSummary = computed(() => {
 });
 
 const drawer = ref(false);
+/* `?start=1` comes from a button elsewhere that starts an audit. Opened after
+   mounting, so the server renders the page without it. */
+onMounted(() => {
+  if (route.query.start !== "1") return;
+  drawer.value = true;
+  /* Dropped from the address, so a reload does not open it again. */
+  const { start: _, ...query } = route.query;
+  router.replace({ query });
+});
 const started = (run: AuditRunDto) => navigateTo(runPath(run.cuid));
 const scheduleSaved = (saved: AuditScheduleDto) => {
   scheduled.data.value = { schedule: saved };
@@ -416,10 +426,15 @@ const sortValueFor = (row: Record<string, unknown>, key: string) =>
   <div class="px-4 pt-[30px] pb-14 sm:px-[34px]">
     <RhPageHeader :title="$t('nav.onpage.audit')">
       <template #actions>
-        <RhButton :disabled="state !== 'ready'" @click="drawer = true">
-          <Icon name="lucide:play" class="size-4" aria-hidden="true" />
-          {{ $t("audit.start") }}
-        </RhButton>
+        <AppCapabilityGate
+          capability="project.write"
+          :label="$t('audit.start')"
+        >
+          <RhButton :disabled="state !== 'ready'" @click="drawer = true">
+            <Icon name="lucide:play" class="size-4" aria-hidden="true" />
+            {{ $t("audit.start") }}
+          </RhButton>
+        </AppCapabilityGate>
       </template>
     </RhPageHeader>
 
@@ -479,10 +494,16 @@ const sortValueFor = (row: Record<string, unknown>, key: string) =>
         <p class="mt-2 max-w-[640px] text-sm text-fg-2">
           {{ $t("audit.empty.text") }}
         </p>
-        <RhButton class="mt-4" @click="drawer = true">
-          <Icon name="lucide:play" class="size-4" aria-hidden="true" />
-          {{ $t("audit.empty.action") }}
-        </RhButton>
+        <AppCapabilityGate
+          capability="project.write"
+          :label="$t('audit.empty.action')"
+          class="mt-4"
+        >
+          <RhButton class="mt-4" @click="drawer = true">
+            <Icon name="lucide:play" class="size-4" aria-hidden="true" />
+            {{ $t("audit.empty.action") }}
+          </RhButton>
+        </AppCapabilityGate>
       </RhCard>
 
       <template v-else>
@@ -697,13 +718,22 @@ const sortValueFor = (row: Record<string, unknown>, key: string) =>
               {{ scheduleSummary }}
             </p>
           </div>
-          <RhButton variant="secondary" @click="drawer = true">
-            {{
+          <AppCapabilityGate
+            capability="project.write"
+            :label="
               schedule?.enabled
-                ? $t("audit.schedule.change")
-                : $t("audit.schedule.setUp")
-            }}
-          </RhButton>
+                ? $t('audit.schedule.change')
+                : $t('audit.schedule.setUp')
+            "
+          >
+            <RhButton variant="secondary" @click="drawer = true">
+              {{
+                schedule?.enabled
+                  ? $t("audit.schedule.change")
+                  : $t("audit.schedule.setUp")
+              }}
+            </RhButton>
+          </AppCapabilityGate>
         </div>
         <p
           v-if="
@@ -723,16 +753,18 @@ const sortValueFor = (row: Record<string, unknown>, key: string) =>
       </RhCard>
     </template>
 
-    <AppAuditStartDrawer
-      v-model:open="drawer"
-      :project-id="projectId"
-      :render-available="list.data.value?.renderAvailable ?? false"
-      :default-start-url="list.data.value?.defaultStartUrl ?? ''"
-      :schedule="schedule"
-      :last-options="latest?.options ?? null"
-      :active-run-id="activeRun?.cuid ?? null"
-      @started="started"
-      @schedule-saved="scheduleSaved"
-    />
+    <AppCapabilityGate capability="project.write">
+      <AppAuditStartDrawer
+        v-model:open="drawer"
+        :project-id="projectId"
+        :render-available="list.data.value?.renderAvailable ?? false"
+        :default-start-url="list.data.value?.defaultStartUrl ?? ''"
+        :schedule="schedule"
+        :last-options="latest?.options ?? null"
+        :active-run-id="activeRun?.cuid ?? null"
+        @started="started"
+        @schedule-saved="scheduleSaved"
+      />
+    </AppCapabilityGate>
   </div>
 </template>

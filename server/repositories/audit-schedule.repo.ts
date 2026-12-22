@@ -70,6 +70,7 @@ export async function findNotificationContext(projectId: number) {
       projectName: projects.name,
       ownerEmail: user.email,
       ownerLocale: user.locale,
+      mailsEnabled: projects.mailsEnabled,
     })
     .from(auditSchedules)
     .innerJoin(projects, eq(projects.id, auditSchedules.projectId))

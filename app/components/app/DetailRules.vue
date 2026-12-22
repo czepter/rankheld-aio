@@ -13,17 +13,19 @@ defineEmits<{ edit: [] }>();
   <div class="min-w-0">
     <RhRowList :title="$t('detail.rules.title')">
       <template #actions>
-        <button
-          type="button"
-          class="rh-link cursor-pointer text-[13.5px]"
-          @click="$emit('edit')"
-        >
-          {{
-            rows.length > 0
-              ? $t("detail.rules.edit")
-              : $t("detail.rules.editTitle")
-          }}
-        </button>
+        <AppCapabilityGate capability="project.write">
+          <button
+            type="button"
+            class="rh-link cursor-pointer text-[13.5px]"
+            @click="$emit('edit')"
+          >
+            {{
+              rows.length > 0
+                ? $t("detail.rules.edit")
+                : $t("detail.rules.editTitle")
+            }}
+          </button>
+        </AppCapabilityGate>
       </template>
 
       <p v-if="rows.length === 0" class="py-3.5 text-sm text-fg-2">

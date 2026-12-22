@@ -106,20 +106,22 @@ const deltaText = computed(() => {
             </ul>
           </div>
         </details>
-        <button
-          v-if="canTrack && !isAggregatorDomain"
-          type="button"
-          class="mt-1 cursor-pointer text-[12.5px] text-blue-ink hover:underline"
-          :aria-label="`${t('serp.detail.snapshot.trackCompetitor')}: ${item.domain}`"
-          @click="$emit('track-competitor', item.domain)"
-        >
-          + {{ t("serp.detail.snapshot.trackCompetitor") }}
-        </button>
-        <span
-          v-else-if="canTrack && isAggregatorDomain"
-          class="mt-1 text-[12.5px] text-fg-3"
-          >{{ t("serp.detail.snapshot.aggregatorDomain") }}</span
-        >
+        <AppCapabilityGate capability="project.write">
+          <button
+            v-if="canTrack && !isAggregatorDomain"
+            type="button"
+            class="mt-1 cursor-pointer text-[12.5px] text-blue-ink hover:underline"
+            :aria-label="`${t('serp.detail.snapshot.trackCompetitor')}: ${item.domain}`"
+            @click="$emit('track-competitor', item.domain)"
+          >
+            + {{ t("serp.detail.snapshot.trackCompetitor") }}
+          </button>
+          <span
+            v-else-if="canTrack && isAggregatorDomain"
+            class="mt-1 text-[12.5px] text-fg-3"
+            >{{ t("serp.detail.snapshot.aggregatorDomain") }}</span
+          >
+        </AppCapabilityGate>
       </div>
     </div>
 

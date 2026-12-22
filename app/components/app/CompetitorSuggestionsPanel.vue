@@ -83,21 +83,23 @@ const hiddenCount = computed(() =>
                 </span>
               </p>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              @click="$emit('add', suggestion.domain)"
-            >
-              {{ $t("serp.competitors.suggestions.track") }}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              :aria-label="$t('serp.competitors.decline')"
-              @click="$emit('decline', suggestion.domain)"
-            >
-              ×
-            </Button>
+            <AppCapabilityGate capability="project.write">
+              <Button
+                variant="outline"
+                size="sm"
+                @click="$emit('add', suggestion.domain)"
+              >
+                {{ $t("serp.competitors.suggestions.track") }}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                :aria-label="$t('serp.competitors.decline')"
+                @click="$emit('decline', suggestion.domain)"
+              >
+                ×
+              </Button>
+            </AppCapabilityGate>
           </li>
         </ul>
 

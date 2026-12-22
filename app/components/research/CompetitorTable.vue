@@ -96,14 +96,17 @@ const LINK =
           :data-domain="row.domain"
         >
           <td class="w-10 py-3 pl-3.5">
-            <input
-              v-if="isNew(row)"
-              type="checkbox"
-              class="size-4 cursor-pointer align-middle accent-blue"
-              :checked="picked(row.domain)"
-              :aria-label="t('research.shared.selectRow', { name: row.domain })"
-              @change="emit('toggle', row.domain)"
-            />
+            <AppCapabilityGate capability="project.write"
+              ><input
+                v-if="isNew(row)"
+                type="checkbox"
+                class="size-4 cursor-pointer align-middle accent-blue"
+                :checked="picked(row.domain)"
+                :aria-label="
+                  t('research.shared.selectRow', { name: row.domain })
+                "
+                @change="emit('toggle', row.domain)"
+            /></AppCapabilityGate>
           </td>
           <td class="px-3.5 py-3 text-fg max-sm:flex-1 max-sm:py-1">
             {{ row.domain }}
@@ -120,7 +123,7 @@ const LINK =
               <span class="block w-[88px]" aria-hidden="true">
                 <span
                   v-if="share(row.sharedKeywords)"
-                  class="block h-1.5 rounded-full bg-blue"
+                  class="block h-1.5 rounded-r-full bg-blue"
                   :style="{ width: `${share(row.sharedKeywords)}%` }"
                 />
               </span>
@@ -145,24 +148,28 @@ const LINK =
               class="flex items-center justify-end gap-3.5 max-sm:justify-start"
             >
               <template v-if="row.status === 'new'">
-                <button
-                  type="button"
-                  :class="ADD"
-                  :disabled="busy === row.domain"
-                  data-add
-                  @click="emit('add', row.domain)"
+                <AppCapabilityGate capability="project.write"
+                  ><button
+                    type="button"
+                    :class="ADD"
+                    :disabled="busy === row.domain"
+                    data-add
+                    @click="emit('add', row.domain)"
+                  >
+                    {{ t("research.competitors.addToBoard") }}
+                  </button></AppCapabilityGate
                 >
-                  {{ t("research.competitors.addToBoard") }}
-                </button>
-                <button
-                  type="button"
-                  :class="LINK"
-                  :disabled="busy === row.domain"
-                  data-decline
-                  @click="emit('decline', row.domain)"
+                <AppCapabilityGate capability="project.write"
+                  ><button
+                    type="button"
+                    :class="LINK"
+                    :disabled="busy === row.domain"
+                    data-decline
+                    @click="emit('decline', row.domain)"
+                  >
+                    {{ t("research.competitors.decline") }}
+                  </button></AppCapabilityGate
                 >
-                  {{ t("research.competitors.decline") }}
-                </button>
               </template>
               <NuxtLink
                 v-else-if="row.status === 'tracked'"

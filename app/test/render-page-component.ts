@@ -7,6 +7,7 @@ import * as auditResults from "../utils/audit-results";
 import * as detailFormat from "~~/shared/utils/detail-format";
 import * as googleIndex from "../utils/google-index";
 import * as lighthouse from "~~/shared/utils/lighthouse";
+import * as onpageLighthouse from "../utils/onpage-lighthouse";
 import * as prototypeFormat from "../utils/prototype-format";
 import * as sectionStateUtil from "../utils/section-state";
 import * as rhChart from "../utils/rh-chart";
@@ -22,6 +23,7 @@ const modules = {
   "~/utils/section-state": sectionStateUtil,
   "~/utils/audit-overview": auditOverview,
   "~/utils/audit-results": auditResults,
+  "~/utils/onpage-lighthouse": onpageLighthouse,
   "~/utils/kpi-select": kpiSelect,
   "~/utils/rh-chart": rhChart,
   "~~/shared/utils/rh-delta": rhDelta,

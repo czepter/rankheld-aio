@@ -11,6 +11,16 @@ import {
   type DeltaTranslate,
 } from "~~/shared/utils/rh-delta";
 
+/**
+ * Where a weekly point sits on the day axis: on the last day of its week, not
+ * the first, so the newest week reaches the end of the window instead of
+ * stopping a week short. A week that runs past the window ends on its last day.
+ */
+export const weekPlotDay = (weekStart: string, endDate: string) => {
+  const weekEnd = shiftIsoDay(weekStart, 6);
+  return weekEnd < endDate ? weekEnd : endDate;
+};
+
 export type SplitSegment = "brand" | "nonBrand";
 
 export type SegmentTotals = {

@@ -1,3 +1,4 @@
+import type { NuxtApp } from "#app";
 import { pages as prototypePages } from "~/data/pages";
 import { projects as prototypeProjects } from "~/data/projects";
 import { queries as prototypeQueries } from "~/data/queries";
@@ -13,6 +14,7 @@ import type {
 } from "~~/shared/types/sitemap";
 import { projectKeywordQueryId } from "~~/shared/utils/project-keyword-query-paths";
 import { projectSitemapCuid } from "~~/shared/utils/project-sitemap-paths";
+import type { ProjectRole } from "~~/shared/utils/project-capabilities";
 
 /** Mirrors ProjectSignals in server/services/projects/list.ts. */
 export type ProjectSignals = {
@@ -48,6 +50,10 @@ export type ProjectSummary = {
   /** Absent for a property with no OnPage rollup in the last 30 days. */
   signals?: ProjectSignals | null;
   card?: ProjectCardStats;
+  /** The caller's role. Sent only while `teams.enabled` is on. */
+  role?: ProjectRole;
+  /** The owner's name, sent together with `role`. */
+  ownerName?: string;
 };
 
 export type QueryRow = {
@@ -305,6 +311,36 @@ const hasPageCuid = <T extends { id?: string }>(
 ): page is T & { id: string } =>
   typeof page.id === "string" && page.id.length > 0;
 
+/**
+ * The one request for the project list, shared by everyone who reads it.
+ * Awaitable like `useAsyncData`; without the await a component still waits for
+ * it while rendering on the server.
+ */
+export function useProjectList() {
+  const fetchOptions = import.meta.server
+    ? { headers: useRequestHeaders(["cookie"]) }
+    : undefined;
+
+  return useAsyncData(
+    PROJECTS_DATA_KEY,
+    () => $fetch<{ projects: ProjectSummary[] }>("/api/projects", fetchOptions),
+    {
+      default: () => ({ projects: [] as ProjectSummary[] }),
+      /* Every locked control reads this list. Readers that start together,
+         on the server or in the browser, share the one request: the default
+         would cancel the first and send a new one for each further reader. */
+      dedupe: "defer" as const,
+      /* While rendering on the server a loaded key would be asked again, once
+         per reader, so there they read what the first one fetched. */
+      ...(import.meta.server && {
+        getCachedData: (key: string, nuxtApp: NuxtApp) =>
+          nuxtApp.payload.data[key] as
+            { projects: ProjectSummary[] } | undefined,
+      }),
+    },
+  );
+}
+
 export async function useProjectData(
   projectId?: string,
   filters?: MaybeRefOrGetter<ProjectDataFilters>,
@@ -396,13 +432,7 @@ export async function useProjectData(
     ? { headers: useRequestHeaders(["cookie"]) }
     : undefined;
 
-  const projectsResult = await useAsyncData(
-    PROJECTS_DATA_KEY,
-    () => $fetch<{ projects: ProjectSummary[] }>("/api/projects", fetchOptions),
-    {
-      default: () => ({ projects: [] }),
-    },
-  );
+  const projectsResult = await useProjectList();
 
   const projects = computed(() => projectsResult.data.value.projects);
   /* The feeds default to empty lists; only the status tells a failed or

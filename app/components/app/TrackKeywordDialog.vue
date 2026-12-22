@@ -133,66 +133,77 @@ function next() {
 </script>
 
 <template>
-  <Dialog v-model:open="open">
-    <DialogTrigger v-if="!hideTrigger" as-child>
-      <Button :variant="triggerVariant">{{
-        triggerLabel ?? $t("serp.rankings.addKeyword")
-      }}</Button>
-    </DialogTrigger>
-    <DialogContent class="max-h-[90dvh] max-w-md overflow-y-auto">
-      <DialogHeader>
-        <DialogTitle>{{ $t("serp.trackDialog.title") }}</DialogTitle>
-      </DialogHeader>
-      <textarea
-        v-model="keywordsInput"
-        rows="5"
-        :placeholder="$t('serp.trackDialog.keywordPlaceholder')"
-        :aria-label="$t('serp.trackDialog.keywordLabel')"
-        class="w-full rounded-sm border border-border bg-secondary px-3 py-2 text-sm"
-      />
-      <Select
-        :model-value="shownFrequency"
-        @update:model-value="
-          (v) => {
-            fetchFrequency = v as SerpFetchFrequency;
-          }
-        "
-      >
-        <SelectTrigger
-          class="w-full"
-          :aria-label="$t('serp.trackDialog.frequencyLabel')"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem
-            v-for="tier in SERP_FETCH_FREQUENCIES"
-            :key="tier"
-            :value="tier"
-          >
-            {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-      <AppSerpLocationPicker
-        v-model:location-code="locationCode"
-        v-model:language-code="languageCode"
-      />
-      <p v-if="errorMessage" role="alert" class="text-xs text-destructive">
-        {{ errorMessage }}
-      </p>
-      <AppAddKeywordsConfirm :add="add" block-note />
-      <DialogFooter v-if="paid.phase === 'closed'">
-        <Button variant="outline" @click="open = false">{{
-          $t("serp.trackDialog.cancel")
+  <!-- Around the dialog, so `open` and `defaultOpen` show nothing either. -->
+  <AppCapabilityGate
+    capability="project.spend"
+    :project-id="projectId"
+    :label="
+      hideTrigger || triggerVariant === 'link'
+        ? undefined
+        : (triggerLabel ?? $t('serp.rankings.addKeyword'))
+    "
+  >
+    <Dialog v-model:open="open">
+      <DialogTrigger v-if="!hideTrigger" as-child>
+        <Button :variant="triggerVariant">{{
+          triggerLabel ?? $t("serp.rankings.addKeyword")
         }}</Button>
-        <Button
-          :disabled="parsedKeywords.length === 0 || !!paid.blocked"
-          @click="next"
+      </DialogTrigger>
+      <DialogContent class="max-h-[90dvh] max-w-md overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{{ $t("serp.trackDialog.title") }}</DialogTitle>
+        </DialogHeader>
+        <textarea
+          v-model="keywordsInput"
+          rows="5"
+          :placeholder="$t('serp.trackDialog.keywordPlaceholder')"
+          :aria-label="$t('serp.trackDialog.keywordLabel')"
+          class="w-full rounded-sm border border-border bg-secondary px-3 py-2 text-sm"
+        />
+        <Select
+          :model-value="shownFrequency"
+          @update:model-value="
+            (v) => {
+              fetchFrequency = v as SerpFetchFrequency;
+            }
+          "
         >
-          {{ $t("cost.add.next") }}
-        </Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>
+          <SelectTrigger
+            class="w-full"
+            :aria-label="$t('serp.trackDialog.frequencyLabel')"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem
+              v-for="tier in SERP_FETCH_FREQUENCIES"
+              :key="tier"
+              :value="tier"
+            >
+              {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <AppSerpLocationPicker
+          v-model:location-code="locationCode"
+          v-model:language-code="languageCode"
+        />
+        <p v-if="errorMessage" role="alert" class="text-xs text-destructive">
+          {{ errorMessage }}
+        </p>
+        <AppAddKeywordsConfirm :add="add" block-note />
+        <DialogFooter v-if="paid.phase === 'closed'">
+          <Button variant="outline" @click="open = false">{{
+            $t("serp.trackDialog.cancel")
+          }}</Button>
+          <Button
+            :disabled="parsedKeywords.length === 0 || !!paid.blocked"
+            @click="next"
+          >
+            {{ $t("cost.add.next") }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </AppCapabilityGate>
 </template>

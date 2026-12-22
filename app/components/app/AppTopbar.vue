@@ -87,6 +87,8 @@ const pill = computed(() =>
       {{ initials }}
     </NuxtLink>
 
+    <AppReadOnlyChip />
+
     <span
       v-if="status"
       class="inline-flex h-8 min-w-0 items-center gap-2 rounded-md bg-raised px-2 text-[13.5px] whitespace-nowrap text-fg sm:px-3"

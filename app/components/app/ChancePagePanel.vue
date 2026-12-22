@@ -141,20 +141,27 @@ defineExpose({
 
     <div class="mt-5 flex flex-wrap items-center gap-2">
       <template v-if="untracked.length">
-        <AppTrackKeywordDialog
-          :project-id="projectId"
-          :initial-keywords="untracked"
-          :trigger-label="$t('chances.track')"
-          trigger-variant="secondary"
-          @tracked="refreshTracked()"
-        />
+        <AppCapabilityGate
+          capability="project.spend"
+          :label="$t('chances.track')"
+        >
+          <AppTrackKeywordDialog
+            :project-id="projectId"
+            :initial-keywords="untracked"
+            :trigger-label="$t('chances.track')"
+            trigger-variant="secondary"
+            @tracked="refreshTracked()"
+          />
+        </AppCapabilityGate>
         <span v-if="price.first.value" class="text-[12.5px] text-fg-2">{{
           price.first.value
         }}</span>
       </template>
-      <RhButton variant="secondary" @click="noteOpen = true">
-        {{ $t("chances.note") }}
-      </RhButton>
+      <AppCapabilityGate capability="project.write" :label="$t('chances.note')">
+        <RhButton variant="secondary" @click="noteOpen = true">
+          {{ $t("chances.note") }}
+        </RhButton>
+      </AppCapabilityGate>
     </div>
     <AppNoteCreateDialog
       v-model:open="noteOpen"

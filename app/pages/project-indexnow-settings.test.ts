@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { apiFailure, mountScreen, type Fetch } from "../test/analytics-screen";
+import {
+  apiFailure,
+  LockedGate,
+  mountScreen,
+  type Fetch,
+} from "../test/analytics-screen";
 
 const PAGE = "app/pages/project/[project]/settings/indexnow.vue";
 const LOG = "app/components/app/integrations/IndexNowLog.vue";
@@ -120,6 +125,18 @@ describe("IndexNow settings page", () => {
     expect(text).toContain("1 übersprungen");
     expect(text).toContain("Host nicht bestätigt");
     expect(text).toContain("Für www.example.com fehlt");
+  });
+
+  it("leaves a viewer no empty send fields", async () => {
+    const screen = await mountScreen(PAGE, {
+      fetch: async () => overview(),
+      components: { AppCapabilityGate: LockedGate },
+    });
+
+    expect(screen.has("textarea")).toBe(false);
+    expect(screen.has("div-segmented")).toBe(false);
+    expect(screen.text()).toContain("10");
+    expect(screen.text()).toContain("Nur Adressen von example.com");
   });
 
   it("says when the status could not be loaded", async () => {

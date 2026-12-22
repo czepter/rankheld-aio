@@ -311,6 +311,10 @@ async function setup(
     "~/utils/backlinks-view": view,
     "~~/shared/utils/money": money,
     "~/utils/rh-chart": chart,
+    /* Teams switched off: everything is allowed. */
+    "~/composables/useProjectCapabilities": {
+      useProjectCapabilities: () => ({ can: () => true }),
+    },
     "~/composables/useBacklinkExport": exportComposable,
     "~/composables/useBacklinkOverview": overviewComposable,
     "~/composables/useBacklinkTable": tableComposable,
@@ -829,7 +833,12 @@ describe("backlinks page", () => {
     await page.press("Gesamter Zeitraum");
 
     expect(page.posts("reopen")[0]!.body).toMatchObject({ fullHistory: true });
-    expect(findAll(page.root, (n) => n.tag === "rect")).not.toHaveLength(0);
+    expect(
+      findAll(
+        page.root,
+        (n) => n.tag === "path" && n.props.fill === "var(--orange)",
+      ),
+    ).not.toHaveLength(0);
     /* The amount paid for this search stays in the head. */
     expect(page.text()).toContain("Gerade geladen · 0,05 $");
   });

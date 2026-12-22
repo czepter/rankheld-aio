@@ -126,15 +126,17 @@ const deletedData = [
             Entfernt alle Daten dieses Projekts endgültig.
           </p>
         </div>
-        <Button
-          type="button"
-          class="bg-red-bg text-red shadow-none hover:bg-red-bg/70"
-          data-delete-project
-          @click="openDeleteDialog"
-        >
-          <Icon name="lucide:trash-2" class="size-4" aria-hidden="true" />
-          Projekt löschen
-        </Button>
+        <AppCapabilityGate capability="project.delete" label="Projekt löschen">
+          <Button
+            type="button"
+            class="bg-red-bg text-red shadow-none hover:bg-red-bg/70"
+            data-delete-project
+            @click="openDeleteDialog"
+          >
+            <Icon name="lucide:trash-2" class="size-4" aria-hidden="true" />
+            Projekt löschen
+          </Button>
+        </AppCapabilityGate>
       </div>
     </RhCard>
 

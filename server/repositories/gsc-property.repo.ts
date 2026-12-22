@@ -147,6 +147,7 @@ export type GscAuthExpiredNotificationContextRow = {
   ownerEmail: string;
   ownerName: string;
   ownerLocale: string | null;
+  mailsEnabled: boolean;
   gscConnectionId: number;
   googleAccountEmail: string;
   connectionUpdatedAt: Date;
@@ -175,6 +176,7 @@ export async function findAuthExpiredNotificationContext(
       ownerEmail: user.email,
       ownerName: user.name,
       ownerLocale: user.locale,
+      mailsEnabled: projects.mailsEnabled,
       gscConnectionId: gscConnections.id,
       googleAccountEmail: gscConnections.googleAccountEmail,
       connectionUpdatedAt: gscConnections.updatedAt,
