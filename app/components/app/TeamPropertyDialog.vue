@@ -108,7 +108,7 @@ async function submit() {
         <li v-for="project in candidates" :key="project.id">
           <label
             :for="`${id}-${project.id}`"
-            class="flex min-h-11 cursor-pointer items-center gap-3 py-2"
+            class="flex min-h-11 cursor-pointer items-center gap-3 px-1 py-2"
           >
             <Checkbox
               :id="`${id}-${project.id}`"

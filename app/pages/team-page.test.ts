@@ -163,6 +163,7 @@ async function mountTeam(
   {
     answer = () => ({}),
     status,
+    gone,
     enabled = true,
     properties = [{ cuid: "p1", name: "Eins", domain: "https://eins.de/" }],
     alone = false,
@@ -170,6 +171,8 @@ async function mountTeam(
     answer?: (call: Call) => unknown;
     /** The status the team is refused with. */
     status?: number;
+    /** The status the team starts to be refused with later on. */
+    gone?: () => number;
     enabled?: boolean;
     properties?: { cuid: string; name: string; domain: string }[];
     alone?: boolean;
@@ -191,7 +194,7 @@ async function mountTeam(
       const call = { url, method: options.method ?? "GET", body: options.body };
       calls.push(call);
       if (call.method === "GET") {
-        if (status) throw refusal(status);
+        if (status || gone?.()) throw refusal(status || gone!());
         if (url === BASE) return { team };
         if (url === `${BASE}/members`) {
           return {
@@ -273,13 +276,14 @@ async function mountTeam(
     select,
   };
   const toast = { success: vi.fn(), error: vi.fn() };
+  const hookOnce = vi.fn();
   const navigateTo = vi.fn(async () => {});
   const globals = {
     definePageMeta: () => {},
     useRoute: () => ({ params: { team: "t" }, query: {} }),
     useLocalePath: () => (to: string) => to,
     useI18n: () => ({ t: germanT, locale: vue.ref("de") }),
-    useNuxtApp: () => ({ $toast: toast }),
+    useNuxtApp: () => ({ $toast: toast, hooks: { hookOnce } }),
     useRequestHeaders: () => ({}),
     useId: () => "id",
     useAsyncData,
@@ -371,6 +375,7 @@ async function mountTeam(
     calls,
     thrown,
     toast,
+    hookOnce,
     navigateTo,
     select,
     text: () => textOf(root),
@@ -554,6 +559,24 @@ describe("team page", () => {
     );
   });
 
+  it("keeps the focus on the page when the team is gone meanwhile", async () => {
+    let status = 0;
+    const page = await mountTeam("viewer", {
+      gone: () => status,
+      answer: () => {
+        status = 404;
+        throw refusal(404, { code: "team_not_found" });
+      },
+    });
+    const [heading] = findAll(page.root, (node) => node.tag === "h1");
+    const focus = vi.fn();
+    Object.assign(heading!, { focus });
+    await page.press("Team verlassen");
+    await page.confirm("Team verlassen");
+    expect(page.text()).toContain("Dieses Team gibt es nicht oder du hast");
+    expect(focus).toHaveBeenCalled();
+  });
+
   it("changes a role", async () => {
     const page = await mountTeam("owner");
     const select = findAll(
@@ -642,6 +665,15 @@ describe("team page", () => {
       expect(writes(page.calls)).toEqual([{ url, method, body: undefined }]);
       expect(page.select).toHaveBeenCalledWith(null);
       expect(page.navigateTo).toHaveBeenCalledWith("/dashboard");
+
+      /* The focus goes to the title of the page that follows. */
+      const next = { tabIndex: 0, focus: vi.fn() };
+      vi.stubGlobal("document", { querySelector: () => next });
+      const [hook, focusTitle] = page.hookOnce.mock.calls[0]!;
+      expect(hook).toBe("page:finish");
+      await (focusTitle as () => Promise<void>)();
+      expect(next).toMatchObject({ tabIndex: -1 });
+      expect(next.focus).toHaveBeenCalled();
     },
   );
 

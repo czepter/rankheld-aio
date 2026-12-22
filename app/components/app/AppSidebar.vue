@@ -367,7 +367,10 @@ const itemClass = (active: boolean, nested = false) => [
           v-for="item in rootNav"
           :key="item.to"
           :to="item.to"
-          :class="itemClass(isActive(item.to, item.exact))"
+          :class="[
+            itemClass(isActive(item.to, item.exact)),
+            teams.length && 'max-md:flex max-md:min-h-11 max-md:items-center',
+          ]"
           @click="emit('navigate')"
         >
           {{ item.label }}

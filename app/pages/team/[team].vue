@@ -25,7 +25,8 @@ definePageMeta({ middleware: "auth", layout: "app", title: "teams.title" });
 const route = useRoute();
 const localePath = useLocalePath();
 const { t } = useI18n();
-const { $toast } = useNuxtApp();
+const nuxtApp = useNuxtApp();
+const { $toast } = nuxtApp;
 const teamCuid = route.params.team as string;
 const base = `/api/teams/${encodeURIComponent(teamCuid)}`;
 const id = useId();
@@ -224,6 +225,14 @@ async function leaveBehind(message: string) {
   question.value = null;
   if (selected.value?.cuid === teamCuid) teamList.select(null);
   $toast.success(message);
+  /* The button that was pressed goes with the page. */
+  nuxtApp.hooks.hookOnce("page:finish", async () => {
+    await nextTick();
+    const title = document.querySelector<HTMLElement>("main h1");
+    if (!title) return;
+    title.tabIndex = -1;
+    title.focus();
+  });
   await navigateTo(localePath("/dashboard"));
   await Promise.all([teamList.refresh(), refreshNuxtData(PROJECTS_DATA_KEY)]);
 }
@@ -279,6 +288,10 @@ async function confirm() {
       question.value = null;
       $toast.error(errorText(failure));
       await refreshAll();
+      /* What the question was about may be gone, and the whole team with it. */
+      await nextTick();
+      const active = document.activeElement;
+      if (!active || active === document.body) heading.value?.focus();
     } else {
       dialogError.value = errorText(failure);
     }
