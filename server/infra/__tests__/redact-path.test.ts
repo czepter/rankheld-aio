@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { redactPath } from "../redact-path";
+import { redactError, redactPath } from "../redact-path";
 
 describe("redactPath", () => {
   it.each([
@@ -27,5 +27,58 @@ describe("redactPath", () => {
     ],
   ])("%s -> %s", (path, expected) => {
     expect(redactPath(path)).toBe(expected);
+  });
+});
+
+describe("redactError", () => {
+  const TOKEN = "tok_ABC-123_xyz";
+
+  function nuxt404(path: string) {
+    const error = Object.assign(new Error(`Page not found: ${path}`), {
+      statusCode: 404,
+      statusMessage: `Page not found: ${path}`,
+      data: { path, nested: { url: `https://x.example${path}?a=1` } },
+    });
+    error.stack = `Error: Page not found: ${path}\n    at render (file.js:1:1)`;
+    return error;
+  }
+
+  it.each([
+    `/de/invite/${TOKEN}`,
+    `/invite/${TOKEN}/x`,
+    `/api/invitations/${TOKEN}/x`,
+  ])("removes the token from every field of %s", (path) => {
+    const original = nuxt404(path);
+    const safe = redactError(original) as ReturnType<typeof nuxt404>;
+
+    expect(
+      JSON.stringify({ ...safe, m: safe.message, s: safe.stack }),
+    ).not.toContain(TOKEN);
+    expect(safe.message).toContain("[token]");
+    expect(safe.statusMessage).toContain("[token]");
+    expect(safe.data.path).toContain("[token]");
+    expect(safe.data.nested.url).toContain("[token]");
+    expect(safe.statusCode).toBe(404);
+    expect(safe).toBeInstanceOf(Error);
+  });
+
+  it("leaves the original error alone", () => {
+    const original = nuxt404(`/invite/${TOKEN}/x`);
+    redactError(original);
+    expect(original.message).toContain(TOKEN);
+    expect(original.data.path).toContain(TOKEN);
+  });
+
+  it("follows cause and leaves other errors unchanged", () => {
+    const wrapped = new Error("outer", {
+      cause: nuxt404(`/invite/${TOKEN}/x`),
+    });
+    const safe = redactError(wrapped) as Error & { cause: Error };
+    expect(safe.cause.message).not.toContain(TOKEN);
+
+    const plain = new Error("boom");
+    expect((redactError(plain) as Error).message).toBe("boom");
+    expect(redactError("/invite/abc")).toBe("/invite/[token]");
+    expect(redactError(undefined)).toBeUndefined();
   });
 });

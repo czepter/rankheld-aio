@@ -72,3 +72,15 @@ describe("project settings: own profiles", () => {
     expect(germanT("ownProfiles.invalid")).toBe("Das ist keine Profiladresse.");
   });
 });
+
+describe("project settings: business name for a reader", () => {
+  it("says that loading failed instead of 'not set'", () => {
+    expect(page).toContain("error: businessNameError");
+    expect(page).toMatch(
+      /businessNameError\s*\?\s*t\("serpBlocks\.businessName\.loadFailed"\)\s*:\s*businessNameInput \|\| t\("access\.notSet"\)/,
+    );
+    expect(germanT("serpBlocks.businessName.loadFailed")).toBe(
+      "Konnte nicht geladen werden.",
+    );
+  });
+});

@@ -14,3 +14,45 @@ const INVITATION_PATH = new RegExp(
 export function redactPath(text: string): string {
   return text.replace(INVITATION_PATH, "$1[token]");
 }
+
+const MAX_DEPTH = 4;
+
+function redactValue(value: unknown, depth: number): unknown {
+  if (typeof value === "string") return redactPath(value);
+  if (depth >= MAX_DEPTH || value === null || typeof value !== "object") {
+    return value;
+  }
+  if (Array.isArray(value)) return value.map((v) => redactValue(v, depth + 1));
+  const proto = Object.getPrototypeOf(value) as unknown;
+  if (proto !== Object.prototype && proto !== null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, v]) => [key, redactValue(v, depth + 1)]),
+  );
+}
+
+/**
+ * A copy of an error that is safe to log: the original stays untouched, so the
+ * response Nuxt renders from it is not changed.
+ *
+ * Nuxt's 404 for an address no page matches carries that address in
+ * `message`, `statusMessage`, `stack` and `data.path`, and the request log
+ * line redacts only its own `path` field. Strings are redacted wherever they
+ * sit in the error, in `cause` and in plain objects up to four levels deep.
+ */
+export function redactError(error: unknown, depth = 0): unknown {
+  if (!(error instanceof Error)) return redactValue(error, depth);
+
+  const copy = Object.create(Object.getPrototypeOf(error)) as Error;
+  for (const key of Reflect.ownKeys(error)) {
+    const descriptor = Object.getOwnPropertyDescriptor(error, key);
+    if (!descriptor) continue;
+    if ("value" in descriptor) {
+      descriptor.value =
+        key === "cause" && depth < MAX_DEPTH
+          ? redactError(descriptor.value, depth + 1)
+          : redactValue(descriptor.value, 1);
+    }
+    Object.defineProperty(copy, key, descriptor);
+  }
+  return copy;
+}

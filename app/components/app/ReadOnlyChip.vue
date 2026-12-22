@@ -11,10 +11,14 @@ const { role, ownerName, projectName } = useProjectCapabilities();
     <PopoverTrigger as-child>
       <button
         type="button"
-        class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-blue/15 px-2.5 text-[12.5px] whitespace-nowrap text-blue-ink"
+        class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-blue/15 px-2.5 text-[12.5px] whitespace-nowrap text-fg"
         data-read-only-chip
       >
-        <Icon name="lucide:eye" class="size-3.5" aria-hidden="true" />
+        <Icon
+          name="lucide:eye"
+          class="size-3.5 text-blue-ink"
+          aria-hidden="true"
+        />
         {{ t("access.readOnlyChip") }}
       </button>
     </PopoverTrigger>

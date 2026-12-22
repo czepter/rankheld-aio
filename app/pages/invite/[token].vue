@@ -420,7 +420,7 @@ const maskedInvite = computed(
               {{ t(`access.role.${invitation.role}`) }}
             </dd>
           </dl>
-          <p class="mt-1 text-[13px] text-fg-3">
+          <p class="mt-1 text-[13px] text-fg-2">
             {{ t(`members.rolesText.${invitation.role}`) }}
           </p>
         </div>
@@ -502,11 +502,11 @@ const maskedInvite = computed(
             <p
               v-if="view === 'signUp'"
               :id="`${id}-password-hint`"
-              class="text-[13px] text-fg-3"
+              class="text-[13px] text-fg-2"
             >
               {{ t("invite.passwordHint") }}
             </p>
-            <p v-else :id="`${id}-forgot`" class="text-[13px] text-fg-3">
+            <p v-else :id="`${id}-forgot`" class="text-[13px] text-fg-2">
               {{ t("invite.forgotReturn") }}
             </p>
           </div>
