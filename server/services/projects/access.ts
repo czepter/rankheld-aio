@@ -19,7 +19,9 @@ import type { Actor, SystemContext } from "#server/services/context";
  * person's membership together (`projectRepo.findAccessByCuid`), on every
  * request and never cached, so access ends with the commit that removes a
  * member. The owner is `projects.user_id`; everyone else needs a row in
- * `project_members`. What a role may do is the table in shared/utils/project-capabilities.ts.
+ * `project_members`, or in `team_members` of the project's team (ADR-013); of
+ * the two the higher role counts. What a role may do is the table in
+ * shared/utils/project-capabilities.ts.
  *
  * For a system actor (`asSystem(...)`, see server/services/context.ts —
  * BullMQ workers and other unauthenticated call paths), the project is
