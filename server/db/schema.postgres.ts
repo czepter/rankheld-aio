@@ -219,6 +219,27 @@ export const workerTaskEvents = pgTable(
 );
 
 // Projects
+/**
+ * A named group of people (ADR-013). A team does not own anything: it is a
+ * second source of roles for the properties put into it (`projects.team_id`).
+ * `userId` is the owner of the team, who has no row in `team_members`. Deleted
+ * with the owner's account, see migration 0107.
+ */
+export const teams = pgTable(
+  "teams",
+  {
+    ...idColumns("teams"),
+    name: text("name").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    ...timestamps,
+  },
+  (table) => ({
+    userIdx: index("teams_user_idx").on(table.userId),
+  }),
+);
+
 export const projects = pgTable(
   "projects",
   {
@@ -226,6 +247,13 @@ export const projects = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id),
+    /**
+     * The team whose members also reach this project (ADR-013), at most one.
+     * Null for a project in no team, and again after a change of owner.
+     */
+    teamId: bigint("team_id", { mode: "number" }).references(() => teams.id, {
+      onDelete: "set null",
+    }),
     name: text("name").notNull(),
     rootUrl: text("root_url").notNull(),
     /**
@@ -275,6 +303,7 @@ export const projects = pgTable(
     // listByUserAfterId, lets the planner satisfy `WHERE user_id = ? AND id
     // > ?  ORDER BY id` directly from the index.
     userIdIdx: index("projects_user_id_idx").on(table.userId, table.id),
+    teamIdIdx: index("projects_team_idx").on(table.teamId),
   }),
 );
 
@@ -350,6 +379,75 @@ export const projectInvitations = pgTable(
     ),
     roleCheck: check(
       "project_invitations_role_check",
+      sql`${table.role} IN ('editor', 'viewer')`,
+    ),
+  }),
+);
+
+/**
+ * People in a team besides its owner (ADR-013). Same two roles as
+ * `project_members`; they apply to every property in the team.
+ */
+export const teamMembers = pgTable(
+  "team_members",
+  {
+    ...idColumns("team_members"),
+    teamId: bigint("team_id", { mode: "number" })
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").$type<"editor" | "viewer">().notNull(),
+    /** Null once the inviting person's account is gone. */
+    invitedBy: text("invited_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    teamUserUnique: uniqueIndex("team_members_team_user_unique").on(
+      table.teamId,
+      table.userId,
+    ),
+    userIdx: index("team_members_user_idx").on(table.userId),
+    roleCheck: check(
+      "team_members_role_check",
+      sql`${table.role} IN ('editor', 'viewer')`,
+    ),
+  }),
+);
+
+/** An invitation to a team, built and ruled like `projectInvitations`. */
+export const teamInvitations = pgTable(
+  "team_invitations",
+  {
+    ...idColumns("team_invitations"),
+    teamId: bigint("team_id", { mode: "number" })
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role").$type<"editor" | "viewer">().notNull(),
+    tokenSha256: text("token_sha256").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /** Null once the inviting person's account is gone. */
+    invitedBy: text("invited_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    tokenUnique: uniqueIndex("team_invitations_token_sha256_unique").on(
+      table.tokenSha256,
+    ),
+    teamIdx: index("team_invitations_team_idx").on(
+      table.teamId,
+      table.createdAt,
+    ),
+    roleCheck: check(
+      "team_invitations_role_check",
       sql`${table.role} IN ('editor', 'viewer')`,
     ),
   }),
