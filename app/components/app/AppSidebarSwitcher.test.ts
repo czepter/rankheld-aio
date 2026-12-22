@@ -126,6 +126,16 @@ describe("AppSidebar property switcher", () => {
     ]);
   });
 
+  it("does not fade the current property, although it is not a link", async () => {
+    const root = await render([project("a"), project("b")]);
+    const [current] = findAll(
+      root,
+      (node) => node.props["aria-current"] === "page",
+    );
+
+    expect(current!.props.class).toContain("data-[disabled]:opacity-100");
+  });
+
   it("stays one list while teams are off", async () => {
     const root = await render([project("a"), project("b")]);
 

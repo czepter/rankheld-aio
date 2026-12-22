@@ -43,7 +43,7 @@ async function toggle(next: boolean) {
 <template>
   <RhCard v-if="known" data-project-mails>
     <div class="flex items-center gap-4">
-      <div class="min-w-0 flex-1">
+      <div class="min-w-0 flex-1 wrap-anywhere">
         <h3
           class="flex flex-wrap items-center gap-2 text-[15px] font-medium text-fg"
         >
@@ -64,7 +64,8 @@ async function toggle(next: boolean) {
       <label class="-m-3 flex shrink-0 cursor-pointer items-center p-3">
         <Switch
           :model-value="enabled"
-          :disabled="saving"
+          :aria-disabled="saving || undefined"
+          class="aria-disabled:opacity-50"
           :aria-label="t('members.mails.title', { property })"
           @update:model-value="toggle"
         />

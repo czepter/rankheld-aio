@@ -106,6 +106,7 @@ const STUBS: Record<string, unknown> = {
           "aria-checked": String(props.modelValue),
           "aria-label": attrs["aria-label"],
           disabled: props.disabled,
+          "aria-disabled": attrs["aria-disabled"],
           onClick: () => emit("update:modelValue", !props.modelValue),
         }),
   }),
@@ -244,6 +245,12 @@ async function mountMembers(
     vi.stubGlobal(name, globals[name]);
   }
   vi.stubGlobal("$fetch", $fetch);
+  /* The page puts the focus back after a request; tests that care stub their
+     own. */
+  if (!("document" in globalThis)) {
+    vi.stubGlobal("document", { querySelector: () => null });
+    vi.stubGlobal("CSS", { escape: (value: string) => value });
+  }
 
   const shared = {
     "~/utils/analytics-ui": { apiError },
@@ -402,6 +409,17 @@ describe("settings/members", () => {
       expect(page.text()).toContain("Niemand sonst bekommt Mails.");
     });
 
+    it("stays focusable while it saves", async () => {
+      const page = await mountMembers("owner", (call) =>
+        call.method === "PUT" ? new Promise(() => {}) : { enabled: true },
+      );
+
+      await page.fire(page.mailSwitch()!, "onClick");
+
+      expect(page.mailSwitch()?.props.disabled).toBeFalsy();
+      expect(page.mailSwitch()?.props["aria-disabled"]).toBe(true);
+    });
+
     it("stays as it was and says so when saving fails", async () => {
       const page = await mountMembers("owner", (call) => {
         if (call.method === "PUT") throw new Error("down");
@@ -413,6 +431,58 @@ describe("settings/members", () => {
       expect(page.toast.error).toHaveBeenCalledWith("Das hat nicht geklappt.");
       expect(page.mailSwitch()?.props["aria-checked"]).toBe("true");
     });
+  });
+
+  describe("focus after a request", () => {
+    /* The browser drops it on the page when the control is disabled or gone. */
+    function lostFocus() {
+      const body = {};
+      const selectors: string[] = [];
+      const focus = vi.fn();
+      vi.stubGlobal("document", {
+        body,
+        activeElement: body,
+        querySelector: (selector: string) => {
+          selectors.push(selector);
+          return { focus };
+        },
+      });
+      vi.stubGlobal("CSS", { escape: (value: string) => value });
+      return { selectors, focus };
+    }
+
+    it("goes back to the role that was changed", async () => {
+      const { selectors, focus } = lostFocus();
+      const page = await mountMembers("owner");
+      const [select] = findAll(
+        page.root,
+        (node) => node.props["onUpdate:modelValue"] !== undefined,
+      );
+
+      await page.fire(select!, "onUpdate:modelValue", "viewer");
+
+      expect(selectors).toEqual(['[data-member-role="m-Ben"]']);
+      expect(focus).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["sent", "failed"])(
+      "goes back to the resend button (mail %s)",
+      async (mail) => {
+        const { selectors, focus } = lostFocus();
+        const page = await mountMembers("owner", () => ({
+          invitation: { expiresAt: "2026-12-28T12:00:00.000Z" },
+          link: "https://app.test/invite/again",
+          mail,
+        }));
+
+        await page.press("Erneut senden");
+
+        expect(selectors).toEqual([
+          '[data-invitation-resend="jana@example.com"]',
+        ]);
+        expect(focus).toHaveBeenCalledTimes(1);
+      },
+    );
   });
 
   it("removes only after the question, which lists what happens", async () => {
