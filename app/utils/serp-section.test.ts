@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { CompetitorBoard } from "~~/server/services/serp/competitor-board";
 import type {
+  SerpComparisonDeltas,
+  SerpLatestDayBreakdown,
   SerpTrendPoint,
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
@@ -12,6 +14,7 @@ import {
   isoWeekNumber,
   keywordView,
   rollingVolatility,
+  serpDayKpis,
   serpExtraKpis,
   serpFeatureRows,
   serpMovers,
@@ -248,70 +251,128 @@ describe("visibility lines", () => {
   });
 });
 
+const noDeltas: SerpComparisonDeltas = {
+  rankingCountDelta: null,
+  avgPositionDelta: null,
+  visibilityScoreDelta: null,
+  latestVisibilityDelta: null,
+  latestAvgPositionDelta: null,
+  top1Delta: null,
+  top3Delta: null,
+  top10Delta: null,
+  pagesTop10Delta: null,
+};
+
+const latestDay: SerpLatestDayBreakdown = {
+  measuredOn: "2026-11-30",
+  rankBuckets: {
+    top1: 4,
+    top2to3: 1,
+    top4to10: 5,
+    top11to20: 3,
+    top21to50: 2,
+    top51to100: 1,
+    unranked: 6,
+  },
+  featureCounts: {},
+};
+
 describe("SERP KPI strip", () => {
   const trend = [
     day("2026-11-10", 40, { top1: 1, top3: 3, top10: 6, pagesTop10: 3 }),
     day("2026-11-28", 20, { top1: 4, top3: 5, top10: 10, pagesTop10: 3 }),
-    gap("2026-11-30", 20),
+    /* A position, but no counts: each figure has its own newest day. */
+    { ...gap("2026-11-30", 19), avgPosition: 14.1 },
   ];
   const board = boardOf(["a.example"], ["2026-11-28"]);
+  const deltas: SerpComparisonDeltas = {
+    ...noDeltas,
+    /* The period averages are another figure and stay out of the strip. */
+    avgPositionDelta: 5,
+    latestAvgPositionDelta: -2.6,
+    top1Delta: 0,
+    top3Delta: 3,
+    top10Delta: -7,
+    pagesTop10Delta: 2,
+  };
   const strip = (input: Partial<Parameters<typeof serpStrip>[1]> = {}) =>
     serpStrip(t, {
       trendState: "ready",
       trend,
+      latestDay,
+      deltas,
       boardState: "ready",
       board,
       ...input,
     });
 
-  it("shows four counts and the board's visibility", () => {
+  it("shows keywords, visibility, position, top 3 and top 10", () => {
     expect(
-      strip().map((kpi) => [kpi.label, kpi.value, kpi.unit, kpi.change]),
+      strip().map((kpi) => [
+        kpi.label,
+        kpi.value,
+        kpi.unit,
+        kpi.change,
+        kpi.tone,
+      ]),
     ).toEqual([
-      ["Keywords Top 1", "4", undefined, "+3"],
-      ["Keywords Top 3", "5", undefined, "+2"],
-      ["Keywords Top 10", "10", undefined, "+4"],
-      ["Seiten in Top 10", "3", undefined, "±0"],
-      ["Sichtbarkeit", "23,8", "%", "+1,9 Punkte"],
-    ]);
-    expect(strip()[4]).toMatchObject({
-      tone: "better",
-      meter: 23.84,
-    });
-  });
-
-  it("divides the meters by the keywords measured that same day", () => {
-    expect(strip().map((kpi) => kpi.meter ?? null)).toEqual([
-      20,
-      25,
-      50,
-      null,
-      23.84,
+      ["Keywords", "20", undefined, null, "neutral"],
+      ["Sichtbarkeit", "23,8", "%", "+1,9 Punkte", "better"],
+      ["Ø Position", "14,1", undefined, "2,6 besser", "better"],
+      ["Top 3", "5", undefined, "+3", "better"],
+      ["Top 10", "10", undefined, "−7", "worse"],
     ]);
   });
 
-  it("draws a sparkline for pages only, keeping the gap day empty", () => {
-    const withGap = [
-      day("2026-11-10", 40, { pagesTop10: 3 }),
-      gap("2026-11-11", 40),
-      day("2026-11-12", 40, { pagesTop10: 5 }),
-    ];
-    const kpis = strip({ trend: withGap });
-    expect(kpis[3]!.spark).toEqual([3, null, 5]);
-    expect(kpis.filter((kpi) => kpi.spark).map((kpi) => kpi.key)).toEqual([
-      "pagesTop10",
-    ]);
+  it("calls a higher position worse", () => {
+    expect(
+      strip({ deltas: { ...deltas, latestAvgPositionDelta: 1.2 } })[2],
+    ).toMatchObject({ change: "1,2 schlechter", tone: "worse" });
   });
 
-  it("gives visibility no change without a comparison", () => {
+  it("keeps the values and writes no change without a comparison", () => {
     const uncompared = boardOf([], ["2026-11-28"]);
     uncompared.ranking = [
       boardRow("own.example", true, { visibilityDelta: null }),
     ];
-    const kpi = strip({ board: uncompared })[4]!;
-    expect(kpi.change).toBeNull();
-    expect(kpi.note).toBeUndefined();
-    expect(kpi.value).toBe("23,8");
+    const kpis = strip({ deltas: noDeltas, board: uncompared });
+
+    expect(kpis.map((kpi) => kpi.value)).toEqual([
+      "20",
+      "23,8",
+      "14,1",
+      "5",
+      "10",
+    ]);
+    expect(kpis.map((kpi) => [kpi.change, kpi.tone])).toEqual(
+      Array(5).fill([null, "neutral"]),
+    );
+    expect(kpis.map((kpi) => kpi.note)).toEqual(Array(5).fill(undefined));
+  });
+
+  it("draws meters for the shares and a line for the position", () => {
+    const kpis = strip();
+    expect(kpis.map((kpi) => kpi.meter ?? null)).toEqual([
+      null,
+      23.84,
+      null,
+      25,
+      50,
+    ]);
+    expect(kpis[2]).toMatchObject({
+      spark: expect.arrayContaining([8, 14.1]),
+      sparkInverted: true,
+    });
+    expect(kpis.filter((kpi) => kpi.spark).map((kpi) => kpi.key)).toEqual([
+      "averagePosition",
+    ]);
+  });
+
+  it("explains the visibility behind the info button", () => {
+    expect(strip()[1]).toMatchObject({
+      info: de.serp.overview.visibilityInfo,
+      infoLabel: "Erklärung zu Sichtbarkeit",
+    });
   });
 
   it("shows no visibility of zero for a period without a measurement", () => {
@@ -324,7 +385,7 @@ describe("SERP KPI strip", () => {
     const noOwnRow = boardOf([], ["2026-11-28"], { ranking: [] });
 
     for (const source of [unmeasured, noOwnRow]) {
-      const kpi = strip({ board: source })[4]!;
+      const kpi = strip({ board: source })[1]!;
       expect(kpi).toMatchObject({
         value: "—",
         change: null,
@@ -340,21 +401,43 @@ describe("SERP KPI strip", () => {
       ["loading", "Lädt …"],
       ["failed", "Konnte nicht geladen werden."],
     ] as const) {
-      for (const kpi of strip({
-        trendState: state,
-        trend: [],
-        boardState: state,
-        board: null,
-      })) {
+      const input = { trendState: state, boardState: state, board: null };
+      for (const kpi of [
+        ...strip(input),
+        ...serpDayKpis(t, state, trend, deltas),
+      ]) {
         expect(kpi).toMatchObject({ value: "—", change: null, note });
         expect(kpi.meter).toBeUndefined();
       }
     }
     const empty = strip({ trend: [gap("2026-11-30", 20)] });
-    expect(empty.slice(0, 4).map((kpi) => kpi.note)).toEqual(
-      Array(4).fill("Keine Daten."),
+    /* Every tracked keyword counts, as on the shared page. */
+    expect(empty[0]).toMatchObject({ value: "22", change: null });
+    expect(empty.slice(3).map((kpi) => [kpi.value, kpi.note])).toEqual(
+      Array(2).fill(["—", "Keine Daten."]),
     );
-    expect(empty[4]!.value).toBe("23,8");
+    expect(empty[1]!.value).toBe("23,8");
+  });
+
+  it("leads the second strip with top 1 and the pages in the top 10", () => {
+    const withGap = [
+      day("2026-11-10", 40, { pagesTop10: 3 }),
+      gap("2026-11-11", 40),
+      day("2026-11-12", 40, { top1: 4, pagesTop10: 5 }),
+    ];
+    const rows = serpDayKpis(t, "ready", withGap, deltas);
+
+    expect(
+      rows.map((kpi) => [kpi.label, kpi.value, kpi.change, kpi.tone]),
+    ).toEqual([
+      ["Keywords Top 1", "4", "±0", "neutral"],
+      ["Seiten in Top 10", "5", "+2", "better"],
+    ]);
+    expect(rows[0]!.meter).toBe(10);
+    expect(rows[1]!.spark).toEqual([3, null, 5]);
+    expect(
+      serpDayKpis(t, "ready", withGap, noDeltas).map((kpi) => kpi.change),
+    ).toEqual([null, null]);
   });
 
   it("picks the baseline the change was computed from", () => {
@@ -513,14 +596,9 @@ describe("further figures", () => {
     change: key === "moved" ? "3 gestiegen, 1 gefallen" : "—",
     caption: key === "avg" ? "5 von 7" : undefined,
   }));
-  const deltas = {
-    rankingCountDelta: 0,
-    avgPositionDelta: -0.84,
-    visibilityScoreDelta: null,
-    latestVisibilityDelta: null,
-  };
+  const deltas = { ...noDeltas, rankingCountDelta: 0 };
 
-  it("keeps five figures with only the changes that exist", () => {
+  it("keeps four figures with only the changes that exist", () => {
     expect(
       serpExtraKpis(t, cards, deltas).map((kpi) => [
         kpi.key,
@@ -529,7 +607,6 @@ describe("further figures", () => {
       ]),
     ).toEqual([
       ["ranking", "±0", "neutral"],
-      ["avg", "0,8 besser", "better"],
       ["pagesTop3", null, "neutral"],
       ["volatility", null, "neutral"],
       ["moved", "3 gestiegen, 1 gefallen", "neutral"],
@@ -579,14 +656,13 @@ describe("further figures", () => {
     expect(moved.spark).toBeUndefined();
     expect(rows.map((kpi) => kpi.key)).toEqual([
       "ranking",
-      "avg",
       "pagesTop3",
       "volatility",
       "moved",
     ]);
   });
 
-  it("draws ranking, position (inverted), pages and the rolling volatility", () => {
+  it("draws ranking, pages and the rolling volatility", () => {
     const trend = [
       day("2026-11-10", 10, { rankingCount: 8, avgPosition: 9.5 }),
       gap("2026-11-11", 10),
@@ -595,11 +671,6 @@ describe("further figures", () => {
     const rows = serpExtraKpis(t, cards, deltas, trend);
     const row = (key: string) => rows.find((kpi) => kpi.key === key)!;
     expect(row("ranking").spark).toEqual([8, null, 9]);
-    expect(row("avg")).toMatchObject({
-      /* The average has no gap of its own: it is a mean of the ranked ones. */
-      spark: [9.5, 8, null],
-      sparkInverted: true,
-    });
     expect(row("pagesTop3").spark).toEqual([2, null, 2]);
     expect(row("pagesTop3").sparkInverted).toBe(false);
     expect(row("volatility")).toMatchObject({
@@ -610,23 +681,24 @@ describe("further figures", () => {
   });
 
   it("writes the tiles' decimals with a comma and leaves the rest", () => {
-    const values = ["12", "18.8", "—", "7", "9"];
+    const values = ["12", "18.8", "—", "7"];
     const rows = serpExtraKpis(
       t,
-      cards.slice(1).map((card, n) => ({ ...card, value: values[n]! })),
+      ["ranking", "pagesTop3", "volatility", "moved"].map((key, n) => ({
+        ...cards.find((card) => card.key === key)!,
+        value: values[n]!,
+      })),
       deltas,
     );
-    expect(rows.map((row) => row.value)).toEqual(["12", "18,8", "—", "7", "9"]);
+    expect(rows.map((row) => row.value)).toEqual(["12", "18,8", "—", "7"]);
   });
 
   it("invents no change and prints no dash for a missing one", () => {
     const rows = serpExtraKpis(t, cards, {
       ...deltas,
       rankingCountDelta: null,
-      avgPositionDelta: null,
     });
     expect(rows.map((row) => row.change)).toEqual([
-      null,
       null,
       null,
       null,

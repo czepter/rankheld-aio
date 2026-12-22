@@ -13,8 +13,13 @@ exports[`GET /api/projects/:cuid/serp-trend characterization > matches the commi
   },
   "deltas": {
     "avgPositionDelta": 1,
+    "latestAvgPositionDelta": 1,
     "latestVisibilityDelta": -8,
+    "pagesTop10Delta": 0,
     "rankingCountDelta": 0,
+    "top10Delta": 0,
+    "top1Delta": 0,
+    "top3Delta": 0,
     "visibilityScoreDelta": -8,
   },
   "latestDay": {

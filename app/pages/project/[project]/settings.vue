@@ -18,7 +18,7 @@ const projectId = route.params.project as string;
 const { data: syncOverview } = await useProjectSyncOverview(projectId);
 const { data: bingStatus } = useBingStatus(projectId);
 /* Members exist only while teams are on. */
-const { teamsEnabled } = useProjectCapabilities();
+const { teamsEnabled, can } = useProjectCapabilities();
 const searchConsoleDot = computed(() =>
   searchPerformanceDot(
     syncNavDot(syncOverview.value.property),
@@ -70,6 +70,16 @@ const entries = computed(() => [
           key: "members",
           label: t("members.title"),
           to: localePath(`${base}/members`),
+          dot: null,
+        },
+      ]
+    : []),
+  ...(can("share.manage")
+    ? [
+        {
+          key: "sharing",
+          label: t("sharing.title"),
+          to: localePath(`${base}/sharing`),
           dot: null,
         },
       ]

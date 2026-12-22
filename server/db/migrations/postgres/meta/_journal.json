@@ -715,6 +715,13 @@
       "when": 1789000106000,
       "tag": "0106_project_mails_enabled",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1789000107000,
+      "tag": "0107_project_share_links",
+      "breakpoints": true
     }
   ]
 }

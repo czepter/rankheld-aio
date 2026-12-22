@@ -7,7 +7,8 @@ const view = read("app/components/app/KeywordDetailView.vue");
 const composable = read("app/composables/useKeywordDetailPage.ts");
 const model = read("app/utils/keyword-detail-model.ts");
 const features = read("app/components/app/KeywordDetailFeatures.vue");
-const match = read("app/utils/keyword-detail-match.ts");
+/* Shared with the public keyword page. */
+const match = read("shared/utils/serp-presence.ts");
 
 describe("SERP keyword detail page", () => {
   it("draws one chart with a metric switch, open on the position", () => {

@@ -10,11 +10,12 @@ const files = Object.keys(
   import.meta.glob([
     "/server/api/projects/**/*.{get,post,put,patch,delete}.ts",
     "/server/api/invitations/**/*.{get,post,put,patch,delete}.ts",
+    "/server/api/share/**/*.{get,post,put,patch,delete}.ts",
   ]),
 ).filter((file) => !file.includes("__tests__"));
 
 describe("route capability registry", () => {
-  it("has an entry for every route under server/api/projects and server/api/invitations", () => {
+  it("has an entry for every route under server/api/projects, server/api/invitations and server/api/share", () => {
     const keys = files.map(routeKeyFromFile).sort();
     const missing = keys.filter((key) => !(key in ROUTE_CAPABILITIES));
     expect(missing, "routes without a capability decision").toEqual([]);

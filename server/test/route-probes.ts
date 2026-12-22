@@ -135,6 +135,14 @@ export const ROUTE_PROBES: Record<string, RouteProbe> = {
   "POST /api/projects/:cuid/invitations": {
     body: { email: "invitee@example.com", role: "viewer" },
   },
+  "POST /api/projects/:cuid/share-links": {
+    body: {
+      view: "serp_overview",
+      periodDays: 28,
+      expiresInDays: null,
+      locale: "de",
+    },
+  },
   "POST /api/projects/:cuid/annotations": { body: { date, note: "x" } },
   "PUT /api/projects/:cuid/annotations/:annotationCuid": {
     body: { date, note: "x" },

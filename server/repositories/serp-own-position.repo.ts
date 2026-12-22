@@ -417,6 +417,34 @@ export async function latestRankingDate(
 }
 
 /**
+ * When the newest stored ranking of any of the units visible to the project was
+ * fetched, however long ago; null when there is none. Ordered and limited as
+ * `latestRankingDate`.
+ */
+export async function latestFetchedAt(
+  serpKeywordIds: number[],
+  visibleToProject?: number,
+): Promise<Date | null> {
+  if (serpKeywordIds.length === 0) return null;
+  const [row] = await db
+    .select({ fetchedAt: serpRankings.fetchedAt })
+    .from(serpRankings)
+    .where(
+      and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+      ),
+    )
+    .orderBy(desc(serpRankings.date), desc(serpRankings.fetchedAt))
+    .limit(1);
+  return row?.fetchedAt ?? null;
+}
+
+/**
  * How many of the units have a stored ranking on `date`, as the project sees
  * it. Units that land later the same day change it while the newest date stays
  * the same. One index range on `(unit, date)`.

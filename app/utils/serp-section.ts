@@ -13,16 +13,15 @@ import type {
 } from "~~/shared/types/serp-rankings";
 import type { SerpKpiCard } from "~/composables/useSerpKpiCards";
 import { shiftIsoDay } from "./iso-day";
-import { serpBasis, serpTrackingKpis } from "./overview-kpis";
-import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
 import { displayProjectRelativeUrl } from "./prototype-format";
 import {
   deltaTone,
   formatCountDelta,
-  formatPointDelta,
+  type DeltaTranslate,
 } from "~~/shared/utils/rh-delta";
 import { dailySeries, formatShortDay, type RhSeriesColor } from "./rh-chart";
 import { serpFeatureLabel } from "./serp-feature-labels";
+import { headlineTiles } from "./serp-headline";
 import { blankKpi, type SectionKpi, type SectionState } from "./section-state";
 
 /** The page's translator; every visible text goes through it. */
@@ -142,102 +141,140 @@ export function distributionBars(t: Translate, weeks: DistributionWeek[]) {
 
 /* ── KPI strip ─────────────────────────────────────────────────────────── */
 
-const WEEK_KPIS: SerpWeekKey[] = ["top1", "top3", "top10", "pagesTop10"];
-
 const stateNote = (t: Translate, state: SectionState) =>
   t(t_(state === "failed" ? "failed" : "loading"));
 
-function countKpis(
+/** A count's share of the keywords measured on the same day. */
+const meterOf = (value: number | null, keywords: number) =>
+  value !== null && keywords > 0 ? (value / keywords) * 100 : null;
+
+/**
+ * The page's first strip, figure for figure the one of a shared overview: the
+ * counts and Keywords as of the newest day without an unknown result, the
+ * position as of the newest day with one, the visibility as the competitor
+ * board computes it (weighted by search volume). The changes compare with the
+ * comparison period of the date filter.
+ */
+export function serpStrip(
   t: Translate,
-  state: SectionState,
-  trend: readonly SerpTrendPoint[],
+  input: {
+    trendState: SectionState;
+    trend: readonly SerpTrendPoint[];
+    latestDay: SerpLatestDayBreakdown | null;
+    deltas: SerpComparisonDeltas;
+    boardState: SectionState;
+    board: CompetitorBoard | null;
+  },
 ): SectionKpi[] {
-  const label = (key: string) => t(t_(`kpi.${key}`));
-  const without = (note: string) =>
-    WEEK_KPIS.map((key) => blankKpi(key, label(key), note));
+  const { trendState, boardState, board, latestDay } = input;
+  const ready = trendState === "ready";
+  const trend = ready ? input.trend : [];
+  const day = trend.findLast(hasCounts);
+  /* Without a measurement the board sends 0, which is no visibility of 0 %. */
+  const own =
+    boardState === "ready" && board && board.meta.lastMeasuredAt !== null
+      ? board.ranking.find((row) => row.own)
+      : undefined;
+  /* Without a counted day every tracked keyword, as the shared page counts. */
+  const tracking =
+    ready && latestDay
+      ? Object.values(latestDay.rankBuckets).reduce((sum, n) => sum + n, 0)
+      : null;
 
-  if (state !== "ready") return without(stateNote(t, state));
-  const basis = serpBasis(trend);
-  if (!basis) return without(t(t_("noComparableDay")));
+  const translate: DeltaTranslate = (key, named, plural) =>
+    t(key, named as Record<string, string | number>, plural);
+  const tiles = headlineTiles(translate, {
+    values: {
+      keywords: day?.trackedCount ?? tracking,
+      visibility: own?.visibility ?? null,
+      averagePosition:
+        trend.findLast((point) => point.avgPosition !== null)?.avgPosition ??
+        null,
+      top3: day?.top3 ?? null,
+      top10: day?.top10 ?? null,
+    },
+    changes: {
+      visibility: own?.visibilityDelta ?? null,
+      averagePosition: ready ? input.deltas.latestAvgPositionDelta : null,
+      top3: ready ? input.deltas.top3Delta : null,
+      top10: ready ? input.deltas.top10Delta : null,
+    },
+  });
 
-  return serpTrackingKpis(trend).map((kpi) => {
-    const key = kpi.key as SerpWeekKey;
-    const { value } = serpWeekOverWeek(trend, key);
-    /* A share of the keywords measured that same day. Pages per keyword are
-       no share, so that number has no meter. */
-    const share =
-      key !== "pagesTop10" && value !== null && basis.keywords > 0
-        ? (value / basis.keywords) * 100
-        : null;
-    /* Only pages have a sparkline: the other counts keep their meter. */
+  return tiles.map((tile): SectionKpi => {
+    const { key } = tile;
+    const label = t(t_(`kpi.${key}`));
+    const visibility = key === "visibility";
+    const explain = visibility
+      ? {
+          info: t(t_("visibilityInfo")),
+          infoLabel: t(t_("infoLabel"), { label }),
+        }
+      : {};
+
+    if (tile.value === "—") {
+      const state = visibility ? boardState : trendState;
+      const note =
+        state !== "ready" || (visibility && !board)
+          ? stateNote(t, state)
+          : t(t_(visibility ? "noMeasurement" : "noComparableDay"));
+      return { ...blankKpi(key, label, note), ...explain };
+    }
+
     return {
-      ...kpi,
-      label: label(key),
-      meter: share,
-      spark: key === "pagesTop10" ? kpi.spark : undefined,
+      ...tile,
+      label,
+      ...explain,
+      ...(visibility ? { unit: "%", meter: own!.visibility } : {}),
+      ...(key === "top3" || key === "top10"
+        ? { meter: meterOf(day![key], day!.trackedCount) }
+        : {}),
+      ...(key === "averagePosition"
+        ? {
+            spark: dailySeries(trend, null, (point) => point.avgPosition),
+            sparkInverted: true,
+          }
+        : {}),
     };
   });
 }
 
 /**
- * Visibility as the competitor board computes it, weighted by search volume:
- * the same number the chart next to it draws. Without a measurement the server
- * sends 0, which is no visibility of 0 percent.
+ * The two counts of the newest comparable day that lead the second strip, with
+ * their change against the comparison period.
  */
-function visibilityKpi(
+export function serpDayKpis(
   t: Translate,
   state: SectionState,
-  board: CompetitorBoard | null,
-): SectionKpi {
-  const key = "visibility";
-  const label = t(t_("kpi.visibility"));
-  const explain = {
-    info: t(t_("visibilityInfo")),
-    infoLabel: t(t_("infoLabel"), { label }),
-  };
-  const without = (note: string) => ({
-    ...blankKpi(key, label, note),
-    ...explain,
+  trend: readonly SerpTrendPoint[],
+  deltas: SerpComparisonDeltas,
+): SectionKpi[] {
+  const day = state === "ready" ? trend.findLast(hasCounts) : undefined;
+
+  return (["top1", "pagesTop10"] as const).map((key) => {
+    const label = t(t_(`kpi.${key}`));
+    const value = day?.[key] ?? null;
+    if (value === null) {
+      return blankKpi(
+        key,
+        label,
+        state === "ready" ? t(t_("noComparableDay")) : stateNote(t, state),
+      );
+    }
+    const delta = deltas[`${key}Delta`];
+    return {
+      key,
+      label,
+      value: count(value),
+      change: delta === null ? null : formatCountDelta(delta),
+      tone: deltaTone(delta, { digits: 0 }),
+      /* Pages per keyword are no share, so they get a line, not a meter. */
+      ...(key === "top1"
+        ? { meter: meterOf(value, day!.trackedCount) }
+        : { spark: dailySeries(trend, null, (point) => point.pagesTop10) }),
+    };
   });
-
-  if (state !== "ready" || !board) return without(stateNote(t, state));
-  const own = board.ranking.find((row) => row.own);
-  if (board.meta.lastMeasuredAt === null || !own) {
-    return without(t(t_("noMeasurement")));
-  }
-
-  const delta = own.visibilityDelta;
-  return {
-    key,
-    label,
-    ...explain,
-    value: oneDecimal(own.visibility),
-    unit: "%",
-    meter: own.visibility,
-    change:
-      delta === null
-        ? null
-        : formatPointDelta(
-            (key, named, plural) =>
-              t(key, named as Record<string, string | number>, plural),
-            delta,
-          ),
-    tone: deltaTone(delta, { digits: 1 }),
-  };
 }
-
-export const serpStrip = (
-  t: Translate,
-  input: {
-    trendState: SectionState;
-    trend: readonly SerpTrendPoint[];
-    boardState: SectionState;
-    board: CompetitorBoard | null;
-  },
-): SectionKpi[] => [
-  ...countKpis(t, input.trendState, input.trend),
-  visibilityKpi(t, input.boardState, input.board),
-];
 
 /* ── Visibility against competitors ────────────────────────────────────── */
 
@@ -400,12 +437,11 @@ export const keywordView = (value: unknown) =>
 
 /* ── Further figures: a second, compact strip ──────────────────────────── */
 
-const EXTRA_KEYS = ["ranking", "avg", "pagesTop3", "volatility", "moved"];
+const EXTRA_KEYS = ["ranking", "pagesTop3", "volatility", "moved"];
 
 /** The daily value behind an extra tile; volatility and moved are no daily counts. */
 const EXTRA_SPARKS: Record<string, (point: SerpTrendPoint) => number | null> = {
   ranking: (point) => point.rankingCount,
-  avg: (point) => point.avgPosition,
   pagesTop3: (point) => point.pagesTop3,
 };
 
@@ -456,17 +492,8 @@ export type VolatilityPair = {
   previous: number | null;
 };
 
-/** A position difference in words: lower is better, so no sign. */
-function positionChange(t: Translate, delta: number) {
-  const rounded = Math.round(delta * 10) / 10;
-  if (rounded === 0) return "±0";
-  return t(t_(rounded < 0 ? "extras.better" : "extras.worse"), {
-    value: oneDecimal(Math.abs(rounded)),
-  });
-}
-
 /**
- * Five values that no other page shows. A change is only written when there
+ * Further values of the second strip. A change is only written when there
  * is one; the volatility and the moved keywords carry an explanation.
  */
 export function serpExtraKpis(
@@ -490,16 +517,6 @@ export function serpExtraKpis(
         : {
             change: formatCountDelta(deltas.rankingCountDelta),
             tone: deltaTone(deltas.rankingCountDelta, { digits: 0 }),
-          },
-    avg:
-      deltas.avgPositionDelta === null
-        ? null
-        : {
-            change: positionChange(t, deltas.avgPositionDelta),
-            tone: deltaTone(deltas.avgPositionDelta, {
-              lowerIsBetter: true,
-              digits: 1,
-            }),
           },
     volatility:
       volatilityDelta === null
@@ -544,7 +561,7 @@ export function serpExtraKpis(
         ...(pick
           ? {
               spark: dailySeries(trend, null, pick),
-              sparkInverted: key === "avg",
+              sparkInverted: false,
             }
           : key === "volatility"
             ? { spark: rollingVolatility(trend), sparkInverted: false }

@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "#server/db";
 import { projectMembers, projects } from "#server/db/schema.postgres";
 import { releaseProviderLinks } from "#server/repositories/project-member-removal.repo";
+import { revokeOpen } from "#server/repositories/project-share-link.repo";
 
 export type OwnershipTransfer =
   | {
@@ -28,7 +29,8 @@ export type OwnershipTransfer =
  *    owner did not choose to be muted, and needs the notice that a connection
  *    has to be made again;
  * 5. provider links that ran over the old owner's own login are released, the
- *    new owner connects again.
+ *    new owner connects again;
+ * 6. open share links are revoked: the new owner did not publish them.
  *
  * Nobody loses access, only roles change, so no event stream is closed.
  */
@@ -81,6 +83,7 @@ export async function transferOwnership(input: {
       projectId,
       fromUserId,
     );
+    await revokeOpen(tx, projectId, new Date());
     return { transferred: true, connectionsReleased };
   });
 }

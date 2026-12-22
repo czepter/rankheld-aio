@@ -187,8 +187,9 @@ const saveGroup = (payload: {
           }}
         </RhChip>
       </template>
-      <template v-if="data && ruleTree" #actions>
+      <template v-if="data" #actions>
         <AppCapabilityGate
+          v-if="ruleTree"
           capability="project.write"
           :label="$t('detail.rules.editTitle')"
         >
@@ -197,6 +198,11 @@ const saveGroup = (payload: {
             {{ $t("detail.rules.editTitle") }}
           </RhButton>
         </AppCapabilityGate>
+        <AppShareButton
+          :project-id="projectId"
+          view="serp_group"
+          :target-id="groupId"
+        />
       </template>
     </RhDetailHeader>
 

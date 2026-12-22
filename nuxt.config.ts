@@ -100,6 +100,28 @@ export default defineNuxtConfig({
     // the token is not repeated in further URLs.
     "/invite/**": { ogImage: false, robots: false },
     "/en/invite/**": { ogImage: false, robots: false },
+    // A share link holds its token in the path too, and its page carries the
+    // shared figures: never stored, so a revoked link leaves no copy behind.
+    "/s/**": {
+      ogImage: false,
+      robots: false,
+      headers: { "cache-control": "private, no-store" },
+    },
+    "/en/s/**": {
+      ogImage: false,
+      robots: false,
+      headers: { "cache-control": "private, no-store" },
+    },
+    // The public share route limits per IP and per link itself. nuxt-security's
+    // limiter would put every server-side render without a forwarded address
+    // into one shared bucket. It takes no query parameters, so there is nothing
+    // for the XSS check to refuse.
+    "/api/share/**": {
+      security: {
+        rateLimiter: false as const,
+        xssValidator: false as const,
+      },
+    },
     "/oauth-consent": {
       security: {
         headers: { referrerPolicy: "strict-origin-when-cross-origin" as const },

@@ -80,6 +80,11 @@ const EMPTY_SERP_TREND: SerpTrendResponse = {
     visibilityScoreDelta: null,
     rankingCountDelta: null,
     latestVisibilityDelta: null,
+    latestAvgPositionDelta: null,
+    top1Delta: null,
+    top3Delta: null,
+    top10Delta: null,
+    pagesTop10Delta: null,
   },
   latestDay: {
     measuredOn: null,

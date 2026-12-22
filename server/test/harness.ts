@@ -80,6 +80,7 @@ const TABLES = [
   // Projekt-Mitglieder (RANKH-81). Cascade from "projects"/"user".
   "project_members",
   "project_invitations",
+  "project_share_links",
   // Seitenvergleich. They cascade from "projects"; named so an analysis never
   // survives into another test.
   "page_comparison_backlink_reads",
