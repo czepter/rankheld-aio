@@ -960,6 +960,9 @@ export default {
       allProperties: "Alle Properties",
       addProperty: "Property hinzufügen",
       propertyCount: "{count} Property | {count} Properties",
+      myProperties: "Meine Properties",
+      sharedBy: "Geteilt von {name}",
+      unnamedOwner: "einem anderen Konto",
     },
   },
   searchPerformance: {

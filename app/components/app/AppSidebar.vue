@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { isNavGroupOpen, type NavItem } from "~/composables/useAppNav";
+import { propertyGroups, type PropertyGroup } from "~/utils/property-groups";
 import { displayDomain } from "~/utils/prototype-format";
 
 /* A link was chosen. The drawer closes on it. */
@@ -58,9 +59,17 @@ const currentProject = computed(() =>
     : null,
 );
 
-const otherProjects = computed(() =>
-  projects.value.filter((project) => project.id !== projectId.value),
+const switcherGroups = computed(() =>
+  propertyGroups(projects.value, projectId.value),
 );
+
+const groupTitle = (group: PropertyGroup) => {
+  if (group.kind === "own") return t("nav.sidebar.myProperties");
+  if (group.kind === "all") return t("nav.groups.properties");
+  return t("nav.sidebar.sharedBy", {
+    name: group.ownerName || t("nav.sidebar.unnamedOwner"),
+  });
+};
 
 /* Folding by hand lasts until the next navigation, which reopens the group of
    the new page and closes the others. */
@@ -94,6 +103,112 @@ const itemClass = (active: boolean, nested = false) => [
   <aside
     class="flex h-full flex-col overflow-y-auto overscroll-contain bg-shell px-3 pt-1.5 pb-3.5"
   >
+    <!-- Property switcher. It names the property the navigation belongs to;
+         leaving a project belongs here. -->
+    <div v-if="inProject" class="mb-3 shrink-0 border-b border-line-soft pb-3">
+      <DropdownMenu>
+        <DropdownMenuTrigger as-child>
+          <button
+            type="button"
+            class="flex w-full cursor-pointer items-center gap-3 rounded-md p-2 text-left transition-colors hover:bg-hover"
+          >
+            <span
+              class="grid size-[34px] shrink-0 place-items-center rounded-md border border-line bg-icon-bg text-fg-2"
+            >
+              <Icon name="lucide:globe" class="size-4" aria-hidden="true" />
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-[14.5px] text-fg">
+                {{
+                  currentProject
+                    ? displayDomain(currentProject.domain)
+                    : t("nav.sidebar.selectProperty")
+                }}
+              </span>
+              <span class="block truncate text-[12.5px] text-fg-3">
+                {{ t("nav.sidebar.propertyCount", projects.length) }}
+              </span>
+            </span>
+            <Icon
+              name="lucide:chevrons-up-down"
+              class="size-4 shrink-0 text-fg-3"
+              aria-hidden="true"
+            />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          side="bottom"
+          :collision-padding="8"
+          class="w-[15rem]"
+        >
+          <template v-for="(group, index) in switcherGroups" :key="group.key">
+            <DropdownMenuSeparator v-if="index > 0" />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel
+                class="truncate text-[11px] font-normal text-muted-foreground"
+              >
+                {{ groupTitle(group) }}
+              </DropdownMenuLabel>
+              <template v-for="project in group.projects" :key="project.id">
+                <DropdownMenuItem
+                  v-if="project.id === projectId"
+                  disabled
+                  class="opacity-100 max-md:min-h-11"
+                  aria-current="page"
+                >
+                  <Icon name="lucide:globe" class="size-3.5" />
+                  <span class="min-w-0 flex-1 truncate">{{
+                    displayDomain(project.domain)
+                  }}</span>
+                  <span
+                    v-if="group.kind === 'shared' && project.role"
+                    class="shrink-0 text-[12px] text-muted-foreground"
+                  >
+                    {{ t(`access.role.${project.role}`) }}
+                  </span>
+                  <Icon name="lucide:check" class="size-3.5 text-accent-ink" />
+                </DropdownMenuItem>
+                <DropdownMenuItem v-else as-child class="max-md:min-h-11">
+                  <NuxtLink
+                    :to="localePath(`/project/${project.id}`)"
+                    @click="emit('navigate')"
+                  >
+                    <Icon name="lucide:globe" class="size-3.5" />
+                    <span class="min-w-0 flex-1 truncate">{{
+                      displayDomain(project.domain)
+                    }}</span>
+                    <span
+                      v-if="group.kind === 'shared' && project.role"
+                      class="shrink-0 text-[12px] text-muted-foreground"
+                    >
+                      {{ t(`access.role.${project.role}`) }}
+                    </span>
+                  </NuxtLink>
+                </DropdownMenuItem>
+              </template>
+            </DropdownMenuGroup>
+          </template>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem as-child class="max-md:min-h-11">
+            <NuxtLink :to="localePath('/dashboard')" @click="emit('navigate')">
+              <Icon name="lucide:panel-left" class="size-3.5" />
+              {{ t("nav.sidebar.allProperties") }}
+            </NuxtLink>
+          </DropdownMenuItem>
+          <DropdownMenuItem as-child class="max-md:min-h-11">
+            <NuxtLink
+              :to="localePath('/dashboard?add=1')"
+              @click="emit('navigate')"
+            >
+              <Icon name="lucide:plus" class="size-3.5" />
+              {{ t("nav.sidebar.addProperty") }}
+            </NuxtLink>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+
     <nav class="flex flex-col gap-0.5">
       <template v-if="inProject">
         <template
@@ -197,11 +312,10 @@ const itemClass = (active: boolean, nested = false) => [
     </nav>
 
     <div
-      v-if="inProject || adminNav"
+      v-if="adminNav"
       class="mt-auto shrink-0 border-t border-line-soft pt-3"
     >
       <NuxtLink
-        v-if="adminNav"
         :to="adminNav.to"
         :class="itemClass(isActive(adminNav.to), true)"
         @click="emit('navigate')"
@@ -209,85 +323,6 @@ const itemClass = (active: boolean, nested = false) => [
         <Icon name="lucide:shield" class="size-4 shrink-0" aria-hidden="true" />
         {{ adminNav.label }}
       </NuxtLink>
-
-      <!-- Property switcher. Leaving a project belongs here. -->
-      <DropdownMenu v-if="inProject">
-        <DropdownMenuTrigger as-child>
-          <button
-            type="button"
-            class="flex w-full cursor-pointer items-center gap-3 rounded-md p-2 text-left transition-colors hover:bg-hover"
-          >
-            <span
-              class="grid size-[34px] shrink-0 place-items-center rounded-md border border-line bg-icon-bg text-fg-2"
-            >
-              <Icon name="lucide:globe" class="size-4" aria-hidden="true" />
-            </span>
-            <span class="min-w-0 flex-1">
-              <span class="block truncate text-[14.5px] text-fg">
-                {{
-                  currentProject
-                    ? displayDomain(currentProject.domain)
-                    : t("nav.sidebar.selectProperty")
-                }}
-              </span>
-              <span class="block truncate text-[12.5px] text-fg-3">
-                {{ t("nav.sidebar.propertyCount", projects.length) }}
-              </span>
-            </span>
-            <Icon
-              name="lucide:chevrons-up-down"
-              class="size-4 shrink-0 text-fg-3"
-              aria-hidden="true"
-            />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" side="top" class="w-[15rem]">
-          <DropdownMenuLabel
-            class="text-[11px] font-normal text-muted-foreground"
-          >
-            {{ t("nav.groups.properties") }}
-          </DropdownMenuLabel>
-          <DropdownMenuItem v-if="currentProject" disabled class="opacity-100">
-            <Icon name="lucide:globe" class="size-3.5" />
-            <span class="truncate">{{
-              displayDomain(currentProject.domain)
-            }}</span>
-            <Icon
-              name="lucide:check"
-              class="ml-auto size-3.5 text-accent-ink"
-            />
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            v-for="project in otherProjects"
-            :key="project.id"
-            as-child
-          >
-            <NuxtLink
-              :to="localePath(`/project/${project.id}`)"
-              @click="emit('navigate')"
-            >
-              <Icon name="lucide:globe" class="size-3.5" />
-              <span class="truncate">{{ displayDomain(project.domain) }}</span>
-            </NuxtLink>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem as-child>
-            <NuxtLink :to="localePath('/dashboard')" @click="emit('navigate')">
-              <Icon name="lucide:panel-left" class="size-3.5" />
-              {{ t("nav.sidebar.allProperties") }}
-            </NuxtLink>
-          </DropdownMenuItem>
-          <DropdownMenuItem as-child>
-            <NuxtLink
-              :to="localePath('/dashboard?add=1')"
-              @click="emit('navigate')"
-            >
-              <Icon name="lucide:plus" class="size-3.5" />
-              {{ t("nav.sidebar.addProperty") }}
-            </NuxtLink>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
     </div>
   </aside>
 </template>

@@ -81,6 +81,10 @@ const TABLES = [
   "project_members",
   "project_invitations",
   "project_share_links",
+  // Teams (ADR-013). Cascade from "user".
+  "team_members",
+  "team_invitations",
+  "teams",
   // Seitenvergleich. They cascade from "projects"; named so an analysis never
   // survives into another test.
   "page_comparison_backlink_reads",

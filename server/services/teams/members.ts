@@ -1,5 +1,6 @@
 import * as memberRepo from "#server/repositories/project-member.repo";
 import * as removalRepo from "#server/repositories/project-member-removal.repo";
+import * as projectRepo from "#server/repositories/project.repo";
 import * as transferRepo from "#server/repositories/project-transfer.repo";
 import * as userRepo from "#server/repositories/user.repo";
 import { ServiceError } from "#server/services/errors";
@@ -47,7 +48,10 @@ export async function listMembers(
     projectCuid,
     "project.read",
   );
-  const [owner, rows] = await Promise.all([
+  const [access, owner, rows] = await Promise.all([
+    // Not the caller's row in the list: a team gives access without one, or a
+    // higher role than the row says (ADR-013).
+    projectRepo.findAccessByCuid(projectCuid, userId),
     userRepo.findById(project.userId),
     memberRepo.listByProject(project.id),
   ]);
@@ -69,8 +73,7 @@ export async function listMembers(
       isSelf: row.userId === userId,
     })),
   ];
-  const own = members.find((member) => member.isSelf);
-  return { role: own?.role ?? "viewer", members };
+  return { role: access?.role ?? "viewer", members };
 }
 
 async function findMemberOrThrow(
@@ -130,11 +133,14 @@ async function endMembership(
       code: "member_not_found",
     });
   }
-  // After the commit: whoever still holds a stream open is shut out now.
-  await (deps.publishRevoked ?? publishMembershipRevoked)(
-    project.id,
-    targetUserId,
-  );
+  // After the commit: whoever still holds a stream open is shut out now. Not
+  // while a team still gives the person the project.
+  if (result.accessEnded) {
+    await (deps.publishRevoked ?? publishMembershipRevoked)(
+      project.id,
+      targetUserId,
+    );
+  }
   return result;
 }
 
@@ -184,13 +190,15 @@ export async function leaveProject(
  * The owner hands the project to one of its members (ADR-012 §5, D4). The new
  * owner is `projects.user_id` afterwards and carries the costs, the old owner
  * becomes editor. Google, Bing and analytics links that ran over the old
- * owner's login are released; the new owner connects again. Only the owner
+ * owner's login are released; the new owner connects again. A project in a team
+ * leaves it (ADR-013). Only the owner
  * (`project.delete`); a viewer may be chosen too.
  */
 export async function transferProject(
   userId: string,
   projectCuid: string,
   memberCuid: string,
+  deps: MemberDeps = {},
 ): Promise<{ transferred: true; connectionsReleased: number }> {
   await assertTeamsEnabled();
   const project = await requireProjectAccess(
@@ -203,6 +211,7 @@ export async function transferProject(
     projectId: project.id,
     fromUserId: project.userId,
     toUserId: member.userId,
+    now: (deps.now ?? (() => new Date()))(),
   });
   if (!result.transferred) {
     throw result.reason === "owner_changed"
@@ -211,5 +220,15 @@ export async function transferProject(
         })
       : new ServiceError(404, "Member not found", { code: "member_not_found" });
   }
-  return result;
+  // The project left its team: shut out whoever had it only that way.
+  for (const lostUserId of result.lostAccessUserIds) {
+    await (deps.publishRevoked ?? publishMembershipRevoked)(
+      project.id,
+      lostUserId,
+    );
+  }
+  return {
+    transferred: true,
+    connectionsReleased: result.connectionsReleased,
+  };
 }

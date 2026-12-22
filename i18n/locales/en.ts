@@ -949,6 +949,9 @@ export default {
       allProperties: "All properties",
       addProperty: "Add property",
       propertyCount: "{count} property | {count} properties",
+      myProperties: "My properties",
+      sharedBy: "Shared by {name}",
+      unnamedOwner: "another account",
     },
   },
   searchPerformance: {

@@ -1,3 +1,5 @@
+import { inArray } from "drizzle-orm";
+
 import { db } from "#server/db";
 import {
   auditFindings,
@@ -39,6 +41,8 @@ import {
   projectInvitations,
   projectMembers,
   projectShareLinks,
+  teamMembers,
+  teams,
   projects,
   researchSearches,
   serpKeywords,
@@ -160,6 +164,37 @@ export async function makeProjectShareLink(input: {
       ...(input.createdAt ? { createdAt: input.createdAt } : {}),
     })
     .returning();
+  return row!;
+}
+
+/** A team of `userId`; `projectIds` are put into it, as stage 2 will do. */
+export async function makeTeam(input: {
+  userId: string;
+  projectIds?: number[];
+}) {
+  const [row] = await db
+    .insert(teams)
+    .values({ userId: input.userId, name: `Test Team ${nextSuffix()}` })
+    .returning({ id: teams.id, cuid: teams.cuid });
+  if (input.projectIds?.length) {
+    await db
+      .update(projects)
+      .set({ teamId: row!.id })
+      .where(inArray(projects.id, input.projectIds));
+  }
+  return row!;
+}
+
+/** A person in a team besides its owner. */
+export async function makeTeamMember(input: {
+  teamId: number;
+  userId: string;
+  role: "editor" | "viewer";
+}) {
+  const [row] = await db
+    .insert(teamMembers)
+    .values(input)
+    .returning({ id: teamMembers.id, cuid: teamMembers.cuid });
   return row!;
 }
 
