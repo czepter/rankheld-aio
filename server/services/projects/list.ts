@@ -87,7 +87,15 @@ export type ProjectListItem = {
   team: ProjectTeamInfo | null;
 };
 
-export type ProjectTeamInfo = { role: ProjectRole; ownerName: string };
+export type ProjectTeamInfo = {
+  role: ProjectRole;
+  ownerName: string;
+  /**
+   * Tells two owners of the same name apart. Only a number within this one
+   * answer: it says nothing about the account behind it.
+   */
+  ownerKey: string;
+};
 
 /**
  * Domain-level project list for a user: ownership-scoped project rows plus
@@ -213,6 +221,11 @@ export async function listProjectsForUser(
         ).map((row) => [row.id, row.name]),
       )
     : null;
+  const ownerKeys = new Map(
+    [...new Set(userProjects.map((project) => project.userId))].map(
+      (ownerId, index) => [ownerId, `owner-${index + 1}`],
+    ),
+  );
 
   return userProjects.map((project) => {
     const metrics = metricsByProject.get(project.id);
@@ -242,6 +255,7 @@ export async function listProjectsForUser(
       team: ownerNames && {
         role: project.role,
         ownerName: ownerNames.get(project.userId) ?? "",
+        ownerKey: ownerKeys.get(project.userId)!,
       },
     };
   });

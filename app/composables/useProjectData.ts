@@ -54,6 +54,8 @@ export type ProjectSummary = {
   role?: ProjectRole;
   /** The owner's name, sent together with `role`. */
   ownerName?: string;
+  /** Same value for the same owner within one list, sent with `role`. */
+  ownerKey?: string;
 };
 
 export type QueryRow = {
