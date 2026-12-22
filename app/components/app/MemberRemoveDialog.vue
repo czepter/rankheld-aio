@@ -42,7 +42,7 @@ const { t } = useI18n();
     <AlertDialogPortal>
       <AlertDialogOverlay class="fixed inset-0 z-50 bg-black/50" />
       <AlertDialogContent
-        class="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl bg-card p-5 shadow-card ring-1 ring-line"
+        class="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl bg-card p-5 wrap-anywhere shadow-card ring-1 ring-line"
         @close-auto-focus="emit('closed', $event)"
       >
         <AlertDialogTitle class="font-serif text-[21px] leading-tight text-fg">
@@ -76,7 +76,7 @@ const { t } = useI18n();
           </AlertDialogCancel>
           <Button
             :variant="props.confirmVariant"
-            class="max-sm:h-11"
+            class="h-auto min-h-9 max-w-full whitespace-normal max-sm:min-h-11"
             :loading="pending"
             @click="emit('confirm')"
           >

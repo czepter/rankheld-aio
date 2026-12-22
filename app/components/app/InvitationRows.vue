@@ -62,6 +62,7 @@ function withdraw(invitation: OpenInvitation) {
           variant="secondary"
           class="max-sm:h-11"
           :disabled="busyCuid === invitation.cuid"
+          :data-invitation-resend="invitation.email"
           :aria-label="t('members.resendFor', { email: invitation.email })"
           @click="emit('resend', invitation)"
         >
@@ -87,10 +88,14 @@ function withdraw(invitation: OpenInvitation) {
             <p class="font-medium">{{ t("members.withdrawTitle") }}</p>
             <p class="mt-1 text-fg-2">{{ t("members.withdrawText") }}</p>
             <div class="mt-3 flex justify-end gap-2">
-              <RhButton variant="secondary" @click="asking = null">
+              <RhButton
+                variant="secondary"
+                class="max-sm:h-11"
+                @click="asking = null"
+              >
                 {{ t("members.cancel") }}
               </RhButton>
-              <RhButton @click="withdraw(invitation)">
+              <RhButton class="max-sm:h-11" @click="withdraw(invitation)">
                 {{ t("members.withdrawConfirm") }}
               </RhButton>
             </div>

@@ -100,6 +100,19 @@ const nameOf = (member: Member) => member.name || member.email;
 const heading = ref<HTMLElement | null>(null);
 const refresh = () => Promise.all([members.refresh(), invitations.refresh()]);
 
+/* A control that is disabled while its request runs, or a row that is gone,
+   leaves the focus on the page. Back to where the person was, unless they have
+   moved on meanwhile. */
+async function keepFocus(selector: string, value: string) {
+  await nextTick();
+  const active = document.activeElement;
+  if (active && active !== document.body) return;
+  const target = document.querySelector<HTMLElement>(
+    `[${selector}="${CSS.escape(value)}"]`,
+  );
+  (target ?? heading.value)?.focus();
+}
+
 /* Role */
 const savingCuid = ref<string | null>(null);
 
@@ -117,6 +130,7 @@ async function patchRole(member: Member, next: MemberRole) {
   } finally {
     await members.refresh();
     savingCuid.value = null;
+    await keepFocus("data-member-role", member.cuid!);
   }
 }
 
@@ -150,6 +164,8 @@ function openInvite() {
 
 async function resend(invitation: OpenInvitation) {
   busyCuid.value = invitation.cuid;
+  /* The mail did not go out, so the link has to be passed on by hand. */
+  let byHand: InviteResult | null = null;
   try {
     const answer = await $fetch<{
       invitation: { expiresAt: string };
@@ -166,14 +182,12 @@ async function resend(invitation: OpenInvitation) {
     if (answer.mail === "sent") {
       $toast.success(t("members.toast.resent"));
     } else {
-      /* The mail did not go out, so the link has to be passed on by hand. */
-      inviteResult.value = {
+      byHand = {
         email: invitation.email,
         link: answer.link,
         mail: answer.mail,
         expiresAt: answer.invitation.expiresAt,
       };
-      inviteOpen.value = true;
     }
   } catch (failure) {
     const { code, data } = apiError(failure);
@@ -187,6 +201,12 @@ async function resend(invitation: OpenInvitation) {
   } finally {
     await refresh();
     busyCuid.value = null;
+  }
+  await keepFocus("data-invitation-resend", invitation.email);
+  /* Opened last: the dialog hands the focus back to where it was. */
+  if (byHand) {
+    inviteResult.value = byHand;
+    inviteOpen.value = true;
   }
 }
 
@@ -208,6 +228,8 @@ async function withdraw(invitation: OpenInvitation) {
   } finally {
     await refresh();
     busyCuid.value = null;
+    /* A withdrawn row is gone, which leaves the heading. */
+    await keepFocus("data-invitation-resend", invitation.email);
   }
 }
 
