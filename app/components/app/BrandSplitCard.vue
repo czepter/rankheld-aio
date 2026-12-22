@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /* Clicks per day of brand and non-brand searches, with both side by side. */
-import { splitRows, type SplitRow } from "~/utils/brand-split";
+import { splitRows, weekPlotDay, type SplitRow } from "~/utils/brand-split";
 import { localeTag } from "~~/shared/utils/locale-tag";
 import { listDays, formatShortDay } from "~/utils/rh-chart";
 import { DELTA_TONE_CLASS } from "~~/shared/utils/rh-delta";
@@ -34,20 +34,22 @@ const byDate = computed(
   () => new Map(props.split.series.map((point) => [point.date, point])),
 );
 
-/* Bing sends its queries per week: one point per whole week, the line runs
-   through them. */
+/* Bing sends its queries per week: one point per whole week, drawn on the last
+   day of its week so the line runs up to the end of the window. */
 const weekly = computed(() => props.split.granularity === "week");
 
 const series = computed(() => {
   const days = weekly.value
     ? props.split.series.map((point) => point.date)
     : listDays(props.startDate, props.endDate);
+  const plotDay = (date: string) =>
+    weekly.value ? weekPlotDay(date, props.endDate) : date;
   const line = (segment: "nonBrand" | "brand") => ({
     key: segment,
     name: t(`searchConsole.split.${segment}`),
     color: segment === "brand" ? ("orange" as const) : ("blue" as const),
     points: days.map((date) => ({
-      date,
+      date: plotDay(date),
       value: byDate.value.get(date)?.[segment].clicks ?? null,
     })),
   });

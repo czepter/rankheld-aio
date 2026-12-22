@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { comparisonRange, segmentTotals, splitRows } from "./brand-split";
+import {
+  comparisonRange,
+  segmentTotals,
+  splitRows,
+  weekPlotDay,
+} from "./brand-split";
 import { germanT } from "../test/locale-t";
 
 const day = (date: string, clicks: number, position: number | null) => ({
@@ -67,5 +72,15 @@ describe("brand split table", () => {
 
     expect(rows.every((row) => row.brand.change === null)).toBe(true);
     expect(rows[4]!.brand.value).toBe("—");
+  });
+});
+
+describe("weekPlotDay", () => {
+  it("puts a week on its last day", () => {
+    expect(weekPlotDay("2026-12-08", "2026-12-22")).toBe("2026-12-14");
+  });
+
+  it("stops a week that runs past the window at the window's end", () => {
+    expect(weekPlotDay("2026-12-21", "2026-12-22")).toBe("2026-12-22");
   });
 });
