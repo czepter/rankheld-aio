@@ -748,7 +748,14 @@
       "idx": 111,
       "version": "7",
       "when": 1789000111000,
-      "tag": "0111_serp_keyword_frequency_changes",
+      "tag": "0111_account_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1789000112000,
+      "tag": "0112_serp_keyword_frequency_changes",
       "breakpoints": true
     }
   ]

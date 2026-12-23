@@ -53,6 +53,11 @@ export const INSTANCE_SETTINGS = {
    * and invitation route and tool answers 404 and nothing changes for anyone.
    */
   "teams.enabled": { schema: z.boolean(), default: false },
+  /**
+   * New accounts only with an invitation (ADR-014). On by default, so a missing
+   * or invalid value keeps registration closed.
+   */
+  "registration.inviteOnly": { schema: z.boolean(), default: true },
 } as const;
 
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;

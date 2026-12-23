@@ -41,6 +41,15 @@ describe("logger redaction", () => {
   beforeEach(() => __resetLoggerForTests());
   afterEach(() => __resetLoggerForTests());
 
+  it("redacts an invitation token of a sign-up", () => {
+    const { logger, output } = capture();
+
+    logger.info({ invitationToken: SECRET }, "top level");
+    logger.info({ body: { invitationToken: SECRET } }, "nested");
+
+    expect(output()).not.toContain(SECRET);
+  });
+
   it("redacts a token at the top level and one level deep", () => {
     const { logger, output } = capture();
 

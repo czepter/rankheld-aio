@@ -98,4 +98,53 @@ describe("classifyGscRequestError", () => {
       ),
     ).toBe(false);
   });
+
+  const refusal = (status: number, error: unknown) =>
+    classifyGscRequestError({
+      message: "Request failed",
+      response: { status, data: { error } },
+    } as never);
+
+  it.each([
+    "quotaExceeded",
+    "rateLimitExceeded",
+    "userRateLimitExceeded",
+    "dailyLimitExceeded",
+  ])("reads a 403 with reason %s as a quota refusal", (reason) => {
+    expect(
+      refusal(403, {
+        code: 403,
+        status: "PERMISSION_DENIED",
+        errors: [{ domain: "usageLimits", reason }],
+      }).code,
+    ).toBe("QUOTA_ERROR");
+  });
+
+  it("reads 429 and RESOURCE_EXHAUSTED as quota refusals", () => {
+    expect(refusal(429, undefined).code).toBe("QUOTA_ERROR");
+    expect(refusal(400, { status: "RESOURCE_EXHAUSTED" }).code).toBe(
+      "QUOTA_ERROR",
+    );
+  });
+
+  it.each([
+    { errors: [{ reason: "forbidden" }] },
+    { errors: [{ reason: "insufficientPermissions" }] },
+    { errors: [{ reason: "accessNotConfigured" }] },
+    { status: "PERMISSION_DENIED" },
+  ])("reads a 403 about access as ACCESS_DENIED: %o", (error) => {
+    expect(refusal(403, error).code).toBe("ACCESS_DENIED");
+  });
+
+  it.each([undefined, "Forbidden", {}, { errors: [{ reason: "novel" }] }])(
+    "keeps a 403 without a readable reason as QUOTA_ERROR: %o",
+    (error) => {
+      expect(refusal(403, error).code).toBe("QUOTA_ERROR");
+    },
+  );
+
+  it("keeps invalid_grant and 401 as auth errors", () => {
+    expect(refusal(400, "invalid_grant").code).toBe("AUTH_ERROR");
+    expect(refusal(401, { status: "UNAUTHENTICATED" }).code).toBe("AUTH_ERROR");
+  });
 });

@@ -115,6 +115,7 @@ describeIntegration("spend settings and limits routes", () => {
           "research.serpPreview.maxReads": 3,
           "backlinks.enabled": false,
           "teams.enabled": false,
+          "registration.inviteOnly": true,
         },
         invalid: [],
       });

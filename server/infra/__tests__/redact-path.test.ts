@@ -27,6 +27,13 @@ describe("redactPath", () => {
       "/__nuxt_error?url=%252Fapi%252Finvitations%252Fabc123",
       "/__nuxt_error?url=%252Fapi%252Finvitations%252F[token]",
     ],
+    ...["#invite=", "?invite=", "%23invite%3D", "%2523invite%253D"].map(
+      (form) => [
+        `/register${form}${"a1-_".repeat(10)}abc&x=1`,
+        `/register${form}[token]&x=1`,
+      ],
+    ),
+    ["/register?invite=no", "/register?invite=no"],
   ])("%s -> %s", (path, expected) => {
     expect(redactPath(path)).toBe(expected);
   });

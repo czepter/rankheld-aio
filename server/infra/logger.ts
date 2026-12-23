@@ -77,6 +77,7 @@ const SECRET_FIELD_NAMES = [
   "refresh_token",
   "idToken",
   "id_token",
+  "invitationToken",
   "apiKey",
   "api_key",
   "clientSecret",
