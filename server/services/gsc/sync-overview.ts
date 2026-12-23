@@ -7,8 +7,10 @@ import * as syncJobRepo from "#server/repositories/sync-job.repo";
 import { ServiceError } from "#server/services/errors";
 import { syncEventMessage } from "#server/services/gsc/sync-event-message";
 import { requireProjectAccess } from "#server/services/projects/access";
+import { queueGscBackfillRun } from "#server/services/gsc/backfill-sync";
+import { readBackfillPayload } from "#server/services/gsc/backfill-state";
+import { gscBackfillStartDate } from "#server/utils/gsc-backfill-windows";
 import {
-  enqueueGscBackfill,
   enqueueGscIncremental,
   GSC_BACKFILL_LEVELS,
 } from "#server/utils/gsc-sync";
@@ -170,19 +172,10 @@ export async function queueProjectGscBackfillForProject(args: {
       continue;
     }
 
-    await syncJobRepo.insertJobs(
-      GSC_BACKFILL_LEVELS.map((level) => ({
-        projectId: project.id,
-        projectGscPropertyId: property.id,
-        kind: `gsc-backfill:${level}`,
-        status: "queued",
-        payload: { level },
-      })),
-    );
-
-    await enqueueGscBackfill({
+    await queueGscBackfillRun({
       projectGscPropertyId: property.id,
       projectId: project.id,
+      backfillMonths: property.backfillMonths,
     });
 
     await publishProjectEvent(
@@ -353,6 +346,17 @@ function getCurrentBackfillStatus(
   return "not-started";
 }
 
+/** Whether a windowed import is still on its way for some level. */
+function hasOpenWindowedBackfill(latestJobs: Map<GscLevel, SyncJobRow>) {
+  return [...latestJobs.values()].some((job) => {
+    const status = mapSyncJobStatus(job.status);
+    return (
+      (status === "queued" || status === "running") &&
+      readBackfillPayload(job.payload) !== null
+    );
+  });
+}
+
 function getCurrentSyncStatus(
   levels: ReturnType<typeof mergeCoverageWithJobStatus>,
   latestIncrementalJob: SyncJobRow | null,
@@ -417,12 +421,12 @@ export async function getProjectGscSyncOverview(args: {
     : null;
   const levels = mergeCoverageWithJobStatus(coverage, latestJobs);
   const plannedEndDate = new Date();
-  const plannedStartDate = property ? new Date(plannedEndDate) : null;
-  if (plannedStartDate && property) {
-    plannedStartDate.setMonth(
-      plannedStartDate.getMonth() - property.backfillMonths,
-    );
-  }
+  const plannedStartDate = property
+    ? gscBackfillStartDate(
+        plannedEndDate.toISOString().slice(0, 10),
+        property.backfillMonths,
+      )
+    : null;
   const rowsSynced = levels.reduce((sum, level) => sum + level.rowsSynced, 0);
   const runningLevel = levels.find((level) => level.status === "running");
   const queuedLevel = levels.find((level) => level.status === "queued");
@@ -433,6 +437,11 @@ export async function getProjectGscSyncOverview(args: {
     latestIncrementalJob && isActiveSyncStatus(incrementalStatus)
       ? latestIncrementalJob
       : null;
+  // A finished manual sync must not hide an import that is still running.
+  const statusIncrementalJob =
+    incrementalStatus === "completed" && hasOpenWindowedBackfill(latestJobs)
+      ? null
+      : latestIncrementalJob;
 
   return {
     projectId: project.id,
@@ -473,12 +482,12 @@ export async function getProjectGscSyncOverview(args: {
         : null,
     backfill: {
       configuredMonths: property?.backfillMonths ?? null,
-      plannedStartDate: plannedStartDate?.toISOString().slice(0, 10) ?? null,
+      plannedStartDate,
       plannedEndDate: property
         ? plannedEndDate.toISOString().slice(0, 10)
         : null,
       status: property
-        ? getCurrentSyncStatus(levels, latestIncrementalJob)
+        ? getCurrentSyncStatus(levels, statusIncrementalJob)
         : "not-connected",
       currentLevel: activeIncrementalJob ? null : (activeLevel?.level ?? null),
       percentComplete:
