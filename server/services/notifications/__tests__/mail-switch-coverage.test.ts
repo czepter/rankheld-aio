@@ -17,6 +17,8 @@ const NOT_PROJECT_MAIL: Record<string, string> = {
   "server/services/spend/notify.ts": "budget warnings to instance admins",
   "server/services/teams/invitations.ts":
     "an invitation goes to the person invited, not to the owner",
+  "server/services/teams/team-invitations.ts":
+    "an invitation goes to the person invited, not to the owner",
 };
 
 function sourceFiles(dir: string): string[] {

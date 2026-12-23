@@ -127,6 +127,18 @@ const date = "2026-07-01";
 const files = { format: "csv", locale: "de" } as const;
 
 export const ROUTE_PROBES: Record<string, RouteProbe> = {
+  "POST /api/teams": { body: { name: "Probe" } },
+  "PATCH /api/teams/:teamCuid": { body: { name: "Probe" } },
+  "PATCH /api/teams/:teamCuid/members/:memberCuid": {
+    body: { role: "viewer" },
+  },
+  "POST /api/teams/:teamCuid/invitations": {
+    body: { email: "probe@example.com", role: "viewer" },
+  },
+  "POST /api/teams/:teamCuid/properties": { body: { projectCuids: ["x"] } },
+  "POST /api/teams/:teamCuid/properties/remove": {
+    body: { projectCuids: ["x"] },
+  },
   "PATCH /api/projects/:cuid/members/:memberCuid": { body: { role: "viewer" } },
   "PUT /api/projects/:cuid/mails": { body: { enabled: false } },
   "POST /api/projects/:cuid/transfer": {

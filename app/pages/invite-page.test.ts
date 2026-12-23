@@ -75,6 +75,8 @@ type Options = {
   session?: string | null;
   accept?: () => unknown;
   signInEmail?: () => Promise<{ error: null | { code: string } }>;
+  /** What the person's teams are once the invitation is accepted. */
+  teams?: { cuid: string; propertyCount: number }[];
   /** Whether signing up leaves a session behind. */
   signedUpWithSession?: boolean;
 };
@@ -89,11 +91,13 @@ async function mountInvite({
   }),
   signInEmail,
   signedUpWithSession = false,
+  teams = [],
 }: Options = {}) {
   let current = session;
   const $fetch = vi.fn(async (url: string, _options?: unknown) => {
     if (url === "/api/invitations/accept") return accept();
     if (url === "/api/resend-verification") return { sent: true };
+    if (url === "/api/teams") return { teams };
     return preview();
   });
   const signIn = {
@@ -115,6 +119,7 @@ async function mountInvite({
   const toast = { success: vi.fn(), error: vi.fn() };
   const navigateTo = vi.fn(async () => {});
   const clearNuxtData = vi.fn();
+  const choose = vi.fn();
 
   async function useAsyncData(_key: string, handler: () => Promise<unknown>) {
     const data = vue.ref<unknown>(undefined);
@@ -141,7 +146,7 @@ async function mountInvite({
     useAuth: () => ({
       client: {
         getSession: async () => ({
-          data: current ? { user: { email: current } } : null,
+          data: current ? { user: { id: "u1", email: current } } : null,
         }),
       },
       signIn,
@@ -149,6 +154,7 @@ async function mountInvite({
       signOut,
     }),
     useId: () => "id",
+    useTeamChoice: () => ({ choose }),
     useAsyncData,
     createError: (input: Record<string, unknown>) =>
       Object.assign(new Error(String(input.statusMessage)), input),
@@ -165,6 +171,7 @@ async function mountInvite({
   const page = await loadSfc("app/pages/invite/[token].vue", {
     modules: {
       "~/composables/useProjectData": { PROJECTS_DATA_KEY },
+      "~/composables/useTeams": { TEAMS_DATA_KEY: "teams" },
       "~/utils/analytics-ui": { apiError },
       "~~/shared/utils/mask-invited-email": { maskInvitedEmail },
       vue: { ...sfcVue, vModelText },
@@ -196,6 +203,7 @@ async function mountInvite({
   const all = (tag: string) => findAll(root, (node) => node.tag === tag);
   return {
     thrown,
+    choose,
     signIn,
     signUp,
     signOut,
@@ -228,6 +236,77 @@ async function mountInvite({
 const INVALID = "Einladung ungültig oder abgelaufen";
 
 describe("/invite/[token]", () => {
+  describe("a team invitation", () => {
+    const team = (over: Options = {}) =>
+      mountInvite({
+        session: "jana@example.com",
+        preview: () => ({
+          kind: "team",
+          status: "pending",
+          teamName: "Studio",
+          role: "editor",
+          email: "jana@example.com",
+          accountExists: true,
+        }),
+        accept: () => ({
+          kind: "team",
+          team: { cuid: "t", name: "Studio" },
+          role: "editor",
+          alreadyMember: false,
+        }),
+        teams: [{ cuid: "t", propertyCount: 2 }],
+        ...over,
+      });
+
+    it("has its own words", async () => {
+      const page = await team();
+      expect(page.text()).toContain("Team Studio beitreten");
+      expect(page.text()).toContain("Arbeitet an den Properties des Teams");
+      expect(page.text()).not.toContain("Bei Studio mitarbeiten");
+    });
+
+    it("chooses the team and shows its properties", async () => {
+      const page = await team();
+      await page.press("Einladung annehmen");
+      expect(page.thrown).toEqual([]);
+      expect(page.choose).toHaveBeenCalledWith("u1", "t");
+      expect(page.navigateTo).toHaveBeenCalledWith("/dashboard");
+      expect(page.toast.success).toHaveBeenCalledWith(
+        "Willkommen im Team Studio",
+        expect.anything(),
+      );
+    });
+
+    it("opens the team page while the team has no property", async () => {
+      const page = await team({ teams: [{ cuid: "t", propertyCount: 0 }] });
+      await page.press("Einladung annehmen");
+      expect(page.navigateTo).toHaveBeenCalledWith("/team/t");
+    });
+
+    it("leads a member to the team", async () => {
+      const page = await team({
+        accept: () => ({
+          kind: "team",
+          team: { cuid: "t", name: "Studio" },
+          role: "editor",
+          alreadyMember: true,
+        }),
+      });
+      await page.press("Einladung annehmen");
+      expect(page.text()).toContain("Du bist schon Mitglied");
+      expect(page.text()).toContain("Zum Team");
+      expect(page.choose).not.toHaveBeenCalled();
+    });
+
+    it("says where to look when the link was used", async () => {
+      const page = await mountInvite({
+        session: "jana@example.com",
+        preview: () => ({ kind: "team", status: "used" }),
+      });
+      expect(page.text()).toContain("findest du das Team in der Seitenleiste");
+    });
+  });
+
   it("does not exist while teams are off", async () => {
     const page = await mountInvite({
       preview: () => {

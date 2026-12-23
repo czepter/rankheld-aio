@@ -2,6 +2,8 @@
 import type { UserActivityResponse } from "~~/shared/types/user-activity";
 import type { UserUsageResponse } from "~~/shared/types/user-usage";
 import { PROJECTS_DATA_KEY } from "~/composables/useProjectData";
+import { useTeams } from "~/composables/useTeams";
+import { inTeam } from "~/utils/teams";
 import { openCreatedProject } from "~/utils/open-created-project";
 import { displayDomain } from "~/utils/prototype-format";
 import {
@@ -22,6 +24,13 @@ const { projects, projectsStatus } = await useProjectData();
 const projectsState = computed(() =>
   sectionState(projectsStatus.value, projects.value),
 );
+
+/* The team chosen in the sidebar narrows the list. */
+const teamList = useTeams();
+await teamList.ready;
+const team = teamList.selected;
+const listed = computed(() => inTeam(projects.value, team.value));
+const { t } = useI18n();
 
 /* "Verbrauch". Fetched in the browser alone and not awaited, so it never holds
    up or breaks the list above it. */
@@ -74,7 +83,7 @@ const TREND_CLASS = {
 
 const search = ref("");
 const showSearch = computed(
-  () => projects.value.length >= SEARCH_FROM_PROPERTIES,
+  () => listed.value.length >= SEARCH_FROM_PROPERTIES,
 );
 const localePath = useLocalePath();
 const route = useRoute();
@@ -89,10 +98,10 @@ const filteredProjects = computed(() => {
   const query = showSearch.value ? search.value.trim().toLowerCase() : "";
 
   if (!query) {
-    return projects.value;
+    return listed.value;
   }
 
-  return projects.value.filter((project) =>
+  return listed.value.filter((project) =>
     project.domain.toLowerCase().includes(query),
   );
 });
@@ -108,6 +117,9 @@ const cards = computed(() =>
 /* An empty list is only said once the request has answered. */
 const notice = computed(() => {
   if (projectsState.value !== "ready") return stateText(projectsState.value);
+  if (team.value && listed.value.length === 0) {
+    return t("teams.emptyList", { team: team.value.name });
+  }
   if (projects.value.length === 0) return "Noch keine Property angelegt.";
   return cards.value.length === 0 ? "Keine Property passt zur Suche." : null;
 });
@@ -145,6 +157,10 @@ const createProject = async () => {
   <div class="px-[34px] pt-[30px] pb-14">
     <RhPageHeader title="Properties">
       <template #actions>
+        <RhChip v-if="team" data-team-filter>
+          <Icon name="lucide:users" class="size-3.5" aria-hidden="true" />
+          {{ t("teams.chip", { team: team.name }) }}
+        </RhChip>
         <RhSearchField
           v-if="showSearch"
           v-model="search"

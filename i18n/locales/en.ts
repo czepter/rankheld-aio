@@ -644,6 +644,11 @@ export default {
     youAre: "Your role: {role}.",
   },
   invite: {
+    teamTitle: "Join team {team}",
+    teamWelcome: "Welcome to team {team}",
+    teamMaybeUsed:
+      "Already accepted it? Then you'll find the team in the sidebar.",
+    toTeam: "Go to team",
     pageTitle: "Invitation",
     checking: "Checking the invitation …",
     title: "Work on {property}",
@@ -696,6 +701,9 @@ export default {
     },
   },
   members: {
+    viaTeam: "through team {team}",
+    viaSomeTeam: "through a team",
+    effectiveRole: "{role} applies.",
     title: "Members",
     invite: "Invite a person",
     you: "You",
@@ -738,6 +746,8 @@ export default {
     withdrawConfirm: "Withdraw",
     cancel: "Cancel",
     toast: {
+      removedKeeps: "{name} now has access only {via}.",
+      leftKeeps: "Your invitation has ended. You still have access {via}.",
       role: "Role saved. It applies now.",
       undo: "Undo",
       resent: "Invitation sent again. The old link no longer works.",
@@ -778,6 +788,10 @@ export default {
       failed: "That did not work. The invitation was not sent.",
     },
     removeDialog: {
+      directTitle: "Remove {name}'s invitation to {property}?",
+      directConfirm: "Remove invitation",
+      keeps: "{name} keeps access {via}.",
+      teamRole: "The role from the team applies afterwards.",
       title: "Remove {name} from {property}?",
       lead: "This happens as soon as you confirm:",
       access: "Access to this property ends. Notes and data stay.",
@@ -795,6 +809,7 @@ export default {
         "You only see expired access to Google, Bing and Analytics here in the property. Nobody else gets mails.",
     },
     transferDialog: {
+      team: "The property leaves team {team}. Anyone who had it only that way loses access.",
       title: "Transfer ownership to {name}",
       lead: "{name} becomes the owner of {property}.",
       rights:
@@ -808,6 +823,9 @@ export default {
       changed: "The property has a different owner by now.",
     },
     leaveDialog: {
+      directConfirm: "End invitation",
+      keeps: "Only your own invitation ends. You keep access {via}.",
+      teamRole: "The role from the team applies afterwards.",
       title: "Leave {property}?",
       lead: "This happens as soon as you confirm:",
       access: "Your access to this property ends. Notes and data stay.",
@@ -897,6 +915,94 @@ export default {
       project: "Project",
     },
     status: { expired: "expired", revoked: "revoked" },
+  },
+  teams: {
+    title: "Team",
+    all: "All properties",
+    count: "{n} team | {n} teams",
+    manage: "Manage team",
+    new: "Create new team",
+    none: "You are not in a team.",
+    people: "{n} person | {n} people",
+    name: "Team name",
+    rename: "Rename",
+    renamed: "Name saved.",
+    settings: "Settings",
+    loading: "Loading team",
+    loadFailed: "The team could not be loaded",
+    gone: "This team does not exist or you no longer have access to it.",
+    noProperties: "No properties",
+    emptyList: "{team} has no properties yet.",
+    chip: "Team {team}",
+    create: { title: "Create team", submit: "Create team" },
+    rolesText: {
+      owner: "Invites, sets roles, assigns properties and deletes the team.",
+      editor:
+        "Works on the team's properties: keywords, groups, notes, settings and paid fetches. Does not manage the team.",
+      viewer:
+        "Sees the team's properties and exports. Changes nothing and causes no costs.",
+    },
+    properties: {
+      addTitle: "Add properties",
+      addAccess:
+        "Nobody but you is in {team} yet. | {count} person from {team} gets access. | {count} people from {team} get access.",
+      noCandidates: "You have no other properties of your own.",
+      inTeam: "In team {team}",
+      moveWarning:
+        "{domain} leaves team {team}. Anyone who had access only that way loses it.",
+      add: "Add",
+      move: "Move",
+      added: "{count} property added. | {count} properties added.",
+      remove: "Take out",
+      removeFor: "Take {domain} out of the team",
+      removeTitle: "Take {domain} out of {team}?",
+      removeAccess: "Anyone who had access only through the team loses it.",
+      keepDirect: "People invited directly keep their access.",
+      removed: "{domain} is no longer in {team}.",
+    },
+    removeMember: {
+      title: "Remove {name} from {team}?",
+      access:
+        "Access through the team ends. Direct invitations to properties remain.",
+      keys: "{name}'s API keys and AI access only reach properties with other access.",
+      confirm: "Remove {name}",
+      done: "{name} is no longer in {team}.",
+    },
+    leave: {
+      confirm: "Leave team",
+      item: "Leave team…",
+      ownerStays: "A team always needs an owner. You cannot leave it.",
+      title: "Leave {team}?",
+      access:
+        "Your access through the team ends. Direct invitations to properties remain.",
+      keys: "Your API keys and AI access only reach properties with other access.",
+      back: "To come back you need a new invitation.",
+      done: "You left {team}.",
+    },
+    delete: {
+      confirm: "Delete team",
+      title: "Delete {team}?",
+      access: "Everyone's access through the team ends.",
+      properties: "The properties stay with you.",
+      invitations: "Open invitations stop working.",
+      done: "Team {team} deleted.",
+    },
+    error: {
+      failed: "That did not work.",
+      team_not_found: "This team no longer exists.",
+      forbidden_role: "Only the team owner can do that.",
+      invalid_team_name: "The name needs 1 to {max} characters.",
+      team_limit: "You can own at most {limit} teams.",
+      invalid_property_count: "At most {max} properties at once.",
+      property_not_found:
+        "One of the properties is no longer yours or no longer in the team.",
+      member_not_found: "This person is no longer in the team.",
+      owner_cannot_leave: "The owner cannot leave the team.",
+      already_member: "This person is already a member.",
+      invitation_limit:
+        "The limit of {limit} invitations in 24 hours is reached.",
+      invitation_used: "The invitation has been accepted in the meantime.",
+    },
   },
   settingsNav: {
     analytics: "Analytics",

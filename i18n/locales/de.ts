@@ -649,6 +649,11 @@ export default {
     youAre: "Du bist {role}.",
   },
   invite: {
+    teamTitle: "Team {team} beitreten",
+    teamWelcome: "Willkommen im Team {team}",
+    teamMaybeUsed:
+      "Hast du sie schon angenommen? Dann findest du das Team in der Seitenleiste.",
+    toTeam: "Zum Team",
     pageTitle: "Einladung",
     checking: "Einladung wird geprüft …",
     title: "Bei {property} mitarbeiten",
@@ -704,6 +709,9 @@ export default {
     },
   },
   members: {
+    viaTeam: "über Team {team}",
+    viaSomeTeam: "über ein Team",
+    effectiveRole: "Es gilt {role}.",
     title: "Mitglieder",
     invite: "Person einladen",
     you: "Du",
@@ -747,6 +755,8 @@ export default {
     withdrawConfirm: "Zurückziehen",
     cancel: "Abbrechen",
     toast: {
+      removedKeeps: "{name} hat nur noch Zugriff {via}.",
+      leftKeeps: "Deine Einladung ist beendet. Du hast weiter Zugriff {via}.",
       role: "Rolle gespeichert. Gilt sofort.",
       undo: "Rückgängig",
       resent: "Einladung erneut gesendet. Der alte Link gilt nicht mehr.",
@@ -787,6 +797,10 @@ export default {
       failed: "Das hat nicht geklappt. Die Einladung wurde nicht gesendet.",
     },
     removeDialog: {
+      directTitle: "Einladung von {name} zu {property} entfernen?",
+      directConfirm: "Einladung entfernen",
+      keeps: "{name} behält den Zugriff {via}.",
+      teamRole: "Danach gilt die Rolle aus dem Team.",
       title: "{name} aus {property} entfernen?",
       lead: "Das passiert sofort, wenn du bestätigst:",
       access:
@@ -805,6 +819,7 @@ export default {
         "Abgelaufene Zugänge zu Google, Bing und Analytics siehst du nur noch hier in der Property. Niemand sonst bekommt Mails.",
     },
     transferDialog: {
+      team: "Die Property verlässt das Team {team}. Wer sie nur darüber hatte, verliert den Zugriff.",
       title: "Eigentum an {name} übertragen",
       lead: "{name} wird Besitzer von {property}.",
       rights:
@@ -818,6 +833,9 @@ export default {
       changed: "Die Property hat inzwischen einen anderen Besitzer.",
     },
     leaveDialog: {
+      directConfirm: "Einladung beenden",
+      keeps: "Nur deine eigene Einladung endet. Du behältst den Zugriff {via}.",
+      teamRole: "Danach gilt die Rolle aus dem Team.",
       title: "{property} verlassen?",
       lead: "Das passiert sofort, wenn du bestätigst:",
       access:
@@ -908,6 +926,96 @@ export default {
       project: "Projekt",
     },
     status: { expired: "abgelaufen", revoked: "widerrufen" },
+  },
+  teams: {
+    title: "Team",
+    all: "Alle Properties",
+    count: "{n} Team | {n} Teams",
+    manage: "Team verwalten",
+    new: "Neues Team anlegen",
+    none: "Du bist in keinem Team.",
+    people: "{n} Person | {n} Personen",
+    name: "Name des Teams",
+    rename: "Umbenennen",
+    renamed: "Name gespeichert.",
+    settings: "Einstellungen",
+    loading: "Team wird geladen",
+    loadFailed: "Das Team konnte nicht geladen werden",
+    gone: "Dieses Team gibt es nicht oder du hast keinen Zugriff mehr darauf.",
+    noProperties: "Keine Properties",
+    emptyList: "In {team} gibt es noch keine Properties.",
+    chip: "Team {team}",
+    create: { title: "Team anlegen", submit: "Team anlegen" },
+    rolesText: {
+      owner:
+        "Lädt ein, vergibt Rollen, ordnet Properties zu und löscht das Team.",
+      editor:
+        "Arbeitet an den Properties des Teams: Keywords, Gruppen, Notizen, Einstellungen und Abrufe mit Kosten. Verwaltet das Team nicht.",
+      viewer:
+        "Sieht die Properties des Teams und exportiert. Ändert nichts und löst keine Kosten aus.",
+    },
+    properties: {
+      addTitle: "Properties hinzufügen",
+      addAccess:
+        "Außer dir ist noch niemand in {team}. | {count} Person aus {team} bekommt dadurch Zugriff. | {count} Personen aus {team} bekommen dadurch Zugriff.",
+      noCandidates: "Du hast keine weiteren eigenen Properties.",
+      inTeam: "In Team {team}",
+      moveWarning:
+        "{domain} verlässt das Team {team}. Wer nur darüber Zugriff hatte, verliert ihn.",
+      add: "Hinzufügen",
+      move: "Verschieben",
+      added: "{count} Property hinzugefügt. | {count} Properties hinzugefügt.",
+      remove: "Herausnehmen",
+      removeFor: "{domain} aus dem Team nehmen",
+      removeTitle: "{domain} aus {team} nehmen?",
+      removeAccess: "Wer nur über das Team Zugriff hatte, verliert ihn.",
+      keepDirect: "Direkt eingeladene Personen behalten ihren Zugriff.",
+      removed: "{domain} ist nicht mehr in {team}.",
+    },
+    removeMember: {
+      title: "{name} aus {team} entfernen?",
+      access:
+        "Der Zugriff über das Team endet. Direkte Einladungen zu Properties bleiben.",
+      keys: "API-Schlüssel und KI-Zugänge von {name} erreichen nur noch Properties mit anderem Zugriff.",
+      confirm: "{name} entfernen",
+      done: "{name} ist nicht mehr in {team}.",
+    },
+    leave: {
+      confirm: "Team verlassen",
+      item: "Team verlassen…",
+      ownerStays:
+        "Ein Team braucht immer einen Besitzer. Du kannst es nicht verlassen.",
+      title: "{team} verlassen?",
+      access:
+        "Dein Zugriff über das Team endet. Direkte Einladungen zu Properties bleiben.",
+      keys: "Deine API-Schlüssel und KI-Zugänge erreichen nur noch Properties mit anderem Zugriff.",
+      back: "Um zurückzukommen, brauchst du eine neue Einladung.",
+      done: "Du hast {team} verlassen.",
+    },
+    delete: {
+      confirm: "Team löschen",
+      title: "{team} löschen?",
+      access: "Der Zugriff aller Personen über das Team endet.",
+      properties: "Die Properties bleiben bei dir.",
+      invitations: "Offene Einladungen gelten nicht mehr.",
+      done: "Team {team} gelöscht.",
+    },
+    error: {
+      failed: "Das hat nicht geklappt.",
+      team_not_found: "Dieses Team gibt es nicht mehr.",
+      forbidden_role: "Das kann nur der Besitzer des Teams.",
+      invalid_team_name: "Der Name braucht 1 bis {max} Zeichen.",
+      team_limit: "Du kannst höchstens {limit} Teams besitzen.",
+      invalid_property_count: "Höchstens {max} Properties auf einmal.",
+      property_not_found:
+        "Eine der Properties gehört dir nicht mehr oder ist nicht mehr im Team.",
+      member_not_found: "Diese Person ist nicht mehr im Team.",
+      owner_cannot_leave: "Der Besitzer kann das Team nicht verlassen.",
+      already_member: "Diese Person ist schon Mitglied.",
+      invitation_limit:
+        "Das Limit von {limit} Einladungen in 24 Stunden ist erreicht.",
+      invitation_used: "Die Einladung wurde inzwischen angenommen.",
+    },
   },
   settingsNav: {
     analytics: "Analytics",

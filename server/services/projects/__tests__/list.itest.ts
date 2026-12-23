@@ -209,6 +209,7 @@ describeIntegration("listProjectsForUser", () => {
           role,
           ownerName: "Olivia Owner",
           ownerKey: "owner-1",
+          team: null,
         });
       }
     });

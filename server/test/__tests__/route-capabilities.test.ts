@@ -5,17 +5,19 @@ import {
   routeKeyFromFile,
 } from "#server/test/route-capabilities";
 import { CAPABILITIES } from "~~/shared/utils/project-capabilities";
+import { TEAM_CAPABILITIES } from "~~/shared/utils/team-capabilities";
 
 const files = Object.keys(
   import.meta.glob([
     "/server/api/projects/**/*.{get,post,put,patch,delete}.ts",
     "/server/api/invitations/**/*.{get,post,put,patch,delete}.ts",
     "/server/api/share/**/*.{get,post,put,patch,delete}.ts",
+    "/server/api/teams/**/*.{get,post,put,patch,delete}.ts",
   ]),
 ).filter((file) => !file.includes("__tests__"));
 
 describe("route capability registry", () => {
-  it("has an entry for every route under server/api/projects, server/api/invitations and server/api/share", () => {
+  it("has an entry for every route under server/api/projects, teams, invitations and share", () => {
     const keys = files.map(routeKeyFromFile).sort();
     const missing = keys.filter((key) => !(key in ROUTE_CAPABILITIES));
     expect(missing, "routes without a capability decision").toEqual([]);
@@ -34,14 +36,21 @@ describe("route capability registry", () => {
       if (access.capability === "none") {
         expect(access.reason.length, key).toBeGreaterThan(10);
       } else {
-        expect(CAPABILITIES, key).toContain(access.capability);
+        // A team route asks the team door, every other route the project door.
+        expect(
+          key.includes(" /api/teams") ? TEAM_CAPABILITIES : CAPABILITIES,
+          key,
+        ).toContain(access.capability);
       }
     }
   });
 
-  it("only leaves the capability out for routes without a project in the path", () => {
+  it("only leaves the capability out for routes without a project or team in the path", () => {
     for (const [key, access] of Object.entries(ROUTE_CAPABILITIES)) {
-      if (access.capability === "none") expect(key).not.toContain(":cuid");
+      if (access.capability === "none") {
+        expect(key).not.toContain(":cuid");
+        expect(key).not.toContain(":teamCuid");
+      }
     }
   });
 });

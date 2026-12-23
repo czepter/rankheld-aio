@@ -1,6 +1,8 @@
 import * as memberRepo from "#server/repositories/project-member.repo";
 import * as removalRepo from "#server/repositories/project-member-removal.repo";
 import * as projectRepo from "#server/repositories/project.repo";
+import * as teamMemberRepo from "#server/repositories/team-member.repo";
+import * as teamRepo from "#server/repositories/team.repo";
 import * as transferRepo from "#server/repositories/project-transfer.repo";
 import * as userRepo from "#server/repositories/user.repo";
 import { ServiceError } from "#server/services/errors";
@@ -18,13 +20,28 @@ export type MemberView = {
   name: string;
   email: string;
   role: ProjectRole;
+  /** When the person was added to this project; null without a direct row. */
   joinedAt: string | null;
   isSelf: boolean;
+  /**
+   * The role of the person's own row in this project, the only thing that can
+   * be changed or removed here (`cuid`). Null for the owner and for someone who
+   * is here through the team alone. `role` is what counts: the higher of this
+   * and the team role.
+   */
+  directRole: "editor" | "viewer" | null;
+  /** The person is in the team of this project. Not changeable here. */
+  viaTeam: boolean;
 };
 
 export type MemberList = {
   /** The caller's own role in the project. */
   role: ProjectRole;
+  /**
+   * The team behind the `viaTeam` entries, for a caller who owns or is in it.
+   * Null otherwise, also while entries are marked `viaTeam`.
+   */
+  team: { cuid: string; name: string } | null;
   members: MemberView[];
 };
 
@@ -34,9 +51,19 @@ export type MemberDeps = {
   publishRevoked?: typeof publishMembershipRevoked;
 };
 
+/** The project's team, as far as the caller may know it. */
+async function visibleTeam(userId: string, teamId: number | null) {
+  if (teamId === null) return null;
+  const own = await teamRepo.listForUser(userId);
+  const found = own.find(({ team }) => team.id === teamId);
+  return found ? { cuid: found.team.cuid, name: found.team.name } : null;
+}
+
 /**
- * Everyone in a project, the owner first. Any role that can read the project
- * may see who else is in it (`project.read`); 404 while teams are off.
+ * Everyone in a project, the owner first, then the project's own members, then
+ * those who have it through its team alone. One entry per person. Any role that
+ * can read the project may see who else is in it (`project.read`), with the
+ * same facts about each; 404 while teams are off.
  */
 export async function listMembers(
   userId: string,
@@ -48,13 +75,17 @@ export async function listMembers(
     projectCuid,
     "project.read",
   );
-  const [access, owner, rows] = await Promise.all([
+  const [access, owner, rows, teamRows, team] = await Promise.all([
     // Not the caller's row in the list: a team gives access without one, or a
     // higher role than the row says (ADR-013).
     projectRepo.findAccessByCuid(projectCuid, userId),
     userRepo.findById(project.userId),
     memberRepo.listByProject(project.id),
+    project.teamId === null ? [] : teamMemberRepo.listByTeam(project.teamId),
+    visibleTeam(userId, project.teamId),
   ]);
+  const teamRoles = new Map(teamRows.map((row) => [row.userId, row.role]));
+  const direct = new Set(rows.map((row) => row.userId));
   const members: MemberView[] = [
     {
       cuid: null,
@@ -63,17 +94,34 @@ export async function listMembers(
       role: "owner",
       joinedAt: null,
       isSelf: project.userId === userId,
+      directRole: null,
+      viaTeam: false,
     },
     ...rows.map((row) => ({
       cuid: row.cuid,
       name: row.userName,
       email: row.userEmail,
-      role: row.role,
+      role:
+        teamRoles.get(row.userId) === "editor" ? ("editor" as const) : row.role,
       joinedAt: row.createdAt.toISOString(),
       isSelf: row.userId === userId,
+      directRole: row.role,
+      viaTeam: teamRoles.has(row.userId),
     })),
+    ...teamRows
+      .filter((row) => !direct.has(row.userId) && row.userId !== project.userId)
+      .map((row) => ({
+        cuid: null,
+        name: row.userName,
+        email: row.userEmail,
+        role: row.role,
+        joinedAt: null,
+        isSelf: row.userId === userId,
+        directRole: null,
+        viaTeam: true,
+      })),
   ];
-  return { role: access?.role ?? "viewer", members };
+  return { role: access?.role ?? "viewer", team, members };
 }
 
 async function findMemberOrThrow(
