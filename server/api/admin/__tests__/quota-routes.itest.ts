@@ -58,12 +58,18 @@ async function world() {
 describeIntegration("account quota routes", () => {
   let get: typeof import("#server/api/admin/users/[id]/quota.get").default;
   let put: typeof import("#server/api/admin/users/[id]/quota.put").default;
+  let getSpend: typeof import("#server/api/admin/users/[id]/spend-limit.get").default;
+  let putSpend: typeof import("#server/api/admin/users/[id]/spend-limit.put").default;
   let patchRow: typeof import("#server/api/admin/dataforseo/tracked-keywords/[id].patch").default;
   let bulkActive: typeof import("#server/api/projects/[cuid]/tracked-keywords/bulk-active.post").default;
 
   beforeAll(async () => {
     get = (await import("#server/api/admin/users/[id]/quota.get")).default;
     put = (await import("#server/api/admin/users/[id]/quota.put")).default;
+    getSpend = (await import("#server/api/admin/users/[id]/spend-limit.get"))
+      .default;
+    putSpend = (await import("#server/api/admin/users/[id]/spend-limit.put"))
+      .default;
     patchRow = (
       await import("#server/api/admin/dataforseo/tracked-keywords/[id].patch")
     ).default;
@@ -163,6 +169,52 @@ describeIntegration("account quota routes", () => {
           body: { ids: [tracked.cuid], active: true },
         }),
       ).rejects.toMatchObject(refused);
+    });
+  });
+
+  it("sets the spend cap and the measurement quota without touching each other", async () => {
+    await withCleanDb(async () => {
+      const { owner } = await world();
+      const params = { id: owner.id };
+      const putCap = (id: string, body: unknown) =>
+        callEndpoint(putSpend, { method: "PUT", params: { id }, body });
+
+      expect(await callEndpoint(getSpend, { params })).toEqual({
+        monthlySpendUsd: null,
+        spentUsd: 0,
+        remainingPlannedUsd: 0,
+      });
+      await putQuota(owner.id, { weeklyMeasurements: 70 });
+      await putCap(owner.id, { monthlySpendUsd: 1.5 });
+      await putQuota(owner.id, { weeklyMeasurements: 80 });
+      expect(await callEndpoint(getSpend, { params })).toMatchObject({
+        monthlySpendUsd: 1.5,
+      });
+      await putCap(owner.id, { monthlySpendUsd: null });
+      expect(await callEndpoint(get, { params })).toMatchObject({
+        weeklyMeasurements: 80,
+      });
+
+      for (const body of [
+        {},
+        { monthlySpendUsd: -1 },
+        { monthlySpendUsd: 1.005 },
+        { monthlySpendUsd: 1_000_001 },
+        { monthlySpendUsd: "5" },
+        { monthlySpendUsd: 1, weeklyMeasurements: 5 },
+      ]) {
+        await expect(putCap(owner.id, body)).rejects.toMatchObject({
+          statusCode: 400,
+        });
+      }
+      await expect(
+        putCap("nobody", { monthlySpendUsd: 5 }),
+      ).rejects.toMatchObject({ statusCode: 404 });
+
+      await mockSession(owner.id, "member");
+      await expect(callEndpoint(getSpend, { params })).rejects.toMatchObject({
+        statusCode: 403,
+      });
     });
   });
 });

@@ -180,7 +180,9 @@ export function toSafeMcpServiceError(error: unknown): SafeMcpError | null {
       statusCode: error.statusCode,
       message:
         scope === "account_month"
-          ? accountSpendMessage((error.data?.resumesOn ?? null) as string | null)
+          ? accountSpendMessage(
+              (error.data?.resumesOn ?? null) as string | null,
+            )
           : (SPEND_LIMIT_MESSAGES[scope] ?? SPEND_LIMIT_MESSAGES.project_month),
     };
   }

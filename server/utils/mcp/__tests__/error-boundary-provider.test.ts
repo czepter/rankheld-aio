@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { ServiceError } from "#server/services/errors";
 import {
   CostAboveMaxError,
   PROVIDER_ERROR_CODES,
@@ -60,5 +61,44 @@ describe("MCP boundary: spend limits", () => {
       toSafeMcpServiceError(new SpendLimitReachedError(scope, 1, 1, 1, "adhoc"))
         ?.message;
     expect(new Set(SPEND_SCOPES.map(message)).size).toBe(SPEND_SCOPES.length);
+  });
+});
+
+describe("MCP boundary: the account spend cap", () => {
+  const refusal = (resumesOn: string | null) =>
+    toSafeMcpServiceError(
+      new SpendLimitReachedError(
+        "account_month",
+        12.34,
+        12,
+        1,
+        "adhoc",
+        "none",
+        resumesOn,
+      ),
+    )!;
+
+  it("says when it is free again, without amounts", () => {
+    const safe = refusal("2026-08-01");
+    expect(safe.statusCode).toBe(402);
+    expect(safe.message).toContain("project owner's account");
+    expect(safe.message).toContain("Planned rankings go on.");
+    expect(safe.message).toContain("2026-08-01 00:00 UTC");
+    expect(safe.message).not.toContain("12");
+  });
+
+  it("says what helps when waiting does not", () => {
+    expect(refusal(null).message).toContain("slower cadence");
+  });
+
+  it("says that a write above the planned cap changed nothing", () => {
+    const safe = toSafeMcpServiceError(
+      new ServiceError(409, "internal", {
+        code: "planned_rankings_over_limit",
+      }),
+    )!;
+    expect(safe.statusCode).toBe(409);
+    expect(safe.message).toContain("nothing was changed");
+    expect(safe.message).toContain("slower cadence");
   });
 });

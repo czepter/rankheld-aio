@@ -71,7 +71,10 @@ export async function getAccountSpendLimit(
   now: Date = new Date(),
 ): Promise<AccountSpendLimit> {
   await assertUserExists(userId);
-  const { spentUsd, remainingPlannedUsd: planned } = await readUsage(userId, now);
+  const { spentUsd, remainingPlannedUsd: planned } = await readUsage(
+    userId,
+    now,
+  );
   return {
     monthlySpendUsd: await accountCapOf(userId),
     spentUsd,

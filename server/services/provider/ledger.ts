@@ -224,7 +224,9 @@ export async function writeLedgerEntry(
       (byOwner.get(charge.ownerId) ?? 0) + charge.chargedUsd,
     );
   }
-  for (const [userId, sum] of [...byOwner].sort(([a], [b]) => (a < b ? -1 : 1))) {
+  for (const [userId, sum] of [...byOwner].sort(([a], [b]) =>
+    a < b ? -1 : 1,
+  )) {
     const chargedUsd = roundLedgerUsd(sum);
     if (chargedUsd === 0) continue;
     const row = { day, userId, chargedUsd };

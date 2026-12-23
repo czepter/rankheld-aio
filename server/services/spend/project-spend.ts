@@ -98,8 +98,7 @@ export function accountFreeState(
   const free =
     standing.limitUsd - standing.spentUsd - standing.remainingPlannedUsd;
   const fitsNextMonth =
-    SMALLEST_TASK_USD <=
-    standing.limitUsd - standing.monthPlanUsd + EPSILON;
+    SMALLEST_TASK_USD <= standing.limitUsd - standing.monthPlanUsd + EPSILON;
   const usedUp = SMALLEST_TASK_USD > free + EPSILON;
   return {
     usedUp,
@@ -223,14 +222,7 @@ export async function getProjectSpend(
   // at once. The skip rows are history (what was left out), not the state.
   let state: ProjectSpendState = "ok";
   const ceiling = settings.adhocCeilingPercent;
-  const reached = reachedLimit(
-    spent,
-    limit,
-    committed,
-    settings,
-    now,
-    account,
-  );
+  const reached = reachedLimit(spent, limit, committed, settings, now, account);
   const free = account === null ? null : accountFreeState(account, now);
   let scope = reached.scope;
   if (scope) {

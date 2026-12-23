@@ -94,9 +94,7 @@ export async function getAccountCostOverview(
     pricesAsOf: SERP_COST_PRICES_AS_OF,
     total: visible ? total : null,
     quota,
-    accountSpend: standing
-      ? shownAccountSpend(standing, visible, now)
-      : null,
+    accountSpend: standing ? shownAccountSpend(standing, visible, now) : null,
     keywords: computed.reduce((sum, item) => sum + item.forecast.keywords, 0),
     overBudget: visible && budgetUsd !== null && total.typicalUsd > budgetUsd,
     projects: computed.map(({ project, forecast, month }) => ({

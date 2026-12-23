@@ -103,8 +103,7 @@ export function remainingScheduledRuns(params: {
     utcDay(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))) -
     1;
   const stampedToday = wasEnqueuedToday(lastEnqueuedAt, now);
-  const every =
-    fetchFrequency === "high" ? 1 : STALENESS_DAYS[fetchFrequency];
+  const every = fetchFrequency === "high" ? 1 : STALENESS_DAYS[fetchFrequency];
   let first = stampedToday ? today + 1 : today;
   if (fetchFrequency !== "high" && lastEnqueuedAt) {
     first = Math.max(today, utcDay(lastEnqueuedAt) + every);

@@ -113,12 +113,24 @@ export async function assertTransferredProjectAffordable(
   const cap = await accountCapOf(userId);
   if (cap === null) return;
   const rows = await listPlannedRows([userId]);
-  const own = plannedMonthUsd(rows.filter((row) => row.projectId === projectId));
+  const own = plannedMonthUsd(
+    rows.filter((row) => row.projectId === projectId),
+  );
   if (own <= 0) return;
-  if (!plannedMonthExceeds(cap, plannedMonthUsd(rows) - own, plannedMonthUsd(rows))) {
+  if (
+    !plannedMonthExceeds(
+      cap,
+      plannedMonthUsd(rows) - own,
+      plannedMonthUsd(rows),
+    )
+  ) {
     return;
   }
-  throw new ServiceError(409, "The new owner's spend limit cannot take the project", {
-    code: TRANSFER_SPEND_EXCEEDED_CODE,
-  });
+  throw new ServiceError(
+    409,
+    "The new owner's spend limit cannot take the project",
+    {
+      code: TRANSFER_SPEND_EXCEEDED_CODE,
+    },
+  );
 }

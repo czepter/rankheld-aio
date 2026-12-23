@@ -311,10 +311,7 @@ function spendContext(
   };
 }
 
-function chargesFor(
-  scope: CallScope,
-  chargedUsd: number,
-): LedgerCharge[] {
+function chargesFor(scope: CallScope, chargedUsd: number): LedgerCharge[] {
   return scope.projectId === null
     ? []
     : [{ projectId: scope.projectId, ownerId: scope.ownerId, chargedUsd }];

@@ -3,9 +3,7 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "#server/db";
 import { accountQuotas } from "#server/db/schema.postgres";
 
-export async function findByUserId(
-  userId: string,
-): Promise<{
+export async function findByUserId(userId: string): Promise<{
   weeklyMeasurements: number | null;
   monthlySpendUsd: number | null;
 } | null> {

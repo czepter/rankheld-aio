@@ -382,9 +382,7 @@ export async function listProjectIdsBySerpKeywordId(
  */
 export async function listActiveTrackersBySerpKeywordIds(
   serpKeywordIds: number[],
-): Promise<
-  { serpKeywordId: number; projectId: number; ownerId: string }[]
-> {
+): Promise<{ serpKeywordId: number; projectId: number; ownerId: string }[]> {
   if (serpKeywordIds.length === 0) return [];
   return db
     .selectDistinct({

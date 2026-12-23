@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import { spendReservations, user } from "#server/db/schema.postgres";
+import * as quotaRepo from "#server/repositories/account-quota.repo";
 import * as providerCostRepo from "#server/repositories/provider-cost.repo";
 import { inTransaction } from "#server/repositories/transaction.repo";
 import { updateInstanceSettings } from "#server/services/settings/instance-settings";
@@ -93,6 +94,21 @@ describeIntegration("spend guard on a real connection pool", () => {
       expect(outcomes.filter((o) => o.status === "fulfilled")).toHaveLength(3);
       const rows = await db.select().from(spendReservations);
       expect(rows.filter((row) => row.state === "open")).toHaveLength(3);
+    });
+  });
+
+  it("lets parallel requests of one owner through only up to the account cap", async () => {
+    await withCleanDb(async () => {
+      const { ctx } = await setup();
+      await quotaRepo.upsertMonthlySpend(ctx.userId, 1, ctx.userId);
+
+      const outcomes = await Promise.allSettled(
+        Array.from({ length: 10 }, () =>
+          spendGuard.reserve(ctx, estimate(0.3), { class: "adhoc" }),
+        ),
+      );
+
+      expect(outcomes.filter((o) => o.status === "fulfilled")).toHaveLength(3);
     });
   });
 

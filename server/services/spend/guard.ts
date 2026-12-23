@@ -232,7 +232,9 @@ async function loadAccountBudgets(ownerIds: string[], now: Date) {
      */
     postingDelta(ownerId: string, unitId: number): number {
       return rows
-        .filter((row) => row.ownerId === ownerId && row.serpKeywordId === unitId)
+        .filter(
+          (row) => row.ownerId === ownerId && row.serpKeywordId === unitId,
+        )
         .reduce(
           (sum, row) =>
             sum +

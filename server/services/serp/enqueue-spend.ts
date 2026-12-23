@@ -157,8 +157,11 @@ export async function planRankCheckBatch(
     };
   });
 
-  const reservation: RankCheckReservation =
-    await spendGuard.reserveRankChecks(items, new Date(), { requested });
+  const reservation: RankCheckReservation = await spendGuard.reserveRankChecks(
+    items,
+    new Date(),
+    { requested },
+  );
 
   const postable: SerpFetchInput[] = [];
   const payingProjects = new Map<number, TaskPayer[]>();
