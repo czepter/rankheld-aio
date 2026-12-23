@@ -55,7 +55,7 @@
     "@tanstack/vue-table": "^8.21.3",
     "@vee-validate/nuxt": "^4.15.1",
     "@vee-validate/zod": "^4.15.1",
-    "better-auth": "^1.7.14",
+    "better-auth": "^1.7.16",
     "bullmq": "^6.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -137,7 +137,9 @@
         "GHSA-v5rq-49vh-5v5c",
         "GHSA-x6jw-m9v5-85vh",
         "GHSA-g4wm-2vf7-vfgr",
-        "GHSA-858h-whjf-mvg5"
+        "GHSA-858h-whjf-mvg5",
+        "GHSA-42h4-gpjh-8xhf",
+        "GHSA-67qx-9g9r-35qr"
       ]
     }
   },
