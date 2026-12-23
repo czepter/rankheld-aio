@@ -104,6 +104,14 @@ const selectedSite = computed(() =>
   verifiedSites.value.find((site) => site.siteUrl === selectedSiteUrl.value),
 );
 
+const formState = computed(() => ({
+  error: error.value,
+  loading: loading.value,
+  pending: pending.value,
+  returnPath: returnPath.value,
+  verifiedSites: verifiedSites.value,
+}));
+
 const connectSelectedProperty = async () => {
   if (!selectedSite.value) return;
 
@@ -138,30 +146,27 @@ const connectSelectedProperty = async () => {
 
 <template>
   <AppWriteOnlyPage v-if="isOnboarding" capability="google.connect">
-    <AppGscPropertySelectOnboarding
-      v-model:backfill-months="backfillMonths"
-      v-model:selected-site-url="selectedSiteUrl"
-      :error="error"
-      :loading="loading"
-      :pending="pending"
-      :return-path="returnPath"
-      :verified-sites="verifiedSites"
-      @submit="connectSelectedProperty"
-    />
+    <AppGscPropertySelectOnboarding>
+      <AppGscPropertySelectForm
+        v-model:backfill-months="backfillMonths"
+        v-model:selected-site-url="selectedSiteUrl"
+        v-bind="formState"
+        heading-tag="h1"
+        @submit="connectSelectedProperty"
+      />
+    </AppGscPropertySelectOnboarding>
   </AppWriteOnlyPage>
   <NuxtLayout v-else name="app">
     <AppWriteOnlyPage capability="google.connect">
-      <AppGscPropertySelectApp
-        v-model:backfill-months="backfillMonths"
-        v-model:selected-site-url="selectedSiteUrl"
-        :crumbs="crumbs"
-        :error="error"
-        :loading="loading"
-        :pending="pending"
-        :return-path="returnPath"
-        :verified-sites="verifiedSites"
-        @submit="connectSelectedProperty"
-      />
+      <AppGscPropertySelectApp :crumbs="crumbs">
+        <AppGscPropertySelectForm
+          v-model:backfill-months="backfillMonths"
+          v-model:selected-site-url="selectedSiteUrl"
+          v-bind="formState"
+          heading-tag="h2"
+          @submit="connectSelectedProperty"
+        />
+      </AppGscPropertySelectApp>
     </AppWriteOnlyPage>
   </NuxtLayout>
 </template>

@@ -73,9 +73,6 @@ async function open({ stored = null, query = {}, fail = false }: Options = {}) {
     });
   const page = await load("app/pages/project/[project]/gsc-select.vue");
   const parts = {
-    AppGscPropertySelectOnboarding: await load(
-      "app/components/app/GscPropertySelectOnboarding.vue",
-    ),
     AppGscPropertySelectApp: await load(
       "app/components/app/GscPropertySelectApp.vue",
     ),
@@ -101,17 +98,29 @@ async function open({ stored = null, query = {}, fail = false }: Options = {}) {
       for (const [name, part] of Object.entries(parts)) {
         app.component(name, part);
       }
+      // Only a frame around the form, without a script the loader could read.
+      app.component("AppGscPropertySelectOnboarding", slot("div"));
       app.component("NuxtLayout", slot("div"));
       app.component("AppWriteOnlyPage", slot("div"));
       app.component("NuxtLink", slot("a"));
       app.component("Button", slot("button"));
       app.component("Icon", { render: () => null });
-      app.component("Input", {
-        setup:
-          (_props, { attrs }) =>
-          () =>
-            vue.h("input", attrs),
-      });
+      app.component(
+        "Input",
+        vue.defineComponent({
+          props: ["modelValue"],
+          emits: ["update:modelValue"],
+          setup:
+            (props, { attrs, emit }) =>
+            () =>
+              vue.h("input", {
+                ...attrs,
+                modelValue: props.modelValue,
+                "onUpdate:modelValue": (value: string) =>
+                  emit("update:modelValue", value),
+              }),
+        }),
+      );
     },
   );
   await settle();

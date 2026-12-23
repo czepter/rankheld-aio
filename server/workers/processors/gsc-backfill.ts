@@ -42,8 +42,12 @@ const POSTGRES_INSERT_PARAMETER_BUDGET = 60_000;
 const PAGE_SIZE = 25_000;
 /** Progress is estimated against this many rows per window. */
 const EXPECTED_WINDOW_ROWS = 250_000;
-/** How often an older window looks whether the newest one is settled. */
-const GATE_DELAY_MS = 5 * 60_000;
+/**
+ * How often an older window looks whether the newest one is settled. As long as
+ * the shortest quota wait: a property has up to 35 such jobs, and each look
+ * writes audit events.
+ */
+const GATE_DELAY_MS = 15 * 60_000;
 /** After this long an older window runs even if the newest is still open. */
 const GATE_MAX_AGE_MS = 48 * 60 * 60_000;
 /**

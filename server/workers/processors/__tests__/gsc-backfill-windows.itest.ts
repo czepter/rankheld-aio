@@ -475,6 +475,22 @@ describeIntegration("processGscBackfill in windows", () => {
     expect(await levelRow("daily")).toMatchObject({ status: "queued" });
   });
 
+  it("leaves the new run's row alone when an old job was running during the reconnect", async () => {
+    mocks.query.mockImplementationOnce(async () => {
+      await queueRun(4);
+      return [row("2024-03-05", "daily")];
+    });
+
+    await run(
+      fakeJob({ projectGscPropertyId: propertyId, projectId, level: "daily" }),
+    );
+
+    expect(await levelRow("daily")).toMatchObject({
+      status: "queued",
+      payload: { windows: { total: 2, done: [], failed: [] } },
+    });
+  });
+
   it("shows a running import although a manual sync has completed", async () => {
     await db
       .update(projectGscProperties)

@@ -245,10 +245,16 @@ export async function loadDoneWindows(syncJobId: number): Promise<number[]> {
  */
 export function backfillRowWriter(target: BackfillRowTarget) {
   const { projectGscPropertyId, level, syncJobId, window } = target;
-  const legacy = (
+  const legacy = async (
     values: Parameters<typeof updateBackfillJobStatus>[2],
-  ): Promise<void> =>
-    updateBackfillJobStatus(projectGscPropertyId, level, values);
+  ): Promise<void> => {
+    // The property may have been reconnected while this job ran; the newest row
+    // then belongs to the windowed run.
+    if (await isBackfillJobSuperseded(projectGscPropertyId, level, undefined)) {
+      return;
+    }
+    await updateBackfillJobStatus(projectGscPropertyId, level, values);
+  };
   const windowed =
     window && syncJobId !== undefined ? { window, syncJobId } : null;
   const apply = (
