@@ -39,6 +39,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const onboardingPath = localePath("/onboarding");
   if (to.path === onboardingPath) return;
 
+  // Somebody who joined a team that has no property yet is not a newcomer to be
+  // walked through creating one.
+  const teamPath = localePath("/team");
+  if (to.path === teamPath || to.path.startsWith(`${teamPath}/`)) return;
+
   const { count } = await $fetch<{ count: number }>("/api/projects/count", {
     headers,
   });

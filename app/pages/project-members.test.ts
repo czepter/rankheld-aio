@@ -8,6 +8,7 @@ import {
   PROJECTS_DATA_KEY,
   useProjectList,
 } from "../composables/useProjectData";
+import * as memberActions from "../composables/useMemberActions";
 import { germanT } from "../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../test/load-sfc";
 import {
@@ -21,6 +22,7 @@ import {
 } from "../test/mount";
 import { apiError } from "../utils/analytics-ui";
 import * as memberUtils from "../utils/members";
+import * as teamUtils from "../utils/teams";
 import type { ProjectRole } from "../../shared/utils/project-capabilities";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -42,6 +44,8 @@ const member = (role: ProjectRole, name: string, self = false) => ({
   role,
   joinedAt: null,
   isSelf: self,
+  directRole: role === "owner" ? null : role,
+  viaTeam: false,
 });
 
 function membersFor(me: ProjectRole) {
@@ -152,6 +156,8 @@ async function mountMembers(
     call.url === `${BASE}/mails` ? { enabled: true } : {},
   /** The status the member list is refused with. */
   membersStatus?: number,
+  /** What the member list holds instead of the usual three. */
+  memberList?: () => unknown,
 ) {
   const calls: Call[] = [];
   const $fetch = vi.fn(
@@ -165,7 +171,7 @@ async function mountMembers(
       calls.push(call);
       if (call.method === "GET") {
         if (url === `${BASE}/members`) {
-          if (!membersStatus) return membersFor(role!);
+          if (!membersStatus) return memberList?.() ?? membersFor(role!);
           throw Object.assign(new Error("refused"), {
             statusCode: membersStatus,
           });
@@ -241,6 +247,8 @@ async function mountMembers(
     "useRoute",
     "useAsyncData",
     "useRequestHeaders",
+    "useI18n",
+    "useNuxtApp",
   ] as const) {
     vi.stubGlobal(name, globals[name]);
   }
@@ -255,6 +263,8 @@ async function mountMembers(
   const shared = {
     "~/utils/analytics-ui": { apiError },
     "~/utils/members": memberUtils,
+    "~/utils/teams": teamUtils,
+    "~/composables/useMemberActions": memberActions,
     "~/composables/useProjectCapabilities": { useProjectCapabilities },
     "~/composables/useProjectData": { PROJECTS_DATA_KEY, useProjectList },
     vue: { ...sfcVue, vModelText },
@@ -726,5 +736,127 @@ describe("settings/members", () => {
     expect(page.labels()).toContain(
       status === 404 ? "Zu meinen Properties" : "Erneut versuchen",
     );
+  });
+
+  describe("people from the property's team", () => {
+    const north = { cuid: "n", name: "Nord" };
+    const viaTeam = (name: string, role: ProjectRole, self = false) => ({
+      ...member(role, name, self),
+      cuid: null,
+      directRole: null,
+      viaTeam: true,
+    });
+    const both = (name: string, self = false) => ({
+      ...member("editor", name, self),
+      directRole: "viewer" as const,
+      viaTeam: true,
+    });
+    const list =
+      (me: ProjectRole, team: typeof north | null, ...members: unknown[]) =>
+      () => ({
+        role: me,
+        team,
+        members: [member("owner", "Olivia", me === "owner"), ...members],
+      });
+
+    it("marks them with the team and offers nothing to change", async () => {
+      const page = await mountMembers(
+        "owner",
+        undefined,
+        undefined,
+        list("owner", north, viaTeam("Tea", "viewer")),
+      );
+      expect(page.text()).toContain("über Team Nord");
+      expect(page.text()).toContain("tea@example.com");
+      expect(page.labels()).not.toContain("Tea entfernen…");
+      /* Their row has no menu, and so no disabled way out either. */
+      expect(
+        page.labels().filter((label) => label.startsWith("Property verlassen")),
+      ).toHaveLength(1);
+    });
+
+    it("says 'a team' where the name is not for this reader", async () => {
+      const page = await mountMembers(
+        "viewer",
+        undefined,
+        undefined,
+        list("viewer", null, viaTeam("Tea", "viewer")),
+      );
+      expect(page.text()).toContain("über ein Team");
+      expect(page.text()).not.toContain("über Team ");
+    });
+
+    it("offers no way out to somebody who is there through the team alone", async () => {
+      const page = await mountMembers(
+        "viewer",
+        undefined,
+        undefined,
+        list("viewer", north, viaTeam("Tea", "viewer", true)),
+      );
+      expect(page.labels()).not.toContain("Property verlassen");
+    });
+
+    it("does not promise an end of access when only the invitation goes", async () => {
+      const page = await mountMembers(
+        "owner",
+        () => ({ removed: true }),
+        undefined,
+        list("owner", north, both("Ben")),
+      );
+      expect(page.text()).toContain("Es gilt Bearbeiter.");
+      await page.press("Ben entfernen…");
+      expect(page.text()).toContain("Einladung von Ben zu Shop entfernen?");
+      expect(page.text()).toContain("Ben behält den Zugriff über Team Nord.");
+      expect(page.text()).not.toContain(
+        "Der Zugriff auf diese Property endet.",
+      );
+      await page.press("Einladung entfernen");
+      expect(page.toast.success).toHaveBeenCalledWith(
+        "Ben hat nur noch Zugriff über Team Nord.",
+      );
+    });
+
+    it("stays on the page after leaving the own invitation", async () => {
+      const page = await mountMembers(
+        "editor",
+        () => ({ left: true }),
+        undefined,
+        list("editor", north, both("Ben", true)),
+      );
+      await page.press("Property verlassen");
+      expect(page.text()).toContain("Du behältst den Zugriff über Team Nord.");
+      expect(page.text()).not.toContain(
+        "Dein Zugriff auf diese Property endet.",
+      );
+      await page.press("Einladung beenden");
+      expect(writes(page.calls)).toEqual([
+        { url: `${BASE}/leave`, method: "POST", body: undefined },
+      ]);
+      expect(page.navigateTo).not.toHaveBeenCalled();
+      expect(page.toast.success).toHaveBeenCalledWith(
+        "Deine Einladung ist beendet. Du hast weiter Zugriff über Team Nord.",
+      );
+    });
+
+    it("says before a hand-over that the property leaves the team", async () => {
+      const page = await mountMembers(
+        "owner",
+        undefined,
+        undefined,
+        list("owner", north, member("editor", "Ben")),
+      );
+      await page.press("Eigentum übertragen…");
+      expect(page.text()).toContain("Die Property verlässt das Team Nord.");
+    });
+
+    it("still shows the direct invitation of somebody who is in the team", async () => {
+      const page = await mountMembers(
+        "owner",
+        undefined,
+        undefined,
+        list("owner", north, viaTeam("Jana", "viewer")),
+      );
+      expect(page.text()).toContain("Offen · noch 6 Tage");
+    });
   });
 });
