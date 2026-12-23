@@ -62,7 +62,10 @@ export const db: Database = new Proxy(rootDb, {
  * in the call chain) uses that transaction; nested calls become savepoints.
  */
 export function runInTransaction<T>(fn: () => Promise<T>): Promise<T> {
-  return rootDb.transaction((tx) =>
+  // `db`, not `rootDb`: inside a transaction that opens a savepoint on the same
+  // connection. `rootDb` would take a second one that cannot see the outer
+  // writes, and wait for it forever once the pool is used up.
+  return db.transaction((tx) =>
     transactionScope.run(tx as unknown as Database, fn),
   );
 }
