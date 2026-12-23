@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { GSC_BACKFILL_MAX_MONTHS } from "~~/shared/utils/gsc-backfill";
+
 /**
  * Body contract for POST /api/projects/[cuid]/gsc-connect.
  *
@@ -17,10 +19,10 @@ import { z } from "zod";
  *   `gscPropertyType` (server/utils/gsc-sync.ts), which returns exactly
  *   `"domain"` or `"url-prefix"`, and the client echoes back what
  *   GET /api/gsc/connections/[id]/sites gave it.
- * - `backfillMonths` allows 0 deliberately. The service reads it as
- *   `input.backfillMonths || existing.backfillMonths || 3`, so 0 is the
- *   client's way of saying "keep whatever the property already had" on a
- *   reconnect — a pinned behaviour (see the reconnect case in
+ * - `backfillMonths` may be left out and allows 0 deliberately. The service
+ *   reads it as `input.backfillMonths || existing.backfillMonths || default`,
+ *   so both are the client's way of saying "keep whatever the property already
+ *   had" on a reconnect — a pinned behaviour (see the reconnect case in
  *   gsc-connect.post.characterization.itest.ts), not an oversight.
  */
 export const gscConnectBodySchema = z
@@ -28,7 +30,12 @@ export const gscConnectBodySchema = z
     gscConnectionId: z.number().int().positive(),
     propertyUrl: z.string().trim().min(1).max(2048),
     propertyType: z.enum(["domain", "url-prefix"]),
-    backfillMonths: z.number().int().min(0).max(16),
+    backfillMonths: z
+      .number()
+      .int()
+      .min(0)
+      .max(GSC_BACKFILL_MAX_MONTHS)
+      .optional(),
     reconnect: z.boolean().optional(),
   })
   .strict();

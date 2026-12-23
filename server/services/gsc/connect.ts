@@ -4,17 +4,17 @@ import * as gscConnectionRepo from "#server/repositories/gsc-connection.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import { ServiceError } from "#server/services/errors";
 import { requireProjectAccess } from "#server/services/projects/access";
-import {
-  enqueueGscBackfill,
-  GSC_BACKFILL_LEVELS,
-} from "#server/utils/gsc-sync";
+import { GSC_BACKFILL_LEVELS } from "#server/utils/gsc-sync";
+import { queueGscBackfillRun } from "#server/services/gsc/backfill-sync";
 import { checkSiteAccess } from "#server/services/gsc/site-access";
 import { assertProjectHasNoGscAccount } from "#server/services/gsc/sync-overview";
+import { GSC_BACKFILL_DEFAULT_MONTHS } from "~~/shared/utils/gsc-backfill";
 
 export type ConnectGscPropertyInput = {
   gscConnectionId: number;
   propertyUrl: string;
-  backfillMonths: number;
+  /** Missing or 0: keep the stored value, otherwise the default. */
+  backfillMonths?: number;
   reconnect?: boolean;
 };
 
@@ -23,7 +23,7 @@ export type ConnectGscPropertyInput = {
  * workers-onto-service-layer). Same check ordering: project ownership, then
  * "no existing account" (unless reconnecting), then the connection's
  * ownership, then the insert-or-update-by-existing-row branch, then
- * enqueueGscBackfill. Between the ownership of the connection and any write,
+ * queueGscBackfillRun. Between the ownership of the connection and any write,
  * Google is asked whether the account has verified access to the property: the
  * property later decides which hosts the project may request.
  */
@@ -78,7 +78,10 @@ export async function connectGscProperty(
         gscConnectionId: connection.id,
         propertyUrl: input.propertyUrl,
         propertyType,
-        backfillMonths: input.backfillMonths || existing.backfillMonths || 3,
+        backfillMonths:
+          input.backfillMonths ||
+          existing.backfillMonths ||
+          GSC_BACKFILL_DEFAULT_MONTHS,
         lastSyncStatus: "queued",
       })
     : await gscPropertyRepo.insertProperty({
@@ -87,7 +90,7 @@ export async function connectGscProperty(
         gscConnectionId: connection.id,
         propertyUrl: input.propertyUrl,
         propertyType,
-        backfillMonths: input.backfillMonths || 3,
+        backfillMonths: input.backfillMonths || GSC_BACKFILL_DEFAULT_MONTHS,
         lastSyncStatus: "queued",
       });
 
@@ -95,9 +98,10 @@ export async function connectGscProperty(
     throw new ServiceError(500, "Failed to create GSC property");
   }
 
-  await enqueueGscBackfill({
+  await queueGscBackfillRun({
     projectGscPropertyId: gscProperty.id,
     projectId: project.id,
+    backfillMonths: gscProperty.backfillMonths,
   });
 
   return {

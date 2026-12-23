@@ -25,17 +25,49 @@ type GscRequestErrorShape = {
   response?: {
     status?: number;
     data?: {
-      error?: string;
+      error?:
+        | string
+        | {
+            code?: number;
+            message?: string;
+            status?: string;
+            errors?: { domain?: string; reason?: string }[];
+          };
       error_description?: string;
     };
   };
 };
 
+const QUOTA_REASONS = new Set([
+  "quotaExceeded",
+  "rateLimitExceeded",
+  "userRateLimitExceeded",
+  "dailyLimitExceeded",
+  "RESOURCE_EXHAUSTED",
+]);
+
+/** Reasons that say a 403 is about access, not about quota. */
+const ACCESS_REASONS = new Set([
+  "forbidden",
+  "insufficientPermissions",
+  "accessNotConfigured",
+  "PERMISSION_DENIED",
+]);
+
 export function classifyGscRequestError(error: unknown): GscClientError {
   const err = error as GscRequestErrorShape;
   const status = err.response?.status ?? Number(err.code);
-  const googleError = err.response?.data?.error;
-  const message = err.message || googleError || "Unknown error";
+  const rawError = err.response?.data?.error;
+  const googleError = typeof rawError === "string" ? rawError : undefined;
+  const details = typeof rawError === "object" ? rawError : undefined;
+  const message =
+    err.message || googleError || details?.message || "Unknown error";
+  // The specific reasons first: a quota refusal can carry PERMISSION_DENIED as
+  // its status.
+  const reasons = [
+    ...(details?.errors?.map((entry) => entry.reason) ?? []),
+    details?.status,
+  ].filter((reason): reason is string => Boolean(reason));
 
   if (googleError === "invalid_grant" || message === "invalid_grant") {
     return new GscClientError(
@@ -49,7 +81,19 @@ export function classifyGscRequestError(error: unknown): GscClientError {
       "AUTH_ERROR",
     );
   }
+  if (status === 429 || reasons.some((reason) => QUOTA_REASONS.has(reason))) {
+    return new GscClientError(
+      `Quota exceeded: ${details?.message ?? message}`,
+      "QUOTA_ERROR",
+    );
+  }
   if (status === 403) {
+    if (reasons.some((reason) => ACCESS_REASONS.has(reason))) {
+      return new GscClientError(
+        `The Google account may not read this property: ${details?.message ?? message}`,
+        "ACCESS_DENIED",
+      );
+    }
     return new GscClientError(
       "Forbidden: quota exceeded or property not accessible",
       "QUOTA_ERROR",

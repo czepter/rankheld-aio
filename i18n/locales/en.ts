@@ -7288,4 +7288,31 @@ export default {
       error: "Error",
     },
   },
+  gscSelect: {
+    title: "Select GSC property",
+    heading: "Search Console property",
+    property: "Property",
+    loading: "Loading properties …",
+    failed: "Properties could not be loaded.",
+    empty:
+      "No verified Search Console properties were found in this Google account.",
+    monthsBefore: "Load the last",
+    monthsAfter: "months of data",
+    monthsHint:
+      "The first import can take a while and runs in the background. The newest data arrives first.",
+    submit: "Start sync",
+    onboardingDone: "Setup complete. The sync has started.",
+    connected: "GSC property connected. The sync has started.",
+    connectFailed: "GSC property could not be connected",
+    retry: "Please try again.",
+    propertyType: {
+      domain: "Domain",
+      urlPrefix: "URL prefix",
+    },
+    permission: {
+      siteOwner: "Owner",
+      siteFullUser: "Full user",
+      siteRestrictedUser: "Restricted user",
+    },
+  },
 };

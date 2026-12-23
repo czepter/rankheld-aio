@@ -13,7 +13,7 @@ import {
   installNitroGlobals,
   mockSession,
 } from "#server/test/endpoint";
-import { makeProject, makeUser } from "#server/test/factories";
+import { makeGscProperty, makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 import { db } from "#server/db";
 import { gscConnections } from "#server/db/schema.postgres";
@@ -176,6 +176,30 @@ describeIntegration(
         );
 
         expect(result.suggestedSiteUrl).toBe("sc-domain:example.com");
+        // RE-RECORDED: the response also carries the stored months, null while
+        // the project has no property.
+        expect(result).toMatchObject({ backfillMonths: null });
+      });
+    });
+
+    it("returns the months stored for the project's property", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser({ id: "sites-user-months" });
+        const project = await makeProject({
+          userId: user.id,
+          cuid: "sites-project-months",
+        });
+        await makeGscProperty({ projectId: project.id, userId: user.id });
+        const connection = await makeConnection(user.id);
+        await mockSession(user.id);
+        await stubGoogleSitesResponse([]);
+
+        const result = await callEndpoint(handler, {
+          params: { id: String(connection.id) },
+          query: { projectCuid: project.cuid },
+        });
+
+        expect(result).toMatchObject({ backfillMonths: 3 });
       });
     });
 

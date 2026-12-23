@@ -89,8 +89,8 @@ export function isSetupStepKey(value: unknown): value is SetupStepKey {
  * Turns the facts into the five steps, in display order.
  *
  * `gscFirstData` is deliberately "first data imported", not "sync complete":
- * `last_sync_at` is set after the first of seven backfill levels, and the
- * first connect writes no `sync_jobs` rows, so nothing reliable says more.
+ * `last_sync_at` is set after the first of seven levels has imported its newest
+ * window; the older months keep arriving afterwards.
  */
 export function deriveSetupSteps(facts: SetupFacts): SetupStep[] {
   const connected =
