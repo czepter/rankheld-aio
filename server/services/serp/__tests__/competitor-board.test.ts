@@ -41,6 +41,9 @@ vi.mock("#server/repositories/tracked-competitor.repo", () => ({
   listByProject: vi.fn(async () => mocks.competitors),
 }));
 
+vi.mock("#server/repositories/serp-keyword-frequency-change.repo", () => ({
+  listSince: vi.fn(async () => []),
+}));
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findByIds: vi.fn(async () => mocks.keywords),
   findVolumesByNormalizedKeywords: vi.fn(async () => mocks.volumes),

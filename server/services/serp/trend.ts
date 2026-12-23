@@ -1,3 +1,4 @@
+import * as serpKeywordFrequencyChangeRepo from "#server/repositories/serp-keyword-frequency-change.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
@@ -141,7 +142,7 @@ async function carriedRows(
   if (missing.length === 0) return [];
 
   const from = subtractDaysIso(day, SERP_CARRY_LOOKBACK_DAYS);
-  const [rows, measurements, units] = await Promise.all([
+  const [rows, measurements, units, frequencyChanges] = await Promise.all([
     serpOwnPositionRepo
       .listRangeWithFeatures(
         missing,
@@ -153,6 +154,7 @@ async function carriedRows(
       .then((found) => completeOwnPositions(found, domain)),
     serpMeasurementRepo.listByUnitsInRange(missing, from, day, projectId),
     serpKeywordRepo.findByIds(missing),
+    serpKeywordFrequencyChangeRepo.listSince(missing, day),
   ]);
 
   // `day` itself has no row for these units, so it has to be named as a day.
@@ -166,6 +168,7 @@ async function carriedRows(
     rows: [...rows, marker],
     measurements,
     units,
+    frequencyChanges,
     startDate: day,
     endDate: day,
   }).rows.filter((row) => row.serpKeywordId !== 0);
@@ -243,7 +246,7 @@ export async function getProjectSerpTrend(
   if (serpKeywordIds.length === 0) return [];
 
   const from = subtractDaysIso(startDate, SERP_CARRY_LOOKBACK_DAYS);
-  const [rows, measurements, units] = await Promise.all([
+  const [rows, measurements, units, frequencyChanges] = await Promise.all([
     serpOwnPositionRepo
       .listRange(
         serpKeywordIds,
@@ -260,10 +263,18 @@ export async function getProjectSerpTrend(
       projectId,
     ),
     serpKeywordRepo.findByIds(serpKeywordIds),
+    serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
   ]);
 
   return buildSerpTrend(
-    carryForwardRankings({ rows, measurements, units, startDate, endDate }),
+    carryForwardRankings({
+      rows,
+      measurements,
+      units,
+      frequencyChanges,
+      startDate,
+      endDate,
+    }),
   );
 }
 

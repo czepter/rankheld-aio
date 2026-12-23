@@ -1,3 +1,4 @@
+import * as serpKeywordFrequencyChangeRepo from "#server/repositories/serp-keyword-frequency-change.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
@@ -312,7 +313,7 @@ export async function buildCompetitorBoard(
     await loadKeywordMeta(active);
 
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
-  const [rows, comparisonRows] = await Promise.all([
+  const [rows, comparisonRows, frequencyChanges] = await Promise.all([
     serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
       serpKeywordIds,
       subtractDaysIso(filters.startDate, SERP_CARRY_LOOKBACK_DAYS),
@@ -325,6 +326,7 @@ export async function buildCompetitorBoard(
       comparisonRange.endDate,
       projectId,
     ),
+    serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, filters.startDate),
   ]);
 
   const windowRows = rows.filter(
@@ -335,6 +337,7 @@ export async function buildCompetitorBoard(
       rows,
       measurements: [],
       units: keywordRows,
+      frequencyChanges,
       startDate: filters.startDate,
       endDate: filters.endDate,
     }).rows,
@@ -454,16 +457,18 @@ export async function getVisibilityFigures(
 
   const ownDomain = rootUrl ? normalizeDomain(rootUrl) : "";
   const positionDomain = ownPositionDomain(projectDomain(rootUrl));
-  const days = await completeOwnPositions(
-    await serpOwnPositionRepo.listRange(
-      serpKeywordIds,
-      positionDomain,
-      subtractDaysIso(startDate, lookbackDays),
-      endDate,
-      projectId,
-    ),
-    positionDomain,
-  );
+  const [days, frequencyChanges] = await Promise.all([
+    serpOwnPositionRepo
+      .listRange(
+        serpKeywordIds,
+        positionDomain,
+        subtractDaysIso(startDate, lookbackDays),
+        endDate,
+        projectId,
+      )
+      .then((found) => completeOwnPositions(found, positionDomain)),
+    serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
+  ]);
   /* The day a carried row was measured on says where its items are. */
   const { rows } = carryForwardRankings({
     rows: days.map(({ serpKeywordId, date, own }) => ({
@@ -474,6 +479,7 @@ export async function getVisibilityFigures(
     })),
     measurements: [],
     units: keywordRows,
+    frequencyChanges,
     startDate,
     endDate,
   });

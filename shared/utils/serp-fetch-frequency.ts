@@ -51,6 +51,35 @@ export function serpCarryDays(fetchFrequency: string): number {
     : 0;
 }
 
+/** One switch of a technical unit's cadence. */
+export type SerpFrequencyChange = {
+  serpKeywordId: number;
+  previousFrequency: string;
+  changedAt: Date;
+};
+
+/**
+ * The cadence a unit had on `date` (`YYYY-MM-DD`, UTC): the one in force at
+ * midnight, since the run of that day comes before any later switch. History
+ * judged by today's cadence would turn every day before a switch from weekly to
+ * daily into a missed measurement. `changes` are those of one unit; of two with
+ * the same instant the first listed wins.
+ */
+export function serpFetchFrequencyOn(
+  date: string,
+  current: string,
+  changes: readonly Omit<SerpFrequencyChange, "serpKeywordId">[],
+): string {
+  const midnight = Date.parse(`${date}T00:00:00Z`);
+  let next: Omit<SerpFrequencyChange, "serpKeywordId"> | undefined;
+  for (const change of changes) {
+    const at = change.changedAt.getTime();
+    if (at < midnight) continue;
+    if (!next || at < next.changedAt.getTime()) next = change;
+  }
+  return next?.previousFrequency ?? current;
+}
+
 const utcDay = (date: Date) => Math.floor(date.getTime() / 86_400_000);
 
 /**

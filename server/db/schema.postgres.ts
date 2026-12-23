@@ -7,6 +7,7 @@ import {
   integer,
   bigint,
   bigserial,
+  foreignKey,
   smallint,
   jsonb,
   uniqueIndex,
@@ -2217,6 +2218,33 @@ export const serpTaskLog = pgTable(
       .where(
         sql`${table.retrievedAt} IS NULL AND ${table.abandonedAt} IS NULL`,
       ),
+  }),
+);
+
+// One row per switch of a unit's resolved cadence, so past days are judged by
+// the cadence they had and not by the current one.
+export const serpKeywordFrequencyChanges = pgTable(
+  "serp_keyword_frequency_changes",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    serpKeywordId: integer("serp_keyword_id").notNull(),
+    previousFrequency: text("previous_frequency").notNull(),
+    fetchFrequency: text("fetch_frequency").notNull(),
+    changedAt: timestamp("changed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    // Named by hand: the generated name exceeds Postgres' 63 characters.
+    serpKeywordFk: foreignKey({
+      name: "serp_keyword_frequency_changes_unit_fk",
+      columns: [table.serpKeywordId],
+      foreignColumns: [serpKeywords.id],
+    }).onDelete("cascade"),
+    unitIdx: index("serp_keyword_frequency_changes_unit_idx").on(
+      table.serpKeywordId,
+      table.changedAt,
+    ),
   }),
 );
 

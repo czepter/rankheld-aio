@@ -122,6 +122,7 @@ const TABLES = [
   "serp_measurements",
   "serp_rankings",
   "serp_own_positions",
+  "serp_keyword_frequency_changes",
   "serp_keywords",
   "keyword_search_volume",
   // Added for sub-project 5: dataforseo_locations/dataforseo_languages have

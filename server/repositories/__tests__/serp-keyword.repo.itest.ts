@@ -2,7 +2,11 @@ import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
-import { projects } from "#server/db/schema.postgres";
+import {
+  projects,
+  serpKeywordFrequencyChanges,
+} from "#server/db/schema.postgres";
+import * as frequencyChangeRepo from "#server/repositories/serp-keyword-frequency-change.repo";
 import * as repo from "#server/repositories/serp-keyword.repo";
 import {
   makeKeywordSearchVolume,
@@ -224,6 +228,69 @@ describeIntegration("serp-keyword.repo", () => {
       expect(await repo.findAllMeasurable()).toEqual([]);
       // the unit itself stays, with its admin flag untouched
       expect((await repo.findById(unit.id))?.active).toBe(true);
+    });
+  });
+
+  it("updateFetchFrequency logs a real switch and nothing for the same value", async () => {
+    await withCleanDb(async () => {
+      const unit = await makeSerpKeyword({
+        keyword: "shoes",
+        normalizedKeyword: "shoes",
+        fetchFrequency: "medium",
+      });
+
+      await repo.updateFetchFrequency(unit.id, "medium");
+      expect(
+        await frequencyChangeRepo.listSince([unit.id], "2000-01-01"),
+      ).toEqual([]);
+
+      // Concurrent callers wait on the row lock, so only one of them switches.
+      await Promise.all([
+        repo.updateFetchFrequency(unit.id, "high"),
+        repo.updateFetchFrequency(unit.id, "high"),
+      ]);
+
+      expect((await repo.findById(unit.id))?.fetchFrequency).toBe("high");
+      expect(
+        await frequencyChangeRepo.listSince([unit.id], "2000-01-01"),
+      ).toEqual([
+        {
+          serpKeywordId: unit.id,
+          previousFrequency: "medium",
+          changedAt: expect.any(Date),
+        },
+      ]);
+    });
+  });
+
+  it("listSince returns the units' switches from the start of the day, oldest first", async () => {
+    await withCleanDb(async () => {
+      const unit = await makeSerpKeyword({
+        keyword: "shoes",
+        normalizedKeyword: "shoes",
+      });
+      const other = await makeSerpKeyword({
+        keyword: "boots",
+        normalizedKeyword: "boots",
+      });
+      await db.insert(serpKeywordFrequencyChanges).values(
+        [
+          [unit.id, "high", "2026-10-22T18:45:00Z"],
+          [unit.id, "low", "2026-10-21T23:59:59Z"],
+          [unit.id, "medium", "2026-10-22T00:00:00Z"],
+          [other.id, "low", "2026-10-23T00:00:00Z"],
+        ].map(([serpKeywordId, previousFrequency, at]) => ({
+          serpKeywordId: serpKeywordId as number,
+          previousFrequency: previousFrequency as string,
+          fetchFrequency: "high",
+          changedAt: new Date(at as string),
+        })),
+      );
+
+      const rows = await frequencyChangeRepo.listSince([unit.id], "2026-10-22");
+
+      expect(rows.map((r) => r.previousFrequency)).toEqual(["medium", "high"]);
+      expect(await frequencyChangeRepo.listSince([], "2026-10-22")).toEqual([]);
     });
   });
 });

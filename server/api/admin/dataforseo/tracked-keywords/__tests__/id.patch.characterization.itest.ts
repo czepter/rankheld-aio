@@ -25,7 +25,11 @@ import { eq } from "drizzle-orm";
 import { beforeAll, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
-import { serpKeywords, trackedKeywords } from "#server/db/schema.postgres";
+import {
+  serpKeywordFrequencyChanges,
+  serpKeywords,
+  trackedKeywords,
+} from "#server/db/schema.postgres";
 import { callEndpoint, installNitroGlobals } from "#server/test/endpoint";
 import {
   makeProject,
@@ -74,7 +78,7 @@ describeIntegration(
       ).default;
     });
 
-    it("toggles active and recomputes the unit's resolved fetch frequency", async () => {
+    it("toggles active and keeps the cadence of a unit nobody tracks any more", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "adminpatch-owner" });
         const project = await makeProject({
@@ -84,7 +88,7 @@ describeIntegration(
         const unit = await makeSerpKeyword({
           keyword: "buy shoes",
           normalizedKeyword: "buy shoes",
-          fetchFrequency: "medium",
+          fetchFrequency: "high",
         });
         const tracked = await makeTrackedKeyword({
           projectId: project.id,
@@ -107,14 +111,22 @@ describeIntegration(
         const persisted = await loadTrackedKeyword(tracked.id);
         expect(persisted?.active).toBe(false);
 
-        // Deactivating the only tracked keyword referencing this unit drops
-        // its resolved cadence back to the "medium" fallback — proves
-        // recomputeSerpKeywordFrequency actually ran, not just the update.
+        // A paused unit is not measured, so falling back to the default would
+        // only log a switch that never happened.
         const [refreshedUnit] = await db
           .select()
           .from(serpKeywords)
           .where(eq(serpKeywords.id, unit.id));
-        expect(refreshedUnit?.fetchFrequency).toBe("medium");
+        expect(refreshedUnit?.fetchFrequency).toBe("high");
+        expect(await db.select().from(serpKeywordFrequencyChanges)).toEqual([]);
+
+        // Reactivating is where the recompute shows: nothing changed, no row.
+        await callEndpoint(handler, {
+          method: "PATCH",
+          params: { id: String(tracked.id) },
+          body: { active: true },
+        });
+        expect(await db.select().from(serpKeywordFrequencyChanges)).toEqual([]);
       });
     });
 

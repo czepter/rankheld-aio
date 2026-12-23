@@ -1,3 +1,4 @@
+import * as serpKeywordFrequencyChangeRepo from "#server/repositories/serp-keyword-frequency-change.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
@@ -17,6 +18,7 @@ import {
   diagnoseTimeline,
   type SerpTimelineEntry,
 } from "~~/shared/utils/serp-diagnosis";
+import { serpFetchFrequencyOn } from "~~/shared/utils/serp-fetch-frequency";
 import type { SerpMeasurementStatus } from "~~/shared/utils/serp-measurement";
 
 import type { SerpMeasurementRow } from "#server/repositories/serp-measurement.repo";
@@ -319,10 +321,11 @@ export async function serpHealthForMcp(input: {
   const dates = datesBetween(input.from, input.to);
   if (ids.length === 0) return { domain: scope.domain, units: 0, days: [] };
 
-  const [rows, rankingDates, units] = await Promise.all([
+  const [rows, rankingDates, units, changes] = await Promise.all([
     serpMeasurementRepo.listByUnitsInRange(ids, input.from, input.to),
     serpRankingRepo.listUnitDatesInRange(ids, input.from, input.to),
     serpKeywordRepo.findByIds(ids),
+    serpKeywordFrequencyChangeRepo.listSince(ids, input.from),
   ]);
 
   const byDate = new Map<string, SerpMeasurementRow[]>();
@@ -401,7 +404,11 @@ export async function serpHealthForMcp(input: {
       if (haveRow.has(`${id}|${date}`)) continue;
       const activatedAt = scope.activatedAt.get(id);
       if (activatedAt && activatedAt.getTime() >= dayStart) continue;
-      const frequency = frequencyById.get(id) ?? "medium";
+      const frequency = serpFetchFrequencyOn(
+        date,
+        frequencyById.get(id) ?? "medium",
+        changes.filter((c) => c.serpKeywordId === id),
+      );
       if (frequency === "high") {
         unitsWithoutMeasurement += 1;
         continue;
