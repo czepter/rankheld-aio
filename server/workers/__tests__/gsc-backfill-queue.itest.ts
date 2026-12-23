@@ -120,9 +120,9 @@ describeIntegration("gsc-backfill on a real queue", () => {
     expect(finished.slice(0, 14).map((job) => job.window)).toEqual(
       Array.from({ length: 14 }, () => 0),
     );
-    expect(
-      new Set(finished.slice(0, 14).map((job) => job.propertyId)),
-    ).toEqual(new Set(propertyIds));
+    expect(new Set(finished.slice(0, 14).map((job) => job.propertyId))).toEqual(
+      new Set(propertyIds),
+    );
     expect(finished.map((job) => job.window)).toEqual(
       finished.map((job) => job.window).sort((a, b) => a - b),
     );
@@ -134,7 +134,8 @@ describeIntegration("gsc-backfill on a real queue", () => {
     await queue.add("second", {}, { priority: 11 });
     await queue.add("third", {}, { priority: 12 });
 
-    const runs: { name: string; attemptsMade: number; priority?: number }[] = [];
+    const runs: { name: string; attemptsMade: number; priority?: number }[] =
+      [];
     const worker = startWorker(names.deferral, async (job) => {
       runs.push({
         name: job.name,

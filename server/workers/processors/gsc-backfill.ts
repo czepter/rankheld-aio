@@ -32,7 +32,7 @@ import {
   createErrorEvent,
 } from "#server/services/events/project-events";
 import { getRedis } from "#server/infra/redis";
-import type { GscLevel } from "~/shared/types/gsc";
+import type { GscLevel } from "~~/shared/types/gsc";
 import { queues } from "../queues";
 import { jobLogger } from "../lib/job-logger";
 import { refreshProjectKeywordQueriesForProject } from "#server/services/gsc/keyword-queries-refresh";

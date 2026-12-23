@@ -16,36 +16,39 @@ import type { GscLevel } from "#shared/types/gsc";
 const DAY = "2024-03-05";
 const PAGE = "https://example.com/";
 
-const LEVELS: { level: GscLevel; table: string; keys: (n: number) => string[] }[] =
-  [
-    { level: "daily", table: "gsc_daily", keys: () => [] },
-    { level: "daily_query", table: "gsc_daily_query", keys: (n) => [`q${n}`] },
-    {
-      level: "daily_page",
-      table: "gsc_daily_page",
-      keys: (n) => [`${PAGE}${n}`],
-    },
-    {
-      level: "daily_query_page",
-      table: "gsc_daily_query_page",
-      keys: (n) => [`q${n}`, PAGE],
-    },
-    {
-      level: "daily_country",
-      table: "gsc_daily_country",
-      keys: (n) => [`c${n}`],
-    },
-    {
-      level: "daily_query_country",
-      table: "gsc_daily_query_country",
-      keys: (n) => [`q${n}`, "deu"],
-    },
-    {
-      level: "daily_page_country",
-      table: "gsc_daily_page_country",
-      keys: (n) => [`${PAGE}${n}`, "deu"],
-    },
-  ];
+const LEVELS: {
+  level: GscLevel;
+  table: string;
+  keys: (n: number) => string[];
+}[] = [
+  { level: "daily", table: "gsc_daily", keys: () => [] },
+  { level: "daily_query", table: "gsc_daily_query", keys: (n) => [`q${n}`] },
+  {
+    level: "daily_page",
+    table: "gsc_daily_page",
+    keys: (n) => [`${PAGE}${n}`],
+  },
+  {
+    level: "daily_query_page",
+    table: "gsc_daily_query_page",
+    keys: (n) => [`q${n}`, PAGE],
+  },
+  {
+    level: "daily_country",
+    table: "gsc_daily_country",
+    keys: (n) => [`c${n}`],
+  },
+  {
+    level: "daily_query_country",
+    table: "gsc_daily_query_country",
+    keys: (n) => [`q${n}`, "deu"],
+  },
+  {
+    level: "daily_page_country",
+    table: "gsc_daily_page_country",
+    keys: (n) => [`${PAGE}${n}`, "deu"],
+  },
+];
 
 describeIntegration("re-import into compressed chunks", () => {
   let propertyId: number;
