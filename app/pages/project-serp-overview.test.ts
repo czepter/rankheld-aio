@@ -10,7 +10,7 @@ describe("SERP Übersicht", () => {
     const order = [
       "<RhPageHeader",
       "<RhKpiStrip",
-      'v-if="extras.length > 0"',
+      ':kpis="extras"',
       "serp.overview.breakdown",
       "serp.overview.distribution.title",
       "serp.overview.visibility.title",

@@ -1,4 +1,7 @@
-import type { SerpFeatureItem } from "~~/shared/types/serp-rankings";
+import type {
+  SerpFeatureFlag,
+  SerpFeatureItem,
+} from "~~/shared/types/serp-rankings";
 
 /**
  * How the own domain shows up on one measured SERP. A spot in the
@@ -42,6 +45,28 @@ export function findOwnBlockEntry(
     }
   }
   return best;
+}
+
+/**
+ * The features whose block names the own domain, with the block's position on
+ * the page. An item's `rank` is its index inside its own block, not a SERP
+ * position; `blockRankAbsolute` is the real one, and null claims no position.
+ */
+export function ownFeatureRanks(
+  featureItems: readonly SerpFeatureItem[],
+  ownership: Partial<Record<SerpFeatureFlag, "owned" | "present">>,
+  domain: string,
+): Array<[SerpFeatureFlag, number | null]> {
+  const needle = normalizeDomain(domain);
+  const byType = new Map<SerpFeatureFlag, number | null>();
+  for (const item of featureItems) {
+    if (ownership[item.type] !== "owned" || !item.domain || !needle) continue;
+    const itemDomain = normalizeDomain(item.domain);
+    if (itemDomain === needle || itemDomain.endsWith(`.${needle}`)) {
+      byType.set(item.type, item.blockRankAbsolute);
+    }
+  }
+  return [...byType.entries()];
 }
 
 export function findOwnBlockPosition(

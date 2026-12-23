@@ -8,6 +8,7 @@ import type {
   KeywordCompetitor,
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
+import { ownFeatureRanks } from "~~/shared/utils/serp-presence";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 
 /**
@@ -128,23 +129,16 @@ export function topHistoryCompetitors(
     .slice(0, limit);
 }
 
-/**
- * The features the own domain stands in, with the block's position on the page.
- * `rank` of an item is its index inside its own block, not a SERP position;
- * `blockRankAbsolute` is the real one, and null means no position is claimed.
- */
+/** The features the own domain stands in, with the block's position on the page. */
 export function ownedSerpFeatures(
   snapshot: Pick<
     SerpSnapshot,
     "ownDomain" | "featureItems" | "featureOwnership"
   >,
 ): Array<[SerpFeatureFlag, number | null]> {
-  const byType = new Map<SerpFeatureFlag, number | null>();
-  for (const item of snapshot.featureItems) {
-    if (snapshot.featureOwnership[item.type] !== "owned") continue;
-    if (isSameSite(item.domain, snapshot.ownDomain)) {
-      byType.set(item.type, item.blockRankAbsolute);
-    }
-  }
-  return [...byType.entries()];
+  return ownFeatureRanks(
+    snapshot.featureItems,
+    snapshot.featureOwnership,
+    snapshot.ownDomain,
+  );
 }

@@ -6,6 +6,7 @@ import {
   projectGscProperties,
   projectMembers,
   projects,
+  projectShareLinks,
 } from "#server/db/schema.postgres";
 import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import { requireProjectAccess } from "#server/services/projects/access";
@@ -14,6 +15,7 @@ import {
   makeGscProperty,
   makeProject,
   makeProjectMember,
+  makeProjectShareLink,
   makeUser,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
@@ -125,6 +127,34 @@ describeIntegration("ownership transfer", () => {
         ).toBe(403);
       }
       await requireProjectAccess(w.editor.id, "tr-project", "project.delete");
+    });
+  });
+
+  it("revokes the open share links and leaves ended ones and other projects alone", async () => {
+    await withCleanDb(async () => {
+      const w = await world();
+      const other = await makeProject({ userId: w.owner.id, cuid: "tr-other" });
+      const before = new Date("2026-01-01T00:00:00.000Z");
+      const open = await makeProjectShareLink({ projectId: w.project.id });
+      const expired = await makeProjectShareLink({
+        projectId: w.project.id,
+        expiresAt: before,
+      });
+      const revoked = await makeProjectShareLink({
+        projectId: w.project.id,
+        revokedAt: before,
+      });
+      const elsewhere = await makeProjectShareLink({ projectId: other.id });
+
+      await transferProject(w.owner.id, "tr-project", w.editorRow.cuid);
+
+      const rows = await db.select().from(projectShareLinks);
+      const revokedAt = (id: number) =>
+        rows.find((row) => row.id === id)!.revokedAt;
+      expect(revokedAt(open.id)).not.toBeNull();
+      expect(revokedAt(expired.id)).toBeNull();
+      expect(revokedAt(revoked.id)).toEqual(before);
+      expect(revokedAt(elsewhere.id)).toBeNull();
     });
   });
 

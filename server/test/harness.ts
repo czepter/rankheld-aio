@@ -80,6 +80,7 @@ const TABLES = [
   // Projekt-Mitglieder (RANKH-81). Cascade from "projects"/"user".
   "project_members",
   "project_invitations",
+  "project_share_links",
   // Teams (ADR-013). Cascade from "user".
   "team_members",
   "team_invitations",

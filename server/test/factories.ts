@@ -40,6 +40,7 @@ import {
   projectGscProperties,
   projectInvitations,
   projectMembers,
+  projectShareLinks,
   teamMembers,
   teams,
   projects,
@@ -129,6 +130,40 @@ export async function makeProjectMember(input: {
       invitedBy: input.invitedBy ?? null,
     })
     .returning({ id: projectMembers.id, cuid: projectMembers.cuid });
+  return row!;
+}
+
+/** A share link as the service would store it; `tokenSha256` stands in for the hash. */
+export async function makeProjectShareLink(input: {
+  projectId: number;
+  view?: "serp_keyword" | "serp_group" | "serp_overview";
+  trackedKeywordId?: number | null;
+  trackedKeywordGroupId?: number | null;
+  periodDays?: 28 | 90 | 365;
+  locale?: "de" | "en";
+  tokenSha256?: string;
+  expiresAt?: Date | null;
+  revokedAt?: Date | null;
+  lastAccessedAt?: Date | null;
+  createdAt?: Date;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(projectShareLinks)
+    .values({
+      projectId: input.projectId,
+      view: input.view ?? "serp_overview",
+      trackedKeywordId: input.trackedKeywordId ?? null,
+      trackedKeywordGroupId: input.trackedKeywordGroupId ?? null,
+      periodDays: input.periodDays ?? 28,
+      locale: input.locale ?? "de",
+      tokenSha256: input.tokenSha256 ?? `test-share-hash-${suffix}`,
+      expiresAt: input.expiresAt ?? null,
+      revokedAt: input.revokedAt ?? null,
+      lastAccessedAt: input.lastAccessedAt ?? null,
+      ...(input.createdAt ? { createdAt: input.createdAt } : {}),
+    })
+    .returning();
   return row!;
 }
 

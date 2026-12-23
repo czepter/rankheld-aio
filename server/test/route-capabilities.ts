@@ -127,6 +127,12 @@ export const ROUTE_CAPABILITIES: Record<string, RouteAccess> = {
   "POST /api/projects/:cuid/invitations": r("members.manage"),
   "DELETE /api/projects/:cuid/invitations/:invitationCuid": r("members.manage"),
   "GET /api/projects/:cuid/members": r("project.read"),
+  "GET /api/projects/:cuid/share-links": r("share.manage"),
+  "POST /api/projects/:cuid/share-links": r("share.manage"),
+  "DELETE /api/projects/:cuid/share-links/:linkCuid": r("share.manage"),
+  "GET /api/share/:token": none(
+    "The share token in the path is the credential; the link row decides what is shown.",
+  ),
   "PATCH /api/projects/:cuid/members/:memberCuid": r("members.manage"),
   "DELETE /api/projects/:cuid/members/:memberCuid": r("members.manage"),
   "POST /api/projects/:cuid/leave": r("project.read"),

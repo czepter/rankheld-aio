@@ -65,13 +65,16 @@ function bucketForRank(rank: number): keyof SerpRankBuckets {
  *
  * Every active tracked keyword is counted. A less frequently measured one
  * brings its last result (see ./carry-forward); one without any lands in
- * `unranked` rather than silently shrinking the total.
+ * `unranked` rather than silently shrinking the total. With `measuredOnly`
+ * such a keyword is left out: for a period in the past, where it may not have
+ * been tracked at all.
  */
 export async function getProjectSerpLatestDayBreakdown(
   projectId: number,
   domain: string,
   startDate: string,
   endDate: string,
+  { measuredOnly = false }: { measuredOnly?: boolean } = {},
 ): Promise<SerpLatestDayBreakdown> {
   const tracked =
     await trackedKeywordRepo.listActiveSerpKeywordIdsByProject(projectId);
@@ -94,23 +97,26 @@ export async function getProjectSerpLatestDayBreakdown(
   );
   const { measuredOn } = latest;
   const rows = await completeOwnPositions(latest.rows, domain);
+  const counted = measuredOn
+    ? [
+        ...rows,
+        ...(await carriedRows(
+          serpKeywordIds,
+          rows,
+          measuredOn,
+          projectId,
+          domain,
+        )),
+      ]
+    : rows;
 
   return {
     measuredOn,
     ...summarizeLatestDayRankings({
-      rows: measuredOn
-        ? [
-            ...rows,
-            ...(await carriedRows(
-              serpKeywordIds,
-              rows,
-              measuredOn,
-              projectId,
-              domain,
-            )),
-          ]
-        : rows,
-      serpKeywordIds,
+      rows: counted,
+      serpKeywordIds: measuredOnly
+        ? counted.map((row) => row.serpKeywordId)
+        : serpKeywordIds,
     }),
   };
 }
@@ -396,16 +402,65 @@ export function buildSerpTrend({
     });
 }
 
-/** Value on the newest day where it is comparable (not a gap); null if there is none. */
+/**
+ * Value on the newest day that has one; null if there is none. The counts and
+ * visibility figures are null on a day with an unknown result, so such a day is
+ * skipped for them. `avgPosition` is not: it is filled from whatever keywords
+ * that day measured.
+ */
 export function lastComparableValue(
   trend: readonly SerpTrendPoint[],
-  metric: "rankingCount" | "visibilityScore",
+  metric:
+    | "rankingCount"
+    | "visibilityScore"
+    | "avgPosition"
+    | "top1"
+    | "top3"
+    | "top10"
+    | "pagesTop10",
 ): number | null {
   for (let i = trend.length - 1; i >= 0; i -= 1) {
     const value = trend[i]![metric];
     if (value !== null) return value;
   }
   return null;
+}
+
+/**
+ * current - previous between the last comparable day of each window, at one
+ * decimal; null when either window has no such day.
+ */
+export function lastComparableDelta(
+  current: readonly SerpTrendPoint[],
+  previous: readonly SerpTrendPoint[],
+  metric: Parameters<typeof lastComparableValue>[1],
+): number | null {
+  const now = lastComparableValue(current, metric);
+  const before = lastComparableValue(previous, metric);
+  return now !== null && before !== null
+    ? Math.round((now - before) * 10) / 10
+    : null;
+}
+
+/**
+ * The changes between the newest comparable days of two windows: those of the
+ * overview's figures, which each show their newest day.
+ */
+export function latestDayDeltas(
+  current: readonly SerpTrendPoint[],
+  previous: readonly SerpTrendPoint[],
+) {
+  const delta = (metric: Parameters<typeof lastComparableValue>[1]) =>
+    lastComparableDelta(current, previous, metric);
+  return {
+    rankingCountDelta: delta("rankingCount"),
+    latestVisibilityDelta: delta("visibilityScore"),
+    latestAvgPositionDelta: delta("avgPosition"),
+    top1Delta: delta("top1"),
+    top3Delta: delta("top3"),
+    top10Delta: delta("top10"),
+    pagesTop10Delta: delta("pagesTop10"),
+  };
 }
 
 /** Relocated from server/utils/serp-keywords.ts; avgPosition/visibilityScore now route through the shared, volume-aware helpers (see ranking-shapes.ts). */
@@ -605,6 +660,13 @@ export type SerpComparisonDeltas = {
   rankingCountDelta: number | null;
   /** current - previous daily (unweighted) visibility, last comparable day per window. */
   latestVisibilityDelta: number | null;
+  /** current - previous, newest day with a position per window; negative = improved. */
+  latestAvgPositionDelta: number | null;
+  /** current - previous, last comparable day per window. */
+  top1Delta: number | null;
+  top3Delta: number | null;
+  top10Delta: number | null;
+  pagesTop10Delta: number | null;
 };
 
 export type SerpComparisonResult = {
@@ -656,15 +718,6 @@ export async function getProjectSerpComparison(
       ),
     ]);
 
-  // Only days without unknown keywords are comparable: a day cut short by a
-  // failed page would otherwise produce a delta that is a measurement artefact.
-  const currentCount = lastComparableValue(currentTrend, "rankingCount");
-  const previousCount = lastComparableValue(comparisonTrend, "rankingCount");
-  const rankingCountDelta =
-    currentCount !== null && previousCount !== null
-      ? currentCount - previousCount
-      : null;
-
   const avgPositionDelta =
     summary.avgPosition !== null && comparisonSummary.avgPosition !== null
       ? Math.round((summary.avgPosition - comparisonSummary.avgPosition) * 10) /
@@ -676,27 +729,16 @@ export async function getProjectSerpComparison(
           (summary.visibilityScore - comparisonSummary.visibilityScore) * 10,
         ) / 10
       : null;
-  const currentVisibility = lastComparableValue(
-    currentTrend,
-    "visibilityScore",
-  );
-  const previousVisibility = lastComparableValue(
-    comparisonTrend,
-    "visibilityScore",
-  );
-  const latestVisibilityDelta =
-    currentVisibility !== null && previousVisibility !== null
-      ? Math.round((currentVisibility - previousVisibility) * 10) / 10
-      : null;
-
   return {
     summary,
     comparisonSummary,
     deltas: {
       avgPositionDelta,
       visibilityScoreDelta,
-      rankingCountDelta,
-      latestVisibilityDelta,
+      // For the counts and visibility only days without unknown keywords are
+      // compared. The average position takes the newest day with any position,
+      // as the shared page does.
+      ...latestDayDeltas(currentTrend, comparisonTrend),
     },
   };
 }

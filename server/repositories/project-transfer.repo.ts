@@ -10,6 +10,7 @@ import {
   cleanUpLostAccess,
   releaseProviderLinks,
 } from "#server/repositories/project-member-removal.repo";
+import { revokeOpen } from "#server/repositories/project-share-link.repo";
 
 export type OwnershipTransfer =
   | {
@@ -44,7 +45,8 @@ export type OwnershipTransfer =
  *    new owner connects again;
  * 6. whoever reached the project only through that team loses it, with the
  *    same cleanup as a removal (`cleanUpLostAccess`). The caller closes their
- *    event streams. Everyone else only changes role.
+ *    event streams. Everyone else only changes role;
+ * 7. open share links are revoked: the new owner did not publish them.
  */
 export async function transferOwnership(input: {
   projectId: number;
@@ -96,6 +98,7 @@ export async function transferOwnership(input: {
       projectId,
       fromUserId,
     );
+    await revokeOpen(tx, projectId, now);
     // After the update, so the access check sees a project without a team.
     const inTeam =
       locked.teamId === null

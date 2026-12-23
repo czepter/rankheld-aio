@@ -10,9 +10,28 @@ const INVITATION_PATH = new RegExp(
   "gi",
 );
 
+/*
+ * A share link's token is a credential too: `/s/<token>`, `/en/s/<token>` and
+ * `/api/share/<token>`. `/s/` alone is too common a segment to blank whatever
+ * follows, so there only a segment of token length (43 characters) counts.
+ * A rewritten link may carry `-` and `_` percent-encoded.
+ */
+const TOKEN_CHAR = String.raw`(?:[\w-]|%(?:25)*(?:2D|5F))`;
+const SHARE_API_PATH = new RegExp(
+  `(${SLASH}api${SLASH}share${SLASH})${TOKEN_CHAR}+`,
+  "gi",
+);
+const SHARE_PAGE_PATH = new RegExp(
+  `(${SLASH}s${SLASH})${TOKEN_CHAR}{32,}`,
+  "gi",
+);
+
 /** Takes a path, a URL or any text that holds one. */
 export function redactPath(text: string): string {
-  return text.replace(INVITATION_PATH, "$1[token]");
+  return text
+    .replace(INVITATION_PATH, "$1[token]")
+    .replace(SHARE_API_PATH, "$1[token]")
+    .replace(SHARE_PAGE_PATH, "$1[token]");
 }
 
 const MAX_DEPTH = 4;

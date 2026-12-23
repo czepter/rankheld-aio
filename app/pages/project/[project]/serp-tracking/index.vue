@@ -16,6 +16,7 @@ import {
   DISTRIBUTION_SERIES,
   distributionBars,
   formatVisibility,
+  serpDayKpis,
   serpExtraKpis,
   serpFeatureRows,
   serpMovers,
@@ -165,6 +166,8 @@ const kpis = computed(() =>
   serpStrip(translate, {
     trendState: trendState.value,
     trend: trend.value,
+    latestDay: latestDay.value,
+    deltas: trendRequest.data.value.deltas,
     boardState: boardState.value,
     board: board.value,
   }),
@@ -252,8 +255,15 @@ const extrasState = computed(() =>
   combineStates(rankingsState.value, trendState.value),
 );
 
-const extras = computed(() =>
-  extrasState.value === "ready"
+/* Top 1 and the pages need the trend alone, so they keep their state. */
+const extras = computed(() => [
+  ...serpDayKpis(
+    translate,
+    trendState.value,
+    trend.value,
+    trendRequest.data.value.deltas,
+  ),
+  ...(extrasState.value === "ready"
     ? serpExtraKpis(
         translate,
         summaryCards.value,
@@ -264,8 +274,8 @@ const extras = computed(() =>
           previous: trendRequest.data.value.comparisonSummary.volatility,
         },
       )
-    : [],
-);
+    : []),
+]);
 
 const features = computed(() =>
   latestDay.value
@@ -345,6 +355,7 @@ const moverPath = (id: string) =>
           :project-id="projectId"
           @tracked="onKeywordsTracked"
         />
+        <AppShareButton :project-id="projectId" view="serp_overview" />
       </template>
     </RhPageHeader>
 
@@ -358,12 +369,7 @@ const moverPath = (id: string) =>
 
     <template v-else>
       <RhKpiStrip class="mt-[30px]" :kpis="kpis" />
-      <RhKpiStrip
-        v-if="extras.length > 0"
-        class="mt-[14px]"
-        :kpis="extras"
-        compact
-      />
+      <RhKpiStrip class="mt-[14px]" :kpis="extras" :columns="6" compact />
 
       <h2 class="mt-10 mb-4 text-[17px] font-medium text-fg-2">
         {{ t("serp.overview.breakdown") }}

@@ -94,7 +94,7 @@ export function serpCacheKey(
 }
 
 /** The promise's value, or `null` when it fails or takes longer than `ms`. */
-async function withinWait<T>(
+export async function withinWait<T>(
   run: () => Promise<T>,
   ms: number,
 ): Promise<T | null> {

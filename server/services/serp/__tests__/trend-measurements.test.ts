@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("#server/db", () => ({ db: {} }));
 
 import { withStoredOwn } from "#server/test/own-position-rows";
-import { buildSerpTrend, lastComparableValue } from "../trend";
+import { buildSerpTrend, lastComparableValue, latestDayDeltas } from "../trend";
 
 const DOMAIN = "example.com";
 const hit = (rank: number) => [
@@ -150,5 +150,31 @@ describe("lastComparableValue", () => {
         "visibilityScore",
       ),
     ).toBe(0.3);
+  });
+});
+
+describe("latestDayDeltas", () => {
+  const window = (date: string, rank: number) =>
+    buildSerpTrend({
+      rows: [ranking(1, date, hit(rank))],
+      measurements: [measurement(1, date, "ok")],
+    });
+
+  it("compares the newest day of two windows, figure by figure", () => {
+    expect(
+      latestDayDeltas(window("2026-10-02", 1), window("2026-09-02", 15)),
+    ).toMatchObject({
+      latestAvgPositionDelta: -14,
+      top1Delta: 1,
+      top3Delta: 1,
+      top10Delta: 1,
+      pagesTop10Delta: 1,
+      rankingCountDelta: 0,
+    });
+  });
+
+  it("states no change without a day to compare with", () => {
+    const deltas = latestDayDeltas(window("2026-10-02", 1), []);
+    expect(Object.values(deltas)).toEqual(Array(7).fill(null));
   });
 });

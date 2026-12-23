@@ -18,6 +18,8 @@ export const CAPABILITIES = [
   "google.connect",
   /** Invite, change a role, remove a person. */
   "members.manage",
+  /** Create, list and revoke public share links of the project's pages. */
+  "share.manage",
   /** Delete the project, hand it over. */
   "project.delete",
   /** Switch the project's mails (they all go to the owner) on or off. */

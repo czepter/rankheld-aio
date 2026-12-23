@@ -1,0 +1,99 @@
+<script setup lang="ts">
+import { shareDay, shareNumber, sharePath } from "~/utils/share-view";
+import { formatShortDay } from "~/utils/rh-chart";
+
+import type { ShareGroupData } from "~~/shared/types/share";
+
+const props = defineProps<{
+  data: ShareGroupData;
+  updatedAt: string | null;
+}>();
+
+const { t, locale } = useI18n();
+
+const tiles = computed(() => {
+  const { summary } = props.data;
+  return [
+    { key: "keywords", value: String(summary.keywordCount) },
+    {
+      key: "averagePosition",
+      value:
+        summary.averagePosition === null
+          ? "—"
+          : shareNumber(summary.averagePosition, locale.value),
+    },
+    ...(["top3", "top10", "top20", "top100"] as const).map((key) => ({
+      key,
+      value: String(summary[key]),
+    })),
+  ].map((tile) => ({ ...tile, label: t(`sharePage.${tile.key}`) }));
+});
+</script>
+
+<template>
+  <ShareHeading :title="data.name">
+    <RhChip>
+      {{
+        updatedAt
+          ? t("sharePage.measured", { date: shareDay(updatedAt, locale) })
+          : t("sharePage.noMeasurement")
+      }}
+    </RhChip>
+  </ShareHeading>
+
+  <RhDetailKpiStrip :items="tiles" />
+
+  <RhCard class="mt-5 !px-2 !py-1">
+    <p v-if="data.rows.length === 0" class="px-3 py-3 text-sm text-fg-2">
+      {{ t("sharePage.noKeywords") }}
+    </p>
+    <AppTableScroll v-else :label="data.name">
+      <table class="rh-table">
+        <caption class="sr-only">
+          {{
+            data.name
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ t("sharePage.keyword") }}</th>
+            <th scope="col">{{ t("sharePage.location") }}</th>
+            <th scope="col">{{ t("sharePage.deviceHead") }}</th>
+            <th scope="col" class="text-right">
+              {{ t("sharePage.position") }}
+            </th>
+            <th scope="col" class="text-right">{{ t("sharePage.change") }}</th>
+            <th scope="col">{{ t("sharePage.rankingPage") }}</th>
+            <th scope="col" class="text-right">
+              {{ t("sharePage.measuredHead") }}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(row, index) in data.rows" :key="index">
+            <th
+              scope="row"
+              class="static min-w-44 !border-line-soft !py-2 !text-sm !font-normal !whitespace-normal !text-fg [tr:last-child>&]:!border-b-0"
+            >
+              {{ row.keyword }}
+            </th>
+            <td>{{ row.location ?? "—" }}</td>
+            <td>{{ t(`sharePage.device.${row.device}`) }}</td>
+            <td class="text-right">{{ row.position ?? "—" }}</td>
+            <td class="text-right"><ShareChange :change="row.change" /></td>
+            <td class="font-mono">
+              {{ row.rankingUrl ? sharePath(row.rankingUrl) : "—" }}
+            </td>
+            <td class="text-right">
+              {{
+                row.lastMeasuredOn
+                  ? formatShortDay(row.lastMeasuredOn, locale)
+                  : "—"
+              }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </AppTableScroll>
+  </RhCard>
+</template>

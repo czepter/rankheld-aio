@@ -428,6 +428,17 @@ export type SerpComparisonDeltas = {
    * the chart. visibilityScoreDelta stays the period figure (emails).
    */
   latestVisibilityDelta: number | null;
+  /**
+   * current - previous average position of the newest day of each window that
+   * has one, also a day with unknown results; avgPositionDelta compares the
+   * period averages.
+   */
+  latestAvgPositionDelta: number | null;
+  /** current - previous, last comparable day of each window. */
+  top1Delta: number | null;
+  top3Delta: number | null;
+  top10Delta: number | null;
+  pagesTop10Delta: number | null;
 };
 
 /**

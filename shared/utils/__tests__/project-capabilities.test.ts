@@ -20,6 +20,7 @@ const ADR_MATRIX: Record<ProjectRole, Capability[]> = {
     "project.spend",
     "google.connect",
     "members.manage",
+    "share.manage",
     "project.delete",
     "project.mail",
   ],
@@ -53,6 +54,7 @@ describe("project capabilities", () => {
     for (const capability of [
       "google.connect",
       "members.manage",
+      "share.manage",
       "project.delete",
       "project.mail",
     ] as const) {
