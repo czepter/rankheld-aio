@@ -162,7 +162,8 @@ function returnFocus(event: Event) {
                 </thead>
                 <tbody>
                   <tr v-for="link in table.rows" :key="link.cuid">
-                    <td>
+                    <!-- Wraps, so three areas never push the revoke button out of view. -->
+                    <td class="min-w-44 !whitespace-normal">
                       <NuxtLink
                         :to="localePath(sharedPagePath(projectId, link))"
                         class="rh-link"

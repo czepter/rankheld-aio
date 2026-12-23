@@ -164,20 +164,15 @@ const problems = computed(() => {
 const STATE_TONE = { ok: "ok", warning: "warn", error: "bad" } as const;
 const sitemaps = computed(() =>
   props.data.sitemaps.map((sitemap) => {
-    const day = sitemap.readOn
-      ? t("sharePage.readOn", {
-          date: formatShortDay(sitemap.readOn.slice(0, 10), locale.value),
-        })
+    const failed = sitemap.state === "error";
+    const date = sitemap.readOn
+      ? formatShortDay(sitemap.readOn.slice(0, 10), locale.value)
       : null;
-    /* A failed fetch has no URL count worth printing. */
-    const first =
-      sitemap.state === "error"
-        ? t("sharePage.fetchFailed")
-        : t(
-            "sharePage.urlCount",
-            { count: number(sitemap.urls) },
-            sitemap.urls,
-          );
+    /* A failed fetch was not "read", and has no URL count worth printing. */
+    const day = date && !failed ? t("sharePage.readOn", { date }) : date;
+    const first = failed
+      ? t("sharePage.fetchFailed")
+      : t("sharePage.urlCount", { count: number(sitemap.urls) }, sitemap.urls);
     return {
       ...sitemap,
       secondary: [first, day].filter(Boolean).join(" · "),

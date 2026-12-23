@@ -691,6 +691,12 @@ const onpage: ShareOnpageData = {
       readOn: "2026-12-21",
       state: "warning",
     },
+    {
+      path: "/sitemap-old.xml",
+      urls: 0,
+      readOn: "2026-12-20",
+      state: "error",
+    },
   ],
 };
 
@@ -844,6 +850,7 @@ describe("/s/[token] of a project link", () => {
       "Seite nicht gefunden (404)",
       "2 Seiten",
       "19 URLs · gelesen 21.12.",
+      "Abruf fehlgeschlagen · 20.12.",
       "Warnung",
     ]) {
       expect(page.text).toContain(shown);
