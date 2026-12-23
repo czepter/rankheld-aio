@@ -6,6 +6,7 @@
 import { computed, reactive, ref, watch } from "vue";
 
 import { useProjectSpend } from "~/composables/useProjectSpend";
+import { quotaErrorText } from "~/utils/quota-error";
 import type { CostAssumption } from "~~/shared/utils/cost-estimate";
 import type { ProjectSpend, SpendScope } from "~~/shared/types/spend";
 
@@ -203,7 +204,7 @@ export function usePaidAction<I, E extends PaidEstimate, R>(
   }
 
   function message(failure: unknown, facts: ErrorFacts) {
-    const own = options.errorText?.(failure);
+    const own = quotaErrorText(failure, t) ?? options.errorText?.(failure);
     if (own) return own;
     switch (facts.code) {
       case "provider_rate_limited":

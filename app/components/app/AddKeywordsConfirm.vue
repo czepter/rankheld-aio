@@ -17,6 +17,7 @@ defineProps<{
     :verb="$t('cost.add.verb')"
     :failed-text="$t('cost.add.failed')"
     :budget-exceeded="add.budget?.exceeds"
+    :quota="add.quota"
     :rows="add.rows"
     :foot-rows="add.footRows"
     layout="stacked"

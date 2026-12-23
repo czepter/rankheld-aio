@@ -1,6 +1,7 @@
 import * as projectRepo from "#server/repositories/project.repo";
 import { getAccountTrackingSettings } from "#server/services/account/tracking-settings";
 import { projectDomain } from "#server/services/serp/constants";
+import { getMeasurementQuota } from "#server/services/serp/measurement-quota";
 import {
   forecastFromRows,
   listForecastRowsByProject,
@@ -24,10 +25,11 @@ import { SERP_COST_PRICES_AS_OF } from "~~/shared/utils/serp-cost-prices";
 export async function getAccountCostOverview(
   userId: string,
 ): Promise<AccountCostOverview> {
-  const [settings, projects, visible] = await Promise.all([
+  const [settings, projects, visible, quota] = await Promise.all([
     getAccountTrackingSettings(userId),
     projectRepo.listOwnedByUser(userId),
     amountsVisibleTo(userId),
+    getMeasurementQuota(userId),
   ]);
   const ids = projects.map((project) => project.id);
   const [rowsByProject, months] = await Promise.all([
@@ -63,6 +65,7 @@ export async function getAccountCostOverview(
     budgetUsd: visible ? budgetUsd : null,
     pricesAsOf: SERP_COST_PRICES_AS_OF,
     total: visible ? total : null,
+    quota,
     keywords: computed.reduce((sum, item) => sum + item.forecast.keywords, 0),
     overBudget: visible && budgetUsd !== null && total.typicalUsd > budgetUsd,
     projects: computed.map(({ project, forecast, month }) => ({

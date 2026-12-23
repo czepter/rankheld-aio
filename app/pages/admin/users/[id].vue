@@ -186,6 +186,8 @@ const onDelete = async () => {
       </CardFooter>
     </Card>
 
+    <AdminQuotaCard :user-id="id" />
+
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("admin.user.danger.heading") }}</CardTitle>

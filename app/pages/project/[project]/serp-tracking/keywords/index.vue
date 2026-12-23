@@ -54,6 +54,9 @@ const projectId = route.params.project as string;
 /* Selecting rows only leads to writes. */
 const { can } = useProjectCapabilities();
 
+/* The quota line reads the forecast; reread it after every write. */
+const refreshQuota = () => refreshNuxtData(serpCostForecastKey(projectId));
+
 const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
   : undefined;
@@ -461,6 +464,7 @@ async function bulkPost(path: string, body: Record<string, unknown>) {
       { method: "POST", body: { ids, ...body } },
     );
     selectedIds.value = [];
+    void refreshQuota();
     await refresh();
 
     if (result.updated === 0) {
@@ -514,6 +518,7 @@ function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
 async function onBulkConfirmed(updated: number, change: BulkChange) {
   pendingChange.value = null;
   selectedIds.value = [];
+  void refreshQuota();
   await refresh();
   if (updated === 0) {
     bulkStatus.value = { kind: "none-updated" };
@@ -536,12 +541,14 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
           @tracked="
             addKeywords = [];
             refresh();
+            refreshQuota();
           "
         />
       </template>
     </RhPageHeader>
     <section class="mt-[26px] space-y-3.5">
       <AppSerpPausedNotice :project-id="projectId" />
+      <AppProjectQuotaLine :project-id="projectId" class="text-[13px]" />
 
       <AppKeywordFilterBar
         v-model:search="search"

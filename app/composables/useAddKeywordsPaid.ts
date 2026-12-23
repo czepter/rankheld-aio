@@ -62,6 +62,7 @@ export function useAddKeywordsPaid(options: {
 
   const quote = computed(() => paid.estimate as Quote | null);
   const budget = computed(() => quote.value?.response.budget ?? null);
+  const quota = computed(() => quote.value?.response.quota ?? null);
 
   /** "Erste Messung, üblich", "höchstens" and "Danach im Monat". */
   const rows = computed(() => {
@@ -135,7 +136,15 @@ export function useAddKeywordsPaid(options: {
       : undefined;
   });
 
-  return reactive({ paid, quote, budget, rows, footRows, alreadyTracked });
+  return reactive({
+    paid,
+    quote,
+    budget,
+    quota,
+    rows,
+    footRows,
+    alreadyTracked,
+  });
 }
 
 export type AddKeywordsPaid = ReturnType<typeof useAddKeywordsPaid>;

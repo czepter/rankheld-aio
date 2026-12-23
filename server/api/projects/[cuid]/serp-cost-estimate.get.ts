@@ -24,7 +24,10 @@ export default defineEventHandler(
       );
       return await withShownEstimate(
         session.user.id,
-        getProjectMonthlyForecast(project.id),
+        getProjectMonthlyForecast(project.id, {
+          userId: session.user.id,
+          projectCuid: project.cuid,
+        }),
       );
     } catch (error) {
       handleServiceError(error);
