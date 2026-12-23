@@ -119,5 +119,6 @@ const rows = computed(() => {
     :confirm-text="t('cost.bulk.confirm')"
     :failed-text="t('cost.bulk.failed')"
     :budget-exceeded="budget?.exceeds"
+    :quota="quote?.response.quota"
   />
 </template>

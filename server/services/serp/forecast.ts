@@ -79,7 +79,7 @@ export type ForecastRow = {
 /** Forecast over the active rows; inactive ones cost nothing. */
 export function forecastFromRows(
   rows: readonly ForecastRow[],
-): ProjectCostForecast {
+): Omit<ProjectCostForecast, "quota"> {
   const active = rows.filter((row) => row.active);
 
   let serp: UsdRange = ZERO_USD_RANGE;

@@ -7,8 +7,10 @@ import {
 } from "~~/shared/utils/serp-fetch-frequency";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 import { ServiceError } from "#server/services/errors";
+import { planAddKeywords } from "./add-plan";
 import { withOwnerLock } from "./budget";
 import type { SerpKeywordUnitInput } from "./constants";
+import { assertMeasurementQuota } from "./measurement-quota";
 import { resolveTrackingInput } from "./tracking-defaults";
 
 /**
@@ -80,15 +82,27 @@ export async function updateTrackedKeywordActive(
   id: number,
   active: boolean,
 ): Promise<TrackedKeywordActiveUpdateResult | null> {
-  const rows = await trackedKeywordRepo.updateReturningIdAndSerpKeywordId(id, {
-    active,
+  const tracked = await trackedKeywordRepo.findById(id);
+  if (!tracked) return null;
+
+  return withOwnerLock(tracked.projectId, async () => {
+    if (active) {
+      await assertMeasurementQuota(tracked.projectId, () => ({
+        cuids: new Set([tracked.cuid]),
+        patch: { active },
+      }));
+    }
+    const rows = await trackedKeywordRepo.updateReturningIdAndSerpKeywordId(
+      id,
+      { active },
+    );
+    const row = rows[0];
+    if (!row) return null;
+
+    await recomputeSerpKeywordFrequency(row.serpKeywordId);
+
+    return row;
   });
-  const row = rows[0];
-  if (!row) return null;
-
-  await recomputeSerpKeywordFrequency(row.serpKeywordId);
-
-  return row;
 }
 
 export async function recomputeSerpKeywordFrequency(
@@ -145,6 +159,17 @@ async function createTrackedKeywordsLocked(
   },
 ): Promise<CreateTrackedKeywordsResult> {
   const { unit, fetchFrequency } = await resolveTrackingInput(owner, opts);
+
+  // Only rows that are really new count: tracked ones, paused or not, cost
+  // nothing. Planned only when the owner has a quota.
+  await assertMeasurementQuota(projectId, async () => {
+    const plan = await planAddKeywords(
+      { ...owner, id: projectId },
+      keywords,
+      opts,
+    );
+    return { add: plan.newKeywords.length, fetchFrequency };
+  });
 
   let created = 0;
   let skipped = 0;

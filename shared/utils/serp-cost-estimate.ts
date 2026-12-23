@@ -7,6 +7,10 @@ import {
 } from "./serp-cost-prices";
 import type { SerpBudgetCheck } from "./account-tracking";
 import type { CostEstimate, ShownAmounts } from "./cost-estimate";
+import type {
+  MeasurementQuota,
+  MeasurementQuotaCheck,
+} from "./measurement-quota";
 import type { SerpFetchFrequency } from "./serp-fetch-frequency";
 
 /**
@@ -185,6 +189,11 @@ export type AddCostEstimate = SerpCostBasis & {
    * against its budget. `null` when the account has no budget.
    */
   budget?: SerpBudgetCheck | null;
+  /**
+   * Effect on the owner's weekly measurement quota. `null` when the owner has
+   * none. Not an amount: it stays visible while USD figures are hidden.
+   */
+  quota: MeasurementQuotaCheck | null;
 };
 
 /** Response of `POST …/serp-cost-estimate` with `action: "bulk"`. */
@@ -213,6 +222,11 @@ export type BulkCostEstimate = SerpCostBasis & {
    * has no budget or the request names no action that could raise the cost.
    */
   budget?: SerpBudgetCheck | null;
+  /**
+   * The same for the owner's weekly measurement quota; `null` also when the
+   * request names no action.
+   */
+  quota: MeasurementQuotaCheck | null;
 };
 
 /** Response of `GET …/serp-cost-estimate`. */
@@ -225,6 +239,11 @@ export type ProjectCostForecast = SerpCostBasis & {
   /** One search-volume refresh per month and location/language group. */
   volumeUsd: number;
   total: UsdRange;
+  /**
+   * The owner's weekly measurement quota and its use over all their projects.
+   * `null` without a quota and for callers without `project.spend`.
+   */
+  quota: MeasurementQuota | null;
 };
 
 /**

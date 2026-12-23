@@ -46,6 +46,7 @@ const overview = (
   total: { typicalUsd: 4, worstCaseUsd: 6 },
   keywords: 3,
   overBudget: false,
+  quota: null,
   projects: [project()],
   ...changes,
 });
@@ -117,6 +118,17 @@ async function open(data: AccountCostOverview | null, error?: Error) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("account cost page", () => {
+  it("passes the account's quota to the state line", async () => {
+    const quota = { used: 42, limit: 70 };
+    const page = await open(overview({ quota }));
+
+    const line = findAll(
+      page.root,
+      (node) => node.tag === "AppMeasurementQuotaLine",
+    )[0];
+    expect(line).toBeDefined();
+  });
+
   it("shows a placeholder while there is no answer", async () => {
     const page = await open(null);
 

@@ -1,6 +1,7 @@
 import * as budgetLockRepo from "#server/repositories/budget-lock.repo";
 import * as projectRepo from "#server/repositories/project.repo";
 import { getAccountTrackingSettings } from "#server/services/account/tracking-settings";
+import { ServiceError } from "#server/services/errors";
 import {
   evaluateSerpBudget,
   type SerpBudgetCheck,
@@ -25,6 +26,9 @@ import {
 /** A change to one project's tracking rows. */
 export type RowsChange = (rows: ForecastRow[]) => ForecastRow[];
 
+/** How often a write follows a project that keeps changing hands. */
+const OWNER_LOCK_ATTEMPTS = 3;
+
 /**
  * Runs a tracking write as one unit per owner: concurrent adds or changes for
  * the same account queue up, each in one transaction, so the second sees what
@@ -35,11 +39,30 @@ export async function withOwnerLock<T>(
   fn: () => Promise<T>,
   context?: { userId: string },
 ): Promise<T> {
-  const userId =
-    context?.userId ??
+  const ownerOf = async () =>
     (await projectRepo.findTrackingContextById(projectId))?.userId;
-  if (!userId) return fn();
-  return budgetLockRepo.withOwnerBudgetLock(userId, fn);
+  let userId = context?.userId ?? (await ownerOf());
+
+  for (let attempt = 0; attempt < OWNER_LOCK_ATTEMPTS; attempt += 1) {
+    if (!userId) return fn();
+    const locked = userId;
+    const outcome = await budgetLockRepo.withOwnerBudgetLock(
+      locked,
+      async () => {
+        // A transfer may have committed while we waited: then this is the
+        // wrong owner's lock, and `fn` must not run under it.
+        const owner = await ownerOf();
+        return owner === locked
+          ? { moved: false as const, value: await fn() }
+          : { moved: true as const, owner };
+      },
+    );
+    if (!outcome.moved) return outcome.value;
+    userId = outcome.owner;
+  }
+  throw new ServiceError(409, "The project has a new owner", {
+    code: "owner_changed",
+  });
 }
 
 /**
