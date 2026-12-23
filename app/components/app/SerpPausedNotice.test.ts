@@ -73,4 +73,14 @@ describe("SerpPausedNotice", () => {
     expect(text).toContain(germanT("cost.paused.now"));
     expect(text).toContain(germanT("cost.paused.day"));
   });
+
+  it("names the account's monthly budget, with and without a date", async () => {
+    const account = { ...REACHED, scope: "account_month" as const, skips: [] };
+    const dated = await open(account);
+    const undated = await open({ ...account, limitEndsOn: null });
+
+    expect(dated.text).toContain(germanT("cost.paused.account"));
+    expect(dated.text).toContain("01.01.2027");
+    expect(undated.text).toContain(germanT("cost.limit.accountHelp"));
+  });
 });

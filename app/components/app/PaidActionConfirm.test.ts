@@ -11,6 +11,7 @@ import {
   type PaidEstimate,
 } from "../../composables/usePaidAction";
 import { useProjectSpend } from "../../composables/useProjectSpend";
+import { accountLimitText } from "../../utils/account-limit";
 import { germanT } from "../../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../../test/load-sfc";
 import { click, findAll, isDisabled, mount, textOf } from "../../test/mount";
@@ -80,7 +81,7 @@ async function setup(
 
   const component = await loadSfc("app/components/app/PaidActionConfirm.vue", {
     modules: { "~~/shared/utils/money": money },
-    globals: { useI18n: i18n },
+    globals: { useI18n: i18n, accountLimitText },
     render: true,
   });
   const root = mount(
@@ -506,5 +507,72 @@ describe("PaidActionConfirm for a change of the schedule", () => {
 
     expect(isDisabled(button("Für höchstens 0,05 $ suchen")!)).toBe(true);
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe("PaidActionConfirm at the account cap", () => {
+  const PLANNED = "Geplante Rankings laufen weiter.";
+  const HELP =
+    "Pausiere Keywords oder wähle ein längeres Intervall, um Budget frei zu machen.";
+
+  it("blocks the start while the free part is used up", async () => {
+    const { paid, open, text, button } = await setup({
+      spend: {
+        ...SPEND,
+        accountFreeUsedUp: { resumesOn: "2027-01-01" },
+      },
+    });
+
+    expect(paid.blocked).toEqual({
+      kind: "accountMonth",
+      reached: false,
+      resumesOn: "2027-01-01",
+    });
+    await open();
+
+    expect(text()).toContain(
+      `Das Monatsbudget des Kontos ist verplant. ${PLANNED} Neue Aufträge gehen wieder ab 01.01.2027.`,
+    );
+    expect(button("Für höchstens 0,05 $ suchen")).toBeUndefined();
+  });
+
+  it("says that planned rankings stop too once the cap is reached", async () => {
+    const { open, text } = await setup({
+      spend: {
+        ...SPEND,
+        state: "reached",
+        scope: "account_month",
+        limitEndsOn: "2027-01-01",
+      },
+    });
+
+    await open();
+
+    expect(text()).toContain(
+      "Das Monatsbudget des Kontos ist verbraucht. Weiter ab 01.01.2027.",
+    );
+    expect(text()).not.toContain(PLANNED);
+  });
+
+  it.each([
+    ["2027-01-01", "Neue Aufträge gehen wieder ab 01.01.2027."],
+    [null, HELP],
+  ])("explains a 402 that resumes on %s", async (resumesOn, said) => {
+    const { open, press, text, button } = await setup({
+      run: async () => {
+        throw refusal(402, {
+          code: "spend_limit_reached",
+          scope: "account_month",
+          resumesOn,
+        });
+      },
+    });
+
+    await open();
+    await press("Für höchstens 0,05 $ suchen");
+
+    expect(text()).toContain(PLANNED);
+    expect(text()).toContain(said);
+    expect(button("Für höchstens 0,05 $ suchen")).toBeUndefined();
   });
 });

@@ -266,3 +266,28 @@ describe("refresh after a write", () => {
     expect(page.match(/refreshQuota\(\)/g)).toHaveLength(3);
   });
 });
+
+describe("quotaErrorText at the account cap", () => {
+  const refused = (code: string) => ({ data: { data: { code } } });
+
+  it("says that nothing changed and what helps, without amounts", () => {
+    const text = quotaErrorText(
+      refused("planned_rankings_over_limit"),
+      germanT,
+    )!;
+
+    expect(text).toContain("Nichts geändert");
+    expect(text).not.toContain("$");
+    expect(
+      quotaErrorText(refused("planned_rankings_over_limit"), englishT),
+    ).toContain("Nothing was changed");
+  });
+
+  it("names the new owner of a refused transfer", () => {
+    expect(
+      quotaErrorText(refused("transfer_spend_exceeded"), germanT, "Kim"),
+    ).toBe(
+      "Das Monatsbudget von Kim reicht für die geplanten Rankings dieser Property nicht.",
+    );
+  });
+});

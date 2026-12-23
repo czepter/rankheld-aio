@@ -8,6 +8,7 @@ import * as tableComposable from "../composables/useBacklinkTable";
 import { useMoney } from "../composables/useMoney";
 import * as paidAction from "../composables/usePaidAction";
 import * as spendComposable from "../composables/useProjectSpend";
+import { accountLimitText } from "../utils/account-limit";
 import { germanT } from "../test/locale-t";
 import { loadSfc, vue as sfc } from "../test/load-sfc";
 import { click, findAll, isDisabled, mount, textOf } from "../test/mount";
@@ -288,6 +289,7 @@ async function setup(
     useHead: () => {},
     definePageMeta: () => {},
     useMoney,
+    accountLimitText,
     $fetch,
   };
   for (const [name, value] of Object.entries(globals)) {
@@ -582,6 +584,17 @@ describe("backlinks page", () => {
       (n) => n.props.to === "/project/p/settings/costs",
     )[0];
     expect(link && textOf(link)).toBe("Limit ansehen");
+  });
+
+  it("blocks and says why while the account budget is used up", async () => {
+    const page = await setup({
+      spend: { accountFreeUsedUp: { resumesOn: "2027-01-01" } },
+    });
+
+    expect(page.text()).toContain("Das Monatsbudget des Kontos ist verplant.");
+    expect(page.text()).toContain("wieder ab 01.01.2027.");
+    const search = findAll(page.root, (n) => n.props.type === "submit")[0]!;
+    expect(isDisabled(search)).toBe(true);
   });
 
   it("loads a table only on a click and shows foreign text as text", async () => {
