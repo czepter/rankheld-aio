@@ -77,7 +77,24 @@ const reached = computed<Notice | null>(() => {
   if (now.scope === "instance_month") {
     return { title: t("cost.limit.instanceTitle"), text: resume };
   }
+  if (now.scope === "account_month") {
+    return {
+      title: t("cost.limit.accountReachedTitle"),
+      text: resume || t("cost.limit.accountHelp"),
+    };
+  }
   return { title: t("cost.project.reached"), text: resume };
+});
+
+/* While the project itself is stopped, planned rankings do not go on. */
+const accountNote = computed(() => {
+  const now = spend.value;
+  if (!now?.accountFreeUsedUp || now.state === "reached") return null;
+  return accountLimitText(
+    { reached: false, resumesOn: now.accountFreeUsedUp.resumesOn },
+    t,
+    locale.value,
+  );
 });
 
 const warning = computed(() => {
@@ -165,6 +182,22 @@ const TD = "border-t border-line-soft px-2 py-3 text-sm text-fg";
           aria-hidden="true"
         />
         {{ warning }}
+      </div>
+      <div
+        v-if="accountNote"
+        role="status"
+        data-account-note
+        class="mt-5 flex items-start gap-2.5 rounded-md bg-amber-bg px-3.5 py-3 text-[13.5px] text-fg-2"
+      >
+        <Icon
+          name="lucide:info"
+          class="mt-0.5 size-4 shrink-0 text-amber"
+          aria-hidden="true"
+        />
+        <span>
+          <b class="font-medium text-fg">{{ accountNote.title }}</b>
+          {{ accountNote.text }}
+        </span>
       </div>
 
       <RhCard class="mt-4">
