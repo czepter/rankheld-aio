@@ -27,6 +27,11 @@ vi.mock("../budget", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../budget")>()),
   checkSerpBudget: vi.fn().mockResolvedValue(null),
 }));
+// The measurement quota needs the database too.
+vi.mock("../measurement-quota", () => ({
+  checkMeasurementQuota: vi.fn().mockResolvedValue(null),
+  getProjectMeasurementQuota: vi.fn().mockResolvedValue(null),
+}));
 // Depth and retries come from the environment in production. Pin them so the
 // arithmetic here does not depend on a developer's .env.
 vi.mock("../constants", async (importOriginal) => {

@@ -85,6 +85,8 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
       />
 
       <template v-else>
+        <AppMeasurementQuotaLine :quota="overview.quota" class="text-sm" />
+
         <RhCard :title="t('account.costs.monthlyBudget')">
           <p v-if="!projects.length" class="mt-4 text-sm text-fg-2">
             {{ t("account.costs.empty") }}

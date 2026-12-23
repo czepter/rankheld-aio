@@ -7,6 +7,7 @@ import {
 } from "~~/shared/utils/serp-fetch-frequency";
 import { withOwnerLock } from "./budget";
 import { recomputeSerpKeywordFrequency } from "./keyword-units";
+import { assertMeasurementQuota } from "./measurement-quota";
 
 /**
  * Relocated from server/utils/serp-keywords.ts's `updateTrackedKeyword` (Task
@@ -31,9 +32,30 @@ export async function updateTrackedKeyword(
   trackedKeywordCuid: string,
   patch: TrackedKeywordPatchInput,
 ) {
-  return withOwnerLock(projectId, () =>
-    applyTrackedKeywordUpdate(projectId, trackedKeywordCuid, patch),
-  );
+  return withOwnerLock(projectId, async () => {
+    await assertPatchWithinQuota(projectId, [trackedKeywordCuid], patch);
+    return applyTrackedKeywordUpdate(projectId, trackedKeywordCuid, patch);
+  });
+}
+
+/**
+ * Quota check of a patch over a selection, as one change. Patches that move
+ * neither `active` nor the cadence cannot raise usage; an invalid cadence is
+ * left to the write, which rejects it without writing.
+ */
+async function assertPatchWithinQuota(
+  projectId: number,
+  cuids: readonly string[],
+  { active, fetchFrequency }: { active?: boolean; fetchFrequency?: string },
+): Promise<void> {
+  if (active === undefined && fetchFrequency === undefined) return;
+  if (fetchFrequency !== undefined && !isSerpFetchFrequency(fetchFrequency)) {
+    return;
+  }
+  await assertMeasurementQuota(projectId, () => ({
+    cuids: new Set(cuids),
+    patch: { active, fetchFrequency },
+  }));
 }
 
 async function applyTrackedKeywordUpdate(
@@ -163,6 +185,9 @@ export async function bulkUpdateTrackedKeywords(
   const uniqueCuids = [...new Set(cuids)];
 
   return withOwnerLock(projectId, async () => {
+    await assertPatchWithinQuota(projectId, uniqueCuids, {
+      active: patch.active,
+    });
     let updated = 0;
     for (const cuid of uniqueCuids) {
       const result = await applyTrackedKeywordUpdate(projectId, cuid, patch);
@@ -183,9 +208,10 @@ export async function bulkUpdateTrackedKeywordFetchFrequency(
   cuids: readonly string[],
   fetchFrequency: SerpFetchFrequency,
 ): Promise<{ updated: number }> {
-  return withOwnerLock(projectId, () =>
-    bulkFrequencyLocked(projectId, cuids, fetchFrequency),
-  );
+  return withOwnerLock(projectId, async () => {
+    await assertPatchWithinQuota(projectId, cuids, { fetchFrequency });
+    return bulkFrequencyLocked(projectId, cuids, fetchFrequency);
+  });
 }
 
 async function bulkFrequencyLocked(

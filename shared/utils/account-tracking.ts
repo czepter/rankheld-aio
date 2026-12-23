@@ -3,6 +3,7 @@ import {
   isSerpFetchFrequency,
   type SerpFetchFrequency,
 } from "./serp-fetch-frequency";
+import type { MeasurementQuota } from "./measurement-quota";
 import type { ProjectCostForecast, UsdRange } from "./serp-cost-estimate";
 
 /**
@@ -40,7 +41,10 @@ export type AccountProjectCost = {
   keywords: number;
   /** Every USD figure here is `null` while amounts are hidden from owners. */
   total: UsdRange | null;
-  forecast: Omit<ProjectCostForecast, "serp" | "volumeUsd" | "total"> & {
+  forecast: Omit<
+    ProjectCostForecast,
+    "serp" | "volumeUsd" | "total" | "quota"
+  > & {
     serp: UsdRange | null;
     volumeUsd: number | null;
     total: UsdRange | null;
@@ -76,6 +80,8 @@ export type AccountCostOverview = {
   keywords: number;
   /** `budgetUsd` is set and the typical total is above it. */
   overBudget: boolean;
+  /** The signed-in user's weekly measurement quota; `null` = unlimited. */
+  quota: MeasurementQuota | null;
   /**
    * Sorted by `total.typicalUsd`, highest first; by `monthlyUnits` while
    * amounts are hidden.

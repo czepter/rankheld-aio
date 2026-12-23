@@ -14,6 +14,7 @@ import {
   SpendLimitReachedError,
   type SpendScope,
 } from "#server/services/spend/errors";
+import { MEASUREMENT_QUOTA_EXCEEDED_CODE } from "~~/shared/utils/measurement-quota";
 import { componentLogger } from "#server/infra/logger";
 import {
   TARGET_PAGE_REFUSED_CODE,
@@ -70,6 +71,16 @@ const SPEND_LIMIT_MESSAGES: Record<SpendScope, string> = {
   instance_month:
     "The monthly spend limit of the instance is reached, so nothing was requested. Ask the operator to raise the limit, or wait for the next month (UTC).",
 };
+
+/** The account's own figures, and only offered to roles that can spend. */
+function measurementQuotaMessage(facts: {
+  used: number;
+  requested: number;
+  limit: number;
+  free: number;
+}): string {
+  return `The weekly measurement quota of the project owner is not enough, so nothing was changed. In use: ${facts.used} of ${facts.limit} measurements per week, requested: ${facts.requested}, free: ${facts.free}. A keyword costs 7 per week daily and 1 weekly or monthly. Request fewer, pause keywords or choose a slower cadence.`;
+}
 
 const COST_ABOVE_MAX_MESSAGE =
   "The estimated maximum cost is above the maxCostUsd you passed, so nothing was requested. Raise maxCostUsd or ask the user to confirm the price.";
@@ -154,6 +165,14 @@ export function toSafeMcpServiceError(error: unknown): SafeMcpError | null {
       statusCode: error.statusCode,
       message:
         SPEND_LIMIT_MESSAGES[scope] ?? SPEND_LIMIT_MESSAGES.project_month,
+    };
+  }
+  if (error.data?.code === MEASUREMENT_QUOTA_EXCEEDED_CODE) {
+    return {
+      statusCode: error.statusCode,
+      message: measurementQuotaMessage(
+        error.data as Parameters<typeof measurementQuotaMessage>[0],
+      ),
     };
   }
   if (error.data?.code === COST_ABOVE_MAX_CODE) {

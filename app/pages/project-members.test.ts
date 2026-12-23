@@ -22,6 +22,7 @@ import {
 } from "../test/mount";
 import { apiError } from "../utils/analytics-ui";
 import * as memberUtils from "../utils/members";
+import * as quotaError from "../utils/quota-error";
 import * as teamUtils from "../utils/teams";
 import type { ProjectRole } from "../../shared/utils/project-capabilities";
 
@@ -262,6 +263,7 @@ async function mountMembers(
 
   const shared = {
     "~/utils/analytics-ui": { apiError },
+    "~/utils/quota-error": quotaError,
     "~/utils/members": memberUtils,
     "~/utils/teams": teamUtils,
     "~/composables/useMemberActions": memberActions,
@@ -611,6 +613,24 @@ describe("settings/members", () => {
     expect(page.toast.error).toHaveBeenCalledWith(
       "Die Property hat inzwischen einen anderen Besitzer.",
     );
+  });
+
+  it("keeps the question open when the new owner's quota is too small", async () => {
+    const page = await mountMembers("owner", (call) => {
+      if (call.url === `${BASE}/transfer`) {
+        throw Object.assign(new Error("conflict"), {
+          statusCode: 409,
+          data: { data: { code: "transfer_quota_exceeded" } },
+        });
+      }
+      return {};
+    });
+    await page.press("Eigentum übertragen…");
+    await page.press("Eigentum übertragen");
+    expect(page.text()).toContain(
+      "Das Messkontingent von Ben reicht für diese Property nicht.",
+    );
+    expect(page.toast.error).not.toHaveBeenCalled();
   });
 
   it("leaves after the question and goes to the dashboard", async () => {

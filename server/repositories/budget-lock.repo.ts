@@ -16,8 +16,21 @@ export async function withOwnerBudgetLock<T>(
   userId: string,
   fn: () => Promise<T>,
 ): Promise<T> {
+  return withOwnerBudgetLocks([userId], fn);
+}
+
+/**
+ * Both owners of a change that moves a project between them. Taken in sorted
+ * order, like the project transfer does, so two such changes cannot deadlock.
+ */
+export async function withOwnerBudgetLocks<T>(
+  userIds: readonly string[],
+  fn: () => Promise<T>,
+): Promise<T> {
   return runInTransaction(async () => {
-    await db.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
+    for (const userId of [...userIds].sort()) {
+      await db.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
+    }
     return fn();
   });
 }

@@ -41,6 +41,10 @@ import {
 } from "./budget";
 import { DEFAULT_SERP_DEPTH, SERP_MEASUREMENT_MAX_RETRIES } from "./constants";
 import {
+  checkMeasurementQuota,
+  getProjectMeasurementQuota,
+} from "./measurement-quota";
+import {
   costBasis,
   forecastFromRows,
   frequencyOrMedium,
@@ -95,8 +99,10 @@ export async function estimateAddKeywords(
   /**
    * `withBudget` also checks the account budget, which reads the rows of every
    * project of the owner. Without it `budget` is `null`.
+   * `withQuota` checks the owner's measurement quota, which is not an amount
+   * and so does not depend on `withBudget`.
    */
-  options: { withBudget?: boolean } = {},
+  options: { withBudget?: boolean; withQuota?: boolean } = {},
 ): Promise<WithEstimate<AddCostEstimate>> {
   const {
     unit,
@@ -176,6 +182,12 @@ export async function estimateAddKeywords(
           () => addRowsChange(newKeywords, unit, frequency),
           { userId: project.userId },
         )
+      : null,
+    quota: options.withQuota
+      ? await checkMeasurementQuota(project.id, () => ({
+          add: newKeywords.length,
+          fetchFrequency: frequency,
+        }))
       : null,
   };
 }
@@ -314,6 +326,12 @@ export async function estimateBulkKeywords(
           patchRowsChange(new Set(rows.map((row) => row.cuid)), action),
         )
       : null,
+    quota: action
+      ? await checkMeasurementQuota(projectId, () => ({
+          cuids: new Set(rows.map((row) => row.cuid)),
+          patch: action,
+        }))
+      : null,
   };
 }
 
@@ -324,6 +342,8 @@ export async function estimateBulkKeywords(
  */
 export async function getProjectMonthlyForecast(
   projectId: number,
+  /** Who asks, for the owner's quota; without it `quota` is `null`. */
+  viewer?: { userId: string; projectCuid: string },
 ): Promise<WithEstimate<ProjectCostForecast>> {
   const active = (await trackedKeywordRepo.listByProject(projectId)).filter(
     (row) => row.active,
@@ -331,6 +351,9 @@ export async function getProjectMonthlyForecast(
   const forecast = forecastFromRows(await toForecastRows(active));
   return {
     ...forecast,
+    quota: viewer
+      ? await getProjectMeasurementQuota(viewer.userId, viewer.projectCuid)
+      : null,
     estimate: toCostEstimate(
       forecast.total,
       forecast.keywords,

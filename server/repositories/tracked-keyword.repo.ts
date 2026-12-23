@@ -139,6 +139,37 @@ export async function listByProjectIds(
     .where(inArray(trackedKeywords.projectId, [...projectIds]));
 }
 
+/** A tracked keyword by its internal id, whichever project it belongs to. */
+export async function findById(id: number): Promise<TrackedKeywordRow | null> {
+  const rows = await db
+    .select()
+    .from(trackedKeywords)
+    .where(eq(trackedKeywords.id, id))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** Every tracking of every project a person owns: what their quota is made of. */
+export async function listQuotaRowsByOwner(userId: string): Promise<
+  {
+    projectId: number;
+    cuid: string;
+    active: boolean;
+    fetchFrequency: string;
+  }[]
+> {
+  return db
+    .select({
+      projectId: trackedKeywords.projectId,
+      cuid: trackedKeywords.cuid,
+      active: trackedKeywords.active,
+      fetchFrequency: trackedKeywords.fetchFrequency,
+    })
+    .from(trackedKeywords)
+    .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
+    .where(eq(projects.userId, userId));
+}
+
 /** Every tracked keyword for a project, newest first. Consumed by `buildTrackedKeywordDtos` (the listing and the ranking-alert run). */
 export async function listByProjectOrderedByCreatedAtDesc(
   projectId: number,

@@ -4693,3 +4693,34 @@ export const bingUrlSubmissions = pgTable(
     ),
   }),
 );
+
+/**
+ * What one account may use across all projects it owns. No row, or a null
+ * value, means unlimited.
+ */
+export const accountQuotas = pgTable(
+  "account_quotas",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    weeklyMeasurements: integer("weekly_measurements"),
+    monthlySpendUsd: numeric("monthly_spend_usd", {
+      precision: 12,
+      scale: 2,
+      mode: "number",
+    }),
+    updatedBy: text("updated_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    weeklyMeasurementsCheck: check(
+      "account_quotas_weekly_measurements_check",
+      sql`${table.weeklyMeasurements} >= 0`,
+    ),
+  }),
+);

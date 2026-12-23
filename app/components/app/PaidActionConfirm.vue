@@ -27,6 +27,8 @@
  * - The bar handles loading, price rose (422), limit reached (402), running and
  *   failure. The page only reacts in `onDone`.
  * - `budget-exceeded`: the planned budget warns, it never blocks.
+ * - `quota`: usage of the weekly measurement quota after this action; an
+ *   action that does not fit cannot be confirmed.
  * - `paid.blocked`: disable the trigger. Add `block-note` on a form so the
  *   reason shows while the bar is closed (once per page is enough).
  * - Prices inside `rows`/`facts`/`subtitle` come from `useMoney()`, which turns
@@ -38,6 +40,7 @@ import { computed, nextTick, ref, watch } from "vue";
 
 import type { PaidAction, LimitNotice } from "~/composables/usePaidAction";
 import type { CostRow } from "~/composables/useMoney";
+import type { MeasurementQuotaCheck } from "~~/shared/utils/measurement-quota";
 import { formatUsd, formatUsdMax, formatUtcDay } from "~~/shared/utils/money";
 
 const props = withDefaults(
@@ -70,6 +73,8 @@ const props = withDefaults(
     confirmDisabled?: boolean;
     /** The forecast after this action is above the owner's planned budget. */
     budgetExceeded?: boolean;
+    /** Null or absent: the owner has no measurement quota. */
+    quota?: MeasurementQuotaCheck | null;
   }>(),
   {
     subtitle: undefined,
@@ -82,6 +87,7 @@ const props = withDefaults(
     confirmText: undefined,
     cancelText: undefined,
     failedText: undefined,
+    quota: null,
   },
 );
 
@@ -124,6 +130,26 @@ const lines = computed<CostRow[]>(() => {
     {
       label: t("cost.confirm.atMost"),
       value: formatUsdMax(quote.maxUsd, locale.value)!,
+    },
+  ];
+});
+
+const shownLines = computed<CostRow[]>(() => {
+  const quota = props.quota;
+  if (!quota) return lines.value;
+  const format = new Intl.NumberFormat(locale.value);
+  const signed = new Intl.NumberFormat(locale.value, {
+    signDisplay: "exceptZero",
+  });
+  return [
+    ...lines.value,
+    {
+      label: t("quota.label"),
+      value: t("quota.planned", {
+        after: format.format(quota.after),
+        limit: format.format(quota.limit),
+      }),
+      note: quota.requested ? signed.format(quota.requested) : undefined,
     },
   ];
 });
@@ -279,6 +305,13 @@ const notes = computed<Note[]>(() => {
   if (phase.value !== "ready" && phase.value !== "running") return [];
 
   const list: Note[] = [];
+  if (props.quota?.exceeds) {
+    const { requested: needed, free } = props.quota;
+    list.push({
+      tone: "bad",
+      text: t("quota.notEnough", { needed, free }, needed),
+    });
+  }
   if (props.budgetExceeded) {
     list.push({ tone: "warn", text: t("cost.budgetOver") });
   }
@@ -410,9 +443,9 @@ const SECONDARY = `${BUTTON} cursor-pointer bg-raised text-fg hover:bg-btn-hover
           <span class="h-3 w-[58%] animate-pulse rounded-full bg-raised" />
         </div>
         <template v-else>
-          <dl v-if="lines.length">
+          <dl v-if="shownLines.length">
             <div
-              v-for="line in lines"
+              v-for="line in shownLines"
               :key="line.label"
               class="flex justify-between gap-3.5 border-b border-line-soft py-[7px] text-sm last:border-b-0"
             >
@@ -522,7 +555,9 @@ const SECONDARY = `${BUTTON} cursor-pointer bg-raised text-fg hover:bg-btn-hover
           v-else-if="showQuote"
           type="button"
           :class="[PRIMARY, 'disabled:cursor-default disabled:opacity-50']"
-          :disabled="running || !!estimate?.blocked || confirmDisabled"
+          :disabled="
+            running || !!estimate?.blocked || confirmDisabled || quota?.exceeds
+          "
           data-paid-confirm-button
           @click="action.confirm()"
         >
