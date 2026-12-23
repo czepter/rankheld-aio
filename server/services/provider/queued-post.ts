@@ -138,6 +138,7 @@ export async function postQueuedTasks(
   const reservation = await guard.reserve(
     {
       projectId: project?.id ?? null,
+      ownerId: project?.userId ?? null,
       userId,
       actorReason,
       feature: ctx.feature,
@@ -210,6 +211,7 @@ export async function postQueuedTasks(
             ? [
                 {
                   projectId: project.id,
+                  ownerId: project.userId,
                   chargedUsd: roundLedgerUsd(estimate.expectedUsd),
                 },
               ]
@@ -297,6 +299,7 @@ export async function postQueuedTasks(
         ? [
             {
               projectId: project.id,
+              ownerId: project.userId,
               chargedUsd: roundLedgerUsd(
                 slot.costUsd ?? options.fallbackTaskUsd,
               ),

@@ -174,6 +174,9 @@ export async function notifyRefusal(
   projectId: number | null,
   now: Date = new Date(),
 ): Promise<void> {
+  // No mail for an account cap, here or at 80 %: it is meant to be reached, and
+  // an admin sees the usage on the user page. Every refusal path ends here.
+  if (scope === "account_month") return;
   const candidate = (await buildCandidates(projectId, now)).find(
     (entry) => entry.scope === scope,
   );

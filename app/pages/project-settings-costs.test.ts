@@ -21,6 +21,7 @@ const SPEND: ProjectSpend = {
   monthLimitUsd: 15,
   adhocCeilingPercent: 90,
   features: [{ feature: "rank_tracking", calls: 312, amountUsd: 3 }],
+  accountFreeUsedUp: null,
   skips: [],
 };
 
@@ -162,12 +163,14 @@ describe("project cost page", () => {
     const daily = await open({
       spend: {
         ...SPEND,
+        accountFreeUsedUp: null,
         skips: [{ ...skip, scope: "instance_day" }] as ProjectSpend["skips"],
       },
     });
     const monthly = await open({
       spend: {
         ...SPEND,
+        accountFreeUsedUp: null,
         skips: [{ ...skip, scope: "project_month" }] as ProjectSpend["skips"],
       },
     });

@@ -83,6 +83,7 @@ function callContext(actor: Actor, projectCuid: string): ProviderCallContext {
 function spendContext(actor: Actor, project: ProjectRow) {
   return {
     projectId: project.id,
+    ownerId: project.userId,
     userId: isSystemContext(actor) ? null : actor,
     actorReason: isSystemContext(actor) ? actor.reason : null,
     feature: FEATURE,

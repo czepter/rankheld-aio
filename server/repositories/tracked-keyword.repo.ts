@@ -382,14 +382,18 @@ export async function listProjectIdsBySerpKeywordId(
  */
 export async function listActiveTrackersBySerpKeywordIds(
   serpKeywordIds: number[],
-): Promise<{ serpKeywordId: number; projectId: number }[]> {
+): Promise<
+  { serpKeywordId: number; projectId: number; ownerId: string }[]
+> {
   if (serpKeywordIds.length === 0) return [];
   return db
     .selectDistinct({
       serpKeywordId: trackedKeywords.serpKeywordId,
       projectId: trackedKeywords.projectId,
+      ownerId: projects.userId,
     })
     .from(trackedKeywords)
+    .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
     .where(
       and(
         inArray(trackedKeywords.serpKeywordId, serpKeywordIds),
@@ -405,21 +409,62 @@ export async function listActiveTrackersBySerpKeywordIds(
 export async function listActiveTrackersByKeywordUnit(
   unit: { locationCode: number; languageCode: string },
   normalizedKeywords: string[],
-): Promise<{ normalizedKeyword: string; projectId: number }[]> {
+): Promise<
+  { normalizedKeyword: string; projectId: number; ownerId: string }[]
+> {
   if (normalizedKeywords.length === 0) return [];
   return db
     .selectDistinct({
       normalizedKeyword: serpKeywords.normalizedKeyword,
       projectId: trackedKeywords.projectId,
+      ownerId: projects.userId,
     })
     .from(trackedKeywords)
     .innerJoin(serpKeywords, eq(trackedKeywords.serpKeywordId, serpKeywords.id))
+    .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
     .where(
       and(
         eq(serpKeywords.locationCode, unit.locationCode),
         eq(serpKeywords.languageCode, unit.languageCode),
         inArray(serpKeywords.normalizedKeyword, normalizedKeywords),
         eq(trackedKeywords.active, true),
+      ),
+    );
+}
+
+/** One tracking the daily run still has to pay for. */
+export type PlannedRankingRow = {
+  ownerId: string;
+  projectId: number;
+  serpKeywordId: number;
+  normalizedKeyword: string;
+  /** The unit's resolved cadence: every tracker is charged at every post. */
+  fetchFrequency: string;
+  lastEnqueuedAt: Date | null;
+};
+
+/** Every active tracking on an active unit in the projects these accounts own. */
+export async function listPlannedRankingRows(
+  ownerIds: readonly string[],
+): Promise<PlannedRankingRow[]> {
+  if (ownerIds.length === 0) return [];
+  return db
+    .select({
+      ownerId: projects.userId,
+      projectId: trackedKeywords.projectId,
+      serpKeywordId: trackedKeywords.serpKeywordId,
+      normalizedKeyword: serpKeywords.normalizedKeyword,
+      fetchFrequency: serpKeywords.fetchFrequency,
+      lastEnqueuedAt: serpKeywords.lastEnqueuedAt,
+    })
+    .from(trackedKeywords)
+    .innerJoin(serpKeywords, eq(trackedKeywords.serpKeywordId, serpKeywords.id))
+    .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
+    .where(
+      and(
+        inArray(projects.userId, [...ownerIds]),
+        eq(trackedKeywords.active, true),
+        eq(serpKeywords.active, true),
       ),
     );
 }

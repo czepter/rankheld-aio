@@ -90,6 +90,7 @@ const SEED_BANDS = [
 function spendContext(r: ResolvedSearch) {
   return {
     projectId: r.project.id,
+    ownerId: r.project.userId,
     userId: isSystemContext(r.actor) ? null : r.actor,
     actorReason: isSystemContext(r.actor) ? r.actor.reason : null,
     feature: "keyword_research" as const,

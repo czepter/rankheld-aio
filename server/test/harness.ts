@@ -152,6 +152,7 @@ const TABLES = [
   "provider_cost_entries",
   "provider_cost_daily",
   "provider_actual_daily",
+  "account_spend_daily",
   "provider_response_cache",
   // Spend limits (RANKH-43). The project tables cascade from projects/user;
   // named so a limit, reservation or withheld day never survives into another

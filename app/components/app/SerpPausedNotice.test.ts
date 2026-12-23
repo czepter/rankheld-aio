@@ -18,6 +18,7 @@ const REACHED: ProjectSpend = {
   monthLimitUsd: 15,
   adhocCeilingPercent: 90,
   features: [],
+  accountFreeUsedUp: null,
   skips: [
     {
       feature: "rank_tracking",
@@ -65,6 +66,7 @@ describe("SerpPausedNotice", () => {
     const { text } = await open({
       ...REACHED,
       scope: "instance_day",
+      accountFreeUsedUp: null,
       skips: [],
     });
 

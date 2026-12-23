@@ -1,6 +1,7 @@
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { spendGuard } from "#server/services/spend/guard";
 import { VOLUME_TASK_USD } from "~~/shared/utils/serp-cost-prices";
+import type { VolumeGroupPlan } from "#server/services/provider/task-ledger";
 
 import { reservationLifecycle, type SkipCollector } from "./enqueue-spend";
 
@@ -22,8 +23,11 @@ import type { VolumeFetchInput } from "#server/workers/lib/serp/provider";
 export type VolumeBatchPlan = {
   /** Inputs of the groups the provider may be asked for. */
   postable: VolumeFetchInput[];
-  /** `locationCode:languageCode` → projects that pay for the group's task. */
-  payersByGroup: ReadonlyMap<string, ReadonlySet<number>>;
+  /**
+   * `locationCode:languageCode` → who tracks and who pays for the group's task,
+   * captured now. Passed to `recordPostedVolumeTasks`.
+   */
+  payersByGroup: ReadonlyMap<string, VolumeGroupPlan>;
   markPosted(): void;
   /** Settles the reservations from what the ledger recorded. */
   settle(recorded: {
@@ -52,6 +56,8 @@ export async function planVolumeBatch(
   const keys = [...groups.keys()];
 
   const items = [];
+  /** Per group (same index as `keys`): the trackers as they are before the post. */
+  const captured: VolumeGroupPlan[] = [];
   for (const [index, key] of keys.entries()) {
     const inputs = groups.get(key)!;
     const first = inputs[0]!;
@@ -60,30 +66,40 @@ export async function planVolumeBatch(
       { locationCode: first.locationCode, languageCode: first.languageCode },
       keywords,
     );
-    const keywordsByProject = new Map<number, Set<string>>();
-    for (const tracker of trackers) {
-      const set = keywordsByProject.get(tracker.projectId) ?? new Set<string>();
-      set.add(tracker.normalizedKeyword);
-      keywordsByProject.set(tracker.projectId, set);
+    const byProject = new Map<
+      number,
+      { projectId: number; ownerId: string; keywords: Set<string> }
+    >();
+    for (const { projectId, ownerId, normalizedKeyword } of trackers) {
+      const payer = byProject.get(projectId) ?? {
+        projectId,
+        ownerId,
+        keywords: new Set<string>(),
+      };
+      payer.keywords.add(normalizedKeyword);
+      byProject.set(projectId, payer);
     }
+    captured[index] = {
+      trackedKeywords: new Set(trackers.map((t) => t.normalizedKeyword)),
+      payers: [...byProject.values()],
+    };
     items.push({
       unitId: index,
       actualUsd: VOLUME_TASK_USD,
-      charges: [...keywordsByProject].map(([projectId, set]) => ({
-        projectId,
-        chargedUsd: (VOLUME_TASK_USD / keywords.length) * set.size,
+      charges: [...byProject.values()].map((payer) => ({
+        projectId: payer.projectId,
+        ownerId: payer.ownerId,
+        chargedUsd: (VOLUME_TASK_USD / keywords.length) * payer.keywords.size,
       })),
     });
   }
 
-  const reservation = await spendGuard.reserveRankChecks(
-    items,
-    new Date(),
-    "search_volume",
-  );
+  const reservation = await spendGuard.reserveRankChecks(items, new Date(), {
+    feature: "search_volume",
+  });
 
   const postable: VolumeFetchInput[] = [];
-  const payersByGroup = new Map<string, ReadonlySet<number>>();
+  const payersByGroup = new Map<string, VolumeGroupPlan>();
   for (const [index, key] of keys.entries()) {
     const decision = reservation.decisions.get(index);
     if (!decision || !decision.admitted) {
@@ -100,7 +116,13 @@ export async function planVolumeBatch(
       continue;
     }
     postable.push(...groups.get(key)!);
-    payersByGroup.set(key, new Set(decision.payers));
+    const group = captured[index]!;
+    payersByGroup.set(key, {
+      ...group,
+      payers: group.payers.filter((payer) =>
+        decision.payers.includes(payer.projectId),
+      ),
+    });
     for (const refused of decision.refused) {
       skips.add(refused.projectId, refused.scope, index);
     }

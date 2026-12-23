@@ -10,6 +10,10 @@ import { SpendLimitReachedError, type SpendScope } from "./errors";
  *
  * - Project limits count what the project was CHARGED this UTC month
  *   (`provider_cost_daily`) plus its open reservations.
+ * - The account cap counts what the projects of one owner were charged this UTC
+ *   month (`account_spend_daily`) plus their open reservations. It keeps the
+ *   expected cost of the planned rankings free (`planned-rankings.ts`); the
+ *   ad-hoc ceiling does not apply to it.
  * - Instance limits count the provider's ACTUAL cost (`provider_actual_daily`,
  *   all scopes) of the UTC day or month plus open worst-case reservations of
  *   the provider cost. A task shared by several projects counts once there.
@@ -19,7 +23,7 @@ import { SpendLimitReachedError, type SpendScope } from "./errors";
 /** How long an open reservation counts before it is ignored (and swept). */
 export const RESERVATION_TTL_MS = 15 * 60 * 1000;
 
-const EPSILON = 1e-9;
+export const EPSILON = 1e-9;
 
 export type SpendSettings = {
   instanceDailyUsd: number | null;
@@ -104,8 +108,16 @@ export async function resolveProjectLimits(
   return result;
 }
 
+/** The first day of the next UTC month, `YYYY-MM-DD`. */
+export function nextMonthStart(now: Date): string {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
+    .toISOString()
+    .slice(0, 10);
+}
+
 export type Committed = {
   projectMonth: Map<number, number>;
+  accountMonth: Map<string, number>;
   instanceDay: number;
   instanceMonth: number;
 };
@@ -118,18 +130,25 @@ export type Committed = {
 export async function loadCommitted(
   projectIds: number[],
   now: Date,
+  ownerIds: readonly string[] = [],
 ): Promise<Committed> {
   const snapshot = await spendReservationRepo.readCommittedSnapshot(
     projectIds,
     spendPeriods(now),
     now,
+    ownerIds,
   );
+  const accountMonth = new Map<string, number>();
+  for (const ownerId of ownerIds) {
+    accountMonth.set(ownerId, snapshot.accountMonth.get(ownerId) ?? 0);
+  }
   const projectMonth = new Map<number, number>();
   for (const projectId of projectIds) {
     projectMonth.set(projectId, snapshot.projectMonth.get(projectId) ?? 0);
   }
   return {
     projectMonth,
+    accountMonth,
     instanceDay: snapshot.instanceDay,
     instanceMonth: snapshot.instanceMonth,
   };
@@ -168,7 +187,46 @@ type LimitSet = {
   instanceMonth: number | null;
 };
 
-/** The first limit the request would pass, or null. Order: project, day, month. */
+/** The owner's cap as it applies to one request that is not a planned ranking. */
+export type AccountCheck = {
+  capUsd: number;
+  committedUsd: number;
+  requestedUsd: number;
+  /** Expected cost of the planned rankings still to come this month. */
+  remainingPlannedUsd: number;
+  resumesOn: string | null;
+};
+
+/**
+ * Whether the request fits into what the account cap leaves free of the planned
+ * rankings. The full cap applies: no ad-hoc ceiling.
+ */
+function accountRefusal(
+  account: AccountCheck,
+  klass: "scheduled" | "adhoc",
+): SpendLimitReachedError | null {
+  const { capUsd, committedUsd, requestedUsd } = account;
+  if (
+    committedUsd + requestedUsd <=
+    capUsd - account.remainingPlannedUsd + EPSILON
+  ) {
+    return null;
+  }
+  return new SpendLimitReachedError(
+    "account_month",
+    roundLedgerUsd(capUsd),
+    roundLedgerUsd(committedUsd),
+    roundLedgerUsd(requestedUsd),
+    klass,
+    "none",
+    account.resumesOn,
+  );
+}
+
+/**
+ * The first limit the request would pass, or null. Order: project, account,
+ * day, month.
+ */
 export function firstExceeded(
   committed: {
     projectMonth: number;
@@ -180,6 +238,7 @@ export function firstExceeded(
   klass: "scheduled" | "adhoc",
   ceilingPercent: number,
   invalidScopes: ReadonlySet<SpendScope> = new Set(),
+  account: AccountCheck | null = null,
 ): SpendLimitReachedError | null {
   const checks: [SpendScope, number | null, number, number][] = [
     [
@@ -202,6 +261,10 @@ export function firstExceeded(
     ],
   ];
   for (const [scope, limit, committedUsd, requestedUsd] of checks) {
+    if (scope === "instance_day" && account) {
+      const refusal = accountRefusal(account, klass);
+      if (refusal) return refusal;
+    }
     // An invalid stored limit is not "no limit": ad-hoc spend is refused until
     // an admin fixes it.
     if (klass === "adhoc" && invalidScopes.has(scope) && limit === null) {

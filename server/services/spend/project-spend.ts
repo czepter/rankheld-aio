@@ -16,10 +16,13 @@ import { VOLUME_TASK_USD } from "~~/shared/utils/serp-cost-prices";
 import { serpTaskUsd } from "~~/shared/utils/serp-cost-estimate";
 import { DEFAULT_SERP_DEPTH } from "#server/services/serp/constants";
 
+import { getAccountStanding, type AccountStanding } from "./account-spend";
 import {
+  EPSILON,
   fits,
   loadCommitted,
   loadSpendSettings,
+  nextMonthStart,
   resolveProjectLimits,
   spendPeriods,
   type ProjectLimit,
@@ -75,18 +78,38 @@ function featureEntries(
 
 /** The first day of the next UTC month, or the next UTC day. */
 function nextPeriodStart(now: Date, period: "month" | "day"): string {
-  const year = now.getUTCFullYear();
-  const month = now.getUTCMonth();
-  const start =
-    period === "month"
-      ? Date.UTC(year, month + 1, 1)
-      : Date.UTC(year, month, now.getUTCDate() + 1);
-  return new Date(start).toISOString().slice(0, 10);
+  if (period === "month") return nextMonthStart(now);
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1),
+  )
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
+ * The free part of the owner's cap: what a request other than a planned ranking
+ * can still take. Used up when not even the smallest task fits. `resumesOn` is
+ * null when a new month would be no different.
+ */
+export function accountFreeState(
+  standing: AccountStanding,
+  now: Date,
+): { usedUp: boolean; resumesOn: string | null } {
+  const free =
+    standing.limitUsd - standing.spentUsd - standing.remainingPlannedUsd;
+  const fitsNextMonth =
+    SMALLEST_TASK_USD <=
+    standing.limitUsd - standing.monthPlanUsd + EPSILON;
+  const usedUp = SMALLEST_TASK_USD > free + EPSILON;
+  return {
+    usedUp,
+    resumesOn: usedUp && fitsNextMonth ? nextMonthStart(now) : null,
+  };
 }
 
 /**
  * Which limit stops the next scheduled task of a project, and when it ends by
- * waiting. `scope` is null when none does. Order: project, day, month.
+ * waiting. `scope` is null when none does. Order: project, account, day, month.
  */
 function reachedLimit(
   spentUsd: number,
@@ -94,6 +117,8 @@ function reachedLimit(
   instance: { instanceDay: number; instanceMonth: number },
   settings: SpendSettings,
   now: Date,
+  /** The owner's cap and what counts against it; null without a cap. */
+  account: AccountStanding | null = null,
 ): { scope: SpendScope | null; endsOn: string | null } {
   // Reached means the guard skips the next scheduled task: the limit is
   // measured against what the cheapest task would add, like the guard does.
@@ -108,6 +133,13 @@ function reachedLimit(
   const reached = (
     [
       ["project_month", spentUsd, projectLimitUsd, "month"],
+      // Planned rankings may use the whole cap.
+      [
+        "account_month",
+        account?.spentUsd ?? 0,
+        account?.limitUsd ?? null,
+        "month",
+      ],
       ["instance_day", instance.instanceDay, settings.instanceDailyUsd, "day"],
       [
         "instance_month",
@@ -177,10 +209,11 @@ export async function getProjectSpend(
 
   // The project's total comes from the same read as its parts. `committed`
   // only supplies the instance sums, which never leave this function.
-  const [committed, featureRows, skipRows] = await Promise.all([
+  const [committed, featureRows, skipRows, account] = await Promise.all([
     loadCommitted([], now),
     spendReservationRepo.readProjectMonthByFeature(project.id, period, now),
     spendSkipRepo.listForProject(project.id, period.monthStart),
+    getAccountStanding(project.userId, now),
   ]);
   const spent = roundLedgerUsd(
     featureRows.reduce((sum, row) => sum + row.usd, 0),
@@ -190,7 +223,15 @@ export async function getProjectSpend(
   // at once. The skip rows are history (what was left out), not the state.
   let state: ProjectSpendState = "ok";
   const ceiling = settings.adhocCeilingPercent;
-  const reached = reachedLimit(spent, limit, committed, settings, now);
+  const reached = reachedLimit(
+    spent,
+    limit,
+    committed,
+    settings,
+    now,
+    account,
+  );
+  const free = account === null ? null : accountFreeState(account, now);
   let scope = reached.scope;
   if (scope) {
     state = "reached";
@@ -209,6 +250,11 @@ export async function getProjectSpend(
     monthLimitUsd: showAmounts ? limit : null,
     adhocCeilingPercent: ceiling,
     features: featureEntries(featureRows, showAmounts),
+    // Once the whole cap is reached the state above says so.
+    accountFreeUsedUp:
+      free?.usedUp && reached.scope !== "account_month"
+        ? { resumesOn: free.resumesOn }
+        : null,
     skips: mergeSkips(skipRows),
   };
 }
@@ -229,11 +275,13 @@ export type ProjectMonthSummary = {
 
 /**
  * The running month of several projects, without any ownership check: the
- * caller passes the ids of projects it has already established as the user's.
+ * caller passes the ids of projects it has already established as the user's,
+ * and that account's standing when it has a cap.
  */
 export async function getProjectMonthSummaries(
   projectIds: number[],
   now: Date = new Date(),
+  account: AccountStanding | null = null,
 ): Promise<Map<number, ProjectMonthSummary>> {
   const period = spendPeriods(now);
   const settings = await loadSpendSettings();
@@ -257,6 +305,7 @@ export async function getProjectMonthSummaries(
         committed,
         settings,
         now,
+        account,
       );
       const summary: ProjectMonthSummary = {
         spentUsd,

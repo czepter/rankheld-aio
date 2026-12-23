@@ -7,6 +7,7 @@ import {
   ProviderError,
   allTasksRefusedError,
 } from "#server/services/provider/errors";
+import { inTransaction } from "#server/repositories/transaction.repo";
 import {
   recordPostedSerpTasks,
   recordUnconfirmedSerpTasks,
@@ -188,23 +189,31 @@ export async function enqueueSerpTasks(
       // The stamp of this batch, taken before anything is sent: a result that
       // is imported while the post still waits for its answer is newer than it.
       const postedAt = new Date();
-      const claimed = scheduled
-        ? new Set(await serpKeywordRepo.claimForPost(idsOf(slice), postedAt))
-        : null;
-      const batch = claimed
-        ? slice.filter((input) => claimed.has(unitIdOf(input)))
-        : slice;
+      // Claim and reservation commit together: a stamped unit leaves the
+      // planned rankings an account cap keeps free, so its reservation has to
+      // be visible by then. A failure here rolls the claim back.
+      const { claimed, batch, plan } = await inTransaction(async () => {
+        const claimed = scheduled
+          ? new Set(await serpKeywordRepo.claimForPost(idsOf(slice), postedAt))
+          : null;
+        const batch = claimed
+          ? slice.filter((input) => claimed.has(unitIdOf(input)))
+          : slice;
+        // Hold the batch against the limits before anything is posted. A unit
+        // that nobody can pay for stays out and is not stamped below.
+        const plan =
+          batch.length === 0
+            ? null
+            : await planRankCheckBatch(batch, skips, { requested });
+        return { claimed, batch, plan };
+      });
       // Another run took the rest of the slice in the meantime.
       skippedInFlight += slice.length - batch.length;
       /** Claimed units that keep their stamp: they were, or may have been, posted. */
       const kept = new Set<number>();
       try {
-        if (batch.length === 0) continue;
-        // Hold the batch against the limits before anything is posted. A unit
-        // that nobody can pay for stays out and is not stamped below.
-        const plan = await planRankCheckBatch(batch, skips);
         try {
-          if (plan.postable.length === 0) continue;
+          if (!plan || plan.postable.length === 0) continue;
           // The days a project may not see are written before the post, so a
           // crash after it can never expose a result the project did not pay for.
           await plan.withhold(new Date());
@@ -309,12 +318,13 @@ export async function enqueueSerpTasks(
             );
           }
         } finally {
-          await plan.finish();
+          // Claims first: a unit is planned again before its money is freed.
+          if (claimed) {
+            await releaseUnposted(claimed, kept, stampBefore, postedAt);
+          }
         }
       } finally {
-        if (claimed) {
-          await releaseUnposted(claimed, kept, stampBefore, postedAt);
-        }
+        await plan?.finish();
       }
     }
   } finally {

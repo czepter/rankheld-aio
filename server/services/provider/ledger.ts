@@ -25,6 +25,13 @@ import type { ProviderName } from "~~/shared/utils/provider-features";
  */
 export const UNCONFIRMED_ENDPOINT_SUFFIX = "#unconfirmed";
 
+export type LedgerCharge = {
+  projectId: number;
+  /** The project's owner when the request started. */
+  ownerId: string | null;
+  chargedUsd: number;
+};
+
 export type LedgerEntryInput = {
   provider: ProviderName;
   feature: string;
@@ -38,7 +45,12 @@ export type LedgerEntryInput = {
   userId: string | null;
   actorReason: string | null;
   /** Projects charged for this entry, with the amount each one is charged. */
-  charges: { projectId: number; chargedUsd: number }[];
+  charges: LedgerCharge[];
+  /**
+   * Charges of projects that no longer exist. No charge row and no project sum
+   * can be written for them; the owner's account sum still is.
+   */
+  formerCharges?: { ownerId: string | null; chargedUsd: number }[];
   /** Overrides the scope when it cannot be read off the charges. */
   scope?: "project" | "system";
 };
@@ -64,6 +76,7 @@ export type RollupBatch = {
 type RollupBatchInternal = RollupBatch & {
   addActual(row: Parameters<typeof providerCostRepo.addActualDaily>[0]): void;
   addCost(row: Parameters<typeof providerCostRepo.addCostDaily>[0]): void;
+  addAccount(row: Parameters<typeof providerCostRepo.addAccountDaily>[0]): void;
 };
 
 export function createRollupBatch(): RollupBatch {
@@ -74,6 +87,10 @@ export function createRollupBatch(): RollupBatch {
   const cost = new Map<
     string,
     Parameters<typeof providerCostRepo.addCostDaily>[0]
+  >();
+  const account = new Map<
+    string,
+    Parameters<typeof providerCostRepo.addAccountDaily>[0]
   >();
   const batch: RollupBatchInternal = {
     addActual(row) {
@@ -94,6 +111,12 @@ export function createRollupBatch(): RollupBatch {
         held.cachedCalls += row.cachedCalls;
       } else cost.set(key, { ...row });
     },
+    addAccount(row) {
+      const key = [row.day, row.userId].join("|");
+      const held = account.get(key);
+      if (held) held.chargedUsd += row.chargedUsd;
+      else account.set(key, { ...row });
+    },
     async flush() {
       // A fixed order, so two batches never lock the same rows crosswise.
       for (const [, row] of [...actual].sort(([a], [b]) => (a < b ? -1 : 1))) {
@@ -108,8 +131,15 @@ export function createRollupBatch(): RollupBatch {
           chargedUsd: roundLedgerUsd(row.chargedUsd),
         });
       }
+      for (const [, row] of [...account].sort(([a], [b]) => (a < b ? -1 : 1))) {
+        await providerCostRepo.addAccountDaily({
+          ...row,
+          chargedUsd: roundLedgerUsd(row.chargedUsd),
+        });
+      }
       actual.clear();
       cost.clear();
+      account.clear();
     },
   };
   return batch;
@@ -123,6 +153,7 @@ export async function writeLedgerEntry(
   const costUsd = roundLedgerUsd(input.costUsd);
   const charges = input.charges.map((charge) => ({
     projectId: charge.projectId,
+    ownerId: charge.ownerId,
     chargedUsd: roundLedgerUsd(charge.chargedUsd),
   }));
   const scope = input.scope ?? (charges.length > 0 ? "project" : "system");
@@ -183,6 +214,22 @@ export async function writeLedgerEntry(
       calls: 1,
       cachedCalls: input.cached ? 1 : 0,
     });
+  }
+
+  const byOwner = new Map<string, number>();
+  for (const charge of [...charges, ...(input.formerCharges ?? [])]) {
+    if (charge.ownerId === null) continue;
+    byOwner.set(
+      charge.ownerId,
+      (byOwner.get(charge.ownerId) ?? 0) + charge.chargedUsd,
+    );
+  }
+  for (const [userId, sum] of [...byOwner].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const chargedUsd = roundLedgerUsd(sum);
+    if (chargedUsd === 0) continue;
+    const row = { day, userId, chargedUsd };
+    if (batch) batch.addAccount(row);
+    else await providerCostRepo.addAccountDaily(row);
   }
 
   return {

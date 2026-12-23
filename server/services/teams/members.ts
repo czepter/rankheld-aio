@@ -10,6 +10,7 @@ import { ServiceError } from "#server/services/errors";
 import { publishMembershipRevoked } from "#server/services/events/project-events";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { assertTransferredProjectFits } from "#server/services/serp/measurement-quota";
+import { assertTransferredProjectAffordable } from "#server/services/spend/planned-rankings";
 
 import { assertTeamsEnabled } from "./gate";
 
@@ -272,6 +273,7 @@ export async function transferProject(
       // such; a refusal rolls the move back.
       if (transfer.transferred) {
         await assertTransferredProjectFits(project.id, member.userId);
+        await assertTransferredProjectAffordable(project.id, member.userId);
       }
       return transfer;
     },

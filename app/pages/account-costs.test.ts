@@ -47,6 +47,7 @@ const overview = (
   keywords: 3,
   overBudget: false,
   quota: null,
+  accountSpend: null,
   projects: [project()],
   ...changes,
 });

@@ -1,6 +1,7 @@
 /** What `GET /api/projects/[cuid]/spend` answers (RANKH-43). */
 
-export type SpendScope = "project_month" | "instance_day" | "instance_month";
+export type SpendScope =
+  "project_month" | "account_month" | "instance_day" | "instance_month";
 
 export type ProjectSpendState = "ok" | "warning" | "reached";
 
@@ -38,6 +39,12 @@ export type ProjectSpend = {
   adhocCeilingPercent: number;
   /** This month per feature; the amounts add up to `monthSpentUsd`. */
   features: ProjectFeatureSpend[];
+  /**
+   * The free part of the owner's monthly cap cannot take another request,
+   * while the planned rankings go on. `resumesOn` is the UTC day from which it
+   * is free again, or null when waiting does not help. No amounts.
+   */
+  accountFreeUsedUp: { resumesOn: string | null } | null;
   /** What was left out this month because of a limit. */
   skips: { feature: string; scope: SpendScope; units: number; since: string }[];
 };
@@ -80,4 +87,14 @@ export type ProjectSpendHistory = {
   features: { feature: string; calls: number; previousCalls: number }[];
   /** First UTC day the ledger has data for this project, or null. */
   recordedSince: string | null;
+};
+
+/** What `GET/PUT /api/admin/users/[id]/spend-limit` answers. */
+export type AccountSpendLimit = {
+  /** The monthly cap, or null for unlimited. */
+  monthlySpendUsd: number | null;
+  /** Booked this month plus open reservations. */
+  spentUsd: number;
+  /** Expected cost of the planned rankings still to come this month. */
+  remainingPlannedUsd: number;
 };

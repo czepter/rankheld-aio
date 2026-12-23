@@ -69,6 +69,19 @@ export type AccountProjectCost = {
 };
 
 /** Response of `GET /api/account/tracking-costs`. */
+/** This month against the account's cap. Amounts are null while hidden. */
+export type AccountSpendState = {
+  limitUsd: number | null;
+  spentUsd: number | null;
+  /** Expected cost of the planned rankings still to come this month. */
+  plannedUsd: number | null;
+  freeUsd: number | null;
+  /** The free part cannot take even the smallest task. */
+  freeUsedUp: boolean;
+  /** The UTC day it is free again, or null when waiting does not help. */
+  resumesOn: string | null;
+};
+
 export type AccountCostOverview = {
   /** `spend.ownersSeeAmounts` for this user: false nulls every USD figure. */
   amountsVisible: boolean;
@@ -82,6 +95,8 @@ export type AccountCostOverview = {
   overBudget: boolean;
   /** The signed-in user's weekly measurement quota; `null` = unlimited. */
   quota: MeasurementQuota | null;
+  /** The signed-in user's monthly spend cap; `null` = unlimited. */
+  accountSpend: AccountSpendState | null;
   /**
    * Sorted by `total.typicalUsd`, highest first; by `monthlyUnits` while
    * amounts are hidden.

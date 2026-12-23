@@ -35,6 +35,7 @@ const SPEND: ProjectSpend = {
   monthLimitUsd: 15,
   adhocCeilingPercent: 90,
   features: [],
+  accountFreeUsedUp: null,
   skips: [],
 };
 
