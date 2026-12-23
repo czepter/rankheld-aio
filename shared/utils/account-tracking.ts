@@ -68,7 +68,6 @@ export type AccountProjectCost = {
   };
 };
 
-/** Response of `GET /api/account/tracking-costs`. */
 /** This month against the account's cap. Amounts are null while hidden. */
 export type AccountSpendState = {
   limitUsd: number | null;
@@ -82,6 +81,7 @@ export type AccountSpendState = {
   resumesOn: string | null;
 };
 
+/** Response of `GET /api/account/tracking-costs`. */
 export type AccountCostOverview = {
   /** `spend.ownersSeeAmounts` for this user: false nulls every USD figure. */
   amountsVisible: boolean;
