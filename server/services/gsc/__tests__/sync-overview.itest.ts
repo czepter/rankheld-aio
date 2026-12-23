@@ -145,10 +145,13 @@ describeIntegration("queueProjectGscBackfillForProject", () => {
       projectId,
       queuedProperties: 1,
     });
-    expect(mockedEnqueueGscBackfill).toHaveBeenCalledWith({
-      projectGscPropertyId: propertyId,
-      projectId,
-    });
+    // RE-RECORDED: the enqueue also gets the windows and the level row ids.
+    expect(mockedEnqueueGscBackfill).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectGscPropertyId: propertyId,
+        projectId,
+      }),
+    );
     expect(mockedPublishProjectEvent).toHaveBeenCalledWith(
       projectId,
       {

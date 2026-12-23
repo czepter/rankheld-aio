@@ -9,10 +9,14 @@ let capturedProcessor:
   | null = null;
 
 const recordWorkerTaskEventMock = vi.fn(async () => true);
+const captureErrorMock = vi.hoisted(() => vi.fn());
+
+vi.mock("#server/infra/sentry", () => ({ captureError: captureErrorMock }));
 
 const constructedQueues: { name: string; opts: unknown }[] = [];
 
 vi.mock("bullmq", () => ({
+  DelayedError: class DelayedError extends Error {},
   Queue: class {
     name: string;
 
@@ -205,6 +209,33 @@ describe("worker queue audit instrumentation", () => {
         projectGscPropertyId: 2,
         status: "failure",
         errorMessage: "network failed",
+      }),
+    );
+  });
+
+  it("records a deferred job as neither failed nor reported, and rethrows", async () => {
+    const { createWorker } = await import("./queues");
+    const { DelayedError } = await import("bullmq");
+    const { recordWorkerFailure } = await import("#server/utils/metrics");
+    const processor = vi.fn(async () => {
+      throw new DelayedError();
+    });
+    vi.mocked(recordWorkerFailure).mockClear();
+    captureErrorMock.mockClear();
+
+    createWorker("gsc-backfill", processor, 1);
+
+    await expect(
+      capturedProcessor?.({ id: "deferred-1", data: {} }),
+    ).rejects.toBeInstanceOf(DelayedError);
+
+    expect(recordWorkerFailure).not.toHaveBeenCalled();
+    expect(captureErrorMock).not.toHaveBeenCalled();
+    expect(recordWorkerTaskEventMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        eventType: "completed",
+        status: "success",
+        summary: { deferred: true },
       }),
     );
   });

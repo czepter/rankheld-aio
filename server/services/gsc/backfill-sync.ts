@@ -21,7 +21,7 @@ import {
   type GscBackfillRange,
 } from "#server/utils/gsc-backfill-windows";
 
-import type { GscLevel } from "~/shared/types/gsc";
+import type { GscLevel } from "~~/shared/types/gsc";
 
 /**
  * Thin service wrappers for server/workers/processors/gsc-backfill.ts. The

@@ -180,7 +180,8 @@ describeIntegration(
 
         expect(result.gscPropertyCuid).toBeTruthy();
         expect(result.message).toBe("Backfill queued for 7 levels");
-        expect(gscBackfillAdd).toHaveBeenCalledTimes(7);
+        // RE-RECORDED: one job per level and three-month window (6 months = 2).
+        expect(gscBackfillAdd).toHaveBeenCalledTimes(14);
 
         const rows = await db
           .select()
@@ -277,6 +278,85 @@ describeIntegration(
         // backfillMonths default from makeGscProperty factory is 3 (not set
         // explicitly there) — 0 is falsy, so the original `||` fallback keeps it.
         expect(rows[0]!.backfillMonths).toBe(3);
+      });
+    });
+
+    it.each([
+      ["stored 16, no value", 16, undefined, 16],
+      ["stored 16, 0", 16, 0, 16],
+      ["stored 3, no value", 3, undefined, 3],
+      ["stored 16, explicit 3", 16, 3, 3],
+    ])(
+      "on reconnect takes the months: %s",
+      async (_name, stored, sent, expected) => {
+        await withCleanDb(async () => {
+          const user = await makeUser({ id: "connect-user-months" });
+          const project = await makeProject({
+            userId: user.id,
+            cuid: "connect-project-months",
+          });
+          const existing = await makeGscProperty({
+            projectId: project.id,
+            userId: user.id,
+          });
+          await db
+            .update(projectGscProperties)
+            .set({ backfillMonths: stored })
+            .where(eq(projectGscProperties.id, existing.id));
+          const connection = await makeConnection(user.id);
+          await mockSession(user.id);
+
+          await callEndpoint(handler, {
+            params: { cuid: project.cuid },
+            body: {
+              gscConnectionId: connection.id,
+              propertyUrl: "sc-domain:example.com",
+              propertyType: "domain",
+              reconnect: true,
+              ...(sent === undefined ? {} : { backfillMonths: sent }),
+            },
+          });
+
+          const [row] = await db
+            .select()
+            .from(projectGscProperties)
+            .where(eq(projectGscProperties.id, existing.id));
+          expect(row!.backfillMonths).toBe(expected);
+        });
+      },
+    );
+
+    it("imports 16 months in 6 windows on a new connection without a value, newest first", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser({ id: "connect-user-default" });
+        const project = await makeProject({
+          userId: user.id,
+          cuid: "connect-project-default",
+        });
+        const connection = await makeConnection(user.id);
+        await mockSession(user.id);
+
+        const result = await callEndpoint<{ gscPropertyId: number }>(handler, {
+          params: { cuid: project.cuid },
+          body: {
+            gscConnectionId: connection.id,
+            propertyUrl: "sc-domain:example.com",
+            propertyType: "domain",
+          },
+        });
+
+        const [row] = await db
+          .select()
+          .from(projectGscProperties)
+          .where(eq(projectGscProperties.id, result.gscPropertyId));
+        expect(row!.backfillMonths).toBe(16);
+        expect(gscBackfillAdd).toHaveBeenCalledTimes(42);
+        expect(gscBackfillAdd.mock.calls.map((call) => call[2])).toEqual(
+          Array.from({ length: 42 }, (_, index) => ({
+            priority: 10 + Math.floor(index / 7),
+          })),
+        );
+        await expect(db.select().from(syncJobs)).resolves.toHaveLength(7);
       });
     });
 
