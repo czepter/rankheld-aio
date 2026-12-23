@@ -716,7 +716,7 @@ export default {
   },
   legal: {
     imprint: "Impressum",
-    privacy: "Datenschutz",
+    privacy: "Datenschutzerklärung",
   },
   invite: {
     closedText:

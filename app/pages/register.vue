@@ -2,7 +2,10 @@
 import { z } from "zod";
 
 import { deriveName } from "~/utils/derive-name";
-import { INVITATION_REQUIRED } from "~~/shared/utils/registration";
+import {
+  INVITATION_REQUIRED,
+  REGISTRATION_FAILED,
+} from "~~/shared/utils/registration";
 
 definePageMeta({
   title: "auth.register.title",
@@ -90,7 +93,10 @@ const onSubmit = handleSubmit(async (values) => {
       return;
     }
     $toast.error(t("auth.errors.signUpFailed"), {
-      description: result.error.message ?? t("auth.errors.generic"),
+      description:
+        result.error.code === REGISTRATION_FAILED
+          ? t("auth.errors.generic")
+          : (result.error.message ?? t("auth.errors.generic")),
     });
     return;
   }

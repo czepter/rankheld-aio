@@ -201,7 +201,7 @@ describe("/register", () => {
       { props: { href: "http://example.com/privacy" } },
     ]);
     expect(both.text()).toContain("Impressum");
-    expect(both.text()).toContain("Datenschutz");
+    expect(both.text()).toContain("Datenschutzerklärung");
 
     const none = await open({
       required: false,
