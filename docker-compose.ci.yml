@@ -1,6 +1,6 @@
 services:
   timescaledb:
-    image: ${TIMESCALE_IMAGE:-timescale/timescaledb:latest-pg18}
+    image: ${TIMESCALE_IMAGE:-timescale/timescaledb:2.32.3-pg18}
     container_name: rankheld-ci-timescaledb
     restart: unless-stopped
     environment:
