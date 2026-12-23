@@ -14,6 +14,7 @@ import {
   vModelText,
 } from "../test/mount";
 import { apiError } from "../utils/analytics-ui";
+import * as registration from "../../shared/utils/registration";
 import { maskInvitedEmail } from "../../shared/utils/mask-invited-email";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -77,6 +78,9 @@ type Options = {
   signInEmail?: () => Promise<{ error: null | { code: string } }>;
   /** What the person's teams are once the invitation is accepted. */
   teams?: { cuid: string; propertyCount: number }[];
+  /** Whether a new account needs an account invitation. */
+  inviteRequired?: boolean;
+  signUpError?: { code: string };
   /** Whether signing up leaves a session behind. */
   signedUpWithSession?: boolean;
 };
@@ -92,12 +96,15 @@ async function mountInvite({
   signInEmail,
   signedUpWithSession = false,
   teams = [],
+  inviteRequired = false,
+  signUpError,
 }: Options = {}) {
   let current = session;
   const $fetch = vi.fn(async (url: string, _options?: unknown) => {
     if (url === "/api/invitations/accept") return accept();
     if (url === "/api/resend-verification") return { sent: true };
     if (url === "/api/teams") return { teams };
+    if (url === "/api/registration") return { inviteRequired };
     return preview();
   });
   const signIn = {
@@ -109,6 +116,7 @@ async function mountInvite({
   };
   const signUp = {
     email: vi.fn(async (input: { email: string }) => {
+      if (signUpError) return { error: signUpError };
       if (signedUpWithSession) current = input.email;
       return { error: null };
     }),
@@ -174,6 +182,7 @@ async function mountInvite({
       "~/composables/useTeams": { TEAMS_DATA_KEY: "teams" },
       "~/utils/analytics-ui": { apiError },
       "~~/shared/utils/mask-invited-email": { maskInvitedEmail },
+      "~~/shared/utils/registration": registration,
       vue: { ...sfcVue, vModelText },
     },
     globals,
@@ -433,6 +442,43 @@ describe("/invite/[token]", () => {
     );
     expect(page.text()).toContain("Bestätige deine Adresse");
     expect(page.accepted()).toEqual([]);
+  });
+
+  describe("while accounts need an invitation of their own", () => {
+    const CLOSED = "Rankheld ist gerade im geschlossenen Test.";
+    const fresh = () => ({ ...PENDING, accountExists: false });
+
+    it("offers no sign-up form, only the way to sign in", async () => {
+      const page = await mountInvite({
+        preview: fresh,
+        inviteRequired: true,
+      });
+      expect(page.text()).toContain(CLOSED);
+      expect(page.text()).toContain("mit jana@example.com an");
+      expect(page.inputs()).toEqual([]);
+
+      await page.press("Ich habe schon ein Konto");
+      expect(page.text()).toContain("Anmelden und annehmen");
+      expect(page.text()).not.toContain(CLOSED);
+    });
+
+    it("leaves an existing account to sign in", async () => {
+      const page = await mountInvite({ inviteRequired: true });
+      expect(page.text()).toContain("Anmelden und annehmen");
+      expect(page.text()).not.toContain(CLOSED);
+    });
+
+    it("says the same when the server refuses the sign-up", async () => {
+      const page = await mountInvite({
+        preview: fresh,
+        signUpError: { code: "INVITATION_REQUIRED" },
+      });
+      await page.type(1, "Jana");
+      await page.type(2, "long-enough");
+      await page.submit();
+      expect(page.text()).toContain(CLOSED);
+      expect(page.accepted()).toEqual([]);
+    });
   });
 
   it("accepts at once when the new account is signed in", async () => {

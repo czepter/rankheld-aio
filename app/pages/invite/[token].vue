@@ -3,6 +3,7 @@ import { PROJECTS_DATA_KEY } from "~/composables/useProjectData";
 import { TEAMS_DATA_KEY } from "~/composables/useTeams";
 import { apiError } from "~/utils/analytics-ui";
 import { maskInvitedEmail } from "~~/shared/utils/mask-invited-email";
+import { INVITATION_REQUIRED } from "~~/shared/utils/registration";
 
 /*
  * Accepting an invitation (RANKH-81). Public: the token in the path is the
@@ -31,6 +32,7 @@ type View =
   | "failed"
   | "signIn"
   | "signUp"
+  | "closed"
   | "confirm"
   | "mismatch"
   | "verify"
@@ -86,6 +88,15 @@ const subject = computed(
 );
 const { choose } = useTeamChoice();
 
+/* While accounts need an account invitation, this link cannot create one. If
+   that cannot be read, the form shows and the server decides. */
+const registration = await useAsyncData("registration", () =>
+  $fetch<{ inviteRequired: boolean }>("/api/registration", fetchOptions).catch(
+    () => ({ inviteRequired: false }),
+  ),
+);
+const signUpRefused = ref(false);
+
 /* Undefined while it is being read, which happens in the browser only. */
 const me = ref<{ email: string } | null | undefined>(undefined);
 async function readSession() {
@@ -112,8 +123,9 @@ const view = computed<View>(() => {
   if (gone.value || !invitation.value) return "invalid";
   if (me.value === undefined) return "checking";
   if (me.value === null) {
-    return invitation.value.accountExists || hasAccount.value
-      ? "signIn"
+    if (invitation.value.accountExists || hasAccount.value) return "signIn";
+    return signUpRefused.value || registration.data.value?.inviteRequired
+      ? "closed"
       : "signUp";
   }
   return invitedMasked.value ||
@@ -326,6 +338,8 @@ async function createAccount() {
     if (result.error.code?.startsWith("USER_ALREADY_EXISTS")) {
       hasAccount.value = true;
       await showError(t("invite.accountExists"), null);
+    } else if (result.error.code === INVITATION_REQUIRED) {
+      signUpRefused.value = true;
     } else {
       await showError(t("invite.signUpFailed"), null);
     }
@@ -335,6 +349,11 @@ async function createAccount() {
   /* No session yet: the address has to be confirmed first. */
   if (me.value === null) step.value = "verify";
   else if (view.value === "confirm") await accept();
+}
+
+function useExistingAccount() {
+  clearError();
+  hasAccount.value = true;
 }
 
 function confirmedAddress() {
@@ -448,6 +467,18 @@ const maskedInvite = computed(
           @click="confirmedAddress"
         >
           {{ t("invite.verifyDone") }}
+        </Button>
+      </template>
+
+      <template v-else-if="view === 'closed'">
+        <p class="mt-3 text-[14.5px] text-fg-2">
+          {{ t("invite.closedText") }}
+        </p>
+        <p class="mt-3 text-[14.5px] text-fg-2">
+          {{ t("invite.closedHint", { email: invitation?.email }) }}
+        </p>
+        <Button class="mt-6 h-11 w-full" @click="useExistingAccount">
+          {{ t("invite.haveAccount") }}
         </Button>
       </template>
 
@@ -584,6 +615,8 @@ const maskedInvite = computed(
           >
             {{ formError }}
           </p>
+
+          <AppLegalLinks v-if="view === 'signUp'" />
 
           <Button type="submit" class="h-11 w-full" :loading="pending">
             {{ t(view === "signIn" ? "invite.signInAccept" : "invite.create") }}

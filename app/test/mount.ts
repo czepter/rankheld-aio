@@ -48,6 +48,15 @@ const { createApp } = vue.createRenderer<TestNode, TestNode>({
     child.parent = parent;
   },
   remove,
+  /* Markup the compiler keeps as one string, such as an inline drawing. It has
+     nothing a test reads or clicks. */
+  insertStaticContent: (_content, parent, anchor) => {
+    const child = node("#static");
+    const at = anchor ? parent.children.indexOf(anchor) : -1;
+    parent.children.splice(at < 0 ? parent.children.length : at, 0, child);
+    child.parent = parent;
+    return [child, child];
+  },
   patchProp: (element, key, _previous, value) => {
     element.props[key] = value;
   },

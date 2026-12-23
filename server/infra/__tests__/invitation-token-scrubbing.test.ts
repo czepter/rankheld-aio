@@ -30,6 +30,18 @@ describe("error events", () => {
     expect(JSON.stringify(event)).not.toContain(TOKEN);
   });
 
+  it("carry no sign-up body with its invitation", () => {
+    const event = scrubEvent({
+      request: {
+        url: "https://app.example/api/auth/sign-up/email",
+        data: { email: "a@example.com", invitationToken: TOKEN },
+      },
+      extra: { invitationToken: TOKEN },
+    });
+
+    expect(JSON.stringify(event)).not.toContain(TOKEN);
+  });
+
   it("carry no request body", () => {
     const original = {
       request: {

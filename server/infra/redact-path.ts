@@ -26,12 +26,22 @@ const SHARE_PAGE_PATH = new RegExp(
   "gi",
 );
 
+/*
+ * An account invitation sits in the fragment (`/register#invite=<token>`),
+ * which never reaches a server. This covers a link somebody rewrote.
+ */
+const INVITE_PARAM = new RegExp(
+  `(invite(?:=|%(?:25)*3D))${TOKEN_CHAR}{43,}`,
+  "gi",
+);
+
 /** Takes a path, a URL or any text that holds one. */
 export function redactPath(text: string): string {
   return text
     .replace(INVITATION_PATH, "$1[token]")
     .replace(SHARE_API_PATH, "$1[token]")
-    .replace(SHARE_PAGE_PATH, "$1[token]");
+    .replace(SHARE_PAGE_PATH, "$1[token]")
+    .replace(INVITE_PARAM, "$1[token]");
 }
 
 const MAX_DEPTH = 4;

@@ -1,0 +1,274 @@
+/* The admin's invitations: create, copy, revoke and the switch. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as vue from "vue";
+
+import { germanT } from "../../test/locale-t";
+import { loadSfc, vue as sfcVue } from "../../test/load-sfc";
+import {
+  click,
+  findAll,
+  mount,
+  settle,
+  textOf,
+  typeInto,
+} from "../../test/mount";
+import { uiKit } from "../../test/ui-kit";
+import { parseBudgetInput } from "../../utils/account-tracking";
+import { apiError } from "../../utils/analytics-ui";
+import * as tracking from "../../../shared/utils/account-tracking";
+import * as quota from "../../../shared/utils/measurement-quota";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const URL = "https://app.example/register#invite=abc";
+
+const box = (tag: string) =>
+  sfcVue.defineComponent({
+    setup:
+      (_props, { slots }) =>
+      () =>
+        sfcVue.h(tag, slots.default?.()),
+  });
+
+async function render(
+  file: string,
+  props: Record<string, unknown>,
+  $fetch: ReturnType<typeof vi.fn>,
+  listeners: Record<string, unknown> = {},
+) {
+  const toast = { success: vi.fn(), error: vi.fn() };
+  const copied = vi.fn(async (_text: string) => {});
+  const component = await loadSfc(`app/components/admin/${file}.vue`, {
+    modules: {
+      "~/utils/account-tracking": { parseBudgetInput },
+      "~/utils/analytics-ui": { apiError },
+      "~/utils/copy-to-clipboard": { copyTextToClipboard: copied },
+      "~~/shared/utils/account-tracking": tracking,
+      "~~/shared/utils/measurement-quota": quota,
+    },
+    globals: {
+      ref: sfcVue.ref,
+      watch: sfcVue.watch,
+      useId: () => "id",
+      useI18n: () => ({ t: germanT, locale: vue.ref("de") }),
+      useNuxtApp: () => ({ $toast: toast }),
+      useLocalePath: () => (to: string) => to,
+      useAsyncData: async (_key: string, handler: () => Promise<unknown>) => ({
+        data: sfcVue.ref(await handler()),
+        error: sfcVue.ref(null),
+        refresh: vi.fn(),
+      }),
+      $fetch,
+    },
+    render: true,
+  });
+  const root = mount(
+    {
+      render: () =>
+        sfcVue.h(sfcVue.Suspense, null, {
+          default: () => sfcVue.h(component, { ...props, ...listeners }),
+        }),
+    },
+    () => ({}),
+    (app) => {
+      uiKit(app);
+      app.config.warnHandler = () => {};
+      app.component("Button", box("button"));
+      app.component("Input", {
+        props: { modelValue: { type: String, default: "" } },
+        emits: ["update:modelValue"],
+        setup:
+          (
+            p: { modelValue?: string },
+            { emit }: { emit: (n: "update:modelValue", v: string) => void },
+          ) =>
+          () =>
+            sfcVue.h("input", {
+              value: p.modelValue,
+              "onUpdate:modelValue": (v: string) =>
+                emit("update:modelValue", v),
+            }),
+      });
+      app.component("Switch", {
+        props: { modelValue: Boolean },
+        emits: ["update:modelValue"],
+        setup:
+          (
+            p: { modelValue?: boolean },
+            { emit }: { emit: (n: "update:modelValue", v: boolean) => void },
+          ) =>
+          () =>
+            sfcVue.h("switch", {
+              checked: p.modelValue,
+              onClick: () => emit("update:modelValue", !p.modelValue),
+            }),
+      });
+      /* The dialog as far as its question and its confirming button. */
+      app.component("AppMemberRemoveDialog", {
+        props: ["open", "confirmLabel", "error"],
+        emits: ["confirm"],
+        setup:
+          (
+            p: { open?: boolean; confirmLabel?: string; error?: string },
+            { emit }: { emit: (n: "confirm") => void },
+          ) =>
+          () =>
+            p.open
+              ? sfcVue.h("dialog", [
+                  p.error,
+                  sfcVue.h("button", { onClick: () => emit("confirm") }, [
+                    "Bestätigen",
+                  ]),
+                ])
+              : null,
+      });
+    },
+  );
+  await settle();
+  const all = (tag: string) => findAll(root, (node) => node.tag === tag);
+  return {
+    root,
+    toast,
+    copied,
+    all,
+    text: () => textOf(root),
+    async press(label: string) {
+      click(root, label);
+      await settle();
+    },
+  };
+}
+
+describe("creating an invitation", () => {
+  const submit = async (page: Awaited<ReturnType<typeof render>>) => {
+    (page.all("form")[0]!.props.onSubmit as (event: object) => void)({
+      preventDefault() {},
+    });
+    await settle();
+  };
+
+  it("shows the link once and copies it", async () => {
+    const $fetch = vi.fn(async () => ({ url: URL }));
+    const created = vi.fn();
+    const page = await render("AdminInvitationCreate", {}, $fetch, {
+      onCreated: created,
+    });
+    typeInto(page.all("input")[0]!, " Jana ");
+    typeInto(page.all("input")[2]!, "2,50");
+    await submit(page);
+    expect($fetch).toHaveBeenCalledWith("/api/admin/invitations", {
+      method: "POST",
+      body: { note: "Jana", weeklyMeasurements: 70, monthlySpendUsd: 2.5 },
+    });
+    expect(created).toHaveBeenCalled();
+    expect(page.all("input")[3]!.props.value).toBe(URL);
+    expect(page.text()).toContain("Der Link wird nur jetzt angezeigt.");
+    await page.press("Kopieren");
+    expect(page.copied).toHaveBeenCalledWith(URL);
+    expect(page.text()).toContain("Kopiert");
+  });
+
+  it("refuses bad fields without a request", async () => {
+    const $fetch = vi.fn();
+    const page = await render("AdminInvitationCreate", {}, $fetch);
+    typeInto(page.all("input")[1]!, "1.5");
+    typeInto(page.all("input")[2]!, "");
+    await submit(page);
+    expect($fetch).not.toHaveBeenCalled();
+    expect(page.text()).toContain("Bitte gib eine Notiz");
+    expect(page.text()).toContain("eine ganze Zahl");
+    expect(page.text()).toContain("einen Betrag");
+  });
+});
+
+describe("the invitation list", () => {
+  const invitation = (over: Record<string, unknown>) => ({
+    cuid: "c1",
+    note: "Jana",
+    weeklyMeasurements: 70,
+    monthlySpendUsd: 1,
+    status: "open",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    expiresAt: "2026-12-15T00:00:00.000Z",
+    usedAt: null,
+    revokedAt: null,
+    account: null,
+    ...over,
+  });
+
+  it("revokes only after the question", async () => {
+    const $fetch = vi.fn(async () => ({}));
+    const changed = vi.fn();
+    const page = await render(
+      "AdminInvitationList",
+      { invitations: [invitation({})] },
+      $fetch,
+      { onChanged: changed },
+    );
+    await page.press("Widerrufen");
+    expect($fetch).not.toHaveBeenCalled();
+    await page.press("Bestätigen");
+    expect($fetch).toHaveBeenCalledWith("/api/admin/invitations/c1/revoke", {
+      method: "POST",
+    });
+    expect(changed).toHaveBeenCalled();
+  });
+
+  it("links the account and offers no revoke for a used one", async () => {
+    const page = await render(
+      "AdminInvitationList",
+      {
+        invitations: [
+          invitation({
+            status: "used",
+            usedAt: "2026-12-02T00:00:00.000Z",
+            account: { id: "u1", name: "Jana", email: "j@example.com" },
+          }),
+        ],
+      },
+      vi.fn(),
+    );
+    expect(page.all("a")[0]!.props.href).toBe("/admin/users/u1");
+    expect(page.all("button")).toEqual([]);
+  });
+
+  it("says that there are none", async () => {
+    const page = await render(
+      "AdminInvitationList",
+      { invitations: [] },
+      vi.fn(),
+    );
+    expect(page.text()).toContain("Noch keine Einladungen.");
+  });
+});
+
+describe("the switch", () => {
+  const settings = { values: { "registration.inviteOnly": true } };
+
+  it("saves, and goes back when that fails", async () => {
+    let broken = false;
+    const $fetch = vi.fn(
+      async (_url: string, options?: { method?: string }) => {
+        if (options?.method === "PATCH" && broken) throw new Error("no");
+        return settings;
+      },
+    );
+    const page = await render("AdminInviteOnlySwitch", {}, $fetch);
+    const control = () => page.all("switch")[0]!;
+    const flip = async () => {
+      (control().props.onClick as () => void)();
+      await settle();
+    };
+    await flip();
+    expect($fetch).toHaveBeenLastCalledWith("/api/admin/settings", {
+      method: "PATCH",
+      body: { "registration.inviteOnly": false },
+    });
+    expect(control().props.checked).toBe(false);
+
+    broken = true;
+    await flip();
+    expect(control().props.checked).toBe(false);
+    expect(page.toast.error).toHaveBeenCalled();
+  });
+});

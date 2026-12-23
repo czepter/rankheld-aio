@@ -2,6 +2,7 @@
 import { z } from "zod";
 
 import { deriveName } from "~/utils/derive-name";
+import { INVITATION_REQUIRED } from "~~/shared/utils/registration";
 
 definePageMeta({
   title: "auth.register.title",
@@ -21,6 +22,43 @@ if (isAuthenticated.value) {
   await router.replace("/dashboard");
 }
 
+/* If this cannot be read, the form shows and the server decides. */
+const headers = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
+const { data: registration } = await useAsyncData("registration", () =>
+  $fetch<{ inviteRequired: boolean }>("/api/registration", { headers }).catch(
+    () => ({ inviteRequired: false }),
+  ),
+);
+const inviteRequired = computed(
+  () => registration.value?.inviteRequired === true,
+);
+
+/* The invitation is in the fragment, which only the browser sees. It goes into
+   the request body and nowhere else. */
+const invitationToken = ref("");
+const mounted = ref(false);
+/* The server refused the invitation that was sent. */
+const refused = ref(false);
+const refusal = ref<HTMLElement | null>(null);
+function readInvitation() {
+  invitationToken.value =
+    new URLSearchParams(window.location.hash.slice(1)).get("invite") ?? "";
+  refused.value = false;
+}
+onMounted(() => {
+  readInvitation();
+  mounted.value = true;
+  window.addEventListener("hashchange", readInvitation);
+});
+onBeforeUnmount(() => window.removeEventListener("hashchange", readInvitation));
+
+const view = computed(() => {
+  if (submitted.value) return "sent";
+  if (!inviteRequired.value) return "form";
+  if (!mounted.value) return "loading";
+  return invitationToken.value ? "form" : "closed";
+});
+
 const schema = toTypedSchema(
   z.object({
     email: z.string().email(),
@@ -33,16 +71,24 @@ const submitted = ref(false);
 
 const onSubmit = handleSubmit(async (values) => {
   loading.value = true;
+  refused.value = false;
   const result = await signUp.email({
     name: deriveName(values.email),
     email: values.email,
     password: values.password,
     locale: locale.value,
     callbackURL: localePath("/dashboard"),
+    ...(invitationToken.value && { invitationToken: invitationToken.value }),
   });
   loading.value = false;
 
   if (result.error) {
+    if (result.error.code === INVITATION_REQUIRED) {
+      refused.value = true;
+      await nextTick();
+      refusal.value?.focus();
+      return;
+    }
     $toast.error(t("auth.errors.signUpFailed"), {
       description: result.error.message ?? t("auth.errors.generic"),
     });
@@ -99,10 +145,23 @@ const onSubmit = handleSubmit(async (values) => {
       </h1>
 
       <!-- Success state -->
-      <div v-if="submitted" class="space-y-3 text-sm text-muted-foreground">
+      <div
+        v-if="view === 'sent'"
+        class="space-y-3 text-sm text-muted-foreground"
+      >
         <p>{{ $t("auth.register.verifySent") }}</p>
         <p>{{ $t("auth.register.checkInbox") }}</p>
       </div>
+
+      <div v-else-if="view === 'loading'" role="status" class="space-y-3">
+        <span class="sr-only">{{ $t("auth.register.loading") }}</span>
+        <span class="block h-9 animate-pulse rounded-md bg-muted" />
+        <span class="block h-9 animate-pulse rounded-md bg-muted" />
+      </div>
+
+      <p v-else-if="view === 'closed'" class="text-sm text-muted-foreground">
+        {{ $t("auth.register.closed") }}
+      </p>
 
       <form
         v-else
@@ -143,6 +202,16 @@ const onSubmit = handleSubmit(async (values) => {
             <FieldError v-if="errors.length" :errors />
           </Field>
         </VeeField>
+        <p
+          v-if="refused"
+          ref="refusal"
+          tabindex="-1"
+          role="alert"
+          class="text-sm text-destructive"
+        >
+          {{ $t("auth.register.invalidInvitation") }}
+        </p>
+        <AppLegalLinks />
         <Button type="submit" form="register-form" class="w-full mt-1" :loading>
           {{ $t("auth.register.submit") }}
         </Button>
