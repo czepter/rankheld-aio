@@ -633,6 +633,7 @@ export default {
       delete: "Löschen",
     },
     settings: {
+      analyticsForEveryone: "Alle Nutzer dürfen Analytics verbinden",
       title: "Einstellungen",
       description: "Anwendungseinstellungen",
       heading: "Einstellungen",
@@ -891,7 +892,7 @@ export default {
       on: "Ranking-Warnungen, Wochenübersicht, abgelaufene Zugänge, Audit-Berichte und Domain-Beobachtung gehen an {email}.",
       off: "Aus",
       offText:
-        "Abgelaufene Zugänge zu Google, Bing und Analytics siehst du nur noch hier in der Property. Niemand sonst bekommt Mails.",
+        "Abgelaufene Zugänge siehst du nur noch hier in der Property. Niemand sonst bekommt Mails.",
     },
     transferDialog: {
       team: "Die Property verlässt das Team {team}. Wer sie nur darüber hatte, verliert den Zugriff.",
@@ -902,7 +903,7 @@ export default {
       you: "Du wirst Bearbeiter. {name} kann dich wieder zum Besitzer machen.",
       costs: "Kosten für bezahlte Abrufe zählen ab jetzt auf {name}.",
       google:
-        "Deine Verbindungen zu Google, Bing und Analytics werden gelöst. {name} verbindet neu, der Verlauf bleibt.",
+        "Deine Verbindungen zu Datenquellen werden gelöst. {name} verbindet neu, der Verlauf bleibt.",
       confirm: "Eigentum übertragen",
       done: "{name} ist jetzt Besitzer. Du bist Bearbeiter.",
       changed: "Die Property hat inzwischen einen anderen Besitzer.",
@@ -2434,6 +2435,8 @@ export default {
   },
   analyticsUi: {
     title: "Analytics",
+    connectDisabled:
+      "Analytics lässt sich im geschlossenen Test nicht verbinden.",
     when: { today: "heute, {time}", yesterday: "gestern, {time}" },
     common: {
       loading: "Wird geladen …",
@@ -2503,6 +2506,7 @@ export default {
       confirm: "Ersetzen und verbinden",
     },
     disconnect: {
+      keepOnly: "Bleiben lesbar, markiert als „getrennt seit {date}“.",
       title: "{source} trennen",
       switchTitle: "Quelle wechseln",
       propertyTitle: "Property wechseln",
@@ -2641,6 +2645,7 @@ export default {
       property: "Property",
       website: "Website",
       notSupported: "Für diese Quelle gibt es den Bericht nicht.",
+      expired: "Der Zugriff ist abgelaufen.",
       reauth: "Der Zugriff ist abgelaufen. Verbinde die Quelle neu.",
     },
     extra: {
@@ -4829,6 +4834,7 @@ export default {
     toQueries: "Zu den Suchanfragen",
     firstRun: "Erste Berechnung heute Nacht",
     reauth: {
+      expired: "Der Analytics-Zugriff ist abgelaufen.",
       title: "Analytics muss neu verbunden werden.",
       listFrom: "Die Liste zeigt den Stand vom {date}.",
       action: "Neu verbinden",

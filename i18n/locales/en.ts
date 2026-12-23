@@ -626,6 +626,7 @@ export default {
       delete: "Delete",
     },
     settings: {
+      analyticsForEveryone: "All users may connect analytics",
       title: "Settings",
       description: "Application settings",
       heading: "Settings",
@@ -879,7 +880,7 @@ export default {
       on: "Ranking alerts, weekly summary, expired access, audit reports and domain watch go to {email}.",
       off: "Off",
       offText:
-        "You only see expired access to Google, Bing and Analytics here in the property. Nobody else gets mails.",
+        "You only see expired access here in the property. Nobody else gets mails.",
     },
     transferDialog: {
       team: "The property leaves team {team}. Anyone who had it only that way loses access.",
@@ -890,7 +891,7 @@ export default {
       you: "You become an editor. {name} can make you the owner again.",
       costs: "Costs of paid lookups count on {name} from now on.",
       google:
-        "Your connections to Google, Bing and Analytics are released. {name} connects again, the history stays.",
+        "Your connections to data sources are released. {name} connects again, the history stays.",
       confirm: "Transfer ownership",
       done: "{name} is now the owner. You are an editor.",
       changed: "The property has a different owner by now.",
@@ -2416,6 +2417,7 @@ export default {
   },
   analyticsUi: {
     title: "Analytics",
+    connectDisabled: "Analytics cannot be connected during the closed test.",
     when: { today: "today, {time}", yesterday: "yesterday, {time}" },
     common: {
       loading: "Loading …",
@@ -2484,6 +2486,7 @@ export default {
       confirm: "Replace and connect",
     },
     disconnect: {
+      keepOnly: "Stay readable, marked as “disconnected since {date}”.",
       title: "Disconnect {source}",
       switchTitle: "Change source",
       propertyTitle: "Change property",
@@ -2621,6 +2624,7 @@ export default {
       property: "Property",
       website: "Website",
       notSupported: "This source does not have the report.",
+      expired: "Access has expired.",
       reauth: "Access has expired. Reconnect the source.",
     },
     extra: {
@@ -4788,6 +4792,7 @@ export default {
     toQueries: "To the queries",
     firstRun: "First calculation tonight",
     reauth: {
+      expired: "Analytics access has expired.",
       title: "Analytics has to be connected again.",
       listFrom: "The list shows the state of {date}.",
       action: "Reconnect",

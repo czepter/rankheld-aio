@@ -50,6 +50,7 @@ export const useAppNav = () => {
   /* The Bing pages exist for a project with a Bing site; without one the
      group is what it always was. */
   const { connected: bingConnected } = useBingStatus(projectId);
+  const { visible: analyticsVisible } = useAnalyticsAccess(projectId);
 
   const projectNav = computed<NavEntry[]>(() => [
     {
@@ -235,11 +236,15 @@ export const useAppNav = () => {
         },
       ],
     },
-    {
-      kind: "link",
-      to: localePath(`${projectBase.value}/analytics`),
-      label: t("nav.dashboard.analytics"),
-    },
+    ...(analyticsVisible.value
+      ? [
+          {
+            kind: "link" as const,
+            to: localePath(`${projectBase.value}/analytics`),
+            label: t("nav.dashboard.analytics"),
+          },
+        ]
+      : []),
     {
       kind: "link",
       to: localePath(`${projectBase.value}/annotations`),

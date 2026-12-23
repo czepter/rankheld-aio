@@ -1,5 +1,9 @@
 import * as projectSetupRepo from "#server/repositories/project-setup.repo";
 import * as userPropertyRepo from "#server/repositories/user-property.repo";
+import {
+  analyticsAccessOfSource,
+  mayConnectAnalytics,
+} from "#server/services/analytics/connect-access";
 import { getAnalyticsGate } from "#server/services/analytics/gate";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { withDbRetry } from "#server/utils/db-retry";
@@ -53,11 +57,15 @@ async function loadSetupState(
   if (!facts) throw new ServiceError(404, "Project not found");
 
   const analytics = await getAnalyticsGate(project.id);
+  const access = await analyticsAccessOfSource(
+    await mayConnectAnalytics(userId),
+    analytics.source,
+  );
 
   return {
     steps: deriveSetupSteps(facts),
     dismissal: normalizeDismissal(dismissalRow?.value),
-    gates: { analytics: analytics.status },
+    gates: access.visible ? { analytics: analytics.status } : {},
   };
 }
 

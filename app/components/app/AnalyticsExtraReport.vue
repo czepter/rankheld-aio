@@ -14,6 +14,8 @@ const props = defineProps<{
   rows: Array<Record<string, unknown>>;
   currency?: string | null;
   error?: unknown;
+  /** Off: no text asks to reconnect. */
+  canConnect?: boolean;
 }>();
 
 const { t, locale } = useI18n();
@@ -148,7 +150,11 @@ const errorText = computed(() => {
     return t("analyticsUi.report.notSupported");
   }
   if (code === "analytics_reauth_required") {
-    return t("analyticsUi.report.reauth");
+    return t(
+      props.canConnect
+        ? "analyticsUi.report.reauth"
+        : "analyticsUi.report.expired",
+    );
   }
   return analyticsErrorText(t, locale.value, props.error);
 });

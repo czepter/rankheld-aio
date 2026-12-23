@@ -274,10 +274,15 @@ describe("texts about the analytics scope", () => {
   const label = /"rankheld:analytics:read":\s*"([^"]+)"/.exec(consentPage)?.[1];
 
   it.each(["Google Analytics", "Matomo", "Plausible", "Umami"])(
-    "name %s",
+    "%s is named by the instructions, not by the consent page",
     (source) => {
       expect(RANKHELD_USER_MCP_INSTRUCTIONS).toContain(source);
-      expect(label).toContain(source);
+      // Testers cannot connect a source (RANKH-111): the consent page names none.
+      expect(label).not.toContain(source);
     },
   );
+
+  it("say on the consent page what may be read", () => {
+    expect(label).toBe("Read the analytics data of your projects");
+  });
 });

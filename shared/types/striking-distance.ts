@@ -129,6 +129,8 @@ export type StrikingDistanceResponse = {
     status: "ok" | "missing" | "reauth";
     /** The instance has Google OAuth set up at all. */
     configured: boolean;
+    /** The caller may connect a source (RANKH-111). */
+    canConnect: boolean;
   };
 };
 

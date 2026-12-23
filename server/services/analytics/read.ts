@@ -16,6 +16,7 @@ import {
 import type { AnalyticsProviderId } from "~~/shared/utils/analytics-sources";
 
 import { isAnySourceConfigured, isSourceConfigured } from "./access";
+import { analyticsAccessOfSource, mayConnectAnalytics } from "./connect-access";
 import { gateOfSource } from "./gate";
 import { analyticsSource, settleTotals } from "./providers/registry";
 
@@ -76,9 +77,14 @@ export async function getAnalyticsSummary(
     ? isSourceConfigured(property.provider)
     : isAnySourceConfigured();
   const status = gateOfSource(property);
+  const access = await analyticsAccessOfSource(
+    await mayConnectAnalytics(userId),
+    property,
+  );
 
   if (!property) {
     return {
+      access,
       configured,
       status,
       hasData: false as const,
@@ -102,6 +108,7 @@ export async function getAnalyticsSummary(
       ANALYTICS_STALE_AFTER_DAYS * DAY_MS
     : false;
   const common = {
+    access,
     ...sourceFields(property.provider),
     siteName: property.siteName,
     configured,

@@ -57,6 +57,10 @@ vi.mock("#server/services/performance/serp-tracking", () => ({
   loadTrackedMarkets: mocks.loadTrackedMarkets,
   serpPositionsOf: mocks.serpPositionsOf,
 }));
+// Who may connect a source has its own test (connect-access.test.ts).
+vi.mock("#server/services/analytics/connect-access", () => ({
+  mayActorConnectAnalytics: async () => true,
+}));
 vi.mock("#server/services/analytics/access", () => ({
   isSourceConfigured: () => true,
   isAnySourceConfigured: () => true,

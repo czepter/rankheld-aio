@@ -170,7 +170,7 @@ const notComputed = computed(
       :title="$t('chances.analyticsMissing')"
     >
       <AppCapabilityGate
-        v-if="data.analytics.configured"
+        v-if="data.analytics.configured && data.analytics.canConnect"
         capability="google.connect"
         :label="$t('chances.connectAnalytics')"
       >
@@ -193,7 +193,11 @@ const notComputed = computed(
         role="status"
       >
         <p class="min-w-0 flex-1">
-          <strong class="font-medium">{{ $t("chances.reauth.title") }}</strong>
+          <strong class="font-medium">{{
+            data.analytics.canConnect
+              ? $t("chances.reauth.title")
+              : $t("chances.reauth.expired")
+          }}</strong>
           <template v-if="data.computedAt">
             {{
               " " +
@@ -204,6 +208,7 @@ const notComputed = computed(
           </template>
         </p>
         <AppCapabilityGate
+          v-if="data.analytics.canConnect"
           capability="google.connect"
           :label="$t('chances.reauth.action')"
         >

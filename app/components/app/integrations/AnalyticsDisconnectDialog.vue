@@ -11,6 +11,8 @@ const props = defineProps<{
   mode: "disconnect" | "source" | "site";
   source: string;
   google: boolean;
+  /** Off: the text does not promise a later connect. */
+  canConnect?: boolean;
   days: number;
 }>();
 const emit = defineEmits<{ "update:open": [value: boolean]; done: [] }>();
@@ -50,7 +52,12 @@ const intro = computed(() =>
 const options = computed(() => {
   const today = formatDate(new Date().toISOString(), locale.value);
   const keep = {
-    disconnect: t("analyticsUi.disconnect.keepDisconnect", { date: today }),
+    disconnect: t(
+      props.canConnect
+        ? "analyticsUi.disconnect.keepDisconnect"
+        : "analyticsUi.disconnect.keepOnly",
+      { date: today },
+    ),
     source: t("analyticsUi.disconnect.keepSwitch"),
     site: t("analyticsUi.disconnect.keepSite"),
   }[props.mode];

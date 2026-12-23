@@ -26,6 +26,7 @@ const values = (changes: Record<string, unknown> = {}) => ({
   "spend.adhocCeilingPercent": 90,
   "spend.ownersSeeAmounts": true,
   "backlinks.enabled": false,
+  "analytics.connectForEveryone": false,
   ...changes,
 });
 
@@ -154,8 +155,7 @@ describe("AdminSpendSettings", () => {
     const card = await open();
     const toggle = findAll(
       card.root,
-      (node) =>
-        node.props["aria-label"] === germanT("admin.limits.backlinks"),
+      (node) => node.props["aria-label"] === germanT("admin.limits.backlinks"),
     )[0]!;
 
     (toggle.props["onUpdate:modelValue"] as (on: boolean) => void)(true);

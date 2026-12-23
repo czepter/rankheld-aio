@@ -50,6 +50,8 @@ export type ProjectSummary = {
   /** Absent for a property with no OnPage rollup in the last 30 days. */
   signals?: ProjectSignals | null;
   card?: ProjectCardStats;
+  /** Whether the analytics areas are drawn and offer to connect. */
+  analytics?: { visible: boolean; canConnect: boolean; connected: boolean };
   /** The caller's role. Sent only while `teams.enabled` is on. */
   role?: ProjectRole;
   /** The owner's name, sent together with `role`. */

@@ -11,6 +11,13 @@ const mocks = vi.hoisted(() => ({
   findByUserAndKey: vi.fn(),
   upsert: vi.fn(),
   getAnalyticsGate: vi.fn(),
+  mayConnectAnalytics: vi.fn(),
+  analyticsAccessOfSource: vi.fn(),
+}));
+
+vi.mock("#server/services/analytics/connect-access", () => ({
+  mayConnectAnalytics: mocks.mayConnectAnalytics,
+  analyticsAccessOfSource: mocks.analyticsAccessOfSource,
 }));
 
 vi.mock("#server/services/projects/access", () => ({
@@ -61,6 +68,7 @@ const stateOf = (
 describe("getProjectSetupProgress", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.analyticsAccessOfSource.mockResolvedValue({ visible: true });
     mocks.getAnalyticsGate.mockResolvedValue({
       configured: true,
       status: "missing",
@@ -89,6 +97,14 @@ describe("getProjectSetupProgress", () => {
     const progress = await getProjectSetupProgress(USER, CUID, NOW);
 
     expect(progress.gates).toEqual({ analytics: "reauth" });
+  });
+
+  it("leaves the analytics gate out where the areas are not shown", async () => {
+    mocks.analyticsAccessOfSource.mockResolvedValue({ visible: false });
+
+    const progress = await getProjectSetupProgress(USER, CUID, NOW);
+
+    expect(progress.gates).toEqual({});
   });
 
   it("checks ownership first and propagates its 404", async () => {

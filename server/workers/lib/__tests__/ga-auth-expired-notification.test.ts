@@ -14,6 +14,7 @@ vi.mock("#server/infra/logger", () => {
   return { componentLogger: () => log };
 });
 vi.mock("#server/infra/redis", () => ({ getRedis: vi.fn() }));
+vi.mock("#server/services/analytics/connect-access", () => ({}));
 const teams = vi.hoisted(() => ({ enabled: true }));
 vi.mock("#server/services/teams/gate", () => ({
   isTeamsEnabled: async () => teams.enabled,
@@ -25,6 +26,7 @@ const context = {
   propertyName: "Example GA4",
   ownerEmail: "owner@example.com",
   mailsEnabled: true,
+  ownerMayConnect: true,
   ownerName: "Owner",
   ownerLocale: "de" as const,
   sourceName: "Google Analytics",
@@ -72,6 +74,19 @@ describe("notifyGaAuthExpired", () => {
       GA_AUTH_EXPIRED_DEDUPE_TTL_SECONDS,
     );
     expect(GA_AUTH_EXPIRED_DEDUPE_TTL_SECONDS).toBe(30 * 24 * 60 * 60);
+  });
+
+  it("marks but neither mails nor reserves for an owner who may not connect", async () => {
+    const deps = makeDeps();
+    deps.loadContext.mockResolvedValue({ ...context, ownerMayConnect: false });
+
+    expect(await notifyGaAuthExpired(args, deps)).toEqual({
+      status: "skipped",
+      reason: "connect_disabled",
+    });
+    expect(deps.markReauthRequired).toHaveBeenCalled();
+    expect(deps.reserveNotification).not.toHaveBeenCalled();
+    expect(deps.sendEmail).not.toHaveBeenCalled();
   });
 
   it("still marks the connection when the mail is deduped", async () => {

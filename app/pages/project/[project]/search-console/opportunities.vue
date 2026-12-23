@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAnalyticsAccess } from "~/composables/useAnalyticsAccess";
 import {
   activeGscPeriod,
   gscPeriodRange,
@@ -48,8 +49,15 @@ const domain = computed(() => displayDomain(project.value?.domain ?? ""));
 
 useHead({ title: () => t("opportunities.title") });
 
+/* The pages tab lives on a connected source: without one and without the
+   right to connect there is nothing on it. */
+const analytics = useAnalyticsAccess(projectId);
+const hasPagesTab = computed(
+  () => analytics.canConnect.value || analytics.connected.value,
+);
+
 const tab = computed(() =>
-  route.query.tab === "seiten"
+  route.query.tab === "seiten" && hasPagesTab.value
     ? "pages"
     : route.query.tab === "serp"
       ? "serp"
@@ -218,7 +226,9 @@ const pageExport = computed(() => ({
 const tabs = computed(() => [
   { key: "queries", label: t("chances.tabs.queries"), tab: undefined },
   { key: "serp", label: t("chances.tabs.serp"), tab: "serp" },
-  { key: "pages", label: t("chances.tabs.pages"), tab: "seiten" },
+  ...(hasPagesTab.value
+    ? [{ key: "pages", label: t("chances.tabs.pages"), tab: "seiten" }]
+    : []),
 ]);
 </script>
 

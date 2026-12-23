@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAnalyticsAccess } from "~/composables/useAnalyticsAccess";
 import {
   bingNavDot,
   searchPerformanceDot,
@@ -19,6 +20,7 @@ const { data: syncOverview } = await useProjectSyncOverview(projectId);
 const { data: bingStatus } = useBingStatus(projectId);
 /* Members exist only while teams are on. */
 const { teamsEnabled, can } = useProjectCapabilities();
+const { visible: analyticsVisible } = useAnalyticsAccess();
 const searchConsoleDot = computed(() =>
   searchPerformanceDot(
     syncNavDot(syncOverview.value.property),
@@ -40,12 +42,16 @@ const entries = computed(() => [
     to: localePath(`${base}/serp-tracking`),
     dot: null,
   },
-  {
-    key: "analytics",
-    label: t("settingsNav.analytics"),
-    to: localePath(`${base}/analytics`),
-    dot: null,
-  },
+  ...(analyticsVisible.value
+    ? [
+        {
+          key: "analytics",
+          label: t("settingsNav.analytics"),
+          to: localePath(`${base}/analytics`),
+          dot: null,
+        },
+      ]
+    : []),
   {
     key: "indexnow",
     label: t("settingsNav.indexnow"),
@@ -147,6 +153,14 @@ const DOT_CLASS = {
       </nav>
 
       <div class="max-w-[880px] min-w-0">
+        <!-- A refused analytics sign-in lands here. -->
+        <p
+          v-if="route.query.ga === 'disabled'"
+          class="mb-6 rounded-xl bg-amber-bg px-4 py-3 text-sm text-amber"
+          role="alert"
+        >
+          {{ t("analyticsUi.connectDisabled") }}
+        </p>
         <NuxtPage />
       </div>
     </section>

@@ -1,6 +1,7 @@
 import { createError, getQuery, sendRedirect } from "h3";
 
 import { completeGaOauth } from "#server/services/analytics/connect";
+import { analyticsRefusedPath } from "#server/utils/analytics-refused";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
@@ -46,6 +47,8 @@ export default defineEventHandler(async (event) => {
       appRedirect(`${base}?ga=select&connectionId=${result.connectionId}`),
     );
   } catch (error_) {
+    const refused = analyticsRefusedPath(error_);
+    if (refused) return sendRedirect(event, appRedirect(refused));
     handleServiceError(error_);
   }
 });

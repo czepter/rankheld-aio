@@ -8,6 +8,7 @@ import {
   gateOfSource,
   getAnalyticsGate,
 } from "#server/services/analytics/gate";
+import { mayActorConnectAnalytics } from "#server/services/analytics/connect-access";
 import { analyticsSource } from "#server/services/analytics/providers/registry";
 import { asSystem, type Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
@@ -280,7 +281,11 @@ export async function getProjectSearchOpportunities(
     "project.read",
   );
   const gate = await getAnalyticsGate(project.id);
-  const analytics = { status: gate.status, configured: gate.configured };
+  const analytics = {
+    status: gate.status,
+    configured: gate.configured,
+    canConnect: await mayActorConnectAnalytics(actor),
+  };
 
   if (gate.status === "missing") {
     return {
