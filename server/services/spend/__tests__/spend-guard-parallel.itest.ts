@@ -46,6 +46,7 @@ async function setup() {
     project,
     ctx: {
       projectId: project.id,
+      ownerId: owner.id,
       userId: owner.id,
       actorReason: null,
       feature: "paa_live" as const,

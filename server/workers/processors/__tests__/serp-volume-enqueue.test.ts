@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProviderError } from "#server/services/provider/errors";
+import type { VolumeGroupPlan } from "#server/services/provider/task-ledger";
 import type { VolumeFetchInput } from "../../lib/serp/provider";
 
 import { processSerpVolumeEnqueue } from "../serp-volume-enqueue";
@@ -17,7 +18,7 @@ vi.mock("#server/services/provider/task-ledger", () => ({
 
 const admitAll = async (batch: readonly VolumeFetchInput[]) => ({
   postable: [...batch],
-  payersByGroup: new Map<string, ReadonlySet<number>>(),
+  payersByGroup: new Map<string, VolumeGroupPlan>(),
   markPosted: () => undefined,
   settle: async () => undefined,
   finish: async () => undefined,
