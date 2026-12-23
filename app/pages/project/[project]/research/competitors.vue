@@ -514,6 +514,14 @@ const asOf = computed(() => {
 const limitReached = computed(
   () => searching.blocked && searching.blocked.kind !== "ownOrders",
 );
+const limitNotice = computed(() =>
+  searching.blocked?.kind === "accountMonth"
+    ? accountLimitText(searching.blocked, t, locale.value)
+    : {
+        title: t("research.shared.limit.title"),
+        text: t("research.shared.limit.text"),
+      },
+);
 const submitLabel = computed(() =>
   preview.value === "free"
     ? t("research.shared.openCached")
@@ -720,8 +728,8 @@ const TEXT_LINK =
       <ResearchNotice
         v-if="limitReached"
         tone="bad"
-        :title="t('research.shared.limit.title')"
-        :text="t('research.shared.limit.text')"
+        :title="limitNotice.title"
+        :text="limitNotice.text"
       >
         <NuxtLink :to="link('/settings/costs')" :class="TEXT_LINK">
           {{ t("research.shared.limit.action") }}

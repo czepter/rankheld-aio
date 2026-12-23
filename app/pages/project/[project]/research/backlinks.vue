@@ -93,7 +93,10 @@ const onFailure = (code: string) => {
   gate.value = gateOf(code) ?? gate.value;
 };
 const { data: spend } = useProjectSpend(projectId);
-const limitReached = computed(() => spend.value?.state === "reached");
+/* The owner's cap can stop paid loads while the project itself is not. */
+const limitReached = computed(
+  () => spend.value?.state === "reached" || !!spend.value?.accountFreeUsedUp,
+);
 const blocked = computed(() => !!gate.value || limitReached.value);
 
 const overview = useBacklinkOverview({ projectId, onFailure });
@@ -428,6 +431,23 @@ const notice = computed(() => {
     };
   }
   if (!limitReached.value) return null;
+  const now = spend.value!;
+  const reached = now.state === "reached";
+  if (!reached || now.scope === "account_month") {
+    return {
+      ...accountLimitText(
+        {
+          reached,
+          resumesOn: reached
+            ? now.limitEndsOn
+            : now.accountFreeUsedUp!.resumesOn,
+        },
+        t,
+        locale.value,
+      ),
+      link: t("research.backlinks.gate.limit.link"),
+    };
+  }
   const spent = formatUsd(spend.value?.monthSpentUsd, locale.value);
   const limit = formatUsd(spend.value?.monthLimitUsd, locale.value);
   return {

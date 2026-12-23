@@ -55,7 +55,9 @@ export type LimitNotice =
       ceilingUsd: number | null;
     }
   | { kind: "instanceDay" }
-  | { kind: "instanceMonth" };
+  | { kind: "instanceMonth" }
+  /** The owner's monthly cap. Without `reached`, planned rankings go on. */
+  | { kind: "accountMonth"; reached: boolean; resumesOn: string | null };
 
 export type SpendWarning = {
   spentUsd: number;
@@ -88,7 +90,12 @@ export type PaidActionOptions<I, E extends PaidEstimate, R> = {
   errorText?: (error: unknown) => string | undefined;
 };
 
-type ErrorFacts = { status?: number; code?: string; scope?: SpendScope };
+type ErrorFacts = {
+  status?: number;
+  code?: string;
+  scope?: SpendScope;
+  resumesOn?: string | null;
+};
 
 /** `$fetch` carries the server's `data.code`; a file download carries a Blob. */
 async function errorFacts(error: unknown): Promise<ErrorFacts> {
@@ -106,6 +113,7 @@ async function errorFacts(error: unknown): Promise<ErrorFacts> {
     status: failure?.statusCode,
     code: data?.code,
     scope: data?.scope,
+    resumesOn: data?.resumesOn,
   };
 }
 
@@ -129,7 +137,21 @@ function standingNotice(spend: ProjectSpend | null): LimitNotice | null {
   if (spend.state === "reached") {
     if (spend.scope === "instance_day") return { kind: "instanceDay" };
     if (spend.scope === "instance_month") return { kind: "instanceMonth" };
+    if (spend.scope === "account_month") {
+      return {
+        kind: "accountMonth",
+        reached: true,
+        resumesOn: spend.limitEndsOn,
+      };
+    }
     return monthNotice(spend);
+  }
+  if (spend.accountFreeUsedUp) {
+    return {
+      kind: "accountMonth",
+      reached: false,
+      resumesOn: spend.accountFreeUsedUp.resumesOn,
+    };
   }
   const ceiling = ceilingOf(spend);
   if (
@@ -156,6 +178,7 @@ export function usePaidAction<I, E extends PaidEstimate, R>(
   const priceChange = ref<{ previousUsd: number | null } | null>(null);
   /** The scope the server refused with. */
   const refused = ref<SpendScope | null>(null);
+  const refusedResumesOn = ref<string | null>(null);
   const error = ref<string | null>(null);
 
   let priced: I;
@@ -168,6 +191,16 @@ export function usePaidAction<I, E extends PaidEstimate, R>(
 
   const limit = computed<LimitNotice | null>(() => {
     if (!refused.value) return standing.value;
+    /* Before the standing notice: a near project limit is not why it failed. */
+    if (refused.value === "account_month") {
+      return standing.value?.kind === "accountMonth"
+        ? standing.value
+        : {
+            kind: "accountMonth",
+            reached: false,
+            resumesOn: refusedResumesOn.value,
+          };
+    }
     if (standing.value) return standing.value;
     if (refused.value === "instance_day") return { kind: "instanceDay" };
     if (refused.value === "instance_month") return { kind: "instanceMonth" };
@@ -218,8 +251,9 @@ export function usePaidAction<I, E extends PaidEstimate, R>(
     }
   }
 
-  async function refuse(scope: SpendScope | undefined) {
+  async function refuse({ scope, resumesOn }: ErrorFacts) {
     refused.value = scope ?? "project_month";
+    refusedResumesOn.value = resumesOn ?? null;
     await refreshSpend();
     phase.value = "limit";
   }
@@ -237,7 +271,7 @@ export function usePaidAction<I, E extends PaidEstimate, R>(
       const facts = await errorFacts(failure);
       if (ticket !== latest) return null;
       if (facts.code === "spend_limit_reached") {
-        await refuse(facts.scope);
+        await refuse(facts);
         return null;
       }
       error.value = options.errorText?.(failure) ?? null;
@@ -267,7 +301,7 @@ export function usePaidAction<I, E extends PaidEstimate, R>(
         return;
       }
       if (facts.code === "spend_limit_reached") {
-        await refuse(facts.scope);
+        await refuse(facts);
         return;
       }
       error.value = message(failure, facts);
