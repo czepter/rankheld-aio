@@ -149,7 +149,7 @@ async function copy() {
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)">
     <DialogContent
-      class="max-h-[90dvh] overflow-y-auto"
+      class="max-h-[90dvh] overflow-y-auto wrap-anywhere"
       :close-label="t('members.cancel')"
     >
       <template v-if="!sent">
@@ -169,6 +169,7 @@ async function copy() {
               :id="`${id}-email`"
               v-model="email"
               type="email"
+              class="max-sm:h-11"
               autocomplete="off"
               :readonly="pending"
               :aria-invalid="emailError || existing ? 'true' : undefined"
@@ -257,12 +258,13 @@ async function copy() {
             <Button
               type="button"
               variant="outline"
+              class="max-sm:h-11"
               :disabled="pending"
               @click="emit('update:open', false)"
             >
               {{ t("members.cancel") }}
             </Button>
-            <Button type="submit" :loading="pending">
+            <Button type="submit" class="max-sm:h-11" :loading="pending">
               {{ t("members.dialog.send") }}
             </Button>
           </DialogFooter>
@@ -301,9 +303,14 @@ async function copy() {
               :id="`${id}-link`"
               :model-value="sent.link"
               readonly
-              class="min-w-0 flex-1 font-mono text-[13px]"
+              class="min-w-0 flex-1 font-mono text-[13px] max-sm:h-11"
             />
-            <Button type="button" variant="outline" @click="copy">
+            <Button
+              type="button"
+              variant="outline"
+              class="max-sm:h-11"
+              @click="copy"
+            >
               {{ t(copied ? "members.dialog.copied" : "members.dialog.copy") }}
             </Button>
           </div>
@@ -324,10 +331,19 @@ async function copy() {
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" @click="reset">
+          <Button
+            type="button"
+            variant="outline"
+            class="max-sm:h-11"
+            @click="reset"
+          >
             {{ t("members.dialog.another") }}
           </Button>
-          <Button type="button" @click="emit('update:open', false)">
+          <Button
+            type="button"
+            class="max-sm:h-11"
+            @click="emit('update:open', false)"
+          >
             {{ t("members.dialog.done") }}
           </Button>
         </DialogFooter>
