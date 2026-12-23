@@ -154,7 +154,7 @@ const itemClass = (active: boolean, nested = false) => [
                 <DropdownMenuItem
                   v-if="project.id === projectId"
                   disabled
-                  class="opacity-100 max-md:min-h-11"
+                  class="data-[disabled]:opacity-100 max-md:min-h-11"
                   aria-current="page"
                 >
                   <Icon name="lucide:globe" class="size-3.5" />
