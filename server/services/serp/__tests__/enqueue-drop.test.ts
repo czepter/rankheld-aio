@@ -40,6 +40,10 @@ vi.mock("#server/infra/logger", () => ({
   componentLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
+vi.mock("#server/repositories/transaction.repo", () => ({
+  inTransaction: <T>(fn: () => Promise<T>) => fn(),
+}));
+
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findMeasurableByIds: mocks.findMeasurableByIds,
   findAllMeasurable: mocks.findAllMeasurable,

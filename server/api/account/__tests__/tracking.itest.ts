@@ -248,6 +248,7 @@ describeIntegration("/api/account/tracking", () => {
       await setProjectSpendLimit(user.id, project.cuid, 1);
       await spendReservationRepo.insert({
         projectId: project.id,
+        ownerId: null,
         userId: user.id,
         feature: "rank_tracking",
         class: "adhoc",

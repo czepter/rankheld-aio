@@ -14,6 +14,7 @@ import {
   SpendLimitReachedError,
   type SpendScope,
 } from "#server/services/spend/errors";
+import { PLANNED_RANKINGS_OVER_LIMIT_CODE } from "~~/shared/utils/account-spend";
 import { MEASUREMENT_QUOTA_EXCEEDED_CODE } from "~~/shared/utils/measurement-quota";
 import { componentLogger } from "#server/infra/logger";
 import {
@@ -66,11 +67,25 @@ const PROVIDER_MESSAGES: Record<ProviderErrorCode, string> = {
 const SPEND_LIMIT_MESSAGES: Record<SpendScope, string> = {
   project_month:
     "The monthly spend limit of this project is reached, so nothing was requested. Ask the operator to raise the limit, or wait for the next month (UTC).",
+  // The full text depends on the date; see accountSpendMessage.
+  account_month:
+    "The monthly spend limit of the project owner's account does not allow this request, so nothing was requested. Planned rankings go on.",
   instance_day:
     "The daily spend limit of the instance is reached, so nothing was requested. It resets at 00:00 UTC.",
   instance_month:
     "The monthly spend limit of the instance is reached, so nothing was requested. Ask the operator to raise the limit, or wait for the next month (UTC).",
 };
+
+/** The account cap, without its amounts: they are the owner's. */
+function accountSpendMessage(resumesOn: string | null): string {
+  const next = resumesOn
+    ? `It is free again on ${resumesOn} 00:00 UTC.`
+    : "Waiting does not free it: pause keywords or choose a slower cadence.";
+  return `${SPEND_LIMIT_MESSAGES.account_month} ${next}`;
+}
+
+const PLANNED_RANKINGS_MESSAGE =
+  "The planned rankings would exceed the monthly spend limit of the project owner's account, so nothing was changed. Use fewer keywords or a slower cadence.";
 
 /** The account's own figures, and only offered to roles that can spend. */
 function measurementQuotaMessage(facts: {
@@ -164,7 +179,17 @@ export function toSafeMcpServiceError(error: unknown): SafeMcpError | null {
     return {
       statusCode: error.statusCode,
       message:
-        SPEND_LIMIT_MESSAGES[scope] ?? SPEND_LIMIT_MESSAGES.project_month,
+        scope === "account_month"
+          ? accountSpendMessage(
+              (error.data?.resumesOn ?? null) as string | null,
+            )
+          : (SPEND_LIMIT_MESSAGES[scope] ?? SPEND_LIMIT_MESSAGES.project_month),
+    };
+  }
+  if (error.data?.code === PLANNED_RANKINGS_OVER_LIMIT_CODE) {
+    return {
+      statusCode: error.statusCode,
+      message: PLANNED_RANKINGS_MESSAGE,
     };
   }
   if (error.data?.code === MEASUREMENT_QUOTA_EXCEEDED_CODE) {

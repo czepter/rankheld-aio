@@ -2,6 +2,7 @@ import { and, asc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
+  accountSpendDaily,
   providerActualDaily,
   providerCharges,
   providerCostDaily,
@@ -63,6 +64,23 @@ export async function addCostDaily(input: {
         chargedUsd: sql`${providerCostDaily.chargedUsd} + ${input.chargedUsd}`,
         calls: sql`${providerCostDaily.calls} + ${input.calls}`,
         cachedCalls: sql`${providerCostDaily.cachedCalls} + ${input.cachedCalls}`,
+      },
+    });
+}
+
+/** Adds to what one account was charged on a UTC day. */
+export async function addAccountDaily(input: {
+  day: string;
+  userId: string;
+  chargedUsd: number;
+}): Promise<void> {
+  await db
+    .insert(accountSpendDaily)
+    .values(input)
+    .onConflictDoUpdate({
+      target: [accountSpendDaily.day, accountSpendDaily.userId],
+      set: {
+        chargedUsd: sql`${accountSpendDaily.chargedUsd} + ${input.chargedUsd}`,
       },
     });
 }

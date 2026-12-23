@@ -278,6 +278,7 @@ describeIntegration("task ledger: SERP tasks", () => {
         normalizedKeyword: "other",
       });
       const deletedId = b.id + 10_000;
+      const payer = (projectId: number) => ({ projectId, ownerId: "owner-1" });
       const recordedBy: number[] = [];
 
       const result = await recordPostedSerpTasks(
@@ -286,8 +287,8 @@ describeIntegration("task ledger: SERP tasks", () => {
           serpTask(other.id, "task-2", 0.0012),
         ],
         new Map([
-          [unit.id, [a.id, deletedId]],
-          [other.id, [deletedId]],
+          [unit.id, [payer(a.id), payer(deletedId)]],
+          [other.id, [payer(deletedId)]],
         ]),
         async ({ chargedByProject, actualUsd }) => {
           recordedBy.push(...chargedByProject.keys());

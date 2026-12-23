@@ -114,6 +114,7 @@ const BUTTON =
           :verb="t('pageComparison.links.verb')"
           :rows="barRows"
           up-to
+          :block-note="paid.blocked?.kind === 'accountMonth'"
         />
       </div>
     </template>
@@ -167,6 +168,7 @@ const BUTTON =
         :verb="t('pageComparison.links.verb')"
         :rows="barRows"
         up-to
+        :block-note="paid.blocked?.kind === 'accountMonth'"
       />
     </div>
   </AppPageComparisonCard>

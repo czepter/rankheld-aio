@@ -156,6 +156,14 @@ const facts = computed(() => priceFacts(paid.estimate, scope.value));
 const limitReached = computed(
   () => paid.blocked && paid.blocked.kind !== "ownOrders",
 );
+const limitNotice = computed(() =>
+  paid.blocked?.kind === "accountMonth"
+    ? accountLimitText(paid.blocked, t, locale.value)
+    : {
+        title: t("research.shared.limit.title"),
+        text: t("research.shared.limit.text"),
+      },
+);
 
 function submit() {
   if (!request.value) return;
@@ -365,8 +373,8 @@ const sourceLine = (source: NonNullable<PaaLookupQuestion["source"]>) =>
       <ResearchNotice
         v-if="limitReached"
         tone="bad"
-        :title="t('research.shared.limit.title')"
-        :text="t('research.shared.limit.text')"
+        :title="limitNotice.title"
+        :text="limitNotice.text"
       />
       <ResearchNotice
         v-if="outcome === 'limit'"

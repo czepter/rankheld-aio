@@ -245,6 +245,8 @@ function limitNote(notice: LimitNotice): Note {
         title: t("cost.limit.ownTitle"),
         text: t("cost.limit.own", { percent: notice.percent }),
       };
+    case "accountMonth":
+      return { tone: "bad", ...accountLimitText(notice, t, locale.value) };
     case "doesNotFit":
       return {
         tone: "bad",

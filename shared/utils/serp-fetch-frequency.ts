@@ -115,3 +115,27 @@ export function isSerpKeywordDue(params: {
   const elapsedDays = utcDay(now) - utcDay(lastEnqueuedAt);
   return elapsedDays >= STALENESS_DAYS[fetchFrequency];
 }
+
+/**
+ * Scheduled measurements of a unit from today through the last UTC day of the
+ * month, on the same staleness windows as `isSerpKeywordDue`. Today counts
+ * unless the unit was already posted today; a unit never posted is due today.
+ */
+export function remainingScheduledRuns(params: {
+  fetchFrequency: SerpFetchFrequency;
+  lastEnqueuedAt: Date | null;
+  now: Date;
+}): number {
+  const { fetchFrequency, lastEnqueuedAt, now } = params;
+  const today = utcDay(now);
+  const lastDay =
+    utcDay(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))) -
+    1;
+  const stampedToday = wasEnqueuedToday(lastEnqueuedAt, now);
+  const every = fetchFrequency === "high" ? 1 : STALENESS_DAYS[fetchFrequency];
+  let first = stampedToday ? today + 1 : today;
+  if (fetchFrequency !== "high" && lastEnqueuedAt) {
+    first = Math.max(today, utcDay(lastEnqueuedAt) + every);
+  }
+  return first > lastDay ? 0 : Math.floor((lastDay - first) / every) + 1;
+}

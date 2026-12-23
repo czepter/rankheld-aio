@@ -188,6 +188,8 @@ const onDelete = async () => {
 
     <AdminQuotaCard :user-id="id" />
 
+    <AdminSpendLimitCard :user-id="id" />
+
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("admin.user.danger.heading") }}</CardTitle>

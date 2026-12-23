@@ -7,14 +7,40 @@ import {
   listForecastRowsByProject,
 } from "#server/services/serp/forecast";
 import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
-import { getProjectMonthSummaries } from "#server/services/spend/project-spend";
-import type { AccountCostOverview } from "~~/shared/utils/account-tracking";
+import {
+  getAccountStanding,
+  type AccountStanding,
+} from "#server/services/spend/account-spend";
+import {
+  accountFreeState,
+  getProjectMonthSummaries,
+} from "#server/services/spend/project-spend";
+import type {
+  AccountCostOverview,
+  AccountSpendState,
+} from "~~/shared/utils/account-tracking";
 import {
   addUsdRanges,
   roundUsdRange,
   ZERO_USD_RANGE,
 } from "~~/shared/utils/serp-cost-estimate";
 import { SERP_COST_PRICES_AS_OF } from "~~/shared/utils/serp-cost-prices";
+
+function shownAccountSpend(
+  standing: AccountStanding,
+  visible: boolean,
+  now: Date,
+): AccountSpendState {
+  const free = accountFreeState(standing, now);
+  return {
+    limitUsd: visible ? standing.limitUsd : null,
+    spentUsd: visible ? standing.spentUsd : null,
+    plannedUsd: visible ? standing.remainingPlannedUsd : null,
+    freeUsd: visible ? standing.freeUsd : null,
+    freeUsedUp: free.usedUp,
+    resumesOn: free.resumesOn,
+  };
+}
 
 /**
  * Monthly SERP cost forecast over every project the user owns, with the same
@@ -32,9 +58,11 @@ export async function getAccountCostOverview(
     getMeasurementQuota(userId),
   ]);
   const ids = projects.map((project) => project.id);
+  const now = new Date();
+  const standing = await getAccountStanding(userId, now);
   const [rowsByProject, months] = await Promise.all([
     listForecastRowsByProject(ids),
-    getProjectMonthSummaries(ids),
+    getProjectMonthSummaries(ids, now, standing),
   ]);
 
   const computed = projects.map((project) => {
@@ -66,6 +94,7 @@ export async function getAccountCostOverview(
     pricesAsOf: SERP_COST_PRICES_AS_OF,
     total: visible ? total : null,
     quota,
+    accountSpend: standing ? shownAccountSpend(standing, visible, now) : null,
     keywords: computed.reduce((sum, item) => sum + item.forecast.keywords, 0),
     overBudget: visible && budgetUsd !== null && total.typicalUsd > budgetUsd,
     projects: computed.map(({ project, forecast, month }) => ({

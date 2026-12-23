@@ -14,6 +14,7 @@ import {
   createRollupBatch,
   writeLedgerAdjustment,
   writeLedgerEntry,
+  type LedgerCharge,
 } from "./ledger";
 import {
   recordUnconfirmedSpend,
@@ -54,15 +55,19 @@ export type PostedSerpTask = {
   depthForProject: (projectId: number) => number;
 };
 
+/** A project that pays for a task, with its owner when the task was posted. */
+export type TaskPayer = { projectId: number; ownerId: string };
+
 /** Which projects pay for a posted task, and how much each is charged. */
-export type TaskCharge = { projectId: number; chargedUsd: number };
+export type TaskCharge = LedgerCharge;
 
 export function serpTaskCharges(
   task: Pick<PostedSerpTask, "hasOperator" | "depthForProject">,
-  projectIds: readonly number[],
+  payers: readonly TaskPayer[],
 ): TaskCharge[] {
-  return projectIds.map((projectId) => ({
+  return payers.map(({ projectId, ownerId }) => ({
     projectId,
+    ownerId,
     chargedUsd: serpTaskUsd({
       depth: task.depthForProject(projectId),
       hasOperator: task.hasOperator,
@@ -80,7 +85,7 @@ const SERP_FEATURE = "rank_tracking";
 
 function serpEntry(
   task: PostedSerpTask,
-  projectsByUnit: ReadonlyMap<number, readonly number[]>,
+  projectsByUnit: ReadonlyMap<number, readonly TaskPayer[]>,
 ): TaskLedgerEntry {
   return {
     provider: PROVIDER,
@@ -120,7 +125,7 @@ function serpEntry(
  */
 export async function recordPostedSerpTasks(
   tasks: readonly PostedSerpTask[],
-  payingProjects?: ReadonlyMap<number, readonly number[]>,
+  payingProjects?: ReadonlyMap<number, readonly TaskPayer[]>,
   onRecorded?: (recorded: RecordedSerpTasks) => Promise<void>,
 ): Promise<{ complete: boolean }> {
   if (tasks.length === 0) return { complete: true };
@@ -137,7 +142,7 @@ export async function recordPostedSerpTasks(
 
 async function recordPostedSerpTasksUnsafe(
   tasks: readonly PostedSerpTask[],
-  payingProjects?: ReadonlyMap<number, readonly number[]>,
+  payingProjects?: ReadonlyMap<number, readonly TaskPayer[]>,
   onRecorded?: (recorded: RecordedSerpTasks) => Promise<void>,
 ): Promise<{ complete: boolean }> {
   const projectsByUnit = await payersOrNone(tasks, payingProjects);
@@ -201,7 +206,7 @@ function addToTotal(
   recorded: {
     costUsd?: number;
     actualUsd?: number;
-    charges?: readonly { projectId: number; chargedUsd: number }[];
+    charges?: readonly LedgerCharge[];
     chargedByProject?: ReadonlyMap<number, number>;
   },
 ): void {
@@ -224,8 +229,8 @@ function addToTotal(
 
 async function payersOrNone(
   tasks: readonly Pick<PostedSerpTask, "serpKeywordId">[],
-  payingProjects?: ReadonlyMap<number, readonly number[]>,
-): Promise<Map<number, number[]>> {
+  payingProjects?: ReadonlyMap<number, readonly TaskPayer[]>,
+): Promise<Map<number, TaskPayer[]>> {
   try {
     return await resolvePayingProjects(tasks, payingProjects);
   } catch (error) {
@@ -239,12 +244,12 @@ async function payersOrNone(
 
 async function resolvePayingProjects(
   tasks: readonly Pick<PostedSerpTask, "serpKeywordId">[],
-  payingProjects?: ReadonlyMap<number, readonly number[]>,
-): Promise<Map<number, number[]>> {
-  const projectsByUnit = new Map<number, number[]>();
+  payingProjects?: ReadonlyMap<number, readonly TaskPayer[]>,
+): Promise<Map<number, TaskPayer[]>> {
+  const projectsByUnit = new Map<number, TaskPayer[]>();
   if (payingProjects) {
-    for (const [unitId, projectIds] of payingProjects) {
-      projectsByUnit.set(unitId, [...projectIds]);
+    for (const [unitId, payers] of payingProjects) {
+      projectsByUnit.set(unitId, [...payers]);
     }
     return projectsByUnit;
   }
@@ -253,7 +258,7 @@ async function resolvePayingProjects(
   );
   for (const tracker of trackers) {
     const list = projectsByUnit.get(tracker.serpKeywordId) ?? [];
-    list.push(tracker.projectId);
+    list.push({ projectId: tracker.projectId, ownerId: tracker.ownerId });
     projectsByUnit.set(tracker.serpKeywordId, list);
   }
   return projectsByUnit;
@@ -271,7 +276,7 @@ export async function recordUnconfirmedSerpTasks(
     PostedSerpTask,
     "serpKeywordId" | "hasOperator" | "depthForProject"
   >[],
-  payingProjects?: ReadonlyMap<number, readonly number[]>,
+  payingProjects?: ReadonlyMap<number, readonly TaskPayer[]>,
   onRecorded?: (recorded: RecordedSerpTasks) => Promise<void>,
 ): Promise<{ complete: boolean }> {
   if (units.length === 0) return { complete: true };
@@ -319,6 +324,36 @@ export async function recordUnconfirmedSerpTasks(
   return { complete };
 }
 
+/** Who tracked and who pays for a volume group, captured before the post. */
+export type VolumeGroupPlan = {
+  /** Every keyword of the group that somebody tracked. */
+  trackedKeywords: ReadonlySet<string>;
+  /** The projects the spend guard admitted, with their tracked keywords. */
+  payers: readonly (TaskPayer & { keywords: ReadonlySet<string> })[];
+};
+
+/** The plan of a group as the trackers look now: everybody pays. */
+async function readVolumeGroup(task: VolumeTaskPost, keywords: string[]) {
+  const trackers = await trackedKeywordRepo.listActiveTrackersByKeywordUnit(
+    { locationCode: task.locationCode, languageCode: task.languageCode },
+    keywords,
+  );
+  const payers = new Map<number, TaskPayer & { keywords: Set<string> }>();
+  for (const { projectId, ownerId, normalizedKeyword } of trackers) {
+    const payer = payers.get(projectId) ?? {
+      projectId,
+      ownerId,
+      keywords: new Set<string>(),
+    };
+    payer.keywords.add(normalizedKeyword);
+    payers.set(projectId, payer);
+  }
+  return {
+    trackedKeywords: new Set(trackers.map((t) => t.normalizedKeyword)),
+    payers: [...payers.values()],
+  };
+}
+
 /**
  * Writes the ledger for posted search-volume tasks. A task's actual cost is
  * divided evenly over its keywords. Every project that actively tracks a unit
@@ -330,10 +365,11 @@ export async function recordPostedVolumeTasks(
   tasks: readonly VolumeTaskPost[],
   onRecorded?: (recorded: RecordedSerpTasks) => Promise<void>,
   /**
-   * `locationCode:languageCode` → the projects that pay for that task (what the
-   * spend guard admitted). Without it every project that tracks a keyword pays.
+   * `locationCode:languageCode` → who pays for that task, as planned before the
+   * post: a project deleted or transferred in between still costs its owner
+   * then. Without it every project that tracks a keyword now pays.
    */
-  payersByGroup?: ReadonlyMap<string, ReadonlySet<number>>,
+  groups?: ReadonlyMap<string, VolumeGroupPlan>,
 ): Promise<{ complete: boolean }> {
   if (tasks.length === 0) return { complete: true };
   const total = emptyTotal();
@@ -344,24 +380,14 @@ export async function recordPostedVolumeTasks(
     try {
       const keywords = [...new Set(task.keywords)];
       if (keywords.length === 0) continue;
-      const trackers = await trackedKeywordRepo.listActiveTrackersByKeywordUnit(
-        { locationCode: task.locationCode, languageCode: task.languageCode },
-        keywords,
-      );
-      const keywordsByProject = new Map<number, Set<string>>();
-      const trackedKeywords = new Set<string>();
-      const payers = payersByGroup?.get(
-        `${task.locationCode}:${task.languageCode}`,
-      );
-      for (const tracker of trackers) {
-        trackedKeywords.add(tracker.normalizedKeyword);
-        // A project the spend guard left out is not charged for the task.
-        if (payers && !payers.has(tracker.projectId)) continue;
-        const set =
-          keywordsByProject.get(tracker.projectId) ?? new Set<string>();
-        set.add(tracker.normalizedKeyword);
-        keywordsByProject.set(tracker.projectId, set);
-      }
+      const group =
+        groups?.get(`${task.locationCode}:${task.languageCode}`) ??
+        (await readVolumeGroup(task, keywords));
+      // What each paying project tracks of this task's keywords.
+      const payers = group.payers.flatMap((payer) => {
+        const count = keywords.filter((k) => payer.keywords.has(k)).length;
+        return count > 0 ? [{ ...payer, count }] : [];
+      });
 
       const actual = task.costUsd ?? 0;
       // The charge base is the provider's cost; a post answer without a cost
@@ -369,7 +395,9 @@ export async function recordPostedVolumeTasks(
       const chargeBase = task.costUsd ?? VOLUME_TASK_USD;
       const actualPart = actual / keywords.length;
       const chargePart = chargeBase / keywords.length;
-      const tracked = trackedKeywords.size;
+      const tracked = keywords.filter((k) =>
+        group.trackedKeywords.has(k),
+      ).length;
       const untracked = keywords.length - tracked;
 
       const entries: TaskLedgerEntry[] = [];
@@ -383,9 +411,10 @@ export async function recordPostedVolumeTasks(
           externalTaskId: task.providerTaskId,
           userId: null,
           actorReason: "serp-volume-enqueue",
-          charges: [...keywordsByProject].map(([projectId, set]) => ({
+          charges: payers.map(({ projectId, ownerId, count }) => ({
             projectId,
-            chargedUsd: chargePart * set.size,
+            ownerId,
+            chargedUsd: chargePart * count,
           })),
         });
       }

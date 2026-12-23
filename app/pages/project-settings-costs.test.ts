@@ -5,6 +5,7 @@ import * as vue from "vue";
 import type { Component } from "vue";
 
 import { useMoney } from "../composables/useMoney";
+import { accountLimitText } from "../utils/account-limit";
 import { germanT } from "../test/locale-t";
 import { loadSfc } from "../test/load-sfc";
 import { click, findAll, mount, settle, textOf } from "../test/mount";
@@ -21,6 +22,7 @@ const SPEND: ProjectSpend = {
   monthLimitUsd: 15,
   adhocCeilingPercent: 90,
   features: [{ feature: "rank_tracking", calls: 312, amountUsd: 3 }],
+  accountFreeUsedUp: null,
   skips: [],
 };
 
@@ -52,6 +54,7 @@ async function open({
       modules: { "~~/shared/utils/money": money },
       globals: {
         definePageMeta: () => {},
+        accountLimitText,
         useRoute: () => ({ params: { project: "p" } }),
         useI18n: i18n,
         useMoney,
@@ -162,17 +165,45 @@ describe("project cost page", () => {
     const daily = await open({
       spend: {
         ...SPEND,
+        accountFreeUsedUp: null,
         skips: [{ ...skip, scope: "instance_day" }] as ProjectSpend["skips"],
       },
     });
     const monthly = await open({
       spend: {
         ...SPEND,
+        accountFreeUsedUp: null,
         skips: [{ ...skip, scope: "project_month" }] as ProjectSpend["skips"],
       },
     });
 
     expect(daily.text()).not.toContain("312 Keywords");
     expect(monthly.text()).toContain("312 Keywords");
+  });
+
+  it("notes a used up account budget while rankings go on", async () => {
+    const page = await open({
+      spend: { ...SPEND, accountFreeUsedUp: { resumesOn: "2027-01-01" } },
+    });
+
+    expect(page.has((props) => "data-account-note" in props)).toBe(true);
+    expect(page.text()).toContain(germanT("cost.limit.accountTitle"));
+    expect(page.text()).toContain(germanT("cost.limit.accountPlanned"));
+    expect(page.text()).toContain("01.01.2027");
+  });
+
+  it("names the reached account budget instead of the project's", async () => {
+    const page = await open({
+      spend: {
+        ...SPEND,
+        state: "reached",
+        scope: "account_month",
+        limitEndsOn: null,
+      },
+    });
+
+    expect(page.text()).toContain(germanT("cost.limit.accountReachedTitle"));
+    expect(page.text()).toContain(germanT("cost.limit.accountHelp"));
+    expect(page.text()).not.toContain(germanT("cost.project.reached"));
   });
 });

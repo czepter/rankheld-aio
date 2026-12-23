@@ -13,6 +13,7 @@ import {
   serpTaskUsd,
 } from "~~/shared/utils/serp-cost-estimate";
 
+import type { TaskPayer } from "#server/services/provider/task-ledger";
 import type { SerpFetchInput } from "#server/workers/lib/serp/provider";
 
 const log = componentLogger("serpEnqueueSpend");
@@ -35,7 +36,7 @@ export type RankCheckBatchPlan = {
   /** Inputs the provider may be asked for. */
   postable: SerpFetchInput[];
   /** unit id → projects that pay for its task. Undefined: everybody (no guard). */
-  payingProjects: ReadonlyMap<number, readonly number[]> | undefined;
+  payingProjects: ReadonlyMap<number, readonly TaskPayer[]> | undefined;
   /**
    * Writes the days the projects that are not paying for a unit may not see
    * (`serp_day_withheld`). Call it before posting.
@@ -119,18 +120,23 @@ function unitIdOf(input: SerpFetchInput): number {
   return Number(input.tag.split(":")[1]);
 }
 
-/** Reserves one batch (class `scheduled`) and says what may be posted. */
+/**
+ * Reserves one batch (class `scheduled`) and says what may be posted.
+ * `requested` marks a first measurement or retry: the account cap then keeps
+ * the planned rankings free.
+ */
 export async function planRankCheckBatch(
   batch: readonly SerpFetchInput[],
   skips: SkipCollector,
+  { requested = false }: { requested?: boolean } = {},
 ): Promise<RankCheckBatchPlan> {
   const unitIds = batch.map(unitIdOf).filter(Number.isFinite);
   const trackers =
     await trackedKeywordRepo.listActiveTrackersBySerpKeywordIds(unitIds);
-  const trackersByUnit = new Map<number, number[]>();
+  const trackersByUnit = new Map<number, TaskPayer[]>();
   for (const tracker of trackers) {
     const list = trackersByUnit.get(tracker.serpKeywordId) ?? [];
-    list.push(tracker.projectId);
+    list.push({ projectId: tracker.projectId, ownerId: tracker.ownerId });
     trackersByUnit.set(tracker.serpKeywordId, list);
   }
 
@@ -144,18 +150,21 @@ export async function planRankCheckBatch(
     return {
       unitId,
       actualUsd: chargedUsd,
-      charges: (trackersByUnit.get(unitId) ?? []).map((projectId) => ({
-        projectId,
+      charges: (trackersByUnit.get(unitId) ?? []).map((payer) => ({
+        ...payer,
         chargedUsd,
       })),
     };
   });
 
-  const reservation: RankCheckReservation =
-    await spendGuard.reserveRankChecks(items);
+  const reservation: RankCheckReservation = await spendGuard.reserveRankChecks(
+    items,
+    new Date(),
+    { requested },
+  );
 
   const postable: SerpFetchInput[] = [];
-  const payingProjects = new Map<number, number[]>();
+  const payingProjects = new Map<number, TaskPayer[]>();
   const refusedByUnit = new Map<number, number[]>();
   for (const input of batch) {
     const unitId = unitIdOf(input);
@@ -171,7 +180,12 @@ export async function planRankCheckBatch(
       continue;
     }
     postable.push(input);
-    payingProjects.set(unitId, decision.payers);
+    payingProjects.set(
+      unitId,
+      (trackersByUnit.get(unitId) ?? []).filter((payer) =>
+        decision.payers.includes(payer.projectId),
+      ),
+    );
     if (decision.refused.length > 0) {
       refusedByUnit.set(
         unitId,
@@ -205,7 +219,7 @@ export async function planRankCheckBatch(
       const day = postedOn.toISOString().slice(0, 10);
       await serpDayWithheldRepo.deleteDays(
         unitIds.flatMap((unitId) =>
-          (payingProjects.get(unitId) ?? []).map((projectId) => ({
+          (payingProjects.get(unitId) ?? []).map(({ projectId }) => ({
             projectId,
             serpKeywordId: unitId,
             date: day,

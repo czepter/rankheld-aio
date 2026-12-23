@@ -18,6 +18,11 @@ export type SpendClass = "scheduled" | "adhoc";
 export type SpendContext = {
   /** The paying project, or null for account-level system work. */
   projectId: number | null;
+  /**
+   * The project's owner when the request started, or null without a project.
+   * The account cap and the account's booked spend follow it.
+   */
+  ownerId: string | null;
   /** The signed-in user, or null for system work. */
   userId: string | null;
   /** The `asSystem(...)` reason, or null for a user. */

@@ -39,7 +39,7 @@ import {
   isTransientDataForSeoStatus,
 } from "./errors";
 import { toJsonbSafe } from "./jsonb-safe";
-import { writeLedgerEntry } from "./ledger";
+import { writeLedgerEntry, type LedgerCharge } from "./ledger";
 // Registers the Postgres spend guard as the default guard of the port.
 import "#server/services/spend/guard";
 import {
@@ -82,6 +82,8 @@ function callBudgetMs<P, N, D>(call: ProviderCall<P, N, D>): number {
 
 type CallScope = {
   projectId: number | null;
+  /** The project's owner as the call started. */
+  ownerId: string | null;
   userId: string | null;
   actorReason: string | null;
 };
@@ -102,6 +104,7 @@ async function resolveCallScope(
         : await requireProjectAccess(ctx.actor, ctx.projectCuid, capability);
     return {
       projectId: project?.id ?? null,
+      ownerId: project?.userId ?? null,
       userId: null,
       actorReason: ctx.actor.reason,
     };
@@ -114,7 +117,12 @@ async function resolveCallScope(
     ctx.projectCuid,
     capability,
   );
-  return { projectId: project.id, userId: ctx.actor, actorReason: null };
+  return {
+    projectId: project.id,
+    ownerId: project.userId,
+    userId: ctx.actor,
+    actorReason: null,
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -296,19 +304,17 @@ function spendContext(
 ): SpendContext {
   return {
     projectId: scope.projectId,
+    ownerId: scope.ownerId,
     userId: scope.userId,
     actorReason: scope.actorReason,
     feature: ctx.feature,
   };
 }
 
-function chargesFor(
-  scope: CallScope,
-  chargedUsd: number,
-): { projectId: number; chargedUsd: number }[] {
+function chargesFor(scope: CallScope, chargedUsd: number): LedgerCharge[] {
   return scope.projectId === null
     ? []
-    : [{ projectId: scope.projectId, chargedUsd }];
+    : [{ projectId: scope.projectId, ownerId: scope.ownerId, chargedUsd }];
 }
 
 /** A cached answer: no request, cost 0, but a ledger entry so savings show. */

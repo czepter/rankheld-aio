@@ -2,6 +2,7 @@ import * as budgetLockRepo from "#server/repositories/budget-lock.repo";
 import * as projectRepo from "#server/repositories/project.repo";
 import { getAccountTrackingSettings } from "#server/services/account/tracking-settings";
 import { ServiceError } from "#server/services/errors";
+import { keepingPlannedWithinCap } from "#server/services/spend/planned-rankings";
 import {
   evaluateSerpBudget,
   type SerpBudgetCheck,
@@ -33,6 +34,9 @@ const OWNER_LOCK_ATTEMPTS = 3;
  * Runs a tracking write as one unit per owner: concurrent adds or changes for
  * the same account queue up, each in one transaction, so the second sees what
  * the first wrote. A project without an owner runs `fn` unlocked.
+ *
+ * An owner with a spend cap cannot raise the planned rankings above it: such a
+ * write is rolled back as a whole (`planned_rankings_over_limit`).
  */
 export async function withOwnerLock<T>(
   projectId: number,
@@ -53,7 +57,10 @@ export async function withOwnerLock<T>(
         // wrong owner's lock, and `fn` must not run under it.
         const owner = await ownerOf();
         return owner === locked
-          ? { moved: false as const, value: await fn() }
+          ? {
+              moved: false as const,
+              value: await keepingPlannedWithinCap(locked, fn),
+            }
           : { moved: true as const, owner };
       },
     );

@@ -100,6 +100,7 @@ describeIntegration("GET /api/admin/provider-costs", () => {
       });
       await spendReservationRepo.insert({
         projectId: project.id,
+        ownerId: null,
         userId: owner.id,
         feature: "rank_tracking",
         class: "adhoc",

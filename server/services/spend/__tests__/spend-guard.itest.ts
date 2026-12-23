@@ -88,6 +88,7 @@ async function setup() {
     project,
     ctx: {
       projectId: project.id,
+      ownerId: owner.id,
       userId: owner.id,
       actorReason: null,
       feature: "paa_live" as const,
@@ -325,8 +326,8 @@ describeIntegration("spend guard: limits", () => {
           unitId: 1,
           actualUsd: 0.006,
           charges: [
-            { projectId: a.id, chargedUsd: 0.006 },
-            { projectId: b.id, chargedUsd: 0.006 },
+            { projectId: a.id, ownerId: owner.id, chargedUsd: 0.006 },
+            { projectId: b.id, ownerId: owner.id, chargedUsd: 0.006 },
           ],
         },
       ]);
@@ -340,7 +341,7 @@ describeIntegration("spend guard: limits", () => {
         {
           unitId: 2,
           actualUsd: 0.006,
-          charges: [{ projectId: a.id, chargedUsd: 0.006 }],
+          charges: [{ projectId: a.id, ownerId: owner.id, chargedUsd: 0.006 }],
         },
       ]);
       expect(second.decisions.get(2)).toMatchObject({
@@ -363,8 +364,8 @@ describeIntegration("spend guard: limits", () => {
           unitId: 1,
           actualUsd: 0.0018,
           charges: [
-            { projectId: a.id, chargedUsd: 0.0018 },
-            { projectId: b.id, chargedUsd: 0.0018 },
+            { projectId: a.id, ownerId: owner.id, chargedUsd: 0.0018 },
+            { projectId: b.id, ownerId: owner.id, chargedUsd: 0.0018 },
           ],
         },
       ]);
