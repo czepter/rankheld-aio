@@ -6,6 +6,7 @@ import {
   isSourceConfigured,
 } from "#server/services/analytics/access";
 import { gateOfSource } from "#server/services/analytics/gate";
+import { mayActorConnectAnalytics } from "#server/services/analytics/connect-access";
 import type { Actor } from "#server/services/context";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
@@ -120,6 +121,7 @@ export async function getProjectSerpOpportunities(
       configured: source
         ? isSourceConfigured(source.provider)
         : isAnySourceConfigured(),
+      canConnect: await mayActorConnectAnalytics(actor),
     },
   };
 }

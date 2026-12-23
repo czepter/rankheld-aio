@@ -11,6 +11,18 @@ Official references:
 - Google OAuth web server flow: <https://developers.google.com/identity/protocols/oauth2/web-server>
 - OAuth app verification: <https://support.google.com/cloud/answer/13463073>
 
+## Who May Connect
+
+In the closed test only accounts with the instance role `admin` may connect an
+analytics source (Google Analytics, Matomo, Plausible or Umami). Everyone else
+sees no analytics area unless a property already has a source or stored days.
+Existing connections keep syncing, and their data, reports and disconnect work
+for everyone. No reconnect mail goes to an owner who may not connect.
+
+To open it for everyone, switch on "All users may connect analytics" under
+Admin, Settings (instance setting `analytics.connectForEveryone`). It takes
+effect at once, without a rebuild.
+
 ## 1. Enable The APIs
 
 In the same Google Cloud project that holds the Search Console OAuth client, open **APIs & Services > Library** and enable both:

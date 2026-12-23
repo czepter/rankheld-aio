@@ -281,7 +281,10 @@ describe("settings/sharing", () => {
 });
 
 describe("settings navigation", () => {
-  async function entries(role: ProjectRole | undefined) {
+  async function layout(
+    role: ProjectRole | undefined,
+    { visible = true, query = {} as Record<string, string> } = {},
+  ) {
     const projects = stubProject(role);
     vi.stubGlobal("useAsyncData", () => projects);
     const globals = {
@@ -289,7 +292,7 @@ describe("settings navigation", () => {
       useRoute: () => ({
         params: { project: "p" },
         path: "/project/p/settings",
-        query: {},
+        query,
       }),
       useLocalePath: () => (to: string) => to,
       useI18n: () => ({ t: germanT }),
@@ -298,7 +301,7 @@ describe("settings navigation", () => {
       }),
       computed: sfcVue.computed,
     };
-    const layout = await loadSfc("app/pages/project/[project]/settings.vue", {
+    const page = await loadSfc("app/pages/project/[project]/settings.vue", {
       modules: {
         "~/composables/useBingStatus": {
           useBingStatus: () => ({ data: vue.ref(null) }),
@@ -306,6 +309,9 @@ describe("settings navigation", () => {
           searchPerformanceDot: () => null,
         },
         "~/composables/useProjectCapabilities": { useProjectCapabilities },
+        "~/composables/useAnalyticsAccess": {
+          useAnalyticsAccess: () => ({ visible: vue.ref(visible) }),
+        },
         "~/utils/project-syncs-state": { syncNavDot: () => null },
       },
       globals,
@@ -313,7 +319,7 @@ describe("settings navigation", () => {
     });
     const host = sfcVue.defineComponent({
       render: () =>
-        sfcVue.h(sfcVue.Suspense, null, { default: () => sfcVue.h(layout) }),
+        sfcVue.h(sfcVue.Suspense, null, { default: () => sfcVue.h(page) }),
     });
     const root = mount(
       host,
@@ -326,8 +332,15 @@ describe("settings navigation", () => {
       },
     );
     await settle();
-    return findAll(root, (node) => node.tag === "a").map(textOf);
+    return root;
   }
+  const entries = async (
+    role: ProjectRole | undefined,
+    options?: { visible?: boolean },
+  ) =>
+    findAll(await layout(role, options), (node) => node.tag === "a").map(
+      textOf,
+    );
 
   it("has Freigaben before Projekt for the owner", async () => {
     expect((await entries("owner")).slice(-3)).toEqual([
@@ -345,5 +358,23 @@ describe("settings navigation", () => {
 
   it.each(["editor", "viewer"] as const)("has none for %s", async (role) => {
     expect(await entries(role)).not.toContain("Freigaben");
+  });
+
+  it("has Analytics only where the analytics areas are shown", async () => {
+    expect(await entries("owner")).toContain("Analytics");
+    expect(await entries("owner", { visible: false })).not.toContain(
+      "Analytics",
+    );
+  });
+
+  it("says why a sign-in that was turned away connected nothing", async () => {
+    const said = "Analytics lässt sich im geschlossenen Test nicht verbinden.";
+    const turnedAway = await layout("owner", {
+      visible: false,
+      query: { ga: "disabled" },
+    });
+
+    expect(textOf(turnedAway)).toContain(said);
+    expect(textOf(await layout("owner"))).not.toContain(said);
   });
 });

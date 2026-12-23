@@ -67,6 +67,7 @@ import {
 import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import { insertEvent } from "#server/repositories/sync-event.repo";
 import { enqueueGaBackfill } from "#server/utils/ga-sync";
+import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import {
   notifyGaAuthExpired,
   tokenNotificationKey,
@@ -184,6 +185,10 @@ describeIntegration("analytics sources reached with a token", () => {
     await truncateAll();
     vi.clearAllMocks();
     userId = (await makeUser()).id;
+    // Open for everyone; the closed test is asked about on its own below.
+    await updateInstanceSettings(userId, {
+      "analytics.connectForEveryone": true,
+    });
     const project = await makeProject({
       userId,
       rootUrl: `https://${FAKE_SITE_HOST}`,
@@ -528,6 +533,55 @@ describeIntegration("analytics sources reached with a token", () => {
       });
       expect(rest.items).toHaveLength(1);
       expect(rest.nextCursor).toBeNull();
+    });
+
+    it("connects nothing for a tester while only admins may, and keeps what runs", async () => {
+      const server = serve();
+      const open = (value: boolean) =>
+        updateInstanceSettings(userId, {
+          "analytics.connectForEveryone": value,
+        });
+      const refused = { code: "analytics_connect_disabled" };
+      await open(false);
+
+      expect((await failureOf(createConnection())).data).toMatchObject(refused);
+      expect(server.requests).toHaveLength(0);
+      expect(await db.select().from(analyticsTokenConnections)).toEqual([]);
+
+      await open(true);
+      const created = await createConnection();
+      await open(false);
+      expect((await failureOf(connect(created.id))).data).toMatchObject(
+        refused,
+      );
+      expect(await db.select().from(projectAnalyticsSources)).toEqual([]);
+
+      await open(true);
+      await connect(created.id);
+      await sync("backfill");
+      await open(false);
+      const before = await db.select().from(analyticsTokenConnections);
+
+      const replaced = await failureOf(
+        replaceConnectionToken(userId, created.id, { token: TOKEN }),
+      );
+      expect(replaced.data).toMatchObject(refused);
+      expect(await db.select().from(analyticsTokenConnections)).toEqual(before);
+      expect(
+        await getAnalyticsConnectionStatus(userId, projectCuid),
+      ).toMatchObject({
+        status: "ok",
+        access: { visible: true, canConnect: false },
+      });
+      expect(await getAnalyticsSummary(userId, projectCuid)).toMatchObject({
+        access: { visible: true, canConnect: false },
+      });
+      await disconnectProjectAnalytics({
+        userId,
+        projectCuid,
+        deleteData: false,
+      });
+      expect(await storedDays()).toHaveLength(3);
     });
 
     it("keeps or deletes the stored days on disconnect", async () => {

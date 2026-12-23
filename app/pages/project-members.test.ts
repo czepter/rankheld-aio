@@ -531,7 +531,7 @@ describe("settings/members", () => {
       "Kosten für bezahlte Abrufe zählen ab jetzt auf Ben.",
     );
     expect(page.text()).toContain(
-      "Deine Verbindungen zu Google, Bing und Analytics werden gelöst.",
+      "Deine Verbindungen zu Datenquellen werden gelöst.",
     );
     await page.press("Eigentum übertragen");
     expect(writes(page.calls)).toEqual([

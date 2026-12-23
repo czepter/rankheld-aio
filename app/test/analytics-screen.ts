@@ -112,6 +112,7 @@ export async function mountScreen(
     children = [],
     components = {},
     modules = {},
+    access = { visible: true, canConnect: true, connected: true },
   }: {
     fetch: Fetch;
     props?: Record<string, unknown>;
@@ -122,14 +123,19 @@ export async function mountScreen(
     components?: Record<string, VueTypes.Component>;
     /** Further modules the screen imports, by the path it names. */
     modules?: Record<string, unknown>;
+    /** What the project list says about analytics. */
+    access?: { visible: boolean; canConnect: boolean; connected: boolean };
   },
 ) {
   const $fetch = vi.fn(fetch);
+  const navigateTo = vi.fn();
+  const refreshNuxtData = vi.fn(async () => {});
   const component = await loadSfc(path, {
     render: true,
     modules: {
       "~/utils/analytics-ui": analyticsUi,
       "~~/shared/utils/rh-delta": rhDelta,
+      "~/composables/useProjectData": { PROJECTS_DATA_KEY: "projects" },
       ...modules,
     },
     globals: {
@@ -140,6 +146,14 @@ export async function mountScreen(
       onMounted: vue.onMounted,
       onBeforeUnmount: vue.onBeforeUnmount,
       definePageMeta: () => {},
+      navigateTo,
+      refreshNuxtData,
+      useAnalyticsAccess: () => ({
+        ready: Promise.resolve(),
+        visible: vue.computed(() => access.visible),
+        canConnect: vue.computed(() => access.canConnect),
+        connected: vue.computed(() => access.connected),
+      }),
       useI18n: () => ({ t: germanT, locale: vue.ref("de") }),
       useRoute: () => ({ params: { project: "p1" }, query }),
       useRouter: () => ({ replace: vi.fn() }),
@@ -199,6 +213,8 @@ export async function mountScreen(
   const buttons = () => findAll(root, (n) => n.tag === "button");
   return {
     fetch: $fetch,
+    navigateTo,
+    refreshNuxtData,
     text: () => textOf(root),
     has: (tag: string) => findAll(root, (n) => n.tag === tag).length > 0,
     button: (label: string) => buttons().find((n) => textOf(n) === label),

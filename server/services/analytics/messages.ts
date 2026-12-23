@@ -5,6 +5,10 @@
  * product name of the source, `{host}` a redirect target.
  */
 export const ANALYTICS_MESSAGES = {
+  connectDisabled: {
+    en: "Analytics cannot be connected during the closed test",
+    de: "Analytics lässt sich im geschlossenen Test nicht verbinden",
+  },
   quotaExceeded: {
     en: "Analytics quota reached, please try again later",
     de: "Analytics-Kontingent erreicht, bitte später erneut",

@@ -7,6 +7,10 @@ import * as teamRepo from "#server/repositories/team.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import * as userRepo from "#server/repositories/user.repo";
+import {
+  listAnalyticsAccess,
+  type AnalyticsAccess,
+} from "#server/services/analytics/connect-access";
 import { getProjectSyncStatuses } from "#server/services/projects/sync-status";
 import { isTeamsEnabled } from "#server/services/teams/gate";
 import { subtractDaysIso } from "#server/utils/date-window";
@@ -81,6 +85,8 @@ export type ProjectListItem = {
   latestSyncAt: Date | null;
   signals: ProjectSignals | null;
   card: ProjectCardStats;
+  /** Whether the analytics areas are drawn, and what they offer (RANKH-111). */
+  analytics: AnalyticsAccess;
   /**
    * The caller's role, the owner's name and the team, while `teams.enabled` is on. Null
    * while it is off: the list then answers as if project members did not exist.
@@ -219,6 +225,8 @@ export async function listProjectsForUser(
     });
   }
 
+  const analyticsByProject = await listAnalyticsAccess(userId, projectIds);
+
   const teamsEnabled = await isTeamsEnabled();
   const ownTeams = new Map(
     (teamsEnabled ? await teamRepo.listForUser(userId) : []).map(({ team }) => [
@@ -266,6 +274,7 @@ export async function listProjectsForUser(
       latestSyncAt: syncStatuses.get(project.id)?.latestSyncAt ?? null,
       signals: signalsByProject.get(project.id) ?? null,
       card: cardOf(project.id),
+      analytics: analyticsByProject.get(project.id)!,
       team: ownerNames && {
         role: project.role,
         ownerName: ownerNames.get(project.userId) ?? "",

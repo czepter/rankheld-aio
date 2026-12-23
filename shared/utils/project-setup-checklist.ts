@@ -66,7 +66,8 @@ export type SetupProgress = {
   dismissalStale: boolean;
   /** State of optional connections; added by the service, not derived here. */
   gates?: {
-    analytics: "ok" | "missing" | "reauth";
+    /** Left out where the analytics areas are not shown to the caller. */
+    analytics?: "ok" | "missing" | "reauth";
   };
 };
 

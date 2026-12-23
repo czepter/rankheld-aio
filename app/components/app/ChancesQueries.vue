@@ -175,8 +175,15 @@ const gridColumns =
       class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-amber-bg px-4 py-3 text-sm text-fg"
       role="status"
     >
-      <p class="min-w-0 flex-1 font-medium">{{ $t("chances.reauth.title") }}</p>
+      <p class="min-w-0 flex-1 font-medium">
+        {{
+          data.analytics.canConnect
+            ? $t("chances.reauth.title")
+            : $t("chances.reauth.expired")
+        }}
+      </p>
       <AppCapabilityGate
+        v-if="data.analytics.canConnect"
         capability="google.connect"
         :label="$t('chances.reauth.action')"
       >
@@ -216,7 +223,9 @@ const gridColumns =
       <div class="flex flex-wrap items-center gap-3 md:ml-auto">
         <AppCapabilityGate
           v-if="
-            data?.analytics.status === 'missing' && data.analytics.configured
+            data?.analytics.status === 'missing' &&
+            data.analytics.configured &&
+            data.analytics.canConnect
           "
           capability="google.connect"
         >

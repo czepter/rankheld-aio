@@ -46,6 +46,17 @@ export async function findByProjectId(
   return rows[0] ?? null;
 }
 
+/** The sources of the given projects, at most one each. */
+export async function findByProjectIds(
+  projectIds: number[],
+): Promise<AnalyticsSourceRow[]> {
+  if (projectIds.length === 0) return [];
+  return db
+    .select()
+    .from(projectAnalyticsSources)
+    .where(inArray(projectAnalyticsSources.projectId, projectIds));
+}
+
 /** The source with its connection (both null after a disconnect). */
 export async function findByProjectIdWithConnection(projectId: number) {
   const property = await db.query.projectAnalyticsSources.findFirst({
@@ -189,6 +200,7 @@ export type AnalyticsAuthExpiredContextRow = {
   projectName: string;
   provider: AnalyticsSourceRow["provider"];
   propertyName: string;
+  ownerId: string;
   ownerEmail: string;
   ownerName: string;
   ownerLocale: string | null;
@@ -213,6 +225,7 @@ export async function findAuthExpiredNotificationContext(
       projectName: projects.name,
       provider: projectAnalyticsSources.provider,
       propertyName: projectAnalyticsSources.siteName,
+      ownerId: user.id,
       ownerEmail: user.email,
       ownerName: user.name,
       ownerLocale: user.locale,

@@ -4,6 +4,7 @@ import type {
   AnalyticsStatus,
   ProviderInfo,
 } from "~/utils/analytics-types";
+import { PROJECTS_DATA_KEY } from "~/composables/useProjectData";
 import { apiError, daysBetween, formatDate } from "~/utils/analytics-ui";
 import type { AnalyticsProviderId } from "~~/shared/utils/analytics-sources";
 
@@ -13,6 +14,7 @@ definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
 const { t, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
+const localePath = useLocalePath();
 const projectId = route.params.project as string;
 const base = `/api/projects/${encodeURIComponent(projectId)}`;
 const headers = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
@@ -35,6 +37,25 @@ const { data, error, pending, refresh } = await useAsyncData(
 const shown = shallowRef(data.value);
 watch(data, (value) => {
   if (value) shown.value = value;
+});
+
+const hidden = computed(() => shown.value?.status.access.visible === false);
+const canConnect = computed(
+  () => shown.value?.status.access.canConnect ?? false,
+);
+/* Nothing to do and nothing to read: on to the Search Console settings, with
+   the sign-in's answer if there is one. */
+const leave = () =>
+  navigateTo(
+    {
+      path: localePath(`/project/${projectId}/settings/search-console`),
+      query: typeof route.query.ga === "string" ? { ga: route.query.ga } : {},
+    },
+    { replace: true },
+  );
+if (hidden.value) await leave();
+watch(hidden, (value) => {
+  if (value) void leave();
 });
 
 const property = computed(() => shown.value?.status.property ?? null);
@@ -91,6 +112,12 @@ async function onConnected() {
   await refresh();
 }
 
+/* Disconnecting can take the analytics areas away: the navigation reads the
+   project list. */
+async function refreshAccess() {
+  await Promise.all([refresh(), refreshNuxtData(PROJECTS_DATA_KEY)]);
+}
+
 const deleting = ref(false);
 const deleteError = ref("");
 async function deleteStored() {
@@ -101,7 +128,7 @@ async function deleteStored() {
       method: "DELETE",
       body: { deleteData: true },
     });
-    await refresh();
+    await refreshAccess();
   } catch (failure) {
     deleteError.value =
       apiError(failure).messages?.de ?? t("analyticsUi.disconnect.failed");
@@ -112,7 +139,8 @@ async function deleteStored() {
 </script>
 
 <template>
-  <p v-if="!shown && pending" class="text-sm text-fg-2">
+  <p v-if="hidden" />
+  <p v-else-if="!shown && pending" class="text-sm text-fg-2">
     {{ t("analyticsUi.common.loading") }}
   </p>
   <div v-else class="space-y-6">
@@ -129,7 +157,7 @@ async function deleteStored() {
       :key="property!.cuid"
       :project-id="projectId"
       :status="shown.status"
-      @refresh="refresh()"
+      @refresh="refreshAccess()"
       @setup="openSetup"
     />
     <template v-else-if="shown">
@@ -162,6 +190,7 @@ async function deleteStored() {
         </p>
         <div class="mt-4 flex flex-wrap gap-2">
           <AppCapabilityGate
+            v-if="canConnect"
             capability="google.connect"
             :label="t('analyticsUi.connected.reconnect')"
           >
@@ -183,7 +212,7 @@ async function deleteStored() {
       </RhCard>
 
       <AppCapabilityGate
-        v-if="showSetup || googleConnectionId || googleProblem"
+        v-if="canConnect && (showSetup || googleConnectionId || googleProblem)"
         capability="google.connect"
         :label="t('analyticsUi.common.connect')"
       >

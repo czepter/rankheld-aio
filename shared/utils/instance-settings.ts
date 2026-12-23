@@ -58,6 +58,11 @@ export const INSTANCE_SETTINGS = {
    * or invalid value keeps registration closed.
    */
   "registration.inviteOnly": { schema: z.boolean(), default: true },
+  /**
+   * Whether every user may connect an analytics source (RANKH-111). Off: only
+   * instance admins. A missing or invalid value means closed.
+   */
+  "analytics.connectForEveryone": { schema: z.boolean(), default: false },
 } as const;
 
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;

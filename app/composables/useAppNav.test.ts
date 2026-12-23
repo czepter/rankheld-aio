@@ -41,6 +41,8 @@ type Scenario = {
   mode?: "keys" | "real";
   /** A Bing site is connected to the project. */
   bing?: boolean;
+  /** The analytics areas are hidden from this user. */
+  noAnalytics?: boolean;
 };
 
 /**
@@ -74,6 +76,10 @@ function setup(scenario: Scenario) {
   vi.stubGlobal("useI18n", () => ({ t, locale }));
   vi.stubGlobal("useBingStatus", () => ({
     connected: ref(!!scenario.bing),
+  }));
+
+  vi.stubGlobal("useAnalyticsAccess", () => ({
+    visible: ref(!scenario.noAnalytics),
   }));
 
   const nav = useAppNav();
@@ -266,6 +272,23 @@ describe("useAppNav German output", () => {
     const user = setup({ path: "/account", mode: "real" }).nav;
     expect(user.adminNav.value).toBeNull();
     expect(user.inProject.value).toBe(false);
+  });
+});
+
+describe("useAppNav analytics entry", () => {
+  const links = (noAnalytics: boolean) =>
+    setup({
+      path: "/project/p",
+      project: "p",
+      mode: "real",
+      noAnalytics,
+    }).nav.projectNav.value.flatMap((entry) =>
+      entry.kind === "link" ? [entry.to] : [],
+    );
+
+  it("is there only while the areas are shown", () => {
+    expect(links(false)).toContain("/project/p/analytics");
+    expect(links(true)).not.toContain("/project/p/analytics");
   });
 });
 

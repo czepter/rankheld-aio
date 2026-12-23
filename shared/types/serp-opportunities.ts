@@ -68,6 +68,8 @@ export type SerpOpportunitiesResponse = {
   analytics: {
     status: "ok" | "missing" | "reauth";
     configured: boolean;
+    /** The caller may connect a source (RANKH-111). */
+    canConnect: boolean;
   };
 };
 

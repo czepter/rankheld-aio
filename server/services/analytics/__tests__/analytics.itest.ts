@@ -28,6 +28,7 @@ import {
 } from "#server/services/analytics/jobs";
 import { enqueueGaBackfill } from "#server/utils/ga-sync";
 import { getAnalyticsGate } from "#server/services/analytics/gate";
+import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import {
   getAnalyticsSummary,
   getPageAnalytics,
@@ -222,6 +223,10 @@ describeIntegration("Google Analytics 4 backend", () => {
     await truncateAll();
     const user = await makeUser();
     userId = user.id;
+    // Open for everyone; the closed test is asked about on its own below.
+    await updateInstanceSettings(userId, {
+      "analytics.connectForEveryone": true,
+    });
     const project = await makeProject({ userId });
     projectId = project.id;
     projectCuid = project.cuid;
@@ -536,6 +541,58 @@ describeIntegration("Google Analytics 4 backend", () => {
         propertyId: "123456",
       }),
     ).rejects.toBeInstanceOf(ServiceError);
+  });
+
+  it("connects nothing for a tester while only admins may, and keeps what runs", async () => {
+    const fake = fakeTransport();
+    __setGaTransportFactoryForTests(async () => fake.transport);
+    await updateInstanceSettings(userId, {
+      "analytics.connectForEveryone": false,
+    });
+    const refused = {
+      statusCode: 403,
+      data: { code: "analytics_connect_disabled" },
+    };
+
+    // A state issued before the switch was turned off stores nothing.
+    await expect(
+      completeGaOauth(userId, "state", "code", "a@b.c"),
+    ).rejects.toMatchObject(refused);
+    expect(await connectionIds()).toEqual([connectionId]);
+
+    const other = await makeProject({ userId });
+    await expect(
+      connectAnalyticsSource(userId, other.cuid, {
+        gaConnectionId: connectionId,
+        propertyId: "123456",
+      }),
+    ).rejects.toMatchObject(refused);
+    expect(
+      await db
+        .select()
+        .from(projectAnalyticsSources)
+        .where(eq(projectAnalyticsSources.projectId, other.id)),
+    ).toEqual([]);
+
+    // "Erneut abrufen" of the connected source goes on.
+    await connectAnalyticsSource(userId, projectCuid, {
+      gaConnectionId: connectionId,
+      propertyId: "123456",
+      reconnect: true,
+    });
+
+    await disconnectProjectAnalytics({
+      userId,
+      projectCuid,
+      deleteData: false,
+    });
+    await expect(
+      connectAnalyticsSource(userId, projectCuid, {
+        gaConnectionId: connectionId,
+        propertyId: "123456",
+        reconnect: true,
+      }),
+    ).rejects.toMatchObject(refused);
   });
 
   async function addConnection(ownerId = userId, createdAt: Date = new Date()) {

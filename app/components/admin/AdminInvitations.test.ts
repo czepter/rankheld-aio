@@ -16,6 +16,7 @@ import { uiKit } from "../../test/ui-kit";
 import { parseBudgetInput } from "../../utils/account-tracking";
 import { apiError } from "../../utils/analytics-ui";
 import * as tracking from "../../../shared/utils/account-tracking";
+import * as instanceSettings from "../../../shared/utils/instance-settings";
 import * as quota from "../../../shared/utils/measurement-quota";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -38,30 +39,38 @@ async function render(
 ) {
   const toast = { success: vi.fn(), error: vi.fn() };
   const copied = vi.fn(async (_text: string) => {});
-  const component = await loadSfc(`app/components/admin/${file}.vue`, {
-    modules: {
-      "~/utils/account-tracking": { parseBudgetInput },
-      "~/utils/analytics-ui": { apiError },
-      "~/utils/copy-to-clipboard": { copyTextToClipboard: copied },
-      "~~/shared/utils/account-tracking": tracking,
-      "~~/shared/utils/measurement-quota": quota,
-    },
-    globals: {
-      ref: sfcVue.ref,
-      watch: sfcVue.watch,
-      useId: () => "id",
-      useI18n: () => ({ t: germanT, locale: vue.ref("de") }),
-      useNuxtApp: () => ({ $toast: toast }),
-      useLocalePath: () => (to: string) => to,
-      useAsyncData: async (_key: string, handler: () => Promise<unknown>) => ({
-        data: sfcVue.ref(await handler()),
-        error: sfcVue.ref(null),
-        refresh: vi.fn(),
-      }),
-      $fetch,
-    },
-    render: true,
-  });
+  const load = (name: string) =>
+    loadSfc(`app/components/admin/${name}.vue`, {
+      modules: {
+        "~/utils/account-tracking": { parseBudgetInput },
+        "~/utils/analytics-ui": { apiError },
+        "~/utils/copy-to-clipboard": { copyTextToClipboard: copied },
+        "~~/shared/utils/account-tracking": tracking,
+        "~~/shared/utils/measurement-quota": quota,
+        "~~/shared/utils/instance-settings": instanceSettings,
+      },
+      globals: {
+        ref: sfcVue.ref,
+        watch: sfcVue.watch,
+        useId: () => "id",
+        useI18n: () => ({ t: germanT, locale: vue.ref("de") }),
+        useNuxtApp: () => ({ $toast: toast }),
+        useLocalePath: () => (to: string) => to,
+        useAsyncData: async (
+          _key: string,
+          handler: () => Promise<unknown>,
+        ) => ({
+          data: sfcVue.ref(await handler()),
+          error: sfcVue.ref(null),
+          refresh: vi.fn(),
+        }),
+        $fetch,
+      },
+      render: true,
+    });
+  const component = await load(file);
+  /* The generic switch the invite-only one is built on. */
+  const settingSwitch = await load("AdminSettingSwitch");
   const root = mount(
     {
       render: () =>
@@ -73,6 +82,7 @@ async function render(
     (app) => {
       uiKit(app);
       app.config.warnHandler = () => {};
+      app.component("AdminSettingSwitch", settingSwitch);
       app.component("Button", box("button"));
       app.component("Input", {
         props: { modelValue: { type: String, default: "" } },
@@ -269,6 +279,43 @@ describe("the switch", () => {
     broken = true;
     await flip();
     expect(control().props.checked).toBe(false);
+    expect(page.toast.error).toHaveBeenCalled();
+  });
+});
+
+describe("the analytics switch", () => {
+  const setting = {
+    settingKey: "analytics.connectForEveryone",
+    label: "Alle Nutzer dürfen Analytics verbinden",
+  };
+
+  it("starts off, saves its key and goes back when that fails", async () => {
+    let broken = false;
+    const $fetch = vi.fn(
+      async (_url: string, options?: { method?: string }) => {
+        if (options?.method === "PATCH" && broken) throw new Error("no");
+        return { values: { "analytics.connectForEveryone": false } };
+      },
+    );
+    const page = await render("AdminSettingSwitch", setting, $fetch);
+    const control = () => page.all("switch")[0]!;
+    const flip = async () => {
+      (control().props.onClick as () => void)();
+      await settle();
+    };
+
+    expect(page.text()).toContain(setting.label);
+    expect(control().props.checked).toBe(false);
+    await flip();
+    expect($fetch).toHaveBeenLastCalledWith("/api/admin/settings", {
+      method: "PATCH",
+      body: { "analytics.connectForEveryone": true },
+    });
+    expect(control().props.checked).toBe(true);
+
+    broken = true;
+    await flip();
+    expect(control().props.checked).toBe(true);
     expect(page.toast.error).toHaveBeenCalled();
   });
 });
