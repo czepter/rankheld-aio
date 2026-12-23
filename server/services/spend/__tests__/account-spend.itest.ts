@@ -763,13 +763,26 @@ describeIntegration("account spend cap: what is shown", () => {
         state: "ok",
         accountFreeUsedUp: { resumesOn: "2026-08-01" },
       });
-      expect(
-        (await getAccountCostOverview(owner.id)).accountSpend,
-      ).toMatchObject({
+      const shown = async () =>
+        (await getAccountCostOverview(owner.id)).accountSpend;
+      const state = { freeUsedUp: true, resumesOn: "2026-08-01" };
+      // The harness lets owners see amounts; the instance default hides them.
+      expect(await shown()).toEqual({
+        ...state,
+        limitUsd: 1,
+        spentUsd: round(1 - DAILY_REST),
+        plannedUsd: round(DAILY_REST),
+        freeUsd: 0,
+      });
+      await updateInstanceSettings(ADMIN_ID, {
+        "spend.ownersSeeAmounts": false,
+      });
+      expect(await shown()).toEqual({
+        ...state,
         limitUsd: null,
         spentUsd: null,
-        freeUsedUp: true,
-        resumesOn: "2026-08-01",
+        plannedUsd: null,
+        freeUsd: null,
       });
     });
   });
