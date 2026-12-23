@@ -157,6 +157,7 @@ const TABLES = [
   // named so a limit, reservation or withheld day never survives into another
   // test. instance_settings has no foreign key to a truncated root.
   "instance_settings",
+  "account_quotas",
   "project_spend_limits",
   "spend_reservations",
   "spend_skips",

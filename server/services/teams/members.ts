@@ -1,3 +1,4 @@
+import { withOwnerBudgetLocks } from "#server/repositories/budget-lock.repo";
 import * as memberRepo from "#server/repositories/project-member.repo";
 import * as removalRepo from "#server/repositories/project-member-removal.repo";
 import * as projectRepo from "#server/repositories/project.repo";
@@ -8,6 +9,7 @@ import * as userRepo from "#server/repositories/user.repo";
 import { ServiceError } from "#server/services/errors";
 import { publishMembershipRevoked } from "#server/services/events/project-events";
 import { requireProjectAccess } from "#server/services/projects/access";
+import { assertTransferredProjectFits } from "#server/services/serp/measurement-quota";
 
 import { assertTeamsEnabled } from "./gate";
 
@@ -255,12 +257,25 @@ export async function transferProject(
     "project.delete",
   );
   const member = await findMemberOrThrow(project, memberCuid);
-  const result = await transferRepo.transferOwnership({
-    projectId: project.id,
-    fromUserId: project.userId,
-    toUserId: member.userId,
-    now: (deps.now ?? (() => new Date()))(),
-  });
+  // Under both owners' locks, and in one transaction with the quota check, so
+  // no tracking write of the recipient slips in between.
+  const result = await withOwnerBudgetLocks(
+    [project.userId, member.userId],
+    async () => {
+      const transfer = await transferRepo.transferOwnership({
+        projectId: project.id,
+        fromUserId: project.userId,
+        toUserId: member.userId,
+        now: (deps.now ?? (() => new Date()))(),
+      });
+      // Checked after the move so that a gone member or a new owner answer as
+      // such; a refusal rolls the move back.
+      if (transfer.transferred) {
+        await assertTransferredProjectFits(project.id, member.userId);
+      }
+      return transfer;
+    },
+  );
   if (!result.transferred) {
     throw result.reason === "owner_changed"
       ? new ServiceError(409, "The project has a new owner", {

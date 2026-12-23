@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { quotaErrorText } from "~/utils/quota-error";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 
 definePageMeta({
@@ -166,7 +167,8 @@ async function toggleTracked(row: TrackedKeywordRow) {
     });
     await refreshTracked();
   } catch (error) {
-    const message = error instanceof Error ? error.message : "";
+    const message =
+      quotaErrorText(error, t) ?? (error instanceof Error ? error.message : "");
     $toast.error(t("admin.dataforseo.toggleFailed"), { description: message });
   }
 }

@@ -549,6 +549,17 @@ export default {
       profile: {
         heading: "Profile",
       },
+      quota: {
+        heading: "Measurement quota",
+        hint: "Empty: unlimited",
+        used: "Planned: {used}",
+        invalid: "Enter a whole number from 0 to {max}.",
+        remove: "Remove quota",
+        saved: "Quota saved",
+        removed: "Quota removed",
+        saveFailed: "Quota not saved",
+        loadFailed: "The quota could not be loaded.",
+      },
       danger: {
         heading: "Dangerous actions",
       },
@@ -3759,6 +3770,15 @@ export default {
     loading: "Loading …",
     previous: "Previous",
     next: "Next",
+  },
+  quota: {
+    state: "{used} of {limit} measurements per week planned",
+    label: "Measurements per week",
+    planned: "{after} of {limit} planned",
+    notEnough:
+      "Not enough quota: {needed} measurement per week needed, {free} free. | Not enough quota: {needed} measurements per week needed, {free} free.",
+    transferExceeded:
+      "{name}'s measurement quota is too small for this property.",
   },
   cost: {
     budgetOver: "The forecast is above your planned budget.",

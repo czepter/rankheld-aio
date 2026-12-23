@@ -553,6 +553,17 @@ export default {
       profile: {
         heading: "Profil",
       },
+      quota: {
+        heading: "Messkontingent",
+        hint: "Leer: unbegrenzt",
+        used: "Verplant: {used}",
+        invalid: "Ganze Zahl von 0 bis {max} eingeben.",
+        remove: "Kontingent entfernen",
+        saved: "Kontingent gespeichert",
+        removed: "Kontingent entfernt",
+        saveFailed: "Kontingent nicht gespeichert",
+        loadFailed: "Das Kontingent konnte nicht geladen werden.",
+      },
       danger: {
         heading: "Gefährliche Aktionen",
       },
@@ -3789,6 +3800,15 @@ export default {
     loading: "Lädt …",
     previous: "Zurück",
     next: "Weiter",
+  },
+  quota: {
+    state: "{used} von {limit} Messungen pro Woche verplant",
+    label: "Messungen pro Woche",
+    planned: "{after} von {limit} verplant",
+    notEnough:
+      "Das Kontingent reicht nicht: {needed} Messung pro Woche nötig, {free} frei. | Das Kontingent reicht nicht: {needed} Messungen pro Woche nötig, {free} frei.",
+    transferExceeded:
+      "Das Messkontingent von {name} reicht für diese Property nicht.",
   },
   cost: {
     budgetOver: "Die Prognose liegt über deinem geplanten Budget.",

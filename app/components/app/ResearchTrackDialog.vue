@@ -209,6 +209,7 @@ const frequencies = computed(() =>
         :verb="$t('research.keywords.track.verb')"
         :rows="rows"
         :budget-exceeded="quote?.budget?.exceeds"
+        :quota="quote?.quota"
         up-to
       />
     </DialogContent>

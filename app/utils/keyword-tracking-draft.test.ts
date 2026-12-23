@@ -42,6 +42,7 @@ const estimate = (matched = 1): BulkCostEstimate => ({
   byFrequency: { low: range(0), medium: range(0), high: range(0) },
   byFrequencyAll: { low: range(0.01), medium: range(0.02), high: range(0.05) },
   reactivate: range(0),
+  quota: null,
 });
 
 describe("trackingUrlKey / pageIdForUrl", () => {

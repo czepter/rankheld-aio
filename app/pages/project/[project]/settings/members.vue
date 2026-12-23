@@ -6,6 +6,7 @@ import {
   useProjectList,
 } from "~/composables/useProjectData";
 import { apiError } from "~/utils/analytics-ui";
+import { quotaErrorText } from "~/utils/quota-error";
 import { openInvitations, type Invitation, type Member } from "~/utils/members";
 import type { ProjectRole } from "~~/shared/utils/project-capabilities";
 
@@ -266,7 +267,10 @@ async function confirmTransfer() {
     heading.value?.focus();
   } catch (failure) {
     const { status } = apiError(failure);
-    if (status === 404 || status === 409 || status === 403) {
+    const quota = quotaErrorText(failure, t, nameOf(member));
+    if (quota) {
+      dialogError.value = quota;
+    } else if (status === 404 || status === 409 || status === 403) {
       transferring.value = null;
       $toast.error(t("members.transferDialog.changed"));
       await refreshAfterTransfer();

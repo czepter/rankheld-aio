@@ -87,7 +87,7 @@ export default defineEventHandler(
         const withBudget = await ownerAmountsVisible(session.user.id);
         return await withShownEstimate(
           session.user.id,
-          estimateAddKeywords(project, input, { withBudget }),
+          estimateAddKeywords(project, input, { withBudget, withQuota: true }),
         );
       }
 

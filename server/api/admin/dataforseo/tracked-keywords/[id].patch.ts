@@ -1,4 +1,5 @@
 import { updateTrackedKeywordActive } from "~~/server/services/serp/keyword-units";
+import { handleServiceError } from "~~/server/utils/service-error-http";
 import { requireAdmin } from "~~/server/utils/require-admin";
 
 export default defineEventHandler(async (event) => {
@@ -12,8 +13,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: "active must be boolean" });
   }
 
-  const result = await updateTrackedKeywordActive(id, body.active);
-  if (!result) throw createError({ statusCode: 404 });
+  try {
+    const result = await updateTrackedKeywordActive(id, body.active);
+    if (!result) throw createError({ statusCode: 404 });
 
-  return { ok: true };
+    return { ok: true };
+  } catch (error) {
+    handleServiceError(error);
+  }
 });

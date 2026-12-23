@@ -366,6 +366,12 @@ const moverPath = (id: string) =>
       :title="t('serp.rankings.emptyStateTitle')"
       :description="t('serp.rankings.empty')"
     />
+    <!-- The quota counts every project of the owner, so it shows here too. -->
+    <AppProjectQuotaLine
+      v-if="nothingTracked"
+      class="mt-4 text-[13px]"
+      :project-id="projectId"
+    />
 
     <template v-else>
       <RhKpiStrip class="mt-[30px]" :kpis="kpis" />
