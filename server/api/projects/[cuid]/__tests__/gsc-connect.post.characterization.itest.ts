@@ -12,6 +12,7 @@ import { db } from "#server/db";
 import {
   gscConnections,
   projectGscProperties,
+  syncJobs,
 } from "#server/db/schema.postgres";
 import {
   callEndpoint,
@@ -194,6 +195,45 @@ describeIntegration(
           backfillMonths: 6,
           lastSyncStatus: "queued",
         });
+      });
+    });
+
+    it("writes one queued sync_jobs row per level on a first connect", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser({ id: "connect-user-jobs" });
+        const project = await makeProject({
+          userId: user.id,
+          cuid: "connect-project-jobs",
+        });
+        const connection = await makeConnection(user.id);
+        await mockSession(user.id);
+
+        const result = await callEndpoint<{ gscPropertyId: number }>(handler, {
+          params: { cuid: project.cuid },
+          body: {
+            gscConnectionId: connection.id,
+            propertyUrl: "sc-domain:example.com",
+            propertyType: "domain",
+            backfillMonths: 6,
+          },
+        });
+
+        const jobs = await db
+          .select()
+          .from(syncJobs)
+          .where(eq(syncJobs.projectGscPropertyId, result.gscPropertyId));
+        expect(jobs.map((job) => job.kind).sort()).toEqual(
+          [
+            "gsc-backfill:daily",
+            "gsc-backfill:daily_country",
+            "gsc-backfill:daily_page",
+            "gsc-backfill:daily_page_country",
+            "gsc-backfill:daily_query",
+            "gsc-backfill:daily_query_country",
+            "gsc-backfill:daily_query_page",
+          ].sort(),
+        );
+        expect(jobs.every((job) => job.status === "queued")).toBe(true);
       });
     });
 
