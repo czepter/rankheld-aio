@@ -4696,3 +4696,47 @@ export const accountQuotas = pgTable(
     ),
   }),
 );
+
+/**
+ * An invitation to create an account (ADR-014). `claimedAt` is the lease of a
+ * running sign-up and the fence against one that took too long.
+ */
+export const accountInvitations = pgTable(
+  "account_invitations",
+  {
+    ...idColumns("account_invitations"),
+    tokenSha256: text("token_sha256")
+      .notNull()
+      .unique("account_invitations_token_sha256_unique"),
+    note: text("note").notNull(),
+    weeklyMeasurements: integer("weekly_measurements").notNull().default(70),
+    monthlySpendUsd: numeric("monthly_spend_usd", {
+      precision: 12,
+      scale: 2,
+      mode: "number",
+    })
+      .notNull()
+      .default(1),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    usedBy: text("used_by").references(() => user.id, { onDelete: "set null" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    weeklyMeasurementsCheck: check(
+      "account_invitations_weekly_measurements_check",
+      sql`${table.weeklyMeasurements} >= 0`,
+    ),
+    monthlySpendCheck: check(
+      "account_invitations_monthly_spend_usd_check",
+      sql`${table.monthlySpendUsd} >= 0`,
+    ),
+  }),
+);

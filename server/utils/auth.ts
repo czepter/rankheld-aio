@@ -10,6 +10,7 @@ import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 
 import {
+  afterSignUpCommit,
   assertUserNotBanned,
   authDatabase,
   promoteFirstUserToAdmin,
@@ -17,6 +18,12 @@ import {
 
 import { sendEmail } from "../emails/send";
 import { buildTrustedOrigins } from "./auth-origins";
+import {
+  afterSignUp,
+  beforeAccountCreate,
+  beforeSignUp,
+  beforeUserCreate,
+} from "./auth-registration";
 import { componentLogger } from "#server/infra/logger";
 
 const log = componentLogger("auth");
@@ -86,12 +93,15 @@ export const auth = betterAuth({
       // Confirms Better Auth actually invoked the hook (it does not on sign-in
       // unless `sendOnSignIn` is set — the original "no mail" bug).
       log.debug({ email: data.user.email }, "sendVerificationEmail hook fired");
-      await sendEmail({
-        template: "VerifyEmail",
-        to: data.user.email,
-        locale: data.user.locale ?? "en",
-        props: { name: data.user.name, link: data.url, expiresInHours: 24 },
-      });
+      /* Sign-up runs in a transaction; SMTP must not hold it open. */
+      await afterSignUpCommit(() =>
+        sendEmail({
+          template: "VerifyEmail",
+          to: data.user.email,
+          locale: data.user.locale ?? "en",
+          props: { name: data.user.name, link: data.url, expiresInHours: 24 },
+        }),
+      );
     },
   },
 
@@ -142,9 +152,13 @@ export const auth = betterAuth({
     },
   },
 
+  hooks: { before: beforeSignUp, after: afterSignUp },
+
   databaseHooks: {
+    account: { create: { before: beforeAccountCreate } },
     user: {
       create: {
+        before: beforeUserCreate,
         after: async (createdUser: { id: string }) => {
           await promoteFirstUserToAdmin(createdUser.id);
         },

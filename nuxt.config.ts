@@ -231,6 +231,9 @@ export default defineNuxtConfig({
     public: {
       betterAuthUrl: "",
       visualPrototypeBypass: false,
+      // NUXT_PUBLIC_LEGAL_IMPRINT_URL / NUXT_PUBLIC_LEGAL_PRIVACY_URL
+      legalImprintUrl: "",
+      legalPrivacyUrl: "",
     },
   },
 

@@ -158,6 +158,7 @@ const TABLES = [
   // test. instance_settings has no foreign key to a truncated root.
   "instance_settings",
   "account_quotas",
+  "account_invitations",
   "project_spend_limits",
   "spend_reservations",
   "spend_skips",
