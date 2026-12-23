@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
       lastSyncAt: project.latestSyncAt?.toISOString() ?? null,
       signals: project.signals,
       card: project.card,
-      /* `role`, `ownerName` and `ownerKey`, only while teams are on. */
+      /* `role`, `ownerName`, `ownerKey` and `team`, only while teams are on. */
       ...project.team,
     })),
   };

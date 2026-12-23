@@ -15,6 +15,13 @@ export type Member = {
   role: ProjectRole;
   joinedAt: string | null;
   isSelf: boolean;
+  /**
+   * The role of the person's own row in a property; null for the owner and for
+   * somebody who is there through the team alone. Not sent for team members.
+   */
+  directRole?: MemberRole | null;
+  /** Of a property's members: the person is in the property's team. */
+  viaTeam?: boolean;
 };
 
 export type Invitation = {

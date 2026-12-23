@@ -14,6 +14,7 @@
  * collects every file under a `__tests__` directory as a test file.
  */
 import type { Capability } from "~~/shared/utils/project-capabilities";
+import type { TeamCapability } from "~~/shared/utils/team-capabilities";
 
 /** A request that gets past the route's own validation to its project door. */
 export type RouteProbe = {
@@ -24,7 +25,9 @@ export type RouteProbe = {
 
 export type RouteAccess =
   | { capability: Capability }
-  /** No project in the path: the route lists or creates projects for a user. */
+  /** A route of one team (`requireTeamAccess`). */
+  | { capability: TeamCapability }
+  /** No project or team in the path: the route lists or creates them for a user. */
   | { capability: "none"; reason: string };
 
 export type RouteKey =
@@ -45,6 +48,7 @@ export function routeKeyFromFile(file: string): RouteKey {
 }
 
 const r = (capability: Capability): RouteAccess => ({ capability });
+const t = (capability: TeamCapability): RouteAccess => ({ capability });
 const none = (reason: string): RouteAccess => ({ capability: "none", reason });
 
 export const ROUTE_CAPABILITIES: Record<string, RouteAccess> = {
@@ -344,4 +348,22 @@ export const ROUTE_CAPABILITIES: Record<string, RouteAccess> = {
   "PUT /api/projects/:cuid/page-groups/:groupId": r("project.write"),
   "PUT /api/projects/:cuid/pages/:slug/target": r("project.write"),
   "PUT /api/projects/:cuid/website-check/checklist": r("project.write"),
+  "GET /api/teams": none(
+    "Lists the teams the caller owns or is in; no single team.",
+  ),
+  "POST /api/teams": none(
+    "Creates a team owned by the caller; there is no team to check yet.",
+  ),
+  "GET /api/teams/:teamCuid": t("team.read"),
+  "PATCH /api/teams/:teamCuid": t("team.manage"),
+  "DELETE /api/teams/:teamCuid": t("team.manage"),
+  "GET /api/teams/:teamCuid/members": t("team.read"),
+  "PATCH /api/teams/:teamCuid/members/:memberCuid": t("team.manage"),
+  "DELETE /api/teams/:teamCuid/members/:memberCuid": t("team.manage"),
+  "POST /api/teams/:teamCuid/leave": t("team.read"),
+  "GET /api/teams/:teamCuid/invitations": t("team.manage"),
+  "POST /api/teams/:teamCuid/invitations": t("team.manage"),
+  "DELETE /api/teams/:teamCuid/invitations/:invitationCuid": t("team.manage"),
+  "POST /api/teams/:teamCuid/properties": t("team.manage"),
+  "POST /api/teams/:teamCuid/properties/remove": t("team.manage"),
 };

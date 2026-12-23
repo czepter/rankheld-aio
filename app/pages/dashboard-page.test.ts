@@ -44,3 +44,13 @@ describe("usage on the properties page", () => {
     expect(page).not.toMatch(/await useAsyncData\(\s*"user-usage"/);
   });
 });
+
+describe("a chosen team", () => {
+  const page = read("dashboard.vue");
+
+  it("narrows the cards and the search to its properties", () => {
+    expect(page).toContain("inTeam(projects.value, team.value)");
+    expect(page).toContain("return listed.value;");
+    expect(page).toContain("listed.value.filter((project) =>");
+  });
+});

@@ -56,6 +56,11 @@ export type ProjectSummary = {
   ownerName?: string;
   /** Same value for the same owner within one list, sent with `role`. */
   ownerKey?: string;
+  /**
+   * The team the property is in, when the caller owns or is in that team. Sent
+   * with `role`.
+   */
+  team?: { cuid: string; name: string } | null;
 };
 
 export type QueryRow = {
