@@ -1,6 +1,10 @@
 import { getRequestIP } from "h3";
 
-import { findShareLink, getSharePayload } from "#server/services/share/resolve";
+import {
+  findShareLink,
+  getSharePayload,
+  shareFailureData,
+} from "#server/services/share/resolve";
 import { handleSecretUrlError } from "#server/utils/service-error-http";
 import { shareRetryAfterSeconds } from "#server/utils/share-rate-limit";
 
@@ -22,8 +26,9 @@ function tooMany(event: H3Event, seconds: number) {
 }
 
 /**
- * The one public route of share links: no session, no query parameters. The
- * token in the path is the credential; the link row decides what is shown.
+ * The one public route of share links: no session. The token in the path is the
+ * credential; the link row decides what is shown. The one query parameter,
+ * `area`, only picks among the areas a project link shares.
  *
  * The client address is read as the rest of the app reads it (nuxt-security's
  * limiter): the first `X-Forwarded-For` entry, which the reverse proxy sets,
@@ -37,6 +42,8 @@ export default defineEventHandler(async (event) => {
   setResponseHeader(event, "x-robots-tag", "noindex, nofollow");
   setResponseHeader(event, "referrer-policy", "no-referrer");
 
+  /* Set once the link is known and allowed: a failure after that carries it. */
+  let failure: ReturnType<typeof shareFailureData> = null;
   try {
     const ip = getRequestIP(event, { xForwardedFor: true });
     if (ip) {
@@ -50,8 +57,12 @@ export default defineEventHandler(async (event) => {
     const wait = await shareRetryAfterSeconds("link", link.link.cuid);
     if (wait !== null) return tooMany(event, wait);
 
-    return (await getSharePayload(link)) ?? notFound(event);
+    const { area } = getQuery(event);
+    const asked = typeof area === "string" ? area : undefined;
+    failure = shareFailureData(link, asked);
+    const payload = await getSharePayload(link, { area: asked });
+    return payload ?? notFound(event);
   } catch (error) {
-    handleSecretUrlError(error);
+    handleSecretUrlError(error, failure ?? undefined);
   }
 });

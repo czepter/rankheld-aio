@@ -1,3 +1,4 @@
+import type { Actor } from "#server/services/context";
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
@@ -65,7 +66,7 @@ export type ProjectQueriesResult = {
  * does not exist or is not owned by this user.
  */
 export async function getProjectQueries(
-  userId: string,
+  userId: Actor,
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
   options: { limit?: number } = {},

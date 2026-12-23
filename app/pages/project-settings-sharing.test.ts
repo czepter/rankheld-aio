@@ -7,7 +7,7 @@ import { useProjectCapabilities } from "../composables/useProjectCapabilities";
 import { useProjectList } from "../composables/useProjectData";
 import { germanT } from "../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../test/load-sfc";
-import { findAll, mount, settle, textOf } from "../test/mount";
+import { click, findAll, mount, settle, textOf } from "../test/mount";
 import { lockedReasonKey } from "../utils/locked-reason";
 import * as shareUtils from "../utils/share-links";
 import * as detailFormat from "../../shared/utils/detail-format";
@@ -19,6 +19,7 @@ afterEach(() => vi.unstubAllGlobals());
 const link = (over: Partial<ShareLink>): ShareLink => ({
   cuid: "a",
   view: "serp_keyword",
+  areas: null,
   targetLabel: "seo agentur",
   targetId: "k1",
   periodDays: 90,
@@ -100,6 +101,7 @@ async function mountPage(
       (
         globalThis as unknown as { useAsyncData: (key: string) => unknown }
       ).useAsyncData(...args),
+    useReturnFocus: () => {},
     computed: sfcVue.computed,
     ref: sfcVue.ref,
   };
@@ -147,6 +149,23 @@ async function mountPage(
         }),
       );
       app.component(
+        "AppShareDialog",
+        sfcVue.defineComponent({
+          props: { open: Boolean, view: { type: String, default: "" } },
+          emits: ["changed"],
+          setup:
+            (props, { emit }) =>
+            () =>
+              props.open
+                ? sfcVue.h(
+                    "button",
+                    { onClick: () => emit("changed") },
+                    `Erzeugen ${props.view}`,
+                  )
+                : null,
+        }),
+      );
+      app.component(
         "AppEmptyState",
         sfcVue.defineComponent({
           props: { title: { type: String, required: true } },
@@ -188,14 +207,15 @@ describe("settings/sharing", () => {
       "/project/p/serp-tracking/rankings/k1",
       "/project/p/serp-tracking/rankings/k1",
     ]);
-    expect(page.all("button")).toHaveLength(2);
+    /* "Projekt teilen" and one revoke per open link. */
+    expect(page.all("button")).toHaveLength(3);
     expect(page.text()).toContain("ohne Ablauf");
     expect(page.text()).toContain("noch nie");
   });
 
   it("revokes through the question and reads the list again", async () => {
     const page = await mountPage("owner");
-    const [first] = page.all("button");
+    const [, first] = page.all("button");
     expect(first!.props["aria-label"]).toContain("seo agentur");
     (first!.props.onClick as () => void)();
     await settle();
@@ -206,8 +226,40 @@ describe("settings/sharing", () => {
     expect(page.fetched()).toBe(2);
   });
 
+  it("names a project link with its areas", async () => {
+    const page = await mountPage("owner", () => [
+      link({
+        view: "project",
+        areas: ["search_performance", "serp_tracking", "onpage"],
+        targetId: null,
+        targetLabel: null,
+      }),
+    ]);
+    expect(textOf(page.all("th")[0]!)).toBe("Inhalt");
+    const [name] = page.all("a");
+    expect([textOf(name!), name!.props.href]).toEqual([
+      "Projekt",
+      "/project/p",
+    ]);
+    expect(page.text()).toContain(
+      "SERP Tracking, OnPage, Search Performance · Deutsch",
+    );
+  });
+
+  it("shares the project and reads the list again", async () => {
+    const page = await mountPage("owner", () => []);
+    const press = async (label: string) => {
+      click(page.root, label);
+      await settle();
+    };
+    await press("Projekt teilen");
+    await press("Erzeugen project");
+    expect(page.fetched()).toBe(2);
+  });
+
   it("has an empty state", async () => {
     const page = await mountPage(undefined, () => []);
+    expect(page.text()).toContain("Projekt teilen");
     expect(page.text()).toContain("Keine offenen Links");
     expect(page.all("table")).toHaveLength(0);
   });
@@ -224,6 +276,7 @@ describe("settings/sharing", () => {
     const page = await mountPage(role);
     expect(page.text()).toContain("Das kann nur der Besitzer.");
     expect(page.text()).not.toContain("seo agentur");
+    expect(page.text()).not.toContain("Projekt teilen");
   });
 });
 

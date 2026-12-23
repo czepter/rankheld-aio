@@ -136,7 +136,9 @@ export async function makeProjectMember(input: {
 /** A share link as the service would store it; `tokenSha256` stands in for the hash. */
 export async function makeProjectShareLink(input: {
   projectId: number;
-  view?: "serp_keyword" | "serp_group" | "serp_overview";
+  view?: "serp_keyword" | "serp_group" | "serp_overview" | "project";
+  /** All three for a project link unless named; null otherwise. */
+  areas?: ("search_performance" | "serp_tracking" | "onpage")[] | null;
   trackedKeywordId?: number | null;
   trackedKeywordGroupId?: number | null;
   periodDays?: 28 | 90 | 365;
@@ -153,6 +155,12 @@ export async function makeProjectShareLink(input: {
     .values({
       projectId: input.projectId,
       view: input.view ?? "serp_overview",
+      areas:
+        input.areas !== undefined
+          ? input.areas
+          : input.view === "project"
+            ? ["search_performance", "serp_tracking", "onpage"]
+            : null,
       trackedKeywordId: input.trackedKeywordId ?? null,
       trackedKeywordGroupId: input.trackedKeywordGroupId ?? null,
       periodDays: input.periodDays ?? 28,

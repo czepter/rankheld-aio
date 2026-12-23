@@ -73,10 +73,23 @@ export function handleServiceError(error: unknown): never {
  * Nitro as unhandled, which prints the URL to the console. As the cause of our
  * own 500 it goes to the request logger and the error tracker instead, which
  * both redact the path.
+ *
+ * `failureData` is sent as the `data` of a 5xx answer; a 4xx keeps its own.
  */
-export function handleSecretUrlError(error: unknown): never {
-  if (error instanceof ServiceError || error instanceof ProviderError) {
-    handleServiceError(error);
+export function handleSecretUrlError(
+  error: unknown,
+  failureData?: object,
+): never {
+  const known =
+    error instanceof ServiceError || error instanceof ProviderError
+      ? error
+      : null;
+  if (known && (!failureData || known.statusCode < 500)) {
+    handleServiceError(known);
   }
-  throw createError({ statusCode: 500, cause: error });
+  throw createError({
+    statusCode: known?.statusCode ?? 500,
+    data: failureData,
+    cause: error,
+  });
 }

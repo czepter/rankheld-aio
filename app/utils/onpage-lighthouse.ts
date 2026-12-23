@@ -5,6 +5,10 @@
  */
 import type { AuditRunDto } from "~~/shared/types/audit";
 import type { LighthouseDevice } from "~~/shared/types/lighthouse";
+import {
+  measuredRun,
+  performanceScore,
+} from "~~/shared/utils/audit-lighthouse-scores";
 import { formatCount } from "~~/shared/utils/detail-format";
 import { scoreRating, type LighthouseRating } from "~~/shared/utils/lighthouse";
 import {
@@ -17,7 +21,6 @@ import type { AuditLighthouseData } from "./audit-lighthouse";
 import {
   DASH,
   historyRuns,
-  performanceScore,
   previousWith,
   type HistoryChart,
 } from "./audit-overview";
@@ -27,6 +30,8 @@ type Translate = (
   key: string,
   params?: Record<string, string | number>,
 ) => string;
+
+export { measuredRun };
 
 export const SCORE_TILES = [
   "performance",
@@ -48,14 +53,6 @@ const scoreOf = (
   key === "performance"
     ? performanceScore(run, device)
     : (averagesOf(run, device)?.[key] ?? null);
-
-/** The newest run with a score on either device. */
-export const measuredRun = (runs: readonly AuditRunDto[]) =>
-  runs.find(
-    (run) =>
-      performanceScore(run, "mobile") !== null ||
-      performanceScore(run, "desktop") !== null,
-  ) ?? null;
 
 /** How far Lighthouse is with a run; null when nothing is waiting. */
 export function measureProgress(run: AuditRunDto | null) {

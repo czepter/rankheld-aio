@@ -31,3 +31,24 @@ export const ONPAGE_PROBLEM_MATCHERS = {
   sitemapNot2xx: (page: OnpageProblemPage) =>
     page.inSitemap === true && !answers2xx(page),
 };
+
+/** The problem types of the on-page overview, in the order that breaks a tie. */
+export const ONPAGE_PROBLEM_TYPE_KEYS = [
+  "notFound",
+  "clientError",
+  "serverError",
+  "cwvPoor",
+  "cwvNeedsImprovement",
+  "notInSitemap",
+] as const;
+
+/** The types that occur, largest first. */
+export const countOnpageProblems = <T extends OnpageProblemPage>(
+  list: readonly T[],
+) =>
+  ONPAGE_PROBLEM_TYPE_KEYS.map((key) => ({
+    key,
+    pages: list.filter(ONPAGE_PROBLEM_MATCHERS[key]),
+  }))
+    .filter((type) => type.pages.length > 0)
+    .sort((a, b) => b.pages.length - a.pages.length);

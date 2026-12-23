@@ -1,7 +1,14 @@
-<!-- A shared page: the mark, whose data it is and from when. No navigation,
-     no session and no link into the app. -->
+<!-- A shared page: the mark, whose data it is and from when. No session and no
+     link into the app; the tabs only switch between the shared areas. -->
 <script setup lang="ts">
-defineProps<{ domain?: string; period?: string }>();
+defineProps<{
+  domain?: string;
+  period?: string;
+  /** The shared areas of a project link; with fewer than two there is no bar. */
+  tabs?: { key: string; label: string; current: boolean }[];
+}>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -18,6 +25,36 @@ defineProps<{ domain?: string; period?: string }>();
         <span>{{ period }}</span>
       </p>
     </header>
+    <nav
+      v-if="tabs && tabs.length > 1"
+      class="overflow-x-auto border-b border-line bg-shell px-4 sm:px-8"
+      :aria-label="t('sharePage.areas')"
+    >
+      <ul class="flex w-max gap-5 sm:gap-6">
+        <li v-for="tab in tabs" :key="tab.key">
+          <!-- `custom`: the router's own aria-current ignores the query. -->
+          <NuxtLink
+            v-slot="{ href, navigate }"
+            :to="{ query: { area: tab.key } }"
+            custom
+          >
+            <a
+              :href="href ?? undefined"
+              :aria-current="tab.current ? 'page' : undefined"
+              class="block border-b-2 py-3 text-sm whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              :class="
+                tab.current
+                  ? 'border-blue font-medium text-fg'
+                  : 'border-transparent text-fg-2 hover:text-fg'
+              "
+              @click="navigate"
+            >
+              {{ tab.label }}
+            </a>
+          </NuxtLink>
+        </li>
+      </ul>
+    </nav>
     <main
       class="mx-auto max-w-[1080px] px-4 pt-6 pb-10 sm:px-6 sm:pt-8 sm:pb-14"
     >

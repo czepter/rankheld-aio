@@ -7,6 +7,7 @@ import * as keywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ServiceError } from "#server/services/errors";
 import { requireProjectAccess } from "#server/services/projects/access";
 import {
+  SHARE_AREAS,
   SHARE_ENDED_LIST_LIMIT,
   SHARE_OPEN_LINK_LIMIT,
 } from "~~/shared/types/share";
@@ -16,6 +17,7 @@ import type { ShareLinkWithTarget } from "#server/repositories/project-share-lin
 import type {
   CreateShareLinkRequest,
   CreateShareLinkResponse,
+  ShareArea,
   ShareLink,
   ShareLinkListResponse,
   ShareLinkStatus,
@@ -40,6 +42,7 @@ function toShareLink(row: ShareLinkWithTarget, now: Date): ShareLink {
   return {
     cuid: link.cuid,
     view: link.view,
+    areas: link.areas,
     targetLabel: row.keyword ?? row.groupName,
     targetId: row.keywordCuid ?? row.groupCuid,
     periodDays: link.periodDays,
@@ -69,6 +72,22 @@ export async function listShareLinks(
   return { links: [...open, ...ended].map((row) => toShareLink(row, now)) };
 }
 
+/** The areas of a new link in tab order; only a project link has any. */
+function resolveAreas(input: CreateShareLinkRequest): ShareArea[] | null {
+  if (input.view !== "project") {
+    if (input.areas !== undefined) {
+      throw new ServiceError(400, "This view takes no areas");
+    }
+    return null;
+  }
+  const areas = SHARE_AREAS.filter((area) => input.areas?.includes(area));
+  /* A repeated or unknown entry makes the two lengths differ. */
+  if (areas.length === 0 || areas.length !== input.areas?.length) {
+    throw new ServiceError(400, "This view needs areas, each once");
+  }
+  return areas;
+}
+
 /** The numeric target ids of a new link; 404 for a target of another project. */
 async function resolveTarget(
   projectId: number,
@@ -77,7 +96,7 @@ async function resolveTarget(
   trackedKeywordId: number | null;
   trackedKeywordGroupId: number | null;
 }> {
-  if (input.view === "serp_overview") {
+  if (input.view === "serp_overview" || input.view === "project") {
     if (input.targetId !== undefined) {
       throw new ServiceError(400, "This view takes no target");
     }
@@ -124,6 +143,7 @@ export async function createShareLink(
     "share.manage",
   );
   const now = deps.now ?? new Date();
+  const areas = resolveAreas(input);
   const target = await resolveTarget(project.id, input);
   const { token, sha256 } = newShareToken();
 
@@ -131,6 +151,7 @@ export async function createShareLink(
     {
       projectId: project.id,
       view: input.view,
+      areas,
       ...target,
       periodDays: input.periodDays,
       locale: input.locale,

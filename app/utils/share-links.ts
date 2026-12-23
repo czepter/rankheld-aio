@@ -1,8 +1,22 @@
 /* What the share dialog and the settings list say about one link. */
 import { formatTimestampDay } from "~~/shared/utils/detail-format";
-import type { ShareLink, ShareView } from "~~/shared/types/share";
+import type { ShareArea, ShareLink, ShareView } from "~~/shared/types/share";
 
 type Translate = (key: string, named?: Record<string, unknown>) => string;
+
+/** The order the areas are named in; the tabs of a link have their own. */
+export const SHARE_AREA_LIST: readonly ShareArea[] = [
+  "serp_tracking",
+  "onpage",
+  "search_performance",
+];
+
+/** "SERP Tracking, OnPage" */
+export function shareAreaNames(t: Translate, areas: ShareArea[]): string {
+  return SHARE_AREA_LIST.filter((area) => areas.includes(area))
+    .map((area) => t(`sharing.area.${area}.name`))
+    .join(", ");
+}
 
 /** The open links of one page: a view and, where it has one, its target. */
 export function linksOfPage(
@@ -18,13 +32,15 @@ export function linksOfPage(
   );
 }
 
-/** "90 Tage · Deutsch · bis 22.03.2027" */
+/** "90 Tage · Deutsch · bis 22.03.2027"; a project link names its areas
+   first. */
 export function shareLinkSummary(
   t: Translate,
   locale: string,
   link: ShareLink,
 ): string {
   return [
+    ...(link.areas ? [shareAreaNames(t, link.areas)] : []),
     t(`sharing.period.${link.periodDays}`),
     t(`sharing.language.${link.locale}`),
     link.expiresAt
@@ -55,6 +71,7 @@ export function shareLinkHistory(
 
 /** The app's own page behind a link, without the locale prefix. */
 export function sharedPagePath(projectId: string, link: ShareLink): string {
+  if (link.view === "project") return `/project/${projectId}`;
   const base = `/project/${projectId}/serp-tracking`;
   if (link.view === "serp_overview" || !link.targetId) return base;
   const id = encodeURIComponent(link.targetId);

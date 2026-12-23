@@ -26,6 +26,7 @@ import {
 } from "~~/shared/utils/cwv-limits";
 
 import { SEVERITIES, shortDay } from "./audit-results";
+import { performanceScore } from "~~/shared/utils/audit-lighthouse-scores";
 import { formatCount, formatTimestampDay } from "~~/shared/utils/detail-format";
 import {
   formatBytes,
@@ -53,6 +54,8 @@ export const TILE_KEYS = [
 ] as const;
 export type TileKey = (typeof TILE_KEYS)[number];
 export const DEFAULT_TILE: TileKey = "findings";
+
+export { performanceScore };
 
 export const DASH = "–";
 
@@ -134,15 +137,6 @@ const averagesOf = (
   device: LighthouseDevice,
 ): LighthouseRunAverages | null =>
   lighthouseOf(run)?.averages?.[device] ?? null;
-
-/** Mean performance score of a device, from the averages or the older field. */
-export const performanceScore = (
-  run: AuditRunDto | null,
-  device: LighthouseDevice,
-): number | null =>
-  averagesOf(run, device)?.performance ??
-  lighthouseOf(run)?.averageScore?.[device] ??
-  null;
 
 export type LighthouseState = "off" | "measuring" | "ready";
 

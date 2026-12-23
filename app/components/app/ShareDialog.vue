@@ -3,6 +3,7 @@ import { apiError } from "~/utils/analytics-ui";
 import { copyTextToClipboard } from "~/utils/copy-to-clipboard";
 import {
   linksOfPage,
+  SHARE_AREA_LIST,
   shareLinkHistory,
   shareLinkSummary,
 } from "~/utils/share-links";
@@ -12,6 +13,7 @@ import {
   SHARE_PERIOD_DAYS,
   type CreateShareLinkRequest,
   type CreateShareLinkResponse,
+  type ShareArea,
   type ShareLink,
   type ShareLinkListResponse,
   type ShareLocale,
@@ -19,17 +21,22 @@ import {
 } from "~~/shared/types/share";
 
 /*
- * Creates a public link to one page and lists the open ones. The answer to a
- * create carries the address exactly once: it lives here until the dialog
- * closes and nowhere else.
+ * Creates a public link to one page or to areas of the project and lists the
+ * open ones. The answer to a create carries the address exactly once: it lives
+ * here until the dialog closes and nowhere else.
  */
 const props = defineProps<{
   open: boolean;
   projectId: string;
+  /** "project" leaves no choice of content. */
   view: ShareView;
   targetId?: string;
 }>();
-const emit = defineEmits<{ "update:open": [value: boolean] }>();
+const emit = defineEmits<{
+  "update:open": [value: boolean];
+  /** A link was created or revoked. */
+  changed: [];
+}>();
 
 const { t, locale } = useI18n();
 const localePath = useLocalePath();
@@ -37,6 +44,8 @@ const id = useId();
 const url = () =>
   `/api/projects/${encodeURIComponent(props.projectId)}/share-links`;
 
+const scope = ref("page");
+const areas = ref<ShareArea[]>([]);
 const period = ref("90");
 const expiry = ref("90");
 const language = ref<string>("de");
@@ -58,6 +67,32 @@ const title = ref<HTMLElement | null>(null);
 /* The track over the whole width, the choices sharing it. */
 const SEGMENTS =
   "!flex w-full flex-wrap [&>button]:flex-auto [&>button]:justify-center";
+/* The two-option field splits the track in halves, whatever the labels. */
+const HALVES =
+  "!flex w-full [&>button]:flex-1 [&>button]:basis-0 [&>button]:justify-center";
+
+const scopeOptions = computed(() =>
+  ["page", "project"].map((value) => ({
+    value,
+    label: t(`sharing.scope.${value}`),
+  })),
+);
+const project = computed(
+  () => props.view === "project" || scope.value === "project",
+);
+const shared = computed<ShareView>(() =>
+  project.value ? "project" : props.view,
+);
+const sharedTarget = computed(() =>
+  project.value ? undefined : props.targetId,
+);
+const incomplete = computed(() => project.value && areas.value.length === 0);
+
+function tick(area: ShareArea, on: boolean) {
+  areas.value = SHARE_AREA_LIST.filter((item) =>
+    item === area ? on : areas.value.includes(item),
+  );
+}
 
 const periodOptions = computed(() =>
   SHARE_PERIOD_DAYS.map((days) => ({
@@ -80,7 +115,7 @@ const languageOptions = computed(() =>
 );
 
 const pageLinks = computed(() =>
-  linksOfPage(links.value ?? [], props.view, props.targetId),
+  linksOfPage(links.value ?? [], shared.value, sharedTarget.value),
 );
 const address = computed(() => created.value?.url ?? "");
 
@@ -105,6 +140,8 @@ async function loadLinks() {
 
 function reset() {
   session += 1;
+  scope.value = "page";
+  areas.value = ["serp_tracking", "onpage"];
   period.value = "90";
   expiry.value = "90";
   language.value = locale.value === "en" ? "en" : "de";
@@ -127,13 +164,14 @@ watch(
 );
 
 async function create() {
-  if (pending.value) return;
+  if (pending.value || incomplete.value) return;
   pending.value = true;
   failure.value = null;
   const asked = session;
   const body: CreateShareLinkRequest = {
-    view: props.view,
-    ...(props.targetId ? { targetId: props.targetId } : {}),
+    view: shared.value,
+    ...(sharedTarget.value ? { targetId: sharedTarget.value } : {}),
+    ...(project.value ? { areas: areas.value } : {}),
     periodDays: Number(period.value) as CreateShareLinkRequest["periodDays"],
     expiresInDays:
       expiry.value === "none"
@@ -146,6 +184,7 @@ async function create() {
       method: "POST",
       body,
     });
+    emit("changed");
     if (asked !== session) {
       /* The link exists although its address is lost: the list of the
          reopened dialog must name it, so it can be revoked. */
@@ -192,6 +231,7 @@ function ask(link: ShareLink) {
 }
 function drop(cuid: string) {
   removed = true;
+  emit("changed");
   links.value = links.value?.filter((link) => link.cuid !== cuid) ?? null;
   /* The address just shown is of no use any more. */
   if (created.value?.link.cuid === cuid) {
@@ -219,7 +259,15 @@ function returnFocus(event: Event) {
             tabindex="-1"
             class="font-serif text-[23px] leading-tight font-normal text-fg"
           >
-            {{ t(created ? "sharing.createdTitle" : "sharing.dialogTitle") }}
+            {{
+              t(
+                created
+                  ? "sharing.createdTitle"
+                  : view === "project"
+                    ? "sharing.projectTitle"
+                    : "sharing.dialogTitle",
+              )
+            }}
           </span>
         </DialogTitle>
       </DialogHeader>
@@ -254,6 +302,41 @@ function returnFocus(event: Event) {
       </div>
 
       <div v-else :aria-busy="pending">
+        <div v-if="view !== 'project'" class="mt-4">
+          <p class="mb-1.5 text-[13.5px] text-fg" aria-hidden="true">
+            {{ t("sharing.scopeLabel") }}
+          </p>
+          <RhSegmented
+            v-model="scope"
+            :options="scopeOptions"
+            :label="t('sharing.scopeLabel')"
+            :class="HALVES"
+          />
+        </div>
+        <ul v-if="project" class="mt-2 divide-y divide-line-soft">
+          <li v-for="area in SHARE_AREA_LIST" :key="area">
+            <label class="flex cursor-pointer items-start gap-3 py-3">
+              <Checkbox
+                :model-value="areas.includes(area)"
+                :aria-labelledby="`${id}-${area}`"
+                :aria-describedby="`${id}-${area}-hint`"
+                class="mt-px"
+                @update:model-value="tick(area, $event)"
+              />
+              <span class="min-w-0">
+                <span :id="`${id}-${area}`" class="block text-sm text-fg">
+                  {{ t(`sharing.area.${area}.name`) }}
+                </span>
+                <span
+                  :id="`${id}-${area}-hint`"
+                  class="block text-[13px] text-fg-2"
+                >
+                  {{ t(`sharing.area.${area}.hint`) }}
+                </span>
+              </span>
+            </label>
+          </li>
+        </ul>
         <div class="mt-4">
           <p class="mb-1.5 text-[13.5px] text-fg" aria-hidden="true">
             {{ t("sharing.periodLabel") }}
@@ -294,6 +377,7 @@ function returnFocus(event: Event) {
             <NuxtLink
               :to="localePath(`/project/${projectId}/settings/sharing`)"
               class="rh-link"
+              @click="emit('update:open', false)"
             >
               {{ t("sharing.manage") }}
             </NuxtLink>
@@ -305,7 +389,7 @@ function returnFocus(event: Event) {
           <RhButton variant="secondary" @click="emit('update:open', false)">
             {{ t("sharing.cancel") }}
           </RhButton>
-          <RhButton :disabled="pending" @click="create">
+          <RhButton :disabled="pending || incomplete" @click="create">
             {{ t("sharing.create") }}
           </RhButton>
         </div>
@@ -333,7 +417,7 @@ function returnFocus(event: Event) {
           tabindex="-1"
           class="text-[15px] font-medium text-fg"
         >
-          {{ t("sharing.pageLinks") }}
+          {{ t(project ? "sharing.projectLinks" : "sharing.pageLinks") }}
         </h3>
         <ul class="mt-1 divide-y divide-line-soft">
           <li

@@ -29,6 +29,7 @@ import type {
   ShareLocale,
   SharePeriodDays,
   ShareView,
+  ShareArea,
 } from "../../shared/types/share";
 import type {
   AnalyticsProviderId,
@@ -390,8 +391,9 @@ export const projectInvitations = pgTable(
 );
 
 /**
- * A public, revocable link to one page view of a project. Only the SHA-256 of
- * the token is stored. The target column that is set follows `view`;
+ * A public, revocable link to one page view of a project, or to areas of it.
+ * Only the SHA-256 of the token is stored. The target column that is set follows
+ * `view`, `areas` is set for the view `project` alone;
  * `expiresAt` null means the link does not expire.
  */
 export const projectShareLinks = pgTable(
@@ -402,6 +404,7 @@ export const projectShareLinks = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     view: text("view").$type<ShareView>().notNull(),
+    areas: text("areas").array().$type<ShareArea[]>(),
     trackedKeywordId: bigint("tracked_keyword_id", {
       mode: "number",
     }).references(() => trackedKeywords.id, { onDelete: "cascade" }),
@@ -430,11 +433,15 @@ export const projectShareLinks = pgTable(
     ),
     viewCheck: check(
       "project_share_links_view_check",
-      sql`${table.view} IN ('serp_keyword', 'serp_group', 'serp_overview')`,
+      sql`${table.view} IN ('serp_keyword', 'serp_group', 'serp_overview', 'project')`,
     ),
     targetCheck: check(
       "project_share_links_target_check",
       sql`(${table.trackedKeywordId} IS NOT NULL) = (${table.view} = 'serp_keyword') AND (${table.trackedKeywordGroupId} IS NOT NULL) = (${table.view} = 'serp_group')`,
+    ),
+    areasCheck: check(
+      "project_share_links_areas_check",
+      sql`(${table.areas} IS NOT NULL) = (${table.view} = 'project') AND (${table.areas} IS NULL OR (cardinality(${table.areas}) > 0 AND ${table.areas} <@ ARRAY['search_performance', 'serp_tracking', 'onpage']::text[]))`,
     ),
     periodCheck: check(
       "project_share_links_period_check",

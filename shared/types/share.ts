@@ -10,8 +10,17 @@ export const SHARE_VIEWS = [
   "serp_keyword",
   "serp_group",
   "serp_overview",
+  "project",
 ] as const;
 export type ShareView = (typeof SHARE_VIEWS)[number];
+
+/** What a project link can show, in the order of its tabs. */
+export const SHARE_AREAS = [
+  "search_performance",
+  "serp_tracking",
+  "onpage",
+] as const;
+export type ShareArea = (typeof SHARE_AREAS)[number];
 
 export const SHARE_PERIOD_DAYS = [28, 90, 365] as const;
 export type SharePeriodDays = (typeof SHARE_PERIOD_DAYS)[number];
@@ -33,9 +42,11 @@ export type ShareLinkStatus = "active" | "expired" | "revoked";
 export type ShareLink = {
   cuid: string;
   view: ShareView;
-  /** Keyword text or group name; null for the overview. */
+  /** The shared areas of a project link, in tab order; null for other views. */
+  areas: ShareArea[] | null;
+  /** Keyword text or group name; null for the overview and a project link. */
   targetLabel: string | null;
-  /** The target's id as the app's own page URL uses it; null for the overview. */
+  /** The target's id as the app's own page URL uses it; null without one. */
   targetId: string | null;
   periodDays: SharePeriodDays;
   locale: ShareLocale;
@@ -49,8 +60,10 @@ export type ShareLinkListResponse = { links: ShareLink[] };
 
 export type CreateShareLinkRequest = {
   view: ShareView;
-  /** Tracked keyword or keyword group; left out for the overview. */
+  /** Tracked keyword or keyword group; left out for the overview and a project. */
   targetId?: string;
+  /** Required for a project link (at least one), refused for other views. */
+  areas?: ShareArea[];
   periodDays: SharePeriodDays;
   expiresInDays: ShareExpiryDays | null;
   locale: ShareLocale;
@@ -173,6 +186,91 @@ export type ShareOverviewData = {
   competitors: { domain: string; isOwn: boolean; visibility: number }[];
 };
 
+/**
+ * `value` is what the tile shows. `compared` and `previous` are the current and
+ * the earlier figure over the same sources, unrounded; a change is derived from
+ * these two only, and either of them null means there is none.
+ */
+export type ShareFigure = {
+  value: number | null;
+  compared: number | null;
+  previous: number | null;
+};
+
+export type ShareSearchPerformanceData = {
+  /** Empty when nothing is connected. */
+  sources: ("google" | "bing")[];
+  clicks: ShareFigure;
+  impressions: ShareFigure;
+  /** 0..1 */
+  ctr: ShareFigure;
+  position: ShareFigure;
+  /** Clicks per day, oldest first. */
+  days: { date: string; google: number; bing: number }[];
+  /**
+   * Sources the figures' changes rest on; empty without a comparison. Google
+   * alone while Bing's history does not reach over the previous period.
+   */
+  comparedSources: ("google" | "bing")[];
+  /** Top 10 by clicks. */
+  queries: {
+    query: string;
+    clicks: number;
+    /** As `ShareFigure`'s `compared` and `previous`. */
+    comparedClicks: number | null;
+    previousClicks: number | null;
+    position: number | null;
+  }[];
+  /** Top 5 by clicks; the path is relative to the project domain. */
+  pages: { path: string; clicks: number; impressions: number }[];
+  /** The app's "Klicks nach Position" buckets. */
+  positions: { key: string; clicks: number }[];
+  /** First day `positions` cover, only when later than the period's start. */
+  positionsFrom: string | null;
+};
+
+export type ShareOnpageData = {
+  pagesLive: ShareFigure;
+  httpErrors: ShareFigure;
+  cwvGoodPct: ShareFigure;
+  sitemapCoveragePct: ShareFigure;
+  lighthouse: {
+    measuredOn: string;
+    device: "mobile" | "desktop";
+    performance: number | null;
+    accessibility: number | null;
+    bestPractices: number | null;
+    seo: number | null;
+  } | null;
+  status: {
+    date: string;
+    http3xx: number;
+    http4xx: number;
+    http5xx: number;
+  }[];
+  cwv: { date: string; goodPct: number }[];
+  /** Day of the earlier rollup that the figures' `previous` comes from. */
+  comparedOn: string | null;
+  /** `key` is a problem type of the app's on-page section. */
+  problems: { key: string; pages: number }[];
+  sitemaps: {
+    path: string;
+    urls: number;
+    readOn: string | null;
+    state: "ok" | "warning" | "error";
+  }[];
+};
+
+/** A project link answers one area per request. */
+export type ShareProjectData = {
+  /** Every shared area, in tab order. */
+  areas: ShareArea[];
+} & (
+  | { area: "search_performance"; search: ShareSearchPerformanceData }
+  | { area: "serp_tracking"; serp: ShareOverviewData }
+  | { area: "onpage"; onpage: ShareOnpageData }
+);
+
 type ShareEnvelope<V extends ShareView, D> = {
   view: V;
   projectDomain: string;
@@ -189,4 +287,5 @@ type ShareEnvelope<V extends ShareView, D> = {
 export type SharePayload =
   | ShareEnvelope<"serp_keyword", ShareKeywordData>
   | ShareEnvelope<"serp_group", ShareGroupData>
-  | ShareEnvelope<"serp_overview", ShareOverviewData>;
+  | ShareEnvelope<"serp_overview", ShareOverviewData>
+  | ShareEnvelope<"project", ShareProjectData>;

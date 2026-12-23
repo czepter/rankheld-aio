@@ -1,3 +1,4 @@
+import type { Actor } from "#server/services/context";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import * as queryInsightsRepo from "#server/repositories/query-insights.repo";
@@ -70,7 +71,7 @@ function toResult(
  * `all` over Google's and Bing's together, one row per normalized query.
  */
 export async function getSearchPerformanceQueryInsights(
-  userId: string,
+  userId: Actor,
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
   source: SearchPerformanceSource,

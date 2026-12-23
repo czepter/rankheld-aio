@@ -12,6 +12,7 @@ import {
   scaleY,
   type RhSeriesColor,
 } from "~/utils/rh-chart";
+import { localeTag } from "~~/shared/utils/locale-tag";
 
 /*
  * Bars over categories, stacked bottom up in the order of `series`. One series
@@ -34,15 +35,17 @@ const props = withDefaults(
     /** What the chart shows, the name of the group of bars. */
     summary: string;
     height?: number;
+    /** The language of the numbers on the y axis. */
+    locale?: string;
   }>(),
-  { height: 236, marks: () => [] },
+  { height: 236, marks: () => [], locale: "de" },
 );
 
 const frame = ref<HTMLElement | null>(null);
 /* The initial width is what the server renders with. */
 const { width } = useElementSize(frame, { width: 520, height: 0 });
 
-const format = (value: number) => value.toLocaleString("de-DE");
+const format = (value: number) => value.toLocaleString(localeTag(props.locale));
 
 /* The bars are one tab stop: Tab enters on the bar used last (at first the
    last one), arrows, Home and End move along the categories. */

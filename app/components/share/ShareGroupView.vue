@@ -41,7 +41,7 @@ const tiles = computed(() => {
     </RhChip>
   </ShareHeading>
 
-  <RhDetailKpiStrip :items="tiles" />
+  <RhDetailKpiStrip fit :items="tiles" />
 
   <RhCard class="mt-5 !px-2 !py-1">
     <p v-if="data.rows.length === 0" class="px-3 py-3 text-sm text-fg-2">

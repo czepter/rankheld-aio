@@ -14,6 +14,7 @@ import type { ShareLink } from "../../shared/types/share";
 const link = (over: Partial<ShareLink> = {}): ShareLink => ({
   cuid: "l",
   view: "serp_keyword",
+  areas: null,
   targetLabel: "seo",
   targetId: "k1",
   periodDays: 90,
@@ -58,6 +59,20 @@ describe("share links", () => {
         link({ lastAccessedAt: "2026-11-20T10:00:00.000Z" }),
       ),
     ).toBe("Erstellt 16.11.2026 · zuletzt geöffnet 20.11.2026");
+  });
+
+  it("names the areas of a project link first", () => {
+    const project = link({
+      view: "project",
+      areas: ["search_performance", "serp_tracking"],
+      targetId: null,
+      targetLabel: null,
+    });
+    expect(shareLinkSummary(germanT, "de", project)).toBe(
+      "SERP Tracking, Search Performance · 90 Tage · Deutsch · bis 14.02.2027",
+    );
+    expect(linksOfPage([link(), project], "project")).toEqual([project]);
+    expect(sharedPagePath("p", project)).toBe("/project/p");
   });
 
   it("leads to the app's own page", () => {

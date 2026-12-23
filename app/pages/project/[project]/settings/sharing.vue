@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 import { useProjectList } from "~/composables/useProjectData";
-import { shareLinkSummary, sharedPagePath } from "~/utils/share-links";
+import {
+  shareAreaNames,
+  shareLinkSummary,
+  sharedPagePath,
+} from "~/utils/share-links";
 import {
   formatDateTime,
   formatTimestampDay,
@@ -50,7 +54,15 @@ const tables = computed(() => [
 ]);
 
 /* The overview has no name of its own; its page is called like this. */
-const pageName = (link: ShareLink) => link.targetLabel ?? "SERP Tracking";
+const pageName = (link: ShareLink) =>
+  link.view === "project"
+    ? t("sharing.view.project")
+    : (link.targetLabel ?? "SERP Tracking");
+const kind = (link: ShareLink) =>
+  link.areas ? shareAreaNames(t, link.areas) : t(`sharing.view.${link.view}`);
+
+const sharing = ref(false);
+useReturnFocus(sharing);
 
 const revoking = ref<ShareLink | null>(null);
 const heading = ref<HTMLElement | null>(null);
@@ -74,13 +86,19 @@ function returnFocus(event: Event) {
 
 <template>
   <div class="space-y-5" data-settings-sharing>
-    <h2
-      ref="heading"
-      tabindex="-1"
-      class="font-serif text-[23px] leading-tight font-normal text-fg"
-    >
-      {{ t("sharing.title") }}
-    </h2>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2
+        ref="heading"
+        tabindex="-1"
+        class="font-serif text-[23px] leading-tight font-normal text-fg"
+      >
+        {{ t("sharing.title") }}
+      </h2>
+      <RhButton v-if="can('share.manage')" @click="sharing = true">
+        <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
+        {{ t("sharing.projectTitle") }}
+      </RhButton>
+    </div>
 
     <AppWriteOnlyPage capability="share.manage">
       <RhCard v-if="failed" role="alert">
@@ -124,7 +142,7 @@ function returnFocus(event: Event) {
               <table class="rh-table">
                 <thead>
                   <tr>
-                    <th scope="col">{{ t("sharing.column.page") }}</th>
+                    <th scope="col">{{ t("sharing.column.content") }}</th>
                     <th scope="col">{{ t("sharing.periodLabel") }}</th>
                     <th scope="col">{{ t("sharing.column.created") }}</th>
                     <th scope="col">{{ t("sharing.column.expires") }}</th>
@@ -152,7 +170,7 @@ function returnFocus(event: Event) {
                         {{ pageName(link) }}
                       </NuxtLink>
                       <div class="mt-px text-[12.5px] text-fg-2">
-                        {{ t(`sharing.view.${link.view}`) }} ·
+                        {{ kind(link) }} ·
                         {{ t(`sharing.language.${link.locale}`) }}
                       </div>
                     </td>
@@ -212,5 +230,14 @@ function returnFocus(event: Event) {
         @closed="returnFocus"
       />
     </AppWriteOnlyPage>
+
+    <!-- Outside the list's states, so a reload never takes the address away. -->
+    <AppShareDialog
+      v-if="can('share.manage')"
+      v-model:open="sharing"
+      :project-id="projectId"
+      view="project"
+      @changed="request.refresh()"
+    />
   </div>
 </template>

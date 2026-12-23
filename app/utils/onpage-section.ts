@@ -4,7 +4,17 @@ import type { PerformanceTrendPoint } from "~/utils/project-performance-chart";
 import { shiftIsoDay } from "./iso-day";
 import { onpageCardState, onpageKpis } from "./overview-kpis";
 import type { DeltaTranslate } from "~~/shared/utils/rh-delta";
-import { ONPAGE_PROBLEM_MATCHERS } from "~~/shared/utils/onpage-problems";
+import {
+  countOnpageProblems,
+  ONPAGE_PROBLEM_MATCHERS,
+  type ONPAGE_PROBLEM_TYPE_KEYS,
+} from "~~/shared/utils/onpage-problems";
+import {
+  cwvDays,
+  SITEMAP_ROWS,
+  statusDays,
+  worstSitemaps,
+} from "~~/shared/utils/onpage-figures";
 import { displayProjectRelativeUrl } from "./prototype-format";
 import {
   dailySeries,
@@ -93,45 +103,17 @@ export const hasProblem = (page: TechnicalPage) =>
   matchers.notInSitemap(page);
 
 const PROBLEM_TYPES: Array<{
-  key: string;
+  key: (typeof ONPAGE_PROBLEM_TYPE_KEYS)[number];
   label: string;
   /** HTTP types also say how many of them a sitemap still lists. */
   http?: boolean;
-  matches: (page: TechnicalPage) => boolean;
 }> = [
-  {
-    key: "notFound",
-    label: "Seite nicht gefunden (404)",
-    http: true,
-    matches: matchers.notFound,
-  },
-  {
-    key: "clientError",
-    label: "Anderer Client-Fehler (4xx)",
-    http: true,
-    matches: matchers.clientError,
-  },
-  {
-    key: "serverError",
-    label: "Server-Fehler (5xx)",
-    http: true,
-    matches: matchers.serverError,
-  },
-  {
-    key: "cwvPoor",
-    label: "Core Web Vitals schlecht",
-    matches: matchers.cwvPoor,
-  },
-  {
-    key: "cwvNeedsImprovement",
-    label: "Core Web Vitals verbesserungswürdig",
-    matches: matchers.cwvNeedsImprovement,
-  },
-  {
-    key: "notInSitemap",
-    label: "Nicht in einer Sitemap",
-    matches: matchers.notInSitemap,
-  },
+  { key: "notFound", label: "Seite nicht gefunden (404)", http: true },
+  { key: "clientError", label: "Anderer Client-Fehler (4xx)", http: true },
+  { key: "serverError", label: "Server-Fehler (5xx)", http: true },
+  { key: "cwvPoor", label: "Core Web Vitals schlecht" },
+  { key: "cwvNeedsImprovement", label: "Core Web Vitals verbesserungswürdig" },
+  { key: "notInSitemap", label: "Nicht in einer Sitemap" },
 ];
 
 /** Query value for "any problem"; the other values are the type keys. */
@@ -186,29 +168,26 @@ const LINK_FILTERS = [
 
 /** What a `?problem=` value stands for, or null when it names nothing. */
 export function problemFilter(value: unknown) {
-  return (
-    LINK_FILTERS.find((filter) => filter.key === value) ??
-    PROBLEM_TYPES.find((type) => type.key === value) ??
-    null
-  );
+  const link = LINK_FILTERS.find((filter) => filter.key === value);
+  if (link) return link;
+  const type = PROBLEM_TYPES.find((entry) => entry.key === value);
+  return type ? { ...type, matches: matchers[type.key] } : null;
 }
 
 /** The types that occur, largest first, each with its share of the largest. */
 export function problemTypes(list: readonly TechnicalPage[]) {
-  const found = PROBLEM_TYPES.map((type) => {
-    const matching = list.filter(type.matches);
+  const found = countOnpageProblems(list).map(({ key, pages: matching }) => {
+    const type = PROBLEM_TYPES.find((entry) => entry.key === key)!;
     const listed = matching.filter((page) => page.inSitemap).length;
     return {
-      key: type.key,
+      key,
       label: type.label,
       count: matching.length,
       secondary: type.http
         ? `${pages(matching.length)} · ${count(listed)} davon in einer Sitemap`
         : pages(matching.length),
     };
-  })
-    .filter((type) => type.count > 0)
-    .sort((a, b) => b.count - a.count);
+  });
 
   const largest = found[0]?.count ?? 0;
   return found.map((type) => ({
@@ -339,13 +318,10 @@ export const STATUS_SERIES = [
  * rollup, also one that only has vitals, is a gap; three zeros are data.
  */
 export function statusStack(trend: readonly PerformanceTrendPoint[]) {
-  const drawn = trend
-    .filter((point) => typeof point.http3xx === "number")
-    .map((point) => ({
-      date: point.date,
-      values: [point.http3xx!, point.http4xx ?? 0, point.http5xx ?? 0],
-    }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const drawn = statusDays(trend).map((day) => ({
+    date: day.date,
+    values: [day.http3xx, day.http4xx, day.http5xx],
+  }));
 
   const byDate = new Map(drawn.map((day) => [day.date, day.values]));
   const days = drawn.length ? listDays(drawn[0]!.date, drawn.at(-1)!.date) : [];
@@ -377,12 +353,10 @@ export function statusStack(trend: readonly PerformanceTrendPoint[]) {
 
 /** The share of pages with good vitals, from the first to the last known day. */
 export function cwvGoodLine(trend: readonly PerformanceTrendPoint[]) {
-  const known = trend
-    .filter((point) => typeof point.cwvGoodPct === "number")
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const known = cwvDays(trend);
   if (known.length === 0) return null;
 
-  const byDate = new Map(known.map((p) => [p.date, p.cwvGoodPct!]));
+  const byDate = new Map(known.map((p) => [p.date, p.goodPct]));
   const startDate = known[0]!.date;
   const endDate = known.at(-1)!.date;
 
@@ -395,7 +369,7 @@ export function cwvGoodLine(trend: readonly PerformanceTrendPoint[]) {
     })),
     rows: [...known]
       .reverse()
-      .map((point) => ({ date: point.date, value: point.cwvGoodPct! })),
+      .map((point) => ({ date: point.date, value: point.goodPct })),
   };
 }
 
@@ -474,42 +448,35 @@ export function cwvVitals(
 
 /* ── Sitemaps ──────────────────────────────────────────────────────────── */
 
-export const SITEMAP_ROWS = 5;
+export { SITEMAP_ROWS };
 
 const SITEMAP_STATUS = {
-  error: { order: 0, chip: "Fehler", tone: "bad" },
-  warn: { order: 1, chip: "Warnung", tone: "warn" },
-  ok: { order: 2, chip: "Gelesen", tone: "ok" },
+  error: { chip: "Fehler", tone: "bad" },
+  warn: { chip: "Warnung", tone: "warn" },
+  ok: { chip: "Gelesen", tone: "ok" },
 } as const;
 
 /** The worst sitemaps first, five of them. */
 export function sitemapRows(sitemaps: readonly SitemapItem[], domain: string) {
-  return [...sitemaps]
-    .sort(
-      (a, b) =>
-        SITEMAP_STATUS[a.status].order - SITEMAP_STATUS[b.status].order ||
-        a.url.localeCompare(b.url),
-    )
-    .slice(0, SITEMAP_ROWS)
-    .map((sitemap) => {
-      const day = sitemap.lastRead ? formatShortDay(sitemap.lastRead) : null;
-      /* A failed fetch has no URL count worth printing. */
-      const parts =
-        sitemap.status === "error"
-          ? ["Abruf fehlgeschlagen", day && `zuletzt versucht am ${day}`]
-          : [
-              `${count(sitemap.discovered)} ${sitemap.discovered === 1 ? "URL" : "URLs"}`,
-              day && `gelesen am ${day}`,
-            ];
+  return worstSitemaps(sitemaps).map((sitemap) => {
+    const day = sitemap.lastRead ? formatShortDay(sitemap.lastRead) : null;
+    /* A failed fetch has no URL count worth printing. */
+    const parts =
+      sitemap.status === "error"
+        ? ["Abruf fehlgeschlagen", day && `zuletzt versucht am ${day}`]
+        : [
+            `${count(sitemap.discovered)} ${sitemap.discovered === 1 ? "URL" : "URLs"}`,
+            day && `gelesen am ${day}`,
+          ];
 
-      return {
-        cuid: sitemap.cuid,
-        path: displayProjectRelativeUrl(sitemap.url, domain),
-        secondary: parts.filter(Boolean).join(" · "),
-        chip: SITEMAP_STATUS[sitemap.status].chip,
-        tone: SITEMAP_STATUS[sitemap.status].tone,
-      };
-    });
+    return {
+      cuid: sitemap.cuid,
+      path: displayProjectRelativeUrl(sitemap.url, domain),
+      secondary: parts.filter(Boolean).join(" · "),
+      chip: SITEMAP_STATUS[sitemap.status].chip,
+      tone: SITEMAP_STATUS[sitemap.status].tone,
+    };
+  });
 }
 
 export const sitemapSubtitle = (total: number) =>
