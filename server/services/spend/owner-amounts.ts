@@ -77,6 +77,9 @@ export function forOwner(error: unknown, amountsVisible: boolean): unknown {
     return new ServiceError(402, "A spend limit has been reached", {
       code: SPEND_LIMIT_REACHED_CODE,
       scope: error.scope,
+      ...(error.scope === "account_month"
+        ? { resumesOn: error.resumesOn }
+        : {}),
     });
   }
   if (error instanceof CostAboveMaxError && !amountsVisible) {

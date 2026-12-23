@@ -178,6 +178,8 @@ export default {
       forecastAll: "Prognose {amount} für alle Projekte",
       save: "Speichern",
       overBudget: "Die Prognose liegt über deinem geplanten Budget.",
+      accountSpend:
+        "{spent} von {limit} in diesem Monat verwendet, {planned} für geplante Rankings vorgemerkt, {free} frei",
       limitReached: "Das Limit von {name} ({limit}) ist erreicht.",
       limitReachedHidden: "Das Limit von {name} ist erreicht.",
       resume: "Messungen laufen wieder ab {date}.",
@@ -618,6 +620,19 @@ export default {
         removed: "Kontingent entfernt",
         saveFailed: "Kontingent nicht gespeichert",
         loadFailed: "Das Kontingent konnte nicht geladen werden.",
+      },
+      spendLimit: {
+        heading: "Ausgabenlimit",
+        label: "US-Dollar pro Monat",
+        hint: "Leer: unbegrenzt",
+        used: "Verwendet: {used}, vorgemerkt: {planned}",
+        invalid:
+          "Betrag von 0 bis {max} mit höchstens 2 Nachkommastellen eingeben.",
+        remove: "Limit entfernen",
+        saved: "Ausgabenlimit gespeichert",
+        removed: "Ausgabenlimit entfernt",
+        saveFailed: "Ausgabenlimit nicht gespeichert",
+        loadFailed: "Das Ausgabenlimit konnte nicht geladen werden.",
       },
       danger: {
         heading: "Gefährliche Aktionen",
@@ -3963,6 +3978,7 @@ export default {
       project: "Monatslimit erreicht.",
       day: "Tageslimit der Instanz erreicht.",
       month: "Monatslimit der Instanz erreicht.",
+      account: "Monatsbudget des Kontos verbraucht.",
       resume: "Weiter ab {date}.",
       open: "Kosten öffnen",
     },
@@ -4012,6 +4028,19 @@ export default {
       near: "Du liegst bei {spent} von {limit}. Ab {ceiling} sind eigene Aufträge gesperrt.",
       doesNotFit:
         "Dieser Auftrag passt nicht mehr ins Monatslimit dieses Projekts.",
+      accountTitle: "Das Monatsbudget des Kontos ist verplant.",
+      accountPlanned: "Geplante Rankings laufen weiter.",
+      accountFrom: "Neue Aufträge gehen wieder ab {date}.",
+      accountReachedTitle: "Das Monatsbudget des Kontos ist verbraucht.",
+      accountReachedFrom: "Weiter ab {date}.",
+      accountHelp:
+        "Pausiere Keywords oder wähle ein längeres Intervall, um Budget frei zu machen.",
+    },
+    account: {
+      plannedOverLimit:
+        "Nichts geändert: Die geplanten Rankings lägen über dem Monatsbudget des Kontos. Wähle weniger Keywords oder ein längeres Intervall.",
+      transferExceeded:
+        "Das Monatsbudget von {name} reicht für die geplanten Rankings dieser Property nicht.",
     },
     error: {
       failed: "Der Abruf ist fehlgeschlagen.",

@@ -34,20 +34,25 @@ function limitText({ name, month }: AccountProjectCost) {
   /* An instance limit is not the project's, and its amount stays unnamed. */
   if (month.reachedScope === "instance_day") return t("cost.paused.day");
   if (month.reachedScope === "instance_month") return t("cost.paused.month");
+  if (month.reachedScope === "account_month") {
+    return t("cost.limit.accountReachedTitle");
+  }
   return month.limitUsd === null
     ? t("account.costs.limitReachedHidden", { name })
     : t("account.costs.limitReached", { name, limit: usd(month.limitUsd) });
 }
 
 function reachedText(project: AccountProjectCost) {
-  const { endsOn } = project.month;
+  const { endsOn, reachedScope } = project.month;
   return [
     limitText(project),
     endsOn
       ? t("account.costs.resume", {
           date: formatUtcDay(endsOn, locale.value),
         })
-      : "",
+      : reachedScope === "account_month"
+        ? t("cost.limit.accountHelp")
+        : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -86,6 +91,7 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
 
       <template v-else>
         <AppMeasurementQuotaLine :quota="overview.quota" class="text-sm" />
+        <AppAccountSpendLine :spend="overview.accountSpend" class="text-sm" />
 
         <RhCard :title="t('account.costs.monthlyBudget')">
           <p v-if="!projects.length" class="mt-4 text-sm text-fg-2">

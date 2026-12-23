@@ -174,6 +174,8 @@ export default {
       forecastAll: "Forecast {amount} for all projects",
       save: "Save",
       overBudget: "The forecast is above your planned budget.",
+      accountSpend:
+        "{spent} of {limit} used this month, {planned} set aside for planned rankings, {free} free",
       limitReached: "The limit of {name} ({limit}) is reached.",
       limitReachedHidden: "The limit of {name} is reached.",
       resume: "Checks run again from {date}.",
@@ -612,6 +614,18 @@ export default {
         removed: "Quota removed",
         saveFailed: "Quota not saved",
         loadFailed: "The quota could not be loaded.",
+      },
+      spendLimit: {
+        heading: "Spend limit",
+        label: "US dollars per month",
+        hint: "Empty: unlimited",
+        used: "Used: {used}, set aside: {planned}",
+        invalid: "Enter an amount from 0 to {max} with at most 2 decimals.",
+        remove: "Remove limit",
+        saved: "Spend limit saved",
+        removed: "Spend limit removed",
+        saveFailed: "Spend limit not saved",
+        loadFailed: "The spend limit could not be loaded.",
       },
       danger: {
         heading: "Dangerous actions",
@@ -3929,6 +3943,7 @@ export default {
       project: "Monthly limit reached.",
       day: "Instance daily limit reached.",
       month: "Instance monthly limit reached.",
+      account: "Account monthly budget used up.",
       resume: "They resume on {date}.",
       open: "Open costs",
     },
@@ -3978,6 +3993,19 @@ export default {
       near: "You are at {spent} of {limit}. From {ceiling} on, your own orders are blocked.",
       doesNotFit:
         "This order no longer fits into the monthly limit of this project.",
+      accountTitle: "The account's monthly budget is fully planned.",
+      accountPlanned: "Planned rankings keep running.",
+      accountFrom: "New orders run again from {date}.",
+      accountReachedTitle: "The account's monthly budget is used up.",
+      accountReachedFrom: "Resumes on {date}.",
+      accountHelp:
+        "Pause keywords or choose a longer interval to free up budget.",
+    },
+    account: {
+      plannedOverLimit:
+        "Nothing was changed: the planned rankings would exceed the account's monthly budget. Choose fewer keywords or a longer interval.",
+      transferExceeded:
+        "{name}'s monthly budget is too small for the planned rankings of this property.",
     },
     error: {
       failed: "The request failed.",

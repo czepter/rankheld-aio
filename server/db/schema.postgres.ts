@@ -3378,6 +3378,28 @@ export const providerCostDaily = pgTable(
   }),
 );
 
+/**
+ * What each account was charged per UTC day, by the owner a project had when
+ * the request started. No foreign key: see `spendReservations.ownerId`.
+ */
+export const accountSpendDaily = pgTable(
+  "account_spend_daily",
+  {
+    day: date("day").notNull(),
+    userId: text("user_id").notNull(),
+    chargedUsd: numeric("charged_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.day, table.userId] }),
+  }),
+);
+
 /** The actual provider cost per day, scope, provider and feature (UTC days). */
 export const providerActualDaily = pgTable(
   "provider_actual_daily",
@@ -3494,11 +3516,16 @@ export const spendReservations = pgTable(
   {
     id: bigserial("id", { mode: "number" }).primaryKey(),
     projectId: integer("project_id").references(() => projects.id, {
-      onDelete: "cascade",
+      onDelete: "set null",
     }),
     userId: text("user_id").references(() => user.id, {
       onDelete: "set null",
     }),
+    /**
+     * The project's owner when the request started. No foreign key: the money
+     * stays counted for that account whatever happens to the project.
+     */
+    ownerId: text("owner_id"),
     feature: text("feature").notNull(),
     class: text("class").$type<"scheduled" | "adhoc">().notNull(),
     reservedUsd: numeric("reserved_usd", {
@@ -3538,6 +3565,9 @@ export const spendReservations = pgTable(
   (table) => ({
     openProjectIdx: index("spend_reservations_open_project_idx")
       .on(table.projectId)
+      .where(sql`${table.state} = 'open'`),
+    openOwnerIdx: index("spend_reservations_open_owner_idx")
+      .on(table.ownerId)
       .where(sql`${table.state} = 'open'`),
     openExpiresIdx: index("spend_reservations_open_expires_idx")
       .on(table.expiresAt)

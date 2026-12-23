@@ -653,6 +653,14 @@ async function exportFile(format: "csv" | "tsv") {
 const limitReached = computed(
   () => searching.blocked && searching.blocked.kind !== "ownOrders",
 );
+const limitNotice = computed(() =>
+  searching.blocked?.kind === "accountMonth"
+    ? accountLimitText(searching.blocked, t, locale.value)
+    : {
+        title: t("research.shared.limit.title"),
+        text: t("research.shared.limit.text"),
+      },
+);
 const noData = computed(() => overview.value && !overview.value.hasData);
 const searchButton = computed(() =>
   preview.value === "free"
@@ -821,8 +829,8 @@ const GHOST =
       <ResearchNotice
         v-if="limitReached"
         tone="bad"
-        :title="t('research.shared.limit.title')"
-        :text="t('research.shared.limit.text')"
+        :title="limitNotice.title"
+        :text="limitNotice.text"
       >
         <NuxtLink :to="link('/settings/costs')" :class="TEXT_LINK">
           {{ t("research.shared.limit.action") }}

@@ -47,6 +47,7 @@ const overview = (
   keywords: 3,
   overBudget: false,
   quota: null,
+  accountSpend: null,
   projects: [project()],
   ...changes,
 });
@@ -201,5 +202,44 @@ describe("account cost page", () => {
     const page = await open(overview({ projects: [] }));
 
     expect(page.text()).toContain(germanT("account.costs.empty"));
+  });
+
+  it("passes the account's cap to its line", async () => {
+    const page = await open(
+      overview({
+        accountSpend: {
+          limitUsd: 20,
+          spentUsd: 5,
+          plannedUsd: 10,
+          freeUsd: 5,
+          freeUsedUp: false,
+          resumesOn: null,
+        },
+      }),
+    );
+
+    const line = findAll(
+      page.root,
+      (node) => node.tag === "AppAccountSpendLine",
+    )[0];
+    expect(line).toBeDefined();
+  });
+
+  it("names a reached account budget, not the project's limit", async () => {
+    const page = await open(
+      overview({
+        projects: [
+          project({
+            reached: true,
+            reachedScope: "account_month",
+            endsOn: null,
+          }),
+        ],
+      }),
+    );
+
+    expect(page.text()).toContain(germanT("cost.limit.accountReachedTitle"));
+    expect(page.text()).toContain(germanT("cost.limit.accountHelp"));
+    expect(page.text()).not.toContain("Das Limit von");
   });
 });

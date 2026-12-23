@@ -1,4 +1,5 @@
 import { componentLogger } from "#server/infra/logger";
+import * as quotaRepo from "#server/repositories/account-quota.repo";
 import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
 import { inTransaction } from "#server/repositories/transaction.repo";
 import {
@@ -17,13 +18,23 @@ import {
 import { SpendLimitReachedError, type SpendScope } from "./errors";
 import {
   RESERVATION_TTL_MS,
+  EPSILON,
   fits,
   firstExceeded,
   loadCommitted,
   loadSpendSettings,
+  nextMonthStart,
   resolveProjectLimits,
+  type AccountCheck,
 } from "./limits";
 import { notifyRefusal, notifyThresholds } from "./notify";
+import {
+  accountCapOf,
+  listPlannedRows,
+  pendingUsd,
+  plannedMonthUsd,
+  remainingPlannedUsd,
+} from "./planned-rankings";
 
 const log = componentLogger("spendGuard");
 
@@ -63,6 +74,28 @@ async function projectLimitOf(
   };
 }
 
+/** The owner's cap and what counts against it; reads the forecast. */
+async function accountCheckOf(
+  ownerId: string,
+  capUsd: number,
+  committedUsd: number,
+  requestedUsd: number,
+  now: Date,
+): Promise<AccountCheck> {
+  const rows = await listPlannedRows([ownerId]);
+  return {
+    capUsd,
+    committedUsd,
+    requestedUsd,
+    remainingPlannedUsd: remainingPlannedUsd(rows, now),
+    // Waiting does not help when the planned month leaves no room for it.
+    resumesOn:
+      requestedUsd > capUsd - plannedMonthUsd(rows) + EPSILON
+        ? null
+        : nextMonthStart(now),
+  };
+}
+
 async function evaluate(
   ctx: SpendContext,
   maxUsd: number,
@@ -80,6 +113,8 @@ async function evaluate(
     instanceDay: settings.instanceDailyUsd,
     instanceMonth: settings.instanceMonthlyUsd,
   };
+  const ownerId = ctx.projectId === null ? null : ctx.ownerId;
+  const cap = ownerId === null ? null : await accountCapOf(ownerId);
   // A limit stored in an invalid form counts as set for ad-hoc requests.
   const invalidScopes = new Set(
     [...settings.invalidLimits].filter(
@@ -90,6 +125,7 @@ async function evaluate(
     limits.projectMonth === null &&
     limits.instanceDay === null &&
     limits.instanceMonth === null &&
+    cap === null &&
     !(klass === "adhoc" && invalidScopes.size > 0)
   ) {
     return { applies: false, error: null };
@@ -97,7 +133,18 @@ async function evaluate(
   const committed = await loadCommitted(
     ctx.projectId === null ? [] : [ctx.projectId],
     now,
+    ownerId === null || cap === null ? [] : [ownerId],
   );
+  const account =
+    ownerId === null || cap === null
+      ? null
+      : await accountCheckOf(
+          ownerId,
+          cap,
+          committed.accountMonth.get(ownerId) ?? 0,
+          maxUsd,
+          now,
+        );
   return {
     applies: true,
     error: firstExceeded(
@@ -114,6 +161,7 @@ async function evaluate(
       klass,
       settings.adhocCeilingPercent,
       invalidScopes,
+      account,
     ),
   };
 }
@@ -124,7 +172,7 @@ export type RankCheckItem = {
   /** Worst-case provider cost of the task; counts once against the instance limits. */
   actualUsd: number;
   /** Every active tracker with its own charge. */
-  charges: { projectId: number; chargedUsd: number }[];
+  charges: { projectId: number; ownerId: string; chargedUsd: number }[];
 };
 
 export type RankCheckDecision = {
@@ -151,6 +199,53 @@ export type RankCheckReservation = {
   systemReservationId: number | null;
 };
 
+export type RankCheckOptions = {
+  feature?: "rank_tracking" | "search_volume";
+  /** A first measurement or retry, which is not one of the planned rankings. */
+  requested?: boolean;
+};
+
+/**
+ * The account side of a batch: the caps of the paying owners and the planned
+ * rankings they keep free. Running sums, updated as payers are admitted.
+ */
+async function loadAccountBudgets(ownerIds: string[], now: Date) {
+  const caps = await quotaRepo.findMonthlySpendByUserIds(ownerIds);
+  const capped = [...caps.keys()];
+  const rows = await listPlannedRows(capped);
+  const remaining = new Map<string, number>(
+    capped.map((ownerId) => [
+      ownerId,
+      remainingPlannedUsd(
+        rows.filter((row) => row.ownerId === ownerId),
+        now,
+      ),
+    ]),
+  );
+  return {
+    caps,
+    remaining,
+    /**
+     * How posting a unit now changes what the owner still has planned: it
+     * stamps the unit, which replaces the outstanding runs of all their
+     * trackings of it.
+     */
+    postingDelta(ownerId: string, unitId: number): number {
+      return rows
+        .filter(
+          (row) => row.ownerId === ownerId && row.serpKeywordId === unitId,
+        )
+        .reduce(
+          (sum, row) =>
+            sum +
+            pendingUsd(row, now, now) -
+            pendingUsd(row, row.lastEnqueuedAt, now),
+          0,
+        );
+    },
+  };
+}
+
 /**
  * Reserves one batch of scheduled tasks (class `scheduled`); rank checks by
  * default, search volume groups with `feature: "search_volume"`. One reservation per
@@ -158,15 +253,22 @@ export type RankCheckReservation = {
  * provider cost of the posted tasks, so a task shared by several projects
  * counts once against the instance limits.
  *
- * Units are decided in order against running totals: a project over its limit
- * is left out of that unit's payers; the unit is posted when at least one
- * tracker is within its limit and the instance limits hold.
+ * Units are decided in order against running totals: a project over its limit,
+ * or whose owner is over the account cap, is left out of that unit's payers;
+ * the unit is posted when at least one tracker is within its limits and the
+ * instance limits hold. What the account cap leaves to a charge:
+ *
+ * - a planned ranking (rank tracking, not `requested`): the whole cap;
+ * - search volume: the cap less the planned rankings still to come;
+ * - a first measurement or retry: the same, but posting it replaces the unit's
+ *   planned runs of today, which are counted as such.
  */
 async function reserveRankChecks(
   items: readonly RankCheckItem[],
   now: Date = new Date(),
-  feature: "rank_tracking" | "search_volume" = "rank_tracking",
+  { feature = "rank_tracking", requested = false }: RankCheckOptions = {},
 ): Promise<RankCheckReservation> {
+  const planned = feature === "rank_tracking" && !requested;
   const decisions = new Map<number, RankCheckDecision>();
   const settings = await loadSpendSettings();
   const involved = [
@@ -176,6 +278,13 @@ async function reserveRankChecks(
     involved,
     settings.projectMonthlyDefaultUsd,
   );
+  const ownerByProject = new Map(
+    items.flatMap((item) =>
+      item.charges.map((c) => [c.projectId, c.ownerId] as const),
+    ),
+  );
+  const owners = [...new Set(ownerByProject.values())];
+  const caps = await quotaRepo.findMonthlySpendByUserIds(owners);
   const empty: RankCheckReservation = {
     decisions,
     reservationIds: [],
@@ -186,7 +295,8 @@ async function reserveRankChecks(
   const anyLimit =
     settings.instanceDailyUsd !== null ||
     settings.instanceMonthlyUsd !== null ||
-    [...projectLimits.values()].some((limit) => limit.limitUsd !== null);
+    [...projectLimits.values()].some((limit) => limit.limitUsd !== null) ||
+    caps.size > 0;
   if (!anyLimit) {
     for (const item of items) {
       decisions.set(item.unitId, {
@@ -202,8 +312,10 @@ async function reserveRankChecks(
 
   return inTransaction(async () => {
     await spendReservationRepo.lockInstance();
-    const committed = await loadCommitted(involved, now);
+    const accounts = await loadAccountBudgets(owners, now);
+    const committed = await loadCommitted(involved, now, owners);
     const running = {
+      accountMonth: new Map(committed.accountMonth),
       projectMonth: new Map(committed.projectMonth),
       instanceDay: committed.instanceDay,
       instanceMonth: committed.instanceMonth,
@@ -250,11 +362,31 @@ async function reserveRankChecks(
         continue;
       }
 
+      // Per owner, computed once for the unit so all their charges agree.
+      const deltas = new Map<string, number>();
+      const deltaOf = (ownerId: string) => {
+        let delta = deltas.get(ownerId);
+        if (delta === undefined) {
+          delta =
+            requested && feature === "rank_tracking"
+              ? accounts.postingDelta(ownerId, item.unitId)
+              : 0;
+          deltas.set(ownerId, delta);
+        }
+        return delta;
+      };
       for (const charge of item.charges) {
         const limit = projectLimits.get(charge.projectId)?.limitUsd ?? null;
         const used = running.projectMonth.get(charge.projectId) ?? 0;
+        const cap = accounts.caps.get(charge.ownerId) ?? null;
+        const spent = running.accountMonth.get(charge.ownerId) ?? 0;
+        const kept = planned
+          ? 0
+          : (accounts.remaining.get(charge.ownerId) ?? 0) +
+            deltaOf(charge.ownerId);
+        let scope: SpendScope | null = null;
         if (
-          fits(
+          !fits(
             used,
             charge.chargedUsd,
             limit,
@@ -262,12 +394,20 @@ async function reserveRankChecks(
             settings.adhocCeilingPercent,
           )
         ) {
+          scope = "project_month";
+        } else if (
+          cap !== null &&
+          spent + charge.chargedUsd + kept > cap + EPSILON
+        ) {
+          scope = "account_month";
+        }
+        if (scope === null) {
           decision.payers.push(charge.projectId);
+          // At once, so two projects of one owner on this unit add up. A payer
+          // is always admitted: the instance limits were checked above.
+          running.accountMonth.set(charge.ownerId, spent + charge.chargedUsd);
         } else {
-          decision.refused.push({
-            projectId: charge.projectId,
-            scope: "project_month",
-          });
+          decision.refused.push({ projectId: charge.projectId, scope });
         }
       }
       // A rank check nobody tracks is not posted; a search volume group for an
@@ -287,6 +427,19 @@ async function reserveRankChecks(
           (projectTotals.get(charge.projectId) ?? 0) + charge.chargedUsd,
         );
       }
+      for (const [ownerId, delta] of deltas) {
+        const paid = item.charges.some(
+          (charge) =>
+            charge.ownerId === ownerId &&
+            decision.payers.includes(charge.projectId),
+        );
+        if (paid) {
+          accounts.remaining.set(
+            ownerId,
+            (accounts.remaining.get(ownerId) ?? 0) + delta,
+          );
+        }
+      }
       running.instanceDay += item.actualUsd;
       running.instanceMonth += item.actualUsd;
       actualTotal += item.actualUsd;
@@ -302,6 +455,7 @@ async function reserveRankChecks(
     for (const [projectId, total] of projectTotals) {
       const id = await spendReservationRepo.insert({
         projectId,
+        ownerId: ownerByProject.get(projectId) ?? null,
         userId: null,
         feature,
         class: "scheduled",
@@ -315,6 +469,7 @@ async function reserveRankChecks(
     if (actualTotal > 0) {
       const id = await spendReservationRepo.insert({
         projectId: null,
+        ownerId: null,
         userId: null,
         feature,
         class: "scheduled",
@@ -458,7 +613,10 @@ async function reserveWithinLimits(
     project.limitUsd === null &&
     settings.instanceDailyUsd === null &&
     settings.instanceMonthlyUsd === null &&
-    settings.invalidLimits.size === 0;
+    settings.invalidLimits.size === 0 &&
+    (ctx.projectId === null ||
+      ctx.ownerId === null ||
+      (await accountCapOf(ctx.ownerId)) === null);
   if (none) return { id: null, projectId: ctx.projectId };
 
   return inTransaction(async () => {
@@ -467,6 +625,7 @@ async function reserveWithinLimits(
     if (outcome.error) throw outcome.error;
     const id = await spendReservationRepo.insert({
       projectId: ctx.projectId,
+      ownerId: ctx.projectId === null ? null : ctx.ownerId,
       userId: ctx.userId,
       feature: ctx.feature,
       class: options.class,

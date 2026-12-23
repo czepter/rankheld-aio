@@ -22,7 +22,17 @@ const notice = computed(() => {
       ? "day"
       : now.scope === "instance_month"
         ? "month"
-        : "project";
+        : now.scope === "account_month"
+          ? "account"
+          : "project";
+  /* A cap the planned rankings do not fit under never ends by waiting. */
+  const resume = now.limitEndsOn
+    ? t("cost.paused.resume", {
+        date: formatUtcDay(now.limitEndsOn, locale.value),
+      })
+    : reason === "account"
+      ? t("cost.limit.accountHelp")
+      : "";
   return {
     lead: since
       ? t("cost.paused.since", {
@@ -32,16 +42,7 @@ const notice = computed(() => {
           }).format(new Date(since)),
         })
       : t("cost.paused.now"),
-    text: [
-      t(`cost.paused.${reason}`),
-      now.limitEndsOn
-        ? t("cost.paused.resume", {
-            date: formatUtcDay(now.limitEndsOn, locale.value),
-          })
-        : "",
-    ]
-      .filter(Boolean)
-      .join(" "),
+    text: [t(`cost.paused.${reason}`), resume].filter(Boolean).join(" "),
   };
 });
 </script>

@@ -114,5 +114,12 @@ async function track(query: string) {
         />
       </div>
     </dl>
+    <!-- The buttons are disabled then, so the reason shows here. -->
+    <AppAddKeywordsConfirm
+      v-if="!selected && add.paid.blocked?.kind === 'accountMonth'"
+      class="mt-2"
+      :add="add"
+      block-note
+    />
   </RhRowList>
 </template>

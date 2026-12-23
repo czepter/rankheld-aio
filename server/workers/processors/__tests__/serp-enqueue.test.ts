@@ -28,6 +28,10 @@ vi.mock("#server/services/serp/enqueue-spend", () => ({
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
 // The claim is one `UPDATE … RETURNING`; enqueue-same-day.itest.ts covers it.
+vi.mock("#server/repositories/transaction.repo", () => ({
+  inTransaction: <T>(fn: () => Promise<T>) => fn(),
+}));
+
 vi.mock("#server/repositories/serp-keyword.repo", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   claimForPost: vi.fn(async (ids: number[]) => ids),
