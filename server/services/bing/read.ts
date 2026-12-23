@@ -1,3 +1,4 @@
+import type { Actor } from "#server/services/context";
 import { createHash } from "node:crypto";
 
 import { componentLogger } from "#server/infra/logger";
@@ -119,7 +120,7 @@ export type BingListOptions = {
 };
 
 export async function loadContext(
-  userId: string,
+  userId: Actor,
   projectCuid: string,
 ): Promise<SiteContext | null> {
   const project = await requireProjectAccess(

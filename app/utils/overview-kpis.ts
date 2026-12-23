@@ -10,10 +10,17 @@ import {
   type DeltaTranslate,
 } from "~~/shared/utils/rh-delta";
 import { localeTag } from "~~/shared/utils/locale-tag";
+import {
+  knowsPages,
+  onpageBaselineDate,
+  type OnpageOverview,
+} from "~~/shared/utils/onpage-figures";
 import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
 import { dailySeries, formatDayRange, formatShortDay } from "./rh-chart";
 import { previousIsoWindow } from "./iso-day";
 import type { KpiChart } from "./rh-types";
+
+export { onpageBaselineDate, type OnpageOverview };
 
 type DayWindow = { startDate: string; endDate: string };
 
@@ -241,44 +248,6 @@ export function serpCardState(
     ? without("Keine vergleichbaren Messungen.", true)
     : without("Lädt …");
 }
-
-export type OnpageOverview = {
-  trend: Array<{ date: string; pagesLive?: number | null }>;
-  summary: {
-    pagesLive: number;
-    pagesPending: number;
-    pagesUnreachable: number;
-    httpErrors: number;
-    cwvGoodPct: number | null;
-    sitemapCoveragePct: number | null;
-  } | null;
-  deltas: Partial<Record<string, number | null>>;
-  measuredOn: string | null;
-};
-
-/**
- * There is no crawl entity: the nightly rollup is compared with the oldest
- * rollup day of the window. Null when only one day (or a live snapshot) exists,
- * because a day compared with itself would read as "nothing changed".
- */
-export function onpageBaselineDate(onpage: OnpageOverview): string | null {
-  if (Object.keys(onpage.deltas).length === 0) return null;
-  const first = onpage.trend.find(
-    (point) => typeof point.pagesLive === "number",
-  );
-  return first && first.date !== onpage.measuredOn ? first.date : null;
-}
-
-/**
- * Before the first rollup the server computes a snapshot on the fly, which for
- * a property without any page is a row of zeros. That is "nothing yet", not
- * four measurements.
- */
-const knowsPages = (summary: NonNullable<OnpageOverview["summary"]>) =>
-  summary.pagesLive + summary.pagesPending + summary.pagesUnreachable > 0 ||
-  summary.httpErrors > 0 ||
-  summary.cwvGoodPct !== null ||
-  summary.sitemapCoveragePct !== null;
 
 export function onpageKpis(
   t: DeltaTranslate,

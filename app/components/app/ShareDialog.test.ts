@@ -6,7 +6,14 @@ import * as vue from "vue";
 import { useProjectCapabilities } from "../../composables/useProjectCapabilities";
 import { germanT } from "../../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../../test/load-sfc";
-import { click, findAll, mount, settle, textOf } from "../../test/mount";
+import {
+  click,
+  findAll,
+  isDisabled,
+  mount,
+  settle,
+  textOf,
+} from "../../test/mount";
 import { apiError } from "../../utils/analytics-ui";
 import { lockedReasonKey } from "../../utils/locked-reason";
 import * as shareUtils from "../../utils/share-links";
@@ -22,6 +29,7 @@ const BASE = "/api/projects/p/share-links";
 const link = (over: Partial<ShareLink> = {}): ShareLink => ({
   cuid: "old",
   view: "serp_keyword",
+  areas: null,
   targetLabel: "seo",
   targetId: "k1",
   periodDays: 28,
@@ -54,7 +62,12 @@ type Call = { url: string; method: string; body?: unknown };
 async function open({
   answer,
   locale = "de",
-}: { answer?: (call: Call) => unknown; locale?: string } = {}) {
+  view = "serp_keyword",
+}: {
+  answer?: (call: Call) => unknown;
+  locale?: string;
+  view?: "serp_keyword" | "project";
+} = {}) {
   const calls: Call[] = [];
   const copied: string[] = [];
   const $fetch = vi.fn(
@@ -109,6 +122,18 @@ async function open({
       "app/components/app/MemberRemoveDialog.vue",
     ),
     Dialog: whenOpen,
+    Checkbox: sfcVue.defineComponent({
+      props: { modelValue: Boolean },
+      emits: ["update:modelValue"],
+      setup:
+        (props, { emit }) =>
+        () =>
+          sfcVue.h("button", {
+            role: "checkbox",
+            "aria-checked": String(props.modelValue),
+            onClick: () => emit("update:modelValue", !props.modelValue),
+          }),
+    }),
     RhButton: slotTo("button"),
     Button: slotTo("button"),
     Input: sfcVue.defineComponent({
@@ -154,13 +179,15 @@ async function open({
   };
   const dialog = await load("app/components/app/ShareDialog.vue");
   const state = sfcVue.ref(true);
+  let changed = 0;
   const root = mount(
     dialog,
     () => ({
       open: state.value,
       projectId: "p",
-      view: "serp_keyword",
-      targetId: "k1",
+      view,
+      targetId: view === "project" ? undefined : "k1",
+      onChanged: () => (changed += 1),
       "onUpdate:open": (value: boolean) => (state.value = value),
     }),
     (app) => {
@@ -178,7 +205,21 @@ async function open({
     calls,
     copied,
     state,
+    changed: () => changed,
     text: () => textOf(root),
+    boxes: () =>
+      findAll(root, (node) => node.props.role === "checkbox").map(
+        (node) => node.props["aria-checked"],
+      ),
+    async tick(index: number) {
+      const box = findAll(root, (node) => node.props.role === "checkbox");
+      (box[index]!.props.onClick as () => void)();
+      await settle();
+    },
+    createDisabled: () =>
+      isDisabled(
+        all("button").find((node) => textOf(node) === "Link erstellen")!,
+      ),
     inputs: () => all("input").map((node) => node.props.value),
     pressed: () =>
       all("button")
@@ -196,7 +237,13 @@ const posts = (calls: Call[]) => calls.filter((call) => call.method === "POST");
 describe("AppShareDialog", () => {
   it("starts with 90 days, 90 days and the interface language", async () => {
     const dialog = await open({ locale: "en" });
-    expect(dialog.pressed()).toEqual(["90 Tage", "90 Tage", "English"]);
+    expect(dialog.pressed()).toEqual([
+      "Nur diese Seite",
+      "90 Tage",
+      "90 Tage",
+      "English",
+    ]);
+    expect(dialog.boxes()).toEqual([]);
     await dialog.press("Link erstellen");
     expect(posts(dialog.calls)).toEqual([
       {
@@ -273,7 +320,8 @@ describe("AppShareDialog", () => {
     dialog.state.value = true;
     await settle();
     expect(dialog.inputs()).toEqual([]);
-    expect(dialog.text()).toContain("Seite teilen");
+    expect(dialog.text()).toContain("Teilen");
+    expect(dialog.text()).not.toContain("Link erstellt");
     expect(dialog.text()).not.toContain("secret-token");
   });
 
@@ -362,6 +410,85 @@ describe("AppShareDialog", () => {
       method: "DELETE",
     });
     expect(dialog.text()).not.toContain("28 Tage · English");
+  });
+});
+
+describe("AppShareDialog for the project", () => {
+  const whole = link({
+    cuid: "whole",
+    view: "project",
+    areas: ["onpage", "serp_tracking"],
+    targetId: null,
+    targetLabel: null,
+  });
+  const answer = (call: Call) =>
+    call.method === "GET"
+      ? { links: [link(), whole] }
+      : { link: { ...whole, cuid: "new" }, url: URL_ };
+
+  it("offers the areas and sends the ticked ones without a target", async () => {
+    const dialog = await open({ answer });
+    await dialog.press("Projekt");
+    expect(dialog.text()).toMatch(
+      /SERP Tracking .*OnPage .*Search Performance Klicks/,
+    );
+    expect(dialog.boxes()).toEqual(["true", "true", "false"]);
+    await dialog.tick(1);
+    await dialog.tick(2);
+    await dialog.press("Link erstellen");
+    expect(posts(dialog.calls)[0]!.body).toEqual({
+      view: "project",
+      areas: ["serp_tracking", "search_performance"],
+      periodDays: 90,
+      expiresInDays: 90,
+      locale: "de",
+    });
+    expect(dialog.inputs()).toEqual([URL_]);
+    expect(dialog.changed()).toBe(1);
+  });
+
+  it("creates nothing without an area", async () => {
+    const dialog = await open({ answer });
+    await dialog.press("Projekt");
+    await dialog.tick(0);
+    await dialog.tick(1);
+    expect(dialog.createDisabled()).toBe(true);
+    await dialog.press("Link erstellen");
+    expect(posts(dialog.calls)).toEqual([]);
+    /* The page alone needs no area. */
+    await dialog.press("Nur diese Seite");
+    expect(dialog.createDisabled()).toBe(false);
+  });
+
+  it("lists the links of the chosen content", async () => {
+    const dialog = await open({ answer });
+    expect(dialog.text()).toContain("Links zu dieser Seite");
+    expect(dialog.text()).not.toContain("SERP Tracking, OnPage");
+    await dialog.press("Projekt");
+    expect(dialog.text()).toContain("Links zum Projekt");
+    expect(dialog.text()).toContain("SERP Tracking, OnPage · 28 Tage");
+    expect(dialog.text().match(/28 Tage · /g)).toHaveLength(1);
+  });
+
+  it("has no choice of content when opened for the project", async () => {
+    const dialog = await open({ answer, view: "project" });
+    expect(dialog.text()).toContain("Projekt teilen");
+    expect(dialog.text()).not.toContain("Nur diese Seite");
+    expect(dialog.boxes()).toEqual(["true", "true", "false"]);
+    expect(dialog.text()).toContain("Links zum Projekt");
+  });
+
+  it("starts again with the page and the default areas", async () => {
+    const dialog = await open({ answer });
+    await dialog.press("Projekt");
+    await dialog.tick(2);
+    dialog.state.value = false;
+    await settle();
+    dialog.state.value = true;
+    await settle();
+    expect(dialog.boxes()).toEqual([]);
+    await dialog.press("Projekt");
+    expect(dialog.boxes()).toEqual(["true", "true", "false"]);
   });
 });
 

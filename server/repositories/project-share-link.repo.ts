@@ -27,6 +27,7 @@ export type NewProjectShareLink = Pick<
   typeof projectShareLinks.$inferInsert,
   | "projectId"
   | "view"
+  | "areas"
   | "trackedKeywordId"
   | "trackedKeywordGroupId"
   | "periodDays"

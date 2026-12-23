@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { ONPAGE_PROBLEM_TYPE_KEYS } from "../../shared/utils/onpage-problems";
 import de from "../locales/de";
 import en from "../locales/en";
 
@@ -19,6 +20,12 @@ describe("sharePage locale keys", () => {
 
   it("keeps de and en in step", () => {
     expect([...german.keys()].sort()).toEqual([...english.keys()].sort());
+  });
+
+  it("names every OnPage problem type", () => {
+    for (const key of ONPAGE_PROBLEM_TYPE_KEYS) {
+      expect(german.has(`problem.${key}`), key).toBe(true);
+    }
   });
 
   it("has a text for every key, with the same placeholders", () => {

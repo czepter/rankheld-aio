@@ -53,6 +53,30 @@ export async function getSitemapsReport(
   actor: Actor,
   projectCuid: string,
 ): Promise<{ sitemaps: SitemapRow[] }> {
+  return buildReport(actor, projectCuid, readSitemaps);
+}
+
+/**
+ * The same report from stored events and decisions only: without fetch events
+ * it does not go and look at the site. For callers that must not cause a fetch.
+ */
+export async function getStoredSitemapsReport(
+  actor: Actor,
+  projectCuid: string,
+): Promise<{ sitemaps: SitemapRow[] }> {
+  return buildReport(actor, projectCuid, readStoredSitemaps);
+}
+
+type ReadSitemaps = (
+  project: { id: number; rootUrl: string },
+  projectCuid: string,
+) => Promise<SitemapRow[]>;
+
+async function buildReport(
+  actor: Actor,
+  projectCuid: string,
+  readRows: ReadSitemaps,
+): Promise<{ sitemaps: SitemapRow[] }> {
   const project = await requireProjectAccess(
     actor,
     projectCuid,
@@ -61,7 +85,7 @@ export async function getSitemapsReport(
   const decisions = await projectSitemapRepo.findByProjectId(project.id);
 
   const [read, listed] = await Promise.all([
-    readSitemaps(project, projectCuid),
+    readRows(project, projectCuid),
     gscSitemapEventRepo.listLatestListing(
       project.id,
       new Date(Date.now() - SEARCH_CONSOLE_LOOKBACK_DAYS * 86_400_000),
@@ -85,21 +109,43 @@ async function readSitemaps(
     project.id,
   );
 
-  if (fetchRows.length === 0) {
-    const detectedSitemaps = await detectSitemapUrls(project.rootUrl);
-    const inspectedAt = new Date();
-    const inspectedSitemaps = await Promise.all(
-      detectedSitemaps.map(async (sitemap) => ({
-        ...sitemap,
-        inspection: await inspectSitemapUrl(sitemap.url),
-      })),
-    );
-
-    return buildDetectedSitemapRows(inspectedSitemaps, inspectedAt, (url) =>
-      projectSitemapCuid(projectCuid, url),
-    );
+  if (fetchRows.length > 0) {
+    return storedRows(project.id, projectCuid, fetchRows);
   }
 
+  const detectedSitemaps = await detectSitemapUrls(project.rootUrl);
+  const inspectedAt = new Date();
+  const inspectedSitemaps = await Promise.all(
+    detectedSitemaps.map(async (sitemap) => ({
+      ...sitemap,
+      inspection: await inspectSitemapUrl(sitemap.url),
+    })),
+  );
+
+  return buildDetectedSitemapRows(inspectedSitemaps, inspectedAt, (url) =>
+    projectSitemapCuid(projectCuid, url),
+  );
+}
+
+async function readStoredSitemaps(
+  project: { id: number },
+  projectCuid: string,
+): Promise<SitemapRow[]> {
+  const fetchRows = await sitemapEventRepo.findFetchEventsByProjectId(
+    project.id,
+  );
+  return fetchRows.length > 0
+    ? storedRows(project.id, projectCuid, fetchRows)
+    : [];
+}
+
+async function storedRows(
+  projectId: number,
+  projectCuid: string,
+  fetchRows: Awaited<
+    ReturnType<typeof sitemapEventRepo.findFetchEventsByProjectId>
+  >,
+): Promise<SitemapRow[]> {
   const latestBySitemap = new Map<string, (typeof fetchRows)[number]>();
   for (const row of fetchRows) {
     if (!latestBySitemap.has(row.sitemapId)) {
@@ -111,7 +157,7 @@ async function readSitemaps(
 
   const membershipRows =
     await sitemapEventRepo.findMembershipEventsByProjectAndSitemapIds(
-      project.id,
+      projectId,
       sitemapIds,
     );
 

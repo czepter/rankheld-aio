@@ -1,3 +1,4 @@
+import type { Actor } from "#server/services/context";
 import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
@@ -18,7 +19,10 @@ import {
   type TopPage,
   type TopQuery,
 } from "#server/services/performance/overview-helpers";
-import { calculateProjectPerformanceKpiDeltas } from "#server/utils/project-performance-kpi-deltas";
+import {
+  calculateProjectPerformanceKpiDeltas,
+  type ProjectPerformanceKpiTotals,
+} from "#server/utils/project-performance-kpi-deltas";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
 import {
@@ -56,10 +60,15 @@ export type ProjectOverview = Record<string, unknown>;
  * does not exist or is not owned by this user.
  */
 export async function getProjectOverview(
-  userId: string,
+  userId: Actor,
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
   now: Date = new Date(),
+  /** Gets the unrounded totals the deltas are computed from. */
+  onTotals?: (
+    current: ProjectPerformanceKpiTotals,
+    previous: ProjectPerformanceKpiTotals,
+  ) => void,
 ): Promise<ProjectOverview> {
   const project = await requireProjectAccess(
     userId,
@@ -140,6 +149,7 @@ export async function getProjectOverview(
     currentTotals,
     previousTotals,
   );
+  onTotals?.(currentTotals, previousTotals);
   const { totalClicks, totalImpressions, avgCtr, avgPosition } = currentTotals;
 
   const trend = buildTrend(dailyRows);

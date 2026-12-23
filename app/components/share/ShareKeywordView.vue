@@ -97,7 +97,7 @@ const series = computed(() => [
   </RhCard>
 
   <template v-else>
-    <RhDetailKpiStrip :cells="4">
+    <RhDetailKpiStrip fit :cells="4">
       <template #cells>
         <RhKpi
           :label="t('sharePage.position')"
@@ -183,7 +183,7 @@ const series = computed(() => [
       <h2 class="mt-8 mb-2.5 text-[17px] font-medium text-fg">
         {{ t("sharePage.features") }}
       </h2>
-      <RhDetailKpiStrip :items="features" />
+      <RhDetailKpiStrip fit :items="features" />
 
       <h2 class="mt-8 mb-2.5 text-[17px] font-medium text-fg">
         {{

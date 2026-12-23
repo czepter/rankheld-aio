@@ -29,6 +29,7 @@ import {
   type normalizeProjectPageHttpStatusFilter,
 } from "#server/utils/project-pages";
 
+import type { Actor } from "#server/services/context";
 import type { CwvStatus } from "#server/services/cwv/report";
 
 type DailyPageRow = {
@@ -130,7 +131,7 @@ export type ProjectPagesResult = {
  * does not exist or is not owned by this user.
  */
 export async function getProjectPages(
-  userId: string,
+  userId: Actor,
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
   httpStatusFilter: ReturnType<typeof normalizeProjectPageHttpStatusFilter>,
@@ -415,13 +416,13 @@ async function pagesFlaggedByRules(projectId: number) {
  * `pages` table is the bridge entity this reads directly off of.
  */
 export async function getProjectPagesTechnicalOverview(
-  userId: string,
+  actor: Actor,
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
   now: Date = new Date(),
 ): Promise<ProjectPagesTechnicalResult> {
   const project = await requireProjectAccess(
-    userId,
+    actor,
     projectCuid,
     "project.read",
   );

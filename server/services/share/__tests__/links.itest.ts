@@ -101,6 +101,7 @@ describeIntegration("share links of the owner", () => {
 
       const list = await listShareLinks(w.owner, "sl-project", NOW);
       expect(Object.keys(list.links[0]!).sort()).toEqual([
+        "areas",
         "createdAt",
         "cuid",
         "expiresAt",

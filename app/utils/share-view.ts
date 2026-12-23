@@ -5,15 +5,23 @@ import {
   localeTag,
 } from "~~/shared/utils/locale-tag";
 
-import type { SharePayload } from "~~/shared/types/share";
+import type { ShareArea, SharePayload } from "~~/shared/types/share";
 
 /* Formatting of the public share pages. Dates of a payload are UTC days. */
 
-/** What one request for a link ended in. */
+/** What a failing project link still says about itself, to draw its tabs. */
+export type ShareShell = { areas: ShareArea[]; projectDomain: string };
+
+/** What one request for a link ended in; `asked` is the area it was made for. */
 export type ShareResult =
   | { state: "ok"; payload: SharePayload }
-  | { state: "gone" | "limited" }
-  | { state: "failed"; status: number };
+  | { state: "gone" }
+  | {
+      state: "limited" | "failed";
+      status: number;
+      asked: ShareArea | undefined;
+      shell?: ShareShell;
+    };
 
 const DAY = {
   day: "2-digit",

@@ -1,3 +1,4 @@
+import type { Actor } from "#server/services/context";
 import * as bingSiteRepo from "#server/repositories/bing-site.repo";
 import * as bingTrafficDailyRepo from "#server/repositories/bing-traffic-daily.repo";
 import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
@@ -46,7 +47,10 @@ import {
 } from "#server/services/performance/search-performance-bing";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { mapWithConcurrency } from "#server/utils/concurrency";
-import { calculateProjectPerformanceKpiDeltas } from "#server/utils/project-performance-kpi-deltas";
+import {
+  calculateProjectPerformanceKpiDeltas,
+  type ProjectPerformanceKpiTotals,
+} from "#server/utils/project-performance-kpi-deltas";
 import {
   getProjectPerformanceComparisonDateRange,
   type ProjectPerformanceRequestFilters,
@@ -768,6 +772,16 @@ async function buildWeeklyTrend(args: {
   });
 }
 
+/** What the overview's four changes are computed from. */
+export type SearchPerformanceComparison = {
+  sources: ("google" | "bing")[];
+  current: ProjectPerformanceKpiTotals;
+  previous: ProjectPerformanceKpiTotals;
+  /** Query figures compare like with like: Bing reaches back far enough, or
+      is not part of the source. */
+  queriesCovered: boolean;
+};
+
 /**
  * The Search Performance overview for one source.
  *
@@ -782,18 +796,30 @@ async function buildWeeklyTrend(args: {
  * not-applicable state and `all` falls back to the Google figures.
  */
 export async function getSearchPerformanceOverview(
-  userId: string,
+  userId: Actor,
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
   source: SearchPerformanceSource,
   now: Date = new Date(),
+  onComparison?: (comparison: SearchPerformanceComparison) => void,
 ): Promise<SearchPerformanceOverviewData> {
+  const googleTotals = (
+    current: ProjectPerformanceKpiTotals,
+    previous: ProjectPerformanceKpiTotals,
+  ) =>
+    onComparison?.({
+      sources: ["google"],
+      current,
+      previous,
+      queriesCovered: true,
+    });
   if (source === "google") {
     return (await getProjectOverview(
       userId,
       projectCuid,
       filters,
       now,
+      googleTotals,
     )) as unknown as SearchPerformanceOverviewData;
   }
 
@@ -818,6 +844,7 @@ export async function getSearchPerformanceOverview(
         projectCuid,
         filters,
         now,
+        googleTotals,
       )) as unknown as SearchPerformanceOverviewData;
       return { ...google, source: "google", bing: state };
     }
@@ -964,10 +991,24 @@ export async function getSearchPerformanceOverview(
       (part): part is SourceKpis => !!part,
     ),
   );
+  const comparedNow = trafficCovered ? kpiNow : googleOnlyKpis(googleKpiNow);
+  const comparedBefore = trafficCovered
+    ? kpiBefore
+    : googleOnlyKpis(googleKpiBefore);
   const kpiDeltas = calculateProjectPerformanceKpiDeltas(
-    trafficCovered ? kpiNow : googleOnlyKpis(googleKpiNow),
-    trafficCovered ? kpiBefore : googleOnlyKpis(googleKpiBefore),
+    comparedNow,
+    comparedBefore,
   );
+  onComparison?.({
+    sources: !trafficCovered
+      ? ["google"]
+      : withGoogle
+        ? ["google", "bing"]
+        : ["bing"],
+    current: comparedNow,
+    previous: comparedBefore,
+    queriesCovered: keywordsCovered,
+  });
 
   const googleKeywordReach = google
     ? googleReach(google, "keywords")

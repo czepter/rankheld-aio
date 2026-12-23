@@ -4,6 +4,7 @@ import { createShareLink } from "#server/services/share/links";
 import { auth } from "#server/utils/auth";
 import { handleServiceError } from "#server/utils/service-error-http";
 import {
+  SHARE_AREAS,
   SHARE_EXPIRY_DAYS,
   SHARE_LOCALES,
   SHARE_PERIOD_DAYS,
@@ -13,6 +14,7 @@ import {
 const bodySchema = z.strictObject({
   view: z.enum(SHARE_VIEWS),
   targetId: z.string().min(1).max(64).optional(),
+  areas: z.array(z.enum(SHARE_AREAS)).min(1).max(SHARE_AREAS.length).optional(),
   periodDays: z.literal(SHARE_PERIOD_DAYS),
   expiresInDays: z.literal(SHARE_EXPIRY_DAYS).nullable(),
   locale: z.enum(SHARE_LOCALES),

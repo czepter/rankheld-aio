@@ -124,7 +124,7 @@ const BAR_ROW =
     </RhChip>
   </ShareHeading>
 
-  <RhDetailKpiStrip :items="tiles" />
+  <RhDetailKpiStrip fit :items="tiles" />
 
   <RhCard class="mt-5">
     <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
