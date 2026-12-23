@@ -4,6 +4,7 @@ import {
   isSerpKeywordDue,
   maxSerpFetchFrequency,
   SERP_FETCH_FREQUENCIES,
+  serpFetchFrequencyOn,
 } from "../serp-fetch-frequency";
 
 describe("SERP_FETCH_FREQUENCIES", () => {
@@ -100,5 +101,35 @@ describe("isSerpKeywordDue", () => {
         now,
       }),
     ).toBe(true);
+  });
+});
+
+describe("serpFetchFrequencyOn", () => {
+  const change = (previousFrequency: string, changedAt: string) => ({
+    previousFrequency,
+    changedAt: new Date(changedAt),
+  });
+  const changes = [
+    change("low", "2026-10-10T12:00:00Z"),
+    change("medium", "2026-10-22T18:45:00Z"),
+  ];
+
+  it("is the current cadence without a later switch", () => {
+    expect(serpFetchFrequencyOn("2026-10-23", "high", changes)).toBe("high");
+    expect(serpFetchFrequencyOn("2026-10-01", "high", [])).toBe("high");
+  });
+
+  it("gives the day of a switch to the old cadence", () => {
+    expect(serpFetchFrequencyOn("2026-10-22", "high", changes)).toBe("medium");
+    expect(serpFetchFrequencyOn("2026-10-11", "high", changes)).toBe("medium");
+    expect(serpFetchFrequencyOn("2026-10-10", "high", changes)).toBe("low");
+  });
+
+  it("counts a switch at midnight for the day it opens", () => {
+    const atMidnight = [change("medium", "2026-10-22T00:00:00Z")];
+    expect(serpFetchFrequencyOn("2026-10-22", "high", atMidnight)).toBe(
+      "medium",
+    );
+    expect(serpFetchFrequencyOn("2026-10-23", "high", atMidnight)).toBe("high");
   });
 });

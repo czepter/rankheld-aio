@@ -15,6 +15,9 @@ vi.mock("#server/repositories/tracked-keyword.repo", () => ({
     mocks.units.map((unit) => ({ serpKeywordId: unit.id })),
   ),
 }));
+vi.mock("#server/repositories/serp-keyword-frequency-change.repo", () => ({
+  listSince: vi.fn(async () => []),
+}));
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findByIds: vi.fn(async () => mocks.units),
 }));

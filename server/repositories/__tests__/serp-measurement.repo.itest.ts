@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { db } from "#server/db";
 import {
+  serpKeywordFrequencyChanges,
   serpKeywords,
   serpRankings,
   serpTaskLog,
@@ -330,6 +331,41 @@ describeIntegration("serp-measurement.repo", () => {
         lastRowDate: "2026-10-01",
       });
       expect([inactive.id, young.id]).not.toContain(rows[0]!.id);
+    });
+  });
+
+  it("listActiveUnitsLackingRowOn reports the cadence in force on the day", async () => {
+    await withCleanDb(async () => {
+      const unit = await makeMeasurableSerpKeyword({
+        keyword: "switched",
+        normalizedKeyword: "switched",
+        fetchFrequency: "high",
+        activatedAt: LONG_AGO,
+      });
+      await db
+        .update(serpKeywords)
+        .set({ createdAt: new Date("2026-09-01T00:00:00Z") });
+      await db.insert(serpKeywordFrequencyChanges).values([
+        {
+          serpKeywordId: unit.id,
+          previousFrequency: "low",
+          fetchFrequency: "medium",
+          changedAt: new Date("2026-10-10T12:00:00Z"),
+        },
+        {
+          serpKeywordId: unit.id,
+          previousFrequency: "medium",
+          fetchFrequency: "high",
+          changedAt: new Date("2026-10-22T18:45:00Z"),
+        },
+      ]);
+
+      const cadence = async (date: string) =>
+        (await repo.listActiveUnitsLackingRowOn(date))[0]?.fetchFrequency;
+      expect(await cadence("2026-10-10")).toBe("low");
+      expect(await cadence("2026-10-11")).toBe("medium");
+      expect(await cadence("2026-10-22")).toBe("medium");
+      expect(await cadence("2026-10-23")).toBe("high");
     });
   });
 

@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { keywordSearchVolume, serpKeywords } from "#server/db/schema.postgres";
+import * as serpKeywordFrequencyChangeRepo from "#server/repositories/serp-keyword-frequency-change.repo";
 import { activeTrackingExists } from "#server/repositories/tracked-keyword.repo";
 
 export type SerpKeywordRow = typeof serpKeywords.$inferSelect;
@@ -92,15 +93,37 @@ export async function findByIds(ids: number[]): Promise<SerpKeywordRow[]> {
  * unit's active `tracked_keywords` rows (see tracked-keyword.repo.ts's
  * `listActiveFetchFrequenciesBySerpKeywordId`) and passes the resolved value
  * in here.
+ *
+ * A real switch is logged with the value it replaced, so past days can be
+ * judged by the cadence they had. The row lock makes concurrent callers see
+ * each other's value; `no key update` does not block the foreign key locks of
+ * new trackings.
  */
 export async function updateFetchFrequency(
   id: number,
   fetchFrequency: string,
 ): Promise<void> {
-  await db
-    .update(serpKeywords)
-    .set({ fetchFrequency })
-    .where(eq(serpKeywords.id, id));
+  await db.transaction(async (tx) => {
+    const [unit] = await tx
+      .select({ fetchFrequency: serpKeywords.fetchFrequency })
+      .from(serpKeywords)
+      .where(eq(serpKeywords.id, id))
+      .for("no key update");
+    if (!unit || unit.fetchFrequency === fetchFrequency) return;
+
+    await tx
+      .update(serpKeywords)
+      .set({ fetchFrequency })
+      .where(eq(serpKeywords.id, id));
+    await serpKeywordFrequencyChangeRepo.insert(
+      {
+        serpKeywordId: id,
+        previousFrequency: unit.fetchFrequency,
+        fetchFrequency,
+      },
+      tx,
+    );
+  });
 }
 
 /** Search-volume row for a single `(normalizedKeyword, locationCode, languageCode)` unit. Consumed by `getTrackedKeywordDetail`. */

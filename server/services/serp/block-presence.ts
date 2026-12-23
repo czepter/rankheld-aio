@@ -1,3 +1,4 @@
+import * as serpKeywordFrequencyChangeRepo from "#server/repositories/serp-keyword-frequency-change.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
@@ -146,7 +147,7 @@ async function loadBlockDays(
   endDate: string,
 ): Promise<BlockDay[]> {
   const from = subtractDaysIso(startDate, SERP_CARRY_LOOKBACK_DAYS);
-  const [rows, measurements, units] = await Promise.all([
+  const [rows, measurements, units, frequencyChanges] = await Promise.all([
     serpRankingRepo.listDateBlocksBySerpKeywordIdsInRange(
       serpKeywordIds,
       from,
@@ -154,11 +155,13 @@ async function loadBlockDays(
     ),
     serpMeasurementRepo.listByUnitsInRange(serpKeywordIds, from, endDate),
     serpKeywordRepo.findByIds(serpKeywordIds),
+    serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
   ]);
   const filled = carryForwardRankings({
     rows,
     measurements,
     units,
+    frequencyChanges,
     startDate,
     endDate,
   });

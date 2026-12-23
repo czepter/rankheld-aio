@@ -1,5 +1,9 @@
 import { subtractDaysIso } from "#server/utils/date-window";
-import { serpCarryDays } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  serpCarryDays,
+  serpFetchFrequencyOn,
+  type SerpFrequencyChange,
+} from "~~/shared/utils/serp-fetch-frequency";
 
 /**
  * Keywords of one project are measured daily, weekly or monthly. Counted day by
@@ -20,7 +24,9 @@ const key = (unit: number, date: string) => `${unit}|${date}`;
  * before `startDate`; the result covers `[startDate, endDate]` only, oldest
  * first. Only days that something was measured on are filled, so no day is
  * invented. A day with a measurement of its own (also a failed one) is never
- * filled, and only a complete result is carried.
+ * filled, and only a complete result is carried. How long it stands depends on
+ * the unit's cadence on the day being filled, so `frequencyChanges` must hold
+ * every switch from `startDate` on.
  */
 export function carryForwardRankings<
   Row extends UnitDay,
@@ -29,12 +35,14 @@ export function carryForwardRankings<
   rows,
   measurements,
   units,
+  frequencyChanges,
   startDate,
   endDate,
 }: {
   rows: readonly Row[];
   measurements: readonly Measurement[];
   units: readonly { id: number; fetchFrequency: string }[];
+  frequencyChanges: readonly SerpFrequencyChange[];
   startDate: string;
   endDate: string;
 }): { rows: Row[]; measurements: Measurement[] } {
@@ -56,8 +64,10 @@ export function carryForwardRankings<
   );
 
   for (const unit of units) {
-    const days = serpCarryDays(unit.fetchFrequency);
-    if (days === 0) continue;
+    const changes = frequencyChanges.filter((c) => c.serpKeywordId === unit.id);
+    if (changes.length === 0 && serpCarryDays(unit.fetchFrequency) === 0) {
+      continue;
+    }
 
     const complete = rows
       .filter((row) => {
@@ -69,6 +79,10 @@ export function carryForwardRankings<
 
     for (const date of dates) {
       if (own.has(key(unit.id, date))) continue;
+      const days = serpCarryDays(
+        serpFetchFrequencyOn(date, unit.fetchFrequency, changes),
+      );
+      if (days === 0) continue;
       const source = complete.findLast((row) => row.date < date);
       if (!source || source.date < subtractDaysIso(date, days)) continue;
 
