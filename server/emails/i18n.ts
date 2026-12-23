@@ -66,6 +66,16 @@ export const emailStrings = {
       cta: "Einladung ansehen",
       expires: "Der Link gilt {days} Tage und nur für diese E-Mail-Adresse.",
     },
+    teamInvitation: {
+      subject: "Einladung ins Team {teamName}",
+      heading: "Einladung ins Team {teamName}",
+      intro:
+        "{inviterName} lädt dich als {roleLabel} ins Team {teamName} ein. Die Rolle gilt für alle Properties des Teams.",
+      roleEditor: "Bearbeiter",
+      roleViewer: "Leser",
+      cta: "Einladung ansehen",
+      expires: "Der Link gilt {days} Tage und nur für diese E-Mail-Adresse.",
+    },
     spendLimit: {
       subject: "Kostenlimit {level}: {scopeLabel}",
       heading: "Kostenlimit zu {percent} % erreicht",
@@ -306,6 +316,17 @@ export const emailStrings = {
       heading: "Invitation to {projectName}",
       intro:
         "{inviterName} invites you to the project {projectName} as {roleLabel}.",
+      roleEditor: "editor",
+      roleViewer: "viewer",
+      cta: "View the invitation",
+      expires:
+        "The link is valid for {days} days and only for this email address.",
+    },
+    teamInvitation: {
+      subject: "Invitation to the team {teamName}",
+      heading: "Invitation to the team {teamName}",
+      intro:
+        "{inviterName} invites you to the team {teamName} as {roleLabel}. The role applies to every property of the team.",
       roleEditor: "editor",
       roleViewer: "viewer",
       cta: "View the invitation",

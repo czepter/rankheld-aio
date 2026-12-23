@@ -3,6 +3,7 @@ import { projectInvitationSubject } from "#server/emails/templates/projectInvita
 import { componentLogger } from "#server/infra/logger";
 import * as invitationRepo from "#server/repositories/project-invitation.repo";
 import * as memberRepo from "#server/repositories/project-member.repo";
+import * as teamInvitationRepo from "#server/repositories/team-invitation.repo";
 import * as userRepo from "#server/repositories/user.repo";
 import { ServiceError } from "#server/services/errors";
 import { asSystem } from "#server/services/context";
@@ -11,56 +12,49 @@ import {
   requireProjectAccess,
 } from "#server/services/projects/access";
 
-import { maskInvitedEmail } from "~~/shared/utils/mask-invited-email";
 import { assertTeamsEnabled } from "./gate";
-import { hashInvitationToken, newInvitationToken } from "./invitation-token";
+import {
+  INVITATION_LIST_LIMIT,
+  INVITATION_TTL_DAYS,
+  invitationNotFound,
+  invitationStatus,
+  invitationUsed,
+  issueInvitation,
+  refusalFor,
+  toInvitationView,
+  withdrawInvitation,
+} from "./invitation-rules";
+import { hashInvitationToken } from "./invitation-token";
+import {
+  acceptTeamInvitation,
+  previewTeamInvitation,
+} from "./team-invitations";
 
 import type { EmailLocale } from "#server/emails/i18n";
-import type { ProjectInvitationRow } from "#server/repositories/project-invitation.repo";
+import type {
+  CreatedInvitation,
+  CreateInvitationDeps,
+  InvitationStatus,
+  InvitationView,
+} from "./invitation-rules";
+import type {
+  AcceptedTeamInvitation,
+  TeamInvitationPreview,
+} from "./team-invitations";
+
+export {
+  INVITATION_TTL_DAYS,
+  INVITATIONS_PER_DAY,
+  invitationStatus,
+} from "./invitation-rules";
+export type {
+  CreatedInvitation,
+  CreateInvitationDeps,
+  InvitationStatus,
+  InvitationView,
+} from "./invitation-rules";
 
 const log = componentLogger("projectInvitations");
-
-/** How long a link works (ADR-012 §4). */
-export const INVITATION_TTL_DAYS = 7;
-/** Invitations one project may create per rolling 24 hours, revoked ones included. */
-export const INVITATIONS_PER_DAY = 20;
-const LIST_LIMIT = 200;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-export type InvitationStatus = "pending" | "used" | "revoked" | "expired";
-
-export type InvitationView = {
-  cuid: string;
-  email: string;
-  role: "editor" | "viewer";
-  status: InvitationStatus;
-  expiresAt: string;
-  createdAt: string;
-  usedAt: string | null;
-  revokedAt: string | null;
-};
-
-export function invitationStatus(
-  row: Pick<ProjectInvitationRow, "usedAt" | "revokedAt" | "expiresAt">,
-  now: Date,
-): InvitationStatus {
-  if (row.usedAt) return "used";
-  if (row.revokedAt) return "revoked";
-  return row.expiresAt.getTime() <= now.getTime() ? "expired" : "pending";
-}
-
-function toView(row: ProjectInvitationRow, now: Date): InvitationView {
-  return {
-    cuid: row.cuid,
-    email: row.email,
-    role: row.role,
-    status: invitationStatus(row, now),
-    expiresAt: row.expiresAt.toISOString(),
-    createdAt: row.createdAt.toISOString(),
-    usedAt: row.usedAt?.toISOString() ?? null,
-    revokedAt: row.revokedAt?.toISOString() ?? null,
-  };
-}
 
 export type CreateInvitationInput = {
   email: string;
@@ -69,34 +63,9 @@ export type CreateInvitationInput = {
   locale?: EmailLocale;
 };
 
-export type CreateInvitationDeps = {
-  now?: () => Date;
-  baseUrl?: string;
-  sendEmail?: typeof sendEmail;
-};
-
-export type CreatedInvitation = {
-  invitation: InvitationView;
-  /** The only time the token is available: it is not stored. */
-  link: string;
-  /** A failed mail does not lose the invitation; the link still works. */
-  mail: "sent" | "failed";
-};
-
-function inviteLink(baseUrl: string | undefined, token: string): string {
-  const base = (
-    baseUrl ??
-    process.env.BETTER_AUTH_URL ??
-    "http://localhost:9999"
-  ).replace(/\/+$/, "");
-  return `${base}/invite/${encodeURIComponent(token)}`;
-}
-
 /**
  * Invites an address to a project. Only the owner may (`members.manage`).
- * Inviting an address again replaces its open invitation. The mail goes out
- * after the invitation is stored; if it fails the invitation stays and the
- * answer says so, so the owner can copy the link instead.
+ * Inviting an address again replaces its open invitation.
  */
 export async function createInvitation(
   userId: string,
@@ -126,58 +95,46 @@ export async function createInvitation(
     }
   }
 
-  const recent = await invitationRepo.countCreatedSince(
-    project.id,
-    new Date(now.getTime() - DAY_MS),
-  );
-  if (recent >= INVITATIONS_PER_DAY) {
-    throw new ServiceError(429, "Invitation limit reached", {
-      code: "invitation_limit",
-      limit: INVITATIONS_PER_DAY,
-    });
-  }
-
-  const { token, sha256 } = newInvitationToken();
-  const row = await invitationRepo.insertReplacingOpen(
-    {
-      projectId: project.id,
-      email,
-      role: input.role,
-      tokenSha256: sha256,
-      expiresAt: new Date(now.getTime() + INVITATION_TTL_DAYS * DAY_MS),
-      invitedBy: userId,
-    },
-    now,
-  );
-  const link = inviteLink(deps.baseUrl, token);
-
   const locale: EmailLocale = input.locale ?? "de";
-  let mail: CreatedInvitation["mail"] = "sent";
-  try {
-    const inviter = await userRepo.findById(userId);
-    const props = {
-      inviterName: inviter?.name || inviter?.email || "",
-      projectName: project.name,
-      role: input.role,
-      link,
-      expiresInDays: INVITATION_TTL_DAYS,
-    };
-    await (deps.sendEmail ?? sendEmail)({
-      template: "ProjectInvitation",
-      to: email,
-      locale,
-      props,
-      subject: projectInvitationSubject(props, locale),
-    });
-  } catch (error) {
-    mail = "failed";
-    log.error(
-      { err: error, projectId: project.id, invitationCuid: row.cuid },
-      "the invitation mail could not be sent; the invitation stays",
-    );
-  }
-
-  return { invitation: toView(row, now), link, mail };
+  return issueInvitation({
+    now,
+    baseUrl: deps.baseUrl,
+    countCreatedSince: (since) =>
+      invitationRepo.countCreatedSince(project.id, since),
+    store: (values) =>
+      invitationRepo.insertReplacingOpen(
+        {
+          projectId: project.id,
+          email,
+          role: input.role,
+          invitedBy: userId,
+          ...values,
+        },
+        now,
+      ),
+    send: async (link) => {
+      const inviter = await userRepo.findById(userId);
+      const props = {
+        inviterName: inviter?.name || inviter?.email || "",
+        projectName: project.name,
+        role: input.role,
+        link,
+        expiresInDays: INVITATION_TTL_DAYS,
+      };
+      await (deps.sendEmail ?? sendEmail)({
+        template: "ProjectInvitation",
+        to: email,
+        locale,
+        props,
+        subject: projectInvitationSubject(props, locale),
+      });
+    },
+    mailFailed: (error, invitationCuid) =>
+      log.error(
+        { err: error, projectId: project.id, invitationCuid },
+        "the invitation mail could not be sent; the invitation stays",
+      ),
+  });
 }
 
 /** Every invitation of the project, newest first, with its state. No links: they are not stored. */
@@ -192,8 +149,11 @@ export async function listInvitations(
     projectCuid,
     "members.manage",
   );
-  const rows = await invitationRepo.listByProject(project.id, LIST_LIMIT);
-  return { invitations: rows.map((row) => toView(row, now)) };
+  const rows = await invitationRepo.listByProject(
+    project.id,
+    INVITATION_LIST_LIMIT,
+  );
+  return { invitations: rows.map((row) => toInvitationView(row, now)) };
 }
 
 /**
@@ -213,37 +173,39 @@ export async function revokeInvitation(
     projectCuid,
     "members.manage",
   );
-  const revoked = await invitationRepo.revokeOpen(
-    project.id,
-    invitationCuid,
-    now,
-  );
-  if (revoked) return { invitation: toView(revoked, now) };
-
-  const existing = await invitationRepo.findByCuidAndProject(
-    project.id,
-    invitationCuid,
-  );
-  if (!existing) throw new ServiceError(404, "Invitation not found");
-  if (existing.usedAt) {
-    throw new ServiceError(409, "Invitation was already accepted", {
-      code: "invitation_used",
-    });
-  }
-  return { invitation: toView(existing, now) };
+  return withdrawInvitation(now, {
+    revokeOpen: () =>
+      invitationRepo.revokeOpen(project.id, invitationCuid, now),
+    find: () => invitationRepo.findByCuidAndProject(project.id, invitationCuid),
+  });
 }
 
-export const maskEmail = maskInvitedEmail;
+export { maskInvitedEmail as maskEmail } from "~~/shared/utils/mask-invited-email";
 
 export type InvitationPreview =
   | {
+      kind: "project";
       status: "pending";
       projectName: string;
       role: "editor" | "viewer";
       email: string;
       accountExists: boolean;
     }
-  | { status: Exclude<InvitationStatus, "pending"> };
+  | { kind: "project"; status: Exclude<InvitationStatus, "pending"> }
+  | TeamInvitationPreview;
+
+/**
+ * The invitation behind a token, to a property or to a team. Tokens are 256
+ * random bits, so one of them is never in both tables.
+ */
+async function findByToken(token: string) {
+  const sha256 = hashInvitationToken(token);
+  const project = await invitationRepo.findByTokenSha256(sha256);
+  if (project) return { kind: "project" as const, invitation: project };
+  const team = await teamInvitationRepo.findByTokenSha256(sha256);
+  if (team) return { kind: "team" as const, invitation: team };
+  throw invitationNotFound();
+}
 
 /**
  * What the page behind the link needs before anybody has signed in: the
@@ -256,25 +218,21 @@ export async function previewInvitation(
   now: Date = new Date(),
 ): Promise<InvitationPreview> {
   await assertTeamsEnabled();
-  const invitation = await invitationRepo.findByTokenSha256(
-    hashInvitationToken(token),
-  );
-  if (!invitation)
-    throw new ServiceError(404, "Invitation not found", {
-      code: "invitation_not_found",
-    });
+  const found = await findByToken(token);
+  if (found.kind === "team") {
+    return previewTeamInvitation(found.invitation, now);
+  }
+  const { invitation } = found;
   const status = invitationStatus(invitation, now);
-  if (status !== "pending") return { status };
+  if (status !== "pending") return { kind: "project", status };
   const project = await findProjectByIdAsSystem(
     asSystem("invitation:preview"),
     invitation.projectId,
   );
-  if (!project)
-    throw new ServiceError(404, "Invitation not found", {
-      code: "invitation_not_found",
-    });
+  if (!project) throw invitationNotFound();
   const account = await userRepo.findByEmail(invitation.email);
   return {
+    kind: "project",
     status: "pending",
     projectName: project.name,
     role: invitation.role,
@@ -283,47 +241,15 @@ export async function previewInvitation(
   };
 }
 
-export type AcceptedInvitation = {
-  project: { cuid: string; name: string };
-  role: "editor" | "viewer";
-  /** True when the person already was a member: the role they had stays. */
-  alreadyMember: boolean;
-};
-
-/** Why an invitation cannot be accepted, in the order a person should hear it. */
-function refusalFor(
-  invitation: ProjectInvitationRow,
-  accountEmail: string,
-  now: Date,
-): ServiceError | null {
-  const status = invitationStatus(invitation, now);
-  if (status === "used") {
-    return new ServiceError(409, "This invitation was already used", {
-      code: "invitation_used",
-    });
-  }
-  if (status === "revoked") {
-    return new ServiceError(410, "This invitation was withdrawn", {
-      code: "invitation_revoked",
-    });
-  }
-  if (status === "expired") {
-    return new ServiceError(410, "This invitation has expired", {
-      code: "invitation_expired",
-    });
-  }
-  if (invitation.email !== accountEmail.trim().toLowerCase()) {
-    return new ServiceError(
-      403,
-      "This invitation was sent to a different e-mail address. Sign in with that address to accept it.",
-      {
-        code: "invitation_email_mismatch",
-        invitedEmail: maskEmail(invitation.email),
-      },
-    );
-  }
-  return null;
-}
+export type AcceptedInvitation =
+  | {
+      kind: "project";
+      project: { cuid: string; name: string };
+      role: "editor" | "viewer";
+      /** True when the person already was a member: the role they had stays. */
+      alreadyMember: boolean;
+    }
+  | AcceptedTeamInvitation;
 
 /**
  * Accepts an invitation for the signed-in account. The account's address must
@@ -340,14 +266,11 @@ export async function acceptInvitation(
   const account = await userRepo.findById(userId);
   if (!account) throw new ServiceError(401, "Unauthorized");
 
-  const invitation = await invitationRepo.findByTokenSha256(
-    hashInvitationToken(token),
-  );
-  if (!invitation) {
-    throw new ServiceError(404, "Invitation not found", {
-      code: "invitation_not_found",
-    });
+  const found = await findByToken(token);
+  if (found.kind === "team") {
+    return acceptTeamInvitation(account, found.invitation, now);
   }
+  const { invitation } = found;
   const refusal = refusalFor(invitation, account.email, now);
   if (refusal) throw refusal;
 
@@ -355,11 +278,7 @@ export async function acceptInvitation(
     asSystem("invitation:accept"),
     invitation.projectId,
   );
-  if (!project) {
-    throw new ServiceError(404, "Invitation not found", {
-      code: "invitation_not_found",
-    });
-  }
+  if (!project) throw invitationNotFound();
   if (project.userId === userId) {
     throw new ServiceError(409, "Already a member of this project", {
       code: "already_member",
@@ -374,16 +293,14 @@ export async function acceptInvitation(
   if (!claimed) {
     // Someone was faster, or it was withdrawn a moment ago: say which.
     const current = await invitationRepo.findByTokenSha256(
-      hashInvitationToken(token),
+      invitation.tokenSha256,
     );
     throw (
-      (current && refusalFor(current, account.email, now)) ??
-      new ServiceError(409, "This invitation was already used", {
-        code: "invitation_used",
-      })
+      (current && refusalFor(current, account.email, now)) ?? invitationUsed()
     );
   }
   return {
+    kind: "project",
     project: { cuid: project.cuid, name: project.name },
     role: invitation.role,
     alreadyMember: !claimed.memberAdded,

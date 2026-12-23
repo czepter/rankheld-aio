@@ -3,6 +3,7 @@ import * as onpageDailyRepo from "#server/repositories/onpage-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as projectRepo from "#server/repositories/project.repo";
+import * as teamRepo from "#server/repositories/team.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import * as userRepo from "#server/repositories/user.repo";
@@ -81,7 +82,7 @@ export type ProjectListItem = {
   signals: ProjectSignals | null;
   card: ProjectCardStats;
   /**
-   * The caller's role and the owner's name, while `teams.enabled` is on. Null
+   * The caller's role, the owner's name and the team, while `teams.enabled` is on. Null
    * while it is off: the list then answers as if project members did not exist.
    */
   team: ProjectTeamInfo | null;
@@ -95,6 +96,12 @@ export type ProjectTeamInfo = {
    * answer: it says nothing about the account behind it.
    */
   ownerKey: string;
+  /**
+   * The team the project is in, when the caller owns or is a member of that
+   * team. Null otherwise: someone invited to the project alone learns nothing
+   * about its team.
+   */
+  team: { cuid: string; name: string } | null;
 };
 
 /**
@@ -212,7 +219,14 @@ export async function listProjectsForUser(
     });
   }
 
-  const ownerNames = (await isTeamsEnabled())
+  const teamsEnabled = await isTeamsEnabled();
+  const ownTeams = new Map(
+    (teamsEnabled ? await teamRepo.listForUser(userId) : []).map(({ team }) => [
+      team.id,
+      { cuid: team.cuid, name: team.name },
+    ]),
+  );
+  const ownerNames = teamsEnabled
     ? new Map(
         (
           await userRepo.findNamesByIds([
@@ -256,6 +270,10 @@ export async function listProjectsForUser(
         role: project.role,
         ownerName: ownerNames.get(project.userId) ?? "",
         ownerKey: ownerKeys.get(project.userId)!,
+        team:
+          project.teamId === null
+            ? null
+            : (ownTeams.get(project.teamId) ?? null),
       },
     };
   });

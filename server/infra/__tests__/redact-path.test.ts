@@ -9,6 +9,8 @@ describe("redactPath", () => {
     ["/api/invitations/abc123", "/api/invitations/[token]"],
     ["/api/invitations/accept", "/api/invitations/accept"],
     ["/api/projects/p/invitations/i1", "/api/projects/p/invitations/i1"],
+    ["/api/teams/t1/invitations/i1", "/api/teams/t1/invitations/i1"],
+    ["/api/teams/t1/invitations", "/api/teams/t1/invitations"],
     ["/dashboard", "/dashboard"],
     ["/api/invitations/accept?x=1", "/api/invitations/accept?x=1"],
     ["/invite/ab-C_1/_payload.json", "/invite/[token]/_payload.json"],

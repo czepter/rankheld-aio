@@ -78,6 +78,7 @@ describeIntegration("accepting an invitation", () => {
 
       const accepted = await acceptInvitation(guest.id, token, NOW);
       expect(accepted).toEqual({
+        kind: "project",
         project: { cuid: "acc-project", name: "Acc Project" },
         role: "editor",
         alreadyMember: false,
@@ -104,6 +105,7 @@ describeIntegration("accepting an invitation", () => {
 
       const before = await previewInvitation(token, NOW);
       expect(before).toEqual({
+        kind: "project",
         status: "pending",
         projectName: "Acc Project",
         role: "viewer",
@@ -187,9 +189,11 @@ describeIntegration("accepting an invitation", () => {
         expiresAt: new Date(NOW.getTime() - 1000),
       });
       expect(await previewInvitation(used.token, NOW)).toEqual({
+        kind: "project",
         status: "used",
       });
       expect(await previewInvitation(expired.token, NOW)).toEqual({
+        kind: "project",
         status: "expired",
       });
       expect(

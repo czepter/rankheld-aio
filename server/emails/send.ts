@@ -51,6 +51,10 @@ import {
   projectInvitation,
   type ProjectInvitationProps,
 } from "./templates/projectInvitation";
+import {
+  teamInvitation,
+  type TeamInvitationProps,
+} from "./templates/teamInvitation";
 import { emailStrings, type EmailLocale } from "./i18n";
 import { componentLogger } from "#server/infra/logger";
 
@@ -107,6 +111,10 @@ type TemplateMap = {
     props: ProjectInvitationProps;
     subjectKey: "projectInvitation";
   };
+  TeamInvitation: {
+    props: TeamInvitationProps;
+    subjectKey: "teamInvitation";
+  };
 };
 
 type TemplateName = keyof TemplateMap;
@@ -130,6 +138,7 @@ const renderers: {
   DomainAlert: domainAlert,
   SpendLimit: spendLimit,
   ProjectInvitation: projectInvitation,
+  TeamInvitation: teamInvitation,
 };
 
 const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
@@ -147,6 +156,7 @@ const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
   DomainAlert: "domainAlert",
   SpendLimit: "spendLimit",
   ProjectInvitation: "projectInvitation",
+  TeamInvitation: "teamInvitation",
 };
 
 let cachedTransporter: Transporter | null = null;

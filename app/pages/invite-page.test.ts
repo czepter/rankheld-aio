@@ -228,6 +228,31 @@ async function mountInvite({
 const INVALID = "Einladung ungültig oder abgelaufen";
 
 describe("/invite/[token]", () => {
+  it("accepts a team invitation and goes to the dashboard", async () => {
+    const page = await mountInvite({
+      session: "jana@example.com",
+      preview: () => ({
+        kind: "team",
+        status: "pending",
+        teamName: "Studio",
+        role: "editor",
+        email: "jana@example.com",
+        accountExists: true,
+      }),
+      accept: () => ({
+        kind: "team",
+        team: { cuid: "t", name: "Studio" },
+        role: "editor",
+        alreadyMember: false,
+      }),
+    });
+    expect(page.text()).toContain("Studio");
+    await page.press("Einladung annehmen");
+    expect(page.thrown).toEqual([]);
+    expect(page.navigateTo).toHaveBeenCalledWith("/dashboard");
+    expect(page.toast.success).not.toHaveBeenCalled();
+  });
+
   it("does not exist while teams are off", async () => {
     const page = await mountInvite({
       preview: () => {
