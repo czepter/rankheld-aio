@@ -59,9 +59,9 @@ export type CreateTrackedKeywordsResult = {
 
 /**
  * Re-derive a technical unit's resolved cadence: MAX(fetch_frequency) across
- * every active tracked_keywords row referencing it. Call after any write that
- * can change the max — a tracked_keywords insert, its fetchFrequency changing,
- * or it being (de)activated.
+ * every active tracked_keywords row referencing it; without one it stays as it
+ * is. Call after any write that can change the max — a tracked_keywords insert,
+ * its fetchFrequency changing, or it being (de)activated.
  */
 /**
  * ADDITIVE (sub-project 5, workers-onto-service-layer): the write path for
@@ -116,6 +116,9 @@ export async function recomputeSerpKeywordFrequency(
   const frequencies = rows
     .map((r) => r.fetchFrequency)
     .filter(isSerpFetchFrequency);
+  // A paused unit is not measured; falling back to the default here would log
+  // a switch on every pause and another on reactivation.
+  if (frequencies.length === 0) return;
   const resolved = maxSerpFetchFrequency(frequencies);
 
   await serpKeywordRepo.updateFetchFrequency(serpKeywordId, resolved);

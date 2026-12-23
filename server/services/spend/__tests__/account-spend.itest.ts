@@ -64,7 +64,8 @@ vi.mock("#server/emails/send", () => ({
 vi.setConfig({ testTimeout: 120_000 });
 
 const { spendGuard } = await import("../guard");
-const { setAccountSpendLimit } = await import("../account-spend");
+const { getAccountStanding, setAccountSpendLimit } =
+  await import("../account-spend");
 const { getProjectSpend } = await import("../project-spend");
 const { enqueueSerpTasks } = await import("../../serp/enqueue");
 
@@ -516,7 +517,7 @@ describeIntegration("account spend cap", () => {
       `);
       const statements = readFileSync(
         new URL(
-          "../../../db/migrations/postgres/0112_account_spend.sql",
+          "../../../db/migrations/postgres/0113_account_spend.sql",
           import.meta.url,
         ),
         "utf8",
@@ -694,6 +695,48 @@ describeIntegration("account spend cap: settings that raise the plan", () => {
       expect(stored.filter((row) => row.fetchFrequency === "low")).toHaveLength(
         2,
       );
+    });
+  });
+
+  it("plans nothing for a paused keyword that keeps its cadence, and checks it on reactivation", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await account();
+      await cap(owner.id, 0.06);
+      await createTrackedKeywords(project.id, ["one"], {
+        fetchFrequency: "high",
+      });
+      const [one] = await rows(project.id);
+      const setActive = (cuid: string, active: boolean) =>
+        updateTrackedKeyword(project.id, cuid, { active });
+      expect(await getAccountStanding(owner.id)).toMatchObject({
+        remainingPlannedUsd: round(DAILY_REST),
+      });
+
+      await setActive(one!.cuid, false);
+      const [unit] = await db
+        .select()
+        .from(serpKeywords)
+        .where(eq(serpKeywords.id, one!.serpKeywordId));
+      expect(unit!.fetchFrequency).toBe("high");
+      expect(await getAccountStanding(owner.id)).toMatchObject({
+        remainingPlannedUsd: 0,
+        monthPlanUsd: 0,
+      });
+
+      // The room it left is taken, so it cannot come back at its old cadence.
+      await createTrackedKeywords(project.id, ["two"], {
+        fetchFrequency: "high",
+      });
+      await expect(setActive(one!.cuid, true)).rejects.toMatchObject(overLimit);
+      const stored = await rows(project.id);
+      expect(stored.find((row) => row.cuid === one!.cuid)!.active).toBe(false);
+
+      const two = stored.find((row) => row.cuid !== one!.cuid)!;
+      await setActive(two.cuid, false);
+      await expect(setActive(one!.cuid, true)).resolves.toEqual({ ok: true });
+      expect(await getAccountStanding(owner.id)).toMatchObject({
+        remainingPlannedUsd: round(DAILY_REST),
+      });
     });
   });
 

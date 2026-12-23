@@ -1,5 +1,6 @@
 -- Monthly spend cap per account: what an account was charged per UTC day, and
--- the owner of an open reservation. Additive and re-runnable.
+-- the owner of an open reservation. Re-runnable. Table, column and index are new;
+-- the foreign key on spend_reservations.project_id changes from CASCADE to SET NULL.
 -- No foreign key on user_id on purpose: a deleted account must neither block
 -- nor break a booking in flight.
 CREATE TABLE IF NOT EXISTS "account_spend_daily" (

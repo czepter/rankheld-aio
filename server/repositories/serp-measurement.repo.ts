@@ -225,7 +225,8 @@ export type UnitLackingRow = {
  * Measurable units created before the end of `date` that have neither a
  * measurement nor a ranking row on `date`, with the newest earlier row date so
  * the caller can tell whether the unit was due that day at all (medium/low
- * units are legitimately measured only weekly / monthly).
+ * units are legitimately measured only weekly / monthly). `fetchFrequency` is
+ * the cadence the unit had on `date`, not today's.
  *
  * Measurable: not admin-paused and tracked actively since BEFORE `date`
  * (midnight UTC). A unit with only paused trackings gets no placeholder, and
@@ -240,7 +241,14 @@ export async function listActiveUnitsLackingRowOn(
     fetch_frequency: string;
     last_row_date: string | null;
   }>(sql`
-    SELECT k.id, k.fetch_frequency,
+    SELECT k.id,
+      -- the cadence in force at the start of the day, see serpFetchFrequencyOn
+      COALESCE(
+        (SELECT c.previous_frequency FROM serp_keyword_frequency_changes c
+          WHERE c.serp_keyword_id = k.id
+            AND c.changed_at >= (${date}::date)::timestamp AT TIME ZONE 'UTC'
+          ORDER BY c.changed_at, c.id LIMIT 1),
+        k.fetch_frequency) AS fetch_frequency,
       GREATEST(
         (SELECT max(m.date) FROM serp_measurements m
           WHERE m.serp_keyword_id = k.id AND m.date < ${date}::date
