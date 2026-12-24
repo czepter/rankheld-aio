@@ -223,15 +223,16 @@ export async function findLatestBySerpKeywordId(
 }
 
 /**
- * Most recent measured day strictly before `date`, within the 90-day
- * lookback (an unbounded `date <` scan touches every chunk). Consumed by the
- * SERP import's miss recheck.
+ * The newest `limit` measured days strictly before `date`, newest first, within
+ * the 90-day lookback (an unbounded `date <` scan touches every chunk).
+ * Consumed by the SERP import's miss recheck.
  */
-export async function findLatestBefore(
+export async function listRecentBefore(
   serpKeywordId: number,
   date: string,
-): Promise<SerpRankingRow | undefined> {
-  const rows = await db
+  limit: number,
+): Promise<SerpRankingRow[]> {
+  return db
     .select()
     .from(serpRankings)
     .where(
@@ -245,9 +246,7 @@ export async function findLatestBefore(
       ),
     )
     .orderBy(desc(serpRankings.date))
-    .limit(1);
-
-  return rows[0];
+    .limit(limit);
 }
 
 /** Most recent `limit` measured days for a technical unit, newest first. Consumed by `getTrackedKeywordDetail`. */

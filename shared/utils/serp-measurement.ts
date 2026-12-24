@@ -61,6 +61,8 @@ export function classifyMeasurement(input: {
   depthRequested: number;
   failedPages: readonly number[];
   empty?: boolean;
+  /** Depth the result list reached; less than requested when it ends early. */
+  deliveredDepth?: number;
 }): MeasurementClassification {
   const depthRequested = Math.max(1, Math.floor(input.depthRequested));
   const pagesRequested = pagesForDepth(depthRequested);
@@ -86,7 +88,11 @@ export function classifyMeasurement(input: {
   while (contiguous < pagesRequested && !failed.has(contiguous + 1)) {
     contiguous += 1;
   }
-  const depthFetched = Math.min(depthRequested, contiguous * SERP_PAGE_SIZE);
+  const deliveredDepth = Math.min(
+    depthRequested,
+    input.deliveredDepth ?? depthRequested,
+  );
+  const depthFetched = Math.min(deliveredDepth, contiguous * SERP_PAGE_SIZE);
 
   const status: MeasurementClassification["status"] =
     depthFetched >= depthRequested
@@ -100,9 +106,22 @@ export function classifyMeasurement(input: {
     depthRequested,
     depthFetched,
     pagesRequested,
-    pagesOk: pagesRequested - failedPages.length,
+    pagesOk: pagesForDepth(deliveredDepth) - failedPages.length,
     failedPages,
   };
+}
+
+/**
+ * A list that ended before the requested depth without a hole. Nothing failed,
+ * so asking again would only buy the same list (RANKH-115).
+ */
+export function isShortList(measurement: {
+  status: string;
+  failedPages?: readonly number[] | null;
+}): boolean {
+  return (
+    measurement.status === "partial" && measurement.failedPages?.length === 0
+  );
 }
 
 /**
@@ -110,8 +129,8 @@ export function classifyMeasurement(input: {
  *
  * DataForSEO answers one task per keyword and unit, not one request per page,
  * so a page failure is only visible as a HOLE: ranks on a later page exist but
- * a page before it carries none. A trailing run of empty pages is a legitimately
- * short SERP and is NOT reported — the payload cannot tell the two apart.
+ * a page before it carries none. A trailing run of empty pages is NOT reported
+ * here; `deliveredDepth` in `classifyMeasurement` records where the list ended.
  */
 export function inferFailedPages(
   ranks: readonly number[],

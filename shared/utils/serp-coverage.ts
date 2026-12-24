@@ -12,10 +12,7 @@
  *
  * Pure and framework-free.
  */
-import {
-  SERP_PAGE_SIZE,
-  type SerpMeasurementStatus,
-} from "./serp-measurement";
+import { SERP_PAGE_SIZE, type SerpMeasurementStatus } from "./serp-measurement";
 
 export type ListCoverageInput = {
   /** The day's measurement status; null when the day has no measurement row. */

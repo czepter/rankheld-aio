@@ -141,6 +141,8 @@ function buildSerpPayload(overrides: { tag?: string } = {}) {
         id: "task-123",
         tag: overrides.tag ?? "run-abc:42",
         cost: 0.006,
+        // one page asked for, so the one result below is a complete list
+        data: { depth: 10 },
         result: [
           {
             keyword: "seo tool",

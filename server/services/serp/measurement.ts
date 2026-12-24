@@ -17,12 +17,14 @@ import { componentLogger } from "#server/infra/logger";
 import {
   classifyMeasurement,
   inferFailedPages,
+  isShortList,
   isTaskInFlight,
   normalizeProviderError,
   type MeasurementClassification,
   type SerpFeatureSummary,
   type SerpMeasurementErrorCode,
 } from "~~/shared/utils/serp-measurement";
+import { depthOfResultCount } from "~~/shared/utils/serp-coverage";
 
 import type { SerpResult } from "#server/workers/lib/serp/provider";
 import type { NewSerpMeasurementRow } from "#server/repositories/serp-measurement.repo";
@@ -42,7 +44,8 @@ const todayUtc = () => new Date().toISOString().slice(0, 10);
  *
  * DataForSEO answers ONE task per unit, not one request per page, so a page
  * failure is only detectable as a hole in the rank sequence (see
- * `inferFailedPages`). A trailing short SERP is accepted as complete.
+ * `inferFailedPages`). A list that ends before the requested depth is `partial`
+ * with no failed pages, at the depth it reached (whole result pages).
  */
 export function classifyParsedPayload(
   parsed: Pick<SerpResult, "items" | "depthRequested">,
@@ -53,16 +56,13 @@ export function classifyParsedPayload(
 } {
   const depthRequested = parsed.depthRequested ?? DEFAULT_SERP_DEPTH;
   const empty = parsed.items.length === 0;
-  const failedPages = empty
-    ? []
-    : inferFailedPages(
-        parsed.items.map((item) => item.rank),
-        depthRequested,
-      );
+  const ranks = parsed.items.map((item) => item.rank);
+  const lastRank = Math.max(0, ...ranks);
   const classification = classifyMeasurement({
     depthRequested,
-    failedPages,
+    failedPages: empty ? [] : inferFailedPages(ranks, depthRequested),
     empty,
+    deliveredDepth: depthOfResultCount(lastRank),
   });
 
   if (classification.status === "empty") {
@@ -78,7 +78,9 @@ export function classifyParsedPayload(
   return {
     classification,
     errorCode: "unknown",
-    errorMessage: `Result pages [${classification.failedPages.join(", ")}] returned no organic results`,
+    errorMessage: isShortList(classification)
+      ? `Result list ended at position ${lastRank} of ${classification.depthRequested}`
+      : `Result pages [${classification.failedPages.join(", ")}] returned no organic results`,
   };
 }
 
