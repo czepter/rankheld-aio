@@ -2,6 +2,8 @@ import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpMeasurements } from "#server/db/schema.postgres";
+import { viewerSerpDepth } from "#server/repositories/account-quota.repo";
+import { pagesForDepth } from "~~/shared/utils/serp-measurement";
 import { visibleTo } from "#server/repositories/serp-day-withheld.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
@@ -174,7 +176,7 @@ export async function listByUnitsInRange(
   visibleToProject?: number,
 ): Promise<SerpMeasurementRow[]> {
   if (serpKeywordIds.length === 0) return [];
-  return db
+  const rows = await db
     .select()
     .from(serpMeasurements)
     .where(
@@ -190,6 +192,42 @@ export async function listByUnitsInRange(
       ),
     )
     .orderBy(asc(serpMeasurements.date), asc(serpMeasurements.serpKeywordId));
+  if (visibleToProject === undefined || rows.length === 0) return rows;
+  const depth = await viewerSerpDepth(visibleToProject);
+  return rows.map((row) => cutMeasurement(row, depth));
+}
+
+/**
+ * A measurement as a project of `depth` sees it (RANKH-106): the fetched depth
+ * and pages end there. A page that failed below it does not make the day
+ * `partial` for this project.
+ */
+function cutMeasurement(
+  row: SerpMeasurementRow,
+  depth: number,
+): SerpMeasurementRow {
+  if (row.depthRequested <= depth) return row;
+  const pagesRequested = Math.min(row.pagesRequested, pagesForDepth(depth));
+  const failedPages = (row.failedPages ?? []).filter(
+    (page) => page <= pagesRequested,
+  );
+  const depthFetched =
+    row.depthFetched === null ? null : Math.min(row.depthFetched, depth);
+  return {
+    ...row,
+    status:
+      row.status === "partial" &&
+      failedPages.length === 0 &&
+      depthFetched !== null &&
+      depthFetched >= depth
+        ? "ok"
+        : row.status,
+    depthRequested: depth,
+    depthFetched,
+    pagesRequested,
+    pagesOk: Math.min(row.pagesOk, pagesRequested),
+    failedPages,
+  };
 }
 
 /**

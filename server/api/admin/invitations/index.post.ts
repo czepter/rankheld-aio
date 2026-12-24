@@ -5,6 +5,10 @@ import { handleServiceError } from "#server/utils/service-error-http";
 import { requireAdmin } from "#server/utils/require-admin";
 import { MAX_MONTHLY_BUDGET_USD } from "~~/shared/utils/account-tracking";
 import { MAX_WEEKLY_MEASUREMENTS } from "~~/shared/utils/measurement-quota";
+import {
+  INVITATION_SERP_DEPTH,
+  isAllowedSerpDepth,
+} from "~~/shared/utils/serp-depth";
 
 const bodySchema = z.strictObject({
   note: z.string().trim().min(1).max(200),
@@ -20,6 +24,10 @@ const bodySchema = z.strictObject({
     .max(MAX_MONTHLY_BUDGET_USD)
     .multipleOf(0.01)
     .default(1),
+  serpDepth: z
+    .number()
+    .refine(isAllowedSerpDepth)
+    .default(INVITATION_SERP_DEPTH),
 });
 
 /**

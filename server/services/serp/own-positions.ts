@@ -106,6 +106,8 @@ type NeedsOwn = {
 export async function completeOwnPositions<Row extends NeedsOwn>(
   rows: readonly Row[],
   domain: string,
+  /** The project reading, to cut to its depth; `undefined` for admin reads. */
+  visibleToProject: number | undefined,
 ): Promise<(Row & { own: OwnPositionValue })[]> {
   const missing = rows.filter((row) => row.own === null);
   if (missing.length === 0) return rows as (Row & { own: OwnPositionValue })[];
@@ -115,6 +117,7 @@ export async function completeOwnPositions<Row extends NeedsOwn>(
       serpKeywordId: row.serpKeywordId,
       date: row.date,
     })),
+    visibleToProject,
   );
   const itemsByDay = new Map(
     stored.map((row) => [`${row.serpKeywordId}|${row.date}`, row.items]),

@@ -321,6 +321,8 @@ export default {
       weeklyInvalid: "Bitte gib eine ganze Zahl von 0 bis {max} ein.",
       budget: "Budget pro Monat in $",
       budgetInvalid: "Bitte gib einen Betrag von 0 bis {max} ein.",
+      serpDepth: "SERP-Tiefe",
+      depth: "Top {depth}",
       create: "Einladung erstellen",
       createFailed: "Die Einladung wurde nicht erstellt.",
       link: "Einladungslink",
@@ -630,6 +632,17 @@ export default {
         removed: "Ausgabenlimit entfernt",
         saveFailed: "Ausgabenlimit nicht gespeichert",
         loadFailed: "Das Ausgabenlimit konnte nicht geladen werden.",
+      },
+      serpDepth: {
+        heading: "SERP-Tiefe",
+        label: "Positionen je Prüfung",
+        top: "Top {depth}",
+        instance: "Instanzwert (Top {depth})",
+        saved: "SERP-Tiefe gespeichert",
+        saveFailed: "SERP-Tiefe nicht gespeichert",
+        overLimit:
+          "Nicht geändert: Mit dieser Tiefe kosten die geplanten Rankings {planned} im Monat, das Ausgabenlimit ist {limit}.",
+        loadFailed: "Die SERP-Tiefe konnte nicht geladen werden.",
       },
       danger: {
         heading: "Gefährliche Aktionen",

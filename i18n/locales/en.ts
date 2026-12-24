@@ -318,6 +318,8 @@ export default {
       weeklyInvalid: "Enter a whole number from 0 to {max}.",
       budget: "Budget per month in $",
       budgetInvalid: "Enter an amount from 0 to {max}.",
+      serpDepth: "SERP depth",
+      depth: "Top {depth}",
       create: "Create invitation",
       createFailed: "The invitation was not created.",
       link: "Invitation link",
@@ -624,6 +626,17 @@ export default {
         removed: "Spend limit removed",
         saveFailed: "Spend limit not saved",
         loadFailed: "The spend limit could not be loaded.",
+      },
+      serpDepth: {
+        heading: "SERP depth",
+        label: "Positions per check",
+        top: "Top {depth}",
+        instance: "Instance value (Top {depth})",
+        saved: "SERP depth saved",
+        saveFailed: "SERP depth not saved",
+        overLimit:
+          "Not changed: at this depth the planned rankings cost {planned} a month, the spend limit is {limit}.",
+        loadFailed: "The SERP depth could not be loaded.",
       },
       danger: {
         heading: "Dangerous actions",
