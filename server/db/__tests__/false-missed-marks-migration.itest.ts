@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { db } from "#server/db";
 import {
   serpKeywordFrequencyChanges,
+  serpKeywords,
   serpMeasurements,
   serpRankings,
   serpTaskLog,
@@ -172,6 +173,22 @@ async function storedResults() {
   return JSON.stringify([measurements, rankings]);
 }
 
+/** When each unit was last queued, and every task posted so far. */
+async function queueState() {
+  const units = await db
+    .select({
+      id: serpKeywords.id,
+      lastEnqueuedAt: serpKeywords.lastEnqueuedAt,
+    })
+    .from(serpKeywords)
+    .orderBy(asc(serpKeywords.id));
+  const tasks = await db
+    .select()
+    .from(serpTaskLog)
+    .orderBy(asc(serpTaskLog.providerTaskId));
+  return { units, tasks };
+}
+
 async function frequencyChanges() {
   const rows = await db
     .select()
@@ -290,7 +307,15 @@ describeIntegration("migration 0116: false missed-measurement marks", () => {
       );
 
       const results = await storedResults();
+      await db
+        .update(serpKeywords)
+        .set({ lastEnqueuedAt: new Date("2026-10-25T04:00:00Z") });
+      const queued = await queueState();
       await runMigration();
+
+      // Clearing a mark neither re-queues its unit nor posts a measurement
+      // (RANKH-116), the unit switched to daily included.
+      expect(await queueState()).toEqual(queued);
 
       expect(await placeholders()).toEqual([
         `${daily}|2026-10-12`,
