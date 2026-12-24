@@ -51,6 +51,9 @@ export const useAppNav = () => {
      group is what it always was. */
   const { connected: bingConnected } = useBingStatus(projectId);
   const { visible: analyticsVisible } = useAnalyticsAccess(projectId);
+  /* Only where the project list allows it; otherwise the page answers 404. */
+  const { available: aiVisibilityAvailable } =
+    useAiVisibilityAvailable(projectId);
 
   const projectNav = computed<NavEntry[]>(() => [
     {
@@ -159,6 +162,15 @@ export const useAppNav = () => {
         },
       ],
     },
+    ...(aiVisibilityAvailable.value
+      ? [
+          {
+            kind: "link" as const,
+            to: localePath(`${projectBase.value}/ai-visibility`),
+            label: t("nav.groups.aiVisibility"),
+          },
+        ]
+      : []),
     {
       kind: "group",
       key: "research",
