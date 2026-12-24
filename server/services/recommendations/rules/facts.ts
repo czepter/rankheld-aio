@@ -22,8 +22,14 @@ export type RuleFacts = {
     measuredAt: string | null;
     rank: number | null;
     previousRank: number | null;
+    /** False when the newest list ended early without the own page. */
+    rankKnown: boolean;
   }>;
-  auditCritical: { runCuid: string; count: number; runDate?: string | null } | null;
+  auditCritical: {
+    runCuid: string;
+    count: number;
+    runDate?: string | null;
+  } | null;
   notInSitemap: { count: number; exampleUrl: string | null };
   queriesWithoutTarget: { count: number; example: string | null };
   /** Of the 10 queries with the most clicks, those not tracked. */

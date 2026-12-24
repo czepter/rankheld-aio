@@ -100,7 +100,30 @@ describe("evaluateRules", () => {
     const result = evaluateRules(
       facts({
         rankStates: [
-          { keyword: "k", measuredAt: null, rank: null, previousRank: 3 },
+          {
+            keyword: "k",
+            measuredAt: null,
+            rankKnown: true,
+            rank: null,
+            previousRank: 3,
+          },
+        ],
+      }),
+    );
+    expect(result.fix).toEqual([]);
+  });
+
+  it("does not report a keyword whose current position is unknown", () => {
+    const result = evaluateRules(
+      facts({
+        rankStates: [
+          {
+            keyword: "k",
+            measuredAt: "2026-12-09",
+            rank: null,
+            previousRank: 4,
+            rankKnown: false,
+          },
         ],
       }),
     );
@@ -139,30 +162,35 @@ describe("evaluateRules", () => {
           {
             keyword: "stays",
             measuredAt: "2026-12-09",
+            rankKnown: true,
             rank: 8,
             previousRank: 9,
           },
           {
             keyword: "slipped",
             measuredAt: "2026-12-09",
+            rankKnown: true,
             rank: 12,
             previousRank: 10,
           },
           {
             keyword: "gone",
             measuredAt: "2026-12-09",
+            rankKnown: true,
             rank: null,
             previousRank: 4,
           },
           {
             keyword: "boundary",
             measuredAt: "2026-12-09",
+            rankKnown: true,
             rank: 10,
             previousRank: 11,
           },
           {
             keyword: "never measured",
             measuredAt: null,
+            rankKnown: true,
             rank: null,
             previousRank: 3,
           },
@@ -182,7 +210,13 @@ describe("evaluateRules", () => {
     const result = evaluateRules(
       facts({
         rankStates: [
-          { keyword: "k", measuredAt: "2026-12-09", rank: 12, previousRank: 3 },
+          {
+            keyword: "k",
+            measuredAt: "2026-12-09",
+            rankKnown: true,
+            rank: 12,
+            previousRank: 3,
+          },
         ],
       }),
     );
