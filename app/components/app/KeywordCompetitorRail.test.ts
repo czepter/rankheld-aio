@@ -2,6 +2,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { loadSfc, vue } from "../../test/load-sfc";
+import { germanT } from "../../test/locale-t";
+import { mount, textOf } from "../../test/mount";
+import * as unknownRank from "../../utils/unknown-rank";
+
 const source = readFileSync(
   resolve(import.meta.dirname, "KeywordCompetitorRail.vue"),
   "utf8",
@@ -38,5 +43,64 @@ describe("KeywordCompetitorRail", () => {
   it("renders nothing when the project tracks no competitors, instead of an empty titled card", () => {
     expect(source).toContain('<div v-if="competitors.length > 0">');
     expect(source).not.toMatch(/<p v-else[^>]*>\s*—\s*<\/p>/);
+  });
+
+  // RANKH-136
+  it("says unknown for a competitor a short list could not show", async () => {
+    let items: { value: string; title?: string }[] = [];
+    const component = await loadSfc(
+      "app/components/app/KeywordCompetitorRail.vue",
+      {
+        modules: {
+          "~/utils/unknown-rank": unknownRank,
+          "~~/shared/utils/detail-format": { formatDecimal: String },
+        },
+        globals: {
+          useI18n: () => ({ t: germanT, locale: vue.ref("de") }),
+          computed: vue.computed,
+        },
+        render: true,
+      },
+    );
+    const competitor = (domain: string, extra: object) => ({
+      domain,
+      label: null,
+      rank: null,
+      avgPosition: null,
+      placesAhead: null,
+      ...extra,
+    });
+    const root = mount(
+      component,
+      () => ({
+        competitors: [
+          competitor("short.com", { positionUnknown: true, checkedDepth: 30 }),
+          competitor("absent.com", {}),
+        ],
+        ownRank: null,
+        links: {},
+        listPath: "/list",
+      }),
+      (app) => {
+        app.component("RhRowList", (_props, { slots }) => slots.default?.());
+        app.component(
+          "RhFacts",
+          Object.assign(
+            (props: { items: typeof items }) => {
+              items = props.items;
+              return null;
+            },
+            { props: ["items"] },
+          ),
+        );
+        app.config.globalProperties.$t = germanT;
+      },
+    );
+    textOf(root);
+
+    expect(items.map((item) => [item.value, item.title])).toEqual([
+      ["unbekannt", "nur bis Platz 30 geprüft"],
+      ["nicht auf dieser SERP", undefined],
+    ]);
   });
 });

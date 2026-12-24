@@ -16,6 +16,7 @@ const data = vi.hoisted(() => ({
     fetchedAt: Date;
   }[],
   marker: null as string | null,
+  competitors: [] as { domain: string; label: string | null }[],
 }));
 
 const between = (from: string, to = "9999-12-31") =>
@@ -62,6 +63,7 @@ vi.mock("#server/repositories/serp-ranking.repo", () => ({
   listBySerpKeywordIdInRange: async (_id: number, from: string, to: string) =>
     between(from, to),
   findLatestBySerpKeywordId: async () => between("").at(-1),
+  listBySerpKeywordIds: async () => between("").reverse(),
   listRecentBySerpKeywordId: async (_id: number, limit: number) =>
     between("").reverse().slice(0, limit),
 }));
@@ -87,6 +89,7 @@ vi.mock("#server/repositories/tracked-keyword.repo", () => {
   return {
     listByProjectOrderedByCreatedAtDesc: async () => [row()],
     findByProjectAndCuid: async () => row(),
+    listByProject: async () => [row()],
     listActiveSerpKeywordIdsByProject: async () => [{ serpKeywordId: 1 }],
   };
 });
@@ -123,7 +126,7 @@ vi.mock("#server/repositories/dataforseo-location.repo", () => ({
   listByCodes: async () => [],
 }));
 vi.mock("#server/repositories/tracked-competitor.repo", () => ({
-  listByProject: async () => [],
+  listByProject: async () => data.competitors,
 }));
 vi.mock("#server/repositories/tracked-keyword-group.repo", () => ({
   listByProject: async () => [],
@@ -173,6 +176,7 @@ const trackedKeyword = async () =>
 beforeEach(() => {
   data.depth = 50;
   data.marker = null;
+  data.competitors = [];
   data.days = [day("2026-11-08", 11), short("2026-11-09")];
 });
 
@@ -249,6 +253,38 @@ describe("snapshot movement", () => {
       movement: { entered: 1, left: 1 },
       comparedDepth: 30,
     });
+  });
+});
+
+// RANKH-136: the competitor rail of the keyword page.
+describe("snapshot competitors", () => {
+  const rail = async () => {
+    data.competitors = [
+      { domain: "other2.com", label: null },
+      { domain: "absent.com", label: null },
+    ];
+    return (await getTrackedKeywordSnapshot(1, DOMAIN, "tk"))!.competitors;
+  };
+
+  it("marks a competitor missing from a short list as unknown", async () => {
+    const [listed, missing] = await rail();
+    expect(listed).toMatchObject({ rank: 3 });
+    expect(listed!.positionUnknown).toBeUndefined();
+    expect(missing).toMatchObject({
+      rank: null,
+      positionUnknown: true,
+      checkedDepth: 30,
+    });
+  });
+
+  it("marks it on the first measured day too", async () => {
+    data.days = [short("2026-11-09")];
+    expect((await rail())[1]).toMatchObject({ positionUnknown: true });
+  });
+
+  it("keeps it as not listed on a complete list", async () => {
+    data.days = [day("2026-11-09", 11)];
+    expect((await rail())[1]!.positionUnknown).toBeUndefined();
   });
 });
 

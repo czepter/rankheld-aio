@@ -508,6 +508,10 @@ export type KeywordCompetitor = {
   avgPosition: number | null;
   /** positive = this many places ahead of the own result; null when either side is unranked */
   placesAhead: number | null;
+  /** Set when the list ended early without this competitor (RANKH-136). */
+  positionUnknown?: boolean;
+  /** How far that list was checked; only with `positionUnknown`. */
+  checkedDepth?: number | null;
 };
 
 /** URLs that entered/left a SERP since the previous measured day. */
