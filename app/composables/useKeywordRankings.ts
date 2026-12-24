@@ -99,6 +99,8 @@ const EMPTY_SERP_TREND: SerpTrendResponse = {
     },
     featureCounts: {},
   },
+  /* Only read once the answer is there. */
+  measurementDepth: 0,
 };
 
 /**

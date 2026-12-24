@@ -37,3 +37,16 @@ export function rankWithinDepth(
   if (rank === null || rank === undefined) return null;
   return rank > depth ? null : rank;
 }
+
+/**
+ * A range of positions as far as `depth` reaches (RANKH-134): null when it
+ * starts past the depth, otherwise its end capped at it. At depth 30, "21–50"
+ * is "21–30" and "51–100" is gone; a range never runs backwards ("21–20").
+ */
+export function rangeWithinDepth(
+  from: number,
+  to: number,
+  depth: number,
+): { from: number; to: number } | null {
+  return from > depth ? null : { from, to: Math.min(to, depth) };
+}

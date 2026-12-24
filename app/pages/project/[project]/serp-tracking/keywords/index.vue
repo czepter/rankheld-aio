@@ -3,6 +3,7 @@ import type {
   SerpFeatureFlag,
   TrackedKeywordCompetitorSummary,
   TrackedKeywordDto,
+  TrackedKeywordListResponse,
 } from "~~/shared/types/serp-rankings";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { BulkChange } from "~/utils/bulk-change";
@@ -68,22 +69,30 @@ const {
 } = await useAsyncData(
   `project-tracked-keywords:${projectId}`,
   () =>
-    $fetch<{ keywords: TrackedKeywordDto[] }>(
+    $fetch<TrackedKeywordListResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords`,
       fetchOptions,
     ),
-  { default: () => ({ keywords: [] }) },
+  {
+    default: (): TrackedKeywordListResponse => ({
+      keywords: [],
+      measurementDepth: 0,
+    }),
+  },
 );
 
 /* A refresh after a measurement or a bulk action must neither blank the table
    nor drop the selection, and a failed one leaves the default behind. So the
    page keeps the last answer that arrived. */
 const loaded = shallowRef<TrackedKeywordDto[] | null>(null);
+/* The depth the project measures at, from the same answer. */
+const measurementDepth = ref(0);
 watch(
   [keywordsStatus, response],
   () => {
     if (keywordsStatus.value === "success") {
       loaded.value = response.value.keywords;
+      measurementDepth.value = response.value.measurementDepth;
     }
   },
   { immediate: true, flush: "sync" },
@@ -147,6 +156,7 @@ onBeforeUnmount(() => {
 const activeView = computed(() =>
   keywordView(
     Array.isArray(route.query.view) ? route.query.view[0] : route.query.view,
+    measurementDepth.value,
   ),
 );
 
@@ -576,12 +586,19 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
           variant="secondary"
           :aria-label="
             $t('serp.keywordsPage.view.clear', {
-              view: $t(`serp.keywordsPage.view.${activeView.key}`),
+              view: $t(`serp.keywordsPage.view.${activeView.key}`, {
+                depth: measurementDepth,
+              }),
             })
           "
           @click="clearView"
         >
-          {{ $t(`serp.keywordsPage.view.${activeView.key}`) }} ✕
+          {{
+            $t(`serp.keywordsPage.view.${activeView.key}`, {
+              depth: measurementDepth,
+            })
+          }}
+          ✕
         </RhButton>
       </div>
 
