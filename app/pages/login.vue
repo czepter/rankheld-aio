@@ -254,7 +254,7 @@ async function devAutoLogin() {
           :loading="devAutoLoginLoading"
           @click="devAutoLogin"
         >
-          Dev-Login (christian@50mm-freunde.de)
+          Dev-Login
         </Button>
       </div>
     </div>
