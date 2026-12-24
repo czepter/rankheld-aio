@@ -12,8 +12,11 @@ const hasNoResults = sql`not exists (select 1 from ${aiVisibilityResults}
   where ${aiVisibilityResults.runId} = ${aiVisibilityRuns.id})`;
 
 /**
- * Claims the week of a project: inserts its run, or takes over a skipped one
- * that never asked anything (nothing was paid). Null when the week is taken.
+ * Claims the week of a project: inserts its run, takes over a skipped one that
+ * never asked anything (nothing was paid), or resumes a running one whose job
+ * ended early. Resuming is safe: result rows are unique per run, question
+ * version and engine, so only the rows still missing are posted. Null when the
+ * week is done or was skipped after asking.
  */
 export async function claim(values: {
   projectId: number;
@@ -27,22 +30,23 @@ export async function claim(values: {
       target: [aiVisibilityRuns.projectId, aiVisibilityRuns.periodStart],
       set: {
         state: "running",
-        trigger: values.trigger,
         skipReason: null,
         createdAt: new Date(),
         finishedAt: null,
       },
-      setWhere: sql`${aiVisibilityRuns.state} = 'skipped' and ${hasNoResults}`,
+      setWhere: sql`${aiVisibilityRuns.state} = 'running'
+        or (${aiVisibilityRuns.state} = 'skipped' and ${hasNoResults})`,
     })
     .returning();
   return row ?? null;
 }
 
+/** Only a run that asked nothing is skipped; one with results is closed by the sweep. */
 export async function markSkipped(id: number, reason: string): Promise<void> {
   await db
     .update(aiVisibilityRuns)
     .set({ state: "skipped", skipReason: reason, finishedAt: new Date() })
-    .where(eq(aiVisibilityRuns.id, id));
+    .where(and(eq(aiVisibilityRuns.id, id), hasNoResults));
 }
 
 const noPending = sql`not exists (select 1 from ${aiVisibilityResults}

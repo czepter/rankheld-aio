@@ -250,8 +250,9 @@ describeIntegration("AI visibility (RANKH-110)", () => {
     expect(await runAiVisibility(project.cuid, "weekly", NOW)).toEqual({
       state: "posted",
     });
+    // The second job resumes the running week and finds nothing missing.
     expect(await runAiVisibility(project.cuid, "weekly", NOW)).toEqual({
-      state: "already_run",
+      state: "posted",
     });
 
     expect(posts().map((call) => call.path)).toEqual([
@@ -270,6 +271,40 @@ describeIntegration("AI visibility (RANKH-110)", () => {
     expect(await runs()).toMatchObject([
       { periodStart: "2026-12-21", state: "running" },
     ]);
+  });
+
+  it("posts only the missing engines when a job ended early", async () => {
+    const { project } = await enabledProject(["Frage eins?"]);
+    await runAiVisibility(project.cuid, "weekly", NOW);
+    // As if the job had died after the first engine.
+    await db
+      .delete(aiVisibilityResults)
+      .where(eq(aiVisibilityResults.engine, "gemini"));
+    const before = posts().length;
+
+    await runAiVisibility(project.cuid, "weekly", NOW);
+
+    expect(
+      posts()
+        .slice(before)
+        .map((call) => call.path),
+    ).toEqual(["/v3/ai_optimization/gemini/llm_scraper/task_post"]);
+    expect(await results()).toHaveLength(3);
+  });
+
+  it("does not run a finished week again", async () => {
+    const { project } = await enabledProject(["Frage eins?"]);
+    await runAiVisibility(project.cuid, "weekly", NOW);
+    await db
+      .update(aiVisibilityRuns)
+      .set({ state: "done" })
+      .where(eq(aiVisibilityRuns.projectId, project.id));
+    const before = posts().length;
+
+    expect(await runAiVisibility(project.cuid, "weekly", NOW)).toEqual({
+      state: "already_run",
+    });
+    expect(posts()).toHaveLength(before);
   });
 
   it("skips the week when the spend limit refuses every engine", async () => {
