@@ -1,0 +1,166 @@
+# Rankheld test environment on Coolify: builds the checked-out branch (dev)
+# instead of pulling a release. Never for production: test data only.
+#
+# Coolify: new application -> Docker Compose build pack, branch dev, compose
+# file /docker-compose.coolify-dev.yml. Domains: app on 3000, mailpit on 8025.
+# Coolify fills the SERVICE_* magic variables. Set by hand: MAILPIT_UI_AUTH,
+# htpasswd lines (user:bcrypt) for the Mailpit inbox.
+#
+# On purpose without DataForSEO credentials: nothing here can cost money, and
+# no rank check is dispatched. Google is a placeholder, so Search Console
+# works up to Google's own page only, unless real values are set.
+#
+# The first account to register becomes admin: register it right after the
+# first deploy.
+#
+# Keep "expose": Coolify's proxy takes the target port of an application from it.
+
+services:
+  timescaledb:
+    image: "timescale/timescaledb:2.32.3-pg18"
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      - POSTGRES_USER=app
+      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}
+      - POSTGRES_DB=app
+      - TS_TUNE_MEMORY=1GB
+      - TS_TUNE_NUM_CPUS=2
+    volumes:
+      - "timescaledb_data:/var/lib/postgresql"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: "redis:7-alpine"
+    restart: unless-stopped
+    mem_limit: 256m
+    volumes:
+      - "redis_data:/data"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  browserless:
+    image: "ghcr.io/browserless/chromium:latest"
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1
+    environment:
+      - CONCURRENT=1
+      - TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
+      - TIMEOUT=120000
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "wget -q --spider http://localhost:3000/pressure?token=$$TOKEN || exit 1"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Catches all outgoing mail, only inside the stack. The inbox holds sign-in
+  # and reset links, so its web page needs a login.
+  mailpit:
+    image: "axllent/mailpit:v1.35.1"
+    restart: unless-stopped
+    mem_limit: 128m
+    expose: ["8025"]
+    environment:
+      - SERVICE_FQDN_MAILPIT_8025
+      - MP_UI_AUTH=${MAILPIT_UI_AUTH:?}
+      - MP_MAX_MESSAGES=1000
+
+  app:
+    build:
+      context: .
+    restart: unless-stopped
+    mem_limit: 1g
+    expose: ["3000"]
+    volumes:
+      - "serp_raw_data:/app/.data/serp-raw"
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      browserless:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    environment:
+      - SERVICE_FQDN_APP_3000
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      - PORT=3000
+      - APP_KEY=${SERVICE_BASE64_APPKEY}
+      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@timescaledb:5432/app
+      - REDIS_URL=redis://redis:6379
+      - BROWSERLESS_URL=http://browserless:3000
+      - BROWSERLESS_TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-test-environment-placeholder}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-test-environment-placeholder}
+      - OAUTH_STATE_SECRET=${SERVICE_BASE64_OAUTH}
+      - GSC_TOKEN_ENC_KEY=${SERVICE_HEX_64_GSCTOKEN}
+      - BETTER_AUTH_SECRET=${SERVICE_BASE64_BETTERAUTH}
+      - BETTER_AUTH_URL=${SERVICE_URL_APP}
+      - OG_IMAGE_SECRET=${SERVICE_BASE64_OGIMAGE}
+      - NUXT_SMTP_HOST=mailpit
+      - NUXT_SMTP_PORT=1025
+      - NUXT_SMTP_SECURE=false
+      - NUXT_MAIL_FROM=rankheld-test@example.com
+
+  worker:
+    build:
+      context: .
+    restart: unless-stopped
+    mem_limit: 1g
+    command: "node .output/server/workers/index.mjs"
+    volumes:
+      - "serp_raw_data:/app/.data/serp-raw"
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      - NODE_ENV=production
+      - APP_KEY=${SERVICE_BASE64_APPKEY}
+      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@timescaledb:5432/app
+      - REDIS_URL=redis://redis:6379
+      # The worker bundle loads server/utils/auth.ts through
+      # services/projects/access.ts, and Better Auth refuses to start in
+      # production without a secret.
+      - BETTER_AUTH_SECRET=${SERVICE_BASE64_BETTERAUTH}
+      - BETTER_AUTH_URL=${SERVICE_URL_APP}
+      - BROWSERLESS_URL=http://browserless:3000
+      - BROWSERLESS_TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-test-environment-placeholder}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-test-environment-placeholder}
+      - OAUTH_STATE_SECRET=${SERVICE_BASE64_OAUTH}
+      - GSC_TOKEN_ENC_KEY=${SERVICE_HEX_64_GSCTOKEN}
+      - NUXT_SMTP_HOST=mailpit
+      - NUXT_SMTP_PORT=1025
+      - NUXT_SMTP_SECURE=false
+      - NUXT_MAIL_FROM=rankheld-test@example.com
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'node -e "const s=require(''node:fs'').statSync(''/tmp/rankheld-worker-heartbeat'');process.exit(Date.now()-s.mtimeMs<90000?0:1)"'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  timescaledb_data:
+  redis_data:
+  serp_raw_data:
