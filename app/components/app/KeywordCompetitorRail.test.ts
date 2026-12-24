@@ -93,7 +93,6 @@ describe("KeywordCompetitorRail", () => {
             { props: ["items"] },
           ),
         );
-        app.config.globalProperties.$t = germanT;
       },
     );
     textOf(root);
