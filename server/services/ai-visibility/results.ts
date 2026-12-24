@@ -14,6 +14,7 @@ type ResultListRow = Awaited<ReturnType<typeof resultRepo.listLatest>>[number];
 export function toResultDto(row: ResultListRow): AiVisibilityResultDto {
   return {
     questionCuid: row.questionCuid,
+    questionState: row.questionState,
     versionId: row.versionId,
     questionText: row.questionText,
     engine: row.engine,
@@ -26,7 +27,7 @@ export function toResultDto(row: ResultListRow): AiVisibilityResultDto {
   };
 }
 
-/** The latest result of every active question and engine. */
+/** The latest result of every question and engine, paused ones included. */
 export async function getAiVisibilityResults(
   actor: Actor,
   projectCuid: string,

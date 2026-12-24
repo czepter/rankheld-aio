@@ -30,6 +30,7 @@ function toDto(row: QuestionWithText): AiVisibilityQuestionDto {
   return {
     cuid: row.cuid,
     state: row.state,
+    versionId: row.versionId,
     text: row.text,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

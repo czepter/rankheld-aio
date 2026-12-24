@@ -315,6 +315,31 @@ describeIntegration("AI visibility (RANKH-110)", () => {
     expect(posts()).toHaveLength(before);
   });
 
+  it("keeps a paused question's last results and names the current version", async () => {
+    const { owner, project, questions } = await enabledProject();
+    const question = questions[0]!;
+    await runAiVisibility(project.cuid, "weekly", NOW);
+
+    const edited = await updateAiVisibilityQuestion(
+      owner.id,
+      project.cuid,
+      question.cuid,
+      { text: "Wo gibt es den besten Kaffee?", state: "paused" },
+    );
+    expect(edited.versionId).not.toBe(question.versionId);
+
+    const view = await getAiVisibilityResults(owner.id, project.cuid);
+    expect(view.results).toHaveLength(3);
+    for (const row of view.results) {
+      expect(row).toMatchObject({
+        questionCuid: question.cuid,
+        questionState: "paused",
+        // The answers belong to the old text.
+        versionId: question.versionId,
+      });
+    }
+  });
+
   it("skips the week when the spend limit refuses every engine", async () => {
     const { owner, project } = await enabledProject();
     await projectSpendLimitRepo.upsert(project.id, 0, owner.id);

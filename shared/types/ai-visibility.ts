@@ -99,13 +99,23 @@ export type AiVisibilityQuestionPatch = AiVisibilityCostConsent & {
 export type AiVisibilityQuestionDto = {
   cuid: string;
   state: AiVisibilityQuestionState;
+  /**
+   * The current version. A result with another `versionId` belongs to an
+   * older text: until the next run the current one is not checked yet.
+   */
+  versionId: number;
   text: string;
   createdAt: string;
   updatedAt: string;
 };
 
+/**
+ * One result. `GET results` lists the newest per question and AI search,
+ * paused questions included (they keep their last state).
+ */
 export type AiVisibilityResultDto = {
   questionCuid: string;
+  questionState: AiVisibilityQuestionState;
   versionId: number;
   questionText: string;
   engine: string;

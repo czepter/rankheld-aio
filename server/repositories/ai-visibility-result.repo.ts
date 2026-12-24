@@ -125,6 +125,7 @@ export async function listAwaiting(postedBefore: Date, limit: number) {
 const listColumns = {
   questionCuid: aiVisibilityQuestions.cuid,
   questionId: aiVisibilityQuestions.id,
+  questionState: aiVisibilityQuestions.state,
   versionId: aiVisibilityQuestionVersions.id,
   questionText: aiVisibilityQuestionVersions.text,
   engine: aiVisibilityResults.engine,
@@ -137,7 +138,10 @@ const listColumns = {
   checkedAt: aiVisibilityResults.checkedAt,
 };
 
-/** The newest result of every active question and engine. */
+/**
+ * The newest result of every question and engine, paused questions included:
+ * they keep showing their last state.
+ */
 export async function listLatest(projectId: number) {
   return db
     .selectDistinctOn(
@@ -160,12 +164,7 @@ export async function listLatest(projectId: number) {
       aiVisibilityQuestions,
       eq(aiVisibilityQuestions.id, aiVisibilityQuestionVersions.questionId),
     )
-    .where(
-      and(
-        eq(aiVisibilityResults.projectId, projectId),
-        eq(aiVisibilityQuestions.state, "active"),
-      ),
-    )
+    .where(eq(aiVisibilityResults.projectId, projectId))
     .orderBy(
       asc(aiVisibilityQuestions.id),
       asc(aiVisibilityResults.engine),
