@@ -117,6 +117,7 @@ describeIntegration("spend settings and limits routes", () => {
           "teams.enabled": false,
           "registration.inviteOnly": true,
           "analytics.connectForEveryone": false,
+          "aiVisibility.enabled": false,
         },
         invalid: [],
       });
