@@ -43,6 +43,8 @@ type Scenario = {
   bing?: boolean;
   /** The analytics areas are hidden from this user. */
   noAnalytics?: boolean;
+  /** The instance switch `aiVisibility.enabled` is on. */
+  aiVisibility?: boolean;
 };
 
 /**
@@ -81,6 +83,9 @@ function setup(scenario: Scenario) {
   vi.stubGlobal("useAnalyticsAccess", () => ({
     visible: ref(!scenario.noAnalytics),
   }));
+  vi.stubGlobal("useAiVisibilityAvailable", () => ({
+    available: ref(!!scenario.aiVisibility),
+  }));
 
   const nav = useAppNav();
   return { nav, locale, requested };
@@ -100,6 +105,7 @@ const contexts: Scenario[] = [
   { path: "/project/p/annotations", project: "p", admin: true },
   { path: "/project/p/annotations", project: "p", admin: false },
   { path: "/project/p/annotations", project: "p", bing: true },
+  { path: "/project/p/annotations", project: "p", aiVisibility: true },
   { path: "/dashboard", admin: true },
   { path: "/dashboard", admin: false },
 ];
@@ -272,6 +278,25 @@ describe("useAppNav German output", () => {
     const user = setup({ path: "/account", mode: "real" }).nav;
     expect(user.adminNav.value).toBeNull();
     expect(user.inProject.value).toBe(false);
+  });
+});
+
+describe("useAppNav AI visibility entry", () => {
+  const outlineWith = (aiVisibility: boolean) =>
+    outline(
+      setup({ path: "/project/p", project: "p", mode: "real", aiVisibility })
+        .nav,
+    ).map((entry) => (Array.isArray(entry) ? entry[0] : Object.keys(entry)[0]));
+
+  it("follows SERP Tracking while the instance switch is on", () => {
+    const entries = outlineWith(true);
+    expect(entries[entries.indexOf("SERP Tracking") + 1]).toBe(
+      "KI-Sichtbarkeit",
+    );
+  });
+
+  it("is not there while the switch is off", () => {
+    expect(outlineWith(false)).not.toContain("KI-Sichtbarkeit");
   });
 });
 

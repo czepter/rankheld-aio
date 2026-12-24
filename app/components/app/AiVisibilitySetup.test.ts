@@ -1,0 +1,399 @@
+/* Setting up AI visibility costs money every week: nothing is switched on
+   before the reader confirmed the shown month, the consent is that month, and
+   a failure keeps every entry without creating a question twice. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import * as aiVisibilityComposable from "../../composables/useAiVisibility";
+import { useMoney } from "../../composables/useMoney";
+import { usePaidAction } from "../../composables/usePaidAction";
+import { useProjectSpend } from "../../composables/useProjectSpend";
+import { germanT } from "../../test/locale-t";
+import { loadSfc, vue } from "../../test/load-sfc";
+import {
+  click,
+  findAll,
+  isDisabled,
+  mount,
+  settle,
+  textOf,
+  typeInto,
+  vModelText,
+} from "../../test/mount";
+import { uiKit } from "../../test/ui-kit";
+import { settingsView } from "../../test/ai-visibility-screen";
+import * as aiVisibility from "../../utils/ai-visibility";
+import * as money from "~~/shared/utils/money";
+import * as sharedAiVisibility from "~~/shared/utils/ai-visibility";
+import type { AiVisibilityCostPreviewDto } from "~~/shared/types/ai-visibility";
+
+const amounts = (expectedUsd: number, maxUsd: number, units: number) => ({
+  expectedUsd,
+  maxUsd,
+  units,
+  assumptions: [],
+  pricesAsOf: "2026-12-24",
+  amountsVisible: true,
+});
+
+const preview = (
+  activeQuestions: number,
+  fits = true,
+): AiVisibilityCostPreviewDto => ({
+  activeQuestions,
+  engines: ["chatgpt", "gemini", "google_ai_mode"],
+  perRun: amounts(0.0036 * activeQuestions, 0.0036 * activeQuestions, 3),
+  perMonth: amounts(
+    0.0156 * activeQuestions,
+    0.0216 * activeQuestions,
+    13 * activeQuestions,
+  ),
+  projectMonth: { limited: true, freeUsd: fits ? 4.2 : 0.01, fits },
+});
+
+type Call = { url: string; method: string; body?: Record<string, unknown> };
+
+async function render({
+  fits = true,
+  failSwitchOn = 0,
+}: { fits?: boolean; failSwitchOn?: number } = {}) {
+  const calls: Call[] = [];
+  let failuresLeft = failSwitchOn;
+  let created = 0;
+  const fetch = vi.fn(
+    async (
+      url: string,
+      options: {
+        method?: string;
+        body?: Record<string, unknown>;
+        query?: { activeQuestions: number };
+      } = {},
+    ) => {
+      if (url.endsWith("/cost-preview")) {
+        return preview(options.query!.activeQuestions, fits);
+      }
+      if (url.endsWith("/spend")) return null;
+      calls.push({ url, method: options.method ?? "GET", body: options.body });
+      if (url.endsWith("/questions") && options.method === "POST") {
+        created += 1;
+        return {
+          cuid: `new${created}`,
+          state: "active",
+          text: options.body!.text,
+          createdAt: "",
+          updatedAt: "",
+        };
+      }
+      if (options.body?.enabled === true && failuresLeft > 0) {
+        failuresLeft -= 1;
+        throw Object.assign(new Error("boom"), { statusCode: 500 });
+      }
+      return settingsView({ enabled: options.body?.enabled === true });
+    },
+  );
+  const i18n = () => ({ t: germanT, locale: vue.ref("de") });
+  vi.stubGlobal("$fetch", fetch);
+  vi.stubGlobal("useI18n", i18n);
+  vi.stubGlobal("useMoney", useMoney);
+  vi.stubGlobal("useAsyncData", () => ({
+    data: vue.ref(null),
+    refresh: async () => {},
+  }));
+  const globals = {
+    ref: vue.ref,
+    computed: vue.computed,
+    watch: vue.watch,
+    nextTick: vue.nextTick,
+    $fetch: fetch,
+    useI18n: i18n,
+    useMoney,
+    usePaidAction,
+    useProjectSpend,
+    useAuth: () => ({ isAdmin: vue.ref(false) }),
+    useLocalePath: () => (to: string) => to,
+  };
+  const load = (file: string) =>
+    loadSfc(file, {
+      modules: {
+        vue: { ...vue, vModelText },
+        "~/composables/useAiVisibility": aiVisibilityComposable,
+        "~/composables/usePaidAction": { usePaidAction },
+        "~/utils/ai-visibility": aiVisibility,
+        "~~/shared/utils/ai-visibility": sharedAiVisibility,
+        "~~/shared/utils/money": money,
+      },
+      globals,
+      render: true,
+    });
+  const setup = await load("app/components/app/AiVisibilitySetup.vue");
+  const confirm = await load("app/components/app/PaidActionConfirm.vue");
+  const help = await load("app/components/app/AiVisibilityLimitHelp.vue");
+  const enabled: unknown[] = [];
+  const root = mount(
+    setup,
+    () => ({
+      projectId: "p1",
+      view: settingsView({ enabled: false, brandName: "" }, 0),
+      questions: [],
+      domain: "beispiel-studio.de",
+      onEnabled: (view: unknown) => enabled.push(view),
+    }),
+    (app) => {
+      uiKit(app);
+      app.config.warnHandler = () => {};
+      app.component("AppPaidActionConfirm", confirm as never);
+      app.component("AppAiVisibilityLimitHelp", help as never);
+      app.component("AppMarketSelect", { render: () => null });
+      app.component("AppQuotaOwnerNote", { render: () => null });
+    },
+  );
+  const wait = async () => {
+    for (let i = 0; i < 4; i += 1) await settle();
+  };
+  await wait();
+  const field = (tag: string, id?: string) =>
+    findAll(
+      root,
+      (node) => node.tag === tag && (id === undefined || node.props.id === id),
+    );
+  const confirmButton = () =>
+    findAll(root, (node) => "data-paid-confirm-button" in node.props)[0];
+  return {
+    calls,
+    enabled,
+    text: () => textOf(root),
+    field,
+    confirmButton,
+    async type(node: (typeof root.children)[number], value: string) {
+      typeInto(node, value);
+      await wait();
+    },
+    async press(label: string) {
+      click(root, label);
+      await wait();
+    },
+    async confirm() {
+      (confirmButton()!.props.onClick as () => void)();
+      await wait();
+    },
+  };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+const QUESTION = "Welcher Fotograf in Jena macht natürliche Hochzeitsfotos?";
+
+async function filled(options?: Parameters<typeof render>[0]) {
+  const page = await render(options);
+  await page.type(page.field("textarea")[0]!, QUESTION);
+  await page.type(page.field("input", "aiv-brand")[0]!, "Beispiel Studio");
+  await page.type(
+    page.field("input", "aiv-variants")[0]!,
+    "Beispielstudio, Studio Beispiel",
+  );
+  return page;
+}
+
+describe("AI visibility setup", () => {
+  it("says what is sent where before anything is priced", async () => {
+    const page = await render();
+    expect(page.text()).toContain(
+      "Deine Fragen werden dafür an ChatGPT, Gemini und Google übermittelt. Gib keine personenbezogenen Daten ein.",
+    );
+    expect(page.text()).toContain("Höchstens 10 aktive Fragen.");
+    expect(page.text()).toContain("beispiel-studio.de zählt immer mit.");
+  });
+
+  it("asks for a question and a brand before it shows a price", async () => {
+    const page = await render();
+    await page.press("Weiter");
+
+    expect(page.text()).toContain(
+      "Gib eine Frage ein oder entferne die Zeile.",
+    );
+    expect(page.text()).toContain("Gib deinen Markennamen ein.");
+    expect(page.confirmButton()).toBeUndefined();
+    expect(page.calls).toEqual([]);
+  });
+
+  it("switches on only after the shown month was confirmed, with that month", async () => {
+    const page = await filled();
+    await page.press("Weiter");
+
+    expect(page.calls).toEqual([]);
+    expect(page.text()).toContain("1 Frage in 3 KI-Suchen");
+    expect(page.text()).toContain("3 Antworten je Lauf");
+    expect(page.text()).toContain("Frei im Monatslimit des Projekts");
+    expect(textOf(page.confirmButton()!)).toBe(
+      "Für höchstens 0,03 $ im Monat einschalten",
+    );
+
+    await page.confirm();
+
+    expect(page.calls.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      "PUT /api/projects/p1/ai-visibility/settings",
+      "POST /api/projects/p1/ai-visibility/questions",
+      "PUT /api/projects/p1/ai-visibility/settings",
+    ]);
+    /* Saved switched off first: nothing to consent to, nothing asked. */
+    expect(page.calls[0]!.body).toEqual({
+      enabled: false,
+      locationCode: 2276,
+      languageCode: "de",
+      brandName: "Beispiel Studio",
+      brandVariants: ["Beispielstudio", "Studio Beispiel"],
+    });
+    expect(page.calls[1]!.body).toEqual({ text: QUESTION });
+    expect(page.calls[2]!.body).toMatchObject({
+      enabled: true,
+      maxCostUsd: 0.0216,
+    });
+    expect(page.enabled).toHaveLength(1);
+  });
+
+  it("keeps every entry when switching on fails, and does not add a question twice", async () => {
+    const page = await filled({ failSwitchOn: 1 });
+    await page.press("Weiter");
+    await page.confirm();
+
+    expect(page.text()).toContain(
+      "Die Prüfung wurde nicht eingeschaltet. Es wurde nichts berechnet. Deine Eingaben sind noch da.",
+    );
+    expect(page.field("textarea")[0]!.props.value).toBe(QUESTION);
+    expect(page.field("input", "aiv-brand")[0]!.props.value).toBe(
+      "Beispiel Studio",
+    );
+    expect(page.enabled).toEqual([]);
+
+    await page.press("Erneut versuchen");
+    await page.confirm();
+
+    const posts = page.calls.filter((call) => call.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(page.enabled).toHaveLength(1);
+  });
+
+  it("does not switch on when the month does not fit the limit, and says whom to ask", async () => {
+    const page = await filled({ fits: false });
+    await page.press("Weiter");
+
+    expect(page.text()).toContain("Das Monatslimit reicht nicht.");
+    expect(page.text()).toContain("Wende dich an sie");
+    expect(page.text()).not.toContain("Monatslimit ändern");
+    expect(isDisabled(page.confirmButton()!)).toBe(true);
+    expect(page.calls).toEqual([]);
+  });
+});
+
+describe("resuming a question", () => {
+  async function renderResume() {
+    const calls: Call[] = [];
+    const fetch = vi.fn(
+      async (
+        url: string,
+        options: {
+          method?: string;
+          body?: Record<string, unknown>;
+          query?: { activeQuestions: number };
+        } = {},
+      ) => {
+        if (url.endsWith("/cost-preview")) {
+          return preview(options.query!.activeQuestions);
+        }
+        calls.push({
+          url,
+          method: options.method ?? "GET",
+          body: options.body,
+        });
+        return { cuid: "q2", state: "active", text: "x" };
+      },
+    );
+    const i18n = () => ({ t: germanT, locale: vue.ref("de") });
+    vi.stubGlobal("$fetch", fetch);
+    vi.stubGlobal("useI18n", i18n);
+    vi.stubGlobal("useMoney", useMoney);
+    vi.stubGlobal("useAsyncData", () => ({
+      data: vue.ref(null),
+      refresh: async () => {},
+    }));
+    const globals = {
+      ref: vue.ref,
+      computed: vue.computed,
+      watch: vue.watch,
+      nextTick: vue.nextTick,
+      $fetch: fetch,
+      useI18n: i18n,
+      useMoney,
+      useAuth: () => ({ isAdmin: vue.ref(true) }),
+      useLocalePath: () => (to: string) => to,
+    };
+    const load = (file: string) =>
+      loadSfc(file, {
+        modules: {
+          vue,
+          "~/composables/useAiVisibility": aiVisibilityComposable,
+          "~~/shared/utils/money": money,
+        },
+        globals,
+        render: true,
+      });
+    const resume = await load("app/components/app/AiVisibilityResume.vue");
+    const confirm = await load("app/components/app/PaidActionConfirm.vue");
+    const resumed: unknown[] = [];
+    const root = mount(
+      resume,
+      () => ({
+        projectId: "p1",
+        question: { cuid: "q2", state: "paused", text: "Was kostet …?" },
+        activeNow: 2,
+        maxActive: 10,
+        onResumed: (question: unknown) => resumed.push(question),
+      }),
+      (app) => {
+        uiKit(app);
+        app.config.warnHandler = () => {};
+        app.component("AppPaidActionConfirm", confirm as never);
+        app.component("AppCapabilityGate", {
+          setup:
+            (
+              _props: unknown,
+              { slots }: { slots: { default?: () => unknown } },
+            ) =>
+            () =>
+              slots.default?.() as never,
+        });
+        app.component("AppQuotaOwnerNote", { render: () => null });
+      },
+    );
+    const wait = async () => {
+      for (let i = 0; i < 4; i += 1) await settle();
+    };
+    return { root, calls, resumed, wait };
+  }
+
+  it("shows the month before and after and sends the consent", async () => {
+    const { root, calls, resumed, wait } = await renderResume();
+    click(root, "Fortsetzen");
+    await wait();
+
+    expect(textOf(root)).toContain("Bisher im Monat höchstens 0,05 $");
+    expect(textOf(root)).toContain("Neu im Monat höchstens 0,07 $");
+    expect(calls).toEqual([]);
+
+    const [button] = findAll(
+      root,
+      (node) => "data-paid-confirm-button" in node.props,
+    );
+    expect(textOf(button!)).toBe("Für höchstens 0,03 $ im Monat fortsetzen");
+    (button!.props.onClick as () => void)();
+    await wait();
+
+    expect(calls).toEqual([
+      {
+        url: "/api/projects/p1/ai-visibility/questions/q2",
+        method: "PATCH",
+        body: { state: "active", maxCostUsd: 0.0216 },
+      },
+    ]);
+    expect(resumed).toHaveLength(1);
+  });
+});
