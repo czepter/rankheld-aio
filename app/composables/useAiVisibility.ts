@@ -15,7 +15,8 @@ export const aiVisibilityApi = (projectId: string) =>
 
 /**
  * Whether AI visibility exists on this instance, for the sidebar. It comes
- * with the project list (the instance switch `aiVisibility.enabled`), so it is
+ * with the project list, per project (`aiVisibility.access`; "admins" only
+ * where owner and viewer are instance admins), so it is
  * there on the server render; while the list is missing nothing is drawn.
  */
 export function useAiVisibilityAvailable(
@@ -43,17 +44,28 @@ export function fetchAiVisibilityCost(
 }
 
 /**
- * A month of checks as the paid bar reads it. The server checks the consent
- * against this `perMonth`, so the bar shows and sends exactly that.
+ * The cost preview came without its dollar amount. AI visibility always shows
+ * and sends the ceiling, so this is a failed price, never a consent without
+ * one.
  */
-export const monthEstimate = (
+export class AiVisibilityPriceMissing extends Error {
+  constructor() {
+    super("AI visibility cost preview without an amount");
+  }
+}
+
+/**
+ * A month of checks as the paid bar reads it. The server checks the consent
+ * against this `perMonth`, so the bar shows and sends exactly that: always
+ * `maxCostUsd`, whatever the instance says about showing amounts.
+ */
+export function monthEstimate(
   preview: AiVisibilityCostPreviewDto,
-): PaidEstimate => ({
-  expectedUsd: preview.perMonth.expectedUsd,
-  maxUsd: preview.perMonth.maxUsd,
-  units: preview.perMonth.units,
-  pricesAsOf: preview.perMonth.pricesAsOf ?? null,
-});
+): PaidEstimate & { maxUsd: number } {
+  const { expectedUsd, maxUsd, units, pricesAsOf } = preview.perMonth;
+  if (typeof maxUsd !== "number") throw new AiVisibilityPriceMissing();
+  return { expectedUsd, maxUsd, units, pricesAsOf: pricesAsOf ?? null };
+}
 
 /** The server's `data.code` of a failed `$fetch`, if any. */
 export function errorCode(error: unknown): string | undefined {
@@ -95,6 +107,11 @@ export function useOneMoreQuestion<I, R>(options: {
   run: (input: I, consent: CostConsent) => Promise<R>;
   onDone: (result: R) => void | Promise<void>;
   errorText?: (error: unknown) => string | undefined;
+  /**
+   * Resuming shows the next check, this question and all active questions;
+   * adding shows the month before and after.
+   */
+  nextCheck?: () => string;
 }) {
   const { t } = useI18n();
   const money = useMoney();
@@ -113,12 +130,36 @@ export function useOneMoreQuestion<I, R>(options: {
     },
     run: options.run,
     onDone: (result) => options.onDone(result),
-    errorText: options.errorText,
+    errorText: (error) =>
+      error instanceof AiVisibilityPriceMissing
+        ? t("aiVisibility.priceMissing")
+        : options.errorText?.(error),
   });
 
   const rows = computed<CostRow[] | undefined>(() => {
     const current = quote.value;
     if (!current) return undefined;
+    if (options.nextCheck) {
+      return [
+        { label: t("aiVisibility.resume.next"), value: options.nextCheck() },
+        money.row(
+          t("aiVisibility.resume.this"),
+          current.one.perMonth.maxUsd,
+          current.one.perMonth.units,
+          { max: true },
+        ),
+        money.row(
+          t(
+            "aiVisibility.resume.all",
+            { n: current.after.activeQuestions },
+            current.after.activeQuestions,
+          ),
+          current.after.perMonth.maxUsd,
+          current.after.perMonth.units,
+          { max: true },
+        ),
+      ];
+    }
     return [
       ...(current.before
         ? [

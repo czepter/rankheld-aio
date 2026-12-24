@@ -51,7 +51,7 @@ export const useAppNav = () => {
      group is what it always was. */
   const { connected: bingConnected } = useBingStatus(projectId);
   const { visible: analyticsVisible } = useAnalyticsAccess(projectId);
-  /* Only while the instance switch is on; otherwise the page answers 404. */
+  /* Only where the project list allows it; otherwise the page answers 404. */
   const { available: aiVisibilityAvailable } =
     useAiVisibilityAvailable(projectId);
 

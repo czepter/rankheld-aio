@@ -1,5 +1,5 @@
 /* KI-Sichtbarkeit (RANKH-110): the states a reader must tell apart, who may
-   change what, the instance switch, and foreign answers shown as text only.
+   change what, access per project, and foreign answers shown as text only.
    Fixed data; no request leaves the test. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -135,7 +135,7 @@ describe("KI-Sichtbarkeit: results", () => {
 });
 
 describe("KI-Sichtbarkeit: states of the page", () => {
-  it("is not there while the instance switch is off", async () => {
+  it("is not there while the project has no access", async () => {
     await expect(
       renderScreen(INDEX, { settingsError: 404 }),
     ).rejects.toMatchObject({ statusCode: 404 });

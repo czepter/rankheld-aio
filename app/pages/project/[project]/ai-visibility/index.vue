@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /*
  * KI-Sichtbarkeit (RANKH-110): whether AI searches name the brand and link
- * the site, per question, once a week. While the instance switch is off the
+ * the site, per question, once a week. While AI visibility is not open to this project the
  * API answers 404 and so does this page.
  */
 import { aiVisibilityApi } from "~/composables/useAiVisibility";
@@ -48,7 +48,7 @@ const settings = await useAsyncData(
   () => $fetch<AiVisibilitySettingsViewDto>(`${api}/settings`, { headers }),
   { default: () => null },
 );
-/* The instance switch is off: the page does not exist. */
+/* Not open to this project: the page does not exist. */
 if (
   (settings.error.value as { statusCode?: number } | null)?.statusCode === 404
 ) {

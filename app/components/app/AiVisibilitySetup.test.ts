@@ -35,20 +35,37 @@ const amounts = (expectedUsd: number, maxUsd: number, units: number) => ({
   amountsVisible: true,
 });
 
+/**
+ * `hidden`: the instance hides project amounts, so `freeUsd` is null, but the
+ * own prices of AI visibility still come with their dollars. `missing`: the
+ * answer lacks the dollars after all.
+ */
+type PriceMode = "shown" | "hidden" | "missing";
+
 const preview = (
   activeQuestions: number,
   fits = true,
-): AiVisibilityCostPreviewDto => ({
-  activeQuestions,
-  engines: ["chatgpt", "gemini", "google_ai_mode"],
-  perRun: amounts(0.0036 * activeQuestions, 0.0036 * activeQuestions, 3),
-  perMonth: amounts(
+  mode: PriceMode = "shown",
+): AiVisibilityCostPreviewDto => {
+  const month = amounts(
     0.0156 * activeQuestions,
     0.0216 * activeQuestions,
     13 * activeQuestions,
-  ),
-  projectMonth: { limited: true, freeUsd: fits ? 4.2 : 0.01, fits },
-});
+  );
+  return {
+    activeQuestions,
+    engines: ["chatgpt", "gemini", "google_ai_mode"],
+    perRun: amounts(0.0036 * activeQuestions, 0.0036 * activeQuestions, 3),
+    perMonth:
+      mode === "missing"
+        ? { ...month, expectedUsd: null, maxUsd: null, amountsVisible: false }
+        : month,
+    projectMonth:
+      mode === "shown"
+        ? { limited: true, freeUsd: fits ? 4.2 : 0.01, fits }
+        : { limited: null, freeUsd: null, fits },
+  };
+};
 
 type Call = { url: string; method: string; body?: Record<string, unknown> };
 
@@ -56,7 +73,13 @@ async function render({
   fits = true,
   failSwitchOn = 0,
   engines,
-}: { fits?: boolean; failSwitchOn?: number; engines?: string[] } = {}) {
+  prices = "shown",
+}: {
+  fits?: boolean;
+  failSwitchOn?: number;
+  engines?: string[];
+  prices?: PriceMode;
+} = {}) {
   const calls: Call[] = [];
   let failuresLeft = failSwitchOn;
   let created = 0;
@@ -70,7 +93,7 @@ async function render({
       } = {},
     ) => {
       if (url.endsWith("/cost-preview")) {
-        return preview(options.query!.activeQuestions, fits);
+        return preview(options.query!.activeQuestions, fits, prices);
       }
       if (url.endsWith("/spend")) return null;
       calls.push({ url, method: options.method ?? "GET", body: options.body });
@@ -199,7 +222,8 @@ async function filled(options?: Parameters<typeof render>[0]) {
 
 describe("AI visibility setup", () => {
   it("names only the AI searches that are switched on", async () => {
-    const page = await render({ engines: ["google_ai_mode", "chatgpt"] });
+    const page = await filled({ engines: ["google_ai_mode", "chatgpt"] });
+    await page.press("Prüfung einschalten");
     expect(page.text()).toContain(
       "Deine Fragen werden dafür an ChatGPT und Google (KI-Modus) übermittelt.",
     );
@@ -207,18 +231,22 @@ describe("AI visibility setup", () => {
     expect(page.text()).not.toContain("Gemini");
   });
 
-  it("says what is sent where before anything is priced", async () => {
+  it("says what is sent where in the bar that switches it on", async () => {
     const page = await render();
-    expect(page.text()).toContain(
+    expect(page.text()).toContain("Höchstens 10 aktive Fragen je Projekt.");
+    expect(page.text()).not.toContain("übermittelt");
+
+    const ready = await filled();
+    await ready.press("Prüfung einschalten");
+    expect(ready.text()).toContain(
       "Deine Fragen werden dafür an ChatGPT, Gemini und Google (KI-Modus) übermittelt. Gib keine personenbezogenen Daten ein.",
     );
-    expect(page.text()).toContain("Höchstens 10 aktive Fragen je Projekt.");
     expect(page.text()).toContain("beispiel-studio.de zählt immer mit.");
   });
 
   it("asks for a question and a brand before it shows a price", async () => {
     const page = await render();
-    await page.press("Weiter");
+    await page.press("Prüfung einschalten");
 
     expect(page.text()).toContain(
       "Gib eine Frage ein oder entferne die Zeile.",
@@ -230,11 +258,14 @@ describe("AI visibility setup", () => {
 
   it("switches on only after the shown month was confirmed, with that month", async () => {
     const page = await filled();
-    await page.press("Weiter");
+    await page.press("Prüfung einschalten");
 
     expect(page.calls).toEqual([]);
+    expect(page.text()).toContain("Kosten bestätigen");
     expect(page.text()).toContain("1 Frage in 3 KI-Suchen");
     expect(page.text()).toContain("3 Antworten je Lauf");
+    expect(page.text()).toContain("Erster Lauf, sofort");
+    expect(page.text()).toContain("Danach jeden Montag");
     expect(page.text()).toContain("Frei im Ausgabenlimit des Projekts");
     expect(textOf(page.confirmButton()!)).toBe(
       "Für höchstens 0,03 $ im Monat einschalten",
@@ -265,7 +296,7 @@ describe("AI visibility setup", () => {
 
   it("keeps every entry when switching on fails, and does not add a question twice", async () => {
     const page = await filled({ failSwitchOn: 1 });
-    await page.press("Weiter");
+    await page.press("Prüfung einschalten");
     await page.confirm();
 
     expect(page.text()).toContain(
@@ -287,126 +318,239 @@ describe("AI visibility setup", () => {
 
   it("does not switch on when the month does not fit the limit, and says whom to ask", async () => {
     const page = await filled({ fits: false });
-    await page.press("Weiter");
+    await page.press("Prüfung einschalten");
 
     expect(page.text()).toContain("Das Ausgabenlimit reicht nicht.");
     expect(page.text()).toContain("Wende dich an ihn");
     expect(page.text()).not.toMatch(/Ausgabenlimit ändern(?!\.)/);
+    expect(page.text()).toContain("Fragen ändern");
     expect(isDisabled(page.confirmButton()!)).toBe(true);
+    expect(page.calls).toEqual([]);
+  });
+
+  it("shows and sends the dollars while project amounts are hidden", async () => {
+    const page = await filled({ prices: "hidden" });
+    await page.press("Prüfung einschalten");
+
+    expect(page.text()).toContain("Im Monat höchstens");
+    expect(page.text()).toContain("0,03 $");
+    expect(page.text()).not.toContain("Frei im Ausgabenlimit");
+    expect(textOf(page.confirmButton()!)).toBe(
+      "Für höchstens 0,03 $ im Monat einschalten",
+    );
+
+    await page.confirm();
+    expect(page.calls.at(-1)!.body).toMatchObject({
+      enabled: true,
+      maxCostUsd: 0.0216,
+    });
+    expect(page.calls.at(-1)!.body).not.toHaveProperty("confirmed");
+  });
+
+  it("cannot be confirmed when the price comes without dollars", async () => {
+    const page = await filled({ prices: "missing" });
+    await page.press("Prüfung einschalten");
+
+    expect(page.confirmButton()).toBeUndefined();
+    expect(page.text()).toContain(
+      "Der Preis konnte nicht geladen werden. Versuch es noch einmal.",
+    );
+    expect(page.text()).not.toContain("Kostenpflichtig einschalten");
     expect(page.calls).toEqual([]);
   });
 });
 
-describe("resuming a question", () => {
-  async function renderResume() {
-    const calls: Call[] = [];
-    const fetch = vi.fn(
-      async (
-        url: string,
-        options: {
-          method?: string;
-          body?: Record<string, unknown>;
-          query?: { activeQuestions: number };
-        } = {},
-      ) => {
-        if (url.endsWith("/cost-preview")) {
-          return preview(options.query!.activeQuestions);
-        }
-        calls.push({
-          url,
-          method: options.method ?? "GET",
-          body: options.body,
-        });
-        return { cuid: "q2", state: "active", text: "x" };
+/* Adding and resuming make one more question active: the bar prices that one
+   question's month in dollars and sends exactly that ceiling. */
+async function renderOneMore(
+  kind: "resume" | "add",
+  prices: PriceMode = "shown",
+) {
+  const calls: Call[] = [];
+  const fetch = vi.fn(
+    async (
+      url: string,
+      options: {
+        method?: string;
+        body?: Record<string, unknown>;
+        query?: { activeQuestions: number };
+      } = {},
+    ) => {
+      if (url.endsWith("/cost-preview")) {
+        return preview(options.query!.activeQuestions, true, prices);
+      }
+      if (url.endsWith("/spend")) return null;
+      calls.push({ url, method: options.method ?? "GET", body: options.body });
+      return { cuid: "q2", state: "active", text: "x" };
+    },
+  );
+  const i18n = () => ({ t: germanT, locale: vue.ref("de") });
+  vi.stubGlobal("$fetch", fetch);
+  vi.stubGlobal("useI18n", i18n);
+  vi.stubGlobal("useMoney", useMoney);
+  vi.stubGlobal("useAsyncData", () => ({
+    data: vue.ref(null),
+    refresh: async () => {},
+  }));
+  const globals = {
+    ref: vue.ref,
+    computed: vue.computed,
+    watch: vue.watch,
+    nextTick: vue.nextTick,
+    $fetch: fetch,
+    useI18n: i18n,
+    useMoney,
+    useAuth: () => ({ isAdmin: vue.ref(true) }),
+    useLocalePath: () => (to: string) => to,
+  };
+  const load = (file: string) =>
+    loadSfc(file, {
+      modules: {
+        vue: { ...vue, vModelText },
+        "~/composables/useAiVisibility": aiVisibilityComposable,
+        "~/utils/ai-visibility": aiVisibility,
+        "~~/shared/utils/ai-visibility": sharedAiVisibility,
+        "~~/shared/utils/money": money,
       },
-    );
-    const i18n = () => ({ t: germanT, locale: vue.ref("de") });
-    vi.stubGlobal("$fetch", fetch);
-    vi.stubGlobal("useI18n", i18n);
-    vi.stubGlobal("useMoney", useMoney);
-    vi.stubGlobal("useAsyncData", () => ({
-      data: vue.ref(null),
-      refresh: async () => {},
-    }));
-    const globals = {
-      ref: vue.ref,
-      computed: vue.computed,
-      watch: vue.watch,
-      nextTick: vue.nextTick,
-      $fetch: fetch,
-      useI18n: i18n,
-      useMoney,
-      useAuth: () => ({ isAdmin: vue.ref(true) }),
-      useLocalePath: () => (to: string) => to,
-    };
-    const load = (file: string) =>
-      loadSfc(file, {
-        modules: {
-          vue,
-          "~/composables/useAiVisibility": aiVisibilityComposable,
-          "~~/shared/utils/money": money,
-        },
-        globals,
-        render: true,
-      });
-    const resume = await load("app/components/app/AiVisibilityResume.vue");
-    const confirm = await load("app/components/app/PaidActionConfirm.vue");
-    const resumed: unknown[] = [];
-    const root = mount(
-      resume,
-      () => ({
-        projectId: "p1",
-        question: { cuid: "q2", state: "paused", text: "Was kostet …?" },
-        activeNow: 2,
-        maxActive: 10,
-        onResumed: (question: unknown) => resumed.push(question),
-      }),
-      (app) => {
-        uiKit(app);
-        app.config.warnHandler = () => {};
-        app.component("AppPaidActionConfirm", confirm as never);
-        app.component("AppCapabilityGate", {
-          setup:
-            (
-              _props: unknown,
-              { slots }: { slots: { default?: () => unknown } },
-            ) =>
-            () =>
-              slots.default?.() as never,
-        });
-        app.component("AppQuotaOwnerNote", { render: () => null });
-      },
-    );
-    const wait = async () => {
-      for (let i = 0; i < 4; i += 1) await settle();
-    };
-    return { root, calls, resumed, wait };
-  }
-
-  it("shows the month before and after and sends the consent", async () => {
-    const { root, calls, resumed, wait } = await renderResume();
-    click(root, "Fortsetzen");
-    await wait();
-
-    expect(textOf(root)).toContain("Bisher im Monat höchstens 0,05 $");
-    expect(textOf(root)).toContain("Neu im Monat höchstens 0,07 $");
-    expect(calls).toEqual([]);
-
-    const [button] = findAll(
+      globals,
+      render: true,
+    });
+  const component = await load(
+    kind === "resume"
+      ? "app/components/app/AiVisibilityResume.vue"
+      : "app/components/app/AiVisibilityAddDialog.vue",
+  );
+  const confirm = await load("app/components/app/PaidActionConfirm.vue");
+  const done: unknown[] = [];
+  const root = mount(
+    component,
+    () =>
+      kind === "resume"
+        ? {
+            projectId: "p1",
+            question: { cuid: "q2", state: "paused", text: "Was kostet …?" },
+            activeNow: 2,
+            maxActive: 10,
+            onResumed: (question: unknown) => done.push(question),
+          }
+        : {
+            projectId: "p1",
+            open: true,
+            activeNow: 2,
+            maxActive: 10,
+            nextRun: "2026-12-28",
+            engines: ["chatgpt", "gemini", "google_ai_mode"],
+            onAdded: (question: unknown) => done.push(question),
+          },
+    (app) => {
+      uiKit(app);
+      app.config.warnHandler = () => {};
+      app.component("AppPaidActionConfirm", confirm as never);
+      app.component("AppAiVisibilityLimitHelp", { render: () => null });
+      app.component("AppQuotaOwnerNote", { render: () => null });
+      const pass = {
+        setup:
+          (
+            _props: unknown,
+            { slots }: { slots: { default?: () => unknown } },
+          ) =>
+          () =>
+            vue.h("div", slots.default?.() as never),
+      };
+      for (const name of [
+        "AppCapabilityGate",
+        "Dialog",
+        "DialogContent",
+        "DialogHeader",
+        "DialogTitle",
+        "DialogDescription",
+      ]) {
+        app.component(name, pass as never);
+      }
+    },
+  );
+  const wait = async () => {
+    for (let i = 0; i < 4; i += 1) await settle();
+  };
+  await wait();
+  if (kind === "add") {
+    const [field] = findAll(
       root,
-      (node) => "data-paid-confirm-button" in node.props,
+      (node) => node.tag === "textarea" && node.props.id === "aiv-new",
     );
-    expect(textOf(button!)).toBe("Für höchstens 0,03 $ im Monat fortsetzen");
-    (button!.props.onClick as () => void)();
+    typeInto(field!, "Welches Fotostudio in Jena macht Bewerbungsfotos?");
     await wait();
+    click(root, "Hinzufügen");
+  } else {
+    click(root, "Fortsetzen");
+  }
+  await wait();
+  const button = () =>
+    findAll(root, (node) => "data-paid-confirm-button" in node.props)[0];
+  return {
+    calls,
+    done,
+    text: () => textOf(root),
+    button,
+    async confirm() {
+      (button()!.props.onClick as () => void)();
+      await wait();
+    },
+  };
+}
 
-    expect(calls).toEqual([
+describe("resuming a question", () => {
+  it("shows this question and all active ones, and sends the consent", async () => {
+    const page = await renderOneMore("resume");
+
+    expect(page.text()).toContain("Kosten bestätigen");
+    expect(page.text()).toContain("Nächste Prüfung");
+    expect(page.text()).toContain("Diese Frage, im Monat höchstens 0,03 $");
+    expect(page.text()).toContain(
+      "Alle 3 aktiven Fragen, im Monat höchstens 0,07 $",
+    );
+    expect(page.calls).toEqual([]);
+    expect(textOf(page.button()!)).toBe(
+      "Für höchstens 0,03 $ im Monat fortsetzen",
+    );
+
+    await page.confirm();
+    expect(page.calls).toEqual([
       {
         url: "/api/projects/p1/ai-visibility/questions/q2",
         method: "PATCH",
         body: { state: "active", maxCostUsd: 0.0216 },
       },
     ]);
-    expect(resumed).toHaveLength(1);
+    expect(page.done).toHaveLength(1);
   });
+});
+
+describe("dollars while project amounts are hidden", () => {
+  for (const kind of ["resume", "add"] as const) {
+    it(`${kind}: shows the dollars and sends maxCostUsd`, async () => {
+      const page = await renderOneMore(kind, "hidden");
+      const verb = kind === "resume" ? "fortsetzen" : "hinzufügen";
+
+      expect(page.text()).toContain("0,03 $");
+      expect(textOf(page.button()!)).toBe(
+        `Für höchstens 0,03 $ im Monat ${verb}`,
+      );
+      await page.confirm();
+      expect(page.calls).toHaveLength(1);
+      expect(page.calls[0]!.body).toMatchObject({ maxCostUsd: 0.0216 });
+      expect(page.calls[0]!.body).not.toHaveProperty("confirmed");
+    });
+
+    it(`${kind}: cannot be confirmed when the price comes without dollars`, async () => {
+      const page = await renderOneMore(kind, "missing");
+
+      expect(page.button()).toBeUndefined();
+      expect(page.text()).toContain(
+        "Der Preis konnte nicht geladen werden. Versuch es noch einmal.",
+      );
+      expect(page.text()).not.toContain("Kostenpflichtig");
+      expect(page.calls).toEqual([]);
+    });
+  }
 });

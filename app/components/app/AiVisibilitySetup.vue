@@ -11,6 +11,7 @@ import { computed, nextTick, ref } from "vue";
 import {
   aiVisibilityApi,
   errorCode,
+  AiVisibilityPriceMissing,
   fetchAiVisibilityCost,
   monthEstimate,
 } from "~/composables/useAiVisibility";
@@ -200,6 +201,9 @@ const paid = usePaidAction({
   },
   onDone: (view) => emit("enabled", view),
   errorText: (error) => {
+    if (error instanceof AiVisibilityPriceMissing) {
+      return t("aiVisibility.priceMissing");
+    }
     switch (errorCode(error)) {
       case "invalid_market":
         return t("aiVisibility.setup.errors.market");
@@ -252,7 +256,12 @@ const rows = computed(() => {
       ),
     },
     money.row(
-      t("aiVisibility.setup.perRun"),
+      t("aiVisibility.setup.firstRun"),
+      quote.perRun.maxUsd,
+      quote.perRun.units,
+    ),
+    money.row(
+      t("aiVisibility.setup.thenWeekly"),
       quote.perRun.maxUsd,
       quote.perRun.units,
     ),
@@ -425,17 +434,6 @@ const variantsHint = computed(() =>
           </dd>
         </div>
       </dl>
-      <p class="mt-3 text-[13.5px] text-fg-2" data-privacy>
-        {{
-          t("aiVisibility.setup.privacy", {
-            engines: engineList(
-              view.engines,
-              (engine) => t(`aiVisibility.engines.${engine}`),
-              locale,
-            ),
-          })
-        }}
-      </p>
       <div class="mt-4 space-y-3">
         <RhButton
           v-if="paid.phase === 'closed'"
@@ -450,13 +448,26 @@ const variantsHint = computed(() =>
           layout="stacked"
           block-note
           :title="t('aiVisibility.setup.confirmTitle')"
-          :subtitle="t('aiVisibility.setup.confirmSubtitle')"
+          :cancel-text="
+            fits ? undefined : t('aiVisibility.setup.editQuestions')
+          "
           :verb="t('aiVisibility.setup.verb')"
           :rows="rows"
           :foot-rows="footRows"
           :confirm-text="confirmText"
           :confirm-disabled="!fits"
         >
+          <p class="mt-3 text-[13.5px] text-fg-2" data-privacy>
+            {{
+              t("aiVisibility.setup.privacy", {
+                engines: engineList(
+                  view.engines,
+                  (engine) => t(`aiVisibility.engines.${engine}`),
+                  locale,
+                ),
+              })
+            }}
+          </p>
           <div
             v-if="!fits"
             role="alert"

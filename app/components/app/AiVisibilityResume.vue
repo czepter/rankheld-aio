@@ -8,6 +8,7 @@ import {
   errorCode,
   useOneMoreQuestion,
 } from "~/composables/useAiVisibility";
+import { formatLongDay, nextRunDay } from "~/utils/ai-visibility";
 import type { AiVisibilityQuestionDto } from "~~/shared/types/ai-visibility";
 
 const props = defineProps<{
@@ -18,12 +19,13 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ resumed: [question: AiVisibilityQuestionDto] }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const full = computed(() => props.activeNow >= props.maxActive);
 
 const { paid, rows, fits, confirmText } = useOneMoreQuestion({
   projectId: props.projectId,
   activeNow: () => props.activeNow,
+  nextCheck: () => formatLongDay(nextRunDay(new Date()), locale.value),
   run: (_input: undefined, consent) =>
     $fetch<AiVisibilityQuestionDto>(
       `${aiVisibilityApi(props.projectId)}/questions/${encodeURIComponent(props.question.cuid)}`,

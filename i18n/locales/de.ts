@@ -3965,6 +3965,8 @@ export default {
     failed: "Die Ergebnisse konnten nicht geladen werden",
     failedText: "Prüfe deine Verbindung und versuch es noch einmal.",
     retry: "Erneut versuchen",
+    priceMissing:
+      "Der Preis konnte nicht geladen werden. Versuch es noch einmal.",
     runs: {
       lastAndNext: "Letzter Lauf {last}, nächster {next}",
       next: "Nächster Lauf {next}",
@@ -4025,15 +4027,16 @@ export default {
       engines: "KI-Suchen",
       rhythm: "Rhythmus",
       weekly: "wöchentlich",
-      perRun: "Je Lauf",
       perMonth: "Im Monat höchstens",
       answersPerRun:
         "{questions} Fragen in {engines} KI-Suchen | {questions} Frage in {engines} KI-Suchen | {questions} Fragen in {engines} KI-Suchen",
       answers:
         "{n} Antworten je Lauf | {n} Antwort je Lauf | {n} Antworten je Lauf",
-      submit: "Weiter",
-      confirmTitle: "Wöchentliche Prüfung einschalten",
-      confirmSubtitle: "Erster Lauf sofort, danach jeden Montag.",
+      submit: "Prüfung einschalten",
+      confirmTitle: "Kosten bestätigen",
+      firstRun: "Erster Lauf, sofort",
+      thenWeekly: "Danach jeden Montag",
+      editQuestions: "Fragen ändern",
       verb: "einschalten",
       verbMonth: "im Monat einschalten",
       verbPaid: "Kostenpflichtig einschalten",
@@ -4097,19 +4100,22 @@ export default {
     },
     add: {
       title: "Frage hinzufügen",
-      submit: "Weiter",
+      submit: "Hinzufügen",
       verbMonth: "im Monat hinzufügen",
       verbPaid: "Kostenpflichtig hinzufügen",
       label: "Frage",
       firstRun: "Erste Prüfung am {date}",
-      confirmTitle: "Frage hinzufügen",
+      confirmTitle: "Kosten bestätigen",
       verb: "hinzufügen",
       before: "Bisher im Monat höchstens",
       after: "Neu im Monat höchstens",
       full: "Du hast {max} aktive Fragen. Mehr sind je Projekt nicht möglich. Pausiere oder lösche eine, um Platz zu schaffen.",
     },
     resume: {
-      confirmTitle: "Frage fortsetzen",
+      confirmTitle: "Kosten bestätigen",
+      next: "Nächste Prüfung",
+      this: "Diese Frage, im Monat höchstens",
+      all: "Alle {n} aktiven Fragen, im Monat höchstens | Die aktive Frage, im Monat höchstens | Alle {n} aktiven Fragen, im Monat höchstens",
       verb: "fortsetzen",
       verbMonth: "im Monat fortsetzen",
       verbPaid: "Kostenpflichtig fortsetzen",
@@ -4135,7 +4141,8 @@ export default {
       engineOff: "Wird nicht mehr geprüft",
       answerFrom: "Antwort vom {date}",
       noAnswerFrom: "Keine KI-Antwort am {date}",
-      noAnswerText: "{engine} hat zu dieser Frage keine KI-Antwort gezeigt.",
+      noAnswerText:
+        "{engine} hat keine Antwort geliefert. Das zählt weder als „nicht genannt“ noch als Fehler.",
       failedFrom: "Fehlgeschlagen am {date}",
       failedText: {
         timeout:

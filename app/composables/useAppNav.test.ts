@@ -43,7 +43,7 @@ type Scenario = {
   bing?: boolean;
   /** The analytics areas are hidden from this user. */
   noAnalytics?: boolean;
-  /** The instance switch `aiVisibility.enabled` is on. */
+  /** The project list says AI visibility is there for this project. */
   aiVisibility?: boolean;
 };
 
@@ -288,14 +288,14 @@ describe("useAppNav AI visibility entry", () => {
         .nav,
     ).map((entry) => (Array.isArray(entry) ? entry[0] : Object.keys(entry)[0]));
 
-  it("follows SERP Tracking while the instance switch is on", () => {
+  it("follows SERP Tracking while the project has AI visibility", () => {
     const entries = outlineWith(true);
     expect(entries[entries.indexOf("SERP Tracking") + 1]).toBe(
       "KI-Sichtbarkeit",
     );
   });
 
-  it("is not there while the switch is off", () => {
+  it("is not there while the project has no access", () => {
     expect(outlineWith(false)).not.toContain("KI-Sichtbarkeit");
   });
 });
