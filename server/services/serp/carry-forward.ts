@@ -4,13 +4,12 @@ import {
   serpFetchFrequencyOn,
   type SerpFrequencyChange,
 } from "~~/shared/utils/serp-fetch-frequency";
-import { isShortList } from "~~/shared/utils/serp-measurement";
 
 /**
  * Keywords of one project are measured daily, weekly or monthly. Counted day by
  * day, a monthly keyword would be missing on 29 of 30 days, and every chart
- * would have to treat those days as incomplete. Its last result therefore
- * stands for it until the next measurement is due.
+ * would have to treat those days as incomplete. Its newest measurement therefore
+ * stands for it until the next one is due.
  */
 
 /** How far before a window a result can still count inside it. */
@@ -24,18 +23,19 @@ const key = (unit: number, date: string) => `${unit}|${date}`;
  * Pure. `rows` and `measurements` may reach back SERP_CARRY_LOOKBACK_DAYS
  * before `startDate`; the result covers `[startDate, endDate]` only, oldest
  * first. Only days that something was measured on are filled, so no day is
- * invented. A day with a measurement of its own (also a failed one) is never
- * filled, and only a result `isSource` accepts is carried: by default a
- * complete one or a list that merely ended early. How long it stands depends on
- * the unit's cadence on the day being filled, so `frequencyChanges` must hold
- * every switch from `startDate` on.
+ * invented, and a day with a measurement of its own (also a failed one) is
+ * never filled.
+ *
+ * The newest measurement before a day decides it, whatever it says (RANKH-138):
+ * its row and its measurement row are copied onto the day. A list that ended
+ * early or a failure (no row at all) therefore leaves the day as unknown as it
+ * was measured; an older result never takes its place. How long a measurement
+ * stands depends on the unit's cadence on the day being filled, so
+ * `frequencyChanges` must hold every switch from `startDate` on.
  */
 export function carryForwardRankings<
   Row extends UnitDay,
-  Measurement extends UnitDay & {
-    status: string;
-    failedPages?: readonly number[] | null;
-  },
+  Measurement extends UnitDay & { status: string },
 >({
   rows,
   measurements,
@@ -43,10 +43,6 @@ export function carryForwardRankings<
   frequencyChanges,
   startDate,
   endDate,
-  isSource = (_row, measurement) =>
-    measurement === undefined ||
-    measurement.status === "ok" ||
-    isShortList(measurement),
 }: {
   rows: readonly Row[];
   measurements: readonly Measurement[];
@@ -54,7 +50,6 @@ export function carryForwardRankings<
   frequencyChanges: readonly SerpFrequencyChange[];
   startDate: string;
   endDate: string;
-  isSource?: (row: Row, measurement: Measurement | undefined) => boolean;
 }): { rows: Row[]; measurements: Measurement[] } {
   const inWindow = (entry: UnitDay) =>
     entry.date >= startDate && entry.date <= endDate;
@@ -69,6 +64,9 @@ export function carryForwardRankings<
       key(entry.serpKeywordId, entry.date),
     ),
   );
+  const rowByKey = new Map(
+    rows.map((row) => [key(row.serpKeywordId, row.date), row]),
+  );
   const measurementByKey = new Map(
     measurements.map((m) => [key(m.serpKeywordId, m.date), m]),
   );
@@ -79,13 +77,10 @@ export function carryForwardRankings<
       continue;
     }
 
-    const complete = rows
-      .filter(
-        (row) =>
-          row.serpKeywordId === unit.id &&
-          isSource(row, measurementByKey.get(key(unit.id, row.date))),
-      )
-      .sort((a, b) => a.date.localeCompare(b.date));
+    const measuredOn = [...rows, ...measurements]
+      .filter((entry) => entry.serpKeywordId === unit.id)
+      .map((entry) => entry.date)
+      .sort();
 
     for (const date of dates) {
       if (own.has(key(unit.id, date))) continue;
@@ -93,11 +88,12 @@ export function carryForwardRankings<
         serpFetchFrequencyOn(date, unit.fetchFrequency, changes),
       );
       if (days === 0) continue;
-      const source = complete.findLast((row) => row.date < date);
-      if (!source || source.date < subtractDaysIso(date, days)) continue;
+      const source = measuredOn.findLast((day) => day < date);
+      if (!source || source < subtractDaysIso(date, days)) continue;
 
-      outRows.push({ ...source, date });
-      const measurement = measurementByKey.get(key(unit.id, source.date));
+      const row = rowByKey.get(key(unit.id, source));
+      if (row) outRows.push({ ...row, date });
+      const measurement = measurementByKey.get(key(unit.id, source));
       if (measurement) outMeasurements.push({ ...measurement, date });
     }
   }

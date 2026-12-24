@@ -139,6 +139,9 @@ export const ROUTE_PROBES: Record<string, RouteProbe> = {
       brandVariants: [],
     },
   },
+  "POST /api/projects/:cuid/ai-visibility/confirm": {
+    body: { engines: ["chatgpt"] },
+  },
   "POST /api/projects/:cuid/ai-visibility/questions": {
     body: { text: "Probe question" },
   },

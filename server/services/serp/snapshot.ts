@@ -53,17 +53,18 @@ export async function getTrackedKeywordSnapshot(
     competitorsWithSummary.map((c) => [c.domain, c.avgPosition]),
   );
 
+  const { coverage } = await loadCoverage(
+    projectId,
+    [tracked.serpKeywordId],
+    previous?.date ?? latest.date,
+    latest.date,
+  );
+  const latestCoverage = coverage(latest);
   let comparedDepth: number | null = null;
   if (previous) {
-    const { coverage } = await loadCoverage(
-      projectId,
-      [tracked.serpKeywordId],
-      previous.date,
-      latest.date,
-    );
     const depth = Math.min(
-      ...[latest, previous].map(
-        (row) => coverage(row).checkedDepth ?? Number.POSITIVE_INFINITY,
+      ...[latestCoverage, coverage(previous)].map(
+        (covered) => covered.checkedDepth ?? Number.POSITIVE_INFINITY,
       ),
     );
     if (Number.isFinite(depth)) comparedDepth = depth;
@@ -76,6 +77,7 @@ export async function getTrackedKeywordSnapshot(
       base.items,
       base.ownRank,
       avgPositionByDomain,
+      latestCoverage,
     ),
     movement: computeSerpMovement(
       base.items,

@@ -9,23 +9,28 @@ import {
   deltaTone,
   type DeltaTone,
 } from "~~/shared/utils/rh-delta";
+import { unknownRankLabel } from "~/utils/unknown-rank";
 
 type Duel = {
   visibility: {
-    own: number;
-    rival: number;
+    own: number | null;
+    rival: number | null;
     ownDeltaVsComparison: number | null;
     rivalDeltaVsComparison: number | null;
   };
   avgPosition: { own: number | null; rival: number | null };
-  coverage: { own: number; rival: number; rivalOnlyKeywordCount: number };
-  headToHead: { ownWins: number; rivalWins: number; ties: number };
+  coverage: {
+    own: number | null;
+    rival: number | null;
+    rivalOnlyKeywordCount: number | null;
+  };
+  headToHead: { ownWins: number; rivalWins: number; ties: number } | null;
 };
 
 const props = defineProps<{
   duel: Duel;
-  /** Keywords each side holds in the top 10. */
-  topTen: { own: number; rival: number };
+  /** Keywords each side holds in the top 10; null when unknown. */
+  topTen: { own: number | null; rival: number | null };
   ownName: string;
   rivalName: string;
 }>();
@@ -78,8 +83,13 @@ type Cell = {
 
 const cells = computed<Cell[]>(() => {
   const { duel } = props;
-  const { visibility, avgPosition } = duel;
-  const percent = (value: number) => `${formatDecimal(value)} %`;
+  const { visibility, avgPosition, headToHead } = duel;
+  const unknown = unknownRankLabel(t);
+  const percent = (value: number | null) =>
+    value === null ? unknown : `${formatDecimal(value)} %`;
+  const count = (value: number | null | undefined) =>
+    value == null ? unknown : String(value);
+  const rivalOnly = duel.coverage.rivalOnlyKeywordCount;
   return [
     {
       key: "visibility",
@@ -88,7 +98,12 @@ const cells = computed<Cell[]>(() => {
       own: percent(duel.visibility.own),
       rival: percent(duel.visibility.rival),
       versus: t("detail.competitor.against"),
-      ...gap(visibility.own - visibility.rival, "Note"),
+      ...gap(
+        visibility.own !== null && visibility.rival !== null
+          ? visibility.own - visibility.rival
+          : null,
+        "Note",
+      ),
     },
     {
       key: "avgPosition",
@@ -108,25 +123,29 @@ const cells = computed<Cell[]>(() => {
     {
       key: "topTen",
       label: t("detail.competitor.topTen"),
-      own: String(props.topTen.own),
-      rival: String(props.topTen.rival),
+      own: count(props.topTen.own),
+      rival: count(props.topTen.rival),
       versus: t("detail.competitor.against"),
-      note: t(
-        "serp.competitors.detail.duel.rivalOnly",
-        { count: duel.coverage.rivalOnlyKeywordCount },
-        duel.coverage.rivalOnlyKeywordCount,
-      ),
+      note:
+        rivalOnly === null
+          ? null
+          : t(
+              "serp.competitors.detail.duel.rivalOnly",
+              { count: rivalOnly },
+              rivalOnly,
+            ),
       tone: "neutral" as DeltaTone,
     },
     {
       key: "headToHead",
       label: t("serp.competitors.detail.duel.headToHead"),
-      own: String(duel.headToHead.ownWins),
-      rival: String(duel.headToHead.rivalWins),
+      own: count(headToHead?.ownWins),
+      rival: count(headToHead?.rivalWins),
       versus: t("detail.competitor.to"),
-      note: t("serp.competitors.detail.duel.ties", {
-        count: duel.headToHead.ties,
-      }),
+      note:
+        headToHead === null
+          ? null
+          : t("serp.competitors.detail.duel.ties", { count: headToHead.ties }),
       tone: "neutral" as DeltaTone,
     },
   ];

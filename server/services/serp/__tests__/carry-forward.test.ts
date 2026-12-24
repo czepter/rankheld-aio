@@ -53,18 +53,42 @@ describe("carryForwardRankings", () => {
     ]);
   });
 
-  it("keeps a day with a failed measurement open and carries no partial result", () => {
-    const days = ["2026-10-02", "2026-10-03"];
+  it("lets the newest result decide a day, whatever it says", () => {
+    const filled = carryForwardRankings({
+      rows: [row(1, "2026-10-02"), row(1, "2026-10-03"), row(2, "2026-10-01")],
+      measurements: [measured(2, "2026-10-02", "failed")],
+      units: [{ id: 2, fetchFrequency: "low" }],
+      frequencyChanges: [],
+      startDate: "2026-10-01",
+      endDate: "2026-11-30",
+    });
+    /* No result after the failure, and none of the older one either. */
+    expect(filled.rows.filter((entry) => entry.serpKeywordId === 2)).toEqual([
+      row(2, "2026-10-01"),
+    ]);
+    expect(filled.measurements.map((m) => [m.date, m.status])).toEqual([
+      ["2026-10-02", "failed"],
+      ["2026-10-03", "failed"],
+    ]);
+  });
+
+  it("leaves a day with a measurement of its own as it is", () => {
     expect(
-      carried("low", [row(2, "2026-10-01")], days, [
-        measured(2, "2026-10-02", "failed"),
-      ]),
-    ).toEqual(["2026-10-01", "2026-10-03"]);
-    expect(
-      carried("low", [row(2, "2026-10-01")], days, [
-        measured(2, "2026-10-01", "partial"),
-      ]),
+      carried(
+        "low",
+        [row(2, "2026-10-01")],
+        ["2026-10-02", "2026-10-03"],
+        [measured(2, "2026-10-02", "failed")],
+      ),
     ).toEqual(["2026-10-01"]);
+    expect(
+      carried(
+        "low",
+        [row(2, "2026-10-01")],
+        ["2026-10-02"],
+        [measured(2, "2026-10-01", "partial")],
+      ),
+    ).toEqual(["2026-10-01", "2026-10-02"]);
   });
 
   const switched = (

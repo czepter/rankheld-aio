@@ -66,8 +66,8 @@ describe("CompetitorRankingTable density", () => {
     expect(source).not.toMatch(/[<>]=?\s*2\b.*\bdiff\b/);
   });
 
-  it("counts ranked keywords off the matrix instead of the coverage percentage", () => {
-    expect(source).toContain("rankedCountByDomain");
+  it("shows the day's ranked count instead of the coverage percentage", () => {
+    expect(source).toContain("row.rankedCount");
   });
 });
 

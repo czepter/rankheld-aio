@@ -8,6 +8,7 @@ import { aiVisibilityApi } from "~/composables/useAiVisibility";
 import {
   failedEngines,
   formatLongDay,
+  hasEarlierResults,
   nextRunDay,
   engineList,
   orderEngines,
@@ -87,6 +88,13 @@ const activeNow = computed(
 );
 const maxActive = computed(() => view.value?.maxActiveQuestions ?? 0);
 const engines = computed(() => orderEngines(view.value?.engines ?? []));
+/* Switched on but not confirmed by this project: not asked (RANKH-129). */
+const pending = computed(() =>
+  enabled.value ? (view.value?.pendingEngines ?? []) : [],
+);
+const asked = computed(() =>
+  engines.value.filter((engine) => !pending.value.includes(engine)),
+);
 const latestRun = computed(() => results.data.value?.latestRun ?? null);
 const allResults = computed(() => results.data.value?.results ?? []);
 
@@ -117,7 +125,7 @@ const description = computed(() => {
   const run = latestRun.value;
   return run
     ? t("aiVisibility.runs.lastAndNext", {
-        last: day(run.periodStart),
+        last: day(run.createdAt),
         next: day(nextRun.value),
       })
     : t("aiVisibility.runs.next", { next: day(nextRun.value) });
@@ -127,8 +135,12 @@ const progress = computed(() => runProgress(latestRun.value, allResults.value));
 const skipped = computed(() =>
   latestRun.value?.state === "skipped" ? latestRun.value : null,
 );
+/* "Du siehst die letzten Ergebnisse davor" only when there are some. */
+const skippedHasEarlier = computed(() =>
+  hasEarlierResults(skipped.value, allResults.value),
+);
 const deadEngines = computed(() =>
-  failedEngines(latestRun.value, allResults.value, engines.value),
+  failedEngines(latestRun.value, allResults.value, asked.value),
 );
 const limitSkip = computed(() => {
   const reason = skipReason(skipped.value?.skipReason);
@@ -246,6 +258,7 @@ async function changed(message: string) {
           :questions="allQuestions"
           :domain="project?.domain ?? null"
           @enabled="onEnabled"
+          @stale="settings.data.value = $event"
         />
       </div>
 
@@ -315,6 +328,15 @@ async function changed(message: string) {
             </div>
           </div>
 
+          <AppAiVisibilityPendingEngines
+            v-if="pending.length"
+            :project-id="projectId"
+            :view="view"
+            :active-now="activeNow"
+            :can-spend="canSpend"
+            @updated="settings.data.value = $event"
+          />
+
           <div
             v-if="progress"
             role="status"
@@ -329,7 +351,7 @@ async function changed(message: string) {
             <div class="min-w-0 flex-1">
               <b class="block font-semibold text-fg">{{
                 t("aiVisibility.notes.running", {
-                  date: day(latestRun!.periodStart),
+                  date: day(latestRun!.createdAt),
                   done: progress.done,
                   total: progress.total,
                 })
@@ -354,14 +376,18 @@ async function changed(message: string) {
             <div class="min-w-0 flex-1">
               <b class="block font-semibold text-fg">{{
                 t("aiVisibility.notes.skippedTitle", {
-                  date: day(skipped.periodStart),
+                  date: day(skipped.createdAt),
                   reason: t(
                     `aiVisibility.notes.skipReason.${skipReason(skipped.skipReason)}`,
                   ),
                 })
               }}</b>
-              <span class="text-fg-2">{{
-                t("aiVisibility.notes.skippedText")
+              <span class="text-fg-2" data-skipped-text>{{
+                t(
+                  skippedHasEarlier
+                    ? "aiVisibility.notes.skippedTextEarlier"
+                    : "aiVisibility.notes.skippedText",
+                )
               }}</span>
               <div v-if="limitSkip" class="mt-3">
                 <AppAiVisibilityLimitHelp />
@@ -385,7 +411,7 @@ async function changed(message: string) {
               <b class="block font-semibold text-fg">{{
                 t("aiVisibility.notes.engineFailedTitle", {
                   engine: t(`aiVisibility.engines.${engine}`),
-                  date: day(latestRun!.periodStart),
+                  date: day(latestRun!.createdAt),
                 })
               }}</b>
               <span class="text-fg-2">{{
@@ -402,6 +428,7 @@ async function changed(message: string) {
             :project-id="projectId"
             :rows="rows"
             :engines="engines"
+            :pending="pending"
             :next-run="nextRun"
             :latest-period="latestRun?.periodStart ?? null"
             :active-now="activeNow"
@@ -420,7 +447,7 @@ async function changed(message: string) {
         :active-now="activeNow"
         :max-active="maxActive"
         :next-run="nextRun"
-        :engines="view?.engines ?? []"
+        :engines="asked.length ? asked : engines"
         @added="changed(t('aiVisibility.actions.saved'))"
       />
       <AppAiVisibilityBrandDialog

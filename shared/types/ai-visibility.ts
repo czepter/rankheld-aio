@@ -25,22 +25,40 @@ export type AiVisibilitySettingsDto = {
   brandName: string;
   brandVariants: string[];
   costConfirmedAt: string | null;
+  /** The AI searches the last cost confirmation named. */
+  confirmedEngines: string[];
 };
 
 export type AiVisibilitySettingsViewDto = {
   settings: AiVisibilitySettingsDto;
+  /** Switched on for the instance. */
   engines: string[];
+  /** Of those, the ones this project confirmed and is asked in. */
+  activeEngines: string[];
+  /** Of those, the ones waiting for this project's confirmation. */
+  pendingEngines: string[];
   activeQuestions: number;
   maxActiveQuestions: number;
-  /** Per month with the active questions. */
+  /**
+   * Per month with the active questions; this and `maxEstimate` count the
+   * active AI searches, or while switched off all of `engines`.
+   */
   estimate: ShownAmounts<CostEstimate>;
   /** Per month with the most questions a project may have. */
   maxEstimate: ShownAmounts<CostEstimate>;
+  /**
+   * Whether switching on now starts a run at once (RANKH-141). False when this
+   * week (Monday to Sunday, UTC) already has a run that asked: the first run is
+   * then next Monday's.
+   */
+  switchOnRunsNow: boolean;
 };
 
 /**
  * What the weekly checks cost with a planned number of active questions
  * (`GET .../ai-visibility/cost-preview?activeQuestions=N`, N from 1 to 10).
+ * `engines` are the AI searches the amounts include: the confirmed ones of a
+ * switched-on project, else all switched on, as always with `scope=confirm`.
  * Amounts are null while the reader may not see them (`amountsVisible`).
  */
 export type AiVisibilityCostPreviewDto = {
@@ -76,13 +94,26 @@ export type AiVisibilityCostConsent = {
   confirmed?: boolean;
 };
 
-/** `PUT .../ai-visibility/settings`. Switching on: consent to `perMonth` of the active questions. */
+/**
+ * `PUT .../ai-visibility/settings`. Switching on: consent to `perMonth` of the
+ * active questions, naming the preview's `engines` (400 `engines_required`; 409
+ * `engines_changed` when the instance switched on others meanwhile).
+ */
 export type AiVisibilitySettingsBody = AiVisibilityCostConsent & {
+  engines?: string[];
   enabled: boolean;
   locationCode: number;
   languageCode: string;
   brandName: string;
   brandVariants: string[];
+};
+
+/**
+ * `POST .../ai-visibility/confirm` on a switched-on project (else 409
+ * `not_enabled`): consent to `perMonth` of the `scope=confirm` preview.
+ */
+export type AiVisibilityConfirmBody = AiVisibilityCostConsent & {
+  engines: string[];
 };
 
 /** `POST .../ai-visibility/questions`. Consent to `perMonth` of one question while switched on. */
@@ -119,7 +150,10 @@ export type AiVisibilityResultDto = {
   versionId: number;
   questionText: string;
   engine: string;
+  /** The Monday (UTC) of the run's week: key and order of the weeks. */
   periodStart: string;
+  /** When the run took place, ISO time: the date shown for the run. */
+  runCreatedAt: string;
   state: AiVisibilityResultState;
   /** Null unless the state is `done`: a failure or no answer is never "not mentioned". */
   mentioned: boolean | null;
@@ -130,7 +164,13 @@ export type AiVisibilityResultDto = {
 };
 
 export type AiVisibilityRunDto = {
+  /** The Monday (UTC) of the run's week: key and order of the weeks. */
   periodStart: string;
+  /**
+   * When the run took place, ISO time: the date shown for the run. Taking
+   * over a skipped run sets it anew.
+   */
+  createdAt: string;
   state: AiVisibilityRunState;
   skipReason: string | null;
 };

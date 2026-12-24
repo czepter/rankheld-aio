@@ -20,8 +20,10 @@ const props = withDefaults(
     /** Say from which day the result is, for one older than the last run. */
     asOf?: string | null;
     compact?: boolean;
+    /** The AI search waits for the cost confirmation: no next run yet. */
+    waiting?: boolean;
   }>(),
-  { asOf: null, compact: false },
+  { asOf: null, compact: false, waiting: false },
 );
 
 const { t, locale } = useI18n();
@@ -30,9 +32,11 @@ const kind = computed<ResultKind>(() => resultKind(props.result));
 const look = computed(() => RESULT_LOOK[kind.value]);
 const main = computed(() => t(`aiVisibility.result.${kind.value}.main`));
 const sub = computed(() =>
-  t(`aiVisibility.result.${kind.value}.sub`, {
-    date: formatAiDayMonth(props.nextRun, locale.value),
-  }),
+  props.waiting && kind.value === "unchecked"
+    ? t("aiVisibility.result.waiting")
+    : t(`aiVisibility.result.${kind.value}.sub`, {
+        date: formatAiDayMonth(props.nextRun, locale.value),
+      }),
 );
 const stand = computed(() =>
   props.asOf

@@ -400,7 +400,7 @@ export type SerpTrendPoint = {
    * chart draws a gap instead of a phantom drop to a lower number.
    */
   rankingCount: number | null;
-  /** average own-domain rank across ranked keywords, null if none ranked. */
+  /** average own-domain rank across ranked keywords, null if none ranked or on a gap day. */
   avgPosition: number | null;
   /** Count metrics below are `null` on a gap day, same reason as rankingCount. */
   top1: number | null;
@@ -425,7 +425,8 @@ export type SerpWindowSummary = {
   trackedCount: number;
   rankedCount: number;
   avgPosition: number | null;
-  visibilityScore: number;
+  /** Null when the window holds no complete day. */
+  visibilityScore: number | null;
   visibilityWeighted: boolean;
   visibilityKeywordsWithVolume: number;
   /** population stddev of the window's daily avgPosition series; null with fewer than 2 measured days. */
@@ -449,9 +450,8 @@ export type SerpComparisonDeltas = {
    */
   latestVisibilityDelta: number | null;
   /**
-   * current - previous average position of the newest day of each window that
-   * has one, also a day with unknown results; avgPositionDelta compares the
-   * period averages.
+   * current - previous average position of the last complete day of each
+   * window; avgPositionDelta compares the period averages.
    */
   latestAvgPositionDelta: number | null;
   /** current - previous, last comparable day of each window. */
@@ -478,7 +478,7 @@ export type SerpRankBuckets = {
 };
 
 export type SerpLatestDayBreakdown = {
-  /** null when the requested window holds no measurement at all. */
+  /** The newest complete day; null when the requested window holds none. */
   measuredOn: string | null;
   rankBuckets: SerpRankBuckets;
   /** Tracked keywords whose SERP showed the feature on `measuredOn`. Absent key = zero. */
@@ -508,6 +508,10 @@ export type KeywordCompetitor = {
   avgPosition: number | null;
   /** positive = this many places ahead of the own result; null when either side is unranked */
   placesAhead: number | null;
+  /** Set when the list ended early without this competitor (RANKH-136). */
+  positionUnknown?: boolean;
+  /** How far that list was checked; only with `positionUnknown`. */
+  checkedDepth?: number | null;
 };
 
 /** URLs that entered/left a SERP since the previous measured day. */

@@ -138,6 +138,7 @@ export type SkipReason =
   | "instanceDay"
   | "instanceMonth"
   | "noQuestions"
+  | "awaitingConfirmation"
   | "other";
 
 export function skipReason(code: string | null | undefined): SkipReason {
@@ -145,6 +146,7 @@ export function skipReason(code: string | null | undefined): SkipReason {
   if (code === "no_active_questions" || code === "no_questions") {
     return "noQuestions";
   }
+  if (code === "awaiting_confirmation") return "awaitingConfirmation";
   const scope = code.startsWith("spend_limit:")
     ? code.slice("spend_limit:".length)
     : null;
@@ -203,6 +205,18 @@ export function failedEngines(
       own.length > 1 && own.every((result) => resultKind(result) === "failed")
     );
   });
+}
+
+/**
+ * Whether results from before a run are there to be seen: a skipped run asked
+ * nothing, so the table shows the weeks before it, if there are any.
+ */
+export function hasEarlierResults(
+  run: Pick<AiVisibilityRunDto, "periodStart"> | null,
+  results: readonly Pick<AiVisibilityResultDto, "periodStart">[],
+): boolean {
+  if (!run) return false;
+  return results.some((result) => result.periodStart < run.periodStart);
 }
 
 /** Monday of the ISO week after `now`, UTC, `YYYY-MM-DD`: the next run. */
@@ -287,7 +301,7 @@ export type HistoryBlock = {
   versionId: number;
   /** The wording of an older version; null for the current one. */
   oldText: string | null;
-  /** Until when the older wording was asked, `YYYY-MM-DD`. */
+  /** When the last run of the older wording took place, ISO time. */
   until: string | null;
   results: DetailResult[];
 };
@@ -316,7 +330,7 @@ export function historyBlocks(
       block = {
         versionId: result.versionId,
         oldText: isCurrent ? null : result.questionText,
-        until: isCurrent ? null : result.periodStart,
+        until: isCurrent ? null : result.runCreatedAt,
         results: [],
       };
       blocks.push(block);

@@ -4,6 +4,10 @@ import type {
   SerpResultItem,
   TrackedKeywordCompetitorSummary,
 } from "~~/shared/types/serp-rankings";
+import {
+  isPositionKnown,
+  type ListCoverage,
+} from "~~/shared/utils/serp-coverage";
 import { normalizeDomain } from "./competitors";
 
 export type {
@@ -15,13 +19,15 @@ export type {
 /**
  * Pairs the project's tracked competitors with their position on one SERP.
  * A competitor absent from this SERP is kept with a null rank — "not here"
- * is information, not a row to drop.
+ * is information, not a row to drop. With the list's `coverage`, one absent
+ * from a list that ended early is unknown instead (RANKH-136).
  */
 export function matchKeywordCompetitors(
   tracked: readonly { domain: string; label: string | null }[],
   items: readonly Pick<SerpResultItem, "rank" | "domain">[],
   ownRank: number | null,
   avgPositionByDomain: ReadonlyMap<string, number | null>,
+  coverage?: ListCoverage,
 ): KeywordCompetitor[] {
   const bestRankByDomain = new Map<string, number>();
   for (const item of items) {
@@ -41,6 +47,9 @@ export function matchKeywordCompetitors(
       rank,
       avgPosition: avgPositionByDomain.get(key) ?? null,
       placesAhead: rank !== null && ownRank !== null ? ownRank - rank : null,
+      ...(coverage && !isPositionKnown(rank, coverage)
+        ? { positionUnknown: true, checkedDepth: coverage.checkedDepth }
+        : {}),
     };
   });
 }

@@ -137,6 +137,7 @@ const bucket = {
 
 const overviewData: ShareOverviewData = {
   measurementDepth: 100,
+  asOf: "2026-12-21",
   trend: [
     { date: "2026-09-23", visibility: 14.2, averagePosition: 16.7 },
     { date: "2026-11-04", visibility: null, averagePosition: null },
@@ -594,6 +595,116 @@ describe("/s/[token]", () => {
     },
   );
 
+  // RANKH-115: the smallest depths an account measures at, in both languages.
+  it.each([
+    [
+      "de",
+      ["Platz 1–3", "Platz 4–10", "Nicht in Top 10"],
+      ["Platz 11", "Platz 21"],
+    ],
+    [
+      "en",
+      ["Positions 1–3", "Positions 4–10", "Not in the top 10"],
+      ["Positions 11", "Positions 21"],
+    ],
+  ] as const)(
+    "ends the overview's ranges at depth 10 (%s)",
+    async (locale, shown, hidden) => {
+      const page = await render(
+        {
+          ...overview,
+          view: "serp_overview",
+          data: { ...overviewData, measurementDepth: 10 },
+        },
+        { locale },
+      );
+
+      for (const text of shown) expect(page.text).toContain(text);
+      for (const text of hidden) expect(page.text).not.toContain(text);
+    },
+  );
+
+  it.each(["de", "en"] as const)(
+    "stops the group's tiles at Top 10 for depth 10 (%s)",
+    async (locale) => {
+      const page = await render(
+        {
+          ...group,
+          view: "serp_group",
+          data: { ...groupData, measurementDepth: 10 },
+        },
+        { locale },
+      );
+
+      expect(page.text).toContain("Top 3 1");
+      expect(page.text).toContain("Top 10 1");
+      expect(page.text).not.toContain("Top 20");
+      expect(page.text).not.toContain("Top 100");
+    },
+  );
+
+  /** A shared keyword whose newest list of `checkedDepth` lacks the page. */
+  const absentKeyword = (
+    measurementDepth: number,
+    checkedDepth: number,
+  ): SharePayload => {
+    const unknown = checkedDepth < measurementDepth;
+    return {
+      ...keyword,
+      view: "serp_keyword",
+      data: {
+        ...keywordData,
+        position: null,
+        positionUnknown: unknown,
+        checkedDepth,
+        measurementDepth,
+        bestPosition: null,
+        history: [
+          { date: "2026-12-21", position: null, unknown, checkedDepth },
+        ],
+      },
+    };
+  };
+
+  it.each([
+    ["de", 10, "Nicht in den Top 10", "unbekannt"],
+    ["en", 10, "Not in the top 10", "unknown"],
+    ["de", 20, "Nicht in den Top 20", "unbekannt"],
+    ["en", 20, "Not in the top 20", "unknown"],
+  ] as const)(
+    "names the depth of a keyword not ranking (%s, %s)",
+    async (locale, depth, shown, hidden) => {
+      const page = await render(absentKeyword(depth, depth), { locale });
+
+      expect(page.text).toContain(shown);
+      expect(page.text).not.toContain(hidden);
+    },
+  );
+
+  it.each([
+    [
+      "de",
+      "unbekannt nur bis Platz 10 geprüft",
+      "unbekannt (nur bis Platz 10 geprüft)",
+      "Nicht in den Top",
+    ],
+    [
+      "en",
+      "unknown only checked to position 10",
+      "unknown (only checked to position 10)",
+      "Not in the top",
+    ],
+  ] as const)(
+    "says unknown where a list at depth 20 ended at 10 (%s)",
+    async (locale, figure, chart, hidden) => {
+      const page = await render(absentKeyword(20, 10), { locale });
+
+      expect(page.text).toContain(figure);
+      expect(page.text).toContain(chart);
+      expect(page.text).not.toContain(hidden);
+    },
+  );
+
   /** The change line of each tile: its text and its colour. */
   const changeLines = (html: string) =>
     [...html.matchAll(/<[^>]*data-kpi-change[^>]*>([^<]*)</g)].map((match) => [
@@ -678,6 +789,7 @@ describe("/s/[token]", () => {
       view: "serp_overview",
       data: {
         measurementDepth: 100,
+        asOf: null,
         trend: [],
         changes: {
           visibility: null,

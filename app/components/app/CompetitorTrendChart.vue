@@ -13,9 +13,9 @@ import {
 } from "~/utils/rh-chart";
 type SeriesPoint = {
   date: string;
-  visibility: number;
+  visibility: number | null;
   avgPosition: number | null;
-  coverage: number;
+  coverage: number | null;
 };
 
 type Series = { domain: string; own: boolean; points: SeriesPoint[] };

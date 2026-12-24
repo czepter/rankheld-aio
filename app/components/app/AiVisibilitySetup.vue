@@ -16,7 +16,13 @@ import {
   monthEstimate,
 } from "~/composables/useAiVisibility";
 import { usePaidAction } from "~/composables/usePaidAction";
-import { engineList, orderEngines, splitVariants } from "~/utils/ai-visibility";
+import {
+  engineList,
+  formatLongDay,
+  nextRunDay,
+  orderEngines,
+  splitVariants,
+} from "~/utils/ai-visibility";
 import type {
   AiVisibilityCostPreviewDto,
   AiVisibilityQuestionDto,
@@ -37,6 +43,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   enabled: [view: AiVisibilitySettingsViewDto];
+  /** The switched-on AI searches changed while the bar was open. */
+  stale: [view: AiVisibilitySettingsViewDto];
 }>();
 
 const { t, locale } = useI18n();
@@ -204,10 +212,25 @@ const paid = usePaidAction({
       }
       throw error;
     }
-    return $fetch<AiVisibilitySettingsViewDto>(`${api}/settings`, {
-      method: "PUT",
-      body: { ...settingsBody(true), ...consent },
-    });
+    try {
+      return await $fetch<AiVisibilitySettingsViewDto>(`${api}/settings`, {
+        method: "PUT",
+        /* The AI searches the shown amount included. */
+        body: {
+          ...settingsBody(true),
+          engines: preview.value!.engines,
+          ...consent,
+        },
+      });
+    } catch (error) {
+      if (errorCode(error) === "engines_changed") {
+        emit(
+          "stale",
+          await $fetch<AiVisibilitySettingsViewDto>(`${api}/settings`),
+        );
+      }
+      throw error;
+    }
   },
   onDone: (view) => emit("enabled", view),
   errorText: (error) => {
@@ -215,6 +238,8 @@ const paid = usePaidAction({
       return t("aiVisibility.priceMissing");
     }
     switch (errorCode(error)) {
+      case "engines_changed":
+        return t("aiVisibility.enginesChanged");
       case "invalid_market":
         return t("aiVisibility.setup.errors.market");
       case "too_many_questions":
@@ -266,7 +291,12 @@ const rows = computed(() => {
       ),
     },
     money.row(
-      t("aiVisibility.setup.firstRun"),
+      /* This week may have had its run already: then it is next Monday's. */
+      props.view.switchOnRunsNow
+        ? t("aiVisibility.setup.firstRun")
+        : t("aiVisibility.setup.firstRunOn", {
+            date: formatLongDay(nextRunDay(new Date()), locale.value),
+          }),
       quote.perRun.maxUsd,
       quote.perRun.units,
     ),

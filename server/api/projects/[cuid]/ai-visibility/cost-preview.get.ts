@@ -3,7 +3,10 @@ import { aiVisibilityCostPreviewQuerySchema } from "#server/utils/ai-visibility-
 import { auth } from "#server/utils/auth";
 import { handleServiceError } from "#server/utils/service-error-http";
 
-/** What the weekly checks cost with `activeQuestions` (1 to 10) active questions. */
+/**
+ * What the weekly checks cost with `activeQuestions` (1 to 10) active questions;
+ * `scope=confirm`: in every switched-on AI search.
+ */
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
   if (!session?.user?.id) throw createError({ statusCode: 401 });
@@ -28,6 +31,7 @@ export default defineEventHandler(async (event) => {
       session.user.id,
       cuid,
       query.data.activeQuestions,
+      query.data.scope,
     );
   } catch (error) {
     handleServiceError(error);

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { headlineTiles, sharedHeadline } from "~/utils/serp-headline";
 import { shareDay, shareNumber } from "~/utils/share-view";
+import { unknownRankLabel } from "~/utils/unknown-rank";
 import { percentSign } from "~~/shared/utils/locale-tag";
 
 import type { SerpRankBuckets } from "~~/shared/types/serp-rankings";
@@ -17,13 +18,20 @@ const { t, locale } = useI18n();
 const percent = (value: number) =>
   `${shareNumber(value, locale.value)}${percentSign(locale.value)}`;
 
-/* A period without a measurement, in a project that has been measured. */
+/* A period without a measurement, in a project that has been measured; one
+   with measurements but no complete day is unknown. */
 const empty = computed(() =>
-  t(
-    props.updatedAt
-      ? "sharePage.noMeasurementInPeriod"
-      : "sharePage.noMeasurement",
-  ),
+  !props.data.asOf && props.data.trend.length > 0
+    ? unknownRankLabel(t)
+    : t(
+        props.updatedAt
+          ? "sharePage.noMeasurementInPeriod"
+          : "sharePage.noMeasurement",
+      ),
+);
+
+const asOfDay = computed(() =>
+  props.data.asOf ? shareDay(props.data.asOf, locale.value) : "",
 );
 
 const tiles = computed(() =>
@@ -109,11 +117,11 @@ const hasPositions = computed(() =>
 const competitors = computed(() => {
   const most = Math.max(
     0,
-    ...props.data.competitors.map((row) => row.visibility),
+    ...props.data.competitors.map((row) => row.visibility ?? 0),
   );
   return props.data.competitors.map((row) => ({
     ...row,
-    pct: most > 0 ? (row.visibility / most) * 100 : 0,
+    pct: most > 0 ? ((row.visibility ?? 0) / most) * 100 : 0,
   }));
 });
 
@@ -132,6 +140,9 @@ const BAR_ROW =
     </RhChip>
   </ShareHeading>
 
+  <p v-if="data.asOf" class="mb-2 text-[13px] text-fg-2">
+    {{ t("serp.overview.rankBucketsAsOf", { date: asOfDay }) }}
+  </p>
   <RhDetailKpiStrip fit :items="tiles" />
 
   <RhCard class="mt-5">
@@ -195,6 +206,9 @@ const BAR_ROW =
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-[17px] font-medium text-fg">
           {{ t("sharePage.positions") }}
+          <span v-if="data.asOf" class="ml-2 text-[13px] font-normal text-fg-2">
+            {{ t("serp.overview.rankBucketsAsOf", { date: asOfDay }) }}
+          </span>
         </h2>
         <p
           v-if="hasPositions && data.distribution.previous"
@@ -246,6 +260,9 @@ const BAR_ROW =
       <h2 class="mb-1 text-[17px] font-medium text-fg">
         {{ t("sharePage.competitors") }}
       </h2>
+      <p v-if="data.asOf" class="text-[13px] text-fg-2">
+        {{ t("serp.overview.rankBucketsAsOf", { date: asOfDay }) }}
+      </p>
       <p v-if="competitors.length === 0" class="mt-2 text-sm text-fg-2">
         {{ empty }}
       </p>
@@ -258,7 +275,9 @@ const BAR_ROW =
           >
           <RhMeter :pct="row.pct" :color="row.isOwn ? 'blue' : 'orange'" />
           <span class="min-w-12 text-right text-fg">{{
-            percent(row.visibility)
+            row.visibility === null
+              ? unknownRankLabel(t)
+              : percent(row.visibility)
           }}</span>
         </li>
       </ul>

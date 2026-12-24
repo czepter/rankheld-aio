@@ -16,7 +16,7 @@ import type { ProjectRole } from "~~/shared/utils/project-capabilities";
 import { roleHasCapability } from "~~/shared/utils/project-capabilities";
 
 import { loadSfc, renderToString, vue } from "./load-sfc";
-import { germanT } from "./locale-t";
+import { englishT, germanT } from "./locale-t";
 
 export const ENGINES = ["chatgpt", "gemini", "google_ai_mode"];
 
@@ -40,13 +40,17 @@ export const settingsView = (
     brandName: "Beispiel Studio",
     brandVariants: ["Beispielstudio"],
     costConfirmedAt: "2026-12-07T10:00:00.000Z",
+    confirmedEngines: ENGINES,
     ...over,
   },
   engines: ENGINES,
+  activeEngines: ENGINES,
+  pendingEngines: [],
   activeQuestions,
   maxActiveQuestions: 10,
   estimate: shown(0.065),
   maxEstimate: shown(0.216),
+  switchOnRunsNow: true,
 });
 
 export const question = (
@@ -63,22 +67,27 @@ export const question = (
   updatedAt: "2026-12-07T10:00:00.000Z",
 });
 
+/** A run took place on the Monday of its week unless `runCreatedAt` says otherwise. */
 export const result = (
   over: Partial<AiVisibilityResultDto> = {},
-): AiVisibilityResultDto => ({
-  questionCuid: "q1",
-  questionState: "active",
-  versionId: 1,
-  questionText: "Welcher Fotograf in Jena macht natürliche Hochzeitsfotos?",
-  engine: "chatgpt",
-  periodStart: "2026-12-21",
-  state: "done",
-  mentioned: true,
-  linked: true,
-  failureCode: null,
-  date: "2026-12-21T09:00:00.000Z",
-  ...over,
-});
+): AiVisibilityResultDto => {
+  const periodStart = over.periodStart ?? "2026-12-21";
+  return {
+    questionCuid: "q1",
+    questionState: "active",
+    versionId: 1,
+    questionText: "Welcher Fotograf in Jena macht natürliche Hochzeitsfotos?",
+    engine: "chatgpt",
+    periodStart,
+    runCreatedAt: `${periodStart}T08:00:00.000Z`,
+    state: "done",
+    mentioned: true,
+    linked: true,
+    failureCode: null,
+    date: "2026-12-21T09:00:00.000Z",
+    ...over,
+  };
+};
 
 const off = { mentioned: null, linked: null };
 
@@ -88,7 +97,12 @@ export const QUESTIONS = [
   question("q22", "Was kostet ein Hochzeitsfotograf in Thüringen?"),
 ];
 export const RESULTS: AiVisibilityResultsDto = {
-  latestRun: { periodStart: "2026-12-21", state: "done", skipReason: null },
+  latestRun: {
+    periodStart: "2026-12-21",
+    createdAt: "2026-12-21T08:00:00.000Z",
+    state: "done",
+    skipReason: null,
+  },
   results: [
     result(),
     result({ engine: "gemini", mentioned: false, linked: false }),
@@ -120,6 +134,9 @@ export type ScreenOptions = {
   /** Null: teams are off and everything is allowed. */
   role?: ProjectRole | null;
   failed?: boolean;
+  /** Only these requests fail, by key, e.g. `ai-visibility-questions`. */
+  failedRequests?: string[];
+  locale?: "de" | "en";
   /** The question was deleted meanwhile: its request answers 404. */
   detailMissing?: boolean;
   route?: Record<string, string>;
@@ -149,7 +166,8 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
     "ai-visibility-results": options.results ?? RESULTS,
     "ai-visibility-question": options.detail ?? null,
   };
-  const t = germanT;
+  const locale = options.locale ?? "de";
+  const t = locale === "en" ? englishT : germanT;
   const globals = {
     ref: vue.ref,
     computed: vue.computed,
@@ -160,7 +178,7 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
     useRoute: () => ({
       params: { project: "p1", ...options.route },
     }),
-    useI18n: () => ({ t, locale: vue.ref("de") }),
+    useI18n: () => ({ t, locale: vue.ref(locale) }),
     useNuxtApp: () => ({ $toast: { success: () => {}, error: () => {} } }),
     useRequestHeaders: () => ({}),
     useLocalePath: () => (to: string) => to,
@@ -174,6 +192,7 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
     createError: (input: { statusCode: number; message: string }) =>
       Object.assign(new Error(input.message), input),
     navigateTo: async () => {},
+    useMoney: () => ({ usdMax: () => null }),
     resolveComponent: () => "a",
     $fetch: async () => {
       throw new Error("no request in a render test");
@@ -186,7 +205,7 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
           ? { statusCode: options.settingsError }
           : name === "ai-visibility-question" && options.detailMissing
             ? { statusCode: 404 }
-            : options.failed
+            : options.failed || options.failedRequests?.includes(name)
               ? { statusCode: 500 }
               : null;
       return {
@@ -205,6 +224,10 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
     },
     "~/utils/ai-visibility": aiVisibility,
     "~/utils/section-state": sectionState,
+    /* A render test never opens a paid bar. */
+    "~/composables/usePaidAction": {
+      usePaidAction: () => vue.reactive({ phase: "closed", blocked: null }),
+    },
     "~~/shared/utils/ai-visibility": sharedAiVisibility,
   };
   const load = (file: string) =>
@@ -221,6 +244,8 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
     AppAiVisibilityResult: "app/components/app/AiVisibilityResult.vue",
     AppAiVisibilityTable: "app/components/app/AiVisibilityTable.vue",
     AppAiVisibilityLimitHelp: "app/components/app/AiVisibilityLimitHelp.vue",
+    AppAiVisibilityPendingEngines:
+      "app/components/app/AiVisibilityPendingEngines.vue",
     AppCapabilityGate: "app/components/app/CapabilityGate.vue",
     AppChanceState: "app/components/app/ChanceState.vue",
     RhButton: "app/components/rh/RhButton.vue",
@@ -248,6 +273,7 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
         vue.h("button", { "data-locked": "" }, props.label),
     }),
   );
+  app.component("AppPaidActionConfirm", { render: () => null });
   app.component("AppAiVisibilitySetup", {
     render: () => vue.h("div", { "data-setup-form": "" }),
   });

@@ -7,6 +7,7 @@ import { avgPosition } from "~~/shared/utils/serp-position";
 import { ServiceError } from "#server/services/errors";
 import { getCompetitorLimit } from "#server/services/research/project-context";
 import { projectDomain } from "./constants";
+import { loadCoverage } from "./coverage";
 import { toItems, visibilityScore } from "./ranking-shapes";
 
 /**
@@ -23,6 +24,8 @@ export type CompetitorKeywordRank = {
   keyword: string;
   rank: number | null;
   volume: number | null;
+  /** The list ended early without the domain: the position is unknown. */
+  unknown?: boolean;
 };
 
 export function normalizeDomain(input: string): string {
@@ -34,6 +37,8 @@ type KeywordEntry = {
   keyword: string;
   cuid: string;
   items: SerpItem[];
+  /** The list reached the measurement depth; taken as true when not said. */
+  complete?: boolean;
   volume: number | null;
 };
 
@@ -57,14 +62,17 @@ export async function latestSerpItemsByKeyword(
     serpKeywordRepo.findByIds(serpKeywordIds),
   ]);
 
-  const latestBySerpKeywordId = new Map<number, SerpItem[]>();
+  // Newest first, so the first row of each keyword is its latest.
+  const latestRows = new Map<number, (typeof rankingRows)[number]>();
   for (const row of rankingRows) {
-    if (latestBySerpKeywordId.has(row.serpKeywordId)) continue;
-    latestBySerpKeywordId.set(
-      row.serpKeywordId,
-      toItems(row.items) as SerpItem[],
-    );
+    if (latestRows.has(row.serpKeywordId)) continue;
+    latestRows.set(row.serpKeywordId, row);
   }
+  const dates = [...latestRows.values()].map((row) => row.date).sort();
+  const loaded =
+    dates.length > 0
+      ? await loadCoverage(projectId, serpKeywordIds, dates[0]!, dates.at(-1)!)
+      : null;
 
   const keywordById = new Map(keywordRows.map((k) => [k.id, k]));
   const normalizedKeywords = [
@@ -87,10 +95,15 @@ export async function latestSerpItemsByKeyword(
           `${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`,
         )?.searchVolume ?? null)
       : null;
+    const row = latestRows.get(t.serpKeywordId);
+    const items = (row ? toItems(row.items) : []) as SerpItem[];
     result.set(t.cuid, {
       keyword: t.keyword,
       cuid: t.cuid,
-      items: latestBySerpKeywordId.get(t.serpKeywordId) ?? [],
+      items,
+      complete:
+        !row ||
+        loaded!.coverage({ ...row, resultCount: items.length }).complete,
       volume,
     });
   }
@@ -104,6 +117,8 @@ export type CompetitorKeywordItem = {
   url: string | null;
   title: string | null;
   volume: number | null;
+  /** The list ended early without the domain: the position is unknown. */
+  unknown?: boolean;
 };
 
 /**
@@ -123,7 +138,13 @@ export function resolveCompetitorItems(
   normalizedDomain: string,
 ): CompetitorKeywordItem[] {
   const results: CompetitorKeywordItem[] = [];
-  for (const { keyword, cuid, items, volume } of byKeyword.values()) {
+  for (const {
+    keyword,
+    cuid,
+    items,
+    complete = true,
+    volume,
+  } of byKeyword.values()) {
     const match = items.find(
       (item) => normalizeDomain(item.domain) === normalizedDomain,
     );
@@ -134,6 +155,7 @@ export function resolveCompetitorItems(
       url: match?.url ?? null,
       title: match?.title ?? null,
       volume,
+      ...(!match && !complete ? { unknown: true } : {}),
     });
   }
   return results;
@@ -144,21 +166,22 @@ export function resolveCompetitorRanking(
   normalizedDomain: string,
 ): CompetitorKeywordRank[] {
   return resolveCompetitorItems(byKeyword, normalizedDomain).map(
-    ({ trackedKeywordCuid, keyword, rank, volume }) => ({
+    ({ trackedKeywordCuid, keyword, rank, volume, unknown }) => ({
       trackedKeywordCuid,
       keyword,
       rank,
       volume,
+      ...(unknown ? { unknown } : {}),
     }),
   );
 }
 
 export type CompetitorSummary = {
   avgPosition: number | null;
-  /** % of tracked keywords this competitor appears in the SERP for at all (renamed from visibilityPct — a bare appearance count, not weighted). */
-  coveragePct: number;
-  /** Same volume-weighted CTR-curve score as the project's own visibility KPI — directly comparable. */
-  visibilityScore: number;
+  /** % of tracked keywords this competitor appears in the SERP for at all (renamed from visibilityPct — a bare appearance count, not weighted). Null while one keyword's position is unknown. */
+  coveragePct: number | null;
+  /** Same volume-weighted CTR-curve score as the project's own visibility KPI — directly comparable. Null while one keyword's position is unknown. */
+  visibilityScore: number | null;
   visibilityWeighted: boolean;
   overlapCount: number;
 };
@@ -183,10 +206,13 @@ export function summarizeCompetitor(
     rankings.map((r) => ({ rank: r.rank, volume: r.volume })),
   );
 
+  // Over the other keywords alone both would move although nothing moved.
+  const unknown = rankings.some((r) => r.unknown);
+
   return {
     avgPosition: position.value,
-    coveragePct,
-    visibilityScore: visibility.score,
+    coveragePct: unknown ? null : coveragePct,
+    visibilityScore: unknown ? null : visibility.score,
     visibilityWeighted: visibility.weighted,
     overlapCount: ranked.length,
   };

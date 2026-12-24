@@ -42,6 +42,7 @@ import { getAiVisibilityResults } from "../results";
 import { decideAiVisibility } from "../gate";
 import { fanOutAiVisibilityRuns, runAiVisibility } from "../run";
 import {
+  confirmAiVisibilityEngines,
   getAiVisibilityCostPreview,
   getAiVisibilitySettings,
   saveAiVisibilitySettings,
@@ -50,9 +51,10 @@ import { sweepAiVisibility } from "../sweep";
 import chatgptAnswer from "./fixtures/chatgpt-task-get.json";
 import geminiAnswer from "./fixtures/gemini-task-get.json";
 import aiModeAnswer from "./fixtures/google-ai-mode-task-get.json";
-import type {
-  AiVisibilityAccess,
-  AiVisibilityEngineKey,
+import {
+  AI_VISIBILITY_ENGINE_KEYS,
+  type AiVisibilityAccess,
+  type AiVisibilityEngineKey,
 } from "~~/shared/utils/ai-visibility";
 
 vi.mock("#server/utils/auth", () => ({
@@ -155,6 +157,7 @@ const SETTINGS = {
   languageCode: "de",
   brandName: "La Casa Del Caffe",
   brandVariants: [" Casa ", "casa", ""],
+  engines: [...AI_VISIBILITY_ENGINE_KEYS],
   ...CONSENT,
 };
 
@@ -396,7 +399,9 @@ describeIntegration("AI visibility (RANKH-110)", () => {
 
   it("imports answers once and never reads a failure as not mentioned", async () => {
     const { owner, project, questions } = await enabledProject();
-    await runAiVisibility(project.cuid, "weekly", NOW);
+    // On the real clock: the run's time is `now`, and the sweeps below count
+    // from it.
+    await runAiVisibility(project.cuid, "weekly", new Date());
     answerFor = (path) =>
       path.includes("/gemini/")
         ? { tasks: [{ status_code: 40103, result: null }] }
@@ -1202,6 +1207,463 @@ describeIntegration("AI visibility (RANKH-110)", () => {
         reason: expect.stringMatching(/^spend_limit:/),
       });
       expect(await results()).toHaveLength(0);
+    });
+  });
+
+  describe("confirmed AI searches (RANKH-129)", () => {
+    const only = (userId: string, engines: AiVisibilityEngineKey[]) =>
+      updateInstanceSettings(userId, { "aiVisibility.engines": engines });
+    const CHATGPT = "/v3/ai_optimization/chat_gpt/llm_scraper/task_post";
+    const GEMINI = "/v3/ai_optimization/gemini/llm_scraper/task_post";
+    const postedPaths = () => posts().map((call) => call.path);
+    const ONE_SEARCH_MONTH = PRICE * 6;
+
+    /** Switched on and confirmed with `engines`, with one active question. */
+    async function confirmedWith(engines: AiVisibilityEngineKey[]) {
+      const base = await setup();
+      await only(base.owner.id, engines);
+      await saveAiVisibilitySettings(base.owner.id, base.project.cuid, {
+        ...SETTINGS,
+        engines,
+      });
+      const question = await createAiVisibilityQuestion(
+        base.owner.id,
+        base.project.cuid,
+        { text: "Wo gibt es guten Kaffee?", ...CONSENT },
+      );
+      return { ...base, question };
+    }
+
+    const confirm = (
+      userId: string,
+      projectCuid: string,
+      engines: string[],
+      maxCostUsd: number | undefined = 1,
+    ) =>
+      confirmAiVisibilityEngines(userId, projectCuid, {
+        engines,
+        maxCostUsd,
+      });
+
+    it("never posts an AI search switched on after the confirmation", async () => {
+      const { owner, project } = await confirmedWith(["chatgpt"]);
+      await only(owner.id, ["chatgpt", "gemini"]);
+
+      const view = await getAiVisibilitySettings(owner.id, project.cuid);
+      expect(view).toMatchObject({
+        settings: { confirmedEngines: ["chatgpt"] },
+        engines: ["chatgpt", "gemini"],
+        activeEngines: ["chatgpt"],
+        pendingEngines: ["gemini"],
+      });
+      expect(view.estimate.maxUsd).toBeCloseTo(ONE_SEARCH_MONTH, 8);
+      await runAiVisibility(project.cuid, "weekly", NOW);
+
+      expect(postedPaths()).toEqual([CHATGPT]);
+      expect((await results()).map((row) => row.engine)).toEqual(["chatgpt"]);
+    });
+
+    it("skips the run while no switched-on AI search is confirmed", async () => {
+      const { owner, project } = await confirmedWith(["chatgpt"]);
+      await only(owner.id, ["gemini"]);
+
+      expect(await runAiVisibility(project.cuid, "weekly", NOW)).toEqual({
+        state: "skipped",
+        reason: "awaiting_confirmation",
+      });
+      expect(posts()).toHaveLength(0);
+      expect(await results()).toHaveLength(0);
+    });
+
+    it("keeps an AI search confirmed that was switched off and on again", async () => {
+      const { owner, project } = await confirmedWith(["chatgpt", "gemini"]);
+      await only(owner.id, ["chatgpt"]);
+      await only(owner.id, ["chatgpt", "gemini"]);
+
+      await runAiVisibility(project.cuid, "weekly", NOW);
+
+      expect(postedPaths()).toEqual([CHATGPT, GEMINI]);
+    });
+
+    it("leaves an AI search that was off during the confirmation waiting", async () => {
+      const { owner, project } = await confirmedWith(["chatgpt", "gemini"]);
+      await only(owner.id, ["chatgpt"]);
+      await confirm(owner.id, project.cuid, ["chatgpt"]);
+      await only(owner.id, ["chatgpt", "gemini"]);
+
+      const view = await getAiVisibilitySettings(owner.id, project.cuid);
+      expect(view.pendingEngines).toEqual(["gemini"]);
+      await runAiVisibility(project.cuid, "weekly", NOW);
+      expect(postedPaths()).toEqual([CHATGPT]);
+    });
+
+    it("prices an added and a resumed question in the confirmed searches only", async () => {
+      const { owner, project, question } = await confirmedWith(["chatgpt"]);
+      await only(owner.id, ["chatgpt", "gemini"]);
+      const preview = await getAiVisibilityCostPreview(
+        owner.id,
+        project.cuid,
+        1,
+      );
+      expect(preview.engines).toEqual(["chatgpt"]);
+      expect(preview.perMonth.maxUsd).toBeCloseTo(ONE_SEARCH_MONTH, 8);
+      const confirmPreview = await getAiVisibilityCostPreview(
+        owner.id,
+        project.cuid,
+        1,
+        "confirm",
+      );
+      expect(confirmPreview.engines).toEqual(["chatgpt", "gemini"]);
+      expect(confirmPreview.perMonth.maxUsd).toBeCloseTo(
+        2 * ONE_SEARCH_MONTH,
+        8,
+      );
+
+      const change = (state: "active" | "paused", maxCostUsd?: number) =>
+        updateAiVisibilityQuestion(owner.id, project.cuid, question.cuid, {
+          state,
+          maxCostUsd,
+        });
+      await change("paused");
+      await expect(
+        change("active", ONE_SEARCH_MONTH / 2),
+      ).rejects.toMatchObject({ data: { code: "cost_above_max" } });
+      await change("active", ONE_SEARCH_MONTH);
+      await createAiVisibilityQuestion(owner.id, project.cuid, {
+        text: "Noch eine?",
+        maxCostUsd: ONE_SEARCH_MONTH,
+      });
+
+      await runAiVisibility(project.cuid, "weekly", NOW);
+      expect(postedPaths()).toEqual([CHATGPT]);
+      expect(posts()[0]!.body).toHaveLength(2);
+    });
+
+    it("asks all named searches after the confirmation", async () => {
+      const { owner, project } = await confirmedWith(["chatgpt"]);
+      await only(owner.id, ["chatgpt", "gemini"]);
+      queue.add.mockClear();
+
+      const view = await confirm(
+        owner.id,
+        project.cuid,
+        ["gemini", "chatgpt"],
+        2 * ONE_SEARCH_MONTH,
+      );
+
+      expect(view).toMatchObject({
+        settings: { confirmedEngines: ["chatgpt", "gemini"] },
+        pendingEngines: [],
+      });
+      expect(queue.add).not.toHaveBeenCalled();
+      await runAiVisibility(project.cuid, "weekly", NOW);
+      expect(postedPaths()).toEqual([CHATGPT, GEMINI]);
+    });
+
+    it("refuses a confirmation of other searches than the switched-on ones", async () => {
+      const { owner, project } = await setup();
+      await only(owner.id, ["chatgpt", "gemini"]);
+      const changed = { statusCode: 409, data: { code: "engines_changed" } };
+      const save = (engines?: string[]) =>
+        saveAiVisibilitySettings(owner.id, project.cuid, {
+          ...SETTINGS,
+          engines,
+        });
+
+      await expect(save(["chatgpt"])).rejects.toMatchObject(changed);
+      await expect(save(undefined)).rejects.toMatchObject({
+        statusCode: 400,
+        data: { code: "engines_required" },
+      });
+      expect(
+        (await getAiVisibilitySettings(owner.id, project.cuid)).settings,
+      ).toMatchObject({ enabled: false, confirmedEngines: [] });
+      expect(queue.add).not.toHaveBeenCalled();
+
+      await save(["chatgpt", "gemini"]);
+      await only(owner.id, ["chatgpt", "gemini", "google_ai_mode"]);
+      await expect(
+        confirm(owner.id, project.cuid, ["chatgpt", "gemini"]),
+      ).rejects.toMatchObject(changed);
+      expect(
+        (await getAiVisibilitySettings(owner.id, project.cuid)).settings
+          .confirmedEngines,
+      ).toEqual(["chatgpt", "gemini"]);
+    });
+
+    it("refuses a confirmation without enough consent or limit", async () => {
+      const { owner, project } = await confirmedWith(["chatgpt"]);
+      await only(owner.id, ["chatgpt", "gemini"]);
+      const named = ["chatgpt", "gemini"];
+
+      await expect(
+        confirm(owner.id, project.cuid, named, ONE_SEARCH_MONTH),
+      ).rejects.toMatchObject({
+        statusCode: 422,
+        data: { code: "cost_above_max" },
+      });
+      await expect(
+        confirmAiVisibilityEngines(owner.id, project.cuid, {
+          engines: named,
+          confirmed: true,
+        }),
+      ).rejects.toMatchObject({ data: { code: "confirm_required" } });
+      await projectSpendLimitRepo.upsert(project.id, 0, owner.id);
+      await expect(
+        confirm(owner.id, project.cuid, named),
+      ).rejects.toMatchObject({ data: { code: "spend_limit_reached" } });
+      expect(
+        (await getAiVisibilitySettings(owner.id, project.cuid)).pendingEngines,
+      ).toEqual(["gemini"]);
+    });
+
+    it("has nothing to confirm while switched off", async () => {
+      const { owner, project } = await setup();
+      await expect(
+        confirm(owner.id, project.cuid, [...AI_VISIBILITY_ENGINE_KEYS]),
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        data: { code: "not_enabled" },
+      });
+    });
+
+    it("lets no viewer and no stranger confirm, also over the route", async () => {
+      const { owner, project } = await confirmedWith(["chatgpt"]);
+      await only(owner.id, ["chatgpt", "gemini"]);
+      const viewer = await makeUser();
+      await makeProjectMember({
+        projectId: project.id,
+        userId: viewer.id,
+        role: "viewer",
+      });
+      installNitroGlobals();
+      const route =
+        await import("#server/api/projects/[cuid]/ai-visibility/confirm.post");
+      const call = async (userId: string) => {
+        await mockSession(userId);
+        return callEndpoint(route.default, {
+          params: { cuid: project.cuid },
+          body: { engines: ["chatgpt", "gemini"], maxCostUsd: 1 },
+        });
+      };
+
+      await expect(call(viewer.id)).rejects.toMatchObject({ statusCode: 403 });
+      await expect(call((await makeUser()).id)).rejects.toMatchObject({
+        statusCode: 404,
+      });
+      expect(
+        (await getAiVisibilitySettings(owner.id, project.cuid)).pendingEngines,
+      ).toEqual(["gemini"]);
+      await expect(call(owner.id)).resolves.toMatchObject({
+        pendingEngines: [],
+      });
+    });
+  });
+
+  it("gives a viewer 403 when pausing, resuming or switching on", async () => {
+    const { owner, project, questions } = await enabledProject([
+      "Frage eins?",
+      "Frage zwei?",
+    ]);
+    const viewer = await makeUser();
+    await makeProjectMember({
+      projectId: project.id,
+      userId: viewer.id,
+      role: "viewer",
+    });
+    const [active, paused] = questions as [
+      (typeof questions)[number],
+      (typeof questions)[number],
+    ];
+    await updateAiVisibilityQuestion(owner.id, project.cuid, paused.cuid, {
+      state: "paused",
+    });
+    await saveAiVisibilitySettings(owner.id, project.cuid, {
+      ...SETTINGS,
+      enabled: false,
+    });
+    queue.add.mockClear();
+
+    await expect(
+      updateAiVisibilityQuestion(viewer.id, project.cuid, active.cuid, {
+        state: "paused",
+      }),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    await expect(
+      updateAiVisibilityQuestion(viewer.id, project.cuid, paused.cuid, {
+        state: "active",
+        ...CONSENT,
+      }),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    await expect(
+      saveAiVisibilitySettings(viewer.id, project.cuid, SETTINGS),
+    ).rejects.toMatchObject({ statusCode: 403 });
+
+    // Nothing changed and nothing was queued.
+    const states = await listAiVisibilityQuestions(owner.id, project.cuid);
+    expect(
+      Object.fromEntries(states.map((item) => [item.cuid, item.state])),
+    ).toEqual({ [active.cuid]: "active", [paused.cuid]: "paused" });
+    expect(
+      (await getAiVisibilitySettings(owner.id, project.cuid)).settings.enabled,
+    ).toBe(false);
+    expect(queue.add).not.toHaveBeenCalled();
+  });
+
+  describe("the day a run took place (RANKH-140)", () => {
+    /* Thursday; the Monday of its week is the 21st. */
+    const THURSDAY = new Date("2026-12-24T09:30:00Z");
+
+    it("names the time of a run on a Thursday, and keeps the Monday as its week", async () => {
+      const { owner, project, questions } = await enabledProject();
+      await runAiVisibility(project.cuid, "initial", THURSDAY);
+
+      const view = await getAiVisibilityResults(owner.id, project.cuid);
+      expect(view.latestRun).toMatchObject({
+        periodStart: "2026-12-21",
+        createdAt: THURSDAY.toISOString(),
+      });
+      expect(view.results).toHaveLength(3);
+      for (const item of view.results) {
+        expect(item).toMatchObject({
+          periodStart: "2026-12-21",
+          runCreatedAt: THURSDAY.toISOString(),
+        });
+      }
+      const detail = await getAiVisibilityQuestion(
+        owner.id,
+        project.cuid,
+        questions[0]!.cuid,
+      );
+      expect(detail.results.map((item) => item.runCreatedAt)).toEqual(
+        Array(3).fill(THURSDAY.toISOString()),
+      );
+    });
+
+    it("names the time a skipped run was taken over", async () => {
+      const { owner, project } = await enabledProject([]);
+      const monday = new Date("2026-12-21T06:00:00Z");
+      expect(await runAiVisibility(project.cuid, "weekly", monday)).toEqual({
+        state: "skipped",
+        reason: "no_active_questions",
+      });
+      expect(
+        (await getAiVisibilityResults(owner.id, project.cuid)).latestRun,
+      ).toMatchObject({ state: "skipped", createdAt: monday.toISOString() });
+
+      await createAiVisibilityQuestion(owner.id, project.cuid, {
+        text: "Wo gibt es guten Kaffee?",
+        ...CONSENT,
+      });
+      expect(await runAiVisibility(project.cuid, "initial", THURSDAY)).toEqual({
+        state: "posted",
+      });
+
+      const view = await getAiVisibilityResults(owner.id, project.cuid);
+      expect(await runs()).toHaveLength(1);
+      expect(view.latestRun).toMatchObject({
+        periodStart: "2026-12-21",
+        createdAt: THURSDAY.toISOString(),
+        state: "running",
+        skipReason: null,
+      });
+      expect(
+        view.results.every(
+          (item) => item.runCreatedAt === THURSDAY.toISOString(),
+        ),
+      ).toBe(true);
+    });
+
+    it.each([
+      ["2026-12-27T23:59:59.900Z", "2026-12-21"],
+      ["2026-12-28T00:00:00.100Z", "2026-12-28"],
+    ])("keeps a run at %s in the week of %s", async (at, periodStart) => {
+      const { owner, project } = await enabledProject();
+      await runAiVisibility(project.cuid, "weekly", new Date(at));
+
+      const { latestRun } = await getAiVisibilityResults(
+        owner.id,
+        project.cuid,
+      );
+      expect(latestRun).toMatchObject({ periodStart, createdAt: at });
+      // The UTC day of the run lies in its week.
+      expect(latestRun!.createdAt.slice(0, 10) >= periodStart).toBe(true);
+    });
+  });
+
+  describe("whether switching on starts a run at once (RANKH-141)", () => {
+    // The view asks about the week of the real clock: so do these runs.
+    const now = () => new Date();
+    const switchOff = (userId: string, cuid: string) =>
+      saveAiVisibilitySettings(userId, cuid, { ...SETTINGS, enabled: false });
+    const runsNow = async (userId: string, cuid: string) =>
+      (await getAiVisibilitySettings(userId, cuid)).switchOnRunsNow;
+
+    it("says so for a week without a run", async () => {
+      const { owner, project } = await setup();
+      expect(await runsNow(owner.id, project.cuid)).toBe(true);
+    });
+
+    it("says no when the week had a run with results, and none starts", async () => {
+      const { owner, project } = await enabledProject();
+      await runAiVisibility(project.cuid, "initial", now());
+      await switchOff(owner.id, project.cuid);
+
+      expect(await runsNow(owner.id, project.cuid)).toBe(false);
+
+      await saveAiVisibilitySettings(owner.id, project.cuid, SETTINGS);
+      const before = posts().length;
+      await runAiVisibility(project.cuid, "initial", now());
+      expect(posts()).toHaveLength(before);
+    });
+
+    it("says no for a finished week, and claim agrees", async () => {
+      const { owner, project } = await enabledProject();
+      await runAiVisibility(project.cuid, "initial", now());
+      await db
+        .update(aiVisibilityRuns)
+        .set({ state: "done" })
+        .where(eq(aiVisibilityRuns.projectId, project.id));
+      await switchOff(owner.id, project.cuid);
+
+      expect(await runsNow(owner.id, project.cuid)).toBe(false);
+      await saveAiVisibilitySettings(owner.id, project.cuid, SETTINGS);
+      expect(await runAiVisibility(project.cuid, "initial", now())).toEqual({
+        state: "already_run",
+      });
+    });
+
+    it("says so when the week's run was skipped without results, and one starts", async () => {
+      const { owner, project } = await setup();
+      await saveAiVisibilitySettings(owner.id, project.cuid, SETTINGS);
+      expect(await runAiVisibility(project.cuid, "initial", now())).toEqual({
+        state: "skipped",
+        reason: "no_active_questions",
+      });
+      await switchOff(owner.id, project.cuid);
+      await createAiVisibilityQuestion(owner.id, project.cuid, {
+        text: "Wo gibt es guten Kaffee?",
+      });
+
+      expect(await runsNow(owner.id, project.cuid)).toBe(true);
+
+      await saveAiVisibilitySettings(owner.id, project.cuid, SETTINGS);
+      expect(await runAiVisibility(project.cuid, "initial", now())).toEqual({
+        state: "posted",
+      });
+      expect(posts()).toHaveLength(3);
+    });
+
+    it("says no when the week was skipped after asking", async () => {
+      const { owner, project } = await enabledProject();
+      await runAiVisibility(project.cuid, "initial", now());
+      await db
+        .update(aiVisibilityRuns)
+        .set({ state: "skipped", skipReason: "spend_limit:project_month" })
+        .where(eq(aiVisibilityRuns.projectId, project.id));
+      await switchOff(owner.id, project.cuid);
+
+      expect(await runsNow(owner.id, project.cuid)).toBe(false);
     });
   });
 });

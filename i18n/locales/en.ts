@@ -3930,6 +3930,19 @@ export default {
     failedText: "Check your connection and try again.",
     retry: "Try again",
     priceMissing: "The price could not be loaded. Try again.",
+    enginesChanged:
+      "The selection of AI searches has changed. Look at the new amount.",
+    pending: {
+      title:
+        "{engines} is waiting for your confirmation | {engines} are waiting for your confirmation",
+      othersRun: "The confirmed AI searches keep running.",
+      nothingRuns: "Until then nothing is checked and nothing is charged.",
+      open: "Confirm AI searches",
+      confirmTitle: "Confirm cost",
+      verb: "confirm",
+      confirmMonth: "Confirm for up to {price} a month",
+      verbPaid: "Confirm paid AI searches",
+    },
     runs: {
       lastAndNext: "Last run {last}, next {next}",
       next: "Next run {next}",
@@ -3945,6 +3958,7 @@ export default {
       skipped: { main: "Skipped", sub: "Spend limit" },
       pending: { main: "Checking", sub: "" },
       unchecked: { main: "Not checked yet", sub: "Next run {date}" },
+      waiting: "Waiting for confirmation",
       asOf: "As of {date}",
     },
     history: {
@@ -3997,6 +4011,7 @@ export default {
       submit: "Switch on checks",
       confirmTitle: "Confirm cost",
       firstRun: "First run, right away",
+      firstRunOn: "First run on {date}",
       thenWeekly: "Then every Monday",
       editQuestions: "Edit questions",
       verb: "switch on",
@@ -4018,13 +4033,15 @@ export default {
       running: "Run of {date}: {done} of {total} answers are in",
       runningText: "You can leave this page, the check keeps running.",
       skippedTitle: "Run on {date} skipped: {reason}",
-      skippedText:
+      skippedText: "The skipped run was not charged.",
+      skippedTextEarlier:
         "You are seeing the results from before. The skipped run was not charged.",
       skipReason: {
         projectMonth: "project spend limit reached",
         accountMonth: "account spend limit reached",
         instanceDay: "instance daily limit reached",
         instanceMonth: "instance spend limit reached",
+        awaitingConfirmation: "no AI search confirmed",
         noQuestions: "no active question",
         other: "the run could not start",
       },
@@ -4057,6 +4074,7 @@ export default {
       free: "Left in the project’s spend limit",
       shortTitle: "The spend limit is too low.",
       shortText: "Nothing has been switched on or charged yet.",
+      nothingConfirmed: "Nothing was confirmed and nothing was charged.",
       nothingAdded: "Nothing was added and nothing was charged.",
       nothingResumed: "The question stays paused, nothing was charged.",
     },

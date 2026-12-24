@@ -166,7 +166,8 @@ const kpis = computed(() =>
   serpStrip(translate, {
     trendState: trendState.value,
     trend: trend.value,
-    latestDay: latestDay.value,
+    /* Without a complete day its empty buckets would count 0 keywords. */
+    latestDay: latestDay.value?.measuredOn ? latestDay.value : null,
     deltas: trendRequest.data.value.deltas,
     boardState: boardState.value,
     board: board.value,
@@ -374,7 +375,11 @@ const moverPath = (id: string) =>
     />
 
     <template v-else>
-      <RhKpiStrip class="mt-[30px]" :kpis="kpis" />
+      <!-- The day the tiles speak for. -->
+      <p v-if="rankBucketsTitle" class="mt-[30px] mb-2 text-[13px] text-fg-2">
+        {{ rankBucketsTitle }}
+      </p>
+      <RhKpiStrip :class="rankBucketsTitle ? '' : 'mt-[30px]'" :kpis="kpis" />
       <RhKpiStrip class="mt-[14px]" :kpis="extras" :columns="6" compact />
 
       <h2 class="mt-10 mb-4 text-[17px] font-medium text-fg-2">
@@ -578,7 +583,12 @@ const moverPath = (id: string) =>
                     :key="index"
                     class="text-right"
                   >
-                    {{ formatVisibility(value) }}
+                    {{
+                      formatVisibility(
+                        value,
+                        t("serp.keywordsPage.rank.unknown"),
+                      )
+                    }}
                   </td>
                 </tr>
               </tbody>
