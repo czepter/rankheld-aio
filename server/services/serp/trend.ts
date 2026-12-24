@@ -160,7 +160,7 @@ const NOT_RANKING: OwnPositionValue = {
 
 /**
  * Last results of the units that were not due on `day`, and the units whose
- * last result leaves the position unknown.
+ * newest measurement leaves the position unknown.
  */
 async function carriedRows(
   serpKeywordIds: readonly number[],
@@ -190,8 +190,6 @@ async function carriedRows(
       serpKeywordFrequencyChangeRepo.listSince(missing, day),
       serpDepthOfProject(projectId),
     ]);
-  const coverage = coverageOf(measurements, depth);
-
   // `day` itself has no row for these units, so it has to be named as a day.
   const marker = {
     serpKeywordId: 0,
@@ -201,27 +199,39 @@ async function carriedRows(
     resultCount: 0,
     seResultsCount: null,
   };
-  const carried = carryForwardRankings({
+  const filled = carryForwardRankings({
     rows: [...rows, marker],
     measurements,
     units,
     frequencyChanges,
     startDate: day,
     endDate: day,
-    isSource: (row) => isPositionKnown(row.own.rank, coverage(row)),
-  }).rows.filter((row) => row.serpKeywordId !== 0);
+  });
+  const carried = filled.rows.filter((row) => row.serpKeywordId !== 0);
+  const coverage = coverageOf(filled.measurements, depth);
 
   const carriedUnits = new Set(carried.map((row) => row.serpKeywordId));
+  // Unknown: the deciding measurement has no row (failed) or its list ended
+  // early without the page.
+  const unknown = new Set(
+    [
+      ...filled.measurements.filter((m) => !carriedUnits.has(m.serpKeywordId)),
+      ...carried.filter((row) => !isPositionKnown(row.own.rank, coverage(row))),
+    ].map((entry) => entry.serpKeywordId),
+  );
+  // Past its carry days an unknown newest result still is no "not ranking".
   // Oldest first, so the newest result of each unit stays.
   const newest = new Map(rows.map((row) => [row.serpKeywordId, row]));
-  const unknown = [...newest.values()]
-    .filter(
-      (row) =>
-        !carriedUnits.has(row.serpKeywordId) &&
-        !isPositionKnown(row.own.rank, coverage(row)),
-    )
-    .map((row) => row.serpKeywordId);
-  return { rows: carried, unknown };
+  const newestCoverage = coverageOf(measurements, depth);
+  for (const row of newest.values()) {
+    if (
+      !carriedUnits.has(row.serpKeywordId) &&
+      !isPositionKnown(row.own.rank, newestCoverage(row))
+    ) {
+      unknown.add(row.serpKeywordId);
+    }
+  }
+  return { rows: carried, unknown: [...unknown] };
 }
 
 /**
@@ -340,7 +350,6 @@ export async function loadCarriedPositions(
       serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
       serpDepthOfProject(projectId),
     ]);
-  const coverage = coverageOf(measurements, measurementDepth);
 
   return {
     serpKeywordIds,
@@ -352,9 +361,6 @@ export async function loadCarriedPositions(
       frequencyChanges,
       startDate,
       endDate,
-      // A list that ended early without the page leaves the last known
-      // position standing until the next measurement is due.
-      isSource: (row) => isPositionKnown(row.own.rank, coverage(row)),
     }),
     measurementDepth,
   };

@@ -12,6 +12,8 @@ type Day = {
   featureItems: unknown[];
   resultCount: number;
   seResultsCount: number | null;
+  /** A measurement without a stored result. */
+  failed?: boolean;
 };
 
 const data = vi.hoisted(() => ({
@@ -20,10 +22,12 @@ const data = vi.hoisted(() => ({
   frequency: {} as Record<number, string>,
 }));
 
-const between = (from: string, to = "9999-12-31") =>
+const measured = (from: string, to = "9999-12-31") =>
   (data.days as Day[])
     .filter((day) => day.date >= from && day.date <= to)
     .sort((a, b) => a.date.localeCompare(b.date));
+const between = (from: string, to?: string) =>
+  measured(from, to).filter((day) => !day.failed);
 const stored = async (rows: Day[], domain: string) =>
   (await import("#server/test/own-position-rows")).withStoredOwn(rows, domain);
 const unitDates = (units: { serpKeywordId: number; date: string }[]) =>
@@ -40,12 +44,12 @@ vi.mock("#server/services/serp/depth", () => ({
 }));
 vi.mock("#server/repositories/serp-measurement.repo", () => ({
   listByUnitsInRange: async (_ids: number[], from: string, to: string) =>
-    between(from, to).map((day) => ({
+    measured(from, to).map((day) => ({
       serpKeywordId: day.serpKeywordId,
       date: day.date,
-      status: "ok",
+      status: day.failed ? "failed" : "ok",
       depthRequested: 50,
-      depthFetched: 50,
+      depthFetched: day.failed ? 0 : 50,
     })),
 }));
 vi.mock("#server/repositories/serp-own-position.repo", () => ({
@@ -140,6 +144,7 @@ import {
   getProjectSerpComparison,
   getProjectSerpLatestDayBreakdown,
   getProjectSerpTrend,
+  getProjectSerpWindowSummary,
 } from "../trend";
 
 const OWN = "own.de";
@@ -452,5 +457,193 @@ describe("weekly summary of a monthly keyword", () => {
       winners: [],
       losers: [],
     });
+  });
+});
+
+/*
+ * Keyword 1 is daily and names the days; keyword 2 is weekly or monthly. The
+ * newest measurement before a day decides that day, known or not.
+ */
+const date = (n: number) =>
+  new Date(Date.UTC(2026, 9, 1 + n)).toISOString().slice(0, 10);
+const daily = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) =>
+    day(1, date(from + i), { own: 5, rival: 3 }),
+  );
+const failed = (serpKeywordId: number, on: string): Day => ({
+  ...day(serpKeywordId, on, { length: 0 }),
+  failed: true,
+});
+
+const window = (from: number, to: number) => ({
+  startDate: date(from),
+  endDate: date(to),
+  compare: "previous" as const,
+});
+
+/** The days of each view on which a domain's figure is a gap. */
+async function gaps(from: number, to: number) {
+  const trend = await getProjectSerpTrend(1, OWN, date(from), date(to));
+  const filters = window(from, to);
+  const found = await buildCompetitorBoard(1, ROOT, filters);
+  const duel = (await buildCompetitorDetail(1, ROOT, "c", filters))!;
+  const figures = await getVisibilityFigures(1, ROOT, date(from), date(to));
+  const of = <T extends { date: string }>(
+    points: T[],
+    value: (point: T) => unknown,
+  ) => points.filter((p) => value(p) === null).map((p) => p.date);
+  const series = (own: boolean) =>
+    found.series.find((line) => line.own === own)!.points;
+  return {
+    trend: of(trend, (p) => p.visibilityScore),
+    board: of(series(true), (p) => p.visibility),
+    boardRival: of(series(false), (p) => p.visibility),
+    duel: of(duel.series, (p) => p.own.visibility),
+    duelRival: of(duel.series, (p) => p.rival.visibility),
+    share: [...figures.ownByDay]
+      .filter(([, value]) => value === null)
+      .map(([on]) => on),
+  };
+}
+
+/** What tiles and distribution show for a window ending on day `to`. */
+async function standing(from: number, to: number) {
+  const found = await buildCompetitorBoard(1, ROOT, window(from, to));
+  const latest = await getProjectSerpLatestDayBreakdown(
+    1,
+    OWN,
+    date(from),
+    date(to),
+  );
+  return {
+    day: latest.measuredOn,
+    buckets: latest.rankBuckets,
+    boardDay: found.meta.asOf,
+    visibility: found.ranking.find((row) => row.own)!.visibility,
+  };
+}
+
+const span = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => date(from + i));
+
+describe.each([
+  ["a short list", (on: string) => day(2, on, { length: 30 })],
+  ["a failed measurement", (on: string) => failed(2, on)],
+])("a weekly keyword after %s", (_, unknown) => {
+  beforeEach(() => {
+    data.frequency = { 2: "medium" };
+    data.days = [
+      ...daily(0, 16),
+      day(2, date(0), { own: 8, rival: 20 }),
+      unknown(date(7)),
+      day(2, date(14), { own: 9, rival: 20 }),
+    ];
+  });
+
+  it("is a gap until the next known result, in every view", async () => {
+    const found = await gaps(0, 16);
+    for (const view of ["trend", "board", "duel", "share"] as const) {
+      expect(found[view], view).toEqual(span(7, 13));
+    }
+    expect(found.boardRival).toEqual(span(7, 13));
+    expect(found.duelRival).toEqual(span(7, 13));
+  });
+
+  it("keeps tiles and distribution on the day before", async () => {
+    const before = await standing(0, 6);
+    for (const end of [8, 9, 13]) {
+      expect(await standing(0, end)).toEqual(before);
+    }
+    expect(before.day).toBe(date(6));
+    expect(before.buckets.top4to10).toBe(2);
+    expect((await standing(0, 14)).day).toBe(date(14));
+  });
+
+  it("counts no such day in the window's figures", async () => {
+    const summary = (to: number) =>
+      getProjectSerpWindowSummary(1, OWN, date(0), date(to));
+    expect((await summary(13)).visibilityScore).toBe(
+      (await summary(6)).visibilityScore,
+    );
+  });
+});
+
+describe("a monthly keyword after a short list", () => {
+  beforeEach(() => {
+    data.frequency = { 2: "low" };
+    data.days = [
+      ...daily(0, 45),
+      day(2, date(0), { own: 8 }),
+      day(2, date(10), { length: 30 }),
+      day(2, date(40), { own: 8 }),
+    ];
+  });
+
+  it("stays unknown until the next known result", async () => {
+    const found = await gaps(0, 45);
+    for (const view of ["trend", "board", "duel", "share"] as const) {
+      expect(found[view], view).toEqual(span(10, 39));
+    }
+  });
+
+  it("is unknown across the start of the period too", async () => {
+    /* Period from day 20, compared with the 20 days before. */
+    const found = await buildCompetitorBoard(1, ROOT, window(20, 39));
+    expect(found.meta.asOf).toBeNull();
+    expect(found.ranking.find((row) => row.own)!.visibility).toBeNull();
+
+    const later = await buildCompetitorBoard(1, ROOT, window(40, 45));
+    const own = later.ranking.find((row) => row.own)!;
+    expect(own.visibility).not.toBeNull();
+    /* The newest complete day of the period before is none: days 34-39. */
+    expect(own.visibilityDelta).toBeNull();
+    expect((await gaps(20, 39)).trend).toEqual(span(20, 39));
+  });
+});
+
+describe("a competitor unknown where the own page is known", () => {
+  it("gaps the competitor alone, also on carried days", async () => {
+    data.frequency = { 2: "medium" };
+    data.days = [
+      ...daily(0, 9),
+      day(2, date(0), { own: 8, rival: 20 }),
+      day(2, date(7), { own: 8, length: 30 }),
+    ];
+    const found = await gaps(0, 9);
+    for (const view of ["trend", "board", "duel", "share"] as const) {
+      expect(found[view], view).toEqual([]);
+    }
+    expect(found.boardRival).toEqual(span(7, 9));
+    expect(found.duelRival).toEqual(span(7, 9));
+    const figures = await getVisibilityFigures(1, ROOT, date(0), date(9));
+    const rival = (await figures.sharesOn(date(9))).find((row) => !row.own);
+    expect(rival!.visibility).toBeNull();
+  });
+
+  it("is unknown in the shares of a day after its failed measurement", async () => {
+    data.frequency = { 2: "medium" };
+    data.days = [
+      ...daily(0, 9),
+      day(2, date(0), { own: 8, rival: 20 }),
+      failed(2, date(7)),
+    ];
+    const figures = await getVisibilityFigures(1, ROOT, date(0), date(9));
+    for (const share of await figures.sharesOn(date(9))) {
+      expect(share.visibility).toBeNull();
+    }
+  });
+});
+
+describe("a weekly keyword with a known position", () => {
+  it("is carried as before", async () => {
+    data.frequency = { 2: "medium" };
+    data.days = [...daily(0, 9), day(2, date(0), { own: 8, rival: 20 })];
+    for (const view of Object.values(await gaps(0, 9))) {
+      expect(view).toEqual([]);
+    }
+    const trend = await getProjectSerpTrend(1, OWN, date(0), date(9));
+    expect(trend.map((point) => point.top10)).toEqual([
+      2, 2, 2, 2, 2, 2, 2, 2, 2, 1,
+    ]);
   });
 });

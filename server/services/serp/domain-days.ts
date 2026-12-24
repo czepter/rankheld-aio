@@ -37,7 +37,6 @@ export function buildDomainDays({
   endDate,
   keywords,
   domain,
-  carryKnownOnly = false,
 }: {
   rows: readonly DayRanks[];
   /** A measurement without a row (failed, empty) leaves its day incomplete. */
@@ -52,11 +51,6 @@ export function buildDomainDays({
   endDate: string;
   keywords: readonly { serpKeywordId: number; volume: number | null }[];
   domain: string;
-  /**
-   * Carry the last result with a known position over one without, as the daily
-   * trend does for the project's own domain.
-   */
-  carryKnownOnly?: boolean;
 }): Map<string, DomainDay | null> {
   const carried = carryForwardRankings({
     rows,
@@ -65,9 +59,6 @@ export function buildDomainDays({
     frequencyChanges,
     startDate,
     endDate,
-    ...(carryKnownOnly
-      ? { isSource: (row: DayRanks) => row.ranks.has(domain) }
-      : {}),
   });
 
   const byDate = new Map<string, Map<number, DayRanks>>();

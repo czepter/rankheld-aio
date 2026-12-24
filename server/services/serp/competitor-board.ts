@@ -319,7 +319,7 @@ export async function buildCompetitorBoard(
   let lastMeasuredAt: string | null = null;
   for (const row of carryForwardRankings({
     rows: rankRows(rows, domainList, coverage),
-    measurements: [],
+    measurements,
     units: keywordRows,
     frequencyChanges,
     startDate: filters.startDate,
@@ -345,7 +345,6 @@ export async function buildCompetitorBoard(
           frequencyChanges,
           keywords,
           domain: participant.domain,
-          carryKnownOnly: participant.own,
         }),
       ]),
     );
@@ -591,7 +590,6 @@ export async function getVisibilityFigures(
     startDate,
     endDate,
     domain: ownDomain,
-    carryKnownOnly: true,
   });
   if (own.size === 0) return nothing;
   const ownByDay = new Map(
@@ -602,7 +600,7 @@ export async function getVisibilityFigures(
     if (!day) return [];
     /* The result each keyword counts with on the day; its items say where the
        competitors stood. */
-    const sources = carryForwardRankings({
+    const carried = carryForwardRankings({
       rows: days.map(
         ({ serpKeywordId, date, resultCount, seResultsCount }) => ({
           serpKeywordId,
@@ -617,7 +615,9 @@ export async function getVisibilityFigures(
       frequencyChanges,
       startDate: day,
       endDate: day,
-    }).rows;
+    });
+    /* No row where the newest measurement failed: unknown for every domain. */
+    const sources = carried.rows;
     const items = new Map(
       (
         await serpRankingRepo.listItemsByUnitDates(
@@ -660,7 +660,7 @@ export async function getVisibilityFigures(
           false,
           buildDomainDays({
             ...figures,
-            measurements: measurements.filter((m) => m.date === day),
+            measurements: carried.measurements,
             rows,
             units: [],
             startDate: day,

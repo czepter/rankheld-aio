@@ -109,7 +109,7 @@ export async function loadSummaryWeeks(
   const previousRank = new Map<number, Closing>();
   for (const row of positions.rows) {
     const rank = row.own.rank;
-    // Only complete days; a short list carried into one says nothing.
+    // Only complete days: a unit with an unknown position leaves its day out.
     if (!days.has(row.date) || !isPositionKnown(rank, coverage(row))) continue;
     if (row.date >= current.startDate && row.date <= current.endDate) {
       const measured = row.measuredOn >= current.startDate;

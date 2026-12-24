@@ -358,7 +358,6 @@ export async function buildCompetitorDetail(
       frequencyChanges,
       keywords,
       domain,
-      carryKnownOnly: domain === ownDomain,
     });
   const ranked = rankRows(carryRows, allParticipantDomains, coverage);
   const rankedBefore = rankRows(
