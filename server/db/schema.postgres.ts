@@ -163,6 +163,33 @@ export const verification = pgTable("verification", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });
 
+/** Progress of deleting an account (RANKH-109); outlives the user row. */
+export const accountDeletions = pgTable("account_deletions", {
+  userId: text("user_id").primaryKey(),
+  email: text("email"),
+  name: text("name"),
+  requestedBy: text("requested_by"),
+  status: text("status", {
+    enum: ["pending", "running", "failed", "done"],
+  }).notNull(),
+  step: text("step"),
+  projectsTotal: integer("projects_total"),
+  projectsDeleted: integer("projects_deleted").notNull().default(0),
+  googleRevokeFailed: integer("google_revoke_failed").notNull().default(0),
+  googleRevoked: integer("google_revoked").notNull().default(0),
+  orphanUnitIds: jsonb("orphan_unit_ids").$type<number[]>(),
+  lastError: text("last_error"),
+  attempts: integer("attempts").notNull().default(0),
+  requestedAt: timestamp("requested_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+});
+
 export const workerTaskEvents = pgTable(
   "worker_task_events",
   {

@@ -266,7 +266,7 @@ export default withNuxt(
           selector:
             "Identifier[name=/^(requireOwnedProject|findOwnedProjectOrNull|resolveOwnedProject)$/]",
           message:
-            "Removed in RANKH-81. Use requireProjectAccess / findProjectAccessOrNull / requireProjectAccessForEvent from #server/services/projects/access and name the capability (project.read, project.write, project.spend, google.connect, members.manage, project.delete).",
+            "Removed in RANKH-81. Use requireProjectAccess / findProjectAccessOrNull from #server/services/projects/access (requireProjectAccessForEvent: #server/utils/project-access-event) and name the capability (project.read, project.write, project.spend, google.connect, members.manage, project.delete).",
         },
         {
           selector:

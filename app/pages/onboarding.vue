@@ -91,7 +91,7 @@ const connectGsc = () => {
         </svg>
       </div>
       <span class="text-sm font-bold tracking-tight text-foreground">
-        Search Console
+        Rankheld
       </span>
     </div>
 

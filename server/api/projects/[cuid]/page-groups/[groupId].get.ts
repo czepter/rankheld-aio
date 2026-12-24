@@ -8,7 +8,7 @@ import {
   findMatchingPageGroupPages,
   toPageGroupPageRows,
 } from "#server/services/groups/page-group-presentation";
-import { requireProjectAccessForEvent } from "#server/services/projects/access";
+import { requireProjectAccessForEvent } from "#server/utils/project-access-event";
 import {
   getProjectPerformanceComparisonDateRange,
   getProjectPerformanceRequestFilters,

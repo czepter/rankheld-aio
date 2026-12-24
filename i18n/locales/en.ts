@@ -8,13 +8,13 @@ export default {
       title: "Home",
       description: "Home page description.",
     },
-    about: {
-      title: "About",
-      description: "About page description.",
-    },
   },
   error: {
     goHome: "Go back to home",
+  },
+  input: {
+    showPassword: "Show password",
+    hidePassword: "Hide password",
   },
   colorMode: {
     light: "Light",
@@ -25,7 +25,7 @@ export default {
   linkGroups: [
     {
       name: "General",
-      links: ["Home", "About"],
+      links: ["Home"],
     },
     {
       name: "Social Media",
@@ -61,6 +61,7 @@ export default {
       forgot: "Forgot password?",
       rememberMe: "Remember me",
       noAccount: "Create account",
+      noAccountPrompt: "No account yet?",
     },
     register: {
       title: "Create account",
@@ -597,9 +598,6 @@ export default {
       banned: "User banned",
       unbanned: "User unbanned",
       banFailed: "Ban failed",
-      deleted: "User deleted",
-      deleteFailed: "Delete failed",
-      confirmDelete: "Delete this user permanently? This cannot be undone.",
       save: "Save",
       profile: {
         heading: "Profile",
@@ -635,9 +633,34 @@ export default {
       ban: "Ban",
       unbanLabel: "Unban user",
       unban: "Unban",
-      deleteLabel: "Delete user",
-      deleteHelp: "Permanently removes the user, sessions, and accounts.",
-      delete: "Delete",
+      deletion: {
+        title: "Delete account",
+        help: "Permanent, including projects and data.",
+        irreversible: "This cannot be undone.",
+        projects: "Projects",
+        keywords: "Tracked keywords",
+        connections: "Connections",
+        searchConsole: "Search Console",
+        analytics: "Analytics",
+        bing: "Bing",
+        analyticsTokens: "Analytics tokens",
+        memberships: "Memberships in other projects",
+        membershipsHint: "These projects stay.",
+        apiKeys: "API keys",
+        confirmLabel: "Type {email} to confirm",
+        mismatch: "The e-mail address does not match.",
+        cancel: "Cancel",
+        running: "Deleting",
+        progress: "Projects: {done} / {total}",
+        done: "Account deleted",
+        revokeFailed:
+          "Google access was not revoked. The user has to remove it in their Google account under “Third-party access”.",
+        back: "Back to users",
+        failed: "Deletion failed",
+        retry: "Retry",
+        retryFailed: "Retry not started",
+        loadFailed: "Deletion status could not be loaded.",
+      },
     },
     settings: {
       analyticsForEveryone: "All users may connect analytics",
@@ -7383,6 +7406,10 @@ export default {
       error: "Error",
     },
   },
+  gscOauth: {
+    cancelled: "Google was not connected. You can try again at any time.",
+    reconnect: "Connect again",
+  },
   gscSelect: {
     title: "Select GSC property",
     heading: "Search Console property",
@@ -7391,6 +7418,9 @@ export default {
     failed: "Properties could not be loaded.",
     empty:
       "No verified Search Console properties were found in this Google account.",
+    reload: "Load again",
+    switchAccount: "Choose another Google account",
+    openSearchConsole: "Open Search Console",
     monthsBefore: "Load the last",
     monthsAfter: "months of data",
     monthsHint:

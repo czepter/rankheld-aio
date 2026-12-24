@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import {
+  accountDeletions,
   instanceSettings,
   providerActualDaily,
   providerCostDaily,
@@ -694,6 +695,36 @@ describeIntegration("spend guard: through the gateway", () => {
         ),
       ).toHaveLength(0);
       expect(spendReservationRepo).toBeDefined();
+    });
+  });
+});
+
+describeIntegration("spend guard: an account being deleted", () => {
+  it("starts no paid work for it, without a limit set", async () => {
+    await withCleanDb(async () => {
+      const { ctx, owner, project } = await setup();
+      await db.insert(accountDeletions).values({
+        userId: owner.id,
+        status: "failed",
+      });
+
+      await expect(
+        spendGuard.reserve(ctx, estimate(0.01), { class: "adhoc" }),
+      ).rejects.toMatchObject({ statusCode: 402, scope: "account_month" });
+      const batch = await spendGuard.reserveRankChecks([
+        {
+          unitId: 1,
+          actualUsd: 0.01,
+          charges: [
+            { projectId: project.id, ownerId: owner.id, chargedUsd: 0.01 },
+          ],
+        },
+      ]);
+      expect(batch.decisions.get(1)).toMatchObject({
+        admitted: false,
+        payers: [],
+      });
+      expect(await reservationRows()).toEqual([]);
     });
   });
 });

@@ -8,13 +8,13 @@ export default {
       title: "Startseite",
       description: "Beschreibung der Startseite.",
     },
-    about: {
-      title: "Über uns",
-      description: "Beschreibung der Über-uns-Seite.",
-    },
   },
   error: {
     goHome: "Zurück zur Startseite",
+  },
+  input: {
+    showPassword: "Passwort anzeigen",
+    hidePassword: "Passwort verbergen",
   },
   colorMode: {
     light: "Hell",
@@ -25,7 +25,7 @@ export default {
   linkGroups: [
     {
       name: "Allgemein",
-      links: ["Startseite", "Über uns"],
+      links: ["Startseite"],
     },
     {
       name: "Soziale Medien",
@@ -61,6 +61,7 @@ export default {
       forgot: "Passwort vergessen?",
       rememberMe: "Angemeldet bleiben",
       noAccount: "Konto erstellen",
+      noAccountPrompt: "Noch kein Konto?",
     },
     register: {
       title: "Konto erstellen",
@@ -602,10 +603,6 @@ export default {
       banned: "Benutzer gesperrt",
       unbanned: "Benutzer entsperrt",
       banFailed: "Sperren fehlgeschlagen",
-      deleted: "Benutzer gelöscht",
-      deleteFailed: "Löschen fehlgeschlagen",
-      confirmDelete:
-        "Diesen Benutzer dauerhaft löschen? Dies kann nicht rückgängig gemacht werden.",
       save: "Speichern",
       profile: {
         heading: "Profil",
@@ -643,9 +640,34 @@ export default {
       ban: "Sperren",
       unbanLabel: "Benutzer entsperren",
       unban: "Entsperren",
-      deleteLabel: "Benutzer löschen",
-      deleteHelp: "Entfernt den Benutzer, Sitzungen und Konten dauerhaft.",
-      delete: "Löschen",
+      deletion: {
+        title: "Konto löschen",
+        help: "Endgültig, samt Projekten und Daten.",
+        irreversible: "Kann nicht rückgängig gemacht werden.",
+        projects: "Projekte",
+        keywords: "Getrackte Keywords",
+        connections: "Verbindungen",
+        searchConsole: "Search Console",
+        analytics: "Analytics",
+        bing: "Bing",
+        analyticsTokens: "Analytics-Token",
+        memberships: "Mitgliedschaften in anderen Projekten",
+        membershipsHint: "Diese Projekte bleiben.",
+        apiKeys: "API-Schlüssel",
+        confirmLabel: "{email} zur Bestätigung eingeben",
+        mismatch: "Die E-Mail-Adresse stimmt nicht.",
+        cancel: "Abbrechen",
+        running: "Wird gelöscht",
+        progress: "Projekte: {done} / {total}",
+        done: "Konto gelöscht",
+        revokeFailed:
+          "Google-Zugriff nicht widerrufen. Der Nutzer muss ihn in seinem Google-Konto unter „Drittanbieter-Zugriff“ entfernen.",
+        back: "Zur Benutzerliste",
+        failed: "Löschen fehlgeschlagen",
+        retry: "Erneut versuchen",
+        retryFailed: "Neuer Versuch nicht gestartet",
+        loadFailed: "Löschstatus konnte nicht geladen werden.",
+      },
     },
     settings: {
       analyticsForEveryone: "Alle Nutzer dürfen Analytics verbinden",
@@ -7441,6 +7463,11 @@ export default {
       error: "Fehler",
     },
   },
+  gscOauth: {
+    cancelled:
+      "Google wurde nicht verbunden. Du kannst es jederzeit erneut versuchen.",
+    reconnect: "Erneut verbinden",
+  },
   gscSelect: {
     title: "GSC-Property auswählen",
     heading: "Search Console Property",
@@ -7449,6 +7476,9 @@ export default {
     failed: "Properties konnten nicht geladen werden.",
     empty:
       "In diesem Google-Konto wurden keine verifizierten Search Console Properties gefunden.",
+    reload: "Erneut laden",
+    switchAccount: "Anderes Google-Konto wählen",
+    openSearchConsole: "Search Console öffnen",
     monthsBefore: "Daten der letzten",
     monthsAfter: "Monate laden",
     monthsHint:
