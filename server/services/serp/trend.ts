@@ -18,6 +18,7 @@ import {
   isCompleteTrendDay,
   lastCompleteDay,
 } from "~~/shared/utils/complete-day";
+import { daySpan } from "~~/shared/utils/day-span";
 import { avgPosition } from "~~/shared/utils/serp-position";
 import { isValidObservation } from "~~/shared/utils/serp-measurement";
 import { coverageStatus, isPositionKnown } from "~~/shared/utils/serp-coverage";
@@ -554,6 +555,7 @@ export function summarizeRankings(
   let top10 = 0;
   let improved = 0;
   let declined = 0;
+  const movedDays: (string | null)[] = [];
   const pagesTop3 = new Set<string>();
   const pagesTop10 = new Set<string>();
 
@@ -569,6 +571,7 @@ export function summarizeRankings(
     if (typeof k.change === "number") {
       if (k.change > 0) improved++;
       else if (k.change < 0) declined++;
+      if (k.change !== 0) movedDays.push(k.measuredOn);
     }
   }
 
@@ -588,6 +591,7 @@ export function summarizeRankings(
     top10,
     improved,
     declined,
+    movedOn: daySpan(movedDays),
     pagesTop3: pagesTop3.size,
     pagesTop10: pagesTop10.size,
     visibilityScore: visibility.score,

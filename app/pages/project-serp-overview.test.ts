@@ -101,6 +101,14 @@ describe("SERP Übersicht", () => {
     }
   });
 
+  it("shows under each mover list and on the moved tile the days they speak for", () => {
+    const page = source();
+
+    expect(page).toContain("movers.value[`${key}AsOf`]");
+    expect(template()).toContain(':subtitle="list.asOf"');
+    expect(page).toContain("rankingsRequest.data.value.summary.movedOn");
+  });
+
   it("labels the rank distribution and features with the day they were measured", () => {
     const page = source();
 

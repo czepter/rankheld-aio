@@ -102,6 +102,7 @@ describe("serp-rankings detail DTOs", () => {
       checkedDepth: null,
       previousPosition: 6,
       change: 2,
+      measuredOn: "2026-07-18",
       features: [],
       searchVolume: 1200,
       lastMeasuredAt: "2026-07-18T06:00:00.000Z",

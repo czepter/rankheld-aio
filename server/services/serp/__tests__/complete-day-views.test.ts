@@ -357,6 +357,67 @@ describe("weekly summary", () => {
     expect(weeks.rows.map((row) => row.position)).toEqual([5, 8]);
   });
 
+  it("leaves an incomplete day of the week before out of values and change", async () => {
+    const PRIOR_BEFORE = "2026-12-18";
+    const PRIOR_INCOMPLETE = "2026-12-19";
+    const completeWeeks = () => [
+      day(1, PRIOR_BEFORE, { own: 7 }),
+      day(2, PRIOR_BEFORE, { own: 12 }),
+      ...complete(),
+    ];
+    /* Newer than the complete day of its week, so it would win if counted. */
+    const priorDay = (length: number) => [
+      day(1, PRIOR_INCOMPLETE, { own: 1, length }),
+      day(2, PRIOR_INCOMPLETE, { length }),
+    ];
+    const read = async () => ({
+      comparison: await getProjectSerpComparison(1, OWN, {
+        ...WEEK,
+        compare: "previous",
+      }),
+      weeks: await loadSummaryWeeks(1, OWN, WEEK, PRIOR),
+    });
+
+    data.days = completeWeeks();
+    const expected = await read();
+    data.days = [...completeWeeks(), ...priorDay(30)];
+    const found = await read();
+
+    expect(found.weeks).toEqual(expected.weeks);
+    expect(found.weeks.previousDay).toBe(PRIOR_BEFORE);
+    expect(found.weeks.currentDay).toBe(BEFORE);
+    expect(
+      found.weeks.rows.map((row) => [
+        row.previousPosition,
+        row.position,
+        row.change,
+      ]),
+    ).toEqual([
+      [7, 5, 2],
+      [12, 8, 4],
+    ]);
+
+    expect(found.comparison.summary).toEqual(expected.comparison.summary);
+    expect(found.comparison.comparisonSummary).toEqual(
+      expected.comparison.comparisonSummary,
+    );
+    expect(found.comparison.deltas).toEqual(expected.comparison.deltas);
+    expect(found.comparison.comparisonSummary.avgPosition).toBe(9.5);
+    expect(found.comparison.deltas).toMatchObject({
+      avgPositionDelta: -3,
+      latestAvgPositionDelta: -3,
+      top10Delta: 1,
+    });
+    expect(found.comparison.deltas.visibilityScoreDelta).toBeGreaterThan(0);
+    expect(found.comparison.deltas.latestVisibilityDelta).toBeGreaterThan(0);
+
+    /* Control: the same day, fully measured, does move the comparison. */
+    data.days = [...completeWeeks(), ...priorDay(50)];
+    const counted = await read();
+    expect(counted.weeks.previousDay).toBe(PRIOR_INCOMPLETE);
+    expect(counted.comparison.deltas).not.toEqual(expected.comparison.deltas);
+  });
+
   it("has no numbers without a complete day", async () => {
     data.days = incomplete();
     const found = await getProjectSerpComparison(1, OWN, {

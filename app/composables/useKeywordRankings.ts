@@ -33,6 +33,7 @@ export function useKeywordRankings(projectId: string) {
           top10: 0,
           improved: 0,
           declined: 0,
+          movedOn: null,
           pagesTop3: 0,
           pagesTop10: 0,
           visibilityScore: 0,

@@ -5888,6 +5888,8 @@ export default {
         position: "Position {from} → {to}",
         noWinners: "No winners.",
         noLosers: "No losers.",
+        asOf: "As of {date}",
+        asOfSpan: "As of {from}–{to}",
       },
       extras: {
         steadier: "{value} steadier",

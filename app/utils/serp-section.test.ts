@@ -24,6 +24,7 @@ import {
   weeklyDistribution,
   type Translate,
 } from "./serp-section";
+import { asOfLine } from "./as-of-line";
 
 /* The German locale, with vue-i18n's two-form plural: " | ", first for 1. */
 const t: Translate = (key, named = {}, plural) => {
@@ -572,6 +573,42 @@ describe("winners and losers", () => {
     expect(losers.map((row) => row.id)).toEqual(["down9", "down4"]);
   });
 
+  it("names per list the days of the rows it lists (RANKH-144)", () => {
+    const movers = serpMovers(
+      t,
+      [
+        keyword("up9", { change: 9, measuredOn: "2026-12-24" }),
+        keyword("up8", { change: 8, measuredOn: "2026-12-21" }),
+        keyword("up7", { change: 7, measuredOn: "2026-12-24" }),
+        keyword("up6", { change: 6, measuredOn: "2026-12-24" }),
+        /* Past the listed rows: its day is not named. */
+        keyword("up1", { change: 1, measuredOn: "2026-11-01" }),
+        keyword("down", { change: -4, measuredOn: "2026-12-23" }),
+      ],
+      "own.example",
+    );
+    expect(movers.winnersAsOf).toEqual({
+      from: "2026-12-21",
+      to: "2026-12-24",
+    });
+    expect(movers.losersAsOf).toEqual({
+      from: "2026-12-23",
+      to: "2026-12-23",
+    });
+    expect(serpMovers(t, [], "own.example").winnersAsOf).toBeNull();
+  });
+
+  it("writes one date, or the span of several", () => {
+    const format = (day: string) => day.split("-").reverse().join(".");
+    expect(asOfLine(t, null, format)).toBe("");
+    expect(asOfLine(t, { from: "2026-12-23", to: "2026-12-23" }, format)).toBe(
+      "Stand 23.12.2026",
+    );
+    expect(asOfLine(t, { from: "2026-12-21", to: "2026-12-24" }, format)).toBe(
+      "Stand 21.12.2026–24.12.2026",
+    );
+  });
+
   it("prints positions, the path if there is one, and a toned chip", () => {
     expect(winners[0]).toMatchObject({
       secondary: "Position 14 → 6 · /pfad",
@@ -704,6 +741,23 @@ describe("further figures", () => {
       ["pagesTop3", null, "neutral"],
       ["volatility", null, "neutral"],
       ["moved", "3 gestiegen, 1 gefallen", "neutral"],
+    ]);
+  });
+
+  it("gives the moved keywords their own as-of line (RANKH-144)", () => {
+    const notes = serpExtraKpis(
+      t,
+      cards,
+      deltas,
+      [],
+      { current: null, previous: null },
+      "Stand 24.12.2026",
+    ).map((kpi) => [kpi.key, kpi.note]);
+    expect(notes).toEqual([
+      ["ranking", undefined],
+      ["pagesTop3", undefined],
+      ["volatility", undefined],
+      ["moved", "Stand 24.12.2026"],
     ]);
   });
 

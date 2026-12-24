@@ -28,6 +28,7 @@ exports[`GET /api/projects/:cuid/tracked-keyword-groups/:groupId characterizatio
       "lastMeasuredAt": "2026-07-15T12:00:00.000Z",
       "locationCode": 2276,
       "locationName": null,
+      "measuredOn": "2026-07-15",
       "pending": false,
       "position": 10,
       "positionUnknown": false,
