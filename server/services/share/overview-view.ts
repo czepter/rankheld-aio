@@ -14,6 +14,7 @@ import {
   completeDayPair,
   isCompleteTrendDay,
 } from "~~/shared/utils/complete-day";
+import { daySpan } from "~~/shared/utils/day-span";
 import { loadPositions, newestMeasurement } from "./positions";
 
 import type { SerpRankBuckets } from "~~/shared/types/serp-rankings";
@@ -91,7 +92,14 @@ export async function buildOverviewView(
     row.lastMeasuredOn === null ||
     row.lastMeasuredOn < from
       ? []
-      : [{ keyword: row.keyword, position: row.position, change: row.change }],
+      : [
+          {
+            keyword: row.keyword,
+            position: row.position,
+            change: row.change,
+            measuredOn: row.lastMeasuredOn,
+          },
+        ],
   );
   /** The biggest movements in one direction: 1 up, -1 down. */
   const movers = (direction: 1 | -1) =>
@@ -103,6 +111,8 @@ export async function buildOverviewView(
           left.keyword.localeCompare(right.keyword),
       )
       .slice(0, MOVER_LIMIT);
+  const winners = movers(1);
+  const losers = movers(-1);
 
   const now = buckets(current.rankBuckets);
   /* Not the sum of the buckets: a keyword with an unknown position is in none. */
@@ -156,8 +166,10 @@ export async function buildOverviewView(
         top3: basis?.top3 ?? null,
         top10: basis?.top10 ?? null,
       },
-      winners: movers(1),
-      losers: movers(-1),
+      winners,
+      losers,
+      winnersAsOf: daySpan(winners.map((row) => row.measuredOn)),
+      losersAsOf: daySpan(losers.map((row) => row.measuredOn)),
       competitors: [
         ...shares.filter((row) => row.own),
         ...shares.filter((row) => !row.own).slice(0, COMPETITOR_LIMIT),

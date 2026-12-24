@@ -8,6 +8,7 @@ import {
   shouldDownsampleToWeeks,
   weekStartIso,
 } from "~~/shared/utils/competitor-board";
+import { daySpan } from "~~/shared/utils/day-span";
 import type {
   SerpComparisonDeltas,
   SerpFeatureFlag,
@@ -470,6 +471,7 @@ export function serpMovers(
   const rows = (list: MovedKeyword[]) =>
     list.slice(0, MOVER_ROWS).map((keyword) => ({
       id: keyword.id,
+      measuredOn: keyword.measuredOn,
       keyword: keyword.keyword,
       secondary: [
         t(t_("movers.position"), {
@@ -486,18 +488,23 @@ export function serpMovers(
       tone: keyword.change > 0 ? ("ok" as const) : ("bad" as const),
     }));
   const candidates = keywords.filter(moved);
+  const winners = rows(
+    candidates
+      .filter((keyword) => keyword.change > 0)
+      .sort((a, b) => b.change - a.change),
+  );
+  const losers = rows(
+    candidates
+      .filter((keyword) => keyword.change < 0)
+      .sort((a, b) => a.change - b.change),
+  );
 
   return {
-    winners: rows(
-      candidates
-        .filter((keyword) => keyword.change > 0)
-        .sort((a, b) => b.change - a.change),
-    ),
-    losers: rows(
-      candidates
-        .filter((keyword) => keyword.change < 0)
-        .sort((a, b) => a.change - b.change),
-    ),
+    winners,
+    losers,
+    /* The days of the rows a list shows, not of all that moved (RANKH-144). */
+    winnersAsOf: daySpan(winners.map((row) => row.measuredOn)),
+    losersAsOf: daySpan(losers.map((row) => row.measuredOn)),
   };
 }
 
@@ -627,6 +634,8 @@ export function serpExtraKpis(
   deltas: SerpComparisonDeltas,
   trend: readonly SerpTrendPoint[] = [],
   volatility: VolatilityPair = { current: null, previous: null },
+  /** The "Stand …" line of the moved keywords: they name their own days. */
+  movedAsOf = "",
 ): SectionKpi[] {
   const volatilityDelta =
     volatility.current === null || volatility.previous === null
@@ -683,6 +692,7 @@ export function serpExtraKpis(
         value: card.value.replace(/^(\d+)\.(\d)$/, "$1,$2"),
         change: change?.change ?? null,
         tone: change?.tone ?? "neutral",
+        ...(key === "moved" && movedAsOf ? { note: movedAsOf } : {}),
         ...(pick
           ? {
               spark: dailySeries(trend, null, pick),

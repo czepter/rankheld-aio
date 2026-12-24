@@ -3,6 +3,7 @@
  * `GET /api/share/:token` answers with. Every payload type is an allow-list:
  * what is not named here never leaves the server.
  */
+import type { DaySpan } from "../utils/day-span";
 import type { SerpFeatureFlag, SerpRankBuckets } from "./serp-rankings";
 import type { SerpKeywordDevice } from "../utils/serp-keyword-normalize";
 
@@ -166,6 +167,8 @@ export type ShareMover = {
   keyword: string;
   position: number | null;
   change: number;
+  /** The measured day (ISO) `position` and `change` come from. */
+  measuredOn: string;
 };
 
 export type ShareOverviewData = {
@@ -212,6 +215,9 @@ export type ShareOverviewData = {
   };
   winners: ShareMover[];
   losers: ShareMover[];
+  /** The measured days of the listed rows; null for an empty list. */
+  winnersAsOf: DaySpan | null;
+  losersAsOf: DaySpan | null;
   /** A null visibility is unknown on `asOf`. */
   competitors: { domain: string; isOwn: boolean; visibility: number | null }[];
 };

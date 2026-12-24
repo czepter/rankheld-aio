@@ -5938,6 +5938,8 @@ export default {
         position: "Position {from} → {to}",
         noWinners: "Keine Gewinner.",
         noLosers: "Keine Verlierer.",
+        asOf: "Stand {date}",
+        asOfSpan: "Stand {from}–{to}",
       },
       extras: {
         steadier: "{value} stabiler",

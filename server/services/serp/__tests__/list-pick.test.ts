@@ -205,6 +205,16 @@ describe("listTrackedKeywordDtos", () => {
     });
   });
 
+  it("names the measured day position and change come from", async () => {
+    db.trackings = [tracking(1, 11), tracking(2, 12)];
+    db.rankings = [
+      ranking(11, "2026-11-02", 25),
+      ranking(11, "2026-10-25", 12),
+    ];
+    const dtos = await listTrackedKeywordDtos(1, "meinshop.de");
+    expect(dtos.map((dto) => dto.measuredOn)).toEqual(["2026-11-02", null]);
+  });
+
   it("returns DTOs only, without the tracking rows the alert run needs", async () => {
     db.trackings = [tracking(1, 11)];
     const [dto] = await listTrackedKeywordDtos(1, "meinshop.de");

@@ -1,5 +1,6 @@
 import type { SerpKeywordDevice } from "../utils/serp-keyword-normalize";
 import type { SerpFetchFrequency } from "../utils/serp-fetch-frequency";
+import type { DaySpan } from "../utils/day-span";
 
 /**
  * DTOs for the SERP rank tracker (Phase 0/1). Shared between server API handlers
@@ -162,6 +163,8 @@ export type TrackedKeywordDto = {
   checkedDepth: number | null;
   /** signed change vs the previous measured day with a known position (positive = improved). */
   change: number | null;
+  /** The measured day (ISO) `position` and `change` come from; null when pending. */
+  measuredOn: string | null;
   features: SerpFeatureFlag[];
   searchVolume: number | null;
   lastMeasuredAt: string | null;
@@ -222,6 +225,8 @@ export type RankingsSummary = {
   top10: number;
   improved: number;
   declined: number;
+  /** The measured days of the keywords counted as improved or declined; null without one. */
+  movedOn: DaySpan | null;
   /** count of distinct ranking pages placed top3/top10 (a page can carry several keywords). */
   pagesTop3: number;
   pagesTop10: number;

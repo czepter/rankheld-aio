@@ -51,7 +51,10 @@ type Side = {
 };
 
 type SeriesSide = {
-  /** All three are null on a day with an unknown position: a gap. */
+  /**
+   * All three are null, a gap, on a day with an unknown position of this side
+   * or of the own one.
+   */
   visibility: number | null;
   avgPosition: number | null;
   coverage: number | null;
@@ -179,7 +182,8 @@ const isKnown = (entry: { day: DomainDay | null }) => entry.day !== null;
 /**
  * One point per measured day (or per ISO week once the window exceeds 90 days:
  * the week's newest complete day, else its newest day as a gap), as the board
- * draws them.
+ * draws them. A day incomplete for the own side gaps the rival too: the duel
+ * does not speak for it either (RANKH-144).
  */
 function buildSeries(
   own: Days,
@@ -198,7 +202,12 @@ function buildSeries(
   });
   return [...buckets.values()].map((entries) => {
     const { date } = lastCompleteDay(entries, isKnown) ?? entries.at(-1)!;
-    return { date, own: side(own.get(date)), rival: side(rival.get(date)) };
+    const ownDay = own.get(date);
+    return {
+      date,
+      own: side(ownDay),
+      rival: side(ownDay ? rival.get(date) : null),
+    };
   });
 }
 

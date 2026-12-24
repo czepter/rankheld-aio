@@ -285,7 +285,15 @@ const BAR_ROW =
   </div>
 
   <div class="mt-5 grid gap-5 md:grid-cols-2">
-    <ShareMovers :title="t('sharePage.winners')" :rows="data.winners" />
-    <ShareMovers :title="t('sharePage.losers')" :rows="data.losers" />
+    <ShareMovers
+      :title="t('sharePage.winners')"
+      :rows="data.winners"
+      :as-of="data.winnersAsOf"
+    />
+    <ShareMovers
+      :title="t('sharePage.losers')"
+      :rows="data.losers"
+      :as-of="data.losersAsOf"
+    />
   </div>
 </template>
