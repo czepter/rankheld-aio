@@ -1,6 +1,12 @@
-import { createError, defineEventHandler, getRouterParam } from "h3";
+import {
+  createError,
+  defineEventHandler,
+  getRouterParam,
+  readBody,
+  setResponseStatus,
+} from "h3";
 
-import { deleteUser } from "#server/services/admin/users";
+import { requestAccountDeletion } from "#server/services/admin/account-deletion";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { requireAdmin } from "#server/utils/require-admin";
 
@@ -10,9 +16,19 @@ export default defineEventHandler(async (event) => {
   if (!id) {
     throw createError({ statusCode: 400, statusMessage: "Missing id" });
   }
+  const body = await readBody<{ confirmEmail?: unknown } | undefined>(
+    event,
+  ).catch(() => undefined);
 
   try {
-    return await deleteUser(id, adminSession.user.id);
+    const deletion = await requestAccountDeletion({
+      userId: id,
+      requestedBy: adminSession.user.id,
+      confirmEmail:
+        typeof body?.confirmEmail === "string" ? body.confirmEmail : "",
+    });
+    setResponseStatus(event, 202);
+    return { deletion };
   } catch (error) {
     handleServiceError(error);
   }

@@ -354,21 +354,30 @@ export async function importSerpResult(
   const reportedCost =
     parsed.cost !== null && parsed.cost > 0 ? parsed.cost : null;
 
-  if (ranking) {
-    await serpMeasurementRepo.recordMeasuredResult({
-      ranking,
-      ownPositions: await ownPositionRowsForRanking(ranking),
-      measurement,
-      providerTaskId: parsed.providerTaskId,
-      measuredAt: finishedAt,
-      costUsd: reportedCost,
-    });
-  } else {
-    await serpMeasurementRepo.recordFailedResult({
-      measurement,
-      providerTaskId: parsed.providerTaskId,
-      costUsd: reportedCost,
-    });
+  try {
+    if (ranking) {
+      await serpMeasurementRepo.recordMeasuredResult({
+        ranking,
+        ownPositions: await ownPositionRowsForRanking(ranking),
+        measurement,
+        providerTaskId: parsed.providerTaskId,
+        measuredAt: finishedAt,
+        costUsd: reportedCost,
+      });
+    } else {
+      await serpMeasurementRepo.recordFailedResult({
+        measurement,
+        providerTaskId: parsed.providerTaskId,
+        costUsd: reportedCost,
+      });
+    }
+  } catch (error) {
+    // A unit can be deleted while its task is in flight (account deletion):
+    // the raw copy written above would be left behind.
+    if (rawStored && !(await serpKeywordRepo.findById(serpKeywordId))) {
+      await getSerpRawStorage().removeItem(rawStorageKey);
+    }
+    throw error;
   }
 
   // A result that reports another cost than the post answer: the ledger's
