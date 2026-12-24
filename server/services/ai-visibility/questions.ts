@@ -80,7 +80,6 @@ async function requireQuestionConsent(
 ): Promise<void> {
   if (!(await settingsRepo.findByProject(projectId))?.enabled) return;
   await requireCostConsent(
-    actor,
     input,
     estimateFor(1, await listEnabledAiEngines()),
     "The monthly cost of the question must be confirmed",

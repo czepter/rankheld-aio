@@ -645,7 +645,7 @@ describeIntegration("AI visibility (RANKH-110)", () => {
       expect(preview.projectMonth.fits).toBe(true);
     });
 
-    it("hides the amounts but still says whether the month fits", async () => {
+    it("always shows its own cost, but hides the project's limit", async () => {
       const { owner, project } = await setup();
       await updateInstanceSettings(owner.id, {
         "spend.ownersSeeAmounts": false,
@@ -657,19 +657,90 @@ describeIntegration("AI visibility (RANKH-110)", () => {
         1,
       );
       expect(preview.perRun).toMatchObject({
-        expectedUsd: null,
-        maxUsd: null,
-        amountsVisible: false,
+        expectedUsd: 3 * PRICE,
+        maxUsd: 3 * PRICE,
+        amountsVisible: true,
       });
-      expect(preview.perMonth).toMatchObject({
-        expectedUsd: null,
-        maxUsd: null,
-      });
+      expect(preview.perMonth.maxUsd).toBeCloseTo(3 * PRICE * 6, 8);
+      expect(preview.perMonth.amountsVisible).toBe(true);
       expect(preview.projectMonth).toEqual({
         limited: null,
         freeUsd: null,
         fits: false,
       });
+
+      const view = await getAiVisibilitySettings(owner.id, project.cuid);
+      expect(view.maxEstimate.maxUsd).toBeCloseTo(10 * 3 * PRICE * 6, 8);
+      expect(view.estimate.amountsVisible).toBe(true);
+    });
+
+    it("asks for the amount even while amounts are hidden elsewhere", async () => {
+      const { owner, project } = await setup();
+      await updateInstanceSettings(owner.id, {
+        "spend.ownersSeeAmounts": false,
+      });
+      const save = (consent: { maxCostUsd?: number; confirmed?: boolean }) =>
+        saveAiVisibilitySettings(owner.id, project.cuid, {
+          ...SETTINGS,
+          maxCostUsd: undefined,
+          confirmed: undefined,
+          ...consent,
+        });
+      const add = (consent: { maxCostUsd?: number; confirmed?: boolean }) =>
+        createAiVisibilityQuestion(owner.id, project.cuid, {
+          text: "Wo gibt es guten Kaffee?",
+          ...consent,
+        });
+
+      // Switching on: `confirmed` alone is not enough, the error names the amount.
+      await expect(save({ confirmed: true })).rejects.toMatchObject({
+        statusCode: 400,
+        data: { code: "confirm_required", maxUsd: 0 },
+      });
+      await save({ maxCostUsd: 0 });
+
+      const oneQuestion = 3 * PRICE * 6;
+      await expect(add({ confirmed: true })).rejects.toMatchObject({
+        statusCode: 400,
+        data: { code: "confirm_required" },
+      });
+      const missing = await add({}).catch((error) => error);
+      expect(missing.data.maxUsd).toBeCloseTo(oneQuestion, 8);
+      const tooLow = await add({ maxCostUsd: oneQuestion / 2 }).catch(
+        (error) => error,
+      );
+      expect(tooLow).toMatchObject({
+        statusCode: 422,
+        data: { code: "cost_above_max" },
+      });
+      expect(tooLow.data.maxUsd).toBeCloseTo(oneQuestion, 8);
+      await expect(add({ maxCostUsd: oneQuestion })).resolves.toMatchObject({
+        state: "active",
+      });
+    });
+
+    it("words a limit refusal without amounts while they are hidden", async () => {
+      const { owner, project } = await setup();
+      await updateInstanceSettings(owner.id, {
+        "spend.ownersSeeAmounts": false,
+      });
+      await createAiVisibilityQuestion(owner.id, project.cuid, {
+        text: "Wo gibt es guten Kaffee?",
+      });
+      await projectSpendLimitRepo.upsert(project.id, 0.001, owner.id);
+      const refusal = await saveAiVisibilitySettings(
+        owner.id,
+        project.cuid,
+        SETTINGS,
+      ).catch((error) => error);
+      expect(refusal).toMatchObject({
+        statusCode: 402,
+        data: { code: "spend_limit_reached", scope: "project_month" },
+      });
+      expect(refusal.data).not.toHaveProperty("limitUsd");
+      expect(refusal.data).not.toHaveProperty("committedUsd");
+      expect(refusal.data).not.toHaveProperty("requestedUsd");
+      expect(refusal.message).not.toMatch(/USD/);
     });
 
     it("names what is left of the project's monthly limit", async () => {

@@ -12,10 +12,7 @@ import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
 import { isSystemContext } from "#server/services/context";
 import { checkSpend } from "#server/services/spend/check";
 import { isSpendLimitReachedError } from "#server/services/spend/errors";
-import {
-  hideEstimate,
-  hidingAmounts,
-} from "#server/services/spend/owner-amounts";
+import { hideEstimate } from "#server/services/spend/owner-amounts";
 import { getProjectSpend } from "#server/services/spend/project-spend";
 import type {
   AiVisibilityCostConsent,
@@ -37,7 +34,7 @@ import {
   DEFAULT_SERP_LOCATION_CODE,
 } from "~~/shared/utils/serp-tracking-defaults";
 
-import { requireCostConsent } from "./consent";
+import { AI_VISIBILITY_OWN_COST_VISIBLE, requireCostConsent } from "./consent";
 import { listEnabledAiEngines } from "./engines/enabled";
 import { enqueueAiVisibilityRun } from "./enqueue";
 import { estimateFor, spendContextOf } from "./estimate";
@@ -72,7 +69,7 @@ async function view(
   row: AiVisibilitySettingsRow | undefined,
 ): Promise<AiVisibilitySettingsViewDto> {
   const activeQuestions = await questionRepo.countActive(projectId);
-  const visible = await amountsVisibleTo(actor);
+  const visible = AI_VISIBILITY_OWN_COST_VISIBLE;
   const engines = await listEnabledAiEngines();
   return {
     settings: toDto(row),
@@ -138,10 +135,11 @@ async function costPreview(
     activeQuestions,
     engines: engines.map((engine) => engine.key),
     perRun: hideEstimate(
+      // This feature's own cost is always shown; the project's limit is not.
       aiVisibilityRunEstimate({ activeQuestions, engines }),
-      visible,
+      AI_VISIBILITY_OWN_COST_VISIBLE,
     ),
-    perMonth: hideEstimate(perMonth, visible),
+    perMonth: hideEstimate(perMonth, AI_VISIBILITY_OWN_COST_VISIBLE),
     projectMonth: {
       limited: spend ? limit !== null : null,
       freeUsd:
@@ -234,17 +232,16 @@ export async function saveAiVisibilitySettings(
       await listEnabledAiEngines(),
     );
     const ceiling = await requireCostConsent(
-      actor,
       input,
       estimate,
       "The monthly cost must be confirmed before this is switched on",
     );
-    await hidingAmounts(actor, () =>
-      checkSpend(spendContextOf(actor, project), estimate, {
-        maxCostUsd: ceiling,
-        class: "scheduled",
-      }),
-    );
+    // No `hidingAmounts`: a `cost_above_max` names this feature's own cost,
+    // which is always shown. A limit refusal comes worded by the spend guard.
+    await checkSpend(spendContextOf(actor, project), estimate, {
+      maxCostUsd: ceiling,
+      class: "scheduled",
+    });
   }
 
   const row = await settingsRepo.upsert({
