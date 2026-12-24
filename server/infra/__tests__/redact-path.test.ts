@@ -71,6 +71,25 @@ describe("redactError", () => {
     expect(safe).toBeInstanceOf(Error);
   });
 
+  it("keeps the stack, redacted", () => {
+    class QueryError extends Error {
+      constructor(message: string) {
+        super(message);
+        Error.captureStackTrace(this, QueryError);
+      }
+    }
+    for (const original of [
+      new Error(`Page not found: /invite/${TOKEN}`),
+      new QueryError(`Page not found: /invite/${TOKEN}`),
+      nuxt404(`/invite/${TOKEN}/x`),
+    ]) {
+      const safe = redactError(original) as Error;
+      expect(safe.stack).toMatch(/\n\s+at /);
+      expect(safe.stack).toContain("/invite/[token]");
+      expect(safe.stack).not.toContain(TOKEN);
+    }
+  });
+
   it("leaves the original error alone", () => {
     const original = nuxt404(`/invite/${TOKEN}/x`);
     redactError(original);

@@ -3,6 +3,7 @@ import type * as SentryNode from "@sentry/node";
 import { getEnv } from "./env";
 import { componentLogger, scrubApiKeys, scrubMessage } from "./logger";
 import { redactPath } from "./redact-path";
+import { scrubAccountData } from "./scrub-account-data";
 
 /**
  * Error tracking, pointed at a self-hosted GlitchTip.
@@ -108,13 +109,23 @@ function scrubValue(value: unknown, depth = 0): unknown {
  * loosely so this module still type-checks with the SDK unloaded.
  *
  * Request bodies are dropped, not scrubbed: they arrive as one string and
- * carry invitation tokens, passwords and customer URLs.
+ * carry invitation tokens, passwords and customer URLs. So are the event's
+ * `user` and the request's cookies. Account data (e-mail addresses, names,
+ * user ids, the values a database error quotes) is removed everywhere else;
+ * see scrub-account-data.ts.
  */
 export function scrubEvent<T>(event: T): T {
-  const scrubbed = scrubValue(event);
-  const request = (scrubbed as { request?: { data?: unknown } } | null)
-    ?.request;
-  if (request) delete request.data;
+  const scrubbed = scrubAccountData(scrubValue(event)) as {
+    user?: unknown;
+    request?: { data?: unknown; cookies?: unknown };
+  } | null;
+  if (scrubbed && typeof scrubbed === "object") {
+    delete scrubbed.user;
+    if (scrubbed.request) {
+      delete scrubbed.request.data;
+      delete scrubbed.request.cookies;
+    }
+  }
   return scrubbed as T;
 }
 
