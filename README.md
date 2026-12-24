@@ -86,7 +86,7 @@ Never commit real values. `.gitignore` excludes `.env` and `.env.*` except `.env
 
 ## Operations
 
-**Processes.** The image's default command runs migrations and then the app: `pnpm run db:migrate && exec node .output/server/index.mjs` (`Dockerfile`). The worker is a second container from the same image with the command `node .output/server/workers/index.mjs` (built by `pnpm build`, which also runs `pnpm build:worker`).
+**Processes.** The image's default command runs migrations and then the app: `node_modules/.bin/tsx server/db/migrate.ts && exec node .output/server/index.mjs` (`Dockerfile`). The image has no pnpm, so starting a container downloads nothing. The worker is a second container from the same image with the command `node .output/server/workers/index.mjs` (built by `pnpm build`, which also runs `pnpm build:worker`).
 
 **Schedules.** The worker registers these cron jobs in `server/workers/lib/cron-scheduler.ts`. The expressions use the time zone of the worker process; the code comments assume UTC.
 
