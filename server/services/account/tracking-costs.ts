@@ -126,6 +126,7 @@ export async function getAccountCostOverview(
             : Math.round((month.spentUsd / month.limit.limitUsd) * 100),
         reached: month.reached,
         reachedScope: month.reachedScope,
+        accountTooSmall: month.accountTooSmall,
         endsOn: month.endsOn,
       },
     })),

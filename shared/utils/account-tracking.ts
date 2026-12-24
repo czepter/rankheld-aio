@@ -68,6 +68,8 @@ export type AccountProjectCost = {
     reached: boolean;
     /** The limit that is reached, the project's own first. */
     reachedScope: SpendScope | null;
+    /** The reached account cap is too small for any task and nothing was used. */
+    accountTooSmall: boolean;
     /** When a reached limit ends by waiting, `YYYY-MM-DD`. */
     endsOn: string | null;
   };

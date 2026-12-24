@@ -60,6 +60,13 @@ export type ProjectSpend = {
    * is free again, or null when waiting does not help. No amounts.
    */
   accountFreeUsedUp: { resumesOn: string | null } | null;
+  /**
+   * The reached limit is the owner's cap, and it is too small for any task, so
+   * "used up" would be the wrong word. For the owner only while nothing was
+   * used this month; for a member it follows the cap's size alone and so says
+   * nothing about the owner's spending.
+   */
+  accountTooSmall: boolean;
   /** What was left out this month because of a limit. */
   skips: { feature: string; scope: SpendScope; units: number; since: string }[];
 };

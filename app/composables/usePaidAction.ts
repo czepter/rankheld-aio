@@ -56,8 +56,16 @@ export type LimitNotice =
     }
   | { kind: "instanceDay" }
   | { kind: "instanceMonth" }
-  /** The owner's monthly cap. Without `reached`, planned rankings go on. */
-  | { kind: "accountMonth"; reached: boolean; resumesOn: string | null }
+  /**
+   * The owner's monthly cap. Without `reached`, planned rankings go on.
+   * `tooSmall`: no task fits even an empty month, "used up" would be wrong.
+   */
+  | {
+      kind: "accountMonth";
+      reached: boolean;
+      resumesOn: string | null;
+      tooSmall?: boolean;
+    }
   /**
    * The account's limit is too small for this request: a new month would be no
    * different. Also a member reads this, so it names no account.
@@ -147,6 +155,7 @@ function standingNotice(spend: ProjectSpend | null): LimitNotice | null {
         kind: "accountMonth",
         reached: true,
         resumesOn: spend.limitEndsOn,
+        tooSmall: spend.accountTooSmall,
       };
     }
     return monthNotice(spend);

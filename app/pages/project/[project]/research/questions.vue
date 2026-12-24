@@ -162,6 +162,7 @@ const limitNotice = computed(() =>
     : {
         title: t("research.shared.limit.title"),
         text: t("research.shared.limit.text"),
+        help: false,
       },
 );
 
@@ -375,7 +376,9 @@ const sourceLine = (source: NonNullable<PaaLookupQuestion["source"]>) =>
         tone="bad"
         :title="limitNotice.title"
         :text="limitNotice.text"
-      />
+      >
+        <AppAiVisibilityLimitHelp v-if="limitNotice.help" />
+      </ResearchNotice>
       <ResearchNotice
         v-if="outcome === 'limit'"
         tone="bad"

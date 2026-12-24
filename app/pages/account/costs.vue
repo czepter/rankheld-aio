@@ -35,7 +35,11 @@ function limitText({ name, month }: AccountProjectCost) {
   if (month.reachedScope === "instance_day") return t("cost.paused.day");
   if (month.reachedScope === "instance_month") return t("cost.paused.month");
   if (month.reachedScope === "account_month") {
-    return t("cost.limit.accountReachedTitle");
+    return t(
+      month.accountTooSmall
+        ? "cost.limit.tooSmallTitle"
+        : "cost.limit.accountReachedTitle",
+    );
   }
   return month.limitUsd === null
     ? t("account.costs.limitReachedHidden", { name })
@@ -43,14 +47,14 @@ function limitText({ name, month }: AccountProjectCost) {
 }
 
 function reachedText(project: AccountProjectCost) {
-  const { endsOn, reachedScope } = project.month;
+  const { endsOn, reachedScope, accountTooSmall } = project.month;
   return [
     limitText(project),
     endsOn
       ? t("account.costs.resume", {
           date: formatUtcDay(endsOn, locale.value),
         })
-      : reachedScope === "account_month"
+      : reachedScope === "account_month" && !accountTooSmall
         ? t("cost.limit.accountHelp")
         : "",
   ]
@@ -58,8 +62,21 @@ function reachedText(project: AccountProjectCost) {
     .join(" ");
 }
 
-/* An instance limit reads the same for every project, so it shows once. */
-const notices = computed(() => [...new Set(reached.value.map(reachedText))]);
+/* An instance limit reads the same for every project, so it shows once. A cap
+   too small for any task also says whom to ask for more. */
+const notices = computed(() => [
+  ...new Map(
+    reached.value.map((project) => [
+      reachedText(project),
+      {
+        text: reachedText(project),
+        help:
+          project.month.reachedScope === "account_month" &&
+          project.month.accountTooSmall,
+      },
+    ]),
+  ).values(),
+]);
 
 /** Without visible amounts the bar alone does not say whose limit it is. */
 const limitName = ({ month }: AccountProjectCost) => {
@@ -153,7 +170,7 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
                       :data-account-limit="
                         project.month.freeLimit === 'account' ? '' : undefined
                       "
-                      class="text-fg-3"
+                      class="text-fg-2"
                     >
                       {{
                         project.month.freeLimit === "account"
@@ -270,7 +287,7 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
 
         <div
           v-for="notice in notices"
-          :key="notice"
+          :key="notice.text"
           role="alert"
           class="flex items-start gap-2.5 rounded-md bg-amber-bg px-3.5 py-3 text-[13.5px] text-fg-2"
         >
@@ -279,7 +296,12 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
             class="mt-0.5 size-4 shrink-0 text-amber"
             aria-hidden="true"
           />
-          {{ notice }}
+          <div>
+            {{ notice.text }}
+            <div v-if="notice.help" class="mt-2">
+              <AppAiVisibilityLimitHelp />
+            </div>
+          </div>
         </div>
       </template>
     </div>

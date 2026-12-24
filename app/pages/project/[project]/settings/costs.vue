@@ -58,7 +58,7 @@ const featureLabel = (feature: string) => {
   return label === key ? feature : label;
 };
 
-type Notice = { title: string; text: string };
+type Notice = { title: string; text: string; help?: boolean };
 
 const reached = computed<Notice | null>(() => {
   const now = spend.value;
@@ -75,6 +75,9 @@ const reached = computed<Notice | null>(() => {
     return { title: t("cost.limit.instanceTitle"), text: resume };
   }
   if (now.scope === "account_month") {
+    if (now.accountTooSmall) {
+      return { title: t("cost.limit.tooSmallTitle"), text: "", help: true };
+    }
     return {
       title: t("cost.limit.accountReachedTitle"),
       text: resume || t("cost.limit.accountHelp"),
@@ -179,6 +182,9 @@ const TD = "border-t border-line-soft px-2 py-3 text-sm text-fg";
         <span>
           <b class="font-medium text-fg">{{ reached.title }}</b>
           {{ reached.text }}
+          <span v-if="reached.help" class="mt-2 block">
+            <AppAiVisibilityLimitHelp />
+          </span>
         </span>
       </div>
       <div
