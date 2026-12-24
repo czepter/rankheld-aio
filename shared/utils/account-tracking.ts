@@ -58,6 +58,11 @@ export type AccountProjectCost = {
     /** `null`: no limit, or amounts hidden. */
     limitUsd: number | null;
     limitSource: "own" | "default" | "none";
+    /**
+     * Which limit leaves less room for requests that are not planned rankings:
+     * the project's or the account's cap. `null` without either.
+     */
+    freeLimit: "project" | "account" | null;
     /** Spent share of the limit in percent; `null` without a limit. */
     limitUsedPercent: number | null;
     reached: boolean;

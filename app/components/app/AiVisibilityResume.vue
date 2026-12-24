@@ -22,7 +22,7 @@ const emit = defineEmits<{ resumed: [question: AiVisibilityQuestionDto] }>();
 const { t, locale } = useI18n();
 const full = computed(() => props.activeNow >= props.maxActive);
 
-const { paid, rows, fits, confirmText } = useOneMoreQuestion({
+const { paid, rows, fits, blockedText, confirmText } = useOneMoreQuestion({
   projectId: props.projectId,
   activeNow: () => props.activeNow,
   nextCheck: () => formatLongDay(nextRunDay(new Date()), locale.value),
@@ -82,6 +82,7 @@ const { paid, rows, fits, confirmText } = useOneMoreQuestion({
             <b class="font-medium text-fg">{{
               t("aiVisibility.limit.shortTitle")
             }}</b>
+            {{ blockedText }}
             {{ t("aiVisibility.limit.nothingResumed") }}
           </p>
           <AppAiVisibilityLimitHelp />

@@ -12,6 +12,8 @@ const props = defineProps<{
   engines: string[];
   /** Of those, the ones waiting for the cost confirmation. */
   pending?: string[];
+  /** The weekly check is switched off: nothing has a next run. */
+  off?: boolean;
   nextRun: string;
   /** The week of the latest run; an older result says from when it is. */
   latestPeriod: string | null;
@@ -114,6 +116,7 @@ const canWrite = computed(() => can("project.write"));
               :next-run="nextRun"
               :as-of="asOf(row, engine)"
               :waiting="pending?.includes(engine)"
+              :idle="off || row.question.state === 'paused'"
             />
           </td>
           <td

@@ -42,11 +42,8 @@ const limit = computed(() => spend.value?.monthLimitUsd ?? null);
 const calls = computed(() =>
   (spend.value?.features ?? []).reduce((sum, row) => sum + row.calls, 0),
 );
-const free = computed(() =>
-  spent.value === null || limit.value === null
-    ? null
-    : Math.max(0, limit.value - spent.value),
-);
+/* The server weighs the project's limit against the owner's account cap. */
+const free = computed(() => spend.value?.monthFreeUsd ?? null);
 const share = computed(() => {
   if (spent.value === null || limit.value === null) return null;
   return limit.value > 0
@@ -123,13 +120,17 @@ function scopeText(skip: ProjectSpend["skips"][number]) {
     : units(skip.units);
 }
 
-/* Only in a project of one's own: a member never sees the owner's cap, and
-   the overview lists only the signed-in user's projects. */
-const accountLimitApplies = computed(() => {
-  const own = overview.value?.projects.find(
-    (project) => project.cuid === projectId,
-  );
-  return own?.month.limitSource === "none" && !!overview.value?.accountSpend;
+/* Which limit counts. With amounts hidden the project's own is named, as no
+   figure shows it. The server never tells a member about the owner's cap. */
+const limitNote = computed(() => {
+  const now = spend.value;
+  if (now?.freeLimit === "account") {
+    return t("account.costs.accountLimitApplies");
+  }
+  if (now?.freeLimit !== "project" || limit.value !== null) return null;
+  return now.limitSource === "own"
+    ? t("cost.project.ownLimit")
+    : t("cost.project.defaultLimit");
 });
 
 const budget = computed(() =>
@@ -226,10 +227,10 @@ const TD = "border-t border-line-soft px-2 py-3 text-sm text-fg";
             units(calls)
           }}</span>
           <span
-            v-if="accountLimitApplies"
-            data-account-limit
+            v-if="limitNote"
+            :data-account-limit="spend.freeLimit === 'account' ? '' : undefined"
             class="text-[15px] text-fg-2"
-            >{{ t("account.costs.accountLimitApplies") }}</span
+            >{{ limitNote }}</span
           >
         </div>
 

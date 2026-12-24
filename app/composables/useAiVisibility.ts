@@ -8,6 +8,7 @@ import {
   type PaidEstimate,
 } from "~/composables/usePaidAction";
 import type { AiVisibilityCostPreviewDto } from "~~/shared/types/ai-visibility";
+import type { SpendScope } from "~~/shared/types/spend";
 
 /** The API of one project's AI visibility. */
 export const aiVisibilityApi = (projectId: string) =>
@@ -69,6 +70,16 @@ export function monthEstimate(
   const { expectedUsd, maxUsd, units, pricesAsOf } = preview.perMonth;
   if (typeof maxUsd !== "number") throw new AiVisibilityPriceMissing();
   return { expectedUsd, maxUsd, units, pricesAsOf: pricesAsOf ?? null };
+}
+
+/**
+ * The sentence naming the limit that refuses a month of checks, for the two
+ * limits of the project's own side; null for any other.
+ */
+export function blockedByKey(scope: SpendScope | null | undefined) {
+  if (scope === "project_month") return "aiVisibility.limit.blockedProject";
+  if (scope === "account_month") return "aiVisibility.limit.blockedAccount";
+  return null;
 }
 
 /** The server's `data.code` of a failed `$fetch`, if any. */
@@ -185,6 +196,10 @@ export function useOneMoreQuestion<I, R>(options: {
   });
 
   const fits = computed(() => quote.value?.after.projectMonth.fits !== false);
+  const blockedText = computed(() => {
+    const key = blockedByKey(quote.value?.after.projectMonth.blockedBy);
+    return key ? t(key) : null;
+  });
 
   /**
    * "Für höchstens 0,03 $ im Monat hinzufügen", or without amounts the verb.
@@ -196,5 +211,5 @@ export function useOneMoreQuestion<I, R>(options: {
     return price ? month(price) : verbPaid;
   };
 
-  return { paid, rows, fits, confirmText };
+  return { paid, rows, fits, blockedText, confirmText };
 }

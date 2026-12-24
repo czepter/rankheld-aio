@@ -3981,6 +3981,7 @@ export default {
       verbPaid: "Kostenpflichtig bestätigen",
     },
     runs: {
+      last: "Letzter Lauf {last}",
       lastAndNext: "Letzter Lauf {last}, nächster {next}",
       next: "Nächster Lauf {next}",
       off: "Die wöchentliche Prüfung ist ausgeschaltet.",
@@ -4085,7 +4086,8 @@ export default {
       },
       engineFailedTitle: "{engine} war beim Lauf am {date} nicht erreichbar",
       engineFailedText:
-        "Ob du dort genannt wirst, ist für diesen Lauf unbekannt. Der nächste Versuch läuft am {next}.",
+        "Ob du dort genannt wirst, ist für diesen Lauf unbekannt.",
+      engineNextTry: "Der nächste Versuch läuft am {next}.",
       changeLimit: "Ausgabenlimit ändern",
       askAdmin:
         "Nur ein Rankheld-Admin kann das Ausgabenlimit ändern. Wende dich an ihn, wenn du mehr brauchst.",
@@ -4110,6 +4112,9 @@ export default {
     },
     limit: {
       free: "Frei im Ausgabenlimit des Projekts",
+      freeAccount: "Frei im Kontolimit",
+      blockedProject: "Es gilt das Ausgabenlimit des Projekts.",
+      blockedAccount: "Es gilt dein Kontolimit.",
       shortTitle: "Das Ausgabenlimit reicht nicht.",
       shortText: "Es ist noch nichts eingeschaltet und nichts berechnet.",
       nothingConfirmed: "Es wurde nichts bestätigt und nichts berechnet.",
@@ -4257,6 +4262,8 @@ export default {
       heading: "Kosten",
       of: "von {limit}",
       free: "{amount} frei",
+      ownLimit: "Eigenes Projektlimit",
+      defaultLimit: "Standardlimit",
       feature: "Funktion",
       calls: "Abrufe",
       reached: "Monatslimit erreicht.",
@@ -4332,6 +4339,7 @@ export default {
       confirm: "Bestätigen",
     },
     limit: {
+      tooSmallTitle: "Das Ausgabenlimit reicht nicht.",
       monthTitle: "Monatslimit erreicht.",
       monthSpent: "Dieses Projekt hat {spent} von {limit} ausgegeben.",
       blockedUntil: "Neue Aufträge sind bis {date} gesperrt.",
