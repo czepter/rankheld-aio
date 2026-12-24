@@ -56,11 +56,12 @@ const door = vi.hoisted(() => ({
 
 class DoorReached extends Error {}
 
+const outcomeOf = (error: unknown) =>
+  String((error as { statusCode?: number }).statusCode ?? "error");
+
 vi.mock("#server/services/projects/access", async (importOriginal) => {
   const real =
     await importOriginal<typeof import("#server/services/projects/access")>();
-  const outcomeOf = (error: unknown) =>
-    String((error as { statusCode?: number }).statusCode ?? "error");
   return {
     ...real,
     requireProjectAccess: async (
@@ -107,29 +108,37 @@ vi.mock("#server/services/projects/access", async (importOriginal) => {
         throw error;
       }
     },
+  };
+});
+
+vi.mock("#server/utils/project-access-event", async (importOriginal) => {
+  const real =
+    await importOriginal<typeof import("#server/utils/project-access-event")>();
+  return {
     requireProjectAccessForEvent: async (
       ...args: Parameters<typeof real.requireProjectAccessForEvent>
     ) => {
       const capability = args[1];
+      const before = door.calls.length;
       try {
+        // Ends in the wrapped requireProjectAccess above, so a granted call
+        // leaves here as DoorReached.
         await real.requireProjectAccessForEvent(...args);
       } catch (error) {
+        // One answer, under this door's name, not the inner one's as well.
+        door.calls.splice(before);
         // 401 is the session, not the project: not a door answer.
         if ((error as { statusCode?: number }).statusCode !== 401) {
           door.calls.push({
             door: "requireProjectAccessForEvent",
             capability,
-            outcome: outcomeOf(error),
+            outcome:
+              error instanceof DoorReached ? "granted" : outcomeOf(error),
           });
         }
         throw error;
       }
-      door.calls.push({
-        door: "requireProjectAccessForEvent",
-        capability,
-        outcome: "granted",
-      });
-      throw new DoorReached();
+      throw new Error("requireProjectAccess was not reached");
     },
   };
 });

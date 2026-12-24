@@ -1,14 +1,15 @@
-import type { H3Event } from "h3";
-
 import * as projectRepo from "#server/repositories/project.repo";
 import * as unsafeProjectRepo from "#server/repositories/project-unsafe.repo";
 import { roleHasCapability } from "~~/shared/utils/project-capabilities";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { auth } from "#server/utils/auth";
 
 import type { Capability } from "~~/shared/utils/project-capabilities";
 import type { Actor, SystemContext } from "#server/services/context";
+
+// Keep this module free of h3 and of #server/utils/auth: the worker bundles it,
+// and better-auth refuses to start without BETTER_AUTH_SECRET, which the worker
+// does not get. The HTTP form is server/utils/project-access-event.ts.
 
 /**
  * The single door into a project for project-scoped services (RANKH-81).
@@ -94,41 +95,4 @@ export async function findProjectByIdAsSystem(
   projectId: number,
 ): Promise<projectRepo.ProjectRow | null> {
   return unsafeProjectRepo.findByIdUnsafeNoOwnershipCheck(projectId);
-}
-
-/**
- * Event-based access resolution for API adapters: session + router param +
- * `requireProjectAccess`'s decision in one call, for the few routes that
- * resolve the project themselves.
- *
- * Deliberately raises bare `createError({ statusCode })` (no message, no
- * `ServiceError`): this preserves the exact 401/404 response shape the four
- * call sites (groups/index.get, groups/suggestions.get, page-groups/index.get,
- * page-groups/[groupId].get) already characterize. A missing capability is
- * a 403 with the same `forbidden_role` code as everywhere else. It is the one
- * function in this file that takes an `H3Event` rather than an
- * already-extracted userId/cuid — kept that way so the call sites don't have
- * to duplicate the session + router-param extraction.
- */
-export async function requireProjectAccessForEvent(
-  event: H3Event,
-  capability: Capability,
-): Promise<{ project: projectRepo.ProjectRow; userId: string }> {
-  const session = await auth.api.getSession({ headers: event.headers });
-  if (!session?.user?.id) throw createError({ statusCode: 401 });
-
-  const cuid = getRouterParam(event, "cuid");
-  if (!cuid) throw createError({ statusCode: 404 });
-
-  const access = await projectRepo.findAccessByCuid(cuid, session.user.id);
-  if (!access) throw createError({ statusCode: 404 });
-  if (!roleHasCapability(access.role, capability)) {
-    throw createError({
-      statusCode: 403,
-      statusMessage: "Forbidden",
-      data: { code: "forbidden_role", capability },
-    });
-  }
-
-  return { project: access.project, userId: session.user.id };
 }
