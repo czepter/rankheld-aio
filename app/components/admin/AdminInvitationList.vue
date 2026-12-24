@@ -109,7 +109,15 @@ function returnFocus(event: Event) {
               {{ t(`admin.invitations.status.${invitation.status}`) }}
             </span>
           </p>
-          <p class="mt-1 text-[13px] text-fg-2">{{ limits(invitation) }}</p>
+          <p class="mt-1 text-[13px] text-fg-2">
+            {{ limits(invitation) }}
+            <template v-if="invitation.serpDepth !== null">
+              ·
+              {{
+                t("admin.invitations.depth", { depth: invitation.serpDepth })
+              }}
+            </template>
+          </p>
           <p class="text-[13px] text-fg-2">
             {{
               t("admin.invitations.created", {
