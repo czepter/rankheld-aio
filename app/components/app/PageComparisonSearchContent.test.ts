@@ -4,12 +4,7 @@ import { comparisonOf, pageOf } from "../../test/page-comparison-fixture";
 import { renderPart } from "../../test/page-comparison-render";
 
 const cmp = comparisonOf([
-  pageOf(0, {
-    signals: {
-      content: { mainWordCount: 420 },
-      search: { title: "Mein Title", titleLength: 10 },
-    },
-  }),
+  pageOf(0, { signals: { content: { mainWordCount: 420 }, search: { title: "Mein Title", titleLength: 10 } } }),
   pageOf(1, { signals: { content: { mainWordCount: 1840 } } }),
 ]);
 
@@ -29,8 +24,6 @@ describe("PageComparisonContent", () => {
     expect(html).toContain('id="inhalt"');
     expect(html).toContain("1.840");
     expect(html).toContain("Bilder ohne Alt-Text");
-    expect(html).toContain(
-      "md:grid-cols-[minmax(0,1.1fr)_repeat(2,minmax(0,1fr))]",
-    );
+    expect(html).toContain("md:grid-cols-[minmax(0,1.1fr)_repeat(2,minmax(0,1fr))]");
   });
 });

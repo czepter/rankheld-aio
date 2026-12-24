@@ -67,8 +67,12 @@ const drafts = ref<Draft[]>(
       }))
     : [{ id: ++nextId, text: "" }],
 );
-/* Questions of the draft that were created and then taken out again. */
+/*
+ * Questions taken out of the draft. Those that existed when the setup opened
+ * keep their answers and are paused; only questions created here are deleted.
+ */
 const dropped = ref<string[]>([]);
+const existing = new Set(props.questions.map((item) => item.cuid));
 
 const brandName = ref(props.view.settings.brandName);
 const variants = ref(props.view.settings.brandVariants.join(", "));
@@ -146,12 +150,18 @@ const settingsBody = (enabled: boolean) => ({
 });
 
 async function saveQuestions() {
-  for (const cuid of dropped.value) {
-    await $fetch(`${api}/questions/${encodeURIComponent(cuid)}`, {
-      method: "DELETE",
-    }).catch(() => {});
+  /* A failure stops switching on; what is left stays for the next try. */
+  while (dropped.value.length) {
+    const cuid = dropped.value[0]!;
+    const url = `${api}/questions/${encodeURIComponent(cuid)}`;
+    await $fetch(
+      url,
+      existing.has(cuid)
+        ? { method: "PATCH", body: { state: "paused" } }
+        : { method: "DELETE" },
+    );
+    dropped.value.shift();
   }
-  dropped.value = [];
   for (const draft of drafts.value) {
     const text = draft.text.trim();
     if (!draft.cuid) {

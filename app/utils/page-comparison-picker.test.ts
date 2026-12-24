@@ -43,10 +43,7 @@ describe("initialSelection", () => {
   });
 
   it("falls back to the first own option", () => {
-    const none = {
-      ...candidates,
-      own: { ...candidates.own, defaultUrl: null },
-    };
+    const none = { ...candidates, own: { ...candidates.own, defaultUrl: null } };
     expect(initialSelection(none).ownUrl).toBe("https://me.de/a");
     expect(
       initialSelection({ ...none, own: { options: [], defaultUrl: null } })
@@ -170,11 +167,7 @@ describe("buildStartBody and startDisabledReason", () => {
     expect(buildStartBody({ ownUrl: "u", rivalUrls: [] })).toBeNull();
   });
 
-  const reason = (
-    over: Partial<ComparisonCandidatesDto> = {},
-    pending = false,
-    selection: { ownUrl: string | null; rivalUrls: string[] } = ready,
-  ) =>
+  const reason = (over: Partial<ComparisonCandidatesDto> = {}, pending = false, selection: { ownUrl: string | null; rivalUrls: string[] } = ready) =>
     startDisabledReason({
       selection,
       candidates: { ...candidates, ...over },

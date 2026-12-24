@@ -74,14 +74,21 @@ async function render({
   failSwitchOn = 0,
   engines,
   prices = "shown",
+  questions = [],
+  failRemove = 0,
 }: {
   fits?: boolean;
   failSwitchOn?: number;
   engines?: string[];
   prices?: PriceMode;
+  /** Questions that exist when the setup opens. */
+  questions?: { cuid: string; text: string }[];
+  /** How many pauses or deletes of a taken-out question fail. */
+  failRemove?: number;
 } = {}) {
   const calls: Call[] = [];
   let failuresLeft = failSwitchOn;
+  let removeFailuresLeft = failRemove;
   let created = 0;
   const fetch = vi.fn(
     async (
@@ -97,6 +104,13 @@ async function render({
       }
       if (url.endsWith("/spend")) return null;
       calls.push({ url, method: options.method ?? "GET", body: options.body });
+      const removing =
+        options.method === "DELETE" ||
+        (options.method === "PATCH" && options.body?.state === "paused");
+      if (removing && removeFailuresLeft > 0) {
+        removeFailuresLeft -= 1;
+        throw Object.assign(new Error("boom"), { statusCode: 500 });
+      }
       if (url.endsWith("/questions") && options.method === "POST") {
         created += 1;
         return {
@@ -160,7 +174,12 @@ async function render({
         ...settingsView({ enabled: false, brandName: "" }, 0),
         ...(engines ? { engines } : {}),
       },
-      questions: [],
+      questions: questions.map((item) => ({
+        ...item,
+        state: "active",
+        createdAt: "",
+        updatedAt: "",
+      })),
       domain: "beispiel-studio.de",
       onEnabled: (view: unknown) => enabled.push(view),
     }),
@@ -196,6 +215,16 @@ async function render({
     },
     async press(label: string) {
       click(root, label);
+      await wait();
+    },
+    async remove(row: number) {
+      const [button] = findAll(
+        root,
+        (node) =>
+          node.tag === "button" &&
+          node.props["aria-label"] === `Frage ${row} entfernen`,
+      );
+      (button!.props.onClick as () => void)();
       await wait();
     },
     async confirm() {
@@ -510,6 +539,80 @@ async function renderOneMore(
     },
   };
 }
+
+const OLD = [
+  { cuid: "old1", text: "Was kostet ein Hochzeitsfotograf in Thüringen?" },
+  { cuid: "old2", text: "Wo finde ich ein Studio für Familienfotos in Jena?" },
+];
+const removals = (calls: Call[]) =>
+  calls
+    .filter(
+      (call) =>
+        call.method === "DELETE" ||
+        (call.method === "PATCH" && call.body?.state === "paused"),
+    )
+    .map((call) => `${call.method} ${call.url.split("/").pop()}`);
+const switchedOn = (calls: Call[]) =>
+  calls.filter((call) => call.body?.enabled === true);
+
+describe("taking a question out of the setup", () => {
+  async function withOld(options: Parameters<typeof render>[0] = {}) {
+    const page = await render({ questions: OLD, ...options });
+    await page.type(page.field("input", "aiv-brand")[0]!, "Beispiel Studio");
+    return page;
+  }
+
+  it("pauses a question that existed before, and keeps its answers", async () => {
+    const page = await withOld();
+    await page.remove(1);
+    await page.press("Prüfung einschalten");
+    await page.confirm();
+
+    expect(removals(page.calls)).toEqual(["PATCH old1"]);
+    expect(page.calls.find((call) => call.url.endsWith("/old1"))!.body).toEqual(
+      { state: "paused" },
+    );
+    expect(page.enabled).toHaveLength(1);
+  });
+
+  it("deletes a question that was created in this setup", async () => {
+    const page = await filled({ failSwitchOn: 1 });
+    await page.press("Prüfung einschalten");
+    await page.confirm();
+    expect(page.enabled).toEqual([]);
+
+    await page.remove(1);
+    await page.type(
+      page.field("textarea")[0]!,
+      "Wo finde ich ein Studio für Familienfotos in Jena?",
+    );
+    await page.press("Erneut versuchen");
+    await page.confirm();
+
+    expect(removals(page.calls)).toEqual(["DELETE new1"]);
+    expect(page.enabled).toHaveLength(1);
+  });
+
+  it("does not switch on when pausing fails, and tries again next time", async () => {
+    const page = await withOld({ failRemove: 1 });
+    await page.remove(1);
+    await page.press("Prüfung einschalten");
+    await page.confirm();
+
+    expect(switchedOn(page.calls)).toEqual([]);
+    expect(page.enabled).toEqual([]);
+    expect(page.text()).toContain(
+      "Die Prüfung wurde nicht eingeschaltet. Es wurde nichts berechnet. Deine Eingaben sind noch da.",
+    );
+    expect(page.field("textarea")[0]!.props.value).toBe(OLD[1]!.text);
+
+    await page.press("Erneut versuchen");
+    await page.confirm();
+
+    expect(removals(page.calls)).toEqual(["PATCH old1", "PATCH old1"]);
+    expect(page.enabled).toHaveLength(1);
+  });
+});
 
 describe("resuming a question", () => {
   it("shows this question and all active ones, and sends the consent", async () => {

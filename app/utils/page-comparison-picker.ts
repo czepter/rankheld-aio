@@ -36,10 +36,7 @@ export function initialSelection(
   }
   const avoid = initial?.avoidOwnUrl;
   const ownUrl =
-    [
-      candidates.own.defaultUrl,
-      ...candidates.own.options.map((o) => o.url),
-    ].find(
+    [candidates.own.defaultUrl, ...candidates.own.options.map((o) => o.url)].find(
       (url): url is string =>
         typeof url === "string" && !(avoid && sameUrl(url, avoid)),
     ) ?? null;
@@ -119,14 +116,16 @@ export function buildStartBody(selection: PickerSelection): {
 }
 
 export type StartDisabledReason =
-  "noOwn" | "noRival" | "running" | "pending" | "dailyCap" | "queueBusy";
+  | "noOwn"
+  | "noRival"
+  | "running"
+  | "pending"
+  | "dailyCap"
+  | "queueBusy";
 
 export function startDisabledReason(input: {
   selection: PickerSelection;
-  candidates: Pick<
-    ComparisonCandidatesDto,
-    "dailyCap" | "queueBusy" | "running"
-  >;
+  candidates: Pick<ComparisonCandidatesDto, "dailyCap" | "queueBusy" | "running">;
   pending: boolean;
 }): StartDisabledReason | null {
   if (input.pending) return "pending";
@@ -146,7 +145,5 @@ export function initialOfListItem(
 ): PickerInitial | null {
   const own = item.pages.find((page) => page.slot === 0);
   const rivals = item.pages.filter((page) => page.slot !== 0);
-  return own
-    ? { ownUrl: own.url, rivalUrls: rivals.map((page) => page.url) }
-    : null;
+  return own ? { ownUrl: own.url, rivalUrls: rivals.map((page) => page.url) } : null;
 }

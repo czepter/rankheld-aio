@@ -16,12 +16,8 @@ const cmpOf = (
 ) =>
   comparisonOf(
     [
-      pageOf(0, {
-        signals: { headings: { h1: 1, h2: 3, h3: 0, outline: outline(n) } },
-      }),
-      pageOf(1, {
-        signals: { headings: { h1: 1, h2: 9, h3: 4, outline: outline(2) } },
-      }),
+      pageOf(0, { signals: { headings: { h1: 1, h2: 3, h3: 0, outline: outline(n) } } }),
+      pageOf(1, { signals: { headings: { h1: 1, h2: 9, h3: 4, outline: outline(2) } } }),
       ...(pages === 3 ? [pageOf(2, { signals: null })] : []),
     ],
     { missingSections: missing },
@@ -31,10 +27,7 @@ const render = (cmp: ReturnType<typeof cmpOf>) =>
   renderPart("PageComparisonHeadings", { cmp });
 /* The text a reader sees: no comments, no tags, one space. */
 const plain = (html: string) =>
-  html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ");
+  html.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 describe("PageComparisonHeadings", () => {
   it("draws the H1 to H3 rows and the section id", async () => {
@@ -75,11 +68,11 @@ describe("PageComparisonHeadings", () => {
   });
 
   it("uses the one-rival label when an entry has one slot", async () => {
-    const html = await render(cmpOf(2, [{ text: "Ablauf", rivalSlots: [1] }]));
-    expect(html).toContain("Abschnitte beim Wettbewerber, bei dir nicht");
-    const two = await render(
-      cmpOf(2, [{ text: "Ablauf", rivalSlots: [1] }], 2),
+    const html = await render(
+      cmpOf(2, [{ text: "Ablauf", rivalSlots: [1] }]),
     );
+    expect(html).toContain("Abschnitte beim Wettbewerber, bei dir nicht");
+    const two = await render(cmpOf(2, [{ text: "Ablauf", rivalSlots: [1] }], 2));
     expect(two).toContain("Abschnitte beim Wettbewerber, bei dir nicht");
   });
 

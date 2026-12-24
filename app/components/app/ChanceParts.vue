@@ -69,8 +69,7 @@ defineProps<{ parts: ScorePart[]; rankHeading: string }>();
           {{ part.measure }}
           <span v-if="part.change" :class="CHANGE_CLASS[part.change.tone]">{{
             part.change.text
-          }}</span
-          ><template v-if="part.rank">, {{ part.rank }}</template>
+          }}</span><template v-if="part.rank">, {{ part.rank }}</template>
         </p>
       </li>
     </ul>

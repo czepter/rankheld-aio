@@ -6,10 +6,7 @@ defineProps<{ id?: string; title: string; hint?: string }>();
 
 <template>
   <section class="mt-10">
-    <h2
-      :id="id"
-      class="mb-3.5 scroll-mt-[140px] text-[17px] font-medium text-fg"
-    >
+    <h2 :id="id" class="mb-3.5 scroll-mt-[140px] text-[17px] font-medium text-fg">
       {{ title }}
     </h2>
     <div class="rounded-xl bg-card px-[22px] py-1 shadow-card">

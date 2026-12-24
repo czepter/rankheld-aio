@@ -131,9 +131,9 @@ describe("issuesLastWeek", () => {
 
 describe("bingPagePath", () => {
   it("keeps path and query of an address", () => {
-    expect(
-      bingPagePath("https://www.beispiel-studio.de/preise?stand=2024"),
-    ).toBe("/preise?stand=2024");
+    expect(bingPagePath("https://www.beispiel-studio.de/preise?stand=2024")).toBe(
+      "/preise?stand=2024",
+    );
     expect(bingPagePath("https://www.beispiel-studio.de")).toBe("/");
   });
   it("leaves something that is not an address alone", () => {

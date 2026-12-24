@@ -39,7 +39,9 @@ const hasFeature = (flag: SerpFeatureFlag) =>
 /* What costs clicks above the list is always named, present or not. */
 const ALWAYS_NAMED: SerpFeatureFlag[] = ["ai_overview", "paid"];
 
-const presentFeatures = computed(() => SERP_FEATURE_FLAGS.filter(hasFeature));
+const presentFeatures = computed(() =>
+  SERP_FEATURE_FLAGS.filter(hasFeature),
+);
 const namedAbsentFeatures = computed(() =>
   ALWAYS_NAMED.filter((flag) => !hasFeature(flag)),
 );
