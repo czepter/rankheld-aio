@@ -466,7 +466,7 @@ export async function getVisibilityFigures(
         endDate,
         projectId,
       )
-      .then((found) => completeOwnPositions(found, positionDomain)),
+      .then((found) => completeOwnPositions(found, positionDomain, projectId)),
     serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
   ]);
   /* The day a carried row was measured on says where its items are. */
@@ -500,6 +500,7 @@ export async function getVisibilityFigures(
           serpKeywordId: row.serpKeywordId,
           date: row.measuredOn,
         })),
+        projectId,
       )
     ).map((row) => [
       `${row.serpKeywordId}|${row.date}`,
@@ -539,6 +540,7 @@ export async function getVisibilityFigures(
       serpKeywordId: row.serpKeywordId,
       date: row.measuredOn,
     })),
+    projectId,
   );
   const itemsByKeyword = new Map(
     serps.map((row) => [row.serpKeywordId, toItems(row.items)]),

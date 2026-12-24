@@ -45,6 +45,7 @@ import { processPageComparison } from "./processors/page-comparison";
 import { processIndexNowAutoSubmit } from "./processors/indexnow-auto-submit";
 import { processBacklinkArchive } from "./processors/backlink-archive";
 import { processDomainWatch } from "./processors/domain-watch";
+import { processAccountDelete } from "./processors/account-delete";
 import { MAX_RESUMES, maxConcurrentRuns } from "#server/services/audit/limits";
 import {
   scheduleDailyPageDiscovery,
@@ -68,6 +69,7 @@ import {
   scheduleDailySearchOpportunities,
   scheduleDailyBacklinkArchive,
   scheduleDailyDomainWatch,
+  scheduleAccountDeletionSweep,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -192,6 +194,7 @@ export async function startWorkers() {
     createWorker("backlink-archive", processBacklinkArchive, 2),
   );
   queueWorkers.push(createWorker("domain-watch", processDomainWatch, 2));
+  queueWorkers.push(createWorker("account-delete", processAccountDelete, 1));
 
   log.info({ workers: queueWorkers.length }, "queue processors registered");
 
@@ -240,6 +243,8 @@ export async function startWorkers() {
     cronJobs.push(backlinkArchiveCron);
     const domainWatchCron = await scheduleDailyDomainWatch();
     cronJobs.push(domainWatchCron);
+    const accountDeletionSweepCron = await scheduleAccountDeletionSweep();
+    cronJobs.push(accountDeletionSweepCron);
     log.info({ schedules: cronJobs.length }, "cron schedules registered");
   } catch (error) {
     log.error({ err: error }, "failed to set up cron schedules");

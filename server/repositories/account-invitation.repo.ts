@@ -20,6 +20,7 @@ export type NewAccountInvitation = Pick<
   | "note"
   | "weeklyMeasurements"
   | "monthlySpendUsd"
+  | "serpDepth"
   | "expiresAt"
   | "createdBy"
 >;
@@ -102,6 +103,7 @@ export async function redeem(
 ): Promise<{
   weeklyMeasurements: number;
   monthlySpendUsd: number;
+  serpDepth: number | null;
   createdBy: string | null;
 } | null> {
   const [row] = await db
@@ -118,6 +120,7 @@ export async function redeem(
     .returning({
       weeklyMeasurements: accountInvitations.weeklyMeasurements,
       monthlySpendUsd: accountInvitations.monthlySpendUsd,
+      serpDepth: accountInvitations.serpDepth,
       createdBy: accountInvitations.createdBy,
     });
   return row ?? null;

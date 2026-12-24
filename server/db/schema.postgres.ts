@@ -163,6 +163,33 @@ export const verification = pgTable("verification", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });
 
+/** Progress of deleting an account (RANKH-109); outlives the user row. */
+export const accountDeletions = pgTable("account_deletions", {
+  userId: text("user_id").primaryKey(),
+  email: text("email"),
+  name: text("name"),
+  requestedBy: text("requested_by"),
+  status: text("status", {
+    enum: ["pending", "running", "failed", "done"],
+  }).notNull(),
+  step: text("step"),
+  projectsTotal: integer("projects_total"),
+  projectsDeleted: integer("projects_deleted").notNull().default(0),
+  googleRevokeFailed: integer("google_revoke_failed").notNull().default(0),
+  googleRevoked: integer("google_revoked").notNull().default(0),
+  orphanUnitIds: jsonb("orphan_unit_ids").$type<number[]>(),
+  lastError: text("last_error"),
+  attempts: integer("attempts").notNull().default(0),
+  requestedAt: timestamp("requested_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+});
+
 export const workerTaskEvents = pgTable(
   "worker_task_events",
   {
@@ -4740,6 +4767,8 @@ export const accountQuotas = pgTable(
       scale: 2,
       mode: "number",
     }),
+    /** Organic positions per rank check (RANKH-106); null: the instance value. */
+    serpDepth: integer("serp_depth"),
     updatedBy: text("updated_by").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -4751,6 +4780,10 @@ export const accountQuotas = pgTable(
     weeklyMeasurementsCheck: check(
       "account_quotas_weekly_measurements_check",
       sql`${table.weeklyMeasurements} >= 0`,
+    ),
+    serpDepthCheck: check(
+      "account_quotas_serp_depth_check",
+      sql`${table.serpDepth} BETWEEN 10 AND 100 AND ${table.serpDepth} % 10 = 0`,
     ),
   }),
 );
@@ -4775,6 +4808,8 @@ export const accountInvitations = pgTable(
     })
       .notNull()
       .default(1),
+    /** Copied to the account on sign-up; null (older invitations): the instance value. */
+    serpDepth: integer("serp_depth"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
     usedAt: timestamp("used_at", { withTimezone: true }),
@@ -4795,6 +4830,10 @@ export const accountInvitations = pgTable(
     monthlySpendCheck: check(
       "account_invitations_monthly_spend_usd_check",
       sql`${table.monthlySpendUsd} >= 0`,
+    ),
+    serpDepthCheck: check(
+      "account_invitations_serp_depth_check",
+      sql`${table.serpDepth} BETWEEN 10 AND 100 AND ${table.serpDepth} % 10 = 0`,
     ),
   }),
 );

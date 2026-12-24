@@ -3,6 +3,27 @@ import { getQuery, sendRedirect } from "h3";
 import { completeGscOauth } from "#server/services/gsc/oauth-callback";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
+import { verifyOAuthState } from "#server/utils/gsc-oauth";
+
+/**
+ * Where a cancelled or failed Google sign-in lands. A state that verifies
+ * names the project the user was connecting, so the dashboard can offer to
+ * try again for it; any other state is ignored.
+ */
+function errorPath(error: string, state: unknown) {
+  const params = new URLSearchParams({ gsc: error });
+  if (typeof state === "string" && state) {
+    try {
+      const verified = verifyOAuthState(state);
+      params.set("project", verified.projectCuid);
+      if (verified.onboarding) params.set("onboarding", "1");
+      if (verified.returnTo) params.set("returnTo", verified.returnTo);
+    } catch {
+      // A forged or expired state carries no project.
+    }
+  }
+  return `/dashboard?${params.toString()}`;
+}
 
 function appRedirect(path: string) {
   const baseUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
@@ -17,10 +38,7 @@ export default defineEventHandler(async (event) => {
 
   const { code, state, error } = getQuery(event);
   if (typeof error === "string" && error) {
-    return sendRedirect(
-      event,
-      appRedirect(`/dashboard?gsc=${encodeURIComponent(error)}`),
-    );
+    return sendRedirect(event, appRedirect(errorPath(error, state)));
   }
   if (typeof code !== "string" || typeof state !== "string") {
     throw createError({

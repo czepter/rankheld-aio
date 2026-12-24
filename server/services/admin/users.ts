@@ -72,18 +72,3 @@ export async function updateUser(
   }
   return { ok: true };
 }
-
-export async function deleteUser(
-  id: string,
-  requestingUserId: string,
-): Promise<{ ok: true }> {
-  if (id === requestingUserId) {
-    throw new ServiceError(400, "Cannot delete yourself");
-  }
-
-  // FK cascades from session/account/MCP API keys on delete.
-  const rows = await userRepo.deleteById(id);
-  if (rows.length === 0) throw new ServiceError(404, "Not found");
-
-  return { ok: true };
-}

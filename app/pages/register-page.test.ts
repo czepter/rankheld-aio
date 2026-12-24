@@ -7,6 +7,8 @@ import { germanT } from "../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../test/load-sfc";
 import { findAll, mount, settle, textOf } from "../test/mount";
 import { uiKit } from "../test/ui-kit";
+import * as authError from "../utils/auth-error";
+import * as authSchemas from "../utils/auth-schemas";
 import { deriveName } from "../utils/derive-name";
 import * as registration from "../../shared/utils/registration";
 
@@ -75,6 +77,8 @@ async function open({
   const page = await loadSfc("app/pages/register.vue", {
     modules: {
       zod: { z },
+      "~/utils/auth-error": authError,
+      "~/utils/auth-schemas": authSchemas,
       "~/utils/derive-name": { deriveName },
       "~~/shared/utils/registration": registration,
     },
@@ -164,14 +168,14 @@ describe("/register", () => {
     expect(page.text()).not.toContain(TOKEN);
   });
 
-  it("keeps other errors as they were", async () => {
+  it("never shows the server's own text", async () => {
     const page = await open({
       hash: `#invite=${TOKEN}`,
       error: { code: "X", message: "Nope" },
     });
     await page.submit();
     expect(page.toast.error).toHaveBeenCalledWith(expect.any(String), {
-      description: "Nope",
+      description: germanT("auth.errors.generic"),
     });
     expect(page.text()).not.toContain(INVALID);
   });
@@ -190,7 +194,7 @@ describe("/register", () => {
       imprint: "https://example.com/imprint",
       privacy: "http://example.com/privacy",
     });
-    expect(both.links().slice(0, 2)).toMatchObject([
+    expect(both.links().slice(-2)).toMatchObject([
       {
         props: {
           href: "https://example.com/imprint",
@@ -208,5 +212,14 @@ describe("/register", () => {
       privacy: "javascript:alert(1)",
     });
     expect(none.links().map((a) => a.props.href)).toEqual(["/login"]);
+  });
+
+  it("links them while closed too", async () => {
+    const page = await open({ imprint: "https://example.com/imprint" });
+    expect(page.forms()).toEqual([]);
+    expect(page.links().map((a) => a.props.href)).toEqual([
+      "/login",
+      "https://example.com/imprint",
+    ]);
   });
 });

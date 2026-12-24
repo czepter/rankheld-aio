@@ -2,6 +2,8 @@
 import { z } from "zod";
 
 import { Switch } from "~/components/ui/switch";
+import { authErrorKey } from "~/utils/auth-error";
+import { emailField, passwordField } from "~/utils/auth-schemas";
 
 definePageMeta({
   title: "auth.login.title",
@@ -36,8 +38,8 @@ if (isAuthenticated.value) {
 
 const schema = toTypedSchema(
   z.object({
-    email: z.string().email(),
-    password: z.string().min(8),
+    email: emailField(t),
+    password: passwordField(t),
     rememberMe: z.boolean(),
   }),
 );
@@ -90,7 +92,7 @@ const onSubmit = handleSubmit(async (values) => {
       return;
     }
     $toast.error(t("auth.errors.signInFailed"), {
-      description: result.error.message ?? t("auth.errors.generic"),
+      description: t(authErrorKey(result.error, "signIn")),
     });
     return;
   }
@@ -149,7 +151,7 @@ async function devAutoLogin() {
         </svg>
       </div>
       <span class="text-sm font-bold tracking-tight text-foreground">
-        Search Console
+        Rankheld
       </span>
     </div>
 
@@ -170,9 +172,12 @@ async function devAutoLogin() {
               type="email"
               autocomplete="email"
               :aria-invalid="!!errors.length"
+              :aria-describedby="
+                errors.length ? 'login-email-error' : undefined
+              "
               v-bind="field"
             />
-            <FieldError v-if="errors.length" :errors />
+            <FieldError v-if="errors.length" id="login-email-error" :errors />
           </Field>
         </VeeField>
         <VeeField v-slot="{ field, errors }" name="password">
@@ -193,9 +198,16 @@ async function devAutoLogin() {
               type="password"
               autocomplete="current-password"
               :aria-invalid="!!errors.length"
+              :aria-describedby="
+                errors.length ? 'login-password-error' : undefined
+              "
               v-bind="field"
             />
-            <FieldError v-if="errors.length" :errors />
+            <FieldError
+              v-if="errors.length"
+              id="login-password-error"
+              :errors
+            />
           </Field>
         </VeeField>
 
@@ -222,7 +234,7 @@ async function devAutoLogin() {
       </form>
 
       <p class="mt-5 text-center text-[13px] text-muted-foreground">
-        {{ $t("auth.register.haveAccount") }}
+        {{ $t("auth.login.noAccountPrompt") }}
         <NuxtLink
           :to="registerPath"
           class="text-foreground font-medium hover:text-primary transition-colors ml-1"
@@ -246,5 +258,7 @@ async function devAutoLogin() {
         </Button>
       </div>
     </div>
+
+    <AppLegalLinks class="mt-4 justify-center" />
   </div>
 </template>

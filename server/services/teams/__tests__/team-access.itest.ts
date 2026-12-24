@@ -20,7 +20,7 @@ import {
 } from "#server/db/schema.postgres";
 import * as removalRepo from "#server/repositories/project-member-removal.repo";
 import * as projectRepo from "#server/repositories/project.repo";
-import { deleteUser } from "#server/services/admin/users";
+import * as userRepo from "#server/repositories/user.repo";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import {
@@ -440,7 +440,7 @@ describeIntegration("teams: rows that go with others", () => {
       const member = (await makeUser({ id: "ta-in-empty-team" })).id;
       await makeTeamMember({ teamId: team.id, userId: member, role: "viewer" });
 
-      await deleteUser(lead, "ta-owner");
+      await userRepo.deleteById(lead);
 
       expect(await db.select().from(teams)).toEqual([]);
       expect(await db.select().from(teamMembers)).toEqual([]);

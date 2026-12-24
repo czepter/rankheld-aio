@@ -129,6 +129,8 @@ async function loadPositions(
       to,
     ),
     scope.domain,
+    // Operator diagnostics see the stored results, not a project's cut.
+    undefined,
   );
   const lookup: RankingLookup = new Map();
   for (const row of rows) {

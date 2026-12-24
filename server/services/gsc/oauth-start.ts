@@ -13,7 +13,12 @@ import { assertProjectHasNoGscAccount } from "#server/services/gsc/sync-overview
 export async function startGscOauth(
   userId: string,
   projectCuid: string,
-  options: { onboarding: boolean; returnTo?: "settings-syncs" },
+  options: {
+    onboarding: boolean;
+    returnTo?: "settings-syncs";
+    /** Asks Google to show its account chooser even when one is signed in. */
+    selectAccount?: boolean;
+  },
 ): Promise<string> {
   const project = await requireProjectAccess(
     userId,
@@ -32,7 +37,7 @@ export async function startGscOauth(
 
   return client.generateAuthUrl({
     access_type: "offline",
-    prompt: "consent",
+    prompt: options.selectAccount ? "select_account consent" : "consent",
     state,
     scope: [
       "https://www.googleapis.com/auth/webmasters.readonly",

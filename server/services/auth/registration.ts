@@ -70,6 +70,7 @@ export async function completeRegistration(
       userId,
       weeklyMeasurements: redeemed.weeklyMeasurements,
       monthlySpendUsd: redeemed.monthlySpendUsd,
+      serpDepth: redeemed.serpDepth,
       updatedBy: redeemed.createdBy,
     });
     return;

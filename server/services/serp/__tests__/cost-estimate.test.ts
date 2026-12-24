@@ -32,16 +32,19 @@ vi.mock("../measurement-quota", () => ({
   checkMeasurementQuota: vi.fn().mockResolvedValue(null),
   getProjectMeasurementQuota: vi.fn().mockResolvedValue(null),
 }));
-// Depth and retries come from the environment in production. Pin them so the
-// arithmetic here does not depend on a developer's .env.
+// Retries come from the environment in production and depth from the account.
+// Pin both so the arithmetic here does not depend on a developer's .env.
 vi.mock("../constants", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../constants")>();
   return {
     ...actual,
-    DEFAULT_SERP_DEPTH: 20,
     SERP_MEASUREMENT_MAX_RETRIES: 2,
   };
 });
+vi.mock("../depth", () => ({
+  serpDepthOfAccount: vi.fn().mockResolvedValue(20),
+  serpDepthOfProject: vi.fn().mockResolvedValue(20),
+}));
 
 const { estimateAddKeywords, estimateBulkKeywords, getProjectMonthlyForecast } =
   await import("../cost-estimate");
