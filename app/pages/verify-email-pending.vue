@@ -49,7 +49,7 @@ const sentCookie = useCookie<string | null>("vep_sent", {
 async function send() {
   if (!email.value) {
     state.value = "error";
-    errorKey.value = "auth.errors.emailRequired";
+    errorKey.value = "auth.errors.signInAgain";
     return;
   }
 
