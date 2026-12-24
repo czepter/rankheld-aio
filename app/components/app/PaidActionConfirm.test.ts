@@ -12,7 +12,7 @@ import {
 } from "../../composables/usePaidAction";
 import { useProjectSpend } from "../../composables/useProjectSpend";
 import { accountLimitText } from "../../utils/account-limit";
-import { germanT } from "../../test/locale-t";
+import { localeT } from "../../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../../test/load-sfc";
 import { click, findAll, isDisabled, mount, textOf } from "../../test/mount";
 import * as money from "~~/shared/utils/money";
@@ -34,6 +34,9 @@ const SPEND: ProjectSpend = {
   limitEndsOn: null,
   monthSpentUsd: 3,
   monthLimitUsd: 15,
+  monthFreeUsd: 12,
+  freeLimit: "project",
+  limitSource: "own",
   adhocCeilingPercent: 90,
   features: [],
   accountFreeUsedUp: null,
@@ -49,7 +52,8 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 /* Intl puts a no-break space before the sign; `textOf` already evens it out. */
 const plain = (value: string) => value.replace(/\s/g, " ");
 
-const i18n = () => ({ t: germanT, locale: vue.ref("de") });
+let language: "de" | "en" = "de";
+const i18n = () => ({ t: localeT(language), locale: vue.ref(language) });
 
 async function setup(
   options: Partial<
@@ -84,6 +88,13 @@ async function setup(
     globals: { useI18n: i18n, accountLimitText },
     render: true,
   });
+  const help = await loadSfc("app/components/app/AiVisibilityLimitHelp.vue", {
+    globals: {
+      useAuth: () => ({ isAdmin: vue.ref(isAdmin) }),
+      useLocalePath: () => (to: string) => to,
+    },
+    render: true,
+  });
   const root = mount(
     component,
     () => ({
@@ -92,7 +103,17 @@ async function setup(
       verb: "suchen",
       ...props,
     }),
-    (app) => app.component("Icon", { render: () => null }),
+    (app) => {
+      app.config.globalProperties.$t = localeT(language) as never;
+      app.component("Icon", { render: () => null });
+      app.component("AppAiVisibilityLimitHelp", help as never);
+      app.component("RhButton", {
+        setup:
+          (_props: unknown, { slots }: { slots: { default?: () => never } }) =>
+          () =>
+            sfcVue.h("button", slots.default?.()),
+      });
+    },
   );
 
   const text = () => textOf(root);
@@ -123,7 +144,11 @@ async function setup(
   };
 }
 
+let isAdmin = false;
+
 afterEach(() => {
+  isAdmin = false;
+  language = "de";
   vi.unstubAllGlobals();
 });
 
@@ -512,9 +537,6 @@ describe("PaidActionConfirm for a change of the schedule", () => {
 
 describe("PaidActionConfirm at the account cap", () => {
   const PLANNED = "Geplante Rankings laufen weiter.";
-  const HELP =
-    "Pausiere Keywords oder wähle ein längeres Intervall, um Budget frei zu machen.";
-
   it("blocks the start while the free part is used up", async () => {
     const { paid, open, text, button } = await setup({
       spend: {
@@ -552,28 +574,6 @@ describe("PaidActionConfirm at the account cap", () => {
       "Das Monatsbudget des Kontos ist verbraucht. Weiter ab 01.01.2027.",
     );
     expect(text()).not.toContain(PLANNED);
-  });
-
-  it.each([
-    ["2027-01-01", "Neue Aufträge gehen wieder ab 01.01.2027."],
-    [null, HELP],
-  ])("explains a 402 that resumes on %s", async (resumesOn, said) => {
-    const { open, press, text, button } = await setup({
-      run: async () => {
-        throw refusal(402, {
-          code: "spend_limit_reached",
-          scope: "account_month",
-          resumesOn,
-        });
-      },
-    });
-
-    await open();
-    await press("Für höchstens 0,05 $ suchen");
-
-    expect(text()).toContain(PLANNED);
-    expect(text()).toContain(said);
-    expect(button("Für höchstens 0,05 $ suchen")).toBeUndefined();
   });
 });
 
@@ -637,5 +637,84 @@ describe("PaidActionConfirm buttons", () => {
       expect(classes.some((name) => name.startsWith("max-sm:"))).toBe(false);
     }
     expect(button("Für höchstens 98.765,43 $ suchen")).toBeDefined();
+  });
+});
+
+describe("an account limit too small for the request", () => {
+  const refused = (resumesOn: string | null) => ({
+    run: async () => {
+      throw refusal(402, {
+        code: "spend_limit_reached",
+        scope: "account_month",
+        resumesOn,
+      });
+    },
+  });
+
+  it.each([
+    [
+      "de",
+      "Das Ausgabenlimit reicht nicht.",
+      "Nur ein Rankheld-Admin kann das Ausgabenlimit ändern.",
+    ],
+    [
+      "en",
+      "The spend limit is too low.",
+      "Only a Rankheld admin can change the spend limit.",
+    ],
+  ] as const)(
+    "%s: says so without naming the account, and whom to ask",
+    async (locale, title, ask) => {
+      language = locale;
+      const { open, press, text, root } = await setup(refused(null));
+
+      await open();
+      const buy = findAll(
+        root,
+        (node) => "data-paid-confirm-button" in node.props,
+      )[0]!;
+      await press(textOf(buy));
+
+      expect(text()).toContain(title);
+      expect(text()).toContain(ask);
+      expect(text()).not.toMatch(/Konto|account/i);
+    },
+  );
+
+  it("offers an admin the way to change it", async () => {
+    isAdmin = true;
+    const { open, press, button } = await setup(refused(null));
+
+    await open();
+    await press("Für höchstens 0,05 $ suchen");
+
+    expect(button("Ausgabenlimit ändern")).toBeDefined();
+  });
+
+  it("keeps the monthly budget text when a new month helps", async () => {
+    const { open, press, text } = await setup(refused("2027-01-01"));
+
+    await open();
+    await press("Für höchstens 0,05 $ suchen");
+
+    expect(text()).toContain("Das Monatsbudget des Kontos ist verplant.");
+    expect(text()).toContain("01.01.2027");
+    expect(text()).not.toContain("Das Ausgabenlimit reicht nicht.");
+  });
+
+  it("keeps the standing account notice", async () => {
+    const { open, press, text } = await setup({
+      ...refused(null),
+      afterRefusal: {
+        ...SPEND,
+        accountFreeUsedUp: { resumesOn: null },
+      },
+    });
+
+    await open();
+    await press("Für höchstens 0,05 $ suchen");
+
+    expect(text()).toContain("Das Monatsbudget des Kontos ist verplant.");
+    expect(text()).not.toContain("Das Ausgabenlimit reicht nicht.");
   });
 });

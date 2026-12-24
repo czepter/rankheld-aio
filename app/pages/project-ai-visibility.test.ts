@@ -592,3 +592,159 @@ describe("KI-Sichtbarkeit: loading errors", () => {
     expect(visibleText(html)).not.toContain("Nennen KI-Suchen deine Website?");
   });
 });
+
+describe("KI-Sichtbarkeit: no next run while nothing will run", () => {
+  const empty = { latestRun: null, results: [] };
+  const paused = [
+    QUESTIONS[0]!,
+    { ...QUESTIONS[1]!, state: "paused" as const },
+  ];
+
+  it.each([
+    ["de", "Noch nicht geprüft Nächster Lauf 28.12."],
+    ["en", "Not checked yet Next run"],
+  ] as const)(
+    "%s: names none in the cells of a paused question",
+    async (locale, unchecked) => {
+      const active = visibleText(
+        await renderScreen(INDEX, { locale, results: empty }),
+      );
+      const half = visibleText(
+        await renderScreen(INDEX, {
+          locale,
+          results: empty,
+          questions: paused,
+        }),
+      );
+
+      expect(active.split(unchecked)).toHaveLength(7);
+      expect(half.split(unchecked)).toHaveLength(4);
+    },
+  );
+
+  it.each([
+    ["de", "Nächster Lauf", "nächster"],
+    ["en", "Next run", ", next"],
+  ] as const)(
+    "%s: names none anywhere while the check is off",
+    async (locale, next, header) => {
+      for (const results of [empty, RESULTS]) {
+        const text = visibleText(
+          await renderScreen(INDEX, {
+            locale,
+            results,
+            settings: settingsView({ enabled: false }),
+          }),
+        );
+        expect(text).not.toContain(next);
+        expect(text).not.toContain(header);
+      }
+    },
+  );
+
+  it("drops the next run from the header with every question paused", async () => {
+    const all = QUESTIONS.map((item) => ({
+      ...item,
+      state: "paused" as const,
+    }));
+    const text = visibleText(await renderScreen(INDEX, { questions: all }));
+
+    expect(text).toContain("Letzter Lauf 21.12.2026");
+    expect(text).not.toMatch(/nächster|Nächster Lauf/);
+  });
+
+  it("announces no next attempt for a failed AI search while off", async () => {
+    const failed = {
+      state: "failed" as const,
+      mentioned: null,
+      linked: null,
+      failureCode: "provider_500",
+    };
+    const text = visibleText(
+      await renderScreen(INDEX, {
+        settings: settingsView({ enabled: false }),
+        results: {
+          ...RESULTS,
+          results: [
+            result({ engine: "gemini", ...failed }),
+            result({ questionCuid: "q22", engine: "gemini", ...failed }),
+          ],
+        },
+      }),
+    );
+    expect(text).toContain("Gemini war beim Lauf am 21.12.2026 nicht");
+    expect(text).not.toContain("nächste Versuch");
+  });
+
+  it("still says that a waiting AI search waits, while paused", async () => {
+    const text = visibleText(
+      await renderScreen(INDEX, {
+        settings: {
+          ...settingsView(),
+          activeEngines: ["chatgpt", "google_ai_mode"],
+          pendingEngines: ["gemini"],
+        },
+        questions: [{ ...QUESTIONS[0]!, state: "paused" }],
+        results: empty,
+      }),
+    );
+    expect(text).toContain("Noch nicht geprüft Wartet auf Bestätigung");
+  });
+
+  const unchecked = detail({ results: [] });
+
+  it.each([
+    ["de", { state: "paused" }, {}, "Die Frage ist pausiert."],
+    ["en", { state: "paused" }, {}, "The question is paused."],
+    [
+      "de",
+      {},
+      { enabled: false },
+      "Die wöchentliche Prüfung ist ausgeschaltet.",
+    ],
+    ["en", {}, { enabled: false }, "The weekly check is switched off."],
+  ] as const)(
+    "%s: says on the question page why nothing is checked (%o %o)",
+    async (locale, question, settings, said) => {
+      const text = visibleText(
+        await renderScreen(DETAIL, {
+          locale,
+          settings: settingsView(settings),
+          detail: { ...unchecked, ...question },
+          route: { question: "q1" },
+        }),
+      );
+
+      expect(text).toContain(said);
+      expect(text).not.toMatch(
+        /Nächster Lauf|erste Prüfung läuft|Next run|first check/,
+      );
+    },
+  );
+
+  it("names no next attempt under a failed answer of a paused question", async () => {
+    const failed = detail({
+      state: "paused",
+      results: [
+        {
+          ...result({
+            versionId: 2,
+            state: "failed",
+            mentioned: null,
+            linked: null,
+          }),
+          answerText: null,
+          sources: [],
+        },
+      ],
+    });
+    const text = visibleText(
+      await renderScreen(DETAIL, {
+        detail: failed,
+        route: { question: "q1" },
+      }),
+    );
+    expect(text).toContain("Fehlgeschlagen am");
+    expect(text).not.toContain("nächste Versuch");
+  });
+});

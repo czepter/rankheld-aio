@@ -230,6 +230,8 @@ type Note = {
   text: string;
   /** A limit that is near is news, not a fault. */
   info?: boolean;
+  /** Offer the way out of a limit that is too low. */
+  help?: boolean;
 };
 
 function limitNote(notice: LimitNotice): Note {
@@ -252,6 +254,13 @@ function limitNote(notice: LimitNotice): Note {
       };
     case "accountMonth":
       return { tone: "bad", ...accountLimitText(notice, t, locale.value) };
+    case "accountTooSmall":
+      return {
+        tone: "bad",
+        title: t("cost.limit.tooSmallTitle"),
+        text: "",
+        help: true,
+      };
     case "doesNotFit":
       return {
         tone: "bad",
@@ -517,7 +526,7 @@ const SECONDARY = computed(
       >
         <div
           v-for="note in notes"
-          :key="note.text"
+          :key="note.title + note.text"
           role="alert"
           class="flex items-start gap-2.5 rounded-md px-3.5 py-3 text-[13.5px] leading-normal text-fg-2"
           :class="NOTE_CLASS[note.tone]"
@@ -528,12 +537,15 @@ const SECONDARY = computed(
             :class="ICON_CLASS[note.tone]"
             aria-hidden="true"
           />
-          <span>
+          <div>
             <b v-if="note.title" class="font-medium text-fg">{{
               `${note.title} `
             }}</b
             >{{ note.text }}
-          </span>
+            <div v-if="note.help" class="mt-2">
+              <AppAiVisibilityLimitHelp />
+            </div>
+          </div>
         </div>
       </div>
 

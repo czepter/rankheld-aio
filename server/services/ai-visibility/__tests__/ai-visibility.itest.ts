@@ -16,6 +16,7 @@ import * as userRepo from "#server/repositories/user.repo";
 import { listProjectsForUser } from "#server/services/projects/list";
 import { setSpendGuard } from "#server/services/provider/spend-guard";
 import { updateInstanceSettings } from "#server/services/settings/instance-settings";
+import { setAccountSpendLimit } from "#server/services/spend/account-spend";
 import { SpendLimitReachedError } from "#server/services/spend/errors";
 import {
   callEndpoint,
@@ -671,7 +672,9 @@ describeIntegration("AI visibility (RANKH-110)", () => {
       expect(preview.projectMonth).toEqual({
         limited: null,
         freeUsd: null,
+        freeLimit: null,
         fits: false,
+        blockedBy: "project_month",
       });
 
       const view = await getAiVisibilitySettings(owner.id, project.cuid);
@@ -759,9 +762,61 @@ describeIntegration("AI visibility (RANKH-110)", () => {
       expect((await preview(1)).projectMonth).toEqual({
         limited: true,
         freeUsd: 0.05,
+        freeLimit: "project",
         fits: true,
+        blockedBy: null,
       });
-      expect((await preview(3)).projectMonth).toMatchObject({ fits: false });
+      expect((await preview(3)).projectMonth).toMatchObject({
+        fits: false,
+        blockedBy: "project_month",
+      });
+    });
+
+    it("counts the owner's account cap, and keeps it from a member", async () => {
+      const { owner, project } = await setup();
+      await visible(owner.id);
+      await projectSpendLimitRepo.upsert(project.id, 2, owner.id);
+      await setAccountSpendLimit(owner.id, owner.id, 0.05);
+      const member = await makeUser();
+      await makeProjectMember({
+        projectId: project.id,
+        userId: member.id,
+        role: "editor",
+      });
+      const month = async (userId: string, questions: number) =>
+        (await getAiVisibilityCostPreview(userId, project.cuid, questions))
+          .projectMonth;
+
+      expect(await month(owner.id, 1)).toEqual({
+        limited: true,
+        freeUsd: 0.05,
+        freeLimit: "account",
+        fits: true,
+        blockedBy: null,
+      });
+      expect(await month(owner.id, 3)).toMatchObject({
+        fits: false,
+        blockedBy: "account_month",
+      });
+      expect(await month(member.id, 3)).toEqual({
+        limited: true,
+        freeUsd: null,
+        freeLimit: "project",
+        fits: false,
+        blockedBy: null,
+      });
+
+      await updateInstanceSettings(owner.id, {
+        "spend.ownersSeeAmounts": false,
+      });
+      expect(await month(owner.id, 3)).toEqual({
+        limited: null,
+        freeUsd: null,
+        freeLimit: null,
+        fits: false,
+        blockedBy: "account_month",
+      });
+      expect(await month(member.id, 3)).toMatchObject({ blockedBy: null });
     });
 
     it("refuses an impossible number of questions", async () => {

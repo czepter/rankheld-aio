@@ -25,6 +25,7 @@ type PriceMode = "shown" | "hidden" | "missing";
 const preview = (
   engines: string[],
   mode: PriceMode,
+  blockedBy: AiVisibilityCostPreviewDto["projectMonth"]["blockedBy"] = null,
 ): AiVisibilityCostPreviewDto => {
   const usd = mode === "missing" ? null : 0.0216 * engines.length;
   const month = {
@@ -40,10 +41,13 @@ const preview = (
     engines,
     perRun: month,
     perMonth: month,
-    projectMonth:
-      mode === "shown"
-        ? { limited: true, freeUsd: 4.2, fits: true }
-        : { limited: null, freeUsd: null, fits: true },
+    projectMonth: {
+      ...(mode === "shown"
+        ? { limited: true, freeUsd: 4.2, freeLimit: "project" as const }
+        : { limited: null, freeUsd: null, freeLimit: null }),
+      fits: blockedBy === null,
+      blockedBy,
+    },
   };
 };
 
@@ -64,6 +68,7 @@ async function render({
   pending,
   active,
   changed = 0,
+  blockedBy,
 }: {
   locale?: "de" | "en";
   prices?: PriceMode;
@@ -73,6 +78,7 @@ async function render({
   active?: string[];
   /** How many confirmations meet another selection on the server. */
   changed?: number;
+  blockedBy?: AiVisibilityCostPreviewDto["projectMonth"]["blockedBy"];
 } = {}) {
   const calls: Call[] = [];
   const queries: unknown[] = [];
@@ -85,7 +91,7 @@ async function render({
     ) => {
       if (url.endsWith("/cost-preview")) {
         queries.push(options.query);
-        return preview(switchedOn, prices);
+        return preview(switchedOn, prices, blockedBy);
       }
       if (url.endsWith("/spend")) return null;
       if (url.endsWith("/settings")) {
@@ -271,6 +277,21 @@ describe("AI searches waiting for the cost confirmation", () => {
       });
     });
   }
+
+  it.each([
+    ["de", "account_month", "Es gilt dein Kontolimit."],
+    ["de", "project_month", "Es gilt das Ausgabenlimit des Projekts."],
+    ["en", "account_month", "Your account limit applies."],
+    ["en", "project_month", "The project’s spend limit applies."],
+  ] as const)(
+    "%s: names the limit that refuses, %s",
+    async (locale, blockedBy, sentence) => {
+      const page = await render({ locale, blockedBy });
+      await page.press(COPY[locale].open);
+
+      expect(page.text()).toContain(sentence);
+    },
+  );
 
   it("says that nothing runs while none is confirmed", async () => {
     const page = await render({ pending: ["chatgpt", "gemini"], active: [] });

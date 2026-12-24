@@ -12,7 +12,10 @@ import { ServiceError } from "#server/services/errors";
 import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
 import { isSystemContext } from "#server/services/context";
 import { checkSpend } from "#server/services/spend/check";
-import { isSpendLimitReachedError } from "#server/services/spend/errors";
+import {
+  isSpendLimitReachedError,
+  type SpendScope,
+} from "#server/services/spend/errors";
 import { hideEstimate } from "#server/services/spend/owner-amounts";
 import { getProjectSpend } from "#server/services/spend/project-spend";
 import type {
@@ -26,7 +29,6 @@ import {
   aiVisibilityRunEstimate,
   isoWeekStart,
 } from "~~/shared/utils/ai-visibility";
-import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 import {
   canonicalLanguageCode,
   sameLanguageCode,
@@ -136,21 +138,24 @@ export async function getAiVisibilitySettings(
 
 type PreviewProject = { id: number; cuid: string; userId: string };
 
-/** Whether the monthly worst case fits every limit now, as one request. */
-async function fitsLimits(
+/**
+ * The limit that would refuse the monthly worst case now, as one request; null
+ * when it fits every limit.
+ */
+async function blockingLimit(
   actor: Actor,
   project: PreviewProject,
   maxUsd: number,
-): Promise<boolean> {
+): Promise<SpendScope | null> {
   try {
     await checkSpend(
       spendContextOf(actor, project),
       { maxUsd },
       { class: "scheduled" },
     );
-    return true;
+    return null;
   } catch (error) {
-    if (isSpendLimitReachedError(error)) return false;
+    if (isSpendLimitReachedError(error)) return error.scope;
     throw error;
   }
 }
@@ -174,7 +179,12 @@ async function costPreview(
     visible && !isSystemContext(actor)
       ? await getProjectSpend(actor, project.cuid)
       : null;
-  const limit = spend?.monthLimitUsd ?? null;
+  const blocked = await blockingLimit(actor, project, perMonth.maxUsd);
+  // A member never learns that it is the owner's account cap.
+  const foreignCap =
+    blocked === "account_month" &&
+    !isSystemContext(actor) &&
+    actor !== project.userId;
   return {
     activeQuestions,
     engines: keysOf(engines),
@@ -185,12 +195,11 @@ async function costPreview(
     ),
     perMonth: hideEstimate(perMonth, AI_VISIBILITY_OWN_COST_VISIBLE),
     projectMonth: {
-      limited: spend ? limit !== null : null,
-      freeUsd:
-        spend && limit !== null
-          ? roundLedgerUsd(Math.max(0, limit - (spend.monthSpentUsd ?? 0)))
-          : null,
-      fits: await fitsLimits(actor, project, perMonth.maxUsd),
+      limited: spend ? spend.freeLimit !== null : null,
+      freeUsd: spend?.monthFreeUsd ?? null,
+      freeLimit: spend?.freeLimit ?? null,
+      fits: blocked === null,
+      blockedBy: foreignCap ? null : blocked,
     },
   };
 }

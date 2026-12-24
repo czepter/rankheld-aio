@@ -10,6 +10,7 @@ import {
   aiVisibilityApi,
   errorCode,
   AiVisibilityPriceMissing,
+  blockedByKey,
   fetchAiVisibilityCost,
   monthEstimate,
 } from "~/composables/useAiVisibility";
@@ -98,6 +99,10 @@ const rows = computed(() => {
 });
 
 const fits = computed(() => preview.value?.projectMonth.fits !== false);
+const blockedText = computed(() => {
+  const key = blockedByKey(preview.value?.projectMonth.blockedBy);
+  return key ? t(key) : null;
+});
 
 const confirmText = computed(() => {
   const price = money.usdMax(preview.value?.perMonth.maxUsd);
@@ -168,6 +173,7 @@ const confirmText = computed(() => {
               <b class="font-medium text-fg">{{
                 t("aiVisibility.limit.shortTitle")
               }}</b>
+              {{ blockedText }}
               {{ t("aiVisibility.limit.nothingConfirmed") }}
             </p>
             <AppAiVisibilityLimitHelp />

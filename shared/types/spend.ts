@@ -33,6 +33,21 @@ export type ProjectSpend = {
   /** Null when there is no limit, or when the owners may not see amounts. */
   monthLimitUsd: number | null;
   /**
+   * What a request that is not a planned ranking can still take this month, in
+   * whichever limit leaves less: the project's or the owner's account cap. Null
+   * when the owners may not see amounts, when no limit applies, or when it
+   * comes from the account cap and the reader is not the owner.
+   */
+  monthFreeUsd: number | null;
+  /**
+   * Which limit leaves that room, given also while amounts are hidden. Null
+   * when no limit applies, and for a reader who is not the owner when it would
+   * be the account cap.
+   */
+  freeLimit: "project" | "account" | null;
+  /** Where the project's limit comes from: its own row, the default, or none. */
+  limitSource: "own" | "default" | "none";
+  /**
    * Share of a limit, in percent, up to which the user's own requests pass.
    * The rest is kept for scheduled checks.
    */

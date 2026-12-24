@@ -119,6 +119,7 @@ export async function getAccountCostOverview(
         units: month.calls,
         limitUsd: visible ? month.limit.limitUsd : null,
         limitSource: month.limit.source,
+        freeLimit: month.freeLimit,
         limitUsedPercent:
           month.limit.limitUsd === null || month.limit.limitUsd <= 0
             ? null

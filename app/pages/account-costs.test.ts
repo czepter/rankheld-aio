@@ -5,7 +5,7 @@ import * as vue from "vue";
 import type { Component } from "vue";
 
 import { useMoney } from "../composables/useMoney";
-import { germanT } from "../test/locale-t";
+import { germanT, localeT } from "../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../test/load-sfc";
 import { click, findAll, mount, settle, textOf } from "../test/mount";
 import { uiKit } from "../test/ui-kit";
@@ -29,6 +29,7 @@ const project = (
       units: 140,
       limitUsd: 15,
       limitSource: "own",
+      freeLimit: "project",
       limitUsedPercent: 20,
       reached: false,
       reachedScope: null,
@@ -59,8 +60,12 @@ const HIDDEN = overview({
   projects: [project({ spentUsd: null, limitUsd: null }, null)],
 });
 
-async function open(data: AccountCostOverview | null, error?: Error) {
-  const i18n = () => ({ t: germanT, locale: vue.ref("de") });
+async function open(
+  data: AccountCostOverview | null,
+  error?: Error,
+  locale: "de" | "en" = "de",
+) {
+  const i18n = () => ({ t: localeT(locale), locale: vue.ref(locale) });
   vi.stubGlobal("useI18n", i18n);
   const refresh = vi.fn();
   const component = await loadSfc("app/pages/account/costs.vue", {
@@ -90,6 +95,7 @@ async function open(data: AccountCostOverview | null, error?: Error) {
     () => ({}),
     (app) => {
       uiKit(app);
+      app.config.globalProperties.$t = localeT(locale) as never;
       app.component("AppAccountSettingsShell", {
         setup:
           (_props: unknown, { slots }: { slots: { default?: () => never } }) =>
@@ -252,7 +258,11 @@ describe("account cost page", () => {
       freeUsedUp: false,
       resumesOn: null,
     };
-    const none = { limitSource: "none" as const, limitUsd: null };
+    const none = {
+      limitSource: "none" as const,
+      limitUsd: null,
+      freeLimit: "account" as const,
+    };
 
     it.each([
       ["visible", true],
@@ -273,7 +283,9 @@ describe("account cost page", () => {
     });
 
     it("says no limit without an account limit", async () => {
-      const page = await open(overview({ projects: [project(none)] }));
+      const page = await open(
+        overview({ projects: [project({ ...none, freeLimit: null })] }),
+      );
 
       expect(page.text()).toContain(germanT("account.costs.noLimit"));
       expect(page.text()).not.toContain(
@@ -300,6 +312,70 @@ describe("account cost page", () => {
         (node) => node.props["data-account-limit"] !== undefined,
       )[0]!;
       expect(textOf(cell)).toContain(germanT("account.costs.reached"));
+    });
+  });
+
+  describe("a limit set beside the account's", () => {
+    const hidden = (month: Partial<AccountProjectCost["month"]>) =>
+      overview({
+        amountsVisible: false,
+        budgetUsd: null,
+        total: null,
+        projects: [project({ spentUsd: null, limitUsd: null, ...month }, null)],
+      });
+
+    it.each([
+      ["own", "Eigenes Projektlimit", "Own project limit"],
+      ["default", "Standardlimit", "Default limit"],
+    ] as const)(
+      "names the %s project limit beside the bar",
+      async (limitSource, german, english) => {
+        const data = hidden({ limitSource });
+
+        expect((await open(data)).text()).toContain(`20 % ${german}`);
+        expect((await open(data, undefined, "en")).text()).toContain(
+          `20 % ${english}`,
+        );
+      },
+    );
+
+    it("replaces the bar when the account limit leaves less", async () => {
+      const data = hidden({ freeLimit: "account" });
+
+      const de = await open(data);
+      expect(de.text()).toContain("Es gilt dein Kontolimit");
+      expect(de.text()).not.toContain("20 %");
+      expect((await open(data, undefined, "en")).text()).toContain(
+        "Your account limit applies",
+      );
+    });
+
+    it("keeps the reached mark there", async () => {
+      const page = await open(
+        hidden({
+          freeLimit: "account",
+          reached: true,
+          reachedScope: "account_month",
+        }),
+      );
+
+      const cell = findAll(
+        page.root,
+        (node) => "data-account-limit" in node.props,
+      )[0]!;
+      expect(textOf(cell)).toContain(germanT("account.costs.reached"));
+    });
+
+    it("says it beside the amount of the project limit", async () => {
+      const data = overview({
+        projects: [project({ freeLimit: "account" })],
+      });
+
+      const de = await open(data);
+      expect(de.text()).toContain("15,00 $ Es gilt dein Kontolimit");
+      expect((await open(data, undefined, "en")).text()).toContain(
+        "Your account limit applies",
+      );
     });
   });
 });

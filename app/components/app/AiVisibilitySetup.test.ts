@@ -46,6 +46,7 @@ const preview = (
   activeQuestions: number,
   fits = true,
   mode: PriceMode = "shown",
+  limits: Partial<AiVisibilityCostPreviewDto["projectMonth"]> = {},
 ): AiVisibilityCostPreviewDto => {
   const month = amounts(
     0.0156 * activeQuestions,
@@ -60,10 +61,18 @@ const preview = (
       mode === "missing"
         ? { ...month, expectedUsd: null, maxUsd: null, amountsVisible: false }
         : month,
-    projectMonth:
-      mode === "shown"
-        ? { limited: true, freeUsd: fits ? 4.2 : 0.01, fits }
-        : { limited: null, freeUsd: null, fits },
+    projectMonth: {
+      ...(mode === "shown"
+        ? {
+            limited: true,
+            freeUsd: fits ? 4.2 : 0.01,
+            freeLimit: "project",
+          }
+        : { limited: null, freeUsd: null, freeLimit: null }),
+      fits,
+      blockedBy: fits ? null : "project_month",
+      ...limits,
+    },
   };
 };
 
@@ -78,6 +87,7 @@ async function render({
   failRemove = 0,
   locale = "de",
   switchOnRunsNow = true,
+  limits,
 }: {
   fits?: boolean;
   failSwitchOn?: number;
@@ -90,6 +100,7 @@ async function render({
   locale?: "de" | "en";
   /** False: this week had its run already (RANKH-141). */
   switchOnRunsNow?: boolean;
+  limits?: Partial<AiVisibilityCostPreviewDto["projectMonth"]>;
 } = {}) {
   const calls: Call[] = [];
   let failuresLeft = failSwitchOn;
@@ -105,7 +116,7 @@ async function render({
       } = {},
     ) => {
       if (url.endsWith("/cost-preview")) {
-        return preview(options.query!.activeQuestions, fits, prices);
+        return preview(options.query!.activeQuestions, fits, prices, limits);
       }
       if (url.endsWith("/spend")) return null;
       calls.push({ url, method: options.method ?? "GET", body: options.body });
@@ -416,6 +427,7 @@ async function renderOneMore(
   kind: "resume" | "add",
   prices: PriceMode = "shown",
   locale: "de" | "en" = "de",
+  limits?: Partial<AiVisibilityCostPreviewDto["projectMonth"]>,
 ) {
   const calls: Call[] = [];
   const fetch = vi.fn(
@@ -428,7 +440,12 @@ async function renderOneMore(
       } = {},
     ) => {
       if (url.endsWith("/cost-preview")) {
-        return preview(options.query!.activeQuestions, true, prices);
+        return preview(
+          options.query!.activeQuestions,
+          !limits?.blockedBy,
+          prices,
+          limits,
+        );
       }
       if (url.endsWith("/spend")) return null;
       calls.push({ url, method: options.method ?? "GET", body: options.body });
@@ -749,4 +766,77 @@ it("puts the buttons of the setup bar under each other in the full width", async
 
   const [row] = findAll(page.root, (node) => "data-paid-buttons" in node.props);
   expect(String(row!.props.class).split(/\s+/)).toContain("w-full");
+});
+
+describe("which limit the month has to fit", () => {
+  const COPY = {
+    de: {
+      project: "Frei im Ausgabenlimit des Projekts",
+      account: "Frei im Kontolimit",
+      blockedProject: "Es gilt das Ausgabenlimit des Projekts.",
+      blockedAccount: "Es gilt dein Kontolimit.",
+    },
+    en: {
+      project: "Left in the project’s spend limit",
+      account: "Left in your account limit",
+      blockedProject: "The project’s spend limit applies.",
+      blockedAccount: "Your account limit applies.",
+    },
+  } as const;
+
+  for (const locale of ["de", "en"] as const) {
+    const copy = COPY[locale];
+    const submit = localeT(locale)("aiVisibility.setup.submit");
+    const open = async (options: Parameters<typeof render>[0]) => {
+      const page = await render({
+        locale,
+        questions: [{ cuid: "old1", text: QUESTION }],
+        ...options,
+      });
+      await page.type(page.field("input", "aiv-brand")[0]!, "Beispiel Studio");
+      await page.press(submit);
+      return page;
+    };
+
+    it.each(["project", "account"] as const)(
+      `${locale}: labels the free room of the %s limit`,
+      async (freeLimit) => {
+        const page = await open({ limits: { freeLimit } });
+
+        expect(page.text()).toContain(copy[freeLimit]);
+      },
+    );
+
+    it.each([
+      ["project_month", copy.blockedProject],
+      ["account_month", copy.blockedAccount],
+    ] as const)(
+      `${locale}: names the limit that refuses, %s`,
+      async (blockedBy, sentence) => {
+        const page = await open({ fits: false, limits: { blockedBy } });
+
+        expect(page.text()).toContain(
+          `${localeT(locale)("aiVisibility.limit.shortTitle")} ${sentence}`,
+        );
+      },
+    );
+
+    it(`${locale}: names none for a reader who must not know it`, async () => {
+      const page = await open({ fits: false, limits: { blockedBy: null } });
+
+      expect(page.text()).not.toContain(copy.blockedProject);
+      expect(page.text()).not.toContain(copy.blockedAccount);
+    });
+
+    it.each(["resume", "add"] as const)(
+      `${locale}: names it when it refuses a %s`,
+      async (kind) => {
+        const page = await renderOneMore(kind, "shown", locale, {
+          blockedBy: "account_month",
+        });
+
+        expect(page.text()).toContain(copy.blockedAccount);
+      },
+    );
+  }
 });

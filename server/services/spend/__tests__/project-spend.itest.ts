@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import {
+  accountSpendDaily,
   providerActualDaily,
   providerCostDaily,
   serpDayWithheld,
@@ -13,6 +14,7 @@ import {
 import { instanceSerpDepth } from "#server/infra/serp-depth";
 import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
 import * as spendSkipRepo from "#server/repositories/spend-skip.repo";
+import { getAccountCostOverview } from "#server/services/account/tracking-costs";
 import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import { createSkipCollector } from "#server/services/serp/enqueue-spend";
 import {
@@ -21,6 +23,7 @@ import {
 } from "#server/services/serp/history";
 import {
   makeProject,
+  makeProjectMember,
   makeSerpKeyword,
   makeSerpRanking,
   makeTrackedKeyword,
@@ -38,6 +41,7 @@ const {
   setProjectSpendLimit,
   smallestTaskUsd,
 } = await import("../project-spend");
+const { setAccountSpendLimit } = await import("../account-spend");
 
 const NOW = new Date("2026-12-10T12:00:00Z");
 const ADMIN = "ps-admin";
@@ -313,6 +317,165 @@ describeIntegration("month summaries of several projects", () => {
     },
   );
 });
+
+describeIntegration(
+  "free room in the project's and the account's limit",
+  () => {
+    /** An owner with one project; `spent` was spent in other projects of theirs. */
+    async function arrange(options: {
+      project?: number | null;
+      cap?: number | null;
+      spent?: number;
+    }) {
+      await admin();
+      const owner = await makeUser();
+      const project = await makeProject({ userId: owner.id });
+      if (options.project != null) {
+        await setProjectSpendLimit(ADMIN, project.cuid, options.project);
+      }
+      if (options.cap != null) {
+        await setAccountSpendLimit(ADMIN, owner.id, options.cap);
+      }
+      if (options.spent) {
+        await db.insert(accountSpendDaily).values({
+          day: "2026-12-02",
+          userId: owner.id,
+          chargedUsd: options.spent,
+        });
+      }
+      return { owner, project };
+    }
+
+    it.each([
+      ["project limit below the cap", 1, 2, 0, 1, "project"],
+      ["both equal", 2, 2, 0, 2, "project"],
+      ["project limit above the cap", 2, 1, 0, 1, "account"],
+      ["only a project limit", 2, null, 0, 2, "project"],
+      ["only a cap", null, 1, 0, 1, "account"],
+      ["neither", null, null, 0, null, null],
+      ["cap partly used elsewhere", 2, 5, 4.5, 0.5, "account"],
+      ["cap used up elsewhere", 2, 1, 1, 0, "account"],
+    ] as const)(
+      "%s",
+      async (_, projectLimit, cap, spent, freeUsd, freeLimit) => {
+        await withCleanDb(async () => {
+          const { owner, project } = await arrange({
+            project: projectLimit,
+            cap,
+            spent,
+          });
+          const read = () => getProjectSpend(owner.id, project.cuid, NOW);
+
+          expect(await read()).toMatchObject({
+            monthFreeUsd: freeUsd,
+            freeLimit,
+            limitSource: projectLimit === null ? "none" : "own",
+          });
+          const overview = await getAccountCostOverview(owner.id);
+          expect(overview.projects[0]!.month.freeLimit).toBeDefined();
+
+          await updateInstanceSettings(ADMIN, {
+            "spend.ownersSeeAmounts": false,
+          });
+          expect(await read()).toMatchObject({
+            monthFreeUsd: null,
+            monthLimitUsd: null,
+            freeLimit,
+          });
+        });
+      },
+    );
+
+    it("says when the limit is the instance default", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await arrange({});
+        await updateInstanceSettings(ADMIN, {
+          "spend.projectMonthlyDefaultUsd": 4,
+        });
+
+        expect(
+          await getProjectSpend(owner.id, project.cuid, NOW),
+        ).toMatchObject({
+          monthFreeUsd: 4,
+          freeLimit: "project",
+          limitSource: "default",
+        });
+      });
+    });
+
+    it("names the limit on the account overview, with and without amounts", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await arrange({ project: 2, cap: 1 });
+        const month = async () =>
+          (await getAccountCostOverview(owner.id)).projects[0]!.month;
+
+        expect(await month()).toMatchObject({ freeLimit: "account" });
+        await updateInstanceSettings(ADMIN, {
+          "spend.ownersSeeAmounts": false,
+        });
+        expect(await month()).toMatchObject({
+          freeLimit: "account",
+          limitUsd: null,
+        });
+        await setProjectSpendLimit(ADMIN, project.cuid, 0.5);
+        expect(await month()).toMatchObject({ freeLimit: "project" });
+      });
+    });
+
+    it.each([
+      ["a member", "user"],
+      ["an instance admin in someone else's project", "admin"],
+    ])("tells %s nothing about the owner's cap", async (_, role) => {
+      await withCleanDb(async () => {
+        /* Figures that occur nowhere else: cap, spent elsewhere, free. */
+        const { owner, project } = await arrange({
+          project: 7,
+          cap: 1.23,
+          spent: 0.1111,
+        });
+        const member = await makeUser();
+        if (role === "admin") {
+          await db
+            .update(user)
+            .set({ role: "admin" })
+            .where(eq(user.id, member.id));
+        }
+        await makeProjectMember({
+          projectId: project.id,
+          userId: member.id,
+          role: "editor",
+        });
+
+        expect(
+          await getProjectSpend(owner.id, project.cuid, NOW),
+        ).toMatchObject({
+          monthFreeUsd: 1.1189,
+          freeLimit: "account",
+        });
+        const seen = await getProjectSpend(member.id, project.cuid, NOW);
+        expect(seen).toMatchObject({
+          monthLimitUsd: 7,
+          monthFreeUsd: null,
+          freeLimit: "project",
+        });
+        expect(JSON.stringify(seen)).not.toMatch(
+          /1\.23|1\.1189|0\.1111|"account"/,
+        );
+
+        /* Without a project limit there is nothing to name at all. */
+        await setProjectSpendLimit(ADMIN, project.cuid, null);
+        expect(
+          await getProjectSpend(member.id, project.cuid, NOW),
+        ).toMatchObject({ monthFreeUsd: null, freeLimit: null });
+        /* The project's own, smaller limit is theirs to read. */
+        await setProjectSpendLimit(ADMIN, project.cuid, 0.5);
+        expect(
+          await getProjectSpend(member.id, project.cuid, NOW),
+        ).toMatchObject({ monthFreeUsd: 0.5, freeLimit: "project" });
+      });
+    });
+  },
+);
 
 describeIntegration("spend-limited days of a keyword", () => {
   it("lists the withheld days without the rank of that day", async () => {
