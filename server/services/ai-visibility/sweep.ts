@@ -30,8 +30,11 @@ const SWEEP_LIMIT = 500;
 /** "Created", "handed to the queue", "in the queue": not an answer yet. */
 const IN_FLIGHT_STATUS_CODES = new Set([20100, 40601, 40602]);
 const SUCCESS_STATUS_CODE = 20000;
+/** "No Search Results": the task ran and there is nothing to answer with. */
+const NO_RESULTS_STATUS_CODE = 40102;
 
-export type AiImportOutcome = "done" | "failed" | "pending" | "skipped";
+export type AiImportOutcome =
+  "done" | "no_answer" | "failed" | "pending" | "skipped";
 
 function taskCost(payload: unknown): number | null {
   const cost = (payload as { tasks?: { cost?: unknown }[] })?.tasks?.[0]?.cost;
@@ -71,10 +74,22 @@ export async function importAiVisibilityResult(
     (await resultRepo.claim(row.id, failed(code, cost, now)))
       ? "failed"
       : "skipped";
+  // Generic despite its name: carries a cost difference to any posted task.
+  const book = () => adjustPostedSerpTaskCost(row.providerTaskId!, cost);
+  const noAnswer = async (): Promise<AiImportOutcome> => {
+    const values = { state: "no_answer" as const, costUsd: cost };
+    if (!(await resultRepo.claim(row.id, { ...values, checkedAt: now }))) {
+      return "skipped";
+    }
+    await book();
+    return "no_answer";
+  };
+  if (statusCode === NO_RESULTS_STATUS_CODE) return noAnswer();
   if (statusCode !== SUCCESS_STATUS_CODE) return fail(`provider_${statusCode}`);
 
   const parsed = engine.parseResult(payload);
-  if (!parsed.ok) return fail(parsed.code);
+  if (parsed.kind === "malformed") return fail("unreadable_answer");
+  if (parsed.kind === "no_answer") return noAnswer();
 
   const [project, settings] = await Promise.all([
     findProjectByIdAsSystem(asSystem("ai-visibility-sweep"), row.projectId),
@@ -101,13 +116,13 @@ export async function importAiVisibilityResult(
     checkedAt: now,
   });
   if (!stored) return "skipped";
-  // Generic despite its name: carries a cost difference to any posted task.
-  await adjustPostedSerpTaskCost(row.providerTaskId, cost);
+  await book();
   return "done";
 }
 
 export type AiSweepSummary = {
   done: number;
+  no_answer: number;
   failed: number;
   pending: number;
   timedOut: number;
@@ -123,6 +138,7 @@ export async function sweepAiVisibility(
 ): Promise<AiSweepSummary> {
   const summary: AiSweepSummary = {
     done: 0,
+    no_answer: 0,
     failed: 0,
     pending: 0,
     timedOut: 0,

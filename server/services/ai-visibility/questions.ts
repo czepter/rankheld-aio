@@ -2,14 +2,17 @@ import * as questionVersionRepo from "#server/repositories/ai-visibility-questio
 import * as questionRepo from "#server/repositories/ai-visibility-question.repo";
 import type { QuestionWithText } from "#server/repositories/ai-visibility-question.repo";
 import * as resultRepo from "#server/repositories/ai-visibility-result.repo";
+import * as settingsRepo from "#server/repositories/ai-visibility-settings.repo";
 import { inTransaction } from "#server/repositories/transaction.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { requireProjectAccess } from "#server/services/projects/access";
 import type {
+  AiVisibilityCostConsent,
+  AiVisibilityQuestionBody,
   AiVisibilityQuestionDetailDto,
   AiVisibilityQuestionDto,
-  AiVisibilityQuestionState,
+  AiVisibilityQuestionPatch,
 } from "~~/shared/types/ai-visibility";
 import {
   AI_VISIBILITY_MAX_ACTIVE_QUESTIONS,
@@ -17,6 +20,8 @@ import {
   AI_VISIBILITY_MIN_QUESTION_LENGTH,
 } from "~~/shared/utils/ai-visibility";
 
+import { requireCostConsent } from "./consent";
+import { estimateFor } from "./estimate";
 import { assertAiVisibilityEnabled } from "./gate";
 import { toResultDto } from "./results";
 import { sanitizeSources, sanitizeText } from "./sanitize";
@@ -63,6 +68,24 @@ async function assertRoomForActive(projectId: number): Promise<void> {
   }
 }
 
+/**
+ * While the project is switched on, one more active question raises the weekly
+ * cost: the consent is to what one question costs a month.
+ */
+async function requireQuestionConsent(
+  actor: Actor,
+  projectId: number,
+  input: AiVisibilityCostConsent,
+): Promise<void> {
+  if (!(await settingsRepo.findByProject(projectId))?.enabled) return;
+  await requireCostConsent(
+    actor,
+    input,
+    estimateFor(1),
+    "The monthly cost of the question must be confirmed",
+  );
+}
+
 async function findOr404(
   projectId: number,
   questionCuid: string,
@@ -90,7 +113,7 @@ export async function listAiVisibilityQuestions(
 export async function createAiVisibilityQuestion(
   actor: Actor,
   projectCuid: string,
-  input: { text: string },
+  input: AiVisibilityQuestionBody,
 ): Promise<AiVisibilityQuestionDto> {
   await assertAiVisibilityEnabled();
   // An active question is asked, and paid, every week.
@@ -100,6 +123,7 @@ export async function createAiVisibilityQuestion(
     "project.spend",
   );
   const text = cleanText(input.text);
+  await requireQuestionConsent(actor, project.id, input);
   const cuid = await inTransaction(async () => {
     await questionRepo.lockProject(project.id);
     await assertRoomForActive(project.id);
@@ -119,7 +143,7 @@ export async function updateAiVisibilityQuestion(
   actor: Actor,
   projectCuid: string,
   questionCuid: string,
-  input: { text?: string; state?: AiVisibilityQuestionState },
+  input: AiVisibilityQuestionPatch,
 ): Promise<AiVisibilityQuestionDto> {
   await assertAiVisibilityEnabled();
   const project = await requireProjectAccess(
@@ -133,6 +157,7 @@ export async function updateAiVisibilityQuestion(
     const current = await findOr404(project.id, questionCuid);
     if (input.state === "active" && current.state !== "active") {
       await assertRoomForActive(project.id);
+      await requireQuestionConsent(actor, project.id, input);
     }
     const changed = text !== undefined && text !== current.text;
     if (changed) {

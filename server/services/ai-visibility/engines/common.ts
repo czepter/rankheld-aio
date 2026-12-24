@@ -21,6 +21,16 @@ export function firstResult(payload: unknown): Record<string, unknown> | null {
   return isRecord(result) ? result : null;
 }
 
+/** A list of objects, or absent: the provider sends null for an empty list. */
+export function isRecordList(value: unknown): boolean {
+  return value == null || (Array.isArray(value) && value.every(isRecord));
+}
+
+/** Null or an empty list: nothing came with it. */
+export function isEmptyList(value: unknown): boolean {
+  return value == null || (Array.isArray(value) && value.length === 0);
+}
+
 export function baseTask(input: AiTaskInput): Record<string, unknown> {
   return {
     // The provider decodes `%##` and turns `+` into a space.
@@ -126,31 +136,40 @@ export function answerResult(
   options: ReadOptions = {},
 ): AiParseResult {
   const read = readMarkdown(markdown, options);
-  if (!read.text) return { ok: false, code: "empty_answer" };
+  if (!read.text) return { kind: "no_answer" };
   const unique = new Map(
     sources.filter((source) => source.url).map((s) => [s.url, s]),
   );
   return {
-    ok: true,
+    kind: "answer",
     answerText: read.text,
     sources: [...unique.values()],
     links: [...new Set([...read.links, ...links])],
   };
 }
 
-/** The two LLM scrapers answer in the same shape: `markdown` and `sources`. */
+/**
+ * The two LLM scrapers answer in the same shape: `markdown` and `sources`. A
+ * null `markdown` is no answer only when no items came with it.
+ */
 export function parseScraperResult(
   payload: unknown,
   options: ReadOptions = {},
 ): AiParseResult {
   const result = firstResult(payload);
-  if (!result) return { ok: false, code: "no_result" };
+  if (!result || !isRecordList(result.items)) return { kind: "malformed" };
+  if (!isRecordList(result.sources)) return { kind: "malformed" };
+  const { markdown } = result;
+  if (markdown === null && isEmptyList(result.items)) {
+    return { kind: "no_answer" };
+  }
+  if (typeof markdown !== "string") return { kind: "malformed" };
   // `search_results` are what the model looked at, not what it cited.
   const sources = Array.isArray(result.sources)
     ? result.sources.map(readSource)
     : [];
   return answerResult(
-    asString(result.markdown),
+    markdown,
     sources,
     collectFromItems(result.items).links,
     options,

@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS "ai_visibility_results" (
 	"posted_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"checked_at" timestamp with time zone,
 	"cost_usd" numeric(14, 8),
-	CONSTRAINT "ai_visibility_results_state_check" CHECK ("state" IN ('pending', 'done', 'failed')),
+	CONSTRAINT "ai_visibility_results_state_check" CHECK ("state" IN ('pending', 'done', 'no_answer', 'failed')),
 	CONSTRAINT "ai_visibility_results_verdict_check" CHECK ("state" = 'done' OR ("mentioned" IS NULL AND "linked" IS NULL))
 );
 --> statement-breakpoint

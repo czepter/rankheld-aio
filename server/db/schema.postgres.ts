@@ -4425,10 +4425,10 @@ export const aiVisibilityResults = pgTable(
       }),
     engine: text("engine").notNull(),
     state: text("state")
-      .$type<"pending" | "done" | "failed">()
+      .$type<"pending" | "done" | "no_answer" | "failed">()
       .notNull()
       .default("pending"),
-    /** Null unless the state is `done`: a failure is never "not mentioned". */
+    /** Null unless the state is `done`: no answer or a failure is never "not mentioned". */
     mentioned: boolean("mentioned"),
     linked: boolean("linked"),
     /** Plain text, sanitized. Foreign content: never rendered as HTML. */

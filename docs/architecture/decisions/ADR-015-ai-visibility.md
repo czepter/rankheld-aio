@@ -15,6 +15,7 @@ Antworten von KI-Diensten ersetzen einen Teil der klassischen Trefferliste. Ein 
 - **Engine-Registry.** Jede Engine ist eine Datei und eine Zeile. Gebaut sind ChatGPT, Gemini und Google AI Mode.
 - **Ein Lauf je Projekt und ISO-Woche** (UTC, ab Montag). Die Zeile in `ai_visibility_runs` ist der Idempotenzschlüssel: Ein wiederholter Job postet und bezahlt nichts. Nur ein übersprungener Lauf ohne ein einziges Ergebnis darf in derselben Woche neu beginnen.
 - **Ein Fehler ist nie „nicht genannt“.** `mentioned` und `linked` sind nur bei `done` gesetzt. Verweigert das Ausgabenlimit eine Engine, stehen ihre Ergebnisse als fehlgeschlagen mit Grund da; verweigert es alle, ist der Lauf übersprungen.
+- **Keine Antwort ist ein eigener Zustand** (`no_answer`): leerer Antworttext, kein AI Overview oder Status 40102. Abgeholt und gebucht wie `done`, ohne Urteil. Eine Antwort in unerwarteter Form ist `failed` (`unreadable_answer`).
 - **Fragen sind versioniert.** Ein geänderter Text ist eine neue Version, alte Ergebnisse bleiben bei ihrer.
 - **Erkennung ohne Sprachmodell.** Markenname, Schreibweisen oder Domain als ganzes Wort; verlinkt heißt, eine Quelle oder ein Link zeigt auf die Domain oder eine Subdomain. Bei Gemini gilt ein Link, dessen Text nur seine eigene Domain ist, als Quellenangabe und nicht als Nennung.
 - **Fremde Inhalte** werden als reiner Text ohne Steuerzeichen und begrenzt gespeichert, URLs nur mit `http` oder `https`.

@@ -38,7 +38,11 @@ import {
 } from "../questions";
 import { getAiVisibilityResults } from "../results";
 import { fanOutAiVisibilityRuns, runAiVisibility } from "../run";
-import { getAiVisibilitySettings, saveAiVisibilitySettings } from "../settings";
+import {
+  getAiVisibilityCostPreview,
+  getAiVisibilitySettings,
+  saveAiVisibilitySettings,
+} from "../settings";
 import { sweepAiVisibility } from "../sweep";
 import chatgptAnswer from "./fixtures/chatgpt-task-get.json";
 import geminiAnswer from "./fixtures/gemini-task-get.json";
@@ -136,14 +140,15 @@ afterEach(() => {
   }
 });
 
+const CONSENT = { confirmed: true, maxCostUsd: 1 };
+
 const SETTINGS = {
   enabled: true,
   locationCode: 2276,
   languageCode: "de",
   brandName: "La Casa Del Caffe",
   brandVariants: [" Casa ", "casa", ""],
-  confirmed: true,
-  maxCostUsd: 1,
+  ...CONSENT,
 };
 
 async function setup(options: { flag?: boolean } = {}) {
@@ -174,6 +179,7 @@ async function enabledProject(questions = ["Wo gibt es guten Kaffee?"]) {
     created.push(
       await createAiVisibilityQuestion(base.owner.id, base.project.cuid, {
         text,
+        ...CONSENT,
       }),
     );
   }
@@ -418,6 +424,314 @@ describeIntegration("AI visibility (RANKH-110)", () => {
       // Another brand's answer, which links the project's site.
       mentioned: false,
       linked: true,
+    });
+  });
+
+  /** The documented sample with its result changed. */
+  function changed(path: string, fields: object) {
+    const copy = documented(path);
+    Object.assign(copy.tasks[0]!.result[0]!, fields);
+    return copy;
+  }
+
+  const noAnswer = (path: string) =>
+    path.includes("/chat_gpt/")
+      ? changed(path, { markdown: "  " })
+      : path.includes("/gemini/")
+        ? {
+            tasks: [{ status_code: 40102, cost: PRICE * 2, result: null }],
+          }
+        : changed(path, { items: [{ type: "organic" }] });
+
+  it("stores no answer with its cost and no verdict", async () => {
+    const { owner, project } = await enabledProject();
+    await runAiVisibility(project.cuid, "weekly", NOW);
+    answerFor = noAnswer;
+
+    expect(await sweepAiVisibility(later(15))).toMatchObject({
+      no_answer: 3,
+      done: 0,
+      failed: 0,
+      runsClosed: 1,
+    });
+
+    for (const row of await results()) {
+      expect(row).toMatchObject({
+        state: "no_answer",
+        mentioned: null,
+        linked: null,
+        failureCode: null,
+        answerText: null,
+        costUsd: row.engine === "gemini" ? PRICE * 2 : PRICE,
+      });
+      expect(row.checkedAt).not.toBeNull();
+    }
+    // The higher cost the answer reported is booked, as for an answer.
+    const entries = await ledger();
+    expect(entries.reduce((sum, e) => sum + e.costUsd, 0)).toBeCloseTo(
+      4 * PRICE,
+      8,
+    );
+    const view = await getAiVisibilityResults(owner.id, project.cuid);
+    expect(view.latestRun).toMatchObject({ state: "done" });
+    expect(view.results.map((row) => row.state)).toEqual([
+      "no_answer",
+      "no_answer",
+      "no_answer",
+    ]);
+  });
+
+  it.each([
+    [
+      "a broken answer",
+      (path: string) => changed(path, { items: "broken" }),
+      "unreadable_answer",
+    ],
+    [
+      "a provider error",
+      () => ({ tasks: [{ status_code: 40103, result: null }] }),
+      "provider_40103",
+    ],
+  ])("fails %s of every AI search", async (_name, answer, failureCode) => {
+    const { project } = await enabledProject();
+    await runAiVisibility(project.cuid, "weekly", NOW);
+    answerFor = answer;
+
+    expect(await sweepAiVisibility(later(3))).toMatchObject({
+      failed: 3,
+      no_answer: 0,
+    });
+    for (const row of await results()) {
+      expect(row).toMatchObject({ state: "failed", failureCode });
+    }
+  });
+
+  describe("consent to one more question", () => {
+    const amountsVisible = (userId: string) =>
+      updateInstanceSettings(userId, { "spend.ownersSeeAmounts": true });
+    const refusals = [
+      [{}, { statusCode: 400, data: { code: "confirm_required" } }],
+      [
+        { maxCostUsd: 0.001 },
+        { statusCode: 422, data: { code: "cost_above_max" } },
+      ],
+    ] as const;
+
+    it("is needed to add one while switched on", async () => {
+      const { owner, project } = await enabledProject([]);
+      await amountsVisible(owner.id);
+      const add = (consent: object) =>
+        createAiVisibilityQuestion(owner.id, project.cuid, {
+          text: "Neue Frage?",
+          ...consent,
+        });
+
+      for (const [consent, error] of refusals) {
+        await expect(add(consent)).rejects.toMatchObject(error);
+      }
+      expect(
+        await listAiVisibilityQuestions(owner.id, project.cuid),
+      ).toHaveLength(0);
+      // Three AI searches, six runs.
+      await add({ maxCostUsd: 18 * PRICE });
+      expect(
+        await listAiVisibilityQuestions(owner.id, project.cuid),
+      ).toHaveLength(1);
+    });
+
+    it("is needed to resume one while switched on", async () => {
+      const { owner, project, questions } = await enabledProject();
+      await amountsVisible(owner.id);
+      const change = (input: object) =>
+        updateAiVisibilityQuestion(
+          owner.id,
+          project.cuid,
+          questions[0]!.cuid,
+          input,
+        );
+      await change({ state: "paused" });
+
+      for (const [consent, error] of refusals) {
+        await expect(
+          change({ state: "active", text: "Neu gefragt?", ...consent }),
+        ).rejects.toMatchObject(error);
+      }
+      expect(
+        await getAiVisibilityQuestion(
+          owner.id,
+          project.cuid,
+          questions[0]!.cuid,
+        ),
+      ).toMatchObject({ state: "paused", text: "Wo gibt es guten Kaffee?" });
+      expect(await change({ state: "active", maxCostUsd: 1 })).toMatchObject({
+        state: "active",
+      });
+      // Already active: nothing more to pay.
+      await change({ state: "active" });
+    });
+
+    it("is not needed while switched off", async () => {
+      const { owner, project } = await setup();
+      const add = () =>
+        createAiVisibilityQuestion(owner.id, project.cuid, {
+          text: "Ohne Zusage?",
+        });
+      const first = await add();
+      await saveAiVisibilitySettings(owner.id, project.cuid, {
+        ...SETTINGS,
+        enabled: false,
+      });
+      await add();
+      for (const state of ["paused", "active"] as const) {
+        await updateAiVisibilityQuestion(owner.id, project.cuid, first.cuid, {
+          state,
+        });
+      }
+    });
+  });
+
+  describe("cost preview", () => {
+    const visible = (userId: string) =>
+      updateInstanceSettings(userId, { "spend.ownersSeeAmounts": true });
+
+    it("prices one run and a month of six runs", async () => {
+      const { owner, project } = await setup();
+      await visible(owner.id);
+      const preview = await getAiVisibilityCostPreview(
+        owner.id,
+        project.cuid,
+        4,
+      );
+      expect(preview.activeQuestions).toBe(4);
+      expect(preview.perRun.maxUsd).toBeCloseTo(12 * PRICE, 8);
+      expect(preview.perRun.expectedUsd).toBeCloseTo(12 * PRICE, 8);
+      expect(preview.perMonth.maxUsd).toBeCloseTo(12 * PRICE * 6, 8);
+      expect(preview.perMonth.expectedUsd).toBeCloseTo(
+        (12 * PRICE * 52) / 12,
+        8,
+      );
+      expect(preview.projectMonth.fits).toBe(true);
+    });
+
+    it("hides the amounts but still says whether the month fits", async () => {
+      const { owner, project } = await setup();
+      await updateInstanceSettings(owner.id, {
+        "spend.ownersSeeAmounts": false,
+      });
+      await projectSpendLimitRepo.upsert(project.id, 0.001, owner.id);
+      const preview = await getAiVisibilityCostPreview(
+        owner.id,
+        project.cuid,
+        1,
+      );
+      expect(preview.perRun).toMatchObject({
+        expectedUsd: null,
+        maxUsd: null,
+        amountsVisible: false,
+      });
+      expect(preview.perMonth).toMatchObject({
+        expectedUsd: null,
+        maxUsd: null,
+      });
+      expect(preview.projectMonth).toEqual({
+        limited: null,
+        freeUsd: null,
+        fits: false,
+      });
+    });
+
+    it("names what is left of the project's monthly limit", async () => {
+      const { owner, project } = await setup();
+      await visible(owner.id);
+      await projectSpendLimitRepo.upsert(project.id, 0.05, owner.id);
+      const preview = (questions: number) =>
+        getAiVisibilityCostPreview(owner.id, project.cuid, questions);
+
+      // One question needs 0.0216 at most, three need 0.0648.
+      expect((await preview(1)).projectMonth).toEqual({
+        limited: true,
+        freeUsd: 0.05,
+        fits: true,
+      });
+      expect((await preview(3)).projectMonth).toMatchObject({ fits: false });
+    });
+
+    it("refuses an impossible number of questions", async () => {
+      const { owner, project } = await setup();
+      installNitroGlobals();
+      await mockSession(owner.id);
+      const route =
+        await import("#server/api/projects/[cuid]/ai-visibility/cost-preview.get");
+      const call = (activeQuestions: string) =>
+        callEndpoint(route.default, {
+          params: { cuid: project.cuid },
+          query: { activeQuestions },
+        });
+
+      for (const count of ["0", "11"]) {
+        await expect(call(count)).rejects.toMatchObject({ statusCode: 400 });
+      }
+      await expect(call("10")).resolves.toMatchObject({ activeQuestions: 10 });
+    });
+  });
+
+  describe("switching on", () => {
+    async function offWithQuestion() {
+      const base = await setup();
+      await createAiVisibilityQuestion(base.owner.id, base.project.cuid, {
+        text: "Eine Frage?",
+      });
+      return base;
+    }
+
+    async function expectStillOff(userId: string, projectCuid: string) {
+      const view = await getAiVisibilitySettings(userId, projectCuid);
+      expect(view.settings.enabled).toBe(false);
+      expect(queue.add).not.toHaveBeenCalled();
+    }
+
+    it("is refused when the month does not fit", async () => {
+      const { owner, project } = await offWithQuestion();
+      await projectSpendLimitRepo.upsert(project.id, 0.01, owner.id);
+
+      await expect(
+        saveAiVisibilitySettings(owner.id, project.cuid, SETTINGS),
+      ).rejects.toMatchObject({
+        statusCode: 402,
+        data: { code: "spend_limit_reached", scope: "project_month" },
+      });
+      await expectStillOff(owner.id, project.cuid);
+    });
+
+    it("is refused when the agreed maximum is too low", async () => {
+      const { owner, project } = await offWithQuestion();
+      await updateInstanceSettings(owner.id, {
+        "spend.ownersSeeAmounts": true,
+      });
+
+      await expect(
+        saveAiVisibilitySettings(owner.id, project.cuid, {
+          ...SETTINGS,
+          maxCostUsd: 0.001,
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 422,
+        data: { code: "cost_above_max" },
+      });
+      await expectStillOff(owner.id, project.cuid);
+    });
+
+    it("needs no new consent to save a switched-on project", async () => {
+      const { owner, project } = await enabledProject();
+      await projectSpendLimitRepo.upsert(project.id, 0, owner.id);
+
+      const saved = await saveAiVisibilitySettings(owner.id, project.cuid, {
+        ...SETTINGS,
+        brandName: "Neu",
+        confirmed: undefined,
+        maxCostUsd: undefined,
+      });
+      expect(saved.settings).toMatchObject({ enabled: true, brandName: "Neu" });
     });
   });
 

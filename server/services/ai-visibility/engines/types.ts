@@ -14,8 +14,14 @@ export type AiAnswer = {
   links: string[];
 };
 
+/**
+ * `no_answer`: well-formed, but the AI search gave no answer. `malformed`: not
+ * in the documented shape, so nothing can be said about the answer.
+ */
 export type AiParseResult =
-  ({ ok: true } & AiAnswer) | { ok: false; code: string };
+  | ({ kind: "answer" } & AiAnswer)
+  | { kind: "no_answer" }
+  | { kind: "malformed" };
 
 /** One AI answer engine, asked through the provider's task queue. */
 export type AiEngine = {

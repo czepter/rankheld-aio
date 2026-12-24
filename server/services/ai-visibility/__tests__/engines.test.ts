@@ -13,13 +13,9 @@ import aiModeAnswer from "./fixtures/google-ai-mode-task-get.json";
 
 function parsed(engine: keyof typeof AI_ENGINES, payload: unknown) {
   const result = AI_ENGINES[engine].parseResult(payload);
-  if (!result.ok) throw new Error(result.code);
+  if (result.kind !== "answer") throw new Error(result.kind);
   return result;
 }
-
-const answer = (result: object) => ({
-  tasks: [{ status_code: 20000, result: [result] }],
-});
 
 describe("engines", () => {
   it("are three, each with its paths and price", () => {
@@ -125,25 +121,105 @@ describe("google ai mode", () => {
     expect(isLinked(result.links, "argos.co.uk")).toBe(true);
     expect(isLinked(result.links, "cnet.com")).toBe(true);
   });
-
-  it("fails an answer without an overview", () => {
-    expect(
-      AI_ENGINES.google_ai_mode.parseResult(
-        answer({ items: [{ type: "organic" }] }),
-      ),
-    ).toEqual({ ok: false, code: "empty_answer" });
-  });
 });
 
 describe("answers without content", () => {
-  it.each(Object.values(AI_ENGINES))(
-    "$key fails instead of reading as not mentioned",
-    (engine) => {
-      expect(engine.parseResult({})).toEqual({ ok: false, code: "no_result" });
-      expect(engine.parseResult(answer({ markdown: "  " }))).toEqual({
-        ok: false,
-        code: "empty_answer",
+  const fixtures = {
+    chatgpt: chatgptAnswer,
+    gemini: geminiAnswer,
+    google_ai_mode: aiModeAnswer,
+  };
+  type Result = Record<string, unknown> & {
+    items: Record<string, unknown>[];
+  };
+
+  /** The documented sample with its result changed. */
+  function variant(
+    engine: keyof typeof AI_ENGINES,
+    change: (result: Result) => void,
+  ) {
+    const copy = structuredClone(fixtures[engine]) as unknown as {
+      tasks: { result: Result[] }[];
+    };
+    change(copy.tasks[0]!.result[0]!);
+    return AI_ENGINES[engine].parseResult(copy);
+  }
+
+  describe.each(["chatgpt", "gemini"] as const)("%s", (engine) => {
+    it.each([
+      ["an empty text", { markdown: "" }],
+      ["a whitespace text", { markdown: " \n\t " }],
+      ["nothing at all", { markdown: null, items: null, sources: null }],
+    ])("reads %s as no answer", (_name, fields) => {
+      expect(variant(engine, (r) => Object.assign(r, fields))).toEqual({
+        kind: "no_answer",
       });
+    });
+
+    it.each([
+      ["no markdown", { markdown: undefined }],
+      ["a number as markdown", { markdown: 7 }],
+      ["null markdown beside items", { markdown: null, items: [{}] }],
+      ["items that are no list", { items: {} }],
+      ["an unparsable item", { items: ["text"] }],
+      ["sources that are no list", { sources: "x" }],
+    ])("reads %s as malformed", (_name, fields) => {
+      expect(variant(engine, (r) => Object.assign(r, fields))).toEqual({
+        kind: "malformed",
+      });
+    });
+  });
+
+  describe("google_ai_mode", () => {
+    const overview = (fields: object) => (result: Result) => {
+      Object.assign(result.items[0]!, fields);
+    };
+
+    it.each([
+      [
+        "a result without an overview",
+        (r: Result) => (r.items = [{ type: "organic" }]),
+      ],
+      ["an empty item list", (r: Result) => (r.items = [])],
+      [
+        "no items with a count of 0",
+        (r: Result) => Object.assign(r, { items: null, items_count: 0 }),
+      ],
+      ["an empty overview", overview({ markdown: "  " })],
+      ["a null overview", overview({ markdown: null, items: null })],
+    ])("reads %s as no answer", (_name, change) => {
+      expect(variant("google_ai_mode", change)).toEqual({ kind: "no_answer" });
+    });
+
+    it.each([
+      ["no item list", (r: Result) => Object.assign(r, { items: undefined })],
+      [
+        "items that are no list",
+        (r: Result) => Object.assign(r, { items: "x" }),
+      ],
+      [
+        "an item without a type",
+        (r: Result) => Object.assign(r, { items: [{}] }),
+      ],
+      ["a number as markdown", overview({ markdown: 7 })],
+      ["an overview without markdown", overview({ markdown: undefined })],
+      ["null markdown beside elements", overview({ markdown: null })],
+    ])("reads %s as malformed", (_name, change) => {
+      expect(variant("google_ai_mode", change)).toEqual({ kind: "malformed" });
+    });
+  });
+
+  it.each(Object.values(AI_ENGINES))(
+    "$key reads a missing result as malformed",
+    (engine) => {
+      for (const payload of [
+        {},
+        { tasks: [{ status_code: 20000, result: null }] },
+        { tasks: [{ status_code: 20000, result: [] }] },
+        { tasks: [{ status_code: 20000, result: ["x"] }] },
+      ]) {
+        expect(engine.parseResult(payload)).toEqual({ kind: "malformed" });
+      }
     },
   );
 });
