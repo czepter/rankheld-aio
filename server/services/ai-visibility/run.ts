@@ -190,6 +190,7 @@ export async function runAiVisibility(
     projectId: project.id,
     periodStart: isoWeekStart(now),
     trigger,
+    createdAt: now,
   });
   if (!run) return { state: "already_run" };
 

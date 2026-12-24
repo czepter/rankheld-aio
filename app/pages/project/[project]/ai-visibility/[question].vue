@@ -495,7 +495,7 @@ const storedAnswers = computed(
               <h2 class="mb-3 text-[17px] font-medium text-fg">
                 {{
                   t("aiVisibility.detail.skippedFrom", {
-                    date: day(shown.periodStart),
+                    date: day(shown.runCreatedAt),
                   })
                 }}
               </h2>
@@ -609,7 +609,7 @@ const storedAnswers = computed(
                 })
               "
             >
-              <span>{{ day(run.periodStart) }}</span>
+              <span data-run-day>{{ day(run.runCreatedAt) }}</span>
               <span :class="shown === run ? '' : 'text-fg-2'">{{
                 t(`aiVisibility.history.${resultKind(run)}`)
               }}</span>

@@ -46,6 +46,12 @@ export type AiVisibilitySettingsViewDto = {
   estimate: ShownAmounts<CostEstimate>;
   /** Per month with the most questions a project may have. */
   maxEstimate: ShownAmounts<CostEstimate>;
+  /**
+   * Whether switching on now starts a run at once (RANKH-141). False when this
+   * week (Monday to Sunday, UTC) already has a run that asked: the first run is
+   * then next Monday's.
+   */
+  switchOnRunsNow: boolean;
 };
 
 /**
@@ -144,7 +150,10 @@ export type AiVisibilityResultDto = {
   versionId: number;
   questionText: string;
   engine: string;
+  /** The Monday (UTC) of the run's week: key and order of the weeks. */
   periodStart: string;
+  /** When the run took place, ISO time: the date shown for the run. */
+  runCreatedAt: string;
   state: AiVisibilityResultState;
   /** Null unless the state is `done`: a failure or no answer is never "not mentioned". */
   mentioned: boolean | null;
@@ -155,7 +164,13 @@ export type AiVisibilityResultDto = {
 };
 
 export type AiVisibilityRunDto = {
+  /** The Monday (UTC) of the run's week: key and order of the weeks. */
   periodStart: string;
+  /**
+   * When the run took place, ISO time: the date shown for the run. Taking
+   * over a skipped run sets it anew.
+   */
+  createdAt: string;
   state: AiVisibilityRunState;
   skipReason: string | null;
 };

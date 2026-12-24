@@ -77,6 +77,7 @@ async function render({
   questions = [],
   failRemove = 0,
   locale = "de",
+  switchOnRunsNow = true,
 }: {
   fits?: boolean;
   failSwitchOn?: number;
@@ -87,6 +88,8 @@ async function render({
   /** How many pauses or deletes of a taken-out question fail. */
   failRemove?: number;
   locale?: "de" | "en";
+  /** False: this week had its run already (RANKH-141). */
+  switchOnRunsNow?: boolean;
 } = {}) {
   const calls: Call[] = [];
   let failuresLeft = failSwitchOn;
@@ -175,6 +178,7 @@ async function render({
       view: {
         ...settingsView({ enabled: false, brandName: "" }, 0),
         ...(engines ? { engines } : {}),
+        switchOnRunsNow,
       },
       questions: questions.map((item) => ({
         ...item,
@@ -708,6 +712,34 @@ describe("the label of the paid button", () => {
       });
     }
   }
+});
+
+/* RANKH-141: one run per project and week. Switched on again in a week that
+   had its run, the first run is next Monday's, and the bar says so. */
+describe("AI visibility setup: when the first run starts", () => {
+  afterEach(() => vi.useRealTimers());
+  const at = () =>
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-12-24T10:00:00Z"),
+    });
+
+  it.each([
+    ["de", true, "Erster Lauf, sofort", "Erster Lauf am"],
+    ["de", false, "Erster Lauf am 28.12.2026", "sofort"],
+    ["en", true, "First run, right away", "First run on"],
+    ["en", false, "First run on 12/28/2026", "right away"],
+  ] as const)(
+    "%s, runs now %s: %s",
+    async (locale, switchOnRunsNow, shown, absent) => {
+      at();
+      const page = await filled({ locale, switchOnRunsNow });
+      await page.press(localeT(locale)("aiVisibility.setup.submit"));
+
+      expect(page.text()).toContain(shown);
+      expect(page.text()).not.toContain(absent);
+    },
+  );
 });
 
 /* RANKH-131: the side card is narrow, the price label long. */

@@ -18,6 +18,7 @@ export function toResultDto(row: ResultListRow): AiVisibilityResultDto {
     questionText: row.questionText,
     engine: row.engine,
     periodStart: row.periodStart,
+    runCreatedAt: row.runCreatedAt.toISOString(),
     state: row.state,
     mentioned: row.mentioned,
     linked: row.linked,
@@ -44,6 +45,7 @@ export async function getAiVisibilityResults(
     latestRun: run
       ? {
           periodStart: run.periodStart,
+          createdAt: run.createdAt.toISOString(),
           state: run.state,
           skipReason: run.skipReason,
         }

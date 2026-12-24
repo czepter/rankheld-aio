@@ -399,7 +399,9 @@ describeIntegration("AI visibility (RANKH-110)", () => {
 
   it("imports answers once and never reads a failure as not mentioned", async () => {
     const { owner, project, questions } = await enabledProject();
-    await runAiVisibility(project.cuid, "weekly", NOW);
+    // On the real clock: the run's time is `now`, and the sweeps below count
+    // from it.
+    await runAiVisibility(project.cuid, "weekly", new Date());
     answerFor = (path) =>
       path.includes("/gemini/")
         ? { tasks: [{ status_code: 40103, result: null }] }
@@ -1455,6 +1457,213 @@ describeIntegration("AI visibility (RANKH-110)", () => {
       await expect(call(owner.id)).resolves.toMatchObject({
         pendingEngines: [],
       });
+    });
+  });
+
+  it("gives a viewer 403 when pausing, resuming or switching on", async () => {
+    const { owner, project, questions } = await enabledProject([
+      "Frage eins?",
+      "Frage zwei?",
+    ]);
+    const viewer = await makeUser();
+    await makeProjectMember({
+      projectId: project.id,
+      userId: viewer.id,
+      role: "viewer",
+    });
+    const [active, paused] = questions as [
+      (typeof questions)[number],
+      (typeof questions)[number],
+    ];
+    await updateAiVisibilityQuestion(owner.id, project.cuid, paused.cuid, {
+      state: "paused",
+    });
+    await saveAiVisibilitySettings(owner.id, project.cuid, {
+      ...SETTINGS,
+      enabled: false,
+    });
+    queue.add.mockClear();
+
+    await expect(
+      updateAiVisibilityQuestion(viewer.id, project.cuid, active.cuid, {
+        state: "paused",
+      }),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    await expect(
+      updateAiVisibilityQuestion(viewer.id, project.cuid, paused.cuid, {
+        state: "active",
+        ...CONSENT,
+      }),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    await expect(
+      saveAiVisibilitySettings(viewer.id, project.cuid, SETTINGS),
+    ).rejects.toMatchObject({ statusCode: 403 });
+
+    // Nothing changed and nothing was queued.
+    const states = await listAiVisibilityQuestions(owner.id, project.cuid);
+    expect(
+      Object.fromEntries(states.map((item) => [item.cuid, item.state])),
+    ).toEqual({ [active.cuid]: "active", [paused.cuid]: "paused" });
+    expect(
+      (await getAiVisibilitySettings(owner.id, project.cuid)).settings.enabled,
+    ).toBe(false);
+    expect(queue.add).not.toHaveBeenCalled();
+  });
+
+  describe("the day a run took place (RANKH-140)", () => {
+    /* Thursday; the Monday of its week is the 21st. */
+    const THURSDAY = new Date("2026-12-24T09:30:00Z");
+
+    it("names the time of a run on a Thursday, and keeps the Monday as its week", async () => {
+      const { owner, project, questions } = await enabledProject();
+      await runAiVisibility(project.cuid, "initial", THURSDAY);
+
+      const view = await getAiVisibilityResults(owner.id, project.cuid);
+      expect(view.latestRun).toMatchObject({
+        periodStart: "2026-12-21",
+        createdAt: THURSDAY.toISOString(),
+      });
+      expect(view.results).toHaveLength(3);
+      for (const item of view.results) {
+        expect(item).toMatchObject({
+          periodStart: "2026-12-21",
+          runCreatedAt: THURSDAY.toISOString(),
+        });
+      }
+      const detail = await getAiVisibilityQuestion(
+        owner.id,
+        project.cuid,
+        questions[0]!.cuid,
+      );
+      expect(detail.results.map((item) => item.runCreatedAt)).toEqual(
+        Array(3).fill(THURSDAY.toISOString()),
+      );
+    });
+
+    it("names the time a skipped run was taken over", async () => {
+      const { owner, project } = await enabledProject([]);
+      const monday = new Date("2026-12-21T06:00:00Z");
+      expect(await runAiVisibility(project.cuid, "weekly", monday)).toEqual({
+        state: "skipped",
+        reason: "no_active_questions",
+      });
+      expect(
+        (await getAiVisibilityResults(owner.id, project.cuid)).latestRun,
+      ).toMatchObject({ state: "skipped", createdAt: monday.toISOString() });
+
+      await createAiVisibilityQuestion(owner.id, project.cuid, {
+        text: "Wo gibt es guten Kaffee?",
+        ...CONSENT,
+      });
+      expect(await runAiVisibility(project.cuid, "initial", THURSDAY)).toEqual({
+        state: "posted",
+      });
+
+      const view = await getAiVisibilityResults(owner.id, project.cuid);
+      expect(await runs()).toHaveLength(1);
+      expect(view.latestRun).toMatchObject({
+        periodStart: "2026-12-21",
+        createdAt: THURSDAY.toISOString(),
+        state: "running",
+        skipReason: null,
+      });
+      expect(
+        view.results.every(
+          (item) => item.runCreatedAt === THURSDAY.toISOString(),
+        ),
+      ).toBe(true);
+    });
+
+    it.each([
+      ["2026-12-27T23:59:59.900Z", "2026-12-21"],
+      ["2026-12-28T00:00:00.100Z", "2026-12-28"],
+    ])("keeps a run at %s in the week of %s", async (at, periodStart) => {
+      const { owner, project } = await enabledProject();
+      await runAiVisibility(project.cuid, "weekly", new Date(at));
+
+      const { latestRun } = await getAiVisibilityResults(
+        owner.id,
+        project.cuid,
+      );
+      expect(latestRun).toMatchObject({ periodStart, createdAt: at });
+      // The UTC day of the run lies in its week.
+      expect(latestRun!.createdAt.slice(0, 10) >= periodStart).toBe(true);
+    });
+  });
+
+  describe("whether switching on starts a run at once (RANKH-141)", () => {
+    // The view asks about the week of the real clock: so do these runs.
+    const now = () => new Date();
+    const switchOff = (userId: string, cuid: string) =>
+      saveAiVisibilitySettings(userId, cuid, { ...SETTINGS, enabled: false });
+    const runsNow = async (userId: string, cuid: string) =>
+      (await getAiVisibilitySettings(userId, cuid)).switchOnRunsNow;
+
+    it("says so for a week without a run", async () => {
+      const { owner, project } = await setup();
+      expect(await runsNow(owner.id, project.cuid)).toBe(true);
+    });
+
+    it("says no when the week had a run with results, and none starts", async () => {
+      const { owner, project } = await enabledProject();
+      await runAiVisibility(project.cuid, "initial", now());
+      await switchOff(owner.id, project.cuid);
+
+      expect(await runsNow(owner.id, project.cuid)).toBe(false);
+
+      await saveAiVisibilitySettings(owner.id, project.cuid, SETTINGS);
+      const before = posts().length;
+      await runAiVisibility(project.cuid, "initial", now());
+      expect(posts()).toHaveLength(before);
+    });
+
+    it("says no for a finished week, and claim agrees", async () => {
+      const { owner, project } = await enabledProject();
+      await runAiVisibility(project.cuid, "initial", now());
+      await db
+        .update(aiVisibilityRuns)
+        .set({ state: "done" })
+        .where(eq(aiVisibilityRuns.projectId, project.id));
+      await switchOff(owner.id, project.cuid);
+
+      expect(await runsNow(owner.id, project.cuid)).toBe(false);
+      await saveAiVisibilitySettings(owner.id, project.cuid, SETTINGS);
+      expect(await runAiVisibility(project.cuid, "initial", now())).toEqual({
+        state: "already_run",
+      });
+    });
+
+    it("says so when the week's run was skipped without results, and one starts", async () => {
+      const { owner, project } = await setup();
+      await saveAiVisibilitySettings(owner.id, project.cuid, SETTINGS);
+      expect(await runAiVisibility(project.cuid, "initial", now())).toEqual({
+        state: "skipped",
+        reason: "no_active_questions",
+      });
+      await switchOff(owner.id, project.cuid);
+      await createAiVisibilityQuestion(owner.id, project.cuid, {
+        text: "Wo gibt es guten Kaffee?",
+      });
+
+      expect(await runsNow(owner.id, project.cuid)).toBe(true);
+
+      await saveAiVisibilitySettings(owner.id, project.cuid, SETTINGS);
+      expect(await runAiVisibility(project.cuid, "initial", now())).toEqual({
+        state: "posted",
+      });
+      expect(posts()).toHaveLength(3);
+    });
+
+    it("says no when the week was skipped after asking", async () => {
+      const { owner, project } = await enabledProject();
+      await runAiVisibility(project.cuid, "initial", now());
+      await db
+        .update(aiVisibilityRuns)
+        .set({ state: "skipped", skipReason: "spend_limit:project_month" })
+        .where(eq(aiVisibilityRuns.projectId, project.id));
+      await switchOff(owner.id, project.cuid);
+
+      expect(await runsNow(owner.id, project.cuid)).toBe(false);
     });
   });
 });
