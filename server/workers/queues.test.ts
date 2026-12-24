@@ -10,6 +10,11 @@ let capturedProcessor:
 
 const recordWorkerTaskEventMock = vi.fn(async () => true);
 const captureErrorMock = vi.hoisted(() => vi.fn());
+const isJobTargetDeletedMock = vi.hoisted(() => vi.fn(async () => false));
+
+vi.mock("#server/services/observability/job-target", () => ({
+  isJobTargetDeleted: isJobTargetDeletedMock,
+}));
 
 vi.mock("#server/infra/sentry", () => ({ captureError: captureErrorMock }));
 
@@ -85,7 +90,7 @@ describe("queue job option policy", () => {
     const { queueJobOptions } = await import("./queues");
     const entries = Object.entries(queueJobOptions);
 
-    expect(entries.length).toBe(37);
+    expect(entries.length).toBe(38);
 
     for (const [key, options] of entries) {
       assertBounded(`${key}.removeOnFail`, options.removeOnFail);
@@ -121,7 +126,7 @@ describe("queue job option policy", () => {
     // Touching the Proxy is what builds the queues (they are lazy).
     void queues.gscBackfill;
 
-    expect(constructedQueues).toHaveLength(37);
+    expect(constructedQueues).toHaveLength(38);
     expect(
       constructedQueues.find((queue) => queue.name === "gsc-backfill")?.opts,
     ).toMatchObject({ defaultJobOptions: queueJobOptions.gscBackfill });
@@ -209,6 +214,28 @@ describe("worker queue audit instrumentation", () => {
         projectGscPropertyId: 2,
         status: "failure",
         errorMessage: "network failed",
+      }),
+    );
+  });
+
+  it("skips a failed job whose target row was deleted, without a retry", async () => {
+    captureErrorMock.mockClear();
+    isJobTargetDeletedMock.mockResolvedValueOnce(true);
+    const { createWorker } = await import("#server/workers/queues");
+    createWorker("t2-derive", async () => {
+      throw new Error("Project 5 not found");
+    });
+
+    await expect(
+      capturedProcessor!({ id: "job-gone", data: { projectId: 5 } }),
+    ).resolves.toEqual({ skipped: "target_deleted" });
+
+    expect(captureErrorMock).not.toHaveBeenCalled();
+    expect(recordWorkerTaskEventMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        eventType: "completed",
+        projectId: null,
+        summary: { skipped: "target_deleted" },
       }),
     );
   });

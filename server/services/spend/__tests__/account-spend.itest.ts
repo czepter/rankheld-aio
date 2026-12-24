@@ -23,7 +23,10 @@ import {
 } from "#server/infra/provider/dataforseo-http";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { getAccountCostOverview } from "#server/services/account/tracking-costs";
-import { deleteUser } from "#server/services/admin/users";
+import {
+  requestAccountDeletion,
+  runAccountDeletion,
+} from "#server/services/admin/account-deletion";
 import { deleteProjectForUser } from "#server/services/projects/delete";
 import { fetchPaaLive } from "#server/services/provider/calls/serp";
 import {
@@ -546,8 +549,17 @@ describeIntegration("account spend cap", () => {
         projectCuid: project.cuid,
       });
 
-      await expect(deleteUser(owner.id, ADMIN_ID)).resolves.toEqual({
-        ok: true,
+      const [{ email }] = (await db
+        .select({ email: user.email })
+        .from(user)
+        .where(eq(user.id, owner.id))) as [{ email: string }];
+      await requestAccountDeletion({
+        userId: owner.id,
+        requestedBy: ADMIN_ID,
+        confirmEmail: email,
+      });
+      await expect(runAccountDeletion(owner.id)).resolves.toEqual({
+        status: "done",
       });
       expect(await spentBy(owner.id)).toBe(0.5);
     });
