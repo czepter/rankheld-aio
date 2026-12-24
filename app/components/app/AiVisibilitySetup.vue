@@ -300,10 +300,7 @@ const fits = computed(() => preview.value?.projectMonth.fits !== false);
 const confirmText = computed(() => {
   const price = money.usdMax(preview.value?.perMonth.maxUsd);
   return price
-    ? t("cost.confirm.priceUpTo", {
-        price,
-        verb: t("aiVisibility.setup.verbMonth"),
-      })
+    ? t("aiVisibility.setup.confirmMonth", { price })
     : t("aiVisibility.setup.verbPaid");
 });
 
@@ -456,6 +453,7 @@ const variantsHint = computed(() =>
         <AppPaidActionConfirm
           :action="paid"
           layout="stacked"
+          full-width-buttons
           block-note
           :title="t('aiVisibility.setup.confirmTitle')"
           :cancel-text="
