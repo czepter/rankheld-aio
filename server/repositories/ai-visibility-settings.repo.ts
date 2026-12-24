@@ -34,6 +34,23 @@ export async function upsert(
   return row!;
 }
 
+/** A new cost confirmation of a switched-on project; nothing else changes. */
+export async function confirmCost(
+  projectId: number,
+  confirmation: {
+    costConfirmedAt: Date;
+    costConfirmedBy: string;
+    costConfirmedEngines: string[];
+  },
+): Promise<AiVisibilitySettingsRow> {
+  const [row] = await db
+    .update(aiVisibilitySettings)
+    .set({ ...confirmation, updatedAt: new Date() })
+    .where(eq(aiVisibilitySettings.projectId, projectId))
+    .returning();
+  return row!;
+}
+
 /** Projects the weekly run is for: switched on, confirmed, with a question. */
 export async function listRunnable(): Promise<
   { id: number; cuid: string; userId: string }[]

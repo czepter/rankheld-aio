@@ -23,6 +23,7 @@ Antworten von KI-Diensten ersetzen einen Teil der klassischen Trefferliste. Ein 
 - **KI-Suchen einzeln abschaltbar** (`aiVisibility.engines`, Standard alle drei, mindestens eine), weil Deutsch bei Gemini unbestätigt ist. Eine abgeschaltete wird nicht gepostet und nicht geschätzt; offene Antworten werden noch abgeholt, alte Ergebnisse bleiben lesbar.
 - **Zustimmung zu den Kosten** vor dem Einschalten. Einschalten, Fragen anlegen und fortsetzen verlangen `project.spend`.
 - **Eigene Kosten immer in Dollar** (Entscheidung vom 24.12.2026). Schätzungen, Kostenvorschau und Zustimmung dieser Funktion zeigen den Betrag auch bei ausgeschaltetem `spend.ownersSeeAmounts`, weil man einer wöchentlich bezahlten Prüfung nur mit Preis zustimmt. Die Zustimmung verlangt deshalb immer `maxCostUsd`, `confirmed` allein reicht nicht. Limit, Verbrauch und Rest des Projekts bleiben verborgen wie eingestellt, Limit-Ablehnungen ebenso. Die Ausnahme steht an einer Stelle (`AI_VISIBILITY_OWN_COST_VISIBLE` in `consent.ts`), alle anderen Funktionen bleiben unberührt.
+- **Zustimmung gilt für die genannten KI-Suchen** (RANKH-129). `cost_confirmed_engines` hält fest, welche bestätigt sind; nur diese werden gefragt und bepreist. Schaltet die Instanz eine weitere ein, wartet sie auf eine neue Zustimmung (`POST .../ai-visibility/confirm`). Jede Zustimmung nennt die gezeigten KI-Suchen, sonst 409 `engines_changed`.
 
 ## Verworfen
 

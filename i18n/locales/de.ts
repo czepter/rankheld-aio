@@ -3967,6 +3967,19 @@ export default {
     retry: "Erneut versuchen",
     priceMissing:
       "Der Preis konnte nicht geladen werden. Versuch es noch einmal.",
+    enginesChanged:
+      "Die Auswahl der KI-Suchen hat sich geändert. Sieh dir den neuen Betrag an.",
+    pending: {
+      title:
+        "{engines} wartet auf deine Bestätigung | {engines} warten auf deine Bestätigung",
+      othersRun: "Die bestätigten KI-Suchen laufen weiter.",
+      nothingRuns: "Bis dahin wird nichts geprüft und nichts berechnet.",
+      open: "KI-Suchen bestätigen",
+      confirmTitle: "Kosten bestätigen",
+      verb: "bestätigen",
+      confirmMonth: "Für höchstens {price} im Monat bestätigen",
+      verbPaid: "Kostenpflichtig bestätigen",
+    },
     runs: {
       lastAndNext: "Letzter Lauf {last}, nächster {next}",
       next: "Nächster Lauf {next}",
@@ -3982,6 +3995,7 @@ export default {
       skipped: { main: "Ausgelassen", sub: "Ausgabenlimit" },
       pending: { main: "Wird geprüft", sub: "" },
       unchecked: { main: "Noch nicht geprüft", sub: "Nächster Lauf {date}" },
+      waiting: "Wartet auf Bestätigung",
       asOf: "Stand {date}",
     },
     history: {
@@ -4063,6 +4077,7 @@ export default {
         accountMonth: "Ausgabenlimit des Kontos erreicht",
         instanceDay: "Tageslimit der Instanz erreicht",
         instanceMonth: "Ausgabenlimit der Instanz erreicht",
+        awaitingConfirmation: "keine KI-Suche bestätigt",
         noQuestions: "keine aktive Frage",
         other: "Der Lauf konnte nicht starten",
       },
@@ -4095,6 +4110,7 @@ export default {
       free: "Frei im Ausgabenlimit des Projekts",
       shortTitle: "Das Ausgabenlimit reicht nicht.",
       shortText: "Es ist noch nichts eingeschaltet und nichts berechnet.",
+      nothingConfirmed: "Es wurde nichts bestätigt und nichts berechnet.",
       nothingAdded: "Es wurde nichts hinzugefügt und nichts berechnet.",
       nothingResumed: "Die Frage bleibt pausiert, es wurde nichts berechnet.",
     },

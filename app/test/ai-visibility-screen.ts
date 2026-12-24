@@ -40,9 +40,12 @@ export const settingsView = (
     brandName: "Beispiel Studio",
     brandVariants: ["Beispielstudio"],
     costConfirmedAt: "2026-12-07T10:00:00.000Z",
+    confirmedEngines: ENGINES,
     ...over,
   },
   engines: ENGINES,
+  activeEngines: ENGINES,
+  pendingEngines: [],
   activeQuestions,
   maxActiveQuestions: 10,
   estimate: shown(0.065),
@@ -174,6 +177,7 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
     createError: (input: { statusCode: number; message: string }) =>
       Object.assign(new Error(input.message), input),
     navigateTo: async () => {},
+    useMoney: () => ({ usdMax: () => null }),
     resolveComponent: () => "a",
     $fetch: async () => {
       throw new Error("no request in a render test");
@@ -205,6 +209,10 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
     },
     "~/utils/ai-visibility": aiVisibility,
     "~/utils/section-state": sectionState,
+    /* A render test never opens a paid bar. */
+    "~/composables/usePaidAction": {
+      usePaidAction: () => vue.reactive({ phase: "closed", blocked: null }),
+    },
     "~~/shared/utils/ai-visibility": sharedAiVisibility,
   };
   const load = (file: string) =>
@@ -221,6 +229,8 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
     AppAiVisibilityResult: "app/components/app/AiVisibilityResult.vue",
     AppAiVisibilityTable: "app/components/app/AiVisibilityTable.vue",
     AppAiVisibilityLimitHelp: "app/components/app/AiVisibilityLimitHelp.vue",
+    AppAiVisibilityPendingEngines:
+      "app/components/app/AiVisibilityPendingEngines.vue",
     AppCapabilityGate: "app/components/app/CapabilityGate.vue",
     AppChanceState: "app/components/app/ChanceState.vue",
     RhButton: "app/components/rh/RhButton.vue",
@@ -248,6 +258,7 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
         vue.h("button", { "data-locked": "" }, props.label),
     }),
   );
+  app.component("AppPaidActionConfirm", { render: () => null });
   app.component("AppAiVisibilitySetup", {
     render: () => vue.h("div", { "data-setup-form": "" }),
   });

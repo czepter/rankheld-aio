@@ -138,6 +138,7 @@ export type SkipReason =
   | "instanceDay"
   | "instanceMonth"
   | "noQuestions"
+  | "awaitingConfirmation"
   | "other";
 
 export function skipReason(code: string | null | undefined): SkipReason {
@@ -145,6 +146,7 @@ export function skipReason(code: string | null | undefined): SkipReason {
   if (code === "no_active_questions" || code === "no_questions") {
     return "noQuestions";
   }
+  if (code === "awaiting_confirmation") return "awaitingConfirmation";
   const scope = code.startsWith("spend_limit:")
     ? code.slice("spend_limit:".length)
     : null;

@@ -382,3 +382,40 @@ describe("KI-Sichtbarkeit: one question", () => {
     expect(text).toContain("Zur Übersicht");
   });
 });
+
+describe("KI-Sichtbarkeit: AI searches waiting for a confirmation", () => {
+  const waiting = () => ({
+    ...settingsView(),
+    activeEngines: ["chatgpt", "google_ai_mode"],
+    pendingEngines: ["gemini"],
+  });
+
+  it.each([
+    [null, true],
+    ["owner", true],
+    ["editor", true],
+    ["viewer", false],
+  ] as const)("shows the notice to %s", async (role, button) => {
+    const html = await renderScreen(INDEX, { settings: waiting(), role });
+
+    expect(visibleText(html)).toContain("Gemini wartet auf deine Bestätigung");
+    expect(html.includes("data-confirm-engines")).toBe(button);
+    expect(visibleText(html).includes("KI-Suchen bestätigen")).toBe(button);
+  });
+
+  it("shows no next run for a waiting AI search", async () => {
+    const text = visibleText(
+      await renderScreen(INDEX, {
+        settings: waiting(),
+        results: { latestRun: null, results: [] },
+      }),
+    );
+
+    expect(text).toContain("Noch nicht geprüft Wartet auf Bestätigung");
+  });
+
+  it("shows no notice while everything is confirmed", async () => {
+    const html = await renderScreen(INDEX);
+    expect(html).not.toContain('data-note="pending-engines"');
+  });
+});

@@ -10,6 +10,8 @@ const props = defineProps<{
   projectId: string;
   rows: ResultRow<AiVisibilityQuestionDto>[];
   engines: string[];
+  /** Of those, the ones waiting for the cost confirmation. */
+  pending?: string[];
   nextRun: string;
   /** The week of the latest run; an older result says from when it is. */
   latestPeriod: string | null;
@@ -111,6 +113,7 @@ const canWrite = computed(() => can("project.write"));
               :result="row.cells[engine] ?? null"
               :next-run="nextRun"
               :as-of="asOf(row, engine)"
+              :waiting="pending?.includes(engine)"
             />
           </td>
           <td

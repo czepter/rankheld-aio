@@ -37,6 +37,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   enabled: [view: AiVisibilitySettingsViewDto];
+  /** The switched-on AI searches changed while the bar was open. */
+  stale: [view: AiVisibilitySettingsViewDto];
 }>();
 
 const { t, locale } = useI18n();
@@ -204,10 +206,25 @@ const paid = usePaidAction({
       }
       throw error;
     }
-    return $fetch<AiVisibilitySettingsViewDto>(`${api}/settings`, {
-      method: "PUT",
-      body: { ...settingsBody(true), ...consent },
-    });
+    try {
+      return await $fetch<AiVisibilitySettingsViewDto>(`${api}/settings`, {
+        method: "PUT",
+        /* The AI searches the shown amount included. */
+        body: {
+          ...settingsBody(true),
+          engines: preview.value!.engines,
+          ...consent,
+        },
+      });
+    } catch (error) {
+      if (errorCode(error) === "engines_changed") {
+        emit(
+          "stale",
+          await $fetch<AiVisibilitySettingsViewDto>(`${api}/settings`),
+        );
+      }
+      throw error;
+    }
   },
   onDone: (view) => emit("enabled", view),
   errorText: (error) => {
@@ -215,6 +232,8 @@ const paid = usePaidAction({
       return t("aiVisibility.priceMissing");
     }
     switch (errorCode(error)) {
+      case "engines_changed":
+        return t("aiVisibility.enginesChanged");
       case "invalid_market":
         return t("aiVisibility.setup.errors.market");
       case "too_many_questions":

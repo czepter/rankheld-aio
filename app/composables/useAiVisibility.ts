@@ -32,14 +32,18 @@ export function useAiVisibilityAvailable(
   };
 }
 
-/** The cost of the weekly checks with `activeQuestions` active questions. */
+/**
+ * The cost of the weekly checks with `activeQuestions` active questions.
+ * `confirm`: in every switched-on AI search, not only the confirmed ones.
+ */
 export function fetchAiVisibilityCost(
   projectId: string,
   activeQuestions: number,
+  scope?: "confirm",
 ) {
   return $fetch<AiVisibilityCostPreviewDto>(
     `${aiVisibilityApi(projectId)}/cost-preview`,
-    { query: { activeQuestions } },
+    { query: scope ? { activeQuestions, scope } : { activeQuestions } },
   );
 }
 
