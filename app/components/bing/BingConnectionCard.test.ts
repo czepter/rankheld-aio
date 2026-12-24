@@ -69,6 +69,8 @@ beforeAll(async () => {
     modules: {
       "~/composables/useBingStatus": bingStatus,
       "~~/shared/utils/locale-tag": await import("~~/shared/utils/locale-tag"),
+      "~~/shared/utils/oauth-locale":
+        await import("~~/shared/utils/oauth-locale"),
       "~/utils/prototype-format": await import("../../utils/prototype-format"),
       "~/utils/project-syncs-state":
         await import("../../utils/project-syncs-state"),
@@ -143,7 +145,7 @@ describe("BingConnectionCard", () => {
     );
 
     expect(anchors.map((node) => node.props.href)).toEqual([
-      "/api/bing/oauth-start?projectCuid=p1&returnTo=settings-bing",
+      "/api/bing/oauth-start?projectCuid=p1&returnTo=settings-bing&locale=de",
     ]);
   });
 

@@ -35,7 +35,7 @@ const teamList = useTeams();
 await teamList.ready;
 const team = teamList.selected;
 const listed = computed(() => inTeam(projects.value, team.value));
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 /* "Verbrauch". Fetched in the browser alone and not awaited, so it never holds
    up or breaks the list above it. */
@@ -106,6 +106,7 @@ onMounted(() => {
       id: project.id,
       synced: propertyCard(project).synced,
     })),
+    locale.value,
   );
   if (route.query.gsc !== undefined) {
     void router.replace({ query: withoutGscOauthNotice(route.query) });

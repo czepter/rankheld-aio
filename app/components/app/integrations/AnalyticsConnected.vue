@@ -16,6 +16,7 @@ import {
   formatRate,
   formatWhen,
 } from "~/utils/analytics-ui";
+import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
 
 /** A connected source: its connection, the fetches and what matched no page. */
 const props = defineProps<{ projectId: string; status: AnalyticsStatus }>();
@@ -222,9 +223,11 @@ const fetchAgain = () =>
     }),
   );
 
-const oauthHref = computed(
-  () =>
+const oauthHref = computed(() =>
+  withOAuthLocale(
     `/api/analytics/oauth-start?projectCuid=${encodeURIComponent(props.projectId)}`,
+    locale.value,
+  ),
 );
 
 /* A running backfill is read again until it ends. It plans the next read

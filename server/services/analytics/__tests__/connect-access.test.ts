@@ -122,6 +122,7 @@ vi.mock("#server/utils/google-oauth", () => ({
   isGoogleOAuthConfigured: () => true,
   encryptToken: async (token: string) => `enc:${token}`,
   decryptToken: async (token: string) => token,
+  readOAuthStateLocale: () => undefined,
 }));
 vi.mock("#server/utils/ga-sync", () => ({ enqueueGaBackfill: vi.fn() }));
 

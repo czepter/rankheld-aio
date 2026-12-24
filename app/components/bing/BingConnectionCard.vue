@@ -8,6 +8,7 @@ import { localeTag } from "~~/shared/utils/locale-tag";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { formatInt } from "~/utils/prototype-format";
 import { formatSyncDate } from "~/utils/project-syncs-state";
+import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
 
 /**
  * The Bing half of the Search Performance settings: the site, its sync state,
@@ -27,7 +28,12 @@ const emit = defineEmits<{ refresh: [] }>();
 const { t, locale } = useI18n();
 const projectId = props.projectId;
 
-const oauthStartHref = `/api/bing/oauth-start?projectCuid=${encodeURIComponent(projectId)}&returnTo=settings-bing`;
+const oauthStartHref = computed(() =>
+  withOAuthLocale(
+    `/api/bing/oauth-start?projectCuid=${encodeURIComponent(projectId)}&returnTo=settings-bing`,
+    locale.value,
+  ),
+);
 
 const actions = computed(() => bingActions(props.status));
 const connected = computed(() => props.status?.connected === true);

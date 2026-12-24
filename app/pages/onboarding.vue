@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
+
 definePageMeta({
   title: "auth.onboarding.title",
   description: "auth.onboarding.subheading",
@@ -7,7 +9,7 @@ definePageMeta({
 });
 
 const { $toast } = useNuxtApp();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const step = ref(1);
 const projectUrl = ref("");
@@ -51,9 +53,12 @@ const connectGsc = () => {
   // Full-page redirect into the Google OAuth flow. The callback creates the
   // GSC connection and returns the user to gsc-select?onboarding=1, where the
   // best-fit property is preselected.
-  window.location.href = `/api/gsc/oauth-start?projectCuid=${encodeURIComponent(
-    projectCuid.value,
-  )}&onboarding=1`;
+  window.location.href = withOAuthLocale(
+    `/api/gsc/oauth-start?projectCuid=${encodeURIComponent(
+      projectCuid.value,
+    )}&onboarding=1`,
+    locale.value,
+  );
 };
 </script>
 

@@ -14,7 +14,7 @@ describe("Bing reconnect notice", () => {
 
     expect(output).toContain("Access to Bing expired on 10/12/2026.");
     expect(output).toContain(
-      "/api/bing/oauth-start?projectCuid=p%201&returnTo=settings-bing",
+      "/api/bing/oauth-start?projectCuid=p%201&returnTo=settings-bing&locale=en",
     );
     expect(output).toContain("Reconnect");
   });
