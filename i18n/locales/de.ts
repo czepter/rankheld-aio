@@ -653,6 +653,8 @@ export default {
         analyticsTokens: "Analytics-Token",
         memberships: "Mitgliedschaften in anderen Projekten",
         membershipsHint: "Diese Projekte bleiben.",
+        sharedGoogle:
+          "Andere Rankheld-Konten mit demselben Google-Konto verlieren ebenfalls den Zugriff und müssen es neu verbinden.",
         apiKeys: "API-Schlüssel",
         confirmLabel: "{email} zur Bestätigung eingeben",
         mismatch: "Die E-Mail-Adresse stimmt nicht.",
