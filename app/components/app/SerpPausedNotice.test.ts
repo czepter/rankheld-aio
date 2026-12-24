@@ -22,6 +22,7 @@ const REACHED: ProjectSpend = {
   adhocCeilingPercent: 90,
   features: [],
   accountFreeUsedUp: null,
+  accountTooSmall: false,
   skips: [
     {
       feature: "rank_tracking",
@@ -85,5 +86,19 @@ describe("SerpPausedNotice", () => {
     expect(dated.text).toContain(germanT("cost.paused.account"));
     expect(dated.text).toContain("01.01.2027");
     expect(undated.text).toContain(germanT("cost.limit.accountHelp"));
+  });
+
+  it("calls a cap that nothing fits under too small, not used up", async () => {
+    const { text } = await open({
+      ...REACHED,
+      scope: "account_month",
+      limitEndsOn: null,
+      accountTooSmall: true,
+      skips: [],
+    });
+
+    expect(text).toContain("Das Ausgabenlimit reicht nicht.");
+    expect(text).not.toContain(germanT("cost.paused.account"));
+    expect(text).not.toContain(germanT("cost.limit.accountHelp"));
   });
 });

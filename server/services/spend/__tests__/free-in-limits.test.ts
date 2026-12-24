@@ -30,6 +30,38 @@ describe("freeInLimits", () => {
     });
   });
 
+  /* RANKH-135: both limits are already broken into. */
+  it("is the rest of the cap when both limits are partly used and the cap leaves less", () => {
+    // Project: 2 $ limit, 0.5 $ spent, 1.5 $ left. Cap: 5 $, 4 $ spent, 1 $ left.
+    expect(freeInLimits(2, 0.5, account(1))).toEqual({
+      freeUsd: 1,
+      limit: "account",
+    });
+  });
+
+  it("counts the planned rankings against the cap, not against the project", () => {
+    // Cap 5 $: 3 $ spent and 1 $ still planned leave 1 $. Project: 1.5 $ left.
+    const planned: AccountStanding = {
+      limitUsd: 5,
+      spentUsd: 3,
+      remainingPlannedUsd: 1,
+      freeUsd: 1,
+      monthPlanUsd: 2,
+    };
+    expect(freeInLimits(2, 0.5, planned)).toEqual({
+      freeUsd: 1,
+      limit: "account",
+    });
+  });
+
+  it("is the rest of the project when both limits are partly used and the project leaves less", () => {
+    // Project: 2 $ limit, 1.5 $ spent, 0.5 $ left. Cap: 5 $, 3 $ spent, 2 $ left.
+    expect(freeInLimits(2, 1.5, account(2))).toEqual({
+      freeUsd: 0.5,
+      limit: "project",
+    });
+  });
+
   it("takes the only limit that is set", () => {
     expect(freeInLimits(2, 0.5, null)).toEqual({
       freeUsd: 1.5,

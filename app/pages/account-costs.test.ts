@@ -1,5 +1,8 @@
 /* The account's cost page: rows with amounts and with units, the account-wide
    budget, and its loading and failure states. */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as vue from "vue";
 import type { Component } from "vue";
@@ -33,6 +36,7 @@ const project = (
       limitUsedPercent: 20,
       reached: false,
       reachedScope: null,
+      accountTooSmall: false,
       endsOn: null,
       ...month,
     },
@@ -96,6 +100,9 @@ async function open(
     (app) => {
       uiKit(app);
       app.config.globalProperties.$t = localeT(locale) as never;
+      app.component("AppAiVisibilityLimitHelp", {
+        render: () => sfcVue.h("p", { "data-ask-admin": "" }, "ask the admin"),
+      } as Component);
       app.component("AppAccountSettingsShell", {
         setup:
           (_props: unknown, { slots }: { slots: { default?: () => never } }) =>
@@ -249,6 +256,30 @@ describe("account cost page", () => {
     expect(page.text()).not.toContain("Das Limit von");
   });
 
+  it("does not call a cap of 0 $ with nothing spent used up", async () => {
+    const page = await open(
+      overview({
+        projects: [
+          project({
+            reached: true,
+            reachedScope: "account_month",
+            accountTooSmall: true,
+            endsOn: null,
+          }),
+        ],
+      }),
+    );
+
+    expect(page.text()).toContain(germanT("cost.limit.tooSmallTitle"));
+    expect(
+      findAll(page.root, (node) => "data-ask-admin" in node.props),
+    ).toHaveLength(1);
+    expect(page.text()).not.toContain(
+      germanT("cost.limit.accountReachedTitle"),
+    );
+    expect(page.text()).not.toContain(germanT("cost.limit.accountHelp"));
+  });
+
   describe("a project without a limit of its own", () => {
     const cap = {
       limitUsd: 2.5,
@@ -378,4 +409,72 @@ describe("account cost page", () => {
       );
     });
   });
+});
+
+/* RANKH-133: "Es gilt dein Kontolimit" read 3.47:1 (light) and 4.39:1 (dark). */
+describe("the account limit hint in the limit column", () => {
+  const css = readFileSync(
+    resolve(import.meta.dirname, "../assets/css/tailwind.css"),
+    "utf8",
+  );
+  /* The value of `--name` inside the block that starts at `selector`. */
+  const token = (selector: ":root" | ".dark", name: string) => {
+    const start = css.indexOf(`\n${selector} {`);
+    const block = css.slice(start, css.indexOf("\n}", start));
+    return /#[0-9a-f]{6}/i.exec(
+      new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, "i").exec(block)![0],
+    )![0];
+  };
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((at) => {
+      const channel = parseInt(hex.slice(at, at + 2), 16) / 255;
+      return channel <= 0.03928
+        ? channel / 12.92
+        : ((channel + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (foreground: string, background: string) => {
+    const [light, dark] = [luminance(foreground), luminance(background)].sort(
+      (a, b) => b - a,
+    ) as [number, number];
+    return (light + 0.05) / (dark + 0.05);
+  };
+
+  it("uses the secondary text colour, not the tertiary one", async () => {
+    const page = await open(
+      overview({
+        projects: [
+          project(
+            {
+              limitSource: "none",
+              limitUsd: null,
+              freeLimit: "account",
+            },
+            null,
+          ),
+        ],
+      }),
+    );
+
+    const [hint] = findAll(
+      page.root,
+      (node) => node.props["data-account-limit"] !== undefined,
+    );
+    const classes = String(hint!.props.class).split(/\s+/);
+    expect(classes).toContain("text-fg-2");
+    expect(classes).not.toContain("text-fg-3");
+  });
+
+  /* The cell sits in a card: its background is `--card`. */
+  it.each([":root", ".dark"] as const)(
+    "reads at least 4.5:1 against the card in %s, where the tertiary colour did not",
+    (selector) => {
+      const card = token(selector, "card");
+      expect(contrast(token(selector, "rh-muted"), card)).toBeLessThan(4.5);
+      expect(contrast(token(selector, "fg-2"), card)).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    },
+  );
 });

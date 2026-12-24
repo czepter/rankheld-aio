@@ -428,6 +428,7 @@ const notice = computed(() => {
           : "research.backlinks.gate.ask",
       ),
       link: admin ? t(`research.backlinks.gate.${gate.value}.link`) : null,
+      help: false,
     };
   }
   if (!limitReached.value) return null;
@@ -441,6 +442,7 @@ const notice = computed(() => {
           resumesOn: reached
             ? now.limitEndsOn
             : now.accountFreeUsedUp!.resumesOn,
+          tooSmall: reached && now.accountTooSmall,
         },
         t,
         locale.value,
@@ -457,6 +459,7 @@ const notice = computed(() => {
         ? t("research.backlinks.gate.limit.spent", { spent, limit })
         : t("research.backlinks.gate.limit.blocked"),
     link: t("research.backlinks.gate.limit.link"),
+    help: false,
   };
 });
 
@@ -481,7 +484,12 @@ const tabLabels = computed(() =>
         />
         <div>
           <h2 class="text-[15px] font-medium text-fg">{{ notice.title }}</h2>
-          <p class="mt-1 text-sm text-fg-2">{{ notice.text }}</p>
+          <p v-if="notice.text" class="mt-1 text-sm text-fg-2">
+            {{ notice.text }}
+          </p>
+          <div v-if="notice.help" class="mt-2">
+            <AppAiVisibilityLimitHelp />
+          </div>
           <NuxtLink
             v-if="notice.link"
             :to="gateLink"

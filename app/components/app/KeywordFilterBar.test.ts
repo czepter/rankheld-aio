@@ -44,6 +44,22 @@ describe("KeywordFilterBar", () => {
     expect(source()).toContain("filterBar.lastMeasured");
   });
 
+  it("names the day by calendar and the page language, not by hours", () => {
+    const text = source();
+    expect(text).toContain("relativeDayLabel");
+    // A fixed German formatter printed "gestern" on the English page, and
+    // rounding elapsed hours called 17 hours ago "yesterday".
+    expect(text).not.toContain("RelativeTimeFormat");
+    expect(text).not.toContain("de-DE");
+    expect(text).not.toContain("86_400_000");
+  });
+
+  it("computes the day label in the browser only, so hydration agrees", () => {
+    // The server runs in UTC and cannot know the reader's midnight.
+    expect(source()).toMatch(/onMounted\(/);
+    expect(source()).toContain("resolvedOptions().timeZone");
+  });
+
   it("offers a reset for all popover filters at once", () => {
     expect(source()).toContain("filterBar.resetAll");
     // Quote-agnostic: prettier swaps the inner and outer quotes of a Vue

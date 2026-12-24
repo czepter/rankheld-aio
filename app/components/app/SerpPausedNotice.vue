@@ -25,14 +25,18 @@ const notice = computed(() => {
         : now.scope === "account_month"
           ? "account"
           : "project";
+  /* A cap too small for any task is not "used up": nothing was spent. */
+  const tooSmall = reason === "account" && now.accountTooSmall;
   /* A cap the planned rankings do not fit under never ends by waiting. */
-  const resume = now.limitEndsOn
-    ? t("cost.paused.resume", {
-        date: formatUtcDay(now.limitEndsOn, locale.value),
-      })
-    : reason === "account"
-      ? t("cost.limit.accountHelp")
-      : "";
+  const resume = tooSmall
+    ? ""
+    : now.limitEndsOn
+      ? t("cost.paused.resume", {
+          date: formatUtcDay(now.limitEndsOn, locale.value),
+        })
+      : reason === "account"
+        ? t("cost.limit.accountHelp")
+        : "";
   return {
     lead: since
       ? t("cost.paused.since", {
@@ -42,7 +46,12 @@ const notice = computed(() => {
           }).format(new Date(since)),
         })
       : t("cost.paused.now"),
-    text: [t(`cost.paused.${reason}`), resume].filter(Boolean).join(" "),
+    text: [
+      tooSmall ? t("cost.limit.tooSmallTitle") : t(`cost.paused.${reason}`),
+      resume,
+    ]
+      .filter(Boolean)
+      .join(" "),
   };
 });
 </script>
