@@ -16,6 +16,7 @@ type BoardResponse = {
     competitorCount: number;
     keywordCount: number;
     lastMeasuredAt: string | null;
+    measurementDepth: number;
   };
   series: {
     domain: string;
@@ -49,6 +50,7 @@ type BoardResponse = {
     }[];
     domains: string[];
     cells: (number | null)[][];
+    unknown: boolean[][];
   };
 };
 
@@ -90,10 +92,15 @@ const fetchOptions = import.meta.server
 
 const emptyBoard: BoardResponse = {
   ownDomain: "",
-  meta: { competitorCount: 0, keywordCount: 0, lastMeasuredAt: null },
+  meta: {
+    competitorCount: 0,
+    keywordCount: 0,
+    lastMeasuredAt: null,
+    measurementDepth: 0,
+  },
   series: [],
   ranking: [],
-  matrix: { keywords: [], domains: [], cells: [] },
+  matrix: { keywords: [], domains: [], cells: [], unknown: [] },
 };
 
 const boardKey = computed(() => {
@@ -177,9 +184,15 @@ const ownPositions = computed(() =>
   board.value.matrix.cells.map((row) => row[0] ?? null),
 );
 
-const coverage = computed(() =>
-  competitorCoverageGap(board.value.matrix.keywords, ownPositions.value),
-);
+/* A keyword with an unknown own position is neither covered nor missing. */
+const coverage = computed(() => {
+  const known = (_: unknown, index: number) =>
+    !board.value.matrix.unknown[index]?.[0];
+  return competitorCoverageGap(
+    board.value.matrix.keywords.filter(known),
+    ownPositions.value.filter(known),
+  );
+});
 
 const ownRow = computed(
   () => board.value.ranking.find((row) => row.own) ?? null,
@@ -219,8 +232,10 @@ const missingVolumeShare = computed(() =>
  * with the competitor sitting best on it — the single most useful next move.
  */
 const biggestGap = computed(() => {
-  const keyword = board.value.matrix.keywords[0];
-  const cells = board.value.matrix.cells[0];
+  const { matrix } = board.value;
+  const index = matrix.unknown.findIndex((row) => !row[0]);
+  const keyword = matrix.keywords[index];
+  const cells = matrix.cells[index];
   if (!keyword || !cells) return null;
 
   let bestDomain: string | null = null;
@@ -647,7 +662,11 @@ async function declineSuggestion(domain: string) {
               {{ $t("serp.competitors.matrix.title") }}
             </h2>
           </div>
-          <AppCompetitorMatrix :matrix="board.matrix" :project-id="projectId" />
+          <AppCompetitorMatrix
+            :measurement-depth="board.meta.measurementDepth"
+            :matrix="board.matrix"
+            :project-id="projectId"
+          />
         </div>
 
         <div

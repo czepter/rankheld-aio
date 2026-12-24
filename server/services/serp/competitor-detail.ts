@@ -81,6 +81,9 @@ export type CompetitorDetail = {
     rival: Side;
     gap: number | null;
     gapScore: number;
+    /** The list ended early without the page: the position is unknown. */
+    ownUnknown: boolean;
+    rivalUnknown: boolean;
   }[];
   rivalPages: {
     url: string;
@@ -520,11 +523,11 @@ export async function buildCompetitorDetail(
       own: now.own,
       rival: now.rival,
       gap,
-      gapScore: competitorGapScore(
-        now.own.position,
-        [now.rival.position],
-        k.volume,
-      ),
+      gapScore: current.unknownOwn.has(k.serpKeywordId)
+        ? 0
+        : competitorGapScore(now.own.position, [now.rival.position], k.volume),
+      ownUnknown: current.unknownOwn.has(k.serpKeywordId),
+      rivalUnknown: current.unknownRival.has(k.serpKeywordId),
     });
 
     const beforeState = classifyCompetitorCell(

@@ -22,6 +22,7 @@ import {
 } from "./competitor-block-presence";
 import { normalizeDomain } from "./competitors";
 import { loadCoverage, type CoverageOf } from "./coverage";
+import { serpDepthOfProject } from "./depth";
 import { projectDomain } from "./constants";
 import { completeOwnPositions, ownPositionDomain } from "./own-positions";
 import { toItems, visibilityScore } from "./ranking-shapes";
@@ -85,6 +86,8 @@ export type CompetitorBoardMatrix = {
   }[];
   domains: string[];
   cells: (number | null)[][];
+  /** Per cell: the list ended early without the domain (RANKH-115). */
+  unknown: boolean[][];
 };
 
 export type CompetitorBoard = {
@@ -93,6 +96,8 @@ export type CompetitorBoard = {
     competitorCount: number;
     keywordCount: number;
     lastMeasuredAt: string | null;
+    /** The depth this project measures at. */
+    measurementDepth: number;
   };
   series: CompetitorBoardSeries[];
   ranking: CompetitorBoardRankingRow[];
@@ -116,13 +121,19 @@ type Positions = Map<number, Map<string, number | null>>;
 function emptyBoard(
   ownDomain: string,
   competitorCount: number,
+  measurementDepth: number,
 ): CompetitorBoard {
   return {
     ownDomain,
-    meta: { competitorCount, keywordCount: 0, lastMeasuredAt: null },
+    meta: {
+      competitorCount,
+      keywordCount: 0,
+      lastMeasuredAt: null,
+      measurementDepth,
+    },
     series: [],
     ranking: [],
-    matrix: { keywords: [], domains: [], cells: [] },
+    matrix: { keywords: [], domains: [], cells: [], unknown: [] },
   };
 }
 
@@ -332,7 +343,10 @@ export async function buildCompetitorBoard(
   ];
 
   const active = tracked.filter((entry) => entry.active);
-  if (active.length === 0) return emptyBoard(ownDomain, competitors.length);
+  if (active.length === 0) {
+    const depth = await serpDepthOfProject(projectId);
+    return emptyBoard(ownDomain, competitors.length, depth);
+  }
 
   const { serpKeywordIds, keywordRows, keywords } =
     await loadKeywordMeta(active);
@@ -346,7 +360,7 @@ export async function buildCompetitorBoard(
     rows,
     comparisonRows,
     frequencyChanges,
-    { coverage },
+    { coverage, measurementDepth },
     { coverage: comparisonCoverage },
   ] = await Promise.all([
     serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
@@ -425,16 +439,19 @@ export async function buildCompetitorBoard(
   const scored = keywords.map((keyword) => {
     const perDomain = current.latest.get(keyword.serpKeywordId);
     const cells = domains.map((domain) => perDomain?.get(domain) ?? null);
+    const unknown = domains.map(
+      (domain) => perDomain !== undefined && !perDomain.has(domain),
+    );
     return {
       cuid: keyword.cuid,
       keyword: keyword.keyword,
       volume: keyword.volume,
-      gapScore: competitorGapScore(
-        cells[0] ?? null,
-        cells.slice(1),
-        keyword.volume,
-      ),
+      /* Nobody knows how far behind an unknown own page is: no gap. */
+      gapScore: unknown[0]
+        ? 0
+        : competitorGapScore(cells[0] ?? null, cells.slice(1), keyword.volume),
       cells,
+      unknown,
     };
   });
   scored.sort((left, right) => right.gapScore - left.gapScore);
@@ -445,6 +462,7 @@ export async function buildCompetitorBoard(
       competitorCount: competitors.length,
       keywordCount: keywords.length,
       lastMeasuredAt: current.lastMeasuredAt,
+      measurementDepth,
     },
     series: participants.map((participant) => ({
       domain: participant.domain,
@@ -461,6 +479,7 @@ export async function buildCompetitorBoard(
         gapScore,
       })),
       cells: scored.map((entry) => entry.cells),
+      unknown: scored.map((entry) => entry.unknown),
     },
   };
 }

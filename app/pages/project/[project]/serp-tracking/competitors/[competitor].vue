@@ -56,6 +56,8 @@ type DetailResponse = {
     rival: Side;
     gap: number | null;
     gapScore: number;
+    ownUnknown: boolean;
+    rivalUnknown: boolean;
   }[];
   rivalPages: {
     url: string;
