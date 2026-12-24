@@ -27,4 +27,25 @@ describe("the Search Console consent", () => {
       url.searchParams.get("include_granted_scopes"),
     );
   });
+
+  it("shows Google's account chooser only when asked to", async () => {
+    vi.stubEnv("GOOGLE_CLIENT_ID", "client-id");
+    vi.stubEnv("GOOGLE_CLIENT_SECRET", "client-secret");
+    vi.stubEnv("GSC_TOKEN_ENC_KEY", "test-key");
+    vi.stubEnv("OAUTH_STATE_SECRET", "state-secret");
+    const { startGscOauth } = await import("#server/services/gsc/oauth-start");
+
+    const plain = new URL(
+      await startGscOauth("u1", "p1", { onboarding: true }),
+    );
+    const chooser = new URL(
+      await startGscOauth("u1", "p1", {
+        onboarding: true,
+        selectAccount: true,
+      }),
+    );
+
+    expect(plain.searchParams.get("prompt")).toBe("consent");
+    expect(chooser.searchParams.get("prompt")).toBe("select_account consent");
+  });
 });
