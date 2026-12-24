@@ -583,7 +583,12 @@ const moverPath = (id: string) =>
                     :key="index"
                     class="text-right"
                   >
-                    {{ formatVisibility(value) }}
+                    {{
+                      formatVisibility(
+                        value,
+                        t("serp.keywordsPage.rank.unknown"),
+                      )
+                    }}
                   </td>
                 </tr>
               </tbody>

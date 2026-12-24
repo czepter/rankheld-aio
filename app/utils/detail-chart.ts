@@ -31,6 +31,8 @@ export type DetailChartMetric = {
   axis?: RhAxisKind;
   inverted?: boolean;
   format?: (value: number) => string;
+  /** Said in the table for a null that is unknown rather than absent. */
+  unknownText?: string;
   /** What a bar counts, for the hover text. */
   unit?: string;
   series: DetailChartSeries[];

@@ -1,6 +1,10 @@
 /** What the SERP Tracking overview shows, derived from its three requests. */
 import type { CompetitorBoard } from "~~/server/services/serp/competitor-board";
 import {
+  isCompleteTrendDay,
+  lastCompleteDay,
+} from "~~/shared/utils/complete-day";
+import {
   shouldDownsampleToWeeks,
   weekStartIso,
 } from "~~/shared/utils/competitor-board";
@@ -80,12 +84,17 @@ export const DISTRIBUTION_SERIES: Array<{
 /**
  * One entry per ISO week from the first to the last measured one. A week shows
  * its counted day with the most measured keywords (the newest of a tie);
- * without one it is a gap, not three zeros.
+ * without one it is a gap, not three zeros. The week of the newest complete day
+ * shows that day, so the newest bar counts what the tiles count.
  */
 export function weeklyDistribution(trend: readonly SerpTrendPoint[]) {
   if (trend.length === 0) return [];
   const dates = trend.map((point) => point.date).sort();
   const last = weekStartIso(dates.at(-1)!);
+  const newest = lastCompleteDay(
+    [...trend].sort((a, b) => a.date.localeCompare(b.date)),
+    (point) => isCompleteTrendDay(point) && hasCounts(point),
+  ) as CountedDay | null;
 
   const weeks = [];
   for (
@@ -93,7 +102,7 @@ export function weeklyDistribution(trend: readonly SerpTrendPoint[]) {
     start <= last;
     start = shiftIsoDay(start, 7)
   ) {
-    const day =
+    const fullest =
       trend
         .filter(
           (point): point is CountedDay =>
@@ -103,6 +112,8 @@ export function weeklyDistribution(trend: readonly SerpTrendPoint[]) {
           (a, b) =>
             b.trackedCount - a.trackedCount || b.date.localeCompare(a.date),
         )[0] ?? null;
+    const day =
+      newest && weekStartIso(newest.date) === start ? newest : fullest;
 
     weeks.push({
       start,
@@ -150,8 +161,8 @@ const meterOf = (value: number | null, keywords: number) =>
 
 /**
  * The page's first strip, figure for figure the one of a shared overview: the
- * counts and Keywords as of the newest day without an unknown result, the
- * position as of the newest day with one, the visibility as the competitor
+ * counts, Keywords and position as of the newest day without an unknown
+ * result, the visibility as the competitor
  * board computes it (weighted by search volume). The changes compare with the
  * comparison period of the date filter.
  */
@@ -169,7 +180,7 @@ export function serpStrip(
   const { trendState, boardState, board, latestDay } = input;
   const ready = trendState === "ready";
   const trend = ready ? input.trend : [];
-  const day = trend.findLast(hasCounts);
+  const day = lastCompleteDay(trend, isCompleteTrendDay);
   /* Without a measurement the board sends 0, which is no visibility of 0 %. */
   const own =
     boardState === "ready" && board && board.meta.lastMeasuredAt !== null
@@ -187,9 +198,7 @@ export function serpStrip(
     values: {
       keywords: day?.trackedCount ?? tracking,
       visibility: own?.visibility ?? null,
-      averagePosition:
-        trend.findLast((point) => point.avgPosition !== null)?.avgPosition ??
-        null,
+      averagePosition: day?.avgPosition ?? null,
       top3: day?.top3 ?? null,
       top10: day?.top10 ?? null,
     },
@@ -211,6 +220,15 @@ export function serpStrip(
           infoLabel: t(t_("infoLabel"), { label }),
         }
       : {};
+
+    /* Measured, but on no day with every position known. */
+    if (visibility && own?.visibility === null) {
+      return {
+        ...blankKpi(key, label),
+        value: t("serp.keywordsPage.rank.unknown"),
+        ...explain,
+      };
+    }
 
     if (tile.value === "—") {
       const state = visibility ? boardState : trendState;
@@ -249,7 +267,8 @@ export function serpDayKpis(
   trend: readonly SerpTrendPoint[],
   deltas: SerpComparisonDeltas,
 ): SectionKpi[] {
-  const day = state === "ready" ? trend.findLast(hasCounts) : undefined;
+  const day =
+    state === "ready" ? lastCompleteDay(trend, isCompleteTrendDay) : null;
 
   return (["top1", "pagesTop10"] as const).map((key) => {
     const label = t(t_(`kpi.${key}`));
@@ -320,16 +339,21 @@ export function visibilityLines(board: CompetitorBoard | null, window: Window) {
     dates,
     rows: [...dates].reverse().map((date) => ({
       date,
+      /* Null is an unknown position, undefined a day without a point. */
       values: series.map(
-        (line) =>
-          line.points.find((point) => point.date === date)?.value ?? null,
+        (line) => line.points.find((point) => point.date === date)?.value,
       ),
     })),
   };
 }
 
-export const formatVisibility = (value: number | null) =>
-  value === null ? "—" : `${oneDecimal(value)} %`;
+export const formatVisibility = (
+  value: number | null | undefined,
+  unknown: string,
+) => {
+  if (value === undefined) return "—";
+  return value === null ? unknown : `${oneDecimal(value)} %`;
+};
 
 /* ── Winners and losers ────────────────────────────────────────────────── */
 

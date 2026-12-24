@@ -11,6 +11,7 @@ import de from "../../i18n/locales/de";
 import { serpWeekOverWeek } from "./overview-serp";
 import {
   distributionBars,
+  formatVisibility,
   isoWeekNumber,
   keywordView,
   rollingVolatility,
@@ -69,6 +70,8 @@ const gap = (date: string, trackedCount: number) =>
     pagesTop3: null,
     pagesTop10: null,
     visibilityScore: null,
+    avgPosition: null,
+    unknownCount: 1,
   });
 
 describe("ISO week numbers", () => {
@@ -100,6 +103,15 @@ describe("ranking distribution per week", () => {
 
   it("covers every week from the first to the last measured one", () => {
     expect(weeks.map((week) => week.week)).toEqual([45, 46, 47, 48, 49]);
+  });
+
+  it("shows the newest complete day in the week of that day", () => {
+    const newest = weeklyDistribution([
+      day("2026-11-10", 20, { top3: 3 }),
+      day("2026-11-12", 18, { top3: 5 }),
+      gap("2026-11-13", 20),
+    ]);
+    expect(newest[0]).toMatchObject({ day: "2026-11-12", measured: 18 });
   });
 
   it("takes the day with the most keywords, the newest of a tie", () => {
@@ -262,6 +274,28 @@ describe("visibility lines", () => {
   });
 });
 
+describe("visibility of the table", () => {
+  it("tells an unknown position from a day without a point", () => {
+    expect(formatVisibility(null, "unbekannt")).toBe("unbekannt");
+    expect(formatVisibility(undefined, "unbekannt")).toBe("—");
+    expect(formatVisibility(12.34, "unbekannt")).toBe("12,3 %");
+  });
+
+  it("keeps an unknown point apart from a missing one in the rows", () => {
+    const board = boardOf(["a.example"], ["2026-11-24", "2026-11-25"]);
+    const rival = board.series.find((line) => !line.own)!;
+    rival.points = [{ ...rival.points[0]!, visibility: null }];
+    const { rows } = visibilityLines(board, {
+      startDate: "2026-11-01",
+      endDate: "2026-11-30",
+    });
+    expect(rows).toEqual([
+      { date: "2026-11-25", values: [2, undefined] },
+      { date: "2026-11-24", values: [1, null] },
+    ]);
+  });
+});
+
 const noDeltas: SerpComparisonDeltas = {
   rankingCountDelta: null,
   avgPositionDelta: null,
@@ -291,9 +325,15 @@ const latestDay: SerpLatestDayBreakdown = {
 describe("SERP KPI strip", () => {
   const trend = [
     day("2026-11-10", 40, { top1: 1, top3: 3, top10: 6, pagesTop10: 3 }),
-    day("2026-11-28", 20, { top1: 4, top3: 5, top10: 10, pagesTop10: 3 }),
-    /* A position, but no counts: each figure has its own newest day. */
-    { ...gap("2026-11-30", 19), avgPosition: 14.1 },
+    day("2026-11-28", 20, {
+      top1: 4,
+      top3: 5,
+      top10: 10,
+      pagesTop10: 3,
+      avgPosition: 14.1,
+    }),
+    /* Incomplete: every figure stays on the day before. */
+    gap("2026-11-30", 19),
   ];
   const board = boardOf(["a.example"], ["2026-11-28"]);
   const deltas: SerpComparisonDeltas = {
@@ -333,6 +373,29 @@ describe("SERP KPI strip", () => {
       ["Top 3", "5", undefined, "+3", "better"],
       ["Top 10", "10", undefined, "−7", "worse"],
     ]);
+  });
+
+  it("shows no older position when nothing ranks on the complete day", () => {
+    const unranked = [
+      trend[0]!,
+      day("2026-11-28", 20, { avgPosition: null, top3: 0, top10: 0 }),
+    ];
+    expect(strip({ trend: unranked })[2]).toMatchObject({ value: "—" });
+  });
+
+  it("calls the visibility unknown without a complete day", () => {
+    const incomplete = boardOf([], ["2026-11-28"]);
+    incomplete.ranking = [
+      boardRow("own.example", true, {
+        visibility: null,
+        visibilityDelta: null,
+      }),
+    ];
+    const kpi = strip({ board: incomplete })[1]!;
+    expect(kpi).toMatchObject({ value: "unbekannt", change: null });
+    expect(kpi.note).toBeUndefined();
+    expect(kpi.unit).toBeUndefined();
+    expect(kpi.meter).toBeUndefined();
   });
 
   it("calls a higher position worse", () => {
