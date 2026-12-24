@@ -1,0 +1,123 @@
+{
+  "version": "0.1.20260218",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "cost": 0.004,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "02191523-1535-0626-0000-00c8ded74186",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "cost": 0.004,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "ai_optimization",
+        "gemini",
+        "llm_scraper",
+        "task_get",
+        "advanced",
+        "02191523-1535-0626-0000-00c8ded74186"
+      ],
+      "data": {
+        "api": "ai_optimization",
+        "function": "llm_scraper",
+        "se": "gemini",
+        "language_code": "en",
+        "location_code": 2840,
+        "keyword": "albert einstein",
+        "device": "desktop",
+        "os": "windows"
+      },
+      "result": [
+        {
+          "keyword": "albert einstein",
+          "location_code": 2840,
+          "language_code": "en",
+          "model": "Fast",
+          "datetime": "2026-02-19 13:22:39 +00:00",
+          "markdown": "Albert Einstein is arguably the most famous physicist in history, not just for his wild hair and eccentric persona, but for fundamentally rewriting the laws of the universe.[ukgermanconnection.org](https://ukgermanconnection.org/kids/find-out-en/albert-einstein/)\n\nIn 1905—often called his *annus mirabilis* (miracle year)—he published four papers that changed everything, from the nature of light to the way we understand time and space.[www.ebsco.com](https://www.ebsco.com/research-starters/history/einstein-states-his-theory-special-relativity)\n\n### The Pillars of His Work\n\nEinstein’s legacy rests on a few revolutionary concepts that shifted physics away from the classical mechanics of Isaac Newton:[thedecisionlab.com](https://thedecisionlab.com/thinkers/philosophy/albert-einstein)\n\n* **General Relativity:** This is the big one. Einstein proposed that gravity isn't a pulling force, but a curvature of space-time caused by mass.[www.space.com](https://www.space.com/17661-theory-general-relativity.html#:~:text=The%20gravitational%20field%20comes%20out,result%20of%20the%20curved%20spacetime.)\n  * **The Equation:** [fiveable.me](https://fiveable.me/riemannian-geometry/unit-13/einstein-field-equations-geometric-interpretation/study-guide/9y5ta3S24M3gpsDn#:~:text=Expressed%20mathematically%20as%20G%20%CE%BC,8%CF%80GT%CE%BC%CE%BD)$G_{munu} + Lambda g_{munu} = frac{8pi G}{c^4} T_{munu}$\n* **Special Relativity:** He established that the laws of physics are the same for all non-accelerating observers and that the speed of light is a constant.[www.monash.edu](https://www.monash.edu/student-academic-success/physics/relativity/comparing-einsteins-relativity-to-classical-physics#:~:text=The%20speed%20of%20light%20in%20a%20vacuum%20is%20constant%20for,of%20the%20source%20of%20light.) This led to the most famous equation in history, relating mass ([www.nrc.gov](https://www.nrc.gov/reading-rm/basic-ref/glossary/mass-energy-equation)$m$) and energy ([www.nrc.gov](https://www.nrc.gov/reading-rm/basic-ref/glossary/mass-energy-equation)$E$):[www.nrc.gov](https://www.nrc.gov/reading-rm/basic-ref/glossary/mass-energy-equation)\n  * **The Equation:** [www.pbs.org](https://www.pbs.org/wgbh/nova/einstein/lrk-hand-emc2expl.html)$E = mc^2$\n* **The Photoelectric Effect:** While most people think he won the Nobel Prize for relativity, he actually won it for this.[www.nobelprize.org](https://www.nobelprize.org/prizes/physics/1921/summary/) He proved that light acts as both a wave and a particle (quanta), which helped kickstart **Quantum Mechanics**.",
+          "sources": [
+            {
+              "type": "gemini_source",
+              "title": "Albert Einstein – The Voyage Kids - UK German Connection",
+              "snippet": "Albert Einstein was a scientist and best known for his theory of relativity. This theory tries to explain the relationship between space, time, matter and ...",
+              "domain": "ukgermanconnection.org",
+              "url": "https://ukgermanconnection.org/kids/find-out-en/albert-einstein/",
+              "thumbnail": "https://encrypted-tbn3.gstatic.com/favicon-tbn?q=tbn:ANd9GcRUYxfhy5YlH9MB9u2_ZAViKb5WoDIXhSd6kXA_ujWQNEpvQxUKShS2-8qgIlbjJI50b9c5MdzIKLThVS-r3d4j6KhZXvNFgsjSz5488syxVA",
+              "source_name": "UK German Connection",
+              "publication_date": null,
+              "markdown": "Albert Einstein is arguably the most famous physicist in history, not just for his wild hair and eccentric persona, but for fundamentally rewriting the laws of the universe."
+            },
+            {
+              "type": "gemini_source",
+              "title": "The Power of Imagination to Elevate Leadership",
+              "snippet": "Knowledge is limited. Imagination embraces the entire world, stimulating progress, giving birth to evolution. ―Albert Einstein.",
+              "domain": "www.tuneintoleadership.com",
+              "url": "https://www.tuneintoleadership.com/newsletter/the-power-of-imagination-to-elevate-leadership#:~:text=Knowledge%20is%20limited.,%E2%80%95Albert%20Einstein",
+              "thumbnail": "https://encrypted-tbn3.gstatic.com/favicon-tbn?q=tbn:ANd9GcQYRnqFyjfBmF3L6hqP5UaVinHFgDeFSE3zppGauJJly0mNnbpYs8jru5HEow3OAicJsmz-UgV0vxVMJE8Op8DVpsMOSbSe0Lnys3Q3TGPdSJq6McM",
+              "source_name": "Tune Into Leadership",
+              "publication_date": null,
+              "markdown": "For knowledge is limited, whereas imagination embraces the entire world, stimulating progress, giving birth to evolution."
+            }
+          ],
+          "items": [
+            {
+              "type": "gemini_text",
+              "rank_group": 1,
+              "rank_absolute": 1,
+              "markdown": "Albert Einstein is arguably the most famous physicist in history, not just for his wild hair and eccentric persona, but for fundamentally rewriting the laws of the universe.[ukgermanconnection.org](https://ukgermanconnection.org/kids/find-out-en/albert-einstein/)",
+              "original_text": "Albert Einstein is arguably the most famous physicist in history, not just for his wild hair and eccentric persona, but for fundamentally rewriting the laws of the universe.",
+              "sources": [
+                {
+                  "type": "gemini_source",
+                  "title": "Albert Einstein – The Voyage Kids - UK German Connection",
+                  "snippet": "Albert Einstein was a scientist and best known for his theory of relativity. This theory tries to explain the relationship between space, time, matter and ...",
+                  "domain": "ukgermanconnection.org",
+                  "url": "https://ukgermanconnection.org/kids/find-out-en/albert-einstein/",
+                  "thumbnail": "https://encrypted-tbn3.gstatic.com/favicon-tbn?q=tbn:ANd9GcRUYxfhy5YlH9MB9u2_ZAViKb5WoDIXhSd6kXA_ujWQNEpvQxUKShS2-8qgIlbjJI50b9c5MdzIKLThVS-r3d4j6KhZXvNFgsjSz5488syxVA",
+                  "source_name": "UK German Connection",
+                  "publication_date": null,
+                  "markdown": "Albert Einstein is arguably the most famous physicist in history, not just for his wild hair and eccentric persona, but for fundamentally rewriting the laws of the universe."
+                }
+              ]
+            },
+            {
+              "type": "gemini_text",
+              "rank_group": 2,
+              "rank_absolute": 2,
+              "markdown": "* **General Relativity:** This is the big one. Einstein proposed that gravity isn't a pulling force, but a curvature of space-time caused by mass.[www.space.com](https://www.space.com/17661-theory-general-relativity.html#:~:text=The%20gravitational%20field%20comes%20out,result%20of%20the%20curved%20spacetime.)\n  * **The Equation:** [fiveable.me](https://fiveable.me/riemannian-geometry/unit-13/einstein-field-equations-geometric-interpretation/study-guide/9y5ta3S24M3gpsDn#:~:text=Expressed%20mathematically%20as%20G%20%CE%BC,8%CF%80GT%CE%BC%CE%BD)$G_{munu} + Lambda g_{munu} = frac{8pi G}{c^4} T_{munu}$\n* **Special Relativity:** He established that the laws of physics are the same for all non-accelerating observers and that the speed of light is a constant.[www.monash.edu](https://www.monash.edu/student-academic-success/physics/relativity/comparing-einsteins-relativity-to-classical-physics#:~:text=The%20speed%20of%20light%20in%20a%20vacuum%20is%20constant%20for,of%20the%20source%20of%20light.) This led to the most famous equation in history, relating mass ([www.nrc.gov](https://www.nrc.gov/reading-rm/basic-ref/glossary/mass-energy-equation)$m$) and energy ([www.nrc.gov](https://www.nrc.gov/reading-rm/basic-ref/glossary/mass-energy-equation)$E$):[www.nrc.gov](https://www.nrc.gov/reading-rm/basic-ref/glossary/mass-energy-equation)\n  * **The Equation:** [www.pbs.org](https://www.pbs.org/wgbh/nova/einstein/lrk-hand-emc2expl.html)$E = mc^2$\n* **The Photoelectric Effect:** While most people think he won the Nobel Prize for relativity, he actually won it for this.[www.nobelprize.org](https://www.nobelprize.org/prizes/physics/1921/summary/) He proved that light acts as both a wave and a particle (quanta), which helped kickstart **Quantum Mechanics**.",
+              "original_text": "General Relativity: This is the big one. Einstein proposed that gravity isn't a pulling force, but a curvature of space-time caused by mass.nThe Equation: G_{munu} + Lambda g_{munu} = frac{8pi G}{c^4} T_{munu}nSpecial Relativity: He established that the laws of physics are the same for all non-accelerating observers and that the speed of light is a constant. This led to the most famous equation in history, relating mass (m) and energy (E):nThe Equation: E = mc^2nThe Photoelectric Effect: While most people think he won the Nobel Prize for relativity, he actually won it for this. He proved that light acts as both a wave and a particle (quanta), which helped kickstart Quantum Mechanics.",
+              "sources": [
+                {
+                  "type": "gemini_source",
+                  "title": "What is the theory of general relativity? Understanding Einstein's space-time revolution",
+                  "snippet": "The gravitational field comes out of the description of general relativity as a result of the curved spacetime.",
+                  "domain": "www.space.com",
+                  "url": "https://www.space.com/17661-theory-general-relativity.html#:~:text=The%20gravitational%20field%20comes%20out,result%20of%20the%20curved%20spacetime.",
+                  "thumbnail": "https://encrypted-tbn2.gstatic.com/favicon-tbn?q=tbn:ANd9GcQqRQlomBRusaqdBgDEmB6ccd38TrVXMfTfIZpjEdFpfzEyvxNDVv0fCT88dc1CC2nx4G2lxPC4HLXhQa8ou1hOclbb-7OymA",
+                  "source_name": "Space",
+                  "publication_date": null,
+                  "markdown": "Einstein proposed that gravity isn't a pulling force, but a curvature of space-time caused by mass."
+                },
+                {
+                  "type": "gemini_source",
+                  "title": "Einstein field equations and their geometric interpretation | Riemannian Geometry Class Notes | Fiveable",
+                  "snippet": "Expressed mathematically as G μ ν + Λ g μ ν = 8 π G c 4 T μ ν G_{munu} + Lambda g_{munu} = frac{8pi G}{c^4} T_{munu} Gμν+Λgμν=c48πGTμν ...",
+                  "domain": "fiveable.me",
+                  "url": "https://fiveable.me/riemannian-geometry/unit-13/einstein-field-equations-geometric-interpretation/study-guide/9y5ta3S24M3gpsDn#:~:text=Expressed%20mathematically%20as%20G%20%CE%BC,8%CF%80GT%CE%BC%CE%BD",
+                  "thumbnail": "https://encrypted-tbn2.gstatic.com/favicon-tbn?q=tbn:ANd9GcR7qMtAUUTm43du1ySjDVpM08WaHfGES4As7WWcMezVpKXZatIdxkA7_4K4lYUFR1is8vkfMq0AurxCi6EhUNXIDSarUDE",
+                  "source_name": "Fiveable",
+                  "publication_date": null,
+                  "markdown": "* **The Equation:** $G_{munu} + Lambda g_{munu} = frac{8pi G}{c^4} T_{munu}$"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

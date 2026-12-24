@@ -188,9 +188,12 @@ describeIntegration("project routes: access by role", () => {
       const viewer = (await makeUser({ id: "ram-viewer" })).id;
       const stranger = (await makeUser({ id: "ram-stranger" })).id;
       const removed = (await makeUser({ id: "ram-removed" })).id;
-      // The member routes answer 404 while the switch is off; the matrix
-      // asks what the roles may do once it is on.
-      await updateInstanceSettings(owner, { "teams.enabled": true });
+      // The member and AI visibility routes answer 404 while their switch is
+      // off; the matrix asks what the roles may do once it is on.
+      await updateInstanceSettings(owner, {
+        "teams.enabled": true,
+        "aiVisibility.access": "everyone",
+      });
       const project = await makeProject({ userId: owner, cuid: "ram-project" });
       for (const [userId, role] of [
         [editor, "editor"],

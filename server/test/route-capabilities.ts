@@ -71,6 +71,18 @@ export const ROUTE_CAPABILITIES: Record<string, RouteAccess> = {
   "GET /api/projects": none(
     "Lists the projects the caller is a member of; no single project.",
   ),
+  "GET /api/projects/:cuid/ai-visibility/cost-preview": r("project.read"),
+  "GET /api/projects/:cuid/ai-visibility/questions": r("project.read"),
+  "GET /api/projects/:cuid/ai-visibility/questions/:questionCuid":
+    r("project.read"),
+  "GET /api/projects/:cuid/ai-visibility/results": r("project.read"),
+  "GET /api/projects/:cuid/ai-visibility/settings": r("project.read"),
+  "POST /api/projects/:cuid/ai-visibility/questions": r("project.spend"),
+  "PUT /api/projects/:cuid/ai-visibility/settings": r("project.spend"),
+  "PATCH /api/projects/:cuid/ai-visibility/questions/:questionCuid":
+    r("project.write"),
+  "DELETE /api/projects/:cuid/ai-visibility/questions/:questionCuid":
+    r("project.write"),
   "GET /api/projects/:cuid/analytics/events": r("project.read"),
   "GET /api/projects/:cuid/analytics/status": r("project.read"),
   "GET /api/projects/:cuid/analytics/summary": r("project.read"),
