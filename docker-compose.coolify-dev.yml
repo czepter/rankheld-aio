@@ -136,6 +136,10 @@ services:
       - APP_KEY=${SERVICE_BASE64_APPKEY}
       - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@timescaledb:5432/app
       - REDIS_URL=redis://redis:6379
+      # The worker bundle loads server/utils/auth.ts through
+      # services/projects/access.ts, and Better Auth refuses to start in
+      # production without a secret.
+      - BETTER_AUTH_SECRET=${SERVICE_BASE64_BETTERAUTH}
       - BETTER_AUTH_URL=${SERVICE_URL_APP}
       - BROWSERLESS_URL=http://browserless:3000
       - BROWSERLESS_TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
