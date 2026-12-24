@@ -10,6 +10,10 @@ import {
   latestDayDeltas,
 } from "#server/services/serp/trend";
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
+import {
+  completeDayPair,
+  isCompleteTrendDay,
+} from "~~/shared/utils/complete-day";
 import { loadPositions, newestMeasurement } from "./positions";
 
 import type { SerpRankBuckets } from "~~/shared/types/serp-rankings";
@@ -96,20 +100,23 @@ export async function buildOverviewView(
   const now = buckets(current.rankBuckets);
   /* Not the sum of the buckets: a keyword with an unknown position is in none. */
   const tracking = new Set(active.map((row) => row.serpKeywordId)).size;
-  /* As the app's headline figures: a day with an unknown result is skipped,
-     so a failed measurement does not look like a lost ranking. */
-  const basis = trend.findLast(
-    (point) =>
-      point.rankingCount !== null &&
-      point.top3 !== null &&
-      point.top10 !== null,
+  /* Every figure of the page speaks for the same day: the newest complete
+     one, compared with the newest complete one of the period before. */
+  const { day: basis, before: basisBefore } = completeDayPair(
+    trend,
+    trendBefore,
+    isCompleteTrendDay,
   );
+  const [shares, sharesBefore] = await Promise.all([
+    visibility.sharesOn(basis?.date ?? null),
+    visibilityBefore.sharesOn(basisBefore?.date ?? null),
+  ]);
 
   /* The board's `visibilityDelta`. */
-  const own = visibility.shares.find((row) => row.own);
-  const ownBefore = visibilityBefore.shares.find((row) => row.own);
+  const own = shares.find((row) => row.own);
+  const ownBefore = sharesBefore.find((row) => row.own);
   const visibilityDelta =
-    own?.known && ownBefore
+    own && own.visibility !== null && ownBefore?.visibility != null
       ? visibilityChange(own.visibility, ownBefore.visibility, ownBefore.ranked)
       : null;
   const deltas = latestDayDeltas(trend, trendBefore);
@@ -118,6 +125,7 @@ export async function buildOverviewView(
     updatedAt,
     data: {
       measurementDepth: await serpDepthOfProject(projectId),
+      asOf: basis?.date ?? null,
       trend: trend.map((point) => ({
         date: point.date,
         /* Weighted by search volume, as the app's chart. */
@@ -144,12 +152,12 @@ export async function buildOverviewView(
       winners: movers(1),
       losers: movers(-1),
       competitors: [
-        ...visibility.shares.filter((row) => row.own),
-        ...visibility.shares
-          .filter((row) => !row.own)
-          .slice(0, COMPETITOR_LIMIT),
+        ...shares.filter((row) => row.own),
+        ...shares.filter((row) => !row.own).slice(0, COMPETITOR_LIMIT),
       ]
-        .sort((left, right) => right.visibility - left.visibility)
+        .sort(
+          (left, right) => (right.visibility ?? -1) - (left.visibility ?? -1),
+        )
         .map((row) => ({
           domain: row.own ? domain : row.domain,
           isOwn: row.own,

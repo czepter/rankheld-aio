@@ -137,6 +137,7 @@ const bucket = {
 
 const overviewData: ShareOverviewData = {
   measurementDepth: 100,
+  asOf: "2026-12-21",
   trend: [
     { date: "2026-09-23", visibility: 14.2, averagePosition: 16.7 },
     { date: "2026-11-04", visibility: null, averagePosition: null },
@@ -788,6 +789,7 @@ describe("/s/[token]", () => {
       view: "serp_overview",
       data: {
         measurementDepth: 100,
+        asOf: null,
         trend: [],
         changes: {
           visibility: null,

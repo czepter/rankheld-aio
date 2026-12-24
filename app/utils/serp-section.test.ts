@@ -157,6 +157,8 @@ const boardRow = (
   avgPosition: 8,
   coveragePct: 50,
   overlapCount: own ? null : 3,
+  rankedCount: 3,
+  keywordCount: 6,
   compareSites: { compareSitesDays: 0, measuredDays: 0 },
   ...extra,
 });
@@ -171,6 +173,7 @@ const boardOf = (
     competitorCount: domains.length,
     keywordCount: 20,
     lastMeasuredAt: dates.at(-1) ?? null,
+    asOf: null,
     measurementDepth: 50,
   },
   series: ["own.example", ...domains].map((domain) => ({
@@ -188,6 +191,7 @@ const boardOf = (
     boardRow("own.example", true),
   ],
   matrix: { keywords: [], domains: [], cells: [], unknown: [] },
+  ownOnDay: [],
   ...extra,
 });
 
@@ -243,6 +247,7 @@ describe("visibility lines", () => {
         competitorCount: 1,
         keywordCount: 20,
         lastMeasuredAt: null,
+        asOf: null,
         measurementDepth: 50,
       },
     });
@@ -387,6 +392,7 @@ describe("SERP KPI strip", () => {
         competitorCount: 0,
         keywordCount: 5,
         lastMeasuredAt: null,
+        asOf: null,
         measurementDepth: 50,
       },
     });

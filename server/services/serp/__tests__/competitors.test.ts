@@ -58,6 +58,13 @@ vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listByProject: vi.fn(async () => mocks.dbResults.tracked),
 }));
 
+// The list coverage of each latest row; without a measurement it is complete.
+vi.mock("#server/repositories/serp-measurement.repo", () => ({
+  listByUnitsInRange: vi.fn(async () => []),
+}));
+vi.mock("#server/repositories/account-quota.repo", () => ({
+  findSerpDepthByProjectIds: vi.fn(async () => new Map()),
+}));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   listBySerpKeywordIds: vi.fn(async () => mocks.dbResults.rankings),
   // Added when listBySerpKeywordIds gained a date floor: the repository now

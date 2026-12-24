@@ -321,6 +321,7 @@ const KEYS = {
   overview: [
     ...ENVELOPE,
     ...under("data", [
+      "asOf",
       "changes",
       "competitors",
       "counts",
@@ -976,6 +977,7 @@ describeIntegration("shared view payloads", () => {
       expect(bare.updatedAt).toBeNull();
       expect(bare.data).toEqual({
         measurementDepth: expect.any(Number),
+        asOf: null,
         trend: [],
         changes: {
           visibility: null,

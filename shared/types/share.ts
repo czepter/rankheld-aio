@@ -171,6 +171,11 @@ export type ShareMover = {
 export type ShareOverviewData = {
   /** The depth this project measures at: "not in the top {measurementDepth}". */
   measurementDepth: number;
+  /**
+   * The newest day of the period on which every own position is known. Counts,
+   * distribution and competitors speak for it; null without one.
+   */
+  asOf: string | null;
   trend: {
     date: string;
     visibility: number | null;
@@ -196,8 +201,8 @@ export type ShareOverviewData = {
     previous: SerpRankBuckets | null;
   };
   /**
-   * As of the newest day on which every result is known, with the keywords
-   * measured then. Without such a day the three counts are null.
+   * As of `asOf`, with the keywords measured then. Without such a day the
+   * three counts are null.
    */
   counts: {
     keywordCount: number;
@@ -207,7 +212,8 @@ export type ShareOverviewData = {
   };
   winners: ShareMover[];
   losers: ShareMover[];
-  competitors: { domain: string; isOwn: boolean; visibility: number }[];
+  /** A null visibility is unknown on `asOf`. */
+  competitors: { domain: string; isOwn: boolean; visibility: number | null }[];
 };
 
 /**

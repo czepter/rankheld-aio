@@ -5,9 +5,9 @@ import { knownPosition } from "~/utils/detail-trend";
 import type { NoteMark } from "~/utils/overview-notes";
 
 type Side = {
-  visibility: number;
+  visibility: number | null;
   avgPosition: number | null;
-  coverage: number;
+  coverage: number | null;
 };
 
 const props = withDefaults(
