@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
 const inRange = (from: string, to: string) =>
   mocks.rows.filter((row) => row.date >= from && row.date <= to);
 
+vi.mock("#server/repositories/account-quota.repo", () => ({
+  findSerpDepthByProjectIds: async () => new Map(),
+}));
 vi.mock("#server/db", () => ({ db: {} }));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listActiveSerpKeywordIdsByProject: vi.fn(async () =>

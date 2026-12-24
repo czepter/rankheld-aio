@@ -150,6 +150,7 @@ function reduceWindow(
     /** The day a carried row was measured on; its coverage is that day's. */
     measuredOn?: string;
     items: unknown;
+    seResultsCount: number | null;
   }[],
   keywords: readonly KeywordMeta[],
   participants: readonly Participant[],
@@ -174,6 +175,7 @@ function reduceWindow(
       serpKeywordId: row.serpKeywordId,
       date: row.measuredOn ?? row.date,
       resultCount: items.length,
+      seResultsCount: row.seResultsCount,
     });
     const perDomain = new Map<string, number | null>();
     for (const participant of participants) {
@@ -515,7 +517,7 @@ export async function getVisibilityFigures(
         endDate,
         projectId,
       )
-      .then((found) => completeOwnPositions(found, positionDomain)),
+      .then((found) => completeOwnPositions(found, positionDomain, projectId)),
     serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
     loadCoverage(
       projectId,
@@ -526,13 +528,16 @@ export async function getVisibilityFigures(
   ]);
   /* The day a carried row was measured on says where its items are. */
   const { rows } = carryForwardRankings({
-    rows: days.map(({ serpKeywordId, date, resultCount, own }) => ({
-      serpKeywordId,
-      date,
-      measuredOn: date,
-      resultCount,
-      own,
-    })),
+    rows: days.map(
+      ({ serpKeywordId, date, resultCount, seResultsCount, own }) => ({
+        serpKeywordId,
+        date,
+        measuredOn: date,
+        resultCount,
+        seResultsCount,
+        own,
+      }),
+    ),
     measurements: [],
     units: keywordRows,
     frequencyChanges,
@@ -556,6 +561,7 @@ export async function getVisibilityFigures(
           serpKeywordId: row.serpKeywordId,
           date: row.measuredOn,
         })),
+        projectId,
       )
     ).map((row) => [
       `${row.serpKeywordId}|${row.date}`,
@@ -596,6 +602,7 @@ export async function getVisibilityFigures(
       serpKeywordId: row.serpKeywordId,
       date: row.measuredOn,
     })),
+    projectId,
   );
   const itemsByKeyword = new Map(
     serps.map((row) => [row.serpKeywordId, toItems(row.items)]),

@@ -27,8 +27,8 @@ const stored = async (rows: typeof data.days, domain: string) =>
   (await import("#server/test/own-position-rows")).withStoredOwn(rows, domain);
 
 vi.mock("#server/db", () => ({ db: {} }));
-vi.mock("#server/services/serp/measurement-depth", () => ({
-  measurementDepthOfProject: async () => data.depth,
+vi.mock("#server/services/serp/depth", () => ({
+  serpDepthOfProject: async () => data.depth,
 }));
 vi.mock("#server/repositories/serp-measurement.repo", () => ({
   // As the old rows were stored: ok, fetched to the requested depth.

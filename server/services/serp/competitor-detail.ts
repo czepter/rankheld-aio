@@ -19,6 +19,7 @@ import {
   summarizeCompareSites,
 } from "./competitor-block-presence";
 import { normalizeDomain } from "./competitors";
+import type { DateItemsWithKeywordRow } from "#server/repositories/serp-ranking.repo";
 import { loadCoverage, type CoverageOf } from "./coverage";
 import { toItems, visibilityScore } from "./ranking-shapes";
 
@@ -125,7 +126,7 @@ function rankFor(items: ReturnType<typeof toItems>, domain: string): Side {
  * same domain. Reuses the rows already fetched for the duel; no extra query.
  */
 function fieldVisibilityRanking(
-  rows: readonly { serpKeywordId: number; date: string; items: unknown }[],
+  rows: readonly DateItemsWithKeywordRow[],
   keywords: readonly KeywordMeta[],
   volumeBySerpKeywordId: ReadonlyMap<number, number | null>,
   participantDomains: readonly string[],
@@ -193,7 +194,7 @@ function summarize(
  * its actual date instead of an artificial Monday.
  */
 function buildSeries(
-  rows: readonly { serpKeywordId: number; date: string; items: unknown }[],
+  rows: readonly DateItemsWithKeywordRow[],
   keywords: readonly KeywordMeta[],
   ownDomain: string,
   rivalDomain: string,
@@ -413,6 +414,7 @@ export async function buildCompetitorDetail(
       serpKeywordId: number;
       date: string;
       items: unknown;
+      seResultsCount: number | null;
     }[],
     coverageOfRow: CoverageOf,
   ) {

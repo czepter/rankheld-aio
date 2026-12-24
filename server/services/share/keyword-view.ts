@@ -61,7 +61,7 @@ export async function buildKeywordView(
     /* The stored positions, not a top 100 per day of the period. */
     serpOwnPositionRepo
       .listRange([unit.id], ownDomain, context.from, context.to, projectId)
-      .then((rows) => completeOwnPositions(rows, ownDomain)),
+      .then((rows) => completeOwnPositions(rows, ownDomain, projectId)),
     trackedCompetitorRepo.listByProject(projectId),
     locationNames([unit.locationCode]),
   ]);

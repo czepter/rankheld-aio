@@ -10,6 +10,7 @@ import {
   spendSkips,
   user,
 } from "#server/db/schema.postgres";
+import { instanceSerpDepth } from "#server/infra/serp-depth";
 import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
 import * as spendSkipRepo from "#server/repositories/spend-skip.repo";
 import { updateInstanceSettings } from "#server/services/settings/instance-settings";
@@ -35,11 +36,13 @@ const {
   getProjectMonthSummaries,
   getProjectSpend,
   setProjectSpendLimit,
-  SMALLEST_TASK_USD,
+  smallestTaskUsd,
 } = await import("../project-spend");
 
 const NOW = new Date("2026-12-10T12:00:00Z");
 const ADMIN = "ps-admin";
+/** No account here has a depth of its own: the instance depth. */
+const SMALLEST = smallestTaskUsd(instanceSerpDepth());
 
 async function admin() {
   await db
@@ -119,9 +122,9 @@ describeIntegration("owner spend state", () => {
       };
 
       // Room for exactly one more cheapest task: the guard still posts it.
-      expect((await spend(5 - SMALLEST_TASK_USD)).state).toBe("warning");
+      expect((await spend(5 - SMALLEST)).state).toBe("warning");
       // A little less room than that: everything is skipped, so say so.
-      const blocked = await spend(5 - SMALLEST_TASK_USD / 2);
+      const blocked = await spend(5 - SMALLEST / 2);
       expect(blocked).toMatchObject({
         state: "reached",
         scope: "project_month",
@@ -142,7 +145,7 @@ describeIntegration("owner spend state", () => {
         scope: "system",
         provider: "dataforseo",
         feature: "rank_tracking",
-        costUsd: 1 - SMALLEST_TASK_USD / 2,
+        costUsd: 1 - SMALLEST / 2,
         calls: 1,
       });
 

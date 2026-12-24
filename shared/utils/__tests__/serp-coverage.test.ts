@@ -12,6 +12,7 @@ const row = (over: Partial<Parameters<typeof listCoverage>[0]> = {}) => ({
   depthRequested: 50,
   depthFetched: 50,
   resultCount: 50,
+  seResultsCount: null as number | null,
   ...over,
 });
 
@@ -110,6 +111,50 @@ describe("coverageStatus", () => {
       "partial",
     );
     expect(coverageStatus({ complete: false, checkedDepth: 0 })).toBe("failed");
+  });
+});
+
+// A short list that holds every result there is.
+describe("listCoverage: natural end of the list", () => {
+  const short = (seResultsCount: number | null) =>
+    listCoverage(
+      row({
+        status: "partial",
+        depthFetched: 30,
+        resultCount: 27,
+        seResultsCount,
+      }),
+      50,
+    );
+
+  it("is complete when the reported total equals what the list holds", () => {
+    expect(short(27)).toEqual({ complete: true, checkedDepth: 50 });
+  });
+
+  it("stays unknown when the reported total is greater", () => {
+    expect(short(29)).toEqual({ complete: false, checkedDepth: 30 });
+  });
+
+  it("stays unknown without a reported total", () => {
+    expect(short(null).complete).toBe(false);
+  });
+
+  it("stays unknown for a reported total of 0 with results", () => {
+    expect(short(0).complete).toBe(false);
+  });
+
+  it("does not cover a hole before the end of the list", () => {
+    expect(
+      listCoverage(
+        row({
+          status: "partial",
+          depthFetched: 10,
+          resultCount: 20,
+          seResultsCount: 20,
+        }),
+        50,
+      ),
+    ).toEqual({ complete: false, checkedDepth: 10 });
   });
 });
 

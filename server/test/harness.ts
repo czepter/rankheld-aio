@@ -199,6 +199,8 @@ const TABLES = [
   "domain_metrics",
   "domain_watches",
   "project_checklists",
+  // No foreign key: the progress row outlives its user (RANKH-109).
+  "account_deletions",
 ] as const;
 
 /**

@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
   }[],
 }));
 
+vi.mock("#server/repositories/account-quota.repo", () => ({
+  findSerpDepthByProjectIds: async () => new Map(),
+}));
 vi.mock("#server/repositories/dataforseo-location.repo", () => ({
   listByCodes: async () => [],
 }));

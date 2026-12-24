@@ -4,7 +4,7 @@ import {
   loadTrackedKeywordGroupsWithRules,
   resolveTrackedKeywordGroup,
 } from "#server/services/serp/group-resolve";
-import { measurementDepthOfProject } from "#server/services/serp/measurement-depth";
+import { serpDepthOfProject } from "#server/services/serp/depth";
 import { avgPosition } from "~~/shared/utils/serp-position";
 import { loadPositions, newestMeasurement } from "./positions";
 
@@ -43,7 +43,7 @@ export async function buildGroupView(
     updatedAt: await newestMeasurement(context, members),
     data: {
       name: group.name,
-      measurementDepth: await measurementDepthOfProject(context.projectId),
+      measurementDepth: await serpDepthOfProject(context.projectId),
       summary: {
         keywordCount: positions.length,
         averagePosition: avgPosition(positions.map((row) => row.position))

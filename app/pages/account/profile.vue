@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { z } from "zod";
 
+import { authErrorKey, type AuthErrorLike } from "~/utils/auth-error";
+import { nameField } from "~/utils/auth-schemas";
+
 definePageMeta({
   middleware: "auth",
   layout: "app",
@@ -13,9 +16,7 @@ const { user, client, session } = useAuth();
 const { $toast } = useNuxtApp();
 const { t } = useI18n();
 
-const profileSchema = toTypedSchema(
-  z.object({ name: z.string().min(2).max(64) }),
-);
+const profileSchema = toTypedSchema(z.object({ name: nameField(t) }));
 const profileForm = useForm({
   validationSchema: profileSchema,
   initialValues: { name: user.value?.name ?? "" },
@@ -32,14 +33,14 @@ const submitProfile = profileForm.handleSubmit(async (values) => {
     client as unknown as {
       updateUser: (args: {
         name: string;
-      }) => Promise<{ error?: { message?: string } }>;
+      }) => Promise<{ error?: AuthErrorLike }>;
     }
   ).updateUser({ name: values.name });
   profileLoading.value = false;
 
   if (res?.error) {
     $toast.error(t("account.updateFailed"), {
-      description: res.error.message ?? t("auth.errors.generic"),
+      description: t(authErrorKey(res.error, "updateUser")),
     });
     return;
   }
@@ -66,10 +67,17 @@ const submitProfile = profileForm.handleSubmit(async (values) => {
                 <Input
                   id="account-name"
                   :aria-invalid="!!errors.length"
+                  :aria-describedby="
+                    errors.length ? 'account-name-error' : undefined
+                  "
                   autocomplete="name"
                   v-bind="field"
                 />
-                <FieldError v-if="errors.length" :errors />
+                <FieldError
+                  v-if="errors.length"
+                  id="account-name-error"
+                  :errors
+                />
               </Field>
             </VeeField>
             <Field>

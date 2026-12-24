@@ -17,6 +17,9 @@ const db = vi.hoisted(() => ({
   trackings: [] as Record<string, unknown>[],
 }));
 
+vi.mock("#server/repositories/account-quota.repo", () => ({
+  findSerpDepthByProjectIds: async () => new Map(),
+}));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listByProjectOrderedByCreatedAtDesc: async () => db.trackings,
 }));

@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   listRulesByGroupIds: vi.fn(),
 }));
 
+vi.mock("#server/repositories/account-quota.repo", () => ({
+  findSerpDepthByProjectIds: async () => new Map(),
+}));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   findByProjectAndCuid: mocks.findByProjectAndCuid,
 }));

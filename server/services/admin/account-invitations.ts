@@ -35,6 +35,7 @@ function toInvitation(
     note: invitation.note,
     weeklyMeasurements: invitation.weeklyMeasurements,
     monthlySpendUsd: invitation.monthlySpendUsd,
+    serpDepth: invitation.serpDepth,
     status: accountInvitationStatus(invitation, now),
     createdAt: invitation.createdAt.toISOString(),
     expiresAt: invitation.expiresAt.toISOString(),
@@ -70,6 +71,7 @@ export async function createAccountInvitation(
     note: string;
     weeklyMeasurements: number;
     monthlySpendUsd: number;
+    serpDepth: number;
   },
   deps: { now?: Date; baseUrl?: string } = {},
 ): Promise<CreateAccountInvitationResponse> {

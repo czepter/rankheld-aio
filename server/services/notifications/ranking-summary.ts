@@ -78,7 +78,7 @@ export async function loadKeywordWeeks(
         current.endDate,
         projectId,
       )
-      .then((found) => completeOwnPositions(found, domain)),
+      .then((found) => completeOwnPositions(found, domain, projectId)),
   ]);
 
   const { coverage } = await loadCoverage(

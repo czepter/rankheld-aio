@@ -116,6 +116,7 @@ export async function serpPositionsOf(
       project.id,
     ),
     project.domain,
+    project.id,
   );
   const { coverage } = await loadCoverage(
     project.id,

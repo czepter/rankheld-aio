@@ -11,6 +11,7 @@ import {
   __resetSerpRawStorageForTests,
   getSerpRawStorage,
 } from "#server/infra/serp-raw-storage";
+import * as quotaRepo from "#server/repositories/account-quota.repo";
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import {
   getProjectSerpLatestDayBreakdown,
@@ -618,6 +619,8 @@ describeIntegration("stored own positions", () => {
     it("is computed from its items for exactly that day, the others are read as stored", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser();
+        // Rank 99 below is only visible to an account measured that deep.
+        await quotaRepo.upsertSerpDepth(owner.id, 100, owner.id);
         const project = await makeProject({
           userId: owner.id,
           rootUrl: `https://${DOMAIN}/`,

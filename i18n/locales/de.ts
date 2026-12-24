@@ -8,13 +8,13 @@ export default {
       title: "Startseite",
       description: "Beschreibung der Startseite.",
     },
-    about: {
-      title: "Über uns",
-      description: "Beschreibung der Über-uns-Seite.",
-    },
   },
   error: {
     goHome: "Zurück zur Startseite",
+  },
+  input: {
+    showPassword: "Passwort anzeigen",
+    hidePassword: "Passwort verbergen",
   },
   colorMode: {
     light: "Hell",
@@ -25,7 +25,7 @@ export default {
   linkGroups: [
     {
       name: "Allgemein",
-      links: ["Startseite", "Über uns"],
+      links: ["Startseite"],
     },
     {
       name: "Soziale Medien",
@@ -46,6 +46,21 @@ export default {
       signUpFailed: "Registrierung fehlgeschlagen",
       resetFailed: "Passwort zurücksetzen fehlgeschlagen",
       passwordMismatch: "Die Passwörter stimmen nicht überein.",
+      tooManyRequests:
+        "Zu viele Versuche. Bitte warte kurz und versuche es erneut.",
+      emailRequired: "Bitte gib deine E-Mail-Adresse ein.",
+      emailInvalid: "Bitte gib eine gültige E-Mail-Adresse ein.",
+      passwordRequired: "Bitte gib ein Passwort ein.",
+      passwordTooShort: "Das Passwort braucht mindestens 8 Zeichen.",
+      passwordTooLong: "Das Passwort darf höchstens 128 Zeichen haben.",
+      nameRequired: "Bitte gib deinen Namen ein.",
+      nameTooShort: "Der Name braucht mindestens 2 Zeichen.",
+      nameTooLong: "Der Name darf höchstens 64 Zeichen haben.",
+      invalidCredentials: "E-Mail oder Passwort ist falsch.",
+      currentPasswordWrong: "Das aktuelle Passwort ist falsch.",
+      linkInvalid: "Dieser Link ist ungültig oder abgelaufen.",
+      emailInUse: "Diese E-Mail-Adresse kann nicht verwendet werden.",
+      signInAgain: "Bitte melde dich erneut an.",
     },
     userMenu: {
       account: "Konto",
@@ -61,6 +76,7 @@ export default {
       forgot: "Passwort vergessen?",
       rememberMe: "Angemeldet bleiben",
       noAccount: "Konto erstellen",
+      noAccountPrompt: "Noch kein Konto?",
     },
     register: {
       title: "Konto erstellen",
@@ -134,6 +150,8 @@ export default {
       submit: "Passwort aktualisieren",
       success: "Passwort aktualisiert. Du kannst dich jetzt anmelden.",
       missingToken: "Reset-Token fehlt oder ist ungültig.",
+      linkExpired: "Dieser Link ist abgelaufen oder wurde schon benutzt.",
+      requestNew: "Neuen Link anfordern",
     },
   },
   account: {
@@ -320,6 +338,8 @@ export default {
       weeklyInvalid: "Bitte gib eine ganze Zahl von 0 bis {max} ein.",
       budget: "Budget pro Monat in $",
       budgetInvalid: "Bitte gib einen Betrag von 0 bis {max} ein.",
+      serpDepth: "SERP-Tiefe",
+      depth: "Top {depth}",
       create: "Einladung erstellen",
       createFailed: "Die Einladung wurde nicht erstellt.",
       link: "Einladungslink",
@@ -602,10 +622,6 @@ export default {
       banned: "Benutzer gesperrt",
       unbanned: "Benutzer entsperrt",
       banFailed: "Sperren fehlgeschlagen",
-      deleted: "Benutzer gelöscht",
-      deleteFailed: "Löschen fehlgeschlagen",
-      confirmDelete:
-        "Diesen Benutzer dauerhaft löschen? Dies kann nicht rückgängig gemacht werden.",
       save: "Speichern",
       profile: {
         heading: "Profil",
@@ -634,6 +650,17 @@ export default {
         saveFailed: "Ausgabenlimit nicht gespeichert",
         loadFailed: "Das Ausgabenlimit konnte nicht geladen werden.",
       },
+      serpDepth: {
+        heading: "SERP-Tiefe",
+        label: "Positionen je Prüfung",
+        top: "Top {depth}",
+        instance: "Instanzwert (Top {depth})",
+        saved: "SERP-Tiefe gespeichert",
+        saveFailed: "SERP-Tiefe nicht gespeichert",
+        overLimit:
+          "Nicht geändert: Mit dieser Tiefe kosten die geplanten Rankings {planned} im Monat, das Ausgabenlimit ist {limit}.",
+        loadFailed: "Die SERP-Tiefe konnte nicht geladen werden.",
+      },
       danger: {
         heading: "Gefährliche Aktionen",
       },
@@ -643,9 +670,34 @@ export default {
       ban: "Sperren",
       unbanLabel: "Benutzer entsperren",
       unban: "Entsperren",
-      deleteLabel: "Benutzer löschen",
-      deleteHelp: "Entfernt den Benutzer, Sitzungen und Konten dauerhaft.",
-      delete: "Löschen",
+      deletion: {
+        title: "Konto löschen",
+        help: "Endgültig, samt Projekten und Daten.",
+        irreversible: "Kann nicht rückgängig gemacht werden.",
+        projects: "Projekte",
+        keywords: "Getrackte Keywords",
+        connections: "Verbindungen",
+        searchConsole: "Search Console",
+        analytics: "Analytics",
+        bing: "Bing",
+        analyticsTokens: "Analytics-Token",
+        memberships: "Mitgliedschaften in anderen Projekten",
+        membershipsHint: "Diese Projekte bleiben.",
+        apiKeys: "API-Schlüssel",
+        confirmLabel: "{email} zur Bestätigung eingeben",
+        mismatch: "Die E-Mail-Adresse stimmt nicht.",
+        cancel: "Abbrechen",
+        running: "Wird gelöscht",
+        progress: "Projekte: {done} / {total}",
+        done: "Konto gelöscht",
+        revokeFailed:
+          "Google-Zugriff nicht widerrufen. Der Nutzer muss ihn in seinem Google-Konto unter „Drittanbieter-Zugriff“ entfernen.",
+        back: "Zur Benutzerliste",
+        failed: "Löschen fehlgeschlagen",
+        retry: "Erneut versuchen",
+        retryFailed: "Neuer Versuch nicht gestartet",
+        loadFailed: "Löschstatus konnte nicht geladen werden.",
+      },
     },
     settings: {
       analyticsForEveryone: "Alle Nutzer dürfen Analytics verbinden",
@@ -7448,6 +7500,11 @@ export default {
       error: "Fehler",
     },
   },
+  gscOauth: {
+    cancelled:
+      "Google wurde nicht verbunden. Du kannst es jederzeit erneut versuchen.",
+    reconnect: "Erneut verbinden",
+  },
   gscSelect: {
     title: "GSC-Property auswählen",
     heading: "Search Console Property",
@@ -7456,6 +7513,9 @@ export default {
     failed: "Properties konnten nicht geladen werden.",
     empty:
       "In diesem Google-Konto wurden keine verifizierten Search Console Properties gefunden.",
+    reload: "Erneut laden",
+    switchAccount: "Anderes Google-Konto wählen",
+    openSearchConsole: "Search Console öffnen",
     monthsBefore: "Daten der letzten",
     monthsAfter: "Monate laden",
     monthsHint:

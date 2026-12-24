@@ -5,6 +5,8 @@ export type AccountInvitation = {
   note: string;
   weeklyMeasurements: number;
   monthlySpendUsd: number;
+  /** Null: the instance value (invitations from before the depth). */
+  serpDepth: number | null;
   status: AccountInvitationStatus;
   createdAt: string;
   expiresAt: string;
@@ -28,4 +30,5 @@ export type CreateAccountInvitationRequest = {
   note: string;
   weeklyMeasurements?: number;
   monthlySpendUsd?: number;
+  serpDepth?: number;
 };

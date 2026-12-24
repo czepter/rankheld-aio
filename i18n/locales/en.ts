@@ -8,13 +8,13 @@ export default {
       title: "Home",
       description: "Home page description.",
     },
-    about: {
-      title: "About",
-      description: "About page description.",
-    },
   },
   error: {
     goHome: "Go back to home",
+  },
+  input: {
+    showPassword: "Show password",
+    hidePassword: "Hide password",
   },
   colorMode: {
     light: "Light",
@@ -25,7 +25,7 @@ export default {
   linkGroups: [
     {
       name: "General",
-      links: ["Home", "About"],
+      links: ["Home"],
     },
     {
       name: "Social Media",
@@ -46,6 +46,20 @@ export default {
       signUpFailed: "Sign-up failed",
       resetFailed: "Password reset failed",
       passwordMismatch: "Passwords do not match.",
+      tooManyRequests: "Too many attempts. Please wait a moment and try again.",
+      emailRequired: "Please enter your email address.",
+      emailInvalid: "Please enter a valid email address.",
+      passwordRequired: "Please enter a password.",
+      passwordTooShort: "The password needs at least 8 characters.",
+      passwordTooLong: "The password can have at most 128 characters.",
+      nameRequired: "Please enter your name.",
+      nameTooShort: "The name needs at least 2 characters.",
+      nameTooLong: "The name can have at most 64 characters.",
+      invalidCredentials: "Email or password is incorrect.",
+      currentPasswordWrong: "The current password is incorrect.",
+      linkInvalid: "This link is invalid or has expired.",
+      emailInUse: "This email address cannot be used.",
+      signInAgain: "Please sign in again.",
     },
     userMenu: {
       account: "Account",
@@ -61,6 +75,7 @@ export default {
       forgot: "Forgot password?",
       rememberMe: "Remember me",
       noAccount: "Create account",
+      noAccountPrompt: "No account yet?",
     },
     register: {
       title: "Create account",
@@ -131,6 +146,8 @@ export default {
       submit: "Update password",
       success: "Password updated. You can now sign in.",
       missingToken: "Reset token is missing or invalid.",
+      linkExpired: "This link has expired or has already been used.",
+      requestNew: "Request a new link",
     },
   },
   account: {
@@ -317,6 +334,8 @@ export default {
       weeklyInvalid: "Enter a whole number from 0 to {max}.",
       budget: "Budget per month in $",
       budgetInvalid: "Enter an amount from 0 to {max}.",
+      serpDepth: "SERP depth",
+      depth: "Top {depth}",
       create: "Create invitation",
       createFailed: "The invitation was not created.",
       link: "Invitation link",
@@ -597,9 +616,6 @@ export default {
       banned: "User banned",
       unbanned: "User unbanned",
       banFailed: "Ban failed",
-      deleted: "User deleted",
-      deleteFailed: "Delete failed",
-      confirmDelete: "Delete this user permanently? This cannot be undone.",
       save: "Save",
       profile: {
         heading: "Profile",
@@ -627,6 +643,17 @@ export default {
         saveFailed: "Spend limit not saved",
         loadFailed: "The spend limit could not be loaded.",
       },
+      serpDepth: {
+        heading: "SERP depth",
+        label: "Positions per check",
+        top: "Top {depth}",
+        instance: "Instance value (Top {depth})",
+        saved: "SERP depth saved",
+        saveFailed: "SERP depth not saved",
+        overLimit:
+          "Not changed: at this depth the planned rankings cost {planned} a month, the spend limit is {limit}.",
+        loadFailed: "The SERP depth could not be loaded.",
+      },
       danger: {
         heading: "Dangerous actions",
       },
@@ -635,9 +662,34 @@ export default {
       ban: "Ban",
       unbanLabel: "Unban user",
       unban: "Unban",
-      deleteLabel: "Delete user",
-      deleteHelp: "Permanently removes the user, sessions, and accounts.",
-      delete: "Delete",
+      deletion: {
+        title: "Delete account",
+        help: "Permanent, including projects and data.",
+        irreversible: "This cannot be undone.",
+        projects: "Projects",
+        keywords: "Tracked keywords",
+        connections: "Connections",
+        searchConsole: "Search Console",
+        analytics: "Analytics",
+        bing: "Bing",
+        analyticsTokens: "Analytics tokens",
+        memberships: "Memberships in other projects",
+        membershipsHint: "These projects stay.",
+        apiKeys: "API keys",
+        confirmLabel: "Type {email} to confirm",
+        mismatch: "The e-mail address does not match.",
+        cancel: "Cancel",
+        running: "Deleting",
+        progress: "Projects: {done} / {total}",
+        done: "Account deleted",
+        revokeFailed:
+          "Google access was not revoked. The user has to remove it in their Google account under “Third-party access”.",
+        back: "Back to users",
+        failed: "Deletion failed",
+        retry: "Retry",
+        retryFailed: "Retry not started",
+        loadFailed: "Deletion status could not be loaded.",
+      },
     },
     settings: {
       analyticsForEveryone: "All users may connect analytics",
@@ -7390,6 +7442,10 @@ export default {
       error: "Error",
     },
   },
+  gscOauth: {
+    cancelled: "Google was not connected. You can try again at any time.",
+    reconnect: "Connect again",
+  },
   gscSelect: {
     title: "Select GSC property",
     heading: "Search Console property",
@@ -7398,6 +7454,9 @@ export default {
     failed: "Properties could not be loaded.",
     empty:
       "No verified Search Console properties were found in this Google account.",
+    reload: "Load again",
+    switchAccount: "Choose another Google account",
+    openSearchConsole: "Open Search Console",
     monthsBefore: "Load the last",
     monthsAfter: "months of data",
     monthsHint:

@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import {
+  accountQuotas,
   keywordSearchVolume,
   projectSpendLimits,
   serpMeasurements,
@@ -104,6 +105,9 @@ async function seedProject(tag: "a" | "b") {
       email: `FORBIDDEN-${tag}@example.org`,
     })
   ).id;
+  // The fixtures rank down to 40 and measure 100 deep (RANKH-106 cuts below
+  // the owner's depth).
+  await db.insert(accountQuotas).values({ userId: owner, serpDepth: 100 });
   const own = `own-${tag}.example`;
   const rival = `rival-${tag}.example`;
   const project = await makeProject({

@@ -21,7 +21,7 @@ import {
   SERP_CARRY_LOOKBACK_DAYS,
 } from "./carry-forward";
 import { coverageOf, loadCoverage } from "./coverage";
-import { measurementDepthOfProject } from "./measurement-depth";
+import { serpDepthOfProject } from "./depth";
 import {
   completeOwnPositions,
   ownPositionDomain,
@@ -99,7 +99,7 @@ export async function getProjectSerpLatestDayBreakdown(
     projectId,
   );
   const { measuredOn } = latest;
-  const rows = await completeOwnPositions(latest.rows, domain);
+  const rows = await completeOwnPositions(latest.rows, domain, projectId);
   const carried = measuredOn
     ? await carriedRows(serpKeywordIds, rows, measuredOn, projectId, domain)
     : { rows: [], unknown: [] };
@@ -164,11 +164,11 @@ async function carriedRows(
           day,
           projectId,
         )
-        .then((found) => completeOwnPositions(found, domain)),
+        .then((found) => completeOwnPositions(found, domain, projectId)),
       serpMeasurementRepo.listByUnitsInRange(missing, from, day, projectId),
       serpKeywordRepo.findByIds(missing),
       serpKeywordFrequencyChangeRepo.listSince(missing, day),
-      measurementDepthOfProject(projectId),
+      serpDepthOfProject(projectId),
     ]);
   const coverage = coverageOf(measurements, depth);
 
@@ -179,6 +179,7 @@ async function carriedRows(
     own: NOT_RANKING,
     features: [] as string[],
     resultCount: 0,
+    seResultsCount: null,
   };
   const carried = carryForwardRankings({
     rows: [...rows, marker],
@@ -289,7 +290,7 @@ export async function getProjectSerpTrend(
           endDate,
           projectId,
         )
-        .then((found) => completeOwnPositions(found, domain)),
+        .then((found) => completeOwnPositions(found, domain, projectId)),
       serpMeasurementRepo.listByUnitsInRange(
         serpKeywordIds,
         from,
@@ -298,7 +299,7 @@ export async function getProjectSerpTrend(
       ),
       serpKeywordRepo.findByIds(serpKeywordIds),
       serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
-      measurementDepthOfProject(projectId),
+      serpDepthOfProject(projectId),
     ]);
   const coverage = coverageOf(measurements, measurementDepth);
 
@@ -349,6 +350,7 @@ export function buildSerpTrend({
     serpKeywordId: number;
     date: string;
     resultCount?: number | null;
+    seResultsCount: number | null;
     own: Pick<OwnPositionValue, "rank" | "url">;
   }[];
   measurements: readonly TrendMeasurement[];
@@ -627,7 +629,7 @@ export async function getProjectSerpWindowSummary(
         endDate,
         projectId,
       )
-      .then((found) => completeOwnPositions(found, domain)),
+      .then((found) => completeOwnPositions(found, domain, projectId)),
     loadCoverage(projectId, serpKeywordIds, startDate, endDate),
   ]);
 

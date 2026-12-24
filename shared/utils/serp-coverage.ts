@@ -6,6 +6,11 @@
  * Every reader (keyword list, history, trend, visibility, alerts, share view)
  * goes through `listCoverage`, so they all draw the line at the same place.
  *
+ * A short list is still complete when it is the natural end of the results:
+ * the total reported for the query (`se_results_count`) is not above the number
+ * of results the list holds. A missing or zero total proves nothing. Only
+ * reading decides this; the measurement stays stored as delivered.
+ *
  * Old rows need this too: the lists of 2026-12-16/17 ended at 30 of 50 but
  * were stored as `ok` with `depth_fetched` 50. Their stored result count gives
  * the real end, so the stored measurement is read, never rewritten.
@@ -22,6 +27,8 @@ export type ListCoverageInput = {
   depthFetched: number | null;
   /** Organic results stored for the day (`serp_rankings.result_count`); null when unknown. */
   resultCount: number | null;
+  /** Total results reported for the query (`serp_rankings.se_results_count`). */
+  seResultsCount: number | null;
 };
 
 export type ListCoverage = {
@@ -46,7 +53,7 @@ export function depthOfResultCount(resultCount: number): number {
 /**
  * Whether a stored list covers the measurement depth, and how deep it was
  * checked. `measurementDepth` is the depth the viewing account measures at
- * (see `measurementDepthOfProject`); a list asked for less than that is
+ * (see `serpDepthOfProject`); a list asked for less than that is
  * complete when it reached what was asked for.
  */
 export function listCoverage(
@@ -71,7 +78,16 @@ export function listCoverage(
     input.depthRequested ?? measurementDepth,
     measurementDepth,
   );
-  return delivered >= target
+  // The list's own result count, not the whole pages it reached: 27 results of
+  // a reported 29 leave two unseen. Not for a list with a failed page before
+  // its end (gapless depth short of what it holds).
+  const naturalEnd =
+    input.resultCount !== null &&
+    input.seResultsCount !== null &&
+    input.seResultsCount > 0 &&
+    input.seResultsCount <= input.resultCount &&
+    delivered >= depthOfResultCount(input.resultCount);
+  return delivered >= target || naturalEnd
     ? { complete: true, checkedDepth: target }
     : { complete: false, checkedDepth: delivered };
 }

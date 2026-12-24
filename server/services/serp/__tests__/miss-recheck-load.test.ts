@@ -7,6 +7,10 @@ const mocks = vi.hoisted(() => ({
   listByUnitsInRange: vi.fn(),
 }));
 
+vi.mock("#server/repositories/account-quota.repo", () => ({
+  // The one tracking project measures at 50.
+  findSerpDepthByProjectIds: async () => new Map([[7, 50]]),
+}));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   listRecentBefore: mocks.listRecentBefore,
 }));
@@ -15,7 +19,7 @@ vi.mock("#server/repositories/serp-measurement.repo", () => ({
 }));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listWithProjectBySerpKeywordId: async () => [
-    { active: true, projectName: "50mm-freunde.de" },
+    { active: true, projectId: 7, projectName: "50mm-freunde.de" },
   ],
 }));
 
@@ -43,7 +47,8 @@ function measurement(date: string, status: string) {
   };
 }
 
-const recheck = () => shouldRecheckMiss(1, "2026-12-20", day("x", 50).items);
+const recheck = () =>
+  shouldRecheckMiss(1, "2026-12-20", day("x", 50).items, 50);
 
 describe("shouldRecheckMiss", () => {
   beforeEach(() => vi.clearAllMocks());

@@ -75,7 +75,7 @@ export async function loadPositions(
     serpKeywordRepo.findByIds(unitIds),
     serpOwnPositionRepo
       .listSummariesSince(unitIds, domain, since, context.projectId)
-      .then((rows) => completeOwnPositions(rows, domain)),
+      .then((rows) => completeOwnPositions(rows, domain, context.projectId)),
   ]);
   const { coverage } = await loadCoverage(
     context.projectId,

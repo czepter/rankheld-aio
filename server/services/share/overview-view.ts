@@ -3,7 +3,7 @@ import {
   getVisibilityFigures,
   visibilityChange,
 } from "#server/services/serp/competitor-board";
-import { measurementDepthOfProject } from "#server/services/serp/measurement-depth";
+import { serpDepthOfProject } from "#server/services/serp/depth";
 import {
   getProjectSerpLatestDayBreakdown,
   getProjectSerpTrend,
@@ -117,7 +117,7 @@ export async function buildOverviewView(
   return {
     updatedAt,
     data: {
-      measurementDepth: await measurementDepthOfProject(projectId),
+      measurementDepth: await serpDepthOfProject(projectId),
       trend: trend.map((point) => ({
         date: point.date,
         /* Weighted by search volume, as the app's chart. */

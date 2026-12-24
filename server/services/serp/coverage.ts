@@ -4,7 +4,7 @@
  * the depth the project measures at (RANKH-115).
  */
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
-import { measurementDepthOfProject } from "#server/services/serp/measurement-depth";
+import { serpDepthOfProject } from "#server/services/serp/depth";
 import { listCoverage, type ListCoverage } from "~~/shared/utils/serp-coverage";
 import type { SerpMeasurementStatus } from "~~/shared/utils/serp-measurement";
 
@@ -20,6 +20,7 @@ export type CoverageOf = (row: {
   serpKeywordId: number;
   date: string;
   resultCount?: number | null;
+  seResultsCount: number | null;
 }) => ListCoverage;
 
 export function coverageOf(
@@ -39,6 +40,7 @@ export function coverageOf(
         depthFetched: measurement?.depthFetched ?? null,
         // A stored SERP always has results: 0 is the column default, not a count.
         resultCount: row.resultCount || null,
+        seResultsCount: row.seResultsCount,
       },
       measurementDepth,
     );
@@ -53,7 +55,7 @@ export async function loadCoverage(
 ): Promise<{ coverage: CoverageOf; measurementDepth: number }> {
   const [measurements, measurementDepth] = await Promise.all([
     serpMeasurementRepo.listByUnitsInRange(serpKeywordIds, from, to, projectId),
-    measurementDepthOfProject(projectId),
+    serpDepthOfProject(projectId),
   ]);
   return {
     coverage: coverageOf(measurements, measurementDepth),

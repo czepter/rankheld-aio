@@ -7,6 +7,7 @@ import type { SerpResultItem } from "~~/shared/types/serp-rankings";
 import { isPositionKnown } from "~~/shared/utils/serp-coverage";
 import { projectDomain } from "./constants";
 import { coverageOf } from "./coverage";
+import { serpDepthOfProject } from "./depth";
 import { toItems } from "./ranking-shapes";
 
 /** How many earlier lists are searched for the last known position. */
@@ -48,11 +49,18 @@ export function hasMissWorthRechecking(input: {
   });
 }
 
-/** Loads the earlier runs and every tracking project's domain for one unit. */
+/**
+ * Loads the earlier runs and every tracking project's domain for one unit.
+ * A position a project does not see is no loss to it (RANKH-106): earlier runs
+ * count down to the smaller of the project's depth and the depth of this run,
+ * and an earlier list is complete when it reached that far (or what it asked
+ * for, if less).
+ */
 export async function shouldRecheckMiss(
   serpKeywordId: number,
   date: string,
   currentItems: readonly SerpResultItem[],
+  depthRequested: number,
 ): Promise<boolean> {
   const [rows, projects] = await Promise.all([
     serpRankingRepo.listRecentBefore(serpKeywordId, date, EARLIER_LISTS),
@@ -65,18 +73,21 @@ export async function shouldRecheckMiss(
     rows.at(-1)!.date,
     rows[0]!.date,
   );
-  // The unit is shared by projects, so there is no account depth to judge by:
-  // an earlier list is complete when it reached the depth it was asked for.
-  const coverage = coverageOf(measurements, Number.POSITIVE_INFINITY);
-
-  return hasMissWorthRechecking({
-    earlier: rows.map((row) => ({
-      items: toItems(row.items),
-      complete: coverage(row).complete,
-    })),
-    currentItems,
-    domains: projects
-      .filter((p) => p.active)
-      .map((p) => projectDomain(p.projectName)),
-  });
+  for (const project of projects.filter((p) => p.active)) {
+    const depth = Math.min(
+      await serpDepthOfProject(project.projectId),
+      depthRequested,
+    );
+    const coverage = coverageOf(measurements, depth);
+    const lost = hasMissWorthRechecking({
+      earlier: rows.map((row) => ({
+        items: toItems(row.items).filter((item) => item.rank <= depth),
+        complete: coverage(row).complete,
+      })),
+      currentItems,
+      domains: [projectDomain(project.projectName)],
+    });
+    if (lost) return true;
+  }
+  return false;
 }
