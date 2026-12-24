@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { z } from "zod";
 
+import { authErrorKey } from "~/utils/auth-error";
+import { emailField, passwordField } from "~/utils/auth-schemas";
 import { deriveName } from "~/utils/derive-name";
-import {
-  INVITATION_REQUIRED,
-  REGISTRATION_FAILED,
-} from "~~/shared/utils/registration";
+import { INVITATION_REQUIRED } from "~~/shared/utils/registration";
 
 definePageMeta({
   title: "auth.register.title",
@@ -64,8 +63,8 @@ const view = computed(() => {
 
 const schema = toTypedSchema(
   z.object({
-    email: z.string().email(),
-    password: z.string().min(8).max(128),
+    email: emailField(t),
+    password: passwordField(t),
   }),
 );
 const { handleSubmit } = useForm({ validationSchema: schema });
@@ -93,10 +92,7 @@ const onSubmit = handleSubmit(async (values) => {
       return;
     }
     $toast.error(t("auth.errors.signUpFailed"), {
-      description:
-        result.error.code === REGISTRATION_FAILED
-          ? t("auth.errors.generic")
-          : (result.error.message ?? t("auth.errors.generic")),
+      description: t(authErrorKey(result.error, "signUp")),
     });
     return;
   }
@@ -185,9 +181,16 @@ const onSubmit = handleSubmit(async (values) => {
               type="email"
               autocomplete="email"
               :aria-invalid="!!errors.length"
+              :aria-describedby="
+                errors.length ? 'register-email-error' : undefined
+              "
               v-bind="field"
             />
-            <FieldError v-if="errors.length" :errors />
+            <FieldError
+              v-if="errors.length"
+              id="register-email-error"
+              :errors
+            />
           </Field>
         </VeeField>
         <VeeField v-slot="{ field, errors }" name="password">
@@ -200,12 +203,19 @@ const onSubmit = handleSubmit(async (values) => {
               type="password"
               autocomplete="new-password"
               :aria-invalid="!!errors.length"
+              :aria-describedby="
+                errors.length ? 'register-password-error' : undefined
+              "
               v-bind="field"
             />
             <FieldDescription>
               {{ $t("auth.fields.passwordHint") }}
             </FieldDescription>
-            <FieldError v-if="errors.length" :errors />
+            <FieldError
+              v-if="errors.length"
+              id="register-password-error"
+              :errors
+            />
           </Field>
         </VeeField>
         <p
@@ -217,7 +227,6 @@ const onSubmit = handleSubmit(async (values) => {
         >
           {{ $t("auth.register.invalidInvitation") }}
         </p>
-        <AppLegalLinks />
         <Button type="submit" form="register-form" class="w-full mt-1" :loading>
           {{ $t("auth.register.submit") }}
         </Button>
@@ -233,5 +242,7 @@ const onSubmit = handleSubmit(async (values) => {
         </NuxtLink>
       </p>
     </div>
+
+    <AppLegalLinks class="mt-4 justify-center" />
   </div>
 </template>

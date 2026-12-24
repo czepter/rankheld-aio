@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { z } from "zod";
 
+import { authErrorKey } from "~/utils/auth-error";
+import { passwordField } from "~/utils/auth-schemas";
+
 definePageMeta({
   title: "auth.resetPassword.title",
   description: "auth.resetPassword.description",
@@ -23,22 +26,26 @@ const token = computed(() =>
 const schema = toTypedSchema(
   z
     .object({
-      password: z.string().min(8).max(128),
-      confirm: z.string().min(8).max(128),
+      password: passwordField(t),
+      confirm: passwordField(t),
     })
     .refine((d) => d.password === d.confirm, {
-      message: "passwords don't match",
+      error: () => t("auth.errors.passwordMismatch"),
       path: ["confirm"],
     }),
 );
 const { handleSubmit } = useForm({ validationSchema: schema });
 const loading = ref(false);
 
+/* The mail link comes through the server, which sends a used or expired one
+   here with `?error` and no token. It can also run out while the form is open. */
+const rejected = ref(false);
+const expired = computed(
+  () => rejected.value || route.query.error !== undefined || !token.value,
+);
+const expiredMessage = ref<HTMLElement | null>(null);
+
 const onSubmit = handleSubmit(async (values) => {
-  if (!token.value) {
-    $toast.error(t("auth.resetPassword.missingToken"));
-    return;
-  }
   loading.value = true;
   const result = await client.resetPassword({
     newPassword: values.password,
@@ -47,9 +54,14 @@ const onSubmit = handleSubmit(async (values) => {
   loading.value = false;
 
   if (result.error) {
-    $toast.error(t("auth.errors.resetFailed"), {
-      description: result.error.message ?? t("auth.errors.generic"),
-    });
+    const key = authErrorKey(result.error, "resetPassword");
+    if (key === "auth.errors.linkInvalid") {
+      rejected.value = true;
+      await nextTick();
+      expiredMessage.value?.focus();
+      return;
+    }
+    $toast.error(t("auth.errors.resetFailed"), { description: t(key) });
     return;
   }
 
@@ -102,7 +114,27 @@ const onSubmit = handleSubmit(async (values) => {
         {{ $t("auth.resetPassword.heading") }}
       </h1>
 
-      <form id="reset-form" class="flex flex-col gap-4" @submit="onSubmit">
+      <div v-if="expired" class="flex flex-col gap-5">
+        <p
+          ref="expiredMessage"
+          tabindex="-1"
+          class="text-sm text-muted-foreground"
+        >
+          {{ $t("auth.resetPassword.linkExpired") }}
+        </p>
+        <Button as-child class="h-auto min-h-9 w-full whitespace-normal">
+          <NuxtLink :to="localePath('/forgot-password')">
+            {{ $t("auth.resetPassword.requestNew") }}
+          </NuxtLink>
+        </Button>
+      </div>
+
+      <form
+        v-else
+        id="reset-form"
+        class="flex flex-col gap-4"
+        @submit="onSubmit"
+      >
         <VeeField v-slot="{ field, errors }" name="password">
           <Field :data-invalid="!!errors.length">
             <FieldLabel for="reset-password">
@@ -113,9 +145,16 @@ const onSubmit = handleSubmit(async (values) => {
               type="password"
               autocomplete="new-password"
               :aria-invalid="!!errors.length"
+              :aria-describedby="
+                errors.length ? 'reset-password-error' : undefined
+              "
               v-bind="field"
             />
-            <FieldError v-if="errors.length" :errors />
+            <FieldError
+              v-if="errors.length"
+              id="reset-password-error"
+              :errors
+            />
           </Field>
         </VeeField>
         <VeeField v-slot="{ field, errors }" name="confirm">
@@ -128,9 +167,12 @@ const onSubmit = handleSubmit(async (values) => {
               type="password"
               autocomplete="new-password"
               :aria-invalid="!!errors.length"
+              :aria-describedby="
+                errors.length ? 'reset-confirm-error' : undefined
+              "
               v-bind="field"
             />
-            <FieldError v-if="errors.length" :errors />
+            <FieldError v-if="errors.length" id="reset-confirm-error" :errors />
           </Field>
         </VeeField>
 

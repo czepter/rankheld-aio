@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { authErrorKey } from "~/utils/auth-error";
+
 definePageMeta({
   // Public on purpose: under the hard verification gate a sign-in attempt
   // creates no session, so the "auth" middleware would bounce this page back
@@ -34,7 +36,7 @@ const email = computed(
 const state = ref<
   "idle" | "sending" | "sent" | "notSent" | "throttled" | "error"
 >("idle");
-const errorMsg = ref("");
+const errorKey = ref("auth.errors.generic");
 
 // Throttle resends: a short-lived cookie marks a recent send so a refresh or
 // re-navigation through the auth gate doesn't re-trigger SMTP. Manual "Resend"
@@ -47,7 +49,7 @@ const sentCookie = useCookie<string | null>("vep_sent", {
 async function send() {
   if (!email.value) {
     state.value = "error";
-    errorMsg.value = "Missing email";
+    errorKey.value = "auth.errors.emailRequired";
     return;
   }
 
@@ -67,9 +69,10 @@ async function send() {
     state.value = result.sent ? "sent" : "notSent";
   } catch (error) {
     state.value = "error";
-    errorMsg.value =
-      (error as { data?: { message?: string } }).data?.message ??
-      (error instanceof Error ? error.message : "Send failed");
+    errorKey.value = authErrorKey(
+      { status: (error as { statusCode?: number }).statusCode },
+      "verifyEmail",
+    );
     return;
   }
 }
@@ -187,7 +190,7 @@ async function onSignOut() {
           {{ $t("auth.verifyEmailPending.throttled") }}
         </p>
         <p v-else-if="state === 'error'" class="text-destructive">
-          {{ $t("auth.verifyEmailPending.failure") }}: {{ errorMsg }}
+          {{ $t("auth.verifyEmailPending.failure") }}: {{ $t(errorKey) }}
         </p>
       </div>
 
