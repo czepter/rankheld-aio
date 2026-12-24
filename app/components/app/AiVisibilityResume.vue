@@ -1,0 +1,92 @@
+<script setup lang="ts">
+/*
+ * "Fortsetzen" for a paused question, with the paid bar right under it: a
+ * resumed question is asked, and paid, every week again.
+ */
+import {
+  aiVisibilityApi,
+  errorCode,
+  useOneMoreQuestion,
+} from "~/composables/useAiVisibility";
+import { formatLongDay, nextRunDay } from "~/utils/ai-visibility";
+import type { AiVisibilityQuestionDto } from "~~/shared/types/ai-visibility";
+
+const props = defineProps<{
+  projectId: string;
+  question: AiVisibilityQuestionDto;
+  activeNow: number;
+  maxActive: number;
+}>();
+const emit = defineEmits<{ resumed: [question: AiVisibilityQuestionDto] }>();
+
+const { t, locale } = useI18n();
+const full = computed(() => props.activeNow >= props.maxActive);
+
+const { paid, rows, fits, confirmText } = useOneMoreQuestion({
+  projectId: props.projectId,
+  activeNow: () => props.activeNow,
+  nextCheck: () => formatLongDay(nextRunDay(new Date()), locale.value),
+  run: (_input: undefined, consent) =>
+    $fetch<AiVisibilityQuestionDto>(
+      `${aiVisibilityApi(props.projectId)}/questions/${encodeURIComponent(props.question.cuid)}`,
+      { method: "PATCH", body: { state: "active", ...consent } },
+    ),
+  onDone: (question) => emit("resumed", question),
+  errorText: (failure) =>
+    errorCode(failure) === "too_many_questions"
+      ? t("aiVisibility.add.full", { max: props.maxActive })
+      : undefined,
+});
+</script>
+
+<template>
+  <AppCapabilityGate
+    capability="project.spend"
+    :label="t('aiVisibility.actions.resume')"
+  >
+    <div class="space-y-2.5">
+      <RhButton
+        v-if="paid.phase === 'closed'"
+        variant="secondary"
+        :disabled="!!paid.blocked || full"
+        data-resume
+        @click="paid.open()"
+      >
+        <Icon name="lucide:play" class="size-3.5" aria-hidden="true" />
+        {{ t("aiVisibility.actions.resume") }}
+      </RhButton>
+      <p v-if="full" class="text-[13px] text-fg-2">
+        {{ t("aiVisibility.add.full", { max: maxActive }) }}
+      </p>
+      <AppPaidActionConfirm
+        :action="paid"
+        layout="stacked"
+        :title="t('aiVisibility.resume.confirmTitle')"
+        :verb="t('aiVisibility.resume.verb')"
+        :rows="rows"
+        :confirm-text="
+          confirmText(
+            t('aiVisibility.resume.verbMonth'),
+            t('aiVisibility.resume.verbPaid'),
+          )
+        "
+        :confirm-disabled="!fits"
+      >
+        <div
+          v-if="!fits"
+          role="alert"
+          class="mt-3 space-y-2.5 rounded-md bg-red-bg px-3.5 py-3 text-[13.5px] text-fg-2"
+          data-limit-short
+        >
+          <p>
+            <b class="font-medium text-fg">{{
+              t("aiVisibility.limit.shortTitle")
+            }}</b>
+            {{ t("aiVisibility.limit.nothingResumed") }}
+          </p>
+          <AppAiVisibilityLimitHelp />
+        </div>
+      </AppPaidActionConfirm>
+    </div>
+  </AppCapabilityGate>
+</template>

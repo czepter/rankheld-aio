@@ -1,0 +1,270 @@
+import { componentLogger } from "#server/infra/logger";
+import * as questionRepo from "#server/repositories/ai-visibility-question.repo";
+import * as settingsRepo from "#server/repositories/ai-visibility-settings.repo";
+import type { AiVisibilitySettingsRow } from "#server/repositories/ai-visibility-settings.repo";
+import type { Actor } from "#server/services/context";
+import {
+  getLocationByCode,
+  listLanguages,
+} from "#server/services/dataforseo/reference-data";
+import { ServiceError } from "#server/services/errors";
+import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
+import { isSystemContext } from "#server/services/context";
+import { checkSpend } from "#server/services/spend/check";
+import { isSpendLimitReachedError } from "#server/services/spend/errors";
+import { hideEstimate } from "#server/services/spend/owner-amounts";
+import { getProjectSpend } from "#server/services/spend/project-spend";
+import type {
+  AiVisibilityCostConsent,
+  AiVisibilityCostPreviewDto,
+  AiVisibilitySettingsDto,
+  AiVisibilitySettingsViewDto,
+} from "~~/shared/types/ai-visibility";
+import {
+  AI_VISIBILITY_MAX_ACTIVE_QUESTIONS,
+  aiVisibilityRunEstimate,
+} from "~~/shared/utils/ai-visibility";
+import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
+import {
+  canonicalLanguageCode,
+  sameLanguageCode,
+} from "~~/shared/utils/language-code";
+import {
+  DEFAULT_SERP_LANGUAGE,
+  DEFAULT_SERP_LOCATION_CODE,
+} from "~~/shared/utils/serp-tracking-defaults";
+
+import { AI_VISIBILITY_OWN_COST_VISIBLE, requireCostConsent } from "./consent";
+import { listEnabledAiEngines } from "./engines/enabled";
+import { enqueueAiVisibilityRun } from "./enqueue";
+import { estimateFor, spendContextOf } from "./estimate";
+import { requireAiVisibilityProject } from "./gate";
+
+const log = componentLogger("aiVisibility");
+
+export type AiVisibilitySettingsInput = AiVisibilityCostConsent & {
+  enabled: boolean;
+  locationCode: number;
+  languageCode: string;
+  brandName: string;
+  brandVariants: string[];
+};
+
+function toDto(
+  row: AiVisibilitySettingsRow | undefined,
+): AiVisibilitySettingsDto {
+  return {
+    enabled: row?.enabled ?? false,
+    locationCode: row?.locationCode ?? DEFAULT_SERP_LOCATION_CODE,
+    languageCode: row?.languageCode ?? DEFAULT_SERP_LANGUAGE,
+    brandName: row?.brandName ?? "",
+    brandVariants: row?.brandVariants ?? [],
+    costConfirmedAt: row?.costConfirmedAt?.toISOString() ?? null,
+  };
+}
+
+async function view(
+  actor: Actor,
+  projectId: number,
+  row: AiVisibilitySettingsRow | undefined,
+): Promise<AiVisibilitySettingsViewDto> {
+  const activeQuestions = await questionRepo.countActive(projectId);
+  const visible = AI_VISIBILITY_OWN_COST_VISIBLE;
+  const engines = await listEnabledAiEngines();
+  return {
+    settings: toDto(row),
+    engines: engines.map((engine) => engine.key),
+    activeQuestions,
+    maxActiveQuestions: AI_VISIBILITY_MAX_ACTIVE_QUESTIONS,
+    estimate: hideEstimate(estimateFor(activeQuestions, engines), visible),
+    maxEstimate: hideEstimate(
+      estimateFor(AI_VISIBILITY_MAX_ACTIVE_QUESTIONS, engines),
+      visible,
+    ),
+  };
+}
+
+export async function getAiVisibilitySettings(
+  actor: Actor,
+  projectCuid: string,
+): Promise<AiVisibilitySettingsViewDto> {
+  const project = await requireAiVisibilityProject(
+    actor,
+    projectCuid,
+    "project.read",
+  );
+  return view(actor, project.id, await settingsRepo.findByProject(project.id));
+}
+
+type PreviewProject = { id: number; cuid: string; userId: string };
+
+/** Whether the monthly worst case fits every limit now, as one request. */
+async function fitsLimits(
+  actor: Actor,
+  project: PreviewProject,
+  maxUsd: number,
+): Promise<boolean> {
+  try {
+    await checkSpend(
+      spendContextOf(actor, project),
+      { maxUsd },
+      { class: "scheduled" },
+    );
+    return true;
+  } catch (error) {
+    if (isSpendLimitReachedError(error)) return false;
+    throw error;
+  }
+}
+
+async function costPreview(
+  actor: Actor,
+  project: PreviewProject,
+  activeQuestions: number,
+): Promise<AiVisibilityCostPreviewDto> {
+  const visible = await amountsVisibleTo(actor);
+  const engines = await listEnabledAiEngines();
+  const perMonth = estimateFor(activeQuestions, engines);
+  // What the project's owner may see of its month; hidden amounts stay null.
+  const spend =
+    visible && !isSystemContext(actor)
+      ? await getProjectSpend(actor, project.cuid)
+      : null;
+  const limit = spend?.monthLimitUsd ?? null;
+  return {
+    activeQuestions,
+    engines: engines.map((engine) => engine.key),
+    perRun: hideEstimate(
+      // This feature's own cost is always shown; the project's limit is not.
+      aiVisibilityRunEstimate({ activeQuestions, engines }),
+      AI_VISIBILITY_OWN_COST_VISIBLE,
+    ),
+    perMonth: hideEstimate(perMonth, AI_VISIBILITY_OWN_COST_VISIBLE),
+    projectMonth: {
+      limited: spend ? limit !== null : null,
+      freeUsd:
+        spend && limit !== null
+          ? roundLedgerUsd(Math.max(0, limit - (spend.monthSpentUsd ?? 0)))
+          : null,
+      fits: await fitsLimits(actor, project, perMonth.maxUsd),
+    },
+  };
+}
+
+/** The cost of the weekly checks with a planned number of active questions. */
+export async function getAiVisibilityCostPreview(
+  actor: Actor,
+  projectCuid: string,
+  activeQuestions: number,
+): Promise<AiVisibilityCostPreviewDto> {
+  const project = await requireAiVisibilityProject(
+    actor,
+    projectCuid,
+    "project.read",
+  );
+  return costPreview(actor, project, activeQuestions);
+}
+
+/** The market must be one the provider lists. Answers for countries only. */
+async function resolveMarket(locationCode: number, languageCode: string) {
+  const [location, languages] = await Promise.all([
+    getLocationByCode(locationCode),
+    listLanguages(),
+  ]);
+  if (!location || location.locationType !== "Country") {
+    throw new ServiceError(400, "locationCode is not a known country", {
+      code: "invalid_market",
+    });
+  }
+  const requested = canonicalLanguageCode(languageCode);
+  const language = languages.find((entry) =>
+    sameLanguageCode(entry.languageCode, requested),
+  );
+  if (!language) {
+    throw new ServiceError(400, "languageCode is not a known language", {
+      code: "invalid_market",
+    });
+  }
+  return { locationCode, languageCode: language.languageCode };
+}
+
+/** Trimmed, without empty entries, duplicates and the name itself. */
+function brandSpellings(name: string, variants: string[]): string[] {
+  const seen = new Set([name.toLowerCase()]);
+  return variants.flatMap((variant) => {
+    const value = variant.trim();
+    const key = value.toLowerCase();
+    if (!value || seen.has(key)) return [];
+    seen.add(key);
+    return [value];
+  });
+}
+
+/**
+ * Stores the settings. Switching on needs the confirmation of the cost, stored
+ * or sent along, and queues this week's run.
+ */
+export async function saveAiVisibilitySettings(
+  actor: Actor,
+  projectCuid: string,
+  input: AiVisibilitySettingsInput,
+): Promise<AiVisibilitySettingsViewDto> {
+  const project = await requireAiVisibilityProject(
+    actor,
+    projectCuid,
+    "project.spend",
+  );
+  const brandName = input.brandName.trim();
+  if (!brandName) {
+    throw new ServiceError(400, "A brand name is required", {
+      code: "invalid_brand",
+    });
+  }
+  const market = await resolveMarket(input.locationCode, input.languageCode);
+  const stored = await settingsRepo.findByProject(project.id);
+
+  // Switching on needs the consent to what the user was shown: the monthly
+  // worst case of the active questions, and it must fit the limits.
+  const switchingOn = input.enabled && !stored?.enabled;
+  if (switchingOn) {
+    const estimate = estimateFor(
+      await questionRepo.countActive(project.id),
+      await listEnabledAiEngines(),
+    );
+    const ceiling = await requireCostConsent(
+      input,
+      estimate,
+      "The monthly cost must be confirmed before this is switched on",
+    );
+    // No `hidingAmounts`: a `cost_above_max` names this feature's own cost,
+    // which is always shown. A limit refusal comes worded by the spend guard.
+    await checkSpend(spendContextOf(actor, project), estimate, {
+      maxCostUsd: ceiling,
+      class: "scheduled",
+    });
+  }
+
+  const row = await settingsRepo.upsert({
+    projectId: project.id,
+    enabled: input.enabled,
+    ...market,
+    brandName,
+    brandVariants: brandSpellings(brandName, input.brandVariants),
+    costConfirmedAt: switchingOn
+      ? new Date()
+      : (stored?.costConfirmedAt ?? null),
+    costConfirmedBy: switchingOn
+      ? isSystemContext(actor)
+        ? actor.reason
+        : actor
+      : (stored?.costConfirmedBy ?? null),
+  });
+
+  if (row.enabled && !stored?.enabled) {
+    // The weekly cron catches up when the queue is not reachable.
+    await enqueueAiVisibilityRun(project, "initial").catch((error) =>
+      log.warn({ err: error }, "could not queue the first run"),
+    );
+  }
+  return view(actor, project.id, row);
+}

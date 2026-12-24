@@ -181,6 +181,22 @@ describeIntegration("listProjectsForUser", () => {
     });
   });
 
+  it("says whether the AI visibility area exists", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser();
+      await makeProject({ userId: owner.id });
+
+      const [off] = await listProjectsForUser(owner.id, NOW);
+      expect(off!.aiVisibility).toBe(false);
+
+      await updateInstanceSettings(owner.id, {
+        "aiVisibility.access": "everyone",
+      });
+      const [on] = await listProjectsForUser(owner.id, NOW);
+      expect(on!.aiVisibility).toBe(true);
+    });
+  });
+
   it("names the caller's role and the owner while teams are on", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser({ name: "Olivia Owner" });

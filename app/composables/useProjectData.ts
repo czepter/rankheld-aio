@@ -52,6 +52,8 @@ export type ProjectSummary = {
   card?: ProjectCardStats;
   /** Whether the analytics areas are drawn and offer to connect. */
   analytics?: { visible: boolean; canConnect: boolean; connected: boolean };
+  /** Whether the AI visibility area exists on this instance. */
+  aiVisibility?: boolean;
   /** The caller's role. Sent only while `teams.enabled` is on. */
   role?: ProjectRole;
   /** The owner's name, sent together with `role`. */

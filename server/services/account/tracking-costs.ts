@@ -34,9 +34,11 @@ function shownAccountSpend(
   depth: number,
 ): AccountSpendState {
   const free = accountFreeState(standing, now, depth);
+  // The cap is the owner's own, so it and the spend against it always show.
+  // Planned and free would give away the prices, so they follow the setting.
   return {
-    limitUsd: visible ? standing.limitUsd : null,
-    spentUsd: visible ? standing.spentUsd : null,
+    limitUsd: standing.limitUsd,
+    spentUsd: standing.spentUsd,
     plannedUsd: visible ? standing.remainingPlannedUsd : null,
     freeUsd: visible ? standing.freeUsd : null,
     freeUsedUp: free.usedUp,

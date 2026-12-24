@@ -86,10 +86,10 @@ services:
     # header of server/api/health.get.ts.
     #
     # start_period is 120s because this container's command is
-    # `pnpm run db:migrate && node .output/server/index.mjs` — migrations, then
-    # a Nuxt boot. Failures during start_period do not count against `retries`,
-    # so a value shorter than the real startup produces a restart loop that
-    # looks like a crash. 15s/5s/3 then declares a running container unhealthy
+    # `node_modules/.bin/tsx server/db/migrate.ts && node .output/server/index.mjs`
+    # (the image's CMD) — migrations, then a Nuxt boot. Failures during
+    # start_period do not count against `retries`, so a value shorter than the
+    # real startup produces a restart loop that looks like a crash. 15s/5s/3 then declares a running container unhealthy
     # after ~45s of genuine unreachability, which is slow enough to ride out a
     # Postgres failover and fast enough to notice.
     healthcheck:

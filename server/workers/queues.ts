@@ -390,6 +390,18 @@ const QUEUE_DEFINITIONS = {
     name: "account-delete",
     jobOptions: { backoff: { type: "exponential", delay: 30_000 } },
   },
+
+  /**
+   * AI visibility (RANKH-110): the weekly fan-out and one job per project and
+   * week, added with `attempts: 1`. The sweep fetches answers that are free to
+   * read and is idempotent, so the defaults fit it; it runs every few minutes,
+   * so completed jobs are kept briefly.
+   */
+  aiVisibilityRun: { name: "ai-visibility-run", jobOptions: {} },
+  aiVisibilitySweep: {
+    name: "ai-visibility-sweep",
+    jobOptions: { removeOnComplete: { age: 1 * HOUR, count: 100 } },
+  },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }

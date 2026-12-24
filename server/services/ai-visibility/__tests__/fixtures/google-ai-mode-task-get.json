@@ -1,0 +1,176 @@
+{
+  "version": "0.1.20260223",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "cost": 0.004,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "02241638-1535-0139-0000-f0c53c397c88",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "cost": 0.004,
+      "result_count": 1,
+      "path": ["v3", "serp", "google", "ai_mode", "task_get", "advanced"],
+      "data": {
+        "api": "serp",
+        "function": "task_get",
+        "se": "google",
+        "se_type": "ai_mode",
+        "language_name": "English",
+        "location_name": "London,England,United Kingdom",
+        "keyword": "iphone 16 price comparison",
+        "device": "desktop",
+        "os": "windows"
+      },
+      "result": [
+        {
+          "keyword": "iphone 16 price comparison",
+          "type": "ai_mode",
+          "se_domain": "google.com",
+          "location_code": 1006886,
+          "language_code": "en",
+          "check_url": "https://www.google.com/search?q=iphone%2016%20price%20comparison&hl=en&gl=GB&udm=50&uule=w+CAIQIFISCXXeIa8LoNhHEZkq1d1aOpZS",
+          "datetime": "2026-02-24 14:38:25 +00:00",
+          "item_types": ["ai_overview"],
+          "items_count": 1,
+          "items": [
+            {
+              "type": "ai_overview",
+              "rank_group": 1,
+              "rank_absolute": 1,
+              "markdown": "The iPhone 16 series starts at **£599 / $599** for the [iPhone 16e](https://www.google.com/search?ibp=oshop&prds=pvt:hg,pvo:29,mid:576462880781495626,imageDocid:7398186838865327481,gpcid:14126173308846421367,headlineOfferDocid:1127918481051440950,catalogid:6232195553081206070,productDocid:4339668247161124257,rds:CSS_PC_14126173308846421367%7CPC_14126173308846421367%7CPROD_CSS_PC_14126173308846421367%7CPROD_PC_14126173308846421367&q=product&sa=X&ved=2ahUKEwjh58G0rfKSAxVoPEQIHXzkGwgQxa4PegQIAhAD) and ranges up to **£1,599 / $1,599** for the top-tier [iPhone 16 Pro Max](https://www.google.com/search?ibp=oshop&prds=pvt:hg,pvo:29,mid:576462492849692868,imageDocid:17679513203478999390,gpcid:5947667959674427990,headlineOfferDocid:17383852530810184723,catalogid:10702330202256481728,productDocid:7883580942214823167,rds:CSS_PC_5947667959674427990%7CPC_5947667959674427990%7CPROD_CSS_PC_5947667959674427990%7CPROD_PC_5947667959674427990&q=product&sa=X&ved=2ahUKEwjh58G0rfKSAxVoPEQIHXzkGwgQxa4PegQIAhAF) with 1TB of storage . While Apple's official pricing is fixed, third-party retailers like [Argos](https://www.argos.co.uk/product/7332520?&utm_custom6=LIA&utm_source=google&utm_medium=free_listing&utm_campaign=merchant_center&deeplink=true) and [Currys](https://www.currys.co.uk/products/apple-iphone-16e-128-gb-black-10276701.html) often offer discounts of up to 9% on specific models.[[1]](https://www.cnet.com/deals/best-iphone-16-deals/#:~:text=iPhone%2016E:%20$599%20to%20$899,Pro%20Max:%20$1%2C199%20to%20$1%2C599)[[2]](https://www.macrumors.com/2025/02/21/how-much-does-iphone-16-cost/#:~:text=Friday%20February%2021%2C%202025%205,16e%20%28Don't%20Buy%29)[[3]](https://www.google.com/search?q=product&prds=pvt:hg,productid:4339668247161124257,catalogid:6232195553081206070,gpcid:14126173308846421367,mid:576462880781495626&ibp=oshop)[[4]](https://www.google.com/search?q=product&prds=pvt:hg,productid:2037843367107876121,catalogid:10946276701947621633,gpcid:8897179128216049295,mid:576462819791058017&ibp=oshop)[[5]](https://www.whistleout.com.au/MobilePhones/News/iPhone-16-price-cut#:~:text=Apple%20is%20already%20charging%20the%20new%20prices,iPhone%2016%2C%20which%20still%20starts%20at%20$999.)\n\nRetail prices in the UK vary slightly between the official Apple Store and major electronics retailers.",
+              "items": [
+                {
+                  "type": "ai_overview_element",
+                  "position": "left",
+                  "title": null,
+                  "text": "The iPhone 16 series starts at £599 / $599 for the iPhone 16e and ranges up to £1,599 / $1,599 for the top-tier iPhone 16 Pro Max with 1TB of storage. While Apple's official pricing is fixed, third-party retailers like Argos and Currys often offer discounts of up to 9% on specific models. CNET +3",
+                  "markdown": "The iPhone 16 series starts at **£599 / $599** for the [iPhone 16e](https://www.google.com/search?ibp=oshop&prds=pvt:hg,pvo:29,mid:576462880781495626,imageDocid:7398186838865327481,gpcid:14126173308846421367,headlineOfferDocid:1127918481051440950,catalogid:6232195553081206070,productDocid:4339668247161124257,rds:CSS_PC_14126173308846421367%7CPC_14126173308846421367%7CPROD_CSS_PC_14126173308846421367%7CPROD_PC_14126173308846421367&q=product&sa=X&ved=2ahUKEwjh58G0rfKSAxVoPEQIHXzkGwgQxa4PegQIAhAD) and ranges up to **£1,599 / $1,599** for the top-tier [iPhone 16 Pro Max](https://www.google.com/search?ibp=oshop&prds=pvt:hg,pvo:29,mid:576462492849692868,imageDocid:17679513203478999390,gpcid:5947667959674427990,headlineOfferDocid:17383852530810184723,catalogid:10702330202256481728,productDocid:7883580942214823167,rds:CSS_PC_5947667959674427990%7CPC_5947667959674427990%7CPROD_CSS_PC_5947667959674427990%7CPROD_PC_5947667959674427990&q=product&sa=X&ved=2ahUKEwjh58G0rfKSAxVoPEQIHXzkGwgQxa4PegQIAhAF) with 1TB of storage . While Apple's official pricing is fixed, third-party retailers like [Argos](https://www.argos.co.uk/product/7332520?&utm_custom6=LIA&utm_source=google&utm_medium=free_listing&utm_campaign=merchant_center&deeplink=true) and [Currys](https://www.currys.co.uk/products/apple-iphone-16e-128-gb-black-10276701.html) often offer discounts of up to 9% on specific models.[[1]](https://www.cnet.com/deals/best-iphone-16-deals/#:~:text=iPhone%2016E:%20$599%20to%20$899,Pro%20Max:%20$1%2C199%20to%20$1%2C599)[[2]](https://www.macrumors.com/2025/02/21/how-much-does-iphone-16-cost/#:~:text=Friday%20February%2021%2C%202025%205,16e%20%28Don't%20Buy%29)[[3]](https://www.google.com/search?q=product&prds=pvt:hg,productid:4339668247161124257,catalogid:6232195553081206070,gpcid:14126173308846421367,mid:576462880781495626&ibp=oshop)[[4]](https://www.google.com/search?q=product&prds=pvt:hg,productid:2037843367107876121,catalogid:10946276701947621633,gpcid:8897179128216049295,mid:576462819791058017&ibp=oshop)[[5]](https://www.whistleout.com.au/MobilePhones/News/iPhone-16-price-cut#:~:text=Apple%20is%20already%20charging%20the%20new%20prices,iPhone%2016%2C%20which%20still%20starts%20at%20$999.)",
+                  "links": [
+                    {
+                      "type": "link_element",
+                      "title": "iPhone 16e",
+                      "description": null,
+                      "url": "https://www.google.com/search?ibp=oshop&prds=pvt:hg,pvo:29,mid:576462880781495626,imageDocid:7398186838865327481,gpcid:14126173308846421367,headlineOfferDocid:1127918481051440950,catalogid:6232195553081206070,productDocid:4339668247161124257,rds:CSS_PC_14126173308846421367%7CPC_14126173308846421367%7CPROD_CSS_PC_14126173308846421367%7CPROD_PC_14126173308846421367&q=product&sa=X&ved=2ahUKEwjh58G0rfKSAxVoPEQIHXzkGwgQxa4PegQIAhAD",
+                      "domain": "www.google.com"
+                    },
+                    {
+                      "type": "link_element",
+                      "title": "iPhone 16 Pro Max",
+                      "description": null,
+                      "url": "https://www.google.com/search?ibp=oshop&prds=pvt:hg,pvo:29,mid:576462492849692868,imageDocid:17679513203478999390,gpcid:5947667959674427990,headlineOfferDocid:17383852530810184723,catalogid:10702330202256481728,productDocid:7883580942214823167,rds:CSS_PC_5947667959674427990%7CPC_5947667959674427990%7CPROD_CSS_PC_5947667959674427990%7CPROD_PC_5947667959674427990&q=product&sa=X&ved=2ahUKEwjh58G0rfKSAxVoPEQIHXzkGwgQxa4PegQIAhAF",
+                      "domain": "www.google.com"
+                    },
+                    {
+                      "type": "link_element",
+                      "title": "Argos",
+                      "description": null,
+                      "url": "https://www.argos.co.uk/product/7332520?&utm_custom6=LIA&utm_source=google&utm_medium=free_listing&utm_campaign=merchant_center&deeplink=true",
+                      "domain": "www.argos.co.uk"
+                    },
+                    {
+                      "type": "link_element",
+                      "title": "Currys",
+                      "description": null,
+                      "url": "https://www.currys.co.uk/products/apple-iphone-16e-128-gb-black-10276701.html",
+                      "domain": "www.currys.co.uk"
+                    }
+                  ],
+                  "images": null,
+                  "references": [
+                    {
+                      "type": "ai_overview_reference",
+                      "position": "left",
+                      "source": "CNET",
+                      "domain": "www.cnet.com",
+                      "url": "https://www.cnet.com/deals/best-iphone-16-deals/#:~:text=iPhone%2016E:%20$599%20to%20$899,Pro%20Max:%20$1%2C199%20to%20$1%2C599",
+                      "title": "Save Yourself Big Bucks by Grabbing the iPhone 16 for Less ...",
+                      "text": "How much does the iPhone 16 cost and what are the specs? Prices differ depending on the amount of storage you buy, but here's the ..."
+                    },
+                    {
+                      "type": "ai_overview_reference",
+                      "position": "left",
+                      "source": "MacRumors",
+                      "domain": "www.macrumors.com",
+                      "url": "https://www.macrumors.com/2025/02/21/how-much-does-iphone-16-cost/#:~:text=Friday%20February%2021%2C%202025%205,16e%20%28Don't%20Buy%29",
+                      "title": "How Much Does Each iPhone 16 Model Cost? - MacRumors",
+                      "text": "How Much Does Each iPhone 16 Model Cost? * iPhone 16e. 128GB: $599 / £599. 256GB: $699 / £699. 512GB: $899 / £899. * iPhone 16. 12..."
+                    },
+                    {
+                      "type": "ai_overview_reference",
+                      "position": "left",
+                      "source": "Google",
+                      "domain": "www.google.com",
+                      "url": "https://www.google.com/search?q=product&prds=pvt:hg,productid:4339668247161124257,catalogid:6232195553081206070,gpcid:14126173308846421367,mid:576462880781495626&ibp=oshop",
+                      "title": "Apple iPhone 16e",
+                      "text": "Introducing the iPhone 16e, Apple's latest innovation that combines powerful performance with incredible value. Available in Black..."
+                    },
+                    {
+                      "type": "ai_overview_reference",
+                      "position": "left",
+                      "source": "Google",
+                      "domain": "www.google.com",
+                      "url": "https://www.google.com/search?q=product&prds=pvt:hg,productid:2037843367107876121,catalogid:10946276701947621633,gpcid:8897179128216049295,mid:576462819791058017&ibp=oshop",
+                      "title": "Apple iPhone 16 Plus",
+                      "text": "The first iPhone designed for Apple Intelligence. Personal, private, powerful iPhone 16 is built for Apple Intelligence, the perso..."
+                    },
+                    {
+                      "type": "ai_overview_reference",
+                      "position": "left",
+                      "source": "WhistleOut",
+                      "domain": "www.whistleout.com.au",
+                      "url": "https://www.whistleout.com.au/MobilePhones/News/iPhone-16-price-cut#:~:text=Apple%20is%20already%20charging%20the%20new%20prices,iPhone%2016%2C%20which%20still%20starts%20at%20$999.",
+                      "title": "The iPhone 16 just got a permanent price cut",
+                      "text": "Apple is already charging the new prices for its old iPhones, and we'd expect to see this rolled out to other retailers and telcos..."
+                    }
+                  ]
+                },
+                {
+                  "type": "ai_overview_element",
+                  "position": "left",
+                  "title": "UK Price Comparison by Model (SIM-Free)",
+                  "text": "Retail prices in the UK vary slightly between the official Apple Store and major electronics retailers.",
+                  "markdown": "Retail prices in the UK vary slightly between the official Apple Store and major electronics retailers.",
+                  "links": null,
+                  "images": null,
+                  "references": null
+                }
+              ],
+              "references": [
+                {
+                  "type": "ai_overview_reference",
+                  "position": "right",
+                  "source": "MoneySuperMarket",
+                  "domain": "www.moneysupermarket.com",
+                  "url": "https://www.moneysupermarket.com/mobile-phones/apple/iphone-16-pro-deals/#:~:text=with%20iOS%2018-,Availability%20and%20price,899%20and%20%C2%A31%2C199%20respectively.",
+                  "title": "Best iPhone 16 Pro Deals - February 2026 - MoneySuperMarket",
+                  "text": "Availability and price. The standard iPhone 16, iPhone 16 Plus and iPhone 16 Pro Max are priced from £799, £899 and £1,199 respect..."
+                },
+                {
+                  "type": "ai_overview_reference",
+                  "position": "right",
+                  "source": "idealo",
+                  "domain": "www.idealo.co.uk",
+                  "url": "https://www.idealo.co.uk/compare/204736911/apple-iphone-16-pro.html",
+                  "title": "Buy Apple iPhone 16 Pro from £849.00 (Today) - idealo",
+                  "text": "* 14 Variants from £849.00. Filter. Colour: Black. Gold. Grey. White. Internal Memory (GB): 128 GB. 256 GB. 512 GB. 1.000 GB. £849..."
+                },
+                {
+                  "type": "ai_overview_reference",
+                  "position": "right",
+                  "source": "Idealo",
+                  "domain": "www.idealo.co.uk",
+                  "url": "https://www.idealo.co.uk/compare/204771161/apple-iphone-16-128gb-black.html",
+                  "title": "Apple iPhone 16 128GB Black - Idealo",
+                  "text": "Price comparison * Apple iPhone 16 128GB 5G UNLOCKED Smartphone NEW SEALED BOX. £598.99. £598.99 incl. delivery. Will usually deli..."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

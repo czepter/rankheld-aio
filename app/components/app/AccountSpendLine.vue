@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/* The owner's monthly spend cap this month. Renders nothing without a cap, and
-   with hidden amounts only once it is used up. */
+/* The owner's monthly spend cap this month. Renders nothing without a cap. The
+   cap and the spend always show; planned and free only with visible amounts. */
 import type { AccountSpendState } from "~~/shared/utils/account-tracking";
 import { formatUtcDay } from "~~/shared/utils/money";
 
@@ -19,12 +19,15 @@ const text = computed(() => {
           date: formatUtcDay(spend.resumesOn, locale.value),
         })
       : t("cost.limit.accountHelp");
-  if (spend.limitUsd === null) {
-    return resume && `${t("cost.limit.accountTitle")} ${resume}`;
+  const amounts = { spent: usd(spend.spentUsd), limit: usd(spend.limitUsd) };
+  if (spend.plannedUsd === null || spend.freeUsd === null) {
+    const state = t("account.costs.accountSpendHidden", amounts);
+    return resume
+      ? `${state}. ${t("cost.limit.accountTitle")} ${resume}`
+      : state;
   }
   const state = t("account.costs.accountSpend", {
-    spent: usd(spend.spentUsd),
-    limit: usd(spend.limitUsd),
+    ...amounts,
     planned: usd(spend.plannedUsd),
     free: usd(spend.freeUsd),
   });

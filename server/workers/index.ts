@@ -46,6 +46,8 @@ import { processIndexNowAutoSubmit } from "./processors/indexnow-auto-submit";
 import { processBacklinkArchive } from "./processors/backlink-archive";
 import { processDomainWatch } from "./processors/domain-watch";
 import { processAccountDelete } from "./processors/account-delete";
+import { processAiVisibilityRun } from "./processors/ai-visibility-run";
+import { processAiVisibilitySweep } from "./processors/ai-visibility-sweep";
 import { MAX_RESUMES, maxConcurrentRuns } from "#server/services/audit/limits";
 import {
   scheduleDailyPageDiscovery,
@@ -70,6 +72,8 @@ import {
   scheduleDailyBacklinkArchive,
   scheduleDailyDomainWatch,
   scheduleAccountDeletionSweep,
+  scheduleWeeklyAiVisibility,
+  scheduleAiVisibilitySweep,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -195,6 +199,12 @@ export async function startWorkers() {
   );
   queueWorkers.push(createWorker("domain-watch", processDomainWatch, 2));
   queueWorkers.push(createWorker("account-delete", processAccountDelete, 1));
+  queueWorkers.push(
+    createWorker("ai-visibility-run", processAiVisibilityRun, 2),
+  );
+  queueWorkers.push(
+    createWorker("ai-visibility-sweep", processAiVisibilitySweep, 1),
+  );
 
   log.info({ workers: queueWorkers.length }, "queue processors registered");
 
@@ -245,6 +255,10 @@ export async function startWorkers() {
     cronJobs.push(domainWatchCron);
     const accountDeletionSweepCron = await scheduleAccountDeletionSweep();
     cronJobs.push(accountDeletionSweepCron);
+    const aiVisibilityCron = await scheduleWeeklyAiVisibility();
+    cronJobs.push(aiVisibilityCron);
+    const aiVisibilitySweepCron = await scheduleAiVisibilitySweep();
+    cronJobs.push(aiVisibilitySweepCron);
     log.info({ schedules: cronJobs.length }, "cron schedules registered");
   } catch (error) {
     log.error({ err: error }, "failed to set up cron schedules");
