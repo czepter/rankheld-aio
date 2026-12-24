@@ -187,6 +187,7 @@ export default {
       reached: "erreicht",
       standard: "Standard",
       noLimit: "kein Limit",
+      accountLimitApplies: "Es gilt dein Kontolimit",
       planned: "Geplantes Budget",
       perMonth: "$ im Monat",
       budgetPlaceholder: "Kein Limit",
@@ -196,6 +197,7 @@ export default {
       forecastAll: "Prognose {amount} für alle Projekte",
       save: "Speichern",
       overBudget: "Die Prognose liegt über deinem geplanten Budget.",
+      accountSpendHidden: "{spent} von {limit} in diesem Monat verwendet",
       accountSpend:
         "{spent} von {limit} in diesem Monat verwendet, {planned} für geplante Rankings vorgemerkt, {free} frei",
       limitReached: "Das Limit von {name} ({limit}) ist erreicht.",
@@ -683,6 +685,8 @@ export default {
         analyticsTokens: "Analytics-Token",
         memberships: "Mitgliedschaften in anderen Projekten",
         membershipsHint: "Diese Projekte bleiben.",
+        sharedGoogle:
+          "Andere Rankheld-Konten mit demselben Google-Konto verlieren ebenfalls den Zugriff und müssen es neu verbinden.",
         apiKeys: "API-Schlüssel",
         confirmLabel: "{email} zur Bestätigung eingeben",
         mismatch: "Die E-Mail-Adresse stimmt nicht.",

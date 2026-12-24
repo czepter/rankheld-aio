@@ -339,6 +339,33 @@ describe("serpHealthForMcp", () => {
     ]);
   });
 
+  it("does not count a weekly run that came the day after", async () => {
+    mocks.findByIds.mockResolvedValue([
+      { id: 5, fetchFrequency: "medium" },
+      { id: 6, fetchFrequency: "medium" },
+    ]);
+    mocks.listByUnitsInRange.mockResolvedValue([
+      row("2026-10-01", "ok", { serpKeywordId: 5 }),
+      row("2026-10-01", "ok", { serpKeywordId: 6 }),
+      row("2026-10-09", "ok", { serpKeywordId: 6 }),
+    ]);
+
+    const missing = async (to: string) =>
+      (
+        (await serpHealthForMcp({ projectCuid: "p1", from: "2026-10-01", to }))
+          .days as { date: string; units_without_measurement: number }[]
+      )
+        .filter((d) => d.units_without_measurement > 0)
+        .map((d) => [d.date, d.units_without_measurement] as const);
+
+    expect(await missing("2026-10-09")).toEqual([
+      ["2026-10-08", 1],
+      ["2026-10-09", 1],
+    ]);
+    // the day after lies outside the window: 10-08 cannot be judged yet
+    expect(await missing("2026-10-08")).toEqual([]);
+  });
+
   it("counts missing days by the cadence of the day, not today's", async () => {
     mocks.findByIds.mockResolvedValue([
       { id: 5, fetchFrequency: "high" },

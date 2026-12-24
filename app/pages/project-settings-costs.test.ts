@@ -44,6 +44,7 @@ const OVERVIEW = {
 async function open({
   spend = SPEND as ProjectSpend | null,
   error = null as Error | null,
+  overview = OVERVIEW as Record<string, unknown>,
 } = {}) {
   const i18n = () => ({ t: germanT, locale: vue.ref("de") });
   vi.stubGlobal("useI18n", i18n);
@@ -63,7 +64,7 @@ async function open({
           error: vue.ref(error),
           refresh,
         }),
-        useAsyncData: () => ({ data: vue.ref(OVERVIEW), refresh: vi.fn() }),
+        useAsyncData: () => ({ data: vue.ref(overview), refresh: vi.fn() }),
       },
       render: true,
     },
@@ -205,5 +206,46 @@ describe("project cost page", () => {
     expect(page.text()).toContain(germanT("cost.limit.accountReachedTitle"));
     expect(page.text()).toContain(germanT("cost.limit.accountHelp"));
     expect(page.text()).not.toContain(germanT("cost.project.reached"));
+  });
+
+  describe("the account limit", () => {
+    const CAP = {
+      limitUsd: 2.5,
+      spentUsd: 1,
+      plannedUsd: null,
+      freeUsd: null,
+      freeUsedUp: false,
+      resumesOn: null,
+    };
+    const row = (limitSource: string, cuid = "p") => ({
+      cuid,
+      month: { limitSource },
+    });
+    const noLimit = { ...HIDDEN, monthLimitUsd: null };
+
+    it("says it applies to an own project without a limit", async () => {
+      const page = await open({
+        spend: noLimit,
+        overview: { ...OVERVIEW, accountSpend: CAP, projects: [row("none")] },
+      });
+
+      expect(page.text()).toContain(
+        germanT("account.costs.accountLimitApplies"),
+      );
+    });
+
+    it.each([
+      ["the project has a limit", CAP, [row("own")]],
+      ["the account has none", null, [row("none")]],
+      ["a member opens a project of someone else", CAP, [row("none", "x")]],
+    ])("stays out when %s", async (_, accountSpend, projects) => {
+      const page = await open({
+        spend: noLimit,
+        overview: { ...OVERVIEW, accountSpend, projects },
+      });
+
+      expect(page.has((props) => "data-account-limit" in props)).toBe(false);
+      expect(page.text()).not.toContain("2,50");
+    });
   });
 });
