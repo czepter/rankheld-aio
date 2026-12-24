@@ -2,7 +2,7 @@ import * as quotaRepo from "#server/repositories/account-quota.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import type { PlannedRankingRow } from "#server/repositories/tracked-keyword.repo";
 import { ServiceError } from "#server/services/errors";
-import { DEFAULT_SERP_DEPTH } from "#server/services/serp/constants";
+import { effectiveSerpDepth } from "#server/services/serp/depth";
 import {
   frequencyOrMedium,
   monthlyRangeFor,
@@ -21,12 +21,14 @@ import { remainingScheduledRuns } from "~~/shared/utils/serp-fetch-frequency";
 /**
  * What the scheduled rank checks of an account are expected to cost. Each
  * tracker pays the full price of every post of its unit, the same split the
- * ledger books.
+ * ledger books, at the depth of the project's owner (RANKH-106).
  */
 
-const taskUsd = (row: Pick<PlannedRankingRow, "normalizedKeyword">) =>
+const taskUsd = (
+  row: Pick<PlannedRankingRow, "normalizedKeyword" | "serpDepth">,
+) =>
   serpTaskUsd({
-    depth: DEFAULT_SERP_DEPTH,
+    depth: effectiveSerpDepth(row.serpDepth),
     hasOperator: hasSerpOperator(row.normalizedKeyword),
   });
 
@@ -64,6 +66,7 @@ export function plannedMonthUsd(rows: readonly PlannedRankingRow[]): number {
       monthlyRangeFor(
         row.normalizedKeyword,
         frequencyOrMedium(row.fetchFrequency),
+        effectiveSerpDepth(row.serpDepth),
       ).typicalUsd,
     0,
   );

@@ -13,10 +13,12 @@ import {
 
 import { db } from "#server/db";
 import {
+  accountQuotas,
   projects,
   serpKeywords,
   trackedKeywords,
 } from "#server/db/schema.postgres";
+import { viewerSerpDepth } from "#server/repositories/account-quota.repo";
 import { subtractDaysIso } from "#server/utils/date-window";
 
 export type TrackedKeywordRow = typeof trackedKeywords.$inferSelect;
@@ -439,6 +441,8 @@ export type PlannedRankingRow = {
   /** The unit's resolved cadence: every tracker is charged at every post. */
   fetchFrequency: string;
   lastEnqueuedAt: Date | null;
+  /** The owner's own SERP depth; null: the instance value. */
+  serpDepth: number | null;
 };
 
 /** Every active tracking on an active unit in the projects these accounts own. */
@@ -454,10 +458,12 @@ export async function listPlannedRankingRows(
       normalizedKeyword: serpKeywords.normalizedKeyword,
       fetchFrequency: serpKeywords.fetchFrequency,
       lastEnqueuedAt: serpKeywords.lastEnqueuedAt,
+      serpDepth: accountQuotas.serpDepth,
     })
     .from(trackedKeywords)
     .innerJoin(serpKeywords, eq(trackedKeywords.serpKeywordId, serpKeywords.id))
     .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
+    .leftJoin(accountQuotas, eq(accountQuotas.userId, projects.userId))
     .where(
       and(
         inArray(projects.userId, [...ownerIds]),
@@ -704,6 +710,9 @@ export async function listRankStates(
   now: Date = new Date(),
 ): Promise<TrackedKeywordRankState[]> {
   const own = ownItem(domain.toLowerCase());
+  // The project sees positions down to its owner's current depth (RANKH-106).
+  const depth = await viewerSerpDepth(projectId);
+  const visible = sql`(e->>'rank')::int <= ${depth}`;
   // A day the project was not charged for is hidden from it, here as in every
   // other project-scoped read of the stored SERPs (`serp_day_withheld`).
   const notWithheld = sql`NOT EXISTS (
@@ -757,15 +766,15 @@ export async function listRankStates(
     ) wk ON true
     LEFT JOIN LATERAL (
       SELECT MIN((e->>'rank')::int) AS rank
-      FROM jsonb_array_elements(cur.items) e WHERE ${own}
+      FROM jsonb_array_elements(cur.items) e WHERE ${own} AND ${visible}
     ) cr ON true
     LEFT JOIN LATERAL (
       SELECT MIN((e->>'rank')::int) AS rank
-      FROM jsonb_array_elements(prev.items) e WHERE ${own}
+      FROM jsonb_array_elements(prev.items) e WHERE ${own} AND ${visible}
     ) pr ON true
     LEFT JOIN LATERAL (
       SELECT MIN((e->>'rank')::int) AS rank
-      FROM jsonb_array_elements(wk.items) e WHERE ${own}
+      FROM jsonb_array_elements(wk.items) e WHERE ${own} AND ${visible}
     ) wr ON true
     WHERE t.project_id = ${projectId} AND t.active
     ORDER BY t.id

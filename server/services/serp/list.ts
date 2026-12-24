@@ -127,6 +127,7 @@ export async function buildTrackedKeywordDtos(
       projectId,
     ),
     domain,
+    projectId,
   );
   const rowsByKeyword = new Map<number, RankingRow[]>();
   for (const row of rankingRows) {
@@ -155,9 +156,10 @@ export async function buildTrackedKeywordDtos(
         }
       }
     }
-    for (const row of await serpRankingRepo.listItemsByUnitDates([
-      ...days.values(),
-    ])) {
+    for (const row of await serpRankingRepo.listItemsByUnitDates(
+      [...days.values()],
+      projectId,
+    )) {
       itemsByDay.set(`${row.serpKeywordId}|${row.date}`, toItems(row.items));
     }
   }

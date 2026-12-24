@@ -17,6 +17,7 @@ export async function latestCompareSitesName(
   const rows = await serpRankingRepo.listBySerpKeywordIds(
     [...new Set(tracked.map((t) => t.serpKeywordId))],
     serpRankingRepo.recentRankingsLowerBound(),
+    projectId,
   );
   for (const row of rows) {
     const entry = findOwnBlockEntry(toFeatureItems(row.featureItems), domain);
