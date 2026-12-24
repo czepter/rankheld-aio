@@ -33,6 +33,7 @@ async function open({
   const i18n = () => ({ t: germanT, locale: vue.ref("de") });
   vi.stubGlobal("useI18n", i18n);
   const toast = { success: vi.fn(), error: vi.fn() };
+  const refreshNuxtData = vi.fn(async () => {});
   const fetch = vi.fn(
     async (_url: string, options: { body: Record<string, unknown> }) => {
       if (saveFails) throw new Error("down");
@@ -45,12 +46,16 @@ async function open({
   const component = await loadSfc(
     "app/components/admin/AdminAiVisibilitySettings.vue",
     {
-      modules: { "~/utils/ai-visibility": aiVisibility },
+      modules: {
+        "~/utils/ai-visibility": aiVisibility,
+        "~/composables/useProjectData": { PROJECTS_DATA_KEY: "projects-key" },
+      },
       globals: {
         $fetch: fetch,
         useI18n: i18n,
         useId: () => "aiv",
         useNuxtApp: () => ({ $toast: toast }),
+        refreshNuxtData,
         useAsyncData: async () => ({
           data: sfcVue.ref(loadError ? null : stored),
           error: sfcVue.ref(loadError),
@@ -91,6 +96,7 @@ async function open({
   return {
     fetch,
     toast,
+    refreshNuxtData,
     root,
     engine,
     text: () => textOf(root).replace(/\s+/g, " "),
@@ -170,6 +176,17 @@ describe("AdminAiVisibilitySettings", () => {
     expect(card.toast.success).toHaveBeenCalledWith(
       "Einstellungen der KI-Sichtbarkeit gespeichert",
     );
+    /* RANKH-130: the sidebar entry follows without a reload. */
+    expect(card.refreshNuxtData).toHaveBeenCalledWith("projects-key");
+  });
+
+  it("asks for the project list again only when who sees it changed", async () => {
+    const card = await open();
+
+    await card.flip("gemini", false);
+    await card.save();
+    expect(card.fetch).toHaveBeenCalledTimes(1);
+    expect(card.refreshNuxtData).not.toHaveBeenCalled();
   });
 
   it("keeps the last switched-on AI search on and says why", async () => {
@@ -208,6 +225,7 @@ describe("AdminAiVisibilitySettings", () => {
     expect(card.toast.error).toHaveBeenCalledWith(
       "Einstellungen der KI-Sichtbarkeit nicht gespeichert",
     );
+    expect(card.refreshNuxtData).not.toHaveBeenCalled();
     expect(card.text()).toContain("Nur in Projekten, die einem Admin gehören.");
   });
 

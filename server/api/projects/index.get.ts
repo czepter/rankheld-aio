@@ -24,6 +24,8 @@ export default defineEventHandler(async (event) => {
       signals: project.signals,
       card: project.card,
       analytics: project.analytics,
+      /* Draws the sidebar entry of AI visibility (RANKH-130). */
+      aiVisibility: project.aiVisibility,
       /* `role`, `ownerName`, `ownerKey` and `team`, only while teams are on. */
       ...project.team,
     })),
