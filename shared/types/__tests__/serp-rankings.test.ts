@@ -147,6 +147,7 @@ describe("serp-rankings detail DTOs", () => {
       previousItems: [],
       competitors: [],
       movement: { entered: 0, left: 0 },
+      comparedDepth: null,
       seResultsCount: 1200000,
       checkUrl: "https://www.google.de/search?q=x",
       spellCorrection: null,

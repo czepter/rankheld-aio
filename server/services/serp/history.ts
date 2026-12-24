@@ -71,7 +71,6 @@ export async function getTrackedKeywordHistory(
       rank,
       unknown: !isPositionKnown(rank, covered),
       checkedDepth: covered.checkedDepth,
-      incomplete: !covered.complete,
       items,
       featureCount: toFeatures(row.features).length,
       compareSites: compareSitesDay(row, domain),

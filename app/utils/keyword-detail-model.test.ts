@@ -258,6 +258,7 @@ describe("keyword facts of the period", () => {
       snapshot: {
         previousMeasuredAt: null,
         movement: { entered: 0, left: 0 },
+        comparedDepth: null,
       } as SerpSnapshot,
       coverage: null,
     });

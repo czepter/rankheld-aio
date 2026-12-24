@@ -298,6 +298,7 @@ export function buildSnapshotFromRanking(
     // as valid defaults so this stays a complete SerpSnapshot on its own.
     competitors: [],
     movement: { entered: 0, left: 0 },
+    comparedDepth: null,
     seResultsCount: ranking.seResultsCount ?? null,
     checkUrl: ranking.checkUrl ?? null,
     spellCorrection: ranking.spellCorrection ?? null,
@@ -362,8 +363,6 @@ export type RankHistoryDay = {
   /** The list ended early without the own page; `rank` is null then. */
   unknown?: boolean;
   checkedDepth?: number | null;
-  /** The list ended before the measurement depth, found or not. */
-  incomplete?: boolean;
   /** Copied onto the point as is; the rolling windows never read it. */
   compareSites?: CompareSitesDay;
 };
@@ -408,11 +407,17 @@ export function buildRankHistoryPoints(
 
   const points = days.map((day, index) => {
     const previous = index > 0 ? days[index - 1] : null;
-    // Against a list that ended early, everything past its end would count as
-    // entered or left.
+    // Two lists compare only as far as both were checked. No recorded depth
+    // is the whole list; nothing checked is nothing to compare.
+    const depth = previous
+      ? Math.min(
+          previous.checkedDepth ?? Number.POSITIVE_INFINITY,
+          day.checkedDepth ?? Number.POSITIVE_INFINITY,
+        )
+      : 0;
     const movement =
-      previous && !previous.incomplete && !day.incomplete
-        ? computeSerpMovement(day.items, previous.items)
+      previous && depth > 0
+        ? computeSerpMovement(day.items, previous.items, depth)
         : null;
 
     // ownRank and the average-position map feed only fields this count does

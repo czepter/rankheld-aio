@@ -21,6 +21,7 @@ import {
   summarizeAds,
   summarizeAiOverview,
   summarizeLocalPack,
+  isNewResult,
 } from "~/utils/serp-snapshot-insights";
 import { isOwnBlockItem } from "~~/shared/utils/serp-blocks";
 import {
@@ -110,10 +111,15 @@ function rankDelta(url: string, currentRank: number): number | null {
   return previousRank === undefined ? null : previousRank - currentRank;
 }
 
-function isNewSinceLastMeasurement(url: string): boolean {
+function isNewSinceLastMeasurement(url: string, rank: number): boolean {
   return (
     props.snapshot.previousMeasuredAt !== null &&
-    !previousRankByUrl.value.has(url)
+    isNewResult(
+      url,
+      rank,
+      previousRankByUrl.value,
+      props.snapshot.comparedDepth,
+    )
   );
 }
 
@@ -535,7 +541,7 @@ function jumpToOwnResult() {
             :is-competitor="isCompetitorDomain(row.item.domain)"
             :competitor-label="competitorLabelFor(row.item.domain)"
             :rank-delta="rankDelta(row.item.url, row.item.rank)"
-            :is-new="isNewSinceLastMeasurement(row.item.url)"
+            :is-new="isNewSinceLastMeasurement(row.item.url, row.item.rank)"
             :can-track="canTrackDomain(row.item.domain) && !row.item.ownProfile"
             :is-aggregator-domain="isAggregatorDomain(row.item.domain)"
             @track-competitor="$emit('track-competitor', $event)"

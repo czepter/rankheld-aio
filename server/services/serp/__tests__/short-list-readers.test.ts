@@ -32,6 +32,7 @@ vi.mock("#server/services/serp/depth", () => ({
 }));
 vi.mock("#server/repositories/serp-measurement.repo", () => ({
   // As the old rows were stored: ok, fetched to the requested depth.
+  findRestoredFromWeb: async () => false,
   listByUnitsInRange: async () =>
     data.days.map((day) => ({
       serpKeywordId: day.serpKeywordId,
@@ -61,6 +62,11 @@ vi.mock("#server/repositories/serp-ranking.repo", () => ({
   listBySerpKeywordIdInRange: async (_id: number, from: string, to: string) =>
     between(from, to),
   findLatestBySerpKeywordId: async () => between("").at(-1),
+  listRecentBySerpKeywordId: async (_id: number, limit: number) =>
+    between("").reverse().slice(0, limit),
+}));
+vi.mock("#server/repositories/project.repo", () => ({
+  findOwnProfileUrlsById: async () => [],
 }));
 vi.mock("#server/repositories/tracked-keyword.repo", () => {
   const row = () => ({
@@ -133,6 +139,7 @@ import { loadKeywordWeeks } from "#server/services/notifications/ranking-summary
 import { loadPositions } from "#server/services/share/positions";
 import { getTrackedKeywordDetail } from "../detail";
 import { getTrackedKeywordHistory } from "../history";
+import { getTrackedKeywordSnapshot } from "../snapshot";
 import { listTrackedKeywordDtos } from "../list";
 import {
   getProjectSerpLatestDayBreakdown,
@@ -233,6 +240,18 @@ describe("alerts", () => {
   });
 });
 
+describe("snapshot movement", () => {
+  it("compares two lists only as far as both were checked", async () => {
+    const snapshot = await getTrackedKeywordSnapshot(1, DOMAIN, "tk");
+
+    // The 20 URLs below Platz 30 were not looked at today: none of them left.
+    expect(snapshot).toMatchObject({
+      movement: { entered: 1, left: 1 },
+      comparedDepth: 30,
+    });
+  });
+});
+
 describe("history and detail", () => {
   it("marks the point as unknown", async () => {
     const points = await getTrackedKeywordHistory(
@@ -248,7 +267,8 @@ describe("history and detail", () => {
         exactRank: null,
         rankUnknown: true,
         checkedDepth: 30,
-        serpMovement: null,
+        // Top 30 against top 30: one URL in, one out. Not the 20 below.
+        serpMovement: 2,
       },
     ]);
   });

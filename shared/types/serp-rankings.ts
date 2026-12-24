@@ -533,6 +533,11 @@ export type SerpSnapshot = {
   competitors: KeywordCompetitor[];
   /** URLs that entered/left since previousMeasuredAt. Both 0 when there is no previous day. */
   movement: SerpMovement;
+  /**
+   * How far both compared lists were checked; null without a limit. A result
+   * below it is not "new" since the previous measurement.
+   */
+  comparedDepth: number | null;
   /** serp_rankings.se_results_count: Google's estimated result count. */
   seResultsCount: number | null;
   /** serp_rankings.check_url: the Google URL DataForSEO checked. */
