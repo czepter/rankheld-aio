@@ -74,15 +74,15 @@ export function headlineTiles(
 
 /**
  * The figures of a shared overview: the own row of the comparison, and the
- * newest day of the trend with a position.
+ * position of the day the page speaks for (`asOf`).
  */
 export const sharedHeadline = (data: ShareOverviewData): HeadlineFigures => ({
   values: {
     keywords: data.counts.keywordCount,
     visibility: data.competitors.find((row) => row.isOwn)?.visibility ?? null,
     averagePosition:
-      data.trend.findLast((point) => point.averagePosition !== null)
-        ?.averagePosition ?? null,
+      data.trend.find((point) => point.date === data.asOf)?.averagePosition ??
+      null,
     top3: data.counts.top3,
     top10: data.counts.top10,
   },

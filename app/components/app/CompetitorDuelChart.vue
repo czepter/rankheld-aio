@@ -1,13 +1,14 @@
 <script setup lang="ts">
+import { unknownRankLabel } from "~/utils/unknown-rank";
 import type { DetailChartMetric } from "~/utils/detail-chart";
 import { formatDecimal } from "~~/shared/utils/detail-format";
 import { knownPosition } from "~/utils/detail-trend";
 import type { NoteMark } from "~/utils/overview-notes";
 
 type Side = {
-  visibility: number;
+  visibility: number | null;
   avgPosition: number | null;
-  coverage: number;
+  coverage: number | null;
 };
 
 const props = withDefaults(
@@ -69,6 +70,7 @@ const metrics = computed<DetailChartMetric[]>(() => {
   return [
     {
       ...base("visibility"),
+      unknownText: unknownRankLabel(t),
       axis: "ratio",
       format: percent,
       series: lines((side) => side.visibility),
@@ -81,6 +83,7 @@ const metrics = computed<DetailChartMetric[]>(() => {
     },
     {
       ...base("coverage"),
+      unknownText: unknownRankLabel(t),
       axis: "ratio",
       format: percent,
       series: lines((side) => side.coverage),

@@ -52,7 +52,11 @@ export async function loadCoverage(
   serpKeywordIds: number[],
   from: string,
   to: string,
-): Promise<{ coverage: CoverageOf; measurementDepth: number }> {
+): Promise<{
+  coverage: CoverageOf;
+  measurementDepth: number;
+  measurements: CoverageMeasurement[];
+}> {
   const [measurements, measurementDepth] = await Promise.all([
     serpMeasurementRepo.listByUnitsInRange(serpKeywordIds, from, to, projectId),
     serpDepthOfProject(projectId),
@@ -60,5 +64,6 @@ export async function loadCoverage(
   return {
     coverage: coverageOf(measurements, measurementDepth),
     measurementDepth,
+    measurements,
   };
 }

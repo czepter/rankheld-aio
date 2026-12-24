@@ -278,7 +278,9 @@ const selectDay = (date: string) => {
                 :key="column"
                 class="text-right"
               >
-                {{ value === null ? "—" : format(value) }}
+                {{
+                  value === null ? (active.unknownText ?? "—") : format(value)
+                }}
               </td>
               <td
                 v-if="marks.length > 0"

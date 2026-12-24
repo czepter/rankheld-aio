@@ -8,6 +8,10 @@ import {
   formatTrendChange,
   metricChangeTone,
 } from "~/utils/prototype-format";
+import {
+  isCompleteTrendDay,
+  lastCompleteDay,
+} from "~~/shared/utils/complete-day";
 
 export type SerpKpiCard = {
   key: string;
@@ -42,10 +46,11 @@ export function useSerpKpiCards(
     const s = toValue(rankings);
     const w = toValue(trend).summary;
     const d = toValue(trend).deltas;
-    // Latest measured day, the same number the chart legend and hover show.
-    const latestVisibility =
-      toValue(trend).trend.findLast((p) => p.visibilityScore !== null)
-        ?.visibilityScore ?? null;
+    // The day every figure of the page speaks for: the newest complete one.
+    const day = lastCompleteDay(toValue(trend).trend, isCompleteTrendDay);
+    const latestVisibility = day?.visibilityScore ?? null;
+    const ofDay = (value: number | null | undefined) =>
+      value == null ? "—" : formatInt(value);
 
     return [
       {
@@ -57,7 +62,7 @@ export function useSerpKpiCards(
       {
         key: "ranking",
         label: t("serp.rankings.kpiRankingCount"),
-        value: formatInt(s.rankingCount),
+        value: ofDay(day?.rankingCount),
         metric: "rankingCount",
         change: formatTrendChange(d.rankingCountDelta),
         tone: metricChangeTone(d.rankingCountDelta ?? undefined),
@@ -79,25 +84,25 @@ export function useSerpKpiCards(
       {
         key: "top3",
         label: t("serp.rankings.kpiTop3"),
-        value: formatInt(s.top3),
+        value: ofDay(day?.top3),
         metric: "keywordsTop3",
       },
       {
         key: "top10",
         label: t("serp.rankings.kpiTop10"),
-        value: formatInt(s.top10),
+        value: ofDay(day?.top10),
         metric: "keywordsTop10",
       },
       {
         key: "pagesTop3",
         label: t("serp.rankings.kpiPagesTop3"),
-        value: formatInt(s.pagesTop3),
+        value: ofDay(day?.pagesTop3),
         metric: "pagesTop3",
       },
       {
         key: "pagesTop10",
         label: t("serp.rankings.kpiPagesTop10"),
-        value: formatInt(s.pagesTop10),
+        value: ofDay(day?.pagesTop10),
         metric: "pagesTop10",
       },
       {

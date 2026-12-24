@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { countTop10 } from "~/utils/competitor-gap";
 import { formatCount, formatIsoDay } from "~~/shared/utils/detail-format";
 import { displayDomain } from "~/utils/prototype-format";
 import {
@@ -24,7 +23,7 @@ type DetailResponse = {
     id: string;
     domain: string;
     label: string | null;
-    rank: number;
+    rank: number | null;
     participantCount: number;
   };
   meta: {
@@ -32,21 +31,39 @@ type DetailResponse = {
     keywordCount: number;
     lastMeasuredAt: string | null;
   };
+  asOf: string | null;
   duel: {
     visibility: {
-      own: number;
-      rival: number;
+      own: number | null;
+      rival: number | null;
       ownDeltaVsComparison: number | null;
       rivalDeltaVsComparison: number | null;
     };
     avgPosition: { own: number | null; rival: number | null };
-    coverage: { own: number; rival: number; rivalOnlyKeywordCount: number };
-    headToHead: { ownWins: number; rivalWins: number; ties: number };
+    coverage: {
+      own: number | null;
+      rival: number | null;
+      rivalOnlyKeywordCount: number | null;
+    };
+    topTen: { own: number | null; rival: number | null };
+    headToHead: {
+      ownWins: number;
+      rivalWins: number;
+      ties: number;
+    } | null;
   };
   series: {
     date: string;
-    own: { visibility: number; avgPosition: number | null; coverage: number };
-    rival: { visibility: number; avgPosition: number | null; coverage: number };
+    own: {
+      visibility: number | null;
+      avgPosition: number | null;
+      coverage: number | null;
+    };
+    rival: {
+      visibility: number | null;
+      avgPosition: number | null;
+      coverage: number | null;
+    };
   }[];
   keywords: {
     cuid: string;
@@ -191,7 +208,6 @@ const crumbs = computed(() => [
 const ownName = computed(() => displayDomain(detail.value?.ownDomain ?? ""));
 /* Without any measurement in the range the duel's zeros say nothing. */
 const measured = computed(() => Boolean(detail.value?.meta.lastMeasuredAt));
-const topTen = computed(() => countTop10(detail.value?.keywords ?? []));
 const weekly = computed(() =>
   shouldDownsampleToWeeks(
     performanceFilters.value.startDate,
@@ -237,7 +253,7 @@ async function untrack() {
   <AppDetailPage :busy="busy">
     <RhDetailHeader :crumbs="crumbs" :title="title">
       <template v-if="detail" #chips>
-        <RhChip>
+        <RhChip v-if="detail.competitor.rank !== null">
           {{
             $t("detail.competitor.chips.place", {
               rank: detail.competitor.rank,
@@ -334,11 +350,19 @@ async function untrack() {
       @retry="detailRequest.refresh()"
     />
     <template v-else-if="detail">
+      <!-- The day the tiles speak for. -->
+      <p v-if="measured && detail.asOf" class="mb-2 text-[13px] text-fg-2">
+        {{
+          $t("serp.overview.rankBucketsAsOf", {
+            date: formatIsoDay(detail.asOf),
+          })
+        }}
+      </p>
       <AppCompetitorDuelStrip
         v-if="measured"
         v-model:metric="metric"
         :duel="detail.duel"
-        :top-ten="topTen"
+        :top-ten="detail.duel.topTen"
         :own-name="ownName"
         :rival-name="detail.competitor.domain"
       >

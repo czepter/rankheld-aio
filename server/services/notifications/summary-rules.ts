@@ -28,10 +28,15 @@ export type ReportWindow = { startDate: string; endDate: string };
  * week without a measurement is "unknown", not "unranked".
  */
 export type KeywordWeek = SummaryKeywordRow & {
-  /** The unit has a ranking row in the reported week. */
+  /** The unit was measured in the reported week. */
   measuredCurrent: boolean;
-  /** The unit has a ranking row in the week before. */
+  /** The unit was measured in the week before. */
   measuredPrevious: boolean;
+  /**
+   * `position` holds for the reported week although it may be carried from an
+   * earlier measurement. Without it, `measuredCurrent` says so.
+   */
+  standsCurrent?: boolean;
 };
 
 /** Both weeks were measured, so a difference between them is a real move. */
@@ -39,10 +44,10 @@ const comparable = (k: KeywordWeek) => k.measuredCurrent && k.measuredPrevious;
 
 /**
  * The rank the unit stands at after the reported week: that week's
- * measurement, or the week before's when the unit was not measured.
+ * measurement or carried result, or the week before's without either.
  */
 const standing = (k: KeywordWeek) =>
-  k.measuredCurrent ? k.position : k.previousPosition;
+  (k.standsCurrent ?? k.measuredCurrent) ? k.position : k.previousPosition;
 
 /**
  * The Monday-to-Sunday week that ended before `today`.
@@ -121,8 +126,20 @@ export function pickTopRankings(rows: readonly KeywordWeek[]): KeywordWeek[] {
  * measurement says nothing about a move. Stock values (top 10, top rankings)
  * use the standing, so a weekly unit does not drop out of the top 10 in the
  * week it happens not to be measured.
+ *
+ * A week without a complete day (`complete`) has nothing to compare, and the
+ * reported one without it has no standing either: an older position would look
+ * like a measurement (RANKH-138).
  */
-export function summarizeWeek(rows: readonly KeywordWeek[]): SummarySerp {
+export function summarizeWeek(
+  rows: readonly KeywordWeek[],
+  complete: { current: boolean; previous: boolean } = {
+    current: true,
+    previous: true,
+  },
+): SummarySerp {
+  const comparableWeeks = complete.current && complete.previous;
+  const standingRows = complete.current ? rows : [];
   const both = rows.filter(comparable);
   const moved = both.filter((r) => r.change !== null);
   const inTop = (v: number | null, limit: number) => v !== null && v <= limit;
@@ -143,16 +160,21 @@ export function summarizeWeek(rows: readonly KeywordWeek[]): SummarySerp {
   );
 
   return {
+    asOf: null,
+    comparable: comparableWeeks,
     trackedCount: rows.length,
     visibility: null,
     visibilityDelta: null,
     avgPosition: null,
     avgPositionDelta: null,
-    top10: rows.filter((r) => inTop(standing(r), 10)).length,
-    top10Delta:
-      both.filter((r) => inTop(r.position, 10)).length -
-      both.filter((r) => inTop(r.previousPosition, 10)).length,
-    topRankings: pickTopRankings(rows).map(toStandingRow),
+    top10: complete.current
+      ? rows.filter((r) => inTop(standing(r), 10)).length
+      : null,
+    top10Delta: comparableWeeks
+      ? both.filter((r) => inTop(r.position, 10)).length -
+        both.filter((r) => inTop(r.previousPosition, 10)).length
+      : null,
+    topRankings: pickTopRankings(standingRows).map(toStandingRow),
     winners: moved
       .filter((r) => (r.change ?? 0) > 0)
       .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
@@ -167,6 +189,7 @@ export function summarizeWeek(rows: readonly KeywordWeek[]): SummarySerp {
     enteredTop3,
     leftTop10,
     quiet:
+      comparableWeeks &&
       biggestMove <= QUIET_WEEK_THRESHOLD &&
       enteredTop10 === 0 &&
       leftTop10 === 0,

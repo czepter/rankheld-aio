@@ -13,6 +13,11 @@ import type {
   SerpTrendPoint,
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
+import {
+  completeDayPair,
+  isCompleteTrendDay,
+  lastCompleteDay,
+} from "~~/shared/utils/complete-day";
 import { avgPosition } from "~~/shared/utils/serp-position";
 import { isValidObservation } from "~~/shared/utils/serp-measurement";
 import { coverageStatus, isPositionKnown } from "~~/shared/utils/serp-coverage";
@@ -56,16 +61,17 @@ function bucketForRank(rank: number): keyof SerpRankBuckets {
 }
 
 /**
- * Rank distribution and SERP-feature counts as of the newest measured day in
- * `[startDate, endDate]`.
+ * Rank distribution and SERP-feature counts as of the newest complete day in
+ * `[startDate, endDate]`; no day and no counts without one (RANKH-138).
  *
  * Deliberately latest-day, not window-aggregated: "how many keywords sit in
  * the top 3" is a question about now, and averaging it over 28 days would
  * produce a number matching no day that ever happened. The response carries
  * `measuredOn` so the UI can say which day it is showing.
  *
- * Every active tracked keyword is counted. A less frequently measured one
- * brings its last result (see ./carry-forward); one without any lands in
+ * Every active tracked keyword is counted, unless the day lies before the
+ * newest measured one: then only those measured on it, as the others may not
+ * have been tracked yet. A less frequently measured one brings its last result (see ./carry-forward); one without any lands in
  * `unranked` rather than silently shrinking the total. One whose list ended
  * early without the page is in no bucket: it is unknown, not unranked
  * (RANKH-115). With `measuredOnly`
@@ -77,13 +83,26 @@ export async function getProjectSerpLatestDayBreakdown(
   domain: string,
   startDate: string,
   endDate: string,
-  { measuredOnly = false }: { measuredOnly?: boolean } = {},
+  {
+    measuredOnly = false,
+    trend: known,
+  }: {
+    measuredOnly?: boolean;
+    /** The same window's daily trend, where the caller builds it anyway. */
+    trend?: SerpTrendPoint[] | Promise<SerpTrendPoint[]>;
+  } = {},
 ): Promise<SerpLatestDayBreakdown> {
   const tracked =
     await trackedKeywordRepo.listActiveSerpKeywordIdsByProject(projectId);
   const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
 
-  if (serpKeywordIds.length === 0) {
+  const trend =
+    serpKeywordIds.length === 0
+      ? []
+      : await (known ??
+          getProjectSerpTrend(projectId, domain, startDate, endDate));
+  const day = lastCompleteDay(trend, isCompleteTrendDay);
+  if (!day) {
     return {
       measuredOn: null,
       rankBuckets: emptyRankBuckets(),
@@ -94,8 +113,8 @@ export async function getProjectSerpLatestDayBreakdown(
   const latest = await serpOwnPositionRepo.listLatestDay(
     serpKeywordIds,
     ownPositionDomain(domain),
-    startDate,
-    endDate,
+    day.date,
+    day.date,
     projectId,
   );
   const { measuredOn } = latest;
@@ -123,9 +142,10 @@ export async function getProjectSerpLatestDayBreakdown(
     measuredOn,
     ...summarizeLatestDayRankings({
       rows: counted,
-      serpKeywordIds: measuredOnly
-        ? counted.map((row) => row.serpKeywordId)
-        : serpKeywordIds,
+      serpKeywordIds:
+        measuredOnly || day !== trend.at(-1)
+          ? counted.map((row) => row.serpKeywordId)
+          : serpKeywordIds,
       unknownUnits,
     }),
   };
@@ -140,7 +160,7 @@ const NOT_RANKING: OwnPositionValue = {
 
 /**
  * Last results of the units that were not due on `day`, and the units whose
- * last result leaves the position unknown.
+ * newest measurement leaves the position unknown.
  */
 async function carriedRows(
   serpKeywordIds: readonly number[],
@@ -170,8 +190,6 @@ async function carriedRows(
       serpKeywordFrequencyChangeRepo.listSince(missing, day),
       serpDepthOfProject(projectId),
     ]);
-  const coverage = coverageOf(measurements, depth);
-
   // `day` itself has no row for these units, so it has to be named as a day.
   const marker = {
     serpKeywordId: 0,
@@ -181,27 +199,39 @@ async function carriedRows(
     resultCount: 0,
     seResultsCount: null,
   };
-  const carried = carryForwardRankings({
+  const filled = carryForwardRankings({
     rows: [...rows, marker],
     measurements,
     units,
     frequencyChanges,
     startDate: day,
     endDate: day,
-    isSource: (row) => isPositionKnown(row.own.rank, coverage(row)),
-  }).rows.filter((row) => row.serpKeywordId !== 0);
+  });
+  const carried = filled.rows.filter((row) => row.serpKeywordId !== 0);
+  const coverage = coverageOf(filled.measurements, depth);
 
   const carriedUnits = new Set(carried.map((row) => row.serpKeywordId));
+  // Unknown: the deciding measurement has no row (failed) or its list ended
+  // early without the page.
+  const unknown = new Set(
+    [
+      ...filled.measurements.filter((m) => !carriedUnits.has(m.serpKeywordId)),
+      ...carried.filter((row) => !isPositionKnown(row.own.rank, coverage(row))),
+    ].map((entry) => entry.serpKeywordId),
+  );
+  // Past its carry days an unknown newest result still is no "not ranking".
   // Oldest first, so the newest result of each unit stays.
   const newest = new Map(rows.map((row) => [row.serpKeywordId, row]));
-  const unknown = [...newest.values()]
-    .filter(
-      (row) =>
-        !carriedUnits.has(row.serpKeywordId) &&
-        !isPositionKnown(row.own.rank, coverage(row)),
-    )
-    .map((row) => row.serpKeywordId);
-  return { rows: carried, unknown };
+  const newestCoverage = coverageOf(measurements, depth);
+  for (const row of newest.values()) {
+    if (
+      !carriedUnits.has(row.serpKeywordId) &&
+      !isPositionKnown(row.own.rank, newestCoverage(row))
+    ) {
+      unknown.add(row.serpKeywordId);
+    }
+  }
+  return { rows: carried, unknown: [...unknown] };
 }
 
 /**
@@ -273,11 +303,30 @@ export async function getProjectSerpTrend(
   startDate: string,
   endDate: string,
 ): Promise<SerpTrendPoint[]> {
+  const positions = await loadCarriedPositions(
+    projectId,
+    domain,
+    startDate,
+    endDate,
+  );
+  return positions ? buildSerpTrend(positions) : [];
+}
+
+/**
+ * The own positions and measurements the daily trend is drawn from, with the
+ * carried days filled in; null without an active keyword.
+ */
+export async function loadCarriedPositions(
+  projectId: number,
+  domain: string,
+  startDate: string,
+  endDate: string,
+) {
   const tracked =
     await trackedKeywordRepo.listActiveSerpKeywordIdsByProject(projectId);
 
   const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
-  if (serpKeywordIds.length === 0) return [];
+  if (serpKeywordIds.length === 0) return null;
 
   const from = subtractDaysIso(startDate, SERP_CARRY_LOOKBACK_DAYS);
   const [rows, measurements, units, frequencyChanges, measurementDepth] =
@@ -301,22 +350,20 @@ export async function getProjectSerpTrend(
       serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
       serpDepthOfProject(projectId),
     ]);
-  const coverage = coverageOf(measurements, measurementDepth);
 
-  return buildSerpTrend({
+  return {
+    serpKeywordIds,
     ...carryForwardRankings({
-      rows,
+      // A carried copy keeps the day its result was measured on.
+      rows: rows.map((row) => ({ ...row, measuredOn: row.date })),
       measurements,
       units,
       frequencyChanges,
       startDate,
       endDate,
-      // A list that ended early without the page leaves the last known
-      // position standing until the next measurement is due.
-      isSource: (row) => isPositionKnown(row.own.rank, coverage(row)),
     }),
     measurementDepth,
-  });
+  };
 }
 
 type TrendMeasurement = {
@@ -337,7 +384,7 @@ type TrendMeasurement = {
  *     metric;
  *   - unknown: a shorter list without a hit, failed, empty — the own position
  *     is not known, so it must not read as "not ranking".
- * A day with any unknown unit gets `null` for the count metrics. A number
+ * A day with any unknown unit gets `null` for every figure. A number
  * summed over fewer keywords would draw a phantom drop; null draws a gap and
  * keeps the day out of every trend computed from this series.
  */
@@ -440,7 +487,7 @@ export function buildSerpTrend({
         date,
         trackedCount: bucket.measured,
         rankingCount: gap ? null : rankedOnly.length,
-        avgPosition: avgPosition(rankedOnly).value,
+        avgPosition: gap ? null : avgPosition(rankedOnly).value,
         top1: gap ? null : rankedOnly.filter((r) => r <= 1).length,
         top3: gap ? null : rankedOnly.filter((r) => r <= 3).length,
         top10: gap ? null : rankedOnly.filter((r) => r <= 10).length,
@@ -460,55 +507,34 @@ export function buildSerpTrend({
 }
 
 /**
- * Value on the newest day that has one; null if there is none. The counts and
- * visibility figures are null on a day with an unknown result, so such a day is
- * skipped for them. `avgPosition` is not: it is filled from whatever keywords
- * that day measured.
- */
-export function lastComparableValue(
-  trend: readonly SerpTrendPoint[],
-  metric:
-    | "rankingCount"
-    | "visibilityScore"
-    | "avgPosition"
-    | "top1"
-    | "top3"
-    | "top10"
-    | "pagesTop10",
-): number | null {
-  for (let i = trend.length - 1; i >= 0; i -= 1) {
-    const value = trend[i]![metric];
-    if (value !== null) return value;
-  }
-  return null;
-}
-
-/**
- * current - previous between the last comparable day of each window, at one
- * decimal; null when either window has no such day.
- */
-export function lastComparableDelta(
-  current: readonly SerpTrendPoint[],
-  previous: readonly SerpTrendPoint[],
-  metric: Parameters<typeof lastComparableValue>[1],
-): number | null {
-  const now = lastComparableValue(current, metric);
-  const before = lastComparableValue(previous, metric);
-  return now !== null && before !== null
-    ? Math.round((now - before) * 10) / 10
-    : null;
-}
-
-/**
- * The changes between the newest comparable days of two windows: those of the
- * overview's figures, which each show their newest day.
+ * The changes between the newest complete days of two windows: those of the
+ * overview's figures, which each show that day. Null without one in either.
  */
 export function latestDayDeltas(
   current: readonly SerpTrendPoint[],
   previous: readonly SerpTrendPoint[],
 ) {
-  const delta = (metric: Parameters<typeof lastComparableValue>[1]) =>
-    lastComparableDelta(current, previous, metric);
+  const { day, before } = completeDayPair(
+    current,
+    previous,
+    isCompleteTrendDay,
+  );
+  const delta = (
+    metric:
+      | "rankingCount"
+      | "visibilityScore"
+      | "avgPosition"
+      | "top1"
+      | "top3"
+      | "top10"
+      | "pagesTop10",
+  ) => {
+    const now = day?.[metric] ?? null;
+    const then = before?.[metric] ?? null;
+    return now !== null && then !== null
+      ? Math.round((now - then) * 10) / 10
+      : null;
+  };
   return {
     rankingCountDelta: delta("rankingCount"),
     latestVisibilityDelta: delta("visibilityScore"),
@@ -574,7 +600,8 @@ export type SerpWindowSummary = {
   trackedCount: number;
   rankedCount: number;
   avgPosition: number | null;
-  visibilityScore: number;
+  /** Null when the window holds no complete day. */
+  visibilityScore: number | null;
   visibilityWeighted: boolean;
   visibilityKeywordsWithVolume: number;
   /** population stddev of the window's daily avgPosition series; null with fewer than 2 measured days. */
@@ -585,7 +612,7 @@ const EMPTY_WINDOW_SUMMARY: SerpWindowSummary = {
   trackedCount: 0,
   rankedCount: 0,
   avgPosition: null,
-  visibilityScore: 0,
+  visibilityScore: null,
   visibilityWeighted: false,
   visibilityKeywordsWithVolume: 0,
   volatility: null,
@@ -600,8 +627,8 @@ function populationStdDev(values: readonly number[]): number | null {
 }
 
 /**
- * One project's SERP performance aggregated over a single [startDate,
- * endDate] window — the building block for both the window-scoped KPI
+ * One project's SERP performance aggregated over the complete days of a single
+ * [startDate, endDate] window — the building block for both the window-scoped KPI
  * (avgPosition/visibility "for the selected period") and the compare delta
  * (this function called twice, current + comparison window, see
  * getProjectSerpComparison). Visibility is the same volume-weighted CTR
@@ -615,23 +642,21 @@ export async function getProjectSerpWindowSummary(
   startDate: string,
   endDate: string,
 ): Promise<SerpWindowSummary> {
-  const tracked =
-    await trackedKeywordRepo.listActiveSerpKeywordIdsByProject(projectId);
-  const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
-  if (serpKeywordIds.length === 0) return EMPTY_WINDOW_SUMMARY;
-
-  const [rows, { coverage }] = await Promise.all([
-    serpOwnPositionRepo
-      .listRange(
-        serpKeywordIds,
-        ownPositionDomain(domain),
-        startDate,
-        endDate,
-        projectId,
-      )
-      .then((found) => completeOwnPositions(found, domain, projectId)),
-    loadCoverage(projectId, serpKeywordIds, startDate, endDate),
-  ]);
+  const positions = await loadCarriedPositions(
+    projectId,
+    domain,
+    startDate,
+    endDate,
+  );
+  if (!positions) return EMPTY_WINDOW_SUMMARY;
+  const { serpKeywordIds, measurements, measurementDepth } = positions;
+  const coverage = coverageOf(measurements, measurementDepth);
+  const complete = new Set(
+    buildSerpTrend(positions)
+      .filter(isCompleteTrendDay)
+      .map((point) => point.date),
+  );
+  const rows = positions.rows.filter((row) => complete.has(row.date));
 
   const ranksByKeyword = new Map<number, number[]>();
   // Every valid observation incl. "not ranking", so the window visibility is
@@ -668,8 +693,9 @@ export async function getProjectSerpWindowSummary(
     ]),
   );
 
-  // Measured, but never to a known position: it says nothing about visibility.
-  const measuredUnits = new Set(rows.map((row) => row.serpKeywordId));
+  // Measured, but not on a complete day with a known position: it says nothing
+  // about visibility.
+  const measuredUnits = new Set(positions.rows.map((row) => row.serpKeywordId));
   const unknownUnits = new Set(
     [...measuredUnits].filter((id) => !observedByKeyword.has(id)),
   );
@@ -703,7 +729,7 @@ export async function getProjectSerpWindowSummary(
     trackedCount: serpKeywordIds.length,
     rankedCount: position.rankedCount,
     avgPosition: position.value,
-    visibilityScore: visibility.score,
+    visibilityScore: complete.size > 0 ? visibility.score : null,
     visibilityWeighted: visibility.weighted,
     visibilityKeywordsWithVolume: visibility.keywordsWithVolume,
     volatility: populationStdDev(dailyAvgPositions),
@@ -715,11 +741,11 @@ export type SerpComparisonDeltas = {
   avgPositionDelta: number | null;
   /** current - previous; positive = improved (higher visibility is better). */
   visibilityScoreDelta: number | null;
-  /** current - previous, last comparable (no unknown keyword) day per window. */
+  /** current - previous, last complete (no unknown keyword) day per window. */
   rankingCountDelta: number | null;
-  /** current - previous daily (unweighted) visibility, last comparable day per window. */
+  /** current - previous daily (unweighted) visibility, last complete day per window. */
   latestVisibilityDelta: number | null;
-  /** current - previous, newest day with a position per window; negative = improved. */
+  /** current - previous, last complete day per window; negative = improved. */
   latestAvgPositionDelta: number | null;
   /** current - previous, last comparable day per window. */
   top1Delta: number | null;
@@ -783,7 +809,10 @@ export async function getProjectSerpComparison(
         10
       : null;
   const visibilityScoreDelta =
-    summary.rankedCount > 0 && comparisonSummary.rankedCount > 0
+    summary.rankedCount > 0 &&
+    comparisonSummary.rankedCount > 0 &&
+    summary.visibilityScore !== null &&
+    comparisonSummary.visibilityScore !== null
       ? Math.round(
           (summary.visibilityScore - comparisonSummary.visibilityScore) * 10,
         ) / 10
@@ -794,9 +823,7 @@ export async function getProjectSerpComparison(
     deltas: {
       avgPositionDelta,
       visibilityScoreDelta,
-      // For the counts and visibility only days without unknown keywords are
-      // compared. The average position takes the newest day with any position,
-      // as the shared page does.
+      // Only complete days are compared.
       ...latestDayDeltas(currentTrend, comparisonTrend),
     },
   };

@@ -291,8 +291,8 @@ describe("buildCompetitorDetail", () => {
     );
     // fotograf jena: own 4, rival 2 -> diff 2 -> tie
     // fotostudio jena: own 6, rival 9 -> diff -3 -> own ahead
-    expect(detail?.duel.headToHead.ties).toBe(1);
-    expect(detail?.duel.headToHead.ownWins).toBe(1);
+    expect(detail?.duel.headToHead?.ties).toBe(1);
+    expect(detail?.duel.headToHead?.ownWins).toBe(1);
   });
 
   it("keeps both ranking pages on each keyword duel row", async () => {

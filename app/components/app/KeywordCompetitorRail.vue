@@ -2,6 +2,7 @@
 import type { KeywordCompetitor } from "~~/shared/types/serp-rankings";
 import type { RhFact } from "~/utils/rh-types";
 import { formatDecimal } from "~~/shared/utils/detail-format";
+import { unknownRankHint, unknownRankLabel } from "~/utils/unknown-rank";
 
 const props = defineProps<{
   competitors: KeywordCompetitor[];
@@ -16,7 +17,7 @@ const { t, locale } = useI18n();
 // Competitors ranking on this SERP sort by their position; ones absent from
 // it (rank === null) render last and muted rather than being dropped — a
 // tracked competitor NOT showing up here is itself the comparison this rail
-// exists to give.
+// exists to give. On a list that ended early its position is unknown instead.
 const sortedCompetitors = computed<KeywordCompetitor[]>(() => {
   const ranked = props.competitors
     .filter((c): c is KeywordCompetitor & { rank: number } => c.rank !== null)
@@ -54,13 +55,18 @@ const facts = computed<RhFact[]>(() =>
         : t("serp.detail.rail.projectAvg", {
             value: formatDecimal(competitor.avgPosition, locale.value),
           });
+    const unknownHint = competitor.positionUnknown
+      ? unknownRankHint(t, competitor.checkedDepth ?? null)
+      : null;
     return {
       key: competitor.domain,
       label: competitor.label ?? competitor.domain,
       labelTo: props.links[competitor.domain],
       value:
         competitor.rank === null
-          ? t("serp.detail.rail.notHere")
+          ? competitor.positionUnknown
+            ? unknownRankLabel(t)
+            : t("serp.detail.rail.notHere")
           : t(
               isAhead(competitor)
                 ? "detail.keyword.rail.placeAhead"
@@ -69,7 +75,9 @@ const facts = computed<RhFact[]>(() =>
             ),
       muted: competitor.rank === null,
       title:
-        [gapFor(competitor), average].filter(Boolean).join(" · ") || undefined,
+        [unknownHint, gapFor(competitor), average]
+          .filter(Boolean)
+          .join(" · ") || undefined,
     };
   }),
 );

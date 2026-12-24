@@ -1,7 +1,8 @@
 /**
  * One shared unit, two accounts with SERP depths 30 and 50 (RANKH-115 with
  * RANKH-106): a list that ended at 30 is the whole list for the first and
- * unfinished for the second, unless it was the end of the results.
+ * unfinished for the second, unless it was the end of the results. The rows
+ * of 2026-12-16/17 ended at 30 but were stored as complete at 50.
  */
 import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
@@ -16,6 +17,7 @@ import {
   makeSerpKeyword,
   makeSerpRanking,
   makeTrackedKeyword,
+  makeTrackedKeywordGroup,
   makeUser,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
@@ -26,6 +28,8 @@ vi.mock("#server/emails/send", () => ({
 
 const { getTrackedKeywordHistory } = await import("../history");
 const { listTrackedKeywordDtos } = await import("../list");
+const { buildGroupView } = await import("../../share/group-view");
+const { buildKeywordView } = await import("../../share/keyword-view");
 const { shouldRecheckMiss } = await import("../miss-recheck");
 
 const day = (offset: number) =>
@@ -44,6 +48,7 @@ async function storedDay(
   serpKeywordId: number,
   date: string,
   items: ReturnType<typeof serp>,
+  stored: { status?: "ok" | "partial"; depthFetched?: number } = {},
 ) {
   await makeSerpRanking({
     serpKeywordId,
@@ -55,9 +60,9 @@ async function storedDay(
   await db.insert(serpMeasurements).values({
     serpKeywordId,
     date,
-    status: delivered < 50 ? "partial" : "ok",
+    status: stored.status ?? (delivered < 50 ? "partial" : "ok"),
     depthRequested: 50,
-    depthFetched: delivered,
+    depthFetched: stored.depthFetched ?? delivered,
     pagesRequested: 5,
     pagesOk: delivered / 10,
     failedPages: [],
@@ -165,5 +170,86 @@ describeIntegration("a short list and two account depths", () => {
       expect((await read(deep)).alerts).toEqual([
         expect.objectContaining({ kind: "lost" }),
       ]);
+    }));
+});
+
+/** A project of an account at depth 50 whose keyword sits in a group. */
+async function seedLegacy() {
+  const unit = await makeSerpKeyword({
+    keyword: "alte liste",
+    normalizedKeyword: "alte liste",
+    fetchFrequency: "high",
+  });
+  const owner = await makeUser();
+  await quotaRepo.upsertSerpDepth(owner.id, 50, owner.id);
+  const project = await makeProject({
+    userId: owner.id,
+    rootUrl: "https://own.de/",
+  });
+  const group = await makeTrackedKeywordGroup({
+    projectId: project.id,
+    name: "Gruppe",
+  });
+  const tracked = await makeTrackedKeyword({
+    projectId: project.id,
+    serpKeywordId: unit.id,
+    keyword: "alte liste",
+    normalizedKeyword: "alte liste",
+    fetchFrequency: "high",
+    groupId: group.id,
+  });
+  await storedDay(unit.id, day(-2), serp(50, 11));
+  await storedDay(unit.id, day(-1), serp(30), {
+    status: "ok",
+    depthFetched: 50,
+  });
+  const context = {
+    projectId: project.id,
+    projectCuid: project.cuid,
+    rootUrl: "https://own.de/",
+    domain: "own.de",
+    periodDays: 28 as const,
+    from: day(-27),
+    to: day(0),
+    now: new Date(),
+  };
+  return { project, tracked, group, context };
+}
+
+describeIntegration("a short list stored as complete", () => {
+  it("is read by its result count, in the app and in the share view", () =>
+    withCleanDb(async () => {
+      const { project, tracked, group, context } = await seedLegacy();
+      const unknown = { position: null, positionUnknown: true };
+
+      const inApp = await read({ projectId: project.id, cuid: tracked.cuid });
+      expect(inApp.dto).toMatchObject({
+        ...unknown,
+        checkedDepth: 30,
+        previousPosition: 11,
+      });
+      expect(inApp.point).toMatchObject({
+        rankUnknown: true,
+        checkedDepth: 30,
+      });
+      expect(inApp.alerts).toEqual([]);
+
+      const keyword = await buildKeywordView(context, tracked.id);
+      expect(keyword.data).toMatchObject({
+        ...unknown,
+        checkedDepth: 30,
+        measurementDepth: 50,
+        bestPosition: 11,
+        history: [
+          { date: day(-2), position: 11, unknown: false, checkedDepth: 50 },
+          { date: day(-1), position: null, unknown: true, checkedDepth: 30 },
+        ],
+      });
+
+      const shared = await buildGroupView(context, group.id);
+      expect(shared.data.rows).toEqual([
+        expect.objectContaining({ ...unknown, checkedDepth: 30 }),
+      ]);
+      expect(shared.data.summary).toMatchObject({ top20: 0, top100: 0 });
     }));
 });

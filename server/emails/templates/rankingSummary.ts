@@ -31,13 +31,18 @@ export type SummaryKeywordRow = {
 };
 
 export type SummarySerp = {
+  /** The reported week's newest complete day, which `top10` speaks for. */
+  asOf?: string | null;
+  /** False when one of the two weeks has no complete day: no movement. */
+  comparable?: boolean;
   trackedCount: number;
   visibility: number | null;
   visibilityDelta: number | null;
   avgPosition: number | null;
   /** current - previous; NEGATIVE is an improvement (see SerpComparisonDeltas). */
   avgPositionDelta: number | null;
-  top10: number;
+  /** Null without a complete day in the reported week. */
+  top10: number | null;
   top10Delta: number | null;
   topRankings: SummaryKeywordRow[];
   winners: SummaryKeywordRow[];
@@ -260,11 +265,13 @@ export function rankingSummarySubject(
 ): string {
   const t = emailStrings[locale].rankingSummary;
   const headline =
-    props.serp.quiet || props.serp.visibilityDelta === null
-      ? t.headlineQuiet
-      : fmt(t.headlineVisibility, {
-          delta: signed(locale, props.serp.visibilityDelta, 1),
-        });
+    props.serp.comparable === false && props.serp.visibilityDelta === null
+      ? t.headlineUnknown
+      : props.serp.quiet || props.serp.visibilityDelta === null
+        ? t.headlineQuiet
+        : fmt(t.headlineVisibility, {
+            delta: signed(locale, props.serp.visibilityDelta, 1),
+          });
   return fmt(t.subject, { projectName: props.projectName, headline });
 }
 
@@ -306,7 +313,7 @@ export function rankingSummary(
       },
       {
         label: t.statTop10,
-        value: num(locale, serp.top10),
+        value: serp.top10 === null ? dash : num(locale, serp.top10),
         delta: top10.text,
         dir: top10.dir,
       },
@@ -323,8 +330,11 @@ export function rankingSummary(
 
   // Top rankings always run, movement blocks only when there is movement.
   // A quiet week is still worth opening for where the project stands.
-  const movement = serp.quiet
-    ? `
+  const movement =
+    serp.comparable === false
+      ? ""
+      : serp.quiet
+        ? `
         <mj-text padding-bottom="0">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${COLORS.inset};border:1px solid ${COLORS.hairSoft};border-radius:8px">
             <tr>
@@ -335,7 +345,7 @@ export function rankingSummary(
             </tr>
           </table>
         </mj-text>`
-    : `${sectionHead(t.winners, t.vsLastWeek)}
+        : `${sectionHead(t.winners, t.vsLastWeek)}
 ${dataTable({ cols: keywordColumns, rows: keywordRows(locale, serp.winners) })}
 ${spacer()}
 ${sectionHead(t.losers, t.vsLastWeek)}
@@ -471,13 +481,19 @@ ${firstThisWeekBlock(locale, t, props.firstThisWeek)}
 ${sourceBand({
   name: t.serpBand,
   color: COLORS.serp,
-  meta: fmt(t.serpBandMeta, { trackedCount: serp.trackedCount }),
+  meta: serp.asOf
+    ? `${fmt(t.serpBandMeta, { trackedCount: serp.trackedCount })} · ${fmt(t.asOf, { date: isoDay(locale, serp.asOf) })}`
+    : fmt(t.serpBandMeta, { trackedCount: serp.trackedCount }),
 })}
 ${serpStats}
-${sectionHead(t.topRankings, t.bestPositions)}
+${
+  serp.top10 === null
+    ? ""
+    : `${sectionHead(t.topRankings, t.bestPositions)}
 ${dataTable({ cols: keywordColumns, rows: keywordRows(locale, serp.topRankings) })}
 ${spacer()}
-${movement}
+`
+}${movement}
 ${gscBlock}
 ${button(t.cta, props.link)}${
       props.firstThisWeek &&
