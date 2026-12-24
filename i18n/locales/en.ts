@@ -4000,7 +4000,7 @@ export default {
       thenWeekly: "Then every Monday",
       editQuestions: "Edit questions",
       verb: "switch on",
-      verbMonth: "switch on per month",
+      confirmMonth: "Switch on for up to {price} a month",
       verbPaid: "Switch on (paid)",
       errors: {
         question: "Enter a question or remove the row.",
@@ -4063,7 +4063,7 @@ export default {
     add: {
       title: "Add question",
       submit: "Add",
-      verbMonth: "add per month",
+      confirmMonth: "Add for up to {price} a month",
       verbPaid: "Add (paid)",
       label: "Question",
       firstRun: "First check {date}",
@@ -4079,7 +4079,7 @@ export default {
       this: "This question, per month at most",
       all: "All {n} active questions, per month at most | The active question, per month at most | All {n} active questions, per month at most",
       verb: "resume",
-      verbMonth: "resume per month",
+      confirmMonth: "Resume for up to {price} a month",
       verbPaid: "Resume (paid)",
     },
     edit: {

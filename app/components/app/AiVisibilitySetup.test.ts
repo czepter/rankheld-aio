@@ -7,7 +7,7 @@ import * as aiVisibilityComposable from "../../composables/useAiVisibility";
 import { useMoney } from "../../composables/useMoney";
 import { usePaidAction } from "../../composables/usePaidAction";
 import { useProjectSpend } from "../../composables/useProjectSpend";
-import { germanT } from "../../test/locale-t";
+import { localeT } from "../../test/locale-t";
 import { loadSfc, vue } from "../../test/load-sfc";
 import {
   click,
@@ -76,6 +76,7 @@ async function render({
   prices = "shown",
   questions = [],
   failRemove = 0,
+  locale = "de",
 }: {
   fits?: boolean;
   failSwitchOn?: number;
@@ -85,6 +86,7 @@ async function render({
   questions?: { cuid: string; text: string }[];
   /** How many pauses or deletes of a taken-out question fail. */
   failRemove?: number;
+  locale?: "de" | "en";
 } = {}) {
   const calls: Call[] = [];
   let failuresLeft = failSwitchOn;
@@ -128,7 +130,7 @@ async function render({
       return settingsView({ enabled: options.body?.enabled === true });
     },
   );
-  const i18n = () => ({ t: germanT, locale: vue.ref("de") });
+  const i18n = () => ({ t: localeT(locale), locale: vue.ref(locale) });
   vi.stubGlobal("$fetch", fetch);
   vi.stubGlobal("useI18n", i18n);
   vi.stubGlobal("useMoney", useMoney);
@@ -206,6 +208,7 @@ async function render({
   return {
     calls,
     enabled,
+    root,
     text: () => textOf(root),
     field,
     confirmButton,
@@ -406,6 +409,7 @@ describe("AI visibility setup", () => {
 async function renderOneMore(
   kind: "resume" | "add",
   prices: PriceMode = "shown",
+  locale: "de" | "en" = "de",
 ) {
   const calls: Call[] = [];
   const fetch = vi.fn(
@@ -425,7 +429,7 @@ async function renderOneMore(
       return { cuid: "q2", state: "active", text: "x" };
     },
   );
-  const i18n = () => ({ t: germanT, locale: vue.ref("de") });
+  const i18n = () => ({ t: localeT(locale), locale: vue.ref(locale) });
   vi.stubGlobal("$fetch", fetch);
   vi.stubGlobal("useI18n", i18n);
   vi.stubGlobal("useMoney", useMoney);
@@ -521,9 +525,9 @@ async function renderOneMore(
     );
     typeInto(field!, "Welches Fotostudio in Jena macht Bewerbungsfotos?");
     await wait();
-    click(root, "Hinzufügen");
+    click(root, localeT(locale)("aiVisibility.add.submit"));
   } else {
-    click(root, "Fortsetzen");
+    click(root, localeT(locale)("aiVisibility.actions.resume"));
   }
   await wait();
   const button = () =>
@@ -668,4 +672,47 @@ describe("dollars while project amounts are hidden", () => {
       expect(page.calls).toEqual([]);
     });
   }
+});
+
+/* RANKH-132: the month belongs after the price, and the button starts with a
+   capital. The German labels stay as they were. */
+describe("the label of the paid button", () => {
+  const LABELS = {
+    de: {
+      setup: "Für höchstens 0,03 $ im Monat einschalten",
+      add: "Für höchstens 0,03 $ im Monat hinzufügen",
+      resume: "Für höchstens 0,03 $ im Monat fortsetzen",
+    },
+    en: {
+      setup: "Switch on for up to $0.03 a month",
+      add: "Add for up to $0.03 a month",
+      resume: "Resume for up to $0.03 a month",
+    },
+  } as const;
+
+  for (const locale of ["de", "en"] as const) {
+    it(`${locale}: switching on`, async () => {
+      const page = await filled({ locale });
+      await page.press(localeT(locale)("aiVisibility.setup.submit"));
+
+      expect(textOf(page.confirmButton()!)).toBe(LABELS[locale].setup);
+    });
+
+    for (const kind of ["add", "resume"] as const) {
+      it(`${locale}: ${kind}`, async () => {
+        const page = await renderOneMore(kind, "shown", locale);
+
+        expect(textOf(page.button()!)).toBe(LABELS[locale][kind]);
+      });
+    }
+  }
+});
+
+/* RANKH-131: the side card is narrow, the price label long. */
+it("puts the buttons of the setup bar under each other in the full width", async () => {
+  const page = await filled({ locale: "en" });
+  await page.press(localeT("en")("aiVisibility.setup.submit"));
+
+  const [row] = findAll(page.root, (node) => "data-paid-buttons" in node.props);
+  expect(String(row!.props.class).split(/\s+/)).toContain("w-full");
 });
