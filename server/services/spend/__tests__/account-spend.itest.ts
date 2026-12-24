@@ -832,13 +832,121 @@ describeIntegration("account spend cap: what is shown", () => {
       await updateInstanceSettings(ADMIN_ID, {
         "spend.ownersSeeAmounts": false,
       });
+      // The cap is the owner's own: it and the spend stay, planned and free
+      // would give the prices away.
       expect(await shown()).toEqual({
         ...state,
-        limitUsd: null,
-        spentUsd: null,
+        limitUsd: 1,
+        spentUsd: round(1 - DAILY_REST),
         plannedUsd: null,
         freeUsd: null,
       });
+    });
+  });
+
+  it("shows the cap and its spend with hidden amounts, the projects' amounts not", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await account();
+      await cap(owner.id, 2.5);
+      await seedSpent(owner.id, 0.4);
+      await updateInstanceSettings(ADMIN_ID, {
+        "spend.ownersSeeAmounts": false,
+      });
+
+      const overview = await getAccountCostOverview(owner.id);
+      expect(overview.accountSpend).toEqual({
+        limitUsd: 2.5,
+        spentUsd: 0.4,
+        plannedUsd: null,
+        freeUsd: null,
+        freeUsedUp: false,
+        resumesOn: null,
+      });
+      expect(overview).toMatchObject({ budgetUsd: null, total: null });
+      expect(overview.projects).toEqual([
+        expect.objectContaining({
+          cuid: project.cuid,
+          total: null,
+          month: expect.objectContaining({
+            spentUsd: null,
+            limitUsd: null,
+            limitSource: "none",
+          }),
+        }),
+      ]);
+      expect(await getProjectSpend(owner.id, project.cuid)).toMatchObject({
+        monthSpentUsd: null,
+        monthLimitUsd: null,
+      });
+    });
+  });
+
+  it("has no cap to show without one", async () => {
+    await withCleanDb(async () => {
+      const { owner } = await account();
+
+      expect((await getAccountCostOverview(owner.id)).accountSpend).toBeNull();
+    });
+  });
+
+  it("shows a cap of 0 $ as used up", async () => {
+    await withCleanDb(async () => {
+      const { owner } = await account();
+      await cap(owner.id, 0);
+      await updateInstanceSettings(ADMIN_ID, {
+        "spend.ownersSeeAmounts": false,
+      });
+
+      expect((await getAccountCostOverview(owner.id)).accountSpend).toEqual({
+        limitUsd: 0,
+        spentUsd: 0,
+        plannedUsd: null,
+        freeUsd: null,
+        freeUsedUp: true,
+        resumesOn: null,
+      });
+    });
+  });
+
+  it("shows a used up cap with its amounts", async () => {
+    await withCleanDb(async () => {
+      const { owner } = await account();
+      await cap(owner.id, 1);
+      await seedSpent(owner.id, 1);
+
+      const overview = await getAccountCostOverview(owner.id);
+      expect(overview.accountSpend).toMatchObject({
+        limitUsd: 1,
+        spentUsd: 1,
+        freeUsedUp: true,
+      });
+      expect(overview.projects[0]!.month).toMatchObject({
+        limitSource: "none",
+        reached: true,
+        reachedScope: "account_month",
+      });
+    });
+  });
+
+  it("never shows a member the owner's cap", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await account();
+      const member = await makeUser();
+      await makeProjectMember({
+        projectId: project.id,
+        userId: member.id,
+        role: "editor",
+      });
+      await updateInstanceSettings(owner.id, { "teams.enabled": true });
+      await cap(owner.id, 2.5);
+      await seedSpent(owner.id, 0.4);
+
+      const overview = await getAccountCostOverview(member.id);
+      expect(overview.accountSpend).toBeNull();
+      expect(overview.projects).toEqual([]);
+      const spend = await getProjectSpend(member.id, project.cuid);
+      expect(JSON.stringify(spend)).not.toContain("2.5");
+      expect(spend.accountFreeUsedUp).toBeNull();
     });
   });
 

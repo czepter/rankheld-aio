@@ -182,6 +182,7 @@ export default {
       reached: "reached",
       standard: "default",
       noLimit: "no limit",
+      accountLimitApplies: "Your account limit applies",
       planned: "Planned budget",
       perMonth: "$ per month",
       budgetPlaceholder: "No limit",
@@ -191,6 +192,7 @@ export default {
       forecastAll: "Forecast {amount} for all projects",
       save: "Save",
       overBudget: "The forecast is above your planned budget.",
+      accountSpendHidden: "{spent} of {limit} used this month",
       accountSpend:
         "{spent} of {limit} used this month, {planned} set aside for planned rankings, {free} free",
       limitReached: "The limit of {name} ({limit}) is reached.",
@@ -675,6 +677,8 @@ export default {
         analyticsTokens: "Analytics tokens",
         memberships: "Memberships in other projects",
         membershipsHint: "These projects stay.",
+        sharedGoogle:
+          "Other Rankheld accounts using the same Google account also lose access and need to reconnect it.",
         apiKeys: "API keys",
         confirmLabel: "Type {email} to confirm",
         mismatch: "The e-mail address does not match.",

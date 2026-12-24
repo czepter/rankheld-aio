@@ -123,6 +123,15 @@ function scopeText(skip: ProjectSpend["skips"][number]) {
     : units(skip.units);
 }
 
+/* Only in a project of one's own: a member never sees the owner's cap, and
+   the overview lists only the signed-in user's projects. */
+const accountLimitApplies = computed(() => {
+  const own = overview.value?.projects.find(
+    (project) => project.cuid === projectId,
+  );
+  return own?.month.limitSource === "none" && !!overview.value?.accountSpend;
+});
+
 const budget = computed(() =>
   spent.value !== null && overview.value?.total ? overview.value : null,
 );
@@ -216,6 +225,12 @@ const TD = "border-t border-line-soft px-2 py-3 text-sm text-fg";
           <span v-else class="text-[28px] font-medium text-fg">{{
             units(calls)
           }}</span>
+          <span
+            v-if="accountLimitApplies"
+            data-account-limit
+            class="text-[15px] text-fg-2"
+            >{{ t("account.costs.accountLimitApplies") }}</span
+          >
         </div>
 
         <div v-if="share !== null" class="relative mt-3" aria-hidden="true">
