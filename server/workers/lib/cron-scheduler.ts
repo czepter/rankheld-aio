@@ -12,12 +12,14 @@ import {
   listGscPropertiesWithConnection,
 } from "#server/services/scheduling/fanout";
 import { queues } from "../queues";
+import { enqueueStaleAccountDeletions } from "#server/services/admin/account-deletion-queue";
 import { pruneAllAbandonedBingConnections } from "#server/services/bing/prune";
 import { enqueueBingSync } from "#server/utils/bing-sync";
 import { gscSiteHealthJobId } from "#server/services/gsc/site-health-job";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 import { componentLogger } from "#server/infra/logger";
 
+const ACCOUNT_DELETION_SWEEP_CRON = "*/15 * * * *";
 const DAILY_PAGE_DISCOVERY_CRON = "0 2 * * *";
 const DAILY_SITE_AUDIT_CRON = "30 0 * * *";
 const GSC_FRESHNESS_PROBE_CRON = "0 */3 * * *";
@@ -1339,5 +1341,34 @@ export async function scheduleBingSync() {
   });
 
   log.info("schedule registered");
+  return cron;
+}
+
+/** Queues account deletions that stopped without finishing (RANKH-109). */
+export async function scheduleAccountDeletionSweep() {
+  const log = scheduleLogger(
+    "account-deletion-sweep",
+    ACCOUNT_DELETION_SWEEP_CRON,
+  );
+
+  const cron = new Cron(ACCOUNT_DELETION_SWEEP_CRON, async () => {
+    try {
+      const queued = await enqueueStaleAccountDeletions();
+      if (queued === 0) return;
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "completed",
+        taskName: "account-deletion-sweep",
+        cronExpression: ACCOUNT_DELETION_SWEEP_CRON,
+        triggeredBy: "fifteen-minute-cron",
+        status: "success",
+        summary: { queued },
+      });
+    } catch (error) {
+      log.error({ err: error }, "cron trigger failed");
+    }
+  });
+
+  log.info("cron schedule activated");
   return cron;
 }

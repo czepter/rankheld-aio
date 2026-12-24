@@ -1,4 +1,5 @@
 import { componentLogger } from "#server/infra/logger";
+import * as accountDeletionRepo from "#server/repositories/account-deletion.repo";
 import * as quotaRepo from "#server/repositories/account-quota.repo";
 import * as spendReservationRepo from "#server/repositories/spend-reservation.repo";
 import { inTransaction } from "#server/repositories/transaction.repo";
@@ -206,11 +207,25 @@ export type RankCheckOptions = {
 };
 
 /**
+ * The monthly caps of these owners. An account that is being deleted, or is
+ * gone, has a cap of zero, so no paid work starts for it.
+ */
+async function capsOf(ownerIds: string[]) {
+  const caps = await quotaRepo.findMonthlySpendByUserIds(ownerIds);
+  for (const ownerId of await accountDeletionRepo.listBlockedSpenders(
+    ownerIds,
+  )) {
+    caps.set(ownerId, 0);
+  }
+  return caps;
+}
+
+/**
  * The account side of a batch: the caps of the paying owners and the planned
  * rankings they keep free. Running sums, updated as payers are admitted.
  */
 async function loadAccountBudgets(ownerIds: string[], now: Date) {
-  const caps = await quotaRepo.findMonthlySpendByUserIds(ownerIds);
+  const caps = await capsOf(ownerIds);
   const capped = [...caps.keys()];
   const rows = await listPlannedRows(capped);
   const remaining = new Map<string, number>(
@@ -284,7 +299,7 @@ async function reserveRankChecks(
     ),
   );
   const owners = [...new Set(ownerByProject.values())];
-  const caps = await quotaRepo.findMonthlySpendByUserIds(owners);
+  const caps = await capsOf(owners);
   const empty: RankCheckReservation = {
     decisions,
     reservationIds: [],
@@ -603,6 +618,22 @@ async function reserveWithinLimits(
   options: { class: SpendClass },
 ): Promise<SpendReservation> {
   const now = new Date();
+  // No paid work for an account that is being deleted: the same quiet refusal
+  // as a used-up account cap.
+  if (ctx.projectId !== null && ctx.ownerId !== null) {
+    const blocked = await accountDeletionRepo.listBlockedSpenders([
+      ctx.ownerId,
+    ]);
+    if (blocked.length > 0) {
+      throw new SpendLimitReachedError(
+        "account_month",
+        0,
+        0,
+        estimate.maxUsd,
+        options.class,
+      );
+    }
+  }
   const settings = await loadSpendSettings();
   const project = await projectLimitOf(
     ctx.projectId,

@@ -380,6 +380,16 @@ const QUEUE_DEFINITIONS = {
    * one job per due project; a project job is added with `attempts: 1`.
    */
   domainWatch: { name: "domain-watch", jobOptions: {} },
+
+  /**
+   * Deleting an account (RANKH-109). One resumable job per account, so a retry
+   * continues where the last attempt stopped; the sweep in the cron scheduler
+   * picks up what all attempts left unfinished.
+   */
+  accountDelete: {
+    name: "account-delete",
+    jobOptions: { backoff: { type: "exponential", delay: 30_000 } },
+  },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }
@@ -523,6 +533,25 @@ function normalizeSummary(result: unknown) {
   return result;
 }
 
+/** Loaded on demand: the check needs the database, building a queue does not. */
+async function targetDeleted(context: ReturnType<typeof buildAuditContext>) {
+  if (
+    context.projectId === null &&
+    context.projectGscPropertyId === null &&
+    context.pageId === null
+  ) {
+    return false;
+  }
+  try {
+    const { isJobTargetDeleted } =
+      await import("#server/services/observability/job-target");
+    return await isJobTargetDeleted(context);
+  } catch {
+    // Unknown: report the processor's own error.
+    return false;
+  }
+}
+
 /**
  * Wrap processor with metrics recording, per-job correlation and error
  * reporting.
@@ -584,6 +613,26 @@ function createMetricsWrapper(
           summary: { deferred: true },
         });
         throw error;
+      }
+
+      // The project, property or page was deleted while the job was queued or
+      // running: nothing left to do, and no retry can change that.
+      if (await targetDeleted(auditContext)) {
+        await recordWorkerComplete(queueName, durationMs);
+        log.info({ durationMs }, "job skipped: its target was deleted");
+        const result = { skipped: "target_deleted" };
+        await recordWorkerTaskEvent({
+          ...auditContext,
+          // The rows are gone, so the event cannot point at them.
+          projectId: null,
+          projectGscPropertyId: null,
+          pageId: null,
+          eventType: "completed",
+          status: "success",
+          durationMs,
+          summary: result,
+        });
+        return result;
       }
 
       // Record failure
