@@ -5,6 +5,8 @@ import {
   type BingReturnTo,
 } from "#server/utils/bing-oauth";
 
+import type { OAuthLocale } from "~~/shared/utils/oauth-locale";
+
 import { assertBingConfigured } from "./config";
 import { assertProjectHasNoBingSite } from "./connections";
 import { pruneAbandonedBingConnections } from "./prune";
@@ -22,7 +24,7 @@ export const BING_OAUTH_SCOPE = "webmaster.manage";
 export async function startBingOauth(
   userId: string,
   projectCuid: string,
-  options: { returnTo?: BingReturnTo } = {},
+  options: { returnTo?: BingReturnTo; locale?: OAuthLocale } = {},
 ): Promise<string> {
   const project = await requireProjectAccess(
     userId,
@@ -42,7 +44,10 @@ export async function startBingOauth(
     response_type: "code",
     redirect_uri: getBingRedirectUri(),
     scope: BING_OAUTH_SCOPE,
-    state: createBingOAuthState(projectCuid, { returnTo: options.returnTo }),
+    state: createBingOAuthState(projectCuid, {
+      returnTo: options.returnTo,
+      locale: options.locale,
+    }),
   });
   return `${BING_AUTHORIZE_URL}?${params.toString()}`;
 }

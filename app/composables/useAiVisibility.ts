@@ -182,12 +182,14 @@ export function useOneMoreQuestion<I, R>(options: {
 
   const fits = computed(() => quote.value?.after.projectMonth.fits !== false);
 
-  /** "Für höchstens 0,03 $ im Monat hinzufügen", or without amounts the verb. */
-  const confirmText = (verbMonth: string, verbPaid: string) => {
+  /**
+   * "Für höchstens 0,03 $ im Monat hinzufügen", or without amounts the verb.
+   * `month` is the whole sentence of the feature: the general "{verb} for up
+   * to {price}" puts the month in the wrong place in English (RANKH-132).
+   */
+  const confirmText = (month: (price: string) => string, verbPaid: string) => {
     const price = money.usdMax(quote.value?.one.perMonth.maxUsd);
-    return price
-      ? t("cost.confirm.priceUpTo", { price, verb: verbMonth })
-      : verbPaid;
+    return price ? month(price) : verbPaid;
   };
 
   return { paid, rows, fits, confirmText };

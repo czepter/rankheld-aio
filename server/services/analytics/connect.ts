@@ -22,6 +22,7 @@ import type {
   AnalyticsProviderId,
   AnalyticsTokenProviderId,
 } from "~~/shared/utils/analytics-sources";
+import type { OAuthLocale } from "~~/shared/utils/oauth-locale";
 
 import { backfillWindows, todayInZone } from "./sync";
 import {
@@ -93,7 +94,7 @@ function notConfigured(): ServiceError {
 export async function startGaOauth(
   userId: string,
   projectCuid: string,
-  options: { returnTo?: "settings-integrations" } = {},
+  options: { returnTo?: "settings-integrations"; locale?: OAuthLocale } = {},
 ): Promise<string> {
   await requireProjectAccess(userId, projectCuid, "google.connect");
   await assertMayConnectAnalytics(userId, { projectCuid });

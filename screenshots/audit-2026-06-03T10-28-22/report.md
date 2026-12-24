@@ -17,7 +17,7 @@ Finished: 2026-06-03T10:28:58.764Z
 
 ## Login
 - ok: false
-- finalUrl: http://127.0.0.1:9999/login?email=christian@czepter.de&password=test1234
+- finalUrl: http://127.0.0.1:9999/login?email=<redacted>&password=<redacted>
 
 ## Broken Links
 
@@ -28,10 +28,10 @@ Finished: 2026-06-03T10:28:58.764Z
 ## Console / Page Errors
 - warning: %ca11y%c Document should have one main landmark
   https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI
- color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  (http://127.0.0.1:9999/login?email=christian@czepter.de&password=test1234)
+ color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  (http://127.0.0.1:9999/login?email=<redacted>&password=<redacted>)
 - warning: %ca11y%c All page content should be contained by landmarks
   https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI
- color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class="text-sm font-bold tracking-tight text-foreground"> Search Console </span> <h1 class="text-[22px] font-bold tracking-tight text-foreground mb-1.5">Willkommen zurück</h1> <p class="text-sm text-muted-foreground leading-relaxed mb-6">Melde dich an, um fortzufahren.</p> <div role="group" data-slot="field" class="group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto" data-invalid="false"> <div class="flex items-center justify-between"> <input type="password" data-slot="input" id="login-password" autocomplete="current-password" aria-invalid="false" placeholder="Dein Passwort" name="password" class="file:text-foreground..."> <p class="mt-5 text-center text-[13px] text-muted-foreground">Bereits ein Konto? <a href="/register" class="text-foreground font-medium hover:text-primary transition-colors ml-1">Konto erstellen → </a></p> (http://127.0.0.1:9999/login?email=christian@czepter.de&password=test1234)
+ color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class="text-sm font-bold tracking-tight text-foreground"> Search Console </span> <h1 class="text-[22px] font-bold tracking-tight text-foreground mb-1.5">Willkommen zurück</h1> <p class="text-sm text-muted-foreground leading-relaxed mb-6">Melde dich an, um fortzufahren.</p> <div role="group" data-slot="field" class="group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto" data-invalid="false"> <div class="flex items-center justify-between"> <input type="password" data-slot="input" id="login-password" autocomplete="current-password" aria-invalid="false" placeholder="Dein Passwort" name="password" class="file:text-foreground..."> <p class="mt-5 text-center text-[13px] text-muted-foreground">Bereits ein Konto? <a href="/register" class="text-foreground font-medium hover:text-primary transition-colors ml-1">Konto erstellen → </a></p> (http://127.0.0.1:9999/login?email=<redacted>&password=<redacted>)
 - warning: %ca11y%c Document should have one main landmark
   https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI
  color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  (http://127.0.0.1:9999/login?redirect=/dashboard)

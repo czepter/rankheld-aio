@@ -576,3 +576,66 @@ describe("PaidActionConfirm at the account cap", () => {
     expect(button("Für höchstens 0,05 $ suchen")).toBeUndefined();
   });
 });
+
+/* RANKH-131: in a narrow side card a long price left the card. Only the bar
+   that asks for it gets the phone buttons; every other bar keeps its own. */
+describe("PaidActionConfirm buttons", () => {
+  const buttonsOf = (root: Awaited<ReturnType<typeof setup>>["root"]) => {
+    const [row] = findAll(root, (node) => "data-paid-buttons" in node.props);
+    const classes = (node: { props: Record<string, unknown> }) =>
+      String(node.props.class).split(/\s+/);
+    return {
+      row: classes(row!),
+      buttons: findAll(row!, (node) => node.tag === "button").map(classes),
+    };
+  };
+
+  it.each(["row", "stacked"])(
+    "%s: next to each other from the phone width up, as before",
+    async (layout) => {
+      const { open, root } = await setup({}, { layout });
+      await open();
+
+      const { row, buttons } = buttonsOf(root);
+      expect(row).toEqual(
+        expect.arrayContaining([
+          "ml-auto",
+          "justify-end",
+          "max-sm:w-full",
+          "max-sm:flex-col-reverse",
+        ]),
+      );
+      expect(row).not.toContain("flex-col-reverse");
+      expect(buttons).toHaveLength(2);
+      for (const button of buttons) {
+        expect(button).toEqual(
+          expect.arrayContaining(["whitespace-nowrap", "max-sm:w-full"]),
+        );
+        expect(button).not.toContain("w-full");
+      }
+    },
+  );
+
+  it("full-width-buttons: under each other in the full width at every width, the price may wrap", async () => {
+    const { open, root, button } = await setup(
+      {
+        estimate: async () => ({ expectedUsd: 1234.5, maxUsd: 98765.43 }),
+      },
+      { layout: "stacked", fullWidthButtons: true },
+    );
+    await open();
+
+    const { row, buttons } = buttonsOf(root);
+    expect(row).toEqual(
+      expect.arrayContaining(["flex", "w-full", "flex-col-reverse"]),
+    );
+    expect(row).not.toContain("ml-auto");
+    expect(buttons).toHaveLength(2);
+    for (const classes of buttons) {
+      expect(classes).toContain("w-full");
+      expect(classes).not.toContain("whitespace-nowrap");
+      expect(classes.some((name) => name.startsWith("max-sm:"))).toBe(false);
+    }
+    expect(button("Für höchstens 98.765,43 $ suchen")).toBeDefined();
+  });
+});

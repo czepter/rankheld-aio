@@ -4038,7 +4038,7 @@ export default {
       thenWeekly: "Danach jeden Montag",
       editQuestions: "Fragen ändern",
       verb: "einschalten",
-      verbMonth: "im Monat einschalten",
+      confirmMonth: "Für höchstens {price} im Monat einschalten",
       verbPaid: "Kostenpflichtig einschalten",
       errors: {
         question: "Gib eine Frage ein oder entferne die Zeile.",
@@ -4101,7 +4101,7 @@ export default {
     add: {
       title: "Frage hinzufügen",
       submit: "Hinzufügen",
-      verbMonth: "im Monat hinzufügen",
+      confirmMonth: "Für höchstens {price} im Monat hinzufügen",
       verbPaid: "Kostenpflichtig hinzufügen",
       label: "Frage",
       firstRun: "Erste Prüfung am {date}",
@@ -4117,7 +4117,7 @@ export default {
       this: "Diese Frage, im Monat höchstens",
       all: "Alle {n} aktiven Fragen, im Monat höchstens | Die aktive Frage, im Monat höchstens | Alle {n} aktiven Fragen, im Monat höchstens",
       verb: "fortsetzen",
-      verbMonth: "im Monat fortsetzen",
+      confirmMonth: "Für höchstens {price} im Monat fortsetzen",
       verbPaid: "Kostenpflichtig fortsetzen",
     },
     edit: {

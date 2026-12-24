@@ -2,20 +2,21 @@ import { createError, getQuery, sendRedirect } from "h3";
 
 import { completeBingOauth } from "#server/services/bing/oauth-callback";
 import { auth } from "#server/utils/auth";
+import { readOAuthStateLocale } from "#server/utils/google-oauth";
+import { oauthReturnUrl } from "#server/utils/oauth-return";
 import { handleServiceError } from "#server/utils/service-error-http";
 
-function appRedirect(path: string) {
-  const baseUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
-  return new URL(path, baseUrl).toString();
-}
-
 export default defineEventHandler(async (event) => {
+  const { code, state, error } = getQuery(event);
+  // The language comes from the signed state only; without one it is German.
+  const locale = readOAuthStateLocale(state, "bing");
+  const appRedirect = (path: string) => oauthReturnUrl(path, locale);
+
   const session = await auth.api.getSession({ headers: event.headers });
   if (!session?.user?.id) {
     return sendRedirect(event, appRedirect("/login?bing=auth-required"));
   }
 
-  const { code, state, error } = getQuery(event);
   if (typeof error === "string" && error) {
     return sendRedirect(
       event,
@@ -23,7 +24,12 @@ export default defineEventHandler(async (event) => {
     );
   }
   // A missing state is an error, never a fallback to an unsigned flow.
-  if (typeof code !== "string" || !code || typeof state !== "string" || !state) {
+  if (
+    typeof code !== "string" ||
+    !code ||
+    typeof state !== "string" ||
+    !state
+  ) {
     throw createError({
       statusCode: 400,
       message: "Missing OAuth code or state",

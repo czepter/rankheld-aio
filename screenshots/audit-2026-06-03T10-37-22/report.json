@@ -10,7 +10,7 @@
     "finalUrl": "http://localhost:10000/login",
     "ok": false,
     "credentialsInUrl": false,
-    "title": "Loading http://localhost:10000/login?email=christian%40czepter.de&password=test1234"
+    "title": "Loading http://localhost:10000/login?email=<redacted>&password=<redacted>"
   },
   "pages": [],
   "links": [],

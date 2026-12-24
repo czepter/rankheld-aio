@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import * as gscBackfill from "~~/shared/utils/gsc-backfill";
+import * as oauthLocale from "~~/shared/utils/oauth-locale";
 import { germanLeftovers } from "~/test/english-screen";
 import { loadSfc, vue } from "~/test/load-sfc";
 import { englishT } from "~/test/locale-t";
@@ -47,7 +48,7 @@ async function open({ stored = null, query = {}, fail = false }: Options = {}) {
         error: (...args: unknown[]) => toasts.push(args),
       },
     }),
-    useI18n: () => ({ t: englishT }),
+    useI18n: () => ({ t: englishT, locale: vue.ref("en") }),
     useLocalePath: () => (to: string) => to,
     createError: (given: object) => given,
     useRequestHeaders: () => ({}),
@@ -67,7 +68,10 @@ async function open({ stored = null, query = {}, fail = false }: Options = {}) {
   };
   const load = (path: string) =>
     loadSfc(path, {
-      modules: { "~~/shared/utils/gsc-backfill": gscBackfill },
+      modules: {
+        "~~/shared/utils/gsc-backfill": gscBackfill,
+        "~~/shared/utils/oauth-locale": oauthLocale,
+      },
       globals,
       render: true,
     });

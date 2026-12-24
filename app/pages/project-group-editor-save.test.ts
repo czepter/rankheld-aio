@@ -13,6 +13,7 @@ import * as bingSection from "../utils/bing-section";
 import * as rhChart from "../utils/rh-chart";
 import * as performanceList from "../utils/search-performance-list";
 import { loadSfc, vue } from "../test/load-sfc";
+import * as oauthLocale from "~~/shared/utils/oauth-locale";
 
 type Ref<T> = { value: T };
 type PageState = {
@@ -138,6 +139,7 @@ async function openPage(page: (typeof PAGES)[number]) {
         withAsyncContext: (run: () => unknown) => [run(), () => {}],
       },
       "~/utils/group-detail-model": groupDetail,
+      "~~/shared/utils/oauth-locale": oauthLocale,
       "~/utils/bing-section": bingSection,
       "~/utils/rh-chart": rhChart,
       "~/utils/search-performance-list": performanceList,

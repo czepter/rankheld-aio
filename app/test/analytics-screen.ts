@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import type * as VueTypes from "vue";
 
 import * as analyticsUi from "../utils/analytics-ui";
+import * as oauthLocale from "~~/shared/utils/oauth-locale";
 import * as rhDelta from "~~/shared/utils/rh-delta";
 import { loadSfc, vue } from "./load-sfc";
 import { germanT } from "./locale-t";
@@ -135,6 +136,7 @@ export async function mountScreen(
     modules: {
       "~/utils/analytics-ui": analyticsUi,
       "~~/shared/utils/rh-delta": rhDelta,
+      "~~/shared/utils/oauth-locale": oauthLocale,
       "~/composables/useProjectData": { PROJECTS_DATA_KEY: "projects" },
       ...modules,
     },

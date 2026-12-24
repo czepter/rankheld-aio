@@ -5,6 +5,7 @@ import {
   getGoogleOAuthClient,
   verifySignedOAuthState,
 } from "#server/utils/google-oauth";
+import type { OAuthLocale } from "~~/shared/utils/oauth-locale";
 
 const APP_URL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
 const REDIRECT_URI = `${APP_URL}/api/gsc/oauth-callback`;
@@ -19,7 +20,11 @@ export async function getOAuthClient() {
 
 export function createOAuthState(
   projectCuid: string,
-  options: { onboarding?: boolean; returnTo?: "settings-syncs" } = {},
+  options: {
+    onboarding?: boolean;
+    returnTo?: "settings-syncs";
+    locale?: OAuthLocale;
+  } = {},
 ): string {
   return createSignedOAuthState(projectCuid, options);
 }

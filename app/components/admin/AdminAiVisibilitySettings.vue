@@ -5,6 +5,7 @@
  */
 import { computed, reactive, ref, watch } from "vue";
 
+import { PROJECTS_DATA_KEY } from "~/composables/useProjectData";
 import { ENGINE_ORDER } from "~/utils/ai-visibility";
 import type {
   InstanceSettingKey,
@@ -91,12 +92,16 @@ async function save() {
   if (saving.value || form.engines.length === 0) return;
   if (Object.keys(patch.value).length === 0) return;
   saving.value = true;
+  const accessChanged = "aiVisibility.access" in patch.value;
   try {
     stored.value = await $fetch<Stored>("/api/admin/settings", {
       method: "PATCH",
       body: patch.value,
     });
     $toast.success(t("admin.aiVisibility.saved"));
+    /* The project list says per project whether the sidebar entry is drawn:
+       without asking again it keeps the old answer until a reload. */
+    if (accessChanged) void refreshNuxtData(PROJECTS_DATA_KEY);
   } catch {
     $toast.error(t("admin.aiVisibility.saveFailed"));
   } finally {

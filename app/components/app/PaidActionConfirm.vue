@@ -35,6 +35,9 @@
  *   hidden amounts into units.
  * - `layout="row"` (default): title and buttons on one line (research, tables).
  *   `layout="stacked"`: label/value lines, buttons below (tracking, forms).
+ * - `full-width-buttons`: the buttons under each other in the full width, as on
+ *   a phone, at every screen width. For a bar in a narrow side card, where a
+ *   long price would not fit next to "Abbrechen".
  */
 import { computed, nextTick, ref, watch } from "vue";
 
@@ -75,6 +78,8 @@ const props = withDefaults(
     budgetExceeded?: boolean;
     /** Null or absent: the owner has no measurement quota. */
     quota?: MeasurementQuotaCheck | null;
+    /** The buttons under each other in the full width, also above a phone. */
+    fullWidthButtons?: boolean;
   }>(),
   {
     subtitle: undefined,
@@ -363,8 +368,19 @@ const NOTE_CLASS = { bad: "bg-red-bg", warn: "bg-amber-bg" } as const;
 const ICON_CLASS = { bad: "text-red", warn: "text-amber" } as const;
 const BUTTON =
   "inline-flex h-[30px] items-center justify-center gap-1.5 rounded-md px-[11px] text-[13px] font-medium whitespace-nowrap transition-colors max-sm:h-[38px] max-sm:w-full max-sm:text-sm";
-const PRIMARY = `${BUTTON} cursor-pointer bg-fg text-on-fg hover:bg-fg/90`;
-const SECONDARY = `${BUTTON} cursor-pointer bg-raised text-fg hover:bg-btn-hover disabled:cursor-default disabled:opacity-50`;
+/* As on a phone, and a long label wraps instead of leaving the card. */
+const FULL_WIDTH_BUTTON =
+  "inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-md px-[11px] py-1.5 text-center text-sm font-medium transition-colors";
+const button = computed(() =>
+  props.fullWidthButtons ? FULL_WIDTH_BUTTON : BUTTON,
+);
+const PRIMARY = computed(
+  () => `${button.value} cursor-pointer bg-fg text-on-fg hover:bg-fg/90`,
+);
+const SECONDARY = computed(
+  () =>
+    `${button.value} cursor-pointer bg-raised text-fg hover:bg-btn-hover disabled:cursor-default disabled:opacity-50`,
+);
 </script>
 
 <template>
@@ -523,8 +539,14 @@ const SECONDARY = `${BUTTON} cursor-pointer bg-raised text-fg hover:bg-btn-hover
 
       <!-- On a phone the two buttons take the full width, the price first. -->
       <div
-        class="ml-auto flex shrink-0 justify-end gap-2 max-sm:w-full max-sm:flex-col-reverse"
-        :class="stacked ? 'order-last mt-3.5' : 'max-sm:order-last'"
+        class="flex gap-2"
+        :class="[
+          fullWidthButtons
+            ? 'w-full flex-col-reverse'
+            : 'ml-auto shrink-0 justify-end max-sm:w-full max-sm:flex-col-reverse',
+          stacked ? 'order-last mt-3.5' : 'max-sm:order-last',
+        ]"
+        data-paid-buttons
       >
         <button
           ref="cancelButton"

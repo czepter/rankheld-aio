@@ -1,23 +1,30 @@
-// Dev-only auto-login: signs the caller in as a fixed local dev account
-// without a password. Backed by Better Auth's testUtils plugin (ctx.test.login),
+// Dev-only auto-login: signs the caller in as the local dev account
+// named by DEV_LOGIN_EMAIL, without a password. Backed by Better Auth's testUtils plugin (ctx.test.login),
 // which is only registered on the auth instance when import.meta.dev is true
 // (see server/utils/auth.ts) — this route 404s outside development so it can
 // never be reachable in a production build.
 import { findDevLoginUserId } from "#server/services/auth/dev-login";
-
-const DEV_LOGIN_EMAIL = "christian@50mm-freunde.de";
 
 export default defineEventHandler(async (event) => {
   if (!import.meta.dev || process.env.NODE_ENV === "production") {
     throw createError({ statusCode: 404, statusMessage: "Not Found" });
   }
 
-  const userId = await findDevLoginUserId(DEV_LOGIN_EMAIL);
+  const devLoginEmail = process.env.DEV_LOGIN_EMAIL;
+
+  if (!devLoginEmail) {
+    throw createError({
+      statusCode: 404,
+      statusMessage: "DEV_LOGIN_EMAIL is not set",
+    });
+  }
+
+  const userId = await findDevLoginUserId(devLoginEmail);
 
   if (!userId) {
     throw createError({
       statusCode: 404,
-      statusMessage: `Dev user ${DEV_LOGIN_EMAIL} not found`,
+      statusMessage: `Dev user ${devLoginEmail} not found`,
     });
   }
 

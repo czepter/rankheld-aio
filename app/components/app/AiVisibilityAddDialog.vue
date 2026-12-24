@@ -150,7 +150,7 @@ watch(open, (isOpen) => {
           :rows="rows"
           :confirm-text="
             confirmText(
-              t('aiVisibility.add.verbMonth'),
+              (price: string) => t('aiVisibility.add.confirmMonth', { price }),
               t('aiVisibility.add.verbPaid'),
             )
           "
