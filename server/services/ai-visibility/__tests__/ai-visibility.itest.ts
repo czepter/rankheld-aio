@@ -142,7 +142,8 @@ const SETTINGS = {
   languageCode: "de",
   brandName: "La Casa Del Caffe",
   brandVariants: [" Casa ", "casa", ""],
-  confirmCost: true,
+  confirmed: true,
+  maxCostUsd: 1,
 };
 
 async function setup(options: { flag?: boolean } = {}) {
@@ -228,7 +229,8 @@ describeIntegration("AI visibility (RANKH-110)", () => {
     await expect(
       saveAiVisibilitySettings(owner.id, project.cuid, {
         ...SETTINGS,
-        confirmCost: false,
+        confirmed: false,
+        maxCostUsd: undefined,
       }),
     ).rejects.toMatchObject({ data: { code: "confirm_required" } });
     expect(queue.add).not.toHaveBeenCalled();
@@ -240,7 +242,7 @@ describeIntegration("AI visibility (RANKH-110)", () => {
     );
     expect(saved.settings.brandVariants).toEqual(["Casa"]);
     expect(saved.engines).toHaveLength(3);
-    expect(saved.maxEstimate.maxUsd).toBeCloseTo(10 * 3 * PRICE * 5, 8);
+    expect(saved.maxEstimate.maxUsd).toBeCloseTo(10 * 3 * PRICE * 6, 8);
     expect(queue.add).toHaveBeenCalledTimes(1);
   });
 

@@ -127,6 +127,9 @@ const date = "2026-07-01";
 const files = { format: "csv", locale: "de" } as const;
 
 export const ROUTE_PROBES: Record<string, RouteProbe> = {
+  "GET /api/projects/:cuid/ai-visibility/cost-preview": {
+    query: { activeQuestions: "3" },
+  },
   "PUT /api/projects/:cuid/ai-visibility/settings": {
     body: {
       enabled: false,

@@ -2,7 +2,14 @@ import type { CostEstimate, ShownAmounts } from "../utils/cost-estimate";
 
 export type AiVisibilityQuestionState = "active" | "paused";
 export type AiVisibilityRunState = "running" | "done" | "skipped";
-export type AiVisibilityResultState = "pending" | "done" | "failed";
+/**
+ * `done`: an answer, checked for the brand and the domain. `no_answer`: the AI
+ * search answered without an error but gave no AI answer (an empty text, no AI
+ * overview, provider status 40102). `failed`: an error or an answer in a form
+ * that could not be read. Only `done` carries `mentioned` and `linked`.
+ */
+export type AiVisibilityResultState =
+  "pending" | "done" | "no_answer" | "failed";
 
 /** Plain text and http(s) links only; never HTML. */
 export type AiVisibilitySource = {
@@ -31,6 +38,64 @@ export type AiVisibilitySettingsViewDto = {
   maxEstimate: ShownAmounts<CostEstimate>;
 };
 
+/**
+ * What the weekly checks cost with a planned number of active questions
+ * (`GET .../ai-visibility/cost-preview?activeQuestions=N`, N from 1 to 10).
+ * Amounts are null while the reader may not see them (`amountsVisible`).
+ */
+export type AiVisibilityCostPreviewDto = {
+  activeQuestions: number;
+  engines: string[];
+  /** One weekly run: every active question once per AI search. */
+  perRun: ShownAmounts<CostEstimate>;
+  /** A calendar month: `expectedUsd` for 52/12 runs, `maxUsd` for 6 runs. */
+  perMonth: ShownAmounts<CostEstimate>;
+  /** The project's own monthly spend limit. */
+  projectMonth: {
+    /** False: the project has no monthly limit. Null while amounts are hidden. */
+    limited: boolean | null;
+    /** What is left of the limit this month. Null without a limit or while hidden. */
+    freeUsd: number | null;
+    /**
+     * Whether `perMonth.maxUsd` fits into what is left (true without a limit).
+     * Switching on is refused (402 `spend_limit_reached`) when it does not.
+     */
+    fits: boolean;
+  };
+};
+
+/**
+ * The consent of every action that raises the cost (switching on, adding or
+ * resuming a question while switched on), as for the other paid actions: a
+ * reader who sees amounts sends `maxCostUsd` (at least the shown `maxUsd`), one
+ * who does not sends `confirmed: true`. Missing: 400 `confirm_required`; too
+ * low: 422 `cost_above_max`.
+ */
+export type AiVisibilityCostConsent = {
+  maxCostUsd?: number;
+  confirmed?: boolean;
+};
+
+/** `PUT .../ai-visibility/settings`. Switching on: consent to `perMonth` of the active questions. */
+export type AiVisibilitySettingsBody = AiVisibilityCostConsent & {
+  enabled: boolean;
+  locationCode: number;
+  languageCode: string;
+  brandName: string;
+  brandVariants: string[];
+};
+
+/** `POST .../ai-visibility/questions`. Consent to `perMonth` of one question while switched on. */
+export type AiVisibilityQuestionBody = AiVisibilityCostConsent & {
+  text: string;
+};
+
+/** `PATCH .../questions/:questionCuid`. Resuming needs the consent of `POST`. */
+export type AiVisibilityQuestionPatch = AiVisibilityCostConsent & {
+  text?: string;
+  state?: AiVisibilityQuestionState;
+};
+
 export type AiVisibilityQuestionDto = {
   cuid: string;
   state: AiVisibilityQuestionState;
@@ -46,7 +111,7 @@ export type AiVisibilityResultDto = {
   engine: string;
   periodStart: string;
   state: AiVisibilityResultState;
-  /** Null unless the state is `done`: a failure is never "not mentioned". */
+  /** Null unless the state is `done`: a failure or no answer is never "not mentioned". */
   mentioned: boolean | null;
   linked: boolean | null;
   failureCode: string | null;

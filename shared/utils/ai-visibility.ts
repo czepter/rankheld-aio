@@ -26,23 +26,54 @@ export function isoWeekStart(date: Date): string {
 }
 
 const WEEKS_PER_MONTH = 52 / 12;
-/** A month holds at most five weekly runs. */
-const MAX_RUNS_PER_MONTH = 5;
+/**
+ * The most runs one calendar month can hold. A month has at most five Mondays,
+ * and the first run of a project, queued when it is switched on, can fall on
+ * the weekend before the first of them: a month that starts on a Saturday,
+ * switched on that Saturday, runs on the 1st, then on the 3rd, 10th, 17th,
+ * 24th and 31st. That is six.
+ */
+export const AI_VISIBILITY_MAX_RUNS_PER_MONTH = 6;
 
-/** What the weekly runs cost per month: the usual month and a five-week one. */
+type EnginePrices = readonly { listPriceUsd: number }[];
+
+function perRunUsd(activeQuestions: number, engines: EnginePrices): number {
+  return (
+    activeQuestions *
+    engines.reduce((sum, engine) => sum + engine.listPriceUsd, 0)
+  );
+}
+
+/** One weekly run: every active question once per AI search. */
+export function aiVisibilityRunEstimate({
+  activeQuestions,
+  engines,
+}: {
+  activeQuestions: number;
+  engines: EnginePrices;
+}): CostEstimate {
+  const usd = roundLedgerUsd(perRunUsd(activeQuestions, engines));
+  return {
+    expectedUsd: usd,
+    maxUsd: usd,
+    units: activeQuestions * engines.length,
+    assumptions: [],
+    pricesAsOf: AI_VISIBILITY_PRICES_AS_OF,
+  };
+}
+
+/** What the weekly runs cost per month: 52/12 runs expected, six at most. */
 export function aiVisibilityMonthlyEstimate({
   activeQuestions,
   engines,
 }: {
   activeQuestions: number;
-  engines: readonly { listPriceUsd: number }[];
+  engines: EnginePrices;
 }): CostEstimate {
-  const perRun =
-    activeQuestions *
-    engines.reduce((sum, engine) => sum + engine.listPriceUsd, 0);
+  const perRun = perRunUsd(activeQuestions, engines);
   return {
     expectedUsd: roundLedgerUsd(perRun * WEEKS_PER_MONTH),
-    maxUsd: roundLedgerUsd(perRun * MAX_RUNS_PER_MONTH),
+    maxUsd: roundLedgerUsd(perRun * AI_VISIBILITY_MAX_RUNS_PER_MONTH),
     units: Math.round(activeQuestions * engines.length * WEEKS_PER_MONTH),
     assumptions: [],
     pricesAsOf: AI_VISIBILITY_PRICES_AS_OF,

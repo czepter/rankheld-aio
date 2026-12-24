@@ -10,18 +10,25 @@ import {
 import { ServiceError } from "#server/services/errors";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
+import { isSystemContext } from "#server/services/context";
+import { checkSpend } from "#server/services/spend/check";
+import { isSpendLimitReachedError } from "#server/services/spend/errors";
 import {
-  confirmRequired,
   hideEstimate,
+  hidingAmounts,
 } from "#server/services/spend/owner-amounts";
+import { getProjectSpend } from "#server/services/spend/project-spend";
 import type {
+  AiVisibilityCostConsent,
+  AiVisibilityCostPreviewDto,
   AiVisibilitySettingsDto,
   AiVisibilitySettingsViewDto,
 } from "~~/shared/types/ai-visibility";
 import {
   AI_VISIBILITY_MAX_ACTIVE_QUESTIONS,
-  aiVisibilityMonthlyEstimate,
+  aiVisibilityRunEstimate,
 } from "~~/shared/utils/ai-visibility";
+import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 import {
   canonicalLanguageCode,
   sameLanguageCode,
@@ -31,19 +38,20 @@ import {
   DEFAULT_SERP_LOCATION_CODE,
 } from "~~/shared/utils/serp-tracking-defaults";
 
+import { requireCostConsent } from "./consent";
 import { AI_ENGINES } from "./engines";
 import { enqueueAiVisibilityRun } from "./enqueue";
+import { estimateFor, spendContextOf } from "./estimate";
 import { assertAiVisibilityEnabled } from "./gate";
 
 const log = componentLogger("aiVisibility");
 
-export type AiVisibilitySettingsInput = {
+export type AiVisibilitySettingsInput = AiVisibilityCostConsent & {
   enabled: boolean;
   locationCode: number;
   languageCode: string;
   brandName: string;
   brandVariants: string[];
-  confirmCost?: boolean;
 };
 
 function toDto(
@@ -57,13 +65,6 @@ function toDto(
     brandVariants: row?.brandVariants ?? [],
     costConfirmedAt: row?.costConfirmedAt?.toISOString() ?? null,
   };
-}
-
-function estimateFor(activeQuestions: number) {
-  return aiVisibilityMonthlyEstimate({
-    activeQuestions,
-    engines: Object.values(AI_ENGINES),
-  });
 }
 
 async function view(
@@ -97,6 +98,75 @@ export async function getAiVisibilitySettings(
     "project.read",
   );
   return view(actor, project.id, await settingsRepo.findByProject(project.id));
+}
+
+type PreviewProject = { id: number; cuid: string; userId: string };
+
+/** Whether the monthly worst case fits every limit now, as one request. */
+async function fitsLimits(
+  actor: Actor,
+  project: PreviewProject,
+  maxUsd: number,
+): Promise<boolean> {
+  try {
+    await checkSpend(
+      spendContextOf(actor, project),
+      { maxUsd },
+      { class: "scheduled" },
+    );
+    return true;
+  } catch (error) {
+    if (isSpendLimitReachedError(error)) return false;
+    throw error;
+  }
+}
+
+async function costPreview(
+  actor: Actor,
+  project: PreviewProject,
+  activeQuestions: number,
+): Promise<AiVisibilityCostPreviewDto> {
+  const visible = await amountsVisibleTo(actor);
+  const engines = Object.values(AI_ENGINES);
+  const perMonth = estimateFor(activeQuestions);
+  // What the project's owner may see of its month; hidden amounts stay null.
+  const spend =
+    visible && !isSystemContext(actor)
+      ? await getProjectSpend(actor, project.cuid)
+      : null;
+  const limit = spend?.monthLimitUsd ?? null;
+  return {
+    activeQuestions,
+    engines: Object.keys(AI_ENGINES),
+    perRun: hideEstimate(
+      aiVisibilityRunEstimate({ activeQuestions, engines }),
+      visible,
+    ),
+    perMonth: hideEstimate(perMonth, visible),
+    projectMonth: {
+      limited: spend ? limit !== null : null,
+      freeUsd:
+        spend && limit !== null
+          ? roundLedgerUsd(Math.max(0, limit - (spend.monthSpentUsd ?? 0)))
+          : null,
+      fits: await fitsLimits(actor, project, perMonth.maxUsd),
+    },
+  };
+}
+
+/** The cost of the weekly checks with a planned number of active questions. */
+export async function getAiVisibilityCostPreview(
+  actor: Actor,
+  projectCuid: string,
+  activeQuestions: number,
+): Promise<AiVisibilityCostPreviewDto> {
+  await assertAiVisibilityEnabled();
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
+  return costPreview(actor, project, activeQuestions);
 }
 
 /** The market must be one the provider lists. Answers for countries only. */
@@ -158,12 +228,22 @@ export async function saveAiVisibilitySettings(
   const market = await resolveMarket(input.locationCode, input.languageCode);
   const stored = await settingsRepo.findByProject(project.id);
 
-  const confirm = input.confirmCost === true;
-  if (input.enabled && !confirm && !stored?.costConfirmedAt) {
-    throw confirmRequired(
-      "The weekly cost must be confirmed before this is switched on",
-      estimateFor(AI_VISIBILITY_MAX_ACTIVE_QUESTIONS),
-      await amountsVisibleTo(actor),
+  // Switching on needs the consent to what the user was shown: the monthly
+  // worst case of the active questions, and it must fit the limits.
+  const switchingOn = input.enabled && !stored?.enabled;
+  if (switchingOn) {
+    const estimate = estimateFor(await questionRepo.countActive(project.id));
+    const ceiling = await requireCostConsent(
+      actor,
+      input,
+      estimate,
+      "The monthly cost must be confirmed before this is switched on",
+    );
+    await hidingAmounts(actor, () =>
+      checkSpend(spendContextOf(actor, project), estimate, {
+        maxCostUsd: ceiling,
+        class: "scheduled",
+      }),
     );
   }
 
@@ -173,11 +253,13 @@ export async function saveAiVisibilitySettings(
     ...market,
     brandName,
     brandVariants: brandSpellings(brandName, input.brandVariants),
-    costConfirmedAt: confirm ? new Date() : (stored?.costConfirmedAt ?? null),
-    costConfirmedBy: confirm
-      ? typeof actor === "string"
-        ? actor
-        : actor.reason
+    costConfirmedAt: switchingOn
+      ? new Date()
+      : (stored?.costConfirmedAt ?? null),
+    costConfirmedBy: switchingOn
+      ? isSystemContext(actor)
+        ? actor.reason
+        : actor
       : (stored?.costConfirmedBy ?? null),
   });
 
