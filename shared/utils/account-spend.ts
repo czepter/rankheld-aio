@@ -9,6 +9,12 @@ export const PLANNED_RANKINGS_OVER_LIMIT_CODE = "planned_rankings_over_limit";
 /** The recipient's cap cannot take the transferred project's planned rankings. */
 export const TRANSFER_SPEND_EXCEEDED_CODE = "transfer_spend_exceeded";
 
+/**
+ * A new SERP depth would push the account's planned rankings above its cap.
+ * Only the operator sees it, so it carries the planned cost and the cap.
+ */
+export const SERP_DEPTH_OVER_LIMIT_CODE = "serp_depth_over_limit";
+
 const EPSILON_USD = 1e-9;
 
 /**

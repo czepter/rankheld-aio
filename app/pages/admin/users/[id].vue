@@ -11,7 +11,6 @@ definePageMeta({
 z.config({ jitless: true });
 
 const route = useRoute();
-const router = useRouter();
 const localePath = useLocalePath();
 const { $toast } = useNuxtApp();
 const { t } = useI18n();
@@ -88,23 +87,6 @@ const toggleBan = async () => {
       });
     });
   banning.value = false;
-};
-
-const deleting = ref(false);
-const onDelete = async () => {
-  if (!confirm(t("admin.user.confirmDelete"))) return;
-  deleting.value = true;
-  await $fetch(`/api/admin/users/${id}`, { method: "DELETE" })
-    .then(() => {
-      $toast.success(t("admin.user.deleted"));
-      router.push(localePath("/admin/users"));
-    })
-    .catch((err) => {
-      $toast.error(t("admin.user.deleteFailed"), {
-        description: err.statusMessage ?? err.message,
-      });
-      deleting.value = false;
-    });
 };
 </script>
 
@@ -190,6 +172,8 @@ const onDelete = async () => {
 
     <AdminSpendLimitCard :user-id="id" />
 
+    <AdminSerpDepthCard :user-id="id" />
+
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("admin.user.danger.heading") }}</CardTitle>
@@ -212,19 +196,7 @@ const onDelete = async () => {
             {{ data?.bannedAt ? $t("admin.user.unban") : $t("admin.user.ban") }}
           </Button>
         </div>
-        <div class="flex items-center justify-between gap-4 pt-3 border-t">
-          <div>
-            <p class="font-medium text-sm text-destructive">
-              {{ $t("admin.user.deleteLabel") }}
-            </p>
-            <p class="text-xs text-muted-foreground">
-              {{ $t("admin.user.deleteHelp") }}
-            </p>
-          </div>
-          <Button variant="destructive" :loading="deleting" @click="onDelete">
-            {{ $t("admin.user.delete") }}
-          </Button>
-        </div>
+        <AdminDeleteAccount :user-id="id" :email="data?.email ?? ''" />
       </CardContent>
     </Card>
   </div>

@@ -141,6 +141,7 @@ export function summarizeBlocks(
 }
 
 async function loadBlockDays(
+  projectId: number,
   serpKeywordIds: number[],
   identity: SerpOwnIdentity,
   startDate: string,
@@ -152,8 +153,14 @@ async function loadBlockDays(
       serpKeywordIds,
       from,
       endDate,
+      projectId,
     ),
-    serpMeasurementRepo.listByUnitsInRange(serpKeywordIds, from, endDate),
+    serpMeasurementRepo.listByUnitsInRange(
+      serpKeywordIds,
+      from,
+      endDate,
+      projectId,
+    ),
     serpKeywordRepo.findByIds(serpKeywordIds),
     serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
   ]);
@@ -188,8 +195,15 @@ export async function getProjectBlockOverview(
 
   const comparison = getProjectPerformanceComparisonDateRange(filters);
   const [days, comparisonDays] = await Promise.all([
-    loadBlockDays(serpKeywordIds, identity, filters.startDate, filters.endDate),
     loadBlockDays(
+      projectId,
+      serpKeywordIds,
+      identity,
+      filters.startDate,
+      filters.endDate,
+    ),
+    loadBlockDays(
+      projectId,
       serpKeywordIds,
       identity,
       comparison.startDate,

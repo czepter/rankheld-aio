@@ -13,6 +13,7 @@ import {
   listForecastRowsByProject,
   type ForecastRow,
 } from "./forecast";
+import { serpDepthOfAccount } from "./depth";
 
 /**
  * Monthly SERP budget of the account that owns a project.
@@ -96,15 +97,17 @@ export async function checkSerpBudget(
   if (!ownedIds.includes(projectId)) ownedIds.push(projectId);
   const rowsByProject = await listForecastRowsByProject(ownedIds);
 
+  // Every project of the owner costs at the owner's depth.
+  const depth = await serpDepthOfAccount(userId);
   let before = 0;
   for (const rows of rowsByProject.values()) {
-    before += forecastFromRows(rows).total.typicalUsd;
+    before += forecastFromRows(rows, depth).total.typicalUsd;
   }
   const current = rowsByProject.get(projectId) ?? [];
   const after =
     before -
-    forecastFromRows(current).total.typicalUsd +
-    forecastFromRows(apply(current)).total.typicalUsd;
+    forecastFromRows(current, depth).total.typicalUsd +
+    forecastFromRows(apply(current), depth).total.typicalUsd;
 
   return evaluateSerpBudget(monthlyBudgetUsd, before, after);
 }

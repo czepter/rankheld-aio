@@ -74,7 +74,7 @@ export async function loadPositions(
         subtractDaysIso(context.to, RECENT_RANKINGS_LOOKBACK_DAYS),
         context.projectId,
       )
-      .then((rows) => completeOwnPositions(rows, domain)),
+      .then((rows) => completeOwnPositions(rows, domain, context.projectId)),
   ]);
   const unitById = new Map(units.map((unit) => [unit.id, unit]));
   const names = await locationNames(units.map((unit) => unit.locationCode));

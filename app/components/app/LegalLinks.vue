@@ -1,5 +1,8 @@
 <!-- Imprint and privacy policy of this instance, as far as configured. -->
 <script setup lang="ts">
+/* `muted` is the quieter look for the foot of the app's navigation. */
+defineProps<{ muted?: boolean }>();
+
 const { t } = useI18n();
 const config = useRuntimeConfig().public;
 
@@ -17,7 +20,11 @@ const links = [
       :href="String(link.url)"
       target="_blank"
       rel="noopener"
-      class="rh-link"
+      :class="
+        muted
+          ? 'rounded-sm text-muted-foreground underline underline-offset-[3px] hover:text-fg focus-visible:outline-2 focus-visible:outline-ring'
+          : 'rh-link'
+      "
     >
       {{ t(`legal.${link.key}`) }}
     </a>

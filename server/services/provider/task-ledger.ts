@@ -48,9 +48,8 @@ export type PostedSerpTask = {
   /** Whether the keyword uses a search operator (price factor 5). */
   hasOperator: boolean;
   /**
-   * The depth a tracker asks for, per project. Rank tracking measures every
-   * unit at one instance depth today, so every project gets the same value;
-   * RANKH-46 makes it a per-tracking setting and only this input changes.
+   * The depth a tracker is charged for: its owner's (RANKH-106). The task
+   * itself is posted with the largest of them.
    */
   depthForProject: (projectId: number) => number;
 };
@@ -272,10 +271,13 @@ async function resolvePayingProjects(
  * so they never collide with the real ones. Never throws.
  */
 export async function recordUnconfirmedSerpTasks(
-  units: readonly Pick<
+  units: readonly (Pick<
     PostedSerpTask,
     "serpKeywordId" | "hasOperator" | "depthForProject"
-  >[],
+  > & {
+    /** The depth the task was posted with: what the provider bills. */
+    depth: number;
+  })[],
   payingProjects?: ReadonlyMap<number, readonly TaskPayer[]>,
   onRecorded?: (recorded: RecordedSerpTasks) => Promise<void>,
 ): Promise<{ complete: boolean }> {
@@ -289,9 +291,8 @@ export async function recordUnconfirmedSerpTasks(
       unit,
       projectsByUnit.get(unit.serpKeywordId) ?? [],
     );
-    // One instance depth for every project until RANKH-46: a unit has one price.
     const price = serpTaskUsd({
-      depth: unit.depthForProject(0),
+      depth: unit.depth,
       hasOperator: unit.hasOperator,
     });
     let recordedHere: Parameters<typeof addToTotal>[1] | null = null;

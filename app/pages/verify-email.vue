@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { authErrorKey } from "~/utils/auth-error";
+
 definePageMeta({
   title: "auth.verifyEmail.title",
   description: "auth.verifyEmail.description",
@@ -11,13 +13,13 @@ const localePath = useLocalePath();
 const { client } = useAuth();
 
 const state = ref<"idle" | "verifying" | "ok" | "error">("idle");
-const errorMsg = ref("");
+const errorKey = ref("auth.errors.generic");
 
 onMounted(async () => {
   const token = typeof route.query.token === "string" ? route.query.token : "";
   if (!token) {
     state.value = "error";
-    errorMsg.value = "Missing token";
+    errorKey.value = "auth.errors.linkInvalid";
     return;
   }
 
@@ -28,7 +30,7 @@ onMounted(async () => {
 
   if (result.error) {
     state.value = "error";
-    errorMsg.value = result.error.message ?? "Verification failed";
+    errorKey.value = authErrorKey(result.error, "verifyEmail");
     return;
   }
 
@@ -93,7 +95,7 @@ onMounted(async () => {
           {{ $t("auth.verifyEmail.success") }}
         </p>
         <p v-else class="text-destructive">
-          {{ $t("auth.verifyEmail.failure") }}: {{ errorMsg }}
+          {{ $t("auth.verifyEmail.failure") }}: {{ $t(errorKey) }}
         </p>
       </div>
 

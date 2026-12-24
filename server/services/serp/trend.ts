@@ -97,7 +97,7 @@ export async function getProjectSerpLatestDayBreakdown(
     projectId,
   );
   const { measuredOn } = latest;
-  const rows = await completeOwnPositions(latest.rows, domain);
+  const rows = await completeOwnPositions(latest.rows, domain, projectId);
   const counted = measuredOn
     ? [
         ...rows,
@@ -151,7 +151,7 @@ async function carriedRows(
         day,
         projectId,
       )
-      .then((found) => completeOwnPositions(found, domain)),
+      .then((found) => completeOwnPositions(found, domain, projectId)),
     serpMeasurementRepo.listByUnitsInRange(missing, from, day, projectId),
     serpKeywordRepo.findByIds(missing),
     serpKeywordFrequencyChangeRepo.listSince(missing, day),
@@ -255,7 +255,7 @@ export async function getProjectSerpTrend(
         endDate,
         projectId,
       )
-      .then((found) => completeOwnPositions(found, domain)),
+      .then((found) => completeOwnPositions(found, domain, projectId)),
     serpMeasurementRepo.listByUnitsInRange(
       serpKeywordIds,
       from,
@@ -580,7 +580,7 @@ export async function getProjectSerpWindowSummary(
         endDate,
         projectId,
       )
-      .then((found) => completeOwnPositions(found, domain)),
+      .then((found) => completeOwnPositions(found, domain, projectId)),
     serpMeasurementRepo.listByUnitsInRange(
       serpKeywordIds,
       startDate,

@@ -114,3 +114,15 @@ describe("worker environment", () => {
     },
   );
 });
+
+describe("legal page links", () => {
+  it.each([...composeFiles, "docker-compose.coolify-dev.yml"])(
+    "%s passes the imprint and privacy addresses to the app",
+    (composeFile) => {
+      const app = serviceEnvironment(readFileSync(composeFile, "utf8"), "app");
+
+      expect(app.NUXT_PUBLIC_LEGAL_IMPRINT_URL).toBeDefined();
+      expect(app.NUXT_PUBLIC_LEGAL_PRIVACY_URL).toBeDefined();
+    },
+  );
+});

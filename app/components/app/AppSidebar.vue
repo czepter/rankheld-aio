@@ -378,11 +378,10 @@ const itemClass = (active: boolean, nested = false) => [
       </template>
     </nav>
 
-    <div
-      v-if="adminNav"
-      class="mt-auto shrink-0 border-t border-line-soft pt-3"
-    >
+    <!-- Gone as a whole, line included, when there is neither. -->
+    <div class="mt-auto shrink-0 border-t border-line-soft pt-3 empty:hidden">
       <NuxtLink
+        v-if="adminNav"
         :to="adminNav.to"
         :class="itemClass(isActive(adminNav.to), true)"
         @click="emit('navigate')"
@@ -390,6 +389,7 @@ const itemClass = (active: boolean, nested = false) => [
         <Icon name="lucide:shield" class="size-4 shrink-0" aria-hidden="true" />
         {{ adminNav.label }}
       </NuxtLink>
+      <AppLegalLinks muted class="px-2.5 pt-2" />
     </div>
   </aside>
 </template>

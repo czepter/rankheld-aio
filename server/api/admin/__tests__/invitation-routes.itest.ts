@@ -14,6 +14,7 @@ import type {
   AccountInvitationListResponse,
   CreateAccountInvitationResponse,
 } from "~~/shared/types/account-invitation";
+import { INVITATION_SERP_DEPTH } from "~~/shared/utils/serp-depth";
 
 installNitroGlobals();
 
@@ -73,6 +74,7 @@ describeIntegration("account invitation routes", () => {
         note: "Jana",
         weeklyMeasurements: 70,
         monthlySpendUsd: 1,
+        serpDepth: INVITATION_SERP_DEPTH,
         status: "open",
         account: null,
       });
@@ -101,10 +103,23 @@ describeIntegration("account invitation routes", () => {
         { note: "a", monthlySpendUsd: 1.001 },
         { note: "a", monthlySpendUsd: 1_000_001 },
         { note: "a", expiresAt: "2030-01-01" },
+        { note: "a", serpDepth: 0 },
+        { note: "a", serpDepth: 25 },
+        { note: "a", serpDepth: 110 },
+        { note: "a", serpDepth: null },
       ]) {
         await expect(add(body)).rejects.toMatchObject({ statusCode: 400 });
       }
       expect(await all()).toEqual([]);
+    });
+  });
+
+  it("keeps the chosen depth", async () => {
+    await withCleanDb(async () => {
+      await world();
+      const { invitation } = await add({ note: "a", serpDepth: 100 });
+      expect(invitation.serpDepth).toBe(100);
+      expect(await all()).toMatchObject([{ serpDepth: 100 }]);
     });
   });
 

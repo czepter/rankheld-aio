@@ -4,7 +4,7 @@ import { beforeEach, expect, it } from "vitest";
 
 import { db } from "#server/db";
 import { mcpApiKeys, projects, user } from "#server/db/schema.postgres";
-import { deleteUser, updateUser } from "#server/services/admin/users";
+import { updateUser } from "#server/services/admin/users";
 import {
   authenticateApiKey,
   createApiKey,
@@ -259,7 +259,7 @@ describeIntegration("MCP API keys", () => {
   it("disappears with a deleted user", async () => {
     const { key } = await create();
     await db.delete(projects).where(eq(projects.userId, userId));
-    await deleteUser(userId, otherId);
+    await db.delete(user).where(eq(user.id, userId));
     expect(await authenticateApiKey(key, NOW)).toBeNull();
     expect(await db.select().from(mcpApiKeys)).toEqual([]);
   });

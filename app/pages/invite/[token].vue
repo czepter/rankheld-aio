@@ -2,6 +2,7 @@
 import { PROJECTS_DATA_KEY } from "~/composables/useProjectData";
 import { TEAMS_DATA_KEY } from "~/composables/useTeams";
 import { apiError } from "~/utils/analytics-ui";
+import { authErrorKey } from "~/utils/auth-error";
 import { maskInvitedEmail } from "~~/shared/utils/mask-invited-email";
 import { INVITATION_REQUIRED } from "~~/shared/utils/registration";
 
@@ -309,7 +310,9 @@ async function logIn() {
       await sendVerification();
       return;
     }
-    await showError(t("invite.signInFailed"), "password");
+    const key = authErrorKey(result.error, "signIn");
+    if (key === "auth.errors.tooManyRequests") await showError(t(key), null);
+    else await showError(t("invite.signInFailed"), "password");
     return;
   }
   await readSession();
@@ -324,6 +327,9 @@ async function createAccount() {
   }
   if (password.value.length < 8) {
     return showError(t("invite.passwordShort"), "password");
+  }
+  if (password.value.length > 128) {
+    return showError(t("auth.errors.passwordTooLong"), "password");
   }
   pending.value = true;
   const result = await signUp.email({
@@ -341,7 +347,11 @@ async function createAccount() {
     } else if (result.error.code === INVITATION_REQUIRED) {
       signUpRefused.value = true;
     } else {
-      await showError(t("invite.signUpFailed"), null);
+      const key = authErrorKey(result.error, "signUp");
+      await showError(
+        t(key === "auth.errors.tooManyRequests" ? key : "invite.signUpFailed"),
+        null,
+      );
     }
     return;
   }

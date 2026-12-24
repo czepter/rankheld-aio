@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { z } from "zod";
 
+import { authErrorKey, type AuthErrorLike } from "~/utils/auth-error";
+import { emailField } from "~/utils/auth-schemas";
+
 definePageMeta({
   title: "auth.forgotPassword.title",
   description: "auth.forgotPassword.description",
@@ -14,7 +17,7 @@ const localePath = useLocalePath();
 const { $toast } = useNuxtApp();
 const { t } = useI18n();
 
-const schema = toTypedSchema(z.object({ email: z.string().email() }));
+const schema = toTypedSchema(z.object({ email: emailField(t) }));
 const { handleSubmit } = useForm({ validationSchema: schema });
 const loading = ref(false);
 const submitted = ref(false);
@@ -29,7 +32,7 @@ const onSubmit = handleSubmit(async (values) => {
       requestPasswordReset?: (args: {
         email: string;
         redirectTo: string;
-      }) => Promise<{ error?: { message?: string } }>;
+      }) => Promise<{ error?: AuthErrorLike }>;
     }
   ).requestPasswordReset?.({
     email: values.email,
@@ -46,7 +49,7 @@ const onSubmit = handleSubmit(async (values) => {
     }).catch(() => null);
   } else if (result.error) {
     $toast.error(t("auth.errors.resetFailed"), {
-      description: result.error.message ?? t("auth.errors.generic"),
+      description: t(authErrorKey(result.error, "requestReset")),
     });
     loading.value = false;
     return;
@@ -123,9 +126,12 @@ const onSubmit = handleSubmit(async (values) => {
               type="email"
               autocomplete="email"
               :aria-invalid="!!errors.length"
+              :aria-describedby="
+                errors.length ? 'forgot-email-error' : undefined
+              "
               v-bind="field"
             />
-            <FieldError v-if="errors.length" :errors />
+            <FieldError v-if="errors.length" id="forgot-email-error" :errors />
           </Field>
         </VeeField>
 
